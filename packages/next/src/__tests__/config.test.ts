@@ -30,6 +30,7 @@ const mockVersionInfo = vi.hoisted(() => ({
   turboConfigStable: true,
   localeRefreshSupported: true,
   swcPluginCompatible: true,
+  swcPluginWasmFileName: 'gt_swc_plugin.wasm',
   babelPluginCompatible: true,
 }));
 
@@ -164,6 +165,7 @@ beforeEach(() => {
     turboConfigStable: true,
     localeRefreshSupported: true,
     swcPluginCompatible: true,
+    swcPluginWasmFileName: 'gt_swc_plugin.wasm',
     babelPluginCompatible: true,
   });
   // Restores the fs mocks to "no files exist".
@@ -1009,6 +1011,21 @@ describe('withGTConfig', () => {
   });
 
   describe('compiler configuration', () => {
+    it.each(['gt_swc_plugin.wasm', 'gt_swc_plugin_legacy.wasm'])(
+      'registers the %s SWC plugin build',
+      (wasmFileName) => {
+        mockVersionInfo.swcPluginWasmFileName = wasmFileName;
+
+        const result = withGTConfig(
+          {},
+          { experimentalCompilerOptions: { type: 'swc' } }
+        );
+
+        const [[pluginPath]] = result.experimental!.swcPlugins!;
+        expect(path.basename(pluginPath)).toBe(wasmFileName);
+      }
+    );
+
     it.each(['none', 'swc'] as const)(
       'warns when automatic JSX injection is used with the %s compiler',
       (type) => {

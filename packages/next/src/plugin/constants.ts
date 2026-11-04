@@ -2,6 +2,11 @@ export const BABEL_PLUGIN_SUPPORT = '17.0.0';
 
 export const SWC_PLUGIN_SUPPORT = '16.1.0';
 
+// Next.js 16.4.0 changed its swc_plugin_runner ABI, so each side of this version needs its own wasm build.
+export const SWC_PLUGIN_CURRENT_ABI_SUPPORT = '16.4.0';
+export const SWC_PLUGIN_CURRENT_WASM = 'gt_swc_plugin.wasm';
+export const SWC_PLUGIN_LEGACY_WASM = 'gt_swc_plugin_legacy.wasm';
+
 // Minimum Next versions for feature-specific plugin behavior.
 export const ROOT_PARAM_STABILITY = {
   unsupported: '0.0.0',
