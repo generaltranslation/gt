@@ -74,7 +74,8 @@ const bench = {
   },
   items: () =>
     Array.from(document.querySelectorAll('li'), (item) => item.textContent),
-  micro() {
+  /** Measures every kind, or only `kind`, which a profile reads best. */
+  micro(kind?: keyof MicroSites) {
     let sites: MicroSites | undefined;
     function Probe() {
       sites = useMicroSites();
@@ -82,10 +83,9 @@ const bench = {
     }
     flushSync(() => root.render(<Probe />));
     return Object.fromEntries(
-      Object.entries(sites!).map(([kind, kindSites]) => [
-        kind,
-        measureSites(kindSites),
-      ])
+      Object.entries(sites!)
+        .filter(([name]) => kind === undefined || name === kind)
+        .map(([name, kindSites]) => [name, measureSites(kindSites)])
     );
   },
 };
