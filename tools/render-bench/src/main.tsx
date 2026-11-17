@@ -22,6 +22,11 @@ const valuesFor = (i: number): Values => ({
   role: 'admin',
 });
 
+// A page's first number format and plural rules load ICU's data, which takes
+// milliseconds, so no variant is charged for it.
+new Intl.NumberFormat(navigator.language).format(1);
+new Intl.PluralRules(navigator.language).select(1);
+
 await init();
 
 const root = createRoot(document.getElementById('root')!);
