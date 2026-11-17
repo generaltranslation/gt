@@ -28,5 +28,13 @@ export default defineConfig({
   build: {
     outDir: process.env.BENCH_OUT_DIR ?? `dist/${name}`,
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        // An app loads its libraries with its shell, so a route's import
+        // loads only the route.
+        manualChunks: (id) =>
+          /\/(node_modules|packages)\//.test(id) ? 'vendor' : undefined,
+      },
+    },
   },
 });

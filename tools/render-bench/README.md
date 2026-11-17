@@ -36,7 +36,8 @@ to `results/<label>.json`; the label defaults to the commit:
   of each call site and once warm.
 
 Every number is the median of `--n` page loads, each in a new browser context,
-so every sample imports and renders cold. A run fails when a page renders the
+so every sample imports and renders cold. The libraries load with the entry,
+as they do with an app's shell, so a route's import loads only the route. A run fails when a page renders the
 wrong number of messages or translations.
 
 ```sh

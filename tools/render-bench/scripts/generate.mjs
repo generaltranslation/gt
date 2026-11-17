@@ -390,14 +390,20 @@ function floorMessages(locale) {
         case 'interp':
           return `  (name) => ${js(before)} + name + ${js(after)},`;
         case 'plural':
-          return `  (count) => number.format(count) + (rules.select(count) === 'one' ? ${js(one)} : ${js(other)}),`;
+          return `  (count) => plural(count, ${js(one)}, ${js(other)}),`;
         case 'select':
           return `  (role) => (role === 'admin' ? ${js(admin)} : ${js(other)}),`;
       }
     })
     .join('\n');
-  return `const rules = new Intl.PluralRules(${js(locale)});
-const number = new Intl.NumberFormat(${js(locale)});
+  // Built when first used, as gt-react builds its own.
+  return `let rules;
+let number;
+const plural = (count, one, other) =>
+  (number ??= new Intl.NumberFormat(${js(locale)})).format(count) +
+  ((rules ??= new Intl.PluralRules(${js(locale)})).select(count) === 'one'
+    ? one
+    : other);
 
 export const m = [
 ${entries}
