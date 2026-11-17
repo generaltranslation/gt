@@ -95,5 +95,7 @@ const top = (times, count) =>
     )
     .join('\n');
 
-console.log(`${file}\n\nSelf time\n${top(self, 30)}`);
+console.log(
+  `${file}\n${(total / 1000 / Number(pages)).toFixed(2)} ms per page\n\nSelf time\n${top(self, 30)}`
+);
 console.log(`\nInclusive time\n${top(inclusive, 50)}`);
