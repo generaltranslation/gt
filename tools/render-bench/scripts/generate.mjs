@@ -301,15 +301,18 @@ ${kinds}
 `;
 }
 
-function indexModule(hasTranslations) {
+const translationLoaders = (suffix) =>
+  LOCALES.map(
+    (locale) =>
+      `  ${js(locale)}: () => import('./_gt/${locale}${suffix}.json'),`
+  ).join('\n');
+
+function indexModule(variant) {
   const routeLoaders = routes
     .map((_, route) => `  () => import('./route-${route}.jsx'),`)
     .join('\n');
   const kindLoaders = KINDS.map(
     (kind) => `  ${kind}: () => import('./kind-${kind}.jsx'),`
-  ).join('\n');
-  const translationLoaders = LOCALES.map(
-    (locale) => `  ${js(locale)}: () => import('./_gt/${locale}.json'),`
   ).join('\n');
   return `export { useMicroSites } from './micro.jsx';
 
@@ -321,25 +324,43 @@ export const kinds = {
 ${kindLoaders}
 };
 ${
-  hasTranslations
-    ? `
+  variant === 'floor'
+    ? ''
+    : `
 const translations = {
-${translationLoaders}
+${translationLoaders('')}
 };
 
 export async function loadTranslations(locale) {
   return (await translations[locale]()).default;
 }
 `
-    : ''
-}`;
+}${
+    variant === 'unstable'
+      ? `
+const remainingTranslations = {
+${translationLoaders('.remaining')}
+};
+
+/** The translations the compiler does not embed. */
+export async function loadRemainingTranslations(locale) {
+  return (await remainingTranslations[locale]()).default;
+}
+`
+      : ''
+  }`;
 }
 
 // ===== Translations per variant ===== //
 
-function treeTranslations(locale) {
+// The compiler embeds messages whose values are all named variables; a
+// template with a helper still loads at runtime.
+const isEmbedded = (message) =>
+  message.kind !== 'plural' && message.kind !== 'select';
+
+function treeTranslations(locale, messages = allMessages) {
   return Object.fromEntries(
-    allMessages.map((message) => {
+    messages.map((message) => {
       const translated = translate(message, locale);
       return message.kind === 'jsx'
         ? [
@@ -449,13 +470,23 @@ export function generate() {
       write(variant, `kind-${kind}.jsx`, routeModule(writer, kindRoutes[kind]));
     }
     write(variant, 'micro.jsx', microModule(writer));
-    write(variant, 'index.js', indexModule(variant !== 'floor'));
+    write(variant, 'index.js', indexModule(variant));
   }
   for (const locale of LOCALES) {
     write(
       'unstable',
       `_gt/${locale}.json`,
       JSON.stringify(treeTranslations(locale))
+    );
+    write(
+      'unstable',
+      `_gt/${locale}.remaining.json`,
+      JSON.stringify(
+        treeTranslations(
+          locale,
+          allMessages.filter((message) => !isEmbedded(message))
+        )
+      )
     );
     write(
       'stable',

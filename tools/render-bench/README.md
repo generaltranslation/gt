@@ -10,12 +10,13 @@ and pseudo-translations for the ten locales in `gt.config.json`. The app is the
 same on every run. Each variant in `scripts/variants.mjs` builds it with a
 different API:
 
-| Variant           | Messages                                                |
-| ----------------- | ------------------------------------------------------- |
-| `unstable`        | `t` from `gt-react/unstable`, hashes from the compiler  |
-| `unstable-nohash` | the same without the compiler: `t` hashes as it renders |
-| `stable`          | `useGT()` and `<T>` from the published `gt-react`       |
-| `floor`           | precomputed strings and functions per locale            |
+| Variant           | Messages                                                  |
+| ----------------- | --------------------------------------------------------- |
+| `unstable`        | `t` from `gt-react/unstable`, hashes from the compiler    |
+| `unstable-inline` | the same, with each translation embedded at its call site |
+| `unstable-nohash` | the same without the compiler: `t` hashes as it renders   |
+| `stable`          | `useGT()` and `<T>` from the published `gt-react`         |
+| `floor`           | precomputed strings and functions per locale              |
 
 ## Running
 
