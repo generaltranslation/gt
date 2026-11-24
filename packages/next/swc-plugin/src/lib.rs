@@ -22,16 +22,8 @@ use swc_core::{
 
 impl VisitMut for TransformVisitor {
   fn visit_mut_module(&mut self, module: &mut Module) {
-    if self.settings.split_translations {
-      self.track_module_imports(module);
-    }
+    self.track_module_imports(module);
     module.visit_mut_children_with(self);
-  }
-
-  /// Process import declarations to track gt-next imports
-  fn visit_mut_import_decl(&mut self, import_decl: &mut ImportDecl) {
-    self.process_gt_import_declaration(import_decl);
-    import_decl.visit_mut_children_with(self);
   }
 
   /// Process variable declarations to track variables that shadow gt-next imports
@@ -181,16 +173,8 @@ impl VisitMut for TransformVisitor {
 
 impl Fold for TransformVisitor {
   fn fold_module(&mut self, module: Module) -> Module {
-    if self.settings.split_translations {
-      self.track_module_imports(&module);
-    }
+    self.track_module_imports(&module);
     module.fold_children_with(self)
-  }
-
-  /// Process import declarations to track GT-Next imports
-  fn fold_import_decl(&mut self, import_decl: ImportDecl) -> ImportDecl {
-    self.process_gt_import_declaration(&import_decl);
-    import_decl
   }
 
   /// Process variable declarations to track variables that shadow gt-next imports
