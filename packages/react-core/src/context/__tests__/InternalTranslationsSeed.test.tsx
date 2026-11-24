@@ -1,26 +1,30 @@
 import { useContext, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import type { Content } from '@generaltranslation/format';
 import type { I18nStore } from '../../i18n-store/I18nStore';
-import { getGTContext, type TranslationsSnapshot } from '../context';
+import { getGTContext } from '../context';
 import { InternalGTProvider } from '../InternalGTProvider';
-import {
-  InternalTranslationsSeed,
-  useSeededTranslations,
-} from '../InternalTranslationsSeed';
+import { InternalTranslationsSeed } from '../InternalTranslationsSeed';
+
+type Translations = Record<string, Record<string, Content>>;
 
 function Provider({
   translations,
   children,
 }: {
-  translations: TranslationsSnapshot;
+  translations: Translations;
   children?: ReactNode;
 }) {
   return (
     <InternalGTProvider
-      translations={useSeededTranslations(translations)}
+      translations={translations}
       locale='fr'
+      region={undefined}
+      enableI18n
       setLocale={vi.fn()}
+      setRegion={vi.fn()}
+      setEnableI18n={vi.fn()}
       i18nStore={{ updateTranslations: vi.fn() } as unknown as I18nStore}
     >
       {children}
@@ -29,7 +33,7 @@ function Provider({
 }
 
 function snapshotsOf(tree: (probe: ReactNode) => ReactNode) {
-  const snapshots: (TranslationsSnapshot | undefined)[] = [];
+  const snapshots: (Translations | undefined)[] = [];
   function Probe() {
     snapshots.push(useContext(getGTContext())?.translationsSnapshot);
     return null;
@@ -42,7 +46,7 @@ const root = { fr: { root: 'Racine', shared: 'Fournisseur' } };
 const page = { fr: { page: 'Page', shared: 'Graine' } };
 
 describe('InternalTranslationsSeed', () => {
-  it('leaves the translations of a provider with no seed above it as they are', () => {
+  it('leaves the snapshot of a provider with no seed above it as it is', () => {
     const [snapshot] = snapshotsOf((probe) => (
       <Provider translations={root}>{probe}</Provider>
     ));

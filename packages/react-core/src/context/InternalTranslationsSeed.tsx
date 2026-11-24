@@ -1,65 +1,36 @@
-import { createGlobalSingleton } from 'gt-i18n/internal';
-import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
+import { useContext, useEffect, useMemo, type ReactNode } from 'react';
 import {
-  createContext,
-  useContext,
-  useEffect,
-  useMemo,
-  type Context,
-  type ReactNode,
-} from 'react';
-import { getGTContext, type TranslationsSnapshot } from './context';
+  getGTContext,
+  getSeededTranslationsContext,
+  mergeTranslations,
+  type TranslationsSnapshot,
+} from './context';
 
 type InternalTranslationsSeedProps = {
   children?: ReactNode;
   translations: TranslationsSnapshot;
 };
 
-const seededTranslationsContextSingleton = createGlobalSingleton<
-  Context<TranslationsSnapshot | undefined>
->({
-  namespace: 'reactCore',
-  key: 'seededTranslationsContext',
-  notInitialized: () =>
-    createDiagnosticMessage({
-      source: '@generaltranslation/react-core',
-      severity: 'Error',
-      whatHappened:
-        'Cannot read the seeded translations context before it has been initialized',
-      why: 'the internal seeded translations context singleton is unavailable',
-    }),
-});
-
-if (!seededTranslationsContextSingleton.isInitialized()) {
-  seededTranslationsContextSingleton.set(
-    createContext<TranslationsSnapshot | undefined>(undefined)
-  );
-}
-
 const GTContext = getGTContext();
-const SeededTranslationsContext = seededTranslationsContextSingleton.get();
-
-function mergeTranslations(
-  base: TranslationsSnapshot,
-  layer: TranslationsSnapshot
-): TranslationsSnapshot {
-  const merged = { ...base };
-  for (const locale in layer) {
-    merged[locale] = { ...base[locale], ...layer[locale] };
-  }
-  return merged;
-}
+const SeededTranslationsContext = getSeededTranslationsContext();
 
 /**
- * Adds translations to those of the provider above it, and to those of a
- * provider below it that takes them from useSeededTranslations().
+ * Adds translations to those of the provider above it, and to those of any
+ * provider below it.
  */
 export function InternalTranslationsSeed({
   children,
   translations,
 }: InternalTranslationsSeedProps) {
   const parent = useContext(GTContext);
-  const seededTranslations = useSeededTranslations(translations);
+  const parentSeededTranslations = useContext(SeededTranslationsContext);
+  const seededTranslations = useMemo(
+    () =>
+      parentSeededTranslations
+        ? mergeTranslations(parentSeededTranslations, translations)
+        : translations,
+    [parentSeededTranslations, translations]
+  );
   const value = useMemo(
     () =>
       parent && {
@@ -85,19 +56,5 @@ export function InternalTranslationsSeed({
     <GTContext.Provider value={value}>{seeded}</GTContext.Provider>
   ) : (
     seeded
-  );
-}
-
-/** The translations of a provider, over those of the seeds above it. */
-export function useSeededTranslations(
-  translations: TranslationsSnapshot
-): TranslationsSnapshot {
-  const seededTranslations = useContext(SeededTranslationsContext);
-  return useMemo(
-    () =>
-      seededTranslations
-        ? mergeTranslations(seededTranslations, translations)
-        : translations,
-    [seededTranslations, translations]
   );
 }
