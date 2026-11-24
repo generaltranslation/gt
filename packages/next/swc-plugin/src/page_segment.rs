@@ -1,7 +1,5 @@
-use crate::ast::function_body;
 use serde::Deserialize;
 use swc_core::common::{SyntaxContext, DUMMY_SP};
-use swc_core::ecma::visit::{Visit, VisitWith};
 use swc_core::ecma::{ast::*, atoms::Atom};
 
 /// The `pageSegments` plugin option: wrap each server page of the App Router
@@ -9,12 +7,8 @@ use swc_core::ecma::{ast::*, atoms::Atom};
 #[derive(Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct PageSegmentsConfig {
-  /// The Turbopack root gt-next pins, which Turbopack names files from.
-  pub root: String,
   /// The App Router directory from the project directory: `app` or `src/app`.
   pub app_dir: String,
-  /// The page files of the app directory from the project directory.
-  pub pages: Vec<String>,
   /// The `pageExtensions` of the Next.js config.
   pub page_extensions: Vec<String>,
   /// Starts the `id` of every `GtSegment`, so the build step finds the pages
@@ -28,24 +22,37 @@ const SEGMENT_LOCAL: &str = "GtNext_Segment";
 const PAGE_LOCAL: &str = "GtNext_Page";
 const WRAPPER_NAME: &str = "GtNext_SegmentPage";
 const PROPS_NAME: &str = "props";
+const SERVER_REFERENCE_SOURCE: &str = "private-next-rsc-server-reference";
+const SERVER_REFERENCE_IMPORTED: &str = "registerServerReference";
 
-/// The path of `filename` from the project directory `cwd`, with `/`
-/// separators: Turbopack names files from `root`.
-fn project_relative_path(filename: &str, root: &str, cwd: &str) -> Option<String> {
+/// The paths `filename` can have from the project directory `cwd`, with `/`
+/// separators: Turbopack names files from its root, any ancestor of `cwd`.
+fn project_relative_paths(filename: &str, cwd: &str) -> Vec<String> {
   let filename = filename.replace('\\', "/");
+  let cwd = cwd.replace('\\', "/");
+  let cwd = cwd.trim_end_matches('/');
   let is_absolute = filename.starts_with('/') || filename.as_bytes().get(1) == Some(&b':');
-  let path = if is_absolute {
-    filename
-  } else {
-    format!(
-      "{}/{filename}",
-      root.replace('\\', "/").trim_end_matches('/')
-    )
-  };
-  path
-    .strip_prefix(cwd.replace('\\', "/").trim_end_matches('/'))?
-    .strip_prefix('/')
-    .map(str::to_string)
+  if is_absolute {
+    return filename
+      .strip_prefix(cwd)
+      .and_then(|path| path.strip_prefix('/'))
+      .map(str::to_string)
+      .into_iter()
+      .collect();
+  }
+  let parts: Vec<&str> = cwd.split('/').filter(|part| !part.is_empty()).collect();
+  (0..=parts.len())
+    .filter_map(|start| {
+      let cwd_from_root = parts[start..].join("/");
+      if cwd_from_root.is_empty() {
+        return Some(filename.clone());
+      }
+      filename
+        .strip_prefix(&cwd_from_root)?
+        .strip_prefix('/')
+        .map(str::to_string)
+    })
+    .collect()
 }
 
 fn page_id_from_project(relative: &str, config: &PageSegmentsConfig) -> Option<String> {
@@ -53,10 +60,6 @@ fn page_id_from_project(relative: &str, config: &PageSegmentsConfig) -> Option<S
     .strip_prefix(config.app_dir.trim_matches('/'))?
     .strip_prefix('/')?;
   let (directory, basename) = in_app.rsplit_once('/').unwrap_or(("", in_app));
-  // Next.js does not route private folders, so their files are ordinary modules.
-  if directory.split('/').any(|segment| segment.starts_with('_')) {
-    return None;
-  }
   let extension = basename.strip_prefix("page.")?;
   if !config
     .page_extensions
@@ -73,24 +76,24 @@ fn page_id_from_project(relative: &str, config: &PageSegmentsConfig) -> Option<S
 }
 
 /// The id of a page file of the App Router, as Turbopack names its entry:
-/// `app/` and its path in the app directory, without the extension.
+/// `app/` and its path in the app directory, without the extension. None when
+/// the paths the file can have name different pages.
 pub fn page_id(filename: &str, cwd: &str, config: &PageSegmentsConfig) -> Option<String> {
-  project_relative_path(filename, &config.root, cwd)
-    .filter(|relative| config.pages.contains(relative))
-    .and_then(|relative| page_id_from_project(&relative, config))
+  let mut ids = project_relative_paths(filename, cwd)
+    .into_iter()
+    .filter_map(|relative| page_id_from_project(&relative, config));
+  let id = ids.next()?;
+  ids.all(|other| other == id).then_some(id)
 }
 
 /// The file name as the plugin receives it, with `/` separators and without
-/// its last extension, as Turbopack keys the page's entry: the build step
-/// matches it to that key, whatever the id guessed.
+/// the extension: the build step matches it to the key of the page's entry,
+/// whatever the id guessed.
 fn page_file(filename: &str) -> String {
   let filename = filename.replace('\\', "/");
-  let (directory, basename) = filename.rsplit_once('/').unwrap_or(("", &filename));
-  let stem = basename.rsplit_once('.').map_or(basename, |(stem, _)| stem);
-  if directory.is_empty() {
-    stem.to_string()
-  } else {
-    format!("{directory}/{stem}")
+  match filename.rsplit_once('/') {
+    Some((directory, _)) => format!("{directory}/page"),
+    None => "page".to_string(),
   }
 }
 
@@ -120,6 +123,69 @@ fn has_directive(module: &Module) -> bool {
       _ => None,
     })
     .any(|directive| directive != "use strict")
+}
+
+/// Whether the default export is a server reference, as Next.js compiles a
+/// `'use cache'` page before this plugin runs: Next.js passes it props that a
+/// wrapper would not pass on.
+fn exports_server_reference_as_default(module: &Module) -> bool {
+  let register = module.body.iter().find_map(|item| match item {
+    ModuleItem::ModuleDecl(ModuleDecl::Import(import))
+      if import.src.value == SERVER_REFERENCE_SOURCE =>
+    {
+      import
+        .specifiers
+        .iter()
+        .find_map(|specifier| match specifier {
+          ImportSpecifier::Named(named) => {
+            let imported = match &named.imported {
+              Some(ModuleExportName::Ident(imported)) => &imported.sym,
+              Some(ModuleExportName::Str(_)) => return None,
+              None => &named.local.sym,
+            };
+            (imported == SERVER_REFERENCE_IMPORTED).then(|| named.local.sym.clone())
+          }
+          _ => None,
+        })
+    }
+    _ => None,
+  });
+  let default_export = module.body.iter().find_map(|item| match item {
+    ModuleItem::ModuleDecl(ModuleDecl::ExportDefaultExpr(ExportDefaultExpr { expr, .. })) => {
+      match &**expr {
+        Expr::Ident(name) => Some(name.sym.clone()),
+        _ => None,
+      }
+    }
+    ModuleItem::ModuleDecl(ModuleDecl::ExportDefaultDecl(ExportDefaultDecl {
+      decl: DefaultDecl::Fn(FnExpr {
+        ident: Some(name), ..
+      }),
+      ..
+    })) => Some(name.sym.clone()),
+    _ => None,
+  });
+  let (Some(register), Some(default_export)) = (register, default_export) else {
+    return false;
+  };
+  module.body.iter().any(|item| {
+    let ModuleItem::Stmt(Stmt::Expr(ExprStmt { expr, .. })) = item else {
+      return false;
+    };
+    let Expr::Call(CallExpr {
+      callee: Callee::Expr(callee),
+      args,
+      ..
+    }) = &**expr
+    else {
+      return false;
+    };
+    matches!(&**callee, Expr::Ident(callee) if callee.sym == register)
+      && matches!(
+        args.first(),
+        Some(ExprOrSpread { spread: None, expr }) if matches!(&**expr, Expr::Ident(name) if name.sym == default_export)
+      )
+  })
 }
 
 const DYNAMIC: &str = "dynamic";
@@ -194,65 +260,6 @@ fn declares_function(module: &Module, name: &Atom) -> bool {
       _ => false,
     }
   })
-}
-
-/// Finds the binding `name` anywhere in what it visits.
-struct Names<'a> {
-  name: &'a Id,
-  found: bool,
-}
-
-impl Visit for Names<'_> {
-  fn visit_ident(&mut self, ident: &Ident) {
-    self.found |= ident.to_id() == *self.name;
-  }
-}
-
-fn names<'a>(node: &impl VisitWith<Names<'a>>, name: &'a Id) -> bool {
-  let mut names = Names { name, found: false };
-  node.visit_with(&mut names);
-  names.found
-}
-
-/// Finds an assignment that may write `name`; a property write is not one.
-struct Assigns<'a> {
-  name: &'a Id,
-  found: bool,
-}
-
-impl Visit for Assigns<'_> {
-  fn visit_simple_assign_target(&mut self, target: &SimpleAssignTarget) {
-    self.found |= !matches!(
-      target,
-      SimpleAssignTarget::Member(_)
-        | SimpleAssignTarget::SuperProp(_)
-        | SimpleAssignTarget::OptChain(_)
-    ) && names(target, self.name);
-    target.visit_children_with(self);
-  }
-
-  fn visit_assign_target_pat(&mut self, target: &AssignTargetPat) {
-    self.found |= names(target, self.name);
-    target.visit_children_with(self);
-  }
-
-  fn visit_for_head(&mut self, head: &ForHead) {
-    self.found |= matches!(head, ForHead::Pat(pat) if names(&**pat, self.name));
-    head.visit_children_with(self);
-  }
-
-  fn visit_update_expr(&mut self, update: &UpdateExpr) {
-    self.found |= !matches!(&*update.arg, Expr::Member(_)) && names(&*update.arg, self.name);
-    update.visit_children_with(self);
-  }
-}
-
-/// Whether the module may assign `name`: an `export default function` binding
-/// is live, so Next.js renders what it was last set to.
-fn assigns(module: &Module, name: &Id) -> bool {
-  let mut assigns = Assigns { name, found: false };
-  module.visit_with(&mut assigns);
-  assigns.found
 }
 
 fn ident(name: &str) -> Ident {
@@ -339,11 +346,21 @@ fn segment_page(id: &str, file: &str) -> ModuleItem {
       decorators: vec![],
       pat: Pat::Ident(ident(PROPS_NAME).into()),
     }],
-    body: Some(function_body(vec![Stmt::Return(ReturnStmt {
+    decorators: vec![],
+    span: DUMMY_SP,
+    ctxt: SyntaxContext::empty(),
+    body: Some(BlockStmt {
       span: DUMMY_SP,
-      arg: Some(Box::new(Expr::JSXElement(Box::new(segment)))),
-    })])),
-    ..Default::default()
+      ctxt: SyntaxContext::empty(),
+      stmts: vec![Stmt::Return(ReturnStmt {
+        span: DUMMY_SP,
+        arg: Some(Box::new(Expr::JSXElement(Box::new(segment)))),
+      })],
+    }),
+    is_generator: false,
+    is_async: false,
+    type_params: None,
+    return_type: None,
   };
   ModuleItem::ModuleDecl(ModuleDecl::ExportDefaultDecl(ExportDefaultDecl {
     span: DUMMY_SP,
@@ -354,8 +371,9 @@ fn segment_page(id: &str, file: &str) -> ModuleItem {
   }))
 }
 
-/// None for a default export that is not a function this module writes: the
-/// plugin cannot tell what an imported or computed value is.
+/// None for a default export that is not a function this module writes: an
+/// imported or computed page can be a `'use cache'` function, which Next.js
+/// handles differently only as the default export itself.
 fn unexport_page(item: &ModuleItem, module: &Module) -> Option<Vec<ModuleItem>> {
   match item {
     ModuleItem::ModuleDecl(ModuleDecl::ExportDefaultDecl(ExportDefaultDecl {
@@ -364,18 +382,14 @@ fn unexport_page(item: &ModuleItem, module: &Module) -> Option<Vec<ModuleItem>> 
         function,
       }),
       ..
-    }))
-      if !assigns(module, &name.to_id()) =>
-    {
-      Some(vec![
-        ModuleItem::Stmt(Stmt::Decl(Decl::Fn(FnDecl {
-          ident: name.clone(),
-          declare: false,
-          function: function.clone(),
-        }))),
-        page_binding(Box::new(Expr::Ident(name.clone()))),
-      ])
-    }
+    })) => Some(vec![
+      ModuleItem::Stmt(Stmt::Decl(Decl::Fn(FnDecl {
+        ident: name.clone(),
+        declare: false,
+        function: function.clone(),
+      }))),
+      page_binding(Box::new(Expr::Ident(name.clone()))),
+    ]),
     ModuleItem::ModuleDecl(ModuleDecl::ExportDefaultDecl(ExportDefaultDecl {
       decl: DefaultDecl::Fn(function @ FnExpr { ident: None, .. }),
       ..
@@ -410,7 +424,7 @@ fn wrap_page(module: &mut Module, filename: &str, cwd: &str, config: &PageSegmen
   let Some(id) = page_id(filename, cwd, config) else {
     return;
   };
-  if has_directive(module) || may_be_static(module) {
+  if has_directive(module) || exports_server_reference_as_default(module) || may_be_static(module) {
     return;
   }
   let Some((index, replacement)) =
@@ -431,37 +445,17 @@ fn wrap_page(module: &mut Module, filename: &str, cwd: &str, config: &PageSegmen
 #[cfg(test)]
 mod tests {
   use super::*;
-  use swc_core::common::{sync::Lrc, FileName, Mark, SourceMap};
+  use swc_core::common::{sync::Lrc, FileName, SourceMap};
   use swc_core::ecma::codegen::{to_code_default, Node};
   use swc_core::ecma::parser::{Parser, StringInput, Syntax, TsSyntax};
-  use swc_core::ecma::transforms::base::resolver;
-  use swc_core::ecma::visit::VisitMutWith;
 
-  const ROOT: &str = "/repo";
   const CWD: &str = "/repo/apps/web";
   const PAGE: &str = "/repo/apps/web/app/orders/page.tsx";
   const ID_PREFIX: &str = "test-page:";
 
-  const PAGES: &[&str] = &[
-    "app/page.js",
-    "app/page.tsx",
-    "app/orders/page.tsx",
-    "app/orders/page.page.tsx",
-    "app/page.page.tsx",
-    "app/orders/page.mdx",
-    "app/(shop)/cart/page.tsx",
-    "app/item/[id]/page.jsx",
-    "app/dash/@panel/page.ts",
-    "app/web/page.tsx",
-    "app/%5Flib/page.tsx",
-    "src/app/orders/page.tsx",
-  ];
-
   fn config(app_dir: &str, page_extensions: &[&str]) -> PageSegmentsConfig {
     PageSegmentsConfig {
-      root: ROOT.to_string(),
       app_dir: app_dir.to_string(),
-      pages: PAGES.iter().map(|page| page.to_string()).collect(),
       page_extensions: page_extensions
         .iter()
         .map(|extension| extension.to_string())
@@ -491,17 +485,13 @@ mod tests {
     to_code_default(Default::default(), None, node)
   }
 
-  /// Transforms `code` after the resolver, as SWC runs a plugin.
   fn transformed(code: &str, filename: &str, config: Option<&PageSegmentsConfig>) -> Module {
-    swc_core::common::GLOBALS.set(&Default::default(), || {
-      let mut program = Program::Module(parse(code));
-      program.visit_mut_with(&mut resolver(Mark::new(), Mark::new(), true));
-      transform(&mut program, config, Some(filename), Some(CWD));
-      match program {
-        Program::Module(module) => module,
-        Program::Script(_) => panic!("not a module"),
-      }
-    })
+    let mut program = Program::Module(parse(code));
+    transform(&mut program, config, Some(filename), Some(CWD));
+    match program {
+      Program::Module(module) => module,
+      Program::Script(_) => panic!("not a module"),
+    }
   }
 
   /// What a wrapped page renders, read from its structure rather than from
@@ -746,34 +736,6 @@ mod tests {
   }
 
   #[test]
-  fn wraps_no_named_default_function_that_the_module_reassigns() {
-    let page = "export default function Orders() { return <p />; }";
-    for (setup, wraps) in [
-      ("Orders.displayName = 'Orders';", true),
-      ("pages.Orders = Other;", true),
-      ("function setup(Orders) { return Orders; }", true),
-      ("function setup(Orders) { Orders = Other; }", true),
-      ("Orders = Other;", false),
-      ("(Orders) = Other;", false),
-      ("(Orders as any) = Other;", false),
-      ("Orders ||= Other;", false),
-      ("Orders++;", false),
-      ("[Orders] = [Other];", false),
-      ("({ page: Orders } = pages);", false),
-      ("({ Orders = Other } = pages);", false),
-      ("for (Orders of pages) {}", false),
-      ("function setup() { Orders = Other; }", false),
-    ] {
-      let code_before = format!("{page}\n{setup}");
-      let module = transformed(&code_before, PAGE, Some(&app()));
-      assert_eq!(read_wrapped_page(&module).is_some(), wraps, "{setup}");
-      if !wraps {
-        assert_eq!(code(&module), code(&parse(&code_before)), "{setup}");
-      }
-    }
-  }
-
-  #[test]
   fn writes_the_file_name_it_received_beside_the_id() {
     for (filename, file) in [
       (
@@ -782,7 +744,7 @@ mod tests {
       ),
       (
         "/repo/apps/web/app/page.page.tsx",
-        "/repo/apps/web/app/page.page",
+        "/repo/apps/web/app/page",
       ),
       (
         "apps\\web\\app\\orders\\page.tsx",
@@ -805,9 +767,17 @@ mod tests {
   #[test]
   fn leaves_files_it_does_not_wrap_unchanged() {
     let page = "export default function Page() { return <p />; }";
+    // A 'use cache' page as Next.js compiles it before this plugin runs.
+    let cached_page = r#"import { registerServerReference } from "private-next-rsc-server-reference";
+import { cache as $$cache__ } from "private-next-rsc-cache-wrapper";
+const $$RSC_SERVER_CACHE_0_INNER = async function Page({ params }) { return <p>{(await params).id}</p>; };
+export var $$RSC_SERVER_CACHE_0 = function Page() { return $$cache__("default", "c0", 0, $$RSC_SERVER_CACHE_0_INNER, Array.prototype.slice.call(arguments, 0, 1)); };
+registerServerReference($$RSC_SERVER_CACHE_0, "c0", null);
+export default $$RSC_SERVER_CACHE_0;"#;
     for (code_before, filename, config) in [
       (format!("'use client';\n{page}"), PAGE, app()),
       (format!("\"use server\";\n{page}"), PAGE, app()),
+      (cached_page.to_string(), PAGE, app()),
       (
         page.to_string(),
         "/repo/apps/web/app/orders/layout.tsx",
@@ -841,11 +811,6 @@ mod tests {
       (
         page.to_string(),
         "/repo/apps/other/app/orders/page.tsx",
-        app(),
-      ),
-      (
-        "export default function amount() { return 41; }".to_string(),
-        "app/orders/page.tsx",
         app(),
       ),
       (page.to_string(), PAGE, config("app", &["js"])),
@@ -891,17 +856,13 @@ mod tests {
   #[test]
   fn names_pages_as_turbopack_names_their_entries() {
     let src_app = config("src/app", &["tsx", "ts", "jsx", "js"]);
-    let rooted = |root: &str, config: PageSegmentsConfig| PageSegmentsConfig {
-      root: root.to_string(),
-      ..config
-    };
     for (filename, cwd, config, id) in [
       (PAGE, CWD, app(), Some("app/orders/page")),
       ("/repo/apps/web/app/page.js", CWD, app(), Some("app/page")),
       (
         "repo/apps/web/app/(shop)/cart/page.tsx",
         CWD,
-        rooted("/", app()),
+        app(),
         Some("app/(shop)/cart/page"),
       ),
       (
@@ -913,54 +874,31 @@ mod tests {
       (
         "web/app/dash/@panel/page.ts",
         CWD,
-        rooted("/repo/apps/", app()),
+        app(),
         Some("app/dash/@panel/page"),
       ),
-      (
-        "app/orders/page.tsx",
-        CWD,
-        rooted(CWD, app()),
-        Some("app/orders/page"),
-      ),
-      // The workspace root's own app folder, named as the project's page.
-      ("app/orders/page.tsx", CWD, app(), None),
-      ("app/gt-review-helper/page.ts", CWD, app(), None),
-      // A project in a directory named app.
-      (
-        "app/page.tsx",
-        "/srv/app",
-        rooted("/srv/app", app()),
-        Some("app/page"),
-      ),
-      (
-        "app/app/orders/page.tsx",
-        "/srv/app",
-        rooted("/srv", app()),
-        Some("app/orders/page"),
-      ),
+      ("app/orders/page.tsx", CWD, app(), Some("app/orders/page")),
+      ("app/web/page.tsx", "/repo/web", app(), Some("app/web/page")),
+      // A project in a directory named app, read from it or from its parent.
+      ("app/page.tsx", "/srv/app", app(), Some("app/page")),
       (
         "app/orders/page.tsx",
         "/srv/app",
-        rooted("/srv", app()),
-        None,
+        app(),
+        Some("app/orders/page"),
       ),
-      ("/repo/apps/web/app/orders/list/page.tsx", CWD, app(), None),
+      ("app/app/orders/page.tsx", "/srv/app", app(), None),
+      ("app/app/page.tsx", "/srv/app", app(), None),
       (
         "src/app/orders/page.tsx",
-        "/srv",
-        rooted("/srv", src_app.clone()),
+        "/srv/src",
+        src_app.clone(),
         Some("app/orders/page"),
       ),
       (
         "/repo/apps/web/src/app/orders/page.tsx",
         CWD,
         src_app.clone(),
-        Some("app/orders/page"),
-      ),
-      (
-        "web\\app\\orders\\page.tsx",
-        "C:\\repo\\web",
-        rooted("C:\\repo", app()),
         Some("app/orders/page"),
       ),
       (
@@ -982,32 +920,6 @@ mod tests {
         None,
       ),
       ("/repo/apps/web/app/orders/page.mdx", CWD, app(), None),
-      ("/repo/apps/web/app/_lib/page.ts", CWD, app(), None),
-      ("/repo/apps/web/app/_lib/reports/page.ts", CWD, app(), None),
-      (
-        "/repo/apps/web/app/orders/_components/page.tsx",
-        CWD,
-        app(),
-        None,
-      ),
-      (
-        "/repo/apps/web/src/app/_lib/page.tsx",
-        CWD,
-        src_app.clone(),
-        None,
-      ),
-      (
-        "/repo/apps/web/app/%5Flib/page.tsx",
-        CWD,
-        app(),
-        Some("app/%5Flib/page"),
-      ),
-      (
-        "/repo/_apps/web/app/orders/page.tsx",
-        "/repo/_apps/web",
-        app(),
-        Some("app/orders/page"),
-      ),
       (
         "/repo/apps/web/app/orders/page.tsx",
         "/repo/apps/we",
@@ -1019,8 +931,7 @@ mod tests {
       assert_eq!(
         page_id(filename, cwd, &config).as_deref(),
         id,
-        "{filename} from {} in {cwd}",
-        config.root
+        "{filename} in {cwd}"
       );
     }
   }
@@ -1050,14 +961,12 @@ mod tests {
     assert_eq!(page_segments("{}"), Some(None));
     assert_eq!(
       page_segments(
-        r#"{"pageSegments":{"root":"/repo","appDir":"src/app","pages":["src/app/page.tsx"],"pageExtensions":["tsx","mdx"],"idPrefix":"gt-next-page:"}}"#
+        r#"{"pageSegments":{"appDir":"src/app","pageExtensions":["tsx","mdx"],"idPrefix":"gt-next-page:"}}"#
       ),
       Some(Some(format!(
         "{:?}",
         PageSegmentsConfig {
-          root: "/repo".to_string(),
           app_dir: "src/app".to_string(),
-          pages: vec!["src/app/page.tsx".to_string()],
           page_extensions: vec!["tsx".to_string(), "mdx".to_string()],
           id_prefix: "gt-next-page:".to_string(),
         }
