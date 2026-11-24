@@ -782,6 +782,10 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     },
   };
 
+  const splitTranslations = splitsTranslations(
+    props.experimentalSplitTranslations,
+    mergedExperimentalCompilerOptions.type
+  );
   const userCompiler: NextCompilerConfig = internalNextConfig.compiler ?? {};
   const splitTranslationsCompiler: NextCompilerConfig = {
     ...userCompiler,
@@ -793,10 +797,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
 
   const config: NextConfig = {
     ...internalNextConfig,
-    ...(splitsTranslations(
-      props.experimentalSplitTranslations,
-      mergedExperimentalCompilerOptions.type
-    ) && { compiler: splitTranslationsCompiler }),
+    ...(splitTranslations && { compiler: splitTranslationsCompiler }),
     transpilePackages: Array.from(
       new Set([...(internalNextConfig.transpilePackages || []), 'gt-next'])
     ),
