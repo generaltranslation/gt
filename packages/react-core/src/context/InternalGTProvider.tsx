@@ -1,8 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
+import { useContext, useEffect, useMemo, type ReactNode } from 'react';
 import { I18nStore } from '../i18n-store/I18nStore';
 import type { LocaleKey, Hash } from 'gt-i18n/internal';
 import type { Content } from '@generaltranslation/format';
-import { getGTContext } from './context';
+import {
+  getGTContext,
+  getSeededTranslationsContext,
+  mergeTranslations,
+} from './context';
 import type { OnMissingTranslation } from '../hooks/utils/missing-translation';
 
 export type InternalGTProviderProps = {
@@ -18,10 +22,7 @@ export type InternalGTProviderProps = {
 
 // ===== Component ===== //
 const GTContext = getGTContext();
-
-// A layout effect runs before the passive effects of the components below, so a child's effect that calls getGT() finds what this provider set up. On a server it would only warn, and nothing reads it there.
-export const useEffectBeforeChildren =
-  typeof window === 'undefined' ? useEffect : useLayoutEffect;
+const SeededTranslationsContext = getSeededTranslationsContext();
 /**
  * - Shared provider logic btwn client and server providers
  * - This is not userfacing, it should be wrapped in a userfacing provider with runtime-specific logic
@@ -38,21 +39,39 @@ export function InternalGTProvider({
   i18nStore,
   onMissingTranslation,
 }: InternalGTProviderProps) {
+  const seededTranslations = useContext(SeededTranslationsContext);
+  const translationsSnapshot = useMemo(
+    () =>
+      seededTranslations
+        ? mergeTranslations(seededTranslations, translations)
+        : translations,
+    [seededTranslations, translations]
+  );
   const value = useMemo(
     () => ({
-      translationsSnapshot: translations,
+      translationsSnapshot,
       i18nStore,
       locale,
       setLocale,
       onMissingTranslation,
     }),
-    [translations, i18nStore, locale, setLocale, onMissingTranslation]
+    [
+      translationsSnapshot,
+      i18nStore,
+      locale,
+      region,
+      enableI18n,
+      setLocale,
+      setRegion,
+      setEnableI18n,
+      onMissingTranslation,
+    ]
   );
 
   // Update cache with data from server, do not emit events
-  useEffectBeforeChildren(() => {
-    i18nStore.updateTranslations(translations);
-  }, [translations, i18nStore]);
+  useEffect(() => {
+    i18nStore.updateTranslations(translationsSnapshot);
+  }, [translationsSnapshot, i18nStore]);
 
   return <GTContext.Provider value={value}>{children}</GTContext.Provider>;
 }
