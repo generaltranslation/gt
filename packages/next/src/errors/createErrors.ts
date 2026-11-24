@@ -4,7 +4,11 @@ import {
   createGtNextDiagnostic,
   createGtNextPluginDiagnostic,
 } from './diagnostics';
-import { BABEL_PLUGIN_SUPPORT, SWC_PLUGIN_SUPPORT } from '../plugin/constants';
+import {
+  AFTER_PRODUCTION_COMPILE_SUPPORT,
+  BABEL_PLUGIN_SUPPORT,
+  SWC_PLUGIN_SUPPORT,
+} from '../plugin/constants';
 
 export const createUnresolvedNextVersionError = (error: Error) =>
   createGtNextDiagnostic({
@@ -131,37 +135,25 @@ export const autoJsxInjectionCompilerWarning = createGtNextPluginDiagnostic({
   fix: "Set experimentalCompilerOptions.type to 'babel' in withGTConfig() and build with webpack",
 });
 
+const splitTranslationsWayOut =
+  'Client components are sent every translation, as without the option';
+
 export const splitTranslationsCompilerWarning = createGtNextPluginDiagnostic({
   severity: 'Warning',
   whatHappened:
-    'experimentalSplitTranslations reads the hashes the GT SWC plugin writes, and this build does not run it with compileTimeHash',
-  wayOut: 'Client components are sent every translation, as without the option',
-  fix: `Set experimentalCompilerOptions.type in withGTConfig() to 'swc', which needs next@${SWC_PLUGIN_SUPPORT} or newer, and leave compileTimeHash on`,
+    'experimentalSplitTranslations reads the hashes a GT compiler writes, and this build runs no GT compiler',
+  wayOut: splitTranslationsWayOut,
+  fix: `Set experimentalCompilerOptions.type in withGTConfig() to 'swc', which needs next@${SWC_PLUGIN_SUPPORT} or newer, or to 'babel', which needs webpack and react@${BABEL_PLUGIN_SUPPORT} or newer`,
 });
 
-export const unreadableSourceMapWarning = (file: string) =>
-  createGtNextPluginDiagnostic({
+export const splitTranslationsNextVersionWarning = createGtNextPluginDiagnostic(
+  {
     severity: 'Warning',
-    whatHappened: `The source map in ${file} could not be read`,
-    wayOut:
-      'experimentalSplitTranslations filled the code and left the source map as it was',
-  });
-
-export const nextInternalUnavailableWarning = (id: string) =>
-  createGtNextPluginDiagnostic({
-    severity: 'Warning',
-    whatHappened: `experimentalSplitTranslations could not load ${id} from this version of Next.js`,
-    wayOut:
-      'Translations are sent from the root layout instead of with each page',
-  });
-
-export const runtimeHashedClientTWarning = (file: string) =>
-  createGtNextPluginDiagnostic({
-    severity: 'Warning',
-    whatHappened: `experimentalSplitTranslations sends client components every translation in this build`,
-    why: `${file} holds a <T> that is hashed when it renders, which can match any translation`,
-    fix: 'Keep <Derive>, derive() and autoderived content out of the <T> of client components',
-  });
+    whatHappened: `experimentalSplitTranslations requires next@${AFTER_PRODUCTION_COMPILE_SUPPORT} or newer`,
+    wayOut: splitTranslationsWayOut,
+    fix: 'Update Next.js, or turn experimentalSplitTranslations off',
+  }
+);
 
 export const customGetLocaleUnresolvedWarning = createGtNextDiagnostic({
   whatHappened: 'Custom getLocale() could not be resolved',

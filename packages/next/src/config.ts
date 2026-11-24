@@ -28,8 +28,8 @@ import {
   invalidLocalesError,
   createProjectIdMismatchError,
   projectIdMissingWarn,
-  nextInternalUnavailableWarning,
   splitTranslationsCompilerWarning,
+  splitTranslationsNextVersionWarning,
   standardizedCanonicalLocalesWarning,
   unresolvedLoadDictionaryBuildError,
   unresolvedLoadTranslationsBuildError,
@@ -38,18 +38,14 @@ import {
 import { compilePathRegex } from './utils/pathRegex';
 import { isValidLocale, standardizeLocale } from '@generaltranslation/format';
 import {
+  afterProductionCompileSupported,
   localeRefreshSupported,
   rootParamStability,
   swcPluginWasmFileName,
   turboConfigStable,
 } from './plugin/getStableNextVersionInfo';
 import { distDir, nodeRequire } from './plugin/nodeCompat';
-import {
-  defaultHoistThreshold,
-  fillSplitTranslations,
-} from './plugin/fillSplitTranslations';
-import type { PageSegments } from './plugin/layoutDynamic';
-import { PAGE_ID_PREFIX } from './provider/splitTranslationsPlaceholders';
+import { fillServerOnlyHashes } from './plugin/fillServerOnlyHashes';
 import { validateCompiler } from './config-dir/utils/validateCompiler';
 import {
   REQUEST_FUNCTION_ALIASES,
@@ -107,94 +103,28 @@ type NextCompilerConfig = NonNullable<NextConfig['compiler']> & {
 };
 
 /**
- * Whether this build runs fillSplitTranslations, warning when the option is on
+ * Whether this build runs fillServerOnlyHashes, warning when the option is on
  * and cannot work.
  */
 function splitsTranslations(
   option: BaseWithGTConfigProps['experimentalSplitTranslations'],
-  compilerOptions: CompilerOptions
+  compilerType: CompilerOptions['type']
 ): boolean {
-  if (!option) return false;
-  // The Babel compiler leaves a <T> whose hash depends on a runtime value
-  // unhashed, and that hash can equal one only server components render.
-  if (compilerOptions.type !== 'swc' || !compilerOptions.compileTimeHash) {
+  // The compiler loads Babel, so a build that sets neither does not load it.
+  if (option === undefined && !process.env.GT_SPLIT_TRANSLATIONS) return false;
+  const { isSplitTranslationsEnabled } = nodeRequire(
+    '@generaltranslation/compiler'
+  ) as typeof import('@generaltranslation/compiler');
+  if (!isSplitTranslationsEnabled(option)) return false;
+  if (!afterProductionCompileSupported) {
+    console.warn(splitTranslationsNextVersionWarning);
+    return false;
+  }
+  if (compilerType === 'none') {
     console.warn(splitTranslationsCompilerWarning);
     return false;
   }
   return true;
-}
-
-// Placement reads the entries of Turbopack's client reference manifests, which
-// webpack's do not list, after a production compile.
-function getPageSegmentsAppDir(nextConfig: NextConfig): string | undefined {
-  if (!process.env.TURBOPACK || process.env.NODE_ENV === 'development') {
-    return undefined;
-  }
-  // GtSegment reads the locale above any <Suspense> of the page, which fails
-  // the Cache Components prerender of a page that reads it only inside one.
-  // Next.js promotes experimental.cacheComponents after this config runs.
-  const { useCache, cacheComponents } = (nextConfig.experimental ?? {}) as {
-    useCache?: boolean;
-    cacheComponents?: boolean;
-  };
-  if (nextConfig.cacheComponents || cacheComponents || useCache) {
-    return undefined;
-  }
-  // A static export renders every page without a request.
-  if (nextConfig.output === 'export') return undefined;
-  // Next.js reads src/app only when there is no app directory.
-  return ['app', 'src/app'].find((appDir) =>
-    fs.existsSync(path.join(process.cwd(), appDir))
-  );
-}
-
-// Next.js can move its internals, and without them no page is wrapped.
-function requireNextInternal<Internal>(id: string): Internal | undefined {
-  try {
-    return nodeRequire(id) as Internal;
-  } catch {
-    console.warn(nextInternalUnavailableWarning(id));
-    return undefined;
-  }
-}
-
-// The SWC plugin resolves the file names Turbopack gives it from this root,
-// which withGTConfig() pins: the user's, else the one Next.js would find.
-function getTurbopackRoot(nextConfig: NextConfig): string | undefined {
-  // Next.js prefers a deployment's tracing root to the config's turbopack.root.
-  if (process.env.NEXT_PRIVATE_OUTPUT_TRACE_ROOT) return undefined;
-  const roots = new Set(
-    [nextConfig.outputFileTracingRoot, nextConfig.turbopack?.root]
-      .filter((root): root is string => !!root)
-      .map((root) => path.resolve(root))
-  );
-  if (roots.size) return roots.size === 1 ? Array.from(roots)[0] : undefined;
-  const { findRootDirAndLockFiles, findRootDir } =
-    requireNextInternal<{
-      findRootDirAndLockFiles?: (dir: string) => { rootDir?: string };
-      findRootDir?: (dir: string) => string | undefined;
-    }>('next/dist/lib/find-root') ?? {};
-  return findRootDirAndLockFiles
-    ? findRootDirAndLockFiles(process.cwd()).rootDir
-    : findRootDir?.(process.cwd());
-}
-
-// The SWC plugin wraps only these files: Turbopack names files from a root
-// that Next.js or a deployment adapter can still change after this runs.
-function findPageFiles({ appDir, pageExtensions }: PageSegments): string[] {
-  const read = (directory: string): string[] =>
-    fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-      const file = path.posix.join(directory, entry.name);
-      if (entry.isDirectory()) {
-        return entry.name.startsWith('_') ? [] : read(file);
-      }
-      return pageExtensions.some(
-        (extension) => entry.name === `page.${extension}`
-      )
-        ? [file]
-        : [];
-    });
-  return read(appDir);
 }
 
 function isThenable(value: unknown): value is PromiseLike<NextConfig> {
@@ -338,13 +268,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
         })
       );
     }
-    // A withGTConfig() prop only, so the file's value neither applies nor conflicts.
-    const { experimentalSplitTranslations: _, ...fileConfig } = parseGTConfig(
-      GTNextConfigSchema,
-      fileContent,
-      configPath
-    );
-    loadedConfig = fileConfig;
+    loadedConfig = parseGTConfig(GTNextConfigSchema, fileContent, configPath);
   }
   // next.config.js is often plain JavaScript, so props are not type-checked.
   parseGTConfig(
@@ -858,10 +782,21 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     },
   };
 
+  const userCompiler: NextCompilerConfig = internalNextConfig.compiler ?? {};
+  const splitTranslationsCompiler: NextCompilerConfig = {
+    ...userCompiler,
+    runAfterProductionCompile: async (metadata) => {
+      await userCompiler.runAfterProductionCompile?.(metadata);
+      fillServerOnlyHashes(metadata.distDir);
+    },
+  };
+
   const config: NextConfig = {
     ...internalNextConfig,
-    ...(splitTranslations && { compiler: splitTranslationsCompiler }),
-    ...(pageSegments && { outputFileTracingRoot: turbopackRoot }),
+    ...(splitsTranslations(
+      props.experimentalSplitTranslations,
+      mergedExperimentalCompilerOptions.type
+    ) && { compiler: splitTranslationsCompiler }),
     transpilePackages: Array.from(
       new Set([...(internalNextConfig.transpilePackages || []), 'gt-next'])
     ),
@@ -963,6 +898,9 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
                 // Without a file, the compiler warns that there is no config.
                 ...(configFileExists && { gtConfig: loadedConfig }),
                 autoJsxImportSource: 'gt-next',
+                // The compiler would read GT_SPLIT_TRANSLATIONS as its own
+                // split by chunk, which fails every webpack build.
+                experimentalSplitTranslations: { enabled: false },
               })
             );
           } catch (e) {

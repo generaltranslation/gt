@@ -14,14 +14,9 @@ const {
   mockGetLocale,
   mockLoadTranslations,
   mockClientGTProvider,
-  mockClientTranslationsSeed,
-  mockGetLookupTranslation,
   mockPlaceholder,
 } = vi.hoisted(() => ({
-  mockPlaceholder: {
-    filled: '__gt_next_server_only_hashes_q7Zk2W__[]',
-    pages: '__gt_next_page_hashes_q7Zk2W__[]',
-  },
+  mockPlaceholder: { filled: 'gt-next-server-only-hashes[]' },
   mockGetI18nConfig: vi.fn(),
   mockGetLocale: vi.fn(),
   mockLoadTranslations: vi.fn(),
@@ -53,18 +48,10 @@ vi.mock('../../utils/client-boundary', () => ({
   Client_GTProvider: mockClientGTProvider,
 }));
 
-vi.mock('../../utils/client-seed-boundary', () => ({
-  Client_TranslationsSeed: mockClientTranslationsSeed,
-}));
-
 // The literal as a build with experimentalSplitTranslations leaves it.
-vi.mock('../splitTranslationsPlaceholders', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
+vi.mock('../serverOnlyHashesPlaceholder', () => ({
   get SERVER_ONLY_HASHES_PLACEHOLDER() {
     return mockPlaceholder.filled;
-  },
-  get PAGE_HASHES_PLACEHOLDER() {
-    return mockPlaceholder.pages;
   },
 }));
 
@@ -113,10 +100,10 @@ describe('GTProvider', () => {
 
   it('leaves out the translations of the messages the build listed as server-only', async () => {
     mockPlaceholder.filled =
-      '__gt_next_server_only_hashes_q7Zk2W__[1111111111111111,3333333333333333]';
+      'gt-next-server-only-hashes[1111111111111111,3333333333333333]';
     vi.resetModules();
     onTestFinished(() => {
-      mockPlaceholder.filled = '__gt_next_server_only_hashes_q7Zk2W__[]';
+      mockPlaceholder.filled = 'gt-next-server-only-hashes[]';
       vi.resetModules();
     });
     const catalog = {

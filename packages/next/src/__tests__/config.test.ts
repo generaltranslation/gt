@@ -12,13 +12,11 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import type { NextConfig } from 'next';
-import { BABEL_PLUGIN_SUPPORT, SWC_PLUGIN_SUPPORT } from '../plugin/constants';
 import {
-  defaultLocaleRoutingEnabledCookieName,
-  defaultReferrerLocaleCookieName,
-  nextLocaleCookieName,
-} from '../utils/cookies';
-import { PAGE_ID_PREFIX } from '../provider/splitTranslationsPlaceholders';
+  AFTER_PRODUCTION_COMPILE_SUPPORT,
+  BABEL_PLUGIN_SUPPORT,
+} from '../plugin/constants';
+import { nextLocaleCookieName } from '../utils/cookies';
 import { getRequireSpecifiers } from './utils/importGraph';
 
 // ---- Mocks ---- //
@@ -38,30 +36,15 @@ const mockVersionInfo = vi.hoisted(() => ({
   swcPluginCompatible: true,
   swcPluginWasmFileName: 'gt_swc_plugin.wasm',
   babelPluginCompatible: true,
+  afterProductionCompileSupported: true,
 }));
 
 vi.mock('../plugin/getStableNextVersionInfo', () => mockVersionInfo);
 
-const unavailableModules = vi.hoisted(() => new Set<string>());
+const mockFillServerOnlyHashes = vi.hoisted(() => vi.fn());
 
-vi.mock('../plugin/nodeCompat', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../plugin/nodeCompat')>();
-  return {
-    ...actual,
-    nodeRequire: (id: string) => {
-      if (unavailableModules.has(id)) {
-        throw new Error(`Cannot find module '${id}'`);
-      }
-      return actual.nodeRequire(id);
-    },
-  };
-});
-
-const mockFillSplitTranslations = vi.hoisted(() => vi.fn());
-
-vi.mock('../plugin/fillSplitTranslations', () => ({
-  defaultHoistThreshold: 2,
-  fillSplitTranslations: mockFillSplitTranslations,
+vi.mock('../plugin/fillServerOnlyHashes', () => ({
+  fillServerOnlyHashes: mockFillServerOnlyHashes,
 }));
 
 // The default render settings are derived from NODE_ENV when the config
@@ -196,6 +179,7 @@ beforeEach(() => {
     'NEXT_PUBLIC_GT_PROJECT_ID',
     'NEXT_PUBLIC_GT_DEV_API_KEY',
     'TURBOPACK',
+    'GT_SPLIT_TRANSLATIONS',
   ]) {
     vi.stubEnv(name, undefined);
   }
@@ -207,6 +191,7 @@ beforeEach(() => {
     swcPluginCompatible: true,
     swcPluginWasmFileName: 'gt_swc_plugin.wasm',
     babelPluginCompatible: true,
+    afterProductionCompileSupported: true,
   });
   // Restores the fs mocks to "no files exist".
   vi.resetAllMocks();
@@ -584,20 +569,10 @@ describe('withGTConfig', () => {
       ['string locales', { locales: 'fr' }, 'locales: Invalid type'],
       ['a null pathRegex', { pathRegex: null }, 'pathRegex: Invalid type'],
       [
-        'a string experimentalSplitTranslations',
-        { experimentalSplitTranslations: 'true' },
-        'experimentalSplitTranslations: Invalid type',
+        'a string experimentalSplitTranslations.enabled',
+        { experimentalSplitTranslations: { enabled: 'false' } },
+        'experimentalSplitTranslations.enabled: Invalid type',
       ],
-      [
-        'an unknown experimentalSplitTranslations key',
-        { experimentalSplitTranslations: { enabled: true } },
-        'experimentalSplitTranslations.enabled: Invalid key',
-      ],
-      ...[1, 2.5, '3'].map((hoistThreshold) => [
-        `a hoistThreshold of ${JSON.stringify(hoistThreshold)}`,
-        { experimentalSplitTranslations: { hoistThreshold } },
-        'experimentalSplitTranslations',
-      ]),
     ])('rejects %s in withGTConfig() props', (_case, props, issue) => {
       expect(() => withGTConfig({}, props as never)).toThrow(
         'gt-next (plugin) Error: The withGTConfig() configuration is invalid'
@@ -1305,13 +1280,13 @@ describe('withGTConfig', () => {
         .map(([message]) => String(message))
         .filter((message) => message.includes('experimentalSplitTranslations'));
 
-    it('runs its build step before the hook of the app, and keeps the other compiler options', async () => {
+    it('runs its build step after the hook of the app, and keeps the other compiler options', async () => {
       const ran: string[] = [];
       const appHook = vi.fn(async () => {
         await Promise.resolve();
         ran.push('app');
       });
-      mockFillSplitTranslations.mockImplementation(() => ran.push('gt-next'));
+      mockFillServerOnlyHashes.mockImplementation(() => ran.push('gt-next'));
 
       const result = withGTConfig(
         {
@@ -1320,363 +1295,83 @@ describe('withGTConfig', () => {
             runAfterProductionCompile: appHook,
           },
         } as NextConfig,
-        withDefaultLocale({ ...swc, experimentalSplitTranslations: true })
+        { ...swc, experimentalSplitTranslations: {} }
       );
       await hookOf(result)!(metadata);
 
       expect(result.compiler).toHaveProperty('removeConsole', true);
       expect(appHook).toHaveBeenCalledWith(metadata);
-      expect(mockFillSplitTranslations).toHaveBeenCalledWith(
-        '/app/.next',
-        undefined,
-        2
-      );
-      expect(ran).toEqual(['gt-next', 'app']);
+      expect(mockFillServerOnlyHashes).toHaveBeenCalledWith('/app/.next');
+      expect(ran).toEqual(['app', 'gt-next']);
     });
 
     it.each([
-      ['on with true', true, undefined, true],
-      ['on with an object', { hoistThreshold: 3 }, undefined, true],
-      ['off with false', false, undefined, false],
-      ['off when left out', undefined, undefined, false],
-      ['off with GT_SPLIT_TRANSLATIONS=true alone', undefined, 'true', false],
-      ['off with false and GT_SPLIT_TRANSLATIONS=true', false, 'true', false],
-    ])('is %s', (_name, option, env, expected) => {
+      ['the option alone', {}, undefined, true],
+      ['GT_SPLIT_TRANSLATIONS alone', undefined, 'true', true],
+      ['enabled over GT_SPLIT_TRANSLATIONS', { enabled: false }, 'true', false],
+      ['GT_SPLIT_TRANSLATIONS over the option', {}, 'false', false],
+      ['neither', undefined, undefined, false],
+    ])('is decided by %s', (_name, option, env, expected) => {
       vi.stubEnv('GT_SPLIT_TRANSLATIONS', env);
       const compiler = { removeConsole: true };
 
       const result = withGTConfig(
         { compiler },
-        withDefaultLocale({ ...swc, experimentalSplitTranslations: option })
+        { ...swc, experimentalSplitTranslations: option }
       );
 
       expect(typeof hookOf(result) === 'function').toBe(expected);
-      expect(result.env?._GENERALTRANSLATION_SPLIT_TRANSLATIONS).toBe(
-        String(expected)
-      );
-      expect(result.experimental!.swcPlugins![0][1]).toEqual(
-        expected
-          ? expect.objectContaining({ splitTranslations: true })
-          : expect.not.objectContaining({
-              splitTranslations: expect.anything(),
-            })
-      );
       if (!expected) expect(result.compiler).toBe(compiler);
       expect(warnings()).toEqual([]);
     });
 
     it('is read from withGTConfig() alone, not from gt.config.json', () => {
-      mockConfigFile({ experimentalSplitTranslations: true });
+      mockConfigFile({ experimentalSplitTranslations: {} });
 
-      expect(hookOf(withGTConfig({}, withDefaultLocale(swc)))).toBeUndefined();
+      expect(hookOf(withGTConfig({}, swc))).toBeUndefined();
     });
 
-    it('ignores the value gt.config.json holds when the props set another', () => {
-      mockConfigFile({ experimentalSplitTranslations: false });
-
-      const result = withGTConfig(
-        {},
-        withDefaultLocale({ ...swc, experimentalSplitTranslations: true })
-      );
-
-      expect(hookOf(result)).toBeTypeOf('function');
-    });
-
+    const compilerWarning = 'this build runs no GT compiler';
+    const nextVersionWarning = `experimentalSplitTranslations requires next@${AFTER_PRODUCTION_COMPILE_SUPPORT} or newer`;
     it.each([
-      ['no compiler is set', { type: 'none' }, true],
-      ['the swc compiler needs a newer Next.js', { type: 'swc' }, false],
-      ['the compiler is babel', { type: 'babel' }, true],
+      ['no compiler is set', 'none', true, true, compilerWarning],
       [
-        'the swc compiler writes no hash',
-        { type: 'swc', compileTimeHash: false },
+        'the swc compiler needs a newer Next.js',
+        'swc',
         true,
+        false,
+        compilerWarning,
+      ],
+      [
+        'Next.js has no hook after compilation',
+        'swc',
+        false,
+        false,
+        nextVersionWarning,
       ],
     ] as const)(
       'warns once and leaves the build as it is when %s',
-      (_name, experimentalCompilerOptions, swcCompatible) => {
+      (_name, type, supported, swcCompatible, warning) => {
+        mockVersionInfo.afterProductionCompileSupported = supported;
         mockVersionInfo.swcPluginCompatible = swcCompatible;
 
         const result = withGTConfig(
           {},
-          withDefaultLocale({
-            experimentalCompilerOptions,
-            experimentalSplitTranslations: true,
-          })
+          {
+            experimentalCompilerOptions: { type },
+            experimentalSplitTranslations: { enabled: true },
+          }
         );
 
         expect(result).not.toHaveProperty('compiler');
-        expect(result.env?._GENERALTRANSLATION_SPLIT_TRANSLATIONS).toBe(
-          'false'
-        );
-        expect(warnings()).toEqual([
-          expect.stringContaining(
-            `experimentalCompilerOptions.type in withGTConfig() to 'swc', which needs next@${SWC_PLUGIN_SUPPORT} or newer`
-          ),
-        ]);
+        expect(warnings()).toEqual([expect.stringContaining(warning)]);
       }
     );
 
     it('stays out of the config the runtime reads', () => {
       expect(
-        buildParams({ ...swc, experimentalSplitTranslations: true })
+        buildParams({ ...swc, experimentalSplitTranslations: {} })
       ).not.toHaveProperty('experimentalSplitTranslations');
-    });
-
-    describe('per page', () => {
-      const on = {
-        ...swc,
-        defaultLocale: 'en',
-        experimentalSplitTranslations: true,
-      } as const;
-      const pageSegmentsOf = (config: NextConfig) =>
-        (
-          config.experimental?.swcPlugins?.[0]?.[1] as {
-            pageSegments?: unknown;
-          }
-        )?.pageSegments;
-      // The directory of the monorepo's lockfile, the root Next.js finds.
-      const lockfileRoot = path.resolve(
-        fileURLToPath(import.meta.url),
-        '../../../../..'
-      );
-
-      beforeEach(() => {
-        vi.stubEnv('TURBOPACK', '1');
-        vi.stubEnv('NODE_ENV', 'production');
-        vi.stubEnv('NEXT_PRIVATE_OUTPUT_TRACE_ROOT', '');
-        unavailableModules.clear();
-      });
-
-      it.each(['next/dist/lib/find-root', 'next/dist/server/config-shared'])(
-        'wraps no page, pins no root and warns when Next.js has no %s',
-        async (id) => {
-          mockExistingFiles('app');
-          unavailableModules.add(id);
-
-          const result = withGTConfig({}, on);
-          await hookOf(result)!(metadata);
-
-          expect(pageSegmentsOf(result)).toBeUndefined();
-          expect(result).not.toHaveProperty('outputFileTracingRoot');
-          expect(mockFillSplitTranslations).toHaveBeenCalledWith(
-            '/app/.next',
-            undefined,
-            2
-          );
-          expect(warnings()).toEqual([expect.stringContaining(id)]);
-        }
-      );
-
-      it.each([
-        ['app', ['app', 'src/app']],
-        ['src/app', ['src/app']],
-      ])(
-        'has the SWC plugin wrap the pages of %s, and the build step place them',
-        async (appDir, directories) => {
-          mockExistingFiles(...directories);
-
-          const result = withGTConfig({}, on);
-          await hookOf(result)!(metadata);
-
-          expect(pageSegmentsOf(result)).toEqual({
-            appDir,
-            root: lockfileRoot,
-            pages: [],
-            pageExtensions: ['tsx', 'ts', 'jsx', 'js'],
-            idPrefix: PAGE_ID_PREFIX,
-          });
-          expect(mockFillSplitTranslations).toHaveBeenCalledWith(
-            '/app/.next',
-            {
-              appDir: path.resolve('/app', appDir),
-              pageExtensions: ['tsx', 'ts', 'jsx', 'js'],
-            },
-            2
-          );
-          expect(warnings()).toEqual([]);
-        }
-      );
-
-      it('passes the SWC plugin the page files of the app directory, outside private folders', () => {
-        mockExistingFiles('app');
-        const entry = (name: string, directory = false) => ({
-          name,
-          isDirectory: () => directory,
-        });
-        const directories: Record<string, ReturnType<typeof entry>[]> = {
-          app: [
-            entry('page.tsx'),
-            entry('layout.tsx'),
-            entry('orders', true),
-            entry('_lib', true),
-          ],
-          'app/orders': [entry('page.mdx'), entry('page.jsx')],
-          'app/_lib': [entry('page.ts')],
-        };
-        vi.mocked(fs.readdirSync).mockImplementation(
-          ((directory: string) =>
-            directories[directory] ?? []) as unknown as typeof fs.readdirSync
-        );
-
-        expect(pageSegmentsOf(withGTConfig({}, on))).toMatchObject({
-          pages: ['app/page.tsx', 'app/orders/page.jsx'],
-        });
-      });
-
-      it.each<[name: string, nextConfig: NextConfig, root: string]>([
-        [
-          'the directory of the lockfile, as Next.js finds it',
-          {},
-          lockfileRoot,
-        ],
-        ['a turbopack.root alone', { turbopack: { root: '/ws' } }, '/ws'],
-        [
-          'a relative outputFileTracingRoot alone',
-          { outputFileTracingRoot: 'ws' },
-          path.resolve('ws'),
-        ],
-        [
-          'both roots set to one directory',
-          { outputFileTracingRoot: '/ws', turbopack: { root: '/ws/' } },
-          '/ws',
-        ],
-      ])(
-        'pins turbopack.root and outputFileTracingRoot to %s, and passes it to the SWC plugin',
-        (_name, nextConfig, root) => {
-          mockExistingFiles('app');
-
-          const result = withGTConfig(nextConfig, on);
-
-          expect(pageSegmentsOf(result)).toMatchObject({ root });
-          expect(result.outputFileTracingRoot).toBe(root);
-          expect(result.turbopack?.root).toBe(root);
-        }
-      );
-
-      it.each<[name: string, nextConfig: NextConfig]>([
-        ['no root', {}],
-        ['turbopack.root set to the app', { turbopack: { root: '/repo/app' } }],
-        [
-          'both roots set to its value',
-          { outputFileTracingRoot: '/repo', turbopack: { root: '/repo' } },
-        ],
-      ])(
-        'wraps no page and keeps the roots when a deployment sets NEXT_PRIVATE_OUTPUT_TRACE_ROOT, with %s',
-        (_name, nextConfig) => {
-          mockExistingFiles('app');
-          vi.stubEnv('NEXT_PRIVATE_OUTPUT_TRACE_ROOT', '/repo');
-
-          const result = withGTConfig(nextConfig, on);
-
-          expect(pageSegmentsOf(result)).toBeUndefined();
-          expect(result.outputFileTracingRoot).toBe(
-            nextConfig.outputFileTracingRoot
-          );
-          expect(result.turbopack?.root).toBe(nextConfig.turbopack?.root);
-        }
-      );
-
-      it('wraps no page and keeps both roots when they differ', () => {
-        mockExistingFiles('app');
-
-        const result = withGTConfig(
-          { outputFileTracingRoot: '/a', turbopack: { root: '/b' } },
-          on
-        );
-
-        expect(pageSegmentsOf(result)).toBeUndefined();
-        expect(result.outputFileTracingRoot).toBe('/a');
-        expect(result.turbopack?.root).toBe('/b');
-      });
-
-      it('passes a hoistThreshold to the build step', async () => {
-        mockExistingFiles('app');
-
-        const result = withGTConfig(
-          {},
-          withDefaultLocale({
-            ...swc,
-            experimentalSplitTranslations: { hoistThreshold: 5 },
-          })
-        );
-        await hookOf(result)!(metadata);
-
-        expect(mockFillSplitTranslations.mock.calls[0][2]).toBe(5);
-      });
-
-      it('passes the pageExtensions of the Next.js config to the SWC plugin', () => {
-        mockExistingFiles('app');
-
-        const result = withGTConfig({ pageExtensions: ['page.tsx'] }, on);
-
-        expect(pageSegmentsOf(result)).toMatchObject({
-          pageExtensions: ['page.tsx'],
-        });
-      });
-
-      it.each([
-        ['under webpack and in next start', undefined, 'production'],
-        ['in next dev', '1', 'development'],
-      ])(
-        'wraps no page and places nothing %s, without a warning',
-        async (_name, turbopack, nodeEnv) => {
-          mockExistingFiles('app');
-          vi.stubEnv('TURBOPACK', turbopack);
-          vi.stubEnv('NODE_ENV', nodeEnv);
-
-          const result = withGTConfig({}, on);
-          await hookOf(result)!(metadata);
-
-          expect(pageSegmentsOf(result)).toBeUndefined();
-          expect(mockFillSplitTranslations).toHaveBeenCalledWith(
-            '/app/.next',
-            undefined,
-            2
-          );
-          expect(warnings()).toEqual([]);
-        }
-      );
-
-      it.each([
-        ['cacheComponents', { cacheComponents: true }],
-        ['experimental.useCache', { experimental: { useCache: true } }],
-        [
-          'experimental.cacheComponents',
-          { experimental: { cacheComponents: true } },
-        ],
-      ])(
-        'wraps no page and places nothing with %s, without a warning',
-        async (_name, nextConfig) => {
-          mockExistingFiles('app', LOAD_TRANSLATIONS);
-
-          const result = withGTConfig(nextConfig, {
-            ...on,
-            loadTranslationsPath: LOAD_TRANSLATIONS,
-          });
-          await hookOf(result)!(metadata);
-
-          expect(pageSegmentsOf(result)).toBeUndefined();
-          expect(mockFillSplitTranslations).toHaveBeenCalledWith(
-            '/app/.next',
-            undefined,
-            2
-          );
-          expect(warnings()).toEqual([]);
-        }
-      );
-
-      it('wraps no page and pins no root when the option is off', () => {
-        mockExistingFiles('app');
-
-        const result = withGTConfig(
-          {},
-          withDefaultLocale({ ...swc, experimentalSplitTranslations: false })
-        );
-
-        expect(pageSegmentsOf(result)).toBeUndefined();
-        expect(result).not.toHaveProperty('outputFileTracingRoot');
-        expect(result.turbopack).not.toHaveProperty('root');
-      });
     });
   });
 
@@ -1704,6 +1399,27 @@ describe('withGTConfig', () => {
           enableAutoJsxInjection: true,
           autoJsxImportSource: 'gt-next',
         })
+      );
+    });
+
+    it('keeps the webpack compiler from splitting translations by chunk, whatever turns the split of gt-next on', () => {
+      vi.stubEnv('GT_SPLIT_TRANSLATIONS', 'true');
+      const compiler = require('@generaltranslation/compiler');
+      const compilerWebpack = vi.spyOn(compiler, 'webpack').mockReturnValue({});
+
+      runWebpack(
+        withGTConfig(
+          {},
+          {
+            experimentalCompilerOptions: { type: 'babel' },
+            experimentalSplitTranslations: { enabled: true },
+          }
+        )
+      );
+
+      expect(compilerWebpack.mock.calls[0][0]).toHaveProperty(
+        'experimentalSplitTranslations',
+        { enabled: false }
       );
     });
 
