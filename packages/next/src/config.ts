@@ -43,7 +43,8 @@ import {
   turboConfigStable,
 } from './plugin/getStableNextVersionInfo';
 import { distDir, nodeRequire } from './plugin/nodeCompat';
-import { fillServerOnlyHashes } from './plugin/fillServerOnlyHashes';
+import { fillSplitTranslations } from './plugin/fillSplitTranslations';
+import { PAGE_ID_PREFIX } from './provider/splitTranslationsPlaceholders';
 import { validateCompiler } from './config-dir/utils/validateCompiler';
 import {
   REQUEST_FUNCTION_ALIASES,
@@ -101,7 +102,7 @@ type NextCompilerConfig = NonNullable<NextConfig['compiler']> & {
 };
 
 /**
- * Whether this build runs fillServerOnlyHashes, warning when the option is on
+ * Whether this build runs fillSplitTranslations, warning when the option is on
  * and cannot work.
  */
 function splitsTranslations(
@@ -116,6 +117,18 @@ function splitsTranslations(
     return false;
   }
   return true;
+}
+
+// Placement reads the entries of Turbopack's client reference manifests, which
+// webpack's do not list, after a production compile.
+function getPageSegmentsAppDir(): string | undefined {
+  if (!process.env.TURBOPACK || process.env.NODE_ENV === 'development') {
+    return undefined;
+  }
+  // Next.js reads src/app only when there is no app directory.
+  return ['app', 'src/app'].find((appDir) =>
+    fs.existsSync(path.join(process.cwd(), appDir))
+  );
 }
 
 function isThenable(value: unknown): value is PromiseLike<NextConfig> {
@@ -697,10 +710,26 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     props.experimentalSplitTranslations,
     mergedExperimentalCompilerOptions
   );
+  const pageSegmentsAppDir = splitTranslations
+    ? getPageSegmentsAppDir()
+    : undefined;
+
   const swcPluginOptions: Record<string, unknown> = {
     ...compilerOptions,
     autoderiveJsx: loadedConfig.files?.gt?.parsingFlags?.autoderive ?? false,
-    ...(splitTranslations && { splitTranslations }),
+    ...(pageSegmentsAppDir && {
+      pageSegments: {
+        appDir: pageSegmentsAppDir,
+        pageExtensions:
+          internalNextConfig.pageExtensions ??
+          (
+            nodeRequire(
+              'next/dist/server/config-shared'
+            ) as typeof import('next/dist/server/config-shared')
+          ).defaultConfig.pageExtensions,
+        idPrefix: PAGE_ID_PREFIX,
+      },
+    }),
   };
 
   const swcPluginEntry: [string, Record<string, unknown>] | null =
@@ -737,8 +766,8 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
   const splitTranslationsCompiler: NextCompilerConfig = {
     ...userCompiler,
     runAfterProductionCompile: async (metadata) => {
-      fillServerOnlyHashes(metadata.distDir);
       await userCompiler.runAfterProductionCompile?.(metadata);
+      fillSplitTranslations(metadata.distDir, pageSegmentsAppDir !== undefined);
     },
   };
 
