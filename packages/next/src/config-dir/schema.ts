@@ -5,6 +5,7 @@ import {
   boolean,
   description,
   looseObject,
+  object,
   optional,
   pipe,
   record,
@@ -86,6 +87,14 @@ export const GTNextConfigSchema = looseObject({
   // withGTConfig() can name it in place of the file.
   defaultLocale: optional(GTConfigSchema.entries.defaultLocale),
   ...gtNextConfigEntries,
+});
+
+export const SplitTranslationsSchema = object({ enabled: optional(boolean()) });
+
+/** withGTConfig() props: the file's keys and the props the file cannot set. */
+export const WithGTConfigPropsSchema = looseObject({
+  ...GTNextConfigSchema.entries,
+  experimentalSplitTranslations: optional(SplitTranslationsSchema),
 });
 
 /** Options only gt-next reads, from gt.config.json or withGTConfig(). */
