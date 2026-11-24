@@ -1,6 +1,10 @@
 import fs from 'node:fs';
 import { Updates } from 'generaltranslation';
-import { extractFromPythonSource } from '@generaltranslation/python-extractor';
+import {
+  extractFromPythonSource,
+  getIncompleteFiles,
+  startExtraction,
+} from '@generaltranslation/python-extractor';
 import { mapExtractionResultsToUpdates } from '../../extraction/mapToUpdates.js';
 import {
   calculateHashes,
@@ -14,7 +18,9 @@ import {
 } from '../../config/generateSettings.js';
 
 export async function createPythonInlineUpdates(
-  filePatterns: string[] | undefined
+  filePatterns: string[] | undefined,
+  /** Receives each file that could not be fully parsed, a matched one or a module read for it: messages of its are missing from the updates. */
+  skippedFiles: string[]
 ): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
   const updates: Updates = [];
   const errors: string[] = [];
@@ -27,6 +33,7 @@ export async function createPythonInlineUpdates(
     ...DEFAULT_PYTHON_SRC_EXCLUDES.map((p) => `!${p}`),
   ]);
 
+  startExtraction();
   for (const file of files) {
     const code = await fs.promises.readFile(file, 'utf8');
     try {
@@ -43,6 +50,8 @@ export async function createPythonInlineUpdates(
       errors.push(`Error extracting from ${file}: ${String(error)}`);
     }
   }
+
+  skippedFiles.push(...getIncompleteFiles());
 
   // Post processing steps
   await calculateHashes(updates);

@@ -111,6 +111,7 @@ describe('createUpdates', () => {
       errors: [],
       warnings: [],
     });
+    const skippedFiles: string[] = [];
 
     await createUpdates(
       {} as TranslateFlags,
@@ -119,7 +120,8 @@ describe('createUpdates', () => {
       library,
       true,
       parsingFlags,
-      parsingOptions
+      parsingOptions,
+      skippedFiles
     );
 
     expect(createInlineUpdates).toHaveBeenCalledOnce();
@@ -128,7 +130,12 @@ describe('createUpdates', () => {
       true,
       patterns,
       parsingFlags,
-      parsingOptions
+      parsingOptions,
+      skippedFiles
+    );
+    // The same list, so what the extractor adds reaches the caller.
+    expect(vi.mocked(createInlineUpdates).mock.lastCall?.at(-1)).toBe(
+      skippedFiles
     );
     expect(createPythonInlineUpdates).not.toHaveBeenCalled();
   });
@@ -142,6 +149,7 @@ describe('createUpdates', () => {
         errors: [],
         warnings: [],
       });
+      const skippedFiles: string[] = [];
 
       await createUpdates(
         {} as TranslateFlags,
@@ -150,11 +158,18 @@ describe('createUpdates', () => {
         library,
         true,
         {},
-        {} as ParsingConfigOptions
+        {} as ParsingConfigOptions,
+        skippedFiles
       );
 
       expect(createPythonInlineUpdates).toHaveBeenCalledOnce();
-      expect(createPythonInlineUpdates).toHaveBeenCalledWith(patterns);
+      expect(createPythonInlineUpdates).toHaveBeenCalledWith(
+        patterns,
+        skippedFiles
+      );
+      expect(vi.mocked(createPythonInlineUpdates).mock.lastCall?.at(-1)).toBe(
+        skippedFiles
+      );
       expect(createInlineUpdates).not.toHaveBeenCalled();
     }
   );

@@ -32,7 +32,8 @@ describe('createDictionaryUpdates', () => {
       dictionaryPath,
       [],
       [],
-      createESBuildConfig({ compilerOptions: { paths: { '@/*': ['./*'] } } })
+      createESBuildConfig({ compilerOptions: { paths: { '@/*': ['./*'] } } }),
+      []
     );
     cwd.mockRestore();
 
@@ -42,5 +43,21 @@ describe('createDictionaryUpdates', () => {
         metadata: expect.objectContaining({ id: 'home.title' }),
       }),
     ]);
+  });
+
+  it('names a JSON dictionary it could not parse, and reads an empty one as empty', async () => {
+    directory = fs.mkdtempSync(path.join(tmpdir(), 'gt-dictionary-'));
+    const dictionaryPath = path.join(directory, 'dictionary.json');
+    const skippedFiles: string[] = [];
+    const read = () =>
+      createDictionaryUpdates(dictionaryPath, [], [], undefined, skippedFiles);
+
+    fs.writeFileSync(dictionaryPath, '{}');
+    expect(await read()).toEqual([]);
+    expect(skippedFiles).toEqual([]);
+
+    fs.writeFileSync(dictionaryPath, '{ "title": "Hello", }');
+    expect(await read()).toEqual([]);
+    expect(skippedFiles).toEqual([dictionaryPath]);
   });
 });

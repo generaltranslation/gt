@@ -34,6 +34,12 @@ const resolveImportPathCache = new Map<string, string | null>();
  */
 const processFunctionCache = new Map<string, StringNode | null>();
 
+/** For a new scan: see resetScanCaches(). */
+export function resetDerivationCaches(): void {
+  resolveImportPathCache.clear();
+  processFunctionCache.clear();
+}
+
 /**
  * Extracts content if an expression is derivable (statically analyzable) or uses derive()
  * Returns a Node representing the parsed expression

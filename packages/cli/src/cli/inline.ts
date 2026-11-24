@@ -15,6 +15,7 @@ import { resolveLocaleFiles } from '../fs/config/parseFilesConfig.js';
 import {
   noFilesError,
   outdatedTranslationFilesError,
+  skippedSourceFilesWarning,
   unreadableTranslationFileError,
 } from '../console/index.js';
 import { saveJSON } from '../fs/saveJSON.js';
@@ -142,11 +143,25 @@ export class InlineCLI extends BaseCLI {
       requireConfig: true,
     });
 
+    const skippedFiles: string[] = [];
     const updates = await aggregateInlineTranslations(
       initOptions,
       settings,
-      this.getInlineLibrary()
+      this.getInlineLibrary(),
+      skippedFiles
     );
+    // A file that could not be parsed may hold the messages this run did not find, so nothing saved is removed.
+    const keepSaved = skippedFiles.length > 0 && !initOptions.ignoreErrors;
+    if (keepSaved) {
+      logger.warn(
+        skippedSourceFilesWarning(
+          // A set: a file is named by each part of the scan that could not parse it.
+          Array.from(new Set(skippedFiles), (file) =>
+            path.relative(process.cwd(), file)
+          )
+        )
+      );
+    }
 
     // Convert updates to the proper data format
     const newData: Record<string, unknown> = {};
@@ -177,12 +192,19 @@ export class InlineCLI extends BaseCLI {
             resolveLocaleFiles(settings.files.placeholderPaths, locale).gt
         ),
       ]);
+      const savedSource = loadJSON(sourceFile);
+      // The messages each file holds after this run: those found, and with them, when a file was skipped, those the source file had.
+      const source = { ...(keepSaved && savedSource), ...newData };
       const outdated: [string, Record<string, unknown>][] = [];
       for (const file of files) {
         if (!file) continue;
-        const saved = loadJSON(file);
-        if (file !== sourceFile && saved === null && fs.existsSync(file)) {
-          // Generating over it would replace its translations with source text.
+        const saved = file === sourceFile ? savedSource : loadJSON(file);
+        if (
+          (keepSaved || file !== sourceFile) &&
+          saved === null &&
+          fs.existsSync(file)
+        ) {
+          // Generating over it would replace what cannot be read: a locale's translations, or the messages this run keeps.
           logger.error(
             unreadableTranslationFileError(path.relative(process.cwd(), file))
           );
@@ -191,15 +213,18 @@ export class InlineCLI extends BaseCLI {
         // A locale file keeps its translations of the messages still in the source.
         const data =
           file === sourceFile
-            ? newData
-            : Object.fromEntries(
-                Object.keys(newData).map((key) => [
-                  key,
-                  saved && Object.hasOwn(saved, key)
-                    ? saved[key]
-                    : newData[key],
-                ])
-              );
+            ? source
+            : {
+                ...(keepSaved && saved),
+                ...Object.fromEntries(
+                  Object.keys(source).map((key) => [
+                    key,
+                    saved && Object.hasOwn(saved, key)
+                      ? saved[key]
+                      : source[key],
+                  ])
+                ),
+              };
         // Compared as the JSON that would be saved: an extractor's objects can differ from a parsed file in ways saving removes.
         if (!isDeepStrictEqual(saved, JSON.parse(JSON.stringify(data)))) {
           outdated.push([file, data]);

@@ -39,7 +39,9 @@ async function runValidation(
               true,
               primaryFiles,
               settings.files.gtJson.parsingFlags,
-              settings.parsingOptions
+              settings.parsingOptions,
+              // Validation reports errors and warnings; it prunes nothing.
+              []
             );
     return extractInlineFromProject(
       pkg,

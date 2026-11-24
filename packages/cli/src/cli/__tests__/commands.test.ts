@@ -53,6 +53,7 @@ vi.mock('../../console/logger.js', () => ({
     message: vi.fn(),
     step: vi.fn(),
     success: vi.fn(),
+    warn: vi.fn(),
     setQuiet: vi.fn(),
     setConsoleOutput: vi.fn(),
   },
@@ -90,6 +91,7 @@ import { displayTranslateSummary } from '../../console/displayTranslateSummary.j
 import {
   noFilesError,
   outdatedTranslationFilesError,
+  skippedSourceFilesWarning,
 } from '../../console/index.js';
 import { logger } from '../../console/logger.js';
 import {
@@ -599,12 +601,15 @@ describe('gt generate', () => {
   const read = (locale: string) =>
     JSON.parse(fs.readFileSync(file(locale), 'utf8'));
 
-  function setSource(source: Record<string, unknown>) {
-    vi.mocked(aggregateInlineTranslations).mockResolvedValue(
-      Object.entries(source).map(([hash, content]) => ({
-        source: content,
-        metadata: { hash },
-      })) as never
+  function setSource(source: Record<string, unknown>, skipped: string[] = []) {
+    vi.mocked(aggregateInlineTranslations).mockImplementation(
+      async (_options, _settings, _library, skippedFiles) => {
+        skippedFiles?.push(...skipped);
+        return Object.entries(source).map(([hash, content]) => ({
+          source: content,
+          metadata: { hash },
+        })) as never;
+      }
     );
   }
 
@@ -689,6 +694,52 @@ describe('gt generate', () => {
     await generate();
 
     expect(read('de')).toEqual({ a: 'Speichern', b: 'Leer' });
+  });
+
+  it('keeps the translations of a source file it could not scan, unless told to ignore errors', async () => {
+    const translated = { a: 'Speichern', b: 'Abbrechen' };
+    setSource({ a: 'Save', b: 'Cancel' });
+    await generate();
+    fs.writeFileSync(file('de'), JSON.stringify(translated));
+    // As when the file that holds b has a syntax error, and is both scanned and followed into.
+    setSource({ a: 'Save' }, ['src/b.ts', 'src/b.ts']);
+
+    await generate();
+
+    expect(read('en')).toEqual({ a: 'Save', b: 'Cancel' });
+    expect(read('de')).toEqual(translated);
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+      skippedSourceFilesWarning(['src/b.ts'])
+    );
+
+    await generate('--ignore-errors');
+
+    expect(read('en')).toEqual({ a: 'Save' });
+    expect(read('de')).toEqual({ a: 'Speichern' });
+  });
+
+  it('gives a new locale file every kept message, when a source file could not be scanned', async () => {
+    setSource({ a: 'Save', b: 'Cancel' });
+    await generate();
+    fs.rmSync(file('de'));
+    setSource({ a: 'Save' }, ['src/b.ts']);
+
+    await generate();
+
+    expect(read('de')).toEqual({ a: 'Save', b: 'Cancel' });
+  });
+
+  it('refuses to generate over a source file that is not valid JSON, when a source file could not be scanned', async () => {
+    const broken = '{ "a": "Save", "b": "Cancel", }';
+    fs.writeFileSync(file('en'), broken);
+    setSource({ a: 'Save' }, ['src/b.ts']);
+
+    await expect(generate()).rejects.toThrow('exit 1');
+
+    expect(fs.readFileSync(file('en'), 'utf8')).toBe(broken);
+    expect(vi.mocked(logger.error).mock.calls.flat().join('\n')).toContain(
+      path.relative(process.cwd(), file('en'))
+    );
   });
 
   it('passes --check after generating content that equals the saved file only as JSON', async () => {
