@@ -143,6 +143,8 @@ class I18nCache<TranslationValue extends Content = Content> {
       ttl: this.config.cacheExpiryTime,
       load: async (locale) =>
         this.createTranslationsCache(locale, await loadTranslations(locale)),
+      // What a snapshot supplied and the loader did not is kept.
+      onReplace: (replaced, loaded) => loaded.addMissing(replaced),
     });
   }
 
@@ -212,6 +214,19 @@ class I18nCache<TranslationValue extends Content = Content> {
       // Get the translations
       return txCache.getInternalCache();
     });
+  }
+
+  /**
+   * Loads a locale's translations into the cache, and rejects when the load
+   * fails, whatever the environment: for a caller that must not change to a
+   * locale it could not load. A failed load is not kept, so a later call
+   * loads again. A locale that updateTranslations() put in the cache is
+   * loaded too, since a provider's snapshot can hold part of a locale; the
+   * loader's translations then replace the snapshot's, and the rest is kept.
+   */
+  async ensureTranslations(locale: string): Promise<void> {
+    if (locale === getI18nConfig().getDefaultLocale()) return;
+    await this.translations.getLoaded(locale);
   }
 
   /**
