@@ -2,8 +2,9 @@ import type { DictionaryProviderProps } from '@generaltranslation/react-core/com
 import type { SharedGTProviderProps } from '../provider/GTProviderProps';
 
 /**
- * Props of the `/compat` GTProvider: everything the root GTProvider takes,
- * plus the dictionaries useTranslations() reads.
+ * Props of the `/compat` GTProvider: everything the root GTProvider takes
+ * when it is given `translations`, plus the dictionaries useTranslations()
+ * reads.
  *
  * - dictionaries: dictionaries keyed by locale, such as a snapshot streamed
  *   from the server

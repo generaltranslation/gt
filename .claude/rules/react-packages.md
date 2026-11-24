@@ -17,12 +17,12 @@ paths:
 - Use React Server Components patterns in `gt-next`: separate `index.client.ts`, `index.server.ts` and `index.rsc.ts` entry points.
 - Run tests with `pnpm --filter <package-name> test`.
 
-## `t()` is client-rendered (SPA) only
+## `t()` is for `initializeGTSPA()` apps only
 
-`t()` works only in client-rendered (SPA) apps, the ones set up with gt-react's `initializeGTSPA()`. This covers `t` and `m` from `gt-react`. A server-rendered app (gt-next, gt-tanstack-start, gt-react with `initializeGT()`) does not support `t()` anywhere: module level, server rendering, and its client-side code (components after hydration, effects, event handlers) alike. Server-rendered code uses `useGT()` in components, `getGT()` in loaders and server functions, or `msg()` with `m()` from `useMessages()` or `getMessages()`. The function that `useGT()` and `getGT()` return is also named `t` (`const t = useGT()`), but it is a local binding, not the exported `t`, and works in server-rendered apps.
+`t()` works only in apps set up with gt-react's `initializeGTSPA()`, which load the locale's translations before anything renders and reload the page to change locale. This covers `t` and `m` from `gt-react`. An app set up with `initializeGT()` does not support `t()` anywhere. That is a server-rendered app (gt-next, gt-tanstack-start, gt-react with `translations` given to `<GTProvider>`): module level, server rendering, and its client-side code (components after hydration, effects, event handlers) alike. It is also a client-rendered app whose `<GTProvider>` loads its own translations and changes locale in place, where the locale belongs to the provider and module-level code cannot follow it; it uses the hooks, `useGT()` or `msg()` with `m()` from `useMessages()`. Server-rendered code uses `useGT()` in components, `getGT()` in loaders and server functions, or `msg()` with `m()` from `useMessages()` or `getMessages()`. The function that `useGT()` and `getGT()` return is also named `t` (`const t = useGT()`), but it is a local binding, not the exported `t`, and works in server-rendered apps.
 
 - Exports: only gt-react's browser entry (`index.client.ts`) exports `t` and `m`, re-exporting the guarded ones from `@generaltranslation/react-core/pure`, not gt-i18n's `t` and `m`, which have no guard. Its server and `react-server` entries, gt-tanstack-start, gt-next and gt-react-native do not, and no package sets a global `t`.
-- Runtime: `reportServerRenderedUse()` in `packages/react-core/src/functions/translation/spaOnly.ts` reports every call of both. Outside an SPA it throws in development and logs in production, where `t()` renders the source.
+- Runtime: `reportServerRenderedUse()` in `packages/react-core/src/functions/translation/spaOnly.ts` reports every call of both. Outside an `initializeGTSPA()` app it throws in development and logs in production, where `t()` renders the source.
 
 ## Feature Parity: gt-react ↔ gt-react-native
 
