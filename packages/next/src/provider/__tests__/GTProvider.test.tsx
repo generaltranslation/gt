@@ -144,11 +144,13 @@ describe('GTProvider', () => {
     };
     mockGetI18nConfig.mockReturnValue(config);
     mockGetLocale.mockResolvedValue('en');
+    mockGetRegion.mockResolvedValue('US');
+    mockGetEnableI18n.mockResolvedValue(false);
     const getClientTranslations = vi.fn();
-    vi.doMock('../splitTranslations', () => ({ getClientTranslations }));
+    vi.doMock('../serverOnlyHashes', () => ({ getClientTranslations }));
     vi.resetModules();
     onTestFinished(() => {
-      vi.doUnmock('../splitTranslations');
+      vi.doUnmock('../serverOnlyHashes');
       vi.resetModules();
     });
 

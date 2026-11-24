@@ -20,7 +20,7 @@ export async function getGTProviderProps(locale: LocaleKey) {
     locale,
     region,
     enableI18n,
-    translations: { [locale]: getClientTranslations(translations) },
+    translations: { [locale]: translations },
   };
 }
 
