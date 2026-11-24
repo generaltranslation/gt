@@ -14,9 +14,14 @@ const {
   mockGetLocale,
   mockLoadTranslations,
   mockClientGTProvider,
+  mockClientTranslationsSeed,
+  mockGetLookupTranslation,
   mockPlaceholder,
 } = vi.hoisted(() => ({
-  mockPlaceholder: { filled: '__gt_next_server_only_hashes_q7Zk2W__[]' },
+  mockPlaceholder: {
+    filled: '__gt_next_server_only_hashes_q7Zk2W__[]',
+    pages: '__gt_next_page_hashes_q7Zk2W__[]',
+  },
   mockGetI18nConfig: vi.fn(),
   mockGetLocale: vi.fn(),
   mockLoadTranslations: vi.fn(),
@@ -46,12 +51,17 @@ vi.mock('../../setup/initGT.server', () => ({
 
 vi.mock('../../utils/client-boundary', () => ({
   Client_GTProvider: mockClientGTProvider,
+  Client_TranslationsSeed: mockClientTranslationsSeed,
 }));
 
 // The literal as a build with experimentalSplitTranslations leaves it.
-vi.mock('../serverOnlyHashesPlaceholder', () => ({
+vi.mock('../splitTranslationsPlaceholders', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   get SERVER_ONLY_HASHES_PLACEHOLDER() {
     return mockPlaceholder.filled;
+  },
+  get PAGE_HASHES_PLACEHOLDER() {
+    return mockPlaceholder.pages;
   },
 }));
 
@@ -147,10 +157,10 @@ describe('GTProvider', () => {
     mockGetRegion.mockResolvedValue('US');
     mockGetEnableI18n.mockResolvedValue(false);
     const getClientTranslations = vi.fn();
-    vi.doMock('../serverOnlyHashes', () => ({ getClientTranslations }));
+    vi.doMock('../splitTranslations', () => ({ getClientTranslations }));
     vi.resetModules();
     onTestFinished(() => {
-      vi.doUnmock('../serverOnlyHashes');
+      vi.doUnmock('../splitTranslations');
       vi.resetModules();
     });
 
@@ -196,6 +206,8 @@ describe('split by page', () => {
       '__gt_next_page_hashes_q7Zk2W__[app/%28shop%29/cart/page:6666666666666666;app/orders/page:4444444444444444,5555555555555555,7777777777777777]';
     vi.resetModules();
     mockGetLocale.mockResolvedValue('fr');
+    mockGetRegion.mockResolvedValue(undefined);
+    mockGetEnableI18n.mockResolvedValue(true);
     mockLoadTranslations.mockImplementation(async () => ({ ...catalog }));
     mockGetLookupTranslation.mockResolvedValue(lookup);
     mockGetI18nConfig.mockReturnValue({
@@ -208,11 +220,7 @@ describe('split by page', () => {
     vi.resetModules();
   });
 
-  it('seeds a page with the translations the build placed with it, in the one locale it renders', async () => {
-    mockGetI18nConfig.mockReturnValue({
-      getLocales: () => ['en', 'fr', 'zh'],
-      requiresTranslation: vi.fn().mockReturnValue(true),
-    });
+  it('seeds a page with the translations the build placed with it', async () => {
     const { GtSegment } = await import('../GtSegment');
 
     const element = await GtSegment({
@@ -232,39 +240,25 @@ describe('split by page', () => {
         },
       },
     });
-    expect(Object.keys(element.props.translations)).toEqual(['fr']);
-    expect(mockGetLookupTranslation.mock.calls).toEqual([['fr']]);
+    expect(mockGetLookupTranslation).toHaveBeenCalledWith('fr');
     expect(mockLoadTranslations).not.toHaveBeenCalled();
   });
 
-  it('renders a page the build placed nothing with alone', async () => {
-    const { GtSegment } = await import('../GtSegment');
+  it.each([
+    ['a page the build placed nothing with', 'gt-next-page:app/page', true],
+    ['the default locale', 'gt-next-page:app/orders/page', false],
+  ])(
+    'renders the page alone for %s',
+    async (_name, id, requiresTranslation) => {
+      mockGetI18nConfig.mockReturnValue({
+        requiresTranslation: vi.fn().mockReturnValue(requiresTranslation),
+      });
+      const { GtSegment } = await import('../GtSegment');
 
-    expect(
-      await GtSegment({ id: 'gt-next-page:app/page', children: 'page' })
-    ).toBe('page');
-    expect(mockGetLookupTranslation).not.toHaveBeenCalled();
-  });
-
-  it('seeds a page in a locale that needs no translation, so a locale change keeps it mounted', async () => {
-    const { GtSegment } = await import('../GtSegment');
-    const render = () =>
-      GtSegment({ id: 'gt-next-page:app/orders/page', children: 'page' });
-    const translated = await render();
-    mockGetLocale.mockResolvedValue('en');
-    mockGetI18nConfig.mockReturnValue({
-      requiresTranslation: vi.fn().mockReturnValue(false),
-    });
-
-    const untranslated = await render();
-
-    expect([translated.type, untranslated.type]).toEqual([
-      mockClientTranslationsSeed,
-      mockClientTranslationsSeed,
-    ]);
-    expect(untranslated.props).toEqual({ children: 'page', translations: {} });
-    expect(mockGetLookupTranslation).toHaveBeenCalledTimes(1);
-  });
+      expect(await GtSegment({ id, children: 'page' })).toBe('page');
+      expect(mockGetLookupTranslation).not.toHaveBeenCalled();
+    }
+  );
 
   it('seeds nothing that a catalog which failed to load resolves to', async () => {
     mockGetLookupTranslation.mockResolvedValue((content: unknown) => content);
@@ -318,16 +312,5 @@ describe('split by page', () => {
       '5555555555555555': 'Commandes aussi',
       '6666666666666666': 'Panier',
     });
-  });
-});
-
-describe('gt-next/internal/_segment in server components', () => {
-  it('initializes GT for a page that renders before any other gt-next server entry loads', async () => {
-    vi.resetModules();
-    const { initializeGTServer } = await import('../../setup/initGT.server');
-
-    await import('../../internal/_segment.rsc');
-
-    expect(initializeGTServer).toHaveBeenCalledTimes(1);
   });
 });

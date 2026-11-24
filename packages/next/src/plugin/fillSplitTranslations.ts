@@ -10,13 +10,6 @@ import {
   SERVER_ONLY_HASHES_PLACEHOLDER,
 } from '../provider/splitTranslationsPlaceholders';
 import { fillCompiledFile } from './fillCompiledFile';
-import { createGtNextPluginDiagnostic } from '../errors/diagnostics';
-import { runtimeHashedClientTWarning } from '../errors/createErrors';
-import {
-  findStaticRoutes,
-  mayRenderStatically,
-  type PageSegments,
-} from './layoutDynamic';
 
 const [SERVER_ONLY_HASHES_NAME] = SERVER_ONLY_HASHES_PLACEHOLDER.split('[');
 const [PAGE_HASHES_NAME] = PAGE_HASHES_PLACEHOLDER.split('[');
@@ -28,8 +21,6 @@ const SERVER_ONLY_HASHES = new RegExp(
   'g'
 );
 const PAGE_HASHES = new RegExp(`${PAGE_HASHES_NAME}\\[[\\w%/.:,;-]*\\]`, 'g');
-// A <T> left to hash at runtime, like one holding <Derive>, can match any other <T>.
-const RUNTIME_HASHED_T = /[{,]\s*["']?_hash["']?\s*:\s*null\b/;
 
 type ClientReferenceManifest = { entryJSFiles?: Record<string, string[]> };
 
@@ -62,9 +53,6 @@ export function encodePageId(id: string): string {
   }).join('');
 }
 
-/** Pages a client <T> translation must reach to be sent from the root. */
-export const defaultHoistThreshold = 2;
-
 const TURBOPACK_PROJECT = '[project]/';
 
 const escapeRegExp = (text: string) =>
@@ -85,159 +73,45 @@ function segmentPattern(encodedId: string, entry: string): RegExp | undefined {
   return new RegExp(`\\bid:\\s*(["'])${id}\\1,\\s*file:\\s*(["'])${file}\\2`);
 }
 
-/** The id and file props of every GtSegment the SWC plugin wrote. */
-const SEGMENT = new RegExp(
-  `\\bid:\\s*(["'])${escapeRegExp(PAGE_ID_PREFIX)}([\\w%/.-]*)\\1,\\s*file:\\s*(["'])([\\w%/.-]*)\\3`,
-  'g'
-);
-
-type Segment = { compiledFile: string; id: string; file: string };
-
-const findSegments = (compiledFile: string, code: string): Segment[] =>
-  Array.from(code.matchAll(SEGMENT), (match) => ({
-    compiledFile,
-    id: match[2],
-    file: match[4],
-  }));
-
-/**
- * Throws unless every GtSegment wraps the page entry of the route manifests
- * that it names: otherwise the SWC plugin read a file name from a root other
- * than the one withGTConfig() pinned, and may have wrapped a module that is
- * no page.
- */
-function checkSegments(
-  segments: Segment[],
-  routes: RouteManifest[],
-  pageIds: Map<string, string>
-): void {
-  const pages = new Set(
-    routes.flatMap(({ manifest }) =>
-      Object.keys(manifest.entryJSFiles ?? {})
-        .filter((key) => pageIds.has(key) && key.startsWith(TURBOPACK_PROJECT))
-        .map(
-          (key) =>
-            `${pageIds.get(key)}:${encodePageId(key.slice(TURBOPACK_PROJECT.length))}`
-        )
-    )
-  );
-  const segment = segments.find(({ id, file }) => !pages.has(`${id}:${file}`));
-  if (!segment) return;
-  throw new Error(
-    createGtNextPluginDiagnostic({
-      severity: 'Error',
-      whatHappened: `${segment.compiledFile} wraps ${decodeURIComponent(segment.file)} as a page, but it is no page of this build`,
-      why: 'Turbopack named the file from a root other than the turbopack.root and outputFileTracingRoot that withGTConfig() set',
-      fix: 'Set turbopack.root and outputFileTracingRoot in next.config to the same directory, and keep plugins and deployment adapters from changing them',
-      wayOut: 'turn off experimentalSplitTranslations',
-    })
-  );
-}
-
-const MANIFEST_ENTRY =
-  /globalThis\.__RSC_MANIFEST\[("(?:[^"\\]|\\.)*")\]\s*=\s*/g;
-
-/** The JSON object that starts at `start`, or undefined when it does not close. */
-function readJsonObject(code: string, start: number): string | undefined {
-  if (code[start] !== '{') return undefined;
-  let depth = 0;
-  let inString = false;
-  for (let index = start; index < code.length; index++) {
-    const char = code[index];
-    if (inString) {
-      if (char === '\\') index++;
-      else if (char === '"') inString = false;
-    } else if (char === '"') inString = true;
-    else if (char === '{' || char === '[') depth++;
-    else if ((char === '}' || char === ']') && --depth === 0) {
-      return code.slice(start, index + 1);
-    }
-  }
-  return undefined;
-}
-
-/**
- * The manifests a client reference manifest file assigns, read as data
- * whatever code Next.js writes around them: undefined when one cannot be
- * read.
- */
-function parseClientReferenceManifests(
-  code: string
-): Record<string, ClientReferenceManifest> | undefined {
-  const manifests: Record<string, ClientReferenceManifest> = {};
-  for (const match of Array.from(code.matchAll(MANIFEST_ENTRY))) {
-    const json = readJsonObject(code, match.index! + match[0].length);
-    if (json === undefined) return undefined;
-    try {
-      manifests[JSON.parse(match[1]) as string] = JSON.parse(json);
-    } catch {
-      return undefined;
-    }
-  }
-  return Object.keys(manifests).length ? manifests : undefined;
-}
-
-// A route whose manifest cannot be read could load any chunk, so then no
-// chunk is known to be one page's alone.
-function readRouteManifests(distDir: string): RouteManifest[] | undefined {
-  const routes: RouteManifest[] = [];
-  const files = findJsFiles(path.join(distDir, 'server', 'app')).filter(
-    (file) => file.endsWith('_client-reference-manifest.js')
-  );
-  for (const file of files) {
-    const manifests = parseClientReferenceManifests(
-      fs.readFileSync(file, 'utf8')
-    );
-    if (!manifests) return undefined;
-    for (const [route, manifest] of Object.entries(manifests)) {
-      routes.push({ file, route, manifest });
-    }
-  }
-  return routes;
+function readRouteManifests(distDir: string): RouteManifest[] {
+  return findJsFiles(path.join(distDir, 'server', 'app'))
+    .filter((file) => file.endsWith('_client-reference-manifest.js'))
+    .flatMap((file) => {
+      const manifests: Record<string, ClientReferenceManifest> = {};
+      new Function('globalThis', fs.readFileSync(file, 'utf8'))({
+        __RSC_MANIFEST: manifests,
+      });
+      return Object.entries(manifests).map(([route, manifest]) => ({
+        file,
+        route,
+        manifest,
+      }));
+    });
 }
 
 /**
  * The page ids of Turbopack's entries by their keys, which name the file of
- * the entry without its last extension, from a root that only the key of each
- * route's own page entry shows.
+ * the entry from a root that only the key of each route's own page entry
+ * shows.
  */
-function findPageIds(
-  routes: RouteManifest[],
-  pageExtensions: string[]
-): Map<string, string> {
-  const pageNames = new Set(
-    pageExtensions.map((extension) =>
-      `page.${extension}`.replace(/\.[^.]*$/, '')
-    )
-  );
-  // The segments of a page entry's path from the project, ending in `page`.
-  const pagePath = (segments: string[]) =>
-    segments.length > 1 && pageNames.has(segments[segments.length - 1])
-      ? [...segments.slice(0, -1), 'page']
-      : undefined;
+function findPageIds(routes: RouteManifest[]): Map<string, string> {
   const prefixes = new Set<string>();
   for (const { route, manifest } of routes) {
     if (!manifest.entryJSFiles) return new Map();
-    const routeSegments = `app${route}`.split('/');
-    for (const key of Object.keys(manifest.entryJSFiles)) {
-      const segments = key.split('/');
-      const page = pagePath(segments.slice(-routeSegments.length));
-      // Next.js routes a folder named with %5F as one named with _.
-      if (page?.join('/').replace(/%5F/g, '_') === `app${route}`) {
-        prefixes.add(`${segments.slice(0, -routeSegments.length).join('/')}/`);
-        break;
-      }
-    }
+    const suffix = `/app${route}`;
+    const key = Object.keys(manifest.entryJSFiles).find((key) =>
+      key.endsWith(suffix)
+    );
+    if (key) prefixes.add(key.slice(0, -suffix.length + 1));
   }
   if (prefixes.size !== 1) return new Map();
   const [prefix] = Array.from(prefixes);
   const pageIds = new Map<string, string>();
   for (const { manifest } of routes) {
     for (const key of Object.keys(manifest.entryJSFiles!)) {
-      const segments = key.slice(prefix.length).split('/');
-      const page = key.startsWith(prefix) && pagePath(segments);
-      if (page && page[0] === 'app') {
-        pageIds.set(key, encodePageId(page.join('/')));
+      const id = key.slice(prefix.length);
+      if (key.startsWith(prefix) && /^app(\/.+)?\/page$/.test(id)) {
+        pageIds.set(key, encodePageId(id));
       }
     }
   }
@@ -292,58 +166,17 @@ function findWrappedPages(
 }
 
 /**
- * The names of the client files that the code of any client file holds, its
- * own included.
- */
-function findNamedFiles(clientCode: Map<string, string>): Set<string> {
-  const names = new Set(
-    Array.from(clientCode.keys(), (file) => path.posix.basename(file))
-  );
-  const lengths = new Set(Array.from(names, (name) => name.length));
-  const named = new Set<string>();
-  // Every name ends in "js", so only text that ends there can be one.
-  clientCode.forEach((code) => {
-    for (
-      let end = code.indexOf('js') + 2;
-      end > 1;
-      end = code.indexOf('js', end) + 2
-    ) {
-      lengths.forEach((length) => {
-        const name = code.slice(end - length, end);
-        if (length <= end && names.has(name)) named.add(name);
-      });
-    }
-  });
-  return named;
-}
-
-/**
- * The <T> hashes to send with each wrapped page that no segment file may make
- * static: those whose every client file only such pages' entries load, fewer
- * of them than hoistThreshold.
+ * The <T> hashes to send with each wrapped page: those whose every client
+ * file only that page's entry loads.
  */
 function placePageHashes(
   distDir: string,
-  pageSegments: PageSegments,
-  segments: Segment[],
-  hoistThreshold: number,
   clientCode: Map<string, string>,
   filesByHash: Map<string, string[]>
 ): Map<string, string[]> {
   const routes = readRouteManifests(distDir);
-  const pageIds = routes
-    ? findPageIds(routes, pageSegments.pageExtensions)
-    : new Map<string, string>();
-  checkSegments(segments, routes ?? [], pageIds);
-  if (!routes) return new Map();
-  // A static page is rendered once, so its seed cannot follow the request's
-  // locale.
-  const staticRoutes = findStaticRoutes(pageSegments);
-  const wrappedPages = new Set(
-    Array.from(findWrappedPages(distDir, routes, pageIds)).filter(
-      (id) => !mayRenderStatically(staticRoutes, decodeURIComponent(id))
-    )
-  );
+  const pageIds = findPageIds(routes);
+  const wrappedPages = findWrappedPages(distDir, routes, pageIds);
 
   const entriesByFile = new Map<string, Set<string>>();
   for (const { manifest } of routes) {
@@ -354,19 +187,21 @@ function placePageHashes(
       }
     }
   }
-  const namedFiles = findNamedFiles(clientCode);
-  const pagesOf = (file: string) => {
+  const pageOf = (file: string) => {
+    const entries = entriesByFile.get(file);
+    if (entries?.size !== 1) return undefined;
+    const [entry] = Array.from(entries);
+    const id = pageIds.get(entry);
+    if (!id || !wrappedPages.has(id)) return undefined;
     // A chunk another chunk names can be loaded lazily, by any page.
-    if (namedFiles.has(path.posix.basename(file))) return undefined;
-    const ids = Array.from(entriesByFile.get(file) ?? [], (entry) =>
-      pageIds.get(entry)
+    const name = path.posix.basename(file);
+    const loadedLazily = Array.from(clientCode.values()).some((code) =>
+      code.includes(name)
     );
-    return ids.length && ids.every((id) => id && wrappedPages.has(id))
-      ? (ids as string[])
-      : undefined;
+    return loadedLazily ? undefined : id;
   };
-  const pagesByFile = new Map(
-    Array.from(clientCode.keys(), (file) => [file, pagesOf(file)])
+  const pageByFile = new Map(
+    Array.from(clientCode.keys(), (file) => [file, pageOf(file)])
   );
 
   const jsxHashes = new Set(
@@ -374,14 +209,10 @@ function placePageHashes(
   );
   const hashesByPage = new Map<string, string[]>();
   jsxHashes.forEach((hash) => {
-    const files = filesByHash.get(hash) ?? [];
-    if (files.some((file) => !pagesByFile.get(file))) return;
-    const pages = new Set(files.flatMap((file) => pagesByFile.get(file)!));
-    if (!pages.size || pages.size >= hoistThreshold) return;
-    pages.forEach((page) => {
-      if (!hashesByPage.has(page)) hashesByPage.set(page, []);
-      hashesByPage.get(page)!.push(hash);
-    });
+    const [first, ...others] = filesByHash.get(hash) ?? [];
+    const page = first && pageByFile.get(first);
+    if (!page || others.some((file) => pageByFile.get(file) !== page)) return;
+    hashesByPage.set(page, [...(hashesByPage.get(page) ?? []), hash]);
   });
   return hashesByPage;
 }
@@ -393,8 +224,7 @@ function placePageHashes(
  */
 export function fillSplitTranslations(
   distDir: string,
-  pageSegments: PageSegments | undefined,
-  hoistThreshold: number
+  wrapsPages: boolean
 ): void {
   const clientCode = new Map(
     findJsFiles(path.join(distDir, 'static')).map((file) => [
@@ -403,19 +233,15 @@ export function fillSplitTranslations(
     ])
   );
   const filesByHash = new Map<string, string[]>();
-  const segments: Segment[] = [];
   clientCode.forEach((code, file) => {
-    segments.push(...findSegments(file, code));
     new Set(findHashTokens(code)).forEach((hash) => {
-      if (!filesByHash.has(hash)) filesByHash.set(hash, []);
-      filesByHash.get(hash)!.push(file);
+      filesByHash.set(hash, [...(filesByHash.get(hash) ?? []), file]);
     });
   });
   const serverOnlyHashes = new Set<string>();
   const placeholderFiles: string[] = [];
   for (const file of findJsFiles(path.join(distDir, 'server'))) {
     const code = fs.readFileSync(file, 'utf8');
-    segments.push(...findSegments(path.relative(distDir, file), code));
     // A msg() made in server code carries its $_hash to a client m(), so only
     // <T> hashes are listed.
     for (const hash of findJsxHashes(code)) {
@@ -429,27 +255,10 @@ export function fillSplitTranslations(
     }
   }
 
-  const runtimeHashedFile = Array.from(clientCode.keys()).find((file) =>
-    RUNTIME_HASHED_T.test(clientCode.get(file)!)
-  );
-  if (runtimeHashedFile) {
-    console.warn(runtimeHashedClientTWarning(runtimeHashedFile));
-  }
-  const split = clientCode.size > 0 && !runtimeHashedFile;
-  const hashes = split ? Array.from(serverOnlyHashes).sort() : [];
-  const placed = pageSegments
-    ? Array.from(
-        placePageHashes(
-          distDir,
-          pageSegments,
-          segments,
-          hoistThreshold,
-          clientCode,
-          filesByHash
-        )
-      )
+  const hashes = clientCode.size ? Array.from(serverOnlyHashes).sort() : [];
+  const pages = wrapsPages
+    ? Array.from(placePageHashes(distDir, clientCode, filesByHash))
     : [];
-  const pages = split ? placed : [];
   const fills: [pattern: RegExp, filled: string][] = [
     [SERVER_ONLY_HASHES, `${SERVER_ONLY_HASHES_NAME}[${hashes.join(',')}]`],
     [

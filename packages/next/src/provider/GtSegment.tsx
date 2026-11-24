@@ -3,7 +3,7 @@ import type { Content } from '@generaltranslation/format';
 import { getReactI18nCache } from '@generaltranslation/react-core/pure';
 import { getI18nConfig, type Hash } from 'gt-i18n/internal';
 import { getLocale } from '../request/getLocale';
-import { Client_TranslationsSeed } from '../utils/client-seed-boundary';
+import { Client_TranslationsSeed } from '../utils/client-boundary';
 import { getPageHashes } from './splitTranslations';
 
 // The lookup of a catalog that failed to load returns the content it is given.
@@ -24,21 +24,8 @@ export type GtSegmentProps = {
 export async function GtSegment({ id, children }: GtSegmentProps) {
   const hashes = getPageHashes(id);
   if (!hashes) return children;
-  // Seeded in every locale, so a locale change keeps the page mounted.
-  return (
-    <Client_TranslationsSeed
-      translations={await findPageTranslations(await getLocale(), hashes)}
-    >
-      {children}
-    </Client_TranslationsSeed>
-  );
-}
-
-async function findPageTranslations(
-  locale: string,
-  hashes: Hash[]
-): Promise<Record<string, Record<Hash, Content>>> {
-  if (!getI18nConfig().requiresTranslation({ locale })) return {};
+  const locale = await getLocale();
+  if (!getI18nConfig().requiresTranslation({ locale })) return children;
   const lookupTranslation =
     await getReactI18nCache().getLookupTranslation(locale);
   const translations: Record<Hash, Content> = {};
@@ -51,5 +38,9 @@ async function findPageTranslations(
       translations[hash] = translation;
     }
   }
-  return { [locale]: translations };
+  return (
+    <Client_TranslationsSeed translations={{ [locale]: translations }}>
+      {children}
+    </Client_TranslationsSeed>
+  );
 }
