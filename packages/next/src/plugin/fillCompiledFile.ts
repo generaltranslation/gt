@@ -4,10 +4,8 @@ import {
   moveSourceMapFile,
   trackReplacements,
 } from '@generaltranslation/compiler/internal';
-import { unreadableSourceMapWarning } from '../errors/createErrors';
 
-const SOURCE_MAPPING_URL =
-  /(?<=^|\n)\/\/[#@] sourceMappingURL=(\S+)[ \t]*(?:\r?\n\/\/[#@] (?!sourceMappingURL=)[^\r\n]*)*\s*$/;
+const SOURCE_MAPPING_URL = /^\/\/[#@] sourceMappingURL=(\S+)[ \t]*$/gm;
 const INLINE_MAP = /^data:application\/json;(?:[\w=-]+;)*base64,/;
 
 /** The map file a sourceMappingURL names, when it is a path in `distDir`. */
@@ -16,12 +14,10 @@ function findMapFile(
   file: string,
   url: string
 ): string | undefined {
-  if (/^data:/i.test(url)) return undefined;
-  // webpack writes a map it publishes elsewhere beside the file
-  if (/^[a-z][\w+.-]*:/i.test(url)) return `${file}.map`;
+  if (/^[a-z][\w+.-]*:/i.test(url)) return undefined;
   let decoded: string;
   try {
-    decoded = decodeURIComponent(url.split(/[?#]/)[0]);
+    decoded = decodeURIComponent(url);
   } catch {
     return undefined;
   }
@@ -32,25 +28,10 @@ function findMapFile(
     : mapFile;
 }
 
-/** moveSourceMapFile, or undefined and a warning when the map in `mapFile` cannot be read. */
-function moveMap(
-  mapFile: string,
-  read: () => string,
-  code: string,
-  replacements: Parameters<typeof moveSourceMapFile>[2]
-): string | undefined {
-  try {
-    return moveSourceMapFile(read(), code, replacements);
-  } catch {
-    console.warn(unreadableSourceMapWarning(mapFile));
-    return undefined;
-  }
-}
-
 /**
  * Writes each `filled` over what its pattern finds in the compiled file
- * `file`, and moves the source map that the sourceMappingURL comment ending
- * the file names, inline or in a file in `distDir`, or else `${file}.map`.
+ * `file`, and moves the source map that the file's last sourceMappingURL
+ * comment names, inline or in a file in `distDir`, or else `${file}.map`.
  */
 export function fillCompiledFile(
   distDir: string,
@@ -66,13 +47,12 @@ export function fillCompiledFile(
   );
   if (rewritten === code) return;
   const { replacements } = tracked;
-  const comment = SOURCE_MAPPING_URL.exec(rewritten);
+  const comment = Array.from(rewritten.matchAll(SOURCE_MAPPING_URL)).pop();
   const url = comment?.[1];
   const inline = url?.match(INLINE_MAP)?.[0];
   if (replacements && comment && url && inline) {
-    const map = moveMap(
-      file,
-      () => Buffer.from(url.slice(inline.length), 'base64').toString('utf8'),
+    const map = moveSourceMapFile(
+      Buffer.from(url.slice(inline.length), 'base64').toString('utf8'),
       code,
       replacements
     );
@@ -91,9 +71,8 @@ export function fillCompiledFile(
   if (!replacements || inline) return;
   const mapFile = url ? findMapFile(distDir, file, url) : `${file}.map`;
   if (!mapFile || !fs.existsSync(mapFile)) return;
-  const map = moveMap(
-    mapFile,
-    () => fs.readFileSync(mapFile, 'utf8'),
+  const map = moveSourceMapFile(
+    fs.readFileSync(mapFile, 'utf8'),
     code,
     replacements
   );
