@@ -1431,3 +1431,32 @@ describe('package entries', () => {
     });
   });
 });
+
+describe('package entries', () => {
+  it('loads the internal entry without Babel, and the main entry from ESM', () => {
+    const script = `
+      import { createRequire } from 'node:module';
+      import * as internal from '@generaltranslation/compiler/internal';
+      const loaded = () => Object.keys(createRequire(import.meta.url).cache);
+      const internalLoadsBabel = loaded().some((file) => file.includes('@babel'));
+      const { vite, webpack, rollup, rspack, esbuild } = await import('@generaltranslation/compiler');
+      console.log(JSON.stringify({
+        internal: Object.keys(internal).filter((name) => typeof internal[name] === 'function').sort(),
+        internalLoadsBabel,
+        mainLoadsBabel: loaded().some((file) => file.includes('@babel')),
+        adapters: [vite, webpack, rollup, rspack, esbuild].map((adapter) => typeof adapter),
+      }));
+    `;
+    const output = execFileSync(
+      process.execPath,
+      ['--input-type=module', '-e', script],
+      { cwd: path.resolve(__dirname, '../..'), encoding: 'utf8' }
+    );
+    expect(JSON.parse(output)).toEqual({
+      internal: ['findHashTokens', 'findJsxHashes'],
+      internalLoadsBabel: false,
+      mainLoadsBabel: true,
+      adapters: Array(5).fill('function'),
+    });
+  });
+});
