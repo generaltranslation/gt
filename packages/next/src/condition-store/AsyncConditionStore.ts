@@ -49,7 +49,10 @@ export const {
  */
 export class AsyncConditionStore implements AsyncReadonlyConditionStoreInterface {
   private getLocaleFn: () => Promise<string>;
-  private localeStore: AsyncLocalStorage<ConfiguredLocale>;
+  private readsRequestHeaders: boolean;
+  private getRegionFn: () => Promise<string | undefined>;
+  private enableI18n: boolean;
+  private localeStore: AsyncLocalStorage<string>;
 
   constructor({
     getLocale,
@@ -57,16 +60,15 @@ export class AsyncConditionStore implements AsyncReadonlyConditionStoreInterface
     cookieName = defaultLocaleCookieName,
     ignorePreferredLanguages = false,
   }: AsyncConditionStoreParams) {
-    this.localeStore = new AsyncLocalStorage<ConfiguredLocale>();
-    const readLocale = getLocale
-      ? async () => resolveLocaleOrDefault(await getLocale())
-      : createDefaultGetLocale({
-          headerName,
-          cookieName,
-          ignorePreferredLanguages,
-        });
-    // One read per server render; outside a render, cache() calls through.
-    this.getLocaleFn = cache ? cache(readLocale) : readLocale;
+    this.localeStore = new AsyncLocalStorage<string>();
+    this.readsRequestHeaders = !getLocale;
+    this.getLocaleFn =
+      getLocale ??
+      createDefaultGetLocale({
+        headerName,
+        cookieName,
+        ignorePreferredLanguages,
+      });
   }
 
   async getLocale() {
@@ -77,7 +79,30 @@ export class AsyncConditionStore implements AsyncReadonlyConditionStoreInterface
     return this.getLocaleFn();
   }
 
-  enterWith(locale: ConfiguredLocale) {
+  /**
+   * Whether this render has a request to take the locale from, which is
+   * always so with a custom getLocale, as the app decides.
+   */
+  async hasRequestLocale(): Promise<boolean> {
+    if (this.localeStore.getStore() || !this.readsRequestHeaders) return true;
+    let hasHeaders = false;
+    // A static render gets no headers, and a request always has some
+    (await headers()).forEach(() => {
+      hasHeaders = true;
+    });
+    return hasHeaders;
+  }
+
+  async getRegion(): Promise<string | undefined> {
+    return await this.getRegionFn();
+  }
+
+  async getEnableI18n(): Promise<boolean> {
+    // Technically does not need async, but good for parity
+    return this.enableI18n;
+  }
+
+  enterWith(locale: string) {
     this.localeStore.enterWith(locale);
   }
 }
