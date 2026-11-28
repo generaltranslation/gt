@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createGlobalSingleton } from '../createGlobalSingleton';
+import {
+  createGlobalSingleton,
+  registerSingletonProvider,
+} from '../createGlobalSingleton';
 import type { I18nCache } from '../../i18n-cache/I18nCache';
 
 type GlobalRegistry = Record<string, Record<string, unknown> | undefined>;
@@ -70,6 +73,54 @@ describe('createGlobalSingleton', () => {
       )
     );
     expect(singleton.get()).toBe(value);
+  });
+
+  it.each([
+    ['a scoped value ahead of the global slot', 'scoped', 'global', 'scoped'],
+    ['the global slot ahead of a default value', undefined, 'global', 'global'],
+    [
+      'a default value while the global slot is empty',
+      undefined,
+      undefined,
+      'default',
+    ],
+  ])('reads %s', (_case, scopedId, globalId, expectedId) => {
+    const values = {
+      scoped: { id: 'scoped' },
+      global: { id: 'global' },
+      default: { id: 'default' },
+    } as const;
+    const forSlot = (namespace: string, key: string, value: unknown) =>
+      namespace === 'testGlobalSingleton' && key === 'singleton'
+        ? value
+        : undefined;
+    registerSingletonProvider('test', {
+      getScoped: (namespace, key) =>
+        forSlot(namespace, key, scopedId && values[scopedId]),
+      getDefault: (namespace, key) => forSlot(namespace, key, values.default),
+    });
+    registry().testGlobalSingleton = {
+      singleton: globalId && values[globalId],
+    };
+    const singleton = createTestSingleton();
+
+    expect(singleton.isInitialized()).toBe(true);
+    expect(singleton.get()).toBe(values[expectedId]);
+  });
+
+  it('replaces a provider registered again under its id', () => {
+    registerSingletonProvider('test', {
+      getScoped: () => undefined,
+      getDefault: () => ({ id: 'replaced' }),
+    });
+    registerSingletonProvider('test', {
+      getScoped: () => undefined,
+      getDefault: () => undefined,
+    });
+    const singleton = createTestSingleton();
+
+    expect(singleton.isInitialized()).toBe(false);
+    expect(() => singleton.get()).toThrow('singleton missing');
   });
 });
 

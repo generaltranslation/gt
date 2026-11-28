@@ -1,12 +1,8 @@
-import { setAsyncConditionStore } from '../async-i18n-cache/singleton-operations';
 import type { InitializeGTParams } from './types';
-import {
-  I18nCache,
-  initializeI18nConfig,
-  setI18nCache,
-} from 'gt-i18n/internal';
+import { I18nCache, I18nConfig } from 'gt-i18n/internal';
 import { AsyncConditionStore } from '../async-i18n-cache/AsyncConditionStore';
 import { addRuntimeCredentials } from './runtimeCredentials';
+import { runInNodeState, setNodeState } from './state';
 
 /**
  * Configure GT for node runtime. This must be called to setup GT for node runtime.
@@ -15,12 +11,13 @@ import { addRuntimeCredentials } from './runtimeCredentials';
  */
 export function initializeGT(params: InitializeGTParams): void {
   const config = addRuntimeCredentials(params);
-
-  initializeI18nConfig(config);
-
-  const i18nCache = new I18nCache<string>(config);
+  const i18nConfig = new I18nConfig(config);
   const conditionStore = new AsyncConditionStore();
+  // The cache reads the config while it is built, and the global slot may belong to another integration.
+  const i18nCache = runInNodeState(
+    { i18nConfig },
+    () => new I18nCache<string>(config)
+  );
 
-  setI18nCache(i18nCache);
-  setAsyncConditionStore(conditionStore);
+  setNodeState({ i18nConfig, i18nCache, conditionStore });
 }

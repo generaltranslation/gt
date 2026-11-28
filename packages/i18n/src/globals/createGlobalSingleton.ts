@@ -40,10 +40,58 @@ export type GlobalSingleton<T> = {
 };
 
 /**
+ * Supplies singleton values without writing them to the global registry, so
+ * that one integration can run beside another that owns the slots.
+ */
+export type SingletonProvider = {
+  /** Returns the value for code running in one of the provider's scopes, ahead of the global slot. */
+  getScoped: (namespace: string, key: string) => unknown;
+  /** Returns the value to use while the global slot is empty. */
+  getDefault: (namespace: string, key: string) => unknown;
+};
+
+type SingletonProviders = Record<string, SingletonProvider>;
+
+/**
+ * Registers `provider` under `id` for every singleton, including those of other
+ * copies of this package, which share the global registry. Registering an `id`
+ * again replaces its provider.
+ */
+export function registerSingletonProvider(
+  id: string,
+  provider: SingletonProvider
+): void {
+  const ns = getNamespace('i18n');
+  ns.singletonProviders ??= {};
+  (ns.singletonProviders as SingletonProviders)[id] = provider;
+}
+
+function readSlot(namespace: string, key: string): unknown {
+  const providers = Object.values(
+    (getExistingNamespace('i18n')?.singletonProviders as
+      | SingletonProviders
+      | undefined) ?? {}
+  );
+  for (const provider of providers) {
+    const value = provider.getScoped(namespace, key);
+    if (value !== undefined && value !== null) return value;
+  }
+  const value = getExistingNamespace(namespace)?.[key];
+  if (value !== undefined && value !== null) return value;
+  for (const provider of providers) {
+    const fallback = provider.getDefault(namespace, key);
+    if (fallback !== undefined && fallback !== null) return fallback;
+  }
+  return undefined;
+}
+
+/**
  * Creates a global singleton backed by `globalThis.__generaltranslation`.
  *
  * Centralizes the global-registry plumbing and overwrite warning shared by the
- * i18nConfig, i18nCache, i18nStore, and conditionStore singletons.
+ * i18nConfig, i18nCache, i18nStore, and conditionStore singletons. Reads take a
+ * registered provider's scoped value first, then the slot, then a provider's
+ * default value.
  *
  * @param namespace - The package namespace bag (e.g. `i18n`, `reactCore`).
  * @param key - The slot within the namespace and the name used in the warning.
@@ -62,8 +110,8 @@ export function createGlobalSingleton<T>({
   notInitialized: () => string | Error;
 }): GlobalSingleton<T> {
   function get(): T {
-    const value = getNamespace(namespace)[key];
-    if (value === undefined || value === null) {
+    const value = readSlot(namespace, key);
+    if (value === undefined) {
       const error = notInitialized();
       throw typeof error === 'string' ? new Error(error) : error;
     }
@@ -88,15 +136,14 @@ export function createGlobalSingleton<T>({
   }
 
   function isInitialized(): boolean {
-    const value = getNamespace(namespace)[key];
-    return value !== undefined && value !== null;
+    return readSlot(namespace, key) !== undefined;
   }
 
   return { get, set, isInitialized };
 }
 
 function shouldLogDebugWarnings(): boolean {
-  const config = getExistingNamespace('i18n')?.i18nConfig;
+  const config = readSlot('i18n', 'i18nConfig');
   if (hasDebugLoggingConfig(config)) {
     return config.isDebugLoggingEnabled();
   }
