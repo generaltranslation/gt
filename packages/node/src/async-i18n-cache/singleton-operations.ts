@@ -5,6 +5,7 @@ import type { AsyncConditionStore } from './AsyncConditionStore';
 export const {
   getConditionStore: getAsyncConditionStore,
   setConditionStore: setAsyncConditionStore,
+  setDefaultConditionStore: setDefaultAsyncConditionStore,
 } = createConditionStoreSingleton<AsyncConditionStore>(
   createDiagnosticMessage({
     source: 'gt-node',

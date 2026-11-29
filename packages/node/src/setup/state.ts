@@ -3,11 +3,14 @@ import { createDiagnosticMessage } from 'generaltranslation/internal';
 import {
   createGlobalSingleton,
   registerSingletonProvider,
+  setDefaultI18nCache,
+  setDefaultI18nConfig,
   type I18nCache,
   type I18nConfig,
   type SingletonProvider,
 } from 'gt-i18n/internal';
 import type { AsyncConditionStore } from '../async-i18n-cache/AsyncConditionStore';
+import { setDefaultAsyncConditionStore } from '../async-i18n-cache/singleton-operations';
 
 type NodeState = {
   i18nConfig: I18nConfig;
@@ -16,7 +19,7 @@ type NodeState = {
 };
 
 type NodeRuntime = {
-  scope: AsyncLocalStorage<Partial<NodeState>>;
+  scope: AsyncLocalStorage<NodeState>;
   state?: NodeState;
 };
 
@@ -32,14 +35,11 @@ const runtimeSingleton = createGlobalSingleton<NodeRuntime>({
     }),
 });
 
-// Checks the namespace first, because reading the runtime reads the node namespace through this provider.
 const provider: SingletonProvider = {
   getScoped: (namespace, key) =>
     namespace === 'i18n'
       ? readState(getRuntime().scope.getStore(), key)
       : undefined,
-  getDefault: (namespace, key) =>
-    namespace === 'i18n' ? readState(getRuntime().state, key) : undefined,
 };
 
 function getRuntime(): NodeRuntime {
@@ -49,31 +49,38 @@ function getRuntime(): NodeRuntime {
   return runtimeSingleton.get();
 }
 
+/**
+ * Stores gt-node's state for every copy of gt-node, and fills the shared slots
+ * with it until another integration sets its own.
+ */
 export function setNodeState(next: NodeState): void {
   getRuntime().state = next;
   registerSingletonProvider('gt-node', provider);
+  setDefaultI18nConfig(next.i18nConfig);
+  setDefaultI18nCache(next.i18nCache);
+  setDefaultAsyncConditionStore(next.conditionStore);
 }
 
-export function getNodeState(): NodeState | undefined {
-  return getRuntime().state;
+/**
+ * Returns the state of the active withGT() scope, or else the latest state.
+ */
+export function getActiveNodeState(): NodeState | undefined {
+  const runtime = getRuntime();
+  return runtime.scope.getStore() ?? runtime.state;
 }
 
-export function runInNodeState<T>(current: Partial<NodeState>, fn: () => T): T {
-  registerSingletonProvider('gt-node', provider);
-  return getRuntime().scope.run(current, fn);
+export function runInNodeState<T>(state: NodeState, fn: () => T): T {
+  return getRuntime().scope.run(state, fn);
 }
 
-function readState(
-  current: Partial<NodeState> | undefined,
-  key: string
-): unknown {
+function readState(state: NodeState | undefined, key: string): unknown {
   switch (key) {
     case 'i18nConfig':
-      return current?.i18nConfig;
+      return state?.i18nConfig;
     case 'i18nCache':
-      return current?.i18nCache;
+      return state?.i18nCache;
     case 'conditionStore':
-      return current?.conditionStore;
+      return state?.conditionStore;
     default:
       return undefined;
   }

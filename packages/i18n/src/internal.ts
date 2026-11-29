@@ -22,7 +22,11 @@ export type { ReadonlyConditionStoreParams } from './condition-store/ReadonlyCon
 export { WritableConditionStore } from './condition-store/WritableConditionStore';
 export type { WritableConditionStoreParams } from './condition-store/WritableConditionStore';
 export type { LocaleCandidates } from './i18n-config/I18nConfig';
-export { getI18nCache, setI18nCache } from './i18n-cache/singleton-operations';
+export {
+  getI18nCache,
+  setI18nCache,
+  setDefaultI18nCache,
+} from './i18n-cache/singleton-operations';
 export { getVersionId } from './helpers/versionId';
 export { interpolateMessage } from './translation-functions/utils/interpolation/interpolateMessage';
 export { isEncodedTranslationOptions } from './translation-functions/utils/isEncodedTranslationOptions';
@@ -46,6 +50,7 @@ export {
   getI18nConfig,
   initializeI18nConfig,
   setI18nConfig,
+  setDefaultI18nConfig,
 } from './i18n-config/singleton-operations';
 export { I18nConfig } from './i18n-config/I18nConfig';
 export type { I18nConfigParams } from './i18n-config/I18nConfig';

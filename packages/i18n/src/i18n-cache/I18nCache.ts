@@ -25,7 +25,11 @@ import type {
 import { resolveDictionaryLookupOptions } from './translations-manager/utils/dictionary-helpers';
 import { DictionarySourceNotFoundError } from './translations-manager/utils/DictionarySourceNotFoundError';
 import { getRuntimeEnvironment } from '../utils/getRuntimeEnvironment';
-import { getI18nConfig } from '../i18n-config/singleton-operations';
+import {
+  getGlobalI18nConfig,
+  getI18nConfig,
+} from '../i18n-config/singleton-operations';
+import type { I18nConfig } from '../i18n-config/I18nConfig';
 
 /**
  * Default translation timeout in milliseconds for a runtime translation request
@@ -120,8 +124,13 @@ class I18nCache<TranslationValue extends Translation = Translation> {
    * TODO: resolve gtConfig from just file path
    * @param params - The parameters for the I18nCache constructor
    * @param params.config - The configuration for the I18nCache
+   * @param i18nConfig - The config to build the cache for. Defaults to the one in
+   * the global slot, never one that a scope supplies.
    */
-  constructor(params: I18nCacheConstructorParams) {
+  constructor(
+    params: I18nCacheConstructorParams,
+    i18nConfig: I18nConfig = getGlobalI18nConfig()
+  ) {
     // Validation
     validateCacheParams(params);
 
@@ -141,6 +150,7 @@ class I18nCache<TranslationValue extends Translation = Translation> {
     const loadTranslations = routeCreateTranslationLoader({
       loadTranslations: params.loadTranslations,
       type: getLoadTranslationsType(params),
+      customMapping: i18nConfig.getCustomMapping(),
       remoteTranslationLoaderParams: {
         cacheUrl: params.cacheUrl,
         projectId: params.projectId,
@@ -150,7 +160,7 @@ class I18nCache<TranslationValue extends Translation = Translation> {
     }) as SafeTranslationsLoader<TranslationValue>;
     const loadDictionary = params.loadDictionary ?? (() => Promise.resolve({}));
     this.createTranslateMany = createTranslateManyFactory(
-      getI18nConfig().getGTClass(),
+      i18nConfig.getGTClass(),
       this.config.runtimeTranslation?.timeout ?? DEFAULT_TRANSLATION_TIMEOUT,
       {
         ...(this.config.modelProvider && {
@@ -178,7 +188,7 @@ class I18nCache<TranslationValue extends Translation = Translation> {
 
     // The default locale's source dictionary is provided synchronously and
     // never expires
-    const defaultLocale = getI18nConfig().getDefaultLocale();
+    const defaultLocale = i18nConfig.getDefaultLocale();
     this.dictionaries.set(
       defaultLocale,
       this.createDictionaryCache(defaultLocale, params.dictionary ?? {}),

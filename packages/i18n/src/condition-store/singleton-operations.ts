@@ -12,5 +12,6 @@ export const {
     whatHappened: 'Cannot read the locale before GT has been initialized',
     why: 'the internal ConditionStore singleton is unavailable',
     fix: 'Initialize GT before calling translation functions (e.g. call initializeGT() from your GT framework package).',
-  })
+  }),
+  { scoped: true }
 );

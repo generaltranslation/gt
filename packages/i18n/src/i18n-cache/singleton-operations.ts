@@ -7,6 +7,7 @@ const i18nCacheSingleton = createGlobalSingleton<I18nCache>({
   namespace: 'i18n',
   key: 'i18nCache',
   source: 'gt-i18n',
+  scoped: true,
   notInitialized: () =>
     createDiagnosticMessage({
       source: 'gt-i18n',
@@ -42,4 +43,13 @@ export function setI18nCache<TranslationValue extends Translation>(
   i18nCacheInstance: I18nCache<TranslationValue>
 ): void {
   i18nCacheSingleton.set(i18nCacheInstance as unknown as I18nCache);
+}
+
+/**
+ * Fills the I18nCache slot until a framework package sets its own cache.
+ */
+export function setDefaultI18nCache<TranslationValue extends Translation>(
+  i18nCacheInstance: I18nCache<TranslationValue>
+): void {
+  i18nCacheSingleton.setDefault(i18nCacheInstance as unknown as I18nCache);
 }

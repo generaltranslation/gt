@@ -4,6 +4,7 @@ import { getRequestLocale } from '../../helpers/getRequestLocale';
 import { initializeGT } from '../initializeGT';
 import { withGT } from '../withGT';
 import {
+  I18nCache,
   I18nConfig,
   createConditionStoreSingleton,
   setI18nConfig,
@@ -13,8 +14,14 @@ import type { ReadonlyConditionStoreInterface } from 'gt-i18n/internal/types';
 import { hashSource } from 'generaltranslation/id';
 
 type TestGlobal = typeof globalThis & {
-  __generaltranslation?: unknown;
+  __generaltranslation?: { i18n?: { i18nConfig?: I18nConfig } };
 };
+
+// Reads the condition store the way another integration's own accessor does.
+const readOtherStore = () =>
+  createConditionStoreSingleton<ReadonlyConditionStoreInterface>(
+    'condition store missing'
+  ).getConditionStore();
 
 function resetGTGlobals() {
   Reflect.deleteProperty(globalThis as TestGlobal, '__generaltranslation');
@@ -91,8 +98,53 @@ describe('withGT', () => {
     ).resolves.toBe('Bonjour');
   });
 
-  it('reads its own config outside withGT when no other integration sets one', () => {
+  it('fills the global slots when no other integration sets them', () => {
     expect(getLocales()).toEqual(['en-US', 'fr', 'es']);
+    // An older copy of gt-i18n reads the slot directly.
+    expect(
+      (
+        globalThis as TestGlobal
+      ).__generaltranslation?.i18n?.i18nConfig?.getLocales()
+    ).toEqual(['en-US', 'fr', 'es']);
+  });
+
+  it('keeps concurrent callbacks on their own locales', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const first = withGT('fr', async () => {
+      await gate;
+      return getLocale();
+    });
+    const second = withGT('es', async () => {
+      release();
+      await Promise.resolve();
+      return getLocale();
+    });
+
+    await expect(Promise.all([first, second])).resolves.toEqual(['fr', 'es']);
+  });
+
+  it('keeps the state a callback started with when initializeGT() runs again', async () => {
+    const seen = await withGT('es', async () => {
+      initializeGT({ defaultLocale: 'en-US', locales: ['en-US', 'de'] });
+      await Promise.resolve();
+      return {
+        locales: getLocales(),
+        requestLocale: getRequestLocale({
+          headers: { 'accept-language': 'es' },
+        }),
+        nestedLocale: withGT('es', () => getLocale()),
+      };
+    });
+
+    expect(seen).toEqual({
+      locales: ['en-US', 'fr', 'es'],
+      requestLocale: 'es',
+      nestedLocale: 'es',
+    });
+    expect(getLocales()).toEqual(['en-US', 'de']);
   });
 
   it.each([
@@ -112,6 +164,7 @@ describe('withGT', () => {
 
       await expect(withGT('fr', () => tx('Hello'))).resolves.toBe('Bonjour');
       expect(withGT('fr', () => getLocales())).toEqual(['en-US', 'fr']);
+      expect(withGT('fr', () => readOtherStore().getLocale())).toBe('de');
       expect(getRequestLocale({ headers: { 'accept-language': 'fr' } })).toBe(
         'fr'
       );
@@ -119,6 +172,50 @@ describe('withGT', () => {
       expect(getLocales()).toEqual(['en-US', 'de']);
     }
   );
+
+  it.each([
+    [
+      'throws',
+      () => {
+        throw new Error('boom');
+      },
+    ],
+    [
+      'rejects',
+      async () => {
+        throw new Error('boom');
+      },
+    ],
+  ])(
+    "leaves the other integration's state in place after a callback that %s",
+    async (_how, callback) => {
+      resetGTGlobals();
+      initializeOtherIntegration();
+      initializeGT({ defaultLocale: 'en-US', locales: ['en-US', 'fr'] });
+
+      await expect(async () => withGT('fr', callback)).rejects.toThrow('boom');
+      expect(getLocale()).toBe('de');
+      expect(getLocales()).toEqual(['en-US', 'de']);
+    }
+  );
+
+  it("builds another integration's cache for that integration's config inside withGT", () => {
+    resetGTGlobals();
+    initializeGT({ defaultLocale: 'fr', locales: ['fr', 'en-US'] });
+
+    const cache = withGT('fr', () => {
+      setI18nConfig(
+        new I18nConfig({ defaultLocale: 'en-US', locales: ['en-US', 'de'] })
+      );
+      return new I18nCache({ dictionary: { greeting: 'Hello' } });
+    });
+
+    expect(cache.lookupDictionary('en-US', 'greeting')).toEqual({
+      entry: 'Hello',
+      options: {},
+    });
+    expect(cache.lookupDictionary('fr', 'greeting')).toBeUndefined();
+  });
 
   it('shares its state with another copy of gt-node', async () => {
     resetGTGlobals();

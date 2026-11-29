@@ -1,5 +1,5 @@
 import { getI18nConfig, parseAcceptLanguage } from 'gt-i18n/internal';
-import { getNodeState } from '../setup/state';
+import { getActiveNodeState } from '../setup/state';
 
 /**
  * A request object like interface
@@ -29,7 +29,7 @@ interface RequestLike {
  */
 export function getRequestLocale(request: RequestLike): string {
   // Setup: this runs before withGT(), where the global slot may hold another integration's config
-  const i18nConfig = getNodeState()?.i18nConfig ?? getI18nConfig();
+  const i18nConfig = getActiveNodeState()?.i18nConfig ?? getI18nConfig();
 
   // Get the accept-language header
   const acceptLanguage = request.headers['accept-language'];
