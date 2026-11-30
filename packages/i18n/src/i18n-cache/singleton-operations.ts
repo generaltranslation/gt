@@ -7,7 +7,6 @@ const i18nCacheSingleton = createGlobalSingleton<I18nCache>({
   namespace: 'i18n',
   key: 'i18nCache',
   source: 'gt-i18n',
-  scoped: true,
   notInitialized: () =>
     createDiagnosticMessage({
       source: 'gt-i18n',
@@ -29,6 +28,16 @@ export function getI18nCache<U extends Translation = Translation>():
   | I18nCache<U>
   | I18nCache<Translation> {
   return i18nCacheSingleton.get();
+}
+
+/**
+ * Returns the cache of the running code: one a scope supplies, such as gt-node's
+ * withGT(), or else the global one. Shared translation functions read this one.
+ */
+export function getActiveI18nCache<U extends Translation = Translation>():
+  | I18nCache<U>
+  | I18nCache<Translation> {
+  return i18nCacheSingleton.getScoped();
 }
 
 /**

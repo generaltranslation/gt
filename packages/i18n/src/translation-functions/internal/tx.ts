@@ -4,7 +4,7 @@ import {
   prefetchStringContentWithRuntimeFallback,
   resolveStringContentWithRuntimeFallback,
 } from './helpers';
-import { getI18nConfig } from '../../i18n-config/singleton-operations';
+import { getActiveI18nConfig } from '../../i18n-config/singleton-operations';
 import { getWritableConditionStore } from '../../condition-store/singleton-operations';
 
 type RuntimeTranslationOptionsWithFormat = Omit<
@@ -93,5 +93,5 @@ function getTargetLocale({
     ? typeof options.$locale === 'string'
       ? options.$locale
       : locale
-    : getI18nConfig().getDefaultLocale();
+    : getActiveI18nConfig().getDefaultLocale();
 }

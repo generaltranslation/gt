@@ -8,20 +8,17 @@ export function createConditionStoreSingleton<
   T extends
     | ReadonlyConditionStoreInterface
     | AsyncReadonlyConditionStoreInterface,
->(
-  notInitializedMessage: string,
-  { scoped = false }: { scoped?: boolean } = {}
-) {
+>(notInitializedMessage: string) {
   const singleton = createGlobalSingleton<T>({
     namespace: 'i18n',
     key: 'conditionStore',
     source: 'gt-i18n',
-    scoped,
     notInitialized: () => notInitializedMessage,
   });
 
   return {
     getConditionStore: singleton.get,
+    getScopedConditionStore: singleton.getScoped,
     setConditionStore: singleton.set,
     setDefaultConditionStore: singleton.setDefault,
     isConditionStoreInitialized: singleton.isInitialized,

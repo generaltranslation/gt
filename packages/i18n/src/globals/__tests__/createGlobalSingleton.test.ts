@@ -12,13 +12,12 @@ const registry = () =>
     globalThis as { __generaltranslation?: GlobalRegistry }
   ).__generaltranslation ??= {});
 
-function createTestSingleton({ scoped = false } = {}) {
+function createTestSingleton() {
   return createGlobalSingleton<{ id: string }>({
     namespace: 'testGlobalSingleton',
     key: 'singleton',
     source: 'gt-i18n',
     notInitialized: () => 'singleton missing',
-    scoped,
   });
 }
 
@@ -86,29 +85,25 @@ describe('createGlobalSingleton', () => {
   });
 
   it.each([
+    ['get() reads the slot inside a scope', 'get', 'global'],
     [
-      'a scoped singleton reads a scoped value ahead of the slot',
-      true,
+      'getScoped() reads the scoped value ahead of the slot',
+      'getScoped',
       'scoped',
     ],
-    ['an unscoped singleton ignores scoped values', false, 'global'],
-  ])('%s', (_case, scoped, expectedId) => {
-    const global = { id: 'global' };
+  ] as const)('%s', (_case, read, expectedId) => {
     provideScoped({ id: 'scoped' });
-    registry().testGlobalSingleton = { singleton: global };
-    const singleton = createTestSingleton({ scoped });
+    registry().testGlobalSingleton = { singleton: { id: 'global' } };
 
-    expect(singleton.get().id).toBe(expectedId);
-    expect(singleton.getGlobal()).toBe(global);
+    expect(createTestSingleton()[read]().id).toBe(expectedId);
   });
 
   it('replaces a provider registered again under its id', () => {
     provideScoped({ id: 'replaced' });
     provideScoped(undefined);
-    const singleton = createTestSingleton({ scoped: true });
+    const singleton = createTestSingleton();
 
-    expect(singleton.isInitialized()).toBe(false);
-    expect(() => singleton.get()).toThrow('singleton missing');
+    expect(() => singleton.getScoped()).toThrow('singleton missing');
   });
 
   it('lets set() replace a default value, but setDefault() never replace a set value', () => {

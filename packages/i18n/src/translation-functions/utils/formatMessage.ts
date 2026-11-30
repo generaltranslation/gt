@@ -2,7 +2,7 @@ import type { StringFormat } from '@generaltranslation/format/types';
 import logger from '../../logs/logger';
 import { createInterpolationFailureMessage } from './messages';
 import {
-  getI18nConfig,
+  getActiveI18nConfig,
   isI18nConfigInitialized,
 } from '../../i18n-config/singleton-operations';
 import { formatMessage as formatUnconfiguredMessage } from '@generaltranslation/format';
@@ -30,7 +30,7 @@ export function formatMessage(
         dataFormat,
       });
     }
-    return getI18nConfig().formatMessage(encodedMsg, undefined, {
+    return getActiveI18nConfig().formatMessage(encodedMsg, undefined, {
       variables,
       locales,
       dataFormat,

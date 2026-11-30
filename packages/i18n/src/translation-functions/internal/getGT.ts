@@ -1,5 +1,5 @@
-import { getI18nCache } from '../../i18n-cache/singleton-operations';
-import { getI18nConfig } from '../../i18n-config/singleton-operations';
+import { getActiveI18nCache } from '../../i18n-cache/singleton-operations';
+import { getActiveI18nConfig } from '../../i18n-config/singleton-operations';
 import { GTTranslationOptions, TranslationMetadata } from '../types/options';
 import { GTFunctionType } from '../types/functions';
 import { interpolateMessage } from '../utils/interpolation/interpolateMessage';
@@ -40,13 +40,13 @@ export async function getGTInternal(
   _messages?: Message[]
 ): Promise<GTFunctionType> {
   // Get the translation resolver
-  const i18nCache = getI18nCache();
-  const sourceLocale = getI18nConfig().getDefaultLocale();
+  const i18nCache = getActiveI18nCache();
+  const sourceLocale = getActiveI18nConfig().getDefaultLocale();
   // Statically gated so bundlers can drop dev hot-reload work from
   // production builds.
   const devHotReloadEnabled =
     process.env.NODE_ENV !== 'production' &&
-    getI18nConfig().isDevHotReloadEnabled();
+    getActiveI18nConfig().isDevHotReloadEnabled();
   const lookupTranslation = await i18nCache.getLookupTranslation(
     enableI18n ? locale : sourceLocale
   );
@@ -86,7 +86,7 @@ export async function getGTInternal(
   ) => {
     const targetLocale = enableI18n
       ? (options.$locale ?? locale)
-      : getI18nConfig().getDefaultLocale();
+      : getActiveI18nConfig().getDefaultLocale();
     const lookupOptions = createLookupOptions<StringFormat>(
       targetLocale,
       options,

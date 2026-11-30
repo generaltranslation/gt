@@ -1,5 +1,5 @@
-import { getI18nCache } from '../../i18n-cache/singleton-operations';
-import { getI18nConfig } from '../../i18n-config/singleton-operations';
+import { getActiveI18nCache } from '../../i18n-cache/singleton-operations';
+import { getActiveI18nConfig } from '../../i18n-config/singleton-operations';
 import { TranslationVariables } from '../types/options';
 import { TFunctionType } from '../types/functions';
 import { renderDictionaryEntry } from './renderDictionaryEntry';
@@ -36,8 +36,8 @@ export async function getTranslationsInternal({
   enableI18n: boolean;
   rootId?: string;
 }): Promise<TFunctionType> {
-  const i18nCache = getI18nCache();
-  const sourceLocale = getI18nConfig().getDefaultLocale();
+  const i18nCache = getActiveI18nCache();
+  const sourceLocale = getActiveI18nConfig().getDefaultLocale();
   const targetLocale = enableI18n ? locale : sourceLocale;
   const [sourceDictionary, targetDictionary, lookupTranslation] =
     await Promise.all([

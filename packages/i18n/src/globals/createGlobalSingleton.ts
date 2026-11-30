@@ -35,7 +35,7 @@ function getExistingNamespace(
 
 export type GlobalSingleton<T> = {
   get: () => T;
-  getGlobal: () => T;
+  getScoped: () => T;
   set: (next: T) => void;
   setDefault: (next: T) => void;
   isInitialized: () => boolean;
@@ -103,21 +103,17 @@ function holdsDefault(ns: Record<string, unknown>, key: string): boolean {
  * @param key - The slot within the namespace and the name used in the warning.
  * @param source - Diagnostic source for the overwrite warning.
  * @param notInitialized - Lazily builds the error thrown when read before set.
- * @param scoped - Whether `get()` returns a registered provider's scoped value
- * ahead of the slot. Only readers that accept every integration's value opt in.
  */
 export function createGlobalSingleton<T>({
   namespace,
   key,
   source,
   notInitialized,
-  scoped = false,
 }: {
   namespace: string;
   key: string;
   source: string;
   notInitialized: () => string | Error;
-  scoped?: boolean;
 }): GlobalSingleton<T> {
   function orThrow(value: unknown): T {
     if (value === undefined) {
@@ -127,19 +123,13 @@ export function createGlobalSingleton<T>({
     return value as T;
   }
 
-  function read(): unknown {
-    return (
-      (scoped ? readScoped(namespace, key) : undefined) ??
-      readSlot(namespace, key)
-    );
-  }
-
   function get(): T {
-    return orThrow(read());
+    return orThrow(readSlot(namespace, key));
   }
 
-  function getGlobal(): T {
-    return orThrow(readSlot(namespace, key));
+  /** Returns the value a registered provider supplies for the running code, else the slot's. */
+  function getScoped(): T {
+    return orThrow(readScoped(namespace, key) ?? readSlot(namespace, key));
   }
 
   function set(next: T): void {
@@ -172,10 +162,10 @@ export function createGlobalSingleton<T>({
   }
 
   function isInitialized(): boolean {
-    return read() !== undefined;
+    return readSlot(namespace, key) !== undefined;
   }
 
-  return { get, getGlobal, set, setDefault, isInitialized };
+  return { get, getScoped, set, setDefault, isInitialized };
 }
 
 function shouldLogDebugWarnings(): boolean {

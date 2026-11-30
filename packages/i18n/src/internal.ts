@@ -47,6 +47,7 @@ export {
 } from './i18n-cache/translations-manager/utils/dictionary-helpers';
 
 export {
+  getActiveI18nConfig,
   getI18nConfig,
   initializeI18nConfig,
   setI18nConfig,

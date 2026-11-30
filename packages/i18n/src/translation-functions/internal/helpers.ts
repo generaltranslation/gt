@@ -1,5 +1,5 @@
-import { getI18nCache } from '../../i18n-cache/singleton-operations';
-import { getI18nConfig } from '../../i18n-config/singleton-operations';
+import { getActiveI18nCache } from '../../i18n-cache/singleton-operations';
+import { getActiveI18nConfig } from '../../i18n-config/singleton-operations';
 import { NormalizedLookupOptions, LookupOptionsFor } from '../types/options';
 import { interpolateMessage } from '../utils/interpolation/interpolateMessage';
 import type {
@@ -19,7 +19,7 @@ export function resolveJsx(
   content: JsxChildren,
   options: LookupOptionsFor<'JSX'> = {}
 ): JsxChildren | undefined {
-  const i18nCache = getI18nCache();
+  const i18nCache = getActiveI18nCache();
   const lookupOptions = createLookupOptions(locale, options, 'JSX');
   const translation = i18nCache.lookupTranslation(
     lookupOptions.$locale,
@@ -51,7 +51,7 @@ export async function resolveJsxWithRuntimeFallback(
   content: JsxChildren,
   options: LookupOptionsFor<'JSX'> = {}
 ): Promise<JsxChildren> {
-  const i18nCache = getI18nCache();
+  const i18nCache = getActiveI18nCache();
   const lookupOptions = createLookupOptions(locale, options, 'JSX');
   const translation = await i18nCache.lookupTranslationWithFallback(
     lookupOptions.$locale,
@@ -72,7 +72,7 @@ export function resolveStringContent(
   content: StringContent,
   options: LookupOptionsFor<StringFormat> = {}
 ): StringContent | undefined {
-  const i18nCache = getI18nCache();
+  const i18nCache = getActiveI18nCache();
   const lookupOptions = createLookupOptions(locale, options, 'STRING');
   const translation = i18nCache.lookupTranslation(
     lookupOptions.$locale,
@@ -84,7 +84,7 @@ export function resolveStringContent(
     source: content,
     target: translation,
     options: lookupOptions,
-    sourceLocale: getI18nConfig().getDefaultLocale(),
+    sourceLocale: getActiveI18nConfig().getDefaultLocale(),
   });
 }
 
@@ -96,7 +96,7 @@ export function resolveStringContentWithFallback(
   content: StringContent,
   options: LookupOptionsFor<StringFormat> = {}
 ): StringContent {
-  const i18nCache = getI18nCache();
+  const i18nCache = getActiveI18nCache();
   const lookupOptions = createLookupOptions(locale, options, 'STRING');
   const translation = i18nCache.lookupTranslation(
     lookupOptions.$locale,
@@ -107,7 +107,7 @@ export function resolveStringContentWithFallback(
     source: content,
     target: translation,
     options: lookupOptions,
-    sourceLocale: getI18nConfig().getDefaultLocale(),
+    sourceLocale: getActiveI18nConfig().getDefaultLocale(),
   });
 }
 
@@ -121,7 +121,7 @@ export async function resolveStringContentWithRuntimeFallback(
   content: StringContent,
   options: LookupOptionsFor<StringFormat> = {}
 ): Promise<StringContent> {
-  const i18nCache = getI18nCache();
+  const i18nCache = getActiveI18nCache();
   const lookupOptions = createLookupOptions(locale, options, 'STRING');
   const translation = await i18nCache.lookupTranslationWithFallback(
     lookupOptions.$locale,
@@ -132,7 +132,7 @@ export async function resolveStringContentWithRuntimeFallback(
     source: content,
     target: translation,
     options: lookupOptions,
-    sourceLocale: getI18nConfig().getDefaultLocale(),
+    sourceLocale: getActiveI18nConfig().getDefaultLocale(),
   });
 }
 
@@ -147,7 +147,7 @@ export async function prefetchStringContentWithRuntimeFallback(
   content: StringContent,
   options: LookupOptionsFor<StringFormat> = {}
 ): Promise<void> {
-  const i18nCache = getI18nCache();
+  const i18nCache = getActiveI18nCache();
   const lookupOptions = createLookupOptions(locale, options, 'STRING');
   await i18nCache.lookupTranslationWithFallback(
     lookupOptions.$locale,

@@ -25,10 +25,7 @@ import type {
 import { resolveDictionaryLookupOptions } from './translations-manager/utils/dictionary-helpers';
 import { DictionarySourceNotFoundError } from './translations-manager/utils/DictionarySourceNotFoundError';
 import { getRuntimeEnvironment } from '../utils/getRuntimeEnvironment';
-import {
-  getGlobalI18nConfig,
-  getI18nConfig,
-} from '../i18n-config/singleton-operations';
+import { getI18nConfig } from '../i18n-config/singleton-operations';
 import type { I18nConfig } from '../i18n-config/I18nConfig';
 
 /**
@@ -120,6 +117,11 @@ class I18nCache<TranslationValue extends Translation = Translation> {
   private createTranslateMany: CreateTranslateMany;
 
   /**
+   * The config the cache was built for
+   */
+  private readonly i18nConfig: I18nConfig;
+
+  /**
    * Creates an instance of I18nCache.
    * TODO: resolve gtConfig from just file path
    * @param params - The parameters for the I18nCache constructor
@@ -129,10 +131,11 @@ class I18nCache<TranslationValue extends Translation = Translation> {
    */
   constructor(
     params: I18nCacheConstructorParams,
-    i18nConfig: I18nConfig = getGlobalI18nConfig()
+    i18nConfig: I18nConfig = getI18nConfig()
   ) {
     // Validation
     validateCacheParams(params);
+    this.i18nConfig = i18nConfig;
 
     this.config = {
       projectId: params.projectId,
@@ -273,7 +276,7 @@ class I18nCache<TranslationValue extends Translation = Translation> {
     locale: string
   ): Promise<Record<Hash, TranslationValue>> {
     return this.guardAsync({}, async () => {
-      if (locale === getI18nConfig().getDefaultLocale()) {
+      if (locale === this.i18nConfig.getDefaultLocale()) {
         return {};
       }
 
@@ -344,7 +347,7 @@ class I18nCache<TranslationValue extends Translation = Translation> {
     id: string
   ): Promise<DictionaryEntry | undefined> {
     return this.guardAsync(undefined, async () => {
-      if (locale === getI18nConfig().getDefaultLocale()) {
+      if (locale === this.i18nConfig.getDefaultLocale()) {
         return this.getSourceDictionaryEntry(id);
       }
 
@@ -369,7 +372,7 @@ class I18nCache<TranslationValue extends Translation = Translation> {
     id: string
   ): Promise<DictionaryObject | undefined> {
     return this.guardAsync(undefined, async () => {
-      if (locale === getI18nConfig().getDefaultLocale()) {
+      if (locale === this.i18nConfig.getDefaultLocale()) {
         return this.getSourceDictionaryObject(id);
       }
 
@@ -431,7 +434,7 @@ class I18nCache<TranslationValue extends Translation = Translation> {
   }
 
   private getDefaultDictionaryCache() {
-    return this.dictionaries.get(getI18nConfig().getDefaultLocale());
+    return this.dictionaries.get(this.i18nConfig.getDefaultLocale());
   }
 
   /**
@@ -443,7 +446,7 @@ class I18nCache<TranslationValue extends Translation = Translation> {
     options: LookupOptions
   ): T | undefined {
     return this.guard<T | undefined>(undefined, () => {
-      if (locale === getI18nConfig().getDefaultLocale()) return message;
+      if (locale === this.i18nConfig.getDefaultLocale()) return message;
       return this.translations.get(locale)?.get({ message, options });
     });
   }
@@ -480,7 +483,7 @@ class I18nCache<TranslationValue extends Translation = Translation> {
     return this.guardAsync<TranslationResolver<TranslationValue>>(
       (message) => message,
       async () => {
-        const defaultLocale = getI18nConfig().getDefaultLocale();
+        const defaultLocale = this.i18nConfig.getDefaultLocale();
 
         // Early return if i18n is disabled or default locale
         if (locale === defaultLocale) {
@@ -498,7 +501,7 @@ class I18nCache<TranslationValue extends Translation = Translation> {
         ) => {
           if (
             process.env.NODE_ENV !== 'production' &&
-            getI18nConfig().isDevHotReloadEnabled()
+            this.i18nConfig.isDevHotReloadEnabled()
           ) {
             // Invariant: all prefetchEntries must be the same locale
             // TODO: investigate why we have made this an invariant, we may be able to drop this requirement
@@ -593,7 +596,7 @@ class I18nCache<TranslationValue extends Translation = Translation> {
   private async lookupTranslationWithFallbackResolved<
     T extends TranslationValue = TranslationValue,
   >(locale: string, message: T, options: LookupOptions): Promise<T> {
-    if (locale === getI18nConfig().getDefaultLocale()) {
+    if (locale === this.i18nConfig.getDefaultLocale()) {
       return message;
     }
 

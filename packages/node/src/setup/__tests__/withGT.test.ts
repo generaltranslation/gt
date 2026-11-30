@@ -7,6 +7,9 @@ import {
   I18nCache,
   I18nConfig,
   createConditionStoreSingleton,
+  getI18nCache,
+  getI18nConfig,
+  setI18nCache,
   setI18nConfig,
   tx,
 } from 'gt-i18n/internal';
@@ -27,11 +30,15 @@ function resetGTGlobals() {
   Reflect.deleteProperty(globalThis as TestGlobal, '__generaltranslation');
 }
 
+let otherCache: I18nCache | undefined;
+
 // Sets up the global slots the way another integration, such as gt-next, does.
 function initializeOtherIntegration() {
   setI18nConfig(
     new I18nConfig({ defaultLocale: 'en-US', locales: ['en-US', 'de'] })
   );
+  otherCache = new I18nCache({ dictionary: {} });
+  setI18nCache(otherCache);
   const store: ReadonlyConditionStoreInterface = {
     getLocale: () => 'de',
     getRegion: () => undefined,
@@ -164,7 +171,13 @@ describe('withGT', () => {
 
       await expect(withGT('fr', () => tx('Hello'))).resolves.toBe('Bonjour');
       expect(withGT('fr', () => getLocales())).toEqual(['en-US', 'fr']);
+      // The other integration's own reads keep its state, as gt-next's request locale and provider do.
       expect(withGT('fr', () => readOtherStore().getLocale())).toBe('de');
+      expect(withGT('fr', () => getI18nConfig().getLocales())).toEqual([
+        'en-US',
+        'de',
+      ]);
+      expect(withGT('fr', () => getI18nCache())).toBe(otherCache);
       expect(getRequestLocale({ headers: { 'accept-language': 'fr' } })).toBe(
         'fr'
       );
@@ -198,6 +211,21 @@ describe('withGT', () => {
       expect(getLocales()).toEqual(['en-US', 'de']);
     }
   );
+
+  it("uses gt-node's default locale inside withGT when another integration owns the global config", async () => {
+    resetGTGlobals();
+    initializeGT({
+      defaultLocale: 'fr',
+      locales: ['fr', 'en-US'],
+      loadTranslations: () => ({
+        [hashSource({ source: 'Salut', dataFormat: 'STRING' })]: 'Hi',
+      }),
+    });
+    initializeOtherIntegration();
+
+    await expect(withGT('fr', () => tx('Salut'))).resolves.toBe('Salut');
+    await expect(withGT('en-US', () => tx('Salut'))).resolves.toBe('Hi');
+  });
 
   it("builds another integration's cache for that integration's config inside withGT", () => {
     resetGTGlobals();
