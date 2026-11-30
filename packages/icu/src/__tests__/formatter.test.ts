@@ -393,7 +393,7 @@ describe('formatMessage', () => {
     }
   );
 
-  it('reuses equivalent Intl formatters within one message', () => {
+  it('reuses number formats and plural rules across calls', () => {
     const originalNumberFormat = Intl.NumberFormat;
     const originalDateTimeFormat = Intl.DateTimeFormat;
     const originalPluralRules = Intl.PluralRules;
@@ -430,16 +430,18 @@ describe('formatMessage', () => {
 
     try {
       const value = new Date('2020-05-06T14:03:02Z');
-      formatMessage(
+      const message =
         '{n, number} {n, number} {d, date, short} {d, date, short} ' +
-          '{n, plural, one {# item} other {# items}} ' +
-          '{n, plural, one {# item} other {# items}}',
-        'en-US',
-        { n: 2, d: value }
-      );
+        '{n, plural, one {# item} other {# items}} ' +
+        '{n, plural, one {# item} other {# items}}';
+      // No other test uses this locale, so no earlier call cached its
+      // formatters.
+      formatMessage(message, 'en-NZ', { n: 2, d: value });
+      formatMessage(message, 'en-NZ', { n: 3, d: value });
 
       expect(numberFormat).toHaveBeenCalledTimes(1);
-      expect(dateTimeFormat).toHaveBeenCalledTimes(1);
+      // Date formatters capture the host time zone, so each call builds one.
+      expect(dateTimeFormat).toHaveBeenCalledTimes(2);
       expect(pluralRules).toHaveBeenCalledTimes(1);
     } finally {
       Object.defineProperties(Intl, {
@@ -448,6 +450,18 @@ describe('formatMessage', () => {
         PluralRules: { value: originalPluralRules },
       });
     }
+  });
+
+  it('keeps locale lists that Intl treats differently apart', () => {
+    const sparse: string[] = [];
+    sparse[1] = 'fr-FR';
+    formatMessage('{n, number}', sparse, { n: 1 });
+
+    expect(() =>
+      formatMessage('{n, number}', [undefined as unknown as string, 'fr-FR'], {
+        n: 1,
+      })
+    ).toThrow(TypeError);
   });
 
   it('preserves the actionable missing-Intl.PluralRules error contract', () => {

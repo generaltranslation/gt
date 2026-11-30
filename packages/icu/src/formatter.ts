@@ -52,19 +52,46 @@ type FormatContext = {
   message: string;
   locales: string | string[];
   variables: MessageVariables;
-  numberFormats?: Map<string, Intl.NumberFormat>;
+  numberFormats: Map<string, Intl.NumberFormat>;
   dateTimeFormats?: Map<string, Intl.DateTimeFormat>;
-  pluralRules?: Map<Intl.PluralRuleType, Intl.PluralRules>;
+  pluralRules: Map<Intl.PluralRuleType, Intl.PluralRules>;
 };
+
+type LocaleCache = {
+  locale: Intl.Locale | undefined;
+  asts: Map<string, MessageFormatElement[]>;
+  numberFormats: Map<string, Intl.NumberFormat>;
+  pluralRules: Map<Intl.PluralRuleType, Intl.PluralRules>;
+};
+
+// Messages and locale lists can come from input, so each cache is cleared
+// when full. Date formatters stay per call: they capture the host time zone.
+const MAX_CACHED_LOCALES = 64;
+const MAX_CACHED_MESSAGES = 1000;
+const localeCaches = new Map<string, LocaleCache>();
 
 export function formatMessage(
   message: string,
   locales: string | string[] = libraryDefaultLocale,
   variables: MessageVariables = {}
 ): unknown {
-  const locale = resolveLocale(locales);
-  const ast = parse(message, { locale });
-  const parts = formatElements(ast, { message, locales, variables });
+  const cache = getLocaleCache(locales);
+  let ast = cache.asts.get(message);
+  if (!ast) {
+    if (cache.asts.size >= MAX_CACHED_MESSAGES) {
+      cache.asts.clear();
+      cache.numberFormats.clear();
+    }
+    ast = parse(message, { locale: cache.locale });
+    cache.asts.set(message, ast);
+  }
+  const parts = formatElements(ast, {
+    message,
+    locales,
+    variables,
+    numberFormats: cache.numberFormats,
+    pluralRules: cache.pluralRules,
+  });
   if (parts.length === 1) return parts[0];
   return parts.length ? parts : '';
 }
@@ -223,9 +250,8 @@ function getNumberFormat(
   context: FormatContext,
   options: Intl.NumberFormatOptions = {}
 ): Intl.NumberFormat {
-  const cache = (context.numberFormats ??= new Map());
   const key = JSON.stringify(options);
-  return getCachedFormatter(cache, key, () => {
+  return getCachedFormatter(context.numberFormats, key, () => {
     return new Intl.NumberFormat(context.locales, options);
   });
 }
@@ -254,8 +280,7 @@ function getPluralRules(
     error.originalMessage = context.message;
     throw error;
   }
-  const cache = (context.pluralRules ??= new Map());
-  return getCachedFormatter(cache, type, () => {
+  return getCachedFormatter(context.pluralRules, type, () => {
     return new Intl.PluralRules(context.locales, { type });
   });
 }
@@ -302,6 +327,33 @@ function invalidSelection(
   return new RangeError(
     `The ICU variable "${name}" value ${JSON.stringify(String(value))} did not match any of: ${Object.keys(options).join(', ')}.`
   );
+}
+
+function getLocaleCache(locales: string | string[]): LocaleCache {
+  const key = localeCacheKey(locales);
+  const cached = key === undefined ? undefined : localeCaches.get(key);
+  if (cached) return cached;
+  const cache: LocaleCache = {
+    locale: resolveLocale(locales),
+    asts: new Map(),
+    numberFormats: new Map(),
+    pluralRules: new Map(),
+  };
+  if (key !== undefined) {
+    if (localeCaches.size >= MAX_CACHED_LOCALES) localeCaches.clear();
+    localeCaches.set(key, cache);
+  }
+  return cache;
+}
+
+// Lists with holes or non-string entries go uncached: their JSON keys would
+// collide with lists that Intl treats differently.
+function localeCacheKey(locales: string | string[]): string | undefined {
+  if (typeof locales === 'string') return locales;
+  for (const locale of locales) {
+    if (typeof locale !== 'string') return undefined;
+  }
+  return JSON.stringify(locales);
 }
 
 function resolveLocale(locales: string | string[]): Intl.Locale | undefined {
