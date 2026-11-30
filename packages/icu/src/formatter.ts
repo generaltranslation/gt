@@ -58,6 +58,7 @@ type FormatContext = {
 };
 
 type LocaleCache = {
+  locales: string | string[];
   locale: Intl.Locale | undefined;
   asts: Map<string, MessageFormatElement[]>;
   numberFormats: Map<string, Intl.NumberFormat>;
@@ -87,7 +88,7 @@ export function formatMessage(
   }
   const parts = formatElements(ast, {
     message,
-    locales,
+    locales: cache.locales,
     variables,
     numberFormats: cache.numberFormats,
     pluralRules: cache.pluralRules,
@@ -333,23 +334,31 @@ function getLocaleCache(locales: string | string[]): LocaleCache {
   const key = localeCacheKey(locales);
   const cached = key === undefined ? undefined : localeCaches.get(key);
   if (cached) return cached;
+  // A copy, so a callback that mutates the caller's array mid-format cannot
+  // put another locale's formatters in this entry.
+  const ownLocales = Array.isArray(locales) ? locales.slice() : locales;
   const cache: LocaleCache = {
-    locale: resolveLocale(locales),
+    locales: ownLocales,
+    locale: resolveLocale(ownLocales),
     asts: new Map(),
     numberFormats: new Map(),
     pluralRules: new Map(),
   };
-  if (key !== undefined) {
+  // An unresolved locale means Intl.Locale is not loaded yet, perhaps a
+  // polyfill still loading, so a later call should try again.
+  if (key !== undefined && cache.locale) {
     if (localeCaches.size >= MAX_CACHED_LOCALES) localeCaches.clear();
     localeCaches.set(key, cache);
   }
   return cache;
 }
 
-// Lists with holes or non-string entries go uncached: their JSON keys would
-// collide with lists that Intl treats differently.
+// Other values, and lists with holes or non-string entries, go uncached:
+// their keys could collide with lists that Intl treats differently. Strings are
+// serialized too, so an invalid string such as '["en"]' never matches ['en'].
 function localeCacheKey(locales: string | string[]): string | undefined {
-  if (typeof locales === 'string') return locales;
+  if (typeof locales === 'string') return JSON.stringify(locales);
+  if (!Array.isArray(locales)) return undefined;
   for (const locale of locales) {
     if (typeof locale !== 'string') return undefined;
   }

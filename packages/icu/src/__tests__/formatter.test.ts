@@ -464,6 +464,32 @@ describe('formatMessage', () => {
     ).toThrow(TypeError);
   });
 
+  it('keeps a locale string apart from the list it serializes to', () => {
+    formatMessage('{n, number}', ['fr-FR'], { n: 1 });
+
+    expect(() => formatMessage('{n, number}', '["fr-FR"]', { n: 1 })).toThrow(
+      RangeError
+    );
+  });
+
+  it('accepts an Intl.Locale from untyped callers', () => {
+    const locale = new Intl.Locale('fr') as unknown as string;
+    expect(formatMessage('{n, number}', locale, { n: 1.5 })).toBe('1,5');
+  });
+
+  it('formats with the locales a call started with', () => {
+    const locales = ['en-CA'];
+    formatMessage('<b>x</b> {n, number}', locales, {
+      n: 1.5,
+      b: (parts: unknown[]) => {
+        locales[0] = 'de-DE';
+        return parts;
+      },
+    });
+
+    expect(formatMessage('{n, number}', ['en-CA'], { n: 1.5 })).toBe('1.5');
+  });
+
   it('preserves the actionable missing-Intl.PluralRules error contract', () => {
     const descriptor = Object.getOwnPropertyDescriptor(Intl, 'PluralRules');
     Object.defineProperty(Intl, 'PluralRules', {
