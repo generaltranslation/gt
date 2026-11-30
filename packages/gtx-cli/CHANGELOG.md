@@ -1,5 +1,14 @@
 # gtx-cli
 
+## 3.0.0-samsara.14
+
+### Patch Changes
+
+- Updated dependencies [d04f77d]
+- Updated dependencies [66a1470]
+- Updated dependencies [d83ae4b]
+  - gt@3.0.0-samsara.14
+
 ## 3.0.0-samsara.13
 
 ### Patch Changes

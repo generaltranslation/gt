@@ -1,6 +1,6 @@
 {
   "name": "gt-svelte",
-  "version": "1.0.0-samsara.13",
+  "version": "1.0.0-samsara.14",
   "description": "Svelte 5 internationalization library for General Translation.",
   "type": "module",
   "svelte": "./dist/index.js",

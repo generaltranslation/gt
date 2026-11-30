@@ -1,5 +1,48 @@
 # gt-i18n
 
+## 2.0.0-samsara.13
+
+### Minor Changes
+
+- d170ec4: `gt-i18n` can now set itself up, for a program that serves one user in one locale at a time, such as a script, a worker or an Electron main process:
+
+  ```ts
+  import { initializeGT, setLocale, onLocaleChange, t } from 'gt-i18n';
+
+  await initializeGT({ ...gtConfig, loadTranslations, locale: 'de' });
+  t`Save`; // 'Speichern'
+  ```
+
+  - `initializeGT()` resolves once the starting locale's translations have loaded, so `t` and `m` from `gt-i18n` are translated from the first call. When they fail to load, it warns and the program starts in source text; a later `setLocale()` to that locale loads them and runs the listeners. Translations never expire here, so `cacheExpiryTime` is ignored.
+  - `setLocale(locale)` changes the locale once its translations have loaded. When calls overlap, the latest one wins. When the translations fail to load, the promise rejects and the locale stays as it was, so a later call can try again.
+  - `onLocaleChange(listener)` runs a function after each change, for text that was already produced, such as a native menu, and returns a function that stops the calls. A listener that throws, or an async one that rejects, is reported, and the others still run.
+
+  A server that answers requests in several locales still uses gt-node.
+
+### Patch Changes
+
+- 99eb3e9: `m()` hashes a plain-text message once, not on every call. `msg('Save')` is the string itself, so it carries no hash, and each `m()` of it, from `gt-i18n` or from `useMessages()`, computed a SHA-256 to find its translation. The hash is now kept by the text, for up to 5,000 texts of at most 256 characters; a longer text is hashed each time, as before. On Hermes, where that hash runs without a JIT, it was a measurable part of rendering a screen with many labels.
+
+  `t` and `m` from `gt-i18n`, and the ones `getGT()` and `getMessages()` return, also skip the lookup, and with it the hash, where the source is what renders: in the default locale, and when i18n is off. A template is hashed by the first render that looks it up, so not at all in those two cases; that includes a template with a helper such as `plural()`, which is hashed on every such render. A `createGT()` or `createMessages()` with its own `lookupTranslation` is still asked in the default locale.
+
+- 0f56da8: Add `getGT()` and `getMessages()` to `gt-react` and `gt-react-native`, for code that no component calls, such as a notification handler:
+
+  ```ts
+  const t = await getGT();
+  notify(t`Download finished`);
+
+  const m = await getMessages();
+  notify(m(downloadFinished)); // a message from msg()
+  ```
+
+  Each resolves once the translations of the locale on screen have loaded; when they fail to load, what it returns renders source text. They read that locale from the mounted `<GTProvider>`, the outer one when providers are nested, along with the translations that provider holds, which they read before the cache as its hooks do. They can be called from the first `useEffect` of the components below it; a `useLayoutEffect` there runs before the provider is ready. With no provider mounted, they read the locale an app set up with `initializeGTSPA()` has, and otherwise reject. In components, keep using `useGT()` and `useMessages()`; text that is defined outside a component is still best registered with `msg()` and rendered by a component.
+
+  `getLocale()` from `gt-react-native` now returns the locale on screen while a `<GTProvider>` is mounted. It used to return the saved locale, then the device's, whatever the provider rendered, so under a `locale` prop the two disagreed. With no provider mounted it returns what it did, and `getLocale({ localeStoreKey })` and `getLocaleFromNativeStore()` still read what was saved.
+
+  `@generaltranslation/react-core/pure` exports `getGT`, `getMessages` and `readPublishedConditions`, and `gt-i18n/internal` exports `loadCreateGTParams`.
+
+  The error of `t()` and `m()` outside an `initializeGTSPA()` app now points code outside components to these getters, where it named only the server.
+
 ## 2.0.0-samsara.12
 
 ### Major Changes

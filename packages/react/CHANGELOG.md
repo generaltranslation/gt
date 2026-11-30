@@ -1,5 +1,85 @@
 # gt-react
 
+## 12.0.0-samsara.13
+
+### Minor Changes
+
+- 0f56da8: Add `getGT()` and `getMessages()` to `gt-react` and `gt-react-native`, for code that no component calls, such as a notification handler:
+
+  ```ts
+  const t = await getGT();
+  notify(t`Download finished`);
+
+  const m = await getMessages();
+  notify(m(downloadFinished)); // a message from msg()
+  ```
+
+  Each resolves once the translations of the locale on screen have loaded; when they fail to load, what it returns renders source text. They read that locale from the mounted `<GTProvider>`, the outer one when providers are nested, along with the translations that provider holds, which they read before the cache as its hooks do. They can be called from the first `useEffect` of the components below it; a `useLayoutEffect` there runs before the provider is ready. With no provider mounted, they read the locale an app set up with `initializeGTSPA()` has, and otherwise reject. In components, keep using `useGT()` and `useMessages()`; text that is defined outside a component is still best registered with `msg()` and rendered by a component.
+
+  `getLocale()` from `gt-react-native` now returns the locale on screen while a `<GTProvider>` is mounted. It used to return the saved locale, then the device's, whatever the provider rendered, so under a `locale` prop the two disagreed. With no provider mounted it returns what it did, and `getLocale({ localeStoreKey })` and `getLocaleFromNativeStore()` still read what was saved.
+
+  `@generaltranslation/react-core/pure` exports `getGT`, `getMessages` and `readPublishedConditions`, and `gt-i18n/internal` exports `loadCreateGTParams`.
+
+  The error of `t()` and `m()` outside an `initializeGTSPA()` app now points code outside components to these getters, where it named only the server.
+
+- 7fdcbe4: `<GTProvider>` can now load translations itself, for an app that renders only in the browser and wants to change locale without reloading the page. Leave out `translations`, as `gt-react-native`'s provider already allows:
+
+  ```tsx
+  initializeGT({ ...gtConfig, loadTranslations });
+
+  <GTProvider fallback={<Spinner />}>
+    <App />
+  </GTProvider>;
+  ```
+
+  - It renders `fallback` until the first locale's translations have loaded. The fallback is inside GT, so it can use `<T>` and the hooks; it renders source text.
+  - `useSetLocale()` and `<LocaleSelector>` change locale in place: the current locale stays on screen until the next one has loaded, and the choice is saved to the locale cookie once it has.
+  - When a locale's translations fail to load, the locale on screen stays as it was, and choosing the locale again loads it again.
+  - The `GTProvider` from `gt-react/compat` still needs `translations`. The dictionary API does not yet load a locale's dictionary when the locale changes in place.
+  - `locale` is optional and takes one locale or a list in order of preference. Without it, the provider follows the locale the visitor last chose, then the browser's languages. With it, the app decides: `useSetLocale()` changes nothing and nothing is saved. `region` and `enableI18n` work the same way.
+  - `onLocaleRequest` is called when a locale is chosen through `useSetLocale()` or `<LocaleSelector>`, with the supported locale it resolves to: `fr` for `fr-FR` in an app that lists `fr`. It is called before that locale has loaded. With a `locale` prop, that is how the app learns of the choice, and the locale changes only if the app then changes the prop. It is not `onLocaleChange` from `gt-i18n`, which is called after the locale has changed.
+  - It sets `lang` and `dir` on `<html>` for the locale on screen. A provider inside another leaves them to the outer one.
+  - On a server it renders `fallback`, in the `locale` prop or else the default locale. The browser hydrates the same thing, and only then turns to what the visitor saved.
+
+  A `<GTProvider>` that is given `translations`, as server-rendered apps and gt-next and gt-tanstack-start give it, works as before.
+
+  The providers on a page share one catalog for each locale. A provider keeps the translations it holds, so it is not changed by what another writes, but two providers that hold different translations of the same message in the same locale are not supported: the shared catalog keeps the one written last, and a provider reads it for any message its own translations lack. The new `GTProviderProps` type covers both forms.
+
+  The provider itself is `SelfLoadingGTProvider` in `@generaltranslation/react-core/components`. It takes the platform's storage as a `ConditionStorage`, which reads and writes values by name; gt-react gives it the cookies. The fallback renders under `sourceOnlyI18nStore` from `@generaltranslation/react-core/pure`, a store that finds no translation and asks for none.
+
+  The error for `t()` and `m()` outside an `initializeGTSPA()` app now says so: a client-rendered app under a provider that loads its own translations is not one, and uses `useGT()` and `useMessages()`.
+
+- c7ed91b: Add `gt-react/testing` and `gt-react-native/testing`, for unit tests of code that uses GT. Each exports every name its package's main entry exports, needs no setup and no `<GTProvider>`, and renders source text in the default locale. Map the package to it in the test runner:
+
+  ```ts
+  // vitest.config.ts
+  export default defineConfig({
+    test: {
+      // A pattern, so that gt-react-native/plugin and the other subpaths are left alone.
+      alias: [
+        { find: /^gt-react-native$/, replacement: 'gt-react-native/testing' },
+      ],
+    },
+  });
+  ```
+
+  - `gt-react-native/testing` loads nothing from `react-native`, so it runs in Node, where the main entry cannot be loaded.
+  - Each has the main entry's type declarations, so code that type-checks against the package type-checks against its testing entry.
+  - `initializeGT()` keeps the app's `defaultLocale`, `customMapping` and `timeZone`, so source text is formatted as the app formats it, and loads nothing. So does `initializeGTSPA()` in `gt-react/testing`. `<GTProvider>` renders its children.
+  - In `gt-react-native/testing`, `getLocale()` returns the default locale, `getNativeLocales()` an empty list and `getLocaleFromNativeStore()` `null`.
+
+  `@generaltranslation/react-core/pure` exports `initializeGTForTesting()`, which is both entries' `initializeGT()`.
+
+### Patch Changes
+
+- Updated dependencies [99eb3e9]
+- Updated dependencies [d170ec4]
+- Updated dependencies [0f56da8]
+- Updated dependencies [7fdcbe4]
+- Updated dependencies [c7ed91b]
+  - gt-i18n@2.0.0-samsara.13
+  - @generaltranslation/react-core@12.0.0-samsara.13
+
 ## 12.0.0-samsara.12
 
 ### Major Changes

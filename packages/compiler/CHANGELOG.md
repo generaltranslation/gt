@@ -1,5 +1,14 @@
 # @generaltranslation/compiler
 
+## 2.0.0-samsara.12
+
+### Patch Changes
+
+- Updated dependencies [99eb3e9]
+- Updated dependencies [d170ec4]
+- Updated dependencies [0f56da8]
+  - gt-i18n@2.0.0-samsara.13
+
 ## 2.0.0-samsara.11
 
 ### Major Changes
