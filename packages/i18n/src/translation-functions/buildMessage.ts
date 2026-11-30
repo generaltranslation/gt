@@ -51,6 +51,15 @@ type Site = {
 // A tagged template's strings are one array per call site.
 const sites = new WeakMap<readonly string[], Site>();
 
+/** A tree a call site built for one shape of its helpers, with its hash. */
+type ShapedSite = Pick<Site, 'tree' | 'formats' | 'hashed'>;
+
+// Trees of templates with helpers, per call site and then per shape: which
+// helpers, branches and names the holes hold. A site has a few shapes at most,
+// as when a branch is a part`` in one render and text in the next.
+const shapedSites = new WeakMap<readonly string[], Map<string, ShapedSite>>();
+const MAX_SHAPES_PER_SITE = 16;
+
 const NO_VALUES: Record<string, unknown> = Object.freeze(Object.create(null));
 
 /**
@@ -66,6 +75,9 @@ export function buildSiteMessage(
 ): BuiltMessage & { metadata: MessageTreeMetadata } {
   let site = sites.get(strings);
   let values = site && bindSlots(site.slots, holes);
+  if ((!site || !values) && holes.some(isPlaceholder)) {
+    return buildShapedSiteMessage(strings, holes, metadata);
+  }
   if (!site || !values) {
     const built = buildMessage(strings, holes);
     const slots = toSlots(built.tree, holes);
@@ -80,6 +92,112 @@ export function buildSiteMessage(
     formats: site.formats,
     metadata: withSiteHash(site, metadata),
   };
+}
+
+/**
+ * A call site whose holes hold helpers, like plural() or part``. Its tree
+ * depends only on the shape of its holes, so the tree and hash built for a
+ * shape are reused, and only the values are bound. A shape that holds a value
+ * without a name, or a number(), date(), time(), derive() or dyn() helper, is
+ * built on every render.
+ */
+function buildShapedSiteMessage(
+  strings: readonly string[],
+  holes: readonly unknown[],
+  metadata: MessageTreeMetadata
+): BuiltMessage & { metadata: MessageTreeMetadata } {
+  const key = shapeOfHoles(holes);
+  if (key === undefined) return { ...buildMessage(strings, holes), metadata };
+  let shapes = shapedSites.get(strings);
+  const shaped = shapes?.get(key);
+  if (shaped) {
+    // Null prototype so names like `__proto__` stay own entries.
+    const values: Record<string, unknown> = Object.create(null);
+    bindShapeValues(holes, values);
+    return {
+      tree: shaped.tree,
+      values,
+      formats: shaped.formats,
+      metadata: withSiteHash(shaped, metadata),
+    };
+  }
+  const built = buildMessage(strings, holes);
+  const site: ShapedSite = { tree: built.tree, formats: built.formats };
+  if (!shapes) shapedSites.set(strings, (shapes = new Map()));
+  if (shapes.size >= MAX_SHAPES_PER_SITE) shapes.clear();
+  shapes.set(key, site);
+  return { ...built, metadata: withSiteHash(site, metadata) };
+}
+
+// A part's strings are one array per part`` call site, numbered for the key.
+const partIds = new WeakMap<readonly string[], number>();
+let nextPartId = 0;
+
+function partId(strings: readonly string[]): number {
+  let id = partIds.get(strings);
+  if (id === undefined) partIds.set(strings, (id = nextPartId++));
+  return id;
+}
+
+/** A key for what decides a template's tree, or undefined when it can't be reused. */
+function shapeOfHoles(holes: readonly unknown[]): string | undefined {
+  let key = '';
+  for (const hole of holes) {
+    const shape = shapeOfHole(hole);
+    if (shape === undefined) return undefined;
+    key += shape + ';';
+  }
+  return key;
+}
+
+function shapeOfHole(hole: unknown): string | undefined {
+  if (hole === n) return '#';
+  // An unnamed value is numbered by its position among all holes.
+  if (isAnonymousValue(hole)) return undefined;
+  if (!isPlaceholder(hole)) {
+    const keys = Object.keys(hole as object);
+    return keys.length === 1 ? 'v' + JSON.stringify(keys[0]) : undefined;
+  }
+  if (hole[PLACEHOLDER] === 'fragment') {
+    const inner = shapeOfHoles(hole.holes);
+    return inner === undefined
+      ? undefined
+      : `p${partId(hole.strings)}(${inner})`;
+  }
+  if (!('branches' in hole) || hole.name === undefined) return undefined;
+  let key = `${hole[PLACEHOLDER]}${JSON.stringify(hole.name)}{`;
+  for (const [branchKey, branch] of Object.entries(hole.branches)) {
+    let shape: string | undefined;
+    if (branch === undefined) shape = 'u';
+    else if (typeof branch === 'string') shape = JSON.stringify(branch);
+    else shape = shapeOfHole(branch);
+    if (shape === undefined) return undefined;
+    key += `${JSON.stringify(branchKey)}:${shape},`;
+  }
+  return key + '}';
+}
+
+/** Binds the values of holes whose shape has a key, in buildMessage's order. */
+function bindShapeValues(
+  holes: readonly unknown[],
+  values: Record<string, unknown>
+): void {
+  for (const hole of holes) {
+    if (hole === n) continue;
+    if (!isPlaceholder(hole)) {
+      const [name, value] = getVariable(hole);
+      bindValue(values, name, value);
+    } else if (hole[PLACEHOLDER] === 'fragment') {
+      bindShapeValues(hole.holes, values);
+    } else if ('branches' in hole && hole.name !== undefined) {
+      bindValue(values, hole.name, hole.value);
+      for (const branch of Object.values(hole.branches)) {
+        if (branch !== undefined && typeof branch !== 'string') {
+          bindShapeValues(branch.holes, values);
+        }
+      }
+    }
+  }
 }
 
 /** The values of a site's holes, or undefined when a hole changed its name. */
@@ -119,8 +237,7 @@ function toSlots(
   tree: MessageTree,
   holes: readonly unknown[]
 ): Site['slots'] | undefined {
-  // shortcut: a template with a helper, like plural(), is built on every
-  // render; key it by the shape of its holes when a profile shows one hot.
+  // Templates with helpers are cached by shape, in buildShapedSiteMessage.
   if (holes.some(isPlaceholder)) return undefined;
   // Such a tree is text and one argument per hole, in the holes' order.
   const names =
@@ -134,7 +251,7 @@ function toSlots(
 }
 
 function withSiteHash(
-  site: Site,
+  site: ShapedSite,
   metadata: MessageTreeMetadata
 ): MessageTreeMetadata {
   if (metadata.$_hash !== undefined) return metadata;

@@ -38,21 +38,35 @@ export type LookupTreeTranslation = (
   options: MessageTreeLookupOptions
 ) => unknown;
 
+// m('Save') hashes its text on every call; text has no call site to cache on.
+const textHashes = new Map<string, string>();
+const MAX_TEXT_HASHES = 5000;
+
 /** A tree's catalog key: the precomputed `$_hash`, or the hash of the tree. */
 export function hashMessageTree(
   tree: MessageTree,
   { context, maxChars, requiresReview, $_hash }: MessageTreeMetadata
 ): string {
-  return (
-    $_hash ??
-    hashSource({
-      source: tree,
-      dataFormat: 'MESSAGE_TREE',
-      context,
-      maxChars,
-      requiresReview,
-    })
-  );
+  if ($_hash != null) return $_hash;
+  const plain =
+    typeof tree === 'string' &&
+    context === undefined &&
+    maxChars == null &&
+    requiresReview === undefined;
+  const cached = plain ? textHashes.get(tree) : undefined;
+  if (cached !== undefined) return cached;
+  const hash = hashSource({
+    source: tree,
+    dataFormat: 'MESSAGE_TREE',
+    context,
+    maxChars,
+    requiresReview,
+  });
+  if (plain) {
+    if (textHashes.size >= MAX_TEXT_HASHES) textHashes.clear();
+    textHashes.set(tree, hash);
+  }
+  return hash;
 }
 
 /**

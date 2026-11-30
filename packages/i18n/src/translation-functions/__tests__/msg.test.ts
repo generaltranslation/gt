@@ -8,6 +8,7 @@ import { msg as stringMsg } from '../../string/msg';
 import { m as globalM, mFallback, msg, type Msg } from '../../index';
 import { createMessages, getMessages } from '../../internal';
 import { buildMessage } from '../buildMessage';
+import { hashMessageTree } from '../renderMessage';
 import { getGT } from '../gt';
 import { date, num, part, plural, select } from '../placeholders';
 import { n } from '../placeholders';
@@ -248,4 +249,43 @@ describe('msg', () => {
       expect.objectContaining({ $locale: 'fr', $_hash: keyOf`Save` })
     );
   });
+  it('builds the tree of a msg call site once and binds new values', () => {
+    const label = (count: number, role: string) =>
+      msg`${select({ role }, { admin: 'Admin', other: 'Member' })}: ${plural({ count }, { one: part`${{ count }} item`, other: part`${n} items` })}`;
+    const first = label(1, 'admin') as Msg;
+    const second = label(3, 'guest') as Msg;
+    expect(second.tree).toBe(first.tree);
+    expect(second.$_hash).toBe(first.$_hash);
+    expect(second.values).toEqual({ role: 'guest', count: 3 });
+    expect(mFallback(first)).toBe('Admin: 1 item');
+    expect(mFallback(second)).toBe('Member: 3 items');
+    expect(second).toEqual({
+      ...buildMessage(...templateOf(3, 'guest')),
+      values: { role: 'guest', count: 3 },
+      $_hash: hashSource({ source: second.tree, dataFormat: 'MESSAGE_TREE' }),
+    });
+  });
+
+  it('hashes plain text once and the same way for every call', () => {
+    const save = keyOf`Save`;
+    expect(hashMessageTree('Save', {})).toBe(save);
+    expect(hashMessageTree('Save', {})).toBe(save);
+    expect(hashMessageTree('Save', { context: 'button' })).toBe(
+      hashSource({
+        source: 'Save',
+        dataFormat: 'MESSAGE_TREE',
+        context: 'button',
+      })
+    );
+    expect(hashMessageTree('Save', { $_hash: 'compiled' })).toBe('compiled');
+  });
 });
+
+// The strings and holes of the label above, for comparing with buildMessage.
+function templateOf(count: number, role: string) {
+  return ((strings: TemplateStringsArray, ...holes: unknown[]) =>
+    [
+      strings,
+      holes,
+    ] as const)`${select({ role }, { admin: 'Admin', other: 'Member' })}: ${plural({ count }, { one: part`${{ count }} item`, other: part`${n} items` })}`;
+}

@@ -588,9 +588,83 @@ describe('call sites', () => {
     expect(compiled.metadata).toEqual({ $_hash: 'compiled' });
   });
 
-  it('hashes a template with a helper when it renders', () => {
-    const { site } = greet(plural({ count: 2 }, { other: 'any' }));
-    expect(site.metadata).toEqual({});
+  describe('with helpers', () => {
+    // One template whose hole holds a plural with a part``, as an app writes it.
+    const items = (count: unknown, extra?: unknown) =>
+      ((strings: TemplateStringsArray, ...holes: unknown[]) => ({
+        site: buildSiteMessage(strings, holes, {}),
+        built: buildMessage(strings, holes),
+      }))`${plural(
+        { count },
+        extra === undefined
+          ? { one: part`${{ count }} item`, other: part`${n} items` }
+          : { one: 'one', other: part`${{ count }} items ${extra}` }
+      )}`;
+
+    it('builds and hashes the tree once per shape of its holes', () => {
+      const { site: first } = items(1);
+      const { site: second, built } = items(5);
+      expect(second.tree).toBe(first.tree);
+      expect(second.tree).toEqual(built.tree);
+      expect({ ...second.values }).toEqual({ count: 5 });
+      expect(second.metadata).toBe(first.metadata);
+      expect(second.metadata.$_hash).toBe(
+        hashSource({ source: built.tree, dataFormat: 'MESSAGE_TREE' })
+      );
+    });
+
+    it('builds another tree when the branches change', () => {
+      const { site: plain } = items(2);
+      const { site: other, built } = items(2, { suffix: 'left' });
+      expect(other.tree).not.toBe(plain.tree);
+      expect(other.tree).toEqual(built.tree);
+      expect({ ...other.values }).toEqual({ count: 2, suffix: 'left' });
+    });
+
+    it('builds a shape with an unnamed value on every render', () => {
+      const { site: first } = items(3, 'left');
+      const { site: second, built } = items(3, 'left');
+      expect(second.tree).not.toBe(first.tree);
+      expect(second.tree).toEqual(built.tree);
+      expect(second.values).toEqual(built.values);
+      expect(second.metadata).toEqual({});
+    });
+
+    it('builds a template with a formatted value on every render', () => {
+      const total = (value: number) =>
+        ((strings: TemplateStringsArray, ...holes: unknown[]) =>
+          buildSiteMessage(
+            strings,
+            holes,
+            {}
+          ))`${num({ value }, { style: 'percent' })}`;
+      const first = total(0.5);
+      expect(total(0.25).tree).not.toBe(first.tree);
+    });
+
+    it('checks the values of a tree it reuses', () => {
+      const twice = (count: number, again: number) =>
+        ((strings: TemplateStringsArray, ...holes: unknown[]) =>
+          buildSiteMessage(strings, holes, {}))`${plural(
+          { count },
+          { other: part`${{ count: again }}` }
+        )}`;
+      twice(2, 2);
+      expect(() => twice(2, 3)).toThrow('"count" is bound to different values');
+    });
+
+    it('renders the reused tree with the new values', () => {
+      initializeI18nConfig({ defaultLocale: 'en', locales: ['en'] });
+      const gt = createGT({
+        getLocale: () => 'en',
+        lookupTranslation: () => undefined,
+      });
+      const label = (count: number) =>
+        gt`${plural({ count }, { one: part`${{ count }} item`, other: part`${{ count }} items` })}`;
+      expect(label(1)).toBe('1 item');
+      expect(label(4)).toBe('4 items');
+      expect(label(1)).toBe('1 item');
+    });
   });
 });
 

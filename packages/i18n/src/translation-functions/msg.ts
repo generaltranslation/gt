@@ -4,7 +4,7 @@ import {
   type MessageFormats,
 } from '@generaltranslation/icu';
 import type { MessageTreeHashMetadata } from 'generaltranslation/id';
-import { buildMessage } from './buildMessage';
+import { buildSiteMessage } from './buildMessage';
 import { isTemplateStringsArray, type GTOptions } from './gt';
 import type { CheckHoles } from './placeholders';
 import { hashMessageTree, type MessageTreeMetadata } from './renderMessage';
@@ -74,14 +74,16 @@ function fromTemplate(
   ) {
     return strings[0];
   }
-  const { tree, values, formats } = buildMessage(strings, holes);
   const metadata = { context, maxChars, requiresReview };
+  // A msg`` call site often runs on every render, so its tree and hash are
+  // reused like a t`` call site's.
+  const built = buildSiteMessage(strings, holes, { ...metadata, $_hash });
   return {
-    tree,
+    tree: built.tree,
     // A plain object: React rejects null-prototype objects as props.
-    values: { ...values },
-    formats,
-    $_hash: hashMessageTree(tree, { ...metadata, $_hash }),
+    values: { ...built.values },
+    formats: built.formats,
+    $_hash: built.metadata.$_hash ?? hashMessageTree(built.tree, metadata),
     ...metadata,
   };
 }
