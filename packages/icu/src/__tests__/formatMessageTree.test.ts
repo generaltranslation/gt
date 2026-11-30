@@ -73,6 +73,50 @@ describe('formatMessageTree', () => {
     ).toThrow('did not match any of: a');
   });
 
+  it.each([
+    ['an empty array', []],
+    ['text alone in an array', ['Save']],
+    ['an empty array as a selected branch', [['x', 'plural', { other: [] }]]],
+    ["an empty array as a tag's children", [['b', 'tag', []]]],
+  ])('reports %s, in a tree that was not validated', (_, tree) => {
+    expect(() =>
+      formatMessageTree(tree as unknown as MessageTree, 'en', {
+        x: 1,
+        b: () => 'bold',
+      })
+    ).toThrow('An array without a placeholder is not a message tree');
+    // Only a branch that is selected is read.
+    expect(
+      formatMessageTree(
+        [['x', 'plural', { one: [] as unknown as string, other: '' }]],
+        'en',
+        { x: 2 }
+      )
+    ).toBe('');
+  });
+
+  it.each([
+    [
+      'a node of a kind it does not know',
+      [['x', 'later-kind', {}]],
+      'has the kind "later-kind", which is not a kind of message tree node',
+    ],
+    [
+      'a plural count outside a plural',
+      [0, ' items'],
+      'The plural count is outside a plural or selectordinal branch',
+    ],
+    [
+      'a plural count in a select inside a plural',
+      [['x', 'plural', { other: [['s', 'select', { other: [0] }]] }]],
+      'The plural count is outside a plural or selectordinal branch',
+    ],
+  ])('reports %s, in a tree that was not validated', (_, tree, message) => {
+    expect(() =>
+      formatMessageTree(tree as unknown as MessageTree, 'en', { x: 1, s: 'a' })
+    ).toThrow(message);
+  });
+
   it('gives its locales to Intl, which checks them when it formats', () => {
     // Text alone reaches no formatter, so it formats with any locales.
     for (const locales of [[], 'not a locale!', ['en', 'x!']]) {

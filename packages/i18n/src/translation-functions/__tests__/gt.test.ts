@@ -177,6 +177,39 @@ describe('rendering', () => {
     expect(warn.mock.calls[0][0]).toContain('is not a message tree');
   });
 
+  it('does not validate a cached value in production, and renders the source where it does not format', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const count = 2;
+    try {
+      const gt = await setup({
+        fr: {
+          [keyOf()`Malformed`]: { text: 'Mal formé' },
+          [keyOf()`Bad type`]: [['x', 'bad-kind']],
+          [keyOf()`Stray count`]: [0],
+          [keyOf()`No nodes`]: [],
+          [keyOf()`Empty`]: '',
+          [keyOf()`Files: ${{ count }}`]: [['count', 'plural', { other: [] }]],
+          [keyOf()`Count: ${{ count }}`]: [['count', 'plural', { other: '' }]],
+          [keyOf()`Hello, ${{ name }}!`]: ['Bonjour, ', ['name'], ' !'],
+        },
+      });
+      expect(gt`Malformed`).toBe('Malformed');
+      expect(gt`Bad type`).toBe('Bad type');
+      expect(gt`Stray count`).toBe('Stray count');
+      expect(gt`No nodes`).toBe('No nodes');
+      expect(gt`Empty`).toBe('');
+      expect(gt`Files: ${{ count }}`).toBe('Files: 2');
+      expect(gt`Count: ${{ count }}`).toBe('');
+      expect(gt`Hello, ${{ name }}!`).toBe('Bonjour, Ada !');
+      expect(warn).toHaveBeenCalledTimes(5);
+      expect(warn.mock.calls[0][0]).toContain(
+        'Formatting the "fr" translation'
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('renders a translation without placeholders as literal text, empty included', async () => {
     const gt = await setup({
       fr: {

@@ -100,6 +100,7 @@ type Part<R> = string | R;
 type MessageValue<R> = MessageValues<R>[string];
 
 type FormatContext<R> = FormatMessageTreeOptions & {
+  /** The ICU string the tree was built from; `''` for a message tree. */
   icu: string;
   locales: string | string[];
   values: MessageValues<R>;
@@ -172,13 +173,8 @@ export function formatParsedTree<R>(
 ): Part<R> | Part<R>[] {
   // Most messages are plain text, which needs no formatter state.
   if (typeof tree === 'string') return tree;
-  const parts = formatNodes(tree, {
-    icu,
-    locales,
-    values,
-    formats,
-    timeZone,
-  });
+  const context = { icu, locales, values, formats, timeZone };
+  const parts = formatNodes(visitedNodes(tree, context), context);
   if (parts.length === 1) return parts[0];
   return parts.length ? parts : '';
 }
@@ -204,13 +200,16 @@ function formatNodes<R>(
       continue;
     }
     if (node === 0) {
-      if (currentPluralValue !== undefined) {
-        append(
-          intlCache
-            .get('NumberFormat', context.locales)
-            .format(currentPluralValue)
+      if (currentPluralValue === undefined) {
+        throw new TypeError(
+          'The plural count is outside a plural or selectordinal branch.'
         );
       }
+      append(
+        intlCache
+          .get('NumberFormat', context.locales)
+          .format(currentPluralValue)
+      );
       continue;
     }
     const name = node[0];
@@ -329,8 +328,8 @@ function formatNodes<R>(
           throw new TypeError(`The variable "${name}" must be a string.`);
         }
         const branch =
-          ownBranch(branches, value) ??
-          ownBranch(branches, FALLBACK_BRANCH_KEY);
+          ownBranch(branches, value, context) ??
+          ownBranch(branches, FALLBACK_BRANCH_KEY, context);
         if (!branch) throw invalidSelection(name, value, branches);
         formatNodes(branch, context).forEach(append);
         break;
@@ -342,7 +341,7 @@ function formatNodes<R>(
         const value =
           typeof rawValue === 'bigint' ? rawValue : Number(rawValue);
         // ICU compares the number, so "01" matches `=1`.
-        let branch = ownBranch(branches, `=${value}`);
+        let branch = ownBranch(branches, `=${value}`, context);
         const adjustedValue =
           typeof value === 'bigint' ? value - BigInt(offset) : value - offset;
         if (!branch && hasPluralCategoryOption(branches)) {
@@ -350,9 +349,9 @@ function formatNodes<R>(
             context,
             kind === 'plural' ? 'cardinal' : 'ordinal'
           ).select(toPluralRulesNumber(adjustedValue));
-          branch = ownBranch(branches, category);
+          branch = ownBranch(branches, category, context);
         }
-        branch ??= ownBranch(branches, FALLBACK_BRANCH_KEY);
+        branch ??= ownBranch(branches, FALLBACK_BRANCH_KEY, context);
         if (!branch) throw invalidSelection(name, rawValue, branches);
         formatNodes(branch, context, adjustedValue).forEach(append);
         break;
@@ -363,7 +362,7 @@ function formatNodes<R>(
           throw new TypeError(`The tag variable "${name}" must be a function.`);
         }
         const children = formatNodes(
-          messageTreeNodes(node[2]),
+          visitedNodes(node[2], context),
           context,
           currentPluralValue
         );
@@ -372,6 +371,10 @@ function formatNodes<R>(
         else append(formatted);
         break;
       }
+      default:
+        throw new TypeError(
+          `The variable "${name}" has the kind "${String(node[1])}", which is not a kind of message tree node.`
+        );
     }
   }
 
@@ -405,10 +408,34 @@ function formatsOf<R>(
 
 function ownBranch(
   branches: MessageBranches<ParsedNode>,
-  key: string
+  key: string,
+  context: Pick<FormatContext<unknown>, 'icu'>
 ): MessageNode<ParsedNode>[] | undefined {
   const branch = ownOption(branches, key);
-  return branch === undefined ? undefined : messageTreeNodes(branch);
+  return branch === undefined ? undefined : visitedNodes(branch, context);
+}
+
+/**
+ * The nodes of a message, a selected branch or a tag's children. In a message
+ * tree, text without placeholders is a string, never an array, which a tree
+ * that was not validated can still hold: rendering it would hide that. The
+ * tree built from an ICU string's syntax tree keeps text alone in an array,
+ * and an empty array for an empty branch.
+ */
+function visitedNodes(
+  tree: ParsedTree,
+  { icu }: Pick<FormatContext<unknown>, 'icu'>
+): MessageNode<ParsedNode>[] {
+  if (
+    !icu &&
+    typeof tree !== 'string' &&
+    !tree.some((node) => typeof node !== 'string')
+  ) {
+    throw new TypeError(
+      'An array without a placeholder is not a message tree. Text without placeholders is a string.'
+    );
+  }
+  return messageTreeNodes(tree);
 }
 
 function plainValueText<R>(value: MessageValue<R>): Part<R> {
