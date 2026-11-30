@@ -4,7 +4,6 @@ import {
   formatDateTime as _formatDateTime,
   formatList as _formatList,
   formatListToParts as _formatListToParts,
-  formatIcu as _formatIcu,
   formatNum as _formatNum,
   formatRelativeTime as _formatRelativeTime,
   formatRelativeTimeFromDate as _formatRelativeTimeFromDate,
@@ -20,6 +19,7 @@ import {
   DATE_FIELD_OPTIONS,
   DEFAULT_DATE_TIME_STYLE,
 } from '@generaltranslation/icu/internal';
+import { formatIcu as _formatIcu } from '@generaltranslation/icu/parser';
 import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 import { hostTimeZone } from '../utils/hostTimeZone';
 
@@ -222,12 +222,9 @@ export function formatCutoff(
 }
 
 /**
- * Formats an ICU string according to the specified locales and options.
- *
- * @param {string} icu - The ICU string to format.
- * @param {Object} [options] - `locales` and the `values` of its variables.
- * The `timeZone` of its dates and times defaults to the host's.
- * @returns {string} The formatted text.
+ * Formats an ICU string for the string API, which is all that still renders
+ * one. Exported from the internal entry only: a caller with an ICU string
+ * imports `formatIcu` from `@generaltranslation/icu/parser`.
  *
  * @example
  * formatIcu('Hello {name}', { values: { name: 'John' } });
@@ -235,13 +232,18 @@ export function formatCutoff(
  */
 export function formatIcu(
   icu: string,
-  options?: Options<typeof _formatIcu, 1, 'values' | 'timeZone'>
+  options?: {
+    locales?: string | string[];
+    values?: Readonly<Record<string, MessagePlainValue>>;
+    timeZone?: string;
+  }
 ): string {
-  return _formatIcu(icu, {
-    ...withLocales(options),
-    values: options?.values ?? {},
-    timeZone: options?.timeZone ?? hostTimeZone(),
-  });
+  return _formatIcu(
+    icu,
+    options?.locales ?? defaultDefaultLocale,
+    options?.values ?? {},
+    { timeZone: options?.timeZone ?? hostTimeZone() }
+  );
 }
 
 /**

@@ -50,6 +50,25 @@ describe('formatMessage', () => {
 });
 
 describe('interpolateMessage', () => {
+  it('formats a time in the configured time zone', () => {
+    initializeI18nConfig({ defaultLocale: 'en-US', timeZone: 'Asia/Tokyo' });
+    try {
+      expect(
+        interpolateMessage({
+          source: '{at, time, short}',
+          target: '{at, time, short}',
+          options: {
+            $format: 'ICU',
+            $locale: 'en-US',
+            at: new Date('2020-05-06T14:03:02Z'),
+          },
+        })
+      ).toBe('11:03 PM');
+    } finally {
+      Reflect.deleteProperty(globalThis, '__generaltranslation');
+    }
+  });
+
   it('formats missing translation fallback with the source locale', () => {
     expect(
       interpolateMessage({

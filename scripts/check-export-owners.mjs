@@ -21,7 +21,6 @@ export const duplicateExceptions = [
       'formatCurrency',
       'formatCutoff',
       'formatDateTime',
-      'formatIcu',
       'formatList',
       'formatListToParts',
       'formatNum',

@@ -14,12 +14,17 @@ import { formatIcu } from 'generaltranslation/internal';
 export function formatMessage(
   encodedMsg: string,
   variables: Record<string, string>,
-  locales?: string | string[]
+  locale?: string
 ): string {
-  // Formatting also works before initializeGT(). Once configured, use
-  // its custom mapping so app aliases never reach Intl as language codes.
-  const options = { values: variables, locales };
-  return isI18nConfigInitialized()
-    ? getI18nConfig().formatIcu(encodedMsg, options)
-    : formatIcu(encodedMsg, options);
+  // Formatting also works before initializeGT().
+  if (!isI18nConfigInitialized()) {
+    return formatIcu(encodedMsg, { values: variables, locales: locale });
+  }
+  const config = getI18nConfig();
+  return formatIcu(encodedMsg, {
+    values: variables,
+    // The custom mapping keeps app aliases from reaching Intl as language codes.
+    locales: config.resolveCanonicalLocale(locale ?? config.getDefaultLocale()),
+    timeZone: config.timeZone,
+  });
 }

@@ -9,7 +9,6 @@ import {
   type CurrencyFormatOptions,
   type ZonedDateTimeFormatOptions,
 } from './format';
-import { formatIcu as _formatIcu } from '@generaltranslation/icu/parser';
 import { intlCache } from '../cache/IntlCache';
 import { GTIntl } from '../intl/GTIntl';
 import type { CutoffFormatOptions } from './custom-formats/CutoffFormat/types';
@@ -28,7 +27,6 @@ import { _requiresTranslation } from '../locales/requiresTranslation';
 import { _resolveAliasLocale } from '../locales/resolveAliasLocale';
 import { _resolveCanonicalLocale } from '../locales/resolveCanonicalLocale';
 import type { CustomMapping } from '../locales/customLocaleMapping';
-import type { FormatValues } from '../types-dir/types';
 import {
   defaultLocaleMatcher,
   defaultDefaultLocale,
@@ -38,12 +36,6 @@ import {
 // to them. `generaltranslation` resolves what a caller leaves out.
 type LocalesOption = {
   locales: string | string[];
-};
-
-type IcuFormatOptions = LocalesOption & {
-  values: FormatValues;
-  /** The time zone of the dates and times in the ICU string. */
-  timeZone: string;
 };
 
 /**
@@ -102,26 +94,6 @@ export function formatCutoff(
 ) {
   const { locales, ...formatOptions } = options;
   return intlCache.get('CutoffFormat', locales, formatOptions).format(value);
-}
-
-/**
- * Formats an ICU string according to the specified locales and options.
- *
- * @param {string} icu - The ICU string to format.
- * @param {Object} options - What the ICU string is formatted with.
- * @param {string | string[]} options.locales - The locales to use for formatting.
- * @param {FormatValues} options.values - The values of its variables.
- * @param {string} options.timeZone - The time zone of its dates and times.
- * @returns {string} The formatted text.
- *
- * @example
- * formatIcu('Hello {name}', { locales: 'en', values: { name: 'John' }, timeZone: 'UTC' });
- * // Returns: "Hello John"
- */
-export function formatIcu(icu: string, options: IcuFormatOptions) {
-  return _formatIcu(icu, options.locales, options.values, {
-    timeZone: options.timeZone,
-  });
 }
 
 /**

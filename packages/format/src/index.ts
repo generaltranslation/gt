@@ -10,7 +10,6 @@ export {
   formatCurrency,
   formatCutoff,
   formatDateTime,
-  formatIcu,
   formatList,
   formatListToParts,
   formatNum,
@@ -53,4 +52,3 @@ export type {
   StringContent,
   StringFormat,
 } from './types-dir/jsx/content';
-export type { FormatValues } from './types-dir/types';

@@ -15,7 +15,6 @@ import {
   type MessageTree,
   type MessageValues,
 } from '@generaltranslation/icu';
-import { formatIcu } from '@generaltranslation/icu/parser';
 import { intlCache } from '../cache/IntlCache';
 import {
   _prepareApprovedLocales,
@@ -32,7 +31,6 @@ import { _getLocaleDirection } from '../locales/getLocaleDirection';
 import { defaultDefaultLocale } from '../settings/settings';
 import { _isSameDialect } from '../locales/isSameDialect';
 import { _isSupersetLocale } from '../locales/isSupersetLocale';
-import type { FormatValues } from '../types-dir/types';
 import {
   snapshotLocaleConfig,
   type LocaleConfig,
@@ -336,22 +334,6 @@ export class GTIntl {
         formatOptions
       )
       .format(value);
-  }
-
-  formatIcu(
-    icu: string,
-    options: WithLocales<{
-      values?: FormatValues;
-      timeZone?: string;
-    }> = {}
-  ) {
-    const { locale, locales, values, timeZone = this.timeZone } = options;
-    return formatIcu(
-      icu,
-      this.getFormattingLocales(locale, locales),
-      values ?? {},
-      { timeZone }
-    );
   }
 
   /**

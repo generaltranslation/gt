@@ -502,15 +502,6 @@ describe('GTIntl time zone', () => {
     expect(
       intl.formatDateTime(at, { timeStyle: 'short', timeZone: 'UTC' })
     ).toBe('2:03 PM');
-    expect(intl.formatIcu('{at, time, short}', { values: { at } })).toBe(
-      '11:03 PM'
-    );
-    expect(
-      intl.formatIcu('{at, time, short}', {
-        values: { at },
-        timeZone: 'UTC',
-      })
-    ).toBe('2:03 PM');
   });
 
   it('formats a message tree in its locales and time zone', () => {
