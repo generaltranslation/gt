@@ -50,12 +50,16 @@ export type LoginOptions = ApiOptions & {
   openBrowser?: (url: string) => Promise<unknown>;
   timeoutMs?: number;
   /** Added to the sign-in URLs as `utm_*` parameters, to attribute sign-ups to the tool that started them. */
-  utm?: Partial<Record<'source' | 'medium' | 'campaign' | 'content', string>>;
+  utm?: Partial<Record<(typeof UTM_KEYS)[number], string>>;
 };
 
+const UTM_KEYS = ['source', 'medium', 'campaign', 'content'] as const;
+
 function withUtm(url: URL, utm: LoginOptions['utm']): URL {
-  for (const [key, value] of Object.entries(utm ?? {}))
+  for (const key of UTM_KEYS) {
+    const value = utm?.[key];
     if (value) url.searchParams.set(`utm_${key}`, value);
+  }
   return url;
 }
 
