@@ -1,5 +1,5 @@
 import type { LocaleConfig, CustomMapping } from '@generaltranslation/format';
-import { GTRuntime } from 'generaltranslation/runtime';
+import type { GTRuntime } from 'generaltranslation/runtime';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { GTIntl } from 'generaltranslation/internal';
 import { defaultDefaultLocale } from '@generaltranslation/format/internal';
@@ -74,13 +74,16 @@ export class I18nConfig extends GTIntl {
   /**
    * The runtime for runtime translation. Each framework's initialization
    * resolves the credentials, from its config and then its environment.
+   * The API client is loaded on first use, which keeps it out of the code an
+   * app loads up front.
    *
-   * @throws {Error} Without a projectId or an API key.
+   * Rejects without a projectId or an API key.
    */
-  getTranslationRuntime(): GTRuntime {
+  async getTranslationRuntime(): Promise<GTRuntime> {
     const { projectId, apiKey, runtimeUrl } = this.runtimeConfig;
     if (!projectId) throw new Error(missingRuntimeProjectIdError);
     if (!apiKey) throw new Error(missingRuntimeApiKeyError);
+    const { GTRuntime } = await import('generaltranslation/runtime');
     return new GTRuntime({
       apiKey,
       projectId,
