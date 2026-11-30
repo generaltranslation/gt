@@ -1,9 +1,12 @@
 import type { MessageTree, MessageFormats } from '@generaltranslation/icu';
 import type { MessageTreeHashMetadata } from 'generaltranslation/id';
 import { getWritableConditionStore } from '../condition-store/singleton-operations';
-import { getI18nCache } from '../i18n-cache/singleton-operations';
+import {
+  getI18nCache,
+  isI18nCacheInitialized,
+} from '../i18n-cache/singleton-operations';
 import { getI18nConfig } from '../i18n-config/singleton-operations';
-import { buildSiteMessage } from './buildMessage';
+import { buildSiteMessage, type Site, withSiteHash } from './buildMessage';
 import type { CheckHoles } from './placeholders';
 import {
   isPrecomputedMessage,
@@ -45,7 +48,9 @@ export type RenderTree = (
   tree: MessageTree,
   values: Record<string, unknown>,
   formats: MessageFormats,
-  options: MessageTreeMetadata
+  options: MessageTreeMetadata,
+  /** The call site of a template that keeps its tree's hash. */
+  site?: Site
 ) => string;
 
 /**
@@ -57,13 +62,36 @@ export function createRenderTree({
   getEnableI18n,
   lookupTranslation = defaultLookupTranslation,
 }: CreateGTParams): RenderTree {
-  return (tree, values, formats, options) => {
+  return (tree, values, formats, options, site) => {
     const enabled = getEnableI18n?.() ?? true;
     const locale = enabled ? getLocale() : getI18nConfig().getDefaultLocale();
-    // Disabled skips every lookup, including custom ones with default-locale entries.
-    const lookup = enabled ? lookupTranslation : () => undefined;
-    return renderMessage(tree, values, formats, locale, options, lookup);
+    const lookup = lookupFor(lookupTranslation, enabled, locale);
+    return renderMessage(
+      tree,
+      values,
+      formats,
+      locale,
+      // Only a lookup reads the hash.
+      site && lookup ? withSiteHash(site, options) : options,
+      lookup
+    );
   };
+}
+
+/** The lookup a render asks, or none where the source is what renders. */
+function lookupFor(
+  lookupTranslation: LookupTreeTranslation,
+  enabled: boolean,
+  locale: string
+): LookupTreeTranslation | undefined {
+  // Disabled skips every lookup, including custom ones with default-locale entries.
+  if (!enabled || lookupTranslation === lookupSource) return undefined;
+  // The I18nCache gives a message in the default locale back as its own entry; one that was never set up goes to its lookup, which throws.
+  const readsLoadedCache =
+    lookupTranslation === defaultLookupTranslation && isI18nCacheInitialized();
+  return readsLoadedCache && locale === getI18nConfig().getDefaultLocale()
+    ? undefined
+    : lookupTranslation;
 }
 
 /**
@@ -77,18 +105,13 @@ export function createGT(params: CreateGTParams): GT {
     getEnableI18n,
     lookupTranslation = defaultLookupTranslation,
   } = params;
-  const readsCache = lookupTranslation === defaultLookupTranslation;
   const render = (
     options: GTOptions & Pick<MessageTreeMetadata, '$_hash'>,
     strings: TemplateStringsArray,
     holes: unknown[]
   ): string => {
-    const { tree, values, formats, metadata } = buildSiteMessage(
-      strings,
-      holes,
-      options
-    );
-    return renderTree(tree, values, formats, metadata);
+    const { tree, values, formats, site } = buildSiteMessage(strings, holes);
+    return renderTree(tree, values, formats, options, site);
   };
   const gt = (
     first: TemplateStringsArray | GTOptions | PrecomputedMessage,
@@ -97,14 +120,13 @@ export function createGT(params: CreateGTParams): GT {
     // A compiler passes the call site's precomputed message with its values.
     if (isPrecomputedMessage(first)) {
       const enabled = getEnableI18n?.() ?? true;
+      const locale = enabled ? getLocale() : getI18nConfig().getDefaultLocale();
       return renderPrecomputedMessage(
         first,
         holes[0] as Record<string, unknown> | undefined,
         holes[1] as MessageFormats | undefined,
-        enabled ? getLocale() : getI18nConfig().getDefaultLocale(),
-        enabled,
-        lookupTranslation,
-        readsCache
+        locale,
+        lookupFor(lookupTranslation, enabled, locale)
       );
     }
     return isTemplateStringsArray(first)
@@ -132,12 +154,19 @@ export async function loadCreateGTParams({
   enableI18n: boolean;
 }): Promise<CreateGTParams> {
   const cache = getI18nCache();
-  const boundLocale = enableI18n ? locale : getI18nConfig().getDefaultLocale();
+  const defaultLocale = getI18nConfig().getDefaultLocale();
+  const boundLocale = enableI18n ? locale : defaultLocale;
+  const conditions = {
+    getLocale: () => locale,
+    getEnableI18n: () => enableI18n,
+  };
+  if (boundLocale === defaultLocale) {
+    return { ...conditions, lookupTranslation: lookupSource };
+  }
   // Keeps the loaded locale even after its cache entry expires.
   const lookupTranslation = await cache.getLookupTranslation(boundLocale);
   return {
-    getLocale: () => locale,
-    getEnableI18n: () => enableI18n,
+    ...conditions,
     lookupTranslation: withDevHotReload(lookupTranslation, (tree, options) =>
       // Every lookup is in the bound locale, so a miss goes into the kept
       // cache that later lookups read, even after the global entry expires.
@@ -147,6 +176,12 @@ export async function loadCreateGTParams({
     ),
   };
 }
+
+/**
+ * The lookup of a GT bound to the default locale, where a message is its own
+ * entry. The binding holds when GT is set up again with another default.
+ */
+const lookupSource: LookupTreeTranslation = (tree) => tree;
 
 function translateMiss(
   tree: MessageTree,
@@ -203,9 +238,7 @@ export function renderCachedMessage(
     values,
     formats,
     locale,
-    enabled,
-    defaultLookupTranslation,
-    true
+    lookupFor(defaultLookupTranslation, enabled, locale)
   );
 }
 

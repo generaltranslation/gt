@@ -39,7 +39,7 @@ export function buildMessage(
 }
 
 /** What a call site keeps between renders. */
-type Site = {
+export type Site = {
   tree: MessageTree;
   formats: MessageFormats;
   /** The variable each hole binds, and whether the hole names it. */
@@ -56,30 +56,24 @@ const NO_VALUES: Record<string, unknown> = Object.freeze(Object.create(null));
 /**
  * Like buildMessage, for a call site that renders again and again. While
  * every hole is a value, the tree depends only on the holes' names, so the
- * site's tree and hash are reused and only the values are bound. The metadata
- * is returned with that hash unless it has a `$_hash`.
+ * site's tree is reused and only the values are bound. Such a site is
+ * returned, for withSiteHash to keep the tree's hash on.
  */
 export function buildSiteMessage(
   strings: readonly string[],
-  holes: readonly unknown[],
-  metadata: MessageTreeMetadata
-): BuiltMessage & { metadata: MessageTreeMetadata } {
+  holes: readonly unknown[]
+): BuiltMessage & { site?: Site } {
   let site = sites.get(strings);
   let values = site && bindSlots(site.slots, holes);
   if (!site || !values) {
     const built = buildMessage(strings, holes);
     const slots = toSlots(built.tree, holes);
-    if (!slots) return { ...built, metadata };
+    if (!slots) return built;
     ({ values } = built);
     site = { tree: built.tree, formats: built.formats, slots };
     sites.set(strings, site);
   }
-  return {
-    tree: site.tree,
-    values,
-    formats: site.formats,
-    metadata: withSiteHash(site, metadata),
-  };
+  return { tree: site.tree, values, formats: site.formats, site };
 }
 
 /** The values of a site's holes, or undefined when a hole changed its name. */
@@ -133,7 +127,8 @@ function toSlots(
   }));
 }
 
-function withSiteHash(
+/** The metadata with the hash of the site's tree, unless it has a `$_hash`. */
+export function withSiteHash(
   site: Site,
   metadata: MessageTreeMetadata
 ): MessageTreeMetadata {
