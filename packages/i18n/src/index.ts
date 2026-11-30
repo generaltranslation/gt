@@ -1,3 +1,5 @@
+export { initializeGT, type InitializeGTParams } from './setup/initializeGT';
+export { setLocale, onLocaleChange } from './setup/setLocale';
 export { t, type GT, type GTOptions } from './translation-functions/gt';
 export {
   date,

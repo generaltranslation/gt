@@ -8,17 +8,24 @@ export type ResourceCacheEntry<Value> = {
 export class ResourceCache<Key extends string, Value> {
   private cache = new Map<Key, ResourceCacheEntry<Value>>();
   private pendingLoads = new Map<Key, Promise<Value>>();
+  // The keys whose value came from the loader: set() can also put one in the cache.
+  private loadedKeys = new Set<Key>();
   private loadResource: (key: Key) => Promise<Value>;
+  private onReplace?: (replaced: Value, loaded: Value) => void;
   private ttl: number;
 
   constructor({
     load,
+    onReplace,
     ttl,
   }: {
     load: (key: Key) => Promise<Value>;
+    /** Called when a loaded value takes the place of one that was set(), before or while it loaded. */
+    onReplace?: (replaced: Value, loaded: Value) => void;
     ttl: number | null;
   }) {
     this.loadResource = load;
+    this.onReplace = onReplace;
     this.ttl = ttl === null ? -1 : ttl;
   }
 
@@ -36,6 +43,7 @@ export class ResourceCache<Key extends string, Value> {
     value: Value,
     { expiresAt = this.getExpiresAt() }: { expiresAt?: number } = {}
   ): void {
+    this.loadedKeys.delete(key);
     this.cache.set(key, {
       expiresAt,
       value,
@@ -46,11 +54,20 @@ export class ResourceCache<Key extends string, Value> {
     return this.get(key) ?? (await this.load(key));
   }
 
+  /** Like getOrLoad(), but a value that was only set() is loaded and replaced: it may be part of what the loader returns. */
+  public async getLoaded(key: Key): Promise<Value> {
+    const value = this.loadedKeys.has(key) ? this.get(key) : undefined;
+    return value ?? (await this.load(key));
+  }
+
   private load(key: Key): Promise<Value> {
     return dedupePending(this.pendingLoads, key, () =>
       // The entry expiry is computed when the load resolves, not when it starts
       this.loadResource(key).then((value) => {
+        const replaced = this.get(key);
+        if (replaced !== undefined) this.onReplace?.(replaced, value);
         this.set(key, value);
+        this.loadedKeys.add(key);
         return value;
       })
     );

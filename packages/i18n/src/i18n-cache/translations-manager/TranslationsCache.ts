@@ -201,6 +201,11 @@ export class TranslationsCache<TranslationValue extends Content> {
     return translationPromise;
   }
 
+  /** Adds the entries of another cache that this one lacks. */
+  public addMissing(other: TranslationsCache<TranslationValue>): void {
+    this.cache = Object.assign({}, other.cache, this.cache);
+  }
+
   public update(translations: Record<Hash, TranslationValue>): void {
     // A loader that resolved nothing leaves no table, whatever its type says.
     this.cache = Object.assign(this.cache ?? {}, translations);
