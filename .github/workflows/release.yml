@@ -181,9 +181,9 @@ jobs:
 
           if [ -n "$published_packages" ] && echo "$published_packages" | jq -e 'any(.[]; .name == "gt")' > /dev/null; then
             echo "should_release_bin=true" >> $GITHUB_OUTPUT
-          elif npm view "gt@${version}" version > /dev/null 2>&1 && ! binaries_uploaded; then
+          elif npm view "gt@${version}" version > /dev/null 2>&1 && { ! binaries_uploaded || ! (cd packages/cli && node scripts/binary-packages.mjs published); }; then
             # A previous run published gt but failed before its binaries
-            # reached R2; finish it on this run.
+            # reached R2 or npm; finish it on this run.
             echo "should_release_bin=true" >> $GITHUB_OUTPUT
           else
             echo "should_release_bin=false" >> $GITHUB_OUTPUT
@@ -244,34 +244,11 @@ jobs:
       #     TWINE_USERNAME: __token__
       #     TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
 
-      # TODO: Re-enable once the binaries are split into per-platform npm
-      # packages. A single tarball holding all five Bun binaries is now over
-      # npm's size limit, so the publish fails with "413 Payload Too Large".
-      # - name: Release gt binary to npm
-      #   if: steps.check-gt.outputs.should_release_bin == 'true'
-      #   run: |
-      #     pnpm --filter gt run bin:prep
-      #     bin_version="${{ steps.gt-version.outputs.version }}-bin.0"
-      #     # The registry intermittently rejects the short-lived trusted
-      #     # publishing token partway through these large uploads; each retry
-      #     # is a fresh npm invocation and a fresh OIDC token exchange.
-      #     for attempt in 1 2 3 4 5; do
-      #       if pnpm --filter gt publish --tag bin --no-git-checks; then
-      #         break
-      #       fi
-      #       if npm view "gt@${bin_version}" version > /dev/null 2>&1; then
-      #         echo "gt@${bin_version} reached the registry despite the error"
-      #         break
-      #       fi
-      #       if [ "$attempt" = 5 ]; then
-      #         echo "Publishing gt@${bin_version} failed after ${attempt} attempts"
-      #         exit 1
-      #       fi
-      #       echo "Publish attempt ${attempt} failed, retrying in 30s"
-      #       sleep 30
-      #     done
-      #     pnpm --filter gt run bin:restore
-      #     pnpm --filter gt run build:clean
+      # Publishes @generaltranslation/gt-<os>-<cpu> for each binary, then
+      # gt@<version>-bin.0, which depends on them.
+      - name: Release gt binary to npm
+        if: steps.check-gt.outputs.should_release_bin == 'true'
+        run: pnpm --filter gt run bin:publish
 
       # gtx-cli (backward-compat wrapper, lives in packages/gtx-cli/)
       - name: Check if gtx-cli binary release is needed
@@ -294,9 +271,9 @@ jobs:
 
           if [ -n "$published_packages" ] && echo "$published_packages" | jq -e 'any(.[]; .name == "gtx-cli")' > /dev/null; then
             echo "should_release_bin=true" >> $GITHUB_OUTPUT
-          elif npm view "gtx-cli@${version}" version > /dev/null 2>&1 && ! binaries_uploaded; then
+          elif npm view "gtx-cli@${version}" version > /dev/null 2>&1 && { ! binaries_uploaded || ! (cd packages/gtx-cli && node ../cli/scripts/binary-packages.mjs published); }; then
             # A previous run published gtx-cli but failed before its binaries
-            # reached R2; finish it on this run.
+            # reached R2 or npm; finish it on this run.
             echo "should_release_bin=true" >> $GITHUB_OUTPUT
           else
             echo "should_release_bin=false" >> $GITHUB_OUTPUT
@@ -343,34 +320,11 @@ jobs:
           source-dir: packages/gtx-cli/binaries
           destination-dir: gtx-cli/latest
 
-      # TODO: Re-enable once the binaries are split into per-platform npm
-      # packages. A single tarball holding all five Bun binaries is now over
-      # npm's size limit, so the publish fails with "413 Payload Too Large".
-      # - name: Release gtx-cli binary to npm
-      #   if: steps.check-gtx-cli.outputs.should_release_bin == 'true'
-      #   run: |
-      #     pnpm --filter gtx-cli run bin:prep
-      #     bin_version="${{ steps.gtx-cli-version.outputs.version }}-bin.0"
-      #     # The registry intermittently rejects the short-lived trusted
-      #     # publishing token partway through these large uploads; each retry
-      #     # is a fresh npm invocation and a fresh OIDC token exchange.
-      #     for attempt in 1 2 3 4 5; do
-      #       if pnpm --filter gtx-cli publish --tag bin --no-git-checks; then
-      #         break
-      #       fi
-      #       if npm view "gtx-cli@${bin_version}" version > /dev/null 2>&1; then
-      #         echo "gtx-cli@${bin_version} reached the registry despite the error"
-      #         break
-      #       fi
-      #       if [ "$attempt" = 5 ]; then
-      #         echo "Publishing gtx-cli@${bin_version} failed after ${attempt} attempts"
-      #         exit 1
-      #       fi
-      #       echo "Publish attempt ${attempt} failed, retrying in 30s"
-      #       sleep 30
-      #     done
-      #     pnpm --filter gtx-cli run bin:restore
-      #     pnpm --filter gtx-cli run build:clean
+      # Publishes @generaltranslation/gtx-cli-<os>-<cpu> for each binary, then
+      # gtx-cli@<version>-bin.0, which depends on them.
+      - name: Release gtx-cli binary to npm
+        if: steps.check-gtx-cli.outputs.should_release_bin == 'true'
+        run: pnpm --filter gtx-cli run bin:publish
 
   samsara-release:
     if: github.ref_name == 'samsara'

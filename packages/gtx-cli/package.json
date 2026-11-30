@@ -7,7 +7,6 @@
   "files": [
     "bin",
     "dist",
-    "binaries",
     "CHANGELOG.md"
   ],
   "type": "module",
@@ -28,12 +27,13 @@
     "test:watch": "vitest --config=./vitest.config.ts",
     "release": "pnpm run release:normal && pnpm run release:bin",
     "release:normal": "pnpm run build:clean && pnpm publish",
-    "release:bin": "pnpm run bin:prep && pnpm run build:bin:clean && pnpm publish --tag bin --no-git-checks && pnpm run bin:restore && pnpm run build:clean",
+    "release:bin": "pnpm run build:bin:clean && pnpm run bin:publish",
     "release:alpha": "pnpm run build:clean && pnpm publish --tag alpha",
     "release:beta": "pnpm run build:clean && pnpm publish --tag beta",
     "release:latest": "pnpm run build:clean && pnpm publish --tag latest",
-    "bin:prep": "node scripts/prepare-binary-release.js",
-    "bin:restore": "node scripts/restore-package-json.js",
+    "bin:prep": "node ../cli/scripts/binary-packages.mjs prepare",
+    "bin:restore": "node ../cli/scripts/binary-packages.mjs restore",
+    "bin:publish": "node ../cli/scripts/binary-packages.mjs publish",
     "typecheck": "tsc --noEmit"
   },
   "exports": {

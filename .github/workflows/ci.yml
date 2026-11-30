@@ -380,6 +380,22 @@ jobs:
           echo "$output"
           grep -q 'Collected source code context for Paraglide messages' <<< "$output" || { echo 'Native CLI did not run @generaltranslation/paraglide-js'; exit 1; }
 
+      - name: Run the native CLI from its npm platform package
+        if: steps.gt_cli_changed.outputs.changed == 'true'
+        shell: bash
+        run: |
+          if [[ "$(node -p 'process.arch')" != "${{ matrix.arch }}" ]]; then
+            echo "Skipping the cross-compiled ${{ matrix.arch }} binary on $(node -p 'process.arch')"
+            exit 0
+          fi
+          cd packages/cli
+          node scripts/binary-packages.mjs stage --target "$(node -p 'process.platform + "-" + process.arch')" --out node_modules/@generaltranslation
+          # Without binaries/, only the platform package can supply the binary.
+          rm -rf binaries
+          version="$(node dist/bin/bin-main.js --version 2> launcher-stderr.txt)"
+          cat launcher-stderr.txt
+          [[ "$version" == "$(node -p 'require("./package.json").version')" && ! -s launcher-stderr.txt ]] || { echo 'The launcher did not run the binary from its platform package'; exit 1; }
+
   size:
     runs-on: ubuntu-latest
     permissions:
