@@ -4,7 +4,6 @@ import {
   formatCurrency,
   formatCutoff,
   formatDateTime,
-  formatIcu,
   formatList,
   formatListToParts,
   formatNum,
@@ -12,7 +11,7 @@ import {
   formatRelativeTimeFromDate,
   GTIntl,
 } from '../index';
-import { formatMessageTree } from '../internal';
+import { formatIcu, formatMessageTree } from '../internal';
 import type { MessageTree } from '@generaltranslation/icu';
 
 declare const date: Date;
@@ -35,8 +34,6 @@ formatIcu('{id}', { values: { id } });
 const intl = new GTIntl();
 intl.formatNum(1);
 intl.formatDateTime(date);
-intl.formatIcu('Hi');
-intl.formatIcu('{id}', { values: { id } });
 intl.formatRelativeTimeFromDate(date);
 intl.formatRelativeTimeFromDate(date, { locale: 'en' });
 intl.formatRelativeTimeFromDate(date, { locale: 'en', baseDate: date });

@@ -3,7 +3,6 @@ import {
   formatCurrency,
   formatCutoff,
   formatDateTime,
-  formatIcu,
   formatList,
   formatListToParts,
   formatNum,
@@ -12,7 +11,11 @@ import {
   GTIntl,
 } from '../index';
 import { defaultDefaultLocale } from '@generaltranslation/format/internal';
-import { formatMessageTree, withDefaultDateStyle } from '../internal';
+import {
+  formatIcu,
+  formatMessageTree,
+  withDefaultDateStyle,
+} from '../internal';
 import { hostTimeZone } from '../utils/hostTimeZone';
 
 const date = new Date('2020-05-06T14:03:02Z');

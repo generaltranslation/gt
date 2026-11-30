@@ -31,13 +31,6 @@ describe('@generaltranslation/format package exports', () => {
 
     const locales = 'en';
     const now = Date.now();
-    expect(
-      format.formatIcu('Hi {name}', {
-        locales,
-        values: { name: 'Ada' },
-        timeZone: 'UTC',
-      })
-    ).toBe('Hi Ada');
     expect(format.formatCutoff('Hello, world!', { locales, maxChars: 8 })).toBe(
       'Hello, …'
     );
@@ -77,7 +70,6 @@ describe('@generaltranslation/format package exports', () => {
             HTML_CONTENT_PROPS,
             formatCurrency,
             formatCutoff,
-            formatIcu,
             formatList,
             formatNum,
             formatRelativeTime,
@@ -88,10 +80,6 @@ describe('@generaltranslation/format package exports', () => {
           } from '@generaltranslation/format';
 
           const now = Date.now();
-          assert.equal(
-            formatIcu('Hi {name}', { locales: 'en', values: { name: 'Ada' }, timeZone: 'UTC' }),
-            'Hi Ada'
-          );
           assert.equal(formatCutoff('Hello, world!', { locales: 'en', maxChars: 8 }), 'Hello, …');
           assert.equal(formatNum(1234.5, { locales: 'en' }), '1,234.5');
           assert.equal(formatCurrency(1234.5, 'USD', { locales: 'en' }), '$1,234.50');
