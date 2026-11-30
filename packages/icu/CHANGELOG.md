@@ -1,5 +1,62 @@
 # @generaltranslation/icu
 
+## 1.0.0-samsara.10
+
+### Minor Changes
+
+- 25de010: A translated message tree read from a catalog is checked against the `MessageTree` type in development only. A production build no longer ships the validator for `t`, `useGT()` and `getGT()`, about 3 kB minified; a catalog comes from `gt translate` or the GT CDN, which write valid trees. A tree that does not format still renders the source, with the warning that formatting it failed in place of the one that it is not a message tree. `m()` still checks the shape of a `Msg`, which can arrive from props or storage.
+
+  `formatMessageTree` throws for three things it rendered without complaint, in a tree that was not validated: an array without a placeholder, such as `[]` or `['Save']`, as the message, a selected branch or a tag's children; a node of a kind it does not know; and a plural count outside a plural or selectordinal branch. A production catalog entry with any of them now renders the source. Text without placeholders is a string, as `validateMessageTree` requires. `formatIcu` is unchanged: the tree it builds from an ICU string keeps such arrays.
+
+  gt-react keeps its `localStorage` cache of runtime translations to the builds that validate what they read from it. A production build that Vite runs with `--mode development` no longer reads it.
+
+### Patch Changes
+
+- f7b407b: **Breaking:** the `hashMessage` harvest option of gt-rrweb is now `hashSourceText`, since it hashes recorded source text.
+
+  ```diff
+  - <GTRecorder harvest={{ loadTranslations, hashMessage }} />
+  + <GTRecorder harvest={{ loadTranslations, hashSourceText }} />
+  ```
+
+  When a message is formatted without a value for one of its variables, `@generaltranslation/icu` now throws `No value was provided for the variable "name".` instead of `The ICU message variable "name" was not provided.` Its other errors about a value say `The variable "name" …` where they said `The ICU variable "name" …`: a message tree is formatted with no ICU string involved.
+
+- 5b1c74c: **Breaking:** the `selectordinal()` helper is now `ordinal()`, the name of the `<Ordinal>` component. It takes the same arguments and builds the same message, so hashes and translations do not change.
+
+  ```ts
+  // Before
+  import { selectordinal } from 'gt-react';
+  t`You finished ${selectordinal(
+    { place },
+    {
+      one: part`${n}st`,
+      two: part`${n}nd`,
+      few: part`${n}rd`,
+      other: part`${n}th`,
+    }
+  )}!`;
+
+  // After
+  import { ordinal } from 'gt-react';
+  t`You finished ${ordinal(
+    { place },
+    {
+      one: part`${n}st`,
+      two: part`${n}nd`,
+      few: part`${n}rd`,
+      other: part`${n}th`,
+    }
+  )}!`;
+  ```
+
+  `gt-i18n`, `gt-react`, `gt-react-native`, `gt-next`, `gt-tanstack-start` and `gt-node` export it under the new name, and `selectordinal` is no longer exported. `gt`, the compiler and the `static-branch` lint rule recognize `ordinal`, and `GTMessageHelperName` from `generaltranslation/internal` lists it in place of `selectordinal`. The ICU keyword in a message string and the `selectordinal` node of a message tree keep their name. The error for a plural count outside a branch now says "a cardinal or ordinal plural branch", which names no helper.
+
+- a43f5a2: The CLDR plural categories are listed once, in `@generaltranslation/icu`; `generaltranslation` derives `PluralType` from that list. `@generaltranslation/format/internal` no longer exports `getCachedPluralRules`; `generaltranslation` reads plural rules from icu's shared Intl cache.
+- 464490d: Remove dead and duplicated code. No behavior change.
+  - `gt-i18n/internal` no longer exports the `CreateGTParams`, `TxConditions`, `TranslationsCacheMissEvent`, `ReadonlyConditionStoreParams` and `GlobalSingleton` types, and its `JsxTranslationOptions` type is renamed `JsxLookupOptions`.
+  - `@generaltranslation/icu/internal` exports `IntlCache` as a type only; use the `intlCache` instance.
+  - `gt-vue` uses the shared `isVariable` from `generaltranslation/internal`.
+
 ## 1.0.0-samsara.9
 
 ### Patch Changes
