@@ -12,7 +12,7 @@ import {
   initializeI18nConfig,
 } from '../../i18n-config/singleton-operations';
 import { t } from '../../index';
-import { buildMessage, buildSiteMessage } from '../buildMessage';
+import { buildMessage, buildSiteMessage, withSiteHash } from '../buildMessage';
 import { createGT, getGT } from '../gt';
 import type {
   LookupTreeTranslation,
@@ -592,9 +592,9 @@ describe('rendering', () => {
 
 describe('call sites', () => {
   // One template, so every call is the same call site.
-  const greet = (hole: unknown, metadata: MessageTreeMetadata = {}) =>
+  const greet = (hole: unknown) =>
     ((strings: TemplateStringsArray, ...holes: unknown[]) => ({
-      site: buildSiteMessage(strings, holes, metadata),
+      site: buildSiteMessage(strings, holes),
       built: buildMessage(strings, holes),
     }))`Hello, ${hole}!`;
 
@@ -623,7 +623,7 @@ describe('call sites', () => {
   it('checks the values of a tree it reuses', () => {
     const pair = (first: unknown, second: unknown) =>
       ((strings: TemplateStringsArray, ...holes: unknown[]) =>
-        buildSiteMessage(strings, holes, {}))`${first} and ${second}`;
+        buildSiteMessage(strings, holes))`${first} and ${second}`;
     pair({ name: 'Ada' }, { name: 'Ada' });
     expect(() => pair({ name: 'Ada' }, { name: 'Grace' })).toThrow(
       '"name" is bound to different values'
@@ -631,22 +631,23 @@ describe('call sites', () => {
   });
 
   it('hashes the tree once per metadata', () => {
-    const { site: first } = greet({ name: 'Ada' });
-    const { site: second } = greet({ name: 'Grace' });
-    const { site: button } = greet({ name: 'Ada' }, { context: 'button' });
-    const { site: compiled } = greet({ name: 'Ada' }, { $_hash: 'compiled' });
-    expect(first.metadata.$_hash).toBe(keyOf()`Hello, ${{ name }}!`);
-    expect(second.metadata).toBe(first.metadata);
-    expect(button.metadata).toEqual({
+    const hashed = (hole: unknown, metadata: MessageTreeMetadata = {}) =>
+      withSiteHash(greet(hole).site.site!, metadata);
+    const first = hashed({ name: 'Ada' });
+    expect(first.$_hash).toBe(keyOf()`Hello, ${{ name }}!`);
+    expect(hashed({ name: 'Grace' })).toBe(first);
+    expect(hashed({ name: 'Ada' }, { context: 'button' })).toEqual({
       context: 'button',
       $_hash: keyOf({ context: 'button' })`Hello, ${{ name }}!`,
     });
-    expect(compiled.metadata).toEqual({ $_hash: 'compiled' });
+    expect(hashed({ name: 'Ada' }, { $_hash: 'compiled' })).toEqual({
+      $_hash: 'compiled',
+    });
   });
 
-  it('hashes a template with a helper when it renders', () => {
+  it('keeps no site for a template with a helper, which is built on every render', () => {
     const { site } = greet(plural({ count: 2 }, { other: 'any' }));
-    expect(site.metadata).toEqual({});
+    expect(site.site).toBeUndefined();
   });
 });
 

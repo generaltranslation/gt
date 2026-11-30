@@ -8,7 +8,6 @@ import {
   type MessageTreeHashMetadata,
 } from 'generaltranslation/id';
 import { formatDiagnosticErrorDetails } from 'generaltranslation/diagnostics';
-import { isI18nCacheInitialized } from '../i18n-cache/singleton-operations';
 import { getI18nConfig } from '../i18n-config/singleton-operations';
 import { createGtI18nDiagnostic } from '../logs/diagnostics';
 import logger from '../logs/logger';
@@ -37,26 +36,52 @@ export type LookupTreeTranslation = (
   options: MessageTreeLookupOptions
 ) => unknown;
 
+// Plain text is a string wherever it is written, so it has no call site to
+// keep its hash, as a template has, and m() would hash it on every render.
+const textHashes = new Map<string, string>();
+// Text made at runtime is not a fixed set, so both what is kept and how much of it are bounded.
+const MAX_TEXT_HASHES = 5000;
+const MAX_TEXT_LENGTH = 256;
+
+function hashText(text: string): string {
+  let hash = textHashes.get(text);
+  if (hash === undefined) {
+    hash = hashSource({ source: text, dataFormat: 'MESSAGE_TREE' });
+    if (text.length > MAX_TEXT_LENGTH) return hash;
+    if (textHashes.size >= MAX_TEXT_HASHES) textHashes.clear();
+    // A copy as the key: a short text sliced from a long one would keep the long one alive.
+    textHashes.set(text.split('').join(''), hash);
+  }
+  return hash;
+}
+
 /** A tree's catalog key: the precomputed `$_hash`, or the hash of the tree. */
 export function hashMessageTree(
   tree: MessageTree,
   { context, maxChars, requiresReview, $_hash }: MessageTreeMetadata
 ): string {
-  return (
-    $_hash ??
-    hashSource({
-      source: tree,
-      dataFormat: 'MESSAGE_TREE',
-      context,
-      maxChars,
-      requiresReview,
-    })
-  );
+  if ($_hash != null) return $_hash;
+  if (
+    typeof tree === 'string' &&
+    context === undefined &&
+    maxChars == null &&
+    requiresReview !== true
+  ) {
+    return hashText(tree);
+  }
+  return hashSource({
+    source: tree,
+    dataFormat: 'MESSAGE_TREE',
+    context,
+    maxChars,
+    requiresReview,
+  });
 }
 
 /**
  * Renders a source tree in `locale`, using a loaded translated tree when one
- * exists, and the source otherwise.
+ * exists, and the source otherwise. Without `lookupTranslation` it renders the
+ * source, and does not hash the tree.
  */
 export function renderMessage(
   tree: MessageTree,
@@ -64,16 +89,24 @@ export function renderMessage(
   formats: MessageFormats,
   locale: string,
   metadata: MessageTreeMetadata,
-  lookupTranslation: LookupTreeTranslation
+  lookupTranslation: LookupTreeTranslation | undefined
 ): string {
-  const defaultLocale = getI18nConfig().getDefaultLocale();
-  const options = createMessageTreeLookupOptions(tree, locale, metadata);
-  const hash = options.$_hash;
-  const translation = lookupTreeTranslation(
-    lookupTranslation(tree, options),
-    locale,
-    hash
-  );
+  // Without a lookup the caller renders the source, in the locale it gives.
+  const sourceLocale = lookupTranslation
+    ? getI18nConfig().getDefaultLocale()
+    : locale;
+  // Read only where a translation fails to format.
+  let hash = '';
+  let translation: MessageTree | undefined;
+  if (lookupTranslation) {
+    const options = createMessageTreeLookupOptions(tree, locale, metadata);
+    hash = options.$_hash;
+    translation = lookupTreeTranslation(
+      lookupTranslation(tree, options),
+      locale,
+      hash
+    );
+  }
 
   return formatTranslationOrSource(
     tree,
@@ -81,7 +114,7 @@ export function renderMessage(
     values,
     formats,
     locale,
-    defaultLocale,
+    sourceLocale,
     hash,
     metadata.maxChars
   );
@@ -110,37 +143,27 @@ export function isPrecomputedMessage(
 
 /**
  * Renders a precomputed message like renderMessage renders its template:
- * the same lookup, validation, formatting, fallback and cutoff.
+ * the same lookup, validation, formatting, fallback and cutoff, and the
+ * source without `lookupTranslation`.
  */
 export function renderPrecomputedMessage(
   site: PrecomputedMessage,
   values: Record<string, unknown> = NO_VALUES,
   formats: MessageFormats = site.$_formats ?? NO_FORMATS,
   locale: string,
-  enabled: boolean,
-  lookupTranslation: LookupTreeTranslation,
-  readsCache: boolean
+  lookupTranslation: LookupTreeTranslation | undefined
 ): string {
   const tree = site.$_tree;
   const hash = site.$_hash;
-  const defaultLocale = getI18nConfig().getDefaultLocale();
   let translation: MessageTree | undefined;
-  // Disabled skips every lookup, including custom ones with default-locale entries.
-  if (enabled) {
-    // A cache that was never set up goes to its lookup, which throws.
-    if (readsCache && locale === defaultLocale && isI18nCacheInitialized()) {
-      // The I18nCache gives a message in the default locale back as its own
-      // entry, so there is nothing to look up.
-      translation = tree;
-    } else {
-      const entry = lookupTranslation(
-        tree,
-        createMessageTreeLookupOptions(tree, locale, site)
-      );
-      // The compiler built the site's own tree, the default locale's entry.
-      translation =
-        entry === tree ? tree : lookupTreeTranslation(entry, locale, hash);
-    }
+  if (lookupTranslation) {
+    const entry = lookupTranslation(
+      tree,
+      createMessageTreeLookupOptions(tree, locale, site)
+    );
+    // The compiler built the site's own tree, the default locale's entry.
+    translation =
+      entry === tree ? tree : lookupTreeTranslation(entry, locale, hash);
   }
 
   return formatTranslationOrSource(
@@ -149,7 +172,8 @@ export function renderPrecomputedMessage(
     values,
     formats,
     locale,
-    defaultLocale,
+    // Without a lookup the caller renders the source, in the locale it gives.
+    lookupTranslation ? getI18nConfig().getDefaultLocale() : locale,
     hash,
     site.maxChars
   );

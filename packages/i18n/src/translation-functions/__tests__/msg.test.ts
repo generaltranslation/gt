@@ -5,12 +5,24 @@ import { I18nCache } from '../../i18n-cache/I18nCache';
 import { setI18nCache } from '../../i18n-cache/singleton-operations';
 import { initializeI18nConfig } from '../../i18n-config/singleton-operations';
 import { msg as stringMsg } from '../../string/msg';
-import { m as globalM, mFallback, msg, type Msg } from '../../index';
+import {
+  m as globalM,
+  mFallback,
+  msg,
+  t as globalT,
+  type Msg,
+} from '../../index';
 import { createMessages, getMessages } from '../../internal';
 import { buildMessage } from '../buildMessage';
 import { getGT } from '../gt';
 import { date, num, part, plural, select } from '../placeholders';
 import { n } from '../placeholders';
+
+// Counts the hashes, which are a SHA-256 each, without changing them.
+vi.mock('generaltranslation/id', async (importOriginal) => {
+  const id = await importOriginal<typeof import('generaltranslation/id')>();
+  return { ...id, hashSource: vi.fn(id.hashSource) };
+});
 
 type TestGlobal = typeof globalThis & { __generaltranslation?: unknown };
 
@@ -79,6 +91,117 @@ describe('msg', () => {
     expect(m(text)).toBe("C'est {name} n°1");
     expect(mFallback(text)).toBe(text);
     expect(m('')).toBe('');
+  });
+
+  it('hashes a plain string once, however often it renders', async () => {
+    const m = await setup({
+      [keyOf`Rendered again and again`]: 'Encore et encore',
+      [hashSource({
+        source: 'Rendered again and again',
+        dataFormat: 'MESSAGE_TREE',
+        context: 'button',
+      })]: 'Bouton',
+    });
+    vi.mocked(hashSource).mockClear();
+
+    for (let render = 0; render < 3; render++) {
+      expect(m(msg('Rendered again and again'))).toBe('Encore et encore');
+    }
+
+    expect(hashSource).toHaveBeenCalledOnce();
+    // The same text under an option has another key, and is not read as this one.
+    expect(m(msg({ context: 'button' })`Rendered again and again`)).toBe(
+      'Bouton'
+    );
+  });
+
+  it('keeps the hashes of 5,000 strings, then starts again', async () => {
+    const m = await setup();
+    // One more string than it keeps, however many it held before.
+    for (let i = 0; i <= 5000; i++) m(`Text made at runtime ${i}`);
+    vi.mocked(hashSource).mockClear();
+
+    m('Text made at runtime 0');
+
+    expect(hashSource).toHaveBeenCalledOnce();
+  });
+
+  it('keeps no hash of a text too long to be a label', async () => {
+    const m = await setup();
+    const paragraph = 'A paragraph made at runtime. '.repeat(20);
+    m(paragraph);
+    vi.mocked(hashSource).mockClear();
+
+    m(paragraph);
+
+    expect(hashSource).toHaveBeenCalledOnce();
+  });
+
+  it('hashes nothing where the source is what renders', async () => {
+    let enableI18n = true;
+    // In the default locale the cache gives a message back as its own entry.
+    const boundM = await setup({}, 'en', () => enableI18n);
+    const t = await getGT({ locale: 'en', enableI18n: true });
+    vi.mocked(hashSource).mockClear();
+    expect(globalM('Rendered in the default locale')).toBe(
+      'Rendered in the default locale'
+    );
+    expect(boundM('Rendered by a bound m')).toBe('Rendered by a bound m');
+    for (let render = 0; render < 2; render++) {
+      expect(
+        t`${plural({ count: 2 }, { one: 'One file', other: 'Files' })}`
+      ).toBe('Files');
+    }
+    expect(hashSource).not.toHaveBeenCalled();
+    expect(globalM(msg({ maxChars: 4 })`abcdef`)).toBe('abc…');
+
+    await setup({ [keyOf`Save`]: 'Enregistrer' }, 'fr', () => enableI18n);
+    enableI18n = false;
+    vi.mocked(hashSource).mockClear();
+    expect(globalM('Rendered with i18n off')).toBe('Rendered with i18n off');
+    expect(hashSource).not.toHaveBeenCalled();
+
+    // A lookup of its own can hold entries in the default locale, so it is still asked.
+    const m = createMessages({
+      getLocale: () => 'en',
+      lookupTranslation: () => 'From the lookup',
+    });
+    expect(m('Rendered in the default locale')).toBe('From the lookup');
+  });
+
+  it('keeps a t and an m bound to the default locale when GT is set up again with another', async () => {
+    const boundM = await setup({}, 'en');
+    const boundT = await getGT({ locale: 'en', enableI18n: true });
+    // Set up again: French is the default now, and English has a catalog.
+    initializeI18nConfig({ defaultLocale: 'fr', locales: ['fr', 'en'] });
+    setI18nCache(
+      new I18nCache({
+        loadTranslations: async (locale: string) =>
+          locale === 'en' ? { [keyOf`Save`]: 'Save changes' } : {},
+      })
+    );
+    const laterM = await getMessages({ locale: 'en', enableI18n: true });
+    vi.mocked(hashSource).mockClear();
+
+    expect(boundT`Save`).toBe('Save');
+    expect(boundM('Save')).toBe('Save');
+    expect(boundT`${num(1234.5)}`).toBe('1,234.5');
+    expect(hashSource).not.toHaveBeenCalled();
+    expect(laterM('Save')).toBe('Save changes');
+  });
+
+  it('hashes a template once, in the first locale that looks it up', async () => {
+    // One template, so every call is the same call site.
+    const cold = () => globalT`Cold in the default locale`;
+    await setup({}, 'en');
+    vi.mocked(hashSource).mockClear();
+    expect(cold()).toBe('Cold in the default locale');
+    expect(hashSource).not.toHaveBeenCalled();
+
+    await setup({ [keyOf`Cold in the default locale`]: 'Froid' });
+    vi.mocked(hashSource).mockClear();
+    for (let render = 0; render < 3; render++) expect(cold()).toBe('Froid');
+    expect(hashSource).toHaveBeenCalledOnce();
   });
 
   it('returns null and undefined unchanged', async () => {
