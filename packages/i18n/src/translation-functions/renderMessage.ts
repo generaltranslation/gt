@@ -30,7 +30,7 @@ export type MessageTreeLookupOptions = Extract<
 
 /**
  * Reads a tree's catalog entry like I18nCache.lookupTranslation, with the
- * locale in `options.$locale`; the result is validated before use.
+ * locale in `options.$locale`; the result is validated in development.
  */
 export type LookupTreeTranslation = (
   tree: MessageTree,
@@ -238,18 +238,23 @@ function lookupTreeTranslation(
 ): MessageTree | undefined {
   if (value == null) return undefined;
   if (typeof value === 'string') return value;
-  if (typeof value === 'object' && validTrees.has(value)) {
-    return value as MessageTree;
+  // Statically gated so bundlers drop the validator from production builds,
+  // where a tree that does not format renders the source.
+  if (process.env.NODE_ENV !== 'production') {
+    if (typeof value === 'object' && validTrees.has(value)) {
+      return value as MessageTree;
+    }
+    if (isMessageTree(value)) {
+      validTrees.add(value as object);
+      return value;
+    }
+    warnOnce(
+      `invalid:${locale}:${hash}`,
+      createInvalidTreeTranslationWarning(locale, hash)
+    );
+    return undefined;
   }
-  if (isMessageTree(value)) {
-    validTrees.add(value as object);
-    return value;
-  }
-  warnOnce(
-    `invalid:${locale}:${hash}`,
-    createInvalidTreeTranslationWarning(locale, hash)
-  );
-  return undefined;
+  return value as MessageTree;
 }
 
 function formatTree(

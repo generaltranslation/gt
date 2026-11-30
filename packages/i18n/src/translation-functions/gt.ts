@@ -34,8 +34,8 @@ export type CreateGTParams = {
   getEnableI18n?: () => boolean;
   /**
    * Reads a tree's catalog entry, e.g. from a framework's translations
-   * snapshot. Results are validated like I18nCache entries. Defaults to the
-   * I18nCache, with dev hot reload translating misses.
+   * snapshot. Results are validated in development, like I18nCache entries.
+   * Defaults to the I18nCache, with dev hot reload translating misses.
    */
   lookupTranslation?: LookupTreeTranslation;
 };
