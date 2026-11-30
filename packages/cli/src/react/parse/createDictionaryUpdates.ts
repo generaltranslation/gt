@@ -21,15 +21,17 @@ export async function createDictionaryUpdates(
   dictionaryPath: string,
   errors: string[],
   warnings: string[],
-  esbuildConfig?: BuildOptions
+  esbuildConfig: BuildOptions | undefined,
+  /** Receives a JSON dictionary that could not be parsed: its entries are missing from the updates. */
+  skippedFiles: string[]
 ): Promise<Updates> {
   let dictionary: Dictionary = {};
   // ---- HANDLE JSON STRING DICTIONARY ----- //
 
   if (dictionaryPath.endsWith('.json')) {
-    dictionary = flattenDictionary(
-      (loadJSON(dictionaryPath) || {}) as Dictionary
-    );
+    const loaded = loadJSON(dictionaryPath);
+    if (loaded === null) skippedFiles.push(dictionaryPath);
+    dictionary = flattenDictionary((loaded || {}) as Dictionary);
   }
 
   // ----- HANDLE REACT DICTIONARY ---- //

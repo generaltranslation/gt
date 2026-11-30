@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import type { Node as SyntaxNode } from 'web-tree-sitter';
-import { getParser } from './parser.js';
+import { parsePython } from './parser.js';
 import type { StringNode } from './stringNode.js';
 import type { ImportAlias } from '../extract/extractImports.js';
 import { PYTHON_DERIVE, PYTHON_DECLARE_VAR } from '../constants.js';
@@ -663,8 +663,7 @@ async function resolveIdentifier(
         return null;
       }
 
-      const parser = await getParser();
-      const tree = parser.parse(source);
+      const tree = await parsePython(source, importInfo.filePath);
       if (!tree) return null;
 
       const externalValue = findConstantAssignment(
@@ -720,8 +719,7 @@ async function findDictionaryAssignment(
       return null;
     }
 
-    const parser = await getParser();
-    const tree = parser.parse(source);
+    const tree = await parsePython(source, importInfo.filePath);
     if (!tree) return null;
 
     const externalValue = findConstantAssignment(
@@ -821,8 +819,7 @@ async function collectDictEntries(
           } catch {
             continue;
           }
-          const parser = await getParser();
-          const tree = parser.parse(source);
+          const tree = await parsePython(source, importInfo.filePath);
           if (!tree) continue;
           const externalValue = findConstantAssignment(
             importInfo.originalName,
@@ -896,8 +893,7 @@ async function collectListEntries(
           } catch {
             continue;
           }
-          const parser = await getParser();
-          const tree = parser.parse(source);
+          const tree = await parsePython(source, importInfo.filePath);
           if (!tree) continue;
           const externalValue = findConstantAssignment(
             importInfo.originalName,

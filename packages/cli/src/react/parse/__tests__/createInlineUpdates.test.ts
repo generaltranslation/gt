@@ -26,7 +26,8 @@ function scan(pkg: GTLibrary, files: string[]) {
     false,
     undefined,
     {} as ResolvedGTParsingFlags,
-    parsingOptions
+    parsingOptions,
+    []
   );
 }
 

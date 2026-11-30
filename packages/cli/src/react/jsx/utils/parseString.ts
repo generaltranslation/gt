@@ -37,6 +37,13 @@ const processFunctionCache = new Map<string, StringNode | null>();
  */
 const resolveObjectNodeCache = new Map<string, ResolvedObject[]>();
 
+/** For a new scan: see resetScanCaches(). */
+export function resetStringCaches(): void {
+  resolveImportPathCache.clear();
+  processFunctionCache.clear();
+  resolveObjectNodeCache.clear();
+}
+
 /**
  * Guard against infinite recursion when resolving identifier chains.
  * Tracks AST nodes currently being resolved to detect circular references.

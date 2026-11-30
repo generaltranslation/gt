@@ -98,9 +98,14 @@ async function extract(
 ) {
   const file = path.join(dir, `${writeModule(code, 'tsx', dir)}.tsx`);
   vi.mocked(matchFiles).mockReturnValue([file]);
-  return createInlineUpdates(library, false, undefined, parsingFlags, {
-    conditionNames: [],
-  });
+  return createInlineUpdates(
+    library,
+    false,
+    undefined,
+    parsingFlags,
+    { conditionNames: [] },
+    []
+  );
 }
 
 const treeUpdates = (result: Awaited<ReturnType<typeof extract>>) =>
@@ -303,7 +308,8 @@ describe('createInlineUpdates: tagged templates', () => {
           {},
           {
             conditionNames: [],
-          }
+          },
+          []
         );
 
       expect(treeUpdates(await run()).map((u) => u.source)).toEqual(['A']);
@@ -1199,8 +1205,10 @@ ${
     vi.mocked(matchFiles).mockReturnValue(
       entries.map((entry) => path.join(dir, entry))
     );
+    const skippedFiles: string[] = [];
     return {
       dir,
+      skippedFiles,
       result: await createInlineUpdates(
         library,
         false,
@@ -1208,7 +1216,8 @@ ${
         parsingFlags as never,
         {
           conditionNames: [],
-        }
+        },
+        skippedFiles
       ),
     };
   }
@@ -2285,9 +2294,9 @@ ${
     expect(result.updates.map((u) => u.source)).toContain('Save');
   });
 
-  it('skips a scanned file whose scopes Babel cannot build, and extracts the rest', async () => {
+  it('skips a scanned file whose scopes Babel cannot build, names it, and extracts the rest', async () => {
     const logged = vi.spyOn(logger, 'error').mockImplementation(() => {});
-    const { result } = await extractProject(
+    const { dir, result, skippedFiles } = await extractProject(
       Libraries.GT_REACT,
       () => ({
         'types.ts': 'export interface State {\n  ready: boolean;\n}\n',
@@ -2301,7 +2310,103 @@ ${
 
     expect(treeUpdates(result).map((u) => u.source)).toEqual(['Save']);
     expect(logged).toHaveBeenCalledWith(expect.stringContaining('state.ts'));
+    expect(skippedFiles).toEqual([path.join(dir, 'state.ts')]);
     logged.mockRestore();
+  });
+
+  it('names a helper it could not parse, though the file is not one it scans', async () => {
+    const { dir, result, skippedFiles } = await extractProject(
+      Libraries.GT_NEXT,
+      () => ({
+        'page.tsx': withTag(
+          nextHost,
+          'return [t`Page`, labels(t)];',
+          "import { labels } from './lib/labels';"
+        ),
+        'lib/labels.ts': nav(
+          nextHost,
+          'export function labels(t: GT) {\n  return t`Label`;\n}\nconst unfinished ='
+        ),
+      })
+    );
+
+    expect(treeUpdates(result).map((u) => u.source)).toEqual(['Page']);
+    expect(skippedFiles).toEqual([
+      path.join(fs.realpathSync(dir), 'lib/labels.ts'),
+    ]);
+  });
+
+  it('names the file of a <Derive> helper it could not parse', async () => {
+    const { dir, result, skippedFiles } = await extractProject(
+      Libraries.GT_REACT,
+      () => ({
+        'page.tsx':
+          "import { T, Derive } from 'gt-react';\nimport { getName } from './lib/names';\nexport function Page() {\n  return <T>Hello <Derive>{getName()}</Derive></T>;\n}\n",
+        'lib/names.ts':
+          "export function getName() {\n  return 'Ada';\n}\nconst unfinished =",
+      })
+    );
+
+    // The message is still extracted, without what the helper returns.
+    expect(result.updates.map((update) => update.source)).toEqual([
+      ['Hello ', { t: 'Derive', i: 1 }],
+    ]);
+    const names = path.join(fs.realpathSync(dir), 'lib/names.ts');
+    expect(skippedFiles).toEqual([names]);
+
+    // A later scan in the same process reads the helper again.
+    const scanAgain = async () => {
+      const skipped: string[] = [];
+      const again = await createInlineUpdates(
+        Libraries.GT_REACT,
+        false,
+        undefined,
+        {} as never,
+        { conditionNames: [] },
+        skipped
+      );
+      return { skipped, sources: again.updates.map((update) => update.source) };
+    };
+    expect((await scanAgain()).skipped).toEqual([names]);
+
+    fs.writeFileSync(
+      names,
+      "export function getName() {\n  return 'Ada';\n}\n"
+    );
+    expect(await scanAgain()).toEqual({
+      skipped: [],
+      sources: [['Hello ', { t: 'Derive', i: 1, c: 'Ada' }]],
+    });
+  });
+
+  it('reads a <Derive> helper from the file its import resolves to now', async () => {
+    const page =
+      "import { T, Derive } from 'gt-react';\nimport { getName } from './lib/names';\nexport function Page() {\n  return <T>Hello <Derive>{getName()}</Derive></T>;\n}\n";
+    const helper = "export function getName() {\n  return 'Ada';\n}\n";
+    const { dir, skippedFiles } = await extractProject(
+      Libraries.GT_REACT,
+      () => ({ 'page.tsx': page, 'lib/names.ts': helper })
+    );
+    expect(skippedFiles).toEqual([]);
+
+    // The same import now finds a .tsx file first, which is broken; the old file is still readable.
+    const lib = path.join(fs.realpathSync(dir), 'lib');
+    fs.writeFileSync(path.join(lib, 'names.ts'), 'export const other = 1;\n');
+    fs.writeFileSync(
+      path.join(lib, 'names.tsx'),
+      `${helper}const unfinished =`
+    );
+    const skipped: string[] = [];
+    await createInlineUpdates(
+      Libraries.GT_REACT,
+      false,
+      undefined,
+      {} as never,
+      { conditionNames: [] },
+      skipped
+    );
+
+    expect(skipped).toEqual([path.join(lib, 'names.tsx')]);
   });
 
   // Windows normalizes `link/..` before opening the file.

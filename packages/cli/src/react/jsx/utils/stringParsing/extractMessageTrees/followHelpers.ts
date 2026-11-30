@@ -45,6 +45,8 @@ export type HelperFollower = {
   importedParameters: Map<string, { paramKey: string; followable: boolean }>;
   /** Parameters whose uses are extracted once their file's types load. */
   pending: FollowedParameter[];
+  /** Receives each file a function could not be followed into, more than once when it is read again: its messages are missing from the updates. */
+  skippedFiles: string[];
 };
 
 type ExportSummary = { names: Set<string>; stars: string[] };
@@ -52,10 +54,12 @@ type ExportSummary = { names: Set<string>; stars: string[] };
 const maxCachedPrograms = 8;
 
 export function createHelperFollower(
-  parsingOptions: ParsingConfigOptions
+  parsingOptions: ParsingConfigOptions,
+  skippedFiles: string[]
 ): HelperFollower {
   return {
     parsingOptions,
+    skippedFiles,
     resolvedImports: new Map(),
     exportSummaries: new Map(),
     programs: new Map(),
@@ -434,7 +438,7 @@ function findExport(
   }
 }
 
-function parseFile(file: string): t.File | undefined {
+function parseFile(file: string, follower: HelperFollower): t.File | undefined {
   try {
     return parse(fs.readFileSync(file, 'utf8'), {
       sourceType: 'module',
@@ -442,6 +446,7 @@ function parseFile(file: string): t.File | undefined {
     });
   } catch {
     // A file that cannot be read or parsed has no function to follow.
+    follower.skippedFiles.push(file);
   }
 }
 
@@ -451,7 +456,7 @@ function loadExportSummary(
   follower: HelperFollower
 ): ExportSummary | undefined {
   if (!follower.exportSummaries.has(file)) {
-    const ast = parseFile(file);
+    const ast = parseFile(file, follower);
     let summary: ExportSummary | null = null;
     if (ast) {
       summary = { names: new Set(), stars: [] };
@@ -506,7 +511,7 @@ function loadProgram(
     return cached ?? undefined;
   }
   let program: NodePath<t.Program> | null = null;
-  const ast = parseFile(file);
+  const ast = parseFile(file, follower);
   if (ast) {
     try {
       traverse(ast, {
@@ -518,6 +523,7 @@ function loadProgram(
     } catch {
       // Babel parses some files whose scopes it cannot build.
       program = null;
+      follower.skippedFiles.push(file);
     }
   }
   programs.set(file, program);

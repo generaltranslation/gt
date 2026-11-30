@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import type { Node as SyntaxNode } from 'web-tree-sitter';
-import { getParser } from '../parser/parser.js';
+import { parsePython } from '../parser/parser.js';
 import type { StringNode } from '../parser/stringNode.js';
 import { resolveImportPath } from './resolveImport.js';
 
@@ -70,8 +70,7 @@ export async function resolveFunctionInFile(
     return null;
   }
 
-  const parser = await getParser();
-  const tree = parser.parse(source);
+  const tree = await parsePython(source, filePath);
   if (!tree) {
     crossFileCache.set(cacheKey, null);
     return null;
