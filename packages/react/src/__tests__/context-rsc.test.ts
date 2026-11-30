@@ -45,7 +45,7 @@ describe('gt-react react-server surface', () => {
       );
       vi.stubGlobal('fetch', fetchMock);
       initializeGT({ defaultLocale: 'en', loadTranslations: async () => ({}) });
-      const runtime = getI18nConfig().getTranslationRuntime();
+      const runtime = await getI18nConfig().getTranslationRuntime();
       await runtime.translateMany([], 'es');
       expect(runtime.projectId).toBe('env-project-id');
       expect(

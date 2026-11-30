@@ -17,16 +17,16 @@ export type CreateTranslateMany = (locale: Locale) => TranslateMany;
 
 /**
  * Create a translate many function
- * @param getRuntime - Returns the runtime to translate with; called per request, so its errors reject the request
+ * @param getRuntime - Loads the runtime to translate with; called per request, so its errors reject the request
  * @returns The translate many function
  */
 export function createTranslateManyFactory(
-  getRuntime: () => TranslateManyClient,
+  getRuntime: () => Promise<TranslateManyClient>,
   timeout: number,
   metadata: RuntimeTranslateManyOptions
 ): CreateTranslateMany {
   return (locale) => async (sources) =>
-    getRuntime().translateMany(
+    (await getRuntime()).translateMany(
       sources,
       { ...metadata, targetLocale: locale },
       timeout

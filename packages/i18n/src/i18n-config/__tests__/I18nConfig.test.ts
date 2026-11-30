@@ -161,26 +161,28 @@ describe('I18nConfig', () => {
     );
     vi.stubGlobal('fetch', fetchMock);
 
-    expect(() =>
+    await expect(
       new I18nConfig({ projectId: 'project' }).getTranslationRuntime()
-    ).toThrow('Runtime translation needs an API key');
-    await new I18nConfig({ projectId: 'project', apiKey: 'key' })
-      .getTranslationRuntime()
-      .translateMany([], 'es');
+    ).rejects.toThrow('Runtime translation needs an API key');
+    const runtime = await new I18nConfig({
+      projectId: 'project',
+      apiKey: 'key',
+    }).getTranslationRuntime();
+    await runtime.translateMany([], 'es');
     expect(
       new Request(...fetchMock.mock.calls[0]).headers.get('authorization')
     ).toBe('Bearer key');
   });
 
-  it('builds a translation runtime only with a projectId and an API key', () => {
-    expect(() =>
+  it('builds a translation runtime only with a projectId and an API key', async () => {
+    await expect(
       new I18nConfig({ projectId: 'project' }).getTranslationRuntime()
-    ).toThrow('Runtime translation needs an API key');
-    expect(() =>
+    ).rejects.toThrow('Runtime translation needs an API key');
+    await expect(
       new I18nConfig({ apiKey: 'key' }).getTranslationRuntime()
-    ).toThrow('Runtime translation needs a projectId');
+    ).rejects.toThrow('Runtime translation needs a projectId');
     expect(
-      new I18nConfig({
+      await new I18nConfig({
         projectId: 'project',
         apiKey: 'key',
         defaultLocale: 'en',
