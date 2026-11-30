@@ -452,6 +452,18 @@ describe('discovery and browser authorization', () => {
       fetcher.mock.calls.every(([, init]) => init?.redirect === 'manual')
     ).toBe(true);
   });
+  it('adds utm parameters to the authorization URL', async () => {
+    let authorize!: URL;
+    await browserLogin({
+      utm: { source: 'inlang', medium: 'cli' },
+      openBrowser: async (url) => {
+        authorize = new URL(url);
+        await callback(url);
+      },
+    });
+    expect(authorize.searchParams.get('utm_source')).toBe('inlang');
+    expect(authorize.searchParams.get('utm_medium')).toBe('cli');
+  });
   it('cancels a stalled userinfo request when the display budget expires', async () => {
     // Real pending I/O: a server that accepts the request and never answers.
     const stalled = createServer(() => {});
@@ -965,6 +977,20 @@ describe('library-managed device authorization', () => {
       grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
       device_code: 'device-1',
       resource: apiResource,
+    });
+  });
+  it('adds utm parameters to both verification URIs', async () => {
+    vi.useFakeTimers();
+    const { pending, onDeviceCode } = await startDevice(provider(), {
+      utm: { source: 'inlang' },
+    });
+    await vi.advanceTimersByTimeAsync(5000);
+    await pending;
+    expect(onDeviceCode).toHaveBeenCalledWith({
+      userCode: 'ABCD-EFGH',
+      verificationUri: 'https://auth.example/device?utm_source=inlang',
+      verificationUriComplete:
+        'https://auth.example/device?user_code=ABCD-EFGH&utm_source=inlang',
     });
   });
   it('falls back on bind failure, opens the complete verification URI without waiting for the launcher', async () => {
