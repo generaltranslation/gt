@@ -49,7 +49,19 @@ export type LoginOptions = ApiOptions & {
   onAuthorizationUrl?: (url: string) => void;
   openBrowser?: (url: string) => Promise<unknown>;
   timeoutMs?: number;
+  /** Added to the sign-in URLs as `utm_*` parameters, to attribute sign-ups to the tool that started them. */
+  utm?: Partial<Record<(typeof UTM_KEYS)[number], string>>;
 };
+
+const UTM_KEYS = ['source', 'medium', 'campaign', 'content'] as const;
+
+function withUtm(url: URL, utm: LoginOptions['utm']): URL {
+  for (const key of UTM_KEYS) {
+    const value = utm?.[key];
+    if (value) url.searchParams.set(`utm_${key}`, value);
+  }
+  return url;
+}
 
 function oauthFailure(
   whatHappened: string,
@@ -263,15 +275,22 @@ async function loginWithDeviceCode(options: LoginOptions): Promise<void> {
         new URL(response.verification_uri_complete),
         new URL(authBaseUrl)
       );
+    const verificationUri = withUtm(
+      new URL(response.verification_uri),
+      options.utm
+    ).href;
+    const verificationUriComplete =
+      response.verification_uri_complete &&
+      withUtm(new URL(response.verification_uri_complete), options.utm).href;
     options.onDeviceCode?.({
       userCode: response.user_code,
-      verificationUri: response.verification_uri,
-      verificationUriComplete: response.verification_uri_complete,
+      verificationUri,
+      verificationUriComplete,
     });
     checkLifetime();
     if (!options.noBrowser) {
       void (options.openBrowser ?? open)(
-        response.verification_uri_complete ?? response.verification_uri
+        verificationUriComplete ?? verificationUri
       ).catch(() => undefined);
     }
     result = await oidc.pollDeviceAuthorizationGrant(
@@ -372,6 +391,7 @@ export async function login(options: LoginOptions = {}): Promise<void> {
       code_challenge: await oidc.calculatePKCECodeChallenge(codeVerifier),
       code_challenge_method: 'S256',
     });
+    withUtm(authorizationUrl, options.utm);
     assertEndpoint(authorizationUrl, new URL(authBaseUrl));
     // The errors the page shows as a denial: the exchange read a validated
     // access_denied response, so the page and the terminal agree.
