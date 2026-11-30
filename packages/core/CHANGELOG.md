@@ -1,5 +1,176 @@
 # generaltranslation
 
+## 10.0.0-samsara.12
+
+### Major Changes
+
+- 8f82244: `overwriteTranslations()` takes `TranslationOverwrite` entries: `{ localContent, diff }` → `{ content }`, the translation's full text. `upsertAssets()` takes `AssetUpload` entries. Both send content too large for one 4MB request by reference, through `createFileUploads` and `createAssetUploads`, and overwrites are split so no request names more than 150MB of uploads. A call's `timeout` also bounds each upload the call makes, for these and for `uploadSourceFiles()` and `uploadTranslations()`.
+- fa6bee9: `GTRuntime` and project-scoped `GeneralTranslation` instances no longer expose the credentials they were created with:
+  - `runtime.apiKey` and `runtime.userTokenProvider` are removed. Keep the value you pass to the constructor: `const runtime = new GTRuntime({ apiKey, projectId }); runtime.apiKey` → `apiKey`.
+
+- a43f5a2: `CustomMapping` is read-only, and `LocaleConfig.customMapping` is a `CustomMapping`, so the frozen mapping a `GTIntl` keeps type-checks where a `CustomMapping` is expected.
+
+  **Breaking:** code that writes to a value typed `CustomMapping` no longer compiles. That includes what `useCustomMapping()` returns. Build the mapping first, or copy one to change it:
+
+  ```diff
+  - const mapping: CustomMapping = {};
+  - mapping.portal_fr = { code: 'fr' };
+  + const mapping: CustomMapping = { portal_fr: { code: 'fr' } };
+
+  - const mapping = useCustomMapping();
+  - mapping.fr = 'French';
+  + const mapping = { ...useCustomMapping(), fr: 'French' };
+  ```
+
+- 90042b1: `formatCurrency()` and `GTIntl.formatCurrency()` format in the currency they are given, whatever the options say. `formatCurrency(5, 'EUR', { locales: 'en-US', currency: 'USD' })` returned `$5.00` and `{ style: 'percent' }` returned `500%`; both now return `€5.00`. In gt-react and gt-svelte, `<Currency>` with `options={{ style: 'percent' }}` renders money again.
+
+  **Breaking:** the option types no longer accept `currency` or `style`. An options literal that passes either stops compiling, even `{ style: 'currency' }`. A saved options object that holds them can still compile, and both are ignored when it is formatted, so check those too. Remove `style`, and pass the currency as the second argument:
+
+  ```diff
+  - formatCurrency(5, 'EUR', { locales: 'en-US', style: 'currency', currency: 'USD' })
+  + formatCurrency(5, 'USD', { locales: 'en-US' })
+  ```
+
+- fe4122c: **Breaking:** `generaltranslation` and `@generaltranslation/format` no longer format ICU strings. `formatMessage` is removed from both, as a function and as a method of `GTIntl`, with the `FormatVariables` type. They format values and message trees; an ICU string is formatted by `formatIcu` from `@generaltranslation/icu/parser`, which an app that calls it adds to its own dependencies.
+
+  `GTIntl.formatMessage()` also kept the ICU string parser, about 21 kB minified, in the bundle of every app built on gt-react, gt-next, gt-react-native or gt-tanstack-start, through the configuration that extends `GTIntl`. A bundle that tree-shakes no longer holds the parser unless the app uses the dictionary API under `/compat` or imports the parser itself.
+  - `formatMessage(icu, { locales, variables })` → `formatIcu(icu, locales, variables, { timeZone })` from `@generaltranslation/icu/parser`. It takes every argument: `locales`, the values, which may be `{}`, and the time zone of the ICU string's dates and times, such as `Intl.DateTimeFormat().resolvedOptions().timeZone` for the host's.
+  - `intl.formatMessage(icu, { variables })` on a `GTIntl` → `formatIcu(icu, intl.resolveCanonicalLocale(intl.locale || intl.defaultLocale), variables, { timeZone: intl.timeZone })`, which formats in the instance's locale and time zone as the method did.
+  - With `dataFormat: 'STRING'`, `formatMessage` returned the text as it was. A string that is not ICU needs no formatting, so do not call it.
+  - The `FormatVariables` type has no replacement: `formatIcu` types its own values.
+
+  **If you used a `samsara` prerelease,** this is `formatIcu` and `GTIntl.formatIcu()` from `generaltranslation` and `@generaltranslation/format`, and the `FormatValues` type: the same replacements apply, with `values` where these lines say `variables`.
+
+- b05e6d7: **Breaking:** the `number()` helper is now `num()`, the name of the `<Num>` component. It takes the same arguments and builds the same message, so hashes and translations do not change.
+
+  ```ts
+  // Before
+  import { number } from 'gt-react';
+  t`Total: ${number({ price }, { style: 'currency', currency: 'USD' })}`;
+
+  // After
+  import { num } from 'gt-react';
+  t`Total: ${num({ price }, { style: 'currency', currency: 'USD' })}`;
+  ```
+
+  `gt-i18n`, `gt-react`, `gt-react-native`, `gt-next`, `gt-tanstack-start` and `gt-node` export it under the new name, and `number` is no longer exported. `gt` and the compiler recognize `num`, and `GTMessageHelperName` from `generaltranslation/internal` lists it in place of `number`. The ICU keyword in a message string and the `number` node of a message tree keep their name.
+
+- 5b1c74c: **Breaking:** the `selectordinal()` helper is now `ordinal()`, the name of the `<Ordinal>` component. It takes the same arguments and builds the same message, so hashes and translations do not change.
+
+  ```ts
+  // Before
+  import { selectordinal } from 'gt-react';
+  t`You finished ${selectordinal(
+    { place },
+    {
+      one: part`${n}st`,
+      two: part`${n}nd`,
+      few: part`${n}rd`,
+      other: part`${n}th`,
+    }
+  )}!`;
+
+  // After
+  import { ordinal } from 'gt-react';
+  t`You finished ${ordinal(
+    { place },
+    {
+      one: part`${n}st`,
+      two: part`${n}nd`,
+      few: part`${n}rd`,
+      other: part`${n}th`,
+    }
+  )}!`;
+  ```
+
+  `gt-i18n`, `gt-react`, `gt-react-native`, `gt-next`, `gt-tanstack-start` and `gt-node` export it under the new name, and `selectordinal` is no longer exported. `gt`, the compiler and the `static-branch` lint rule recognize `ordinal`, and `GTMessageHelperName` from `generaltranslation/internal` lists it in place of `selectordinal`. The ICU keyword in a message string and the `selectordinal` node of a message tree keep their name. The error for a plural count outside a branch now says "a cardinal or ordinal plural branch", which names no helper.
+
+- 1a8e58d: **Breaking:** the `<Branch>` component is now `<Select>`, the name of the `select()` helper, and its `branch` prop is now `value`. It renders as before.
+
+  ```diff
+  -import { Branch } from 'gt-react';
+  -<Branch branch={role} admin="Administrator">Member</Branch>
+  +import { Select } from 'gt-react';
+  +<Select value={role} admin="Administrator">Member</Select>
+  ```
+
+  - In Vue, `<Branch :branch="role">` is `<Select :value="role">`; in Svelte, `<Branch branch={role}>` is `<Select value={role}>`.
+  - `value` is no longer a branch name, and `branch` is one like any other.
+  - The `BranchProps` type is `SelectProps`.
+  - The lint rule `no-data-attrs-on-branch` is `no-data-attrs-on-select`.
+  - The `static-jsx` fix imports a component as `GT<name>`, as in `Select as GTSelect`, when the file already has something of that name, such as a UI library's `Select`.
+  - The compiler inserts `GtInternalSelect` where it inserted `GtInternalBranch`, so the compiler and the runtime packages must be upgraded together.
+  - Stored content marks a select with `t: 's'` where it marked a branch with `t: 'b'`, so `GTProp['t']` from `@generaltranslation/format` is `'s' | 'p' | 'o'`. A `<T>` that holds a `<Select>` has a new hash and is translated again.
+
+- 5b1c74c: `Transformation`, `TransformationPrefix`, `VariableTransformationSuffix` and `InjectionType` are removed, with no replacement. They described the internal `_gtt` marker of the React components, which `@generaltranslation/react-core` now owns as a typed object: `Plural._gtt` is `{ kind: 'plural' }`, where it was the string `'plural'`.
+
+### Minor Changes
+
+- 5b1c74c: `<Ordinal>` is `<Plural>` for ordinals such as 1st, 2nd and 3rd: it picks among the locale's ordinal categories, where `<Plural>` picks among its plural categories.
+
+  ```jsx
+  <Ordinal
+    n={place}
+    one={
+      <>
+        <Num>{place}</Num>st
+      </>
+    }
+    two={
+      <>
+        <Num>{place}</Num>nd
+      </>
+    }
+    few={
+      <>
+        <Num>{place}</Num>rd
+      </>
+    }
+  >
+    <Num>{place}</Num>th
+  </Ordinal>
+  ```
+
+  In English this renders 1st, 2nd, 3rd, 4th, 11th, 21st and so on. Everything else is as in `<Plural>`: the category branches `zero`, `one`, `two`, `few` and `many`, exact branches such as `_1`, the children as the fallback, `<N />` for its count in React, and the same errors and warnings. A translation picks among its own branches with the target locale's ordinal rules: French has `one` and the fallback, and Welsh has all six categories.
+
+  `gt-react`, `gt-react-native`, `gt-next` and `gt-tanstack-start` export it wherever they export `<Plural>`. `gt-vue` and `gt-svelte` have the same component: `<Ordinal :n="place" one="1st" two="2nd">nth</Ordinal>` in Vue, and `<Ordinal {n} one="first" two="second">later</Ordinal>` in Svelte, with slots and snippets for the branches as in `<Plural>`.
+
+  `gt`, the compiler, the gt-next SWC plugin and the Vue and Svelte extractors read `<Ordinal>` as they read `<Plural>`: an `other` prop, slot or snippet and a spread attribute in translated content are errors. The `static-jsx` lint rule checks its branches as it checks those of `<Plural>`.
+
+  Stored content marks an ordinal plural with `t: 'o'` in an element's GT data, beside `'p'` for a plural and `'s'` for a select, so `GTProp['t']` from `@generaltranslation/format` is now `'s' | 'p' | 'o'`. An `<Ordinal>` hashes differently from a `<Plural>` with the same branches.
+
+- 85454c2: `<Plural>` and `<Ordinal>` in gt-react and gt-svelte select by the code of a `customMapping` alias. An alias that `Intl` cannot read, like `portal_fr` for `fr`, threw a `RangeError`, and one it can read, like `pirate`, selected by the rules of the host's locale.
+
+  `GTIntl` gains `getPluralRules()`, the plural rules of its target locale, and the `GTIntl` of `generaltranslation` gains `getPluralForm(n, forms)`, which picks a branch by them. Both read a locale alias as its code, like the formatters.
+
+### Patch Changes
+
+- da7213c: `formatMessageTree()` in `generaltranslation/internal` takes one options object, like `GTIntl.formatMessageTree()` and the other standalone formatters: `formatMessageTree(tree, { locales, values, formats })`. It took the locales and the values as separate arguments.
+- fcf06f1: Keep every request within the API's limits. Every batched call splits its requests at the 4MB body limit as well as by item count. `uploadSourceFiles()` and `uploadTranslations()` send content by reference only when no request holds it inline, and split their requests so none names more than 150MB of uploaded bytes. A source whose translations exceed that goes with each part of them; a source and one translation that together pass 150MB still go in one request. `uploadTranslations()` throws an `ApiError` with `invalid_request`, before sending anything, when a file and locale are named twice in one call.
+- e43db74: `GeneralTranslation`, `GTRuntime`, `project(id)` and `org(id)` no longer check that an ID is a string, which the types already require. An empty or blank ID still throws the same error. Other values from untyped code are no longer rejected with it: a number or `null` throws a `TypeError` instead.
+- 3a8cb11: The error for an empty target locale no longer names the method called. `translate()` and `translateMany()` both throw "Cannot translate without a target locale".
+- da7213c: `GTIntl.formatMessageTree()` returns a `string` when every value is plain: a string, number, bigint, boolean, `Date`, `null` or `undefined`. It returned `unknown`, and still does for rich values and tag formatters. `formatMessageTree()` in `generaltranslation/internal` does the same.
+- a43f5a2: The CLDR plural categories are listed once, in `@generaltranslation/icu`; `generaltranslation` derives `PluralType` from that list. `@generaltranslation/format/internal` no longer exports `getCachedPluralRules`; `generaltranslation` reads plural rules from icu's shared Intl cache.
+- Updated dependencies [8f82244]
+- Updated dependencies [fcf06f1]
+- Updated dependencies [a43f5a2]
+- Updated dependencies [a43f5a2]
+- Updated dependencies [90042b1]
+- Updated dependencies [da7213c]
+- Updated dependencies [90042b1]
+- Updated dependencies [f7b407b]
+- Updated dependencies [25de010]
+- Updated dependencies [5b1c74c]
+- Updated dependencies [fe4122c]
+- Updated dependencies [5b1c74c]
+- Updated dependencies [a43f5a2]
+- Updated dependencies [85454c2]
+- Updated dependencies [464490d]
+- Updated dependencies [1a8e58d]
+  - @generaltranslation/api@0.7.0-samsara.4
+  - @generaltranslation/format@1.0.0-samsara.12
+  - @generaltranslation/icu@1.0.0-samsara.10
+
 ## 10.0.0-samsara.11
 
 ### Major Changes

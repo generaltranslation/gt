@@ -1,5 +1,20 @@
 # gt-test-vite-chunk-translations
 
+## 0.0.1-samsara.1
+
+### Patch Changes
+
+- Updated dependencies [a43f5a2]
+- Updated dependencies [8335dab]
+- Updated dependencies [25de010]
+- Updated dependencies [5b1c74c]
+- Updated dependencies [b05e6d7]
+- Updated dependencies [5b1c74c]
+- Updated dependencies [85454c2]
+- Updated dependencies [b658ee8]
+- Updated dependencies [1a8e58d]
+  - gt-react@12.0.0-samsara.12
+
 ## 0.0.1-samsara.0
 
 ### Patch Changes

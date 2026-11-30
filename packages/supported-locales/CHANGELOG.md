@@ -1,5 +1,21 @@
 # @generaltranslation/supported-locales
 
+## 2.1.49-samsara.5
+
+### Patch Changes
+
+- Updated dependencies [a43f5a2]
+- Updated dependencies [a43f5a2]
+- Updated dependencies [90042b1]
+- Updated dependencies [da7213c]
+- Updated dependencies [90042b1]
+- Updated dependencies [5b1c74c]
+- Updated dependencies [fe4122c]
+- Updated dependencies [a43f5a2]
+- Updated dependencies [85454c2]
+- Updated dependencies [1a8e58d]
+  - @generaltranslation/format@1.0.0-samsara.12
+
 ## 2.1.49-samsara.4
 
 ### Patch Changes
