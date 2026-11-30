@@ -43,9 +43,10 @@ const reactCore = (name, file) =>
     ignore: ['react'],
   });
 
-const react = (name, file, limit = '50 kB') =>
+const react = (name, file, limit = '50 kB', options = {}) =>
   entry(name, `packages/react/dist/${file}.mjs`, limit, {
     ignore: reactPeerIgnore,
+    ...options,
   });
 
 const vue = (name, file, limit = '15 kB', options = {}) =>
@@ -135,6 +136,16 @@ module.exports = [
   reactCore('@generaltranslation/react-core/compat', 'compat'),
 
   react('gt-react (client)', 'index.client', '55 kB'),
+  // A client-rendered app that only calls useGT(), with the API client its
+  // bundler splits out: sized close, so a runtime it never calls fails it.
+  react(
+    'gt-react { initializeGTSPA, GTProvider, useGT }',
+    'index.client',
+    '29 kB',
+    {
+      import: '{ initializeGTSPA, GTProvider, useGT }',
+    }
+  ),
   reactNode('gt-react (rsc)', 'index.rsc'),
   reactNode('gt-react (server)', 'index.server', '55 kB'),
   react('gt-react/compat (client)', 'compat.client'),
