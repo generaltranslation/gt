@@ -1111,3 +1111,92 @@ describe('a tag name rebound in the enclosing scope', () => {
     expect(sources(result)).toEqual([{ t: 'Plural', i: 1, c: 'items' }]);
   });
 });
+
+describe('CommonJS require bindings', () => {
+  it('extracts a <T> bound by a member require', () => {
+    // The alias collector skipped member requires, so a user-written <T>
+    // whose binding is `require("gt-next").T` was never discovered.
+    const code = [
+      'const T = require("gt-next").T;',
+      'export default function Page() {',
+      '  return <T>Hello world</T>;',
+      '}',
+    ].join('\n');
+
+    const result = extractWithAutoInjection(code);
+
+    expect(result.errors).toEqual([]);
+    expect(sources(result)).toEqual(['Hello world']);
+  });
+
+  it('reads a member require as the GT export', () => {
+    const code = [
+      'const T = require("gt-next").T;',
+      'const Plural = require("gt-next").Plural;',
+      'export default function Page() {',
+      '  return <T><Plural n={2} one="item">items</Plural></T>;',
+      '}',
+    ].join('\n');
+
+    const result = extractWithAutoInjection(code);
+
+    expect(result.errors).toEqual([]);
+    expect(sources(result)).toEqual([
+      { t: 'Plural', i: 1, d: { b: { one: 'item' }, t: 'p' }, c: 'items' },
+    ]);
+  });
+
+  it('does not read a computed require member as the GT export', () => {
+    // A computed key selects whatever it holds at runtime, so the property's
+    // spelling is not the exported name.
+    const code = [
+      'const T = require("gt-next").T;',
+      'export default function Page() {',
+      '  const Plural = "GTProvider";',
+      '  const Choice = require("gt-next")[Plural];',
+      '  return <T><Choice>Welcome</Choice></T>;',
+      '}',
+    ].join('\n');
+
+    const result = extractWithAutoInjection(code);
+
+    expect(result.errors).toEqual([]);
+    expect(sources(result)).toEqual([{ t: 'Choice', i: 1, c: 'Welcome' }]);
+  });
+
+  it('reads a reassigned require binding as the rendered local', () => {
+    // `let Choice = require("gt-next").Plural; Choice = Local;` renders Local,
+    // so the initializer is not proof of a GT import.
+    const code = [
+      'const T = require("gt-next").T;',
+      'export default function Page() {',
+      '  const Local = () => null;',
+      '  let Choice = require("gt-next").Plural;',
+      '  Choice = Local;',
+      '  return <T><Choice n={2} one="item">Welcome</Choice></T>;',
+      '}',
+    ].join('\n');
+
+    const result = extractWithAutoInjection(code);
+
+    expect(result.errors).toEqual([]);
+    expect(sources(result)).toEqual([{ t: 'Choice', i: 1, c: 'Welcome' }]);
+  });
+
+  it('does not read a call of a shadowed require as an import', () => {
+    const code = [
+      'const T = require("gt-next").T;',
+      'export default function Page() {',
+      '  const Card = () => null;',
+      '  const require = () => ({ Plural: Card });',
+      '  const Choice = require("gt-next").Plural;',
+      '  return <T><Choice n={2} one="item">Welcome</Choice></T>;',
+      '}',
+    ].join('\n');
+
+    const result = extractWithAutoInjection(code);
+
+    expect(result.errors).toEqual([]);
+    expect(sources(result)).toEqual([{ t: 'Choice', i: 1, c: 'Welcome' }]);
+  });
+});

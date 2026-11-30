@@ -1,8 +1,14 @@
 import { TransformState } from '../../state/types';
 import * as t from '@babel/types';
 import { extractIdentifiersFromLVal } from '../../utils/parsing/extractIdentifiersFromLVal';
-import { GT_FUNCTIONS_TO_CALLBACKS } from '../../utils/constants/gt/constants';
-import { isGTFunctionWithCallbacks } from '../../utils/constants/gt/helpers';
+import {
+  GT_FUNCTIONS_TO_CALLBACKS,
+  GT_ALL_FUNCTIONS,
+} from '../../utils/constants/gt/constants';
+import {
+  isGTFunctionWithCallbacks,
+  isGTImportSource,
+} from '../../utils/constants/gt/helpers';
 import { getTrackedVariable } from '../getTrackedVariable';
 import { getCalleeNameFromExpressionWrapper } from '../../utils/parsing/getCalleeNameFromExpressionWrapper';
 import { createErrorLocation } from '../../utils/errors';
@@ -26,6 +32,14 @@ export function trackVariableDeclarator(
 ): void {
   // Ignore non-LVal assignments
   if (!t.isLVal(varDeclarator.id)) {
+    return;
+  }
+
+  // CommonJS imports of a GT library, tracked like their ESM counterparts so
+  // both module systems serialize (and hash) the same source identically:
+  //   const { T, Plural: Choice } = require('gt-next')
+  //   const T = require('gt-next').T
+  if (trackCommonJSImport(varDeclarator, state.scopeTracker)) {
     return;
   }
 
@@ -111,4 +125,73 @@ function handleOverridingVariable(
   for (const identifier of identifiers) {
     scopeTracker.trackRegularVariable(identifier, 'other');
   }
+}
+
+/**
+ * True for a `require('<gt library>')` call, i.e. the CommonJS counterpart of
+ * an ESM import source. Only exact library (sub)paths count — an unrelated
+ * package that merely starts with the same text (`gt-next-widgets`) does not.
+ */
+function isGTRequireCall(
+  node: t.Node | null | undefined
+): node is t.CallExpression {
+  if (!node || !t.isCallExpression(node)) return false;
+  if (!t.isIdentifier(node.callee, { name: 'require' })) return false;
+  const [source] = node.arguments;
+  return t.isStringLiteral(source) && isGTImportSource(source.value);
+}
+
+/**
+ * Track CommonJS requires of a GT library, mirroring `trackImportDeclaration`:
+ * destructured (`const { T, Plural: Choice } = require('gt-next')`) and
+ * member-access (`const T = require('gt-next').T`) bindings become
+ * translation variables, so a tag they bind serializes the same as with an
+ * ESM import and the CLI-registered hash matches the compiled one.
+ *
+ * Returns true when the declarator was recognized as a GT CommonJS import.
+ */
+function trackCommonJSImport(
+  varDeclarator: t.VariableDeclarator,
+  scopeTracker: ScopeTracker
+): boolean {
+  const { id, init } = varDeclarator;
+
+  // const { T } = require('gt-next')  /  const { T: Alias } = require('gt-next')
+  if (t.isObjectPattern(id) && isGTRequireCall(init)) {
+    let tracked = false;
+    for (const property of id.properties) {
+      if (
+        t.isObjectProperty(property) &&
+        !property.computed &&
+        t.isIdentifier(property.key) &&
+        t.isIdentifier(property.value)
+      ) {
+        scopeTracker.trackTranslationVariable(
+          property.value.name,
+          property.key.name as GT_ALL_FUNCTIONS,
+          0
+        );
+        tracked = true;
+      }
+    }
+    return tracked;
+  }
+
+  // const T = require('gt-next').T
+  if (
+    t.isIdentifier(id) &&
+    t.isMemberExpression(init) &&
+    !init.computed &&
+    isGTRequireCall(init.object) &&
+    t.isIdentifier(init.property)
+  ) {
+    scopeTracker.trackTranslationVariable(
+      id.name,
+      init.property.name as GT_ALL_FUNCTIONS,
+      0
+    );
+    return true;
+  }
+
+  return false;
 }

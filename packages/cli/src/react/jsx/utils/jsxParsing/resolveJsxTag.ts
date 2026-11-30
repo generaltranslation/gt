@@ -1,4 +1,4 @@
-import { Binding, NodePath } from '@babel/traverse';
+import { Binding, NodePath, Scope } from '@babel/traverse';
 import * as t from '@babel/types';
 import { GT_LIBRARIES } from '../../../../types/libraries.js';
 import { GT_TRANSLATION_FUNCS } from '../constants.js';
@@ -15,10 +15,14 @@ function isGtLibrarySource(source: string): boolean {
 }
 
 function isGtRequireCall(
-  node: t.Node | null | undefined
+  node: t.Node | null | undefined,
+  scope: Scope
 ): node is t.CallExpression {
   if (!node || !t.isCallExpression(node)) return false;
   if (!t.isIdentifier(node.callee, { name: 'require' })) return false;
+  // A local `require` binding shadows the real loader, so its return value is
+  // not a CommonJS import of anything.
+  if (scope.getBinding('require')) return false;
   const [source] = node.arguments;
   return t.isStringLiteral(source) && isGtLibrarySource(source.value);
 }
@@ -60,10 +64,11 @@ function resolveGtExportFromBinding(
   const { id, init } = bindingPath.node;
 
   // const { Plural: Choice } = require('gt-next')
-  if (t.isObjectPattern(id) && isGtRequireCall(init)) {
+  if (t.isObjectPattern(id) && isGtRequireCall(init, bindingPath.scope)) {
     for (const property of id.properties) {
       if (
         t.isObjectProperty(property) &&
+        !property.computed &&
         t.isIdentifier(property.key) &&
         t.isIdentifier(property.value) &&
         property.value.name === typeName &&
@@ -76,19 +81,25 @@ function resolveGtExportFromBinding(
   }
 
   if (!t.isIdentifier(id) || !t.isMemberExpression(init)) return undefined;
-  if (!t.isIdentifier(init.property) || !isGtExportName(init.property.name)) {
+  if (
+    init.computed ||
+    !t.isIdentifier(init.property) ||
+    !isGtExportName(init.property.name)
+  ) {
     return undefined;
   }
 
   // const T = require('gt-next').T
-  if (isGtRequireCall(init.object)) return init.property.name;
+  if (isGtRequireCall(init.object, bindingPath.scope))
+    return init.property.name;
 
   // const T = gt.T, where const gt = require('gt-next')
   if (t.isIdentifier(init.object)) {
     const sourceBinding = bindingPath.scope.getBinding(init.object.name);
     if (
       sourceBinding?.path.isVariableDeclarator() &&
-      isGtRequireCall(sourceBinding.path.node.init)
+      sourceBinding.constant &&
+      isGtRequireCall(sourceBinding.path.node.init, sourceBinding.path.scope)
     ) {
       return init.property.name;
     }
@@ -114,6 +125,10 @@ export function resolveJsxTag(
   if (!typeName) return { shadowed: false };
   const binding = path.scope.getBinding(typeName);
   if (!binding) return { canonical: importAliases[typeName], shadowed: false };
+  // A reassigned binding (`let Choice = require('gt-next').Plural; Choice =
+  // Local`) renders whatever it last received, so its initializer is not proof
+  // of a GT import.
+  if (!binding.constant) return { shadowed: true };
   const canonical = resolveGtExportFromBinding(binding, typeName);
   if (canonical === undefined) return { shadowed: true };
   return { canonical, shadowed: false };

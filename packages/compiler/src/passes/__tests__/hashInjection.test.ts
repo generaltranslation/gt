@@ -418,3 +418,49 @@ describe('standalone string function hash injection', () => {
     ]);
   });
 });
+
+describe('CommonJS require bindings hash like ESM imports', () => {
+  const injectedHash = (code: string) =>
+    code.match(/_hash: "([0-9a-f]+)"/)?.[1];
+
+  it('tracks a member require binding: const T = require("gt-react").T', () => {
+    const esm = transform(`${JSX_IMPORTS}jsx(T, { children: "Hello world" });`);
+    const cjs = transform(`
+      import { jsx } from 'react/jsx-runtime';
+      const T = require('gt-react').T;
+      jsx(T, { children: "Hello world" });
+    `);
+    expect(esm.errors).toEqual([]);
+    expect(cjs.errors).toEqual([]);
+    expect(injectedHash(cjs.code)).toBeDefined();
+    expect(injectedHash(cjs.code)).toBe(injectedHash(esm.code));
+  });
+
+  it('tracks a destructured require binding: const { T } = require("gt-react")', () => {
+    const esm = transform(`${JSX_IMPORTS}jsx(T, { children: "Hello world" });`);
+    const cjs = transform(`
+      import { jsx } from 'react/jsx-runtime';
+      const { T } = require('gt-react');
+      jsx(T, { children: "Hello world" });
+    `);
+    expect(esm.errors).toEqual([]);
+    expect(cjs.errors).toEqual([]);
+    expect(injectedHash(cjs.code)).toBe(injectedHash(esm.code));
+  });
+
+  it('keeps the variable placeholder of a require-bound Var', () => {
+    const esm = transform(
+      `${JSX_IMPORTS}jsxs(T, { children: ["Hello ", jsx(Var, { children: name })] });`
+    );
+    const cjs = transform(`
+      import { jsx, jsxs } from 'react/jsx-runtime';
+      const T = require('gt-react').T;
+      const Var = require('gt-react').Var;
+      jsxs(T, { children: ["Hello ", jsx(Var, { children: name })] });
+    `);
+    expect(esm.errors).toEqual([]);
+    expect(cjs.errors).toEqual([]);
+    expect(injectedHash(cjs.code)).toBeDefined();
+    expect(injectedHash(cjs.code)).toBe(injectedHash(esm.code));
+  });
+});
