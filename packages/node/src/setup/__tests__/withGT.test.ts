@@ -7,11 +7,16 @@ import {
   I18nCache,
   I18nConfig,
   createConditionStoreSingleton,
+  getGT,
+  getGTInternal,
   getI18nCache,
   getI18nConfig,
+  getMessages,
+  getTranslationsInternal,
   setI18nCache,
   setI18nConfig,
   tx,
+  txInternal,
 } from 'gt-i18n/internal';
 import type { ReadonlyConditionStoreInterface } from 'gt-i18n/internal/types';
 import { hashSource } from 'generaltranslation/id';
@@ -37,7 +42,12 @@ function initializeOtherIntegration() {
   setI18nConfig(
     new I18nConfig({ defaultLocale: 'en-US', locales: ['en-US', 'de'] })
   );
-  otherCache = new I18nCache({ dictionary: {} });
+  otherCache = new I18nCache({
+    dictionary: { otherOnly: 'Title' },
+    loadDictionary: async (locale: string) =>
+      locale === 'de' ? { otherOnly: 'Titel' } : {},
+    loadTranslations: async () => translateHello('Hallo')(),
+  });
   setI18nCache(otherCache);
   const store: ReadonlyConditionStoreInterface = {
     getLocale: () => 'de',
@@ -51,6 +61,12 @@ function initializeOtherIntegration() {
     'condition store missing'
   ).setConditionStore(store);
 }
+
+// Translates 'Hello' for both the gt() (ICU) and tx() (string) lookups.
+const translateHello = (text: string) => () => ({
+  [hashSource({ source: 'Hello', dataFormat: 'ICU' })]: text,
+  [hashSource({ source: 'Hello', dataFormat: 'STRING' })]: text,
+});
 
 const helloInFrench = () => ({
   [hashSource({ source: 'Hello', dataFormat: 'STRING' })]: 'Bonjour',
@@ -225,6 +241,44 @@ describe('withGT', () => {
 
     await expect(withGT('fr', () => tx('Salut'))).resolves.toBe('Salut');
     await expect(withGT('en-US', () => tx('Salut'))).resolves.toBe('Hi');
+  });
+
+  it("lets another integration's own translation functions keep its project inside withGT", async () => {
+    resetGTGlobals();
+    initializeOtherIntegration();
+    initializeGT({
+      defaultLocale: 'en-US',
+      locales: ['en-US', 'de'],
+      loadTranslations: translateHello('Hallo von gt-node'),
+    });
+    // gt-next and gt-tanstack-start translate through these with their own request conditions.
+    const request = { locale: 'de', enableI18n: true };
+
+    const seen = await withGT('de', async () => {
+      const otherGt = await getGTInternal(request);
+      const otherT = await getTranslationsInternal(request);
+      return {
+        otherGt: otherGt('Hello'),
+        otherDictionary: otherT('otherOnly'),
+        otherTx: await txInternal({
+          ...request,
+          content: 'Hello',
+          options: {},
+        }),
+        nodeGt: (await getGT())('Hello'),
+        nodeMessages: (await getMessages())('Hello'),
+        nodeTx: await tx('Hello'),
+      };
+    });
+
+    expect(seen).toEqual({
+      otherGt: 'Hallo',
+      otherDictionary: 'Titel',
+      otherTx: 'Hallo',
+      nodeGt: 'Hallo von gt-node',
+      nodeMessages: 'Hallo von gt-node',
+      nodeTx: 'Hallo von gt-node',
+    });
   });
 
   it("builds another integration's cache for that integration's config inside withGT", () => {

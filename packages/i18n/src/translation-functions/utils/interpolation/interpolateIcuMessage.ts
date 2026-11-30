@@ -9,6 +9,7 @@ import { formatCutoff } from '@generaltranslation/format';
 import logger from '../../../logs/logger';
 import { createInterpolationFailureMessage } from '../messages';
 import type { TranslationOptions } from '../../types/options';
+import type { I18nConfig } from '../../../i18n-config/I18nConfig';
 
 /**
  * Applies string interpolation and cutoff formatting. Fallsback to the original message if interpolation fails.
@@ -18,7 +19,8 @@ import type { TranslationOptions } from '../../types/options';
  */
 export function interpolateIcuMessage<T extends string | null | undefined>(
   encodedMsg: T,
-  options: TranslationOptions
+  options: TranslationOptions,
+  i18nConfig?: I18nConfig
 ): T extends string ? string : T {
   // Return if the encoded message is null or undefined
   if (!encodedMsg) return encodedMsg as T extends string ? string : T;
@@ -47,7 +49,8 @@ export function interpolateIcuMessage<T extends string | null | undefined>(
         [VAR_IDENTIFIER]: 'other',
       },
       options.$locale,
-      options.$format
+      options.$format,
+      i18nConfig
     );
     // Apply cutoff formatting
     const cutoffMessage = formatCutoff(interpolatedMessage, {
@@ -59,10 +62,14 @@ export function interpolateIcuMessage<T extends string | null | undefined>(
 
     // If formatting the translation failed and we have a fallback, try formatting the source instead
     if (options.$_fallback != null) {
-      return interpolateIcuMessage(options.$_fallback, {
-        ...options,
-        $_fallback: undefined,
-      }) as T extends string ? string : T;
+      return interpolateIcuMessage(
+        options.$_fallback,
+        {
+          ...options,
+          $_fallback: undefined,
+        },
+        i18nConfig
+      ) as T extends string ? string : T;
     }
 
     // Apply cutoff formatting

@@ -5,6 +5,7 @@ import {
 import { GTTranslationOptions } from './types/options';
 import { getDefaultLocale } from '../helpers/locale';
 import { getWritableConditionStore } from '../condition-store/singleton-operations';
+import { getActiveTranslationState } from './internal/state';
 
 /**
  * Translate a message
@@ -22,10 +23,15 @@ export const t: StringOrTemplateSyncResolutionFunction = (
     const locale = conditionStore.getEnableI18n()
       ? (options?.$locale ?? conditionStore.getLocale())
       : getDefaultLocale();
-    return resolveStringContentWithFallback(locale, messageOrStrings, {
-      $format: 'ICU',
-      ...options,
-    });
+    return resolveStringContentWithFallback(
+      locale,
+      messageOrStrings,
+      {
+        $format: 'ICU',
+        ...options,
+      },
+      getActiveTranslationState()
+    );
   }
 
   return handleTaggedTemplateLiteralTranslation(messageOrStrings, values);
@@ -42,10 +48,12 @@ function handleTaggedTemplateLiteralTranslation(
   const interpolatedTemplate = messageOrStrings
     .map((string, index) => string + (values[index] ?? ''))
     .join('');
+  const state = getActiveTranslationState();
   const translatedInterpolatedTemplate = resolveStringContent(
     locale,
     interpolatedTemplate,
-    { $format: 'ICU' }
+    { $format: 'ICU' },
+    state
   );
   if (translatedInterpolatedTemplate !== undefined) {
     return translatedInterpolatedTemplate;
@@ -55,10 +63,15 @@ function handleTaggedTemplateLiteralTranslation(
     messageOrStrings,
     values
   );
-  return resolveStringContentWithFallback(locale, message, {
-    $format: 'ICU',
-    ...variables,
-  });
+  return resolveStringContentWithFallback(
+    locale,
+    message,
+    {
+      $format: 'ICU',
+      ...variables,
+    },
+    state
+  );
 }
 
 function extractInterpolatableValues(

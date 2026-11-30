@@ -4,7 +4,11 @@ import {
   prefetchStringContentWithRuntimeFallback,
   resolveStringContentWithRuntimeFallback,
 } from './helpers';
-import { getActiveI18nConfig } from '../../i18n-config/singleton-operations';
+import {
+  getActiveTranslationState,
+  getGlobalTranslationState,
+  type TranslationState,
+} from './state';
 import { getWritableConditionStore } from '../../condition-store/singleton-operations';
 
 type RuntimeTranslationOptionsWithFormat = Omit<
@@ -36,28 +40,42 @@ export async function tx(
   const locale = conditionStore.getLocale();
   const enableI18n = conditionStore.getEnableI18n();
 
-  return txInternal({ locale, enableI18n, content, options });
+  return txInternal(
+    { locale, enableI18n, content, options },
+    getActiveTranslationState()
+  );
 }
 
 /**
  * Condition store agnostic tx function
  */
-export async function txInternal({
-  locale,
-  enableI18n,
-  content,
-  options,
-}: {
-  locale: string;
-  enableI18n: boolean;
-  content: string;
-  options: RuntimeTranslationOptionsWithFormat;
-}): Promise<string> {
-  const targetLocale = getTargetLocale({ locale, enableI18n, options });
-  return resolveStringContentWithRuntimeFallback(targetLocale, content, {
-    $format: 'STRING',
-    ...options,
-  });
+export async function txInternal(
+  {
+    locale,
+    enableI18n,
+    content,
+    options,
+  }: {
+    locale: string;
+    enableI18n: boolean;
+    content: string;
+    options: RuntimeTranslationOptionsWithFormat;
+  },
+  state: TranslationState = getGlobalTranslationState()
+): Promise<string> {
+  const targetLocale = getTargetLocale(
+    { locale, enableI18n, options },
+    state.i18nConfig
+  );
+  return resolveStringContentWithRuntimeFallback(
+    targetLocale,
+    content,
+    {
+      $format: 'STRING',
+      ...options,
+    },
+    state
+  );
 }
 
 /**
@@ -73,25 +91,37 @@ export async function txPrefetch(
   const conditionStore = getWritableConditionStore();
   const locale = conditionStore.getLocale();
   const enableI18n = conditionStore.getEnableI18n();
-  const targetLocale = getTargetLocale({ locale, enableI18n, options });
-  await prefetchStringContentWithRuntimeFallback(targetLocale, content, {
-    $format: 'STRING',
-    ...options,
-  });
+  const state = getActiveTranslationState();
+  const targetLocale = getTargetLocale(
+    { locale, enableI18n, options },
+    state.i18nConfig
+  );
+  await prefetchStringContentWithRuntimeFallback(
+    targetLocale,
+    content,
+    {
+      $format: 'STRING',
+      ...options,
+    },
+    state
+  );
 }
 
-function getTargetLocale({
-  locale,
-  enableI18n,
-  options,
-}: {
-  locale: string;
-  enableI18n: boolean;
-  options: RuntimeTranslationOptionsWithFormat;
-}): string {
+function getTargetLocale(
+  {
+    locale,
+    enableI18n,
+    options,
+  }: {
+    locale: string;
+    enableI18n: boolean;
+    options: RuntimeTranslationOptionsWithFormat;
+  },
+  i18nConfig: TranslationState['i18nConfig']
+): string {
   return enableI18n
     ? typeof options.$locale === 'string'
       ? options.$locale
       : locale
-    : getActiveI18nConfig().getDefaultLocale();
+    : i18nConfig.getDefaultLocale();
 }
