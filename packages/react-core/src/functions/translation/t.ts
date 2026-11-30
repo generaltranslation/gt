@@ -40,9 +40,10 @@ function translate(
 }
 
 /**
- * Translates a message tree with the current locale. Client-rendered (SPA)
- * apps only, where it also works at module level; server-rendered apps,
- * client-side code included, use useGT() or getGT().
+ * Translates a message tree with the current locale. Only in an app set up
+ * with initializeGTSPA(), where it also works at module level. A
+ * server-rendered app, client-side code included, uses useGT() or getGT(); an
+ * app under a provider that loads its own translations uses useGT().
  *
  * @example
  * t`Hello, ${{ name }}!`;

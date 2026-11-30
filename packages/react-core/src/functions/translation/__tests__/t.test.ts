@@ -128,10 +128,12 @@ describe('react-core t', () => {
     setConditions('fr');
 
     try {
-      expect(() => t`Save`).toThrow(/only available in client-rendered/);
+      expect(() => t`Save`).toThrow(
+        /only available in an app set up with initializeGTSPA/
+      );
       expect(() => t({ context: 'button' })`Save`).toThrow(/Message: "Save"/);
       expect(() => precomputed(greeting, { name: 'Ada' })).toThrow(
-        /only available in client-rendered[^]*Message: "Hello, !"/
+        /only available in an app set up with initializeGTSPA[^]*Message: "Hello, !"/
       );
     } finally {
       vi.unstubAllEnvs();

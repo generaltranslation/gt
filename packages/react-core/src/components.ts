@@ -19,3 +19,6 @@ export { InternalLocaleSelector } from './components/helpers/InternalLocaleSelec
 export { InternalRegionSelector } from './components/helpers/InternalRegionSelector';
 export { InternalGTProvider } from './context/InternalGTProvider';
 export type { InternalGTProviderProps } from './context/InternalGTProvider';
+export { SelfLoadingGTProvider } from './context/SelfLoadingGTProvider';
+export type { SelfLoadingGTProviderProps } from './context/SelfLoadingGTProvider';
+export type { ConditionStorage } from './condition-store/conditionStorage';

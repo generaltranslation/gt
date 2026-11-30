@@ -104,3 +104,26 @@ export class I18nStore {
     this.translateListeners.forEach((listener) => listener(event));
   }
 }
+
+/**
+ * The store of a provider that loaded its translations through the cache. The
+ * cache has them from the loader, so the provider does not write its copy
+ * back, which would replace what another provider has written since.
+ */
+export class LoadedI18nStore extends I18nStore {
+  updateTranslations = (): void => undefined;
+}
+
+class SourceOnlyI18nStore extends I18nStore {
+  getTranslateSnapshot = (): undefined => undefined;
+  translate = async (): Promise<void> => undefined;
+}
+
+/**
+ * The store of a tree that renders source text on purpose, as a fallback does
+ * before any translations have loaded. It finds no translation and asks for
+ * none, so a miss never reaches the cache, which a server and a browser fill
+ * differently.
+ */
+export const sourceOnlyI18nStore: I18nStore =
+  /* @__PURE__ */ new SourceOnlyI18nStore();
