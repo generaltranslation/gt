@@ -56,6 +56,46 @@ export function getPathsAndAliases(
     originalName: string;
   }> = [];
 
+  /**
+   * Route the import names a declaration introduces the same way the ESM
+   * branch does, so a CommonJS binding joins importAliases /
+   * translationComponentPaths / inlineTranslationPaths identically.
+   */
+  function recordImportNames(path: NodePath<t.VariableDeclarator>) {
+    const parentPath = path.parentPath;
+    if (!parentPath.isVariableDeclaration()) return;
+    const importName = extractImportName(
+      parentPath.node,
+      pkgs,
+      GT_TRANSLATION_FUNCS
+    );
+    for (const name of importName) {
+      if (
+        name.original === INLINE_TRANSLATION_HOOK ||
+        name.original === INLINE_TRANSLATION_HOOK_ASYNC ||
+        name.original === INLINE_MESSAGE_HOOK ||
+        name.original === INLINE_MESSAGE_HOOK_ASYNC
+      ) {
+        inlineTranslationPaths.push({
+          localName: name.local,
+          path: parentPath,
+          originalName: name.original,
+        });
+      } else if (
+        name.original === TRANSLATION_COMPONENT ||
+        name.original === INTERNAL_TRANSLATION_COMPONENT
+      ) {
+        translationComponentPaths.push({
+          localName: name.local,
+          path: parentPath,
+          originalName: name.original,
+        });
+      } else {
+        importAliases[name.local] = name.original;
+      }
+    }
+  }
+
   traverse(ast, {
     // extract global t tagged template
     TaggedTemplateExpression(path) {
@@ -122,39 +162,26 @@ export function getPathsAndAliases(
           args[0].type === 'StringLiteral' &&
           pkgs.some((pkg) => (args[0] as t.StringLiteral).value.startsWith(pkg))
         ) {
-          const parentPath = path.parentPath;
-          if (parentPath.isVariableDeclaration()) {
-            const importName = extractImportName(
-              parentPath.node,
-              pkgs,
-              GT_TRANSLATION_FUNCS
-            );
-            for (const name of importName) {
-              if (
-                name.original === INLINE_TRANSLATION_HOOK ||
-                name.original === INLINE_TRANSLATION_HOOK_ASYNC ||
-                name.original === INLINE_MESSAGE_HOOK ||
-                name.original === INLINE_MESSAGE_HOOK_ASYNC
-              ) {
-                inlineTranslationPaths.push({
-                  localName: name.local,
-                  path: parentPath,
-                  originalName: name.original,
-                });
-              } else if (
-                name.original === TRANSLATION_COMPONENT ||
-                name.original === INTERNAL_TRANSLATION_COMPONENT
-              ) {
-                translationComponentPaths.push({
-                  localName: name.local,
-                  path: parentPath,
-                  originalName: name.original,
-                });
-              } else {
-                importAliases[name.local] = name.original;
-              }
-            }
-          }
+          recordImportNames(path);
+        }
+      }
+      // const T = require('gt-next').T — a member access on a require call of
+      // our package declares the same binding an ESM import specifier would
+      else if (
+        path.node.init?.type === 'MemberExpression' &&
+        !path.node.init.computed &&
+        path.node.init.property.type === 'Identifier' &&
+        path.node.init.object.type === 'CallExpression' &&
+        path.node.init.object.callee.type === 'Identifier' &&
+        path.node.init.object.callee.name === 'require'
+      ) {
+        const args = path.node.init.object.arguments;
+        if (
+          args.length === 1 &&
+          args[0].type === 'StringLiteral' &&
+          pkgs.some((pkg) => (args[0] as t.StringLiteral).value.startsWith(pkg))
+        ) {
+          recordImportNames(path);
         }
       }
     },
