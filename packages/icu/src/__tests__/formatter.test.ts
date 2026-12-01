@@ -473,16 +473,9 @@ describe('formatMessage', () => {
   });
 
   it('keys a locale list by its entries, not its toJSON', () => {
-    const locales = Object.assign(['zz', 'de-DE'], {
-      toJSON() {
-        return this[0];
-      },
-    });
-    formatMessage('{n, number}', locales, { n: 1.5 });
-
-    expect(formatMessage('{n, number}', 'zz', { n: 1.5 })).toBe(
-      new Intl.NumberFormat('zz').format(1.5)
-    );
+    const locales = Object.assign(['de-DE'], { toJSON: () => 'en-US' });
+    expect(formatMessage('{n, number}', locales, { n: 1.5 })).toBe('1,5');
+    expect(formatMessage('{n, number}', 'en-US', { n: 1.5 })).toBe('1.5');
   });
 
   it('accepts an Intl.Locale from untyped callers', () => {
