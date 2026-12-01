@@ -20,12 +20,23 @@ import {
 import { JsxCalleeInfo } from './processImportDeclaration';
 
 /**
+ * One wrapper the pass put in: around the children of an element, around a
+ * whole element, or around a value.
+ */
+export type JsxInsertion = { wrapper: t.CallExpression } & (
+  | { around: 'children'; of: t.CallExpression }
+  | { around: 'element'; of: t.CallExpression }
+  | { around: 'value'; of: t.Expression }
+);
+
+/**
  * Extended state for the JSX insertion pass.
  * Bundles the base TransformState with insertion-specific context.
  */
 interface JsxInsertionState extends TransformState {
   processedNodes: WeakSet<t.Node>;
   calleeInfo: JsxCalleeInfo;
+  record: (insertion: JsxInsertion) => void;
   /** Depth counter: when > 0, we are inside a user Var/Num/Currency/DateTime — skip all transforms */
   insideUserVarDepth: number;
 }
@@ -39,12 +50,14 @@ interface JsxInsertionState extends TransformState {
  */
 export function processCallExpression(
   state: TransformState,
-  calleeInfo: JsxCalleeInfo
+  calleeInfo: JsxCalleeInfo,
+  record: (insertion: JsxInsertion) => void = () => {}
 ): VisitNode<t.Node, t.CallExpression> {
   const jsxState: JsxInsertionState = {
     ...state,
     processedNodes: new WeakSet<t.Node>(),
     calleeInfo,
+    record,
     insideUserVarDepth: 0,
   };
 
@@ -149,6 +162,7 @@ function processJsxNode({
         t.identifier(callee),
         state.calleeInfo
       );
+      state.record({ around: 'element', of: path.node, wrapper: tWrapped });
       state.processedNodes.add(tWrapped);
       path.replaceWith(tWrapped);
       state.statistics.jsxInsertionsCount++;
@@ -171,14 +185,17 @@ function processJsxNode({
   if (shouldClaimT) {
     processChildren({ childrenPath, insideAutoT: true, state });
     const currentChildren = childrenPropPath.get('value').node;
-    const tCallee = t.isArrayExpression(currentChildren)
-      ? state.calleeInfo.multiCallee
-      : state.calleeInfo.singleCallee;
+    // A file that imports only jsx can still hold a list of children, written in braces
+    const tCallee =
+      (t.isArrayExpression(currentChildren)
+        ? state.calleeInfo.multiCallee
+        : undefined) ?? state.calleeInfo.singleCallee;
     const tWrapped = wrapInT(
       currentChildren as t.Expression,
       t.identifier(tCallee ?? 'jsx'),
       state.calleeInfo
     );
+    state.record({ around: 'children', of: path.node, wrapper: tWrapped });
     state.processedNodes.add(tWrapped);
     childrenPropPath.get('value').replaceWith(tWrapped);
     updateCalleeToSingle({ jsxCallPath: path, state });
@@ -234,6 +251,7 @@ function processSingleChild({
       t.identifier(callee),
       state.calleeInfo
     );
+    state.record({ around: 'value', of: childPath.node, wrapper: wrapped });
     state.processedNodes.add(wrapped);
     childPath.replaceWith(wrapped);
   }
@@ -506,6 +524,7 @@ function processOpaqueComponentProps({
         t.identifier(callee),
         state.calleeInfo
       );
+      state.record({ around: 'value', of: valuePath.node, wrapper: wrapped });
       state.processedNodes.add(wrapped);
       valuePath.replaceWith(wrapped);
     }
