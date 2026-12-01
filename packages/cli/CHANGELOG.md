@@ -1,5 +1,26 @@
 # gtx-cli
 
+## 3.0.0-samsara.14
+
+### Minor Changes
+
+- 66a1470: `gt generate --check` writes nothing and exits with code 1 when the source translation file or a locale's translation file is out of date with the source code, listing the files, so CI can catch a forgotten `gt generate`. It also exits with code 1 when `gt.config.json` names no `files.gt.output`, since nothing would have been compared. `gt generate --dry-run` now writes nothing and lists the files it would write; it used to write them.
+
+  `gt generate` itself now writes only the files whose content would change, so a file that is current keeps its formatting, and `--dry-run` lists exactly the files a run would write. It also stops with an error when a locale's translation file is not valid JSON; it used to replace that file's translations with source text. And it keeps the translation of a message whose source text is empty; it used to remove it.
+
+### Patch Changes
+
+- d04f77d: `gt generate`, `gt validate`, and source extraction in `gt translate` and `gt stage` now work in a package that depends on `gt-i18n` and no other GT library, such as a Node script, a worker or an Electron main process. The CLI did not detect `gt-i18n` on its own, so it offered only the file commands and `gt generate` failed with `unknown command 'generate'`. Any other GT library in the same `package.json` still takes priority. `gt setup` stays available there.
+- d83ae4b: `gt generate` no longer removes translations when it could not parse a source file. A file with a syntax error, or with syntax the scanner does not read, is skipped, and the messages in it used to be removed from the source file and from every locale's file, hand-written translations included. Now, when a file was skipped, every message and translation already saved is kept, and a warning names the files. Pass `--ignore-errors` to remove what was not found anyway.
+
+  This covers a file the scan reads, a file a `useGT()` or `getGT()` tag is followed into, a file a function called inside `<Derive>` is imported from, a JSON dictionary that is not valid JSON, and a Python file with a syntax error, including a module that `derive()` reads a function or a value from. While a file is skipped, a locale file that is new gets every kept message, and a source translation file that is not valid JSON stops the run, since its messages could not be kept.
+
+  The Python extractor exports `getIncompleteFiles()`: the files that could not be fully parsed, among those given to `extractFromPythonSource()` and the modules read for them, so that calls may be missing from what was extracted. It also exports `startExtraction()`, which starts a scan of a project afresh: a module read by an earlier scan in the same process is read again.
+
+- Updated dependencies [d83ae4b]
+  - @generaltranslation/python-extractor@1.0.0-samsara.6
+  - @generaltranslation/svelte-extractor@1.0.0-samsara.13
+
 ## 3.0.0-samsara.13
 
 ### Major Changes

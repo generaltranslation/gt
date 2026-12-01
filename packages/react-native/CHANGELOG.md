@@ -1,5 +1,83 @@
 # gt-react-native
 
+## 12.0.0-samsara.13
+
+### Major Changes
+
+- 938e594: `<GTProvider>` is now the same provider gt-react uses without `translations` (`SelfLoadingGTProvider` from `@generaltranslation/react-core/components`), given native storage. What changes:
+  - Changing locale no longer replaces the whole app with `fallback` while the next locale's translations load. The current locale stays on screen until they arrive, whether the change comes from `useSetLocale()` or from a new `locale` prop. The fallback still shows while the first locale loads.
+  - When a locale's translations fail to load, the locale on screen stays as it was, and choosing the locale again loads it again. A failed load used to change to the locale with no translations, and it could not be loaded again until the app restarted.
+  - **Breaking:** a `locale`, `region` or `enableI18n` prop is no longer saved to native storage, and its setter changes nothing: with a prop, the app decides. Only a locale the user chooses through `useSetLocale()` is saved, once it has loaded. `onLocaleRequest` is called with each locale chosen, before it loads, so an app that passes `locale` can follow the choice.
+  - **Breaking:** `GTProviderProps` no longer includes `onMissingTranslation`. Remove the prop: `<GTProvider onMissingTranslation={report}>` becomes `<GTProvider>`. Nothing replaces it; a missing translation is handled the default way.
+  - **Breaking:** `<GTProvider>` is no longer a Suspense boundary. It used to show `fallback` for anything below it that suspended, such as a `React.lazy` screen; `fallback` now shows only until the first locale has loaded. An app that relied on it wraps its screens itself:
+
+    ```tsx
+    <GTProvider fallback={<Loading />}>
+      <Suspense fallback={<Loading />}>
+        <App />
+      </Suspense>
+    </GTProvider>
+    ```
+
+  - `getNativeLocales()` is exported: the device's languages, for an app that follows the device whatever locale was saved earlier: `<GTProvider locale={followDevice ? getNativeLocales() : saved}>`. On Android they are the user's languages in order of preference. On iOS the first entry is the current locale (`NSLocale.currentLocale`), which follows the languages the app itself is localized in, and the user's preferred languages come after it.
+
+### Minor Changes
+
+- 0f56da8: Add `getGT()` and `getMessages()` to `gt-react` and `gt-react-native`, for code that no component calls, such as a notification handler:
+
+  ```ts
+  const t = await getGT();
+  notify(t`Download finished`);
+
+  const m = await getMessages();
+  notify(m(downloadFinished)); // a message from msg()
+  ```
+
+  Each resolves once the translations of the locale on screen have loaded; when they fail to load, what it returns renders source text. They read that locale from the mounted `<GTProvider>`, the outer one when providers are nested, along with the translations that provider holds, which they read before the cache as its hooks do. They can be called from the first `useEffect` of the components below it; a `useLayoutEffect` there runs before the provider is ready. With no provider mounted, they read the locale an app set up with `initializeGTSPA()` has, and otherwise reject. In components, keep using `useGT()` and `useMessages()`; text that is defined outside a component is still best registered with `msg()` and rendered by a component.
+
+  `getLocale()` from `gt-react-native` now returns the locale on screen while a `<GTProvider>` is mounted. It used to return the saved locale, then the device's, whatever the provider rendered, so under a `locale` prop the two disagreed. With no provider mounted it returns what it did, and `getLocale({ localeStoreKey })` and `getLocaleFromNativeStore()` still read what was saved.
+
+  `@generaltranslation/react-core/pure` exports `getGT`, `getMessages` and `readPublishedConditions`, and `gt-i18n/internal` exports `loadCreateGTParams`.
+
+  The error of `t()` and `m()` outside an `initializeGTSPA()` app now points code outside components to these getters, where it named only the server.
+
+- c7ed91b: Add `gt-react/testing` and `gt-react-native/testing`, for unit tests of code that uses GT. Each exports every name its package's main entry exports, needs no setup and no `<GTProvider>`, and renders source text in the default locale. Map the package to it in the test runner:
+
+  ```ts
+  // vitest.config.ts
+  export default defineConfig({
+    test: {
+      // A pattern, so that gt-react-native/plugin and the other subpaths are left alone.
+      alias: [
+        { find: /^gt-react-native$/, replacement: 'gt-react-native/testing' },
+      ],
+    },
+  });
+  ```
+
+  - `gt-react-native/testing` loads nothing from `react-native`, so it runs in Node, where the main entry cannot be loaded.
+  - Each has the main entry's type declarations, so code that type-checks against the package type-checks against its testing entry.
+  - `initializeGT()` keeps the app's `defaultLocale`, `customMapping` and `timeZone`, so source text is formatted as the app formats it, and loads nothing. So does `initializeGTSPA()` in `gt-react/testing`. `<GTProvider>` renders its children.
+  - In `gt-react-native/testing`, `getLocale()` returns the default locale, `getNativeLocales()` an empty list and `getLocaleFromNativeStore()` `null`.
+
+  `@generaltranslation/react-core/pure` exports `initializeGTForTesting()`, which is both entries' `initializeGT()`.
+
+### Patch Changes
+
+- 6f4da20: On Android, a locale change no longer waits for native storage. Native storage is written asynchronously there, and the locale, region and `enableI18n` flag were read back from it right after each write, so `<GTProvider>` could render the previous locale after `setLocale()` or a new `locale` prop. They are now kept in memory, and native storage only persists them between launches.
+
+  `<GTProvider>` also renders the conditions it loaded translations for, not the ones a setter just asked for:
+  - With a `locale`, `region` or `enableI18n` prop, calling the matching setter no longer changes what `useLocale()`, `useRegion()` or `useEnableI18n()` return.
+  - `setRegion(undefined)` stays cleared when native storage writes late; it used to read the old region back and save it again.
+
+- Updated dependencies [99eb3e9]
+- Updated dependencies [d170ec4]
+- Updated dependencies [0f56da8]
+- Updated dependencies [7fdcbe4]
+- Updated dependencies [c7ed91b]
+  - gt-i18n@2.0.0-samsara.13
+  - @generaltranslation/react-core@12.0.0-samsara.13
+
 ## 12.0.0-samsara.12
 
 ### Major Changes
