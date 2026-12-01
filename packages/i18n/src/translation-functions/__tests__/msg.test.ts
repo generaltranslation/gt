@@ -205,6 +205,60 @@ describe('msg', () => {
     expect(hashSource).toHaveBeenCalledOnce();
   });
 
+  it('hashes a template with a helper, and a msg made on every render, once at their call sites', async () => {
+    const files = (count: number) =>
+      globalT`${plural({ count }, { one: part`${n} file`, other: part`${n} files` })}`;
+    const greeting = (who: string) => msg`Hello, ${{ who }}!`;
+    await setup({
+      [keyOf`${plural({ count: 1 }, { one: part`${n} file`, other: part`${n} files` })}`]:
+        [
+          [
+            'count',
+            'plural',
+            { one: [0, ' fichier'], other: [0, ' fichiers'] },
+          ],
+        ],
+    });
+    vi.mocked(hashSource).mockClear();
+
+    expect([1, 2, 21].map(files)).toEqual([
+      '1 fichier',
+      '2 fichiers',
+      '21 fichiers',
+    ]);
+    expect(hashSource).toHaveBeenCalledOnce();
+
+    const first = greeting('Ada') as Msg;
+    expect((greeting('Grace') as Msg).$_hash).toBe(first.$_hash);
+    expect(first.$_hash).toBe(keyOf`Hello, ${{ who: 'Ada' }}!`);
+    // keyOf hashes once itself.
+    expect(hashSource).toHaveBeenCalledTimes(3);
+  });
+
+  it('gives every msg from a call site a tree and formats of its own', async () => {
+    const price = (amount: number) =>
+      msg`Total: ${num({ amount }, { style: 'currency', currency: 'USD' })}` as Msg;
+    const files = (count: number) =>
+      msg`${plural({ count }, { one: part`${n} file`, other: part`${n} files` })}` as Msg;
+    const m = await setup({}, 'en');
+    const first = price(1);
+    const hash = first.$_hash;
+
+    (first.tree as unknown[])[0] = 'Refund: ';
+    (first.formats.amount as { currency: string }).currency = 'EUR';
+    const branches = (files(1).tree as unknown[][])[0][2] as Record<
+      string,
+      unknown[]
+    >;
+    branches.one.push('!');
+    expect(m(first)).toBe('Refund: €1.00');
+
+    const next = price(2);
+    expect(next.$_hash).toBe(hash);
+    expect(m(next)).toBe('Total: $2.00');
+    expect(m(files(1))).toBe('1 file');
+  });
+
   it('returns null and undefined unchanged', async () => {
     const m = await setup();
     expect(m(null)).toBeNull();

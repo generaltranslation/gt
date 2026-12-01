@@ -11,6 +11,7 @@ import {
   isAnonymousValue,
   n,
   isPlaceholder,
+  type Part,
   PLACEHOLDER,
 } from './placeholders';
 import { hashMessageTree, type MessageTreeMetadata } from './renderMessage';
@@ -42,89 +43,110 @@ export function buildMessage(
 export type Site = {
   tree: MessageTree;
   formats: MessageFormats;
-  /** The variable each hole binds, and whether the hole names it. */
-  slots: { name: string; named: boolean }[];
+  /** What of the holes decided the tree; holes with the same shape build the same tree. */
+  shape: unknown[];
+  /** The names the builder gave the values written without one, in order. */
+  anonymous: string[];
   /** The metadata the tree was last hashed with, with that hash. */
   hashed?: MessageTreeMetadata & { $_hash: string };
 };
 
 // A tagged template's strings are one array per call site.
+// shortcut: Hermes gives call sites with the same text one array, so they share a site and build in turn; the compiler's Babel plugin gives each its own. Keep a site per shape when a profile shows it without that plugin.
 const sites = new WeakMap<readonly string[], Site>();
 
 const NO_VALUES: Record<string, unknown> = Object.freeze(Object.create(null));
 
 /**
- * Like buildMessage, for a call site that renders again and again. While
- * every hole is a value, the tree depends only on the holes' names, so the
- * site's tree is reused and only the values are bound. Such a site is
- * returned, for withSiteHash to keep the tree's hash on.
+ * Like buildMessage, for a call site that renders again and again. A tree
+ * depends on its template's text, the names of its values and the branches
+ * and options of its helpers, not on the values, so while those stay the same
+ * the site's tree is reused and only the values are bound. Such a site is
+ * returned, for withSiteHash to keep the tree's hash on. The holes are read
+ * twice when a site is built, so a getter that answers differently each time
+ * is not supported in a helper's options or branches.
  */
 export function buildSiteMessage(
   strings: readonly string[],
   holes: readonly unknown[]
 ): BuiltMessage & { site?: Site } {
   let site = sites.get(strings);
-  let values = site && bindSlots(site.slots, holes);
-  if (!site || !values) {
-    const built = buildMessage(strings, holes);
-    const slots = toSlots(built.tree, holes);
-    if (!slots) return built;
-    ({ values } = built);
-    site = { tree: built.tree, formats: built.formats, slots };
-    sites.set(strings, site);
+  // Text alone has nothing to read or bind.
+  if (site && !holes.length) {
+    return { tree: site.tree, values: NO_VALUES, formats: site.formats, site };
   }
-  return { tree: site.tree, values, formats: site.formats, site };
-}
-
-/** The values of a site's holes, or undefined when a hole changed its name. */
-function bindSlots(
-  slots: Site['slots'],
-  holes: readonly unknown[]
-): Record<string, unknown> | undefined {
-  if (slots.length !== holes.length) return undefined;
-  if (slots.length === 0) return NO_VALUES;
   // Null prototype so names like `__proto__` stay own entries.
   const values: Record<string, unknown> = Object.create(null);
-  for (let i = 0; i < slots.length; i++) {
-    const hole = holes[i];
-    const { name, named } = slots[i];
-    if (hole === n) return undefined;
-    if (isAnonymousValue(hole)) {
-      if (named) return undefined;
-      values[name] = hole;
-      continue;
-    }
-    const keys = Object.keys(hole as object);
-    if (
-      !named ||
-      isPlaceholder(hole) ||
-      keys.length !== 1 ||
-      keys[0] !== name
-    ) {
-      return undefined;
-    }
-    bindValue(values, name, (hole as Record<string, unknown>)[name]);
+  const shape: unknown[] = [];
+  const unnamed: unknown[] = [];
+  const kept = holes.every((hole) => scan(hole, shape, values, unnamed));
+  if (
+    kept &&
+    site &&
+    shape.length === site.shape.length &&
+    shape.every((part, i) => part === site!.shape[i])
+  ) {
+    site.anonymous.forEach((name, i) => bindValue(values, name, unnamed[i]));
+    return { tree: site.tree, values, formats: site.formats, site };
   }
-  return values;
+  const built = buildMessage(strings, holes);
+  if (!kept) return built;
+  site = {
+    tree: built.tree,
+    formats: built.formats,
+    shape,
+    // The builder binds the values it numbered after the named ones, in tree order.
+    anonymous: Object.keys(built.values).filter((name) => !(name in values)),
+  };
+  sites.set(strings, site);
+  return { ...built, site };
 }
 
-/** The slots of a built template whose holes are all values. */
-function toSlots(
-  tree: MessageTree,
-  holes: readonly unknown[]
-): Site['slots'] | undefined {
-  // shortcut: a template with a helper, like plural(), is built on every
-  // render; key it by the shape of its holes when a profile shows one hot.
-  if (holes.some(isPlaceholder)) return undefined;
-  // Such a tree is text and one argument per hole, in the holes' order.
-  const names =
-    typeof tree === 'string'
-      ? []
-      : tree.flatMap((node) => (typeof node === 'object' ? [node[0]] : []));
-  return holes.map((hole, i) => ({
-    name: names[i],
-    named: !isAnonymousValue(hole),
-  }));
+/**
+ * Adds what of a hole decides its tree to `shape`, and binds the hole's
+ * values. False for a hole whose tree is not kept: a helper given a value
+ * without a name, which the builder numbers in tree order.
+ */
+function scan(
+  hole: unknown,
+  shape: unknown[],
+  values: Record<string, unknown>,
+  // The values without a name, where one may stand: directly in the template.
+  unnamed?: unknown[]
+): boolean {
+  if (hole === n || isAnonymousValue(hole)) {
+    if (hole !== n && !unnamed?.push(hole)) return false;
+    // `n` itself, or nothing for a value without a name: neither is a name.
+    shape.push(hole === n ? n : undefined);
+    return true;
+  }
+  if (!isPlaceholder(hole)) {
+    const [name, value] = getVariable(hole);
+    bindValue(values, name, value);
+    shape.push(name);
+    return true;
+  }
+  const kind = hole[PLACEHOLDER];
+  // The symbol first, which no name is, so a helper never reads as a value.
+  shape.push(PLACEHOLDER, kind);
+  const part = (fragment: Part): boolean => {
+    shape.push(fragment.strings);
+    return fragment.holes.every((inner) => scan(inner, shape, values));
+  };
+  if (kind === 'fragment') return part(hole);
+  // dyn() and derive() text is part of the tree.
+  if (kind === 'dyn' || kind === 'derive') return shape.push(hole.value) > 0;
+  if (hole.name === undefined) return false;
+  bindValue(values, hole.name, hole.value);
+  // A number's or date's options, or a choice's branches.
+  const entries = Object.entries(
+    ('branches' in hole ? hole.branches : hole.options) ?? {}
+  );
+  shape.push(hole.name, entries.length);
+  return entries.every(([key, entry]) => {
+    shape.push(key);
+    return isPlaceholder(entry) ? part(entry as Part) : shape.push(entry) > 0;
+  });
 }
 
 /** The metadata with the hash of the site's tree, unless it has a `$_hash`. */
