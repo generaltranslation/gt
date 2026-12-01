@@ -91,6 +91,7 @@ import { displayTranslateSummary } from '../../console/displayTranslateSummary.j
 import {
   noFilesError,
   outdatedTranslationFilesError,
+  skippedSourceFilesCheckError,
   skippedSourceFilesWarning,
 } from '../../console/index.js';
 import { logger } from '../../console/logger.js';
@@ -709,13 +710,43 @@ describe('gt generate', () => {
     expect(read('en')).toEqual({ a: 'Save', b: 'Cancel' });
     expect(read('de')).toEqual(translated);
     expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
-      skippedSourceFilesWarning(['src/b.ts'])
+      skippedSourceFilesWarning([path.join('src', 'b.ts')])
     );
 
     await generate('--ignore-errors');
 
     expect(read('en')).toEqual({ a: 'Save' });
     expect(read('de')).toEqual({ a: 'Speichern' });
+  });
+
+  it('fails --check when a source file could not be scanned, even with current translation files', async () => {
+    setSource({ a: 'Save' }, ['src/b.ts']);
+
+    await expect(generate('--check')).rejects.toThrow('exit 1');
+
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+      skippedSourceFilesCheckError([path.join('src', 'b.ts')])
+    );
+    expect(logger.step).not.toHaveBeenCalled();
+  });
+
+  it('checks against the source files it could scan, with --check --ignore-errors', async () => {
+    // A message only in the locale file, which a skipped source file could hold.
+    fs.writeFileSync(file('de'), JSON.stringify({ a: 'Speichern', b: 'Alt' }));
+    setSource({ a: 'Save' }, ['src/b.ts']);
+
+    await expect(generate('--check', '--ignore-errors')).rejects.toThrow(
+      'exit 1'
+    );
+
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+      outdatedTranslationFilesError([path.relative(process.cwd(), file('de'))])
+    );
+
+    fs.writeFileSync(file('de'), JSON.stringify({ a: 'Speichern' }));
+    await generate('--check', '--ignore-errors');
+
+    expect(logger.step).toHaveBeenCalledExactlyOnceWith(upToDate);
   });
 
   it('gives a new locale file every kept message, when a source file could not be scanned', async () => {

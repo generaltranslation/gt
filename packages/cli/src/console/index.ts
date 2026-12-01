@@ -488,6 +488,17 @@ export const skippedSourceFilesWarning = (files: string[]): string =>
     wayOut: 'Pass `--ignore-errors` to remove what was not found in the source',
     details: files,
   });
+export const skippedSourceFilesCheckError = (files: string[]): string =>
+  createDiagnosticMessage({
+    source: 'gt',
+    severity: 'Error',
+    whatHappened:
+      'Some source files could not be parsed, so the translation files could not be checked against them',
+    fix: 'Fix the files and run `gt generate --check` again',
+    wayOut:
+      'Pass `--ignore-errors` to check against the messages the scan returned',
+    details: files,
+  });
 export const unreadableTranslationFileError = (file: string): string =>
   createDiagnosticMessage({
     source: 'gt',
