@@ -37,6 +37,7 @@ import {
 import {
   canImportChunkTranslations,
   finishChunkTranslationsFile,
+  recordRuntimeReader,
   wrapDynamicImports,
 } from './transform/chunk-translations/chunkTranslationsModule';
 import {
@@ -87,6 +88,12 @@ import {
 } from './utils/sourceMapRequest';
 import { jsxInsertionPass } from './passes/jsxInsertionPass';
 import { holdsSourceJsx, lowerJsx } from './transform/jsx-source/lowerJsx';
+import {
+  GT_COMPONENT_TYPES,
+  GT_IMPORT_SOURCES,
+} from './utils/constants/gt/constants';
+import { isTranslationComponent } from './utils/constants/gt/helpers';
+import { importsValue } from './utils/parsing/importsValue';
 import { writeBack } from './transform/jsx-source/writeBack';
 import type { JsxInsertion } from './processing/jsx-insertion/processCallExpression';
 import {
@@ -155,6 +162,29 @@ const inlineGTConfigKeys = [
  */
 export interface GTUnpluginOptions
   extends PluginConfig, Pick<GTConfig, (typeof inlineGTConfigKeys)[number]> {}
+
+// What a file React Compiler has compiled imports: the first for React 19, the second for React 17 and 18
+const REACT_COMPILER_RUNTIMES = [
+  'react/compiler-runtime',
+  'react-compiler-runtime',
+];
+
+const GT_SOURCES = Object.values(GT_IMPORT_SOURCES);
+const TRANSLATION_COMPONENTS = Object.values(GT_COMPONENT_TYPES).filter(
+  isTranslationComponent
+);
+
+export const createAfterReactCompilerWarning = (file: string) =>
+  createDiagnosticMessage({
+    source: '@generaltranslation/compiler',
+    severity: 'Warning',
+    whatHappened: 'The compiler was given a file React Compiler had compiled',
+    why: 'another plugin runs it ahead of this one',
+    reassurance:
+      'The build continues, but in such a file each <T> is hashed in the browser and is not checked, and text that enableAutoJsxInjection would wrap is left untranslated',
+    fix: 'List the General Translation plugin before the plugin that runs React Compiler',
+    details: file,
+  });
 
 export const MISSING_GT_CONFIG_WARNING =
   '[@generaltranslation/compiler] No gtConfig found. Auto JSX injection and parsingFlags features require a gt.config.json. See https://generaltranslation.com/en/docs/react/concepts/compiler.';
@@ -296,6 +326,7 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
     const findPrecomputedMessageSupport = createPrecomputedMessageSupport();
     // Each said once per build
     const warnedOfRuntime = { older: false, missing: false };
+    let warnedOfReactCompiler = false;
     /**
      * Whether a file's messages are precomputed when the option is left out:
      * only when the GT runtime the file resolves is known to read them.
@@ -385,11 +416,14 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
           // Parse the code into AST
           const ast = parser.parse(code, {
             sourceType: 'module',
-            // In a .ts file `<T>value` is a type assertion, not an element
+            // In a .ts file `<T>value` is a type assertion, not an element. The rest is syntax a file may hold before TypeScript is compiled away.
             plugins: [
               ...(id.endsWith('.ts') ? [] : (['jsx'] as const)),
               'typescript',
               'decorators-legacy',
+              'decoratorAutoAccessors',
+              'importAttributes',
+              'explicitResourceManagement',
             ],
             allowImportExportEverywhere: true,
             allowReturnOutsideFunction: true,
@@ -405,9 +439,29 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
             state.chunkTranslations = { imports: new Set() };
           }
 
+          // React Compiler moves the children of an element into variables, which read as values the app computes
+          const readsCompiledByReact = importsValue(
+            ast,
+            REACT_COMPILER_RUNTIMES,
+            // The memo cache, which every component React Compiler compiles calls
+            ['c']
+          );
+          if (readsCompiledByReact) {
+            // Its <T> are hashed when the app runs, which a build with hash minification has to say
+            if (importsValue(ast, GT_SOURCES, TRANSLATION_COMPONENTS, true)) {
+              recordRuntimeReader(undefined, state);
+            }
+            if (!warnedOfReactCompiler) {
+              warnedOfReactCompiler = true;
+              if (shouldWarn(options.logLevel)) {
+                console.warn(createAfterReactCompilerWarning(id));
+              }
+            }
+          }
+
           // Pass 1: Jsx insertion
           const insertions: JsxInsertion[] = [];
-          if (state.settings.enableAutoJsxInjection) {
+          if (state.settings.enableAutoJsxInjection && !readsCompiledByReact) {
             traverse(
               jsxAst,
               jsxInsertionPass(
@@ -418,7 +472,7 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
           }
 
           // Pass 2: Collection
-          traverse(jsxAst, collectionPass(state));
+          if (!readsCompiledByReact) traverse(jsxAst, collectionPass(state));
 
           // Handle errors
           if (handleErrors(state)) {
@@ -520,6 +574,14 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
         }
       },
     };
+    // Before every other transform, so each file is read as it was written. Vite and Rollup read `order`, which unplugin's hook type leaves out; webpack and rspack order their loaders by `enforce`.
+    plugin.transform = {
+      order: 'pre',
+      handler: plugin.transform,
+    } as UnpluginOptions['transform'];
+    if (meta.framework === 'webpack' || meta.framework === 'rspack') {
+      plugin.enforce = 'pre';
+    }
     if (!chunkTranslations || !gtFiles) return plugin;
 
     // What writes the startup script of each entry chunk the last build wrote, by its file

@@ -150,8 +150,9 @@ function getMessageTagKind(
   ) {
     return;
   }
-  let init = binding.path.node.init;
-  if (t.isAwaitExpression(init)) init = init.argument;
+  // A file read before TypeScript is compiled may assert the type of either: (await getGT()) as GT
+  let init = binding.path.node.init && unwrapTypeScript(binding.path.node.init);
+  if (t.isAwaitExpression(init)) init = unwrapTypeScript(init.argument);
   if (!t.isCallExpression(init) || !t.isIdentifier(init.callee)) return;
   const hook = getHelperName(init.callee.name, binding.path.scope);
   return hook === 'useGT' || hook === 'getGT' ? 'gt' : undefined;

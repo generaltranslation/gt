@@ -26,7 +26,7 @@ import {
   type GTRuntime,
 } from './gtReactHarness';
 import { findPrecomputedMessageSupport } from '../transform/injection/precomputedMessageSupport';
-import { transformWithPlugin } from './transformWithPlugin';
+import { transformOf, transformWithPlugin } from './transformWithPlugin';
 
 const HELPERS =
   't, m, msg, useGT, plural, ordinal, select, num, date, time, part, derive, n';
@@ -470,7 +470,7 @@ describe('the installed runtime', () => {
       },
       { framework: 'vite' }
     );
-    const transform = plugin.transform as (
+    const transform = transformOf(plugin) as (
       this: unknown,
       code: string,
       id: string
@@ -632,13 +632,15 @@ describe('the installed runtime', () => {
       warn.mockRestore();
     });
     const { default: gtUnplugin } = await import('../index');
-    const transform = gtUnplugin.raw(
-      {
-        gtConfig: { defaultLocale: 'en', locales: ['fr'] },
-        precomputeMessages: true,
-      },
-      { framework: 'vite' }
-    ).transform as (
+    const transform = transformOf(
+      gtUnplugin.raw(
+        {
+          gtConfig: { defaultLocale: 'en', locales: ['fr'] },
+          precomputeMessages: true,
+        },
+        { framework: 'vite' }
+      )
+    ) as (
       this: unknown,
       code: string,
       id: string

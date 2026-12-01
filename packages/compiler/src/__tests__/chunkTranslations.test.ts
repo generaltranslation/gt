@@ -21,6 +21,7 @@ import type { UnpluginContextMeta, UnpluginOptions } from 'unplugin';
 import gtUnplugin from '../index';
 import type { GTUnpluginOptions } from '../index';
 import { locate, trace } from './sourcePositions';
+import { transformOf } from './transformWithPlugin';
 import {
   assignTranslationsByChunk,
   findChunkHashes,
@@ -140,7 +141,7 @@ async function transform(
   options: GTUnpluginOptions = ON,
   { plugins, cwd } = createPlugins(options)
 ): Promise<string | null> {
-  const hook = plugins[0].transform as (
+  const hook = transformOf(plugins[0]) as (
     this: unknown,
     code: string,
     id: string
@@ -3494,6 +3495,68 @@ export const derived = () => t\`Hello, \${derive(getName())}\`;`,
         expect.stringContaining('Details: App.jsx.')
       );
     });
+
+    it.each([
+      ['by name', `import { T } from 'gt-react';`, 'T'],
+      ['off the namespace', `import * as GT from 'gt-react';`, 'GT.T'],
+    ])(
+      'names a file React Compiler compiled first that renders a <T> imported %s',
+      async (_, imported, name) => {
+        const created = createPlugins(MINIFIED, 'vite', {
+          'translations/fr.json': JSON.stringify({}),
+        });
+        await transform(
+          `import { c as _c } from 'react/compiler-runtime';
+${imported}
+export function App() {
+  const $ = _c(1);
+  return <${name}>Hello</${name}>;
+}`,
+          MINIFIED,
+          created
+        );
+        writeBundle(created.plugins[0].vite as Vite, {
+          'assets/index.js': { code: '', isEntry: true },
+        });
+
+        expect(console.warn).toHaveBeenCalledWith(
+          expect.stringContaining(
+            'Hash minification cannot tell which messages a module reads by a hash computed when the app runs'
+          )
+        );
+      }
+    );
+
+    it.each([
+      ['another name', `import { useLocale } from 'gt-react';`],
+      ['only its type', `import type { T } from 'gt-react';`],
+      ['its type among the names', `import { type T } from 'gt-react';`],
+      ['the namespace', `import * as GT from 'gt-react';`],
+    ])(
+      'does not name a file React Compiler compiled first that imports %s, not <T>',
+      async (_, imported) => {
+        const created = createPlugins(MINIFIED, 'vite', {
+          'translations/fr.json': JSON.stringify({}),
+        });
+        await transform(
+          `import { c as _c } from 'react/compiler-runtime';
+${imported}
+export function Locale({ children }) {
+  const $ = _c(1);
+  return <p>{children}</p>;
+}`,
+          MINIFIED,
+          created
+        );
+        writeBundle(created.plugins[0].vite as Vite, {
+          'assets/index.js': { code: '', isEntry: true },
+        });
+
+        expect(console.warn).not.toHaveBeenCalledWith(
+          expect.stringContaining('Hash minification cannot tell')
+        );
+      }
+    );
 
     it('gives trees that differ only in the names of their values one shape', () => {
       const plural = (name: string) =>
