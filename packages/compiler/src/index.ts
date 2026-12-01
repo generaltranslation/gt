@@ -159,8 +159,16 @@ export interface GTUnpluginOptions
 export const MISSING_GT_CONFIG_WARNING =
   '[@generaltranslation/compiler] No gtConfig found. Auto JSX injection and parsingFlags features require a gt.config.json. See https://generaltranslation.com/en/docs/react/concepts/compiler.';
 
+const NODE_MODULES = /[\\/]node_modules[\\/]/;
+
 function isDependency(id: string): boolean {
-  return /[\\/]node_modules[\\/]/.test(id);
+  if (!NODE_MODULES.test(id)) return false;
+  try {
+    // A workspace package is a link there when the bundler is told to keep links as they are
+    return NODE_MODULES.test(fs.realpathSync(id));
+  } catch {
+    return true;
+  }
 }
 
 function shouldWarn(logLevel: PluginConfig['logLevel']): boolean {
@@ -352,12 +360,13 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
         }
       },
       transformInclude(id: string) {
-        // Only transform TSX and JSX files
+        // The files gt generate reads: the app's own source, and no dependency
         return (
-          id.endsWith('.tsx') ||
-          id.endsWith('.jsx') ||
-          id.endsWith('.ts') ||
-          id.endsWith('.js')
+          !isDependency(id) &&
+          (id.endsWith('.tsx') ||
+            id.endsWith('.jsx') ||
+            id.endsWith('.ts') ||
+            id.endsWith('.js'))
         );
       },
       transform(code: string, id: string) {
