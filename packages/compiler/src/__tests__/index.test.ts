@@ -1,7 +1,15 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 import generate from '@babel/generator';
 import * as parser from '@babel/parser';
 import { build } from 'esbuild';
@@ -1182,6 +1190,39 @@ describe('source map of the transform', () => {
       }
     }
   );
+});
+
+describe('a file that names no GT package', () => {
+  // A parse fails on this, so an error says the file was read
+  const BROKEN = 'export const App = () => <p>Hello</p;';
+
+  it('is not read', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    onTestFinished(() => error.mockRestore());
+
+    const { outputs } = await runPlugin(undefined, BROKEN);
+
+    expect(outputs[0]).toBeNull();
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['names one', undefined, `import 'gt-react';\n${BROKEN}`],
+    [
+      'gets its JSX translated automatically',
+      { enableAutoJsxInjection: true },
+      BROKEN,
+    ],
+  ])('is read when it %s', async (_, options, code) => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    onTestFinished(() => error.mockRestore());
+
+    await runPlugin(options, code);
+
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining('Error processing')
+    );
+  });
 });
 
 describe('running before the other transforms', () => {

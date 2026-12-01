@@ -2,6 +2,7 @@ import { createUnplugin, type UnpluginOptions } from 'unplugin';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as parser from '@babel/parser';
+import type { File } from '@babel/types';
 import generate from '@babel/generator';
 import traverse from '@babel/traverse';
 import {
@@ -10,6 +11,7 @@ import {
   validateGTConfig,
 } from 'generaltranslation/config-schema';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
+import { GT_MESSAGE_IMPORT_SOURCES } from 'generaltranslation/internal';
 
 // Core modules
 import { GTConfig, PluginConfig } from './config/pluginConfig';
@@ -92,7 +94,11 @@ import {
   GT_COMPONENT_TYPES,
   GT_IMPORT_SOURCES,
 } from './utils/constants/gt/constants';
-import { isTranslationComponent } from './utils/constants/gt/helpers';
+import {
+  isGTFunction,
+  isGTImportSource,
+  isTranslationComponent,
+} from './utils/constants/gt/helpers';
 import { importsValue } from './utils/parsing/importsValue';
 import { writeBack } from './transform/jsx-source/writeBack';
 import type { JsxInsertion } from './processing/jsx-insertion/processCallExpression';
@@ -170,9 +176,31 @@ const REACT_COMPILER_RUNTIMES = [
 ];
 
 const GT_SOURCES = Object.values(GT_IMPORT_SOURCES);
+// Every package a pass follows an import from
+const FOLLOWED_SOURCES = Array.from(
+  new Set<string>([...GT_SOURCES, ...GT_MESSAGE_IMPORT_SOURCES])
+);
 const TRANSLATION_COMPONENTS = Object.values(GT_COMPONENT_TYPES).filter(
   isTranslationComponent
 );
+
+/** Whether a file imports a GT component, by name or through a namespace that may hold one. */
+function importsComponent(ast: File): boolean {
+  return ast.program.body.some(
+    (statement) =>
+      statement.type === 'ImportDeclaration' &&
+      isGTImportSource(statement.source.value) &&
+      statement.specifiers.some(
+        (specifier) =>
+          specifier.type !== 'ImportSpecifier' ||
+          isGTFunction(
+            specifier.imported.type === 'Identifier'
+              ? specifier.imported.name
+              : specifier.imported.value
+          )
+      )
+  );
+}
 
 export const createAfterReactCompilerWarning = (file: string) =>
   createDiagnosticMessage({
@@ -413,6 +441,14 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
             return null;
           }
 
+          // The passes start from an import of a GT package, so a file that names none is not parsed
+          if (
+            !state.settings.enableAutoJsxInjection &&
+            !FOLLOWED_SOURCES.some((source) => code.includes(source))
+          ) {
+            return null;
+          }
+
           // Parse the code into AST
           const ast = parser.parse(code, {
             sourceType: 'module',
@@ -428,8 +464,12 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
             allowImportExportEverywhere: true,
             allowReturnOutsideFunction: true,
           });
+          // The JSX passes compile GT's components, so a file that imports none of them has nothing for those passes
+          const readsJsx =
+            state.settings.enableAutoJsxInjection || importsComponent(ast);
           // A file no JSX transform has run on yet: the passes read a lowered copy, and what they write is written back onto its JSX
-          const lowered = holdsSourceJsx(ast) ? lowerJsx(ast) : undefined;
+          const lowered =
+            readsJsx && holdsSourceJsx(ast) ? lowerJsx(ast) : undefined;
           const jsxAst = lowered?.ast ?? ast;
 
           if (
@@ -472,7 +512,9 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
           }
 
           // Pass 2: Collection
-          if (!readsCompiledByReact) traverse(jsxAst, collectionPass(state));
+          if (readsJsx && !readsCompiledByReact) {
+            traverse(jsxAst, collectionPass(state));
+          }
 
           // Handle errors
           if (handleErrors(state)) {
