@@ -73,6 +73,14 @@ export function invalidUsage(): unknown[] {
       formats: { total: { style: 'percent' } },
     }),
 
+    // An option is typed by its kind of value, which is all isMsg checks: Intl rejects this one when m() renders.
+    m({
+      tree: [['total', 'number']],
+      values: { total: 0.5 },
+      $_hash: 'h',
+      formats: { total: { notation: 'unknown' } },
+    }),
+
     // @ts-expect-error a template with values is not a string
     ((): string => msg`Hello, ${{ name }}!`)(),
   ];
