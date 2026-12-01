@@ -488,6 +488,15 @@ describe('rendering', () => {
     expect(label('guest' as 'admin')).toBe('');
   });
 
+  it('renders an explicit other of an exhaustive select for a value outside its type', async () => {
+    const gt = await setup({ locale: 'en' });
+    const label = (role: 'admin' | 'member') =>
+      gt`${select({ role }, { admin: 'Admin', member: 'Member', other: 'Someone' })}`;
+    expect(label('admin')).toBe('Admin');
+    expect(label('member')).toBe('Member');
+    expect(label('guest' as 'admin')).toBe('Someone');
+  });
+
   it('formats derive() text as static text', async () => {
     const gt = await setup({
       fr: {
