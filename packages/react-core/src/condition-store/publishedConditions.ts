@@ -89,8 +89,10 @@ export function publishConditions(conditions: Published): () => void {
  * provider mounts or unmounts, shows another locale, publishes the
  * translations it has loaded, or is hidden or shown again by Suspense. For
  * text produced outside components, such as a document title, which has to be
- * produced again. It runs once after the commits of a task, before the browser
- * paints them, with the latest answer in place. A translation that only
+ * produced again. It runs in a microtask after the commit, before the browser
+ * paints, with the latest answer in place: commits made before that microtask
+ * runs are told of once, so a change one of them undoes may not run it. A
+ * translation that only
  * reaches the cache, such as one a nested provider holds or a split
  * translations file that arrives late, does not run it.
  * @returns A function that stops the calls
@@ -103,7 +105,7 @@ export function publishConditions(conditions: Published): () => void {
 export function onCurrentMessagesChange(listener: () => void): () => void {
   const changes = getPublishedChanges();
   // It may read an answer the others have not been told of yet, and that answer may change back before they are.
-  changes.told = null;
+  if (readPublishedConditions() !== changes.told) changes.told = null;
   // Wrapped, so stopping one registration of a function leaves its others.
   return subscribeToSet(changes.listeners, () => listener());
 }

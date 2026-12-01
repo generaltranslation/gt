@@ -30,8 +30,16 @@ describe('publishConditions()', () => {
     stop();
   });
 
-  it('tells a listener once of a change during which it starts listening again', async () => {
+  it('tells each listener once of a change of locale during which one starts listening again', async () => {
+    const releaseGerman = publishConditions({
+      locale: 'de',
+      enableI18n: true,
+      translations: {},
+      i18nStore: sourceOnlyI18nStore,
+    });
+    await Promise.resolve();
     const heard: unknown[] = [];
+    const heardByOther: unknown[] = [];
     let stop = () => {};
     const listen = () => {
       stop = onCurrentMessagesChange(() => {
@@ -42,7 +50,12 @@ describe('publishConditions()', () => {
       });
     };
     listen();
+    const stopOther = onCurrentMessagesChange(() =>
+      heardByOther.push(readPublishedConditions()?.locale)
+    );
 
+    // A change of locale releases one set of conditions and publishes the next in the same commit.
+    releaseGerman();
     const release = publishConditions({
       locale: 'fr',
       enableI18n: true,
@@ -51,10 +64,12 @@ describe('publishConditions()', () => {
     });
     await Promise.resolve();
     stop();
+    stopOther();
     release();
     await Promise.resolve();
 
     expect(heard).toEqual(['fr']);
+    expect(heardByOther).toEqual(['fr']);
   });
 
   it('keeps a function listening when another registration of it stops', async () => {
