@@ -113,13 +113,15 @@ describe('getTranslationsSnapshot', () => {
   it('preloads a locale into the cache without copying its table out', async () => {
     const loadTranslations = vi.fn(async () => ({ hash1: 'hola' }));
     setup(loadTranslations);
-    const clone = vi.spyOn(globalThis, 'structuredClone');
+    const copiedOut = [
+      vi.spyOn(getReactI18nCache(), 'loadTranslations'),
+      vi.spyOn(getReactI18nCache(), 'getLoadedTranslations'),
+    ];
 
     await expect(preloadTranslations('es')).resolves.toBeUndefined();
     await expect(preloadTranslations('en')).resolves.toBeUndefined();
     expect(loadTranslations.mock.calls).toEqual([['es']]);
-    // The cache copies what the loader gave it, once.
-    expect(clone).toHaveBeenCalledTimes(1);
+    for (const copy of copiedOut) expect(copy).not.toHaveBeenCalled();
     expect(
       getReactI18nCache().lookupTranslation('es', 'hello', {
         $format: 'STRING',
