@@ -383,10 +383,12 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Verify Samsara prerelease mode
+        id: prerelease
         run: |
           test -f .changeset/pre.json
           test "$(jq -r '.mode' .changeset/pre.json)" = "pre"
           test "$(jq -r '.tag' .changeset/pre.json)" = "samsara"
+          echo "tag=$(jq -r '.tag' .changeset/pre.json)" >> "$GITHUB_OUTPUT"
 
       - name: Detect unreleased changesets
         id: changeset-state
@@ -458,3 +460,12 @@ jobs:
           title: '[ci] samsara release'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # The Prerelease label check requires the pre-mode tag as a label on PRs into this branch.
+      - name: Label the Samsara release pull request
+        if: steps.changesets.outputs.pullRequestNumber != ''
+        run: gh pr edit "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --add-label "$PRERELEASE_LABEL"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ steps.changesets.outputs.pullRequestNumber }}
+          PRERELEASE_LABEL: ${{ steps.prerelease.outputs.tag }}
