@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach, vi } from 'vitest';
-import { getLocale, getLocales } from 'gt-i18n';
+import { getLocale, getLocales, gtFallback, mFallback } from 'gt-i18n';
 import { getRequestLocale } from '../../helpers/getRequestLocale';
 import { initializeGT } from '../initializeGT';
 import { withGT } from '../withGT';
@@ -69,10 +69,11 @@ function initializeOtherIntegration(
   ).setConditionStore(store);
 }
 
-// Translates 'Hello' for both the gt() (ICU) and tx() (string) lookups.
+// Translates 'Hello' for the gt() (ICU), tx() (string) and JSX lookups.
 const translateHello = (text: string) => () => ({
   [hashSource({ source: 'Hello', dataFormat: 'ICU' })]: text,
   [hashSource({ source: 'Hello', dataFormat: 'STRING' })]: text,
+  [hashSource({ source: 'Hello', dataFormat: 'JSX' })]: text,
 });
 
 const helloInFrench = () => ({
@@ -290,8 +291,8 @@ describe('withGT', () => {
 
   it('keeps compiler-generated prefetches on the project of the running callback', async () => {
     resetGTGlobals();
-    const otherLoader = vi.fn(async () => ({}));
-    const nodeLoader = vi.fn(async () => ({}));
+    const otherLoader = vi.fn(async () => translateHello('Hallo')());
+    const nodeLoader = vi.fn(async () => translateHello('Hallo von gt-node')());
     initializeOtherIntegration(otherLoader);
     initializeGT({
       defaultLocale: 'en-US',
@@ -299,13 +300,39 @@ describe('withGT', () => {
       loadTranslations: nodeLoader,
     });
 
-    await withGT('de', async () => {
+    const seen = await withGT('de', async () => {
       await GtInternalRuntimeTranslateString('Hello');
-      await GtInternalRuntimeTranslateJsx('Hello');
+      return {
+        jsx: await GtInternalRuntimeTranslateJsx('Hello'),
+        gt: (await getGT())('Hello'),
+      };
     });
 
+    expect(seen).toEqual({ jsx: 'Hallo von gt-node', gt: 'Hallo von gt-node' });
     expect(nodeLoader).toHaveBeenCalledWith('de');
     expect(otherLoader).not.toHaveBeenCalled();
+  });
+
+  it('keeps gtFallback() and mFallback() on the config a callback started with', () => {
+    resetGTGlobals();
+    // 3 is "few" in Arabic plural rules and "other" in English.
+    const initializeWithAlias = (code: string) =>
+      initializeGT({
+        defaultLocale: 'en-US',
+        locales: ['en-US', 'xx'],
+        customMapping: { xx: { code } },
+      });
+    const message = '{count, plural, few {few} other {other}}';
+    const options = { $locale: 'xx', count: 3 };
+    initializeWithAlias('en');
+
+    const seen = withGT('xx', () => {
+      initializeWithAlias('ar');
+      return [gtFallback(message, options), mFallback(message, options)];
+    });
+
+    expect(seen).toEqual(['other', 'other']);
+    expect(gtFallback(message, options)).toBe('few');
   });
 
   it("formats another integration's messages with its own locale aliases inside withGT", () => {

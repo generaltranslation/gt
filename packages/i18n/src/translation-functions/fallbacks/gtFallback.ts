@@ -1,6 +1,7 @@
 import { GTTranslationOptions } from '../types/options';
 import { GTFunctionType } from '../types/functions';
 import { interpolateIcuMessage } from '../utils/interpolation/interpolateIcuMessage';
+import { getFallbackI18nConfig } from './getFallbackI18nConfig';
 
 /**
  * A fallback function for the gt() function that decodes and interpolates.
@@ -31,5 +32,5 @@ export const gtFallback: GTFunctionType = <T extends string | null | undefined>(
   message: T,
   options: GTTranslationOptions = {}
 ): T extends string ? string : T => {
-  return interpolateIcuMessage(message, options);
+  return interpolateIcuMessage(message, options, getFallbackI18nConfig());
 };
