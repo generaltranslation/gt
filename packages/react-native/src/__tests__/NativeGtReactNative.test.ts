@@ -78,6 +78,32 @@ describe('NativeGtReactNative resolution', () => {
   });
 });
 
+describe('getNativeLocales on native platforms', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    rn.getEnforcing.mockReset();
+  });
+
+  it.each([
+    // NSLocale.preferredLanguages
+    { os: 'ios' as const, nativeLocales: ['fr-FR', 'en-GB', 'zh-Hans-CN'] },
+    // LocaleList.getDefault(), each Locale.toLanguageTag()
+    { os: 'android' as const, nativeLocales: ['fr-FR', 'en-GB', 'zh-CN'] },
+  ])(
+    'returns the languages $os reports, in the order the user set them',
+    async ({ os, nativeLocales }) => {
+      rn.os = os;
+      rn.getEnforcing.mockReturnValue({
+        getNativeLocales: () => nativeLocales,
+      });
+
+      const { getNativeLocales } = await import('../utils/getNativeLocales');
+
+      expect(getNativeLocales()).toEqual(nativeLocales);
+    }
+  );
+});
+
 describe('native utilities degrade on web without the native module', () => {
   beforeEach(() => {
     vi.resetModules();

@@ -18,4 +18,4 @@
   </GTProvider>
   ```
 
-- `getNativeLocales()` is exported: the device's languages, for an app that follows the device whatever locale was saved earlier: `<GTProvider locale={followDevice ? getNativeLocales() : saved}>`. On Android they are the user's languages in order of preference. On iOS the first entry is the current locale (`NSLocale.currentLocale`), which follows the languages the app itself is localized in, and the user's preferred languages come after it.
+- `getNativeLocales()` is exported: the device's languages, for an app that follows the device whatever locale was saved earlier: `<GTProvider locale={followDevice ? getNativeLocales() : saved}>`. They are the user's languages in order of preference: `LocaleList` on Android, `NSLocale.preferredLanguages` on iOS.
