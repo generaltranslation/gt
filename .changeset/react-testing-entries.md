@@ -17,8 +17,8 @@ export default defineConfig({
 ```
 
 - `gt-react-native/testing` loads nothing from `react-native`, so it runs in Node, where the main entry cannot be loaded.
-- Each has the main entry's type declarations, so code that type-checks against the package type-checks against its testing entry.
+- Each name takes what the main entry's takes, so code that type-checks against the package type-checks against its testing entry.
 - `initializeGT()` keeps the app's `defaultLocale`, `customMapping` and `timeZone`, so source text is formatted as the app formats it, and loads nothing. So does `initializeGTSPA()` in `gt-react/testing`. `<GTProvider>` renders its children.
-- In `gt-react-native/testing`, `getLocale()` returns the default locale, `getNativeLocales()` an empty list and `getLocaleFromNativeStore()` `null`.
+- In `gt-react-native/testing`, `getLocale()` returns the locale the entry renders, `getNativeLocales()` an empty list and `getLocaleFromNativeStore()` `null`.
 
 `@generaltranslation/react-core/pure` exports `initializeGTForTesting()`, which is both entries' `initializeGT()`.

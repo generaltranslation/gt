@@ -186,11 +186,11 @@
     },
     "./testing": {
       "require": {
-        "types": "./dist/index.types.d.cts",
+        "types": "./dist/testing.d.cts",
         "default": "./dist/testing.cjs"
       },
       "import": {
-        "types": "./dist/index.types.d.mts",
+        "types": "./dist/testing.d.mts",
         "default": "./dist/testing.mjs"
       }
     },
