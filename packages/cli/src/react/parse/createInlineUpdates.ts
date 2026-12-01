@@ -115,9 +115,13 @@ export async function createInlineUpdates(
 
     // Parse <T> components — PASS 1: user-written T
     if (REACT_LIBRARIES.includes(pkg as ReactLibrary)) {
-      for (const { localName, path } of translationComponentPaths) {
+      for (const {
+        localName,
+        originalName,
+        path,
+      } of translationComponentPaths) {
         parseTranslationComponent({
-          originalName: localName,
+          originalName,
           localName,
           path,
           updates,
@@ -179,7 +183,7 @@ export async function createInlineUpdates(
         } of refreshed.translationComponentPaths) {
           if (originalName !== INTERNAL_TRANSLATION_COMPONENT) continue;
           parseTranslationComponent({
-            originalName: localName,
+            originalName,
             localName,
             path,
             updates,
