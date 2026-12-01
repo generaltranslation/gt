@@ -1209,6 +1209,11 @@ describe('a file that names no GT package', () => {
   it.each([
     ['names one', undefined, `import 'gt-react';\n${BROKEN}`],
     [
+      'names one with an escape',
+      undefined,
+      `import { T } from 'gt\\x2dreact';\n${BROKEN}`,
+    ],
+    [
       'gets its JSX translated automatically',
       { enableAutoJsxInjection: true },
       BROKEN,

@@ -95,7 +95,6 @@ import {
   GT_IMPORT_SOURCES,
 } from './utils/constants/gt/constants';
 import {
-  isGTFunction,
   isGTImportSource,
   isTranslationComponent,
 } from './utils/constants/gt/helpers';
@@ -180,24 +179,28 @@ const GT_SOURCES = Object.values(GT_IMPORT_SOURCES);
 const FOLLOWED_SOURCES = Array.from(
   new Set<string>([...GT_SOURCES, ...GT_MESSAGE_IMPORT_SOURCES])
 );
+// A module specifier holding an escape, as in 'gt\x2dreact', names its package only once parsed
+const ESCAPED_SPECIFIER = /\b(?:from|import)\s*['"][^'"\n]*\\/;
 const TRANSLATION_COMPONENTS = Object.values(GT_COMPONENT_TYPES).filter(
   isTranslationComponent
 );
 
-/** Whether a file imports a GT component, by name or through a namespace that may hold one. */
+/** Whether a file imports a value that may be a translation component, by name or through a namespace that may hold one. */
 function importsComponent(ast: File): boolean {
   return ast.program.body.some(
     (statement) =>
       statement.type === 'ImportDeclaration' &&
+      statement.importKind !== 'type' &&
       isGTImportSource(statement.source.value) &&
       statement.specifiers.some(
         (specifier) =>
           specifier.type !== 'ImportSpecifier' ||
-          isGTFunction(
-            specifier.imported.type === 'Identifier'
-              ? specifier.imported.name
-              : specifier.imported.value
-          )
+          (specifier.importKind !== 'type' &&
+            isTranslationComponent(
+              specifier.imported.type === 'Identifier'
+                ? specifier.imported.name
+                : specifier.imported.value
+            ))
       )
   );
 }
@@ -444,7 +447,8 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
           // The passes start from an import of a GT package, so a file that names none is not parsed
           if (
             !state.settings.enableAutoJsxInjection &&
-            !FOLLOWED_SOURCES.some((source) => code.includes(source))
+            !FOLLOWED_SOURCES.some((source) => code.includes(source)) &&
+            !ESCAPED_SPECIFIER.test(code)
           ) {
             return null;
           }
@@ -464,7 +468,7 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
             allowImportExportEverywhere: true,
             allowReturnOutsideFunction: true,
           });
-          // The JSX passes compile GT's components, so a file that imports none of them has nothing for those passes
+          // Without automatic injection the JSX passes act only on translation components, so a file that imports none has nothing for them
           const readsJsx =
             state.settings.enableAutoJsxInjection || importsComponent(ast);
           // A file no JSX transform has run on yet: the passes read a lowered copy, and what they write is written back onto its JSX
