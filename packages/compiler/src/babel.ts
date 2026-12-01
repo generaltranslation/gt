@@ -1,7 +1,54 @@
+import path from 'node:path';
 import type { BabelFile, PluginObj, PluginPass } from '@babel/core';
 import type { Binding, NodePath, Scope } from '@babel/traverse';
 import type * as BabelTypes from '@babel/types';
 import { isGTMessageImportSource } from 'generaltranslation/internal';
+import { injectTaggedTemplateHash } from './transform/injection/injectTaggedTemplateHash';
+import { createPrecomputedMessageSupport } from './transform/injection/precomputedMessageSupport';
+
+/** Whether a file imports from a GT package, where its message tags come from. */
+function importsGT(program: BabelTypes.Program): boolean {
+  return program.body.some(
+    (statement) =>
+      statement.type === 'ImportDeclaration' &&
+      isGTMessageImportSource(statement.source.value)
+  );
+}
+
+/**
+ * Babel plugin that hashes each GT tagged template when the app is built, as
+ * the bundler plugin does in a bundler build, so the app does not hash it on
+ * its first render: t`Hi ${{ name }}` -> t({ $_hash, $_tree }, { name }) and
+ * msg`Hi ${{ name }}` -> msg({ $_hash })`Hi ${{ name }}`. It is for a build
+ * that Babel compiles and no bundler plugin does, such as Metro. A t template
+ * becomes a call only where the GT runtime its file resolves reads such
+ * calls; elsewhere it keeps its template, with the hash. That is decided
+ * when a file is compiled, so a bundler's transform cache has to be cleared
+ * after the installed GT version changes. A template it cannot
+ * read as written, like one whose branches are passed in, is left for the app
+ * to hash. List it before `lowerTaggedTemplates`.
+ */
+export function precomputeMessages(): { name: string; visitor: object } {
+  const readsPrecomputedMessages = createPrecomputedMessageSupport();
+  return {
+    name: '@generaltranslation/compiler/babel/precompute',
+    visitor: {
+      // In Program enter, as lowerTaggedTemplates rewrites there: listed first, this plugin sees the templates before they are calls.
+      Program(program: NodePath<BabelTypes.Program>, { filename }: PluginPass) {
+        if (!importsGT(program.node)) return;
+        // The compiler is versioned apart from the runtime, and an older t takes a precomputed call for its options.
+        const precompute = () =>
+          !!filename &&
+          readsPrecomputedMessages(path.dirname(filename)) === true;
+        program.traverse({
+          TaggedTemplateExpression(template) {
+            injectTaggedTemplateHash(template, undefined, precompute);
+          },
+        });
+      },
+    } satisfies PluginObj['visitor'],
+  };
+}
 
 /**
  * Babel plugin that rewrites each GT tagged template with values into a call,
@@ -79,12 +126,7 @@ export function lowerTaggedTemplates({
     name: '@generaltranslation/compiler/babel',
     visitor: {
       Program(program, state: PluginPass) {
-        const importsGT = program.node.body.some(
-          (statement) =>
-            t.isImportDeclaration(statement) &&
-            isGTMessageImportSource(statement.source.value)
-        );
-        if (!importsGT) return;
+        if (!importsGT(program.node)) return;
         const { file } = state as PluginPass & {
           file: BabelFile & { addHelper(name: string): BabelTypes.Expression };
         };
