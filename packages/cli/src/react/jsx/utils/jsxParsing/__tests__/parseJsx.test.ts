@@ -831,6 +831,23 @@ describe('a component of the author named like a branching component', () => {
   });
 });
 
+describe('a spread attribute on <T>', () => {
+  it.each([
+    '<T {...props}>Save</T>',
+    '<T context="menu" {...rest}>Save</T>',
+    '<T {...{ context: "menu" }}>Save</T>',
+  ])('is rejected: %s', (jsx) => {
+    const { updates, errors } = extractUserT(page(jsx));
+
+    expect(updates).toEqual([]);
+    expect(errors).toEqual([
+      expect.stringContaining(
+        '<T> cannot take a spread attribute because its props are read from the source. Write each prop out on the component.'
+      ),
+    ]);
+  });
+});
+
 describe('a spread attribute on Select/Plural', () => {
   it.each([
     ['Plural', '<Plural n={count} {...forms} />'],

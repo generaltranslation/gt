@@ -20,7 +20,7 @@ import {
   warnDataAttrOnBranch,
   warnBranchOtherPropSync,
   warnInvalidExactPluralPropSync,
-  warnSpreadOnBranchSync,
+  warnSpreadAttributeSync,
   warnNestedInternalTComponent,
   warnDeriveNonConstVariableSync,
   warnDeriveDestructuringSync,
@@ -503,9 +503,8 @@ function buildJSXTree({
         }
         props[attrName] = attrValue;
       } else if (elementIsPlural || elementIsSelect) {
-        // The runtime reads the props a spread carries, which the source does not show.
         output.errors.push(
-          warnSpreadOnBranchSync(
+          warnSpreadAttributeSync(
             config.file,
             componentType,
             `${attr.loc?.start?.line}:${attr.loc?.start?.column}`

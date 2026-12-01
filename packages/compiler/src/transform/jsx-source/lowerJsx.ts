@@ -69,7 +69,9 @@ export function lowerJsx(source: t.File): LoweredJsx {
     if (t.isJSXElement(node)) {
       for (const attribute of node.openingElement.attributes) {
         if (t.isJSXSpreadAttribute(attribute)) {
-          props.push(t.spreadElement(attribute.argument));
+          props.push(
+            t.inherits(t.spreadElement(attribute.argument), attribute)
+          );
           continue;
         }
         const value = lowerAttributeValue(attribute.value);

@@ -3330,7 +3330,6 @@ export const label = () => t({ context: 'button' })\`Save\`;
 export const notice = msg\`Maintenance tonight\`;
 export const again = msg\`Save\`;
 export const Shared = () => jsx(T, { children: 'Shared by every route' });
-export const Spread = (props) => jsx(T, { ...props, children: 'Spread over' });
 export const Written = () => jsx(T, { _hash: '0123456789abcdef', children: 'Written by hand' });`;
 
     it.each([
@@ -3347,16 +3346,15 @@ export const Written = () => jsx(T, { _hash: '0123456789abcdef', children: 'Writ
           '3638c6269a914b05',
           '0a9725453707110e',
         ];
-        // What reads the unsplit file: the first msg, and the <T> whose
-        // props could carry another hash
+        // What reads the unsplit file: the first msg
         const notice = 'd186602f8b37cd9e';
-        const spread = '8a745136bd12b483';
 
         const options = { ...MINIFIED, precomputeMessages };
         const translations = Object.fromEntries(
-          [...split, notice, spread, '0123456789abcdef', PRINT_TEXT].map(
-            (hash) => [hash, `fr ${hash}`]
-          )
+          [...split, notice, '0123456789abcdef', PRINT_TEXT].map((hash) => [
+            hash,
+            `fr ${hash}`,
+          ])
         );
         const created = createPlugins(options, 'vite', {
           'translations/fr.json': JSON.stringify(translations),
@@ -3389,7 +3387,6 @@ export const Written = () => jsx(T, { _hash: '0123456789abcdef', children: 'Writ
           `_hash: "${notice}"`,
           `_hash: "${SAVE_TEXT}"`,
           `_hash: "${ids.get('0a9725453707110e')}"`,
-          `_hash: "${spread}"`,
           "_hash: '0123456789abcdef'",
         ]);
         expect(unpack(JSON.parse(emitted['assets/index.fr']).t)).toEqual(
@@ -3398,9 +3395,10 @@ export const Written = () => jsx(T, { _hash: '0123456789abcdef', children: 'Writ
         // A message a t template and a msg share is in both files
         expect(JSON.parse(emitted['assets/gt-unsplit.fr'])).toEqual(
           Object.fromEntries(
-            [notice, spread, '0123456789abcdef', PRINT_TEXT, SAVE_TEXT].map(
-              (hash) => [hash, `fr ${hash}`]
-            )
+            [notice, '0123456789abcdef', PRINT_TEXT, SAVE_TEXT].map((hash) => [
+              hash,
+              `fr ${hash}`,
+            ])
           )
         );
       }
