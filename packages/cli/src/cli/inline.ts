@@ -15,6 +15,7 @@ import { resolveLocaleFiles } from '../fs/config/parseFilesConfig.js';
 import {
   noFilesError,
   outdatedTranslationFilesError,
+  skippedSourceFilesCheckError,
   skippedSourceFilesWarning,
   unreadableTranslationFileError,
 } from '../console/index.js';
@@ -124,7 +125,7 @@ export class InlineCLI extends BaseCLI {
           )
           .option(
             '--check',
-            'Write nothing, and exit with code 1 if a translation file is out of date',
+            'Write nothing, and exit with code 1 if a translation file is out of date or a source file could not be parsed (with --ignore-errors, check against the messages the scan returned)',
             false
           )
       ),
@@ -153,14 +154,15 @@ export class InlineCLI extends BaseCLI {
     // A file that could not be parsed may hold the messages this run did not find, so nothing saved is removed.
     const keepSaved = skippedFiles.length > 0 && !initOptions.ignoreErrors;
     if (keepSaved) {
-      logger.warn(
-        skippedSourceFilesWarning(
-          // A set: a file is named by each part of the scan that could not parse it.
-          Array.from(new Set(skippedFiles), (file) =>
-            path.relative(process.cwd(), file)
-          )
-        )
+      // A set: a file is named by each part of the scan that could not parse it.
+      const skippedPaths = Array.from(new Set(skippedFiles), (file) =>
+        path.relative(process.cwd(), file)
       );
+      if (initOptions.check) {
+        logger.error(skippedSourceFilesCheckError(skippedPaths));
+        exitSync(1);
+      }
+      logger.warn(skippedSourceFilesWarning(skippedPaths));
     }
 
     // Convert updates to the proper data format
