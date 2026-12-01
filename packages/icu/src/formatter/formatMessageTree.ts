@@ -345,10 +345,10 @@ function formatNodes<R>(
         const adjustedValue =
           typeof value === 'bigint' ? value - BigInt(offset) : value - offset;
         if (!branch && hasPluralCategoryOption(branches)) {
-          const category = getPluralRules(
-            context,
-            kind === 'plural' ? 'cardinal' : 'ordinal'
-          ).select(toPluralRulesNumber(adjustedValue));
+          const category = selectCategory(
+            getPluralRules(context, kind === 'plural' ? 'cardinal' : 'ordinal'),
+            toPluralRulesNumber(adjustedValue)
+          );
           branch = ownBranch(branches, category, context);
         }
         branch ??= ownBranch(branches, FALLBACK_BRANCH_KEY, context);
@@ -534,6 +534,29 @@ function getPluralRules<R>(
     throw error;
   }
   return intlCache.get('PluralRules', context.locales, { type });
+}
+
+// The category of each number a set of rules was asked for. A count renders again and again, and a polyfilled Intl.PluralRules, which Hermes needs, works each answer out in JavaScript.
+const categories = new WeakMap<
+  Intl.PluralRules,
+  Map<number, Intl.LDMLPluralRule>
+>();
+// Counts are not a fixed set, so how many each set of rules keeps is bounded.
+const MAX_CATEGORIES = 256;
+
+function selectCategory(
+  rules: Intl.PluralRules,
+  value: number
+): Intl.LDMLPluralRule {
+  let known = categories.get(rules);
+  if (!known) categories.set(rules, (known = new Map()));
+  let category = known.get(value);
+  if (category === undefined) {
+    category = rules.select(value);
+    if (known.size >= MAX_CATEGORIES) known.clear();
+    known.set(value, category);
+  }
+  return category;
 }
 
 export function toPluralRulesNumber(value: PluralValue): number {

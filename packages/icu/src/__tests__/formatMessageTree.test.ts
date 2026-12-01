@@ -67,6 +67,54 @@ describe('formatMessageTree', () => {
     expect(formatMessageTree(tree, 'en', { n: 4 })).toBe('3 others');
   });
 
+  it('asks a locale’s plural rules once for a count that renders again', () => {
+    const select = vi.spyOn(Intl.PluralRules.prototype, 'select');
+    const files: MessageTree = [
+      ['count', 'plural', { one: [0, ' Datei'], other: [0, ' Dateien'] }],
+    ];
+    const place: MessageTree = [
+      ['count', 'selectordinal', { one: [0, 'st'], other: [0, 'th'] }],
+    ];
+    const render = (tree: MessageTree, locale: string, count: number) =>
+      formatMessageTree(tree, locale, { count });
+
+    // Locales and counts no other test here formats, so nothing is kept yet.
+    expect([1, 7, 7, 1, 7].map((count) => render(files, 'nb', count))).toEqual([
+      '1 Datei',
+      '7 Dateien',
+      '7 Dateien',
+      '1 Datei',
+      '7 Dateien',
+    ]);
+    expect(select).toHaveBeenCalledTimes(2);
+    // Other rules have their own answers: another locale, and the ordinals.
+    expect(render(files, 'da', 7)).toBe('7 Dateien');
+    expect(render(place, 'nb', 7)).toBe('7th');
+    expect(render(place, 'nb', 7)).toBe('7th');
+    expect(select).toHaveBeenCalledTimes(4);
+    select.mockRestore();
+  });
+
+  it('keeps the categories of 256 counts for a locale’s rules, then starts again', () => {
+    const select = vi.spyOn(Intl.PluralRules.prototype, 'select');
+    const files: MessageTree = [
+      ['count', 'plural', { one: [0, ' fil'], other: [0, ' filer'] }],
+    ];
+    // A locale no other test here formats, and 256 counts from 1000 up.
+    const render = (count: number) =>
+      formatMessageTree(files, 'sv', { count: 1000 + count });
+    for (let count = 0; count < 256; count++) render(count);
+    select.mockClear();
+
+    render(0);
+    expect(select).not.toHaveBeenCalled();
+    // One more count than it keeps.
+    render(256);
+    render(0);
+    expect(select).toHaveBeenCalledTimes(2);
+    select.mockRestore();
+  });
+
   it('reports a value no branch matches', () => {
     expect(() =>
       formatMessageTree([['s', 'select', { a: 'A' }]], 'en', { s: 'b' })
