@@ -33,6 +33,7 @@ import {
   getMessages,
   getReactI18nCache,
   getTranslationsSnapshot,
+  onCurrentMessagesChange,
 } from '@generaltranslation/react-core/pure';
 import { getCookieValue } from '../../condition-store/cookies';
 import { createOrUpdateBrowserConditionStore } from '../../condition-store/createBrowserConditionStore';
@@ -1060,6 +1061,57 @@ describe('GTProvider without translations', () => {
       container.remove();
     });
 
+    it('tells a listener once each time its answer changes, with the new answer in place', async () => {
+      const seen: (string | undefined)[] = [];
+      const stop = onCurrentMessagesChange(() =>
+        seen.push(getCurrentMessages()?.('Save'))
+      );
+
+      await render();
+      act(() => setLocale('fr'));
+      await loading('fr');
+      await finish('fr');
+      await act(async () => root.render(null));
+
+      // The source while the provider showed its fallback, then each locale once, and never undefined between two locales.
+      expect(seen).toEqual(['Save', 'Speichern', 'Enregistrer', undefined]);
+
+      stop();
+      await render();
+      expect(seen).toHaveLength(4);
+    });
+
+    it('reports a listener that throws and still tells the others', async () => {
+      const failure = new Error('listener failed');
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const heard = vi.fn();
+      const stops = [
+        onCurrentMessagesChange(() => {
+          throw failure;
+        }),
+        onCurrentMessagesChange(heard),
+      ];
+
+      await render({ locale: 'en' });
+      stops.forEach((stop) => stop());
+
+      expect(heard).toHaveBeenCalledTimes(1);
+      expect(shown()).toBe('en:undefined:Save');
+      expect(error.mock.calls).toEqual([[failure]]);
+    });
+
+    it('does not call a listener that was stopped before its turn', async () => {
+      const heard = vi.fn();
+      let stopSecond = () => {};
+      const stopFirst = onCurrentMessagesChange(() => stopSecond());
+      stopSecond = onCurrentMessagesChange(heard);
+
+      await render({ locale: 'en' });
+      stopFirst();
+
+      expect(heard).not.toHaveBeenCalled();
+    });
+
     it('answers for the outer provider of a root, and for the root that rendered last', async () => {
       const nested = (
         <GTProvider locale='fr' translations={{ fr: catalogs.fr }}>
@@ -1102,6 +1154,10 @@ describe('GTProvider without translations', () => {
           </Suspense>
         </>
       );
+      const heard: (string | undefined)[] = [];
+      const stop = onCurrentMessagesChange(() =>
+        heard.push(getCurrentMessages()?.('Save'))
+      );
       await act(async () => root.render(tree()));
       expect(getCurrentMessages()!('Save')).toBe('Speichern');
 
@@ -1113,6 +1169,8 @@ describe('GTProvider without translations', () => {
 
       await act(async () => resume());
       expect(getCurrentMessages()!('Save')).toBe('Speichern');
+      expect(heard).toEqual(['Speichern', 'Enregistrer', 'Speichern']);
+      stop();
     });
   });
 });

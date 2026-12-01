@@ -191,10 +191,11 @@ describe('gt-react package exports', () => {
       '-e',
       `
           import assert from 'node:assert/strict';
-          import { getCurrentMessages, mFallback } from 'gt-react';
+          import { getCurrentMessages, mFallback, onCurrentMessagesChange } from 'gt-react';
 
           assert.equal(getCurrentMessages(), undefined);
           assert.equal((getCurrentMessages() ?? mFallback)('Save'), 'Save');
+          assert.equal(onCurrentMessagesChange(() => assert.fail('nothing changes on a server'))(), undefined);
         `,
     ]);
   });

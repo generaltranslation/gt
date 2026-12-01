@@ -13,6 +13,7 @@ export {
   getCurrentMessages,
   getGT,
   getMessages,
+  onCurrentMessagesChange,
 } from './functions/translation/getters';
 export { readPublishedConditions } from './condition-store/publishedConditions';
 export { createRenderPipeline } from './utils/rendering/createRenderPipeline';

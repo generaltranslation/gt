@@ -77,6 +77,7 @@ export {
 export {
   getTranslationsSnapshot,
   getCurrentMessages,
+  onCurrentMessagesChange,
   getGT,
   getMessages,
   t,

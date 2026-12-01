@@ -7,6 +7,7 @@ import {
   type CreateGTParams,
 } from 'gt-i18n/internal';
 import {
+  onPublishedConditionsChange,
   readPublishedConditions,
   type Published,
 } from '../../condition-store/publishedConditions';
@@ -118,4 +119,21 @@ export function getCurrentMessages(): M | undefined {
     currentMessages.set(provider, messages);
   }
   return messages;
+}
+
+/**
+ * Runs a function after each change of what `getCurrentMessages()` returns:
+ * when a provider mounts or unmounts, shows another locale, or has loaded the
+ * translations of the one on screen. For text produced outside components,
+ * such as a document title, which has to be produced again. The function runs
+ * after the commit that shows the change, before the browser paints it.
+ * @returns A function that stops the calls
+ *
+ * @example
+ * const stop = onCurrentMessagesChange(() => {
+ *   document.title = (getCurrentMessages() ?? mFallback)(title);
+ * });
+ */
+export function onCurrentMessagesChange(listener: () => void): () => void {
+  return onPublishedConditionsChange(listener);
 }

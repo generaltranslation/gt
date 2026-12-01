@@ -10,6 +10,7 @@ import {
   getReadonlyConditionStore,
   setReadonlyConditionStore,
 } from '../condition-store/singleton-operations';
+import { tellListeners } from '../condition-store/publishedConditions';
 import { ReactI18nCache } from '../i18n-cache/ReactI18nCache';
 import {
   getReactI18nCache,
@@ -37,6 +38,9 @@ let current:
  * locale is given. For the `/testing` entries of the framework packages, as
  * their `initializeGT()`: it keeps what the app's config says about
  * formatting, and ignores the rest, its loader included.
+ *
+ * It runs the functions given to `onCurrentMessagesChange()`, as a provider
+ * does in an app. A change made through the condition store does not.
  */
 export function initializeGTForTesting({
   defaultLocale,
@@ -67,6 +71,7 @@ export function initializeGTForTesting({
     new ReadonlyConditionStore({ locale: locale ?? defaultLocale })
   );
   setI18nStore(new I18nStore());
+  tellListeners();
 }
 
 /**

@@ -40,6 +40,7 @@ export { useLocaleSelector, useRegionSelector } from './hooks/selectors';
 export {
   getTranslationsSnapshot,
   getCurrentMessages,
+  onCurrentMessagesChange,
   getGT,
   getMessages,
 } from '@generaltranslation/react-core/pure';
