@@ -329,7 +329,7 @@ export const warnInvalidExactPluralPropSync = (
     location
   );
 
-export const warnSpreadOnBranchSync = (
+export const warnSpreadAttributeSync = (
   file: string,
   componentName: string,
   location?: string

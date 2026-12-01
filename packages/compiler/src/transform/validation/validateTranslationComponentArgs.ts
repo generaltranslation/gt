@@ -11,6 +11,10 @@ import { validateExpressionIsNumericLiteral } from '../../utils/validation/valid
 import { validateExpressionIsBooleanLiteral } from '../../utils/validation/validateExpressionIsBooleanLiteral';
 import { isDeriveCall } from './isDeriveCall';
 import { JsxValidationError } from '../jsx-children/errors';
+import {
+  createErrorLocation,
+  createSpreadAttributeError,
+} from '../../utils/errors';
 /**
  * Given a translation component, validate the arguments
  */
@@ -90,6 +94,18 @@ function validateTComponentArgs(
 } {
   const errors: string[] = [];
   const args = argsPath.node;
+
+  const spread = args.properties.find((property) =>
+    t.isSpreadElement(property)
+  );
+  if (spread) {
+    return {
+      errors: [
+        createSpreadAttributeError(GT_COMPONENT_TYPES.T) +
+          createErrorLocation(spread),
+      ],
+    };
+  }
 
   // Validate id
   const idValidation = validateStringProperty(args, 'id');

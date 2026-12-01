@@ -393,6 +393,22 @@ describe('source JSX', () => {
     expect(reported).toContain(`App.tsx:3:${line.indexOf('{name}') + 1}`);
   });
 
+  it('reports a spread on <T> at its place in the source', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const line = 'export const App = (props) => <T {...props}>Save</T>;';
+    const code = `import { T } from 'gt-react';\n\n${line}`;
+
+    await expect(runPlugin(undefined, code)).rejects.toThrow(
+      'Encountered invalid library usage'
+    );
+    const reported = error.mock.calls.flat().join('\n');
+    error.mockRestore();
+    expect(reported).toContain(
+      '<T> cannot take a spread attribute because its props are read from the source. Write each prop out on the component.'
+    );
+    expect(reported).toContain(`App.tsx:3:${line.indexOf('{...props}')}`);
+  });
+
   it('adds the dev hot reload call of a <T> beside its JSX', async () => {
     const { outputs } = await runPlugin(
       { devHotReload: { jsx: true } },
