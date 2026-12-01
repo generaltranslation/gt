@@ -7,7 +7,6 @@ import { isTranslationComponent } from '../../utils/constants/gt/helpers';
 import { isReactFunction } from '../../utils/constants/react/helpers';
 import { getCalleeNameFromJsxExpressionParam } from '../../transform/jsx-children/utils/getCalleeNameFromJsxExpressionParam';
 import { injectTComponentParameters } from '../../transform/injection/injectTComponentParameters';
-import { createErrorLocation } from '../../utils/errors';
 
 /**
  * Process call expression:
@@ -57,33 +56,12 @@ function handleReactInvocation(
   callExpr: t.CallExpression,
   state: TransformState
 ) {
-  // Check if it contains a GT component (first argument)
-  if (callExpr.arguments.length === 0) {
-    state.logger.logError(
-      'React invocation must have at least one argument. Parameter injection failed.' +
-        createErrorLocation(callExpr)
-    );
-    return;
-  }
+  // As in the collection pass: an element type without a name is not a GT component
   const firstArg = callExpr.arguments[0];
-  if (!t.isExpression(firstArg)) {
-    state.logger.logError(
-      'React invocation first argument must be an expression. Parameter injection failed.' +
-        createErrorLocation(callExpr)
-    );
-    return;
-  }
-
-  // Get function name from callee
+  if (!t.isExpression(firstArg)) return;
   const { namespaceName, functionName } =
     getCalleeNameFromJsxExpressionParam(firstArg);
-  if (!functionName) {
-    state.logger.logError(
-      'React invocation first argument must be a function. Parameter injection failed.' +
-        createErrorLocation(callExpr)
-    );
-    return;
-  }
+  if (!functionName) return;
   // Get the canonical function name
   const { canonicalName, type } = getTrackedVariable(
     state.scopeTracker,

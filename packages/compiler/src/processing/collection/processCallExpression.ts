@@ -8,7 +8,6 @@ import { isReactFunction } from '../../utils/constants/react/helpers';
 import { validateTranslationComponentArgs } from '../../transform/validation/validateTranslationComponentArgs';
 import { registerTranslationComponent } from '../../transform/registration/registerTranslationComponent';
 import { getCalleeNameFromJsxExpressionParam } from '../../transform/jsx-children/utils/getCalleeNameFromJsxExpressionParam';
-import { createErrorLocation } from '../../utils/errors';
 import hashSource from '../../utils/calculateHash';
 
 /**
@@ -62,33 +61,12 @@ function handleReactInvocation(
   state: TransformState
 ) {
   const callExpr = callExprPath.node;
-  // Check if it contains a GT component (first argument)
-  if (callExpr.arguments.length === 0) {
-    state.errorTracker.addError(
-      'React invocation must have at least one argument' +
-        createErrorLocation(callExpr)
-    );
-    return;
-  }
+  // A GT component is always an element type with a name: one chosen as the call runs, as in jsx(isServer ? Shell : Suspense), is none
   const firstArg = callExpr.arguments[0];
-  if (!t.isExpression(firstArg)) {
-    state.errorTracker.addError(
-      'React invocation first argument must be an expression' +
-        createErrorLocation(callExpr)
-    );
-    return;
-  }
-
-  // Get function name from callee
+  if (!t.isExpression(firstArg)) return;
   const { namespaceName, functionName } =
     getCalleeNameFromJsxExpressionParam(firstArg);
-  if (!functionName) {
-    state.errorTracker.addError(
-      'React invocation first argument must be a function' +
-        createErrorLocation(callExpr)
-    );
-    return;
-  }
+  if (!functionName) return;
   // Get the canonical function name
   const { canonicalName, type } = getTrackedVariable(
     state.scopeTracker,

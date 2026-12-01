@@ -731,6 +731,61 @@ describe('automatic JSX translation of source JSX', () => {
   });
 });
 
+describe('an element whose type is not a name', () => {
+  // As @tanstack/react-router ships it: the element type is chosen as the call runs.
+  const CODE = `
+    import { jsx, jsxs } from 'react/jsx-runtime';
+    import { T } from 'gt-react';
+    export function Matches({ route, router, isServer }) {
+      const error = jsx((route.options.errorComponent ?? router.options.defaultErrorComponent) || ErrorComponent, { error: route.error });
+      return jsxs(isServer ? SafeFragment : React.Suspense, { children: [error, jsx(T, { children: "Loading" })] });
+    }
+  `;
+
+  it('is never read in a dependency, which gt generate does not read either', () => {
+    const { transformInclude } = gtUnplugin.raw(undefined, {
+      framework: 'vite',
+    });
+    const file = path.join(tempRoot, 'node_modules/router/dist/Matches.js');
+
+    expect(transformInclude?.(file)).toBe(false);
+    expect(transformInclude?.(file.replace('node_modules', 'src'))).toBe(true);
+  });
+
+  it('is read in a workspace package that the bundler leaves under node_modules, where it is a link', () => {
+    const cwd = createProject();
+    fs.mkdirSync(path.join(cwd, 'packages/ui'), { recursive: true });
+    fs.mkdirSync(path.join(cwd, 'app/node_modules'), { recursive: true });
+    fs.writeFileSync(path.join(cwd, 'packages/ui/index.jsx'), '');
+    fs.symlinkSync(
+      path.join(cwd, 'packages/ui'),
+      path.join(cwd, 'app/node_modules/ui'),
+      'dir'
+    );
+    const { transformInclude } = gtUnplugin.raw(undefined, {
+      framework: 'vite',
+    });
+
+    expect(
+      transformInclude?.(path.join(cwd, 'app/node_modules/ui/index.jsx'))
+    ).toBe(true);
+  });
+
+  it('is not a use of GT, so the build goes on and the <T> beside it is hashed', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { outputs } = await runPlugin(undefined, CODE, {
+      files: ['Matches.js'],
+    });
+    const reported = error.mock.calls.flat();
+    error.mockRestore();
+
+    expect(reported).toEqual([]);
+    expect(outputs[0]).toMatch(
+      /jsx\(T, \{ children: "Loading", _hash: "[0-9a-f]{16}" \}\)/
+    );
+  });
+});
+
 describe('source map of the transform', () => {
   // A <T>, a t template and a plain call on one line: the compiler writes a
   // hash into each of the first two, which moves the third
