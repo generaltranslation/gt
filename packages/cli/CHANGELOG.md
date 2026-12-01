@@ -1,5 +1,20 @@
 # gtx-cli
 
+## 3.0.0-samsara.15
+
+### Patch Changes
+
+- 6bc233c: `gt generate --check` now exits with code 1 when a source file could not be parsed, and names the files. Before, it compared the translation files with the messages already saved for those files, so a message removed from the source, or one left only in a locale's file, could pass the check. A passing check now means every source file was read and every translation file holds exactly the messages found in the source. With `--ignore-errors`, the check compares the translation files with the messages the scan returned despite the errors; in a Vue project, a component that could not be parsed leaves the scan with no messages from Vue components, while dictionary entries still count. `gt generate` without `--check` still keeps every saved message and translation when a source file could not be parsed, and warns.
+- Updated dependencies [12b611f]
+  - @generaltranslation/icu@1.0.0-samsara.11
+  - @generaltranslation/svelte-extractor@1.0.0-samsara.14
+  - generaltranslation@10.0.0-samsara.13
+  - @generaltranslation/format@1.0.0-samsara.13
+  - @generaltranslation/auth@0.1.0-samsara.2
+  - @generaltranslation/python-extractor@1.0.0-samsara.7
+  - @generaltranslation/vue-extractor@1.0.0-samsara.6
+  - @generaltranslation/supported-locales@2.1.49-samsara.6
+
 ## 3.0.0-samsara.14
 
 ### Minor Changes

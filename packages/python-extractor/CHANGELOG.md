@@ -1,5 +1,11 @@
 # @generaltranslation/python-extractor
 
+## 1.0.0-samsara.7
+
+### Patch Changes
+
+- generaltranslation@10.0.0-samsara.13
+
 ## 1.0.0-samsara.6
 
 ### Minor Changes

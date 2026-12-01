@@ -1,5 +1,11 @@
 # @generaltranslation/icu
 
+## 1.0.0-samsara.11
+
+### Patch Changes
+
+- 12b611f: A plural or ordinal now asks `Intl.PluralRules` for the category of a count once, and keeps the answer for the next render of that count in that locale. Where `Intl.PluralRules` is a polyfill, as on Hermes in React Native, each `select()` runs in JavaScript and took most of the time of rendering a plural. Each locale's rules keep up to 256 counts.
+
 ## 1.0.0-samsara.10
 
 ### Minor Changes
