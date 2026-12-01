@@ -191,10 +191,16 @@ describe('gt-react package exports', () => {
       '-e',
       `
           import assert from 'node:assert/strict';
-          import { getCurrentMessages, mFallback } from 'gt-react';
+          import { getCurrentMessages, mFallback, onCurrentMessagesChange } from 'gt-react';
+          import { initializeGTForTesting } from '@generaltranslation/react-core/pure';
 
           assert.equal(getCurrentMessages(), undefined);
           assert.equal((getCurrentMessages() ?? mFallback)('Save'), 'Save');
+          let heard = 0;
+          const stop = onCurrentMessagesChange(() => heard++);
+          initializeGTForTesting({ defaultLocale: 'en' });
+          stop();
+          assert.equal(heard, 0);
         `,
     ]);
   });

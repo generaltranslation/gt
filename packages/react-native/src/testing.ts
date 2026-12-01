@@ -5,6 +5,7 @@ import {
   getReadonlyConditionStore,
   getCurrentMessagesForTesting as getCurrentMessages,
   initializeGTForTesting as initializeGT,
+  onCurrentMessagesChange,
 } from '@generaltranslation/react-core/pure';
 import { createElement, Fragment } from 'react';
 import type { GTProviderProps } from './provider/GTProvider';
@@ -92,7 +93,7 @@ export function getNativeLocales(): string[] {
   return [];
 }
 
-export { getCurrentMessages, initializeGT };
+export { getCurrentMessages, initializeGT, onCurrentMessagesChange };
 
 // ===== Types ===== //
 export type { GT, GTOptions, M, Msg, Part, Placeholder } from 'gt-i18n';

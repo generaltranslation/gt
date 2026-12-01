@@ -111,6 +111,7 @@ export {
 export {
   getTranslationsSnapshot,
   getCurrentMessages,
+  onCurrentMessagesChange,
   getGT,
   getMessages,
 } from '@generaltranslation/react-core/pure';

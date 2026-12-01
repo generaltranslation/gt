@@ -163,12 +163,12 @@ describe('gt-react/testing', () => {
       expect(testing.getCurrentMessages()(close)).toBe('Close Ada');
     });
 
-    it('returns the same renderer from getCurrentMessages() until the next setup, so it can be a store snapshot', () => {
+    it('returns the same renderer from getCurrentMessages() until the next setup, and tells onCurrentMessagesChange() of that setup, so the two are a store', () => {
       vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
       initializeGT({ defaultLocale: 'en', locale: 'ru', translations: { ru } });
       function Snapshot() {
         const messages = useSyncExternalStore(
-          () => () => {},
+          testing.onCurrentMessagesChange,
           testing.getCurrentMessages
         );
         return <>{messages(close)}</>;
@@ -177,12 +177,48 @@ describe('gt-react/testing', () => {
       const root = createRoot(element);
 
       act(() => root.render(<Snapshot />));
-      const text = element.textContent;
+      const russian = element.textContent;
+      expect(testing.getCurrentMessages()).toBe(testing.getCurrentMessages());
+      act(() => initializeGT({ defaultLocale: 'en' }));
+      const english = element.textContent;
       act(() => root.unmount());
       vi.unstubAllGlobals();
 
-      expect(text).toBe('Закрыть Ada');
-      expect(testing.getCurrentMessages()).toBe(testing.getCurrentMessages());
+      expect([russian, english]).toEqual(['Закрыть Ada', 'Close Ada']);
+    });
+
+    it('reports a function given to onCurrentMessagesChange() that throws, and still sets up and tells the others', () => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const failure = new Error('listener failed');
+      const heard = vi.fn();
+      const stops = [
+        testing.onCurrentMessagesChange(() => {
+          throw failure;
+        }),
+        testing.onCurrentMessagesChange(heard),
+      ];
+
+      initializeGT({ defaultLocale: 'en', locale: 'ru', translations: { ru } });
+      stops.forEach((stop) => stop());
+
+      expect(testing.getCurrentMessages()(close)).toBe('Закрыть Ada');
+      expect(heard).toHaveBeenCalledTimes(1);
+      expect(error).toHaveBeenCalledWith(failure);
+      error.mockRestore();
+    });
+
+    it('tells a function given to another copy of the entry, as when a setup file is CommonJS and the test is an ES module', async () => {
+      const heard = vi.fn();
+      const stop = testing.onCurrentMessagesChange(heard);
+      vi.resetModules();
+      const copy = await import('../testing');
+      heard.mockClear();
+
+      copy.initializeGT({ defaultLocale: 'en' });
+      stop();
+
+      expect(copy.initializeGT).not.toBe(initializeGT);
+      expect(heard).toHaveBeenCalledTimes(1);
     });
 
     it('returns a renderer for the new locale from getCurrentMessages() after the condition store changes', async () => {

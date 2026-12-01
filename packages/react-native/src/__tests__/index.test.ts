@@ -123,7 +123,11 @@ describe('gt-react-native/testing', () => {
     });
     const saved = testing.getCurrentMessages();
     expect(testing.getCurrentMessages()).toBe(saved);
+    const heard = vi.fn();
+    const stop = testing.onCurrentMessagesChange(heard);
     testing.initializeGT({ defaultLocale: 'en' });
+    stop();
+    expect(heard).toHaveBeenCalledTimes(1);
     expect([saved(close), testing.getCurrentMessages()(close)]).toEqual([
       'Закрыть Ada',
       'Close Ada',

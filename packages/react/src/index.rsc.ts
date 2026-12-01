@@ -104,6 +104,10 @@ export {
   getCurrentMessages,
   getTranslationsSnapshot,
 } from '@generaltranslation/react-core/pure';
+// No provider mounts on a server, so nothing would ever call the listener: it is not kept.
+export function onCurrentMessagesChange(_listener: () => void): () => void {
+  return () => {};
+}
 
 // ===== Functions ===== //
 export {
