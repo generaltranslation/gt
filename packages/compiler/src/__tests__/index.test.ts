@@ -1218,6 +1218,11 @@ describe('a file that names no GT package', () => {
       undefined,
       `import { T } from /* generated */ // by a tool\n 'gt\\x2dreact';\n${BROKEN}`,
     ],
+    ...['\r', '\u2028', '\u2029'].map((end) => [
+      `names one with an escape after a comment ended by ${JSON.stringify(end)}`,
+      undefined,
+      `import { T } from // by a tool${end} 'gt\\x2dreact';\n${BROKEN}`,
+    ]),
     [
       'gets its JSX translated automatically',
       { enableAutoJsxInjection: true },
