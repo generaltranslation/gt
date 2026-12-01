@@ -20,7 +20,10 @@ import type { MessageTreeMetadata } from './renderMessage';
 /**
  * Renders a message from msg(): a Msg with its captured values, which
  * `values` override, or a string as literal text. null and undefined are
- * returned unchanged.
+ * returned unchanged. A plural or select picks its branch from the overridden
+ * value. Since `plural()` types its count as `number | bigint` and `select()`
+ * its value as a string, a message whose value arrives later comes from a
+ * function that takes it, as in `m(files(count))`.
  */
 export type M = <T extends string | Msg | null | undefined>(
   message: T,

@@ -36,11 +36,21 @@ type MsgTag = <const H extends readonly unknown[]>(
  * without values or options, is returned as the string, which is literal
  * text. Any other template is returned as a Msg with its captured values.
  *
+ * For a message whose values arrive later, such as a count for `plural()` or
+ * a string for `select()`, return the msg from a function that takes them:
+ * `plural()` types its count as `number | bigint` and `select()` its value as
+ * a string, so strict TypeScript rejects `undefined` there. `m` can still
+ * override a named value through its `values`, and a plural or select picks
+ * its branch from the override.
+ *
  * @example
  * const label = msg('Save');
  * const greeting = msg`Hello, ${{ name }}!`;
  * const button = msg({ context: 'button' })`Save`;
+ * const files = (count: number) =>
+ *   msg`${plural({ count }, { one: 'One file', other: part`${n} files` })}`;
  * m(greeting);
+ * m(files(count));
  */
 export function msg<const T extends string>(message: T): T;
 export function msg<const H extends readonly unknown[]>(

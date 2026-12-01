@@ -665,6 +665,23 @@ describe('createInlineUpdates: tagged templates', () => {
       ]);
     });
 
+    it('extracts a msg returned from a function that takes its values', async () => {
+      const result = await extract(`
+        import { msg, plural, part, n } from 'gt-react';
+        const files = (count: number) =>
+          msg\`\${plural({ count }, { one: 'One file', other: part\`\${n} files\` })}\`;
+        files(2);
+      `);
+      const source = [
+        ['count', 'plural', { one: 'One file', other: [0, ' files'] }],
+      ];
+
+      expect(result.warnings).toEqual([]);
+      expect(
+        treeUpdates(result).map((u) => [u.source, u.metadata.hash])
+      ).toEqual([[source, hashSource({ source, dataFormat: 'MESSAGE_TREE' })]]);
+    });
+
     it('follows aliases and configured tags', async () => {
       const result = await extract(`
         import { msg as message } from 'gt-react';
