@@ -5,7 +5,10 @@ import {
   loadCreateGTParams,
   type CreateGTParams,
 } from 'gt-i18n/internal';
-import { readPublishedConditions } from '../../condition-store/publishedConditions';
+import {
+  readPublishedConditions,
+  type Published,
+} from '../../condition-store/publishedConditions';
 import { getReadonlyConditionStore } from '../../condition-store/singleton-operations';
 import { lookupTranslation } from '../../i18n-store/utils/translations';
 
@@ -60,4 +63,37 @@ export async function getGT(): Promise<GT> {
  */
 export async function getMessages(): Promise<M> {
   return createMessages(await loadParams());
+}
+
+const currentMessages = new WeakMap<Published, M>();
+
+/**
+ * Returns an m that renders messages from `msg()` as the mounted provider's
+ * `useMessages()` does, in the locale on screen, or undefined when no provider
+ * is mounted. It loads nothing. It keeps the locale and the translations the
+ * provider held when it was returned, and reads anything else from the cache
+ * as it renders, so call it where the message renders. In components, use
+ * `useMessages()`.
+ *
+ * @example
+ * notify((getCurrentMessages() ?? mFallback)(downloadFinished));
+ */
+export function getCurrentMessages(): M | undefined {
+  const provider = readPublishedConditions();
+  if (!provider) return undefined;
+  let messages = currentMessages.get(provider);
+  if (!messages) {
+    const { locale, enableI18n, translations, i18nStore } = provider;
+    messages = createMessages({
+      getLocale: () => locale,
+      getEnableI18n: () => enableI18n,
+      lookupTranslation: (tree, options) =>
+        i18nStore.getTranslateSnapshot(
+          { locale: options.$locale, content: tree, options },
+          translations
+        ),
+    });
+    currentMessages.set(provider, messages);
+  }
+  return messages;
 }

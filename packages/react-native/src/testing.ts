@@ -6,6 +6,7 @@ import {
   getI18nConfig,
   initializeGTForTesting as initializeGT,
 } from '@generaltranslation/react-core/pure';
+import { mFallback, type M } from 'gt-i18n';
 import type { ReactNode } from 'react';
 
 initializeGT();
@@ -74,6 +75,11 @@ export {
   resolveCanonicalLocale,
   getVersionId,
 } from 'gt-i18n';
+
+/** Renders the source, as the hooks here do: nothing here needs a provider to be mounted. */
+export function getCurrentMessages(): M {
+  return mFallback;
+}
 
 /** There is no native store here, so nothing was saved. */
 export function getLocaleFromNativeStore(): string | null {

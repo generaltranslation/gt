@@ -45,7 +45,8 @@ vi.mock('../../utils/nativeStore', () => ({
 
 const { GTProvider } = await import('../GTProvider');
 const { initializeGT } = await import('../../setup/initializeGT');
-const { getMessages } = await import('@generaltranslation/react-core/pure');
+const { getCurrentMessages, getMessages } =
+  await import('@generaltranslation/react-core/pure');
 const { getLocale } = await import('../../utils/getLocale');
 
 const key = hashSource({ source: 'Save', dataFormat: 'MESSAGE_TREE' });
@@ -218,6 +219,22 @@ describe('GTProvider', () => {
     await expect(getMessages()).rejects.toThrow(
       'before it has been initialized'
     );
+  });
+
+  it('gives getCurrentMessages() the locale on screen until the next has loaded, and none once it has unmounted', async () => {
+    expect(getCurrentMessages()).toBeUndefined();
+    await render();
+    expect(getCurrentMessages()!('Save')).toBe('Speichern');
+
+    hold = true;
+    act(() => setLocale('fr'));
+    await loading('fr');
+    expect(getCurrentMessages()!('Save')).toBe('Speichern');
+    await act(async () => held.get('fr')!());
+    expect(getCurrentMessages()!('Save')).toBe('Enregistrer');
+
+    await act(async () => root.render(null));
+    expect(getCurrentMessages()).toBeUndefined();
   });
 
   it('gives getLocale() the locale on screen, and the saved one where it is asked for', async () => {

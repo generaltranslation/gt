@@ -99,7 +99,11 @@ export {
 } from '@generaltranslation/react-core/components-rsc';
 
 // ===== Translation Helpers ===== //
-export { getTranslationsSnapshot } from '@generaltranslation/react-core/pure';
+export {
+  // A server component is under no mounted provider, so this returns undefined there: a module shared with client components can import it.
+  getCurrentMessages,
+  getTranslationsSnapshot,
+} from '@generaltranslation/react-core/pure';
 
 // ===== Functions ===== //
 export {

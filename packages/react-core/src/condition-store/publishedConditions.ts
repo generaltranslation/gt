@@ -4,12 +4,15 @@ import {
   type Hash,
   type Locale,
 } from 'gt-i18n/internal';
+import type { I18nStore } from '../i18n-store/I18nStore';
 
-type Published = {
+export type Published = {
   locale: string;
   enableI18n: boolean;
   /** The translations the provider holds, which its hooks read before the cache. */
   translations: Record<Locale, Record<Hash, Content>>;
+  /** Where its hooks look up a translation, given the translations it holds. */
+  i18nStore: I18nStore;
 };
 
 // Not the condition store: an app with only a provider has none, and where a browser app has one it is the browser's own writable store, which a provider must not replace.
