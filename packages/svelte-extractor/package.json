@@ -1,6 +1,6 @@
 {
   "name": "@generaltranslation/svelte-extractor",
-  "version": "1.0.0-samsara.13",
+  "version": "1.0.0-samsara.14",
   "description": "Svelte source code extraction and preprocessing for General Translation",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

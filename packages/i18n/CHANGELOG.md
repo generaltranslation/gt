@@ -1,5 +1,23 @@
 # gt-i18n
 
+## 2.0.0-samsara.14
+
+### Minor Changes
+
+- 1c1fd0a: `isMsg` is exported from `gt-i18n`, `gt-react`, `gt-react-native`, `gt-next`, `gt-tanstack-start` and `gt-node`, and from the `/testing` entries of `gt-react` and `gt-react-native`. It is the check `m()` uses to accept a `Msg`, so a `Msg` that arrives as JSON, from storage or across a schema can be validated before rendering: `isMsg(JSON.parse(body))`. It checks structure only, not that the value came from `msg()` or that `m()` can render its values with its formats. It checks the name and type of each formatting option, not its value: `{ hourCycle: 'h13' }` passes, and Intl rejects it with a `RangeError` when `m()` renders the message. The `Msg` type says the same: each option in `formats` is typed as a string, number or boolean, not as one of the values Intl allows. `msg('Save')` returns a string, which is not a `Msg`; to accept anything `msg()` returns, check `typeof value === 'string' || isMsg(value)`. `isMsg` and `m()` now also reject a message whose `values` or `formats` is an array, whose `maxChars` is `null`, or whose `formats` holds an entry that is not a formatting context: an option of the wrong type, like `{ currency: 123 }`, or an option that belongs to the message, like `style`.
+
+### Patch Changes
+
+- c5273e3: `t` from `useGT()`, `m` from `useMessages()` and the `m` from `getCurrentMessages()` no longer hash a message in the default locale. Under a `<GTProvider>` they hashed every message, a SHA-256 for each new string on its first render, to look it up where the source is what renders. They now ask nothing there, as `getGT()` already did, unless the provider was given an entry for the default locale, which is still found. In a production build the hooks also no longer build a listener key on every lookup, which only dev hot reload uses.
+- 22a0875: A template with a helper, such as `` t`${plural({ count }, { one: 'One file', other: part`${n} files` })}` ``, now builds its message once per call site, as a template with only values already did. It was built and hashed again on every render. A site's message is reused while the template's text, the names of its values, and the branches and options of its helpers stay the same; a helper given a value without a name, like `plural(count, …)`, is still built on each render. `msg` templates use the same call sites, so a `msg` returned from a function is hashed once and not on every call.
+- 12b611f: A plural or ordinal now asks `Intl.PluralRules` for the category of a count once, and keeps the answer for the next render of that count in that locale. Where `Intl.PluralRules` is a polyfill, as on Hermes in React Native, each `select()` runs in JavaScript and took most of the time of rendering a plural. Each locale's rules keep up to 256 counts.
+- acb0627: A `<GTProvider>` that loads its own translations now renders its children in its first commit when nothing has to load: the locale is the default locale, or its translations were already loaded, for example with `getTranslationsSnapshot()` or by an earlier mount. Before, it always rendered `fallback` first, which left an empty frame at startup and flashed the fallback on a remount. A locale that still has to load shows `fallback` first as before, and hydrating server-rendered HTML still renders the fallback, as the server did.
+- 8e0bda7: `select()` accepts an `other` branch when every value of a finite union already has a branch, as a fallback for a value outside the declared type, such as data from a server: `select({ method }, { merge: 'Merge', squash: 'Squash', other: 'Update' })`. This includes a typed branch map whose `other` is optional. Before, TypeScript rejected that `other` as never used, so the message rendered no text for such a value. Leaving `other` out stays valid, and a `select()` over any string still needs it. Messages without `other` keep their hashes, as does `other: ''`, the empty branch the message tree adds when `other` is left out; a nonempty `other` changes the message, so its hash and translations change. A branch typed as a string with values or a `part`, such as `string | Part`, is now a type error in `select()`, `plural()` and `ordinal()`, like a string with values alone, because its hash would depend on runtime text.
+- Updated dependencies [12b611f]
+  - @generaltranslation/icu@1.0.0-samsara.11
+  - generaltranslation@10.0.0-samsara.13
+  - @generaltranslation/format@1.0.0-samsara.13
+
 ## 2.0.0-samsara.13
 
 ### Minor Changes

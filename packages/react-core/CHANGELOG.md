@@ -1,5 +1,55 @@
 # @generaltranslation/react-core
 
+## 12.0.0-samsara.14
+
+### Minor Changes
+
+- b07ee20: Add `getCurrentMessages()` to `gt-react` and `gt-react-native`, for code outside components that needs to render a message synchronously, such as a store selector, a toast or a native menu:
+
+  ```ts
+  import { getCurrentMessages, mFallback } from 'gt-react';
+
+  showToast((getCurrentMessages() ?? mFallback)(downloadFinished)); // a message from msg()
+  ```
+
+  It returns an `m` that renders as the mounted `<GTProvider>`'s `useMessages()` does: in the locale on screen, with the translations that provider holds, source text in the default locale, while translation is off and while the provider shows its fallback. While the next locale loads it still renders the one on screen, and it renders the new one from the commit that shows it, including in the `useLayoutEffect`s of components inside the provider in that commit; a component outside the provider reads it after the commit. With providers nested, the outer one answers. With no provider on screen (before it mounts, while Suspense hides it, after it unmounts, and on a server) it returns `undefined` and loads nothing. A legacy root (`ReactDOM.render` in React 18) does not release a provider that Suspense hides, so there the getters keep answering for it; use `createRoot` or `hydrateRoot`. The `m` keeps the locale, translation setting and translations of the provider it was returned for; like the one from `useMessages()`, it reads what that provider does not hold from the shared cache as it renders. So call it where the message renders. In components, keep using `useMessages()`.
+
+  In `gt-react/testing` and `gt-react-native/testing` it always returns an `m`, the same one while the locale, the translation setting (`enableI18n`) and the translations set up are unchanged, which renders as the hooks there do.
+
+  gt-react's `react-server` entry exports it as well, where it returns `undefined`, so a module shared with server components can import it. `@generaltranslation/react-core/pure` exports `getCurrentMessages`.
+
+- 8110541: `initializeGT()` from `gt-react/testing` and `gt-react-native/testing` takes a catalog, so a test can check how a translation renders:
+
+  ```ts
+  import { initializeGT } from 'gt-react-native/testing';
+  import ru from '../i18n/translations/ru.json';
+
+  initializeGT({ defaultLocale: 'en', locale: 'ru', translations: { ru } });
+  ```
+
+  - Every component, hook and getter of the testing entry then renders `locale` from `translations`, with no `<GTProvider>`, no loader call, no network and, on React Native, no native module. `translations` holds each locale's translations as the app's loader returns them.
+  - Without `locale`, the entry renders source text as before. Each call replaces the previous setup, so `initializeGT()` without a catalog goes back to source text.
+  - Import `initializeGT` from the testing entry to pass a catalog: the main entry's `initializeGT()` does not take one. Both testing entries now have their own type declarations, which take everything the main entry's take.
+  - In `gt-react-native/testing`, `getLocale()` returns `locale`.
+  - `getCurrentMessages()` in both testing entries renders the catalog too, and returns the same renderer while the locale, the translation setting (`enableI18n`) and the translations set up are unchanged, so it can be a `useSyncExternalStore` snapshot. That renderer keeps the locale and translations it was set up with, as the main entries' getter keeps the provider's, but reads the default locale and the time zone from the current setup, so a test reads it again after `initializeGT()`.
+  - In `gt-react-native/testing`, `InitializeGTParams` is the type of the testing entry's `initializeGT()` parameters, so a fixture declared with `satisfies InitializeGTParams` can hold a catalog.
+
+  `@generaltranslation/react-core/pure` exports `InitializeGTForTestingParams`, the parameters of `initializeGTForTesting()`, and `getCurrentMessagesForTesting()`, the testing entries' `getCurrentMessages()`.
+
+### Patch Changes
+
+- c5273e3: `t` from `useGT()`, `m` from `useMessages()` and the `m` from `getCurrentMessages()` no longer hash a message in the default locale. Under a `<GTProvider>` they hashed every message, a SHA-256 for each new string on its first render, to look it up where the source is what renders. They now ask nothing there, as `getGT()` already did, unless the provider was given an entry for the default locale, which is still found. In a production build the hooks also no longer build a listener key on every lookup, which only dev hot reload uses.
+- acb0627: A `<GTProvider>` that loads its own translations now renders its children in its first commit when nothing has to load: the locale is the default locale, or its translations were already loaded, for example with `getTranslationsSnapshot()` or by an earlier mount. Before, it always rendered `fallback` first, which left an empty frame at startup and flashed the fallback on a remount. A locale that still has to load shows `fallback` first as before, and hydrating server-rendered HTML still renders the fallback, as the server did.
+- Updated dependencies [1c1fd0a]
+- Updated dependencies [c5273e3]
+- Updated dependencies [22a0875]
+- Updated dependencies [12b611f]
+- Updated dependencies [acb0627]
+- Updated dependencies [8e0bda7]
+  - gt-i18n@2.0.0-samsara.14
+  - generaltranslation@10.0.0-samsara.13
+  - @generaltranslation/format@1.0.0-samsara.13
+
 ## 12.0.0-samsara.13
 
 ### Minor Changes

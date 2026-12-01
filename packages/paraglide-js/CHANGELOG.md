@@ -1,5 +1,11 @@
 # @generaltranslation/paraglide-js
 
+## 0.2.1-samsara.2
+
+### Patch Changes
+
+- generaltranslation@10.0.0-samsara.13
+
 ## 0.2.1-samsara.1
 
 ### Patch Changes

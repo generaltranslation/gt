@@ -1,6 +1,6 @@
 {
   "name": "gt-vue",
-  "version": "1.0.0-samsara.6",
+  "version": "1.0.0-samsara.7",
   "description": "A lightweight Vue internationalization library for General Translation.",
   "main": "dist/index.cjs",
   "module": "dist/index.mjs",

@@ -1,5 +1,11 @@
 # @generaltranslation/react-core-linter
 
+## 1.0.0-samsara.14
+
+### Patch Changes
+
+- generaltranslation@10.0.0-samsara.13
+
 ## 1.0.0-samsara.13
 
 ### Major Changes

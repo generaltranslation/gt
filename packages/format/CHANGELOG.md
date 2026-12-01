@@ -1,5 +1,12 @@
 # @generaltranslation/format
 
+## 1.0.0-samsara.13
+
+### Patch Changes
+
+- Updated dependencies [12b611f]
+  - @generaltranslation/icu@1.0.0-samsara.11
+
 ## 1.0.0-samsara.12
 
 ### Major Changes

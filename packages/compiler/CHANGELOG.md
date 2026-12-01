@@ -1,5 +1,46 @@
 # @generaltranslation/compiler
 
+## 2.0.0-samsara.13
+
+### Major Changes
+
+- ad3aa42: Add `lowerTaggedTemplates`, a Babel plugin exported from `@generaltranslation/compiler/babel`, so React Compiler compiles components and hooks that use GT tagged templates with values. React Compiler skips any function containing one, such as `` t`Hello, ${{ name }}!` ``, `` msg`…${…}` `` or `` part`…${…}` ``. The plugin rewrites each into a call that passes the same frozen strings array on every render, as the template does, so messages render and hash as before and the CLI extracts the same messages. List it in `plugins`, which Babel runs before presets such as `babel-preset-expo`:
+
+  ```js
+  plugins: [require('@generaltranslation/compiler/babel').lowerTaggedTemplates],
+  ```
+
+  The package now declares `exports`, so only `@generaltranslation/compiler` and `@generaltranslation/compiler/babel` can be imported, not files under `dist/`:
+  - `require('@generaltranslation/compiler/dist/index.js')` → `require('@generaltranslation/compiler')`
+
+### Minor Changes
+
+- a782150: Add `precomputeMessages`, a Babel plugin exported from `@generaltranslation/compiler/babel`, which hashes GT tagged templates when the app is built. In a build that Babel compiles and no bundler plugin does, such as Metro for React Native, the app hashed every message the first time it rendered in a locale other than the default. List it before `lowerTaggedTemplates`:
+
+  ```js
+  const {
+    precomputeMessages,
+    lowerTaggedTemplates,
+  } = require('@generaltranslation/compiler/babel');
+
+  plugins: [precomputeMessages, lowerTaggedTemplates],
+  ```
+
+  `` t`Hello, ${{ name }}!` `` becomes a call that passes the message and its hash, and a `msg` template is given its hash, as the bundler plugin does with `precomputeMessages`. A `t` template becomes a call only where the GT runtime its file resolves reads such calls; with an older runtime it keeps its tagged form, with the hash. Clear Metro's cache (`npx expo start --clear`) after changing the installed GT version. A template that cannot be read as written, and plain text given to `msg`, as `msg('Save')` or `` msg`Save` ``, are still hashed by the app.
+
+### Patch Changes
+
+- Updated dependencies [1c1fd0a]
+- Updated dependencies [c5273e3]
+- Updated dependencies [22a0875]
+- Updated dependencies [12b611f]
+- Updated dependencies [acb0627]
+- Updated dependencies [8e0bda7]
+  - gt-i18n@2.0.0-samsara.14
+  - @generaltranslation/icu@1.0.0-samsara.11
+  - generaltranslation@10.0.0-samsara.13
+  - @generaltranslation/format@1.0.0-samsara.13
+
 ## 2.0.0-samsara.12
 
 ### Patch Changes

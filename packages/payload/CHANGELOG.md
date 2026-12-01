@@ -1,5 +1,12 @@
 # gt-payload
 
+## 1.0.0-samsara.14
+
+### Patch Changes
+
+- generaltranslation@10.0.0-samsara.13
+- @generaltranslation/format@1.0.0-samsara.13
+
 ## 1.0.0-samsara.13
 
 ### Patch Changes

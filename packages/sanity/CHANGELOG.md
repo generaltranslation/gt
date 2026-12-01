@@ -1,5 +1,12 @@
 # gt-sanity
 
+## 5.0.0-samsara.6
+
+### Patch Changes
+
+- generaltranslation@10.0.0-samsara.13
+- @generaltranslation/format@1.0.0-samsara.13
+
 ## 5.0.0-samsara.5
 
 ### Patch Changes
