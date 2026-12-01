@@ -4,6 +4,7 @@ import {
   closeSync,
   existsSync,
   openSync,
+  readFileSync,
   readSync,
   statSync,
 } from 'node:fs';
@@ -60,18 +61,22 @@ export async function launchCli({
     ? findNativeBinary(command, target, launcherUrl)
     : undefined;
   if (!binaryPath) {
-    console.warn(
+    return fallBackToJsCli(
       supported
         ? createMissingBinaryWarning(command, target)
         : createUnsupportedPlatformWarning(
             command,
             musl ? `${target}-musl` : target
-          )
+          ),
+      runJsCli
     );
-    await runJsCli();
-    return undefined;
   }
-  return runNativeBinary(command, binaryPath, args);
+  const run = await runNativeBinary(binaryPath, args);
+  if (run.started) return run.exitCode;
+  return fallBackToJsCli(
+    createStartFailureWarning(command, binaryPath, run.error),
+    runJsCli
+  );
 }
 
 export function findNativeBinary(
@@ -80,36 +85,76 @@ export function findNativeBinary(
   launcherUrl: string
 ): string | undefined {
   const binary = `${command}-${target}${target.startsWith('win32-') ? '.exe' : ''}`;
+  const packageDir = join(dirname(fileURLToPath(launcherUrl)), '..', '..');
+  const platformPackage = `@generaltranslation/${command}-${target}`;
+  // bin:prep pins every platform package to the release's own version, and
+  // another release's platform package can be hoisted where this one resolves.
+  const pinnedVersion = readManifest(join(packageDir, 'package.json'))?.version;
   const candidates: string[] = [];
   try {
     const manifest = createRequire(launcherUrl).resolve(
-      `@generaltranslation/${command}-${target}/package.json`
+      `${platformPackage}/package.json`
     );
-    candidates.push(join(dirname(manifest), 'bin', binary));
+    if (
+      pinnedVersion !== undefined &&
+      readManifest(manifest)?.version === pinnedVersion
+    ) {
+      candidates.push(join(dirname(manifest), 'bin', binary));
+    }
   } catch {
     // Not installed: optional dependencies were omitted, or the package manager skipped it.
   }
   // `pnpm run build:bin` writes the binaries into the package itself.
-  candidates.push(
-    join(dirname(fileURLToPath(launcherUrl)), '..', '..', 'binaries', binary)
-  );
+  candidates.push(join(packageDir, 'binaries', binary));
   return candidates.find((candidate) => existsSync(candidate));
 }
 
+export type NativeRun =
+  | { started: true; exitCode: number }
+  | { started: false; error: unknown };
+
 export function runNativeBinary(
-  command: string,
   binaryPath: string,
   args: string[]
-): Promise<number> {
+): Promise<NativeRun> {
   if (process.platform !== 'win32') makeExecutable(binaryPath);
   return new Promise((resolve) => {
-    const child = spawn(binaryPath, args, { stdio: 'inherit' });
-    child.on('error', (error) => {
-      console.error(createLaunchError(command, binaryPath, error));
-      resolve(1);
+    let started = false;
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn(binaryPath, args, { stdio: 'inherit' });
+    } catch (error) {
+      // Node throws instead of emitting `error` for failures other than EACCES, EAGAIN, EMFILE, ENFILE and ENOENT.
+      resolve({ started: false, error });
+      return;
+    }
+    child.on('spawn', () => {
+      started = true;
     });
-    child.on('close', (code) => resolve(code ?? 1));
+    child.on('error', (error) => {
+      if (!started) resolve({ started: false, error });
+    });
+    child.on('close', (code) =>
+      resolve({ started: true, exitCode: code ?? 1 })
+    );
   });
+}
+
+async function fallBackToJsCli(
+  warning: string,
+  runJsCli: () => Promise<unknown>
+): Promise<undefined> {
+  console.warn(warning);
+  await runJsCli();
+  return undefined;
+}
+
+function readManifest(path: string): { version?: string } | undefined {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8'));
+  } catch {
+    return undefined;
+  }
 }
 
 /** Whether this Node.js links musl, whose systems cannot run the glibc binaries. */
@@ -177,15 +222,16 @@ function createUnsupportedPlatformWarning(
   });
 }
 
-function createLaunchError(
+function createStartFailureWarning(
   command: string,
   binaryPath: string,
   error: unknown
 ): string {
   return createDiagnosticMessage({
     source: command,
-    severity: 'Error',
-    whatHappened: `Could not run the ${command} binary at ${binaryPath}`,
+    severity: 'Warning',
+    whatHappened: `Could not start the ${command} binary at ${binaryPath}`,
+    reassurance: 'Running the JavaScript CLI instead',
     details: formatDiagnosticErrorDetails(error),
   });
 }

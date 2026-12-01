@@ -52,10 +52,18 @@ function tempDir(): string {
   return dir;
 }
 
-function writeLauncher(packageDir: string): string {
+// The launcher of an installed gt@2.28.5-bin.0, unless `manifest` says otherwise.
+function writeLauncher(
+  packageDir: string,
+  manifest: object = prepareBinaryManifest({ name: 'gt', version: '2.28.5' })
+): string {
   const launcher = path.join(packageDir, 'dist', 'bin', 'bin-main.js');
   mkdirSync(path.dirname(launcher), { recursive: true });
   writeFileSync(launcher, '');
+  writeFileSync(
+    path.join(packageDir, 'package.json'),
+    JSON.stringify(manifest)
+  );
   return pathToFileURL(launcher).href;
 }
 
@@ -72,7 +80,7 @@ function installPlatformPackage(
   writeFileSync(path.join(source, 'binaries', binary), version);
   stagePlatformPackages({
     packageDir: source,
-    manifest: prepareBinaryManifest({ name: 'gt', version }),
+    manifest: { name: 'gt', version },
     outDir: path.join(nodeModulesDir, '@generaltranslation'),
     targets: [findTarget(target)],
   });
@@ -109,6 +117,21 @@ describe('findNativeBinary', () => {
         );
         installPlatformPackage(path.join(gtDir, 'node_modules'), 'linux-x64');
         return { launcherUrl, nodeModules: path.join(gtDir, 'node_modules') };
+      },
+    ],
+    [
+      'staged beside a development build',
+      (root: string) => {
+        const launcherUrl = writeLauncher(
+          path.join(root, 'node_modules', 'gt'),
+          { name: 'gt', version: '2.28.5' }
+        );
+        installPlatformPackage(
+          path.join(root, 'node_modules'),
+          'linux-x64',
+          '2.28.5'
+        );
+        return { launcherUrl, nodeModules: path.join(root, 'node_modules') };
       },
     ],
     [
@@ -156,6 +179,18 @@ describe('findNativeBinary', () => {
       findNativeBinary('gt', 'linux-x64', writeLauncher(tempDir()))
     ).toBeUndefined();
   });
+
+  it('skips the platform package of another release hoisted where this one resolves', () => {
+    const root = tempDir();
+    const launcherUrl = writeLauncher(path.join(root, 'node_modules', 'gt'));
+    installPlatformPackage(
+      path.join(root, 'node_modules'),
+      'linux-x64',
+      '2.0.0-bin.0'
+    );
+
+    expect(findNativeBinary('gt', 'linux-x64', launcherUrl)).toBeUndefined();
+  });
 });
 
 describe('launchCli', () => {
@@ -177,6 +212,7 @@ describe('launchCli', () => {
       args: ['translate', '--dry-run'],
       host: linux,
     });
+    child.emit('spawn');
     child.emit('close', 3);
 
     expect(await exitCode).toBe(3);
@@ -218,32 +254,79 @@ describe('launchCli', () => {
     expect(warn.mock.calls).toEqual([[warning]]);
     expect(spawnMock).not.toHaveBeenCalled();
   });
+
+  it('runs the JavaScript CLI once when the binary cannot start', async () => {
+    const root = tempDir();
+    const launcherUrl = writeLauncher(path.join(root, 'node_modules', 'gt'));
+    const binary = installPlatformPackage(
+      path.join(root, 'node_modules'),
+      'linux-x64'
+    );
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const runJsCli = vi.fn(async () => {});
+
+    const exitCode = launchCli({
+      command: 'gt',
+      launcherUrl,
+      runJsCli,
+      host: linux,
+    });
+    child.emit('error', new Error('spawn EACCES'));
+    child.emit('close', -13);
+
+    expect(await exitCode).toBeUndefined();
+    expect(runJsCli).toHaveBeenCalledOnce();
+    expect(warn.mock.calls).toEqual([
+      [
+        `gt Warning: Could not start the gt binary at ${binary}. Running the JavaScript CLI instead. Details: Error: spawn EACCES.`,
+      ],
+    ]);
+  });
 });
 
 describe('runNativeBinary', () => {
   it.each([
-    ['exits', 0, 0],
-    ['is killed by a signal', null, 1],
-  ])('returns the exit code when the binary %s', async (_, code, expected) => {
-    const exitCode = runNativeBinary('gt', process.execPath, []);
-    child.emit('close', code);
+    ['exits', [['close', 0]], 0],
+    ['is killed by a signal', [['close', null]], 1],
+    [
+      'exits after a later error',
+      [
+        ['error', new Error('kill EPERM')],
+        ['close', 2],
+      ],
+      2,
+    ],
+  ])(
+    'returns the exit code when the binary %s',
+    async (_, events, expected) => {
+      const run = runNativeBinary(process.execPath, []);
+      child.emit('spawn');
+      for (const [event, value] of events) child.emit(event as string, value);
 
-    expect(await exitCode).toBe(expected);
-  });
+      expect(await run).toEqual({ started: true, exitCode: expected });
+    }
+  );
 
   it('reports a binary that cannot start', async () => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const error = new Error('spawn ENOENT');
 
-    const exitCode = runNativeBinary('gt', '/missing/gt-linux-x64', []);
-    child.emit('error', new Error('spawn ENOENT'));
+    const run = runNativeBinary('/missing/gt-linux-x64', []);
+    child.emit('error', error);
     child.emit('close', -2);
 
-    expect(await exitCode).toBe(1);
-    expect(error.mock.calls).toEqual([
-      [
-        'gt Error: Could not run the gt binary at /missing/gt-linux-x64. Details: Error: spawn ENOENT.',
-      ],
-    ]);
+    expect(await run).toEqual({ started: false, error });
+  });
+
+  it('reports a spawn that throws', async () => {
+    const error = new Error('spawn UNKNOWN');
+    spawnMock.mockImplementation(() => {
+      throw error;
+    });
+
+    expect(await runNativeBinary('/blocked/gt-win32-x64.exe', [])).toEqual({
+      started: false,
+      error,
+    });
   });
 
   it.skipIf(process.platform === 'win32')(
@@ -253,9 +336,10 @@ describe('runNativeBinary', () => {
       writeFileSync(binary, '');
       chmodSync(binary, 0o644);
 
-      const exitCode = runNativeBinary('gt', binary, []);
+      const run = runNativeBinary(binary, []);
+      child.emit('spawn');
       child.emit('close', 0);
-      await exitCode;
+      await run;
 
       expect(statSync(binary).mode & 0o777).toBe(0o755);
     }
