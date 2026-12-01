@@ -230,6 +230,18 @@ class I18nCache<TranslationValue extends Content = Content> {
   }
 
   /**
+   * A copy of a locale's translations, without loading: `{}` for the default
+   * locale, and `undefined` unless the loader has loaded the locale and it has
+   * not expired, since updateTranslations() can hold part of a locale.
+   */
+  getLoadedTranslations(
+    locale: string
+  ): Record<Hash, TranslationValue> | undefined {
+    if (locale === getI18nConfig().getDefaultLocale()) return {};
+    return this.translations.peekLoaded(locale)?.getInternalCache();
+  }
+
+  /**
    * Just lookup a translation
    */
   lookupTranslation<T extends TranslationValue = TranslationValue>(

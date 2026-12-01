@@ -137,8 +137,9 @@ export class TranslationsCache<TranslationValue extends Content> {
     onMiss?: TranslationsCacheMissCallback<TranslationValue>;
   }) {
     // update() merges into this table, so it is a copy no caller holds, and
-    // gt-svelte tells a reloaded locale by its values being new objects.
-    this.cache = structuredClone(init);
+    // gt-svelte tells a reloaded locale by its values being new objects. A
+    // loader can resolve nothing, whatever its type says.
+    this.cache = structuredClone(init ?? {});
     this.translateMany = translateMany;
     this.batchConfig = normalizeBatchConfig(batchConfig);
     this.onMiss = onMiss;
@@ -207,8 +208,7 @@ export class TranslationsCache<TranslationValue extends Content> {
   }
 
   public update(translations: Record<Hash, TranslationValue>): void {
-    // A loader that resolved nothing leaves no table, whatever its type says.
-    this.cache = Object.assign(this.cache ?? {}, translations);
+    this.cache = Object.assign(this.cache, translations);
   }
 
   private flushNow(): void {

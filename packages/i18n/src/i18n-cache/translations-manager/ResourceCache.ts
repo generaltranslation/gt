@@ -56,8 +56,12 @@ export class ResourceCache<Key extends string, Value> {
 
   /** Like getOrLoad(), but a value that was only set() is loaded and replaced: it may be part of what the loader returns. */
   public async getLoaded(key: Key): Promise<Value> {
-    const value = this.loadedKeys.has(key) ? this.get(key) : undefined;
-    return value ?? (await this.load(key));
+    return this.peekLoaded(key) ?? (await this.load(key));
+  }
+
+  /** The value the loader loaded, while it has not expired: a value that was only set() may be part of it. */
+  public peekLoaded(key: Key): Value | undefined {
+    return this.loadedKeys.has(key) ? this.get(key) : undefined;
   }
 
   private load(key: Key): Promise<Value> {

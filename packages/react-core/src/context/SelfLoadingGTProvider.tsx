@@ -103,7 +103,18 @@ export function SelfLoadingGTProvider({
   const targetLocale = i18nConfig.resolveSupportedLocale(
     typeof locale === 'object' ? [...locale] : (locale ?? visitor?.locale)
   );
-  const [loaded, setLoaded] = useState<LoadedLocale>();
+  // A client-only mount renders its children at once when nothing has to load.
+  const [loaded, setLoaded] = useState<LoadedLocale | undefined>(() => {
+    if (!hydrated) return undefined;
+    const translations =
+      getReactI18nCache().getLoadedTranslations(targetLocale);
+    return translations === undefined
+      ? undefined
+      : {
+          locale: targetLocale,
+          translations: { [targetLocale]: translations },
+        };
+  });
   // Choosing the target locale again loads it again, which is how a failed load is tried again.
   const [attempt, loadAgain] = useReducer((count: number) => count + 1, 0);
   // Saved once it has loaded, so that storage never names a locale the visitor has not seen.
@@ -128,7 +139,11 @@ export function SelfLoadingGTProvider({
   });
 
   // The translations this provider has loaded, by locale: it takes each from the shared cache once, since another provider on the page can write to that cache afterwards.
-  const catalogs = useRef(new Map<string, LoadedLocale['translations']>());
+  const catalogs = useRef(
+    new Map<string, LoadedLocale['translations']>(
+      loaded && [[loaded.locale, loaded.translations]]
+    )
+  );
   // A setter calls this once it has chosen past the load in flight, which is before React renders that choice.
   const dropLoad = useRef<(() => void) | undefined>(undefined);
   useEffect(() => {
@@ -152,7 +167,13 @@ export function SelfLoadingGTProvider({
     catalog.then(
       (translations) => {
         if (!latest) return;
-        setLoaded({ locale: targetLocale, translations });
+        // The same object when nothing changed, so a mount that started loaded commits once.
+        setLoaded((previous) =>
+          previous?.locale === targetLocale &&
+          previous.translations === translations
+            ? previous
+            : { locale: targetLocale, translations }
+        );
         if (saveLocale) saveConditions(storage, { locale: targetLocale });
       },
       (error: unknown) => {

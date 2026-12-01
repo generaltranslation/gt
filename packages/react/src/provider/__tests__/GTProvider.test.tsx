@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 import { hashSource } from 'generaltranslation/id';
-import { act, useEffect, useId, useState, type ReactNode } from 'react';
+import {
+  act,
+  Profiler,
+  useEffect,
+  useId,
+  useState,
+  type ReactNode,
+} from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
@@ -18,6 +25,7 @@ import {
   getI18nConfig,
   getMessages,
   getReactI18nCache,
+  getTranslationsSnapshot,
 } from '@generaltranslation/react-core/pure';
 import { getCookieValue } from '../../condition-store/cookies';
 import { createOrUpdateBrowserConditionStore } from '../../condition-store/createBrowserConditionStore';
@@ -129,6 +137,90 @@ describe('GTProvider without translations', () => {
     expect(document.documentElement.dir).toBe('ltr');
   });
 
+  it.each([
+    ['the default locale', 'en', async () => {}, 'en:undefined:Save'],
+    [
+      'a locale preloaded with getTranslationsSnapshot()',
+      'de',
+      () => getTranslationsSnapshot('de'),
+      'de:undefined:Speichern',
+    ],
+    [
+      'a locale loaded as empty',
+      'es',
+      () => {
+        loadTranslations.mockResolvedValueOnce({});
+        return getTranslationsSnapshot('es');
+      },
+      'es:undefined:Save',
+    ],
+    [
+      'a locale whose loader resolved nothing',
+      'es',
+      () => {
+        loadTranslations.mockResolvedValueOnce(undefined as never);
+        return getTranslationsSnapshot('es');
+      },
+      'es:undefined:Save',
+    ],
+  ])(
+    'renders its children in the first commit for %s',
+    async (_, locale, preload, expected) => {
+      document.cookie = `generaltranslation.locale=${locale};path=/`;
+      await preload();
+
+      act(() => {
+        root.render(
+          <GTProvider fallback={<Fallback />}>
+            <Probe />
+          </GTProvider>
+        );
+      });
+
+      expect(shown()).toBe(expected);
+    }
+  );
+
+  it('mounts a preloaded locale in one commit, and still saves it when it is chosen', async () => {
+    await getTranslationsSnapshot('de');
+    const onRender = vi.fn();
+
+    await act(async () => {
+      root.render(
+        <Profiler id='provider' onRender={onRender}>
+          <GTProvider fallback={<Fallback />}>
+            <Probe />
+          </GTProvider>
+        </Profiler>
+      );
+    });
+
+    expect(onRender.mock.calls.map(([, phase]) => phase)).toEqual(['mount']);
+    document.cookie = 'generaltranslation.locale=;max-age=0;path=/';
+    await act(async () => setLocale('de'));
+    expect(savedLocale()).toBe('de');
+  });
+
+  it('shows the fallback first for a locale that only a provider given translations put in the cache', async () => {
+    await act(async () => {
+      root.render(
+        <GTProvider locale='fr' translations={{ fr: catalogs.fr }}>
+          <i />
+        </GTProvider>
+      );
+    });
+
+    act(() => {
+      root.render(
+        <GTProvider locale='fr' fallback={<Fallback />}>
+          <Probe />
+        </GTProvider>
+      );
+    });
+
+    expect(shown()).toBe('fr:Loading');
+  });
+
   it('renders the fallback on the server, in the default locale', () => {
     expect(
       renderToString(
@@ -163,30 +255,43 @@ describe('GTProvider without translations', () => {
     expect(shown()).toBe('de:CA:Speichern');
   });
 
-  it('hydrates a fallback as source text with the server’s IDs, whatever the server had cached', async () => {
-    function SourceFallback() {
-      const t = useGT();
-      return `${useLocale()}:${useRegion() ?? 'none'}:${t`Save`}:${useId()}`;
-    }
-    getReactI18nCache().updateTranslations({ fr: catalogs.fr });
-    const provider = (Provider: typeof GTProvider) => (
-      <Provider locale='fr' region='' fallback={<SourceFallback />}>
-        <Probe />
-      </Provider>
-    );
-    container = document.createElement('div');
-    container.innerHTML = renderToString(provider(ServerGTProvider));
-    expect(container.textContent).toMatch(/^fr:none:Save:/);
-    const onRecoverableError = vi.fn();
+  it.each([
+    [
+      'translations a provider was given',
+      'fr',
+      async () => getReactI18nCache().updateTranslations({ fr: catalogs.fr }),
+    ],
+    ['loaded translations', 'de', () => getTranslationsSnapshot('de')],
+    ['the default locale', 'en', async () => {}],
+  ])(
+    'hydrates a fallback as source text with the server’s IDs, whatever the server had cached: %s',
+    async (_, locale, cache) => {
+      function SourceFallback() {
+        const t = useGT();
+        return `${useLocale()}:${useRegion() ?? 'none'}:${t`Save`}:${useId()}`;
+      }
+      await cache();
+      const provider = (Provider: typeof GTProvider) => (
+        <Provider locale={locale} region='' fallback={<SourceFallback />}>
+          <Probe />
+        </Provider>
+      );
+      container = document.createElement('div');
+      container.innerHTML = renderToString(provider(ServerGTProvider));
+      expect(container.textContent).toMatch(
+        new RegExp(`^${locale}:none:Save:`)
+      );
+      const onRecoverableError = vi.fn();
 
-    await act(async () => {
-      root = hydrateRoot(container, provider(GTProvider), {
-        onRecoverableError,
+      await act(async () => {
+        root = hydrateRoot(container, provider(GTProvider), {
+          onRecoverableError,
+        });
       });
-    });
 
-    expect(onRecoverableError).not.toHaveBeenCalled();
-  });
+      expect(onRecoverableError).not.toHaveBeenCalled();
+    }
+  );
 
   it('leaves the document’s language to the outer provider, from its fallback on', async () => {
     act(() => {
