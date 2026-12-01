@@ -5,6 +5,7 @@ import {
   type Locale,
 } from 'gt-i18n/internal';
 import type { I18nStore } from '../i18n-store/I18nStore';
+import { subscribeToSet } from '../i18n-store/utils/subscriptions';
 
 export type Published = {
   locale: string;
@@ -30,8 +31,8 @@ function getPublishedConditions(): Published[] {
 // Global like the published conditions, so the CommonJS and the ES module build of this file agree on who is listening.
 const publishedChanges = createGlobalSingleton<{
   listeners: Set<() => void>;
-  /** What the listeners were last told of. */
-  told?: Published;
+  /** What the listeners were last told of, or null when a listener may have read something else since. */
+  told?: Published | null;
 }>({
   namespace: 'reactCore',
   key: 'publishedChanges',
@@ -83,13 +84,28 @@ export function publishConditions(conditions: Published): () => void {
   };
 }
 
-/** Runs a listener after each change of what `readPublishedConditions()` returns, until the returned function is called. */
-export function onPublishedConditionsChange(listener: () => void): () => void {
-  const { listeners } = getPublishedChanges();
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
+/**
+ * Runs a function after what `getCurrentMessages()` returns changes: when a
+ * provider mounts or unmounts, shows another locale, publishes the
+ * translations it has loaded, or is hidden or shown again by Suspense. For
+ * text produced outside components, such as a document title, which has to be
+ * produced again. It runs once after the commits of a task, before the browser
+ * paints them, with the latest answer in place. A translation that only
+ * reaches the cache, such as one a nested provider holds or a split
+ * translations file that arrives late, does not run it.
+ * @returns A function that stops the calls
+ *
+ * @example
+ * const stop = onCurrentMessagesChange(() => {
+ *   document.title = (getCurrentMessages() ?? mFallback)(title);
+ * });
+ */
+export function onCurrentMessagesChange(listener: () => void): () => void {
+  const changes = getPublishedChanges();
+  // It may read an answer the others have not been told of yet, and that answer may change back before they are.
+  changes.told = null;
+  // Wrapped, so stopping one registration of a function leaves its others.
+  return subscribeToSet(changes.listeners, () => listener());
 }
 
 /** What the provider that rendered last renders with, when one is mounted. */

@@ -100,11 +100,14 @@ export {
 
 // ===== Translation Helpers ===== //
 export {
-  // A server component is under no mounted provider, so this returns undefined there and the listener never runs: a module shared with client components can import both.
+  // A server component is under no mounted provider, so this returns undefined there: a module shared with client components can import it.
   getCurrentMessages,
-  onCurrentMessagesChange,
   getTranslationsSnapshot,
 } from '@generaltranslation/react-core/pure';
+// No provider mounts on a server, so nothing would ever call the listener: it is not kept.
+export function onCurrentMessagesChange(_listener: () => void): () => void {
+  return () => {};
+}
 
 // ===== Functions ===== //
 export {
