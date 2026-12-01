@@ -632,6 +632,8 @@ describe('automatic JSX translation of source JSX', () => {
     '<div>{["Hello ", name]}</div>',
     '<Card children={["Hello ", name, <b>{count}</b>]} />',
     '<div>Total: {[count, " of ", total]}</div>',
+    '<ul>{items.map((i) => <Plural key={i.id} n={i.count}>Many</Plural>)}</ul>',
+    '<ul>{items.map((i) => <li key={i.id}>Item {i.name}</li>)}</ul>',
   ])('writes onto %s what it writes onto its compiled form', async (jsx) => {
     const code = `
         import { Select, Plural, Derive, T, Var, Num } from 'gt-react';
@@ -689,6 +691,42 @@ describe('automatic JSX translation of source JSX', () => {
 
     expect(outputs[0]).toContain(
       'Hello <GtInternalVar>{name as string}</GtInternalVar>'
+    );
+  });
+
+  it('moves the key of an element it wraps whole onto the wrapper', async () => {
+    const { outputs } = await runPlugin(
+      options,
+      `import { Plural } from 'gt-react';\nexport const App = ({ items }) => items.map((i) => <Plural key={i.id} n={i.count}>Many</Plural>);`,
+      { files: ['App.jsx'] }
+    );
+
+    expect(outputs[0]).toMatch(
+      /<GtInternalTranslateJsx key=\{i\.id\} _hash="[0-9a-f]{16}"><Plural n=\{i\.count\}>Many<\/Plural><\/GtInternalTranslateJsx>/
+    );
+  });
+
+  it('moves every key of an element given two, so React still takes the last', async () => {
+    const { outputs } = await runPlugin(
+      options,
+      `import { Plural } from 'gt-react';\nexport const App = ({ items }) => items.map((i) => <Plural key="default" key={i.id} n={i.count}>Many</Plural>);`,
+      { files: ['App.jsx'] }
+    );
+
+    expect(outputs[0]).toMatch(
+      /<GtInternalTranslateJsx key="default" key=\{i\.id\} _hash="[0-9a-f]{16}"><Plural n=\{i\.count\}>Many<\/Plural><\/GtInternalTranslateJsx>/
+    );
+  });
+
+  it('leaves the key where it is beside a spread, which may carry the key React takes', async () => {
+    const { outputs } = await runPlugin(
+      options,
+      `import { Derive } from 'gt-react';\nexport const App = ({ rows }) => rows.map((row) => <Derive key="fallback" {...row}>Hello</Derive>);`,
+      { files: ['App.jsx'] }
+    );
+
+    expect(outputs[0]).toMatch(
+      /<GtInternalTranslateJsx( _hash="[0-9a-f]{16}")?><Derive key="fallback" \{\.\.\.row\}>Hello<\/Derive><\/GtInternalTranslateJsx>/
     );
   });
 

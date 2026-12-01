@@ -1,6 +1,9 @@
 import traverse, { type NodePath } from '@babel/traverse';
 import * as t from '@babel/types';
-import type { JsxInsertion } from '../../processing/jsx-insertion/processCallExpression';
+import {
+  hasKey,
+  type JsxInsertion,
+} from '../../processing/jsx-insertion/processCallExpression';
 import { GT_COMPONENT_TYPES } from '../../utils/constants/gt/constants';
 import { REACT_IMPORT_SOURCES } from '../../utils/constants/react/constants';
 import { objectPropertyMatchesName } from '../../utils/parsing/getObjectPropertyFromObjectExpression';
@@ -54,7 +57,17 @@ export function writeBack(
     const insertion = written.get(node);
     written.delete(node);
     if (insertion?.around === 'element') {
-      path.replaceWith(translate(insertion.wrapper, [node]));
+      const wrapped = translate(insertion.wrapper, [node]);
+      // The pass moved the key onto the wrapper, which is what a list now holds
+      if (hasKey(insertion.wrapper) && t.isJSXElement(node)) {
+        const { attributes } = node.openingElement;
+        // Every key it is given, so the JSX transform still takes the last of two
+        wrapped.openingElement.attributes.unshift(...attributes.filter(isKey));
+        node.openingElement.attributes = attributes.filter(
+          (attribute) => !isKey(attribute)
+        );
+      }
+      path.replaceWith(wrapped);
     } else if (insertion?.around === 'children') {
       // The children were written between the tags, or as an attribute: <p children="Hello" />
       const attribute =
@@ -117,6 +130,13 @@ function wrap(
     t.jsxOpeningElement(t.jsxIdentifier(name), attributes),
     t.jsxClosingElement(t.jsxIdentifier(name)),
     children
+  );
+}
+
+function isKey(attribute: t.JSXAttribute | t.JSXSpreadAttribute): boolean {
+  return (
+    t.isJSXAttribute(attribute) &&
+    t.isJSXIdentifier(attribute.name, { name: 'key' })
   );
 }
 

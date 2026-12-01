@@ -590,6 +590,70 @@ describe('jsxInsertionPass', () => {
     });
   });
 
+  describe('the key of an element that is wrapped whole', () => {
+    // items.map((i) => <Plural key={i.id} n={i.count}>Many</Plural>)
+    it('moves to the wrapper, which is what the list now holds', () => {
+      const { output } = insert(`
+        ${IMPORTS}
+        items.map((i) => jsx(Plural, { n: i.count, children: "Many" }, i.id));
+      `);
+      expect(output).toContain(
+        'jsx(GtInternalTranslateJsx, { children: jsx(Plural, { n: i.count, children: "Many" }) }, i.id)'
+      );
+    });
+
+    it('moves in a development build, where the key sits before the other arguments', () => {
+      const { tCalls } = insert(`
+        import { jsxDEV } from 'react/jsx-dev-runtime';
+        import { Plural } from 'gt-react';
+        items.map((i) => jsxDEV(Plural, { n: i.count, children: "Many" }, i.id, false, { fileName: "App.tsx" }, this));
+      `);
+      expect(tCalls).toHaveLength(1);
+      const [wrapper] = tCalls;
+      const inner = (wrapper.arguments[1] as t.ObjectExpression)
+        .properties[0] as t.ObjectProperty;
+      expect(t.isMemberExpression(wrapper.arguments[2])).toBe(true);
+      expect(t.isBooleanLiteral(wrapper.arguments[3], { value: false })).toBe(
+        true
+      );
+      const innerArguments = (inner.value as t.CallExpression).arguments;
+      expect(t.isUnaryExpression(innerArguments[2], { operator: 'void' })).toBe(
+        true
+      );
+      expect(innerArguments).toHaveLength(6);
+    });
+
+    it.each([
+      ['a spread', '{ ...row, children: "Hello" }'],
+      // What a build for older browsers makes of a spread
+      [
+        'a helper call',
+        '__spreadProps(__spreadValues({}, row), { children: "Hello" })',
+      ],
+      ['a key among them', '{ key: row.key, children: "Hello" }'],
+      ['a computed name among them', '{ [field]: row.id, children: "Hello" }'],
+    ])(
+      'stays where it is when the props are %s, which may hold the key React takes',
+      (_, props) => {
+        const { output } = insert(`
+          ${IMPORTS}
+          rows.map((row) => jsx(Derive, ${props}, "fallback"));
+        `);
+        // The element closes with its key, and the wrapper after it has none
+        expect(output).toMatch(/, "fallback"\) \}\)\);/);
+      }
+    );
+
+    it('stays where it is on an element whose children are wrapped', () => {
+      const { output } = insert(`
+        ${IMPORTS}
+        items.map((i) => jsxs("li", { children: ["Item ", i.name] }, i.id));
+      `);
+      expect(output).toMatch(/jsx\("li", \{[\s\S]*\}, i\.id\)/);
+      expect(output).not.toMatch(/GtInternalTranslateJsx, \{[^}]*\}\)?, i\.id/);
+    });
+  });
+
   describe('import injection', () => {
     const HELLO = `import { jsx } from 'react/jsx-runtime'; jsx("div", { children: "Hello" });`;
 

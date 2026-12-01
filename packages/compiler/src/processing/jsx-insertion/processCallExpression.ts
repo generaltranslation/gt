@@ -17,6 +17,7 @@ import {
   isGTBranchComponent,
   isGTDeriveComponent,
 } from '../../utils/constants/resolveIdentifier/isGTComponent';
+import { objectPropertyMatchesName } from '../../utils/parsing/getObjectPropertyFromObjectExpression';
 import { JsxCalleeInfo } from './processImportDeclaration';
 
 /**
@@ -162,6 +163,7 @@ function processJsxNode({
         t.identifier(callee),
         state.calleeInfo
       );
+      moveKey(path.node, tWrapped);
       state.record({ around: 'element', of: path.node, wrapper: tWrapped });
       state.processedNodes.add(tWrapped);
       path.replaceWith(tWrapped);
@@ -432,6 +434,44 @@ function wrapInT(
     );
   }
   return t.callExpression(t.cloneNode(callee), args);
+}
+
+/**
+ * A list that held an element holds its wrapper once the element is wrapped
+ * whole, so the wrapper takes the key: the third argument of jsx() and of
+ * jsxDEV(), which has others after it.
+ */
+function moveKey(element: t.CallExpression, wrapper: t.CallExpression): void {
+  const [, props, key] = element.arguments;
+  if (!hasKey(element)) return;
+  // React takes a key among the props over this one, and a spread, a computed name or a helper call does not show whether it holds one
+  if (
+    !t.isObjectExpression(props) ||
+    props.properties.some(
+      (prop) =>
+        t.isSpreadElement(prop) ||
+        prop.computed ||
+        objectPropertyMatchesName(prop, 'key')
+    )
+  ) {
+    return;
+  }
+  wrapper.arguments[2] = key;
+  if (element.arguments.length > 3) {
+    element.arguments[2] = t.unaryExpression('void', t.numericLiteral(0));
+  } else {
+    element.arguments.length = 2;
+  }
+}
+
+/** Whether a jsx() or jsxDEV() call gives its element a key. */
+export function hasKey(call: t.CallExpression): boolean {
+  const key = call.arguments[2];
+  return (
+    key !== undefined &&
+    !t.isUnaryExpression(key, { operator: 'void' }) &&
+    !t.isIdentifier(key, { name: 'undefined' })
+  );
 }
 
 function isDevMode(calleeInfo: JsxCalleeInfo): boolean {
