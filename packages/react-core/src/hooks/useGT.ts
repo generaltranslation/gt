@@ -3,6 +3,8 @@ import type { GT } from 'gt-i18n';
 import { createGT } from 'gt-i18n/internal';
 import { useEnableI18n } from './condition-store';
 import { useTrackedTranslationResolver } from './external-store/useTrackedTranslationResolver';
+import { lookupUnderProvider } from '../i18n-store/utils/translations';
+import { useTranslationsSnapshot } from '../i18n-store/useI18nStore';
 import { useTranslationConditions } from './utils';
 
 /**
@@ -19,18 +21,23 @@ export function useGT(): GT {
   const { locale, shouldTranslate } = useTranslationConditions();
   const enableI18n = useEnableI18n();
   const resolveTranslation = useTrackedTranslationResolver(shouldTranslate);
+  const translationsSnapshot = useTranslationsSnapshot();
   return useMemo(
     () =>
       createGT({
         getLocale: () => locale,
         getEnableI18n: () => enableI18n,
-        lookupTranslation: (tree, options) =>
-          resolveTranslation({
-            locale: options.$locale,
-            content: tree,
-            options,
-          }),
+        lookupTranslation: lookupUnderProvider(
+          locale,
+          translationsSnapshot,
+          (tree, options) =>
+            resolveTranslation({
+              locale: options.$locale,
+              content: tree,
+              options,
+            })
+        ),
       }),
-    [locale, enableI18n, resolveTranslation]
+    [locale, enableI18n, resolveTranslation, translationsSnapshot]
   );
 }
