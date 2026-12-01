@@ -1214,6 +1214,11 @@ describe('a file that names no GT package', () => {
       `import { T } from 'gt\\x2dreact';\n${BROKEN}`,
     ],
     [
+      'names one with an escape after comments',
+      undefined,
+      `import { T } from /* generated */ // by a tool\n 'gt\\x2dreact';\n${BROKEN}`,
+    ],
+    [
       'gets its JSX translated automatically',
       { enableAutoJsxInjection: true },
       BROKEN,

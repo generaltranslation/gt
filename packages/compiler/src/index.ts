@@ -179,8 +179,9 @@ const GT_SOURCES = Object.values(GT_IMPORT_SOURCES);
 const FOLLOWED_SOURCES = Array.from(
   new Set<string>([...GT_SOURCES, ...GT_MESSAGE_IMPORT_SOURCES])
 );
-// A module specifier holding an escape, as in 'gt\x2dreact', names its package only once parsed
-const ESCAPED_SPECIFIER = /\b(?:from|import)\s*['"][^'"\n]*\\/;
+// A module specifier holding an escape, as in 'gt\x2dreact', names its package only once parsed; only whitespace and comments may come between `from` and it
+const ESCAPED_SPECIFIER =
+  /\b(?:from|import)(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*\n)*['"][^'"\n]*\\/;
 const TRANSLATION_COMPONENTS = Object.values(GT_COMPONENT_TYPES).filter(
   isTranslationComponent
 );
