@@ -12,6 +12,8 @@ The compiler uses a **3-pass Babel pipeline** on `.tsx/.jsx/.ts/.js` files:
 
 With `compileTimeHash`, files importing a message helper entry (`isGTMessageImportSource` in `generaltranslation/internal`) also run the **Tagged Template Hash Injection Pass**, which hashes and rewrites each static tagged template in one visit (no collection counters): `` t`...` `` becomes `` t({ $_hash })`...` `` for an imported `t` or `msg` and for the tag returned by `useGT()` / `getGT()`. Without `precomputeMessages` the tag stays a tagged template, and nothing rewrites it into a string call. Its walker mirrors the CLI's `extractMessageTrees`; `test-fixtures/message-tree-wire-format.json` keeps their hashes equal. With `precomputeMessages` (left out, it is on for a file whose GT runtime is found and reads them), a static `t` template becomes a call that passes its message (`$_hash`, `$_tree`, literal options), which gt-i18n's `renderPrecomputedMessage` reads: `t({ $_hash, $_tree }, { values })` for a message with values and `t({ $_hash, $_tree: 'Save' })` for text. The message is written at its call and nothing is declared at module scope, so a call can run before its module's body has, as through an import cycle. `msg`, `derive()` and other non-static templates keep the tagged template.
 
+A file that still holds JSX reached the plugin before a JSX transform did, as every file does in an esbuild build. The passes do not lower it in place: they read a lowered copy (`src/transform/jsx-source/lowerJsx.ts`), and `writeBack.ts` copies what they wrote onto the file's own JSX, so the transforms that run afterwards still get JSX.
+
 Entry point: `src/index.ts` (creates the unplugin).
 
 ## Code Organization
@@ -76,7 +78,7 @@ Test suites in `src/passes/__tests__/`:
 
 ## Important Invariants
 
-- The JSX insertion pass operates on **compiled JSX** (after Vite/SWC transforms `<div>` into `jsx("div", ...)`), not raw JSX syntax.
+- The JSX passes operate on **compiled JSX** (`<div>` as `jsx("div", ...)`), not raw JSX syntax: either the file a JSX transform produced, or the lowered copy of a file that still holds JSX.
 - Each `{expression}` maps to exactly one `_Var` — never grouped or combined.
 - The CLI extraction tool must simulate the same insertion to compute matching hashes.
 - Processing functions have a 1-to-1 relationship with their Babel visitor counterparts.

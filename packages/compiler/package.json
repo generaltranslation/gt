@@ -62,6 +62,7 @@
   },
   "devDependencies": {
     "@babel/core": "catalog:",
+    "@babel/plugin-transform-react-jsx": "^7.25.9",
     "@jridgewell/trace-mapping": "^0.3.31",
     "@types/babel__core": "^7.20.0",
     "@types/babel__generator": "^7.6.0",
