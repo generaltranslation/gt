@@ -9,7 +9,10 @@ import { I18nStore } from '../i18n-store/I18nStore';
 import type { Locale, Hash } from 'gt-i18n/internal';
 import type { Content } from '@generaltranslation/format';
 import { getGTContext } from './context';
-import { publishConditions } from '../condition-store/publishedConditions';
+import {
+  publishConditions,
+  type Published,
+} from '../condition-store/publishedConditions';
 import type { OnMissingTranslation } from '../hooks/utils/missing-translation';
 
 export type InternalGTProviderProps = {
@@ -30,7 +33,7 @@ export type InternalGTProviderProps = {
 // ===== Component ===== //
 const GTContext = getGTContext();
 
-// A layout effect runs before the passive effects of the components below, so a child's effect that calls getGT() finds this provider's conditions and translations. On a server it would only warn, and nothing reads them there.
+// A layout effect runs before the passive effects of the components below, so a child's effect that calls getGT() finds this provider's translations in the cache. On a server it would only warn, and nothing reads them there.
 const useEffectBeforeChildren =
   typeof window === 'undefined' ? useEffect : useLayoutEffect;
 /**
@@ -83,16 +86,34 @@ export function InternalGTProvider({
     i18nStore.updateTranslations(translations);
   }, [translations, i18nStore]);
 
-  // For getGT() and getMessages(), which run outside the component tree. A
-  // provider inside another covers part of the app, so only the outer one answers for it.
+  // A provider inside another covers part of the app, so only the outer one answers for it.
   const nested = useContext(GTContext) !== undefined;
-  useEffectBeforeChildren(
-    () =>
-      nested
-        ? undefined
-        : publishConditions({ locale, enableI18n, translations }),
-    [nested, locale, enableI18n, translations]
-  );
 
-  return <GTContext.Provider value={value}>{children}</GTContext.Provider>;
+  return (
+    <GTContext.Provider value={value}>
+      {nested ? null : (
+        <PublishConditions
+          locale={locale}
+          enableI18n={enableI18n}
+          translations={translations}
+          i18nStore={i18nStore}
+        />
+      )}
+      {children}
+    </GTContext.Provider>
+  );
+}
+
+// Rendered before the children, so its layout effect runs before theirs, and a root made with createRoot or hydrateRoot releases it while Suspense hides the provider: getGT(), getMessages() and getCurrentMessages() run outside the component tree.
+function PublishConditions({
+  locale,
+  enableI18n,
+  translations,
+  i18nStore,
+}: Published) {
+  useEffectBeforeChildren(
+    () => publishConditions({ locale, enableI18n, translations, i18nStore }),
+    [locale, enableI18n, translations, i18nStore]
+  );
+  return null;
 }

@@ -22,6 +22,9 @@ describe('gt-react/testing', () => {
       'Save|Save|Save'
     );
     expect(`${t`Save`}|${m(save)}`).toBe('Save|Save');
+    expect(testing.getCurrentMessages()(msg`Hello, ${{ name: 'Ada' }}!`)).toBe(
+      'Hello, Ada!'
+    );
   });
 
   it('keeps rendering source text when the app sets GT up and wraps itself in a provider', () => {

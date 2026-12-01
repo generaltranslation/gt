@@ -1,10 +1,15 @@
 // @vitest-environment jsdom
+import type { Content } from '@generaltranslation/format';
 import { hashSource } from 'generaltranslation/id';
+import { msg, type M } from 'gt-i18n';
 import {
   act,
   Profiler,
+  Suspense,
+  use,
   useEffect,
   useId,
+  useLayoutEffect,
   useState,
   type ReactNode,
 } from 'react';
@@ -16,11 +21,13 @@ import { T } from '@generaltranslation/react-core/components';
 import {
   useGT,
   useLocale,
+  useMessages,
   useRegion,
   useSetLocale,
   useSetRegion,
 } from '@generaltranslation/react-core/hooks';
 import {
+  getCurrentMessages,
   getGT,
   getI18nConfig,
   getMessages,
@@ -34,10 +41,23 @@ import { GTProvider } from '../GTProvider.client';
 import { GTProvider as ServerGTProvider } from '../GTProvider.server';
 
 const key = hashSource({ source: 'Save', dataFormat: 'MESSAGE_TREE' });
-const catalogs: Record<string, Record<string, string>> = {
-  de: { [key]: 'Speichern' },
+const name = 'Bo';
+const greeting = msg`Hello, ${{ name }}!`;
+const button = msg({ context: 'button' })`Save`;
+const greetingKey = typeof greeting === 'string' ? '' : greeting.$_hash;
+const buttonKey = typeof button === 'string' ? '' : button.$_hash;
+const catalogs: Record<string, Record<string, Content>> = {
+  de: {
+    [key]: 'Speichern',
+    [greetingKey]: ['Hallo, ', ['name'], '!'],
+    [buttonKey]: 'Sichern',
+  },
   es: { [key]: 'Guardar' },
-  fr: { [key]: 'Enregistrer' },
+  fr: {
+    [key]: 'Enregistrer',
+    [greetingKey]: ['Bonjour, ', ['name'], ' !'],
+    [buttonKey]: 'Valider',
+  },
 };
 
 let setLocale: ReturnType<typeof useSetLocale>;
@@ -539,7 +559,7 @@ describe('GTProvider without translations', () => {
       const t = useGT();
       return <i>{t`Save`}</i>;
     }
-    const tree = (inner: Record<string, Record<string, string>>) => (
+    const tree = (inner: typeof catalogs) => (
       <GTProvider fallback={<Fallback />}>
         <Probe />
         <GTProvider locale='de' translations={inner}>
@@ -564,7 +584,7 @@ describe('GTProvider without translations', () => {
       const t = useGT();
       return <i>{t`Save`}</i>;
     }
-    const tree = (inner: Record<string, Record<string, string>>) => (
+    const tree = (inner: typeof catalogs) => (
       <GTProvider locale='fr' translations={{ fr: {} }}>
         <GTProvider locale='fr' translations={inner}>
           <Label />
@@ -836,6 +856,167 @@ describe('GTProvider without translations', () => {
       const conditionStore = createOrUpdateBrowserConditionStore({});
 
       expect(conditionStore.getLocale()).toBe('de');
+    });
+  });
+
+  describe('getCurrentMessages()', () => {
+    const sample = (m: M) => [
+      m('Save'),
+      m(greeting),
+      m(greeting, { name: 'Al' }),
+      m(button),
+    ];
+    let rendered: string[] = [];
+    function MessagesProbe() {
+      rendered = sample(useMessages());
+      return null;
+    }
+
+    it('is undefined before a provider mounts and once it has unmounted', async () => {
+      expect(getCurrentMessages()).toBeUndefined();
+
+      await render();
+      expect(getCurrentMessages()?.('Save')).toBe('Speichern');
+
+      await act(async () => root.render(null));
+      expect(getCurrentMessages()).toBeUndefined();
+    });
+
+    it.each([
+      [
+        'loads its own translations',
+        <GTProvider>
+          <MessagesProbe />
+        </GTProvider>,
+        ['Speichern', 'Hallo, Bo!', 'Hallo, Al!', 'Sichern'],
+      ],
+      [
+        'is given its translations',
+        <GTProvider locale='fr' translations={{ fr: catalogs.fr }}>
+          <MessagesProbe />
+        </GTProvider>,
+        ['Enregistrer', 'Bonjour, Bo !', 'Bonjour, Al !', 'Valider'],
+      ],
+      [
+        'is given an entry for the default locale',
+        <GTProvider
+          locale='en'
+          translations={{ en: { [key]: 'Save changes' } }}
+        >
+          <MessagesProbe />
+        </GTProvider>,
+        ['Save changes', 'Hello, Bo!', 'Hello, Al!', 'Save'],
+      ],
+      [
+        'has translation turned off',
+        <GTProvider enableI18n={false}>
+          <MessagesProbe />
+        </GTProvider>,
+        ['Save', 'Hello, Bo!', 'Hello, Al!', 'Save'],
+      ],
+    ])(
+      'renders as useMessages() does under a provider that %s',
+      async (_, tree, expected) => {
+        await act(async () => root.render(tree));
+
+        expect(rendered).toEqual(expected);
+        expect(sample(getCurrentMessages()!)).toEqual(expected);
+      }
+    );
+
+    it('renders the source while a provider shows its fallback, whatever the cache holds', async () => {
+      getReactI18nCache().updateTranslations({ fr: catalogs.fr });
+      await render({ locale: 'fr' });
+      expect(shown()).toBe('fr:Loading');
+
+      expect(getCurrentMessages()!('Save')).toBe('Save');
+    });
+
+    it('answers in the locale on screen while the next loads, and in the next from the commit that shows it', async () => {
+      const seen: string[] = [];
+      function Reader() {
+        const locale = useLocale();
+        useLayoutEffect(() => {
+          seen.push(`${locale}:${getCurrentMessages()!('Save')}`);
+        }, [locale]);
+        return (
+          <button
+            onClick={() => seen.push(`click:${getCurrentMessages()!('Save')}`)}
+          />
+        );
+      }
+      const click = () => act(() => container.querySelector('button')!.click());
+      document.body.append(container);
+      await render({}, <Reader />);
+
+      act(() => setLocale('fr'));
+      await loading('fr');
+      click();
+      await finish('fr');
+      click();
+
+      expect(seen).toEqual([
+        'de:Speichern',
+        'click:Speichern',
+        'fr:Enregistrer',
+        'click:Enregistrer',
+      ]);
+      container.remove();
+    });
+
+    it('answers for the outer provider of a root, and for the root that rendered last', async () => {
+      const nested = (
+        <GTProvider locale='fr' translations={{ fr: catalogs.fr }}>
+          <i />
+        </GTProvider>
+      );
+      await render({}, nested);
+      expect(getCurrentMessages()!('Save')).toBe('Speichern');
+
+      const otherRoot = createRoot(document.createElement('div'));
+      await act(async () =>
+        otherRoot.render(
+          <GTProvider locale='es' translations={{ es: catalogs.es }}>
+            <i />
+          </GTProvider>
+        )
+      );
+      expect(getCurrentMessages()!('Save')).toBe('Guardar');
+
+      await act(async () => otherRoot.unmount());
+      expect(getCurrentMessages()!('Save')).toBe('Speichern');
+    });
+
+    it('answers for a provider on screen, not for one Suspense hides', async () => {
+      function Suspender({ until }: { until?: Promise<void> }) {
+        if (until) use(until);
+        return null;
+      }
+      const fr = { fr: catalogs.fr };
+      const de = { de: catalogs.de };
+      const tree = (until?: Promise<void>) => (
+        <>
+          <GTProvider locale='fr' translations={fr}>
+            <i />
+          </GTProvider>
+          <Suspense fallback={null}>
+            <GTProvider locale='de' translations={de}>
+              <Suspender until={until} />
+            </GTProvider>
+          </Suspense>
+        </>
+      );
+      await act(async () => root.render(tree()));
+      expect(getCurrentMessages()!('Save')).toBe('Speichern');
+
+      let resume!: () => void;
+      const until = new Promise<void>((resolve) => (resume = resolve));
+      await act(async () => root.render(tree(until)));
+      expect(getCurrentMessages()!('Save')).toBe('Enregistrer');
+      expect((await getMessages())('Save')).toBe('Enregistrer');
+
+      await act(async () => resume());
+      expect(getCurrentMessages()!('Save')).toBe('Speichern');
     });
   });
 });

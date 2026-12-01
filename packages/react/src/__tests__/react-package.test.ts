@@ -195,6 +195,21 @@ describe('gt-react package exports', () => {
     ]);
   });
 
+  it('gives a module shared with server components a getCurrentMessages() that finds no provider', () => {
+    node([
+      '--conditions=react-server',
+      '--input-type=module',
+      '-e',
+      `
+          import assert from 'node:assert/strict';
+          import { getCurrentMessages, mFallback } from 'gt-react';
+
+          assert.equal(getCurrentMessages(), undefined);
+          assert.equal((getCurrentMessages() ?? mFallback)('Save'), 'Save');
+        `,
+    ]);
+  });
+
   it('exposes the message API on the client, server and RSC entries', () => {
     node([
       '-e',

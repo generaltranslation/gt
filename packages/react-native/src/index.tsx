@@ -39,6 +39,7 @@ export { useLocaleSelector, useRegionSelector } from './hooks/selectors';
 // useMessages(), or getGT() and getMessages() where no component is in reach.
 export {
   getTranslationsSnapshot,
+  getCurrentMessages,
   getGT,
   getMessages,
 } from '@generaltranslation/react-core/pure';

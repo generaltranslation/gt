@@ -24,6 +24,9 @@ describe('gt-react-native/testing', () => {
     const t = await testing.getGT();
 
     expect(t`Hello, ${{ name: 'Ada' }}!`).toBe('Hello, Ada!');
+    expect(
+      testing.getCurrentMessages()(testing.msg`Hello, ${{ name: 'Ada' }}!`)
+    ).toBe('Hello, Ada!');
     expect(testing.getLocale()).toBe('en');
     expect(reactNative.loaded).toBe(false);
   });

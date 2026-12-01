@@ -1,4 +1,5 @@
 import { initializeGTForTesting as initializeGT } from '@generaltranslation/react-core/pure';
+import { mFallback, type M } from 'gt-i18n';
 import type { ReactNode } from 'react';
 
 initializeGT();
@@ -20,4 +21,9 @@ export async function initializeGTSPA(
 /** Renders its children: nothing below it needs a provider here. */
 export function GTProvider({ children }: { children?: ReactNode }): ReactNode {
   return children;
+}
+
+/** Renders the source, as the hooks here do: nothing here needs a provider to be mounted. */
+export function getCurrentMessages(): M {
+  return mFallback;
 }
