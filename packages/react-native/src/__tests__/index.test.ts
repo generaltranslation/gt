@@ -90,7 +90,13 @@ describe('gt-react-native package exports', () => {
         .filter((name) => !reactOnly.includes(name))
         .sort()
     );
-    for (const name of ['useGT', 'useMessages', 'msg', 'derive'] as const) {
+    for (const name of [
+      'useGT',
+      'useMessages',
+      'msg',
+      'isMsg',
+      'derive',
+    ] as const) {
       expect(reactNative[name]).toBe(react[name]);
     }
   });

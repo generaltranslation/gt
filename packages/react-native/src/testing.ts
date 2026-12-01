@@ -57,6 +57,7 @@ export {
 } from '@generaltranslation/react-core/pure';
 export {
   msg,
+  isMsg,
   mFallback,
   derive,
   plural,

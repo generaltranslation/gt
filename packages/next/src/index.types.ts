@@ -46,6 +46,7 @@ import { getTranslationsSnapshot } from '@generaltranslation/react-core/pure';
 import {
   date,
   derive,
+  isMsg,
   mFallback,
   msg,
   n,
@@ -563,6 +564,7 @@ export {
   useMessages,
   date,
   derive,
+  isMsg,
   mFallback,
   msg,
   n,

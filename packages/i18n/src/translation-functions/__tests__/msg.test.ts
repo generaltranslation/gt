@@ -6,6 +6,7 @@ import { setI18nCache } from '../../i18n-cache/singleton-operations';
 import { initializeI18nConfig } from '../../i18n-config/singleton-operations';
 import { msg as stringMsg } from '../../string/msg';
 import {
+  isMsg,
   m as globalM,
   mFallback,
   msg,
@@ -333,6 +334,8 @@ describe('msg', () => {
       { tree: 'Hi', $_hash: 'h' },
       { tree: [['name']], values: {}, $_hash: 'h' },
       { tree: 'Hi', values: {}, formats: {}, $_hash: 'h', maxChars: 'ten' },
+      { tree: 'Hi', values: [], formats: {}, $_hash: 'h' },
+      { tree: 'Hi', values: {}, formats: [], $_hash: 'h' },
     ];
     for (const message of invalid) {
       expect(() => m(message as Msg)).toThrow('not a message from msg()');
@@ -340,6 +343,29 @@ describe('msg', () => {
         'not a message from msg()'
       );
     }
+  });
+
+  it('isMsg accepts a Msg sent as JSON and rejects other values', () => {
+    const message = msg`Hello, ${{ name }}!`;
+    expect(isMsg(JSON.parse(JSON.stringify(message)))).toBe(true);
+    const formatted = msg({ maxChars: 20 })`${num(
+      { total: 12 },
+      { style: 'currency', currency: 'EUR', useGrouping: false }
+    )} at ${date({ due: 0 }, { style: 'short', hour12: true })}`;
+    expect(isMsg(JSON.parse(JSON.stringify(formatted)))).toBe(true);
+    const { tree, $_hash } = message as Msg;
+    const invalid = [
+      msg('Save'),
+      { tree, $_hash },
+      { tree: [['name', 'bogus']], values: {}, formats: {}, $_hash },
+      { tree, values: [], formats: {}, $_hash },
+      { tree, values: {}, formats: [], $_hash },
+      { tree, values: {}, formats: {}, $_hash, maxChars: null },
+      { tree, values: {}, formats: { total: null }, $_hash },
+      { tree, values: {}, formats: { total: { currency: 123 } }, $_hash },
+      { tree, values: {}, formats: { total: { style: 'percent' } }, $_hash },
+    ];
+    for (const value of invalid) expect(isMsg(value)).toBe(false);
   });
 
   it('keeps an undefined value, so it renders as nothing', async () => {

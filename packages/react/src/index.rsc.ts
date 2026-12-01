@@ -104,6 +104,7 @@ export { getTranslationsSnapshot } from '@generaltranslation/react-core/pure';
 // ===== Functions ===== //
 export {
   msg,
+  isMsg,
   mFallback,
   derive,
   plural,

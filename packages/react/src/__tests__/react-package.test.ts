@@ -209,7 +209,7 @@ describe('gt-react package exports', () => {
 
           for (const [entryName, entry] of Object.entries({ client, server, rsc })) {
             for (const name of [
-              'msg', 'mFallback', 'derive', 'plural', 'ordinal', 'select',
+              'msg', 'isMsg', 'mFallback', 'derive', 'plural', 'ordinal', 'select',
               'num', 'date', 'time', 'part', 'n',
             ]) {
               assert.equal(entry[name], i18n[name], entryName + ' ' + name);

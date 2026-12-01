@@ -57,6 +57,7 @@ export {
 // ===== Functions ===== //
 export {
   msg,
+  isMsg,
   mFallback,
   derive,
   plural,

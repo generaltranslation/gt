@@ -64,7 +64,8 @@ function toRenderable(
   return {
     tree,
     values: Object.assign(merged, values, overrides),
-    formats,
+    // Intl checks each option's value when it formats.
+    formats: formats as MessageFormats,
     metadata: { context, maxChars, requiresReview, $_hash },
   };
 }
