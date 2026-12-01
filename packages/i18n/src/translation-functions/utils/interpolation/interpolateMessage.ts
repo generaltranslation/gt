@@ -27,7 +27,7 @@ export function interpolateMessage({
   target?: string;
   options: InterpolationOptions;
   sourceLocale?: string;
-  /** The config whose locale aliases ICU formatting uses; defaults to the active one. */
+  /** The config whose locale aliases ICU formatting uses; defaults to the global one. */
   i18nConfig?: I18nConfig;
 }): string {
   // Format translation

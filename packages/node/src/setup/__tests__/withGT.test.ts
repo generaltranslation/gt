@@ -4,6 +4,8 @@ import { getRequestLocale } from '../../helpers/getRequestLocale';
 import { initializeGT } from '../initializeGT';
 import { withGT } from '../withGT';
 import {
+  GtInternalRuntimeTranslateJsx,
+  GtInternalRuntimeTranslateString,
   I18nCache,
   I18nConfig,
   createConditionStoreSingleton,
@@ -13,6 +15,7 @@ import {
   getI18nConfig,
   getMessages,
   getTranslationsInternal,
+  interpolateMessage,
   setI18nCache,
   setI18nConfig,
   tx,
@@ -38,7 +41,11 @@ function resetGTGlobals() {
 let otherCache: I18nCache | undefined;
 
 // Sets up the global slots the way another integration, such as gt-next, does.
-function initializeOtherIntegration() {
+function initializeOtherIntegration(
+  loadTranslations: (
+    locale: string
+  ) => Promise<Record<string, string>> = async () => translateHello('Hallo')()
+) {
   setI18nConfig(
     new I18nConfig({ defaultLocale: 'en-US', locales: ['en-US', 'de'] })
   );
@@ -46,7 +53,7 @@ function initializeOtherIntegration() {
     dictionary: { otherOnly: 'Title' },
     loadDictionary: async (locale: string) =>
       locale === 'de' ? { otherOnly: 'Titel' } : {},
-    loadTranslations: async () => translateHello('Hallo')(),
+    loadTranslations,
   });
   setI18nCache(otherCache);
   const store: ReadonlyConditionStoreInterface = {
@@ -279,6 +286,54 @@ describe('withGT', () => {
       nodeMessages: 'Hallo von gt-node',
       nodeTx: 'Hallo von gt-node',
     });
+  });
+
+  it('keeps compiler-generated prefetches on the project of the running callback', async () => {
+    resetGTGlobals();
+    const otherLoader = vi.fn(async () => ({}));
+    const nodeLoader = vi.fn(async () => ({}));
+    initializeOtherIntegration(otherLoader);
+    initializeGT({
+      defaultLocale: 'en-US',
+      locales: ['en-US', 'de'],
+      loadTranslations: nodeLoader,
+    });
+
+    await withGT('de', async () => {
+      await GtInternalRuntimeTranslateString('Hello');
+      await GtInternalRuntimeTranslateJsx('Hello');
+    });
+
+    expect(nodeLoader).toHaveBeenCalledWith('de');
+    expect(otherLoader).not.toHaveBeenCalled();
+  });
+
+  it("formats another integration's messages with its own locale aliases inside withGT", () => {
+    resetGTGlobals();
+    // 3 is "few" in Arabic plural rules and "other" in English.
+    setI18nConfig(
+      new I18nConfig({
+        defaultLocale: 'en-US',
+        locales: ['en-US', 'xx'],
+        customMapping: { xx: { code: 'ar' } },
+      })
+    );
+    initializeGT({
+      defaultLocale: 'en-US',
+      locales: ['en-US', 'xx'],
+      customMapping: { xx: { code: 'en' } },
+    });
+    const message = '{count, plural, few {few} other {other}}';
+    // react-core interpolates the host's messages without passing a config.
+    const format = () =>
+      interpolateMessage({
+        source: message,
+        target: message,
+        options: { $locale: 'xx', $format: 'ICU', count: 3 },
+      });
+
+    expect(format()).toBe('few');
+    expect(withGT('xx', format)).toBe('few');
   });
 
   it("builds another integration's cache for that integration's config inside withGT", () => {

@@ -8,6 +8,7 @@ import type {
   RuntimeTranslationOptions,
 } from '../types/options';
 import { resolveJsxWithRuntimeFallback } from './helpers';
+import { getActiveTranslationState } from './state';
 import { txPrefetch } from './tx';
 
 type RuntimeStringTranslationOptions = Omit<
@@ -36,8 +37,13 @@ export const GtInternalRuntimeTranslateJsx = (
   options: RuntimeJsxTranslationOptions = {}
 ) => {
   const locale = options.$locale ?? getLocale();
-  return resolveJsxWithRuntimeFallback(locale, content, {
-    $format: 'JSX',
-    ...options,
-  });
+  return resolveJsxWithRuntimeFallback(
+    locale,
+    content,
+    {
+      $format: 'JSX',
+      ...options,
+    },
+    getActiveTranslationState()
+  );
 };

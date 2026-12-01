@@ -2,7 +2,7 @@ import type { StringFormat } from '@generaltranslation/format/types';
 import logger from '../../logs/logger';
 import { createInterpolationFailureMessage } from './messages';
 import {
-  getActiveI18nConfig,
+  getI18nConfig,
   isI18nConfigInitialized,
 } from '../../i18n-config/singleton-operations';
 import { formatMessage as formatUnconfiguredMessage } from '@generaltranslation/format';
@@ -13,7 +13,7 @@ import type { I18nConfig } from '../../i18n-config/I18nConfig';
  * On error, the original encoded message is returned with a warning.
  * @param encodedMsg
  * @param variables
- * @param i18nConfig - The config whose locale aliases to use; defaults to the active one.
+ * @param i18nConfig - The config whose locale aliases to use; defaults to the global one.
  * @returns
  */
 export function formatMessage(
@@ -33,7 +33,7 @@ export function formatMessage(
         dataFormat,
       });
     }
-    return (i18nConfig ?? getActiveI18nConfig()).formatMessage(
+    return (i18nConfig ?? getI18nConfig()).formatMessage(
       encodedMsg,
       undefined,
       {
