@@ -291,6 +291,30 @@ describe('msg', () => {
     expect(m(message, { role: 'member', count: 1 })).toBe('Member: one');
   });
 
+  it('keeps the tree and hash of an exhaustive select without other', () => {
+    const role = 'admin' as 'admin' | 'member';
+    expect(
+      msg`${select({ role }, { admin: 'Admin', member: 'Member' })}`
+    ).toMatchObject({
+      tree: [
+        ['role', 'select', { admin: 'Admin', member: 'Member', other: '' }],
+      ],
+      $_hash: '75ec11553ac89144',
+    });
+    expect(
+      msg`${select({ role }, { admin: 'Admin', member: 'Member', other: 'Someone' })}`
+    ).toMatchObject({
+      tree: [
+        [
+          'role',
+          'select',
+          { admin: 'Admin', member: 'Member', other: 'Someone' },
+        ],
+      ],
+      $_hash: '4c826a3fdf3c25d2',
+    });
+  });
+
   it('renders any string, including string msg output, as literal text', async () => {
     const m = await setup();
     const encoded = stringMsg('Hello, {name}', { name });
