@@ -1,5 +1,12 @@
 # gt-payload
 
+## 1.0.0-samsara.15
+
+### Patch Changes
+
+- Updated dependencies [8954422]
+  - generaltranslation@10.0.0-samsara.14
+
 ## 1.0.0-samsara.14
 
 ### Patch Changes

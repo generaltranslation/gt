@@ -1,5 +1,29 @@
 # gtx-cli
 
+## 3.0.0-samsara.16
+
+### Major Changes
+
+- 5a90ce8: **Breaking:** a spread attribute on `<T>` is now an error in `gt generate` and in the bundler plugin: `<T> cannot take a spread attribute because its props are read from the source. Write each prop out on the component.` Every prop `<T>` takes (`id`, `context`, `maxChars`, `requiresReview`) is read from the source to write the catalog and the hash, and a spread shows none of them. Both tools passed over it, so `<T {...{ context: 'menu' }}>Close</T>` was saved and looked up as "Close" with no context, and rendered whatever translation that entry had. `<Plural>`, `<Select>` and `<Ordinal>` already had this rule, and so did `<T>` in Vue and Svelte.
+
+  Migration: write the props out, as in `<T context="menu">Close</T>`. For a context chosen as the app runs, use `derive()`: `<T context={derive(kind === 'menu' ? 'menu' : 'dialog')}>Close</T>`.
+
+### Patch Changes
+
+- 88454f5: `gt generate` now extracts four forms the bundler plugin already hashed. For each, the build wrote a hash onto the message that the catalog did not hold, so the message rendered untranslated with no error.
+  - A `<T>` imported under another name, as in `import { T as Translate } from 'gt-react'`. Nothing was extracted from it, and none of the checks on `<T>` ran.
+  - Static content with a TypeScript assertion (`as`, `satisfies`, `!`), as in `<T>{'Hello' as const}</T>` or `<T context={'menu' as const}>`. It was read as a value that could change at runtime, which failed the command for a child and dropped a `children` prop from the message.
+  - With `enableAutoJsxInjection`, a list of two or more items written in braces as the only child, or as the `children` prop: `<p>{['Hello ', name]}</p>` and `<p children={['Hello ', name]} />`. Both compile to the same call as `<p>Hello {name}</p>` and are now extracted as that message. A TypeScript assertion on the list, in an item or on text in braces (`<p>{'Hello' as const}</p>`) is read through.
+
+  A `<T>` reached through a namespace import (`<gt.T>` with `import * as gt from 'gt-react'`) is still not extracted, as with `gt.t`: only named imports are followed. The warning for such an import now says so for `<T>` too, where it named only the tagged-template helpers.
+
+- Updated dependencies [8954422]
+  - generaltranslation@10.0.0-samsara.14
+  - @generaltranslation/auth@0.1.0-samsara.3
+  - @generaltranslation/python-extractor@1.0.0-samsara.8
+  - @generaltranslation/svelte-extractor@1.0.0-samsara.15
+  - @generaltranslation/vue-extractor@1.0.0-samsara.7
+
 ## 3.0.0-samsara.15
 
 ### Patch Changes

@@ -1,5 +1,14 @@
 # electron-example
 
+## 0.0.1-samsara.2
+
+### Patch Changes
+
+- Updated dependencies [d0e7543]
+- Updated dependencies [8d97d58]
+  - gt-i18n@2.0.0-samsara.15
+  - gt-react@12.0.0-samsara.15
+
 ## 0.0.1-samsara.1
 
 ### Patch Changes
