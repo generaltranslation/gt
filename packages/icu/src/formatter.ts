@@ -331,15 +331,14 @@ function invalidSelection(
 }
 
 function getLocaleCache(locales: string | string[]): LocaleCache {
-  const key = localeCacheKey(locales);
+  const owned = ownedLocales(locales);
+  const key = owned === undefined ? undefined : JSON.stringify(owned);
   const cached = key === undefined ? undefined : localeCaches.get(key);
   if (cached) return cached;
-  // A copy, so a callback that mutates the caller's array mid-format cannot
-  // put another locale's formatters in this entry.
-  const ownLocales = Array.isArray(locales) ? locales.slice() : locales;
+  const cacheLocales = owned ?? locales;
   const cache: LocaleCache = {
-    locales: ownLocales,
-    locale: resolveLocale(ownLocales),
+    locales: cacheLocales,
+    locale: resolveLocale(cacheLocales),
     asts: new Map(),
     numberFormats: new Map(),
     pluralRules: new Map(),
@@ -353,16 +352,21 @@ function getLocaleCache(locales: string | string[]): LocaleCache {
   return cache;
 }
 
-// Other values, and lists with holes or non-string entries, go uncached:
-// their keys could collide with lists that Intl treats differently. Strings are
-// serialized too, so an invalid string such as '["en"]' never matches ['en'].
-function localeCacheKey(locales: string | string[]): string | undefined {
-  if (typeof locales === 'string') return JSON.stringify(locales);
+// A plain copy of a string or a list of strings, which keys the cache and
+// builds its formatters, so the caller's array cannot change either later.
+// Other values, and lists with holes or non-string entries, go uncached.
+function ownedLocales(
+  locales: string | string[]
+): string | string[] | undefined {
+  if (typeof locales === 'string') return locales;
   if (!Array.isArray(locales)) return undefined;
-  for (const locale of locales) {
+  const owned: string[] = [];
+  for (let i = 0; i < locales.length; i++) {
+    const locale = locales[i];
     if (typeof locale !== 'string') return undefined;
+    owned.push(locale);
   }
-  return JSON.stringify(locales);
+  return owned;
 }
 
 function resolveLocale(locales: string | string[]): Intl.Locale | undefined {
