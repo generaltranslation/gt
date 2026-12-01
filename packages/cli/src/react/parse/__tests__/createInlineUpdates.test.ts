@@ -160,6 +160,47 @@ describe('<T> props', () => {
   });
 });
 
+describe('a <T> imported under another name', () => {
+  const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gt-alias-cli-'));
+  afterAll(() => fs.rmSync(projectDir, { recursive: true, force: true }));
+  const scanCode = (name: string, code: string) => {
+    const file = path.join(projectDir, name);
+    fs.writeFileSync(file, code);
+    return scan(Libraries.GT_REACT, [file]);
+  };
+
+  test('is extracted as a <T> is', async () => {
+    const result = await scanCode(
+      'alias.tsx',
+      `import { T as Translate } from 'gt-react';
+export const Save = () => <Translate context="button">Save</Translate>;`
+    );
+
+    expect(result.errors).toEqual([]);
+    expect(
+      result.updates.map((update) => [update.source, update.metadata.hash])
+    ).toEqual([
+      [
+        'Save',
+        hashSource({ source: 'Save', context: 'button', dataFormat: 'JSX' }),
+      ],
+    ]);
+  });
+
+  test('is checked as a <T> is', async () => {
+    const result = await scanCode(
+      'alias-spread.tsx',
+      `import { T as Translate } from 'gt-react';
+export const Save = (props: object) => <Translate {...props}>Save</Translate>;`
+    );
+
+    expect(result.updates).toEqual([]);
+    expect(result.errors).toEqual([
+      expect.stringContaining('<T> cannot take a spread attribute'),
+    ]);
+  });
+});
+
 describe('gt-svelte string calls in JavaScript and TypeScript modules', () => {
   const CALLS = `import { msg, useGT } from 'gt-svelte';
 export const save = msg('Save');

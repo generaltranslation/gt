@@ -191,9 +191,9 @@ export const warnUnfollowedMessageImportSync = (
   withLocation(
     file,
     createDiagnosticMessage({
-      whatHappened: `Could not extract tagged-template messages that use ${source} through require(), import(), a namespace import, or a re-export`,
+      whatHappened: `Could not extract messages that use ${source} through require(), import(), a namespace import, or a re-export`,
       why: 'only named imports are followed',
-      fix: `Import t, msg, useGT, or getGT by name from '${source}' in each file that translates`,
+      fix: `Import T, t, msg, useGT, or getGT by name from '${source}' in each file that translates`,
     }),
     location
   );
