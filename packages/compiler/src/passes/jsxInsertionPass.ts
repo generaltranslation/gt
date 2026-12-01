@@ -1,6 +1,9 @@
 import { TraverseOptions } from '@babel/traverse';
 import { TransformState } from '../state/types';
-import { processCallExpression } from '../processing/jsx-insertion/processCallExpression';
+import {
+  processCallExpression,
+  type JsxInsertion,
+} from '../processing/jsx-insertion/processCallExpression';
 import {
   processImportDeclaration,
   JsxCalleeInfo,
@@ -14,7 +17,10 @@ import { processProgram } from '../processing/jsx-insertion/processProgram';
  *
  * <div>Hello</div> -> <div><GtInternalTranslateJsx>Hello</GtInternalTranslateJsx></div>
  */
-export function jsxInsertionPass(state: TransformState): TraverseOptions {
+export function jsxInsertionPass(
+  state: TransformState,
+  record?: (insertion: JsxInsertion) => void
+): TraverseOptions {
   let alreadyImported = false;
   const countBefore = state.statistics.jsxInsertionsCount;
 
@@ -33,7 +39,7 @@ export function jsxInsertionPass(state: TransformState): TraverseOptions {
       calleeInfo,
       state.settings.autoJsxImportSource
     ),
-    CallExpression: processCallExpression(state, calleeInfo),
+    CallExpression: processCallExpression(state, calleeInfo, record),
     Program: processProgram({
       state,
       countBefore,

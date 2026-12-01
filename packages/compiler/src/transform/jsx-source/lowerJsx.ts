@@ -25,6 +25,8 @@ export type LoweredJsx = {
   ast: t.File;
   /** The element or fragment each call was written as. */
   elements: Map<t.CallExpression, JsxNode>;
+  /** The node of the file that a node of the copy is a copy of. */
+  sourceOf: (node: t.Node) => t.Node | undefined;
 };
 
 /**
@@ -52,7 +54,7 @@ export function holdsSourceJsx(ast: t.File): boolean {
  */
 export function lowerJsx(source: t.File): LoweredJsx {
   const ast = t.cloneNode(source, true);
-  const written = pairJsxNodes(ast, source);
+  const written = pairNodes(ast, source);
   const elements: LoweredJsx['elements'] = new Map();
   const names: Partial<Record<'jsx' | 'jsxs' | 'Fragment', t.Identifier>> = {};
 
@@ -75,6 +77,8 @@ export function lowerJsx(source: t.File): LoweredJsx {
           key = value;
           continue;
         }
+        // Children between the tags replace a `children` attribute
+        if (children.length > 0 && isChildrenAttribute(attribute)) continue;
         props.push(
           t.inherits(
             t.objectProperty(lowerAttributeName(attribute.name), value),
@@ -105,7 +109,7 @@ export function lowerJsx(source: t.File): LoweredJsx {
       node
     );
     const origin = written.get(node);
-    if (origin) elements.set(call, origin);
+    if (origin) elements.set(call, origin as JsxNode);
     // An element given as an attribute without braces: icon=<Icon />
     path.replaceWith(
       path.parentPath.isJSXAttribute() ? t.jsxExpressionContainer(call) : call
@@ -121,6 +125,9 @@ export function lowerJsx(source: t.File): LoweredJsx {
       | t.TSTypeAssertion
     >
   ) => {
+    // A wrapper around the value goes around its assertion too
+    const origin = written.get(path.node);
+    if (origin) written.set(path.node.expression, origin);
     path.replaceWith(path.node.expression);
   };
   traverse(ast, {
@@ -139,17 +146,19 @@ export function lowerJsx(source: t.File): LoweredJsx {
               : []
         );
         if (specifiers.length === 0) return;
-        path.unshiftContainer(
+        const [added] = path.unshiftContainer(
           'body',
           t.importDeclaration(
             specifiers,
             t.stringLiteral(REACT_IMPORT_SOURCES.JSX_RUNTIME)
           )
         );
+        // The passes look these names up in the scope Babel keeps for this copy
+        path.scope.registerDeclaration(added);
       },
     },
   });
-  return { ast, elements };
+  return { ast, elements, sourceOf: (node) => written.get(node) };
 }
 
 function uid(path: NodePath, name: string): t.Identifier {
@@ -187,7 +196,19 @@ function lowerAttributeName(
     : t.stringLiteral(name.name);
 }
 
-function lowerAttributeValue(value: t.JSXAttribute['value']): t.Expression {
+/** Whether an attribute gives an element its children: <p children="Hello" />. */
+export function isChildrenAttribute(
+  attribute: t.JSXAttribute | t.JSXSpreadAttribute
+): attribute is t.JSXAttribute {
+  return (
+    t.isJSXAttribute(attribute) &&
+    t.isJSXIdentifier(attribute.name, { name: 'children' })
+  );
+}
+
+export function lowerAttributeValue(
+  value: t.JSXAttribute['value']
+): t.Expression {
   if (!value) return t.booleanLiteral(true);
   // As it is written, line breaks included: the CLI and esbuild keep them, where Babel's JSX transform makes each a space
   if (t.isStringLiteral(value)) return t.stringLiteral(value.value);
@@ -198,11 +219,11 @@ function lowerAttributeValue(value: t.JSXAttribute['value']): t.Expression {
     : t.booleanLiteral(true);
 }
 
-/** Walks a copy and its original together: which JSX node each copy is of. */
-function pairJsxNodes(copy: t.Node, original: t.Node): Map<JsxNode, JsxNode> {
-  const pairs = new Map<JsxNode, JsxNode>();
+/** Walks a copy and its original together: which node each node of the copy is a copy of. */
+function pairNodes(copy: t.Node, original: t.Node): Map<t.Node, t.Node> {
+  const pairs = new Map<t.Node, t.Node>();
   const walk = (a: t.Node, b: t.Node) => {
-    if (t.isJSXElement(a) || t.isJSXFragment(a)) pairs.set(a, b as JsxNode);
+    pairs.set(a, b);
     for (const key of t.VISITOR_KEYS[a.type] ?? []) {
       const left = (a as unknown as Record<string, unknown>)[key];
       const right = (b as unknown as Record<string, unknown>)[key];

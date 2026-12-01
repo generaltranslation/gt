@@ -88,6 +88,7 @@ import {
 import { jsxInsertionPass } from './passes/jsxInsertionPass';
 import { holdsSourceJsx, lowerJsx } from './transform/jsx-source/lowerJsx';
 import { writeBack } from './transform/jsx-source/writeBack';
+import type { JsxInsertion } from './processing/jsx-insertion/processCallExpression';
 import {
   createPrecomputedMessageSupport,
   createRuntimeNotFoundWarning,
@@ -396,8 +397,15 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
           }
 
           // Pass 1: Jsx insertion
-          if (state.settings.enableAutoJsxInjection && !lowered) {
-            traverse(jsxAst, jsxInsertionPass(state));
+          const insertions: JsxInsertion[] = [];
+          if (state.settings.enableAutoJsxInjection) {
+            traverse(
+              jsxAst,
+              jsxInsertionPass(
+                state,
+                lowered && ((insertion) => insertions.push(insertion))
+              )
+            );
           }
 
           // Pass 2: Collection
@@ -415,7 +423,9 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
 
           if (injectionRan) {
             traverse(jsxAst, injectionPass(state));
-            if (lowered) writeBack(lowered);
+          }
+          if (lowered && (injectionRan || insertions.length > 0)) {
+            writeBack(ast, lowered, insertions);
           }
 
           // Pass 3b: $_hash injection for tagged templates

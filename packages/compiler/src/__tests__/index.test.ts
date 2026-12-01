@@ -579,6 +579,158 @@ describe('source JSX', () => {
   });
 });
 
+describe('automatic JSX translation of source JSX', () => {
+  const lowerWithBabel = async (code: string) =>
+    (await import('@babel/core')).transformSync(code, {
+      babelrc: false,
+      configFile: false,
+      plugins: [
+        ['@babel/plugin-transform-react-jsx', { runtime: 'automatic' }],
+      ],
+    })!.code!;
+  // What a file does, whatever order its props and imports were written in.
+  const shape = (code: string) => {
+    const ast = parser.parse(code, { sourceType: 'module' });
+    ast.program.body = ast.program.body.filter(
+      (statement) =>
+        statement.type !== 'ImportDeclaration' ||
+        statement.source.value !== 'react/jsx-runtime'
+    );
+    const sortProps = (node: unknown): void => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) return node.forEach(sortProps);
+      const record = node as Record<string, unknown>;
+      if (record.type === 'ObjectExpression') {
+        (record.properties as { key?: { name?: string } }[]).sort((a, b) =>
+          (a.key?.name ?? '').localeCompare(b.key?.name ?? '')
+        );
+      }
+      for (const key of Object.keys(record)) {
+        if (key !== 'loc') sortProps(record[key]);
+      }
+    };
+    sortProps(ast.program);
+    // The compiled form keeps jsxs() around children that became one wrapper
+    return generate(ast, { compact: true, comments: false })
+      .code.replace(/\b_?jsxs?\b/g, 'jsx')
+      .replace(/\b_Fragment\b/g, 'Fragment');
+  };
+  const options = { gtConfig: parsingFlags({ enableAutoJsxInjection: true }) };
+
+  it.each([
+    '<div>Hello {name}</div>',
+    '<div>\n        Hello {firstName},\n        welcome to {city}!\n      </div>',
+    '<div><Select value={x}>Fallback {name}</Select></div>',
+    '<div><Plural n={count} one={count}>You have {count} items</Plural></div>',
+    '<div>Status: {isActive ? <span>Active</span> : <span>Inactive</span>}</div>',
+    '<div>Hello <Derive>{getX()}</Derive> and {z}</div>',
+    '<Card header={<h1>Title {count}</h1>}>Body</Card>',
+    '<Plural n={count} one="one file">{count} files</Plural>',
+    '<section><h1>Title</h1><p>{body}</p><>More <b>{bold}</b> text</></section>',
+    '<div><T>Hello <Var>{name}</Var></T> and {name}</div>',
+    '<div><Num>{count}</Num>{count}</div>',
+    '<p children="Hello"></p>',
+    '<div>{["Hello ", name]}</div>',
+    '<Card children={["Hello ", name, <b>{count}</b>]} />',
+    '<div>Total: {[count, " of ", total]}</div>',
+  ])('writes onto %s what it writes onto its compiled form', async (jsx) => {
+    const code = `
+        import { Select, Plural, Derive, T, Var, Num } from 'gt-react';
+        export const App = () => ${jsx};
+      `;
+    const source = await runPlugin(options, code, { files: ['App.jsx'] });
+    const compiled = await runPlugin(options, await lowerWithBabel(code), {
+      files: ['App.jsx'],
+    });
+
+    expect(source.outputs[0] ?? code).not.toContain('jsx-runtime');
+    expect(shape(await lowerWithBabel(source.outputs[0] ?? code))).toBe(
+      shape(compiled.outputs[0] ?? (await lowerWithBabel(code)))
+    );
+  });
+
+  it('wraps the children between the tags, which replace a children attribute', async () => {
+    const { outputs } = await runPlugin(
+      options,
+      `export const App = () => <p children="Unused">Hello</p>;`
+    );
+
+    expect(outputs[0]).toMatch(
+      /<p children="Unused"><GtInternalTranslateJsx _hash="[0-9a-f]{16}">Hello<\/GtInternalTranslateJsx><\/p>/
+    );
+  });
+
+  it('writes a children attribute back as an attribute', async () => {
+    const { outputs } = await runPlugin(
+      options,
+      `export const App = () => <p children="Hello" />;`
+    );
+
+    expect(outputs[0]).toMatch(
+      /<p children=\{<GtInternalTranslateJsx _hash="[0-9a-f]{16}">\{"Hello"\}<\/GtInternalTranslateJsx>\} \/>/
+    );
+  });
+
+  it('wraps inside an element given as an attribute without braces', async () => {
+    const { outputs } = await runPlugin(
+      options,
+      `export const App = ({ name }) => <Card icon=<b>Bold {name}</b> />;`
+    );
+
+    expect(outputs[0]).toMatch(
+      /<Card icon=<b><GtInternalTranslateJsx _hash="[0-9a-f]{16}">Bold <GtInternalVar>\{name\}<\/GtInternalVar><\/GtInternalTranslateJsx><\/b> \/>/
+    );
+  });
+
+  it('wraps a value with its type assertion', async () => {
+    const { outputs } = await runPlugin(
+      options,
+      `export const App = ({ name }: { name: unknown }) => <div>Hello {name as string}</div>;`
+    );
+
+    expect(outputs[0]).toContain(
+      'Hello <GtInternalVar>{name as string}</GtInternalVar>'
+    );
+  });
+
+  it('wraps without a hash when hashes are left to the browser', async () => {
+    const { outputs } = await runPlugin(
+      { ...options, compileTimeHash: false },
+      `export const App = ({ name }) => <div>Hello {name}</div>;`
+    );
+
+    expect(outputs[0]).toContain(
+      '<div><GtInternalTranslateJsx>Hello <GtInternalVar>{name}</GtInternalVar></GtInternalTranslateJsx></div>'
+    );
+  });
+
+  it('hashes children written as a list in a file with no other JSX', async () => {
+    const { outputs } = await runPlugin(
+      options,
+      `export const App = ({ name }) => <p>{["Hello ", name]}</p>;`,
+      { files: ['App.jsx'] }
+    );
+
+    expect(outputs[0]).toMatch(
+      /<p><GtInternalTranslateJsx _hash="[0-9a-f]{16}">\{\["Hello ", <GtInternalVar>\{name\}<\/GtInternalVar>\]\}<\/GtInternalTranslateJsx><\/p>/
+    );
+  });
+
+  it('wraps the text and the value in the source, and imports what it wraps them in', async () => {
+    const { outputs } = await runPlugin(
+      options,
+      `export const App = ({ name }: { name: string }) => <div>Hello {name}</div>;`
+    );
+
+    expect(outputs[0]).toMatch(
+      /^import \{ GtInternalTranslateJsx, GtInternalVar \} from ['"]gt-react['"];/
+    );
+    expect(outputs[0]).toMatch(
+      /<div><GtInternalTranslateJsx _hash="[0-9a-f]{16}">Hello <GtInternalVar>\{name\}<\/GtInternalVar><\/GtInternalTranslateJsx><\/div>/
+    );
+  });
+});
+
 describe('source map of the transform', () => {
   // A <T>, a t template and a plain call on one line: the compiler writes a
   // hash into each of the first two, which moves the third
