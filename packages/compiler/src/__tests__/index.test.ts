@@ -21,6 +21,7 @@ import gtUnplugin, {
 import type { GTUnpluginOptions } from '../index';
 import { hashSource } from 'generaltranslation/id';
 import { locate, trace } from './sourcePositions';
+import { transformOf } from './transformWithPlugin';
 
 // These tests drive the real unplugin transform, because config loading and
 // the gating between passes live in index.ts.
@@ -100,10 +101,9 @@ async function runPlugin(
   const cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(cwd);
   const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
   try {
-    const { transform } = gtUnplugin.raw(options, { framework: 'vite' });
-    if (typeof transform !== 'function') {
-      throw new Error('Expected transform hook to be a function');
-    }
+    const transform = transformOf(
+      gtUnplugin.raw(options, { framework: 'vite' })
+    );
     const outputs: (string | null)[] = [];
     for (const file of files) {
       const result: TransformResult = await transform.call(
@@ -536,10 +536,9 @@ describe('source JSX', () => {
       'export const App = () => [<T>Hello</T>, report(1)];',
     ].join('\n');
     const file = path.join(createProject(), 'App.tsx');
-    const { transform } = gtUnplugin.raw(undefined, { framework: 'rollup' });
-    if (typeof transform !== 'function') {
-      throw new Error('Expected transform hook to be a function');
-    }
+    const transform = transformOf(
+      gtUnplugin.raw(undefined, { framework: 'rollup' })
+    );
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const result: TransformResult = await transform.call(
       { ...testContext, getNativeBuildContext: () => undefined as never },
@@ -828,14 +827,11 @@ describe('source map of the transform', () => {
       const plugin = gtUnplugin.raw({ precomputeMessages: false }, {
         framework,
       } as Parameters<typeof gtUnplugin.raw>[1]);
-      if (typeof plugin.transform !== 'function') {
-        throw new Error('Expected transform hook to be a function');
-      }
       const { configResolved } = plugin.vite ?? {};
       if (viteConfig && typeof configResolved === 'function') {
         await configResolved.call({} as never, viteConfig as never);
       }
-      const result: TransformResult = await plugin.transform.call(
+      const result: TransformResult = await transformOf(plugin).call(
         {
           ...testContext,
           getNativeBuildContext: () => native as never,
@@ -1134,6 +1130,130 @@ describe('source map of the transform', () => {
   );
 });
 
+describe('running before the other transforms', () => {
+  it.each(['vite', 'rollup', 'esbuild'] as const)(
+    'asks %s to run its transform first',
+    (framework) => {
+      const plugin = gtUnplugin.raw(PROJECT_SETTINGS, { framework });
+      expect(plugin.transform).toMatchObject({ order: 'pre' });
+      expect(plugin.enforce).toBeUndefined();
+    }
+  );
+
+  it.each(['webpack', 'rspack'] as const)(
+    'asks %s to run its loader before the others',
+    (framework) => {
+      const plugin = gtUnplugin.raw(PROJECT_SETTINGS, {
+        framework,
+      } as Parameters<typeof gtUnplugin.raw>[1]);
+      expect(plugin.enforce).toBe('pre');
+    }
+  );
+
+  it('reads the syntax a TypeScript file holds before it is compiled', async () => {
+    const code = `
+      import config from './config.json' with { type: 'json' };
+      import { T } from 'gt-react';
+      class Store { accessor open = false; }
+      export async function App() {
+        await using lock = acquire(config);
+        return <T>Hello world</T> satisfies unknown;
+      }
+    `;
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { outputs } = await runPlugin(undefined, code);
+    const reported = error.mock.calls.flat();
+    error.mockRestore();
+
+    expect(reported).toEqual([]);
+    expect(outputs[0]).toContain('<T _hash="');
+    expect(outputs[0]).toContain('await using lock = acquire(config);');
+  });
+
+  it.each([
+    'const t = useGT() as GT;',
+    'const t = useGT()!;',
+    'const t = <GT>(await getGT());',
+  ])('hashes a template whose tag comes from %s', async (declaration) => {
+    const { outputs } = await runPlugin(
+      undefined,
+      `import { useGT, getGT, type GT } from 'gt-react';\n${declaration}\nexport const label = t\`Save\`;`,
+      { files: ['label.ts'] }
+    );
+    expect(outputs[0]).toContain('t({ $_hash: "');
+  });
+
+  // What React Compiler makes of <T><p>From <Var>{from}</Var> to <Var>{to}</Var>.</p></T>
+  const COMPILED_BY_REACT = `
+    import { c as _c } from 'react/compiler-runtime';
+    import { T, Var, useGT } from 'gt-react';
+    export function Journey({ from, to }) {
+      const $ = _c(4);
+      const t = useGT();
+      let t0;
+      if ($[0] !== from) { t0 = <Var>{from}</Var>; $[0] = from; $[1] = t0; } else { t0 = $[1]; }
+      let t1;
+      if ($[2] !== to) { t1 = <Var>{to}</Var>; $[2] = to; $[3] = t1; } else { t1 = $[3]; }
+      return <T><p title={t\`Route\`}>From {t0} to {t1}.</p></T>;
+    }
+  `;
+
+  it.each([
+    ['a type', `import type { c } from 'react-compiler-runtime';`],
+    [
+      'another helper',
+      `import { clearRenderCounterRegistry } from 'react-compiler-runtime';`,
+    ],
+    ['its namespace', `import * as runtime from 'react-compiler-runtime';`],
+  ])(
+    'reads a file that imports %s from the runtime of React Compiler, which it has not compiled',
+    async (_, runtime) => {
+      const { outputs, warnings } = await runPlugin(
+        undefined,
+        `${runtime}\nimport { T } from 'gt-react';\nexport const App = () => <T>Save</T>;`
+      );
+
+      expect(outputs[0]).toContain('<T _hash="');
+      expect(
+        warnings.filter((warning) => String(warning).includes('React Compiler'))
+      ).toEqual([]);
+    }
+  );
+
+  it.each([
+    ['react/compiler-runtime', 'React 19'],
+    ['react-compiler-runtime', 'React 17 and 18'],
+  ])(
+    'leaves the <T> of a file React Compiler compiled first (%s, for %s) to the browser, and says so once',
+    async (runtime) => {
+      const { outputs, warnings } = await runPlugin(
+        { gtConfig: parsingFlags({ enableAutoJsxInjection: true }) },
+        COMPILED_BY_REACT.replace('react/compiler-runtime', runtime),
+        {
+          files: ['Journey.tsx', 'Other.tsx'],
+        }
+      );
+
+      for (const output of outputs) {
+        expect(output).toContain('t({ $_hash: "');
+        expect(output).not.toContain('_hash=');
+      }
+      const said = warnings.filter((warning) =>
+        String(warning).includes('React Compiler')
+      );
+      expect(said).toHaveLength(1);
+      expect(said[0]).toContain(
+        'List the General Translation plugin before the plugin that runs React Compiler'
+      );
+      expect(said[0]).toContain('Journey.tsx');
+      // With automatic JSX translation on, its text is not wrapped, which the warning has to say
+      expect(said[0]).toContain(
+        'text that enableAutoJsxInjection would wrap is left untranslated'
+      );
+    }
+  );
+});
+
 describe('bundler adapters', () => {
   it('exposes a factory for every supported bundler, including rspack', () => {
     for (const adapter of [webpack, vite, rollup, rspack, esbuild]) {
@@ -1143,6 +1263,6 @@ describe('bundler adapters', () => {
 
   it('builds a raw rspack plugin that exposes a transform hook', () => {
     const plugin = gtUnplugin.raw(PROJECT_SETTINGS, { framework: 'rspack' });
-    expect(typeof plugin.transform).toBe('function');
+    expect(typeof transformOf(plugin)).toBe('function');
   });
 });

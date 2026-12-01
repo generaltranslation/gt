@@ -71,6 +71,8 @@ function adaptCompilerPlugin(plugin: Plugin): Plugin {
   return {
     ...plugin,
     transform: {
+      // The compiler asks to run before the other transforms
+      ...(typeof transform === 'object' && { order: transform.order }),
       filter: { id: { exclude: NODE_MODULES_PATTERN } },
       handler(code, id, transformOptions) {
         if (NODE_MODULES_PATTERN.test(id)) return null;

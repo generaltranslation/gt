@@ -209,6 +209,13 @@ describe('gtTanstackStart', () => {
     });
   });
 
+  it('keeps the compiler ahead of the other transforms, so it reads a file before React Compiler does', () => {
+    const { plugins } = createPlugins(BABEL);
+    const compiler = findPlugin(plugins, COMPILER_PLUGIN_NAME)!;
+
+    expect(compiler.transform).toMatchObject({ order: 'pre' });
+  });
+
   it('warns when the GT compiler plugin is registered more than once', () => {
     const { plugins, root } = createPlugins(BABEL);
     const compiler = findPlugin(plugins, COMPILER_PLUGIN_NAME)!;

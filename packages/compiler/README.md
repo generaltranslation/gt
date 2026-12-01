@@ -34,6 +34,8 @@ export default {
 };
 ```
 
+The plugin reads each file before the other transforms of the build do, wherever it is listed in the `plugins` of a Vite or Rollup config, and as a pre-loader in webpack and rspack. It writes the hash of each `<T>` onto your JSX and leaves the JSX for the plugins that follow, so it works with React Compiler, whichever plugin runs it.
+
 ## React Compiler
 
 React Compiler skips a component or hook that contains a tagged template with values, such as `` t`Hello, ${{ name }}!` ``. The Babel plugin `lowerTaggedTemplates` rewrites each GT tagged template with values into a call that passes the same strings array, so React Compiler compiles it. List it in `plugins`, which run before presets, such as Expo's:
