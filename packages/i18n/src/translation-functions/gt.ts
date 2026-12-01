@@ -179,9 +179,10 @@ export async function loadCreateGTParams({
 
 /**
  * The lookup of a GT bound to the default locale, where a message is its own
- * entry. The binding holds when GT is set up again with another default.
+ * entry: its GT asks nothing and hashes nothing. The binding holds when GT is
+ * set up again with another default.
  */
-const lookupSource: LookupTreeTranslation = (tree) => tree;
+export const lookupSource: LookupTreeTranslation = (tree) => tree;
 
 function translateMiss(
   tree: MessageTree,

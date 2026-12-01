@@ -40,6 +40,12 @@ import { initializeGTSRAClient } from '../../setup/initializeGTSRAClient';
 import { GTProvider } from '../GTProvider.client';
 import { GTProvider as ServerGTProvider } from '../GTProvider.server';
 
+// Counts the hashes, which are a SHA-256 each, without changing them.
+vi.mock('generaltranslation/id', async (importOriginal) => {
+  const id = await importOriginal<typeof import('generaltranslation/id')>();
+  return { ...id, hashSource: vi.fn(id.hashSource) };
+});
+
 const key = hashSource({ source: 'Save', dataFormat: 'MESSAGE_TREE' });
 const name = 'Bo';
 const greeting = msg`Hello, ${{ name }}!`;
@@ -155,6 +161,33 @@ describe('GTProvider without translations', () => {
     expect(shown()).toBe('de:undefined:Speichern');
     expect(document.documentElement.lang).toBe('de');
     expect(document.documentElement.dir).toBe('ltr');
+  });
+
+  it('hashes nothing to render the default locale through its hooks', async () => {
+    function Messages() {
+      const t = useGT();
+      const m = useMessages();
+      return (
+        <>
+          {t`Save`}|{t`Hello, ${{ name }}!`}|{m('Close')}
+        </>
+      );
+    }
+    vi.mocked(hashSource).mockClear();
+
+    await act(async () => {
+      root.render(
+        <GTProvider locale='en'>
+          <Messages />
+        </GTProvider>
+      );
+    });
+
+    expect(shown()).toBe('Save|Hello, Bo!|Close');
+    expect(getCurrentMessages()!('Close')).toBe('Close');
+    expect((await getGT())`Save`).toBe('Save');
+    expect((await getMessages())('Close')).toBe('Close');
+    expect(hashSource).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -815,6 +848,69 @@ describe('GTProvider without translations', () => {
       expect(shown()).toBe('fr:undefined:Outer');
       expect((await getGT())`Save`).toBe('Outer');
       expect((await getMessages())('Save')).toBe('Outer');
+    });
+
+    it('do not count the entries of a translated locale’s catalog', async () => {
+      const fr = { [key]: 'Enregistrer' };
+      await act(async () => {
+        root.render(
+          <GTProvider locale='fr' translations={{ fr }}>
+            <Probe />
+          </GTProvider>
+        );
+      });
+      const keys = vi.spyOn(Object, 'keys');
+
+      expect((await getGT())`Save`).toBe('Enregistrer');
+      expect((await getMessages())('Save')).toBe('Enregistrer');
+      expect(getCurrentMessages()!('Save')).toBe('Enregistrer');
+      expect(keys.mock.calls.filter(([counted]) => counted === fr)).toEqual([]);
+    });
+
+    it('keep the lookup they were called with when GT is set up again with another default while they load', async () => {
+      const mount = (fr: Record<string, Content>) =>
+        act(async () => {
+          root.render(
+            <GTProvider locale='fr' translations={{ fr }}>
+              <Probe />
+            </GTProvider>
+          );
+        });
+      await mount({ [key]: 'Enregistrer' });
+      // The cache keeps the translation the provider no longer holds.
+      await mount({});
+      const pending = Promise.all([getGT(), getMessages()]);
+      initializeGTSRAClient({
+        defaultLocale: 'fr',
+        locales: ['fr', 'en'],
+        loadTranslations,
+      });
+      const [t, m] = await pending;
+
+      expect(t`Save`).toBe('Enregistrer');
+      expect(m('Save')).toBe('Enregistrer');
+    });
+
+    it('do not count a catalog that a provider with translation turned off never reads', async () => {
+      await act(async () => {
+        root.render(
+          <GTProvider
+            locale='fr'
+            enableI18n={false}
+            translations={{ fr: { [key]: 'Enregistrer' } }}
+          >
+            <Probe />
+          </GTProvider>
+        );
+      });
+      const keys = vi.spyOn(Object, 'keys');
+      const [t, m] = await Promise.all([getGT(), getMessages()]);
+      const counted = keys.mock.calls.filter(([catalog]) => key in catalog);
+      keys.mockRestore();
+
+      expect(counted).toEqual([]);
+      expect(t`Save`).toBe('Save');
+      expect(m('Save')).toBe('Save');
     });
 
     it('read an entry the provider was given for the default locale, as its hooks do', async () => {

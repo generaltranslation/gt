@@ -3,6 +3,7 @@ import {
   createGT,
   createMessages,
   loadCreateGTParams,
+  lookupSource,
   type CreateGTParams,
 } from 'gt-i18n/internal';
 import {
@@ -10,7 +11,11 @@ import {
   type Published,
 } from '../../condition-store/publishedConditions';
 import { getReadonlyConditionStore } from '../../condition-store/singleton-operations';
-import { lookupTranslation } from '../../i18n-store/utils/translations';
+import {
+  holdsEntries,
+  lookupTranslation,
+  lookupUnderProvider,
+} from '../../i18n-store/utils/translations';
 
 /** Binds to what a mounted provider renders with, else to the condition store, as in an app with no provider. */
 async function loadParams(): Promise<CreateGTParams> {
@@ -25,8 +30,21 @@ async function loadParams(): Promise<CreateGTParams> {
   const params = await loadCreateGTParams(provider);
   const { translations } = provider;
   const lookupInCache = params.lookupTranslation;
-  // With none held for its locale, the cache is all there is to read.
-  if (!lookupInCache || !translations[provider.locale]) return params;
+  // With translation off nothing is read, and with none held for its locale the cache is all there is to read.
+  if (
+    !provider.enableI18n ||
+    !lookupInCache ||
+    !translations[provider.locale]
+  ) {
+    return params;
+  }
+  // Bound to the default locale when the getter was called, where a message is its own entry unless the provider was given one.
+  if (
+    lookupInCache === lookupSource &&
+    !holdsEntries(translations, provider.locale)
+  ) {
+    return params;
+  }
   return {
     ...params,
     // As the provider's hooks do: the translations it holds come before the cache, which every provider on the page writes to.
@@ -87,11 +105,15 @@ export function getCurrentMessages(): M | undefined {
     messages = createMessages({
       getLocale: () => locale,
       getEnableI18n: () => enableI18n,
-      lookupTranslation: (tree, options) =>
-        i18nStore.getTranslateSnapshot(
-          { locale: options.$locale, content: tree, options },
-          translations
-        ),
+      lookupTranslation: lookupUnderProvider(
+        locale,
+        translations,
+        (tree, options) =>
+          i18nStore.getTranslateSnapshot(
+            { locale: options.$locale, content: tree, options },
+            translations
+          )
+      ),
     });
     currentMessages.set(provider, messages);
   }

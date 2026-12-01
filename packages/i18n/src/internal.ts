@@ -2,6 +2,7 @@ export {
   createGT,
   getGT,
   loadCreateGTParams,
+  lookupSource,
   renderCachedMessage,
   type CreateGTParams,
 } from './translation-functions/gt';

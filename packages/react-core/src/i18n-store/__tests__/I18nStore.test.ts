@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { initializeI18nConfig } from 'gt-i18n/internal';
+import { initializeI18nConfig, lookupSource } from 'gt-i18n/internal';
 import { setReactI18nCache } from '../../i18n-cache/singleton-operations';
 import { I18nStore } from '../I18nStore';
 import type { ReactI18nCache } from '../../i18n-cache/ReactI18nCache';
 import type { TranslateLookup } from '../storeTypes';
+import { lookupUnderProvider } from '../utils/translations';
 
 type TestGlobal = typeof globalThis & {
   __generaltranslation?: unknown;
@@ -116,5 +117,43 @@ describe('I18nStore runtime translation failure handling', () => {
     lookupTranslationWithFallback.mockRejectedValueOnce({ code: 'A' });
     await store.translate({ ...lookup, content: 'm5' });
     expect(consoleError).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe('lookupUnderProvider', () => {
+  const lookup = () => undefined;
+
+  beforeEach(() => {
+    resetGTGlobals();
+    initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr'] });
+  });
+
+  it('is the source lookup in the default locale, unless the provider holds an entry for it', () => {
+    expect(lookupUnderProvider('en', {}, lookup)).toBe(lookupSource);
+    expect(lookupUnderProvider('en', { en: {} }, lookup)).toBe(lookupSource);
+    expect(
+      lookupUnderProvider('en', { en: { save: 'Save all' } }, lookup)
+    ).toBe(lookup);
+    expect(lookupUnderProvider('fr', {}, lookup)).toBe(lookup);
+    expect(lookupUnderProvider('fr', { fr: {} }, lookup)).toBe(lookup);
+  });
+
+  it('counts the keys of a catalog once, however many components read it', () => {
+    let counted = 0;
+    const catalog = new Proxy<Record<string, string>>(
+      { save: 'Save all' },
+      {
+        ownKeys(target) {
+          counted++;
+          return Reflect.ownKeys(target);
+        },
+      }
+    );
+
+    for (let components = 0; components < 3; components++) {
+      expect(lookupUnderProvider('en', { en: catalog }, lookup)).toBe(lookup);
+    }
+
+    expect(counted).toBe(1);
   });
 });
