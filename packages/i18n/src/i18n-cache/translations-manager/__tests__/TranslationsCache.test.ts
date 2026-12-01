@@ -5,6 +5,21 @@ import { hashContent } from '../../../utils/hashContent';
 import { LookupOptions } from '../../../translation-functions/types/options';
 import type { Content } from '@generaltranslation/format';
 
+// Lets a test stand in front of the table a cache makes of what it is given.
+const tables = vi.hoisted(() => ({
+  wrap: undefined as ((table: object) => object) | undefined,
+}));
+vi.mock('../../../utils/copyJson', async (importOriginal) => {
+  const { copyJson } =
+    await importOriginal<typeof import('../../../utils/copyJson')>();
+  return {
+    copyJson: (value: object) => {
+      const copy = copyJson(value);
+      return tables.wrap ? tables.wrap(copy) : copy;
+    },
+  };
+});
+
 // Helper to build a key and hash for test messages
 function makeKey<T extends Content>(
   content: T,
@@ -132,27 +147,22 @@ describe('TranslationsCache', () => {
     const held = makeKey('Hello');
     const added = makeKey('Goodbye');
     const operations: string[] = [];
-    const clone = structuredClone;
-    const cloneSpy = vi
-      .spyOn(globalThis, 'structuredClone')
-      .mockImplementationOnce(
-        (value) =>
-          new Proxy(clone(value), {
-            ownKeys(table) {
-              operations.push('ownKeys');
-              return Reflect.ownKeys(table);
-            },
-            get(table, hash, receiver) {
-              operations.push(`get ${String(hash)}`);
-              return Reflect.get(table, hash, receiver);
-            },
-          })
-      );
+    tables.wrap = (table) =>
+      new Proxy(table, {
+        ownKeys(target) {
+          operations.push('ownKeys');
+          return Reflect.ownKeys(target);
+        },
+        get(target, hash, receiver) {
+          operations.push(`get ${String(hash)}`);
+          return Reflect.get(target, hash, receiver);
+        },
+      });
     const cache = new TranslationsCache<string>({
       init: { [held.hash]: 'Bonjour' },
       translateMany: mockTranslateMany,
     });
-    cloneSpy.mockRestore();
+    tables.wrap = undefined;
 
     cache.update({ [added.hash]: 'Au revoir' });
 

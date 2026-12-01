@@ -1,4 +1,5 @@
 import { LookupOptions } from '../../translation-functions/types/options';
+import { copyJson } from '../../utils/copyJson';
 import { hashContent } from '../../utils/hashContent';
 import { dedupePending } from './utils/dedupePending';
 import type { Content } from '@generaltranslation/format';
@@ -139,7 +140,7 @@ export class TranslationsCache<TranslationValue extends Content> {
     // update() merges into this table, so it is a copy no caller holds, and
     // gt-svelte tells a reloaded locale by its values being new objects. A
     // loader can resolve nothing, whatever its type says.
-    this.cache = structuredClone(init ?? {});
+    this.cache = copyJson(init ?? {});
     this.translateMany = translateMany;
     this.batchConfig = normalizeBatchConfig(batchConfig);
     this.onMiss = onMiss;
@@ -181,7 +182,7 @@ export class TranslationsCache<TranslationValue extends Content> {
   }
 
   public getInternalCache(): Record<Hash, TranslationValue> {
-    return structuredClone(this.cache);
+    return copyJson(this.cache);
   }
 
   private getCacheKey(key: TranslationKey<TranslationValue>): Hash {

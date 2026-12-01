@@ -12,6 +12,7 @@ import { buildSiteMessage, withSiteHash } from './buildMessage';
 import { isTemplateStringsArray, type GTOptions } from './gt';
 import type { CheckHoles } from './placeholders';
 import { hashMessageTree, type MessageTreeMetadata } from './renderMessage';
+import { copyJson } from '../utils/copyJson';
 
 // A formatting option as isMsg vouches for it: a string, number or boolean, not one of the values Intl allows.
 type Unchecked<T> = T extends string
@@ -111,25 +112,16 @@ function fromTemplate(
   const keyed = { ...metadata, $_hash };
   return {
     // The call site keeps its tree and formats for the next call, so each msg gets its own copy.
-    tree: site ? copy(tree) : tree,
+    tree: site ? copyJson(tree) : tree,
     // A plain object: React rejects null-prototype objects as props.
     values: { ...values },
-    formats: site ? copy(formats) : formats,
+    formats: site ? copyJson(formats) : formats,
     // A msg made on every render, as one returned from a function, is hashed once at its call site.
     $_hash:
       (site && withSiteHash(site, keyed).$_hash) ??
       hashMessageTree(tree, keyed),
     ...metadata,
   };
-}
-
-function copy<T>(value: T): T {
-  if (Array.isArray(value)) return value.map(copy) as T;
-  if (typeof value !== 'object' || value === null) return value;
-  // fromEntries defines own properties, so a branch named `__proto__` stays one.
-  return Object.fromEntries(
-    Object.entries(value).map(([key, entry]) => [key, copy(entry)])
-  ) as T;
 }
 
 /**
