@@ -86,6 +86,8 @@ import {
   type ViteSourceMapConfig,
 } from './utils/sourceMapRequest';
 import { jsxInsertionPass } from './passes/jsxInsertionPass';
+import { holdsSourceJsx, lowerJsx } from './transform/jsx-source/lowerJsx';
+import { writeBack } from './transform/jsx-source/writeBack';
 import {
   createPrecomputedMessageSupport,
   createRuntimeNotFoundWarning,
@@ -373,10 +375,18 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
           // Parse the code into AST
           const ast = parser.parse(code, {
             sourceType: 'module',
-            plugins: ['jsx', 'typescript', 'decorators-legacy'],
+            // In a .ts file `<T>value` is a type assertion, not an element
+            plugins: [
+              ...(id.endsWith('.ts') ? [] : (['jsx'] as const)),
+              'typescript',
+              'decorators-legacy',
+            ],
             allowImportExportEverywhere: true,
             allowReturnOutsideFunction: true,
           });
+          // A file no JSX transform has run on yet: the passes read a lowered copy, and what they write is written back onto its JSX
+          const lowered = holdsSourceJsx(ast) ? lowerJsx(ast) : undefined;
+          const jsxAst = lowered?.ast ?? ast;
 
           if (
             state.settings.chunkTranslations &&
@@ -386,12 +396,12 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
           }
 
           // Pass 1: Jsx insertion
-          if (state.settings.enableAutoJsxInjection) {
-            traverse(ast, jsxInsertionPass(state));
+          if (state.settings.enableAutoJsxInjection && !lowered) {
+            traverse(jsxAst, jsxInsertionPass(state));
           }
 
           // Pass 2: Collection
-          traverse(ast, collectionPass(state));
+          traverse(jsxAst, collectionPass(state));
 
           // Handle errors
           if (handleErrors(state)) {
@@ -404,7 +414,8 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
             hasCollectionContent && state.settings.compileTimeHash;
 
           if (injectionRan) {
-            traverse(ast, injectionPass(state));
+            traverse(jsxAst, injectionPass(state));
+            if (lowered) writeBack(lowered);
           }
 
           // Pass 3b: $_hash injection for tagged templates
