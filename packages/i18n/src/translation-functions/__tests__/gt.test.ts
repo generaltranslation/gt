@@ -654,9 +654,89 @@ describe('call sites', () => {
     });
   });
 
-  it('keeps no site for a template with a helper, which is built on every render', () => {
-    const { site } = greet(plural({ count: 2 }, { other: 'any' }));
+  // One template again, with a helper in its hole.
+  const count = (hole: unknown) =>
+    ((strings: TemplateStringsArray, ...holes: unknown[]) => ({
+      site: buildSiteMessage(strings, holes),
+      built: buildMessage(strings, holes),
+    }))`You have ${hole} in ${{ folder: 'src' }}`;
+  // One call site per part too, as written in a component.
+  const files = (total: number, other = 'files') =>
+    plural(
+      { total },
+      { one: part`${n} file`, other: part`${n} ${derive(other as 'files')}` }
+    );
+
+  it('builds the tree of a template with helpers once while they keep their shape', () => {
+    const { site: first } = count(files(1));
+    const { site: second, built } = count(files(21));
+    expect(first.site).toBeDefined();
+    expect(second.tree).toBe(first.tree);
+    expect(second.tree).toEqual(built.tree);
+    expect({ ...second.values }).toEqual({ total: 21, folder: 'src' });
+    expect(second.formats).toEqual(built.formats);
+
+    const price = (amount: number, currency: string) =>
+      count(num({ amount }, { style: 'currency', currency }));
+    expect(price(2, 'USD').site.tree).toBe(price(3, 'USD').site.tree);
+    expect(price(4, 'EUR').site).toEqual(
+      expect.objectContaining(price(4, 'EUR').built)
+    );
+  });
+
+  it.each([
+    [
+      'another branch text',
+      plural({ total: 2 }, { one: 'one', other: 'more' }),
+    ],
+    ['another branch', plural({ total: 2 }, { other: 'more' })],
+    ['a part written elsewhere', plural({ total: 2 }, { other: part`${n}` })],
+    ['another name', plural({ files: 2 }, { one: 'one', other: 'many' })],
+    ['another helper', select({ total: 'one' }, { one: 'one', other: 'many' })],
+    ['another option', num({ total: 2 }, { style: 'percent' })],
+    ['a value named like a helper', { plural: 2 }],
+    [
+      'the first helper again',
+      plural({ total: 2 }, { one: 'one', other: 'many' }),
+    ],
+  ])('builds the tree again for a helper with %s', (_, hole) => {
+    count(plural({ total: 1 }, { one: 'one', other: 'many' }));
+    const { site, built } = count(hole);
+    expect(site.tree).toEqual(built.tree);
+    expect(site.values).toEqual(built.values);
+    expect(site.formats).toEqual(built.formats);
+  });
+
+  it('builds the tree again for other derived text, which is part of it', () => {
+    const { site: first } = count(files(1));
+    const { site, built } = count(files(2, 'documents'));
+    expect(site.tree).not.toBe(first.tree);
+    expect(site.tree).toEqual(built.tree);
+    expect(JSON.stringify(site.tree)).toContain('documents');
+  });
+
+  it('keeps the shared empty values of a template without holes', () => {
+    const save = () =>
+      ((strings: TemplateStringsArray, ...holes: unknown[]) =>
+        buildSiteMessage(strings, holes))`Save`;
+    expect(save().tree).toBe('Save');
+    const again = save();
+    expect(again.tree).toBe('Save');
+    expect(save().values).toBe(again.values);
+    expect(Object.isFrozen(again.values)).toBe(true);
+  });
+
+  it('checks the values of a tree with helpers that it reuses', () => {
+    count(files(1));
+    expect(() =>
+      count(plural({ folder: 2 }, { one: part`${n} file`, other: 'files' }))
+    ).toThrow('"folder" is bound to different values');
+  });
+
+  it('keeps no site for a helper given a value without a name, which the builder numbers', () => {
+    const { site, built } = count(plural(2, { one: 'one', other: 'many' }));
     expect(site.site).toBeUndefined();
+    expect(site.tree).toEqual(built.tree);
   });
 });
 

@@ -8,7 +8,7 @@ import {
   NUMBER_CONTEXT_OPTIONS,
 } from '@generaltranslation/icu/internal';
 import type { MessageTreeHashMetadata } from 'generaltranslation/id';
-import { buildMessage } from './buildMessage';
+import { buildSiteMessage, withSiteHash } from './buildMessage';
 import { isTemplateStringsArray, type GTOptions } from './gt';
 import type { CheckHoles } from './placeholders';
 import { hashMessageTree, type MessageTreeMetadata } from './renderMessage';
@@ -106,16 +106,30 @@ function fromTemplate(
   ) {
     return strings[0];
   }
-  const { tree, values, formats } = buildMessage(strings, holes);
+  const { tree, values, formats, site } = buildSiteMessage(strings, holes);
   const metadata = { context, maxChars, requiresReview };
+  const keyed = { ...metadata, $_hash };
   return {
-    tree,
+    // The call site keeps its tree and formats for the next call, so each msg gets its own copy.
+    tree: site ? copy(tree) : tree,
     // A plain object: React rejects null-prototype objects as props.
     values: { ...values },
-    formats,
-    $_hash: hashMessageTree(tree, { ...metadata, $_hash }),
+    formats: site ? copy(formats) : formats,
+    // A msg made on every render, as one returned from a function, is hashed once at its call site.
+    $_hash:
+      (site && withSiteHash(site, keyed).$_hash) ??
+      hashMessageTree(tree, keyed),
     ...metadata,
   };
+}
+
+function copy<T>(value: T): T {
+  if (Array.isArray(value)) return value.map(copy) as T;
+  if (typeof value !== 'object' || value === null) return value;
+  // fromEntries defines own properties, so a branch named `__proto__` stays one.
+  return Object.fromEntries(
+    Object.entries(value).map(([key, entry]) => [key, copy(entry)])
+  ) as T;
 }
 
 /**
