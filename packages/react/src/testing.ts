@@ -1,29 +1,50 @@
-import { initializeGTForTesting as initializeGT } from '@generaltranslation/react-core/pure';
-import { mFallback, type M } from 'gt-i18n';
-import type { ReactNode } from 'react';
+import {
+  getCurrentMessagesForTesting as getCurrentMessages,
+  initializeGTForTesting as initializeGT,
+} from '@generaltranslation/react-core/pure';
+import { createElement, Fragment } from 'react';
+import type { GTProviderProps } from './provider/GTProviderProps';
+import type { InitializeGTSPAParams } from './setup/initializeGTSPA';
 
 initializeGT();
 
 // The names below replace the ones this re-exports: local exports come first.
-// The package's exports give this entry the main entry's declarations, so
-// these take whatever the real ones take and read only what they use.
+// Each takes whatever the real one takes and reads only what it uses.
 export * from './index.client';
+export type {
+  SelectProps,
+  CurrencyProps,
+  DateTimeProps,
+  JsxTranslationOptions,
+  NProps,
+  NumProps,
+  PluralProps,
+  PreparedT,
+  RelativeTimeProps,
+  ResolvedCurrencyProps,
+  ResolvedDateTimeProps,
+  ResolvedNProps,
+  ResolvedNumProps,
+  ResolvedPluralProps,
+  ResolvedRelativeTimeProps,
+} from '@generaltranslation/react-core/components-rsc';
+export type {
+  RelativeTimeFormatOptions,
+  RenderVariable,
+} from '@generaltranslation/react-core/pure';
 
-export { initializeGT };
+export { getCurrentMessages, initializeGT };
 
-/** Like `initializeGT()` here: it loads nothing. */
-export async function initializeGTSPA(
-  config?: Parameters<typeof initializeGT>[0]
-): Promise<void> {
-  initializeGT(config);
+/** Like `initializeGT()` here without a catalog: it loads nothing. */
+export async function initializeGTSPA({
+  defaultLocale,
+  customMapping,
+  timeZone,
+}: InitializeGTSPAParams = {}): Promise<void> {
+  initializeGT({ defaultLocale, customMapping, timeZone });
 }
 
 /** Renders its children: nothing below it needs a provider here. */
-export function GTProvider({ children }: { children?: ReactNode }): ReactNode {
-  return children;
-}
-
-/** Renders the source, as the hooks here do: nothing here needs a provider to be mounted. */
-export function getCurrentMessages(): M {
-  return mFallback;
+export function GTProvider({ children }: GTProviderProps) {
+  return createElement(Fragment, null, children);
 }

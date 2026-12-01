@@ -124,17 +124,6 @@ describe('gt-react package exports', () => {
     ]);
   });
 
-  it('gives gt-react/testing the main entry’s declarations', () => {
-    const { exports } = JSON.parse(
-      readFileSync(join(packageRoot, 'package.json'), 'utf8')
-    );
-    for (const format of ['require', 'import']) {
-      expect(exports['./testing'][format].types).toBe(
-        exports['.'].browser[format].types
-      );
-    }
-  });
-
   it('exports the condition-store factory, t and m from the browser entrypoint', () => {
     node([
       '--conditions=browser',

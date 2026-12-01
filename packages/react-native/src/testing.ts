@@ -1,13 +1,14 @@
 // The main entry loads react-native, which only Metro and a device can run.
 // This one loads none of it, so tests in Node can map `gt-react-native` to it.
-// The package's exports give it the main entry's declarations, so each name
-// here takes whatever the real one takes and reads only what it uses.
+// Each name here takes whatever the real one takes and reads only what it uses.
 import {
-  getI18nConfig,
+  getReadonlyConditionStore,
+  getCurrentMessagesForTesting as getCurrentMessages,
   initializeGTForTesting as initializeGT,
 } from '@generaltranslation/react-core/pure';
-import { mFallback, type M } from 'gt-i18n';
-import type { ReactNode } from 'react';
+import { createElement, Fragment } from 'react';
+import type { GTProviderProps } from './provider/GTProvider';
+import type { GetLocaleParams } from './utils/getLocale';
 
 initializeGT();
 
@@ -27,8 +28,8 @@ export {
 } from '@generaltranslation/react-core/components';
 
 /** Renders its children: nothing below it needs a provider here. */
-export function GTProvider({ children }: { children?: ReactNode }): ReactNode {
-  return children;
+export function GTProvider({ children }: GTProviderProps) {
+  return createElement(Fragment, null, children);
 }
 
 // ===== Hooks ===== //
@@ -76,19 +77,14 @@ export {
   getVersionId,
 } from 'gt-i18n';
 
-/** Renders the source, as the hooks here do: nothing here needs a provider to be mounted. */
-export function getCurrentMessages(): M {
-  return mFallback;
-}
-
 /** There is no native store here, so nothing was saved. */
-export function getLocaleFromNativeStore(): string | null {
+export function getLocaleFromNativeStore(_key?: string): string | null {
   return null;
 }
 
-/** The default locale: there is no device to ask. */
-export function getLocale(): string {
-  return getI18nConfig().getDefaultLocale();
+/** The locale `initializeGT()` renders: there is no device to ask. */
+export function getLocale(_params?: GetLocaleParams): string {
+  return getReadonlyConditionStore().getLocale();
 }
 
 /** There is no device to ask. */
@@ -96,4 +92,19 @@ export function getNativeLocales(): string[] {
   return [];
 }
 
-export { initializeGT };
+export { getCurrentMessages, initializeGT };
+
+// ===== Types ===== //
+export type { GT, GTOptions, M, Msg, Part, Placeholder } from 'gt-i18n';
+export type {
+  CurrencyProps,
+  DateTimeProps,
+  NProps,
+  NumProps,
+  PluralProps,
+  RelativeTimeProps,
+  SelectProps,
+} from '@generaltranslation/react-core/components-rsc';
+export type { GTProviderProps };
+export type { GetLocaleParams };
+export type { InitializeGTForTestingParams as InitializeGTParams } from '@generaltranslation/react-core/pure';

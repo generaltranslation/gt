@@ -1,5 +1,10 @@
+import { hashSource } from 'generaltranslation/id';
+import { createElement } from 'react';
+import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { initializeI18nConfig } from '@generaltranslation/react-core/pure';
+import { msg, n, part, plural } from 'gt-i18n';
+import type { Msg } from '../testing';
 
 // The barrel file re-exports GTProvider, which imports real react-native
 // components. react-native's own entrypoint uses Flow syntax vitest/Vite
@@ -29,6 +34,100 @@ describe('gt-react-native/testing', () => {
     ).toBe('Hello, Ada!');
     expect(testing.getLocale()).toBe('en');
     expect(reactNative.loaded).toBe(false);
+  });
+
+  it('renders a catalog without loading react-native or the app’s loader, until set up without one', async () => {
+    const testing = await import('../testing');
+    const name = 'Ada';
+    const tabs = (count: number) =>
+      msg`${plural({ count }, { one: part`${n} tab`, other: part`${n} tabs` })}` as Msg;
+    const close = msg({ context: 'tab' })`Close ${{ name }}` as Msg;
+    const ru = {
+      [hashSource({
+        dataFormat: 'JSX',
+        source: ['Hello, ', { i: 1, v: 'v' }],
+      })]: ['Привет, ', { i: 1, v: 'v' }],
+      [tabs(1).$_hash]: [
+        [
+          'count',
+          'plural',
+          {
+            one: [0, ' вкладка'],
+            few: [0, ' вкладки'],
+            many: [0, ' вкладок'],
+            other: [0, ' вкладки'],
+          },
+        ],
+      ],
+      [close.$_hash]: ['Закрыть ', ['name']],
+    };
+    const loadTranslations = vi.fn(async () => ru);
+    function Catalog() {
+      const t = testing.useGT();
+      const messages = testing.useMessages();
+      return [
+        createElement(
+          testing.T,
+          null,
+          'Hello, ',
+          createElement(testing.Var, null, name)
+        ),
+        [1, 21, 22]
+          .map(
+            (count) =>
+              t`${plural({ count }, { one: part`${n} tab`, other: part`${n} tabs` })}`
+          )
+          .join(', '),
+        messages(close),
+      ].map((child, index) => createElement('p', { key: index }, child));
+    }
+    const render = async () => {
+      const messages = await testing.getMessages();
+      return [
+        renderToString(
+          createElement(testing.GTProvider, null, createElement(Catalog))
+        ).replace(/<!-- -->/g, ''),
+        messages(tabs(22)),
+        testing.getCurrentMessages()(tabs(22)),
+        testing.getLocale(),
+      ];
+    };
+
+    testing.initializeGT({
+      defaultLocale: 'en',
+      locale: 'ru',
+      translations: { ru },
+      loadTranslations,
+    });
+    expect(await render()).toEqual([
+      '<p>Привет, Ada</p><p>1 вкладка, 21 вкладка, 22 вкладки</p><p>Закрыть Ada</p>',
+      '22 вкладки',
+      '22 вкладки',
+      'ru',
+    ]);
+
+    testing.initializeGT({ defaultLocale: 'en', loadTranslations });
+    expect(await render()).toEqual([
+      '<p>Hello, Ada</p><p>1 tab, 21 tabs, 22 tabs</p><p>Close Ada</p>',
+      '22 tabs',
+      '22 tabs',
+      'en',
+    ]);
+    expect(loadTranslations).not.toHaveBeenCalled();
+    expect(reactNative.loaded).toBe(false);
+
+    testing.initializeGT({
+      defaultLocale: 'en',
+      locale: 'ru',
+      translations: { ru },
+    });
+    const saved = testing.getCurrentMessages();
+    expect(testing.getCurrentMessages()).toBe(saved);
+    testing.initializeGT({ defaultLocale: 'en' });
+    expect([saved(close), testing.getCurrentMessages()(close)]).toEqual([
+      'Закрыть Ada',
+      'Close Ada',
+    ]);
   });
 
   it('exports every name the main entry exports', async () => {

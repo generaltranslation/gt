@@ -29,7 +29,7 @@
       "default": "./dist/module/internal.js"
     },
     "./testing": {
-      "types": "./dist/module/index.d.ts",
+      "types": "./dist/module/testing.d.ts",
       "source": "./src/testing.ts",
       "default": "./dist/commonjs/testing.js"
     },
