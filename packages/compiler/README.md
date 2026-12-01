@@ -57,4 +57,26 @@ React Compiler memoizes each rewritten call by its arguments, as it already memo
 
 `lowerTaggedTemplates` is for a build that Babel compiles and this package's bundler plugin does not, such as Metro. Do not run it in a build that uses the bundler plugin: that plugin compiles tagged templates, not the calls `lowerTaggedTemplates` writes, so a template rewritten before it is hashed when the app runs and, with `experimentalSplitTranslations`, can lose its translation.
 
+## Hashing messages in a Babel build
+
+GT finds a message's translation by a hash of the message. The bundler plugin works that hash out when the app is built; in a build that Babel compiles and no bundler plugin does, such as Metro for React Native, the app hashes each message the first time it renders. The Babel plugin `precomputeMessages` does it at build time there too. List it before `lowerTaggedTemplates`:
+
+```js
+// babel.config.js
+const {
+  precomputeMessages,
+  lowerTaggedTemplates,
+} = require('@generaltranslation/compiler/babel');
+
+module.exports = function (api) {
+  api.cache(true);
+  return {
+    presets: ['babel-preset-expo'],
+    plugins: [precomputeMessages, lowerTaggedTemplates],
+  };
+};
+```
+
+It rewrites `` t`Hello, ${{ name }}!` `` into a call that passes the message and its hash, and gives a `msg` template its hash. The call form needs a GT runtime that reads it: where the runtime a file resolves is older, or none is found, the template keeps its tagged form with the hash. Metro keeps each file's compiled output, so clear its cache after you change the installed GT version (`npx expo start --clear`): a file compiled for a newer runtime would otherwise be served to an older one. The app still hashes a template the plugin cannot read as written, such as one whose plural branches are passed in as a variable, and plain text given to `msg`, as `msg('Save')` or `` msg`Save` ``, which is a string with nowhere to keep a hash.
+
 See the [full documentation](https://generaltranslation.com/docs) for guides and API reference.
