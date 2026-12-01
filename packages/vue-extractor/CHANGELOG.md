@@ -1,5 +1,12 @@
 # @generaltranslation/vue-extractor
 
+## 1.0.0-samsara.7
+
+### Patch Changes
+
+- Updated dependencies [8954422]
+  - generaltranslation@10.0.0-samsara.14
+
 ## 1.0.0-samsara.6
 
 ### Patch Changes

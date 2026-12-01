@@ -1,5 +1,12 @@
 # @generaltranslation/paraglide-js
 
+## 0.2.1-samsara.3
+
+### Patch Changes
+
+- Updated dependencies [8954422]
+  - generaltranslation@10.0.0-samsara.14
+
 ## 0.2.1-samsara.2
 
 ### Patch Changes

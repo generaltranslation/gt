@@ -1,5 +1,43 @@
 # @generaltranslation/compiler
 
+## 2.0.0-samsara.14
+
+### Major Changes
+
+- 5a90ce8: **Breaking:** a spread attribute on `<T>` is now an error in `gt generate` and in the bundler plugin: `<T> cannot take a spread attribute because its props are read from the source. Write each prop out on the component.` Every prop `<T>` takes (`id`, `context`, `maxChars`, `requiresReview`) is read from the source to write the catalog and the hash, and a spread shows none of them. Both tools passed over it, so `<T {...{ context: 'menu' }}>Close</T>` was saved and looked up as "Close" with no context, and rendered whatever translation that entry had. `<Plural>`, `<Select>` and `<Ordinal>` already had this rule, and so did `<T>` in Vue and Svelte.
+
+  Migration: write the props out, as in `<T context="menu">Close</T>`. For a context chosen as the app runs, use `derive()`: `<T context={derive(kind === 'menu' ? 'menu' : 'dialog')}>Close</T>`.
+
+### Minor Changes
+
+- 02b39df: The bundler plugin now runs before the other transforms of a build, so it reads each file as it was written. This fixes builds that use React Compiler, where a valid `<T>` failed with `The <T> component cannot contain any dynamic content. Wrap the "t1" variable in a <Var> component`: React Compiler had moved the children of the `<T>` into variables before the plugin read them.
+  - In Vite and Rollup the plugin's transform is first wherever the plugin is listed in `plugins`. In webpack and rspack it is a pre-loader. An esbuild build already gave it source files.
+  - A file now reaches the plugin as TypeScript and JSX, and leaves it as TypeScript and JSX with a `_hash` on each `<T>`. The hashes do not change.
+  - When another plugin does run React Compiler first, as an earlier plugin of a Rollup build can, the build no longer fails. In such a file each `<T>` is hashed in the browser and not checked, and text that `enableAutoJsxInjection` would wrap is left untranslated. The plugin says so once, and a build with `experimentalSplitTranslations.minifyHashes` names the file among those whose messages it cannot tell.
+  - A tag whose declaration asserts a type, as in `const t = useGT() as GT`, still gets its templates hashed, here and in the Babel plugin `precomputeMessages`.
+  - `gt-tanstack-start` keeps that order for the compiler plugin it adds with `experimentalCompilerOptions: { type: 'babel' }`.
+
+### Patch Changes
+
+- a28e658: The bundler plugin no longer fails a build over the compiled JSX of a dependency. It read every `.js` file under `node_modules`, and reported a call whose element type is chosen as it renders, such as `jsx(isServer ? Shell : Suspense, …)`, as invalid GT usage (`React invocation first argument must be a function`), so an app that depends on `@tanstack/react-router` could not be built with the plugin.
+  - The plugin now reads the app's own source and leaves `node_modules` alone, as `gt generate` does: it never follows an import into a dependency, so a dependency's text is in no catalog, and `enableAutoJsxInjection` wrapped it for nothing. React Compiler and `@vitejs/plugin-react` leave dependencies alone by default too. A GT component or `t` call inside a dependency is hashed in the browser, as it is without the plugin; with `experimentalSplitTranslations` it reads the unsplit file.
+  - A workspace package is always read, also where the bundler leaves it under `node_modules` as a link (`preserveSymlinks`).
+  - In the app's own compiled files, a call whose element type is not a name is passed over: a GT component is always used by name.
+
+- aeae782: Automatic JSX translation (`enableAutoJsxInjection`) now applies to a file that still holds JSX, as every file does in an esbuild build. The plugin works out what to wrap on a lowered copy of the file, as it does for a compiled one, and writes the wrappers onto the file's own JSX: `<div>Hello {name}</div>` becomes `<div><GtInternalTranslateJsx _hash="…">Hello <GtInternalVar>{name}</GtInternalVar></GtInternalTranslateJsx></div>`, with the import of both components. The hashes are the ones the compiled form of the same file gets.
+- 9bb72bc: The bundler plugin now hashes and checks a `<T>` in a file that still holds JSX. Its passes read the calls a JSX transform makes, so a file that reached the plugin before any JSX transform, as every file does in an esbuild build, had its `<T>` hashed in the browser and never checked. The plugin now reads a lowered copy of such a file and writes each `_hash` onto the file's own `<T>`, so the transforms that run after it still get JSX, and a misuse is reported at its line and column in the source. A `.ts` file is read as TypeScript, where `<T>value` is a type assertion. A `<T>` is read as the JavaScript that TypeScript leaves of it, so `<T>{'Hello' as const}</T>` is static text. A file that holds JSX and also calls the JSX runtime itself is read as a compiled file, as before. Automatic JSX translation (`enableAutoJsxInjection`) still applies only to a file a JSX transform has compiled.
+- 8954422: The bundler plugin reads less of an app that it has nothing to do in.
+  - A file that names no GT package is no longer parsed. Every pass starts from an import of one, so such a file had nothing for them. A file whose import names its package through an escape, as in `'gt\x2dreact'`, is still parsed.
+  - A file that imports no `<T>`, only helpers such as `useGT` or `msg`, components such as `<Var>`, or types, skips the passes that compile `<T>` and the copy of the file they read.
+
+  What the plugin writes is unchanged. With `enableAutoJsxInjection`, every file is still read in full, since its JSX is translated without an import.
+
+- abe044d: Automatic JSX translation (`enableAutoJsxInjection`) now moves the `key` of an element it wraps whole onto the wrapper. A `<Plural>`, `<Select>` or `<Derive>` rendered straight from a list, as in `items.map((i) => <Plural key={i.id} n={i.count}>Many</Plural>)`, is wrapped in the component that translates it, so the list held wrappers without keys: React warned about them and lost each item's identity when the list was reordered. An element with a spread attribute keeps its key, since the spread may carry the key React takes.
+- Updated dependencies [8954422]
+- Updated dependencies [d0e7543]
+  - generaltranslation@10.0.0-samsara.14
+  - gt-i18n@2.0.0-samsara.15
+
 ## 2.0.0-samsara.13
 
 ### Major Changes

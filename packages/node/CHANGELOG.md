@@ -1,5 +1,14 @@
 # gt-node
 
+## 2.0.0-samsara.15
+
+### Patch Changes
+
+- Updated dependencies [8954422]
+- Updated dependencies [d0e7543]
+  - generaltranslation@10.0.0-samsara.14
+  - gt-i18n@2.0.0-samsara.15
+
 ## 2.0.0-samsara.14
 
 ### Minor Changes

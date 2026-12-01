@@ -1,5 +1,24 @@
 # gt-next
 
+## 12.0.0-samsara.15
+
+### Patch Changes
+
+- Updated dependencies [a28e658]
+- Updated dependencies [aeae782]
+- Updated dependencies [9bb72bc]
+- Updated dependencies [02b39df]
+- Updated dependencies [8954422]
+- Updated dependencies [abe044d]
+- Updated dependencies [d0e7543]
+- Updated dependencies [8d97d58]
+- Updated dependencies [5a90ce8]
+  - @generaltranslation/compiler@2.0.0-samsara.14
+  - generaltranslation@10.0.0-samsara.14
+  - gt-i18n@2.0.0-samsara.15
+  - @generaltranslation/react-core@12.0.0-samsara.15
+  - gt-react@12.0.0-samsara.15
+
 ## 12.0.0-samsara.14
 
 ### Minor Changes
