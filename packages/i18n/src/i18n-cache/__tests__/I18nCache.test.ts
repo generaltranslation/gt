@@ -544,12 +544,43 @@ describe('I18nCache', () => {
         loadTranslations: vi.fn().mockResolvedValue(undefined),
       });
       await cache.loadTranslations('fr');
+      expect(cache.getLoadedTranslations('fr')).toEqual({});
 
       cache.updateTranslations({ fr: { [expectedHash]: translatedString } });
 
       expect(cache.lookupTranslation('fr', message, lookupOptions)).toBe(
         translatedString
       );
+    });
+
+    it('getLoadedTranslations() answers with a copy only for a locale the loader loaded', async () => {
+      const cache = createCache({ locales: ['en', 'fr', 'es', 'de'] });
+      cache.updateTranslations({ es: { [expectedHash]: 'Hola {name}!' } });
+      await cache.loadTranslations('fr');
+
+      expect(cache.getLoadedTranslations('en')).toEqual({});
+      expect(cache.getLoadedTranslations('de')).toBeUndefined();
+      expect(cache.getLoadedTranslations('es')).toBeUndefined();
+      const french = cache.getLoadedTranslations('fr');
+      expect(french).toEqual({ [expectedHash]: translatedString });
+      french![expectedHash] = 'Changed';
+      expect(cache.lookupTranslation('fr', message, lookupOptions)).toBe(
+        translatedString
+      );
+
+      vi.advanceTimersByTime(DEFAULT_TTL + 1);
+      expect(cache.getLoadedTranslations('fr')).toBeUndefined();
+    });
+
+    it('getLoadedTranslations() tells a locale the loader loaded as empty from one it has not loaded', async () => {
+      const cache = createCache({
+        loadTranslations: vi.fn().mockResolvedValue({}),
+      });
+      expect(cache.getLoadedTranslations('fr')).toBeUndefined();
+
+      await cache.loadTranslations('fr');
+
+      expect(cache.getLoadedTranslations('fr')).toEqual({});
     });
 
     it('updateTranslations() does not fire onTranslationsCacheMiss', async () => {
