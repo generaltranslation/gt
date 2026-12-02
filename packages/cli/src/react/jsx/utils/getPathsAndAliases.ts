@@ -20,6 +20,78 @@ import * as t from '@babel/types';
 // Handle CommonJS/ESM interop
 const traverse = traverseModule.default || traverseModule;
 
+function isGtSource(source: string, pkgs: GTLibrary[]): boolean {
+  return pkgs.some((pkg) => source.startsWith(pkg));
+}
+
+function isGtImport(
+  node: t.Node,
+  pkgs: GTLibrary[]
+): node is t.ImportDeclaration {
+  return t.isImportDeclaration(node) && isGtSource(node.source.value, pkgs);
+}
+
+function isGtRequire(
+  node: t.Node,
+  pkgs: GTLibrary[]
+): node is t.VariableDeclarator {
+  if (!t.isVariableDeclarator(node)) return false;
+  const init = node.init;
+  if (!t.isCallExpression(init)) return false;
+  if (!t.isIdentifier(init.callee, { name: 'require' })) return false;
+  const args = init.arguments;
+  return (
+    args.length === 1 &&
+    t.isStringLiteral(args[0]) &&
+    isGtSource(args[0].value, pkgs)
+  );
+}
+
+function isGlobalTagCandidate(
+  node: t.Node
+): node is t.TaggedTemplateExpression {
+  return (
+    t.isTaggedTemplateExpression(node) &&
+    t.isIdentifier(node.tag, { name: T_GLOBAL_REGISTRATION_FUNCTION })
+  );
+}
+
+function someNode(node: t.Node, test: (node: t.Node) => boolean): boolean {
+  if (test(node)) return true;
+  const children = node as unknown as Record<
+    string,
+    t.Node | (t.Node | null)[] | null | undefined
+  >;
+  for (const key of t.VISITOR_KEYS[node.type] ?? []) {
+    const child = children[key];
+    if (Array.isArray(child)) {
+      for (const item of child) {
+        if (item && someNode(item, test)) return true;
+      }
+    } else if (child && someNode(child, test)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Whether getPathsAndAliases could find anything in this file, decided by the
+ * same node checks its visitor uses but without building paths or scopes.
+ */
+export function hasTranslationEntryPoints(
+  ast: t.Node,
+  pkgs: GTLibrary[]
+): boolean {
+  return someNode(
+    ast,
+    (node) =>
+      isGtImport(node, pkgs) ||
+      isGtRequire(node, pkgs) ||
+      isGlobalTagCandidate(node)
+  );
+}
+
 /**
  * Constructs tracking for gt related variables of interest
  * inlineTranslationPaths: these are string-related translation functions
@@ -60,9 +132,7 @@ export function getPathsAndAliases(
     // extract global t tagged template
     TaggedTemplateExpression(path) {
       if (
-        t.isIdentifier(path.node.tag, {
-          name: T_GLOBAL_REGISTRATION_FUNCTION,
-        }) &&
+        isGlobalTagCandidate(path.node) &&
         !path.scope.hasBinding(T_GLOBAL_REGISTRATION_FUNCTION)
       ) {
         inlineTranslationPaths.push({
@@ -73,7 +143,7 @@ export function getPathsAndAliases(
       }
     },
     ImportDeclaration(path) {
-      if (pkgs.some((pkg) => path.node.source.value.startsWith(pkg))) {
+      if (isGtImport(path.node, pkgs)) {
         const importName = extractImportName(
           path.node,
           pkgs,
@@ -109,50 +179,37 @@ export function getPathsAndAliases(
       }
     },
     VariableDeclarator(path) {
-      // Check if the init is a require call
-      if (
-        path.node.init?.type === 'CallExpression' &&
-        path.node.init.callee.type === 'Identifier' &&
-        path.node.init.callee.name === 'require'
-      ) {
-        // Check if it's requiring our package
-        const args = path.node.init.arguments;
-        if (
-          args.length === 1 &&
-          args[0].type === 'StringLiteral' &&
-          pkgs.some((pkg) => (args[0] as t.StringLiteral).value.startsWith(pkg))
-        ) {
-          const parentPath = path.parentPath;
-          if (parentPath.isVariableDeclaration()) {
-            const importName = extractImportName(
-              parentPath.node,
-              pkgs,
-              GT_TRANSLATION_FUNCS
-            );
-            for (const name of importName) {
-              if (
-                name.original === INLINE_TRANSLATION_HOOK ||
-                name.original === INLINE_TRANSLATION_HOOK_ASYNC ||
-                name.original === INLINE_MESSAGE_HOOK ||
-                name.original === INLINE_MESSAGE_HOOK_ASYNC
-              ) {
-                inlineTranslationPaths.push({
-                  localName: name.local,
-                  path: parentPath,
-                  originalName: name.original,
-                });
-              } else if (
-                name.original === TRANSLATION_COMPONENT ||
-                name.original === INTERNAL_TRANSLATION_COMPONENT
-              ) {
-                translationComponentPaths.push({
-                  localName: name.local,
-                  path: parentPath,
-                  originalName: name.original,
-                });
-              } else {
-                importAliases[name.local] = name.original;
-              }
+      if (isGtRequire(path.node, pkgs)) {
+        const parentPath = path.parentPath;
+        if (parentPath.isVariableDeclaration()) {
+          const importName = extractImportName(
+            parentPath.node,
+            pkgs,
+            GT_TRANSLATION_FUNCS
+          );
+          for (const name of importName) {
+            if (
+              name.original === INLINE_TRANSLATION_HOOK ||
+              name.original === INLINE_TRANSLATION_HOOK_ASYNC ||
+              name.original === INLINE_MESSAGE_HOOK ||
+              name.original === INLINE_MESSAGE_HOOK_ASYNC
+            ) {
+              inlineTranslationPaths.push({
+                localName: name.local,
+                path: parentPath,
+                originalName: name.original,
+              });
+            } else if (
+              name.original === TRANSLATION_COMPONENT ||
+              name.original === INTERNAL_TRANSLATION_COMPONENT
+            ) {
+              translationComponentPaths.push({
+                localName: name.local,
+                path: parentPath,
+                originalName: name.original,
+              });
+            } else {
+              importAliases[name.local] = name.original;
             }
           }
         }

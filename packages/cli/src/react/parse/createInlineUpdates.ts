@@ -12,7 +12,10 @@ import type {
   GTParsingFlags,
 } from '../../types/parsing.js';
 import { resolveAutoderive } from '../../types/parsing.js';
-import { getPathsAndAliases } from '../jsx/utils/getPathsAndAliases.js';
+import {
+  getPathsAndAliases,
+  hasTranslationEntryPoints,
+} from '../jsx/utils/getPathsAndAliases.js';
 import {
   GTLibrary,
   GT_LIBRARIES_UPSTREAM,
@@ -51,6 +54,9 @@ export async function createInlineUpdates(
 
   const autoderive = resolveAutoderive(parsingFlags.autoderive);
 
+  // Auto JSX injection extracts from files that reference no GT package.
+  const skipUnrelatedFiles = !parsingFlags.enableAutoJsxInjection;
+
   // Use the provided app directory or default to the current directory
   const files = matchFiles(process.cwd(), filePatterns || DEFAULT_SRC_PATTERNS);
 
@@ -66,6 +72,8 @@ export async function createInlineUpdates(
       logger.error(`Error parsing file ${file}: ${error}`);
       continue;
     }
+
+    if (skipUnrelatedFiles && !hasTranslationEntryPoints(ast, pkgs)) continue;
 
     // First pass: collect imports and process translation functions
     const { importAliases, inlineTranslationPaths, translationComponentPaths } =
