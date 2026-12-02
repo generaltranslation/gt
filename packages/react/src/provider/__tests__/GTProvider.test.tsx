@@ -5,6 +5,7 @@ import { msg, type M } from 'gt-i18n';
 import {
   act,
   Profiler,
+  startTransition,
   Suspense,
   use,
   useEffect,
@@ -755,6 +756,171 @@ describe('GTProvider without translations', () => {
 
     await render({ locale: 'de' });
     expect(shown()).toBe('de:undefined:Speichern');
+  });
+
+  it('loads a locale whose alias is the name of a property every object has', async () => {
+    initializeGTSRAClient({
+      defaultLocale: 'en',
+      locales: ['en', 'toString'],
+      customMapping: { toString: { code: 'de' } },
+      loadTranslations,
+    });
+    document.cookie = 'generaltranslation.locale=toString;path=/';
+    loadTranslations.mockResolvedValueOnce(catalogs.de);
+
+    await render();
+
+    expect(shown()).toBe('toString:undefined:Speichern');
+  });
+
+  describe('a locale that needs no load', () => {
+    const texts: Record<string, string> = {
+      en: 'Save',
+      de: 'Speichern',
+      fr: 'Enregistrer',
+    };
+    // What each commit shows: the locale the app renders with, then GT's.
+    const commits: string[] = [];
+    function Commit({ appLocale }: { appLocale?: string }) {
+      const t = useGT();
+      const commit = `${appLocale}>${useLocale()}:${t`Save`}`;
+      useLayoutEffect(() => {
+        commits.push(commit);
+      });
+      return null;
+    }
+
+    beforeEach(() => {
+      commits.length = 0;
+    });
+
+    it.each([
+      ['the default locale', ['en']],
+      ['a locale loaded outside the provider', ['fr']],
+      ['a locale the provider showed before', ['en', 'de']],
+    ])(
+      'follows a locale prop to %s in the commit that changes the prop',
+      async (_, path) => {
+        loadTranslations.mockResolvedValueOnce(catalogs.fr);
+        await getTranslationsSnapshot('fr');
+        const show = (locale: string) =>
+          act(async () => {
+            root.render(
+              <GTProvider locale={locale}>
+                <Commit appLocale={locale} />
+              </GTProvider>
+            );
+          });
+        await show('de');
+        commits.length = 0;
+
+        for (const locale of path) await show(locale);
+
+        expect(commits).toEqual(
+          path.map((locale) => `${locale}>${locale}:${texts[locale]}`)
+        );
+      }
+    );
+
+    it('changes to a locale the provider holds and to the default locale in one commit each, and saves them', async () => {
+      await render({}, <Commit />);
+      act(() => setLocale('fr'));
+      await loading('fr');
+      await finish('fr');
+      commits.length = 0;
+
+      act(() => setLocale('de'));
+      expect(savedLocale()).toBe('de');
+      act(() => setLocale('en'));
+      expect(savedLocale()).toBe('en');
+
+      expect(commits).toEqual(['undefined>de:Speichern', 'undefined>en:Save']);
+    });
+
+    it('shows the translations of a locale whose load failed in the commit that chooses it again, once they were loaded outside the provider', async () => {
+      loadTranslations.mockRejectedValueOnce(new Error('offline'));
+      await render();
+      expect(shown()).toBe('de:undefined:Save');
+      await getTranslationsSnapshot('de');
+
+      act(() => setLocale('de'));
+
+      expect(shown()).toBe('de:undefined:Speichern');
+    });
+
+    it('keeps the locale on screen and the saved one when a render comes before a choice made in a transition, though the load that choice dropped has finished', async () => {
+      await render();
+      act(() => setLocale('fr'));
+      await loading('fr');
+      let between = '';
+
+      await act(async () => {
+        startTransition(() => setLocale('es'));
+        release.get('fr')!();
+        await new Promise((resolve) => setTimeout(resolve));
+        flushSync(() => setRegion('CA'));
+        between = `${shown()}|${savedLocale()}`;
+      });
+
+      expect(between).toBe('de:CA:Speichern|de');
+      expect(shown()).toBe('de:CA:Speichern');
+    });
+
+    it('shows a locale loaded outside the provider once hydration is over, without loading it', async () => {
+      document.cookie = 'generaltranslation.locale=fr;path=/';
+      loadTranslations.mockResolvedValueOnce(catalogs.fr);
+      await getTranslationsSnapshot('fr');
+      container = document.createElement('div');
+      container.innerHTML = renderToString(
+        <ServerGTProvider fallback={<Fallback />}>
+          <Probe />
+        </ServerGTProvider>
+      );
+
+      act(() => {
+        root = hydrateRoot(
+          container,
+          <GTProvider fallback={<Fallback />}>
+            <Probe />
+          </GTProvider>
+        );
+      });
+
+      expect(shown()).toBe('fr:undefined:Enregistrer');
+      expect(loadTranslations).toHaveBeenCalledOnce();
+    });
+
+    it('gives the document its language and direction before the layout effects below the provider run', async () => {
+      initializeGTSRAClient({
+        defaultLocale: 'en',
+        locales: ['en', 'ar'],
+        loadTranslations,
+      });
+      loadTranslations.mockResolvedValueOnce({});
+      await getTranslationsSnapshot('ar');
+      const seen: string[] = [];
+      function Reader() {
+        const locale = useLocale();
+        useLayoutEffect(() => {
+          const { lang, dir } = document.documentElement;
+          seen.push(`${locale}:${lang}:${dir}`);
+        }, [locale]);
+        return null;
+      }
+      const show = (locale: string) =>
+        act(async () => {
+          root.render(
+            <GTProvider locale={locale}>
+              <Reader />
+            </GTProvider>
+          );
+        });
+
+      await show('ar');
+      await show('en');
+
+      expect(seen).toEqual(['ar:ar:rtl', 'en:en:ltr']);
+    });
   });
 
   it('tells the app which locale was chosen, which is all a choice does under a locale prop', async () => {

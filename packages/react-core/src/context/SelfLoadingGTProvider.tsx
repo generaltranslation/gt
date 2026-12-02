@@ -58,12 +58,11 @@ export type SelfLoadingGTProviderProps = Partial<Omit<Conditions, 'locale'>> & {
   onLocaleRequest?: (locale: string) => void;
 };
 
-/** What is on screen. The provider keeps the loaded translations itself, as one that is given them does: every provider on a page writes to the shared cache, and another can hold a different translation of the same message. */
-type LoadedLocale = Pick<InternalGTProviderProps, 'locale' | 'translations'>;
+type Translations = InternalGTProviderProps['translations'];
 
 const subscribeToNothing = () => () => undefined;
 // One object, so the provider below does not see new translations on every render.
-const NO_TRANSLATIONS: LoadedLocale['translations'] = {};
+const NO_TRANSLATIONS: Translations = {};
 
 /**
  * A provider that loads each locale's translations itself and changes locale
@@ -103,20 +102,32 @@ export function SelfLoadingGTProvider({
   const targetLocale = i18nConfig.resolveSupportedLocale(
     typeof locale === 'object' ? [...locale] : (locale ?? visitor?.locale)
   );
-  // A client-only mount renders its children at once when nothing has to load.
-  const [loaded, setLoaded] = useState<LoadedLocale | undefined>(() => {
-    if (!hydrated) return undefined;
-    const translations =
-      getReactI18nCache().getLoadedTranslations(targetLocale);
-    return translations === undefined
-      ? undefined
-      : {
-          locale: targetLocale,
-          translations: { [targetLocale]: translations },
-        };
-  });
+  // The translations this provider has loaded, by locale. It keeps them itself, as a provider that is given them does, and takes each from the shared cache once: every provider on a page writes to that cache, and another can hold a different translation of the same message.
+  const [catalogs, setCatalogs] = useState(
+    () => new Map<string, Translations>()
+  );
+  // The locale on screen, which stays there while the target locale loads.
+  const [shownLocale, setShownLocale] = useState<string>();
   // Choosing the target locale again loads it again, which is how a failed load is tried again.
   const [attempt, loadAgain] = useReducer((count: number) => count + 1, 0);
+  // The shared cache is asked once per request, as a load is started once: a render that comes before a later choice must not show a locale whose load that choice dropped.
+  const request = `${attempt} ${targetLocale}`;
+  const [asked, setAsked] = useState<string>();
+  let catalog = catalogs.get(targetLocale);
+  // A locale that needs no load is on screen in the commit that asks for it, the first one included: React renders again with state set during a render before it commits anything.
+  if (hydrated) {
+    if (asked !== request) {
+      setAsked(request);
+      const translations =
+        !catalog && getReactI18nCache().getLoadedTranslations(targetLocale);
+      if (translations) {
+        catalog = { [targetLocale]: translations };
+        setCatalogs(new Map(catalogs).set(targetLocale, catalog));
+      }
+    }
+    if (catalog && shownLocale !== targetLocale) setShownLocale(targetLocale);
+  }
+  const held = catalog !== undefined;
   // Saved once it has loaded, so that storage never names a locale the visitor has not seen.
   const saveLocale = locale === undefined && chosen.localeChosenHere;
 
@@ -138,57 +149,43 @@ export function SelfLoadingGTProvider({
     };
   });
 
-  // The translations this provider has loaded, by locale: it takes each from the shared cache once, since another provider on the page can write to that cache afterwards.
-  const catalogs = useRef(
-    new Map<string, LoadedLocale['translations']>(
-      loaded && [[loaded.locale, loaded.translations]]
-    )
-  );
   // A setter calls this once it has chosen past the load in flight, which is before React renders that choice.
   const dropLoad = useRef<(() => void) | undefined>(undefined);
   useEffect(() => {
     if (!hydrated) return;
+    if (held) {
+      if (saveLocale) saveConditions(storage, { locale: targetLocale });
+      return;
+    }
     let latest = true;
     dropLoad.current = () => {
       latest = false;
     };
     const i18nCache = getReactI18nCache();
-    const held = catalogs.current.get(targetLocale);
-    const catalog = held
-      ? Promise.resolve(held)
-      : i18nCache
-          .ensureTranslations(targetLocale)
-          .then(() => i18nCache.loadTranslations(targetLocale))
-          .then((translations) => {
-            const loadedCatalog = { [targetLocale]: translations };
-            catalogs.current.set(targetLocale, loadedCatalog);
-            return loadedCatalog;
-          });
-    catalog.then(
-      (translations) => {
-        if (!latest) return;
-        // The same object when nothing changed, so a mount that started loaded commits once.
-        setLoaded((previous) =>
-          previous?.locale === targetLocale &&
-          previous.translations === translations
-            ? previous
-            : { locale: targetLocale, translations }
-        );
-        if (saveLocale) saveConditions(storage, { locale: targetLocale });
-      },
-      (error: unknown) => {
-        if (!latest) return;
-        console.warn(createLoadWarning(targetLocale, error));
-        // With nothing loaded yet, render the source. No translations are named for the locale, so the cache keeps none and a later load can fill it.
-        setLoaded(
-          (previous) => previous ?? { locale: targetLocale, translations: {} }
-        );
-      }
-    );
+    i18nCache
+      .ensureTranslations(targetLocale)
+      .then(() => i18nCache.loadTranslations(targetLocale))
+      .then(
+        (translations) => {
+          if (!latest) return;
+          // The render this causes shows the locale, and this effect then saves it.
+          setCatalogs((previous) =>
+            new Map(previous).set(targetLocale, {
+              [targetLocale]: translations,
+            })
+          );
+        },
+        (error: unknown) => {
+          if (!latest) return;
+          console.warn(createLoadWarning(targetLocale, error));
+          // With nothing loaded yet, render the source. No translations are named for the locale, so the cache keeps none and a later load can fill it.
+          setShownLocale((previous) => previous ?? targetLocale);
+        }
+      );
     return () => {
       latest = false;
     };
-  }, [hydrated, storage, targetLocale, saveLocale, attempt]);
+  }, [hydrated, held, storage, targetLocale, saveLocale, attempt]);
 
   const setLocale = useCallback(
     (nextLocale: string) => {
@@ -234,10 +231,11 @@ export function SelfLoadingGTProvider({
     i18nStoreRef.current = new LoadedI18nStore();
   }
 
+  const loaded = shownLocale !== undefined;
   return (
     <InternalGTProvider
-      locale={loaded?.locale ?? targetLocale}
-      translations={loaded?.translations ?? NO_TRANSLATIONS}
+      locale={shownLocale ?? targetLocale}
+      translations={(loaded && catalogs.get(shownLocale)) || NO_TRANSLATIONS}
       // An empty region is no region, as it is when read back from storage.
       region={(region ?? visitor?.region) || undefined}
       enableI18n={enableI18n ?? visitor?.enableI18n ?? true}
