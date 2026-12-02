@@ -192,11 +192,20 @@ for (const locale of ['fr', 'zh']) {
   assert.equal(hashes.size, 1, `${locale} chunks do not share one hash`);
   localeHashes[locale] = [...hashes][0];
 }
+assert.ok(
+  manifest.liveSwitch !== null,
+  'liveSwitch should be enabled by default'
+);
 for (const file of chunkFiles) {
   assert.match(
     first[file.slice(1)],
-    /^const __gt=\[[^\n]*\];\n/,
-    `${file} does not start with its header`
+    /^const __gt=__gtM\("[A-Za-z0-9_-]{16}","en",\[[^\n]*\]\);\n/,
+    `${file} does not start with its liveSwitch header`
+  );
+  assert.ok(manifest.chunks[file].id, `${file} missing chunk id`);
+  assert.ok(
+    manifest.chunks[file].locales.en,
+    `${file} missing defaultLocale header entry`
   );
 }
 for (const file of Object.keys(first).filter(
@@ -291,6 +300,19 @@ try {
     assert.equal(response.status, 404, `${target} answered ${response.status}`);
   }
 
+  const firstChunkId = manifest.chunks[chunkFiles[0]].id;
+  const slotRes = await fetch(`${origin}/_gt/slots/fr/${firstChunkId}.json`);
+  assert.equal(slotRes.status, 200);
+  const slotJson = await slotRes.json();
+  assert.ok(Array.isArray(slotJson));
+  const batchRes = await fetch(
+    `${origin}/_gt/switch?locale=fr&chunks=${chunkFiles.map((f) => manifest.chunks[f].id).join(',')}`
+  );
+  assert.equal(batchRes.status, 200);
+  const batchJson = await batchRes.json();
+  assert.equal(batchJson.locale, 'fr');
+  assert.ok(Array.isArray(batchJson.slots[firstChunkId]));
+
   const frDocument = await fetch(`${origin}/fr/ssr`);
   assert.equal(frDocument.status, 200);
   assert.equal(frDocument.headers.get('vary'), 'Cookie');
@@ -303,21 +325,37 @@ try {
     !/["']\/assets\/[^"']+\.js["']/.test(frHtml),
     '/fr/ssr still loads a default-locale chunk'
   );
+  assert.ok(
+    frHtml.includes('__gtM') && frHtml.includes('__gtLive'),
+    '/fr/ssr is missing the live-switch runtime script'
+  );
   assert.ok(frHtml.includes('Bonjour depuis le fournisseur racine.'));
   const enHtml = await (await fetch(`${origin}/ssr`)).text();
-  assert.ok(!enHtml.includes('/_gt/'), '/ssr loads localized chunks');
+  assert.ok(
+    !/["']\/_gt\/[^"']+\.js["']/.test(enHtml),
+    '/ssr loads localized chunks'
+  );
+  assert.ok(
+    enHtml.includes('__gtM') && enHtml.includes('__gtLive'),
+    '/ssr is missing the live-switch runtime script'
+  );
   assert.ok(enHtml.includes('Hello from the root provider.'));
   const disabled = await fetch(`${origin}/fr/ssr`, {
     headers: { cookie: 'app.i18n=false' },
   });
   assert.equal(disabled.headers.get('cache-control'), 'private, no-store');
   assert.equal(disabled.headers.get('vary'), 'Cookie');
+  const disabledHtml = await disabled.text();
   assert.ok(
-    !(await disabled.text()).includes('/_gt/'),
+    !/["']\/_gt\/[^"']+\.js["']/.test(disabledHtml),
     '/fr/ssr with i18n turned off loads localized chunks'
   );
+  assert.ok(
+    disabledHtml.includes('__gtM'),
+    '/fr/ssr with i18n turned off is missing the live-switch runtime script'
+  );
   console.log(
-    "  SSR documents load their locale's chunks, varying by the enable-i18n cookie"
+    "  SSR documents load their locale's chunks, inject liveSwitch runtime, and vary by the enable-i18n cookie"
   );
 
   browser = await chromium.launch();
@@ -361,6 +399,50 @@ try {
     const body = await page.locator('body').innerText();
     for (const text of texts) {
       assert.ok(body.includes(text), `${pathname} does not show "${text}"`);
+    }
+    if (pathname === '/ssr') {
+      const scriptsBefore = scripts.length;
+      const switchRequests = [];
+      page.on('request', (req) => {
+        const u = new URL(req.url());
+        if (u.pathname.startsWith('/_gt/switch')) {
+          switchRequests.push(u.pathname + u.search);
+        }
+      });
+      await page.evaluate(() => {
+        window.__gtNoReloadSentinel = 'alive';
+        return window.__gtLive.s('fr');
+      });
+      await page
+        .getByText('Bonjour depuis le fournisseur racine.')
+        .waitFor({ timeout: 10_000 });
+      await page
+        .getByText('Un appel de chaîne t() au moment de l’exécution.')
+        .waitFor({ timeout: 10_000 });
+      assert.equal(
+        await page.evaluate(() => window.__gtNoReloadSentinel),
+        'alive',
+        '/ssr reloaded during liveSwitch'
+      );
+      assert.equal(
+        scripts.length,
+        scriptsBefore,
+        '/ssr re-downloaded JS chunks during liveSwitch'
+      );
+      assert.ok(
+        switchRequests.length >= 1,
+        '/ssr did not fetch slots via /_gt/switch'
+      );
+      const switchCountAfterFr = switchRequests.length;
+      await page.evaluate(() => window.__gtLive.s('en'));
+      await page
+        .getByText('Hello from the root provider.')
+        .waitFor({ timeout: 10_000 });
+      assert.equal(
+        switchRequests.length,
+        switchCountAfterFr,
+        '/ssr re-fetched cached en slots on return'
+      );
     }
     if (pathname === '/fr/') {
       // A client navigation loads the route's lazy chunk relative to the localized entry
