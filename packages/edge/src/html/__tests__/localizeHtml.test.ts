@@ -1,5 +1,9 @@
 import { runInNewContext } from 'node:vm';
-import { brotliCompressSync, brotliDecompressSync } from 'node:zlib';
+import {
+  brotliCompressSync,
+  constants as zlibConstants,
+  createBrotliCompress,
+} from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 import {
   APP,
@@ -749,14 +753,6 @@ describe('liveSwitch HTML injection', () => {
         .pipeThrough(new CompressionStream(format));
       return new Uint8Array(await new Response(stream).arrayBuffer());
     };
-    const decompress = async (
-      res: Response,
-      format: 'gzip' | 'deflate'
-    ): Promise<string> => {
-      const stream = res.body!.pipeThrough(new DecompressionStream(format));
-      return new Response(stream).text();
-    };
-
     for (const format of ['gzip', 'deflate'] as const) {
       const compressedBody = await compress(SSR_DOCUMENT, format);
       const res = localizeDocumentResponse(
@@ -771,10 +767,10 @@ describe('liveSwitch HTML injection', () => {
         }),
         liveManifest
       );
-      expect(res.headers.get('content-encoding')).toBe(format);
+      expect(res.headers.get('content-encoding')).toBeNull();
       expect(res.headers.get('content-length')).toBeNull();
       expect(res.headers.get('etag')).toBeNull();
-      const html = await decompress(res, format);
+      const html = await res.text();
       expect(html).toContain('<head><script>');
       expect(html).toContain(`src="${localized(APP)}"`);
     }
@@ -859,7 +855,70 @@ describe('liveSwitch HTML injection', () => {
     expect(rewritten).toContain(`src="${localized(APP)}"`);
   });
 
-  it('localizes Brotli-compressed HTML and handles already-decoded bodies carrying Content-Encoding', async () => {
+  it('uses a later nonced script when a same-origin external script precedes it in string and streamed shells', async () => {
+    const html = `<!doctype html><html><head><script src="/vendor.js"></script></head><body><script nonce="inlineNonce">boot()</script><script type="module" nonce="inlineNonce" src="${APP}"></script></body></html>`;
+    const rewritten = rewriteSsrAssetTags(html, liveManifest, 'fr');
+    expect(rewritten).toContain('<head><script nonce="inlineNonce">');
+    expect(rewritten).not.toContain('<head><script>');
+    expect(rewritten).toContain(`src="${localized(APP)}"`);
+
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder();
+    let releaseTail!: () => void;
+    const tailGate = new Promise<void>((resolve) => {
+      releaseTail = resolve;
+    });
+    const shell = `<!doctype html><html><head><script src="/vendor.js"></script></head><body><script nonce="streamNonce" type="module" src="${APP}"></script><div id="shell">Ready</div>`;
+    const tail = '<div>Deferred</div></body></html>';
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        controller.enqueue(encoder.encode(shell));
+        await tailGate;
+        controller.enqueue(encoder.encode(tail));
+        controller.close();
+      },
+    });
+    const res = wrapHtmlResponse(
+      new Response(stream, { headers: { 'content-type': 'text/html' } }),
+      liveManifest,
+      'fr'
+    );
+    const reader = res.body!.getReader();
+    const firstRead = await Promise.race([
+      reader.read(),
+      new Promise<'timeout'>((resolve) =>
+        setTimeout(() => resolve('timeout'), 200)
+      ),
+    ]);
+    expect(firstRead).not.toBe('timeout');
+    const firstText = decoder.decode(
+      (firstRead as ReadableStreamReadResult<Uint8Array>).value,
+      { stream: true }
+    );
+    expect(firstText).toContain('<head><script nonce="streamNonce">');
+    expect(firstText).toContain(`src="${localized(APP)}"`);
+    expect(firstText).toContain('<div id="shell">Ready</div>');
+
+    releaseTail();
+    let rest = '';
+    while (true) {
+      const next = await reader.read();
+      if (next.done) break;
+      rest += decoder.decode(next.value, { stream: true });
+    }
+    rest += decoder.decode();
+    expect(rest).toBe(tail);
+  });
+
+  it('localizes Brotli-compressed HTML when supported, preserves progressive flush, and handles already-decoded text-first HTML', async () => {
+    let supportsBrotliStream = false;
+    try {
+      new DecompressionStream('brotli' as CompressionFormat);
+      supportsBrotliStream = true;
+    } catch {
+      supportsBrotliStream = false;
+    }
+
     const brotliBytes = new Uint8Array(brotliCompressSync(SSR_DOCUMENT));
     const brRes = localizeDocumentResponse(
       request('/fr/about'),
@@ -873,24 +932,32 @@ describe('liveSwitch HTML injection', () => {
       }),
       liveManifest
     );
-    expect(brRes.headers.get('content-encoding')).toBe('br');
-    expect(brRes.headers.get('content-length')).toBeNull();
-    expect(brRes.headers.get('etag')).toBeNull();
-    const brHtml = brotliDecompressSync(
-      new Uint8Array(await brRes.arrayBuffer())
-    ).toString('utf8');
-    expect(brHtml).toContain('<head><script>');
-    expect(brHtml).toContain(`src="${localized(APP)}"`);
+    if (supportsBrotliStream) {
+      expect(brRes.headers.get('content-encoding')).toBeNull();
+      expect(brRes.headers.get('content-length')).toBeNull();
+      expect(brRes.headers.get('etag')).toBeNull();
+      const brHtml = await brRes.text();
+      expect(brHtml).toContain('<head><script>');
+      expect(brHtml).toContain(`src="${localized(APP)}"`);
+    } else {
+      expect(brRes.headers.get('content-encoding')).toBe('br');
+      expect(brRes.headers.get('content-length')).toBe(
+        String(brotliBytes.byteLength)
+      );
+      expect(new Uint8Array(await brRes.arrayBuffer())).toEqual(brotliBytes);
+    }
 
-    // Decoded HTML bodies (such as responses forwarded from fetch()) with Content-Encoding still set
-    for (const [header, format] of [
-      ['gzip', 'gzip'],
-      ['deflate', 'deflate'],
-      ['br', 'brotli'],
+    // Decoded HTML bodies (including visible text before any tag) carrying Content-Encoding
+    for (const [header, sample] of [
+      ['gzip', SSR_DOCUMENT],
+      ['deflate', SSR_DOCUMENT],
+      ['br', `Hello<script type="module" src="${APP}"></script>`],
+      ['br', 'Page unavailable'],
     ] as const) {
+      if (header === 'br' && !supportsBrotliStream) continue;
       const decodedRes = localizeDocumentResponse(
         request('/fr/about'),
-        new Response(SSR_DOCUMENT, {
+        new Response(sample, {
           headers: {
             'content-type': 'text/html; charset=utf-8',
             'content-encoding': header,
@@ -898,14 +965,76 @@ describe('liveSwitch HTML injection', () => {
         }),
         liveManifest
       );
-      expect(decodedRes.headers.get('content-encoding')).toBe(header);
-      const output = await new Response(
-        decodedRes.body!.pipeThrough(
-          new DecompressionStream(format as CompressionFormat)
-        )
-      ).text();
-      expect(output).toContain('<head><script>');
-      expect(output).toContain(`src="${localized(APP)}"`);
+      expect(decodedRes.headers.get('content-encoding')).toBeNull();
+      const output = await decodedRes.text();
+      if (sample.includes(APP)) {
+        expect(output).toContain('__gtM');
+        expect(output).toContain(`src="${localized(APP)}"`);
+      } else {
+        expect(output).toBe(sample);
+      }
+    }
+
+    // Progressive Brotli stream with BROTLI_OPERATION_FLUSH delivers the rewritten shell before tail arrives
+    if (supportsBrotliStream) {
+      const decoder = new TextDecoder();
+      let releaseTail!: () => void;
+      const tailGate = new Promise<void>((resolve) => {
+        releaseTail = resolve;
+      });
+      const shell = `<!doctype html><html><head><script type="module" src="${APP}"></script></head><body><div id="shell">Loading</div>`;
+      const tail = '<div>Loaded</div></body></html>';
+      const brotli = createBrotliCompress();
+      const compressedStream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          brotli.on('data', (chunk: Buffer) => {
+            controller.enqueue(new Uint8Array(chunk));
+          });
+          brotli.on('end', () => controller.close());
+          brotli.write(shell);
+          brotli.flush(zlibConstants.BROTLI_OPERATION_FLUSH, () => {});
+          void tailGate.then(() => {
+            brotli.end(tail);
+          });
+        },
+      });
+      const streamedRes = wrapHtmlResponse(
+        new Response(compressedStream, {
+          headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'content-encoding': 'br',
+          },
+        }),
+        liveManifest,
+        'fr'
+      );
+      expect(streamedRes.headers.get('content-encoding')).toBeNull();
+      const reader = streamedRes.body!.getReader();
+      const firstRead = await Promise.race([
+        reader.read(),
+        new Promise<'timeout'>((resolve) =>
+          setTimeout(() => resolve('timeout'), 300)
+        ),
+      ]);
+      expect(firstRead).not.toBe('timeout');
+      const firstText = decoder.decode(
+        (firstRead as ReadableStreamReadResult<Uint8Array>).value,
+        { stream: true }
+      );
+      expect(firstText).toContain('<head><script>');
+      expect(firstText).toContain(`src="${localized(APP)}"`);
+      expect(firstText).toContain('<div id="shell">Loading</div>');
+      expect(firstText).not.toContain('Loaded');
+
+      releaseTail();
+      let rest = '';
+      while (true) {
+        const next = await reader.read();
+        if (next.done) break;
+        rest += decoder.decode(next.value, { stream: true });
+      }
+      rest += decoder.decode();
+      expect(rest).toBe(tail);
     }
   });
 });
@@ -1345,7 +1474,7 @@ describe('liveSwitch inline runtime behavior', () => {
       compilerStaticFrHtml,
       cookieManifest,
       'fr',
-      { staticSlots: true }
+      { staticSlots: true, staticDocument: true }
     );
     expect(rewrittenStaticFrHtml.split('__gtLive={')).toHaveLength(2);
 
@@ -1385,5 +1514,21 @@ describe('liveSwitch inline runtime behavior', () => {
         expect(vm.documentElement.lang).toBe('de');
       }
     }
+
+    // Selecting staticSlots on an SSR response must NOT overwrite the visitor's saved locale cookie or window.__gtL
+    const ssrStaticSlotsHtml = rewriteSsrAssetTags(
+      SSR_DOCUMENT,
+      cookieManifest,
+      'en',
+      { staticSlots: true }
+    );
+    const savedCookie = 'generaltranslation.locale=fr';
+    const ssrVm = evalLiveScript(
+      ssrStaticSlotsHtml,
+      async () => new Response('Not Found', { status: 404 }),
+      { cookie: savedCookie, initialLang: 'en' }
+    );
+    expect(ssrVm.doc.cookie).toBe(savedCookie);
+    expect(ssrVm.win.__gtL).toBeUndefined();
   });
 });

@@ -74,7 +74,12 @@ export async function localizeStaticPages({
       await readFile(path.join(distDir, manifestPath), 'utf8')
     ) as GTSpliceManifestInput
   );
-  const htmlOptions: LocalizeHtmlOptions = { base, cspNonce, staticSlots };
+  const htmlOptions: LocalizeHtmlOptions = {
+    base,
+    cspNonce,
+    staticSlots,
+    staticDocument: true,
+  };
   const result: LocalizeStaticPagesResult = { pages: [], skippedLocales: [] };
   const excludedDirs = new Set<string>([
     path.join(distDir, stripSlashes(manifest.headersPrefix)),

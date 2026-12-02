@@ -20,6 +20,8 @@ export type LocalizeHtmlOptions = {
   cspNonce?: string;
   /** Fetch per-chunk slot JSON files under `slotsPrefix` directly instead of calling `switchPath`. */
   staticSlots?: boolean;
+  /** Initialize the document as a prerendered static page (syncing the locale cookie and `window.__gtL`). */
+  staticDocument?: boolean;
 };
 
 export type LocalizeDocumentOptions = LocalizeHtmlOptions & {
@@ -235,6 +237,7 @@ function createLiveSwitchInjector(
         defaultLocale: manifest.defaultLocale,
         cspNonce: nonce,
         staticSlots: options.staticSlots,
+        staticDocument: options.staticDocument,
         cookieName: manifest.cookieName,
         enableI18nCookieName: manifest.enableI18nCookieName,
       }),
@@ -262,13 +265,13 @@ export function rewriteSsrAssetTags(
 }
 
 type HtmlCompressionFormat = 'gzip' | 'deflate' | 'brotli';
-type HtmlContentEncoding = 'identity' | HtmlCompressionFormat | 'unsupported';
+type HtmlContentEncoding =
+  | 'identity'
+  | 'decoded'
+  | HtmlCompressionFormat
+  | 'unsupported';
 
 const decompressionSupport = new WeakMap<
-  object,
-  Map<HtmlCompressionFormat, boolean>
->();
-const compressionSupport = new WeakMap<
   object,
   Map<HtmlCompressionFormat, boolean>
 >();
@@ -305,14 +308,6 @@ function supportsDecompression(format: HtmlCompressionFormat): boolean {
   );
 }
 
-function supportsCompression(format: HtmlCompressionFormat): boolean {
-  return probeStreamSupport(
-    typeof CompressionStream === 'function' ? CompressionStream : undefined,
-    compressionSupport,
-    format
-  );
-}
-
 function getHtmlContentEncoding(response: Response): HtmlContentEncoding {
   const encoding = response.headers.get('content-encoding');
   if (encoding === null) return 'identity';
@@ -327,6 +322,13 @@ function getHtmlContentEncoding(response: Response): HtmlContentEncoding {
     format = 'brotli';
   } else {
     return 'unsupported';
+  }
+  // Per the Fetch Standard, fetch() responses (url !== '') already decode
+  // gzip/deflate/br bodies while leaving Content-Encoding intact on headers.
+  if (response.url !== '') {
+    return format === 'brotli' || !supportsDecompression(format)
+      ? 'decoded'
+      : format;
   }
   return supportsDecompression(format) ? format : 'unsupported';
 }
@@ -343,9 +345,9 @@ function concatBytes(chunks: readonly Uint8Array[], total: number): Uint8Array {
   return combined;
 }
 
-function classifyStreamFormat(
+function classifyMagicHeader(
   bytes: Uint8Array,
-  format: HtmlCompressionFormat,
+  format: 'gzip' | 'deflate',
   isEof: boolean
 ): 'compressed' | 'plain' | 'need-more' {
   if (bytes.byteLength === 0) return isEof ? 'plain' : 'need-more';
@@ -354,40 +356,9 @@ function classifyStreamFormat(
     if (bytes.byteLength < 2) return isEof ? 'plain' : 'need-more';
     return bytes[1] === 0x8b ? 'compressed' : 'plain';
   }
-  if (format === 'deflate') {
-    if ((bytes[0] & 0x0f) !== 8 || bytes[0] >> 4 > 7) return 'plain';
-    if (bytes.byteLength < 2) return isEof ? 'plain' : 'need-more';
-    return ((bytes[0] << 8) | bytes[1]) % 31 === 0 ? 'compressed' : 'plain';
-  }
-  let offset = 0;
-  if (bytes[0] === 0xef) {
-    if (bytes.byteLength < 3) return isEof ? 'compressed' : 'need-more';
-    if (bytes[1] === 0xbb && bytes[2] === 0xbf) {
-      offset = 3;
-    } else {
-      return 'compressed';
-    }
-  }
-  while (offset < bytes.byteLength && isWhitespace(bytes[offset])) {
-    offset++;
-  }
-  if (offset === bytes.byteLength) {
-    return isEof || bytes.byteLength >= 64 ? 'plain' : 'need-more';
-  }
-  if (bytes[offset] !== LESS_THAN) return 'compressed';
-  if (offset + 1 >= bytes.byteLength) return isEof ? 'compressed' : 'need-more';
-  const next = bytes[offset + 1];
-  const startsTag =
-    next === 33 ||
-    next === 63 ||
-    (next >= 65 && next <= 90) ||
-    (next >= 97 && next <= 122);
-  if (!startsTag) return 'compressed';
-  for (let i = offset; i < bytes.byteLength; i++) {
-    const b = bytes[i];
-    if (b < 0x09 || (b >= 0x0e && b <= 0x1f)) return 'compressed';
-  }
-  return 'plain';
+  if ((bytes[0] & 0x0f) !== 8 || bytes[0] >> 4 > 7) return 'plain';
+  if (bytes.byteLength < 2) return isEof ? 'plain' : 'need-more';
+  return ((bytes[0] << 8) | bytes[1]) % 31 === 0 ? 'compressed' : 'plain';
 }
 
 /**
@@ -400,15 +371,98 @@ function maybeDecompressStream(
   format: HtmlCompressionFormat
 ): ReadableStream<Uint8Array> {
   const reader = source.getReader();
-  let mode: 'peeking' | 'plain' | 'decompressing' = 'peeking';
+  let mode: 'peeking' | 'probing-brotli' | 'plain' | 'decompressing' =
+    'peeking';
   let peekChunks: Uint8Array[] = [];
   let peekBytes = 0;
   let decompReader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   let decompWriter: WritableStreamDefaultWriter<Uint8Array> | null = null;
   let pumpPromise: Promise<void> | null = null;
+  let rawFallback: Uint8Array[] = [];
+  let confirmedBrotli = false;
+  let sourceDone = false;
 
   return new ReadableStream<Uint8Array>({
     async pull(controller) {
+      if (mode === 'peeking' && format === 'brotli') {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) {
+            controller.close();
+            return;
+          }
+          if (value === undefined || value.byteLength === 0) continue;
+          rawFallback = [value];
+          const decomp = new DecompressionStream(
+            'brotli' as CompressionFormat
+          ) as unknown as TransformStream<Uint8Array, Uint8Array>;
+          decompReader = decomp.readable.getReader();
+          decompWriter = decomp.writable.getWriter();
+          const writer = decompWriter;
+          pumpPromise = (async () => {
+            try {
+              await writer.write(value);
+              while (true) {
+                const next = await reader.read();
+                if (next.done) {
+                  sourceDone = true;
+                  await writer.close();
+                  return;
+                }
+                if (next.value !== undefined && next.value.byteLength > 0) {
+                  if (!confirmedBrotli) rawFallback.push(next.value);
+                  await writer.write(next.value);
+                }
+              }
+            } catch (error) {
+              await writer.abort(error).catch(() => {});
+            }
+          })();
+          mode = 'probing-brotli';
+          break;
+        }
+      }
+
+      if (mode === 'probing-brotli') {
+        try {
+          while (true) {
+            const { done, value } = await decompReader!.read();
+            if (done) {
+              confirmedBrotli = true;
+              rawFallback = [];
+              mode = 'decompressing';
+              await pumpPromise;
+              controller.close();
+              return;
+            }
+            if (value !== undefined && value.byteLength > 0) {
+              confirmedBrotli = true;
+              rawFallback = [];
+              mode = 'decompressing';
+              controller.enqueue(value);
+              return;
+            }
+          }
+        } catch {
+          await pumpPromise;
+          decompReader = null;
+          decompWriter = null;
+          mode = 'plain';
+          const total = rawFallback.reduce((sum, c) => sum + c.byteLength, 0);
+          const combined = concatBytes(rawFallback, total);
+          rawFallback = [];
+          if (combined.byteLength > 0) {
+            controller.enqueue(combined);
+            if (sourceDone) controller.close();
+            return;
+          }
+          if (sourceDone) {
+            controller.close();
+            return;
+          }
+        }
+      }
+
       if (mode === 'peeking') {
         while (true) {
           const { done, value } = await reader.read();
@@ -417,7 +471,11 @@ function maybeDecompressStream(
             peekBytes += value.byteLength;
           }
           const combined = concatBytes(peekChunks, peekBytes);
-          const verdict = classifyStreamFormat(combined, format, done);
+          const verdict = classifyMagicHeader(
+            combined,
+            format as 'gzip' | 'deflate',
+            done
+          );
           if (verdict === 'need-more' && !done) continue;
 
           peekChunks = [];
@@ -587,10 +645,10 @@ export function wrapHtmlResponse(
   const encoder = new TextEncoder();
   const rewriter = target.urls.size > 0 ? new QuotedUrlRewriter(target) : null;
   let source: ReadableStream<Uint8Array> = response.body!;
-  if (encoding !== 'identity') {
+  if (encoding !== 'identity' && encoding !== 'decoded') {
     source = maybeDecompressStream(source, encoding);
   }
-  let body: ReadableStream<Uint8Array> = source.pipeThrough(
+  const body: ReadableStream<Uint8Array> = source.pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
       transform(piece, controller) {
         let text = decoder.decode(piece, { stream: true });
@@ -610,15 +668,7 @@ export function wrapHtmlResponse(
   headers.delete('content-length');
   headers.delete('etag');
   if (encoding !== 'identity') {
-    if (supportsCompression(encoding)) {
-      body = body.pipeThrough(
-        new CompressionStream(
-          encoding as CompressionFormat
-        ) as unknown as ReadableWritablePair<Uint8Array, Uint8Array>
-      );
-    } else {
-      headers.delete('content-encoding');
-    }
+    headers.delete('content-encoding');
   }
   if (options.vary !== undefined && options.vary.length > 0) {
     mergeVary(headers, options.vary);
@@ -698,13 +748,18 @@ export function localizeDocumentResponse(
     return withCookieHeaders(request, response, manifest);
   }
   if (isI18nDisabled(request, manifest)) {
-    const withHeaders = withCookieHeaders(request, response, manifest);
-    if (manifest.liveSwitch === null) return withHeaders;
-    return wrapHtmlResponse(withHeaders, manifest, manifest.defaultLocale, {
-      base,
-      cspNonce,
-      staticSlots,
-    });
+    if (manifest.liveSwitch === null) {
+      return withCookieHeaders(request, response, manifest);
+    }
+    return withCookieHeaders(
+      request,
+      wrapHtmlResponse(response, manifest, manifest.defaultLocale, {
+        base,
+        cspNonce,
+        staticSlots,
+      }),
+      manifest
+    );
   }
   const cookieVary = manifest.enableI18nCookieName === null ? [] : ['Cookie'];
   const normalizedBase = normalizeBase(base);
