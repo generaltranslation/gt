@@ -573,8 +573,10 @@ function renderSpliceBootstrapScript(config: SpliceBootstrapConfig): string {
     `${config.cookieName}=${encodeURIComponent(config.locale)};path=/;SameSite=Lax`
   );
   const disabled = `/(?:^|;\\s*)${escapeRegExp(config.enableI18nCookieName)}=false(?:;|$)/`;
+  const saved = `/(?:^|;\\s*)${escapeRegExp(config.cookieName)}=([^;]*)/`;
   return (
-    `if(!${disabled}.test(document.cookie))document.cookie=${cookie};` +
+    `if(!${disabled}.test(document.cookie)){document.cookie=${cookie};window.__gtL=${loc};}` +
+    `else{var m=${saved}.exec(document.cookie);if(m)try{window.__gtL=decodeURIComponent(m[1]);}catch(e){}}` +
     `window.__gtR=function(s){` +
     `var t=s.enableI18n?s.locale:${def},l=location,p=l.pathname;` +
     `if(${loc}!==${def}){var pre="/"+${loc};if(p===pre)p="/";else if(p.indexOf(pre+"/")===0)p=p.slice(pre.length);}` +

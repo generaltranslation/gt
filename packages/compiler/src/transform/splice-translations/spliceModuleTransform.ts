@@ -14,6 +14,8 @@ import { createSlotPlaceholder } from './slotPlaceholders';
 const INITIALIZE_SPA = 'initializeGTSPA';
 const CACHE_URL = 'cacheUrl';
 const RELOAD_OPTION = '_reload';
+const RELOAD_GLOBAL = '__gtR';
+const LOCALE_GLOBAL = '__gtL';
 const SPLICE_HEADER_IDENTIFIER = '__gt';
 
 // The hashes the compiler computes, which the build finds again in its chunks
@@ -61,10 +63,13 @@ export function recordUnsplicedSite(
  * load them from the GT CDN. Settings it spreads or passes by name get
  * `loadTranslations: undefined` after them, and a `const` object literal
  * read only there loses its loader too. A spliced chunk carries its own
- * messages. Returns whether the file changed.
+ * messages, so the locale a static document's bootstrap script sets
+ * (`window.__gtL`) overrides the app's `locale`. Returns whether the file
+ * changed.
  */
 export function dropSpliceCatalogLoader(ast: t.File): boolean {
   const locals = new Set<string>();
+  const namespaces = new Set<string>();
   for (const statement of ast.program.body) {
     if (
       !t.isImportDeclaration(statement) ||
@@ -74,7 +79,9 @@ export function dropSpliceCatalogLoader(ast: t.File): boolean {
       continue;
     }
     for (const specifier of statement.specifiers) {
-      if (
+      if (t.isImportNamespaceSpecifier(specifier)) {
+        namespaces.add(specifier.local.name);
+      } else if (
         t.isImportSpecifier(specifier) &&
         specifier.importKind !== 'type' &&
         (t.isIdentifier(specifier.imported)
@@ -85,18 +92,25 @@ export function dropSpliceCatalogLoader(ast: t.File): boolean {
       }
     }
   }
-  if (!locals.size) return false;
+  if (!locals.size && !namespaces.size) return false;
+  const isModuleBinding = (callPath: NodePath, name: string) =>
+    callPath.scope.getBinding(name)?.kind === 'module';
   let changed = false;
   traverse(ast, {
     CallExpression(callPath) {
       const { callee, arguments: args } = callPath.node;
-      if (
-        !t.isIdentifier(callee) ||
-        !locals.has(callee.name) ||
-        callPath.scope.getBinding(callee.name)?.kind !== 'module'
-      ) {
-        return;
-      }
+      const isInitializeSpa =
+        (t.isIdentifier(callee) &&
+          locals.has(callee.name) &&
+          isModuleBinding(callPath, callee.name)) ||
+        (t.isMemberExpression(callee) &&
+          t.isIdentifier(callee.object) &&
+          namespaces.has(callee.object.name) &&
+          isModuleBinding(callPath, callee.object.name) &&
+          (callee.computed
+            ? t.isStringLiteral(callee.property, { value: INITIALIZE_SPA })
+            : t.isIdentifier(callee.property, { name: INITIALIZE_SPA })));
+      if (!isInitializeSpa) return;
       const [options] = args;
       const disabled = t.objectProperty(
         t.identifier(CACHE_URL),
@@ -105,13 +119,21 @@ export function dropSpliceCatalogLoader(ast: t.File): boolean {
       const reloadFallback = t.objectProperty(
         t.identifier(RELOAD_OPTION),
         t.conditionalExpression(
-          t.binaryExpression(
-            '!==',
-            t.unaryExpression('typeof', t.identifier('window')),
-            t.stringLiteral('undefined')
-          ),
-          t.memberExpression(t.identifier('window'), t.identifier('__gtR')),
+          isBrowser(),
+          windowGlobal(RELOAD_GLOBAL),
           t.identifier('undefined')
+        )
+      );
+      const documentLocale = t.spreadElement(
+        t.conditionalExpression(
+          t.logicalExpression('&&', isBrowser(), windowGlobal(LOCALE_GLOBAL)),
+          t.objectExpression([
+            t.objectProperty(
+              t.identifier('locale'),
+              windowGlobal(LOCALE_GLOBAL)
+            ),
+          ]),
+          t.objectExpression([])
         )
       );
       const noLoader = t.objectProperty(
@@ -119,7 +141,9 @@ export function dropSpliceCatalogLoader(ast: t.File): boolean {
         t.identifier('undefined')
       );
       if (options === undefined) {
-        args.push(t.objectExpression([reloadFallback, disabled]));
+        args.push(
+          t.objectExpression([reloadFallback, documentLocale, disabled])
+        );
       } else if (t.isObjectExpression(options)) {
         const hasReload = options.properties.some(isReloadOption);
         const spreads = options.properties.filter((property) =>
@@ -132,6 +156,7 @@ export function dropSpliceCatalogLoader(ast: t.File): boolean {
         }
         options.properties = options.properties.filter(isKeptOption);
         if (!hasReload) options.properties.unshift(reloadFallback);
+        options.properties.push(documentLocale);
         if (spreads.length) options.properties.push(noLoader);
         options.properties.push(disabled);
       } else if (t.isExpression(options)) {
@@ -139,6 +164,7 @@ export function dropSpliceCatalogLoader(ast: t.File): boolean {
         args[0] = t.objectExpression([
           reloadFallback,
           t.spreadElement(options),
+          documentLocale,
           noLoader,
           disabled,
         ]);
@@ -149,6 +175,18 @@ export function dropSpliceCatalogLoader(ast: t.File): boolean {
     },
   });
   return changed;
+}
+
+function isBrowser(): t.Expression {
+  return t.binaryExpression(
+    '!==',
+    t.unaryExpression('typeof', t.identifier('window')),
+    t.stringLiteral('undefined')
+  );
+}
+
+function windowGlobal(name: string): t.MemberExpression {
+  return t.memberExpression(t.identifier('window'), t.identifier(name));
 }
 
 function isKeptOption(property: t.ObjectExpression['properties'][number]) {
