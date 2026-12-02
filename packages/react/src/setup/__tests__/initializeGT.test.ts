@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getReactI18nCache, t } from '@generaltranslation/react-core/pure';
+import { getReactI18nCache } from '@generaltranslation/react-core/pure';
 import { hashSource } from 'generaltranslation/id';
+import { m, onLocaleChange, t } from 'gt-i18n';
 import { createLookupOptions, hashContent } from 'gt-i18n/internal';
 import { initializeGTSPA } from '../initializeGTSPA';
 import { initializeGTSRA } from '../initializeGTSRA';
@@ -57,6 +58,22 @@ describe('translation cache expiry', () => {
       expect(cache.getCacheExpiryTime()).toBeNull();
     }
   );
+
+  it('initializeGTSPA() tells listeners once the starting translations have loaded', async () => {
+    const rendered: string[] = [];
+    const write = () => rendered.push(m('Hello'));
+    const ready = initializeGTSPA({
+      ...config,
+      loadTranslations: async () => ({ [treeHash('Hello')]: 'Bonjour' }),
+    });
+    // As a title that is written and listens while the app starts.
+    write();
+    onLocaleChange(write);
+
+    await ready;
+
+    expect(rendered).toEqual(['Hello', 'Bonjour']);
+  });
 
   it.each([{}, { cacheExpiryTime: 1000 }])(
     'the browser initializeGT() keeps loaded and hydrated translations with %o',

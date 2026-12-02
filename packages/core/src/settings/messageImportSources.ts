@@ -20,8 +20,8 @@ export function isGTMessageImportSource(source: string): boolean {
 
 /**
  * Exports of those entries that build tools recognize by their imported name.
- * Not every entry exports every name: `t` is SPA-only, and frameworks provide
- * `useGT` or `getGT`.
+ * Not every entry exports every name: gt-node has no `t`, and only the React
+ * entries have `useGT`.
  */
 export const GT_MESSAGE_HELPER_NAMES = [
   't',

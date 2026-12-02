@@ -111,15 +111,18 @@ const rootExportNames = [
   'getLocale',
   'getMessages',
   'isMsg',
+  'm',
   'mFallback',
   'msg',
   'n',
   'num',
+  'onLocaleChange',
   'ordinal',
   'part',
   'plural',
   'select',
   'setupRouterGTIntegration',
+  't',
   'time',
   'useCustomMapping',
   'useDefaultLocale',
@@ -274,7 +277,6 @@ describe.sequential('gt-tanstack-start package exports', () => {
           import assert from 'node:assert/strict';
           import * as start from 'gt-tanstack-start';
 
-          // TanStack Start renders on the server, so no SPA-only t or m.
           assert.deepEqual(Object.keys(start).sort(), ${JSON.stringify(rootExportNames)});
         `,
       ]);
@@ -299,7 +301,7 @@ describe.sequential('gt-tanstack-start package exports', () => {
     ]);
   });
 
-  it('exports the components injected by the compiler, and not the SPA-only t, from both entrypoints', () => {
+  it('exports the components injected by the compiler, and the t, m and onLocaleChange of gt-i18n, from both entrypoints', () => {
     for (const conditions of [[], ['--conditions=browser']]) {
       node([
         ...conditions,
@@ -311,7 +313,10 @@ describe.sequential('gt-tanstack-start package exports', () => {
 
           assert.equal(typeof start.GtInternalTranslateJsx, 'function');
           assert.equal(typeof start.GtInternalVar, 'function');
-          assert.equal('t' in start, false);
+          const i18n = await import('gt-i18n');
+          for (const name of ['t', 'm', 'onLocaleChange']) {
+            assert.equal(start[name], i18n[name], name);
+          }
         `,
       ]);
     }

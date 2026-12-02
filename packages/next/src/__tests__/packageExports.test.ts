@@ -268,16 +268,19 @@ describe('gt-next package exports', () => {
     'getVersionId',
     'isLocaleSupported',
     'isMsg',
+    'm',
     'mFallback',
     'msg',
     'n',
     'num',
+    'onLocaleChange',
     'ordinal',
     'parseLocale',
     'part',
     'plural',
     'resolveCanonicalLocale',
     'select',
+    't',
     'time',
     'useDefaultLocale',
     'useGT',
@@ -368,7 +371,7 @@ describe('gt-next package exports', () => {
 
           assert.deepEqual(Object.keys(entry).sort(), ${JSON.stringify(expected)});
           if (entry.msg) {
-            for (const name of ['msg', 'isMsg', 'mFallback', 'derive', 'plural', 'part', 'n']) {
+            for (const name of ['msg', 'isMsg', 'mFallback', 'derive', 'plural', 'part', 'n', 't', 'm', 'onLocaleChange']) {
               assert.equal(entry[name], i18n[name], name);
             }
           }

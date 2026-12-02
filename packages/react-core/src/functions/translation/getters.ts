@@ -4,17 +4,13 @@ import {
   createMessages,
   loadCreateGTParams,
   lookupSource,
+  readPublishedConditions,
   type CreateGTParams,
 } from 'gt-i18n/internal';
-import {
-  readPublishedConditions,
-  type Published,
-} from '../../condition-store/publishedConditions';
 import { getReadonlyConditionStore } from '../../condition-store/singleton-operations';
 import {
   holdsEntries,
   lookupTranslation,
-  lookupUnderProvider,
 } from '../../i18n-store/utils/translations';
 
 /** Binds to what a mounted provider renders with, else to the condition store, as in an app with no provider. */
@@ -58,9 +54,10 @@ async function loadParams(): Promise<CreateGTParams> {
 }
 
 /**
- * Returns a tagged-template GT for the locale on screen once its translations
- * have loaded, for code that no component calls, such as a notification
- * handler. In components, use `useGT()`.
+ * Returns a tagged-template GT for the current locale once its translations
+ * have loaded: the mounted provider's locale, else the condition store's. It
+ * is for code outside components that can wait for them; the exported `t` is
+ * synchronous and loads nothing. In components, use `useGT()`.
  *
  * @example
  * const t = await getGT();
@@ -71,9 +68,9 @@ export async function getGT(): Promise<GT> {
 }
 
 /**
- * Returns an m, which renders messages from `msg()`, for the locale on screen
- * once its translations have loaded, for code that no component calls. In
- * components, use `useMessages()`.
+ * Returns an m, which renders messages from `msg()`, for the current locale
+ * once its translations have loaded, as `getGT()` returns a GT. In components,
+ * use `useMessages()`.
  *
  * @example
  * const m = await getMessages();
@@ -81,41 +78,4 @@ export async function getGT(): Promise<GT> {
  */
 export async function getMessages(): Promise<M> {
   return createMessages(await loadParams());
-}
-
-const currentMessages = new WeakMap<Published, M>();
-
-/**
- * Returns an m that renders messages from `msg()` as the mounted provider's
- * `useMessages()` does, in the locale on screen, or undefined when no provider
- * is mounted. It loads nothing. It keeps the locale and the translations the
- * provider held when it was returned, and reads anything else from the cache
- * as it renders, so call it where the message renders. In components, use
- * `useMessages()`.
- *
- * @example
- * notify((getCurrentMessages() ?? mFallback)(downloadFinished));
- */
-export function getCurrentMessages(): M | undefined {
-  const provider = readPublishedConditions();
-  if (!provider) return undefined;
-  let messages = currentMessages.get(provider);
-  if (!messages) {
-    const { locale, enableI18n, translations, i18nStore } = provider;
-    messages = createMessages({
-      getLocale: () => locale,
-      getEnableI18n: () => enableI18n,
-      lookupTranslation: lookupUnderProvider(
-        locale,
-        translations,
-        (tree, options) =>
-          i18nStore.getTranslateSnapshot(
-            { locale: options.$locale, content: tree, options },
-            translations
-          )
-      ),
-    });
-    currentMessages.set(provider, messages);
-  }
-  return messages;
 }

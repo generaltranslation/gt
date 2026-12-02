@@ -6,13 +6,15 @@ import {
   type ReactNode,
 } from 'react';
 import { I18nStore } from '../i18n-store/I18nStore';
-import type { Locale, Hash } from 'gt-i18n/internal';
+import {
+  getI18nConfig,
+  publishConditions,
+  type Locale,
+  type Hash,
+} from 'gt-i18n/internal';
 import type { Content } from '@generaltranslation/format';
 import { getGTContext } from './context';
-import {
-  publishConditions,
-  type Published,
-} from '../condition-store/publishedConditions';
+import { lookupUnderProvider } from '../i18n-store/utils/translations';
 import type { OnMissingTranslation } from '../hooks/utils/missing-translation';
 
 export type InternalGTProviderProps = {
@@ -104,15 +106,46 @@ export function InternalGTProvider({
   );
 }
 
-// Rendered before the children, so its layout effect runs before theirs, and a root made with createRoot or hydrateRoot releases it while Suspense hides the provider: getGT(), getMessages() and getCurrentMessages() run outside the component tree.
+const noTranslation = async () => {};
+
+// Rendered before the children, so its layout effect runs before theirs, and a root made with createRoot or hydrateRoot releases it while Suspense hides the provider: t, m, getGT() and getMessages() run outside the component tree.
 function PublishConditions({
   locale,
   enableI18n,
   translations,
   i18nStore,
-}: Published) {
+}: Pick<
+  InternalGTProviderProps,
+  'locale' | 'enableI18n' | 'translations' | 'i18nStore'
+>) {
   useEffectBeforeChildren(
-    () => publishConditions({ locale, enableI18n, translations, i18nStore }),
+    () =>
+      publishConditions({
+        locale,
+        enableI18n,
+        translations,
+        lookupTranslation: lookupUnderProvider(
+          locale,
+          translations,
+          (tree, options) =>
+            i18nStore.getTranslateSnapshot(
+              { locale: options.$locale, content: tree, options },
+              translations
+            )
+        ),
+        // Asked only in dev hot reload, so a production build drops it. As the hooks, it asks for nothing in a locale that needs no translation.
+        translate:
+          process.env.NODE_ENV === 'production'
+            ? noTranslation
+            : async (tree, options) => {
+                if (!getI18nConfig().requiresTranslation({ locale })) return;
+                await i18nStore.translate({
+                  locale: options.$locale,
+                  content: tree,
+                  options,
+                });
+              },
+      }),
     [locale, enableI18n, translations, i18nStore]
   );
   return null;

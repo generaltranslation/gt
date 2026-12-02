@@ -29,9 +29,9 @@ describe('gt-react-native/testing', () => {
     const t = await testing.getGT();
 
     expect(t`Hello, ${{ name: 'Ada' }}!`).toBe('Hello, Ada!');
-    expect(
-      testing.getCurrentMessages()(testing.msg`Hello, ${{ name: 'Ada' }}!`)
-    ).toBe('Hello, Ada!');
+    expect(testing.m(testing.msg`Hello, ${{ name: 'Ada' }}!`)).toBe(
+      'Hello, Ada!'
+    );
     expect(testing.getLocale()).toBe('en');
     expect(reactNative.loaded).toBe(false);
   });
@@ -88,7 +88,7 @@ describe('gt-react-native/testing', () => {
           createElement(testing.GTProvider, null, createElement(Catalog))
         ).replace(/<!-- -->/g, ''),
         messages(tabs(22)),
-        testing.getCurrentMessages()(tabs(22)),
+        testing.m(tabs(22)),
         testing.getLocale(),
       ];
     };
@@ -121,17 +121,13 @@ describe('gt-react-native/testing', () => {
       locale: 'ru',
       translations: { ru },
     });
-    const saved = testing.getCurrentMessages();
-    expect(testing.getCurrentMessages()).toBe(saved);
     const heard = vi.fn();
-    const stop = testing.onCurrentMessagesChange(heard);
+    const stop = testing.onLocaleChange(heard);
+    const before = testing.m(close);
     testing.initializeGT({ defaultLocale: 'en' });
     stop();
-    expect(heard).toHaveBeenCalledTimes(1);
-    expect([saved(close), testing.getCurrentMessages()(close)]).toEqual([
-      'Закрыть Ada',
-      'Close Ada',
-    ]);
+    expect(heard).toHaveBeenCalledExactlyOnceWith('en');
+    expect([before, testing.m(close)]).toEqual(['Закрыть Ada', 'Close Ada']);
   });
 
   it('exports every name the main entry exports', async () => {
@@ -162,10 +158,7 @@ describe('gt-react-native package exports', () => {
 
   it('matches the gt-react client entry apart from platform-specific exports', async () => {
     const reactOnly = [
-      // Client-rendered (SPA) only: they read a global locale store, which
-      // React Native does not register.
-      't',
-      'm',
+      // A client-rendered (SPA) setup, with the browser's condition store.
       'initializeGTSPA',
       'createOrUpdateBrowserConditionStore',
       // DOM UI and browser request parsing.
@@ -202,6 +195,9 @@ describe('gt-react-native package exports', () => {
       'msg',
       'isMsg',
       'derive',
+      't',
+      'm',
+      'onLocaleChange',
     ] as const) {
       expect(reactNative[name]).toBe(react[name]);
     }

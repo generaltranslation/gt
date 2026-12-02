@@ -73,15 +73,14 @@ export {
   getLocales,
   resolveCanonicalLocale,
   getVersionId,
+  t,
+  m,
+  onLocaleChange,
 } from 'gt-i18n';
 export {
   getTranslationsSnapshot,
-  getCurrentMessages,
-  onCurrentMessagesChange,
   getGT,
   getMessages,
-  t,
-  m,
 } from '@generaltranslation/react-core/pure';
 
 // ===== Types ===== //

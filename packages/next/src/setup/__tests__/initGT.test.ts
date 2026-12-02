@@ -4,6 +4,7 @@ import {
   getReactI18nCache,
   ReactI18nCache,
 } from '@generaltranslation/react-core/pure';
+import { m } from 'gt-i18n';
 import { initializeGT } from '../initGT';
 import { initializeGTClient } from '../initGT.client';
 import { initializeGTServer } from '../initGT.server';
@@ -141,6 +142,27 @@ describe('initializeGTClient', () => {
     const cache = getReactI18nCache();
     expect(cache).toBeInstanceOf(ReactI18nCache);
   });
+
+  it.each([
+    [
+      'the browser setup renders the source, with no error',
+      initializeGTClient,
+      0,
+    ],
+    ['the server setup reports the call', initializeGT, 1],
+  ])(
+    'before a provider mounts, the exported m under %s',
+    (_case, initialize, errors) => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      initialize({
+        i18nConfigParams: { defaultLocale: 'en', locales: ['en', 'fr'] },
+        i18nCacheParams: {},
+      });
+
+      expect(m('Save')).toBe('Save');
+      expect(error).toHaveBeenCalledTimes(errors);
+    }
+  );
 });
 
 let savedEnv: NodeJS.ProcessEnv;

@@ -2,6 +2,7 @@ import {
   internalInitializeGTSRA,
   type ReactInitializeGTParams,
 } from '@generaltranslation/react-core/pure';
+import { expectPublisher } from 'gt-i18n/internal';
 import { addRuntimeCredentials } from './runtimeCredentials';
 
 /**
@@ -17,4 +18,6 @@ export function initializeGTSRAClient(config: ReactInitializeGTParams): void {
       cacheExpiryTime: null,
     })
   );
+  // A browser renders for one user under a provider, so until it mounts the exported t and m render the source.
+  expectPublisher();
 }

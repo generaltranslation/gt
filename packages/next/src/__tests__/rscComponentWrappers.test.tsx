@@ -141,6 +141,9 @@ describe('rsc component wrappers', () => {
       'time',
       'part',
       'n',
+      't',
+      'm',
+      'onLocaleChange',
     ] as const) {
       expect(module[name], name).toBe(gtI18n[name]);
     }
@@ -150,8 +153,6 @@ describe('rsc component wrappers', () => {
       'gtFallback',
       'declareVar',
       'decodeVars',
-      't',
-      'm',
     ]) {
       expect(module, name).not.toHaveProperty(name);
     }

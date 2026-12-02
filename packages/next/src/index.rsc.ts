@@ -112,6 +112,9 @@ export {
   select,
   ordinal,
   time,
+  t,
+  m,
+  onLocaleChange,
 } from 'gt-i18n';
 export { isLocaleSupported } from './request/localeValidation';
 

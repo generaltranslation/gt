@@ -17,12 +17,22 @@ paths:
 - Use React Server Components patterns in `gt-next`: separate `index.client.ts`, `index.server.ts` and `index.rsc.ts` entry points.
 - Run tests with `pnpm --filter <package-name> test`.
 
-## `t()` is for `initializeGTSPA()` apps only
+## `t` and `m` outside components
 
-`t()` works only in apps set up with gt-react's `initializeGTSPA()`, which load the locale's translations before anything renders and reload the page to change locale. This covers `t` and `m` from `gt-react`. An app set up with `initializeGT()` does not support `t()` anywhere. That is a server-rendered app (gt-next, gt-tanstack-start, gt-react with `translations` given to `<GTProvider>`): module level, server rendering, and its client-side code (components after hydration, effects, event handlers) alike. It is also a client-rendered app whose `<GTProvider>` loads its own translations and changes locale in place, where the locale belongs to the provider and module-level code cannot follow it; it uses the hooks in components, `useGT()` or `msg()` with `m()` from `useMessages()`, and `getGT()` or `getMessages()` from `gt-react` outside them. Server-rendered code uses `useGT()` in components, `getGT()` in loaders and server functions, or `msg()` with `m()` from `useMessages()` or `getMessages()`. The function that `useGT()` and `getGT()` return is also named `t` (`const t = useGT()`), but it is a local binding, not the exported `t`, and works in server-rendered apps.
+The exported `t` and `m` render the current locale. They are for code outside components in a program that serves one user at a time, such as an event handler, a store, a toast, a document title or a native menu. `gt-i18n` owns them (`readCurrentRenderers()` in `packages/i18n/src/translation-functions/gt.ts`), and they read, in order:
 
-- Exports: only gt-react's browser entry (`index.client.ts`) exports `t` and `m`, re-exporting the guarded ones from `@generaltranslation/react-core/pure`, not gt-i18n's `t` and `m`, which have no guard. Its server and `react-server` entries, gt-tanstack-start, gt-next and gt-react-native do not, and no package sets a global `t`.
-- Runtime: `reportServerRenderedUse()` in `packages/react-core/src/functions/translation/spaOnly.ts` reports every call of both. Outside an `initializeGTSPA()` app it throws in development and logs in production, where `t()` renders the source.
+1. What a mounted provider publishes: its locale and the translations it holds, then the cache.
+2. The condition store they were told to follow, in a program that keeps its one locale there: an app set up with `initializeGTSPA()`, or with gt-i18n's `initializeGT()` and `setLocale()`.
+3. Nothing, while a provider is expected and has not mounted yet: they render the source. A call at the top level of a module runs then and keeps the source, so under a provider a module writes the message with `msg()` and a function renders it with `m`.
+4. No setup, or a setup that neither follows a condition store nor expects a provider, as on a server: they throw in development, and log and render the source in production.
+
+- In a component, a hook, or anything a render calls, use `useGT()` and `useMessages()`. A provider publishes at commit, so in the render that changes locale the exported `t` and `m` still answer in the old one, and React Compiler memoizes `m(x)` by its arguments.
+- On a server, use `getGT()` and `getMessages()` in a request, and the hooks in components.
+- `onLocaleChange()` runs its listeners when what `t` and `m` render may have changed, for text that was already produced.
+- Exports: every main entry of gt-react, gt-react-native, gt-next and gt-tanstack-start re-exports `t`, `m` and `onLocaleChange` from `gt-i18n`, the server and `react-server` entries included, so a module shared with browser code imports them anywhere. On a server a call is the reported misuse, and no listener is told. gt-react's `react-server` entry has its own `onLocaleChange()`, which keeps no listener: a shared module can register there before GT is set up. No package sets a global `t`.
+- Providers: `PublishConditions` in `packages/react-core/src/context/InternalGTProvider.tsx` publishes through gt-i18n's `publishConditions()`. A provider inside another does not publish, and the provider that rendered last answers. gt-i18n checks nothing about its host, so each setup says which it is. `initializeGTSPA()` and the `/testing` entries call `followConditionStore()`. The browser and app initializers (gt-react's browser `initializeGT()`, gt-react-native's, gt-next's `initializeGTClient()`) call `expectPublisher()`; gt-tanstack-start's browser setup goes through gt-react's. A server initializer calls neither, and gt-tanstack-start's browser condition store is not followed, so its browser code renders the source until the provider mounts, which is what its server rendered.
+
+The function that `useGT()` and `getGT()` return is also named `t` (`const t = useGT()`), but it is a local binding, not the exported `t`.
 
 ## Feature Parity: gt-react ↔ gt-react-native
 

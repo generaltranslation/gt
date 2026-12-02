@@ -78,9 +78,9 @@ describe('gt-react package exports', () => {
           const assert = require('node:assert/strict');
 
           (async () => {
-            for (const [format, react] of [
-              ['cjs', require('gt-react')],
-              ['esm', await import('gt-react')],
+            for (const [format, react, i18n] of [
+              ['cjs', require('gt-react'), require('gt-i18n')],
+              ['esm', await import('gt-react'), await import('gt-i18n')],
             ]) {
               for (const name of [
                 'GTProvider',
@@ -93,9 +93,10 @@ describe('gt-react package exports', () => {
               ]) {
                 assert.equal(typeof react[name], 'function', format + ' ' + name);
               }
-              // t and m are client-rendered (SPA) only, so the server entry lacks them.
-              assert.equal('t' in react, false, format);
-              assert.equal('m' in react, false, format);
+              // A module shared with browser code imports them here too, where a call is a reported misuse.
+              for (const name of ['t', 'm', 'onLocaleChange']) {
+                assert.equal(react[name], i18n[name], format + ' ' + name);
+              }
               await assert.rejects(
                 () => react.initializeGTSPA({}),
                 /server runtime entry point/,
@@ -178,27 +179,33 @@ describe('gt-react package exports', () => {
             require.resolve('gt-react').endsWith('/dist/index.rsc.cjs'),
             true
           );
-          assert.equal('t' in require('gt-react'), false);
-          assert.equal('m' in require('gt-react'), false);
+          assert.equal(require('gt-react').t, require('gt-i18n').t);
         `,
     ]);
   });
 
-  it('gives a module shared with server components a getCurrentMessages() that finds no provider', () => {
+  it('gives a module shared with server components a t and an m that report a call on a server, and an onLocaleChange() that keeps no listener', () => {
     node([
       '--conditions=react-server',
       '--input-type=module',
       '-e',
       `
           import assert from 'node:assert/strict';
-          import { getCurrentMessages, mFallback, onCurrentMessagesChange } from 'gt-react';
-          import { initializeGTForTesting } from '@generaltranslation/react-core/pure';
+          import { initializeGT, m, onLocaleChange, t } from 'gt-react';
 
-          assert.equal(getCurrentMessages(), undefined);
-          assert.equal((getCurrentMessages() ?? mFallback)('Save'), 'Save');
+          // As a shared module does when it loads, which can be before GT is set up.
           let heard = 0;
-          const stop = onCurrentMessagesChange(() => heard++);
-          initializeGTForTesting({ defaultLocale: 'en' });
+          const stop = onLocaleChange(() => heard++);
+          assert.equal(globalThis.__generaltranslation?.i18n?.currentConditions?.listeners.size ?? 0, 0);
+          initializeGT({ defaultLocale: 'en', locales: ['en', 'fr'] });
+          const errors = [];
+          console.error = (message) => errors.push(message);
+
+          assert.equal(t\`Save\` + m('Save'), 'SaveSave');
+          assert.equal(errors.length, 2);
+          assert.match(errors[0], /t\\(\\) cannot follow the locale of a request on a server/);
+          process.env.NODE_ENV = 'development';
+          assert.throws(() => m('Save'), /use useMessages\\(\\)/);
           stop();
           assert.equal(heard, 0);
         `,
@@ -220,10 +227,16 @@ describe('gt-react package exports', () => {
           for (const [entryName, entry] of Object.entries({ client, server, rsc })) {
             for (const name of [
               'msg', 'isMsg', 'mFallback', 'derive', 'plural', 'ordinal', 'select',
-              'num', 'date', 'time', 'part', 'n',
+              'num', 'date', 'time', 'part', 'n', 't', 'm',
             ]) {
               assert.equal(entry[name], i18n[name], entryName + ' ' + name);
             }
+            // No provider mounts in a server component, so its entry keeps no listener.
+            assert.equal(
+              entry.onLocaleChange === i18n.onLocaleChange,
+              entry !== rsc,
+              entryName + ' onLocaleChange'
+            );
             for (const name of [
               'decodeMsg', 'decodeOptions', 'gtFallback', 'declareVar',
               'decodeVars', 'GtInternalRuntimeTranslateString',
@@ -232,16 +245,12 @@ describe('gt-react package exports', () => {
             }
           }
 
-          // t and m are client-rendered (SPA) only, and they are react-core's
-          // guarded ones, not gt-i18n's.
-          assert.equal(client.t, pure.t);
-          assert.equal(client.m, pure.m);
-          assert.deepEqual(
-            Object.keys(client).filter((name) => name !== 't' && name !== 'm').sort(),
-            Object.keys(server).sort()
-          );
-          assert.equal('t' in rsc, false);
-          assert.equal('m' in rsc, false);
+          assert.deepEqual(Object.keys(client).sort(), Object.keys(server).sort());
+          for (const name of ['getCurrentMessages', 'onCurrentMessagesChange']) {
+            assert.equal(name in client, false, name);
+            assert.equal(name in rsc, false, name);
+            assert.equal(name in pure, false, name);
+          }
 
           for (const name of ['useGT', 'useMessages']) {
             assert.equal(client[name], hooks[name], name);

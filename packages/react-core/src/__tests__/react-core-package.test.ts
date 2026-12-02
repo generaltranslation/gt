@@ -75,8 +75,8 @@ describe('@generaltranslation/react-core package exports', () => {
               ['esm', (name) => import(entry(name))],
             ]) {
               for (const [name, exportName] of [
-                ['pure', 't'],
-                ['pure', 'm'],
+                ['pure', 'getGT'],
+                ['pure', 'getMessages'],
                 ['components', 'T'],
                 ['hooks', 'useGT'],
                 ['hooks', 'useMessages'],
@@ -85,9 +85,11 @@ describe('@generaltranslation/react-core package exports', () => {
                 const mod = await load(name);
                 assert.equal(typeof mod[exportName], 'function', format + ' ' + name);
               }
-              // gt-i18n owns the message helpers; react-core does not re-export them.
+              // gt-i18n owns the message helpers, t and m among them; react-core does not re-export them.
               for (const name of ['pure', 'hooks']) {
-                assert.equal('msg' in (await load(name)), false, format + ' ' + name);
+                for (const helper of ['msg', 't', 'm']) {
+                  assert.equal(helper in (await load(name)), false, format + ' ' + name + ' ' + helper);
+                }
               }
             }
           })().catch((error) => {

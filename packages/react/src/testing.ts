@@ -1,8 +1,7 @@
-import {
-  getCurrentMessagesForTesting as getCurrentMessages,
-  initializeGTForTesting as initializeGT,
-} from '@generaltranslation/react-core/pure';
+import { initializeGTForTesting as initializeGT } from '@generaltranslation/react-core/pure';
+import { followConditionStore } from 'gt-i18n/internal';
 import { createElement, Fragment } from 'react';
+import { createOrUpdateBrowserConditionStore as createOrUpdateStore } from './condition-store/createBrowserConditionStore';
 import type { GTProviderProps } from './provider/GTProviderProps';
 import type { InitializeGTSPAParams } from './setup/initializeGTSPA';
 
@@ -33,7 +32,7 @@ export type {
   RenderVariable,
 } from '@generaltranslation/react-core/pure';
 
-export { getCurrentMessages, initializeGT };
+export { initializeGT };
 
 /** Like `initializeGT()` here without a catalog: it loads nothing. */
 export async function initializeGTSPA({
@@ -43,6 +42,15 @@ export async function initializeGTSPA({
 }: InitializeGTSPAParams = {}): Promise<void> {
   initializeGT({ defaultLocale, customMapping, timeZone });
 }
+
+/** Like the real one, and t and m follow the store it creates: nothing else says so here. */
+export const createOrUpdateBrowserConditionStore: typeof createOrUpdateStore = (
+  config
+) => {
+  const conditionStore = createOrUpdateStore(config);
+  followConditionStore();
+  return conditionStore;
+};
 
 /** Renders its children: nothing below it needs a provider here. */
 export function GTProvider({ children }: GTProviderProps) {

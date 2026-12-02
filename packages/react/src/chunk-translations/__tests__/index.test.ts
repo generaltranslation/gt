@@ -13,7 +13,8 @@ import {
   type ChunkTranslationsState,
 } from '..';
 import { resolveChunkUrl } from '../gate';
-import { getReactI18nCache, t } from '@generaltranslation/react-core/pure';
+import { getReactI18nCache } from '@generaltranslation/react-core/pure';
+import { t } from 'gt-i18n';
 import { initializeGTSPA } from '../../setup/initializeGTSPA';
 
 // What the compiler writes is tested where it is written:

@@ -107,11 +107,13 @@ export {
   getLocales,
   resolveCanonicalLocale,
   getVersionId,
+  // A module shared with browser code imports these here too. No provider mounts on a server, so a call is a reported misuse and no listener is told.
+  t,
+  m,
+  onLocaleChange,
 } from 'gt-i18n';
 export {
   getTranslationsSnapshot,
-  getCurrentMessages,
-  onCurrentMessagesChange,
   getGT,
   getMessages,
 } from '@generaltranslation/react-core/pure';

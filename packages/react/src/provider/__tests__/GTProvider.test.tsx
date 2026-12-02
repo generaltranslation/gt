@@ -28,17 +28,16 @@ import {
   useSetRegion,
 } from '@generaltranslation/react-core/hooks';
 import {
-  getCurrentMessages,
   getGT,
   getI18nConfig,
   getMessages,
   getReactI18nCache,
   getTranslationsSnapshot,
-  onCurrentMessagesChange,
 } from '@generaltranslation/react-core/pure';
 import { getCookieValue } from '../../condition-store/cookies';
 import { createOrUpdateBrowserConditionStore } from '../../condition-store/createBrowserConditionStore';
 import { initializeGTSRAClient } from '../../setup/initializeGTSRAClient';
+import * as gtReact from '../../index.client';
 import { GTProvider } from '../GTProvider.client';
 import { GTProvider as ServerGTProvider } from '../GTProvider.server';
 
@@ -189,7 +188,7 @@ describe('GTProvider without translations', () => {
     });
 
     expect(shown()).toBe('Save|Hello, Bo!|Close|Plain|Hi Bo');
-    expect(getCurrentMessages()!('Close')).toBe('Close');
+    expect(`${gtReact.t`Save`}|${gtReact.m('Close')}`).toBe('Save|Close');
     expect((await getGT())`Save`).toBe('Save');
     expect((await getMessages())('Close')).toBe('Close');
     expect(hashSource).not.toHaveBeenCalled();
@@ -1051,7 +1050,7 @@ describe('GTProvider without translations', () => {
 
       expect((await getGT())`Save`).toBe('Enregistrer');
       expect((await getMessages())('Save')).toBe('Enregistrer');
-      expect(getCurrentMessages()!('Save')).toBe('Enregistrer');
+      expect(gtReact.m('Save')).toBe('Enregistrer');
       expect(keys.mock.calls.filter(([counted]) => counted === fr)).toEqual([]);
     });
 
@@ -1143,7 +1142,11 @@ describe('GTProvider without translations', () => {
     });
   });
 
-  describe('getCurrentMessages()', () => {
+  describe('the exported t and m', () => {
+    const closeKey = hashSource({
+      source: 'Close',
+      dataFormat: 'MESSAGE_TREE',
+    });
     const sample = (m: M) => [
       m('Save'),
       m(greeting),
@@ -1156,20 +1159,30 @@ describe('GTProvider without translations', () => {
       return null;
     }
 
-    it('is undefined before a provider mounts and once it has unmounted', async () => {
-      expect(getCurrentMessages()).toBeUndefined();
+    it('render the source, with no error, before a provider mounts and once it has unmounted', async () => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const both = () => `${gtReact.t`Save`}|${gtReact.m('Save')}`;
+      expect(both()).toBe('Save|Save');
 
       await render();
-      expect(getCurrentMessages()?.('Save')).toBe('Speichern');
+      expect(both()).toBe('Speichern|Speichern');
 
       await act(async () => root.render(null));
-      expect(getCurrentMessages()).toBeUndefined();
+      expect(both()).toBe('Save|Save');
+      expect(error).not.toHaveBeenCalled();
     });
 
     it.each([
       [
         'loads its own translations',
         <GTProvider>
+          <MessagesProbe />
+        </GTProvider>,
+        ['Speichern', 'Hallo, Bo!', 'Hallo, Al!', 'Sichern'],
+      ],
+      [
+        'loads the translations of its locale prop, which no storage holds',
+        <GTProvider locale='de'>
           <MessagesProbe />
         </GTProvider>,
         ['Speichern', 'Hallo, Bo!', 'Hallo, Al!', 'Sichern'],
@@ -1199,34 +1212,38 @@ describe('GTProvider without translations', () => {
         ['Save', 'Hello, Bo!', 'Hello, Al!', 'Save'],
       ],
     ])(
-      'renders as useMessages() does under a provider that %s',
+      'render as the hooks do under a provider that %s',
       async (_, tree, expected) => {
+        // The visitor's saved locale is not the one a locale prop names.
+        if (tree.props.locale === 'de') {
+          document.cookie = 'generaltranslation.locale=fr;path=/';
+        }
         await act(async () => root.render(tree));
 
         expect(rendered).toEqual(expected);
-        expect(sample(getCurrentMessages()!)).toEqual(expected);
+        expect(sample(gtReact.m)).toEqual(expected);
+        expect(gtReact.t`Save`).toBe(expected[0]);
+        expect(gtReact.t({ context: 'button' })`Save`).toBe(expected[3]);
       }
     );
 
-    it('renders the source while a provider shows its fallback, whatever the cache holds', async () => {
+    it('render the source while a provider shows its fallback, whatever the cache holds', async () => {
       getReactI18nCache().updateTranslations({ fr: catalogs.fr });
       await render({ locale: 'fr' });
       expect(shown()).toBe('fr:Loading');
 
-      expect(getCurrentMessages()!('Save')).toBe('Save');
+      expect(gtReact.m('Save')).toBe('Save');
     });
 
-    it('answers in the locale on screen while the next loads, and in the next from the commit that shows it', async () => {
+    it('answer in the locale on screen while the next loads, and in the next from the commit that shows it', async () => {
       const seen: string[] = [];
       function Reader() {
         const locale = useLocale();
         useLayoutEffect(() => {
-          seen.push(`${locale}:${getCurrentMessages()!('Save')}`);
+          seen.push(`${locale}:${gtReact.m('Save')}`);
         }, [locale]);
         return (
-          <button
-            onClick={() => seen.push(`click:${getCurrentMessages()!('Save')}`)}
-          />
+          <button onClick={() => seen.push(`click:${gtReact.m('Save')}`)} />
         );
       }
       const click = () => act(() => container.querySelector('button')!.click());
@@ -1248,10 +1265,66 @@ describe('GTProvider without translations', () => {
       container.remove();
     });
 
-    it('tells a listener once each time its answer changes, with the new answer in place', async () => {
-      const seen: (string | undefined)[] = [];
-      const stop = onCurrentMessagesChange(() =>
-        seen.push(getCurrentMessages()?.('Save'))
+    it('send a translation they miss for runtime translation in dev hot reload, as the hooks do, and tell listeners when it arrives', async () => {
+      vi.stubEnv('NODE_ENV', 'development');
+      initializeGTSRAClient({
+        defaultLocale: 'en',
+        locales: ['en', 'de'],
+        loadTranslations,
+        apiKey: 'gtx-dev-test',
+        projectId: 'test-project',
+      });
+      const i18nCache = getReactI18nCache();
+      let arrive!: () => void;
+      const translate = vi
+        .spyOn(i18nCache, 'lookupTranslationWithFallback')
+        .mockImplementation(async () => {
+          await new Promise<void>((resolve) => (arrive = resolve));
+          i18nCache.updateTranslations({ de: { [closeKey]: 'Schließen' } });
+          return undefined as never;
+        });
+      await render({ locale: 'de' });
+      const heard: string[] = [];
+      const stop = gtReact.onLocaleChange(() => heard.push(gtReact.m('Close')));
+
+      expect(gtReact.m('Close')).toBe('Close');
+      expect(translate).toHaveBeenCalledWith(
+        'de',
+        'Close',
+        expect.objectContaining({ $_hash: closeKey })
+      );
+      expect(heard).toEqual([]);
+
+      await act(async () => arrive());
+      stop();
+
+      expect(heard).toEqual(['Schließen']);
+    });
+
+    it('ask for no translation in a dialect of the default locale, as the hooks ask for none', async () => {
+      vi.stubEnv('NODE_ENV', 'development');
+      initializeGTSRAClient({
+        defaultLocale: 'en',
+        locales: ['en', 'en-US'],
+        loadTranslations,
+        apiKey: 'gtx-dev-test',
+        projectId: 'test-project',
+      });
+      const translate = vi
+        .spyOn(getReactI18nCache(), 'lookupTranslationWithFallback')
+        .mockResolvedValue(undefined as never);
+      await render({ locale: 'en-US' });
+      await finish('en-US');
+
+      expect(shown()).toBe('en-US:undefined:Save');
+      expect(gtReact.m('Save')).toBe('Save');
+      expect(translate).not.toHaveBeenCalled();
+    });
+
+    it('tell a listener once each time what they render changes, with the change in place', async () => {
+      const seen: string[] = [];
+      const stop = gtReact.onLocaleChange((locale) =>
+        seen.push(`${locale}:${gtReact.m('Save')}`)
       );
 
       await render();
@@ -1260,23 +1333,27 @@ describe('GTProvider without translations', () => {
       await finish('fr');
       await act(async () => root.render(null));
 
-      // The source while the provider showed its fallback, then each locale once, and never undefined between two locales.
-      expect(seen).toEqual(['Save', 'Speichern', 'Enregistrer', undefined]);
+      // The source while the provider showed its fallback, then each locale once, and never the source between two locales.
+      expect(seen).toEqual([
+        'de:Save',
+        'de:Speichern',
+        'fr:Enregistrer',
+        'en:Save',
+      ]);
 
       stop();
       await render();
       expect(seen).toHaveLength(4);
     });
 
-    it('reports a listener that throws and still tells the others', async () => {
-      const failure = new Error('listener failed');
+    it('report a listener that throws and still tell the others', async () => {
       const error = vi.spyOn(console, 'error').mockImplementation(() => {});
       const heard = vi.fn();
       const stops = [
-        onCurrentMessagesChange(() => {
-          throw failure;
+        gtReact.onLocaleChange(() => {
+          throw new Error('listener failed');
         }),
-        onCurrentMessagesChange(heard),
+        gtReact.onLocaleChange(heard),
       ];
 
       await render({ locale: 'en' });
@@ -1284,14 +1361,16 @@ describe('GTProvider without translations', () => {
 
       expect(heard).toHaveBeenCalledTimes(1);
       expect(shown()).toBe('en:undefined:Save');
-      expect(error.mock.calls).toEqual([[failure]]);
+      expect(error).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining('listener failed')
+      );
     });
 
-    it('does not call a listener that was stopped before its turn', async () => {
+    it('do not call a listener that was stopped before its turn', async () => {
       const heard = vi.fn();
       let stopSecond = () => {};
-      const stopFirst = onCurrentMessagesChange(() => stopSecond());
-      stopSecond = onCurrentMessagesChange(heard);
+      const stopFirst = gtReact.onLocaleChange(() => stopSecond());
+      stopSecond = gtReact.onLocaleChange(heard);
 
       await render({ locale: 'en' });
       stopFirst();
@@ -1299,14 +1378,14 @@ describe('GTProvider without translations', () => {
       expect(heard).not.toHaveBeenCalled();
     });
 
-    it('answers for the outer provider of a root, and for the root that rendered last', async () => {
+    it('answer for the outer provider of a root, and for the root that rendered last', async () => {
       const nested = (
         <GTProvider locale='fr' translations={{ fr: catalogs.fr }}>
           <i />
         </GTProvider>
       );
       await render({}, nested);
-      expect(getCurrentMessages()!('Save')).toBe('Speichern');
+      expect(gtReact.m('Save')).toBe('Speichern');
 
       const otherRoot = createRoot(document.createElement('div'));
       await act(async () =>
@@ -1316,13 +1395,13 @@ describe('GTProvider without translations', () => {
           </GTProvider>
         )
       );
-      expect(getCurrentMessages()!('Save')).toBe('Guardar');
+      expect(gtReact.m('Save')).toBe('Guardar');
 
       await act(async () => otherRoot.unmount());
-      expect(getCurrentMessages()!('Save')).toBe('Speichern');
+      expect(gtReact.m('Save')).toBe('Speichern');
     });
 
-    it('answers for a provider on screen, not for one Suspense hides', async () => {
+    it('answer for a provider on screen, not for one Suspense hides', async () => {
       function Suspender({ until }: { until?: Promise<void> }) {
         if (until) use(until);
         return null;
@@ -1341,21 +1420,19 @@ describe('GTProvider without translations', () => {
           </Suspense>
         </>
       );
-      const heard: (string | undefined)[] = [];
-      const stop = onCurrentMessagesChange(() =>
-        heard.push(getCurrentMessages()?.('Save'))
-      );
+      const heard: string[] = [];
+      const stop = gtReact.onLocaleChange(() => heard.push(gtReact.m('Save')));
       await act(async () => root.render(tree()));
-      expect(getCurrentMessages()!('Save')).toBe('Speichern');
+      expect(gtReact.m('Save')).toBe('Speichern');
 
       let resume!: () => void;
       const until = new Promise<void>((resolve) => (resume = resolve));
       await act(async () => root.render(tree(until)));
-      expect(getCurrentMessages()!('Save')).toBe('Enregistrer');
+      expect(gtReact.m('Save')).toBe('Enregistrer');
       expect((await getMessages())('Save')).toBe('Enregistrer');
 
       await act(async () => resume());
-      expect(getCurrentMessages()!('Save')).toBe('Speichern');
+      expect(gtReact.m('Save')).toBe('Speichern');
       expect(heard).toEqual(['Speichern', 'Enregistrer', 'Speichern']);
       stop();
     });

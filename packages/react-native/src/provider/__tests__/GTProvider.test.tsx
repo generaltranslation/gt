@@ -45,8 +45,8 @@ vi.mock('../../utils/nativeStore', () => ({
 
 const { GTProvider } = await import('../GTProvider');
 const { initializeGT } = await import('../../setup/initializeGT');
-const { getCurrentMessages, getMessages } =
-  await import('@generaltranslation/react-core/pure');
+const { getMessages } = await import('@generaltranslation/react-core/pure');
+const reactNative = await import('../../index');
 const { getLocale } = await import('../../utils/getLocale');
 
 const key = hashSource({ source: 'Save', dataFormat: 'MESSAGE_TREE' });
@@ -221,20 +221,27 @@ describe('GTProvider', () => {
     );
   });
 
-  it('gives getCurrentMessages() the locale on screen until the next has loaded, and none once it has unmounted', async () => {
-    expect(getCurrentMessages()).toBeUndefined();
+  it('gives the exported t and m the locale on screen until the next has loaded, and the source before it mounts and once it has unmounted', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const heard: string[] = [];
+    const stop = reactNative.onLocaleChange((locale) => heard.push(locale));
+    const both = () => `${reactNative.t`Save`}|${reactNative.m('Save')}`;
+    expect(both()).toBe('Save|Save');
     await render();
-    expect(getCurrentMessages()!('Save')).toBe('Speichern');
+    expect(both()).toBe('Speichern|Speichern');
 
     hold = true;
     act(() => setLocale('fr'));
     await loading('fr');
-    expect(getCurrentMessages()!('Save')).toBe('Speichern');
+    expect(both()).toBe('Speichern|Speichern');
     await act(async () => held.get('fr')!());
-    expect(getCurrentMessages()!('Save')).toBe('Enregistrer');
+    expect(both()).toBe('Enregistrer|Enregistrer');
 
     await act(async () => root.render(null));
-    expect(getCurrentMessages()).toBeUndefined();
+    stop();
+    expect(both()).toBe('Save|Save');
+    expect(heard.slice(-3)).toEqual(['de', 'fr', 'en']);
+    expect(error).not.toHaveBeenCalled();
   });
 
   it('gives getLocale() the locale on screen, and the saved one where it is asked for', async () => {

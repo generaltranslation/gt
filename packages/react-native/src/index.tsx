@@ -34,13 +34,8 @@ export {
 export { useLocaleSelector, useRegionSelector } from './hooks/selectors';
 
 // ===== Functions ===== //
-// No t or m: they need the locale's translations loaded before any module
-// runs, and React Native loads them while the app starts. Use useGT() and
-// useMessages(), or getGT() and getMessages() where no component is in reach.
 export {
   getTranslationsSnapshot,
-  getCurrentMessages,
-  onCurrentMessagesChange,
   getGT,
   getMessages,
 } from '@generaltranslation/react-core/pure';
@@ -62,6 +57,9 @@ export {
   getLocales,
   resolveCanonicalLocale,
   getVersionId,
+  t,
+  m,
+  onLocaleChange,
 } from 'gt-i18n';
 export { getLocaleFromNativeStore } from './utils/nativeStore';
 export { getLocale } from './utils/getLocale';

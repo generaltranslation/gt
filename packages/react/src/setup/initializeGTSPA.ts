@@ -7,6 +7,7 @@ import {
   initializeI18nConfig,
 } from '@generaltranslation/react-core/pure';
 import type { I18nConfigParams } from '@generaltranslation/react-core/pure';
+import { followConditionStore, tellListeners } from 'gt-i18n/internal';
 import { BrowserI18nCache } from '../i18n-cache/BrowserI18nCache';
 import type { BrowserI18nCacheParams } from '../i18n-cache/BrowserI18nCache';
 import {
@@ -41,10 +42,15 @@ export async function initializeGTSPA(config: InitializeGTSPAParams) {
   setReactI18nCache(i18nCache);
 
   createOrUpdateBrowserConditionStore(runtimeConfig);
+  // The exported t and m read its locale: there may be no provider.
+  followConditionStore();
 
   const i18nStore = new I18nStore();
   setI18nStore(i18nStore);
 
   // Block until translations are loaded
-  await preloadTranslations(getReadonlyConditionStore().getLocale());
+  // Text that was written while they loaded is then written again.
+  await preloadTranslations(getReadonlyConditionStore().getLocale()).then(() =>
+    tellListeners()
+  );
 }

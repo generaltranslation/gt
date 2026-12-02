@@ -19,6 +19,4 @@ Each resolves once the translations of the locale on screen have loaded; when th
 
 `getLocale()` from `gt-react-native` now returns the locale on screen while a `<GTProvider>` is mounted. It used to return the saved locale, then the device's, whatever the provider rendered, so under a `locale` prop the two disagreed. With no provider mounted it returns what it did, and `getLocale({ localeStoreKey })` and `getLocaleFromNativeStore()` still read what was saved.
 
-`@generaltranslation/react-core/pure` exports `getGT`, `getMessages` and `readPublishedConditions`, and `gt-i18n/internal` exports `loadCreateGTParams`.
-
-The error of `t()` and `m()` outside an `initializeGTSPA()` app now points code outside components to these getters, where it named only the server.
+`@generaltranslation/react-core/pure` exports `getGT` and `getMessages`, and `gt-i18n/internal` exports `loadCreateGTParams`.

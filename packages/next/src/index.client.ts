@@ -95,6 +95,9 @@ export {
   select,
   ordinal,
   time,
+  t,
+  m,
+  onLocaleChange,
 } from 'gt-i18n';
 export { getTranslationsSnapshot } from '@generaltranslation/react-core/pure';
 export { useLocalizeHref } from './link/useLocalizeHref';

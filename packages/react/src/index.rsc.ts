@@ -1,6 +1,5 @@
-// React Server Component context surface. No t or m: they are client-rendered
-// (SPA) only, and a server component's useGT() and useMessages() load the
-// request locale first.
+// React Server Component context surface. A server component's useGT() and
+// useMessages() load the request locale first.
 
 export { parseLocale } from './functions/parseLocale';
 
@@ -99,15 +98,7 @@ export {
 } from '@generaltranslation/react-core/components-rsc';
 
 // ===== Translation Helpers ===== //
-export {
-  // A server component is under no mounted provider, so this returns undefined there: a module shared with client components can import it.
-  getCurrentMessages,
-  getTranslationsSnapshot,
-} from '@generaltranslation/react-core/pure';
-// No provider mounts on a server, so nothing would ever call the listener: it is not kept.
-export function onCurrentMessagesChange(_listener: () => void): () => void {
-  return () => {};
-}
+export { getTranslationsSnapshot } from '@generaltranslation/react-core/pure';
 
 // ===== Functions ===== //
 export {
@@ -128,7 +119,16 @@ export {
   getLocales,
   resolveCanonicalLocale,
   getVersionId,
+  // A module shared with client components imports these here too, where a call is a reported misuse.
+  t,
+  m,
 } from 'gt-i18n';
+// No provider mounts in a server component, so nothing would ever call the listener: it is not kept.
+export function onLocaleChange(
+  _listener: (locale: string) => void
+): () => void {
+  return () => {};
+}
 
 // ===== Setup ===== //
 export { initializeGTSRA as initializeGT } from './setup/initializeGTSRA';
