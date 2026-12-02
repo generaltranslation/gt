@@ -47,9 +47,9 @@ function useComputeT({
     defaultLocale,
     locale,
     enableI18n,
-    targetOptions,
     taggedSourceChildren,
-    sourceJsxChildren,
+    lookup,
+    hash,
     shouldTranslate,
   } = usePrepareT({
     sourceChildren,
@@ -57,15 +57,7 @@ function useComputeT({
   });
 
   // Lookup translation in cache
-  const targetJsxChildren = useTranslate(
-    shouldTranslate && targetOptions
-      ? {
-          locale,
-          content: sourceJsxChildren!,
-          options: targetOptions,
-        }
-      : undefined
-  );
+  const targetJsxChildren = useTranslate(lookup);
 
   // Tx hot reload: render previous translation while loading new one
   // TODO: account for success vs loading vs failed request states
@@ -88,7 +80,7 @@ function useComputeT({
     defaultLocale,
     enableI18n,
     shouldTranslate,
-    hash: targetOptions?.$_hash,
+    hash,
   });
 
   if (prev != null) {

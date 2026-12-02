@@ -34,3 +34,18 @@ export function resolveTagHash(
   (args[1] as { $_hash?: string }).$_hash = hash; // cache for the lookup
   return hash;
 }
+
+// Lazy source-only tag-hash resolver so callers skip child serialization unless id-tagging is enabled without a precomputed hash.
+export function resolveSourceTagHash(
+  getContent: () => Parameters<typeof hashContent>[0],
+  getOptions: () => Parameters<typeof hashContent>[1],
+  precomputedHash?: string
+): string | undefined {
+  if (!idTaggingEnabled()) {
+    return undefined;
+  }
+  if (precomputedHash != null) {
+    return precomputedHash;
+  }
+  return hashContent(getContent(), getOptions());
+}

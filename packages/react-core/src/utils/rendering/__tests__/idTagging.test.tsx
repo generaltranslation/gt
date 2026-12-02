@@ -184,6 +184,34 @@ describe('<T> (RSC) id-tagging wiring', () => {
     const arg = spy.mock.calls[0][0];
     expect(arg.hash).toBeUndefined();
   });
+
+  it('reuses a precomputed _hash on !shouldTranslate when enabled and drops it when disabled', async () => {
+    const { RscT } = await import('../../../components/translation/T.rsc');
+
+    cfg.tagIds = true;
+    const enabledSpy = vi.fn((_p: Record<string, unknown>) => null);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await (RscT as any)({
+      children: React.createElement('b', null, 'Hello'),
+      _hash: 'precomputed-rsc',
+      _locale: 'en',
+      _enableI18n: true,
+      _renderPreparedT: enabledSpy,
+    });
+    expect(enabledSpy.mock.calls[0][0].hash).toBe('precomputed-rsc');
+
+    cfg.tagIds = false;
+    const disabledSpy = vi.fn((_p: Record<string, unknown>) => null);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await (RscT as any)({
+      children: React.createElement('b', null, 'Hello'),
+      _hash: 'precomputed-rsc',
+      _locale: 'en',
+      _enableI18n: true,
+      _renderPreparedT: disabledSpy,
+    });
+    expect(disabledSpy.mock.calls[0][0].hash).toBeUndefined();
+  });
 });
 
 // resolveTagHash must produce a SINGLE hash shared with the translation lookup:
@@ -242,6 +270,70 @@ describe('resolveTagHash single-hash reuse', () => {
       expect(options.$_hash).toBeUndefined();
     } finally {
       cfg.legacy = false; // reset so later tests see the modern config
+    }
+  });
+});
+
+describe('resolveSourceTagHash lazy evaluation', () => {
+  it('returns undefined without calling thunks when id-tagging is disabled', async () => {
+    cfg.tagIds = false;
+    const { resolveSourceTagHash } =
+      await import('../../translation/resolveTagHash');
+    const getContent = vi.fn(() => 'Hello');
+    const getOptions = vi.fn(() => ({ $format: 'JSX' as const }));
+
+    const out = resolveSourceTagHash(getContent, getOptions, 'precomputed');
+
+    expect(out).toBeUndefined();
+    expect(getContent).not.toHaveBeenCalled();
+    expect(getOptions).not.toHaveBeenCalled();
+  });
+
+  it('returns precomputedHash without calling thunks when id-tagging is enabled', async () => {
+    cfg.tagIds = true;
+    const { resolveSourceTagHash } =
+      await import('../../translation/resolveTagHash');
+    const getContent = vi.fn(() => 'Hello');
+    const getOptions = vi.fn(() => ({ $format: 'JSX' as const }));
+
+    const out = resolveSourceTagHash(getContent, getOptions, 'precomputed');
+
+    expect(out).toBe('precomputed');
+    expect(getContent).not.toHaveBeenCalled();
+    expect(getOptions).not.toHaveBeenCalled();
+  });
+
+  it('evaluates thunks and computes a real hash when enabled and precomputedHash is absent', async () => {
+    cfg.tagIds = true;
+    const { resolveSourceTagHash } =
+      await import('../../translation/resolveTagHash');
+    const getContent = vi.fn(() => 'Hello');
+    const getOptions = vi.fn(() => ({ $format: 'JSX' as const }));
+
+    const out = resolveSourceTagHash(getContent, getOptions);
+
+    expect(typeof out).toBe('string');
+    expect((out as string).length).toBeGreaterThan(0);
+    expect(getContent).toHaveBeenCalledOnce();
+    expect(getOptions).toHaveBeenCalledOnce();
+  });
+
+  it('treats an older shared config as disabled without calling thunks or throwing', async () => {
+    const { resolveSourceTagHash } =
+      await import('../../translation/resolveTagHash');
+    const getContent = vi.fn(() => 'Hello');
+    const getOptions = vi.fn(() => ({ $format: 'JSX' as const }));
+    cfg.legacy = true;
+    try {
+      let out;
+      expect(() => {
+        out = resolveSourceTagHash(getContent, getOptions);
+      }).not.toThrow();
+      expect(out).toBeUndefined();
+      expect(getContent).not.toHaveBeenCalled();
+      expect(getOptions).not.toHaveBeenCalled();
+    } finally {
+      cfg.legacy = false;
     }
   });
 });

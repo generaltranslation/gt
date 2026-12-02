@@ -10,7 +10,7 @@ import type { JsxChildren } from '@generaltranslation/format';
 import type { ReactNode } from 'react';
 import type { RenderPreparedTParams } from '../rendering/renderPreparedT.shared';
 import type { TaggedChildren } from '../types';
-import { resolveTagHash } from './resolveTagHash';
+import { resolveSourceTagHash, resolveTagHash } from './resolveTagHash';
 
 // Pure preparation logic shared by the hook wrapper (usePrepareT) and the RSC
 // code path. This module must stay free of hook/context imports so it can be
@@ -70,6 +70,37 @@ function prepareT({
   };
 }
 
+type PreparedSourceT = {
+  taggedSourceChildren: TaggedChildren;
+  hash: string | undefined;
+};
+
+function prepareSourceT({
+  sourceChildren,
+  params,
+  locale,
+}: {
+  sourceChildren: ReactNode;
+  params: JsxTranslationOptions;
+  locale: string;
+}): PreparedSourceT {
+  const taggedSourceChildren = prepareTaggedSourceChildren(sourceChildren);
+  const hash = resolveSourceTagHash(
+    () => prepareSourceJsxChildren(taggedSourceChildren),
+    () =>
+      prepareTargetOptions({
+        options: normalizeParameters(params),
+        locale,
+      }),
+    params._hash
+  );
+
+  return {
+    taggedSourceChildren,
+    hash,
+  };
+}
+
 function prepareTaggedSourceChildren(
   sourceChildren: ReactNode
 ): TaggedChildren {
@@ -111,9 +142,10 @@ function normalizeParameters(
   };
 }
 
-export { prepareT, prepareTaggedSourceChildren };
+export { prepareSourceT, prepareT };
 export type {
   JsxTranslationOptions,
+  PreparedSourceT,
   PreparedT,
   RenderPreparedT,
   ResolvedTProps,
