@@ -328,6 +328,33 @@ function local(gt) { gt.initializeGTSPA({ loadTranslations: 'kept' }); }`
     }
   );
 
+  it('passes the slot of each static t template read off a namespace import', async () => {
+    const code = await transform(
+      { ...SPLICE, gtConfig: gtConfig() },
+      `import * as gt from 'gt-react';
+export const save = () => gt.t\`Save\`;
+export const button = () => gt['t']({ context: 'btn' })\`Save\`;
+export function App({ count }) {
+  const t = gt.useGT();
+  return t\`You have \${gt.plural({ count }, { one: 'one item', other: '# items' })}\`;
+}
+export function local(gt) { return gt.t\`Save\`; }`
+    );
+    const slots = [...code.matchAll(SLOT)].map((match) => match[1]);
+    expect(new Set(slots).size).toBe(3);
+    expect(code).toContain(
+      `gt.t({ $_tree: "@gt/slot:${slots[0]}", $_spliced: true })`
+    );
+    expect(code).toContain(
+      `gt['t']({ $_tree: "@gt/slot:${slots[1]}", $_spliced: true, context: "btn" })`
+    );
+    expect(code).toContain(
+      `t({ $_tree: "@gt/slot:${slots[2]}", $_spliced: true }, { count })`
+    );
+    expect(code).toContain('return gt.t`Save`;}');
+    expect(code).not.toContain('$_hash');
+  });
+
   it('takes the loader out of a const object literal that only the call reads', async () => {
     const code = await transform(
       { ...SPLICE, gtConfig: gtConfig() },
@@ -414,6 +441,13 @@ export function App({ user }) {
       'App.jsx',
       plugin
     );
+    await transform(
+      SPLICE,
+      `import * as gt from 'gt-react';
+export const label = gt.msg\`Label\`;`,
+      'Namespace.jsx',
+      plugin
+    );
     viteHooks(plugin).configResolved(resolvedConfig());
     await buildStart(plugin);
     await viteHooks(plugin).generateBundle.handler.call(
@@ -427,6 +461,7 @@ export function App({ user }) {
       .find((message) => message.includes('cannot be spliced'));
     expect(warning).toContain('App.jsx (msg template)');
     expect(warning).toContain('App.jsx (t template that is not static)');
+    expect(warning).toContain('Namespace.jsx (msg template)');
     expect(warning).toContain('source text in every target locale');
   });
 
@@ -467,6 +502,7 @@ const GT_REACT_STUB = `export const T = (props) => props;
 export const useGT = () => (message) => message;
 export const plural = () => undefined;
 export function initializeGTSPA(config) { globalThis.config = config; }
+export const t = (message) => message.$_tree;
 `;
 const JSX_RUNTIME_STUB = `export const jsx = (type, props) => ({ type, props });
 export const jsxs = jsx;
@@ -1366,6 +1402,42 @@ console.log(<T>Hello world</T>);
       expect(french.navigations).toEqual(['/zh/index.html']);
     }
   );
+
+  it('splices a t template read off a namespace import whose initializeGTSPA loads no catalog', async () => {
+    const { build } = await setUp();
+    fs.writeFileSync(
+      path.join(root, 'src/main.jsx'),
+      `import * as gt from 'gt-react';
+gt.initializeGTSPA({ defaultLocale: 'en', locales: ['en', 'fr', 'zh'], cacheUrl: 'https://cdn', loadTranslations: (locale) => import(\`./_gt/\${locale}.json\`) });
+globalThis.saved = gt.t\`Save\`;
+`
+    );
+    const files = await buildApp(
+      build,
+      { mode: 'splice', emit: 'static' },
+      noPolyfill
+    );
+    const scripts = Object.entries(files).filter(([file]) =>
+      file.endsWith('.js')
+    );
+    expect(scripts).toHaveLength(3);
+    for (const [, code] of scripts) {
+      expect(code).not.toContain('https://cdn');
+      expect(code).not.toContain('import(');
+      expect(code).not.toContain('Bonjour');
+    }
+
+    const global = globalThis as { saved?: unknown };
+    delete global.saved;
+    const french = await bootStaticDocument(
+      files['fr/index.html'],
+      '/fr/index.html',
+      new Map()
+    );
+    expect(french.config).toMatchObject({ locale: 'fr', cacheUrl: null });
+    expect(french.config).not.toHaveProperty('loadTranslations');
+    expect(global.saved).toBe('Enregistrer');
+  });
 
   it("keeps the saved locale over the app's own while i18n is disabled with emit static", async () => {
     const { build } = await setUp();

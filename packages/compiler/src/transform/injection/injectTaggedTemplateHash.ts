@@ -1,4 +1,4 @@
-import type { NodePath, Scope } from '@babel/traverse';
+import type { Binding as ScopeBinding, NodePath, Scope } from '@babel/traverse';
 import * as t from '@babel/types';
 import type { MessageTree } from '@generaltranslation/icu';
 import {
@@ -74,9 +74,7 @@ export function injectTaggedTemplateHash(
 ): boolean {
   const { tag, quasi } = path.node;
   const callee = t.isCallExpression(tag) ? tag.callee : tag;
-  const kind = t.isIdentifier(callee)
-    ? getMessageTagKind(callee.name, path.scope)
-    : undefined;
+  const kind = getMessageTagKind(callee, path.scope);
   if (!kind) return false;
   let hash: string;
   let metadata: MessageTreeHashMetadata;
@@ -103,7 +101,7 @@ export function injectTaggedTemplateHash(
       ? createSlotPlaceholder(hash)
       : undefined;
     const call = buildPrecomputedCall({
-      callee: callee as t.Identifier,
+      callee: callee as t.Expression,
       hash: passed,
       metadata,
       tree: template.tree,
@@ -118,7 +116,7 @@ export function injectTaggedTemplateHash(
       }
       // Fall back to standard precomputed call if hash wasn't recordable
       const unsplicedCall = buildPrecomputedCall({
-        callee: callee as t.Identifier,
+        callee: callee as t.Expression,
         hash: passed,
         metadata,
         tree: template.tree,
@@ -170,13 +168,14 @@ function getLikelyRuntimeTree(
  * `const t = [await] useGT/getGT()`, and `msg` for an imported `msg`.
  */
 function getMessageTagKind(
-  name: string,
+  tag: t.Node,
   scope: Scope
 ): 'gt' | 'msg' | undefined {
-  const helper = getHelperName(name, scope);
+  const helper = getHelperName(tag, scope);
   if (helper === 't') return 'gt';
   if (helper === 'msg') return 'msg';
-  const binding = scope.getBinding(name);
+  if (!t.isIdentifier(tag)) return;
+  const binding = scope.getBinding(tag.name);
   if (
     !binding?.constant ||
     !binding.path.isVariableDeclarator() ||
@@ -187,29 +186,55 @@ function getMessageTagKind(
   // A file read before TypeScript is compiled may assert the type of either: (await getGT()) as GT
   let init = binding.path.node.init && unwrapTypeScript(binding.path.node.init);
   if (t.isAwaitExpression(init)) init = unwrapTypeScript(init.argument);
-  if (!t.isCallExpression(init) || !t.isIdentifier(init.callee)) return;
-  const hook = getHelperName(init.callee.name, binding.path.scope);
+  if (!t.isCallExpression(init)) return;
+  const hook = getHelperName(init.callee, binding.path.scope);
   return hook === 'useGT' || hook === 'getGT' ? 'gt' : undefined;
 }
 
-/** Original name of a helper imported from a GT message source. */
+/**
+ * Original name of a helper imported from a GT message source, by name (`t`)
+ * or read off a namespace import of one (`gt.t`, `gt['t']`).
+ */
 function getHelperName(
-  name: string,
+  node: t.Node,
   scope: Scope
 ): GTMessageHelperName | undefined {
-  const binding = scope.getBinding(name);
-  if (
-    !binding?.path.isImportSpecifier() ||
-    !binding.path.parentPath.isImportDeclaration() ||
-    !isGTMessageImportSource(binding.path.parentPath.node.source.value)
-  ) {
+  let importedName: string;
+  if (t.isIdentifier(node)) {
+    const binding = scope.getBinding(node.name);
+    if (!binding?.path.isImportSpecifier() || !isFromMessageSource(binding)) {
+      return;
+    }
+    const { imported } = binding.path.node;
+    importedName = t.isIdentifier(imported) ? imported.name : imported.value;
+  } else if (t.isMemberExpression(node) && t.isIdentifier(node.object)) {
+    const binding = scope.getBinding(node.object.name);
+    if (
+      !binding?.path.isImportNamespaceSpecifier() ||
+      !isFromMessageSource(binding)
+    ) {
+      return;
+    }
+    const { property } = node;
+    if (!node.computed && t.isIdentifier(property)) {
+      importedName = property.name;
+    } else if (node.computed && t.isStringLiteral(property)) {
+      importedName = property.value;
+    } else {
+      return;
+    }
+  } else {
     return;
   }
-  const { imported } = binding.path.node;
-  const importedName = t.isIdentifier(imported)
-    ? imported.name
-    : imported.value;
   return isGTMessageHelperName(importedName) ? importedName : undefined;
+}
+
+function isFromMessageSource(binding: ScopeBinding): boolean {
+  const declaration = binding.path.parentPath;
+  return (
+    !!declaration?.isImportDeclaration() &&
+    isGTMessageImportSource(declaration.node.source.value)
+  );
 }
 
 function parseHashMetadata(
@@ -292,15 +317,12 @@ function getHole(
     bindings.push({ name, value: getVariableValue(expression) });
     return { kind: 'argument', name };
   }
-  if (
-    t.isIdentifier(expression) &&
-    getHelperName(expression.name, scope) === 'n'
-  ) {
+  if (getHelperName(expression, scope) === 'n') {
     return { kind: 'pound' };
   }
   const fragment = getFragment(expression, scope, bindings);
   if (fragment) return { kind: 'fragment', ...fragment };
-  if (!t.isCallExpression(expression) || !t.isIdentifier(expression.callee)) {
+  if (!t.isCallExpression(expression)) {
     if (!assumesPrimitives && !isPrimitive(expression, scope, newWalk())) {
       nonStatic();
     }
@@ -308,7 +330,7 @@ function getHole(
     bindings.push(binding);
     return { kind: 'anonymous', value: binding };
   }
-  const helper = getHelperName(expression.callee.name, scope);
+  const helper = getHelperName(expression.callee, scope);
   const args = expression.arguments;
   switch (helper) {
     case 'plural':
@@ -442,7 +464,7 @@ function isPrimitive(node: t.Node, scope: Scope, walk: Walk): boolean {
   if (!t.isIdentifier(value)) return false;
   if (value.name === 'undefined') return !scope.getBinding('undefined');
   // An alias of `n` would read as an unnamed value instead of `#`.
-  if (getHelperName(value.name, scope) !== undefined) return false;
+  if (getHelperName(value, scope) !== undefined) return false;
   return everyAssignedValue(value, scope, walk);
 }
 
@@ -511,8 +533,7 @@ function getFragment(
 ): TemplateFragment | undefined {
   if (
     !t.isTaggedTemplateExpression(node) ||
-    !t.isIdentifier(node.tag) ||
-    getHelperName(node.tag.name, scope) !== 'part'
+    getHelperName(node.tag, scope) !== 'part'
   ) {
     return;
   }

@@ -36,7 +36,7 @@ export function buildPrecomputedCall({
   bindings,
   splicedSlot,
 }: {
-  callee: t.Identifier;
+  callee: t.Expression;
   hash: string;
   metadata: MessageTreeHashMetadata;
   tree: MessageTree;
