@@ -908,6 +908,35 @@ describe('liveSwitch HTML injection', () => {
     }
     rest += decoder.decode();
     expect(rest).toBe(tail);
+
+    // Splitting immediately after the external vendor script still uses the CSP header nonce
+    const splitMarkup = `<!doctype html><html><head><script src="/vendor.js"></script></head><body><script nonce="cspNonce" type="module" src="${APP}"></script></body></html>`;
+    const splitIndex = splitMarkup.indexOf('</script>') + '</script>'.length;
+    const cspHeaders = {
+      'content-type': 'text/html; charset=utf-8',
+      'content-security-policy': "script-src 'self' 'nonce-cspNonce'",
+    };
+    const singleChunkRes = wrapHtmlResponse(
+      new Response(splitMarkup, { headers: cspHeaders }),
+      liveManifest,
+      'fr'
+    );
+    const splitStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode(splitMarkup.slice(0, splitIndex)));
+        controller.enqueue(encoder.encode(splitMarkup.slice(splitIndex)));
+        controller.close();
+      },
+    });
+    const splitChunkRes = wrapHtmlResponse(
+      new Response(splitStream, { headers: cspHeaders }),
+      liveManifest,
+      'fr'
+    );
+    const singleChunkHtml = await singleChunkRes.text();
+    const splitChunkHtml = await splitChunkRes.text();
+    expect(singleChunkHtml).toContain('<head><script nonce="cspNonce">');
+    expect(splitChunkHtml).toBe(singleChunkHtml);
   });
 
   it('localizes Brotli-compressed HTML when supported, preserves progressive flush, and handles already-decoded text-first HTML', async () => {
@@ -947,25 +976,28 @@ describe('liveSwitch HTML injection', () => {
       expect(new Uint8Array(await brRes.arrayBuffer())).toEqual(brotliBytes);
     }
 
-    // Decoded HTML bodies (including visible text before any tag) carrying Content-Encoding
+    // Decoded HTML bodies (such as middleware copies of fetch() responses) with decodedBody: true
     for (const [header, sample] of [
       ['gzip', SSR_DOCUMENT],
-      ['deflate', SSR_DOCUMENT],
+      ['deflate', '80 people'],
       ['br', `Hello<script type="module" src="${APP}"></script>`],
       ['br', 'Page unavailable'],
+      ['br', ';'],
     ] as const) {
-      if (header === 'br' && !supportsBrotliStream) continue;
       const decodedRes = localizeDocumentResponse(
         request('/fr/about'),
         new Response(sample, {
           headers: {
             'content-type': 'text/html; charset=utf-8',
             'content-encoding': header,
+            'content-length': '12',
           },
         }),
-        liveManifest
+        liveManifest,
+        { decodedBody: true }
       );
       expect(decodedRes.headers.get('content-encoding')).toBeNull();
+      expect(decodedRes.headers.get('content-length')).toBeNull();
       const output = await decodedRes.text();
       if (sample.includes(APP)) {
         expect(output).toContain('__gtM');

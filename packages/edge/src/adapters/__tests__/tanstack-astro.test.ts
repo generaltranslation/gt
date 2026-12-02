@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { brotliCompressSync, gzipSync } from 'node:zlib';
+import { brotliCompressSync, deflateSync, gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryLruCache } from '../../caches/caches';
 import { MemoryAssetStore } from '../../stores/memoryStore';
@@ -840,38 +840,51 @@ describe('liveSwitch SSR proxy and static pages', () => {
     });
     const proxy = createTanStackStartProxy({ store });
 
-    // Real HTTP server sending gzip and Brotli HTML (including text-first error HTML)
-    // so fetch() returns decoded bodies with Content-Encoding still set.
+    // Real HTTP server sending gzip, deflate, and Brotli HTML (including text-first
+    // documents and HEAD responses) so fetch() returns decoded bodies with Content-Encoding set.
     const gzippedPayload = gzipSync(Buffer.from(SSR_DOCUMENT, 'utf8'));
     const brHtmlPayload = brotliCompressSync(Buffer.from(SSR_DOCUMENT, 'utf8'));
     const brErrorPayload = brotliCompressSync(
       Buffer.from('Page unavailable', 'utf8')
     );
+    const brSemicolonPayload = brotliCompressSync(Buffer.from(';', 'utf8'));
+    const deflatePeoplePayload = deflateSync(Buffer.from('80 people', 'utf8'));
     const server = createServer((req, res) => {
-      if (req.url === '/fr/br-html') {
-        res.writeHead(200, {
+      const send = (
+        status: number,
+        encoding: string,
+        payload: Buffer,
+        etag: string
+      ) => {
+        res.writeHead(status, {
           'content-type': 'text/html; charset=utf-8',
-          'content-encoding': 'br',
-          'content-length': String(brHtmlPayload.byteLength),
+          'content-encoding': encoding,
+          'content-length': String(payload.byteLength),
+          etag,
         });
-        res.end(brHtmlPayload);
+        if (req.method === 'HEAD') {
+          res.end();
+        } else {
+          res.end(payload);
+        }
+      };
+      if (req.url === '/fr/br-html' || req.url === '/en-pass') {
+        send(200, 'br', brHtmlPayload, '"br-html"');
         return;
       }
       if (req.url === '/fr/br-error') {
-        res.writeHead(503, {
-          'content-type': 'text/html; charset=utf-8',
-          'content-encoding': 'br',
-          'content-length': String(brErrorPayload.byteLength),
-        });
-        res.end(brErrorPayload);
+        send(503, 'br', brErrorPayload, '"br-err"');
         return;
       }
-      res.writeHead(200, {
-        'content-type': 'text/html; charset=utf-8',
-        'content-encoding': 'gzip',
-        'content-length': String(gzippedPayload.byteLength),
-      });
-      res.end(gzippedPayload);
+      if (req.url === '/fr/br-semi') {
+        send(200, 'br', brSemicolonPayload, '"br-semi"');
+        return;
+      }
+      if (req.url === '/fr/deflate-people') {
+        send(200, 'deflate', deflatePeoplePayload, '"def-ppl"');
+        return;
+      }
+      send(200, 'gzip', gzippedPayload, '"gz-html"');
     });
     await new Promise<void>((resolve) =>
       server.listen(0, '127.0.0.1', resolve)
@@ -884,7 +897,9 @@ describe('liveSwitch SSR proxy and static pages', () => {
     try {
       const originBase = `http://127.0.0.1:${address.port}`;
       const fetchedProxy = proxy.wrapFetch(async (req) =>
-        fetch(`${originBase}${new URL(req.url).pathname}`)
+        fetch(`${originBase}${new URL(req.url).pathname}`, {
+          method: req.method,
+        })
       );
 
       // Fetched gzipped HTML
@@ -896,20 +911,111 @@ describe('liveSwitch SSR proxy and static pages', () => {
       expect(fetchedHtml).toContain('__gtM');
       expect(fetchedHtml).toContain(`src="${localized(APP)}"`);
 
-      // Fetched Brotli HTML (works on both Node 20 and Node 24)
+      // Direct fetched Brotli HTML, text-first error, 0x3b ';', and deflate '80 people'
+      // (all work on both Node 20 and Node 24)
       const fetchedBrRes = await fetchedProxy(request('/fr/br-html'));
       expect(fetchedBrRes.headers.get('content-encoding')).toBeNull();
       expect(fetchedBrRes.headers.get('content-length')).toBeNull();
+      expect(fetchedBrRes.headers.get('etag')).toBeNull();
       const fetchedBrHtml = await fetchedBrRes.text();
       expect(fetchedBrHtml).toContain('<head><script>');
       expect(fetchedBrHtml).toContain(`src="${localized(APP)}"`);
 
-      // Fetched Brotli text-first error HTML (works on both Node 20 and Node 24)
+      // HEAD on the same localized Brotli URL matches GET's representation metadata
+      const fetchedBrHead = await fetchedProxy(
+        request('/fr/br-html', { method: 'HEAD' })
+      );
+      expect(fetchedBrHead.body).toBeNull();
+      expect(fetchedBrHead.headers.get('content-encoding')).toBeNull();
+      expect(fetchedBrHead.headers.get('content-length')).toBeNull();
+      expect(fetchedBrHead.headers.get('etag')).toBeNull();
+
       const fetchedBrError = await fetchedProxy(request('/fr/br-error'));
       expect(fetchedBrError.status).toBe(503);
       expect(fetchedBrError.headers.get('content-encoding')).toBeNull();
       expect(fetchedBrError.headers.get('content-length')).toBeNull();
       expect(await fetchedBrError.text()).toBe('Page unavailable');
+
+      const fetchedBrSemi = await fetchedProxy(request('/fr/br-semi'));
+      expect(fetchedBrSemi.headers.get('content-encoding')).toBeNull();
+      expect(await fetchedBrSemi.text()).toBe(';');
+
+      const fetchedDeflatePeople = await fetchedProxy(
+        request('/fr/deflate-people')
+      );
+      expect(fetchedDeflatePeople.headers.get('content-encoding')).toBeNull();
+      expect(await fetchedDeflatePeople.text()).toBe('80 people');
+
+      // Middleware copying a fetched Response (clearing response.url) with decodedBody: true
+      // survives on both Node 20 and Node 24 with consistent headers.
+      const decodedProxy = createTanStackStartProxy({
+        store,
+        decodedBody: true,
+      });
+      const copiedFetch = decodedProxy.wrapFetch(async (req) => {
+        const upstream = await fetch(
+          `${originBase}${new URL(req.url).pathname}`
+        );
+        const headers = new Headers(upstream.headers);
+        headers.set('x-middleware', 'copied');
+        return new Response(upstream.body, {
+          status: upstream.status,
+          statusText: upstream.statusText,
+          headers,
+        });
+      });
+      const copiedBr = await copiedFetch(request('/fr/br-html'));
+      expect(copiedBr.headers.get('x-middleware')).toBe('copied');
+      expect(copiedBr.headers.get('content-encoding')).toBeNull();
+      expect(copiedBr.headers.get('content-length')).toBeNull();
+      const copiedBrHtml = await copiedBr.text();
+      expect(copiedBrHtml).toContain('<head><script>');
+      expect(copiedBrHtml).toContain(`src="${localized(APP)}"`);
+
+      const copiedSemi = await copiedFetch(request('/fr/br-semi'));
+      expect(copiedSemi.headers.get('content-encoding')).toBeNull();
+      expect(copiedSemi.headers.get('content-length')).toBeNull();
+      expect(await copiedSemi.text()).toBe(';');
+
+      const copiedDeflate = await copiedFetch(request('/fr/deflate-people'));
+      expect(copiedDeflate.headers.get('content-encoding')).toBeNull();
+      expect(await copiedDeflate.text()).toBe('80 people');
+
+      // Pass-through page (liveSwitch: null, default locale) preserves origin metadata on both GET and HEAD
+      const noLiveStore = new MemoryAssetStore({
+        ...buildFiles(),
+        '/_gt-headers/manifest.json': JSON.stringify({
+          ...manifest,
+          liveSwitch: null,
+        }),
+      });
+      const passProxy = createTanStackStartProxy({ store: noLiveStore });
+      const passRaw = passProxy.wrapFetch(
+        async (req) =>
+          new Response(
+            req.method === 'HEAD' ? null : new Uint8Array(brHtmlPayload),
+            {
+              headers: {
+                'content-type': 'text/html; charset=utf-8',
+                'content-encoding': 'br',
+                'content-length': String(brHtmlPayload.byteLength),
+                etag: '"br-pass"',
+              },
+            }
+          )
+      );
+      const passGet = await passRaw(request('/en-pass'));
+      const passHead = await passRaw(request('/en-pass', { method: 'HEAD' }));
+      expect(passGet.headers.get('content-encoding')).toBe('br');
+      expect(passGet.headers.get('content-length')).toBe(
+        String(brHtmlPayload.byteLength)
+      );
+      expect(passGet.headers.get('etag')).toBe('"br-pass"');
+      expect(passHead.headers.get('content-encoding')).toBe('br');
+      expect(passHead.headers.get('content-length')).toBe(
+        String(brHtmlPayload.byteLength)
+      );
+      expect(passHead.headers.get('etag')).toBe('"br-pass"');
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }

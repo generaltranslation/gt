@@ -61,6 +61,7 @@ export function createAstroMiddleware(
     base,
     cspNonce,
     staticSlots,
+    decodedBody,
     localizeDocuments = true,
     manifest,
     manifestPath,
@@ -119,6 +120,7 @@ export function createAstroMiddleware(
       base,
       cspNonce,
       staticSlots,
+      decodedBody,
       onError: reportError,
     });
   };

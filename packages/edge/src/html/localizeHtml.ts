@@ -22,6 +22,12 @@ export type LocalizeHtmlOptions = {
   staticSlots?: boolean;
   /** Initialize the document as a prerendered static page (syncing the locale cookie and `window.__gtL`). */
   staticDocument?: boolean;
+  /**
+   * Treat responses carrying `Content-Encoding: gzip | deflate | br` as
+   * already decoded (for middleware that copies a `fetch()` response body
+   * into a new `Response`, clearing `response.url`).
+   */
+  decodedBody?: boolean;
 };
 
 export type LocalizeDocumentOptions = LocalizeHtmlOptions & {
@@ -308,7 +314,57 @@ function supportsDecompression(format: HtmlCompressionFormat): boolean {
   );
 }
 
-function getHtmlContentEncoding(response: Response): HtmlContentEncoding {
+const CSP_NONCE_PATTERN = /'nonce-([^'\s;,]+)'/i;
+
+function extractCspNonceFromPolicy(policy: string): string | undefined {
+  let scriptElemNonce: string | undefined;
+  let scriptNonce: string | undefined;
+  let defaultNonce: string | undefined;
+  for (const rawDirective of policy.split(';')) {
+    const trimmed = rawDirective.trim();
+    if (trimmed === '') continue;
+    const spaceIdx = trimmed.search(/\s/);
+    if (spaceIdx === -1) continue;
+    const name = trimmed.slice(0, spaceIdx).toLowerCase();
+    if (
+      name !== 'script-src-elem' &&
+      name !== 'script-src' &&
+      name !== 'default-src'
+    ) {
+      continue;
+    }
+    const match = CSP_NONCE_PATTERN.exec(trimmed.slice(spaceIdx + 1));
+    if (!match) continue;
+    if (name === 'script-src-elem' && scriptElemNonce === undefined) {
+      scriptElemNonce = match[1];
+    } else if (name === 'script-src' && scriptNonce === undefined) {
+      scriptNonce = match[1];
+    } else if (name === 'default-src' && defaultNonce === undefined) {
+      defaultNonce = match[1];
+    }
+  }
+  return scriptElemNonce ?? scriptNonce ?? defaultNonce;
+}
+
+function extractCspNonceFromHeaders(headers: Headers): string | undefined {
+  for (const headerName of [
+    'content-security-policy',
+    'content-security-policy-report-only',
+  ]) {
+    const header = headers.get(headerName);
+    if (!header) continue;
+    for (const policy of header.split(',')) {
+      const nonce = extractCspNonceFromPolicy(policy);
+      if (nonce !== undefined) return nonce;
+    }
+  }
+  return undefined;
+}
+
+function getHtmlContentEncoding(
+  response: Response,
+  decodedBody?: boolean
+): HtmlContentEncoding {
   const encoding = response.headers.get('content-encoding');
   if (encoding === null) return 'identity';
   const normalized = encoding.trim().toLowerCase();
@@ -324,248 +380,20 @@ function getHtmlContentEncoding(response: Response): HtmlContentEncoding {
     return 'unsupported';
   }
   // Per the Fetch Standard, fetch() responses (url !== '') already decode
-  // gzip/deflate/br bodies while leaving Content-Encoding intact on headers.
-  if (response.url !== '') {
-    return format === 'brotli' || !supportsDecompression(format)
-      ? 'decoded'
-      : format;
+  // gzip/deflate/br bodies while retaining Content-Encoding on headers.
+  if (decodedBody === true || response.url !== '') {
+    return 'decoded';
   }
   return supportsDecompression(format) ? format : 'unsupported';
 }
 
-function concatBytes(chunks: readonly Uint8Array[], total: number): Uint8Array {
-  if (chunks.length === 0) return new Uint8Array(0);
-  if (chunks.length === 1) return chunks[0];
-  const combined = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    combined.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return combined;
-}
-
-function classifyMagicHeader(
-  bytes: Uint8Array,
-  format: 'gzip' | 'deflate',
-  isEof: boolean
-): 'compressed' | 'plain' | 'need-more' {
-  if (bytes.byteLength === 0) return isEof ? 'plain' : 'need-more';
-  if (format === 'gzip') {
-    if (bytes[0] !== 0x1f) return 'plain';
-    if (bytes.byteLength < 2) return isEof ? 'plain' : 'need-more';
-    return bytes[1] === 0x8b ? 'compressed' : 'plain';
-  }
-  if ((bytes[0] & 0x0f) !== 8 || bytes[0] >> 4 > 7) return 'plain';
-  if (bytes.byteLength < 2) return isEof ? 'plain' : 'need-more';
-  return ((bytes[0] << 8) | bytes[1]) % 31 === 0 ? 'compressed' : 'plain';
-}
-
-/**
- * Streams a response body whose `Content-Encoding` header names `format`,
- * skipping decompression when the bytes are already decoded (such as a body
- * forwarded from `fetch()`).
- */
-function maybeDecompressStream(
-  source: ReadableStream<Uint8Array>,
-  format: HtmlCompressionFormat
-): ReadableStream<Uint8Array> {
-  const reader = source.getReader();
-  let mode: 'peeking' | 'probing-brotli' | 'plain' | 'decompressing' =
-    'peeking';
-  let peekChunks: Uint8Array[] = [];
-  let peekBytes = 0;
-  let decompReader: ReadableStreamDefaultReader<Uint8Array> | null = null;
-  let decompWriter: WritableStreamDefaultWriter<Uint8Array> | null = null;
-  let pumpPromise: Promise<void> | null = null;
-  let rawFallback: Uint8Array[] = [];
-  let confirmedBrotli = false;
-  let sourceDone = false;
-
-  return new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      if (mode === 'peeking' && format === 'brotli') {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) {
-            controller.close();
-            return;
-          }
-          if (value === undefined || value.byteLength === 0) continue;
-          rawFallback = [value];
-          const decomp = new DecompressionStream(
-            'brotli' as CompressionFormat
-          ) as unknown as TransformStream<Uint8Array, Uint8Array>;
-          decompReader = decomp.readable.getReader();
-          decompWriter = decomp.writable.getWriter();
-          const writer = decompWriter;
-          pumpPromise = (async () => {
-            try {
-              await writer.write(value);
-              while (true) {
-                const next = await reader.read();
-                if (next.done) {
-                  sourceDone = true;
-                  await writer.close();
-                  return;
-                }
-                if (next.value !== undefined && next.value.byteLength > 0) {
-                  if (!confirmedBrotli) rawFallback.push(next.value);
-                  await writer.write(next.value);
-                }
-              }
-            } catch (error) {
-              await writer.abort(error).catch(() => {});
-            }
-          })();
-          mode = 'probing-brotli';
-          break;
-        }
-      }
-
-      if (mode === 'probing-brotli') {
-        try {
-          while (true) {
-            const { done, value } = await decompReader!.read();
-            if (done) {
-              confirmedBrotli = true;
-              rawFallback = [];
-              mode = 'decompressing';
-              await pumpPromise;
-              controller.close();
-              return;
-            }
-            if (value !== undefined && value.byteLength > 0) {
-              confirmedBrotli = true;
-              rawFallback = [];
-              mode = 'decompressing';
-              controller.enqueue(value);
-              return;
-            }
-          }
-        } catch {
-          await pumpPromise;
-          decompReader = null;
-          decompWriter = null;
-          mode = 'plain';
-          const total = rawFallback.reduce((sum, c) => sum + c.byteLength, 0);
-          const combined = concatBytes(rawFallback, total);
-          rawFallback = [];
-          if (combined.byteLength > 0) {
-            controller.enqueue(combined);
-            if (sourceDone) controller.close();
-            return;
-          }
-          if (sourceDone) {
-            controller.close();
-            return;
-          }
-        }
-      }
-
-      if (mode === 'peeking') {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (!done && value !== undefined && value.byteLength > 0) {
-            peekChunks.push(value);
-            peekBytes += value.byteLength;
-          }
-          const combined = concatBytes(peekChunks, peekBytes);
-          const verdict = classifyMagicHeader(
-            combined,
-            format as 'gzip' | 'deflate',
-            done
-          );
-          if (verdict === 'need-more' && !done) continue;
-
-          peekChunks = [];
-          peekBytes = 0;
-
-          if (verdict === 'compressed') {
-            mode = 'decompressing';
-            const decomp = new DecompressionStream(
-              format as CompressionFormat
-            ) as unknown as TransformStream<Uint8Array, Uint8Array>;
-            decompReader = decomp.readable.getReader();
-            decompWriter = decomp.writable.getWriter();
-            const writer = decompWriter;
-            pumpPromise = (async () => {
-              try {
-                if (combined.byteLength > 0) {
-                  await writer.write(combined);
-                }
-                if (!done) {
-                  while (true) {
-                    const next = await reader.read();
-                    if (next.done) break;
-                    if (next.value !== undefined && next.value.byteLength > 0) {
-                      await writer.write(next.value);
-                    }
-                  }
-                }
-                await writer.close();
-              } catch (error) {
-                await writer.abort(error).catch(() => {});
-              }
-            })();
-            break;
-          }
-
-          mode = 'plain';
-          if (combined.byteLength > 0) {
-            controller.enqueue(combined);
-            if (done) controller.close();
-            return;
-          }
-          if (done) {
-            controller.close();
-            return;
-          }
-          break;
-        }
-      }
-
-      if (mode === 'plain') {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) {
-            controller.close();
-            return;
-          }
-          if (value !== undefined && value.byteLength > 0) {
-            controller.enqueue(value);
-            return;
-          }
-        }
-      }
-
-      while (true) {
-        const { done, value } = await decompReader!.read();
-        if (done) {
-          await pumpPromise;
-          controller.close();
-          return;
-        }
-        if (value !== undefined && value.byteLength > 0) {
-          controller.enqueue(value);
-          return;
-        }
-      }
-    },
-    async cancel(reason) {
-      await reader.cancel(reason).catch(() => {});
-      await decompReader?.cancel(reason).catch(() => {});
-      await decompWriter?.abort(reason).catch(() => {});
-    },
-  });
-}
-
 function isRewritableHtml(
   response: Response,
-  encoding: HtmlContentEncoding = getHtmlContentEncoding(response)
+  encoding: HtmlContentEncoding = getHtmlContentEncoding(response),
+  allowEmptyBody = false
 ): boolean {
   return (
-    response.body !== null &&
+    (allowEmptyBody || response.body !== null) &&
     response.status !== 204 &&
     response.status !== 304 &&
     isHtmlContentType(response.headers.get('content-type')) &&
@@ -629,24 +457,53 @@ export function wrapHtmlResponse(
   response: Response,
   manifest: GTSpliceManifest,
   locale: string,
-  options: LocalizeHtmlOptions & { vary?: readonly string[] } = {}
+  options: LocalizeHtmlOptions & {
+    vary?: readonly string[];
+    headOnly?: boolean;
+  } = {}
 ): Response {
   const target = localizedUrls(manifest, locale, normalizeBase(options.base));
-  const injector = createLiveSwitchInjector(manifest, locale, target, options);
-  const encoding = getHtmlContentEncoding(response);
+  const resolvedCspNonce =
+    options.cspNonce ?? extractCspNonceFromHeaders(response.headers);
+  const injector = createLiveSwitchInjector(manifest, locale, target, {
+    ...options,
+    cspNonce: resolvedCspNonce,
+  });
+  const encoding = getHtmlContentEncoding(response, options.decodedBody);
+  const allowEmptyBody = Boolean(options.headOnly);
   if (
     encoding === 'unsupported' ||
     (target.urls.size === 0 && injector === null) ||
-    !isRewritableHtml(response, encoding)
+    !isRewritableHtml(response, encoding, allowEmptyBody)
   ) {
     return response;
+  }
+  const headers = new Headers(response.headers);
+  headers.delete('content-length');
+  headers.delete('etag');
+  if (encoding !== 'identity') {
+    headers.delete('content-encoding');
+  }
+  if (options.vary !== undefined && options.vary.length > 0) {
+    mergeVary(headers, options.vary);
+  }
+  if (response.body === null) {
+    return new Response(null, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
   }
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   const rewriter = target.urls.size > 0 ? new QuotedUrlRewriter(target) : null;
-  let source: ReadableStream<Uint8Array> = response.body!;
+  let source: ReadableStream<Uint8Array> = response.body;
   if (encoding !== 'identity' && encoding !== 'decoded') {
-    source = maybeDecompressStream(source, encoding);
+    source = source.pipeThrough(
+      new DecompressionStream(
+        encoding as CompressionFormat
+      ) as unknown as ReadableWritablePair<Uint8Array, Uint8Array>
+    );
   }
   const body: ReadableStream<Uint8Array> = source.pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
@@ -664,15 +521,6 @@ export function wrapHtmlResponse(
       },
     })
   );
-  const headers = new Headers(response.headers);
-  headers.delete('content-length');
-  headers.delete('etag');
-  if (encoding !== 'identity') {
-    headers.delete('content-encoding');
-  }
-  if (options.vary !== undefined && options.vary.length > 0) {
-    mergeVary(headers, options.vary);
-  }
   return new Response(body, {
     status: response.status,
     statusText: response.statusText,
@@ -724,11 +572,13 @@ export function localizeDocumentResponse(
     onError,
     cspNonce,
     staticSlots,
+    decodedBody,
   }: LocalizeDocumentOptions = {}
 ): Response {
   if (!isHtmlContentType(response.headers.get('content-type'))) return response;
-  const encoding = getHtmlContentEncoding(response);
-  if (request.method === 'HEAD' || !isRewritableHtml(response, encoding)) {
+  const isHead = request.method === 'HEAD';
+  const encoding = getHtmlContentEncoding(response, decodedBody);
+  if (!isRewritableHtml(response, encoding, isHead)) {
     if (
       manifest.liveSwitch !== null &&
       encoding === 'unsupported' &&
@@ -757,6 +607,8 @@ export function localizeDocumentResponse(
         base,
         cspNonce,
         staticSlots,
+        decodedBody,
+        headOnly: isHead,
       }),
       manifest
     );
@@ -780,6 +632,8 @@ export function localizeDocumentResponse(
         vary,
         cspNonce,
         staticSlots,
+        decodedBody,
+        headOnly: isHead,
       });
     }
     return withVary(response, vary);
@@ -799,6 +653,8 @@ export function localizeDocumentResponse(
         vary,
         cspNonce,
         staticSlots,
+        decodedBody,
+        headOnly: isHead,
       });
     }
     return withVary(response, vary);
@@ -808,5 +664,7 @@ export function localizeDocumentResponse(
     vary,
     cspNonce,
     staticSlots,
+    decodedBody,
+    headOnly: isHead,
   });
 }
