@@ -383,4 +383,15 @@ describe('a spread on Select/Plural', () => {
     expect(errors).toEqual([]);
     expect(code).not.toContain('_hash');
   });
+
+  it('preserves an explicit _hash on <T> when a descendant has a dynamic spread', () => {
+    const { errors, state, code } = transform(
+      `${JSX_IMPORTS}jsx(T, { _hash: "0123456789abcdef", children: jsx("b", { ...contentProps }) });`
+    );
+    expect(errors).toEqual([]);
+    expect(state.stringCollector.getAllTranslationJsx()[0]?.hash).toBe(
+      '0123456789abcdef'
+    );
+    expect(code).toContain('_hash: "0123456789abcdef"');
+  });
 });

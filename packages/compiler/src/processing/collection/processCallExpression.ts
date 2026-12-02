@@ -119,20 +119,23 @@ function handleReactInvocation(
     return;
   }
 
-  // Calculate hash (skip when context contains derive, children contain a
-  // <Derive> element, or a descendant spread can supply/override children or a
-  // variable name — only the runtime knows the resolved content)
+  // Calculate hash (skip when context contains derive or children contain a
+  // <Derive> element; for a descendant spread that can change children or a
+  // variable name, keep any explicit _hash so chunk-translation minification
+  // still records it, and otherwise leave hashing to the runtime)
   const hash =
-    hasDeriveContext || hasDeriveChildren || hasDynamicSpread
+    hasDeriveContext || hasDeriveChildren
       ? ''
       : _hash ||
-        hashSource({
-          source: children!,
-          ...(context && { context }),
-          ...(maxChars != null && { maxChars }),
-          ...(requiresReview === true && { requiresReview: true }),
-          dataFormat: 'JSX',
-        });
+        (hasDynamicSpread
+          ? ''
+          : hashSource({
+              source: children!,
+              ...(context && { context }),
+              ...(maxChars != null && { maxChars }),
+              ...(requiresReview === true && { requiresReview: true }),
+              dataFormat: 'JSX',
+            }));
 
   // Debug: record hash → children mapping
   // Note: children may be undefined when autoderive filters all dynamic-content
