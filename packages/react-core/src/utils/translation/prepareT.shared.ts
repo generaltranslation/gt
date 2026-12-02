@@ -8,6 +8,7 @@ import {
 } from 'gt-i18n/internal';
 import type { JsxChildren } from '@generaltranslation/format';
 import type { ReactNode } from 'react';
+import type { TranslateLookup } from '../../i18n-store/storeTypes';
 import type { RenderPreparedTParams } from '../rendering/renderPreparedT.shared';
 import type { TaggedChildren } from '../types';
 import { resolveSourceTagHash, resolveTagHash } from './resolveTagHash';
@@ -25,13 +26,29 @@ type JsxTranslationOptions = Omit<
   'context'
 > & { context?: DerivableText };
 
+type TargetOptions = JsxLookupOptions & {
+  $format: 'JSX';
+  $locale: string;
+};
+
 type PreparedT = {
   taggedSourceChildren: TaggedChildren;
   sourceJsxChildren: JsxChildren;
-  targetOptions: JsxLookupOptions & {
-    $format: 'JSX';
-    $locale: string;
-  };
+  targetOptions: TargetOptions;
+  lookup: TranslateLookup<JsxChildren>;
+  hash: string | undefined;
+};
+
+type PreparedSourceT = {
+  taggedSourceChildren: TaggedChildren;
+  lookup: undefined;
+  hash: string | undefined;
+};
+
+type PrepareTArgs = {
+  sourceChildren: ReactNode;
+  params: JsxTranslationOptions;
+  locale: string;
 };
 
 type RenderPreparedT = (params: RenderPreparedTParams) => ReactNode;
@@ -46,16 +63,38 @@ type ResolvedTProps = TProps & {
   _renderPreparedT?: RenderPreparedT;
 };
 
+function prepareT(args: PrepareTArgs & { shouldTranslate?: true }): PreparedT;
+function prepareT(
+  args: PrepareTArgs & { shouldTranslate: false }
+): PreparedSourceT;
+function prepareT(
+  args: PrepareTArgs & { shouldTranslate?: boolean }
+): PreparedT | PreparedSourceT;
 function prepareT({
   sourceChildren,
   params,
   locale,
-}: {
-  sourceChildren: ReactNode;
-  params: JsxTranslationOptions;
-  locale: string;
-}): PreparedT {
+  shouldTranslate = true,
+}: PrepareTArgs & { shouldTranslate?: boolean }): PreparedT | PreparedSourceT {
   const taggedSourceChildren = prepareTaggedSourceChildren(sourceChildren);
+  if (!shouldTranslate) {
+    const hash = resolveSourceTagHash(
+      () => prepareSourceJsxChildren(taggedSourceChildren),
+      () =>
+        prepareTargetOptions({
+          options: normalizeParameters(params),
+          locale,
+        }),
+      params._hash
+    );
+
+    return {
+      taggedSourceChildren,
+      lookup: undefined,
+      hash,
+    };
+  }
+
   const sourceJsxChildren = prepareSourceJsxChildren(taggedSourceChildren);
   const options = normalizeParameters(params);
   const targetOptions = prepareTargetOptions({ options, locale });
@@ -67,37 +106,12 @@ function prepareT({
     taggedSourceChildren,
     sourceJsxChildren,
     targetOptions,
-  };
-}
-
-type PreparedSourceT = {
-  taggedSourceChildren: TaggedChildren;
-  hash: string | undefined;
-};
-
-function prepareSourceT({
-  sourceChildren,
-  params,
-  locale,
-}: {
-  sourceChildren: ReactNode;
-  params: JsxTranslationOptions;
-  locale: string;
-}): PreparedSourceT {
-  const taggedSourceChildren = prepareTaggedSourceChildren(sourceChildren);
-  const hash = resolveSourceTagHash(
-    () => prepareSourceJsxChildren(taggedSourceChildren),
-    () =>
-      prepareTargetOptions({
-        options: normalizeParameters(params),
-        locale,
-      }),
-    params._hash
-  );
-
-  return {
-    taggedSourceChildren,
-    hash,
+    lookup: {
+      locale,
+      content: sourceJsxChildren,
+      options: targetOptions,
+    },
+    hash: targetOptions.$_hash,
   };
 }
 
@@ -142,7 +156,7 @@ function normalizeParameters(
   };
 }
 
-export { prepareSourceT, prepareT };
+export { prepareT };
 export type {
   JsxTranslationOptions,
   PreparedSourceT,

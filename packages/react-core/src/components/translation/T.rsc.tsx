@@ -3,7 +3,6 @@ import type { ReactNode } from 'react';
 import { getReactI18nCache } from '../../i18n-cache/singleton-operations';
 import { renderPreparedT } from '../../utils/rendering/renderPipeline.rsc';
 import {
-  prepareSourceT,
   prepareT,
   type ResolvedTProps,
 } from '../../utils/translation/prepareT.shared';
@@ -27,28 +26,24 @@ async function RscT({
   const defaultLocale = getI18nConfig().getDefaultLocale();
   const shouldTranslate =
     enableI18n && getI18nConfig().requiresTranslation({ locale });
-  if (!shouldTranslate) {
-    const { taggedSourceChildren, hash } = prepareSourceT({
-      sourceChildren,
-      params,
-      locale,
-    });
+  const prepared = prepareT({
+    sourceChildren,
+    params,
+    locale,
+    shouldTranslate,
+  });
+
+  if (!prepared.lookup) {
     return _renderPreparedT({
-      taggedSourceChildren,
+      taggedSourceChildren: prepared.taggedSourceChildren,
       targetJsxChildren: undefined,
       locale,
       defaultLocale,
       enableI18n,
       shouldTranslate,
-      hash,
+      hash: prepared.hash,
     });
   }
-
-  const prepared = prepareT({
-    sourceChildren,
-    params,
-    locale,
-  });
 
   let targetJsxChildren: JsxChildren | undefined;
   const i18nCache = getReactI18nCache();
@@ -70,13 +65,13 @@ async function RscT({
   }
 
   return _renderPreparedT({
-    ...prepared,
+    taggedSourceChildren: prepared.taggedSourceChildren,
     targetJsxChildren,
     locale,
     defaultLocale,
     enableI18n,
     shouldTranslate,
-    hash: prepared.targetOptions.$_hash,
+    hash: prepared.hash,
   });
 }
 

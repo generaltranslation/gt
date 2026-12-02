@@ -4,11 +4,7 @@ import { useDefaultLocale } from '../../hooks/i18n-config';
 import { getI18nConfig, resolveDerivableText } from 'gt-i18n/internal';
 import type { JsxChildren } from '@generaltranslation/format';
 import type { TranslateLookup } from '../../i18n-store/storeTypes';
-import {
-  prepareSourceT,
-  prepareT,
-  type JsxTranslationOptions,
-} from './prepareT.shared';
+import { prepareT, type JsxTranslationOptions } from './prepareT.shared';
 import type { ReactNode } from 'react';
 import type { TaggedChildren } from '../types';
 
@@ -38,52 +34,26 @@ function usePrepareT({
   // new placeholder.
   const { id, _hash, format, maxChars, requiresReview } = params;
   const context = resolveDerivableText(params.context);
-  const prepared = useMemo(() => {
-    const resolvedParams = {
+  const prepared = useMemo(
+    () =>
+      prepareT({
+        sourceChildren,
+        params: { context, id, _hash, format, maxChars, requiresReview },
+        locale,
+        shouldTranslate,
+      }),
+    [
+      shouldTranslate,
+      locale,
+      sourceChildren,
       context,
       id,
       _hash,
       format,
       maxChars,
       requiresReview,
-    };
-    if (!shouldTranslate) {
-      return {
-        ...prepareSourceT({
-          sourceChildren,
-          params: resolvedParams,
-          locale,
-        }),
-        lookup: undefined,
-      };
-    }
-    const { taggedSourceChildren, sourceJsxChildren, targetOptions } = prepareT(
-      {
-        sourceChildren,
-        params: resolvedParams,
-        locale,
-      }
-    );
-    return {
-      taggedSourceChildren,
-      lookup: {
-        locale,
-        content: sourceJsxChildren,
-        options: targetOptions,
-      },
-      hash: targetOptions.$_hash,
-    };
-  }, [
-    shouldTranslate,
-    locale,
-    sourceChildren,
-    context,
-    id,
-    _hash,
-    format,
-    maxChars,
-    requiresReview,
-  ]);
+    ]
+  );
 
   return {
     defaultLocale,
