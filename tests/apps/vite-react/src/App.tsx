@@ -1,4 +1,9 @@
+import { Suspense, lazy } from 'react';
 import { LocaleSelector, T, Var, t, useLocale } from 'gt-react';
+
+const LazyNote = lazy(() =>
+  import('./LazyNote').then((module) => ({ default: module.LazyNote }))
+);
 
 function Demo() {
   const locale = useLocale();
@@ -24,6 +29,10 @@ function Demo() {
         </T>
         <p>{t`A string translated with useGT.`}</p>
       </section>
+
+      <Suspense fallback={null}>
+        <LazyNote />
+      </Suspense>
     </main>
   );
 }

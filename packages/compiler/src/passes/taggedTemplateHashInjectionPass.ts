@@ -9,7 +9,10 @@ import {
   recordChunkHash,
   recordRuntimeReader,
 } from '../transform/chunk-translations/chunkTranslationsModule';
-import { recordSpliceSlot } from '../transform/splice-translations/spliceModuleTransform';
+import {
+  recordSpliceSlot,
+  recordUnsplicedSite,
+} from '../transform/splice-translations/spliceModuleTransform';
 
 /**
  * Tagged template hash injection pass — injects `$_hash` into statically
@@ -43,6 +46,9 @@ export function taggedTemplateHashInjectionPass(
     ? (hash: string, tree: MessageTree) =>
         recordSpliceSlot(state, hash, 'tree', tree)
     : undefined;
+  const onUnspliced = splices
+    ? (reason: string) => recordUnsplicedSite(state, reason)
+    : undefined;
   let found: boolean | undefined;
   const precompute = splices
     ? () => true
@@ -57,7 +63,8 @@ export function taggedTemplateHashInjectionPass(
           onHash,
           precompute,
           onRuntimeTree,
-          onSpliceSlot
+          onSpliceSlot,
+          onUnspliced
         )
       ) {
         state.statistics.taggedTemplateHashInjectionsCount += 1;

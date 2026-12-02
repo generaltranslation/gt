@@ -1,13 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 import { defaultLocaleCookieName } from 'gt-i18n/internal/cookies';
-import type { MessageTree } from '@generaltranslation/icu';
-import { convertEnglishPluralFallback } from '../pluralFallback';
 import {
+  DEFAULT_CHUNK_PREFIX,
+  DEFAULT_HEADER_DECLARATION,
+  DEFAULT_HEADERS_PREFIX,
+  DEFAULT_LOCALE_HEADER,
+} from 'gt-edge';
+import type { GTSpliceDeliveryOptions } from '../../../config/pluginConfig';
+import {
+  hydrateSpliceDefaults,
   resolveSpliceConfig,
   type SpliceTranslationsState,
 } from '../resolveSpliceConfig';
 import {
+  formatSpliceHeader,
   replaceSlotPlaceholders,
   rewriteSpliceChunk,
 } from '../rewriteSpliceChunk';
@@ -22,9 +29,13 @@ const GT_CONFIG = {
 };
 const VITE = { framework: 'vite', compileTimeHash: true };
 
-function createState(): SpliceTranslationsState {
-  const state = resolveSpliceConfig(GT_CONFIG, { mode: 'splice' }, VITE);
+async function createState(
+  gtConfig: typeof GT_CONFIG & { defaultLocale?: string } = GT_CONFIG,
+  options: GTSpliceDeliveryOptions = { mode: 'splice' }
+): Promise<SpliceTranslationsState> {
+  const state = resolveSpliceConfig(gtConfig, options, VITE);
   if ('error' in state) throw new Error(state.error);
+  await hydrateSpliceDefaults(state);
   return state;
 }
 
@@ -33,24 +44,26 @@ const HASH_B = '89abcdef01234567';
 const HASH_C = 'fedcba9876543210';
 
 describe('resolveSpliceConfig', () => {
-  it('resolves the defaults', () => {
-    expect(createState()).toMatchObject({
+  it("resolves the defaults, with gt-edge's", async () => {
+    expect(await createState()).toMatchObject({
       defaultLocale: defaultDefaultLocale,
       targetLocales: ['fr', 'zh'],
       emit: 'runtime',
       hashStrategy: 'chunk',
-      chunkPrefix: '/_gt',
-      headersPrefix: '/_gt-headers',
       routing: 'cookie',
       documents: 'spa',
       cookieName: defaultLocaleCookieName,
-      localeHeader: 'x-gt-locale',
-      headerDeclaration: 'const __gt=',
+      edge: {
+        chunkPrefix: DEFAULT_CHUNK_PREFIX,
+        headersPrefix: DEFAULT_HEADERS_PREFIX,
+        localeHeader: DEFAULT_LOCALE_HEADER,
+        headerDeclaration: DEFAULT_HEADER_DECLARATION,
+      },
     });
   });
 
-  it('keeps the options it is given', () => {
-    const state = resolveSpliceConfig(
+  it('keeps the options it is given', async () => {
+    const state = await createState(
       { ...GT_CONFIG, defaultLocale: 'fr', locales: ['fr', 'en-GB'] },
       {
         mode: 'splice',
@@ -62,20 +75,22 @@ describe('resolveSpliceConfig', () => {
         documents: false,
         cookieName: 'lang',
         localeHeader: 'x-lang',
-      },
-      VITE
+      }
     );
     expect(state).toMatchObject({
       defaultLocale: 'fr',
       targetLocales: ['en-GB'],
       emit: 'static',
       hashStrategy: 'locale',
-      chunkPrefix: '/l',
-      headersPrefix: '/h',
       routing: 'path',
       documents: false,
       cookieName: 'lang',
-      localeHeader: 'x-lang',
+      edge: {
+        chunkPrefix: '/l',
+        headersPrefix: '/h',
+        localeHeader: 'x-lang',
+        headerDeclaration: DEFAULT_HEADER_DECLARATION,
+      },
     });
   });
 
@@ -88,10 +103,15 @@ describe('resolveSpliceConfig', () => {
     ],
     [VITE, { ...GT_CONFIG, files: {} }, 'files.gt.output'],
     [VITE, { ...GT_CONFIG, locales: ['en'] }, 'no locale other'],
-    [VITE, { ...GT_CONFIG, locales: ['en', 'fr_FR'] }, 'fr_FR'],
   ])('fails for %o', (build, gtConfig, reason) => {
     const state = resolveSpliceConfig(gtConfig, { mode: 'splice' }, build);
     expect(state).toEqual({ error: expect.stringContaining(reason) });
+  });
+
+  it('fails once the build starts for a locale gt-edge cannot serve', async () => {
+    await expect(
+      createState({ ...GT_CONFIG, locales: ['en', 'fr_FR'] })
+    ).rejects.toThrow('"fr_FR" cannot be part of a URL');
   });
 
   it('fails for live switching, which is not supported yet', () => {
@@ -139,8 +159,8 @@ describe('rewriteSpliceChunk', () => {
     }
   }
 
-  it('writes the header and keeps every column', () => {
-    const state = createState();
+  it('writes the header and keeps every column', async () => {
+    const state = await createState();
     record(state, [HASH_A, HASH_B, HASH_C]);
     const rewritten = rewriteSpliceChunk(CODE, 'assets/a.js', state)!;
     const [header, ...lines] = rewritten.split('\n');
@@ -162,10 +182,10 @@ describe('rewriteSpliceChunk', () => {
     ]);
   });
 
-  it('numbers the slots by hash, whatever order they were recorded in', () => {
-    const first = createState();
+  it('numbers the slots by hash, whatever order they were recorded in', async () => {
+    const first = await createState();
     record(first, [HASH_C, HASH_B, HASH_A]);
-    const second = createState();
+    const second = await createState();
     record(second, [HASH_B, HASH_A, HASH_C]);
     expect(rewriteSpliceChunk(CODE, 'a.js', first)).toBe(
       rewriteSpliceChunk(CODE, 'a.js', second)
@@ -173,15 +193,33 @@ describe('rewriteSpliceChunk', () => {
     expect(first.chunkSlots).toEqual(second.chunkSlots);
   });
 
-  it('defaults a slot it has no record of to null', () => {
-    const state = createState();
-    expect(replaceSlotPlaceholders(CODE, 'a.js', state)?.headerLine).toBe(
+  it('ignores unrecorded placeholders and defaults missing slots in formatSpliceHeader to null', async () => {
+    const state = await createState();
+    expect(replaceSlotPlaceholders(CODE, 'a.js', state)).toBe(null);
+    expect(formatSpliceHeader(state, [HASH_A, HASH_B, HASH_C])).toBe(
       'const __gt=[null,null,null];\n'
     );
   });
 
-  it('escapes line separators, which would end the header line', () => {
-    const state = createState();
+  it('skips placeholders inside comments and quoted object property keys', async () => {
+    const state = await createState();
+    record(state, [HASH_A]);
+    const token = placeholder(HASH_A);
+    const source = [
+      `// ${token}`,
+      `/* ${token} */`,
+      `const obj = { ${token}: 1, val: ${token} };`,
+    ].join('\n');
+    const rewritten = replaceSlotPlaceholders(source, 'a.js', state)!;
+    const lines = rewritten.code.split('\n');
+    expect(lines[0]).toBe(`// ${token}`);
+    expect(lines[1]).toBe(`/* ${token} */`);
+    expect(lines[2]).toContain(`${token}: 1`);
+    expect(lines[2]).toContain('val: __gt[0]');
+  });
+
+  it('escapes line separators, which would end the header line', async () => {
+    const state = await createState();
     state.slots.set(HASH_A, {
       hash: HASH_A,
       kind: 'tree',
@@ -192,125 +230,9 @@ describe('rewriteSpliceChunk', () => {
     ).toBe('const __gt=["a\\u2028b\\u2029c\\nd"];\n');
   });
 
-  it('leaves a chunk without placeholders', () => {
+  it('leaves a chunk without placeholders', async () => {
     expect(
-      rewriteSpliceChunk('x("@gt/slot:nothex")', 'a.js', createState())
+      rewriteSpliceChunk('x("@gt/slot:nothex")', 'a.js', await createState())
     ).toBe(null);
-  });
-});
-
-describe('convertEnglishPluralFallback', () => {
-  it('turns `one` into the exact matches English means by it', () => {
-    const tree: MessageTree = [
-      'You have ',
-      ['count', 'plural', { one: ['#', ' item'], other: [0, ' items'] }],
-    ];
-    expect(convertEnglishPluralFallback(tree)).toEqual([
-      'You have ',
-      [
-        'count',
-        'plural',
-        { '=1': ['#', ' item'], '=-1': ['#', ' item'], other: [0, ' items'] },
-      ],
-    ]);
-  });
-
-  it('keeps an exact match the message has', () => {
-    const tree: MessageTree = [
-      ['n', 'plural', { '=1': 'Just one', one: 'One', other: 'Many' }],
-    ];
-    expect(convertEnglishPluralFallback(tree)).toEqual([
-      ['n', 'plural', { '=1': 'Just one', '=-1': 'One', other: 'Many' }],
-    ]);
-  });
-
-  it('moves the exact matches by the offset', () => {
-    const tree: MessageTree = [
-      ['n', 'plural', { one: 'You and one other', other: 'You and others' }, 1],
-    ];
-    expect(convertEnglishPluralFallback(tree)).toEqual([
-      [
-        'n',
-        'plural',
-        {
-          '=2': 'You and one other',
-          '=0': 'You and one other',
-          other: 'You and others',
-        },
-        1,
-      ],
-    ]);
-  });
-
-  it('converts plurals nested in branches and tags', () => {
-    const tree: MessageTree = [
-      [
-        'gender',
-        'select',
-        {
-          female: [['n', 'plural', { one: 'She has one', other: 'She has #' }]],
-          other: [['b', 'tag', [['n', 'plural', { one: 'one', other: '#' }]]]],
-        },
-      ],
-    ];
-    expect(convertEnglishPluralFallback(tree)).toEqual([
-      [
-        'gender',
-        'select',
-        {
-          female: [
-            [
-              'n',
-              'plural',
-              { '=1': 'She has one', '=-1': 'She has one', other: 'She has #' },
-            ],
-          ],
-          other: [
-            [
-              'b',
-              'tag',
-              [['n', 'plural', { '=1': 'one', '=-1': 'one', other: '#' }]],
-            ],
-          ],
-        },
-      ],
-    ]);
-  });
-
-  it('leaves ordinals and strings as they are', () => {
-    const ordinal: MessageTree = [
-      ['n', 'selectordinal', { one: '#st', other: '#th' }],
-    ];
-    expect(convertEnglishPluralFallback(ordinal)).toEqual(ordinal);
-    expect(convertEnglishPluralFallback('Save')).toBe('Save');
-  });
-
-  it('converts the plurals of JSX children', () => {
-    const children = [
-      'Cart: ',
-      {
-        t: 'Plural',
-        i: 1,
-        d: {
-          t: 'p',
-          b: { one: { t: 'b', i: 2, c: 'One item' }, other: 'Items' },
-        },
-      },
-    ];
-    expect(convertEnglishPluralFallback(children)).toEqual([
-      'Cart: ',
-      {
-        t: 'Plural',
-        i: 1,
-        d: {
-          t: 'p',
-          b: {
-            '=1': { t: 'b', i: 2, c: 'One item' },
-            '=-1': { t: 'b', i: 2, c: 'One item' },
-            other: 'Items',
-          },
-        },
-      },
-    ]);
   });
 });

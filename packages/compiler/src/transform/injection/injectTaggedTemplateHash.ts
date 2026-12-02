@@ -27,6 +27,9 @@ type OptionKey = keyof MessageTreeHashMetadata;
 // packages/cli/src/react/jsx/utils/stringParsing/extractMessageTrees/templateVariants.ts;
 // test-fixtures/message-tree-wire-format.json keeps both on the same hashes.
 
+const MSG_TEMPLATE = 'msg template';
+const NON_STATIC_TEMPLATE = 't template that is not static';
+
 /** Thrown when a template is not plainly static; the runtime hashes it. */
 function nonStatic(): never {
   throw new Error('Non-static tagged template');
@@ -51,6 +54,8 @@ function nonStatic(): never {
  * `onSpliceSlot`, in a build that splices translations, is called with the
  * hash and tree of each `t` template that becomes a precomputed call, and
  * returns the slot placeholder the call passes in place of its tree.
+ * `onUnspliced`, in that build, is called with why each other template reads
+ * its translation by hash.
  *
  * `onRuntimeTree` is called for each template that is left to the runtime to
  * hash, with the tree it builds there when each value the compiler cannot be
@@ -63,7 +68,8 @@ export function injectTaggedTemplateHash(
   onHash?: (hash: string, isMsg: boolean, tree: MessageTree) => string,
   precompute: () => boolean = () => false,
   onRuntimeTree?: (tree: MessageTree | undefined) => void,
-  onSpliceSlot?: (hash: string, tree: MessageTree) => string | undefined
+  onSpliceSlot?: (hash: string, tree: MessageTree) => string | undefined,
+  onUnspliced?: (reason: string) => void
 ): boolean {
   const { tag, quasi } = path.node;
   const callee = t.isCallExpression(tag) ? tag.callee : tag;
@@ -86,24 +92,28 @@ export function injectTaggedTemplateHash(
     // Non-static or invalid (e.g. a reserved `_gt_` name): skip only this
     // template; the runtime hashes it and reports any error.
     onRuntimeTree?.(getLikelyRuntimeTree(path));
+    onUnspliced?.(kind === 'msg' ? MSG_TEMPLATE : NON_STATIC_TEMPLATE);
     return false;
   }
   const passed = onHash?.(hash, kind === 'msg', template.tree) ?? hash;
   // msg templates are rendered by m() away from their call site.
   if (kind === 'gt' && precompute()) {
+    const splicedSlot = onSpliceSlot?.(hash, template.tree);
     const call = buildPrecomputedCall({
       callee: callee as t.Identifier,
       hash: passed,
       metadata,
       tree: template.tree,
       bindings: template.bindings,
-      splicedSlot: onSpliceSlot?.(hash, template.tree),
+      splicedSlot,
     });
     if (call) {
       path.replaceWith(call);
+      if (splicedSlot === undefined) onUnspliced?.(NON_STATIC_TEMPLATE);
       return true;
     }
   }
+  onUnspliced?.(kind === 'msg' ? MSG_TEMPLATE : NON_STATIC_TEMPLATE);
   const hashProperty = t.objectProperty(
     t.identifier(TRANSLATION_OPTION_KEYS.$_hash),
     t.stringLiteral(passed)

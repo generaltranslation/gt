@@ -164,7 +164,7 @@ function normalizeParameters(
   };
 }
 
-export { prepareT, prepareTaggedSourceChildren };
+export { prepareSourceJsxChildren, prepareT, prepareTaggedSourceChildren };
 export type {
   JsxTranslationOptions,
   PreparedSourceT,

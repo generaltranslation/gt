@@ -1,5 +1,10 @@
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import type {
+  GTCompilerOptions,
+  GTConfig,
+  GTParsingFlags,
+} from 'generaltranslation';
 import {
   createDiagnosticMessage,
   formatDiagnosticErrorDetails,
@@ -26,11 +31,59 @@ function createCompilerUnresolvedError(error: unknown): string {
   });
 }
 
-/** The options of `@generaltranslation/compiler`'s Vite plugin, which owns their docs. */
-export type GTReactVitePluginOptions = Record<string, unknown>;
+export type GTReactDeliveryConfig =
+  | { mode: 'inline' }
+  | {
+      mode: 'split';
+      by?: 'chunk' | 'module';
+      minifyHashes?: boolean;
+      naming?: 'token' | 'map';
+      requestCost?: number;
+      previous?: string;
+    }
+  | {
+      mode: 'splice';
+      emit?: 'runtime' | 'static';
+      hashStrategy?: 'chunk' | 'locale';
+      liveSwitch?: boolean | { callee?: string };
+      chunkPrefix?: string;
+      headersPrefix?: string;
+      routing?: 'cookie' | 'path' | 'header' | 'custom';
+      documents?: 'spa' | false;
+      cookieName?: string;
+      localeHeader?: string;
+    };
+
+/** The options accepted by `gtReact(options)` and forwarded to `@generaltranslation/compiler`. */
+export type GTReactVitePluginOptions = GTCompilerOptions &
+  Pick<GTParsingFlags, 'autoderive' | 'devHotReload'> &
+  Pick<
+    GTConfig,
+    | 'defaultLocale'
+    | 'locales'
+    | 'projectId'
+    | '_versionId'
+    | '_tagIds'
+    | 'files'
+  > & {
+    gtConfig?: Partial<GTConfig>;
+    autoJsxImportSource?: string;
+    precomputeMessages?: boolean;
+    delivery?: GTReactDeliveryConfig;
+    experimentalSplitTranslations?: {
+      enabled?: boolean;
+      by?: 'chunk' | 'module';
+      minifyHashes?: boolean;
+      naming?: 'token' | 'map';
+      requestCost?: number;
+      previous?: string;
+    };
+    /** Optional app root directory to resolve `@generaltranslation/compiler` from. */
+    root?: string;
+  };
 
 type CompilerVitePlugin = (
-  options: GTReactVitePluginOptions
+  options: Omit<GTReactVitePluginOptions, 'root'>
 ) => Plugin | Plugin[];
 
 /**
@@ -51,14 +104,21 @@ export function gtReact(options: GTReactVitePluginOptions): Plugin[];
 export function gtReact(options?: GTReactVitePluginOptions): Plugin | Plugin[];
 export function gtReact(options?: GTReactVitePluginOptions): Plugin | Plugin[] {
   if (options === undefined) return createEnvPlugin();
+  const { root, ...compilerOptions } = options;
   // Loaded only when options are given, so apps without the compiler never load Babel.
-  const gtCompiler = loadCompiler();
-  return [createEnvPlugin(), gtCompiler(options)].flat();
+  const gtCompiler = loadCompiler(root);
+  return [createEnvPlugin(), gtCompiler(compilerOptions)].flat();
 }
 
 /** Loads the compiler the app installed, or else the one gt-react can resolve. */
-function loadCompiler(): CompilerVitePlugin {
-  const bases = [path.join(process.cwd(), 'package.json'), import.meta.url];
+function loadCompiler(root?: string): CompilerVitePlugin {
+  const bases = [
+    ...new Set([
+      ...(root ? [path.join(path.resolve(root), 'package.json')] : []),
+      path.join(process.cwd(), 'package.json'),
+      import.meta.url,
+    ]),
+  ];
   let lastError: unknown;
   for (const base of bases) {
     try {

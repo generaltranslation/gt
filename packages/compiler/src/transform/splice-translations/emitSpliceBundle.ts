@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { validateMessageTree, type MessageTree } from '@generaltranslation/icu';
+import { checkTranslation } from '@generaltranslation/icu/convert';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import type {
   GTChunkEntry,
@@ -14,8 +16,10 @@ import {
   type BundledChunk,
 } from '../chunk-translations/chunkSourceMap';
 import { loadTranslationFiles } from '../chunk-translations/loadTranslationFiles';
-import { convertEnglishPluralFallback } from './pluralFallback';
-import type { SpliceTranslationsState } from './resolveSpliceConfig';
+import {
+  hydrateSpliceDefaults,
+  type SpliceTranslationsState,
+} from './resolveSpliceConfig';
 import {
   compareStrings,
   formatSpliceHeader,
@@ -47,6 +51,14 @@ export type SpliceBundleResult = {
   manifest: GTSpliceManifest;
   /** Target locales without a translations file, which render the default locale */
   missingLocales: string[];
+  /** Target-locale messages that do not match their source, as `locale: hash (problem)`, which render the default locale */
+  invalidTranslations: string[];
+};
+
+type StaticBootstrapConfig = {
+  locale: string;
+  defaultLocale: string;
+  locales: readonly string[];
 };
 
 const CONTENT_HASH_LENGTH = 12;
@@ -75,8 +87,10 @@ export async function emitSpliceBundle(
   state: SpliceTranslationsState,
   { base }: { base: string }
 ): Promise<SpliceBundleResult> {
+  const edge = await hydrateSpliceDefaults(state);
   const chunks = Object.values(bundle).filter(isChunk);
   const translated = new Map<string, readonly string[]>();
+  const bodyHashes = new Map<string, string>();
   for (const chunk of chunks) {
     const rendered = chunk.preliminaryFileName ?? chunk.fileName;
     const slotHashes =
@@ -87,17 +101,23 @@ export async function emitSpliceBundle(
       state.chunkSlots.set(chunk.fileName, slotHashes);
     }
     translated.set(chunk.fileName, slotHashes);
-    writeHeader(bundle, chunk, formatSpliceHeader(state, slotHashes));
+    const header = formatSpliceHeader(state, slotHashes);
+    const body = chunk.code.startsWith(header)
+      ? chunk.code.slice(header.length)
+      : chunk.code;
+    bodyHashes.set(chunk.fileName, hashContent(body));
+    writeHeader(bundle, chunk, header);
   }
   const files = [...translated.keys()].sort(compareStrings);
   const headerLocation = findHeaderLocation(
     files.map((file) => bundle[file] as SpliceChunk),
-    state.headerDeclaration
+    edge.headerDeclaration
   );
 
   const table = loadTranslationFiles(state.output, state.targetLocales);
   const missingLocales = state.targetLocales.filter((locale) => !table[locale]);
-  const headersDir = stripLeadingSlash(state.headersPrefix);
+  const invalidTranslations: string[] = [];
+  const headersDir = stripLeadingSlash(edge.headersPrefix);
   const emitted = new Set<string>();
   const chunkEntries: Record<string, GTChunkEntry> = {};
   for (const file of files) chunkEntries[`/${file}`] = { locales: {} };
@@ -108,29 +128,43 @@ export async function emitSpliceBundle(
     const headers = files.map((file) => {
       const slots = translated.get(file)!.map((hash) => {
         const translation = translations[hash];
-        if (translation !== undefined) return translation;
         const slot = state.slots.get(hash);
-        return slot?.kind === 'tree'
-          ? convertEnglishPluralFallback(slot.defaultValue)
-          : null;
+        if (slot?.kind !== 'tree') return translation ?? null;
+        const source = slot.defaultValue as MessageTree;
+        if (translation !== undefined) {
+          const problem = findTranslationProblem(source, translation);
+          if (problem === undefined) return translation;
+          invalidTranslations.push(`${locale}: ${hash} (${problem})`);
+        }
+        return { $f: source };
       });
       const json = stringifySlots(slots);
-      return { file, json, hash: hashContent(json) };
+      const bodyHash = bodyHashes.get(file) ?? '';
+      return {
+        file,
+        json,
+        headerHash: hashContent(json),
+        chunkHash: hashContent(`${bodyHash}\n${json}`),
+      };
     });
     const localeHash =
       state.hashStrategy === 'locale'
         ? hashContent(
-            headers.map(({ file, json }) => `/${file}\n${json}`).join('\n')
+            headers
+              .map(
+                ({ file, chunkHash, json }) => `/${file}\n${chunkHash}\n${json}`
+              )
+              .join('\n')
           )
         : undefined;
     const hashes = new Map<string, string>();
-    for (const { file, json, hash } of headers) {
-      const headerFile = `${headersDir}/${locale}/${hash}.json`;
+    for (const { file, json, headerHash, chunkHash } of headers) {
+      const headerFile = `${headersDir}/${locale}/${headerHash}.json`;
       if (!emitted.has(headerFile)) {
         emitted.add(headerFile);
         context.emitFile({ type: 'asset', fileName: headerFile, source: json });
       }
-      const urlHash = localeHash ?? hash;
+      const urlHash = localeHash ?? chunkHash;
       hashes.set(file, urlHash);
       chunkEntries[`/${file}`].locales[locale] = {
         hash: urlHash,
@@ -140,6 +174,7 @@ export async function emitSpliceBundle(
     urlHashes.set(locale, hashes);
   }
 
+  const allLocales = [state.defaultLocale, ...state.targetLocales];
   const documents: Record<string, string> = {};
   const html = state.documents === 'spa' ? findDocument(bundle) : undefined;
   if (html) {
@@ -147,23 +182,43 @@ export async function emitSpliceBundle(
       typeof html.source === 'string'
         ? html.source
         : new TextDecoder().decode(html.source);
+    if (state.emit === 'static') {
+      html.source = localizeDocument(source, {
+        base,
+        localizedUrls: new Map(),
+        imports: {},
+        staticBootstrap: {
+          locale: state.defaultLocale,
+          defaultLocale: state.defaultLocale,
+          locales: allLocales,
+        },
+      });
+    }
     documents[state.defaultLocale] = `/${html.fileName}`;
     for (const locale of state.targetLocales) {
       const localizedUrls = new Map(
         [...urlHashes.get(locale)!].map(([file, hash]) => [
           file,
-          `${state.chunkPrefix}/${locale}/${hash}/${file}`,
+          `${edge.chunkPrefix}/${locale}/${hash}/${file}`,
         ])
       );
       const localized = localizeDocument(source, {
         base,
         localizedUrls,
         imports: createImportMap(chunks, localizedUrls, {
-          chunkPrefix: state.chunkPrefix,
+          chunkPrefix: edge.chunkPrefix,
           locale,
           urlHashes: urlHashes.get(locale)!,
           mapsEveryChunk: state.hashStrategy === 'chunk',
         }),
+        staticBootstrap:
+          state.emit === 'static'
+            ? {
+                locale,
+                defaultLocale: state.defaultLocale,
+                locales: allLocales,
+              }
+            : undefined,
       });
       const fileName = `${headersDir}/${locale}/${html.fileName}`;
       context.emitFile({ type: 'asset', fileName, source: localized });
@@ -175,14 +230,14 @@ export async function emitSpliceBundle(
   const input: GTSpliceManifestInput = {
     version: 1,
     defaultLocale: state.defaultLocale,
-    locales: [state.defaultLocale, ...state.targetLocales],
-    chunkPrefix: state.chunkPrefix,
-    headersPrefix: state.headersPrefix,
-    headerDeclaration: state.headerDeclaration,
+    locales: allLocales,
+    chunkPrefix: edge.chunkPrefix,
+    headersPrefix: edge.headersPrefix,
+    headerDeclaration: edge.headerDeclaration,
     headerLocation,
     routing: state.routing,
     cookieName: state.cookieName,
-    localeHeader: state.localeHeader,
+    localeHeader: edge.localeHeader,
     chunks: chunkEntries,
     documents,
     liveSwitch: null,
@@ -194,7 +249,11 @@ export async function emitSpliceBundle(
     fileName: `${headersDir}/manifest.json`,
     source: `${JSON.stringify(manifest, null, 2)}\n`,
   });
-  return { manifest, missingLocales };
+  return {
+    manifest,
+    missingLocales,
+    invalidTranslations: [...new Set(invalidTranslations)],
+  };
 }
 
 /**
@@ -208,7 +267,8 @@ export async function finalizeSpliceBuild(
 ): Promise<MaterializeStaticResult | undefined> {
   const { verifyBuildOutput, materializeStatic } =
     await import('gt-edge/static');
-  const manifestPath = `${state.headersPrefix}/manifest.json`;
+  const { headersPrefix } = await hydrateSpliceDefaults(state);
+  const manifestPath = `${headersPrefix}/manifest.json`;
   await verifyBuildOutput({
     distDir: outDir,
     manifestPath,
@@ -216,6 +276,27 @@ export async function finalizeSpliceBuild(
   });
   if (state.emit !== 'static') return undefined;
   return materializeStatic({ distDir: outDir, manifestPath });
+}
+
+/**
+ * Why a target locale's message cannot take its source's place, or
+ * undefined when it can: a malformed tree, or one that does not match the
+ * source's variables, which would throw or render wrong where it is read.
+ */
+function findTranslationProblem(
+  source: MessageTree,
+  translation: unknown
+): string | undefined {
+  const invalid = validateMessageTree(translation);
+  if (invalid) return invalid.message;
+  try {
+    return checkTranslation(source, {
+      tree: translation as MessageTree,
+      formats: {},
+    });
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
 }
 
 /** Writes `header` before a chunk's code, and moves its source map down a line. */
@@ -290,12 +371,25 @@ function createImportMap(
   );
 }
 
-const MODULE_TAG = /<(script|link)\b[^>]*>/gi;
+type HtmlAttr = {
+  name: string;
+  value: string;
+  valueStart: number;
+  valueEnd: number;
+};
+
+type HtmlEdit = {
+  start: number;
+  end: number;
+  replacement: string;
+};
 
 /**
  * A locale's copy of the document: each module script and module preload of
- * a translated chunk loads the locale's copy, and the import map, when it
- * has entries, is the first thing in `<head>`.
+ * a translated chunk loads the locale's copy, and the import map (and static
+ * locale bootstrap, when present) is injected at the start of `<head>`.
+ * Uses a comment- and raw-text-aware HTML scan so tags inside comments or
+ * script bodies are never rewritten.
  */
 function localizeDocument(
   html: string,
@@ -303,10 +397,12 @@ function localizeDocument(
     base,
     localizedUrls,
     imports,
+    staticBootstrap,
   }: {
     base: string;
     localizedUrls: ReadonlyMap<string, string>;
     imports: Record<string, string>;
+    staticBootstrap?: StaticBootstrapConfig;
   }
 ): string {
   const byUrl = new Map<string, string>();
@@ -314,31 +410,238 @@ function localizeDocument(
     byUrl.set(`/${file}`, url);
     byUrl.set(`${base}${file}`, url);
   }
-  const rewritten = html.replace(MODULE_TAG, (tag: string, name: string) => {
-    const attribute =
-      name.toLowerCase() === 'script'
-        ? /\stype\s*=\s*["']?module["'\s>]/i.test(tag) && 'src'
-        : /\srel\s*=\s*["']?modulepreload["'\s>]/i.test(tag) && 'href';
-    if (!attribute) return tag;
-    return tag.replace(
-      new RegExp(`(\\s${attribute}\\s*=\\s*)(["'])([^"']*)\\2`, 'i'),
-      (match: string, before: string, quote: string, url: string) => {
-        const localized = byUrl.get(url);
-        return localized ? `${before}${quote}${localized}${quote}` : match;
+
+  const edits: HtmlEdit[] = [];
+  let headInsertAt = -1;
+  let firstScriptAt = -1;
+  const length = html.length;
+  let i = 0;
+
+  while (i < length) {
+    const lt = html.indexOf('<', i);
+    if (lt === -1) break;
+    i = lt;
+
+    if (html.startsWith('<!--', i)) {
+      const end = html.indexOf('-->', i + 4);
+      i = end === -1 ? length : end + 3;
+      continue;
+    }
+    if (html.startsWith('<![CDATA[', i)) {
+      const end = html.indexOf(']]>', i + 9);
+      i = end === -1 ? length : end + 3;
+      continue;
+    }
+    if (html.startsWith('<!', i) || html.startsWith('<?', i)) {
+      const end = html.indexOf('>', i + 2);
+      i = end === -1 ? length : end + 1;
+      continue;
+    }
+    if (html[i + 1] === '/') {
+      const end = html.indexOf('>', i + 2);
+      i = end === -1 ? length : end + 1;
+      continue;
+    }
+
+    const nameStart = i + 1;
+    let nameEnd = nameStart;
+    while (nameEnd < length && isHtmlTagNameChar(html.charCodeAt(nameEnd))) {
+      nameEnd++;
+    }
+    if (nameEnd === nameStart) {
+      i++;
+      continue;
+    }
+    const tagName = html.slice(nameStart, nameEnd).toLowerCase();
+    const { attrs, tagEnd } = parseHtmlTagAttributes(html, nameEnd);
+    const afterTag = tagEnd === -1 ? length : tagEnd + 1;
+
+    if (tagName === 'head' && headInsertAt === -1) {
+      headInsertAt = afterTag;
+    }
+    if (tagName === 'script' && firstScriptAt === -1) {
+      firstScriptAt = lt;
+    }
+
+    if (tagName === 'script') {
+      const typeAttr = attrs.find((attr) => attr.name === 'type');
+      if (typeAttr?.value.trim().toLowerCase() === 'module') {
+        const srcAttr = attrs.find((attr) => attr.name === 'src');
+        const localized = srcAttr ? byUrl.get(srcAttr.value) : undefined;
+        if (srcAttr && localized) {
+          edits.push({
+            start: srcAttr.valueStart,
+            end: srcAttr.valueEnd,
+            replacement: localized,
+          });
+        }
       }
-    );
-  });
-  if (!Object.keys(imports).length) return rewritten;
-  const script = `<script type="importmap">${JSON.stringify({ imports }).replace(/</g, '\\u003c')}</script>`;
-  const head = /<head\b[^>]*>/i.exec(rewritten);
-  if (head) {
-    const at = head.index + head[0].length;
-    return rewritten.slice(0, at) + script + rewritten.slice(at);
+      i = skipRawHtmlElement(html, afterTag, 'script');
+      continue;
+    }
+
+    if (tagName === 'style') {
+      i = skipRawHtmlElement(html, afterTag, 'style');
+      continue;
+    }
+
+    if (tagName === 'link') {
+      const relAttr = attrs.find((attr) => attr.name === 'rel');
+      const isModulePreload =
+        relAttr !== undefined &&
+        relAttr.value.toLowerCase().split(/\s+/).includes('modulepreload');
+      if (isModulePreload) {
+        const hrefAttr = attrs.find((attr) => attr.name === 'href');
+        const localized = hrefAttr ? byUrl.get(hrefAttr.value) : undefined;
+        if (hrefAttr && localized) {
+          edits.push({
+            start: hrefAttr.valueStart,
+            end: hrefAttr.valueEnd,
+            replacement: localized,
+          });
+        }
+      }
+    }
+
+    i = afterTag;
   }
-  const firstScript = rewritten.search(/<script\b/i);
-  return firstScript === -1
-    ? script + rewritten
-    : rewritten.slice(0, firstScript) + script + rewritten.slice(firstScript);
+
+  let injected = '';
+  if (Object.keys(imports).length) {
+    injected += `<script type="importmap">${escapeInlineJson({ imports })}</script>`;
+  }
+  if (staticBootstrap) {
+    injected += `<script>window.__GT_STATIC__=${escapeInlineJson(staticBootstrap)};</script>`;
+  }
+  if (injected) {
+    const insertAt =
+      headInsertAt !== -1
+        ? headInsertAt
+        : firstScriptAt !== -1
+          ? firstScriptAt
+          : 0;
+    edits.push({ start: insertAt, end: insertAt, replacement: injected });
+  }
+
+  if (!edits.length) return html;
+  edits.sort((a, b) => b.start - a.start || b.end - a.end);
+  let result = html;
+  for (const edit of edits) {
+    result =
+      result.slice(0, edit.start) + edit.replacement + result.slice(edit.end);
+  }
+  return result;
+}
+
+function escapeInlineJson(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/[\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16)}`);
+}
+
+function parseHtmlTagAttributes(
+  html: string,
+  start: number
+): { attrs: HtmlAttr[]; tagEnd: number } {
+  const attrs: HtmlAttr[] = [];
+  const length = html.length;
+  let i = start;
+
+  while (i < length) {
+    while (i < length && isHtmlWs(html.charCodeAt(i))) i++;
+    if (i >= length) return { attrs, tagEnd: -1 };
+    const ch = html[i];
+    if (ch === '>') return { attrs, tagEnd: i };
+    if (ch === '/' && html[i + 1] === '>') return { attrs, tagEnd: i + 1 };
+
+    const attrNameStart = i;
+    while (
+      i < length &&
+      !isHtmlWs(html.charCodeAt(i)) &&
+      html[i] !== '=' &&
+      html[i] !== '>' &&
+      html[i] !== '/'
+    ) {
+      i++;
+    }
+    const name = html.slice(attrNameStart, i).toLowerCase();
+    while (i < length && isHtmlWs(html.charCodeAt(i))) i++;
+    if (html[i] !== '=') {
+      if (name) {
+        attrs.push({ name, value: '', valueStart: i, valueEnd: i });
+      }
+      if (i === attrNameStart) i++;
+      continue;
+    }
+    i++;
+    while (i < length && isHtmlWs(html.charCodeAt(i))) i++;
+    if (i >= length) return { attrs, tagEnd: -1 };
+
+    let valueStart: number;
+    let valueEnd: number;
+    if (html[i] === '"' || html[i] === "'") {
+      const quote = html[i];
+      valueStart = i + 1;
+      const close = html.indexOf(quote, valueStart);
+      if (close === -1) return { attrs, tagEnd: -1 };
+      valueEnd = close;
+      i = close + 1;
+    } else {
+      valueStart = i;
+      while (i < length && !isHtmlWs(html.charCodeAt(i)) && html[i] !== '>') {
+        i++;
+      }
+      valueEnd = i;
+    }
+    if (name) {
+      attrs.push({
+        name,
+        value: html.slice(valueStart, valueEnd),
+        valueStart,
+        valueEnd,
+      });
+    }
+  }
+
+  return { attrs, tagEnd: -1 };
+}
+
+function skipRawHtmlElement(
+  html: string,
+  start: number,
+  tagName: string
+): number {
+  const lower = html.toLowerCase();
+  const needle = `</${tagName}`;
+  let searchFrom = start;
+  while (searchFrom < html.length) {
+    const idx = lower.indexOf(needle, searchFrom);
+    if (idx === -1) return html.length;
+    const after = idx + needle.length;
+    const nextCode = html.charCodeAt(after);
+    if (
+      after < html.length &&
+      (nextCode === 62 || isHtmlWs(nextCode) || nextCode === 47)
+    ) {
+      const close = html.indexOf('>', after);
+      return close === -1 ? html.length : close + 1;
+    }
+    searchFrom = after;
+  }
+  return html.length;
+}
+
+function isHtmlTagNameChar(code: number): boolean {
+  return (
+    (code >= 65 && code <= 90) ||
+    (code >= 97 && code <= 122) ||
+    (code >= 48 && code <= 57) ||
+    code === 45
+  );
+}
+
+function isHtmlWs(code: number): boolean {
+  return code === 32 || code === 9 || code === 10 || code === 13 || code === 12;
 }
 
 function findDocument(bundle: SpliceBundle): SpliceAsset | undefined {
@@ -363,13 +666,15 @@ function isChunk(file: { type: string }): file is SpliceChunk {
   );
 }
 
+function stripLeadingSlash(value: string): string {
+  let start = 0;
+  while (start < value.length && value.charCodeAt(start) === 47) start++;
+  return value.slice(start);
+}
+
 function hashContent(content: string): string {
   return createHash('sha256')
     .update(content)
     .digest('base64url')
     .slice(0, CONTENT_HASH_LENGTH);
-}
-
-function stripLeadingSlash(value: string): string {
-  return value.replace(/^\/+/, '');
 }

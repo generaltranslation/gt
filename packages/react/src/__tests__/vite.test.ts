@@ -181,7 +181,10 @@ describe('gtReact', () => {
     (_name, create) => {
       const compilerPlugins = create('gt-compiler');
       compiler.vite = vi.fn(() => compilerPlugins);
-      const options = { compileTimeHash: true, delivery: 'splice' };
+      const options = {
+        compileTimeHash: true,
+        delivery: { mode: 'splice' as const },
+      };
 
       expect(gtReact(options).map(({ name }) => name)).toEqual([
         'gt-react',

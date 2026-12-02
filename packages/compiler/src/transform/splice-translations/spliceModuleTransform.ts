@@ -1,12 +1,16 @@
+import path from 'node:path';
+import traverse from '@babel/traverse';
 import * as t from '@babel/types';
 import type { TransformState } from '../../state/types';
 import { GT_IMPORT_SOURCES } from '../../utils/constants/gt/constants';
-import { dropCatalogLoader } from '../chunk-translations/chunkTranslationsModule';
+import { isCatalogLoader } from '../chunk-translations/chunkTranslationsModule';
 import type { SpliceSlotKind } from './resolveSpliceConfig';
 import { createSlotPlaceholder } from './slotPlaceholders';
 
 // The function gt-react starts a single-page app with
 const INITIALIZE_SPA = 'initializeGTSPA';
+const CACHE_URL = 'cacheUrl';
+const SPLICE_HEADER_IDENTIFIER = '__gt';
 
 // The hashes the compiler computes, which the build finds again in its chunks
 const COMPUTED_HASH = /^[0-9a-f]{16}$/;
@@ -33,12 +37,28 @@ export function recordSpliceSlot(
 }
 
 /**
- * Takes `loadTranslations` out of each call of `initializeGTSPA` imported
- * from gt-react, so the bundler drops the catalogs it imports: a spliced
- * chunk carries its own messages. Returns whether the file changed.
+ * Records a call site that reads its translation by hash at runtime, which a
+ * build that splices translations leaves untranslated in target locales.
+ */
+export function recordUnsplicedSite(
+  state: TransformState,
+  reason: string
+): void {
+  const { spliceTranslations, filename = '' } = state.settings;
+  spliceTranslations?.unspliced.add(
+    `${path.relative(process.cwd(), filename)} (${reason})`
+  );
+}
+
+/**
+ * Makes each call of `initializeGTSPA` imported from gt-react load no
+ * translations: it takes out `loadTranslations`, so the bundler drops the
+ * catalogs it imports, and sets `cacheUrl: null`, so a project ID does not
+ * load them from the GT CDN. A spliced chunk carries its own messages.
+ * Returns whether the file changed.
  */
 export function dropSpliceCatalogLoader(ast: t.File): boolean {
-  let dropped = false;
+  const locals = new Set<string>();
   for (const statement of ast.program.body) {
     if (
       !t.isImportDeclaration(statement) ||
@@ -53,12 +73,72 @@ export function dropSpliceCatalogLoader(ast: t.File): boolean {
         specifier.importKind !== 'type' &&
         (t.isIdentifier(specifier.imported)
           ? specifier.imported.name
-          : specifier.imported.value) === INITIALIZE_SPA &&
-        dropCatalogLoader(ast, specifier.local.name)
+          : specifier.imported.value) === INITIALIZE_SPA
       ) {
-        dropped = true;
+        locals.add(specifier.local.name);
       }
     }
   }
-  return dropped;
+  if (!locals.size) return false;
+  let changed = false;
+  traverse(ast, {
+    CallExpression(callPath) {
+      const { callee, arguments: args } = callPath.node;
+      if (
+        !t.isIdentifier(callee) ||
+        !locals.has(callee.name) ||
+        callPath.scope.getBinding(callee.name)?.kind !== 'module'
+      ) {
+        return;
+      }
+      const [options] = args;
+      const disabled = t.objectProperty(
+        t.identifier(CACHE_URL),
+        t.nullLiteral()
+      );
+      if (options === undefined) {
+        args.push(t.objectExpression([disabled]));
+      } else if (t.isObjectExpression(options)) {
+        options.properties = options.properties.filter(
+          (property) => !isCatalogLoader(property) && !isCacheUrl(property)
+        );
+        options.properties.push(disabled);
+      } else if (t.isExpression(options)) {
+        args[0] = t.objectExpression([t.spreadElement(options), disabled]);
+      } else {
+        return;
+      }
+      changed = true;
+    },
+  });
+  return changed;
+}
+
+function isCacheUrl(property: t.ObjectExpression['properties'][number]) {
+  return (
+    !t.isSpreadElement(property) &&
+    !property.computed &&
+    (t.isIdentifier(property.key, { name: CACHE_URL }) ||
+      t.isStringLiteral(property.key, { value: CACHE_URL }))
+  );
+}
+
+/**
+ * Renames any user binding named `__gt` in the module so it cannot collide
+ * with the chunk's `const __gt=[...];` header or shadow slot references.
+ */
+export function renameSpliceHeaderCollisions(ast: t.File): boolean {
+  let changed = false;
+  traverse(ast, {
+    Scope(scopePath) {
+      if (scopePath.scope.hasOwnBinding(SPLICE_HEADER_IDENTIFIER)) {
+        scopePath.scope.rename(
+          SPLICE_HEADER_IDENTIFIER,
+          scopePath.scope.generateUid('gt')
+        );
+        changed = true;
+      }
+    },
+  });
+  return changed;
 }

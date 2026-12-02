@@ -202,10 +202,9 @@ export function finishChunkTranslationsFile(
 /**
  * Takes `loadTranslations` out of the object each call of the imported
  * `local` is given, where it is a function or the name of one, which leaves
- * nothing behind. Returns whether it took one out.
+ * nothing behind.
  */
-export function dropCatalogLoader(ast: t.File, local: string): boolean {
-  let dropped = false;
+function dropCatalogLoader(ast: t.File, local: string): void {
   traverse(ast, {
     CallExpression(path) {
       const [options] = path.node.arguments;
@@ -216,18 +215,16 @@ export function dropCatalogLoader(ast: t.File, local: string): boolean {
       ) {
         return;
       }
-      const kept = options.properties.filter(
+      options.properties = options.properties.filter(
         (property) => !isCatalogLoader(property)
       );
-      if (kept.length === options.properties.length) return;
-      options.properties = kept;
-      dropped = true;
     },
   });
-  return dropped;
 }
 
-function isCatalogLoader(property: t.ObjectExpression['properties'][number]) {
+export function isCatalogLoader(
+  property: t.ObjectExpression['properties'][number]
+) {
   if (t.isSpreadElement(property) || property.computed) return false;
   const named =
     t.isIdentifier(property.key, { name: LOAD_TRANSLATIONS }) ||

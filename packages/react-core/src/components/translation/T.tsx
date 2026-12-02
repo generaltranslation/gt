@@ -1,31 +1,48 @@
 import { useTranslate } from '../../hooks/external-store';
 import { useEnableI18n, useLocale } from '../../hooks/condition-store';
 import { useDefaultLocale } from '../../hooks/i18n-config';
-import { getI18nConfig } from 'gt-i18n/internal';
+import { getI18nConfig, resolveDerivableText } from 'gt-i18n/internal';
 import { useMemo, useRef, type ReactNode } from 'react';
 import { renderPreparedT } from '../../utils/rendering/renderPipeline.rsc';
 import {
+  prepareSourceJsxChildren,
   prepareTaggedSourceChildren,
   type TProps,
 } from '../../utils/translation/prepareT.shared';
+import {
+  idTaggingEnabled,
+  resolveTagHash,
+} from '../../utils/translation/resolveTagHash';
 import { usePrepareT } from '../../utils/translation/usePrepareT';
 import type { GTMarker } from '../../utils/marker';
 
 // ===== Component ===== //
 
+function SplicedT(props: TProps): ReactNode {
+  return useComputeSplicedT(props);
+}
+
+function LookupT(props: TProps): ReactNode {
+  return useComputeT(props);
+}
+
 /**
  * External-store version of the `<T>` component.
  */
 function T(props: TProps): ReactNode {
-  return props._spliced !== undefined
-    ? useComputeSplicedT(props)
-    : useComputeT(props);
+  return props._spliced !== undefined ? (
+    <SplicedT {...props} />
+  ) : (
+    <LookupT {...props} />
+  );
 }
 
 function GtInternalTranslateJsx(props: TProps): ReactNode {
-  return props._spliced !== undefined
-    ? useComputeSplicedT(props)
-    : useComputeT(props);
+  return props._spliced !== undefined ? (
+    <SplicedT {...props} />
+  ) : (
+    <LookupT {...props} />
+  );
 }
 
 /** @internal _gtt - The GT transformation for the component. */
@@ -51,6 +68,7 @@ const usePrevTranslationRef: () => { current: ReactNode | null } | null =
 function useComputeSplicedT({
   children: sourceChildren,
   _spliced,
+  ...params
 }: TProps): ReactNode {
   const locale = useLocale();
   const defaultLocale = useDefaultLocale();
@@ -59,6 +77,16 @@ function useComputeSplicedT({
     () => prepareTaggedSourceChildren(sourceChildren),
     [sourceChildren]
   );
+  const hash = idTaggingEnabled()
+    ? resolveTagHash(prepareSourceJsxChildren(taggedSourceChildren), {
+        $format: 'JSX',
+        $id: params.id,
+        $context: resolveDerivableText(params.context),
+        $maxChars: params.maxChars,
+        $requiresReview: params.requiresReview,
+        $_hash: params._hash,
+      })
+    : undefined;
   return renderPreparedT({
     taggedSourceChildren,
     targetJsxChildren: _spliced,
@@ -66,6 +94,7 @@ function useComputeSplicedT({
     defaultLocale,
     enableI18n,
     shouldTranslate: enableI18n && _spliced != null,
+    hash,
   });
 }
 

@@ -110,18 +110,35 @@ export function renderMessage(
 }
 
 /**
+ * A spliced slot carrying the source message because the target locale had no
+ * valid translation; formatted in the configured default locale.
+ */
+type SplicedFallbackTree = { $f: MessageTree };
+
+/**
  * A call site whose message a compiler built ahead of time: its hash, source
  * tree and literal options, written at the call and passed to the GT with the
  * values in place of the template.
  */
 export type PrecomputedMessage = MessageTreeHashMetadata & {
   $_hash?: string;
-  $_tree: MessageTree;
+  $_tree: MessageTree | SplicedFallbackTree;
   /** The formatting context of the tree's variables, when it is static. */
   $_formats?: MessageFormats;
   /** True when the compiler spliced the target locale's tree directly into the chunk. */
   $_spliced?: true;
 };
+
+function isSplicedFallbackTree(
+  value: MessageTree | SplicedFallbackTree
+): value is SplicedFallbackTree {
+  return (
+    !Array.isArray(value) &&
+    typeof value === 'object' &&
+    value !== null &&
+    '$f' in value
+  );
+}
 
 const NO_VALUES: Record<string, unknown> = {};
 const NO_FORMATS: MessageFormats = {};
@@ -145,16 +162,33 @@ export function renderPrecomputedMessage(
   locale: string,
   lookupTranslation: LookupTreeTranslation | undefined
 ): string {
-  const tree = site.$_tree;
+  const rawTree = site.$_tree;
   if (site.$_spliced) {
-    const output = formatTree(tree, locale, values, formats);
+    const fallback = isSplicedFallbackTree(rawTree);
+    const resolvedTree = fallback ? rawTree.$f : rawTree;
+    const formatLocale = fallback ? getI18nConfig().getDefaultLocale() : locale;
+    let output: string;
+    try {
+      output = formatTree(resolvedTree, formatLocale, values, formats);
+    } catch (error) {
+      warnOnce(
+        `format:${formatLocale}:spliced`,
+        createTranslationFormatWarning(
+          formatLocale,
+          site.$_hash ?? 'spliced',
+          error
+        )
+      );
+      return '';
+    }
     return site.maxChars == null
       ? output
       : getI18nConfig().formatCutoff(output, {
-          locale,
+          locale: formatLocale,
           maxChars: site.maxChars,
         });
   }
+  const tree = isSplicedFallbackTree(rawTree) ? rawTree.$f : rawTree;
   const hash = site.$_hash ?? '';
   let translation: MessageTree | undefined;
   if (lookupTranslation) {

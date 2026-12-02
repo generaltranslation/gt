@@ -20,8 +20,12 @@ const gt = /* @__PURE__ */ createGT({
 }) as unknown as LooseTag & ((options: GTOptions) => LooseTag);
 
 function sourceText(tree: PrecomputedMessage['$_tree']): string {
-  if (!Array.isArray(tree)) return tree;
-  return tree.filter((node) => typeof node === 'string').join('');
+  const resolved =
+    typeof tree === 'object' && tree !== null && !Array.isArray(tree)
+      ? tree.$f
+      : tree;
+  if (!Array.isArray(resolved)) return resolved;
+  return resolved.filter((node) => typeof node === 'string').join('');
 }
 
 function translate(

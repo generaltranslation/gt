@@ -129,7 +129,8 @@ export type GTSplitDeliveryOptions = {
  * build writes at the top of each JavaScript chunk in the default locale and
  * as a JSON file per locale under `headersPrefix`, with a `gt-edge` manifest.
  * `gt-edge` swaps the header for a locale's when it serves the chunk, or, with
- * `emit: 'static'`, the build writes each locale's chunks itself.
+ * `emit: 'static'`, the build writes each locale's chunks itself. Vite's
+ * `base` must be `/`, and server (SSR) builds keep loading translations.
  */
 export type GTSpliceDeliveryOptions = {
   mode: 'splice';

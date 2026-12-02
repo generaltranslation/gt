@@ -1136,4 +1136,45 @@ describe('gt-i18n spliced messages', () => {
     });
     expect(call(t, spliced('Enregistrer'))).toBe('Enregistrer');
   });
+
+  it('warns and returns empty string instead of crashing when a spliced tree fails to format', () => {
+    initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr'] });
+    setWritableConditionStore({
+      getLocale: () => 'fr',
+      getEnableI18n: () => true,
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(
+        call(t, spliced(['Bonjour, ', ['missingVar']]), { name: 'Ada' })
+      ).toBe('');
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('formats spliced fallback trees in the configured default locale', () => {
+    initializeI18nConfig({ defaultLocale: 'fr', locales: ['fr', 'zh'] });
+    setWritableConditionStore({
+      getLocale: () => 'zh',
+      getEnableI18n: () => true,
+    });
+    const frenchFallback = {
+      $_tree: {
+        $f: [
+          [
+            'count',
+            'plural',
+            { one: [0, ' élément'], other: [0, ' éléments'] },
+          ],
+        ],
+      },
+      $_spliced: true as const,
+    } as unknown as PrecomputedMessage;
+    // French plural rules select `one` for 0 and 1, unlike English or Chinese.
+    expect(call(t, frenchFallback, { count: 0 })).toBe('0 élément');
+    expect(call(t, frenchFallback, { count: 1 })).toBe('1 élément');
+    expect(call(t, frenchFallback, { count: 2 })).toBe('2 éléments');
+  });
 });

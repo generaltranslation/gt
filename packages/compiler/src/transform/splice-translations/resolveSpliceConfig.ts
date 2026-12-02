@@ -8,14 +8,6 @@ import type {
 
 const SUPPORTED_FRAMEWORKS = new Set(['vite']);
 
-// What gt-edge accepts as a locale in a URL and a manifest
-const LOCALE_TOKEN = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$/;
-
-const DEFAULT_CHUNK_PREFIX = '/_gt';
-const DEFAULT_HEADERS_PREFIX = '/_gt-headers';
-const DEFAULT_LOCALE_HEADER = 'x-gt-locale';
-const HEADER_DECLARATION = 'const __gt=';
-
 export type SpliceSlotKind = 'jsx' | 'tree';
 
 /** A message a call site reads from a slot of its chunk's header. */
@@ -24,6 +16,14 @@ export type SpliceSlotRecord = {
   kind: SpliceSlotKind;
   /** What the default locale's header holds: the message tree, or null for JSX, which renders its children. */
   defaultValue: unknown;
+};
+
+/** Where gt-edge serves a build's chunks and headers from, and how it reads them. */
+export type SpliceEdgeSettings = {
+  chunkPrefix: string;
+  headersPrefix: string;
+  localeHeader: string;
+  headerDeclaration: string;
 };
 
 /** What a build that splices translations shares between its hooks. */
@@ -35,13 +35,17 @@ export type SpliceTranslationsState = {
   output: string;
   emit: 'runtime' | 'static';
   hashStrategy: 'chunk' | 'locale';
-  chunkPrefix: string;
-  headersPrefix: string;
   routing: 'cookie' | 'path' | 'header' | 'custom';
   documents: 'spa' | false;
   cookieName: string;
-  localeHeader: string;
-  headerDeclaration: string;
+  /** The edge settings the build was given, which hydrateSpliceDefaults completes */
+  edgeOptions: Partial<
+    Pick<SpliceEdgeSettings, 'chunkPrefix' | 'headersPrefix' | 'localeHeader'>
+  >;
+  /** The edge settings, with gt-edge's defaults, once the build has started */
+  edge?: SpliceEdgeSettings;
+  /** Each call site that reads its translation by hash, as `file (reason)` */
+  unspliced: Set<string>;
   /** Every slot a call site reads, by hash, across the build's modules */
   slots: Map<string, SpliceSlotRecord>;
   /** The sorted slot hashes of each rendered chunk, by file name */
@@ -106,17 +110,6 @@ export function resolveSpliceConfig(
   const targetLocales = [...new Set(gtConfig?.locales)].filter(
     (locale) => locale !== defaultLocale
   );
-  const invalid = [defaultLocale, ...targetLocales].find(
-    (locale) => !LOCALE_TOKEN.test(locale)
-  );
-  if (invalid !== undefined) {
-    return {
-      error: createSpliceConfigError(
-        `the locale "${invalid}" cannot be part of a URL`,
-        'Use locales made of a 2 or 3 letter language and letter or digit subtags'
-      ),
-    };
-  }
   if (!targetLocales.length) {
     return {
       error: createSpliceConfigError(
@@ -131,14 +124,58 @@ export function resolveSpliceConfig(
     output,
     emit: options.emit ?? 'runtime',
     hashStrategy: options.hashStrategy ?? 'chunk',
-    chunkPrefix: options.chunkPrefix ?? DEFAULT_CHUNK_PREFIX,
-    headersPrefix: options.headersPrefix ?? DEFAULT_HEADERS_PREFIX,
     routing: options.routing ?? 'cookie',
     documents: options.documents ?? 'spa',
     cookieName: options.cookieName ?? defaultLocaleCookieName,
-    localeHeader: options.localeHeader ?? DEFAULT_LOCALE_HEADER,
-    headerDeclaration: HEADER_DECLARATION,
+    edgeOptions: {
+      chunkPrefix: options.chunkPrefix,
+      headersPrefix: options.headersPrefix,
+      localeHeader: options.localeHeader,
+    },
+    unspliced: new Set(),
     slots: new Map(),
     chunkSlots: new Map(),
   };
+}
+
+/**
+ * Completes the edge settings with gt-edge's defaults, and checks that each
+ * locale is one gt-edge serves. Throws the error that says why it is not.
+ */
+export async function hydrateSpliceDefaults(
+  state: SpliceTranslationsState
+): Promise<SpliceEdgeSettings> {
+  if (state.edge) return state.edge;
+  const edge = await import('gt-edge');
+  const invalid = [state.defaultLocale, ...state.targetLocales].find(
+    (locale) => !edge.LOCALE_TOKEN_PATTERN.test(locale)
+  );
+  if (invalid !== undefined) {
+    throw new Error(
+      createSpliceConfigError(
+        `the locale "${invalid}" cannot be part of a URL`,
+        'Use locales made of a 2 or 3 letter language and letter or digit subtags'
+      )
+    );
+  }
+  const { edgeOptions } = state;
+  state.edge = {
+    chunkPrefix: edgeOptions.chunkPrefix ?? edge.DEFAULT_CHUNK_PREFIX,
+    headersPrefix: edgeOptions.headersPrefix ?? edge.DEFAULT_HEADERS_PREFIX,
+    localeHeader: edgeOptions.localeHeader ?? edge.DEFAULT_LOCALE_HEADER,
+    headerDeclaration: edge.DEFAULT_HEADER_DECLARATION,
+  };
+  return state.edge;
+}
+
+/** The edge settings of a build that has started (see hydrateSpliceDefaults). */
+export function getSpliceEdgeSettings(
+  state: SpliceTranslationsState
+): SpliceEdgeSettings {
+  if (!state.edge) {
+    throw new Error(
+      'The edge settings of a build that splices translations are read before the build started'
+    );
+  }
+  return state.edge;
 }

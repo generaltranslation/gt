@@ -1,4 +1,8 @@
-import { createUnplugin, type UnpluginOptions } from 'unplugin';
+import {
+  createUnplugin,
+  type UnpluginBuildContext,
+  type UnpluginOptions,
+} from 'unplugin';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as parser from '@babel/parser';
@@ -112,11 +116,19 @@ import {
 } from './transform/injection/precomputedMessageSupport';
 import { runtimeTranslatePass } from './passes/runtimeTranslatePass';
 import {
+  hydrateSpliceDefaults,
   resolveSpliceConfig,
   type SpliceTranslationsState,
 } from './transform/splice-translations/resolveSpliceConfig';
-import { dropSpliceCatalogLoader } from './transform/splice-translations/spliceModuleTransform';
-import { replaceSlotPlaceholders } from './transform/splice-translations/rewriteSpliceChunk';
+import {
+  dropSpliceCatalogLoader,
+  recordUnsplicedSite,
+  renameSpliceHeaderCollisions,
+} from './transform/splice-translations/spliceModuleTransform';
+import {
+  compareStrings,
+  replaceSlotPlaceholders,
+} from './transform/splice-translations/rewriteSpliceChunk';
 import {
   emitSpliceBundle,
   finalizeSpliceBuild,
@@ -230,7 +242,7 @@ function isDependency(id: string): boolean {
   }
 }
 
-export const DELIVERY_CONFLICT_ERROR = createDiagnosticMessage({
+const DELIVERY_CONFLICT_ERROR = createDiagnosticMessage({
   source: '@generaltranslation/compiler',
   severity: 'Error',
   whatHappened: 'Both delivery and experimentalSplitTranslations are set',
@@ -250,6 +262,16 @@ function getSplitTranslationsOptions(
   if (delivery.mode !== 'split') return undefined;
   const { mode: _mode, ...split } = delivery;
   return { ...split, enabled: true };
+}
+
+type ViteSsrConfig = ViteSourceMapConfig & { build: { ssr?: unknown } };
+
+/** Whether a Vite 6+ hook runs for a server environment, such as an SSR build. */
+function isServerEnvironment(context: unknown): boolean {
+  return (
+    (context as { environment?: { config?: { consumer?: string } } } | null)
+      ?.environment?.config?.consumer === 'server'
+  );
 }
 
 function shouldWarn(logLevel: PluginConfig['logLevel']): boolean {
@@ -441,8 +463,11 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
     // Vite's build() sets NODE_ENV after plugins are created, so read it when each hook runs, as transforms do
     const isProduction = () => process.env.NODE_ENV === 'production';
     let viteConfig: ViteSourceMapConfig | undefined;
-    const keepViteConfig = (config: ViteSourceMapConfig) => {
+    // Whether Vite builds for a server, which reads no spliced chunk
+    let buildsSsr = false;
+    const keepViteConfig = (config: ViteSsrConfig) => {
       viteConfig = config;
+      buildsSsr = Boolean(config.build.ssr);
     };
 
     const plugin: UnpluginOptions = {
@@ -471,13 +496,17 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
             id.endsWith('.js'))
         );
       },
-      transform(code: string, id: string) {
+      transform(code: string, id: string, transformOptions?: unknown) {
+        const transformsForServer =
+          buildsSsr ||
+          isServerEnvironment(this) ||
+          (transformOptions as { ssr?: boolean } | undefined)?.ssr === true;
         // Initialize processing state
         const state = initializeState(
           resolvedOptions,
           id,
           chunkTranslations,
-          spliceTranslations
+          transformsForServer ? undefined : spliceTranslations
         );
         if (debugManifest) state.debugManifest = debugManifest;
         try {
@@ -493,7 +522,8 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
           if (
             !state.settings.enableAutoJsxInjection &&
             !FOLLOWED_SOURCES.some((source) => code.includes(source)) &&
-            !ESCAPED_SPECIFIER.test(code)
+            !ESCAPED_SPECIFIER.test(code) &&
+            !(state.settings.spliceTranslations && code.includes('__gt'))
           ) {
             return null;
           }
@@ -535,6 +565,7 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
             // Its <T> are hashed when the app runs, which a build with hash minification has to say
             if (importsValue(ast, GT_SOURCES, TRANSLATION_COMPONENTS, true)) {
               recordRuntimeReader(undefined, state);
+              recordUnsplicedSite(state, 'file React Compiler compiled');
             }
             if (!warnedOfReactCompiler) {
               warnedOfReactCompiler = true;
@@ -600,9 +631,12 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
             ast,
             state
           );
-          const spliceChanged =
-            state.settings.spliceTranslations !== undefined &&
-            dropSpliceCatalogLoader(ast);
+          let spliceChanged = false;
+          if (state.settings.spliceTranslations !== undefined) {
+            const droppedLoader = dropSpliceCatalogLoader(ast);
+            const renamedCollisions = renameSpliceHeaderCollisions(ast);
+            spliceChanged = droppedLoader || renamedCollisions;
+          }
 
           // Generate code if any pass modified the AST
           if (
@@ -990,17 +1024,27 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
   }
 );
 
-type SpliceViteConfig = ViteSourceMapConfig & {
+type SpliceViteConfig = ViteSsrConfig & {
   root: string;
   base: string;
-  build: { outDir: string; write?: boolean; ssr?: unknown };
+  build: { outDir: string; write?: boolean };
 };
+
+type ViteUserBuildConfig = {
+  build?: {
+    ssr?: unknown;
+    modulePreload?: boolean | { resolveDependencies?: unknown };
+  };
+};
+
+const JS_DEPENDENCY = /\.[cm]?js$/;
 
 /**
  * The plugin of a build that splices translations: once the bundler renders
  * a chunk, its slot placeholders become `__gt[k]`; once the chunks are
  * minified and named, each gets its header and the build emits what gt-edge
- * serves them with; once they are written, the build checks them.
+ * serves them with; once they are written, the build checks them. A server
+ * build reads no spliced chunk, so it is left as it is.
  */
 function withSpliceHooks(
   plugin: UnpluginOptions,
@@ -1011,11 +1055,13 @@ function withSpliceHooks(
     warns,
   }: {
     isProduction: () => boolean;
-    keepViteConfig: (config: ViteSourceMapConfig) => void;
+    keepViteConfig: (config: ViteSsrConfig) => void;
     warns: boolean;
   }
 ): UnpluginOptions {
+  let configRoot = '';
   let outDir = '';
+  let emitOutDir = '';
   let base = '/';
   let writes = true;
   let splices = false;
@@ -1023,25 +1069,64 @@ function withSpliceHooks(
   let emitted = false;
   // The header of each rendered chunk, by the name it was rendered under
   const headers = new Map<string, string>();
+  const splicesIn = (context: unknown) =>
+    isProduction() && splices && !isServerEnvironment(context);
   return {
     ...plugin,
+    async buildStart(this: UnpluginBuildContext) {
+      await plugin.buildStart?.call(this);
+      if (!splicesIn(this)) return;
+      await hydrateSpliceDefaults(state);
+      if (base !== '/') throw new Error(createNonRootBaseError(base));
+    },
     vite: {
       ...plugin.vite,
+      // A lazy chunk's module preload names its default-locale copy, which a localized document would download besides its own
+      config(userConfig: ViteUserBuildConfig, env: { command: string }) {
+        const build = userConfig.build;
+        if (env.command !== 'build' || build?.ssr) return undefined;
+        const preload = build?.modulePreload;
+        if (
+          preload === false ||
+          (typeof preload === 'object' && preload.resolveDependencies)
+        ) {
+          return undefined;
+        }
+        return {
+          build: {
+            modulePreload: {
+              resolveDependencies: (
+                _filename: string,
+                dependencies: string[],
+                { hostType }: { hostType: 'html' | 'js' }
+              ) =>
+                hostType === 'js'
+                  ? dependencies.filter(
+                      (dependency) => !JS_DEPENDENCY.test(dependency)
+                    )
+                  : dependencies,
+            },
+          },
+        };
+      },
       configResolved(config: SpliceViteConfig) {
         keepViteConfig(config);
+        configRoot = config.root;
         outDir = path.resolve(config.root, config.build.outDir);
+        emitOutDir = outDir;
         base = config.base;
         writes = config.build.write !== false;
         splices = !config.build.ssr;
       },
       renderStart() {
+        if (isServerEnvironment(this)) return;
         // Slots are named by content, so they stay valid across rebuilds whose modules are cached
         state.chunkSlots.clear();
         headers.clear();
         emitted = false;
       },
       renderChunk(code: string, chunk: { fileName: string }) {
-        if (!isProduction() || !splices) return null;
+        if (!splicesIn(this)) return null;
         const rewritten = replaceSlotPlaceholders(code, chunk.fileName, state);
         if (!rewritten) return null;
         headers.set(chunk.fileName, rewritten.headerLine);
@@ -1050,39 +1135,61 @@ function withSpliceHooks(
       },
       // The header is written after minification, but names the chunk with what it holds
       augmentChunkHash(chunk: { fileName: string }) {
-        if (!isProduction() || !splices) return undefined;
+        if (!splicesIn(this)) return undefined;
         return headers.get(chunk.fileName);
       },
       generateBundle: {
         order: 'post',
         async handler(
           this: SpliceEmitContext,
-          _outputOptions: unknown,
+          outputOptions: { dir?: string } | undefined,
           bundle: SpliceBundle
         ) {
-          if (!isProduction() || !splices) return;
-          const { missingLocales } = await emitSpliceBundle(
-            this,
-            bundle,
-            state,
-            { base }
-          );
+          if (!splicesIn(this)) return;
+          emitOutDir = outputOptions?.dir
+            ? path.resolve(configRoot, outputOptions.dir)
+            : outDir;
+          const { missingLocales, invalidTranslations } =
+            await emitSpliceBundle(this, bundle, state, { base });
           emitted = true;
-          if (warns && missingLocales.length) {
+          if (!warns) return;
+          if (missingLocales.length) {
             console.warn(
               createMissingSpliceTranslationsWarning(missingLocales)
+            );
+          }
+          if (invalidTranslations.length) {
+            console.warn(
+              createInvalidSpliceTranslationsWarning(invalidTranslations)
+            );
+          }
+          if (state.unspliced.size) {
+            console.warn(
+              createUnsplicedSitesWarning(
+                [...state.unspliced].sort(compareStrings)
+              )
             );
           }
         },
       },
       async closeBundle() {
         if (!isProduction() || !emitted || !writes) return;
+        if (isServerEnvironment(this)) return;
         emitted = false;
-        await finalizeSpliceBuild(outDir, state);
+        await finalizeSpliceBuild(emitOutDir || outDir, state);
       },
     },
   };
 }
+
+const createNonRootBaseError = (base: string) =>
+  createDiagnosticMessage({
+    source: '@generaltranslation/compiler',
+    severity: 'Error',
+    whatHappened: "delivery: 'splice' currently requires Vite base to be '/'",
+    why: `base is "${base}", and gt-edge serves each localized chunk and document from the root`,
+    fix: "Set base to '/', or use another delivery mode",
+  });
 
 const createMissingSpliceTranslationsWarning = (locales: string[]) =>
   createDiagnosticMessage({
@@ -1092,6 +1199,28 @@ const createMissingSpliceTranslationsWarning = (locales: string[]) =>
     why: 'files.gt.output has no translations file for them',
     reassurance: 'Those locales render the source text',
     fix: 'Add their translation files and build again',
+  });
+
+const createInvalidSpliceTranslationsWarning = (translations: string[]) =>
+  createDiagnosticMessage({
+    source: '@generaltranslation/compiler',
+    severity: 'Warning',
+    whatHappened:
+      'Some translations do not match their source message and were not spliced',
+    reassurance: 'Those messages render the source text in their locale',
+    fix: 'Translate those messages again and build again',
+    details: translations,
+  });
+
+const createUnsplicedSitesWarning = (sites: string[]) =>
+  createDiagnosticMessage({
+    source: '@generaltranslation/compiler',
+    severity: 'Warning',
+    whatHappened: "Some call sites cannot be spliced with delivery: 'splice'",
+    why: 'msg templates, t templates that are not static, <T> with derived content or a written hash, and files React Compiler compiled read their translation by hash at runtime, and a spliced build loads no catalog',
+    reassurance: 'They render the source text in every target locale',
+    fix: 'Write those messages as static t templates or <T>',
+    details: sites,
   });
 
 // Export the unplugin with different bundler integrations

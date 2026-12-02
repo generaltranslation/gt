@@ -11,7 +11,10 @@ import {
   recordRuntimeReader,
   recordWrittenHash,
 } from '../chunk-translations/chunkTranslationsModule';
-import { recordSpliceSlot } from '../splice-translations/spliceModuleTransform';
+import {
+  recordSpliceSlot,
+  recordUnsplicedSite,
+} from '../splice-translations/spliceModuleTransform';
 
 /**
  * Inject parameters into a T component
@@ -34,6 +37,7 @@ export function injectTComponentParameters(
   // injected empty hash would break the lookup
   if (!translationJsx.hash) {
     recordRuntimeReader(undefined, state);
+    recordUnsplicedSite(state, '<T> with derived content');
     return;
   }
 
@@ -55,24 +59,20 @@ export function injectTComponentParameters(
 
   // A build that splices translations passes the slot a <T> reads its translation from, unless a hash was written
   const props = callExpr.arguments[1];
-  if (
-    state.settings.spliceTranslations &&
-    !getObjectPropertyFromObjectExpression(props, '_hash') &&
-    !getObjectPropertyFromObjectExpression(props, '$_hash') &&
-    !hasComputedKey(props)
-  ) {
-    const placeholder = recordSpliceSlot(
-      state,
-      translationJsx.hash,
-      'jsx',
-      null
-    );
+  if (state.settings.spliceTranslations) {
+    const placeholder =
+      getObjectPropertyFromObjectExpression(props, '_hash') ||
+      getObjectPropertyFromObjectExpression(props, '$_hash') ||
+      hasComputedKey(props)
+        ? undefined
+        : recordSpliceSlot(state, translationJsx.hash, 'jsx', null);
     if (placeholder !== undefined) {
       props.properties.push(
         t.objectProperty(t.identifier('_spliced'), t.stringLiteral(placeholder))
       );
       return;
     }
+    recordUnsplicedSite(state, '<T> with a written hash or computed prop');
   }
 
   const hash = state.settings.chunkTranslations

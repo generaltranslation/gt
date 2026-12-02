@@ -286,3 +286,40 @@ describe('BrowserConditionStore locale aliases', () => {
     expect(store.getLocale()).toBe('en-GB');
   });
 });
+
+describe('BrowserConditionStore static splice documents', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('initializes from window.__GT_STATIC__ and navigates across locale documents on switch', () => {
+    configure();
+    const assign = vi.fn();
+    const reload = vi.fn();
+    vi.stubGlobal('window', {
+      __GT_STATIC__: {
+        locale: 'fr',
+        defaultLocale: 'en',
+        locales: ['en', 'fr', 'es'],
+      },
+      location: {
+        pathname: '/fr/index.html',
+        search: '?tab=1',
+        hash: '#top',
+        assign,
+        reload,
+      },
+    });
+    vi.stubGlobal('navigator', { languages: ['en-US'] });
+
+    const store = createOrUpdateBrowserConditionStore({});
+    expect(store.getLocale()).toBe('fr');
+
+    store.setLocale('es');
+    expect(assign).toHaveBeenCalledWith('/es/index.html?tab=1#top');
+    expect(reload).not.toHaveBeenCalled();
+
+    store.setEnableI18n(false);
+    expect(assign).toHaveBeenCalledWith('/index.html?tab=1#top');
+  });
+});

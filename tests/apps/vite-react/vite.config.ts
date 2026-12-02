@@ -1,10 +1,13 @@
 import react from '@vitejs/plugin-react';
 import { vite as gtCompiler } from '@generaltranslation/compiler';
+import { gtReact } from 'gt-react/vite';
 import { defineConfig } from 'vite';
 
 const isSplice = process.env.GT_DELIVERY === 'splice';
 const spliceEmit =
   process.env.GT_SPLICE_EMIT === 'static' ? 'static' : 'runtime';
+const hashStrategy =
+  process.env.GT_SPLICE_HASH_STRATEGY === 'locale' ? 'locale' : 'chunk';
 
 export default defineConfig({
   plugins: [
@@ -14,10 +17,13 @@ export default defineConfig({
             delivery: {
               mode: 'splice',
               emit: spliceEmit,
+              hashStrategy,
             },
           }
         : undefined
     ),
+    // Passes GT_PROJECT_ID to initializeGTSPA; a spliced build must still load no catalog with it
+    ...(isSplice ? [gtReact()] : []),
     react(),
   ],
   // pnpm installs gt-react's React peer into the workspace package, so its

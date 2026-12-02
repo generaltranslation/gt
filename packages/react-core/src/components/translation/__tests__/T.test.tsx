@@ -3,6 +3,7 @@ import { isValidElement, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { derive } from 'gt-i18n';
 import { hashContent, initializeI18nConfig } from 'gt-i18n/internal';
+import { initializeI18nConfig as initializeReactI18nConfig } from '../../../setup/i18nConfig';
 import { useTranslate } from '../../../hooks/external-store';
 import { setReactI18nCache } from '../../../i18n-cache/singleton-operations';
 import { Var } from '../../variables/Var';
@@ -182,5 +183,39 @@ describe.each([
     expect(markup(Component({ children: source, _spliced }))).toBe(expected);
     expect(useTranslate).not.toHaveBeenCalled();
     expect(getLookupTranslation).not.toHaveBeenCalled();
+  });
+
+  it('preserves data-_gt-hash when id-tagging is enabled', () => {
+    resetGTGlobals();
+    initializeReactI18nConfig({
+      defaultLocale: 'en',
+      locales: ['en', 'fr'],
+      _tagIds: true,
+    });
+    const wrapper = Component({
+      children: source,
+      _spliced: { c: ['Bonjour, ', { i: 2, v: 'v' }], i: 1, t: 'p' },
+    });
+    expect(isValidElement(wrapper)).toBe(true);
+    const rendered = (
+      wrapper as { type: (props: object) => ReactNode; props: object }
+    ).type((wrapper as { props: object }).props);
+    expect(isValidElement(rendered)).toBe(true);
+    expect(
+      (rendered as { props: Record<string, unknown> }).props['data-_gt-hash']
+    ).toMatch(/^[0-9a-f]{16}$/);
+  });
+
+  it('gives spliced and lookup branches distinct component identities to keep hook order stable', () => {
+    const splicedEl = Component({
+      children: source,
+      _spliced: { c: ['Bonjour, ', { i: 2, v: 'v' }], i: 1, t: 'p' },
+    });
+    const lookupEl = Component({ children: source });
+    expect(isValidElement(splicedEl)).toBe(true);
+    expect(isValidElement(lookupEl)).toBe(true);
+    expect((splicedEl as { type: unknown }).type).not.toBe(
+      (lookupEl as { type: unknown }).type
+    );
   });
 });
