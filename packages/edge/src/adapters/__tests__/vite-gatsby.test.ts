@@ -7,9 +7,10 @@ import path from 'node:path';
 import express from 'express';
 import { build, createBuilder } from 'vite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { defineManifest } from '../../manifest/manifest';
+import { defineManifest, manifestFromStore } from '../../manifest/manifest';
 import { materializeStatic } from '../../static/static';
 import { createGatsbyPlugin } from '../gatsby';
+import { createFsAssetStore } from '../node';
 import { gtEdgeVite, type VitePreviewServerLike } from '../vite';
 import {
   APP,
@@ -58,9 +59,13 @@ afterEach(async () => {
 function serve(middleware: Middleware, staticDir?: string): Promise<string> {
   const server = http.createServer((req, res) =>
     middleware(req, res, (error) => {
+      const pathname = new URL(req.url!, 'http://x').pathname;
       const file =
         staticDir &&
-        path.join(staticDir, new URL(req.url!, 'http://x').pathname);
+        path.join(
+          staticDir,
+          pathname.endsWith('/') ? `${pathname}index.html` : pathname
+        );
       if (!error && file && existsSync(file)) {
         res.end(readFileSync(file));
         return;
@@ -373,6 +378,43 @@ describe('gtEdgeVite', () => {
   );
 
   it.each([
+    ['build: static', 'static' as const],
+    ['the default build', false as const],
+  ])(
+    'serves a static build from disk in vite preview with %s and a manifest loader reading that build',
+    async (_name, build) => {
+      const client = path.join(workDir, 'dist/client');
+      await writeTree(client, {
+        ...buildFiles(),
+        'index.html': '<p>Accueil</p>',
+      });
+      await materializeStatic({
+        distDir: client,
+        manifestPath: '/_gt-headers/manifest.json',
+      });
+      const plugin = gtEdgeVite({
+        build,
+        manifest: manifestFromStore(createFsAssetStore({ root: client })),
+      });
+      plugin.configResolved({
+        root: workDir,
+        build: { outDir: 'dist/client' },
+      });
+      const origin = await serve(preview(plugin), client);
+
+      const home = await fetch(`${origin}/`);
+      expect(home.status).toBe(200);
+      expect(await home.text()).toBe('<p>Accueil</p>');
+      const chunk = await fetch(`${origin}${localized(LAZY)}`);
+      expect(chunk.status).toBe(200);
+      expect(await chunk.text()).toBe(SPLICED_LAZY);
+      expect((await fetch(`${origin}/_gt-headers/manifest.json`)).status).toBe(
+        404
+      );
+    }
+  );
+
+  it.each([
     ['a manifest', 'dist/client/private-gt', () => privateManifest()],
     [
       'a manifest loader',
@@ -488,6 +530,47 @@ describe('gtEdgeVite', () => {
 
     expect(existsSync(path.join(dist, '_gt'))).toBe(false);
   });
+  async function closeTwoOutputs(plugin: ReturnType<typeof gtEdgeVite>) {
+    await plugin.closeBundle.handler.call({
+      environment: {
+        config: {
+          root: workDir,
+          consumer: 'client',
+          build: {
+            outDir: 'dist',
+            rollupOptions: { output: [{ dir: 'out-a' }, { dir: 'out-b' }] },
+          },
+        },
+      },
+    });
+  }
+
+  it('refuses to move the headers of a client build with several output directories', async () => {
+    const outputs = ['out-a', 'out-b'].map((dir) => path.join(workDir, dir));
+    for (const output of outputs) await writeTree(output, buildFiles());
+
+    await expect(
+      closeTwoOutputs(gtEdgeVite({ headersRoot: 'dist/server/_gt-headers' }))
+    ).rejects.toThrow('several client output directories');
+    for (const output of outputs) {
+      expect(existsSync(path.join(output, '_gt-headers/manifest.json'))).toBe(
+        true
+      );
+    }
+    expect(existsSync(path.join(workDir, 'dist/server'))).toBe(false);
+  });
+
+  it('writes each locale into every client output directory with build: static', async () => {
+    const outputs = ['out-a', 'out-b'].map((dir) => path.join(workDir, dir));
+    for (const output of outputs) await writeTree(output, buildFiles());
+
+    await closeTwoOutputs(gtEdgeVite({ build: 'static' }));
+    for (const output of outputs) {
+      expect(readBuilt(output, localized(LAZY))).toBe(SPLICED_LAZY);
+      expect(existsSync(path.join(output, '_gt-headers'))).toBe(false);
+    }
+  });
+
   it('serves a static build from disk in vite preview, and never its headers', async () => {
     const dist = path.join(workDir, 'dist');
     await writeTree(dist, buildFiles());
@@ -828,4 +911,89 @@ describe('gtEdgeVite', () => {
       }
     }
   );
+
+  /** Builds the client in an earlier `buildApp` hook, then a server that writes `assets/server.txt` without emptying its outDir. */
+  async function buildClientEarlyThenServer(clientHeaders: boolean) {
+    await writeTree(workDir, {
+      'src/client.js': 'export const client = 1;\n',
+      'src/server.js': 'export const server = 1;\n',
+    });
+    const vite = await createBuilder({
+      root: workDir,
+      configFile: false,
+      logLevel: 'silent',
+      plugins: [
+        buildsFirst('client'),
+        gtEdgeVite({ headersRoot: 'dist/server/assets' }),
+        {
+          name: 'emit-files',
+          generateBundle(this: {
+            environment: { name: string };
+            emitFile(file: object): void;
+          }) {
+            if (this.environment.name === 'ssr') {
+              this.emitFile({
+                type: 'asset',
+                fileName: 'assets/server.txt',
+                source: 'server',
+              });
+              return;
+            }
+            if (!clientHeaders) return;
+            for (const [file, source] of Object.entries(headerFiles())) {
+              this.emitFile({
+                type: 'asset',
+                fileName: `_gt-headers/${file}`,
+                source,
+              });
+            }
+          },
+        },
+      ],
+      builder: {
+        buildApp: async (builder) => {
+          await builder.build(builder.environments.ssr);
+        },
+      },
+      environments: {
+        client: {
+          build: {
+            outDir: 'dist/client',
+            rollupOptions: { input: path.join(workDir, 'src/client.js') },
+          },
+        },
+        ssr: {
+          build: {
+            outDir: 'dist/server',
+            emptyOutDir: false,
+            ssr: path.join(workDir, 'src/server.js'),
+          },
+        },
+      },
+    });
+    await vite.buildApp();
+  }
+
+  it('leaves files it did not move in headersRoot when an earlier buildApp hook builds a client without headers', async () => {
+    await writeTree(workDir, { 'dist/server/assets/keep.txt': 'keep' });
+    await buildClientEarlyThenServer(false);
+
+    const assets = path.join(workDir, 'dist/server/assets');
+    expect(readFileSync(path.join(assets, 'keep.txt'), 'utf8')).toBe('keep');
+    expect(readdirSync(assets).sort()).toEqual(['keep.txt', 'server.txt']);
+  });
+
+  it('keeps the headers it set aside when it cannot put them back', async () => {
+    await expect(buildClientEarlyThenServer(true)).rejects.toThrow(
+      'it holds files gt-edge did not write'
+    );
+
+    const dist = path.join(workDir, 'dist');
+    const [stage] = readdirSync(dist).filter((entry) =>
+      entry.startsWith('.gt-edge-stage-')
+    );
+    expect(
+      readFileSync(path.join(dist, stage, 'headers/manifest.json'), 'utf8')
+    ).toBe(JSON.stringify(manifest));
+  });
 });

@@ -319,6 +319,31 @@ function deriveFallbackHeadersPrefixes(
   return [...prefixes];
 }
 
+function manifestHasFile(manifest: GTSpliceManifest, file: string): boolean {
+  return (
+    manifest.passthroughChunks.includes(file) ||
+    Object.hasOwn(manifest.chunks, file)
+  );
+}
+
+/** Where `manifest` serves `file` for `locale`, translated or passed through. */
+function currentCanonicalUrl(
+  manifest: GTSpliceManifest,
+  locale: string,
+  file: string
+): string | undefined {
+  let hash: string | undefined;
+  if (Object.hasOwn(manifest.chunks, file)) {
+    const { locales } = manifest.chunks[file];
+    hash = Object.hasOwn(locales, locale) ? locales[locale].hash : undefined;
+  } else if (manifest.passthroughChunks.includes(file)) {
+    hash = getLocaleHash(manifest, locale);
+  }
+  return hash === undefined
+    ? undefined
+    : `${manifest.chunkPrefix}/${locale}/${hash}${file}`;
+}
+
 function underBasePath(basePath: string, location: string): string {
   const base = stripSlashes(basePath);
   return base === '' ? location : `/${base}/${stripLeadingSlashes(location)}`;
@@ -664,6 +689,7 @@ export function createInternalGTEdgeHandler(
   const handlePassthrough = async (
     route: PassthroughRoute,
     requestEvent: GTEdgeRequestEvent,
+    previousManifests: readonly GTSpliceManifest[],
     basePath: string
   ): Promise<Response> => {
     const { request, manifest } = requestEvent;
@@ -675,8 +701,42 @@ export function createInternalGTEdgeHandler(
       file: route.file,
       spliced: false,
     };
+    const missing = async (): Promise<Response> =>
+      (await runner.onMissingAsset({
+        ...requestEvent,
+        assetKind: 'chunk',
+        path: route.file,
+        locale: route.locale,
+      })) ?? plainResponse(404, 'Not Found');
+    const redirectToCurrent = async (): Promise<Response> => {
+      const canonical = currentCanonicalUrl(manifest, route.locale, route.file);
+      if (canonical === undefined) return missing();
+      return new Response(null, {
+        status: 302,
+        headers: finalize(
+          new Headers({
+            Location: underBasePath(basePath, canonical),
+            'Cache-Control': STALE_REDIRECT_CACHE_CONTROL,
+          }),
+          {
+            request,
+            kind: 'redirect',
+            locale: route.locale,
+            file: route.file,
+          },
+          requestEvent
+        ),
+      });
+    };
+    // A fallback store looks assets up by path alone, so it cannot tell which build owns a path several builds share
+    const previousOwners = route.isPrevious
+      ? previousManifests.filter((previous) =>
+          manifestHasFile(previous, route.file)
+        ).length
+      : 0;
+    if (previousOwners > 1) return redirectToCurrent();
     const sharedWithCurrent =
-      route.isPrevious && manifest.passthroughChunks.includes(route.file);
+      previousOwners === 1 && manifestHasFile(manifest, route.file);
     if (
       !sharedWithCurrent &&
       etagMatches(request.headers.get('if-none-match'), etag)
@@ -697,40 +757,7 @@ export function createInternalGTEdgeHandler(
     const chunk = sharedWithCurrent
       ? await readFallback(route.file)
       : await readChunk(route.file, route.isPrevious);
-    if (!chunk) {
-      if (sharedWithCurrent) {
-        const currentHash = getLocaleHash(manifest, route.locale);
-        if (currentHash !== undefined) {
-          return new Response(null, {
-            status: 302,
-            headers: finalize(
-              new Headers({
-                Location: underBasePath(
-                  basePath,
-                  `${manifest.chunkPrefix}/${route.locale}/${currentHash}${route.file}`
-                ),
-                'Cache-Control': STALE_REDIRECT_CACHE_CONTROL,
-              }),
-              {
-                request,
-                kind: 'redirect',
-                locale: route.locale,
-                file: route.file,
-              },
-              requestEvent
-            ),
-          });
-        }
-      }
-      return (
-        (await runner.onMissingAsset({
-          ...requestEvent,
-          assetKind: 'chunk',
-          path: route.file,
-          locale: route.locale,
-        })) ?? plainResponse(404, 'Not Found')
-      );
-    }
+    if (!chunk) return sharedWithCurrent ? redirectToCurrent() : missing();
     if (
       sharedWithCurrent &&
       etagMatches(request.headers.get('if-none-match'), etag)
@@ -962,7 +989,12 @@ export function createInternalGTEdgeHandler(
         });
       }
       if (chunkRoute.kind === 'passthrough') {
-        return handlePassthrough(chunkRoute, requestEvent, basePath);
+        return handlePassthrough(
+          chunkRoute,
+          requestEvent,
+          previousManifests,
+          basePath
+        );
       }
       return handleChunk(chunkRoute, requestEvent, ctx);
     }
