@@ -42,18 +42,23 @@ function decodeBasicEntities(value: string): string {
 export function renderLiveSwitchScript(
   config: GTLiveSwitchConfig,
   locale: string,
-  options: { cspNonce?: string; staticSlots?: boolean } = {}
+  options: {
+    defaultLocale?: string;
+    cspNonce?: string;
+    staticSlots?: boolean;
+  } = {}
 ): string {
+  const defaultLocale = options.defaultLocale ?? locale;
   const switchPath = options.staticSlots ? '' : config.switchPath;
   const openTag =
     options.cspNonce !== undefined && options.cspNonce !== ''
       ? `<script nonce="${escapeAttr(options.cspNonce)}">`
       : '<script>';
   const body =
-    '((w,K,init,sw,sl,mb)=>{' +
+    '((w,K,def,init,sw,sl,mb)=>{' +
     'const reg=Object.create(null),cache=Object.create(null),infl=Object.create(null),subs=new Set(),hooks=new Set(),' +
     'enc=encodeURIComponent,has=Object.prototype.hasOwnProperty;' +
-    'let cur=init,ver=0,seq=0,switched,en,batch=!!sw;' +
+    'let cur=init,sel=init,ver=0,seq=0,switched,en,batch=!!sw;' +
     'const reload=()=>{if(w.location&&typeof w.location.reload==="function")w.location.reload();},' +
     'emit=()=>{ver++;subs.forEach(f=>f());},' +
     'runHooks=()=>{hooks.forEach(f=>{try{f();}catch{}});},' +
@@ -87,30 +92,40 @@ export function renderLiveSwitchScript(
     '}' +
     'return arr;' +
     '};' +
-    'M.i=(load,ids)=>{if(cur===init)return load();const t=cur;return Promise.all([load(),ensure(t,ids).catch(()=>{})]).then(([m])=>{if(cur===t)apply(t,ids);return m;});};' +
-    'const s=nextLoc=>{' +
-    'const tok=++seq;cur=nextLoc;const ids=Object.keys(reg);' +
-    'return ensure(nextLoc,ids).then(()=>{' +
+    'M.i=(load,ids)=>{if(cur===init)return load();const t=cur;return ensure(t,ids).catch(()=>{}).then(()=>load()).then(m=>{if(cur===t)apply(t,ids);return m;});};' +
+    'const go=(nextSlot,nextSel,nextEn,setSw,runH)=>{' +
+    'const tok=++seq;cur=nextSlot;sel=nextSel;const ids=Object.keys(reg);' +
+    'const done=()=>{' +
     'if(tok!==seq)return;' +
-    'const c=cache[nextLoc];' +
+    'const c=cache[nextSlot];' +
     'for(let i=0;i<ids.length;i++){const next=c&&c[ids[i]],list=reg[ids[i]];if(!Array.isArray(next)){reload();return;}for(let j=0;j<list.length;j++){if(next.length!==list[j].s.length){reload();return;}}}' +
-    'for(let i=0;i<ids.length;i++){const next=c[ids[i]],list=reg[ids[i]];for(let j=0;j<list.length;j++){if(list[j].l!==nextLoc){copy(list[j].s,next);list[j].l=nextLoc;}}}' +
-    'if(w.document&&w.document.documentElement)w.document.documentElement.lang=nextLoc;' +
-    'switched=nextLoc;emit();runHooks();' +
-    '},()=>{if(tok===seq)reload();});' +
+    'for(let i=0;i<ids.length;i++){const next=c[ids[i]],list=reg[ids[i]];for(let j=0;j<list.length;j++){if(list[j].l!==nextSlot){copy(list[j].s,next);list[j].l=nextSlot;}}}' +
+    'if(w.document&&w.document.documentElement)w.document.documentElement.lang=nextSlot;' +
+    'if(nextEn!==undefined)en=nextEn;' +
+    'if(setSw||(nextEn!==false&&nextSel!==init))switched=nextSel;' +
+    'emit();if(runH)runHooks();' +
     '};' +
+    'let ready=true;const c=cache[nextSlot];' +
+    'for(let i=0;i<ids.length;i++){if(!c||!c[ids[i]]){ready=false;break;}}' +
+    'if(ready){done();return Promise.resolve();}' +
+    'return ensure(nextSlot,ids).then(done,()=>{if(tok===seq)reload();});' +
+    '},' +
+    's=nextLoc=>go(en===false?def:nextLoc,nextLoc,en,true,true),' +
+    'e=enabled=>{const nextEn=Boolean(enabled);return go(nextEn?sel:def,sel,nextEn,false,false);},' +
+    'r=state=>{if(!state)return;const nextEn=state.enableI18n!==undefined?Boolean(state.enableI18n):en,hasLoc=typeof state.locale==="string"&&state.locale!=="",nextSel=hasLoc?state.locale:sel;return go(nextEn===false?def:nextSel,nextSel,nextEn,hasLoc,true);};' +
     'w[K]=M;' +
     'w.__gtLive={' +
     's,' +
-    'e:enabled=>{en=enabled;emit();},' +
-    'r:state=>{if(!state)return;if(state.enableI18n!==undefined)en=state.enableI18n;if(state.enableI18n!==false&&state.locale)return s(state.locale);seq++;emit();runHooks();},' +
+    'e,' +
+    'r,' +
     'o:f=>{hooks.add(f);return()=>{hooks.delete(f);};},' +
     'u:f=>{subs.add(f);return()=>{subs.delete(f);};},' +
     'v:()=>ver,' +
     'l:()=>switched,' +
     'g:()=>en' +
     '};' +
-    `})(window,${safeJson(config.callee)},${safeJson(locale)},${safeJson(switchPath)},${safeJson(config.slotsPrefix)},${safeJson(config.maxBatch)});`;
+    'w.__gtR=st=>w.__gtLive.r(st);' +
+    `})(window,${safeJson(config.callee)},${safeJson(defaultLocale)},${safeJson(locale)},${safeJson(switchPath)},${safeJson(config.slotsPrefix)},${safeJson(config.maxBatch)});`;
   return `${openTag}${body}</script>`;
 }
 
@@ -140,6 +155,8 @@ type OpenTag = {
   tagName: string;
   endPos: number;
   nonce: string | undefined;
+  hasSrc: boolean;
+  isImportMap: boolean;
 };
 
 function parseOpenTag(html: string, start: number): OpenTag | null {
@@ -157,6 +174,8 @@ function parseOpenTag(html: string, start: number): OpenTag | null {
     ? html.slice(start + 1, index).toLowerCase()
     : '';
   let nonce: string | undefined;
+  let hasSrc = false;
+  let isImportMap = false;
 
   while (index < html.length) {
     while (
@@ -167,7 +186,7 @@ function parseOpenTag(html: string, start: number): OpenTag | null {
     }
     if (index >= html.length) return null;
     if (html.charCodeAt(index) === GREATER_THAN) {
-      return { tagName, endPos: index, nonce };
+      return { tagName, endPos: index, nonce, hasSrc, isImportMap };
     }
     const attrStart = index;
     while (index < html.length && !isAttrNameEnd(html.charCodeAt(index))) {
@@ -175,6 +194,9 @@ function parseOpenTag(html: string, start: number): OpenTag | null {
     }
     if (index >= html.length) return null;
     const attrName = html.slice(attrStart, index).toLowerCase();
+    if (tagName === 'script' && attrName === 'src') {
+      hasSrc = true;
+    }
     while (index < html.length && isWhitespace(html.charCodeAt(index))) {
       index++;
     }
@@ -208,13 +230,15 @@ function parseOpenTag(html: string, start: number): OpenTag | null {
       if (index >= html.length) return null;
       attrValue = html.slice(valueStart, index);
     }
-    if (
-      tagName === 'script' &&
-      attrName === 'nonce' &&
-      nonce === undefined &&
-      attrValue.length > 0
-    ) {
-      nonce = decodeBasicEntities(attrValue);
+    if (tagName === 'script') {
+      if (attrName === 'nonce' && nonce === undefined && attrValue.length > 0) {
+        nonce = decodeBasicEntities(attrValue);
+      } else if (
+        attrName === 'type' &&
+        attrValue.trim().toLowerCase() === 'importmap'
+      ) {
+        isImportMap = true;
+      }
     }
   }
   return null;
@@ -243,7 +267,9 @@ function findRawEndTag(
   html: string,
   from: number,
   tag: string
-): { found: true; endPos: number } | { found: false; nextCursor: number } {
+):
+  | { found: true; tagStart: number; endPos: number }
+  | { found: false; nextCursor: number } {
   const len = tag.length;
   let index = from;
   while (index < html.length) {
@@ -255,7 +281,7 @@ function findRawEndTag(
       if (delim === GREATER_THAN || delim === SLASH || isWhitespace(delim)) {
         const gt = html.indexOf('>', lt + len);
         if (gt === -1) return { found: false, nextCursor: lt };
-        return { found: true, endPos: gt };
+        return { found: true, tagStart: lt, endPos: gt };
       }
     }
     index = lt + 1;
@@ -263,72 +289,25 @@ function findRawEndTag(
   return { found: false, nextCursor: html.length };
 }
 
-function scanBufferForScriptNonce(
-  html: string,
-  start: number
-): string | undefined {
-  let index = start;
-  let rawEndTag: string | null = null;
-  while (index < html.length) {
-    if (rawEndTag !== null) {
-      const found = findRawEndTag(html, index, rawEndTag);
-      if (!found.found) return undefined;
-      index = found.endPos + 1;
-      rawEndTag = null;
-      continue;
-    }
-    const lt = html.indexOf('<', index);
-    if (lt === -1 || lt + 1 >= html.length) return undefined;
-    const next = html.charCodeAt(lt + 1);
-    if (html.startsWith('<!--', lt)) {
-      const close = html.indexOf('-->', lt + 4);
-      if (close === -1) return undefined;
-      index = close + 3;
-      continue;
-    }
-    if (next === EXCLAMATION || next === QUESTION) {
-      const gt = html.indexOf('>', lt + 2);
-      if (gt === -1) return undefined;
-      index = gt + 1;
-      continue;
-    }
-    if (next === SLASH) {
-      const closed = parseCloseTag(html, lt);
-      if (closed === null) return undefined;
-      index = closed.endPos + 1;
-      continue;
-    }
-    if (isAsciiLetter(next)) {
-      const opened = parseOpenTag(html, lt);
-      if (opened === null) return undefined;
-      if (opened.tagName === 'script' && opened.nonce !== undefined) {
-        return opened.nonce;
-      }
-      index = opened.endPos + 1;
-      if (
-        opened.tagName === 'script' ||
-        opened.tagName === 'style' ||
-        opened.tagName === 'title'
-      ) {
-        rawEndTag = `</${opened.tagName}`;
-      }
-      continue;
-    }
-    index = lt + 1;
-  }
-  return undefined;
-}
-
 /**
  * Injects the live-switch runtime script into streamed or whole HTML right
  * after `<head...>` (or before the first `<script>` when no `<head>` exists),
- * copying any CSP `nonce` attribute when `explicitNonce` is omitted.
+ * replacing an existing live-switch bootstrap if present and copying any CSP
+ * `nonce` attribute when `explicitNonce` is omitted.
  */
 export class LiveSwitchInjector {
   private done = false;
   private buffer = '';
   private cursor = 0;
   private headInsertPos = -1;
+  private headClosed = false;
+  private firstScriptPos = -1;
+  private existingScript: { start: number; end: number } | null = null;
+  private pendingScript: {
+    start: number;
+    bodyStart: number;
+    isImportMap: boolean;
+  } | null = null;
   private foundNonce: string | undefined;
   private rawEndTag: string | null = null;
 
@@ -346,9 +325,7 @@ export class LiveSwitchInjector {
     const emitted = this.advance(false);
     if (emitted !== null) return emitted;
     if (this.buffer.length >= MAX_INJECT_BUFFER) {
-      return this.headInsertPos !== -1
-        ? this.flushAt(this.headInsertPos)
-        : this.flushUnchanged();
+      return this.flushFallback();
     }
     return '';
   }
@@ -357,9 +334,7 @@ export class LiveSwitchInjector {
     if (this.done) return '';
     const emitted = this.advance(true);
     if (emitted !== null) return emitted;
-    return this.headInsertPos !== -1
-      ? this.flushAt(this.headInsertPos)
-      : this.flushUnchanged();
+    return this.flushFallback();
   }
 
   private advance(isEnd: boolean): string | null {
@@ -373,6 +348,34 @@ export class LiveSwitchInjector {
         }
         this.cursor = result.endPos + 1;
         this.rawEndTag = null;
+        if (this.pendingScript !== null) {
+          const pending = this.pendingScript;
+          this.pendingScript = null;
+          const body = this.buffer.slice(pending.bodyStart, result.tagStart);
+          if (!pending.isImportMap && body.includes('__gtLive={')) {
+            this.existingScript = {
+              start: pending.start,
+              end: result.endPos + 1,
+            };
+            if (this.foundNonce !== undefined) {
+              return this.flushReplacing(
+                this.existingScript.start,
+                this.existingScript.end
+              );
+            }
+          } else {
+            if (!pending.isImportMap && this.firstScriptPos === -1) {
+              this.firstScriptPos = pending.start;
+            }
+            if (
+              this.foundNonce !== undefined &&
+              !pending.isImportMap &&
+              (this.headInsertPos === -1 || this.headClosed)
+            ) {
+              return this.flushResolved();
+            }
+          }
+        }
         continue;
       }
 
@@ -405,6 +408,22 @@ export class LiveSwitchInjector {
         ) {
           return null;
         }
+        if (this.buffer.startsWith('<![CDATA[', lt)) {
+          const close = this.buffer.indexOf(']]>', lt + 9);
+          if (close === -1) {
+            if (isEnd) this.cursor = this.buffer.length;
+            return null;
+          }
+          this.cursor = close + 3;
+          continue;
+        }
+        if (
+          !isEnd &&
+          lt + 9 > this.buffer.length &&
+          '<![CDATA['.startsWith(this.buffer.slice(lt))
+        ) {
+          return null;
+        }
         const gt = this.buffer.indexOf('>', lt + 2);
         if (gt === -1) {
           if (isEnd) this.cursor = this.buffer.length;
@@ -432,13 +451,10 @@ export class LiveSwitchInjector {
         }
         this.cursor = closed.endPos + 1;
         if (closed.tagName === 'head' && this.headInsertPos !== -1) {
-          if (this.foundNonce === undefined) {
-            this.foundNonce = scanBufferForScriptNonce(
-              this.buffer,
-              this.cursor
-            );
+          this.headClosed = true;
+          if (this.foundNonce !== undefined) {
+            return this.flushResolved();
           }
-          return this.flushAt(this.headInsertPos);
         }
         continue;
       }
@@ -452,27 +468,41 @@ export class LiveSwitchInjector {
         if (opened.tagName === 'head' && this.headInsertPos === -1) {
           this.headInsertPos = opened.endPos + 1;
           this.cursor = opened.endPos + 1;
-          if (this.foundNonce !== undefined) {
-            return this.flushAt(this.headInsertPos);
-          }
           continue;
         }
         if (opened.tagName === 'script') {
           if (this.foundNonce === undefined && opened.nonce !== undefined) {
             this.foundNonce = opened.nonce;
           }
-          if (this.headInsertPos !== -1) {
-            if (this.foundNonce !== undefined) {
-              return this.flushAt(this.headInsertPos);
-            }
+          if (!opened.hasSrc && this.existingScript === null) {
+            this.pendingScript = {
+              start: lt,
+              bodyStart: opened.endPos + 1,
+              isImportMap: opened.isImportMap,
+            };
             this.cursor = opened.endPos + 1;
             this.rawEndTag = '</script';
             continue;
           }
-          return this.flushAt(lt);
+          if (!opened.isImportMap && this.firstScriptPos === -1) {
+            this.firstScriptPos = lt;
+          }
+          if (
+            this.foundNonce !== undefined &&
+            (this.headInsertPos === -1 || this.headClosed)
+          ) {
+            return this.flushResolved();
+          }
+          this.cursor = opened.endPos + 1;
+          this.rawEndTag = '</script';
+          continue;
         }
         this.cursor = opened.endPos + 1;
-        if (opened.tagName === 'style' || opened.tagName === 'title') {
+        if (
+          opened.tagName === 'style' ||
+          opened.tagName === 'title' ||
+          opened.tagName === 'textarea'
+        ) {
           this.rawEndTag = `</${opened.tagName}`;
         }
         continue;
@@ -483,9 +513,53 @@ export class LiveSwitchInjector {
     return null;
   }
 
+  private flushResolved(): string {
+    if (this.existingScript !== null) {
+      return this.flushReplacing(
+        this.existingScript.start,
+        this.existingScript.end
+      );
+    }
+    if (this.headInsertPos !== -1) {
+      return this.flushAt(this.headInsertPos);
+    }
+    if (this.firstScriptPos !== -1) {
+      return this.flushAt(this.firstScriptPos);
+    }
+    return this.flushUnchanged();
+  }
+
+  private flushFallback(): string {
+    if (this.existingScript !== null) {
+      return this.flushReplacing(
+        this.existingScript.start,
+        this.existingScript.end
+      );
+    }
+    if (this.headInsertPos !== -1) {
+      return this.flushAt(this.headInsertPos);
+    }
+    if (this.firstScriptPos !== -1) {
+      return this.flushAt(this.firstScriptPos);
+    }
+    if (this.pendingScript !== null) {
+      return this.flushAt(this.pendingScript.start);
+    }
+    return this.flushUnchanged();
+  }
+
   private flushAt(pos: number): string {
     const script = this.renderScript(this.foundNonce);
     const output = this.buffer.slice(0, pos) + script + this.buffer.slice(pos);
+    this.buffer = '';
+    this.done = true;
+    return output;
+  }
+
+  private flushReplacing(start: number, end: number): string {
+    const script = this.renderScript(this.foundNonce);
+    const output =
+      this.buffer.slice(0, start) + script + this.buffer.slice(end);
     this.buffer = '';
     this.done = true;
     return output;

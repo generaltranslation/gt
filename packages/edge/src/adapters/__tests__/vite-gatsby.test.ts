@@ -208,6 +208,66 @@ describe('createGatsbyPlugin', () => {
     ).toBe('["Bonjour"]');
   });
 
+  it('replaces an existing compiler bootstrap in Gatsby static pages so only one direct-slot runtime remains', async () => {
+    const publicDir = path.join(workDir, 'public');
+    const appId = 'appLayout01';
+    const lazyId = 'lazyLayout2';
+    const liveManifest = {
+      ...manifest,
+      liveSwitch: {},
+      chunks: {
+        [APP]: {
+          id: appId,
+          slots: 1,
+          locales: {
+            en: {
+              hash: 'enlocale01',
+              headerFile: '/_gt-headers/en/apphead01.json',
+            },
+            fr: manifest.chunks[APP].locales.fr,
+          },
+        },
+        [LAZY]: {
+          id: lazyId,
+          slots: 1,
+          locales: {
+            en: {
+              hash: 'enlocale01',
+              headerFile: '/_gt-headers/en/lazyhead1.json',
+            },
+            fr: manifest.chunks[LAZY].locales.fr,
+          },
+        },
+      },
+    };
+    const preBootstrappedHtml = SSR_DOCUMENT.replace(
+      '<head>',
+      '<head><script>(function(){var W="/_gt/switch";window.__gtLive={s:function(){}};window.__gtR=function(){};})();</script>'
+    );
+    await writeTree(publicDir, {
+      'assets/app-abc123.js': `const __gt=__gtM("${appId}","en",["Hello"]);\nimport "./vendor-789xyz.js";\n`,
+      'assets/lazy-def456.js': `const __gt=__gtM("${lazyId}","en",["Lazy page"]);\nexport const label = __gt[0];\n`,
+      'assets/vendor-789xyz.js': VENDOR_SOURCE,
+      '_gt-headers/en/apphead01.json': '["Hello"]\n',
+      '_gt-headers/en/lazyhead1.json': '["Lazy page"]\n',
+      '_gt-headers/fr/apphead01.json': FR_APP_HEADER,
+      '_gt-headers/fr/lazyhead1.json': FR_LAZY_HEADER,
+      '_gt-headers/manifest.json': JSON.stringify(liveManifest),
+      'index.html': preBootstrappedHtml,
+      'fr/index.html': preBootstrappedHtml,
+    });
+    await createGatsbyPlugin().onPostBuild(site());
+
+    const enHtml = readFileSync(path.join(publicDir, 'index.html'), 'utf8');
+    const frHtml = readFileSync(path.join(publicDir, 'fr/index.html'), 'utf8');
+    for (const html of [enHtml, frHtml]) {
+      expect(html.split('__gtLive={')).toHaveLength(2);
+      expect(html).toContain('"/_gt/slots"');
+      expect(html).not.toContain('"/_gt/switch"');
+    }
+    expect(frHtml).toContain(`src="${localized(APP)}"`);
+  });
+
   it('only checks the build in runtime mode', async () => {
     const publicDir = path.join(workDir, 'public');
     await writeTree(publicDir, buildFiles());

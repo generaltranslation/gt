@@ -2,6 +2,10 @@ import {
   GTProvider as ReactGTProvider,
   type GTProviderProps,
 } from 'gt-react/compat';
+import {
+  hasLiveSwitchRuntime,
+  useLiveProviderConditions,
+} from '../provider/GTProvider.client';
 import { readGTRouterState } from '../router/createGTRouterWrap';
 import { integrateRouter } from '../router/setupRouterGTIntegration.client';
 import { resolveIntegrationOptions } from '../router/resolveIntegrationOptions';
@@ -10,9 +14,21 @@ import { getClientReload } from '../setup/initializeGT.client';
 import { ensureDictionaryManager } from './dictionaryManager.client';
 import { loadDictionaries } from './dictionaries';
 
+function LiveCompatGTProvider(props: GTProviderProps) {
+  return (
+    <ReactGTProvider
+      {...useLiveProviderConditions(props)}
+      _reload={getClientReload()}
+    />
+  );
+}
+
 function GTProvider(props: GTProviderProps) {
   // The provider reads the source dictionary from the manager.
   ensureDictionaryManager();
+  if (hasLiveSwitchRuntime()) {
+    return <LiveCompatGTProvider {...props} />;
+  }
   return <ReactGTProvider {...props} _reload={getClientReload()} />;
 }
 

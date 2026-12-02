@@ -229,14 +229,14 @@ describe('localizeDocumentResponse', () => {
 
   it.each([
     [
-      'a gzip-compressed',
+      'a br-compressed',
       'GET',
       'gt-enable-i18n=true',
       'Accept-Encoding, Cookie',
       'public, max-age=300',
     ],
     [
-      'a gzip-compressed',
+      'a br-compressed',
       'GET',
       'gt-enable-i18n=false',
       'Accept-Encoding, Cookie',
@@ -248,7 +248,7 @@ describe('localizeDocumentResponse', () => {
     'with an enable-i18n cookie, gives %s %s document with %s its cookie headers, leaving its body',
     async (_name, method, cookie, expectedVary, cacheControl) => {
       const compressed = method === 'GET';
-      const body = compressed ? new Uint8Array([0x1f, 0x8b, 0x08, 0x00]) : null;
+      const body = compressed ? new Uint8Array([0x0b, 0x00, 0x80, 0x03]) : null;
       const response = localizeDocumentResponse(
         new Request(`${ORIGIN}/fr/about`, { method, headers: { cookie } }),
         new Response(body, {
@@ -256,7 +256,7 @@ describe('localizeDocumentResponse', () => {
             'content-type': 'text/html; charset=utf-8',
             'cache-control': 'public, max-age=300',
             ...(compressed && {
-              'content-encoding': 'gzip',
+              'content-encoding': 'br',
               vary: 'Accept-Encoding',
               'content-length': '4',
             }),
@@ -268,7 +268,7 @@ describe('localizeDocumentResponse', () => {
       expect(response.headers.get('vary')).toBe(expectedVary);
       expect(response.headers.get('cache-control')).toBe(cacheControl);
       if (compressed) {
-        expect(response.headers.get('content-encoding')).toBe('gzip');
+        expect(response.headers.get('content-encoding')).toBe('br');
         expect(response.headers.get('content-length')).toBe('4');
         expect(new Uint8Array(await response.arrayBuffer())).toEqual(body);
       } else {
@@ -277,9 +277,9 @@ describe('localizeDocumentResponse', () => {
     }
   );
 
-  it('leaves a compressed document alone without an enable-i18n cookie', () => {
-    const original = new Response(new Uint8Array([0x1f, 0x8b]), {
-      headers: { 'content-type': 'text/html', 'content-encoding': 'gzip' },
+  it('leaves an unsupported compressed document alone without an enable-i18n cookie', () => {
+    const original = new Response(new Uint8Array([0x0b, 0x00]), {
+      headers: { 'content-type': 'text/html', 'content-encoding': 'br' },
     });
 
     expect(
@@ -571,6 +571,149 @@ describe('liveSwitch HTML injection', () => {
       '<head><script nonce="a&quot;b&lt;c&gt;&amp;d">'
     );
   });
+
+  it('preserves body CSP nonce when stream splits right after </head> or mid-<script> tag', async () => {
+    const html = `<!doctype html><html><head><title>App</title></head><body><div id="root"></div><script type="module" nonce="pageNonce" src="${APP}"></script></body></html>`;
+    const expected = rewriteSsrAssetTags(html, liveManifest, 'fr');
+    expect(expected).toContain('<head><script nonce="pageNonce">');
+    expect(expected).toContain(`src="${localized(APP)}"`);
+
+    const splitAfterHead = html.indexOf('</head>') + '</head>'.length;
+    const afterHeadRes = wrapHtmlResponse(
+      new Response(
+        piecesStream([
+          html.slice(0, splitAfterHead),
+          html.slice(splitAfterHead),
+        ]),
+        { headers: { 'content-type': 'text/html' } }
+      ),
+      liveManifest,
+      'fr'
+    );
+    expect(await afterHeadRes.text()).toBe(expected);
+
+    const splitMidNonce = html.indexOf('pageNonce') + 4;
+    const midNonceRes = wrapHtmlResponse(
+      new Response(
+        piecesStream([
+          html.slice(0, splitAfterHead),
+          html.slice(splitAfterHead, splitMidNonce),
+          html.slice(splitMidNonce),
+        ]),
+        { headers: { 'content-type': 'text/html' } }
+      ),
+      liveManifest,
+      'fr'
+    );
+    expect(await midNonceRes.text()).toBe(expected);
+
+    const byteByByteRes = wrapHtmlResponse(
+      new Response(byteStream(html), {
+        headers: { 'content-type': 'text/html' },
+      }),
+      liveManifest,
+      'fr'
+    );
+    expect(await byteByByteRes.text()).toBe(expected);
+  });
+
+  it('bounds streaming buffer when no script arrives within 64 KB', async () => {
+    const padding = 'x'.repeat(70000);
+    const res = wrapHtmlResponse(
+      new Response(
+        piecesStream([
+          '<!doctype html><html><head><title>App</title></head>',
+          `<body><div>${padding}</div>`,
+          `<script type="module" nonce="lateNonce" src="${APP}"></script></body></html>`,
+        ]),
+        { headers: { 'content-type': 'text/html' } }
+      ),
+      liveManifest,
+      'en'
+    );
+    const output = await res.text();
+    expect(output).toContain('<head><script>');
+    expect(output).toContain(padding);
+  });
+
+  it('replaces an existing live-switch bootstrap script instead of injecting a second copy', () => {
+    const compilerBootstrapped = `<!doctype html><html><head><script type="importmap">{"imports":{"a":"b"}}</script><script>(function(){window.__gtLive={s:function(){}};window.__gtR=function(){};var W="/_gt/switch";})();</script><title>App</title></head><body><script type="module" src="${APP}"></script></body></html>`;
+    const rewritten = rewriteSsrAssetTags(
+      compilerBootstrapped,
+      liveManifest,
+      'en',
+      { staticSlots: true }
+    );
+    expect(rewritten).toContain(
+      '<script type="importmap">{"imports":{"a":"b"}}</script>'
+    );
+    expect(rewritten.split('__gtLive={')).toHaveLength(2);
+    expect(rewritten).toContain('"/_gt/slots"');
+    expect(rewritten).not.toContain('"/_gt/switch"');
+    expect(
+      rewriteSsrAssetTags(rewritten, liveManifest, 'en', { staticSlots: true })
+    ).toBe(rewritten);
+  });
+
+  it('localizes and injects liveSwitch into gzip/deflate-compressed HTML and POST HTML while keeping HEAD bodyless', async () => {
+    const compress = async (
+      text: string,
+      format: 'gzip' | 'deflate'
+    ): Promise<Uint8Array> => {
+      const stream = new Blob([text])
+        .stream()
+        .pipeThrough(new CompressionStream(format));
+      return new Uint8Array(await new Response(stream).arrayBuffer());
+    };
+    const decompress = async (
+      res: Response,
+      format: 'gzip' | 'deflate'
+    ): Promise<string> => {
+      const stream = res.body!.pipeThrough(new DecompressionStream(format));
+      return new Response(stream).text();
+    };
+
+    for (const format of ['gzip', 'deflate'] as const) {
+      const compressedBody = await compress(SSR_DOCUMENT, format);
+      const res = localizeDocumentResponse(
+        request('/fr/about'),
+        new Response(compressedBody, {
+          headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'content-encoding': format,
+            'content-length': String(compressedBody.byteLength),
+            etag: '"orig"',
+          },
+        }),
+        liveManifest
+      );
+      expect(res.headers.get('content-encoding')).toBe(format);
+      expect(res.headers.get('content-length')).toBeNull();
+      expect(res.headers.get('etag')).toBeNull();
+      const html = await decompress(res, format);
+      expect(html).toContain('<head><script>');
+      expect(html).toContain(`src="${localized(APP)}"`);
+    }
+
+    const postRes = localizeDocumentResponse(
+      new Request(`${ORIGIN}/fr/contact`, { method: 'POST', body: 'name=Ada' }),
+      htmlResponse(SSR_DOCUMENT, { 'cache-control': 'no-store' }),
+      liveManifest
+    );
+    expect(postRes.headers.get('cache-control')).toBe('no-store');
+    const postHtml = await postRes.text();
+    expect(postHtml).toContain('<head><script>');
+    expect(postHtml).toContain(`src="${localized(APP)}"`);
+
+    const headRes = localizeDocumentResponse(
+      new Request(`${ORIGIN}/fr/about`, { method: 'HEAD' }),
+      new Response(null, {
+        headers: { 'content-type': 'text/html; charset=utf-8' },
+      }),
+      liveManifest
+    );
+    expect(headRes.body).toBeNull();
+  });
 });
 
 describe('liveSwitch inline runtime behavior', () => {
@@ -777,9 +920,24 @@ describe('liveSwitch inline runtime behavior', () => {
     expect(mismatch.live.v()).toBe(0);
   });
 
-  it('handles enableI18n toggles via e() and r()', async () => {
-    const { M, live } = evalLiveScript(defaultHtml, async () =>
-      Response.json({ locale: 'fr', slots: { [APP_ID]: ['Bonjour'] } })
+  it('handles enableI18n toggles via e() and r() including slot rollback, lazy chunks while disabled, and re-enable', async () => {
+    const { M, live, documentElement } = evalLiveScript(
+      defaultHtml,
+      async (url) => {
+        if (url.includes(`locale=fr&chunks=${APP_ID}`)) {
+          return Response.json({
+            locale: 'fr',
+            slots: { [APP_ID]: ['Bonjour'] },
+          });
+        }
+        if (url.includes(`locale=fr&chunks=${LAZY_ID}`)) {
+          return Response.json({
+            locale: 'fr',
+            slots: { [LAZY_ID]: ['Page différée'] },
+          });
+        }
+        return new Response('Not Found', { status: 404 });
+      }
     );
     const slots = M(APP_ID, 'en', ['Hello']);
     const sub = vi.fn();
@@ -794,13 +952,110 @@ describe('liveSwitch inline runtime behavior', () => {
 
     await live.r({ locale: 'fr', enableI18n: true });
     expect(live.g()).toBe(true);
+    expect(live.l()).toBe('fr');
     expect(slots).toEqual(['Bonjour']);
+    expect(documentElement.lang).toBe('fr');
     expect(live.v()).toBe(2);
     expect(onSwitch).toHaveBeenCalledTimes(1);
 
+    // Disabling after switching to fr reverts registered slots and <html lang> to defaultLocale
     await live.r({ locale: 'fr', enableI18n: false });
     expect(live.g()).toBe(false);
+    expect(live.l()).toBe('fr');
+    expect(slots).toEqual(['Hello']);
+    expect(documentElement.lang).toBe('en');
     expect(live.v()).toBe(3);
     expect(onSwitch).toHaveBeenCalledTimes(2);
+
+    // Loading a new chunk while disabled keeps defaultLocale slots
+    const lazySlots = M(LAZY_ID, 'en', ['Lazy page']);
+    expect(lazySlots).toEqual(['Lazy page']);
+
+    // Re-enabling via e(true) restores selected locale fr on both chunks and <html lang>
+    await live.e(true);
+    expect(live.g()).toBe(true);
+    expect(live.l()).toBe('fr');
+    expect(slots).toEqual(['Bonjour']);
+    expect(lazySlots).toEqual(['Page différée']);
+    expect(documentElement.lang).toBe('fr');
+  });
+
+  it('fetches defaultLocale slots when disabling i18n on a page booted in fr, applies default slots to lazy chunks loaded while disabled, and restores fr on re-enable', async () => {
+    const frHtml = rewriteSsrAssetTags(SSR_DOCUMENT, liveManifest, 'fr');
+    const { M, live, fetchSpy, documentElement } = evalLiveScript(
+      frHtml,
+      async (url) => {
+        if (url === `/_gt/switch?locale=en&chunks=${APP_ID}`) {
+          return Response.json({
+            locale: 'en',
+            slots: { [APP_ID]: ['Hello'] },
+          });
+        }
+        if (url === `/_gt/switch?locale=en&chunks=${LAZY_ID}`) {
+          return Response.json({
+            locale: 'en',
+            slots: { [LAZY_ID]: ['Lazy page'] },
+          });
+        }
+        return new Response('Not Found', { status: 404 });
+      }
+    );
+    documentElement.lang = 'fr';
+    const appSlots = M(APP_ID, 'fr', ['Bonjour']);
+
+    // Disable on a fr-booted page: fetches defaultLocale (en) slots
+    await live.r({ locale: 'fr', enableI18n: false });
+    expect(appSlots).toEqual(['Hello']);
+    expect(documentElement.lang).toBe('en');
+    expect(live.g()).toBe(false);
+    expect(live.l()).toBe('fr');
+
+    // Lazy chunk loaded while disabled awaits en slots BEFORE executing module body
+    let topLevelRead: unknown;
+    const loaded = await M.i(async () => {
+      const lazySlots = M(LAZY_ID, 'fr', ['Page différée']);
+      topLevelRead = lazySlots[0];
+      return { lazySlots };
+    }, [LAZY_ID]);
+    expect(topLevelRead).toBe('Lazy page');
+    expect(loaded.lazySlots).toEqual(['Lazy page']);
+
+    // Re-enabling restores fr on both chunks from cache with zero additional fetches
+    const fetchesBeforeReenable = fetchSpy.mock.calls.length;
+    await live.e(true);
+    expect(fetchSpy).toHaveBeenCalledTimes(fetchesBeforeReenable);
+    expect(appSlots).toEqual(['Bonjour']);
+    expect(loaded.lazySlots).toEqual(['Page différée']);
+    expect(documentElement.lang).toBe('fr');
+    expect(live.g()).toBe(true);
+  });
+
+  it('awaits slot fetch in M.i before executing load() so module-level slot reads see the switched locale synchronously', async () => {
+    const { M, live } = evalLiveScript(defaultHtml, async (url) => {
+      if (url === `/_gt/switch?locale=fr&chunks=${APP_ID}`) {
+        return Response.json({
+          locale: 'fr',
+          slots: { [APP_ID]: ['Bonjour'] },
+        });
+      }
+      if (url === `/_gt/switch?locale=fr&chunks=${LAZY_ID}`) {
+        return Response.json({
+          locale: 'fr',
+          slots: { [LAZY_ID]: ['Page différée'] },
+        });
+      }
+      return new Response('Not Found', { status: 404 });
+    });
+
+    M(APP_ID, 'en', ['Hello']);
+    await live.s('fr');
+
+    let synchronousRead: unknown;
+    await M.i(async () => {
+      const lazySlots = M(LAZY_ID, 'en', ['Lazy page']);
+      synchronousRead = lazySlots[0];
+      return { lazySlots };
+    }, [LAZY_ID]);
+    expect(synchronousRead).toBe('Page différée');
   });
 });

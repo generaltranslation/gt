@@ -101,9 +101,22 @@ export function integrateRouter<State extends GTRouterState>(
     typeof window !== 'undefined' &&
     typeof router.invalidate === 'function'
   ) {
-    (
-      window as { __gtLive?: { o?: (fn: () => void) => () => void } }
-    ).__gtLive?.o?.(() => {
+    const live = (
+      window as {
+        __gtLive?: {
+          o?: (fn: () => void) => () => void;
+          l?: () => string | undefined;
+          g?: () => boolean | undefined;
+        };
+      }
+    ).__gtLive;
+    live?.o?.(() => {
+      const store = getReadonlyConditionStore();
+      gt.updateConditions({
+        locale: live.l?.() ?? store.getLocale(),
+        region: store.getRegion(),
+        enableI18n: live.g?.() ?? store.getEnableI18n(),
+      });
       void router.invalidate?.();
     });
   }

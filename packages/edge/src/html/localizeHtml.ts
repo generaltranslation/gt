@@ -37,6 +37,7 @@ type LocalizedUrls = {
 
 const urlMaps = new WeakMap<GTSpliceManifest, Map<string, LocalizedUrls>>();
 const reportedManifests = new WeakSet<GTSpliceManifest>();
+const reportedEncodingManifests = new WeakSet<GTSpliceManifest>();
 
 const QUOTE_CHARS = new Set([34, 39, 96]);
 const LESS_THAN = 60;
@@ -231,6 +232,7 @@ function createLiveSwitchInjector(
   return new LiveSwitchInjector(
     (nonce) =>
       renderLiveSwitchScript(liveSwitch, scriptLocale, {
+        defaultLocale: manifest.defaultLocale,
         cspNonce: nonce,
         staticSlots: options.staticSlots,
       }),
@@ -257,13 +259,35 @@ export function rewriteSsrAssetTags(
   return injector.write(rewritten) + injector.end();
 }
 
-function isRewritableHtml(response: Response): boolean {
-  const contentType = response.headers.get('content-type') ?? '';
+type HtmlCompressionFormat = 'gzip' | 'deflate';
+type HtmlContentEncoding = 'identity' | HtmlCompressionFormat | 'unsupported';
+
+function getHtmlContentEncoding(response: Response): HtmlContentEncoding {
   const encoding = response.headers.get('content-encoding');
+  if (encoding === null) return 'identity';
+  const normalized = encoding.trim().toLowerCase();
+  if (normalized === '' || normalized === 'identity') return 'identity';
+  if (normalized === 'gzip' || normalized === 'x-gzip') {
+    return typeof DecompressionStream === 'function' ? 'gzip' : 'unsupported';
+  }
+  if (normalized === 'deflate') {
+    return typeof DecompressionStream === 'function'
+      ? 'deflate'
+      : 'unsupported';
+  }
+  return 'unsupported';
+}
+
+function isRewritableHtml(
+  response: Response,
+  encoding: HtmlContentEncoding = getHtmlContentEncoding(response)
+): boolean {
   return (
     response.body !== null &&
-    contentType.toLowerCase().includes('text/html') &&
-    (encoding === null || encoding.toLowerCase() === 'identity')
+    response.status !== 204 &&
+    response.status !== 304 &&
+    isHtmlContentType(response.headers.get('content-type')) &&
+    encoding !== 'unsupported'
   );
 }
 
@@ -314,9 +338,10 @@ function withVary(response: Response, vary: readonly string[]): Response {
 
 /**
  * A server-rendered HTML response whose chunk URLs load `locale`'s copies,
- * rewritten as it streams. Other responses, compressed ones included, are
- * returned unchanged. A path-routed document varies by its URL alone, so no
- * `Vary` header is added unless `vary` names one.
+ * rewritten as it streams (including `gzip` and `deflate` responses). Responses
+ * with unsupported encodings or no body are returned unchanged. A path-routed
+ * document varies by its URL alone, so no `Vary` header is added unless `vary`
+ * names one.
  */
 export function wrapHtmlResponse(
   response: Response,
@@ -326,16 +351,27 @@ export function wrapHtmlResponse(
 ): Response {
   const target = localizedUrls(manifest, locale, normalizeBase(options.base));
   const injector = createLiveSwitchInjector(manifest, locale, target, options);
+  const encoding = getHtmlContentEncoding(response);
   if (
+    encoding === 'unsupported' ||
     (target.urls.size === 0 && injector === null) ||
-    !isRewritableHtml(response)
+    !isRewritableHtml(response, encoding)
   ) {
     return response;
   }
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   const rewriter = target.urls.size > 0 ? new QuotedUrlRewriter(target) : null;
-  const body = response.body!.pipeThrough(
+  let source: ReadableStream<Uint8Array> = response.body!;
+  if (encoding !== 'identity') {
+    source = source.pipeThrough(
+      new DecompressionStream(encoding) as unknown as ReadableWritablePair<
+        Uint8Array,
+        Uint8Array
+      >
+    );
+  }
+  let body: ReadableStream<Uint8Array> = source.pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
       transform(piece, controller) {
         let text = decoder.decode(piece, { stream: true });
@@ -354,6 +390,18 @@ export function wrapHtmlResponse(
   const headers = new Headers(response.headers);
   headers.delete('content-length');
   headers.delete('etag');
+  if (encoding !== 'identity') {
+    if (typeof CompressionStream === 'function') {
+      body = body.pipeThrough(
+        new CompressionStream(encoding) as unknown as ReadableWritablePair<
+          Uint8Array,
+          Uint8Array
+        >
+      );
+    } else {
+      headers.delete('content-encoding');
+    }
+  }
   if (options.vary !== undefined && options.vary.length > 0) {
     mergeVary(headers, options.vary);
   }
@@ -383,13 +431,20 @@ function createSharedHashError(locale: string): Error {
   );
 }
 
+function createUnsupportedEncodingError(encoding: string): Error {
+  return new Error(
+    `gt-edge: left a "${encoding}" HTML response unmodified, because this runtime cannot stream-decompress "${encoding}" to inject the live-switch runtime.`
+  );
+}
+
 /**
  * Rewrites a document `request` rendered for a locale other than the default
  * one, which `resolveLocale` (by default the locale prefix of the path under
  * `base`) names. Every rewritable document carries the resolution's `Vary`.
- * When the manifest names an enable-i18n cookie, every HTML response, even a
- * compressed or `HEAD` one, varies on `Cookie`, and one whose request turned
- * i18n off is left on the default-locale chunks and kept out of shared caches.
+ * When the manifest names an enable-i18n cookie, every HTML response, even an
+ * unsupported-encoding or `HEAD` one, varies on `Cookie`, and one whose request
+ * turned i18n off is left on the default-locale chunks and kept out of shared
+ * caches.
  */
 export function localizeDocumentResponse(
   request: Request,
@@ -404,7 +459,24 @@ export function localizeDocumentResponse(
   }: LocalizeDocumentOptions = {}
 ): Response {
   if (!isHtmlContentType(response.headers.get('content-type'))) return response;
-  if (request.method !== 'GET' || !isRewritableHtml(response)) {
+  const encoding = getHtmlContentEncoding(response);
+  if (request.method === 'HEAD' || !isRewritableHtml(response, encoding)) {
+    if (
+      manifest.liveSwitch !== null &&
+      encoding === 'unsupported' &&
+      !reportedEncodingManifests.has(manifest)
+    ) {
+      reportedEncodingManifests.add(manifest);
+      try {
+        onError?.(
+          createUnsupportedEncodingError(
+            response.headers.get('content-encoding') ?? 'unknown'
+          )
+        );
+      } catch {
+        // An observational hook must never break the page.
+      }
+    }
     return withCookieHeaders(request, response, manifest);
   }
   if (isI18nDisabled(request, manifest)) {
