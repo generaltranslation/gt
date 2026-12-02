@@ -7,6 +7,7 @@ import {
   hasTranslationEntryPoints,
 } from '../../jsx/utils/getPathsAndAliases.js';
 import { parse } from '@babel/parser';
+import { scanFilesInThreads, scanThreads } from '../scanPool.js';
 import { matchFiles } from '../../../fs/matchFiles.js';
 import { hashSource } from 'generaltranslation/id';
 import type {
@@ -20,6 +21,14 @@ import {
 } from '../../../types/libraries.js';
 
 vi.mock('../../../fs/matchFiles.js', () => ({ matchFiles: vi.fn() }));
+vi.mock('../scanPool.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../scanPool.js')>();
+  return {
+    ...actual,
+    scanThreads: vi.fn(actual.scanThreads),
+    scanFilesInThreads: vi.fn(actual.scanFilesInThreads),
+  };
+});
 vi.mock('../../jsx/utils/getPathsAndAliases.js', async (importOriginal) => {
   const actual =
     await importOriginal<
@@ -346,5 +355,36 @@ describe('skipping files with no translation entry points', () => {
     expect(result.updates.map((update) => update.source)).toEqual([
       'Plain text with no GT reference',
     ]);
+  });
+});
+
+describe('choosing threads', () => {
+  const scanWith = (parsingFlags: Partial<GTParsingFlags>) => {
+    vi.mocked(scanThreads).mockReturnValueOnce(2);
+    vi.mocked(scanFilesInThreads).mockClear();
+    vi.mocked(matchFiles).mockReturnValue([
+      path.join(__dirname, '__fixtures__/entry-points/page.tsx'),
+    ]);
+    return createInlineUpdates(
+      Libraries.GT_NEXT,
+      false,
+      undefined,
+      parsingFlags as GTParsingFlags,
+      parsingOptions
+    );
+  };
+
+  test('scans in threads when the pool offers them', async () => {
+    await scanWith({});
+    expect(scanFilesInThreads).toHaveBeenCalledTimes(1);
+  });
+
+  // What a file reached through an import yields depends on the first caller in these modes.
+  test.each([
+    [{ enableAutoJsxInjection: true }],
+    [{ includeSourceCodeContext: true }],
+  ])('scans in one thread with %o', async (parsingFlags) => {
+    await scanWith(parsingFlags);
+    expect(scanFilesInThreads).not.toHaveBeenCalled();
   });
 });

@@ -4,10 +4,20 @@ import { pathToFileURL } from 'url';
 import { afterEach, beforeEach, describe, test, expect, vi } from 'vitest';
 import { collectScanResults } from '../createInlineUpdates.js';
 import { scanFiles, type ScanContext } from '../scanFiles.js';
-import { scanFilesInThreads, scanThreads } from '../scanPool.js';
+import {
+  scanFilesInMainThread,
+  scanFilesInThreads,
+  scanThreads,
+} from '../scanPool.js';
 import { clearParsingCaches } from '../../jsx/utils/parseStringFunction.js';
 import type { GTParsingFlags } from '../../../types/parsing.js';
 import { Libraries } from '../../../types/libraries.js';
+
+// Counts the scans the main thread runs: a thread's scans do not go through it.
+vi.mock('../scanFiles.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../scanFiles.js')>();
+  return { ...actual, scanFiles: vi.fn(actual.scanFiles) };
+});
 
 const FIXTURES = path.join(__dirname, '__fixtures__');
 const fixture = (file: string) => path.join(FIXTURES, file);
@@ -62,22 +72,44 @@ describe('scanThreads', () => {
   });
 });
 
-describe('scanFilesInThreads', () => {
+describe('scanning in threads', () => {
   // A function in another file is extracted once per thread, then skipped from a cache.
   const serialScan = () => {
     clearParsingCaches();
     return collectScanResults([scanFiles(files, context)]);
   };
-  beforeEach(() => clearParsingCaches());
+  beforeEach(() => {
+    clearParsingCaches();
+    vi.mocked(scanFiles).mockClear();
+  });
 
-  test('scans in the main thread the chunks of threads that exit', async () => {
-    const results = await scanFilesInThreads(files, context, 2, EXITING_WORKER);
+  test.each([
+    ['exit', EXITING_WORKER],
+    ['cannot be started', new URL('https://example.com/worker.js')],
+  ])(
+    'chunks of threads that %s are scanned in the main thread',
+    async (_, workerUrl) => {
+      const results = await scanFilesInThreads(files, context, 2, workerUrl);
 
+      expect(vi.mocked(scanFiles).mock.calls.length).toBe(results.length);
+      expect(await collectScanResults(results)).toEqual(await serialScan());
+    }
+  );
+
+  test('the main thread yields to the event loop between chunks', async () => {
+    let hasRun = false;
+    setImmediate(() => {
+      hasRun = true;
+    });
+
+    const results = await scanFilesInMainThread(files, context);
+
+    expect(hasRun).toBe(true);
     expect(await collectScanResults(results)).toEqual(await serialScan());
   });
 
   test.skipIf(!fs.existsSync(BUILT_WORKER))(
-    'gives what one pass in the main thread gives',
+    'threads give what one pass in the main thread gives',
     async () => {
       const results = await scanFilesInThreads(
         files,
@@ -85,6 +117,9 @@ describe('scanFilesInThreads', () => {
         2,
         pathToFileURL(BUILT_WORKER)
       );
+      // Every chunk came from a thread, none from the fallback.
+      expect(scanFiles).not.toHaveBeenCalled();
+
       const threaded = await collectScanResults(results);
       const serial = await serialScan();
 

@@ -14,8 +14,12 @@ import {
   linkDeriveUpdates,
 } from '../../extraction/postProcess.js';
 import { warnDeprecatedTSugarPropsSync } from '../../console/index.js';
-import { scanFiles, type ScanContext, type ScanResult } from './scanFiles.js';
-import { scanFilesInThreads, scanThreads } from './scanPool.js';
+import { type ScanContext, type ScanResult } from './scanFiles.js';
+import {
+  scanFilesInMainThread,
+  scanFilesInThreads,
+  scanThreads,
+} from './scanPool.js';
 
 export async function createInlineUpdates(
   pkg: GTLibrary,
@@ -28,11 +32,15 @@ export async function createInlineUpdates(
   const files = matchFiles(process.cwd(), filePatterns || DEFAULT_SRC_PATTERNS);
 
   const context: ScanContext = { pkg, parsingFlags, parsingOptions };
-  const threads = scanThreads(files.length);
+  // In these modes what a file reached through an import yields depends on which caller reaches it first.
+  const needsOneThread =
+    parsingFlags.enableAutoJsxInjection ||
+    parsingFlags.includeSourceCodeContext;
+  const threads = needsOneThread ? 0 : scanThreads(files.length);
   const results =
     threads > 0
       ? await scanFilesInThreads(files, context, threads)
-      : [scanFiles(files, context)];
+      : await scanFilesInMainThread(files, context);
 
   return collectScanResults(results);
 }

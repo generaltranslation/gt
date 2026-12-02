@@ -32,8 +32,8 @@ const MB = 1024 * 1024;
  */
 const THREAD_HEAP_MB = 512;
 
-/** What a thread is planned to take in all, about: its heap, the parser, native memory. */
-const THREAD_MEMORY = 768 * MB;
+/** What a thread is planned to take in all, about: its heap, the parser's buffers, native memory. */
+const THREAD_MEMORY = (THREAD_HEAP_MB + 256) * MB;
 
 /**
  * How many threads scan `fileCount` files: none for a small project, else up
@@ -72,6 +72,36 @@ function availableMemory(): number {
   return constrained ? Math.min(constrained, total) : total;
 }
 
+function chunksOf(files: readonly string[]): string[][] {
+  const chunks: string[][] = [];
+  for (let start = 0; start < files.length; start += CHUNK) {
+    chunks.push(files.slice(start, start + CHUNK));
+  }
+
+  return chunks;
+}
+
+/** Lets timers and I/O of the caller run: a scan is synchronous. */
+const yieldToEventLoop = () =>
+  new Promise<void>((resolve) => setImmediate(resolve));
+
+/**
+ * Scans `files` in the main thread and gives the results in file order, one
+ * per chunk, yielding to the event loop between chunks.
+ */
+export async function scanFilesInMainThread(
+  files: readonly string[],
+  context: ScanContext
+): Promise<ScanResult[]> {
+  const results: ScanResult[] = [];
+  for (const chunk of chunksOf(files)) {
+    results.push(scanFiles(chunk, context));
+    await yieldToEventLoop();
+  }
+
+  return results;
+}
+
 /**
  * Scans `files` in `threads` worker threads and gives the results in file
  * order, one per chunk. A chunk whose thread fails, e.g. for want of memory,
@@ -84,21 +114,24 @@ export async function scanFilesInThreads(
   workerUrl: URL = WORKER_URL,
   heapMb: number = THREAD_HEAP_MB
 ): Promise<ScanResult[]> {
-  const chunks: string[][] = [];
-  for (let start = 0; start < files.length; start += CHUNK) {
-    chunks.push(files.slice(start, start + CHUNK));
-  }
-
+  const chunks = chunksOf(files);
   const results: (ScanResult | undefined)[] = [];
   const workerData: ScanWorkerData = { context, colorLevel: chalk.level };
   let next = 0;
 
   const runThread = () =>
     new Promise<void>((resolve) => {
-      const worker = new Worker(workerUrl, {
-        workerData,
-        resourceLimits: { maxOldGenerationSizeMb: heapMb },
-      });
+      let worker: Worker;
+      try {
+        worker = new Worker(workerUrl, {
+          workerData,
+          resourceLimits: { maxOldGenerationSizeMb: heapMb },
+        });
+      } catch {
+        // Threads cannot start here, e.g. under Node's permission model.
+        resolve();
+        return;
+      }
       let current: number | undefined;
 
       const sendNext = () => {
@@ -126,7 +159,13 @@ export async function scanFilesInThreads(
 
   const scanned: ScanResult[] = [];
   for (const [index, chunk] of chunks.entries()) {
-    scanned.push(results[index] ?? scanFiles(chunk, context));
+    const result = results[index];
+    if (result) {
+      scanned.push(result);
+      continue;
+    }
+    scanned.push(scanFiles(chunk, context));
+    await yieldToEventLoop();
   }
 
   return scanned;
