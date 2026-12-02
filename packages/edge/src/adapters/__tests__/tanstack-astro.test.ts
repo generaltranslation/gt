@@ -647,6 +647,71 @@ describe('liveSwitch SSR proxy and static pages', () => {
     expect(frDoc).toContain(`src="${localized(APP)}"`);
   });
 
+  it('injects live-switch runtime into gzip-compressed GET and identity POST responses while keeping HEAD bodyless', async () => {
+    const store = new MemoryAssetStore({
+      chunks: {
+        [APP]: LIVE_APP_SOURCE,
+        [LAZY]: LIVE_LAZY_SOURCE,
+        [VENDOR]: VENDOR_SOURCE,
+      },
+      headers: {
+        '/_gt-headers/en/apphead01.json': '["Hello"]\n',
+        '/_gt-headers/en/lazyhead1.json': '["Lazy page"]\n',
+        '/_gt-headers/fr/apphead01.json': FR_APP_HEADER,
+        '/_gt-headers/fr/lazyhead1.json': '["Page différée"]\n',
+        '/_gt-headers/manifest.json': JSON.stringify(liveManifest),
+      },
+    });
+    const proxy = createTanStackStartProxy({ store });
+
+    const gzipBytes = new Uint8Array(
+      await new Response(
+        new Blob([SSR_DOCUMENT])
+          .stream()
+          .pipeThrough(new CompressionStream('gzip'))
+      ).arrayBuffer()
+    );
+    const gzipFetch = proxy.wrapFetch(
+      async () =>
+        new Response(gzipBytes, {
+          headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'content-encoding': 'gzip',
+            'content-length': String(gzipBytes.byteLength),
+            etag: '"gz-etag"',
+          },
+        })
+    );
+    const gzipRes = await gzipFetch(request('/fr/about'));
+    expect(gzipRes.headers.get('content-encoding')).toBe('gzip');
+    expect(gzipRes.headers.get('content-length')).toBeNull();
+    expect(gzipRes.headers.get('etag')).toBeNull();
+    const decompressed = await new Response(
+      gzipRes.body!.pipeThrough(new DecompressionStream('gzip'))
+    ).text();
+    expect(decompressed).toContain('<head><script>');
+    expect(decompressed).toContain('__gtM');
+    expect(decompressed).toContain(`src="${localized(APP)}"`);
+
+    const postFetch = proxy.wrapFetch(async () => htmlResponse(SSR_DOCUMENT));
+    const postRes = await postFetch(
+      request('/fr/contact', { method: 'POST', body: 'message=hi' })
+    );
+    const postHtml = await postRes.text();
+    expect(postHtml).toContain('<head><script>');
+    expect(postHtml).toContain('__gtM');
+    expect(postHtml).toContain(`src="${localized(APP)}"`);
+
+    const headFetch = proxy.wrapFetch(
+      async () =>
+        new Response(null, {
+          headers: { 'content-type': 'text/html; charset=utf-8' },
+        })
+    );
+    const headRes = await headFetch(request('/fr/about', { method: 'HEAD' }));
+    expect(headRes.body).toBeNull();
+  });
+
   it('injects live-switch runtime with staticSlots into default and localized static pages', async () => {
     const dist = path.join(workDir, 'dist');
     await writeTree(dist, {

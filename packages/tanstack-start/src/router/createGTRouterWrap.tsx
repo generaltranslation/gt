@@ -103,6 +103,11 @@ export function createGTRouterWrap<State extends GTRouterState>({
     hydrateShell(state: State) {
       shell = state;
     },
+    updateConditions(
+      next: Pick<GTRouterState, 'locale' | 'region' | 'enableI18n'>
+    ) {
+      if (resolved) resolved = { ...resolved, ...next };
+    },
     Wrap: function GTRouterWrap({ children }: { children: ReactNode }) {
       // Throwing the pending promise suspends on React 18 and 19; use() is
       // React 19-only.

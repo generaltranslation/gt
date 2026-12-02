@@ -2,39 +2,20 @@ import type { GTUnpluginOptions } from '@generaltranslation/compiler';
 import type { GTCompilerOptions } from 'generaltranslation';
 import type { InitializeGTParams } from '../types/InitializeGTParams';
 
-type GTTanstackStartSpliceLiveSwitchOptions =
-  | boolean
-  | {
-      callee?: string;
-      slotsPrefix?: string;
-      switchPath?: string;
-      maxBatch?: number;
-      slotsCacheControl?: string;
-    };
-
-type GTTanstackStartDeliveryOptions =
-  | Exclude<NonNullable<GTUnpluginOptions['delivery']>, { mode: 'splice' }>
-  | (Omit<
-      Extract<NonNullable<GTUnpluginOptions['delivery']>, { mode: 'splice' }>,
-      'liveSwitch'
-    > & {
-      liveSwitch?: GTTanstackStartSpliceLiveSwitchOptions;
-    });
-
 /**
  * Mirrors gt-next's withGTConfig experimentalCompilerOptions, plus the
  * compiler's `delivery`. `{ mode: 'splice' }`, for `gt-edge/tanstack-start`,
  * defaults to `hashStrategy: 'locale'`, `documents: false` and
  * `routing: 'path'`.
  */
-export type GTTanstackStartCompilerOptions = GTCompilerOptions & {
-  delivery?: GTTanstackStartDeliveryOptions;
-  /**
-   * Which compiler plugin to use: babel or none.
-   * @default 'none'
-   */
-  type?: 'babel' | 'none';
-};
+export type GTTanstackStartCompilerOptions = GTCompilerOptions &
+  Pick<GTUnpluginOptions, 'delivery'> & {
+    /**
+     * Which compiler plugin to use: babel or none.
+     * @default 'none'
+     */
+    type?: 'babel' | 'none';
+  };
 
 /**
  * Runtime settings that gt.config.json cannot hold. They override
