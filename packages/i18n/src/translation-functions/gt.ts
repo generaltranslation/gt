@@ -126,9 +126,7 @@ export function createGT(params: CreateGTParams): GT {
         holes[0] as Record<string, unknown> | undefined,
         holes[1] as MessageFormats | undefined,
         locale,
-        first.$_spliced
-          ? undefined
-          : lookupFor(lookupTranslation, enabled, locale)
+        lookupFor(lookupTranslation, enabled, locale)
       );
     }
     return isTemplateStringsArray(first)
@@ -241,9 +239,7 @@ export function renderCachedMessage(
     values,
     formats,
     locale,
-    site.$_spliced
-      ? undefined
-      : lookupFor(defaultLookupTranslation, enabled, locale)
+    lookupFor(defaultLookupTranslation, enabled, locale)
   );
 }
 

@@ -62,11 +62,12 @@ type SpliceBootstrapConfig =
       emit: 'static';
       locale: string;
       defaultLocale: string;
-      locales: readonly string[];
+      cookieName: string;
     }
   | {
       emit: 'runtime';
       defaultLocale: string;
+      cookieName: string;
     };
 
 const CONTENT_HASH_LENGTH = 12;
@@ -211,11 +212,12 @@ export async function emitSpliceBundle(
             emit: 'static',
             locale,
             defaultLocale: state.defaultLocale,
-            locales: allLocales,
+            cookieName: state.cookieName,
           }
         : {
             emit: 'runtime',
             defaultLocale: state.defaultLocale,
+            cookieName: state.cookieName,
           };
     html.source = localizeDocument(source, {
       base,
@@ -248,6 +250,10 @@ export async function emitSpliceBundle(
     }
   }
 
+  const buildId = createHash('sha256')
+    .update(JSON.stringify({ chunks: chunkEntries, documents }))
+    .digest('hex')
+    .slice(0, 16);
   const { defineManifest } = await import('gt-edge');
   const input: GTSpliceManifestInput = {
     version: 1,
@@ -263,7 +269,7 @@ export async function emitSpliceBundle(
     chunks: chunkEntries,
     documents,
     liveSwitch: null,
-    buildId: null,
+    buildId,
   };
   const manifest = defineManifest(input);
   context.emitFile({
@@ -533,7 +539,7 @@ function localizeDocument(
     injected += `<script type="importmap">${escapeInlineJson({ imports })}</script>`;
   }
   if (spliceBootstrap) {
-    injected += `<script>window.__GT_SPLICE__=${escapeInlineJson(spliceBootstrap)};</script>`;
+    injected += `<script>${renderSpliceBootstrapScript(spliceBootstrap)}</script>`;
   }
   if (injected) {
     const insertAt =
@@ -553,6 +559,34 @@ function localizeDocument(
       result.slice(0, edit.start) + edit.replacement + result.slice(edit.end);
   }
   return result;
+}
+
+function renderSpliceBootstrapScript(config: SpliceBootstrapConfig): string {
+  const def = escapeInlineJson(config.defaultLocale);
+  if (config.emit === 'static') {
+    const loc = escapeInlineJson(config.locale);
+    const cookie = escapeInlineJson(
+      `${config.cookieName}=${encodeURIComponent(config.locale)};path=/;SameSite=Lax`
+    );
+    return (
+      `document.cookie=${cookie};window.__gtR=function(s){` +
+      `var t=s.enableI18n?s.locale:${def},l=location,p=l.pathname;` +
+      `if(${loc}!==${def}){var pre="/"+${loc};if(p===pre)p="/";else if(p.indexOf(pre+"/")===0)p=p.slice(pre.length);}` +
+      `if(p[0]!=="/")p="/"+p;` +
+      `var n=(t===${def}?p:"/"+t+p)+l.search+l.hash;` +
+      `if(n!==l.pathname+l.search+l.hash)l.assign(n);else l.reload();` +
+      `};`
+    );
+  }
+  const name = escapeInlineJson(`${config.cookieName}=`);
+  return (
+    `window.__gtR=function(s){` +
+    `var k="gt:pre-disable-locale",w=function(v){document.cookie=${name}+encodeURIComponent(v)+";path=/;SameSite=Lax";};` +
+    `try{if(!s.enableI18n){if(s.locale!==${def}){sessionStorage.setItem(k,s.locale);w(${def});}}` +
+    `else{var p=sessionStorage.getItem(k);if(p){sessionStorage.removeItem(k);if(s.locale===${def})w(p);}}}catch(_){}` +
+    `location.reload();` +
+    `};`
+  );
 }
 
 function escapeInlineJson(value: unknown): string {

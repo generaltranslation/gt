@@ -11,13 +11,6 @@ import {
   readBrowserLocale,
 } from './readBrowserLocale';
 import { GetEnableI18n, GetLocale, GetRegion } from '../i18n-cache/types';
-import {
-  consumePreDisableLocale,
-  getSpliceDocumentConfig,
-  getStaticSpliceConfig,
-  resolveStaticSpliceUrl,
-  savePreDisableLocale,
-} from './staticSplice';
 
 type SerializedBrowserConditionStoreState = {
   locale: string;
@@ -50,24 +43,8 @@ export class BrowserConditionStore implements WritableConditionStoreInterface {
     const i18nConfig = getI18nConfig();
     this.customReload =
       config._reload ??
-      ((state) => {
-        if (typeof window === 'undefined') return;
-        const staticConfig = getStaticSpliceConfig();
-        if (staticConfig) {
-          const nextUrl = resolveStaticSpliceUrl(
-            staticConfig,
-            state.locale,
-            state.enableI18n,
-            window.location
-          );
-          const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-          if (nextUrl !== currentUrl) {
-            window.location.assign(nextUrl);
-            return;
-          }
-        }
-        window.location.reload();
-      });
+      (() =>
+        typeof window !== 'undefined' ? window.location.reload() : undefined);
     this.customGetLocale = config._getLocale;
     this.customGetRegion = config._getRegion;
     this.customGetEnableI18n = config._getEnableI18n;
@@ -123,21 +100,6 @@ export class BrowserConditionStore implements WritableConditionStoreInterface {
   };
 
   setEnableI18n = (enableI18n: boolean): void => {
-    const spliceConfig = getSpliceDocumentConfig();
-    if (spliceConfig?.emit === 'runtime') {
-      if (!enableI18n) {
-        const current = this.getLocale();
-        if (current !== spliceConfig.defaultLocale) {
-          savePreDisableLocale(current);
-          this.updateLocale(spliceConfig.defaultLocale);
-        }
-      } else {
-        const saved = consumePreDisableLocale();
-        if (saved) {
-          this.updateLocale(saved);
-        }
-      }
-    }
     this.updateEnableI18n(enableI18n);
     this.reload();
   };
@@ -200,7 +162,6 @@ let lastRead:
   | {
       config: unknown;
       cookie: string | undefined;
-      staticLocale: string | undefined;
       languages: readonly string[];
       locale: string;
     }
@@ -216,24 +177,17 @@ function getBrowserLocale(getLocale?: GetLocale): string {
     return matchLocale(i18nConfig, candidates);
   }
   const cookie = getCookieValue({ cookieName });
-  const staticLocale = getStaticSpliceConfig()?.locale;
   const languages = getTaskNavigatorLocales();
   if (
     lastRead?.config !== i18nConfig ||
     lastRead.cookie !== cookie ||
-    lastRead.staticLocale !== staticLocale ||
     lastRead.languages !== languages
   ) {
-    const candidates = readBrowserLocale(cookieName);
-    if (cookie === undefined && staticLocale !== undefined) {
-      candidates.unshift(staticLocale);
-    }
     lastRead = {
       config: i18nConfig,
       cookie,
-      staticLocale,
       languages,
-      locale: matchLocale(i18nConfig, candidates),
+      locale: matchLocale(i18nConfig, readBrowserLocale(cookieName)),
     };
   }
   return lastRead.locale;

@@ -257,19 +257,30 @@ export const App = () => <T _hash="written">Hello</T>;`
   });
 
   it.each([
-    ['initializeGTSPA({ ...gtConfig, loadTranslations })', '...gtConfig, '],
+    [
+      'initializeGTSPA({ ...gtConfig, loadTranslations })',
+      '_reload: typeof window !== "undefined" ? window.__gtR : undefined, ...gtConfig, ',
+    ],
     [
       "initializeGTSPA({ projectId: 'proj_123', cacheUrl: 'https://cdn' })",
-      "projectId: 'proj_123', ",
+      '_reload: typeof window !== "undefined" ? window.__gtR : undefined, projectId: \'proj_123\', ',
     ],
-    ['initializeGTSPA()', ''],
-    ['initializeGTSPA(gtConfig)', '...gtConfig, loadTranslations: undefined, '],
+    ['initializeGTSPA({ _reload: customReload })', '_reload: customReload, '],
+    [
+      'initializeGTSPA()',
+      '_reload: typeof window !== "undefined" ? window.__gtR : undefined, ',
+    ],
+    [
+      'initializeGTSPA(gtConfig)',
+      '_reload: typeof window !== "undefined" ? window.__gtR : undefined, ...gtConfig, loadTranslations: undefined, ',
+    ],
   ])('loads no catalog from %s', async (call, kept) => {
     const code = await transform(
       { ...SPLICE, gtConfig: gtConfig() },
       `import { initializeGTSPA } from 'gt-react';
 import gtConfig from './gt.config.json';
 import loadTranslations from './loadTranslations';
+const customReload = () => {};
 ${call};`
     );
     expect(code).toContain(`initializeGTSPA({ ${kept}cacheUrl: null })`);
@@ -647,11 +658,11 @@ describe('a production Vite build that splices translations', () => {
         Object.keys(files).some((file) => file.startsWith('_gt-headers/'))
       ).toBe(false);
       expect(files._headers).toContain('/_gt/*');
-      expect(files['index.html']).toContain('window.__GT_SPLICE__=');
-      expect(files['index.html']).toContain('"locale":"en"');
+      expect(files['index.html']).toContain('window.__gtR=');
+      expect(files['index.html']).toContain('generaltranslation.locale=en');
       expect(files['fr/index.html']).toContain('src="/_gt/fr/');
-      expect(files['fr/index.html']).toContain('window.__GT_SPLICE__=');
-      expect(files['fr/index.html']).toContain('"locale":"fr"');
+      expect(files['fr/index.html']).toContain('window.__gtR=');
+      expect(files['fr/index.html']).toContain('generaltranslation.locale=fr');
       const localized = Object.keys(files).filter(
         (file) => file.startsWith('_gt/fr/') && file.endsWith('.js')
       );
@@ -818,5 +829,108 @@ describe('a production Vite build that splices translations', () => {
     expect(
       Object.keys(files).some((file) => file.startsWith('_gt-headers/'))
     ).toBe(false);
+  });
+
+  it('emits a deterministic buildId in the manifest', async () => {
+    const { build } = await setUp();
+    const first = JSON.parse(
+      (await buildApp(build, { mode: 'splice' }))['_gt-headers/manifest.json']
+    ) as Manifest;
+    const second = JSON.parse(
+      (await buildApp(build, { mode: 'splice' }))['_gt-headers/manifest.json']
+    ) as Manifest;
+    expect(first.buildId).toMatch(/^[0-9a-f]{16}$/);
+    expect(second.buildId).toBe(first.buildId);
+  });
+
+  it('wires window.__gtR for static navigation and runtime enableI18n toggling', async () => {
+    const { build } = await setUp();
+    const staticFiles = await buildApp(build, {
+      mode: 'splice',
+      emit: 'static',
+    });
+    const staticMatch = staticFiles['fr/index.html'].match(
+      /<script>(document\.cookie=[\s\S]*?)<\/script>/
+    );
+    expect(staticMatch).not.toBeNull();
+    const staticScript = staticMatch![1];
+    const cookies: string[] = [];
+    const assigned: string[] = [];
+    let reloaded = 0;
+    const runStatic = (pathname: string) => {
+      const win: {
+        __gtR?: (s: { locale: string; enableI18n: boolean }) => void;
+      } = {};
+      const doc = {
+        set cookie(value: string) {
+          cookies.push(value);
+        },
+      };
+      const loc = {
+        pathname,
+        search: '?tab=1',
+        hash: '#top',
+        assign: (url: string) => assigned.push(url),
+        reload: () => {
+          reloaded += 1;
+        },
+      };
+      new Function('window', 'document', 'location', staticScript)(
+        win,
+        doc,
+        loc
+      );
+      return win.__gtR!;
+    };
+    const staticReload = runStatic('/fr/about');
+    expect(cookies.at(-1)).toContain('generaltranslation.locale=fr');
+    staticReload({ locale: 'en', enableI18n: true });
+    expect(assigned.at(-1)).toBe('/about?tab=1#top');
+    staticReload({ locale: 'fr', enableI18n: false });
+    expect(assigned.at(-1)).toBe('/about?tab=1#top');
+    staticReload({ locale: 'fr', enableI18n: true });
+    expect(reloaded).toBe(1);
+
+    const runtimeFiles = await buildApp(build, { mode: 'splice' });
+    const runtimeMatch = runtimeFiles['_gt-headers/fr/index.html'].match(
+      /<script>(window\.__gtR=[\s\S]*?)<\/script>/
+    );
+    expect(runtimeMatch).not.toBeNull();
+    const storage = new Map<string, string>();
+    const runtimeCookies: string[] = [];
+    let runtimeReloads = 0;
+    const runtimeWin: {
+      __gtR?: (s: { locale: string; enableI18n: boolean }) => void;
+    } = {};
+    new Function(
+      'window',
+      'document',
+      'location',
+      'sessionStorage',
+      runtimeMatch![1]
+    )(
+      runtimeWin,
+      {
+        set cookie(value: string) {
+          runtimeCookies.push(value);
+        },
+      },
+      {
+        reload: () => {
+          runtimeReloads += 1;
+        },
+      },
+      {
+        getItem: (k: string) => storage.get(k) ?? null,
+        setItem: (k: string, v: string) => storage.set(k, v),
+        removeItem: (k: string) => storage.delete(k),
+      }
+    );
+    runtimeWin.__gtR!({ locale: 'fr', enableI18n: false });
+    expect(runtimeCookies.at(-1)).toContain('generaltranslation.locale=en');
+    expect(runtimeReloads).toBe(1);
+    runtimeWin.__gtR!({ locale: 'en', enableI18n: true });
+    expect(runtimeCookies.at(-1)).toContain('generaltranslation.locale=fr');
+    expect(runtimeReloads).toBe(2);
   });
 });

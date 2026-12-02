@@ -6,7 +6,6 @@ import {
 } from './BrowserConditionStore';
 import { readBrowserLocale } from './readBrowserLocale';
 import { getCookieValue } from './cookies';
-import { getStaticSpliceConfig } from './staticSplice';
 import {
   getBrowserConditionStore,
   isBrowserConditionStoreInitialized,
@@ -68,10 +67,6 @@ function getLocaleCandidates({
   locale,
 }: CreateBrowserConditionStoreParams): string[] {
   const candidates = [];
-  const staticLocale = getStaticSpliceConfig()?.locale;
-  if (staticLocale) {
-    candidates.push(staticLocale);
-  }
   if (locale) {
     candidates.push(...(Array.isArray(locale) ? locale : [locale]));
   }

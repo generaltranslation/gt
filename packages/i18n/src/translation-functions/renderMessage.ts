@@ -129,17 +129,6 @@ export type PrecomputedMessage = MessageTreeHashMetadata & {
   $_spliced?: true;
 };
 
-function isSplicedFallbackTree(
-  value: MessageTree | SplicedFallbackTree
-): value is SplicedFallbackTree {
-  return (
-    !Array.isArray(value) &&
-    typeof value === 'object' &&
-    value !== null &&
-    '$f' in value
-  );
-}
-
 const NO_VALUES: Record<string, unknown> = {};
 const NO_FORMATS: MessageFormats = {};
 
@@ -162,36 +151,15 @@ export function renderPrecomputedMessage(
   locale: string,
   lookupTranslation: LookupTreeTranslation | undefined
 ): string {
-  const rawTree = site.$_tree;
-  if (site.$_spliced) {
-    const fallback = isSplicedFallbackTree(rawTree);
-    const resolvedTree = fallback ? rawTree.$f : rawTree;
-    const formatLocale = fallback ? getI18nConfig().getDefaultLocale() : locale;
-    let output: string;
-    try {
-      output = formatTree(resolvedTree, formatLocale, values, formats);
-    } catch (error) {
-      warnOnce(
-        `format:${formatLocale}:spliced`,
-        createTranslationFormatWarning(
-          formatLocale,
-          site.$_hash ?? 'spliced',
-          error
-        )
-      );
-      return '';
-    }
-    return site.maxChars == null
-      ? output
-      : getI18nConfig().formatCutoff(output, {
-          locale: formatLocale,
-          maxChars: site.maxChars,
-        });
-  }
-  const tree = isSplicedFallbackTree(rawTree) ? rawTree.$f : rawTree;
+  const fallback = (site.$_tree as SplicedFallbackTree)?.$f;
+  const tree = fallback ?? (site.$_tree as MessageTree);
   const hash = site.$_hash ?? '';
   let translation: MessageTree | undefined;
-  if (lookupTranslation) {
+  if (site.$_spliced) {
+    translation = tree;
+    if (fallback) locale = getI18nConfig().getDefaultLocale();
+    lookupTranslation = undefined;
+  } else if (lookupTranslation) {
     const entry = lookupTranslation(
       tree,
       createMessageTreeLookupOptions(tree, locale, site)
@@ -202,7 +170,7 @@ export function renderPrecomputedMessage(
   }
 
   return formatTranslationOrSource(
-    tree,
+    site.$_spliced ? '' : tree,
     translation,
     values,
     formats,

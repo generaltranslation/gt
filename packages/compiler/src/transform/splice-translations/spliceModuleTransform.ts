@@ -10,6 +10,7 @@ import { createSlotPlaceholder } from './slotPlaceholders';
 // The function gt-react starts a single-page app with
 const INITIALIZE_SPA = 'initializeGTSPA';
 const CACHE_URL = 'cacheUrl';
+const RELOAD_OPTION = '_reload';
 const SPLICE_HEADER_IDENTIFIER = '__gt';
 
 // The hashes the compiler computes, which the build finds again in its chunks
@@ -96,15 +97,30 @@ export function dropSpliceCatalogLoader(ast: t.File): boolean {
         t.identifier(CACHE_URL),
         t.nullLiteral()
       );
+      const reloadFallback = t.objectProperty(
+        t.identifier(RELOAD_OPTION),
+        t.conditionalExpression(
+          t.binaryExpression(
+            '!==',
+            t.unaryExpression('typeof', t.identifier('window')),
+            t.stringLiteral('undefined')
+          ),
+          t.memberExpression(t.identifier('window'), t.identifier('__gtR')),
+          t.identifier('undefined')
+        )
+      );
       if (options === undefined) {
-        args.push(t.objectExpression([disabled]));
+        args.push(t.objectExpression([reloadFallback, disabled]));
       } else if (t.isObjectExpression(options)) {
+        const hasReload = options.properties.some(isReloadOption);
         options.properties = options.properties.filter(
           (property) => !isCatalogLoader(property) && !isCacheUrl(property)
         );
+        if (!hasReload) options.properties.unshift(reloadFallback);
         options.properties.push(disabled);
       } else if (t.isExpression(options)) {
         args[0] = t.objectExpression([
+          reloadFallback,
           t.spreadElement(options),
           t.objectProperty(
             t.identifier('loadTranslations'),
@@ -127,6 +143,15 @@ function isCacheUrl(property: t.ObjectExpression['properties'][number]) {
     !property.computed &&
     (t.isIdentifier(property.key, { name: CACHE_URL }) ||
       t.isStringLiteral(property.key, { value: CACHE_URL }))
+  );
+}
+
+function isReloadOption(property: t.ObjectExpression['properties'][number]) {
+  return (
+    !t.isSpreadElement(property) &&
+    !property.computed &&
+    (t.isIdentifier(property.key, { name: RELOAD_OPTION }) ||
+      t.isStringLiteral(property.key, { value: RELOAD_OPTION }))
   );
 }
 
