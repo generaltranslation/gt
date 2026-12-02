@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { mkdtemp, rename, rm } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
@@ -223,20 +223,82 @@ function decodePathname(rawTarget: string): string {
   }
 }
 
-function extractMissingModulePath(error: Error): string | undefined {
-  const start = error.message.indexOf("'");
+type NodeModuleError = NodeJS.ErrnoException & {
+  requireStack?: unknown;
+};
+
+function canonicalizePath(targetPath: string): string {
+  const resolved = path.resolve(targetPath);
+  const trailing: string[] = [];
+  let current = resolved;
+  while (!existsSync(current)) {
+    const parent = path.dirname(current);
+    if (parent === current) return resolved;
+    trailing.push(path.basename(current));
+    current = parent;
+  }
+  try {
+    return path.join(realpathSync(current), ...trailing.reverse());
+  } catch {
+    return resolved;
+  }
+}
+
+function isRelativeModuleSpecifier(specifier: string): boolean {
+  return (
+    specifier === '.' ||
+    specifier === '..' ||
+    specifier.startsWith('./') ||
+    specifier.startsWith('../') ||
+    specifier.startsWith('.\\') ||
+    specifier.startsWith('..\\')
+  );
+}
+
+function requiringModulePath(error: NodeModuleError): string | undefined {
+  if (
+    Array.isArray(error.requireStack) &&
+    typeof error.requireStack[0] === 'string' &&
+    error.requireStack[0].length > 0
+  ) {
+    return error.requireStack[0];
+  }
+  const marker = '\nRequire stack:\n- ';
+  const index = error.message.indexOf(marker);
+  if (index === -1) return undefined;
+  const start = index + marker.length;
+  const end = error.message.indexOf('\n', start);
+  const entry = (
+    end === -1 ? error.message.slice(start) : error.message.slice(start, end)
+  ).trim();
+  return entry.length > 0 ? entry : undefined;
+}
+
+function extractMissingModulePath(error: NodeModuleError): string | undefined {
+  const firstLine = error.message.split('\n', 1)[0];
+  const start = firstLine.indexOf("'");
   if (start === -1) return undefined;
-  const end = error.message.indexOf("'", start + 1);
-  if (end === -1) return undefined;
-  const target = error.message.slice(start + 1, end);
+  const importedFrom = firstLine.lastIndexOf("' imported from ");
+  const end = importedFrom > start ? importedFrom : firstLine.lastIndexOf("'");
+  if (end <= start) return undefined;
+  const target = firstLine.slice(start + 1, end);
   if (target.startsWith('file://')) {
     try {
-      return path.resolve(fileURLToPath(target));
+      return canonicalizePath(fileURLToPath(target));
     } catch {
       return undefined;
     }
   }
-  return path.resolve(target);
+  if (path.isAbsolute(target)) {
+    return canonicalizePath(target);
+  }
+  if (isRelativeModuleSpecifier(target)) {
+    const caller = requiringModulePath(error);
+    return caller !== undefined
+      ? canonicalizePath(path.resolve(path.dirname(caller), target))
+      : undefined;
+  }
+  return undefined;
 }
 
 function isMissingManifestError(
@@ -246,15 +308,16 @@ function isMissingManifestError(
 ): boolean {
   if (!(error instanceof Error)) return false;
   if (storeManifestMessages.has(error.message)) return true;
-  const code = (error as NodeJS.ErrnoException).code;
+  const moduleError = error as NodeModuleError;
+  const code = moduleError.code;
   if (code === 'ENOENT') {
-    const errorPath = (error as NodeJS.ErrnoException).path;
+    const errorPath = moduleError.path;
     return (
-      errorPath !== undefined && manifestFiles.has(path.resolve(errorPath))
+      errorPath !== undefined && manifestFiles.has(canonicalizePath(errorPath))
     );
   }
   if (code === 'ERR_MODULE_NOT_FOUND' || code === 'MODULE_NOT_FOUND') {
-    const missing = extractMissingModulePath(error);
+    const missing = extractMissingModulePath(moduleError);
     return missing !== undefined && manifestFiles.has(missing);
   }
   return false;
@@ -484,12 +547,20 @@ export function gtEdgeVite(options: GTEdgeViteOptions = {}): GTEdgeVitePlugin {
         existsSync(path.join(previewRoot!, stripSlashes(prefix))) ||
         (previewHeadersRoot !== undefined && existsSync(previewHeadersRoot));
       const manifestFiles = new Set<string>([
-        path.resolve(previewRoot!, stripLeadingSlashes(manifestPath)),
+        ...(previewRoot !== undefined
+          ? [
+              canonicalizePath(
+                path.resolve(previewRoot, stripLeadingSlashes(manifestPath))
+              ),
+            ]
+          : []),
         ...(movedManifestPath !== undefined && previewHeadersRoot !== undefined
           ? [
-              path.resolve(
-                previewHeadersRoot,
-                stripLeadingSlashes(movedManifestPath)
+              canonicalizePath(
+                path.resolve(
+                  previewHeadersRoot,
+                  stripLeadingSlashes(movedManifestPath)
+                )
               ),
             ]
           : []),
