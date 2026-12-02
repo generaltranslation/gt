@@ -82,6 +82,8 @@ export function createTanStackStartProxy(
     headersStore,
     cache,
     base,
+    cspNonce,
+    staticSlots,
     localizeDocuments = true,
     manifest,
     manifestPath,
@@ -132,6 +134,8 @@ export function createTanStackStartProxy(
     return localizeDocumentResponse(request, response, current, {
       resolveLocale: handlerOptions.resolveLocale,
       base,
+      cspNonce,
+      staticSlots,
       onError: reportError,
     });
   };

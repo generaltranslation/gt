@@ -59,6 +59,8 @@ export function createAstroMiddleware(
     headersStore,
     cache,
     base,
+    cspNonce,
+    staticSlots,
     localizeDocuments = true,
     manifest,
     manifestPath,
@@ -115,6 +117,8 @@ export function createAstroMiddleware(
     return localizeDocumentResponse(context.request, response, current, {
       resolveLocale: handlerOptions.resolveLocale,
       base,
+      cspNonce,
+      staticSlots,
       onError: reportError,
     });
   };

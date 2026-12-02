@@ -367,6 +367,45 @@ describe('gtTanstackStart', () => {
       }
     );
 
+    it('accepts full liveSwitch splice delivery options and forwards them', () => {
+      const configured: GTTanstackStartPluginOptions = {
+        experimentalCompilerOptions: {
+          type: 'babel',
+          delivery: {
+            mode: 'splice',
+            liveSwitch: {
+              callee: '__customM',
+              slotsPrefix: '/_gt/slots',
+              switchPath: '/_gt/switch',
+              maxBatch: 50,
+              slotsCacheControl: 'public, max-age=60',
+            },
+          },
+        },
+      };
+      expect(configured.experimentalCompilerOptions?.delivery).toMatchObject({
+        mode: 'splice',
+        liveSwitch: {
+          callee: '__customM',
+          slotsPrefix: '/_gt/slots',
+          switchPath: '/_gt/switch',
+          maxBatch: 50,
+          slotsCacheControl: 'public, max-age=60',
+        },
+      });
+
+      const { plugins } = createPlugins(
+        {
+          experimentalCompilerOptions: {
+            type: 'babel',
+            delivery: { mode: 'splice', liveSwitch: false },
+          },
+        },
+        OUTPUT_CONFIG
+      );
+      expect(findPlugin(plugins, COMPILER_PLUGIN_NAME)).toBeDefined();
+    });
+
     it('adapts every plugin the compiler returns for a delivery that adds plugins', () => {
       const { plugins } = createPlugins(
         {

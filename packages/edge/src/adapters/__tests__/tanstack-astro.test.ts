@@ -8,6 +8,7 @@ import { MemoryLruCache } from '../../caches/caches';
 import { MemoryAssetStore } from '../../stores/memoryStore';
 import { createAstroMiddleware } from '../astro';
 import { createAstroNodeMiddleware, gtEdgeAstro } from '../astroIntegration';
+import { localizeStaticPages } from '../staticPages';
 import { createTanStackStartProxy } from '../tanstackStart';
 import {
   APP,
@@ -545,4 +546,146 @@ describe('gtEdgeAstro guards and prerendered pages', () => {
       );
     }
   );
+});
+
+describe('liveSwitch SSR proxy and static pages', () => {
+  const APP_ID = 'appLayout01';
+  const LAZY_ID = 'lazyLayout2';
+  const LIVE_APP_SOURCE = `const __gt=__gtM("${APP_ID}","en",["Hello"]);\nimport "./vendor-789xyz.js";\nexport const lazy = () => import("./lazy-def456.js");\n`;
+  const LIVE_LAZY_SOURCE = `const __gt=__gtM("${LAZY_ID}","en",["Lazy page"]);\nexport const label = __gt[0];\n`;
+  const liveManifest = {
+    ...manifest,
+    liveSwitch: {},
+    chunks: {
+      [APP]: {
+        id: APP_ID,
+        slots: 1,
+        locales: {
+          en: {
+            hash: 'enlocale01',
+            headerFile: '/_gt-headers/en/apphead01.json',
+          },
+          fr: { hash: FR_HASH, headerFile: '/_gt-headers/fr/apphead01.json' },
+        },
+      },
+      [LAZY]: {
+        id: LAZY_ID,
+        slots: 1,
+        locales: {
+          en: {
+            hash: 'enlocale01',
+            headerFile: '/_gt-headers/en/lazyhead1.json',
+          },
+          fr: { hash: FR_HASH, headerFile: '/_gt-headers/fr/lazyhead1.json' },
+        },
+      },
+    },
+  };
+
+  function liveBuildFiles(): Record<string, string> {
+    return {
+      'assets/app-abc123.js': LIVE_APP_SOURCE,
+      'assets/lazy-def456.js': LIVE_LAZY_SOURCE,
+      'assets/vendor-789xyz.js': VENDOR_SOURCE,
+      'assets/app-abc123.css': 'body{}',
+      '_gt-headers/en/apphead01.json': '["Hello"]\n',
+      '_gt-headers/en/lazyhead1.json': '["Lazy page"]\n',
+      '_gt-headers/fr/apphead01.json': FR_APP_HEADER,
+      '_gt-headers/fr/lazyhead1.json': '["Page différée"]\n',
+      '_gt-headers/manifest.json': JSON.stringify(liveManifest),
+    };
+  }
+
+  it('serves /_gt/switch, /_gt/slots/:locale/:id.json, and injects live-switch runtime into default and localized TanStack Start SSR responses', async () => {
+    const store = new MemoryAssetStore({
+      chunks: {
+        [APP]: LIVE_APP_SOURCE,
+        [LAZY]: LIVE_LAZY_SOURCE,
+        [VENDOR]: VENDOR_SOURCE,
+      },
+      headers: {
+        '/_gt-headers/en/apphead01.json': '["Hello"]\n',
+        '/_gt-headers/en/lazyhead1.json': '["Lazy page"]\n',
+        '/_gt-headers/fr/apphead01.json': FR_APP_HEADER,
+        '/_gt-headers/fr/lazyhead1.json': '["Page différée"]\n',
+        '/_gt-headers/manifest.json': JSON.stringify(liveManifest),
+      },
+    });
+    const proxy = createTanStackStartProxy({ store, cspNonce: 'ssr-nonce' });
+    const fetch = proxy.wrapFetch(async () => htmlResponse(SSR_DOCUMENT));
+
+    const chunkRes = await fetch(request(localized(APP)));
+    expect(chunkRes.status).toBe(200);
+    expect(await chunkRes.text()).toContain(
+      `const __gt=__gtM("${APP_ID}","fr",["Bonjour"]);`
+    );
+
+    const switchRes = await fetch(
+      request(`/_gt/switch?locale=fr&chunks=${APP_ID},${LAZY_ID}`)
+    );
+    expect(switchRes.status).toBe(200);
+    expect(await switchRes.json()).toEqual({
+      locale: 'fr',
+      slots: {
+        [APP_ID]: ['Bonjour'],
+        [LAZY_ID]: ['Page différée'],
+      },
+    });
+
+    const slotRes = await fetch(request(`/_gt/slots/fr/${APP_ID}.json`));
+    expect(slotRes.status).toBe(200);
+    expect(await slotRes.json()).toEqual(['Bonjour']);
+
+    const defaultDoc = await (await fetch(request('/about'))).text();
+    expect(defaultDoc).toContain('<head><script nonce="ssr-nonce">');
+    expect(defaultDoc).toContain('"/_gt/switch"');
+    expect(defaultDoc).toContain(`src="${APP}"`);
+
+    const frDoc = await (await fetch(request('/fr/about'))).text();
+    expect(frDoc).toContain('<head><script nonce="ssr-nonce">');
+    expect(frDoc).toContain('"/_gt/switch"');
+    expect(frDoc).toContain(`src="${localized(APP)}"`);
+  });
+
+  it('injects live-switch runtime with staticSlots into default and localized static pages', async () => {
+    const dist = path.join(workDir, 'dist');
+    await writeTree(dist, {
+      ...liveBuildFiles(),
+      'index.html': SSR_DOCUMENT,
+      'about/index.html': SSR_DOCUMENT,
+      'fr/index.html': SSR_DOCUMENT,
+      'fr/about/index.html': SSR_DOCUMENT,
+      '_gt-headers/fr/index.html': SSR_DOCUMENT,
+    });
+
+    const result = await localizeStaticPages({
+      distDir: dist,
+      manifestPath: '/_gt-headers/manifest.json',
+    });
+
+    expect(result.skippedLocales).toEqual([]);
+    expect(result.pages.sort()).toEqual([
+      'about/index.html',
+      'fr/about/index.html',
+      'fr/index.html',
+      'index.html',
+    ]);
+
+    const readPage = (file: string) =>
+      readFileSync(path.join(dist, file), 'utf8');
+    const enHtml = readPage('about/index.html');
+    const frHtml = readPage('fr/about/index.html');
+
+    expect(enHtml).toContain('<head><script>');
+    expect(enHtml).toContain(`src="${APP}"`);
+    expect(enHtml).toContain('"/_gt/slots"');
+    expect(enHtml).not.toContain('"/_gt/switch"');
+
+    expect(frHtml).toContain('<head><script>');
+    expect(frHtml).toContain(`src="${localized(APP)}"`);
+    expect(frHtml).toContain('"/_gt/slots"');
+    expect(frHtml).not.toContain('"/_gt/switch"');
+
+    expect(readPage('_gt-headers/fr/index.html')).toBe(SSR_DOCUMENT);
+  });
 });

@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 import {
   APP,
@@ -314,5 +315,492 @@ describe('localizeDocumentResponse', () => {
     expect(String(onError.mock.calls[0][0])).toContain(
       "hashStrategy: 'locale'"
     );
+  });
+});
+
+const APP_ID = 'appLayout01';
+const LAZY_ID = 'lazyLayout2';
+
+const liveManifest = defineManifest({
+  ...manifest,
+  liveSwitch: {},
+  chunks: {
+    [APP]: {
+      id: APP_ID,
+      slots: 1,
+      locales: {
+        en: {
+          hash: 'enlocale01',
+          headerFile: '/_gt-headers/en/apphead01.json',
+        },
+        fr: {
+          hash: 'frlocale01',
+          headerFile: '/_gt-headers/fr/apphead01.json',
+        },
+      },
+    },
+    [LAZY]: {
+      id: LAZY_ID,
+      slots: 1,
+      locales: {
+        en: {
+          hash: 'enlocale01',
+          headerFile: '/_gt-headers/en/lazyhead1.json',
+        },
+        fr: {
+          hash: 'frlocale01',
+          headerFile: '/_gt-headers/fr/lazyhead1.json',
+        },
+      },
+    },
+  },
+});
+
+type LiveRuntimeApi = {
+  s: (nextLocale: string) => Promise<void>;
+  e: (enabled: boolean) => void;
+  r: (state: { locale: string; enableI18n?: boolean }) => Promise<void> | void;
+  o: (fn: () => void) => () => void;
+  u: (listener: () => void) => () => void;
+  v: () => number;
+  l: () => string | undefined;
+  g: () => boolean | undefined;
+};
+
+type LiveCallee = ((
+  id: string,
+  locale: string,
+  arr: unknown[]
+) => unknown[]) & {
+  i: <T>(load: () => Promise<T>, ids: string[]) => Promise<T>;
+};
+
+function extractInjectedScript(html: string): {
+  tag: string;
+  code: string;
+  index: number;
+} {
+  const start = html.indexOf('<script');
+  expect(start).toBeGreaterThanOrEqual(0);
+  const openEnd = html.indexOf('>', start);
+  const close = html.indexOf('</script>', openEnd);
+  expect(close).toBeGreaterThan(openEnd);
+  return {
+    tag: html.slice(start, openEnd + 1),
+    code: html.slice(openEnd + 1, close),
+    index: start,
+  };
+}
+
+function evalLiveScript(
+  html: string,
+  fetchImpl: (url: string) => Promise<Response>,
+  callee = '__gtM'
+) {
+  const { code } = extractInjectedScript(html);
+  const reload = vi.fn();
+  const documentElement = { lang: 'en' };
+  const fetchSpy = vi.fn(fetchImpl);
+  const win: Record<string, unknown> = {
+    fetch: fetchSpy,
+    location: { reload },
+    document: { documentElement },
+  };
+  runInNewContext(code, {
+    window: win,
+    encodeURIComponent,
+    Promise,
+    Set,
+    Object,
+    Array,
+    Error,
+    String,
+  });
+  return {
+    M: win[callee] as LiveCallee,
+    live: win.__gtLive as LiveRuntimeApi,
+    fetchSpy,
+    reload,
+    documentElement,
+  };
+}
+
+describe('liveSwitch HTML injection', () => {
+  const request = (pathname: string, headers?: HeadersInit) =>
+    new Request(`${ORIGIN}${pathname}`, { headers });
+
+  it('does not inject when manifest.liveSwitch is null', async () => {
+    expect(rewriteSsrAssetTags(SSR_DOCUMENT, validated, 'en')).toBe(
+      SSR_DOCUMENT
+    );
+    expect(rewriteSsrAssetTags(SSR_DOCUMENT, validated, 'fr')).toBe(
+      LOCALIZED_DOCUMENT
+    );
+    const res = localizeDocumentResponse(
+      request('/about'),
+      htmlResponse(SSR_DOCUMENT),
+      validated
+    );
+    expect(await res.text()).toBe(SSR_DOCUMENT);
+  });
+
+  it('injects the live-switch script right after <head> for defaultLocale, target locale, and i18n-disabled documents', async () => {
+    const withCookie = defineManifest({
+      ...liveManifest,
+      enableI18nCookieName: 'gt-enable-i18n',
+    });
+
+    const defaultRes = localizeDocumentResponse(
+      request('/about'),
+      htmlResponse(SSR_DOCUMENT),
+      withCookie
+    );
+    const defaultHtml = await defaultRes.text();
+    expect(defaultHtml).toContain(`src="${APP}"`);
+    expect(defaultHtml).toContain('<head><script>');
+    expect(defaultHtml.indexOf('__gtLive')).toBeLessThan(
+      defaultHtml.indexOf('<script type="module"')
+    );
+    expect(defaultRes.headers.get('content-length')).toBeNull();
+    expect(defaultRes.headers.get('vary')).toBe('Cookie');
+
+    const localizedRes = localizeDocumentResponse(
+      request('/fr/about'),
+      htmlResponse(SSR_DOCUMENT),
+      withCookie
+    );
+    const localizedHtml = await localizedRes.text();
+    expect(localizedHtml).toContain(`src="${localized(APP)}"`);
+    expect(localizedHtml).toContain('<head><script>');
+    expect(localizedHtml).toContain('"fr"');
+
+    const disabledRes = localizeDocumentResponse(
+      request('/fr/about', { cookie: 'gt-enable-i18n=false' }),
+      htmlResponse(SSR_DOCUMENT),
+      withCookie
+    );
+    const disabledHtml = await disabledRes.text();
+    expect(disabledHtml).toContain(`src="${APP}"`);
+    expect(disabledHtml).toContain('<head><script>');
+    expect(disabledRes.headers.get('cache-control')).toBe('private, no-store');
+    expect(disabledRes.headers.get('vary')).toBe('Cookie');
+  });
+
+  it('still injects into a locale whose chunks do not share one hash', async () => {
+    const mixed = defineManifest({
+      ...liveManifest,
+      chunks: {
+        ...liveManifest.chunks,
+        [LAZY]: {
+          id: LAZY_ID,
+          slots: 1,
+          locales: {
+            en: { hash: 'enlazy0002', headerFile: '/_gt-headers/en/lazy.json' },
+            fr: { hash: 'frlazy0002', headerFile: '/_gt-headers/fr/lazy.json' },
+          },
+        },
+      },
+      passthroughChunks: [],
+    });
+    const onError = vi.fn();
+    const res = localizeDocumentResponse(
+      request('/fr/about'),
+      htmlResponse(SSR_DOCUMENT),
+      mixed,
+      { onError }
+    );
+    const html = await res.text();
+    expect(html).toContain(`src="${APP}"`);
+    expect(html).toContain('<head><script>');
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('injects before the first <script> when there is no <head>', async () => {
+    const fragment = `<div id="app"></div><script type="module" src="${APP}"></script>`;
+    const rewritten = rewriteSsrAssetTags(fragment, liveManifest, 'en');
+    expect(rewritten.startsWith('<div id="app"></div><script>')).toBe(true);
+    expect(rewritten.indexOf('__gtLive')).toBeLessThan(
+      rewritten.indexOf(`<script type="module" src="${APP}"`)
+    );
+
+    const streamedRes = wrapHtmlResponse(
+      new Response(byteStream(fragment), {
+        headers: { 'content-type': 'text/html' },
+      }),
+      liveManifest,
+      'en'
+    );
+    expect(await streamedRes.text()).toBe(rewritten);
+  });
+
+  it('handles <head> with attributes, comments, and split stream chunks byte by byte', async () => {
+    const html = `<!doctype html><!-- <head><script nonce="fake"></script> --><html><HEAD data-x="a>b"><style>/* </head> */</style><script nonce="stream-nonce" type="module" src="${APP}"></script></HEAD><body>hi</body></html>`;
+    const sync = rewriteSsrAssetTags(html, liveManifest, 'fr');
+    const streamedRes = wrapHtmlResponse(
+      new Response(byteStream(html), {
+        headers: { 'content-type': 'text/html' },
+      }),
+      liveManifest,
+      'fr'
+    );
+    const streamedHtml = await streamedRes.text();
+
+    expect(streamedHtml).toBe(sync);
+    expect(streamedHtml).toContain(
+      '<HEAD data-x="a>b"><script nonce="stream-nonce">'
+    );
+    expect(streamedHtml).toContain(`src="${localized(APP)}"`);
+  });
+
+  it('copies CSP nonce from body script or explicit options.cspNonce with escaping', () => {
+    const bodyNonceHtml = `<html><head><title>App</title></head><body><script data-nonce="ignore" nonce='body-n1' type="module" src="${APP}"></script></body></html>`;
+    const withBodyNonce = rewriteSsrAssetTags(
+      bodyNonceHtml,
+      liveManifest,
+      'en'
+    );
+    expect(withBodyNonce).toContain('<head><script nonce="body-n1">');
+
+    const withExplicit = rewriteSsrAssetTags(
+      bodyNonceHtml,
+      liveManifest,
+      'en',
+      { cspNonce: 'a"b<c>&d' }
+    );
+    expect(withExplicit).toContain(
+      '<head><script nonce="a&quot;b&lt;c&gt;&amp;d">'
+    );
+  });
+});
+
+describe('liveSwitch inline runtime behavior', () => {
+  const defaultHtml = rewriteSsrAssetTags(SSR_DOCUMENT, liveManifest, 'en');
+
+  it('registers slots, switches via batch endpoint, updates lang/subscribers/onSwitch, and hits cache on en -> fr -> en', async () => {
+    const { M, live, fetchSpy, reload, documentElement } = evalLiveScript(
+      defaultHtml,
+      async (url) => {
+        if (url === `/_gt/switch?locale=fr&chunks=${APP_ID}`) {
+          return Response.json({
+            locale: 'fr',
+            slots: { [APP_ID]: ['Bonjour'] },
+          });
+        }
+        return new Response('Not Found', { status: 404 });
+      }
+    );
+
+    const slots = M(APP_ID, 'en', ['Hello']);
+    expect(slots).toEqual(['Hello']);
+    expect(live.v()).toBe(0);
+    expect(live.l()).toBeUndefined();
+    expect(live.g()).toBeUndefined();
+
+    const sub = vi.fn();
+    const unsub = live.u(sub);
+    const onSwitch = vi.fn();
+    const offSwitch = live.o(onSwitch);
+
+    await live.s('fr');
+    expect(slots).toEqual(['Bonjour']);
+    expect(documentElement.lang).toBe('fr');
+    expect(live.l()).toBe('fr');
+    expect(live.v()).toBe(1);
+    expect(sub).toHaveBeenCalledTimes(1);
+    expect(onSwitch).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    // Switch back to initial locale: hits cache with zero extra fetches
+    await live.s('en');
+    expect(slots).toEqual(['Hello']);
+    expect(documentElement.lang).toBe('en');
+    expect(live.l()).toBe('en');
+    expect(live.v()).toBe(2);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    unsub();
+    offSwitch();
+    await live.s('fr');
+    expect(sub).toHaveBeenCalledTimes(2);
+    expect(onSwitch).toHaveBeenCalledTimes(2);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('falls back to slotsPrefix when switchPath returns 404/405 and uses staticSlots directly', async () => {
+    const fallback = evalLiveScript(defaultHtml, async (url) => {
+      if (url.startsWith('/_gt/switch')) {
+        return new Response('Not Found', { status: 404 });
+      }
+      if (url === `/_gt/slots/fr/${APP_ID}.json`) {
+        return Response.json(['Bonjour']);
+      }
+      if (url === `/_gt/slots/es/${APP_ID}.json`) {
+        return Response.json(['Hola']);
+      }
+      return new Response('Not Found', { status: 404 });
+    });
+
+    const slots = fallback.M(APP_ID, 'en', ['Hello']);
+    await fallback.live.s('fr');
+    expect(slots).toEqual(['Bonjour']);
+    expect(fallback.fetchSpy.mock.calls.map(([u]) => u)).toEqual([
+      `/_gt/switch?locale=fr&chunks=${APP_ID}`,
+      `/_gt/slots/fr/${APP_ID}.json`,
+    ]);
+
+    // Subsequent switches skip switchPath completely
+    await fallback.live.s('es');
+    expect(slots).toEqual(['Hola']);
+    expect(fallback.fetchSpy.mock.calls[2]?.[0]).toBe(
+      `/_gt/slots/es/${APP_ID}.json`
+    );
+
+    const staticHtml = rewriteSsrAssetTags(SSR_DOCUMENT, liveManifest, 'en', {
+      staticSlots: true,
+    });
+    const direct = evalLiveScript(staticHtml, async (url) => {
+      if (url === `/_gt/slots/fr/${APP_ID}.json`) {
+        return Response.json(['Bonjour']);
+      }
+      return new Response('Not Found', { status: 404 });
+    });
+    const staticSlots = direct.M(APP_ID, 'en', ['Hello']);
+    await direct.live.s('fr');
+    expect(staticSlots).toEqual(['Bonjour']);
+    expect(direct.fetchSpy.mock.calls.map(([u]) => u)).toEqual([
+      `/_gt/slots/fr/${APP_ID}.json`,
+    ]);
+  });
+
+  it('handles __gtM.i fast path and post-switch parallel fetch in both completion orders', async () => {
+    let resolveSlots!: (res: Response) => void;
+    const { M, live, fetchSpy } = evalLiveScript(defaultHtml, async (url) => {
+      if (url === `/_gt/switch?locale=fr&chunks=${APP_ID}`) {
+        return Response.json({
+          locale: 'fr',
+          slots: { [APP_ID]: ['Bonjour'] },
+        });
+      }
+      if (url === `/_gt/switch?locale=fr&chunks=${LAZY_ID}`) {
+        return new Promise<Response>((resolve) => {
+          resolveSlots = resolve;
+        });
+      }
+      return new Response('Not Found', { status: 404 });
+    });
+
+    // Fast path: cur === init skips slot fetches entirely
+    const fast = await M.i(async () => ({ ok: true }), [LAZY_ID]);
+    expect(fast).toEqual({ ok: true });
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    M(APP_ID, 'en', ['Hello']);
+    await live.s('fr');
+
+    // Post-switch: module finishes before slot fetch resolves
+    let lazySlots: unknown[] = [];
+    const pending = M.i(async () => {
+      lazySlots = M(LAZY_ID, 'en', ['Lazy page']);
+      return { lazySlots };
+    }, [LAZY_ID]);
+    await Promise.resolve();
+    resolveSlots(
+      Response.json({
+        locale: 'fr',
+        slots: { [LAZY_ID]: ['Page différée'] },
+      })
+    );
+    const loaded = await pending;
+    expect(loaded.lazySlots).toEqual(['Page différée']);
+  });
+
+  it('cancels stale out-of-order switches when a newer switch wins', async () => {
+    let resolveFr!: (res: Response) => void;
+    const { M, live, documentElement } = evalLiveScript(
+      defaultHtml,
+      async (url) => {
+        if (url.includes('locale=fr')) {
+          return new Promise<Response>((resolve) => {
+            resolveFr = resolve;
+          });
+        }
+        if (url.includes('locale=es')) {
+          return Response.json({
+            locale: 'es',
+            slots: { [APP_ID]: ['Hola'] },
+          });
+        }
+        return new Response('Not Found', { status: 404 });
+      }
+    );
+
+    const slots = M(APP_ID, 'en', ['Hello']);
+    const slowFr = live.s('fr');
+    const fastEs = live.s('es');
+    await fastEs;
+    expect(slots).toEqual(['Hola']);
+    expect(documentElement.lang).toBe('es');
+    expect(live.l()).toBe('es');
+
+    resolveFr(
+      Response.json({ locale: 'fr', slots: { [APP_ID]: ['Bonjour'] } })
+    );
+    await slowFr;
+    expect(slots).toEqual(['Hola']);
+    expect(documentElement.lang).toBe('es');
+    expect(live.l()).toBe('es');
+  });
+
+  it('reloads on deploy-skew 404 or slot length mismatch without partial mutation', async () => {
+    const skew = evalLiveScript(defaultHtml, async () => {
+      return new Response('Not Found', {
+        status: 404,
+        headers: { 'x-gt-edge-error': 'unknown-chunk' },
+      });
+    });
+    const skewSlots = skew.M(APP_ID, 'en', ['Hello']);
+    await skew.live.s('fr');
+    expect(skew.reload).toHaveBeenCalledTimes(1);
+    expect(skewSlots).toEqual(['Hello']);
+    expect(skew.live.v()).toBe(0);
+
+    const mismatch = evalLiveScript(defaultHtml, async () =>
+      Response.json({
+        locale: 'fr',
+        slots: { [APP_ID]: ['Bonjour', 'extra'] },
+      })
+    );
+    const mismatchSlots = mismatch.M(APP_ID, 'en', ['Hello']);
+    await mismatch.live.s('fr');
+    expect(mismatch.reload).toHaveBeenCalledTimes(1);
+    expect(mismatchSlots).toEqual(['Hello']);
+    expect(mismatch.live.v()).toBe(0);
+  });
+
+  it('handles enableI18n toggles via e() and r()', async () => {
+    const { M, live } = evalLiveScript(defaultHtml, async () =>
+      Response.json({ locale: 'fr', slots: { [APP_ID]: ['Bonjour'] } })
+    );
+    const slots = M(APP_ID, 'en', ['Hello']);
+    const sub = vi.fn();
+    const onSwitch = vi.fn();
+    live.u(sub);
+    live.o(onSwitch);
+
+    live.e(false);
+    expect(live.g()).toBe(false);
+    expect(live.v()).toBe(1);
+    expect(sub).toHaveBeenCalledTimes(1);
+
+    await live.r({ locale: 'fr', enableI18n: true });
+    expect(live.g()).toBe(true);
+    expect(slots).toEqual(['Bonjour']);
+    expect(live.v()).toBe(2);
+    expect(onSwitch).toHaveBeenCalledTimes(1);
+
+    await live.r({ locale: 'fr', enableI18n: false });
+    expect(live.g()).toBe(false);
+    expect(live.v()).toBe(3);
+    expect(onSwitch).toHaveBeenCalledTimes(2);
   });
 });

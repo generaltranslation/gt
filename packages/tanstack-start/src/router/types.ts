@@ -53,6 +53,8 @@ export type GTIntegrableRouter = {
   };
   /** True while Start renders a prerendered SPA shell (Router >= 1.159). */
   isShell?: () => boolean;
+  /** Re-runs route loaders in place after a live locale switch. */
+  invalidate?: () => unknown;
 };
 
 /**
