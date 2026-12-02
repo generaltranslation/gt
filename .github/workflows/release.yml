@@ -166,32 +166,60 @@ jobs:
         run: |
           published_packages='${{ steps.changesets.outputs.publishedPackages }}'
           version=$(jq -r .version packages/cli/package.json)
+          binaries="gt-darwin-x64 gt-darwin-arm64 gt-linux-x64 gt-linux-arm64 gt-win32-x64.exe"
 
           etag() {
             curl --silent --fail --head --retry 3 "https://assets.gtx.dev/cli/$1" | tr -d '\r' | grep -i '^etag:' | cut -d' ' -f2
           }
 
+          versioned_uploaded() {
+            for binary in $binaries; do
+              [ -n "$(etag "v${version}/${binary}")" ] || return 1
+            done
+          }
+
           # Comparing ETags also catches a failed upload to latest after the versioned upload succeeded.
-          binaries_uploaded() {
-            for binary in gt-darwin-x64 gt-darwin-arm64 gt-linux-x64 gt-linux-arm64 gt-win32-x64.exe; do
+          latest_uploaded() {
+            for binary in $binaries; do
               versioned=$(etag "v${version}/${binary}")
               [ -n "$versioned" ] && [ "$versioned" = "$(etag "latest/${binary}")" ] || return 1
             done
           }
 
+          build=false
+          upload_latest=false
+          publish_npm=false
           if [ -n "$published_packages" ] && echo "$published_packages" | jq -e 'any(.[]; .name == "gt")' > /dev/null; then
-            echo "should_release_bin=true" >> $GITHUB_OUTPUT
-          elif npm view "gt@${version}" version > /dev/null 2>&1 && ! binaries_uploaded; then
-            # A previous run published gt but failed before its binaries
-            # reached R2; finish it on this run.
-            echo "should_release_bin=true" >> $GITHUB_OUTPUT
-          else
-            echo "should_release_bin=false" >> $GITHUB_OUTPUT
+            build=true
+            upload_latest=true
+            publish_npm=true
+          elif npm view "gt@${version}" version > /dev/null 2>&1; then
+            # A previous run published gt but not all of its binaries. Once
+            # every versioned binary is on R2, the rest is finished from those,
+            # so a later commit never replaces what was released.
+            if ! versioned_uploaded; then
+              build=true
+              upload_latest=true
+              publish_npm=true
+            else
+              latest_uploaded || upload_latest=true
+              (cd packages/cli && node scripts/binary-packages.mjs published) || publish_npm=true
+            fi
           fi
+          restore=false
+          if [ "$build" = false ] && { [ "$upload_latest" = true ] || [ "$publish_npm" = true ]; }; then
+            restore=true
+          fi
+          {
+            echo "build=$build"
+            echo "restore=$restore"
+            echo "upload_latest=$upload_latest"
+            echo "publish_npm=$publish_npm"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Extract gt version
         id: gt-version
-        if: steps.check-gt.outputs.should_release_bin == 'true'
+        if: steps.check-gt.outputs.build == 'true' || steps.check-gt.outputs.restore == 'true'
         run: |
           version=$(jq -er .version packages/cli/package.json)
           echo "version=$version" >> $GITHUB_OUTPUT
@@ -199,17 +227,33 @@ jobs:
       - name: Build gt binary dependencies
         # A binary self-heal can land on a versioning run, which skipped the
         # package build; the binary build needs its workspace deps' dist.
-        if: steps.changeset-state.outputs.has_changesets == 'true' && steps.check-gt.outputs.should_release_bin == 'true'
+        if: steps.changeset-state.outputs.has_changesets == 'true' && steps.check-gt.outputs.build == 'true'
         run: pnpm exec turbo run build:release --filter='gt^...'
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
 
       - name: Build gt binaries
-        if: steps.check-gt.outputs.should_release_bin == 'true'
+        if: steps.check-gt.outputs.build == 'true'
         run: pnpm --filter gt run build:bin:clean
 
+      # The bin release must match the gt release it extends: the released
+      # binaries from R2 and the JavaScript CLI published to npm.
+      - name: Download the released gt binaries and JavaScript CLI
+        if: steps.check-gt.outputs.restore == 'true'
+        run: |
+          mkdir -p packages/cli/binaries
+          for binary in gt-darwin-x64 gt-darwin-arm64 gt-linux-x64 gt-linux-arm64 gt-win32-x64.exe; do
+            curl --silent --show-error --fail --retry 3 --output "packages/cli/binaries/${binary}" "https://assets.gtx.dev/cli/v${VERSION}/${binary}"
+          done
+          tarball=$(npm pack "gt@${VERSION}" --pack-destination "$RUNNER_TEMP" --json | jq -er '.[0].filename')
+          tar -xzf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP" package/dist
+          rm -rf packages/cli/dist
+          mv "$RUNNER_TEMP/package/dist" packages/cli/dist
+        env:
+          VERSION: ${{ steps.gt-version.outputs.version }}
+
       - name: Upload gt binaries to R2
-        if: steps.check-gt.outputs.should_release_bin == 'true'
+        if: steps.check-gt.outputs.build == 'true'
         uses: ryand56/r2-upload-action@b801a390acbdeb034c5e684ff5e1361c06639e7c # v1.4
         with:
           r2-account-id: ${{ secrets.R2_ACCOUNT_ID }}
@@ -220,7 +264,7 @@ jobs:
           destination-dir: cli/v${{ steps.gt-version.outputs.version }}
 
       - name: Upload gt binaries to R2 (latest)
-        if: steps.check-gt.outputs.should_release_bin == 'true'
+        if: steps.check-gt.outputs.upload_latest == 'true'
         uses: ryand56/r2-upload-action@b801a390acbdeb034c5e684ff5e1361c06639e7c # v1.4
         with:
           r2-account-id: ${{ secrets.R2_ACCOUNT_ID }}
@@ -235,7 +279,7 @@ jobs:
       # project hit PyPI's default 10 GiB quota, so uploads fail with
       # "400 Bad Request" and block the npm binary releases below.
       # - name: Publish gtx-cli to PyPI
-      #   if: steps.check-gt.outputs.should_release_bin == 'true'
+      #   if: steps.check-gt.outputs.build == 'true'
       #   working-directory: packages/cli/pypi
       #   run: |
       #     python -m pip install --upgrade build twine
@@ -244,34 +288,14 @@ jobs:
       #     TWINE_USERNAME: __token__
       #     TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
 
-      # TODO: Re-enable once the binaries are split into per-platform npm
-      # packages. A single tarball holding all five Bun binaries is now over
-      # npm's size limit, so the publish fails with "413 Payload Too Large".
-      # - name: Release gt binary to npm
-      #   if: steps.check-gt.outputs.should_release_bin == 'true'
-      #   run: |
-      #     pnpm --filter gt run bin:prep
-      #     bin_version="${{ steps.gt-version.outputs.version }}-bin.0"
-      #     # The registry intermittently rejects the short-lived trusted
-      #     # publishing token partway through these large uploads; each retry
-      #     # is a fresh npm invocation and a fresh OIDC token exchange.
-      #     for attempt in 1 2 3 4 5; do
-      #       if pnpm --filter gt publish --tag bin --no-git-checks; then
-      #         break
-      #       fi
-      #       if npm view "gt@${bin_version}" version > /dev/null 2>&1; then
-      #         echo "gt@${bin_version} reached the registry despite the error"
-      #         break
-      #       fi
-      #       if [ "$attempt" = 5 ]; then
-      #         echo "Publishing gt@${bin_version} failed after ${attempt} attempts"
-      #         exit 1
-      #       fi
-      #       echo "Publish attempt ${attempt} failed, retrying in 30s"
-      #       sleep 30
-      #     done
-      #     pnpm --filter gt run bin:restore
-      #     pnpm --filter gt run build:clean
+      # Publishes @generaltranslation/gt-<os>-<cpu> for each binary, then
+      # gt@<version>-bin.0, which depends on them. A failure here fails the
+      # job at the end, after the other CLI's binaries reach R2.
+      - name: Release gt binary to npm
+        id: gt-npm
+        if: steps.check-gt.outputs.publish_npm == 'true'
+        continue-on-error: true
+        run: pnpm --filter gt run bin:publish
 
       # gtx-cli (backward-compat wrapper, lives in packages/gtx-cli/)
       - name: Check if gtx-cli binary release is needed
@@ -279,32 +303,60 @@ jobs:
         run: |
           published_packages='${{ steps.changesets.outputs.publishedPackages }}'
           version=$(jq -r .version packages/gtx-cli/package.json)
+          binaries="gtx-cli-darwin-x64 gtx-cli-darwin-arm64 gtx-cli-linux-x64 gtx-cli-linux-arm64 gtx-cli-win32-x64.exe"
 
           etag() {
             curl --silent --fail --head --retry 3 "https://assets.gtx.dev/gtx-cli/$1" | tr -d '\r' | grep -i '^etag:' | cut -d' ' -f2
           }
 
+          versioned_uploaded() {
+            for binary in $binaries; do
+              [ -n "$(etag "v${version}/${binary}")" ] || return 1
+            done
+          }
+
           # Comparing ETags also catches a failed upload to latest after the versioned upload succeeded.
-          binaries_uploaded() {
-            for binary in gtx-cli-darwin-x64 gtx-cli-darwin-arm64 gtx-cli-linux-x64 gtx-cli-linux-arm64 gtx-cli-win32-x64.exe; do
+          latest_uploaded() {
+            for binary in $binaries; do
               versioned=$(etag "v${version}/${binary}")
               [ -n "$versioned" ] && [ "$versioned" = "$(etag "latest/${binary}")" ] || return 1
             done
           }
 
+          build=false
+          upload_latest=false
+          publish_npm=false
           if [ -n "$published_packages" ] && echo "$published_packages" | jq -e 'any(.[]; .name == "gtx-cli")' > /dev/null; then
-            echo "should_release_bin=true" >> $GITHUB_OUTPUT
-          elif npm view "gtx-cli@${version}" version > /dev/null 2>&1 && ! binaries_uploaded; then
-            # A previous run published gtx-cli but failed before its binaries
-            # reached R2; finish it on this run.
-            echo "should_release_bin=true" >> $GITHUB_OUTPUT
-          else
-            echo "should_release_bin=false" >> $GITHUB_OUTPUT
+            build=true
+            upload_latest=true
+            publish_npm=true
+          elif npm view "gtx-cli@${version}" version > /dev/null 2>&1; then
+            # A previous run published gtx-cli but not all of its binaries. Once
+            # every versioned binary is on R2, the rest is finished from those,
+            # so a later commit never replaces what was released.
+            if ! versioned_uploaded; then
+              build=true
+              upload_latest=true
+              publish_npm=true
+            else
+              latest_uploaded || upload_latest=true
+              (cd packages/gtx-cli && node ../cli/scripts/binary-packages.mjs published) || publish_npm=true
+            fi
           fi
+          restore=false
+          if [ "$build" = false ] && { [ "$upload_latest" = true ] || [ "$publish_npm" = true ]; }; then
+            restore=true
+          fi
+          {
+            echo "build=$build"
+            echo "restore=$restore"
+            echo "upload_latest=$upload_latest"
+            echo "publish_npm=$publish_npm"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Extract gtx-cli version
         id: gtx-cli-version
-        if: steps.check-gtx-cli.outputs.should_release_bin == 'true'
+        if: steps.check-gtx-cli.outputs.build == 'true' || steps.check-gtx-cli.outputs.restore == 'true'
         run: |
           version=$(jq -er .version packages/gtx-cli/package.json)
           echo "version=$version" >> $GITHUB_OUTPUT
@@ -312,17 +364,33 @@ jobs:
       - name: Build gtx-cli binary dependencies
         # A binary self-heal can land on a versioning run, which skipped the
         # package build; the binary build needs its workspace deps' dist.
-        if: steps.changeset-state.outputs.has_changesets == 'true' && steps.check-gtx-cli.outputs.should_release_bin == 'true'
+        if: steps.changeset-state.outputs.has_changesets == 'true' && steps.check-gtx-cli.outputs.build == 'true'
         run: pnpm exec turbo run build:release --filter='gtx-cli^...'
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
 
       - name: Build gtx-cli binaries
-        if: steps.check-gtx-cli.outputs.should_release_bin == 'true'
+        if: steps.check-gtx-cli.outputs.build == 'true'
         run: pnpm --filter gtx-cli run build:bin:clean
 
+      # The bin release must match the gtx-cli release it extends: the released
+      # binaries from R2 and the JavaScript CLI published to npm.
+      - name: Download the released gtx-cli binaries and JavaScript CLI
+        if: steps.check-gtx-cli.outputs.restore == 'true'
+        run: |
+          mkdir -p packages/gtx-cli/binaries
+          for binary in gtx-cli-darwin-x64 gtx-cli-darwin-arm64 gtx-cli-linux-x64 gtx-cli-linux-arm64 gtx-cli-win32-x64.exe; do
+            curl --silent --show-error --fail --retry 3 --output "packages/gtx-cli/binaries/${binary}" "https://assets.gtx.dev/gtx-cli/v${VERSION}/${binary}"
+          done
+          tarball=$(npm pack "gtx-cli@${VERSION}" --pack-destination "$RUNNER_TEMP" --json | jq -er '.[0].filename')
+          tar -xzf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP" package/dist
+          rm -rf packages/gtx-cli/dist
+          mv "$RUNNER_TEMP/package/dist" packages/gtx-cli/dist
+        env:
+          VERSION: ${{ steps.gtx-cli-version.outputs.version }}
+
       - name: Upload gtx-cli binaries to R2
-        if: steps.check-gtx-cli.outputs.should_release_bin == 'true'
+        if: steps.check-gtx-cli.outputs.build == 'true'
         uses: ryand56/r2-upload-action@b801a390acbdeb034c5e684ff5e1361c06639e7c # v1.4
         with:
           r2-account-id: ${{ secrets.R2_ACCOUNT_ID }}
@@ -333,7 +401,7 @@ jobs:
           destination-dir: gtx-cli/v${{ steps.gtx-cli-version.outputs.version }}
 
       - name: Upload gtx-cli binaries to R2 (latest)
-        if: steps.check-gtx-cli.outputs.should_release_bin == 'true'
+        if: steps.check-gtx-cli.outputs.upload_latest == 'true'
         uses: ryand56/r2-upload-action@b801a390acbdeb034c5e684ff5e1361c06639e7c # v1.4
         with:
           r2-account-id: ${{ secrets.R2_ACCOUNT_ID }}
@@ -343,34 +411,20 @@ jobs:
           source-dir: packages/gtx-cli/binaries
           destination-dir: gtx-cli/latest
 
-      # TODO: Re-enable once the binaries are split into per-platform npm
-      # packages. A single tarball holding all five Bun binaries is now over
-      # npm's size limit, so the publish fails with "413 Payload Too Large".
-      # - name: Release gtx-cli binary to npm
-      #   if: steps.check-gtx-cli.outputs.should_release_bin == 'true'
-      #   run: |
-      #     pnpm --filter gtx-cli run bin:prep
-      #     bin_version="${{ steps.gtx-cli-version.outputs.version }}-bin.0"
-      #     # The registry intermittently rejects the short-lived trusted
-      #     # publishing token partway through these large uploads; each retry
-      #     # is a fresh npm invocation and a fresh OIDC token exchange.
-      #     for attempt in 1 2 3 4 5; do
-      #       if pnpm --filter gtx-cli publish --tag bin --no-git-checks; then
-      #         break
-      #       fi
-      #       if npm view "gtx-cli@${bin_version}" version > /dev/null 2>&1; then
-      #         echo "gtx-cli@${bin_version} reached the registry despite the error"
-      #         break
-      #       fi
-      #       if [ "$attempt" = 5 ]; then
-      #         echo "Publishing gtx-cli@${bin_version} failed after ${attempt} attempts"
-      #         exit 1
-      #       fi
-      #       echo "Publish attempt ${attempt} failed, retrying in 30s"
-      #       sleep 30
-      #     done
-      #     pnpm --filter gtx-cli run bin:restore
-      #     pnpm --filter gtx-cli run build:clean
+      # Publishes @generaltranslation/gtx-cli-<os>-<cpu> for each binary, then
+      # gtx-cli@<version>-bin.0, which depends on them. A failure here fails the
+      # job in the next step.
+      - name: Release gtx-cli binary to npm
+        id: gtx-cli-npm
+        if: steps.check-gtx-cli.outputs.publish_npm == 'true'
+        continue-on-error: true
+        run: pnpm --filter gtx-cli run bin:publish
+
+      - name: Fail if a binary npm release failed
+        if: steps.gt-npm.outcome == 'failure' || steps.gtx-cli-npm.outcome == 'failure'
+        run: |
+          echo "::error::Publishing the gt or gtx-cli binary release to npm failed. The next run on main retries it."
+          exit 1
 
   samsara-release:
     if: github.ref_name == 'samsara'
