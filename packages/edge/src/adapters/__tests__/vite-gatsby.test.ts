@@ -1,12 +1,13 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
+import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import express from 'express';
-import { build, createBuilder } from 'vite';
+import { build, createBuilder, preview as vitePreview } from 'vite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GTSpliceManifest } from '../../core/types';
 import { defineManifest, manifestFromStore } from '../../manifest/manifest';
@@ -525,6 +526,90 @@ describe('gtEdgeVite', () => {
     });
     const sidecarOrigin = await serve(preview(missingSidecar), client);
     expect((await fetch(`${sidecarOrigin}/`)).status).toBe(500);
+  });
+
+  it('resolves relative CommonJS require() manifest providers from the requiring module directory when preview runs from another directory', async () => {
+    const appDir = path.join(workDir, 'apps/web');
+    const client = path.join(appDir, 'dist/client');
+    await writeTree(appDir, {
+      'dist/client/index.html': '<p>Accueil</p>',
+      ...Object.fromEntries(
+        Object.entries(buildFiles()).map(([file, content]) => [
+          `dist/client/${file}`,
+          content,
+        ])
+      ),
+      'provider.cjs':
+        "module.exports = () => require('./dist/client/_gt-headers/manifest.json');\n",
+      'moved-provider.cjs':
+        "module.exports = () => require('./dist/server/gt/manifest.json');\n",
+      'unrelated-provider.cjs':
+        "module.exports = () => require('./other.json');\n",
+      'sidecar-provider.cjs':
+        "module.exports = () => require('./dist/client/_gt-headers/manifest.json.sha256');\n",
+    });
+    await materializeStatic({
+      distDir: client,
+      manifestPath: '/_gt-headers/manifest.json',
+    });
+
+    const requireFromTest = createRequire(import.meta.url);
+    const loadManifest = requireFromTest(
+      path.join(appDir, 'provider.cjs')
+    ) as () => GTSpliceManifest;
+    const previewServer = await vitePreview({
+      root: appDir,
+      configFile: false,
+      logLevel: 'silent',
+      build: { outDir: 'dist/client' },
+      preview: { host: '127.0.0.1', port: 0, strictPort: false },
+      plugins: [gtEdgeVite({ manifest: loadManifest })],
+    });
+    try {
+      const origin = previewServer.resolvedUrls?.local[0]?.replace(/\/$/, '');
+      expect(origin).toBeDefined();
+      const home = await fetch(`${origin}/`);
+      expect(home.status).toBe(200);
+      expect(await home.text()).toBe('<p>Accueil</p>');
+      const chunk = await fetch(`${origin}${localized(LAZY)}`);
+      expect(chunk.status).toBe(200);
+      expect(await chunk.text()).toBe(SPLICED_LAZY);
+      expect((await fetch(`${origin}/_gt-headers/manifest.json`)).status).toBe(
+        404
+      );
+    } finally {
+      await previewServer.close();
+    }
+
+    const loadMoved = requireFromTest(
+      path.join(appDir, 'moved-provider.cjs')
+    ) as () => GTSpliceManifest;
+    const movedPlugin = gtEdgeVite({
+      headersRoot: 'dist/server/gt',
+      manifest: loadMoved,
+    });
+    movedPlugin.configResolved({
+      root: appDir,
+      build: { outDir: 'dist/client' },
+    });
+    const movedOrigin = await serve(preview(movedPlugin), client);
+    expect((await fetch(`${movedOrigin}/`)).status).toBe(200);
+    const movedChunk = await fetch(`${movedOrigin}${localized(LAZY)}`);
+    expect(movedChunk.status).toBe(200);
+    expect(await movedChunk.text()).toBe(SPLICED_LAZY);
+
+    for (const file of ['unrelated-provider.cjs', 'sidecar-provider.cjs']) {
+      const loadBroken = requireFromTest(
+        path.join(appDir, file)
+      ) as () => GTSpliceManifest;
+      const brokenPlugin = gtEdgeVite({ manifest: loadBroken });
+      brokenPlugin.configResolved({
+        root: appDir,
+        build: { outDir: 'dist/client' },
+      });
+      const brokenOrigin = await serve(preview(brokenPlugin), client);
+      expect((await fetch(`${brokenOrigin}/`)).status).toBe(500);
+    }
   });
 
   it.each([
