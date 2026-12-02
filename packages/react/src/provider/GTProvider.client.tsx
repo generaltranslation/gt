@@ -8,7 +8,7 @@ import {
   useLocale,
   useLocaleDirection,
 } from '@generaltranslation/react-core/hooks';
-import { useEffect } from 'react';
+import { useLayoutEffect } from 'react';
 import { getCookieValue, setCookieValue } from '../condition-store/cookies';
 import { readBrowserLocale } from '../condition-store/readBrowserLocale';
 import { BrowserGTProvider } from './BrowserGTProvider';
@@ -48,7 +48,8 @@ function HtmlLocale() {
     ? chosenLocale
     : getI18nConfig().getDefaultLocale();
   const direction = useLocaleDirection(locale);
-  useEffect(() => {
+  // Before the browser paints, so no frame shows the new locale's text under the old language and direction.
+  useLayoutEffect(() => {
     document.documentElement.lang =
       getI18nConfig().resolveCanonicalLocale(locale);
     document.documentElement.dir = direction;
