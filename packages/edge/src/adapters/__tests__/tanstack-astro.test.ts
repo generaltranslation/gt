@@ -1,8 +1,15 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import {
+  brotliCompressSync,
+  brotliDecompressSync,
+  gunzipSync,
+  gzipSync,
+} from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryLruCache } from '../../caches/caches';
 import { MemoryAssetStore } from '../../stores/memoryStore';
@@ -143,7 +150,7 @@ describe('createTanStackStartProxy', () => {
 
   it.each([
     ['the default locale', '/about', {}],
-    ['a compressed document', '/fr/about', { 'content-encoding': 'br' }],
+    ['a compressed document', '/fr/about', { 'content-encoding': 'zstd' }],
   ])('leaves %s unchanged', async (_name, pathname, headers) => {
     const proxy = createTanStackStartProxy({ store: createStore() });
     const original = htmlResponse(SSR_DOCUMENT, headers);
@@ -752,5 +759,150 @@ describe('liveSwitch SSR proxy and static pages', () => {
     expect(frHtml).not.toContain('"/_gt/switch"');
 
     expect(readPage('_gt-headers/fr/index.html')).toBe(SSR_DOCUMENT);
+  });
+
+  it('delivers a nonce-free SSR shell through createTanStackStartProxy before a deferred chunk arrives', async () => {
+    const store = new MemoryAssetStore({
+      chunks: {
+        [APP]: LIVE_APP_SOURCE,
+        [LAZY]: LIVE_LAZY_SOURCE,
+        [VENDOR]: VENDOR_SOURCE,
+      },
+      headers: {
+        '/_gt-headers/en/apphead01.json': '["Hello"]\n',
+        '/_gt-headers/en/lazyhead1.json': '["Lazy page"]\n',
+        '/_gt-headers/fr/apphead01.json': FR_APP_HEADER,
+        '/_gt-headers/fr/lazyhead1.json': '["Page différée"]\n',
+        '/_gt-headers/manifest.json': JSON.stringify(liveManifest),
+      },
+    });
+    const proxy = createTanStackStartProxy({ store });
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder();
+    let releaseSecondChunk!: () => void;
+    const secondChunkGate = new Promise<void>((resolve) => {
+      releaseSecondChunk = resolve;
+    });
+    const shell = `<!doctype html><html><head><script type="module" src="${APP}"></script></head><body><div id="shell">Loading</div>`;
+    const deferred = '<div id="deferred">Loaded</div></body></html>';
+
+    const handler = proxy.wrapFetch(
+      async () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            async start(controller) {
+              controller.enqueue(encoder.encode(shell));
+              await secondChunkGate;
+              controller.enqueue(encoder.encode(deferred));
+              controller.close();
+            },
+          }),
+          { headers: { 'content-type': 'text/html; charset=utf-8' } }
+        )
+    );
+
+    const res = await handler(request('/fr/about'));
+    const reader = res.body!.getReader();
+    const first = await Promise.race([
+      reader.read(),
+      new Promise<'timeout'>((resolve) =>
+        setTimeout(() => resolve('timeout'), 200)
+      ),
+    ]);
+    expect(first).not.toBe('timeout');
+    const firstChunkText = decoder.decode(
+      (first as ReadableStreamReadResult<Uint8Array>).value,
+      { stream: true }
+    );
+    expect(firstChunkText).toContain('<head><script>');
+    expect(firstChunkText).toContain(`src="${localized(APP)}"`);
+    expect(firstChunkText).toContain('Loading');
+    expect(firstChunkText).not.toContain('Loaded');
+
+    releaseSecondChunk();
+    let tail = '';
+    while (true) {
+      const next = await reader.read();
+      if (next.done) break;
+      tail += decoder.decode(next.value, { stream: true });
+    }
+    tail += decoder.decode();
+    expect(tail).toBe(deferred);
+  });
+
+  it('localizes a fetched gzip origin response and a raw Brotli response through createTanStackStartProxy', async () => {
+    const store = new MemoryAssetStore({
+      chunks: {
+        [APP]: LIVE_APP_SOURCE,
+        [LAZY]: LIVE_LAZY_SOURCE,
+        [VENDOR]: VENDOR_SOURCE,
+      },
+      headers: {
+        '/_gt-headers/en/apphead01.json': '["Hello"]\n',
+        '/_gt-headers/en/lazyhead1.json': '["Lazy page"]\n',
+        '/_gt-headers/fr/apphead01.json': FR_APP_HEADER,
+        '/_gt-headers/fr/lazyhead1.json': '["Page différée"]\n',
+        '/_gt-headers/manifest.json': JSON.stringify(liveManifest),
+      },
+    });
+    const proxy = createTanStackStartProxy({ store });
+
+    // Real HTTP server sending gzipped HTML so fetch() returns a decoded body with Content-Encoding: gzip
+    const gzippedPayload = gzipSync(Buffer.from(SSR_DOCUMENT, 'utf8'));
+    const server = createServer((_req, res) => {
+      res.writeHead(200, {
+        'content-type': 'text/html; charset=utf-8',
+        'content-encoding': 'gzip',
+        'content-length': String(gzippedPayload.byteLength),
+      });
+      res.end(gzippedPayload);
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, '127.0.0.1', resolve)
+    );
+    const address = server.address();
+    if (!address || typeof address === 'string') {
+      server.close();
+      throw new Error('Expected TCP server address');
+    }
+    try {
+      const originUrl = `http://127.0.0.1:${address.port}/fr/about`;
+      const fetchedProxy = proxy.wrapFetch(async () => fetch(originUrl));
+      const fetchedRes = await fetchedProxy(request('/fr/about'));
+      expect(fetchedRes.headers.get('content-encoding')).toBe('gzip');
+      expect(fetchedRes.headers.get('content-length')).toBeNull();
+      const gunzipped = gunzipSync(
+        Buffer.from(await fetchedRes.arrayBuffer())
+      ).toString('utf8');
+      expect(gunzipped).toContain('<head><script>');
+      expect(gunzipped).toContain('__gtM');
+      expect(gunzipped).toContain(`src="${localized(APP)}"`);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+
+    // Real Brotli-compressed HTML response
+    const brotliPayload = brotliCompressSync(Buffer.from(SSR_DOCUMENT, 'utf8'));
+    const brotliProxy = proxy.wrapFetch(
+      async () =>
+        new Response(new Uint8Array(brotliPayload), {
+          headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'content-encoding': 'br',
+            'content-length': String(brotliPayload.byteLength),
+            etag: '"br-etag"',
+          },
+        })
+    );
+    const brotliRes = await brotliProxy(request('/fr/about'));
+    expect(brotliRes.headers.get('content-encoding')).toBe('br');
+    expect(brotliRes.headers.get('content-length')).toBeNull();
+    expect(brotliRes.headers.get('etag')).toBeNull();
+    const brotliHtml = brotliDecompressSync(
+      Buffer.from(await brotliRes.arrayBuffer())
+    ).toString('utf8');
+    expect(brotliHtml).toContain('<head><script>');
+    expect(brotliHtml).toContain('__gtM');
+    expect(brotliHtml).toContain(`src="${localized(APP)}"`);
   });
 });

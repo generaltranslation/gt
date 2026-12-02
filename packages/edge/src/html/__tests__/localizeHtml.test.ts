@@ -1,4 +1,5 @@
 import { runInNewContext } from 'node:vm';
+import { brotliCompressSync, brotliDecompressSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 import {
   APP,
@@ -229,14 +230,14 @@ describe('localizeDocumentResponse', () => {
 
   it.each([
     [
-      'a br-compressed',
+      'a zstd-compressed',
       'GET',
       'gt-enable-i18n=true',
       'Accept-Encoding, Cookie',
       'public, max-age=300',
     ],
     [
-      'a br-compressed',
+      'a zstd-compressed',
       'GET',
       'gt-enable-i18n=false',
       'Accept-Encoding, Cookie',
@@ -248,7 +249,7 @@ describe('localizeDocumentResponse', () => {
     'with an enable-i18n cookie, gives %s %s document with %s its cookie headers, leaving its body',
     async (_name, method, cookie, expectedVary, cacheControl) => {
       const compressed = method === 'GET';
-      const body = compressed ? new Uint8Array([0x0b, 0x00, 0x80, 0x03]) : null;
+      const body = compressed ? new Uint8Array([0x28, 0xb5, 0x2f, 0xfd]) : null;
       const response = localizeDocumentResponse(
         new Request(`${ORIGIN}/fr/about`, { method, headers: { cookie } }),
         new Response(body, {
@@ -256,7 +257,7 @@ describe('localizeDocumentResponse', () => {
             'content-type': 'text/html; charset=utf-8',
             'cache-control': 'public, max-age=300',
             ...(compressed && {
-              'content-encoding': 'br',
+              'content-encoding': 'zstd',
               vary: 'Accept-Encoding',
               'content-length': '4',
             }),
@@ -268,7 +269,7 @@ describe('localizeDocumentResponse', () => {
       expect(response.headers.get('vary')).toBe(expectedVary);
       expect(response.headers.get('cache-control')).toBe(cacheControl);
       if (compressed) {
-        expect(response.headers.get('content-encoding')).toBe('br');
+        expect(response.headers.get('content-encoding')).toBe('zstd');
         expect(response.headers.get('content-length')).toBe('4');
         expect(new Uint8Array(await response.arrayBuffer())).toEqual(body);
       } else {
@@ -278,13 +279,72 @@ describe('localizeDocumentResponse', () => {
   );
 
   it('leaves an unsupported compressed document alone without an enable-i18n cookie', () => {
-    const original = new Response(new Uint8Array([0x0b, 0x00]), {
-      headers: { 'content-type': 'text/html', 'content-encoding': 'br' },
+    const original = new Response(new Uint8Array([0x28, 0xb5, 0x2f, 0xfd]), {
+      headers: { 'content-type': 'text/html', 'content-encoding': 'zstd' },
     });
 
     expect(
       localizeDocumentResponse(request('/fr/about'), original, validated)
     ).toBe(original);
+  });
+
+  it('falls back cleanly on platforms whose DecompressionStream lacks brotli support', () => {
+    const RealDecompressionStream = globalThis.DecompressionStream;
+    class NoBrotliDecompressionStream extends RealDecompressionStream {
+      constructor(format: CompressionFormat) {
+        if ((format as string) === 'brotli') {
+          throw new TypeError('brotli unsupported');
+        }
+        super(format);
+      }
+    }
+    vi.stubGlobal('DecompressionStream', NoBrotliDecompressionStream);
+    try {
+      const original = new Response(new Uint8Array([0x0b, 0x00]), {
+        headers: { 'content-type': 'text/html', 'content-encoding': 'br' },
+      });
+      const onError = vi.fn();
+      const isolatedManifest = defineManifest({
+        ...manifest,
+        liveSwitch: {},
+        chunks: {
+          [APP]: {
+            id: APP_ID,
+            slots: 1,
+            locales: {
+              en: {
+                hash: 'enlocale01',
+                headerFile: '/_gt-headers/en/apphead01.json',
+              },
+              fr: {
+                hash: 'frlocale01',
+                headerFile: '/_gt-headers/fr/apphead01.json',
+              },
+            },
+          },
+        },
+      });
+
+      expect(
+        localizeDocumentResponse(
+          request('/fr/about'),
+          original,
+          isolatedManifest,
+          { onError }
+        )
+      ).toBe(original);
+      expect(
+        localizeDocumentResponse(
+          request('/fr/about'),
+          original,
+          isolatedManifest,
+          { onError }
+        )
+      ).toBe(original);
+      expect(onError).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('leaves a locale whose chunks do not share one hash on the default chunks, and says so once', async () => {
@@ -380,41 +440,63 @@ function extractInjectedScript(html: string): {
   code: string;
   index: number;
 } {
-  const start = html.indexOf('<script');
-  expect(start).toBeGreaterThanOrEqual(0);
-  const openEnd = html.indexOf('>', start);
-  const close = html.indexOf('</script>', openEnd);
-  expect(close).toBeGreaterThan(openEnd);
-  return {
-    tag: html.slice(start, openEnd + 1),
-    code: html.slice(openEnd + 1, close),
-    index: start,
-  };
+  let cursor = 0;
+  let first: { tag: string; code: string; index: number } | null = null;
+  while (cursor < html.length) {
+    const start = html.indexOf('<script', cursor);
+    if (start === -1) break;
+    const openEnd = html.indexOf('>', start);
+    const close = html.indexOf('</script>', openEnd);
+    expect(close).toBeGreaterThan(openEnd);
+    const entry = {
+      tag: html.slice(start, openEnd + 1),
+      code: html.slice(openEnd + 1, close),
+      index: start,
+    };
+    if (first === null) first = entry;
+    if (entry.code.includes('__gtLive={')) return entry;
+    cursor = close + '</script>'.length;
+  }
+  expect(first).not.toBeNull();
+  return first!;
 }
 
 function evalLiveScript(
   html: string,
   fetchImpl: (url: string) => Promise<Response>,
-  callee = '__gtM'
+  options:
+    | string
+    | { callee?: string; cookie?: string; initialLang?: string } = {}
 ) {
+  const opts = typeof options === 'string' ? { callee: options } : options;
+  const callee = opts.callee ?? '__gtM';
   const { code } = extractInjectedScript(html);
   const reload = vi.fn();
-  const documentElement = { lang: 'en' };
+  const documentElement = { lang: opts.initialLang ?? 'en' };
+  const doc: { documentElement: { lang: string }; cookie: string } = {
+    documentElement,
+    cookie: opts.cookie ?? '',
+  };
   const fetchSpy = vi.fn(fetchImpl);
   const win: Record<string, unknown> = {
     fetch: fetchSpy,
-    location: { reload },
-    document: { documentElement },
+    location: { reload, pathname: '/', search: '', hash: '', assign: vi.fn() },
+    document: doc,
   };
   runInNewContext(code, {
     window: win,
+    document: doc,
+    location: win.location,
+    fetch: fetchSpy,
     encodeURIComponent,
+    decodeURIComponent,
     Promise,
     Set,
     Object,
     Array,
     Error,
     String,
+    Boolean,
   });
   return {
     M: win[callee] as LiveCallee,
@@ -422,6 +504,8 @@ function evalLiveScript(
     fetchSpy,
     reload,
     documentElement,
+    doc,
+    win,
   };
 }
 
@@ -713,6 +797,116 @@ describe('liveSwitch HTML injection', () => {
       liveManifest
     );
     expect(headRes.body).toBeNull();
+  });
+
+  it('streams a nonce-free SSR shell immediately on the first executable script before a deferred chunk arrives', async () => {
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder();
+    let releaseDeferred!: () => void;
+    const deferredGate = new Promise<void>((resolve) => {
+      releaseDeferred = resolve;
+    });
+    const shellChunk = `<!doctype html><html><head><script type="module" src="${APP}"></script></head><body><div id="shell">Loading</div>`;
+    const deferredChunk = '<div id="deferred">Ready</div></body></html>';
+
+    const body = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        controller.enqueue(encoder.encode(shellChunk));
+        await deferredGate;
+        controller.enqueue(encoder.encode(deferredChunk));
+        controller.close();
+      },
+    });
+
+    const res = wrapHtmlResponse(
+      new Response(body, { headers: { 'content-type': 'text/html' } }),
+      liveManifest,
+      'fr'
+    );
+    const reader = res.body!.getReader();
+    const firstRead = await Promise.race([
+      reader.read(),
+      new Promise<'timeout'>((resolve) =>
+        setTimeout(() => resolve('timeout'), 200)
+      ),
+    ]);
+    expect(firstRead).not.toBe('timeout');
+    const firstText = decoder.decode(
+      (firstRead as ReadableStreamReadResult<Uint8Array>).value,
+      { stream: true }
+    );
+    expect(firstText).toContain('<head><script>');
+    expect(firstText).toContain('__gtM');
+    expect(firstText).toContain(`src="${localized(APP)}"`);
+    expect(firstText).toContain('<div id="shell">Loading</div>');
+    expect(firstText).not.toContain('Ready');
+
+    releaseDeferred();
+    let rest = '';
+    while (true) {
+      const next = await reader.read();
+      if (next.done) break;
+      rest += decoder.decode(next.value, { stream: true });
+    }
+    rest += decoder.decode();
+    expect(rest).toBe(deferredChunk);
+  });
+
+  it('skips non-executable data script blocks in <head> when discovering a body CSP nonce', () => {
+    const html = `<!doctype html><html><head><script type="application/ld+json">{"@type":"WebSite"}</script></head><body><script type="module" nonce="bodyNonce" src="${APP}"></script></body></html>`;
+    const rewritten = rewriteSsrAssetTags(html, liveManifest, 'fr');
+    expect(rewritten).toContain('<head><script nonce="bodyNonce">');
+    expect(rewritten).toContain(`src="${localized(APP)}"`);
+  });
+
+  it('localizes Brotli-compressed HTML and handles already-decoded bodies carrying Content-Encoding', async () => {
+    const brotliBytes = new Uint8Array(brotliCompressSync(SSR_DOCUMENT));
+    const brRes = localizeDocumentResponse(
+      request('/fr/about'),
+      new Response(brotliBytes, {
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'content-encoding': 'br',
+          'content-length': String(brotliBytes.byteLength),
+          etag: '"br-orig"',
+        },
+      }),
+      liveManifest
+    );
+    expect(brRes.headers.get('content-encoding')).toBe('br');
+    expect(brRes.headers.get('content-length')).toBeNull();
+    expect(brRes.headers.get('etag')).toBeNull();
+    const brHtml = brotliDecompressSync(
+      new Uint8Array(await brRes.arrayBuffer())
+    ).toString('utf8');
+    expect(brHtml).toContain('<head><script>');
+    expect(brHtml).toContain(`src="${localized(APP)}"`);
+
+    // Decoded HTML bodies (such as responses forwarded from fetch()) with Content-Encoding still set
+    for (const [header, format] of [
+      ['gzip', 'gzip'],
+      ['deflate', 'deflate'],
+      ['br', 'brotli'],
+    ] as const) {
+      const decodedRes = localizeDocumentResponse(
+        request('/fr/about'),
+        new Response(SSR_DOCUMENT, {
+          headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'content-encoding': header,
+          },
+        }),
+        liveManifest
+      );
+      expect(decodedRes.headers.get('content-encoding')).toBe(header);
+      const output = await new Response(
+        decodedRes.body!.pipeThrough(
+          new DecompressionStream(format as CompressionFormat)
+        )
+      ).text();
+      expect(output).toContain('<head><script>');
+      expect(output).toContain(`src="${localized(APP)}"`);
+    }
   });
 });
 
@@ -1057,5 +1251,139 @@ describe('liveSwitch inline runtime behavior', () => {
       return { lazySlots };
     }, [LAZY_ID]);
     expect(synchronousRead).toBe('Page différée');
+  });
+
+  it('rechecks the active locale in M.i and awaits the latest locale slots when switching mid-import', async () => {
+    let resolveFrLazy!: (res: Response) => void;
+    let resolveEsLazy!: (res: Response) => void;
+    const { M, live, fetchSpy } = evalLiveScript(defaultHtml, async (url) => {
+      if (url === `/_gt/switch?locale=fr&chunks=${APP_ID}`) {
+        return Response.json({
+          locale: 'fr',
+          slots: { [APP_ID]: ['Bonjour'] },
+        });
+      }
+      if (url === `/_gt/switch?locale=es&chunks=${APP_ID}`) {
+        return Response.json({
+          locale: 'es',
+          slots: { [APP_ID]: ['Hola'] },
+        });
+      }
+      if (url === `/_gt/switch?locale=fr&chunks=${LAZY_ID}`) {
+        return new Promise<Response>((resolve) => {
+          resolveFrLazy = resolve;
+        });
+      }
+      if (url === `/_gt/switch?locale=es&chunks=${LAZY_ID}`) {
+        return new Promise<Response>((resolve) => {
+          resolveEsLazy = resolve;
+        });
+      }
+      return new Response('Not Found', { status: 404 });
+    });
+
+    M(APP_ID, 'en', ['Hello']);
+    await live.s('fr');
+
+    let loadExecuted = false;
+    let synchronousRead: unknown;
+    const pendingImport = M.i(async () => {
+      loadExecuted = true;
+      const lazySlots = M(LAZY_ID, 'en', ['Lazy page']);
+      synchronousRead = lazySlots[0];
+      return { lazySlots };
+    }, [LAZY_ID]);
+
+    // Switch from fr -> es while the fr lazy slot fetch is still in flight
+    await live.s('es');
+    resolveFrLazy(
+      Response.json({
+        locale: 'fr',
+        slots: { [LAZY_ID]: ['Page différée'] },
+      })
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(loadExecuted).toBe(false);
+    expect(fetchSpy).toHaveBeenCalledWith(
+      `/_gt/switch?locale=es&chunks=${LAZY_ID}`
+    );
+
+    resolveEsLazy(
+      Response.json({
+        locale: 'es',
+        slots: { [LAZY_ID]: ['Página diferida'] },
+      })
+    );
+    const loaded = await pendingImport;
+    expect(loadExecuted).toBe(true);
+    expect(synchronousRead).toBe('Página diferida');
+    expect(loaded.lazySlots).toEqual(['Página diferida']);
+  });
+
+  it('honors a saved enable-i18n=false cookie and saved locale when replacing a compiler static bootstrap', async () => {
+    const cookieManifest = defineManifest({
+      ...liveManifest,
+      cookieName: 'generaltranslation.locale',
+      enableI18nCookieName: 'generaltranslation.enable-i18n',
+    });
+    const compilerStaticFrHtml =
+      `<!doctype html><html><head>` +
+      `<script type="importmap">{"imports":{"${APP}":"${localized(APP)}"}}</script>` +
+      `<script>(function(){var D="en",I="fr",S=1,P="/_gt/slots",W=null,B=50;` +
+      `var C=typeof document!=="undefined"?document.cookie:"",E=!/(?:^|;\\s*)generaltranslation\\.enable-i18n=false(?:;|$)/.test(C),A=I;` +
+      `if(S){if(E){document.cookie="generaltranslation.locale=fr;path=/;SameSite=Lax";window.__gtL=I;}else{var m=/(?:^|;\\s*)generaltranslation\\.locale=([^;]*)/.exec(C);if(m)try{window.__gtL=decodeURIComponent(m[1]);}catch(e){}A=window.__gtL||I;}}` +
+      `var cur=E?I:D,cl=A,ce=E,ca=Object.create(null),rg=Object.create(null),inf=Object.create(null),sb=new Set(),vr=0,sq=0,sl,eo;` +
+      `function nt(){vr++;sb.forEach(function(f){f();});}` +
+      `function pt(e,nx,lc){if(!Array.isArray(nx)||nx.length!==e.s.length)return false;for(var i=0;i<nx.length;i++)e.s[i]=nx[i];e.l=lc;return true;}` +
+      `function f1(lc,id){return fetch(P+"/"+encodeURIComponent(lc)+"/"+encodeURIComponent(id)+".json").then(function(r){if(!r.ok)throw new Error("slot "+r.status);return r.json();}).then(function(a){(ca[lc]||(ca[lc]=Object.create(null)))[id]=a;});}` +
+      `function en(lc,ids){return Promise.all(ids.map(function(id){return f1(lc,id);}));}` +
+      `function M(id,lc,ar){var mp=ca[lc]||(ca[lc]=Object.create(null));if(!mp[id])mp[id]=ar.slice();var e={s:ar,l:lc};(rg[id]||(rg[id]=[])).push(e);if(cur!==lc){var tg=cur;en(tg,[id]).then(function(){if(cur!==tg)return;var nx=ca[tg]&&ca[tg][id];if(pt(e,nx,tg))nt();});}return ar;}` +
+      `window.__gtM=M;window.__gtLive={s:function(){},e:function(){},r:function(){},u:function(f){sb.add(f);return function(){sb.delete(f);};},v:function(){return vr;},l:function(){return sl;},g:function(){return eo;}};window.__gtR=function(s){return window.__gtLive.r(s);};})();</script>` +
+      `<title>App</title></head><body><script type="module" src="${localized(APP)}"></script></body></html>`;
+
+    const rewrittenStaticFrHtml = rewriteSsrAssetTags(
+      compilerStaticFrHtml,
+      cookieManifest,
+      'fr',
+      { staticSlots: true }
+    );
+    expect(rewrittenStaticFrHtml.split('__gtLive={')).toHaveLength(2);
+
+    const cookie =
+      'generaltranslation.enable-i18n=false; generaltranslation.locale=de';
+    for (const [label, html] of [
+      ['before static rewriting', compilerStaticFrHtml],
+      ['after static rewriting', rewrittenStaticFrHtml],
+    ] as const) {
+      const fetchSlots = async (url: string) => {
+        if (url === `/_gt/slots/en/${APP_ID}.json`) {
+          return Response.json(['Hello']);
+        }
+        if (url === `/_gt/slots/de/${APP_ID}.json`) {
+          return Response.json(['Hallo']);
+        }
+        return new Response('Not Found', { status: 404 });
+      };
+      const vm = evalLiveScript(html, fetchSlots, {
+        cookie,
+        initialLang: 'fr',
+      });
+      const slots = vm.M(APP_ID, 'fr', ['Bonjour']);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(slots, label).toEqual(['Hello']);
+      expect(vm.fetchSpy, label).toHaveBeenCalledWith(
+        `/_gt/slots/en/${APP_ID}.json`
+      );
+      expect(vm.win.__gtL, label).toBe('de');
+      expect(vm.doc.cookie, label).toBe(cookie);
+
+      if (label === 'after static rewriting') {
+        expect(vm.documentElement.lang).toBe('en');
+        expect(vm.live.g()).toBe(false);
+        await vm.live.e(true);
+        expect(slots).toEqual(['Hallo']);
+        expect(vm.documentElement.lang).toBe('de');
+      }
+    }
   });
 });

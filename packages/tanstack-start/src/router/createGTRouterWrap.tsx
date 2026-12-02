@@ -13,6 +13,11 @@ export type GTConditionSource = Pick<
   'getLocale' | 'getRegion' | 'getEnableI18n'
 >;
 
+export type GTConditionsUpdate = Pick<
+  GTRouterState,
+  'locale' | 'region' | 'enableI18n'
+>;
+
 export async function readGTRouterState(
   conditionStore: GTConditionSource
 ): Promise<GTRouterState> {
@@ -80,15 +85,25 @@ export function createGTRouterWrap<State extends GTRouterState>({
 }: {
   Wrap?: ComponentType<{ children: ReactNode }>;
   Provider: GTProvider<State>;
-  loadState: () => Promise<State>;
+  loadState: (conditions?: GTConditionsUpdate) => Promise<State>;
 }) {
   let resolved: State | undefined;
+  let loadedLocale: string | undefined;
   let shell: State | undefined;
   let failure: { error: unknown } | undefined;
   let pending: Promise<State> | undefined;
+  let refreshSeq = 0;
+  const listeners = new Set<() => void>();
+  const notify = () => {
+    for (const listener of listeners) listener();
+  };
   const load = () =>
     (pending ??= loadState().then(
-      (state) => (resolved = state),
+      (state) => {
+        resolved = state;
+        loadedLocale = state.locale;
+        return state;
+      },
       (error: unknown) => {
         failure = { error };
         throw error;
@@ -99,14 +114,46 @@ export function createGTRouterWrap<State extends GTRouterState>({
     load,
     resolve(state: State) {
       resolved = state;
+      loadedLocale = state.locale;
     },
     hydrateShell(state: State) {
       shell = state;
     },
-    updateConditions(
-      next: Pick<GTRouterState, 'locale' | 'region' | 'enableI18n'>
-    ) {
-      if (resolved) resolved = { ...resolved, ...next };
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    getSnapshot() {
+      return resolved;
+    },
+    updateConditions(next: GTConditionsUpdate): Promise<void> {
+      if (!resolved) return Promise.resolve();
+      resolved = { ...resolved, ...next };
+      notify();
+      if (next.locale === loadedLocale) {
+        return Promise.resolve();
+      }
+      loadedLocale = next.locale;
+      const seq = ++refreshSeq;
+      return loadState(next).then(
+        (loaded) => {
+          if (seq !== refreshSeq || !resolved) return;
+          resolved = {
+            ...loaded,
+            locale: resolved.locale,
+            region: resolved.region,
+            enableI18n: resolved.enableI18n,
+          };
+          notify();
+        },
+        () => {
+          if (seq === refreshSeq && loadedLocale === next.locale) {
+            loadedLocale = undefined;
+          }
+        }
+      );
     },
     Wrap: function GTRouterWrap({ children }: { children: ReactNode }) {
       // Throwing the pending promise suspends on React 18 and 19; use() is
