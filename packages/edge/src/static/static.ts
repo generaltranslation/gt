@@ -466,12 +466,22 @@ export async function materializeStatic(
 
   for (const file of manifest.passthroughChunks) {
     const source = await readFile(resolveInside(distDir, file));
+    const sourceMap = await readOptionalBytes(
+      resolveInside(distDir, `${file}.map`)
+    );
     for (const locale of manifest.locales) {
       const hash = getLocaleHash(manifest, locale);
       if (locale === manifest.defaultLocale || hash === undefined) continue;
       const target = joinUrlPath(manifest.chunkPrefix, locale, hash, file);
       await writeOutput(resolveInside(distDir, target), source);
       result.passthroughChunks.push(target);
+      if (sourceMap !== null) {
+        await writeOutput(
+          resolveInside(distDir, `${target}.map`),
+          rebaseSourceMap(sourceMap, `${file}.map`, `${target}.map`)
+        );
+        result.sourceMaps.push(`${target}.map`);
+      }
     }
   }
 
