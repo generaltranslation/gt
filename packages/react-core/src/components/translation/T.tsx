@@ -28,6 +28,13 @@ GtInternalTranslateJsx._gtt = {
 
 export { GtInternalTranslateJsx, T };
 
+const usePrevTranslationRef: () => { current: ReactNode | null } | null =
+  process.env.NODE_ENV === 'production'
+    ? () => null
+    : function usePrevTranslationRefDev() {
+        return useRef<ReactNode | null>(null);
+      };
+
 /**
  * Render logic
  */
@@ -50,17 +57,22 @@ function useComputeT({
   });
 
   // Lookup translation in cache
-  const targetJsxChildren = useTranslate({
-    locale,
-    content: sourceJsxChildren,
-    options: targetOptions,
-  });
+  const targetJsxChildren = useTranslate(
+    shouldTranslate && targetOptions
+      ? {
+          locale,
+          content: sourceJsxChildren!,
+          options: targetOptions,
+        }
+      : undefined
+  );
 
   // Tx hot reload: render previous translation while loading new one
   // TODO: account for success vs loading vs failed request states
-  const prev = useRef<ReactNode | null>(null);
+  const prev = usePrevTranslationRef();
   if (
     process.env.NODE_ENV !== 'production' &&
+    prev != null &&
     getI18nConfig().isDevHotReloadEnabled() &&
     targetJsxChildren == null &&
     prev.current != null &&
@@ -76,11 +88,12 @@ function useComputeT({
     defaultLocale,
     enableI18n,
     shouldTranslate,
-    hash: targetOptions.$_hash,
+    hash: targetOptions?.$_hash,
   });
 
-  // record previous result
-  prev.current = result;
+  if (prev != null) {
+    prev.current = result;
+  }
 
   return result;
 }

@@ -13,9 +13,11 @@ export function lookupTranslation<T extends Content>(
   translationsSnapshot: Record<Locale, Record<Hash, Content>> | undefined,
   lookup: TranslateLookup<T>
 ): TranslateSnapshot<T> {
+  const localeTranslations = translationsSnapshot?.[lookup.locale];
+  if (!localeTranslations) return undefined;
   const hash =
     lookup.options.$_hash ?? hashContent(lookup.content, lookup.options);
-  return translationsSnapshot?.[lookup.locale]?.[hash] as TranslateSnapshot<T>;
+  return localeTranslations[hash] as TranslateSnapshot<T>;
 }
 
 // Whether a catalog has entries. A provider's catalogs are replaced, never changed in place, so each is counted once and not on every render.

@@ -17,7 +17,7 @@ import { flushSync } from 'react-dom';
 import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { T } from '@generaltranslation/react-core/components';
+import { T, Var } from '@generaltranslation/react-core/components';
 import {
   useGT,
   useLocale,
@@ -164,13 +164,16 @@ describe('GTProvider without translations', () => {
     expect(document.documentElement.dir).toBe('ltr');
   });
 
-  it('hashes nothing to render the default locale through its hooks', async () => {
+  it('hashes nothing to render the default locale through its hooks and <T>', async () => {
     function Messages() {
       const t = useGT();
       const m = useMessages();
       return (
         <>
-          {t`Save`}|{t`Hello, ${{ name }}!`}|{m('Close')}
+          {t`Save`}|{t`Hello, ${{ name }}!`}|{m('Close')}|<T>Plain</T>|
+          <T>
+            Hi <Var>{name}</Var>
+          </T>
         </>
       );
     }
@@ -184,10 +187,28 @@ describe('GTProvider without translations', () => {
       );
     });
 
-    expect(shown()).toBe('Save|Hello, Bo!|Close');
+    expect(shown()).toBe('Save|Hello, Bo!|Close|Plain|Hi Bo');
     expect(getCurrentMessages()!('Close')).toBe('Close');
     expect((await getGT())`Save`).toBe('Save');
     expect((await getMessages())('Close')).toBe('Close');
+    expect(hashSource).not.toHaveBeenCalled();
+  });
+
+  it('hashes nothing for <T> when i18n is disabled on a translated locale', async () => {
+    vi.mocked(hashSource).mockClear();
+
+    await act(async () => {
+      root.render(
+        <GTProvider locale='de' enableI18n={false}>
+          <T>Save</T>|
+          <T>
+            Hi <Var>{name}</Var>
+          </T>
+        </GTProvider>
+      );
+    });
+
+    expect(shown()).toBe('Save|Hi Bo');
     expect(hashSource).not.toHaveBeenCalled();
   });
 

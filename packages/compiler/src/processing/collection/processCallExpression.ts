@@ -97,6 +97,8 @@ function handleReactInvocation(
 
   if (errors.length > 0) {
     state.errorTracker.addErrors(errors);
+    // Keep the counter aligned with the injection pass when callers inject valid siblings despite an unhashable <T>.
+    state.stringCollector.incrementCounter();
     return;
   }
 

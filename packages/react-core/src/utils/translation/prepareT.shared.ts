@@ -73,12 +73,14 @@ function prepareT({
 function prepareTaggedSourceChildren(
   sourceChildren: ReactNode
 ): TaggedChildren {
+  if (typeof sourceChildren === 'string') return sourceChildren;
   return addGTIdentifier(removeInjectedT(sourceChildren));
 }
 
 function prepareSourceJsxChildren(
   taggedSourceChildren: TaggedChildren
 ): JsxChildren {
+  if (typeof taggedSourceChildren === 'string') return taggedSourceChildren;
   return writeChildrenAsObjects(taggedSourceChildren);
 }
 
@@ -109,7 +111,7 @@ function normalizeParameters(
   };
 }
 
-export { prepareT };
+export { prepareT, prepareTaggedSourceChildren };
 export type {
   JsxTranslationOptions,
   PreparedT,
