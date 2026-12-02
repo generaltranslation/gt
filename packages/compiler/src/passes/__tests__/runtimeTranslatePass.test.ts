@@ -116,6 +116,20 @@ describe('runtimeTranslatePass', () => {
     expect(runtimeCalls).toEqual([[JSX_FN, 'Hello', {}]]);
     expect(output).toContain(`_hash: "${jsxHash('Hello')}"`);
   });
+
+  it('skips runtime translate for explicit _hash <T> with a descendant spread', () => {
+    const { output, runtimeCalls } = transform(
+      `
+      import { jsx as _jsx } from 'react/jsx-runtime';
+      import { T } from 'gt-react';
+      const el = _jsx(T, { _hash: "explicit_hash", children: _jsx("b", { ...contentProps }) });
+    `,
+      {},
+      ['collection', 'injection', 'runtimeTranslate']
+    );
+    expect(runtimeCalls).toEqual([]);
+    expect(output).toContain('_hash: "explicit_hash"');
+  });
 });
 
 describe('devHotReload config resolution', () => {

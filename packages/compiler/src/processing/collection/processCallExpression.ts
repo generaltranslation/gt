@@ -151,5 +151,6 @@ function handleReactInvocation(
     id,
     context,
     requiresReview,
+    hasDynamicSpread,
   });
 }

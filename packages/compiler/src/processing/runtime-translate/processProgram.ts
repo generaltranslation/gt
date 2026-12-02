@@ -24,7 +24,7 @@ export function processProgram({
     exit(path) {
       const allJsx = state.stringCollector
         .getAllTranslationJsx()
-        .filter((entry) => entry.hash !== '');
+        .filter((entry) => entry.hash !== '' && !entry.hasDynamicSpread);
 
       // Nothing to inject
       if (allJsx.length === 0) return;
