@@ -1210,7 +1210,8 @@ console.log(<T>Hello world</T>, settings);
       expect(document).toContain(
         '<script type="importmap" nonce="CSP_NONCE_TOKEN">'
       );
-      expect(document).not.toMatch(/<script(?: type="importmap")?>/);
+      expect(document).not.toContain('<script>');
+      expect(document).not.toContain('<script type="importmap">');
       if (emit === 'static') {
         expect(document).toContain('<script nonce="CSP_NONCE_TOKEN">if(!');
         expect(files['index.html']).toContain(
@@ -1228,7 +1229,10 @@ console.log(<T>Hello world</T>, settings);
     pathname: string,
     cookies: Map<string, string>
   ) {
-    const script = /<script>(if\(![\s\S]*?)<\/script>/.exec(html)![1];
+    const startTag = '<script>if(!';
+    const start = html.indexOf(startTag);
+    const end = html.indexOf('</script>', start);
+    const script = html.slice(start + '<script>'.length, end);
     const navigations: string[] = [];
     const window: { __gtR?: (state: ReloadState) => void; __gtL?: string } = {};
     const document = {
