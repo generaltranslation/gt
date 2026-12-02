@@ -1,0 +1,798 @@
+import { describe, expect, it, vi } from 'vitest';
+import { MemoryLruCache } from '../../caches/caches.js';
+import {
+  IMMUTABLE_CACHE_CONTROL,
+  INTERNAL_FETCH_HEADER,
+  STALE_REDIRECT_CACHE_CONTROL,
+} from '../../core/constants.js';
+import { GTSpliceError } from '../../core/splice.js';
+import type {
+  GTEdgeHandleContext,
+  GTEdgeHandlerOptions,
+  GTSpliceManifest,
+} from '../../core/types.js';
+import { MemoryAssetStore } from '../../stores/memoryStore.js';
+import { createGTEdge, createGTEdgeHandler } from '../handler.js';
+
+const ORIGIN = 'https://example.com';
+const FILE = '/assets/app-abc123.js';
+const FR_HASH = 'frhash01';
+const FR_HEADER_FILE = '/_gt-headers/fr/frhash01.json';
+const CHUNK_URL = `/_gt/fr/${FR_HASH}${FILE}`;
+const CHUNK_SOURCE = 'const __gt=["Hello","Bye"];\nconsole.log(__gt[0]);\n';
+const SPLICED_SOURCE =
+  'const __gt=["Bonjour","Au revoir"];\nconsole.log(__gt[0]);\n';
+const LAYOUT_ID = 'sOWg8xMHycObjcIa';
+
+function createManifest(
+  overrides: Partial<GTSpliceManifest> = {}
+): GTSpliceManifest {
+  return {
+    version: 1,
+    defaultLocale: 'en',
+    locales: ['en', 'fr'],
+    chunkPrefix: '/_gt',
+    headersPrefix: '/_gt-headers',
+    headerDeclaration: 'const __gt=',
+    headerLocation: 'first-line',
+    routing: 'cookie',
+    cookieName: 'gt_locale',
+    localeHeader: 'x-gt-locale',
+    chunks: {
+      [FILE]: {
+        locales: { fr: { hash: FR_HASH, headerFile: FR_HEADER_FILE } },
+      },
+    },
+    documents: { en: '/index.html', fr: '/_gt-headers/fr/index.html' },
+    liveSwitch: null,
+    buildId: 'build-1',
+    ...overrides,
+  };
+}
+
+function createLiveManifest(): GTSpliceManifest {
+  return createManifest({
+    chunks: {
+      [FILE]: {
+        id: LAYOUT_ID,
+        slots: 2,
+        locales: {
+          en: { hash: 'enhash01', headerFile: '/_gt-headers/en/enhash01.json' },
+          fr: { hash: FR_HASH, headerFile: FR_HEADER_FILE },
+        },
+      },
+    },
+    liveSwitch: {
+      callee: '__gtM',
+      slotsPrefix: '/_gt/slots',
+      switchPath: '/_gt/switch',
+      maxBatch: 100,
+      slotsCacheControl: 'public, max-age=300, stale-while-revalidate=86400',
+    },
+  });
+}
+
+function createStore(
+  overrides: { chunk?: string; header?: string | null } = {}
+): MemoryAssetStore {
+  const headers: Record<string, string> = {
+    '/_gt-headers/en/enhash01.json': '["Hello","Bye"]\n',
+  };
+  if (overrides.header !== null) {
+    headers[FR_HEADER_FILE] = overrides.header ?? '["Bonjour","Au revoir"]\n';
+  }
+  return new MemoryAssetStore({
+    chunks: { [FILE]: overrides.chunk ?? CHUNK_SOURCE },
+    headers,
+    documents: {
+      '/index.html': '<!doctype html><html lang="en"></html>',
+      '/_gt-headers/fr/index.html': '<!doctype html><html lang="fr"></html>',
+    },
+  });
+}
+
+function createHandler(
+  options: Partial<GTEdgeHandlerOptions> = {},
+  manifest: GTSpliceManifest = createManifest()
+) {
+  return createGTEdgeHandler({ manifest, store: createStore(), ...options });
+}
+
+function request(target: string, init: RequestInit = {}): Request {
+  return new Request(`${ORIGIN}${target}`, init);
+}
+
+async function handle(
+  handler: ReturnType<typeof createGTEdgeHandler>,
+  target: string,
+  init: RequestInit = {},
+  ctx: GTEdgeHandleContext = {}
+): Promise<Response | null> {
+  return handler.handle(request(target, init), ctx);
+}
+
+const ALL_METHODS = [
+  'GET',
+  'HEAD',
+  'POST',
+  'PUT',
+  'DELETE',
+  'PATCH',
+  'OPTIONS',
+];
+
+describe('createGTEdgeHandler chunk splicing', () => {
+  it('splices a localized chunk with immutable headers', async () => {
+    const response = await handle(createHandler(), CHUNK_URL);
+    expect(response?.status).toBe(200);
+    expect(await response?.text()).toBe(SPLICED_SOURCE);
+    expect(response?.headers.get('content-type')).toBe(
+      'application/javascript; charset=utf-8'
+    );
+    expect(response?.headers.get('cache-control')).toBe(
+      IMMUTABLE_CACHE_CONTROL
+    );
+    expect(response?.headers.get('cdn-cache-control')).toBe(
+      IMMUTABLE_CACHE_CONTROL
+    );
+    expect(response?.headers.get('etag')).toBe(`"gt-fr-${FR_HASH}"`);
+    expect(response?.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(response?.headers.get('vary')).toBeNull();
+    expect(response?.headers.get('content-encoding')).toBeNull();
+  });
+
+  it('splices a chunk streamed one byte at a time', async () => {
+    const store = new MemoryAssetStore(
+      {
+        chunks: { [FILE]: CHUNK_SOURCE },
+        headers: { [FR_HEADER_FILE]: '["Bonjour","Au revoir"]' },
+      },
+      { streamChunkSize: 1 }
+    );
+    const response = await handle(createHandler({ store }), CHUNK_URL);
+    expect(await response?.text()).toBe(SPLICED_SOURCE);
+  });
+
+  it('answers HEAD with headers and no body', async () => {
+    const response = await handle(createHandler(), CHUNK_URL, {
+      method: 'HEAD',
+    });
+    expect(response?.status).toBe(200);
+    expect(response?.body).toBeNull();
+    expect(response?.headers.get('etag')).toBe(`"gt-fr-${FR_HASH}"`);
+    expect(response?.headers.get('cache-control')).toBe(
+      IMMUTABLE_CACHE_CONTROL
+    );
+  });
+
+  it('createGTEdge is the same handler', async () => {
+    const handler = createGTEdge({
+      manifest: createManifest(),
+      store: createStore(),
+    });
+    const response = await handle(handler, CHUNK_URL);
+    expect(await response?.text()).toBe(SPLICED_SOURCE);
+  });
+
+  it('reads the manifest from a provider function', async () => {
+    const provider = vi.fn(async () => createManifest());
+    const response = await handle(
+      createHandler({ manifest: provider }),
+      CHUNK_URL
+    );
+    expect(await response?.text()).toBe(SPLICED_SOURCE);
+    expect(provider).toHaveBeenCalled();
+  });
+
+  it.each([
+    [`"gt-fr-${FR_HASH}"`],
+    [`W/"gt-fr-${FR_HASH}"`],
+    [`"other", "gt-fr-${FR_HASH}"`],
+    ['*'],
+  ])(
+    'returns 304 for If-None-Match %s without reading the store',
+    async (value) => {
+      const store = createStore();
+      const getChunk = vi.spyOn(store, 'getChunk');
+      const getHeader = vi.spyOn(store, 'getHeader');
+      const response = await handle(createHandler({ store }), CHUNK_URL, {
+        headers: { 'If-None-Match': value },
+      });
+      expect(response?.status).toBe(304);
+      expect(response?.headers.get('etag')).toBe(`"gt-fr-${FR_HASH}"`);
+      expect(response?.headers.get('cache-control')).toBe(
+        IMMUTABLE_CACHE_CONTROL
+      );
+      expect(response?.headers.get('cdn-cache-control')).toBe(
+        IMMUTABLE_CACHE_CONTROL
+      );
+      expect(getChunk).not.toHaveBeenCalled();
+      expect(getHeader).not.toHaveBeenCalled();
+    }
+  );
+
+  it('ignores a non-matching If-None-Match', async () => {
+    const response = await handle(createHandler(), CHUNK_URL, {
+      headers: { 'If-None-Match': '"gt-fr-otherhash"' },
+    });
+    expect(response?.status).toBe(200);
+  });
+
+  it.each(['POST', 'PUT', 'DELETE', 'PATCH'])(
+    'returns 405 for %s on a chunk route',
+    async (method) => {
+      const response = await handle(createHandler(), CHUNK_URL, { method });
+      expect(response?.status).toBe(405);
+      expect(response?.headers.get('allow')).toBe('GET, HEAD');
+    }
+  );
+
+  it('redirects a localized source map to the default-locale map', async () => {
+    const response = await handle(createHandler(), `${CHUNK_URL}.map`);
+    expect(response?.status).toBe(302);
+    expect(response?.headers.get('location')).toBe(`${FILE}.map`);
+    expect(response?.headers.get('cache-control')).toBe(
+      IMMUTABLE_CACHE_CONTROL
+    );
+  });
+
+  it('reads a chunk from the fallback store when the primary misses', async () => {
+    const store = new MemoryAssetStore({
+      headers: { [FR_HEADER_FILE]: '["Bonjour","Au revoir"]' },
+      fallbackAssets: { [FILE]: CHUNK_SOURCE },
+    });
+    const response = await handle(createHandler({ store }), CHUNK_URL);
+    expect(await response?.text()).toBe(SPLICED_SOURCE);
+  });
+
+  it('reads a header from the fallback store when the primary misses', async () => {
+    const store = new MemoryAssetStore({
+      chunks: { [FILE]: CHUNK_SOURCE },
+      fallbackAssets: { [FR_HEADER_FILE]: '["Bonjour","Au revoir"]\n' },
+    });
+    const response = await handle(createHandler({ store }), CHUNK_URL);
+    expect(await response?.text()).toBe(SPLICED_SOURCE);
+    expect(response?.headers.get('x-gt-edge')).toBeNull();
+  });
+
+  it('returns 404 when the chunk is missing', async () => {
+    const store = new MemoryAssetStore({
+      headers: { [FR_HEADER_FILE]: '["Bonjour","Au revoir"]' },
+    });
+    const response = await handle(createHandler({ store }), CHUNK_URL);
+    expect(response?.status).toBe(404);
+    expect(response?.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('lets onMissingAsset answer for a missing chunk', async () => {
+    const store = new MemoryAssetStore({});
+    const onMissingAsset = vi.fn(() => new Response('custom', { status: 410 }));
+    const response = await handle(
+      createHandler({ store, hooks: { onMissingAsset } }),
+      CHUNK_URL
+    );
+    expect(response?.status).toBe(410);
+    expect(onMissingAsset).toHaveBeenCalledWith(
+      expect.objectContaining({ assetKind: 'chunk', path: FILE, locale: 'fr' })
+    );
+  });
+});
+
+describe('createGTEdgeHandler private headers lockdown', () => {
+  const spellings = [
+    '/_gt-headers/manifest.json',
+    `/_gt-headers/fr/${FR_HASH}.json`,
+    '/_gt-headers/fr/index.html',
+    '/_gt-headers/',
+    '//_gt-headers/manifest.json',
+    '/%5Fgt-headers/manifest.json',
+    '/%5fgt-headers/manifest.json',
+    '/_GT-HEADERS/manifest.json',
+    '/_gt-headers%2fmanifest.json',
+    '/_gt-headers%2Ffr%2Ffrhash01.json',
+  ];
+
+  for (const target of spellings) {
+    it.each(ALL_METHODS)(`returns 404 for %s ${target}`, async (method) => {
+      const handler = createHandler({ internalSecret: 's3cret' });
+      const response = await handle(
+        handler,
+        target,
+        { method },
+        {
+          rawTarget: target,
+        }
+      );
+      expect(response?.status).toBe(404);
+      expect(response?.headers.get('cache-control')).toBe('no-store');
+    });
+  }
+
+  it('returns 404 even with the internal header when no secret is configured', async () => {
+    const response = await handle(
+      createHandler(),
+      '/_gt-headers/manifest.json',
+      {
+        headers: { [INTERNAL_FETCH_HEADER]: '' },
+      }
+    );
+    expect(response?.status).toBe(404);
+  });
+
+  it('returns 404 for a wrong internal secret', async () => {
+    const response = await handle(
+      createHandler({ internalSecret: 's3cret' }),
+      '/_gt-headers/manifest.json',
+      { headers: { [INTERNAL_FETCH_HEADER]: 's3cre' } }
+    );
+    expect(response?.status).toBe(404);
+  });
+
+  it('passes through when the exact internal secret is sent', async () => {
+    const response = await handle(
+      createHandler({ internalSecret: 's3cret' }),
+      '/_gt-headers/manifest.json',
+      { headers: { [INTERNAL_FETCH_HEADER]: 's3cret' } }
+    );
+    expect(response).toBeNull();
+  });
+
+  it('locks down a custom headers prefix', async () => {
+    const manifest = createManifest({
+      headersPrefix: '/private-gt',
+      chunks: {
+        [FILE]: {
+          locales: {
+            fr: { hash: FR_HASH, headerFile: '/private-gt/fr/frhash01.json' },
+          },
+        },
+      },
+      documents: { en: '/index.html' },
+    });
+    const response = await handle(
+      createHandler({}, manifest),
+      '/private-gt/fr/frhash01.json'
+    );
+    expect(response?.status).toBe(404);
+  });
+
+  it('still locks down the default prefix when the manifest fails to load', async () => {
+    const onError = vi.fn();
+    const handler = createGTEdgeHandler({
+      manifest: async () => {
+        throw new Error('manifest unavailable');
+      },
+      store: createStore(),
+      hooks: { onError },
+    });
+    expect((await handle(handler, '/_gt-headers/manifest.json'))?.status).toBe(
+      404
+    );
+    expect((await handle(handler, CHUNK_URL))?.status).toBe(503);
+    expect(await handle(handler, '/index.html')).toBeNull();
+    expect(onError).toHaveBeenCalled();
+  });
+});
+
+describe('createGTEdgeHandler raw target validation', () => {
+  const traversal = [
+    `/_gt/fr/${FR_HASH}/assets/../app-abc123.js`,
+    `/_gt/fr/${FR_HASH}/assets/./app-abc123.js`,
+    `/_gt/fr/${FR_HASH}/assets/%2e%2e/app-abc123.js`,
+    `/_gt/fr/${FR_HASH}/assets/%2E/app-abc123.js`,
+    `/_gt/fr/${FR_HASH}/assets%2fapp-abc123.js`,
+    `/_gt/fr/${FR_HASH}/assets%5capp-abc123.js`,
+    `/_gt/fr/${FR_HASH}/assets\\app-abc123.js`,
+    `/_gt/fr/${FR_HASH}/assets/%00app-abc123.js`,
+    `/_gt/fr//${FR_HASH}/assets/app-abc123.js`,
+    `/_gt//fr/${FR_HASH}/assets/app-abc123.js`,
+  ];
+
+  it.each(traversal)('returns 400 for raw target %s', async (rawTarget) => {
+    const store = createStore();
+    const getChunk = vi.spyOn(store, 'getChunk');
+    const response = await handle(
+      createHandler({ store }),
+      CHUNK_URL,
+      {},
+      { rawTarget }
+    );
+    expect(response?.status).toBe(400);
+    expect(getChunk).not.toHaveBeenCalled();
+  });
+
+  it('passes through an odd raw target outside GT prefixes', async () => {
+    const response = await handle(
+      createHandler(),
+      '/static/logo.png',
+      {},
+      { rawTarget: '/static/../logo.png' }
+    );
+    expect(response).toBeNull();
+  });
+
+  it.each([
+    `/_gt/f!r/${FR_HASH}${FILE}`,
+    `/_gt/fr/bad!hash${FILE}`,
+    `/_gt/fr/x${FILE}`,
+  ])('rejects an invalid token in %s', async (target) => {
+    const response = await handle(createHandler(), target);
+    expect([400, 404]).toContain(response?.status);
+    expect(response?.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it.each([
+    `/_gt/de/${FR_HASH}${FILE}`,
+    `/_gt/fr/${FR_HASH}/assets/unknown-abc123.js`,
+    `/_gt/en/${FR_HASH}${FILE}`,
+  ])('never splices an unknown pairing %s', async (target) => {
+    const store = createStore();
+    const getHeader = vi.spyOn(store, 'getHeader');
+    const response = await handle(createHandler({ store }), target);
+    expect([302, 400, 404]).toContain(response?.status);
+    expect(response?.headers.get('etag')).toBeNull();
+    expect(getHeader).not.toHaveBeenCalled();
+  });
+});
+
+describe('createGTEdgeHandler cache-poisoning resistance', () => {
+  it('redirects a stale hash to the canonical URL instead of splicing', async () => {
+    const store = createStore();
+    const getHeader = vi.spyOn(store, 'getHeader');
+    const response = await handle(
+      createHandler({ store }),
+      `/_gt/fr/oldhash9${FILE}`
+    );
+    expect(response?.status).toBe(302);
+    expect(response?.headers.get('location')).toBe(CHUNK_URL);
+    expect(response?.headers.get('cache-control')).toBe(
+      STALE_REDIRECT_CACHE_CONTROL
+    );
+    expect(getHeader).not.toHaveBeenCalled();
+  });
+
+  it('splices a hash from a previous manifest', async () => {
+    const previous = createManifest({
+      buildId: 'build-0',
+      chunks: {
+        [FILE]: {
+          locales: {
+            fr: {
+              hash: 'oldhash9',
+              headerFile: '/_gt-headers/fr/oldhash9.json',
+            },
+          },
+        },
+      },
+    });
+    const store = new MemoryAssetStore({
+      chunks: { [FILE]: CHUNK_SOURCE },
+      headers: { '/_gt-headers/fr/oldhash9.json': '["Salut","Ciao"]' },
+    });
+    const response = await handle(
+      createHandler({ store, previousManifests: [previous] }),
+      `/_gt/fr/oldhash9${FILE}`
+    );
+    expect(response?.status).toBe(200);
+    expect(await response?.text()).toBe(
+      'const __gt=["Salut","Ciao"];\nconsole.log(__gt[0]);\n'
+    );
+  });
+
+  it('strips the query string from the cache key', async () => {
+    const cache = new MemoryLruCache();
+    const put = vi.spyOn(cache, 'put');
+    const pending: Promise<unknown>[] = [];
+    const ctx = {
+      waitUntil: (promise: Promise<unknown>) => pending.push(promise),
+    };
+    const handler = createHandler({ cache });
+    await (await handle(handler, `${CHUNK_URL}?a=1`, {}, ctx))?.text();
+    await (await handle(handler, `${CHUNK_URL}?b=2`, {}, ctx))?.text();
+    await Promise.all(pending);
+    expect(put.mock.calls.map(([key]) => key)).toEqual([
+      `${ORIGIN}${CHUNK_URL}`,
+    ]);
+    expect(cache.size).toBe(1);
+  });
+});
+
+describe('createGTEdgeHandler failures are never cached', () => {
+  it('serves the untouched chunk with no-store when the header is missing', async () => {
+    const cache = new MemoryLruCache();
+    const put = vi.spyOn(cache, 'put');
+    const onAfterSplice = vi.fn();
+    const handler = createHandler({
+      store: createStore({ header: null }),
+      cache,
+      hooks: { onAfterSplice },
+    });
+    const response = await handle(handler, CHUNK_URL);
+    expect(response?.status).toBe(200);
+    expect(await response?.text()).toBe(CHUNK_SOURCE);
+    expect(response?.headers.get('cache-control')).toBe('no-store');
+    expect(response?.headers.get('cdn-cache-control')).toBe('no-store');
+    expect(response?.headers.get('x-gt-edge')).toBe('fallback');
+    expect(response?.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(response?.headers.get('etag')).toBeNull();
+    expect(put).not.toHaveBeenCalled();
+    expect(cache.size).toBe(0);
+    expect(onAfterSplice).toHaveBeenCalledWith(
+      expect.objectContaining({ spliced: false, locale: 'fr', file: FILE })
+    );
+  });
+
+  it('serves the untouched chunk with no-store when the chunk has no header line', async () => {
+    const cache = new MemoryLruCache();
+    const put = vi.spyOn(cache, 'put');
+    const onError = vi.fn();
+    const source = 'console.log("no header");\n';
+    const handler = createHandler({
+      store: createStore({ chunk: source }),
+      cache,
+      hooks: { onError },
+    });
+    const response = await handle(handler, CHUNK_URL);
+    expect(await response?.text()).toBe(source);
+    expect(response?.headers.get('cache-control')).toBe('no-store');
+    expect(response?.headers.get('cdn-cache-control')).toBe('no-store');
+    expect(response?.headers.get('x-gt-edge')).toBe('fallback');
+    expect(put).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledWith(
+      expect.any(GTSpliceError),
+      expect.objectContaining({ rawTarget: CHUNK_URL })
+    );
+  });
+
+  it('serves the untouched chunk when the header file is malformed', async () => {
+    const cache = new MemoryLruCache();
+    const handler = createHandler({
+      store: createStore({ header: '["Bonjour",\n"Au revoir"]' }),
+      cache,
+    });
+    const response = await handle(handler, CHUNK_URL);
+    expect(await response?.text()).toBe(CHUNK_SOURCE);
+    expect(response?.headers.get('x-gt-edge')).toBe('fallback');
+    expect(cache.size).toBe(0);
+  });
+
+  it('falls back when the header exceeds maxHeaderBytes', async () => {
+    const big = `const __gt=[${'"x",'.repeat(64)}"x"];\nrun();\n`;
+    const handler = createHandler({
+      store: createStore({ chunk: big }),
+      maxHeaderBytes: 32,
+    });
+    const response = await handle(handler, CHUNK_URL);
+    expect(response?.headers.get('x-gt-edge')).toBe('fallback');
+    expect(await response?.text()).toBe(big);
+  });
+
+  it('answers HEAD for a fallback without a body', async () => {
+    const response = await handle(
+      createHandler({ store: createStore({ header: null }) }),
+      CHUNK_URL,
+      { method: 'HEAD' }
+    );
+    expect(response?.body).toBeNull();
+    expect(response?.headers.get('cache-control')).toBe('no-store');
+  });
+});
+
+describe('createGTEdgeHandler documents and Vary hygiene', () => {
+  it('serves the default document for / with the default resolver', async () => {
+    const response = await handle(createHandler({ documents: 'spa' }), '/');
+    expect(response?.status).toBe(200);
+    expect(response?.headers.get('content-type')).toBe(
+      'text/html; charset=utf-8'
+    );
+    expect(response?.headers.get('cache-control')).toBe('no-cache');
+    expect(await response?.text()).toContain('lang="en"');
+  });
+
+  it('serves the cookie locale document with Vary: Cookie', async () => {
+    const response = await handle(
+      createHandler({ documents: 'spa' }),
+      '/settings',
+      {
+        headers: { Cookie: 'gt_locale=fr' },
+      }
+    );
+    expect(await response?.text()).toContain('lang="fr"');
+    expect(response?.headers.get('vary') ?? '').toMatch(/cookie/i);
+  });
+
+  it('emits Vary only from the resolver', async () => {
+    const response = await handle(
+      createHandler({
+        documents: true,
+        resolveLocale: () => ({ locale: 'fr', vary: ['Accept-Language'] }),
+      }),
+      '/index.html'
+    );
+    expect(await response?.text()).toContain('lang="fr"');
+    expect(response?.headers.get('vary')).toBe('Accept-Language');
+  });
+
+  it('never emits Vary: Cookie on a path-routed document', async () => {
+    const manifest = createManifest({ routing: 'path' });
+    const response = await handle(
+      createHandler({ documents: 'spa' }, manifest),
+      '/fr/orders',
+      { headers: { Cookie: 'gt_locale=en' } }
+    );
+    expect(await response?.text()).toContain('lang="fr"');
+    expect(response?.headers.get('vary') ?? '').not.toMatch(/cookie/i);
+  });
+
+  it('accepts a bare locale string from a custom resolver', async () => {
+    const response = await handle(
+      createHandler({ documents: 'spa', resolveLocale: () => 'fr' }),
+      '/'
+    );
+    expect(await response?.text()).toContain('lang="fr"');
+    expect(response?.headers.get('vary')).toBeNull();
+  });
+
+  it('falls back to the default-locale document for an unknown locale', async () => {
+    const response = await handle(
+      createHandler({ documents: 'spa', resolveLocale: () => 'de' }),
+      '/'
+    );
+    expect(await response?.text()).toContain('lang="en"');
+  });
+
+  it('never emits Vary on chunk URLs', async () => {
+    const response = await handle(
+      createHandler({
+        documents: 'spa',
+        resolveLocale: () => ({ locale: 'fr', vary: ['Cookie'] }),
+      }),
+      CHUNK_URL,
+      { headers: { Cookie: 'gt_locale=en' } }
+    );
+    expect(response?.headers.get('vary')).toBeNull();
+    expect(await response?.text()).toBe(SPLICED_SOURCE);
+  });
+
+  it('answers HEAD for a document without a body', async () => {
+    const response = await handle(createHandler({ documents: 'spa' }), '/', {
+      method: 'HEAD',
+    });
+    expect(response?.status).toBe(200);
+    expect(response?.body).toBeNull();
+  });
+
+  it.each([
+    ['/assets/logo.png', {}],
+    ['/', { method: 'POST' }],
+  ])('passes through %s', async (target, init) => {
+    const response = await handle(
+      createHandler({ documents: 'spa' }),
+      target,
+      init
+    );
+    expect(response).toBeNull();
+  });
+
+  it('passes through documents when documents is not enabled', async () => {
+    expect(await handle(createHandler(), '/')).toBeNull();
+    expect(await handle(createHandler({ documents: false }), '/')).toBeNull();
+  });
+
+  it('passes through when the document is missing from the store', async () => {
+    const store = new MemoryAssetStore({});
+    expect(
+      await handle(createHandler({ store, documents: 'spa' }), '/')
+    ).toBeNull();
+  });
+
+  it('does not serve documents under GT prefixes', async () => {
+    const response = await handle(
+      createHandler({ documents: 'spa' }),
+      '/_gt/fr'
+    );
+    expect(response?.status).not.toBe(200);
+  });
+});
+
+describe('createGTEdgeHandler live switching', () => {
+  function liveHandler(options: Partial<GTEdgeHandlerOptions> = {}) {
+    return createHandler(options, createLiveManifest());
+  }
+
+  it('wraps the spliced header in the live-switch callee', async () => {
+    const response = await handle(liveHandler(), CHUNK_URL);
+    expect(await response?.text()).toBe(
+      `const __gt=__gtM("${LAYOUT_ID}","fr",["Bonjour","Au revoir"]);\nconsole.log(__gt[0]);\n`
+    );
+  });
+
+  it('serves per-chunk slots as JSON', async () => {
+    const response = await handle(
+      liveHandler(),
+      `/_gt/slots/fr/${LAYOUT_ID}.json`
+    );
+    expect(response?.status).toBe(200);
+    expect(response?.headers.get('content-type')).toBe(
+      'application/json; charset=utf-8'
+    );
+    expect(response?.headers.get('cache-control')).toBe(
+      'public, max-age=300, stale-while-revalidate=86400'
+    );
+    expect(response?.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(await response?.json()).toEqual(['Bonjour', 'Au revoir']);
+  });
+
+  it('serves default-locale slots for switching back', async () => {
+    const response = await handle(
+      liveHandler(),
+      `/_gt/slots/en/${LAYOUT_ID}.json`
+    );
+    expect(await response?.json()).toEqual(['Hello', 'Bye']);
+  });
+
+  it('returns 404 with x-gt-edge-error for an unknown chunk id', async () => {
+    const response = await handle(
+      liveHandler(),
+      '/_gt/slots/fr/AAAAAAAAAAAAAAAA.json'
+    );
+    expect(response?.status).toBe(404);
+    expect(response?.headers.get('x-gt-edge-error')).toBe('unknown-chunk');
+  });
+
+  it.each(['POST', 'PUT', 'DELETE'])(
+    'returns 405 for %s on slots',
+    async (method) => {
+      const response = await handle(
+        liveHandler(),
+        `/_gt/slots/fr/${LAYOUT_ID}.json`,
+        { method }
+      );
+      expect(response?.status).toBe(405);
+      expect(response?.headers.get('allow')).toBe('GET, HEAD');
+    }
+  );
+
+  it('serves a batched switch payload', async () => {
+    const response = await handle(
+      liveHandler(),
+      `/_gt/switch?locale=fr&chunks=${LAYOUT_ID}`
+    );
+    expect(response?.status).toBe(200);
+    expect(response?.headers.get('content-type')).toBe(
+      'application/json; charset=utf-8'
+    );
+    expect(await response?.json()).toEqual({
+      locale: 'fr',
+      slots: { [LAYOUT_ID]: ['Bonjour', 'Au revoir'] },
+    });
+  });
+
+  it('returns 400 for a raw traversal under the slots prefix', async () => {
+    const response = await handle(
+      liveHandler(),
+      `/_gt/slots/fr/${LAYOUT_ID}.json`,
+      {},
+      { rawTarget: `/_gt/slots/fr/%2e%2e/${LAYOUT_ID}.json` }
+    );
+    expect(response?.status).toBe(400);
+  });
+});
+
+describe('createGTEdgeHandler pass-through', () => {
+  it.each(['/assets/app-abc123.js', '/favicon.ico', '/api/users'])(
+    'returns null for %s',
+    async (target) => {
+      expect(await handle(createHandler(), target)).toBeNull();
+    }
+  );
+
+  it('passes every request carrying the internal secret through', async () => {
+    const response = await handle(
+      createHandler({ internalSecret: 's3cret' }),
+      CHUNK_URL,
+      { headers: { [INTERNAL_FETCH_HEADER]: 's3cret' } }
+    );
+    expect(response).toBeNull();
+  });
+});

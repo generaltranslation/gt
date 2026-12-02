@@ -1,0 +1,815 @@
+import { NoopCache } from '../caches/caches.js';
+import {
+  DEFAULT_CHUNK_PREFIX,
+  DEFAULT_HEADERS_PREFIX,
+  IMMUTABLE_CACHE_CONTROL,
+  INTERNAL_FETCH_HEADER,
+  NO_STORE_CACHE_CONTROL,
+  STALE_REDIRECT_CACHE_CONTROL,
+} from '../core/constants.js';
+import {
+  isPrivateHeadersPath,
+  matchChunkRequest,
+  matchSlotsRequest,
+  validateRawPathTarget,
+} from '../core/routing.js';
+import { spliceChunkStream } from '../core/splice.js';
+import type {
+  AssetBody,
+  AssetStore,
+  CacheStore,
+  GTEdgeAfterSpliceEvent,
+  GTEdgeChunkEvent,
+  GTEdgeHandleContext,
+  GTEdgeHandler,
+  GTEdgeHandlerOptions,
+  GTEdgeHeadersEvent,
+  GTEdgeMissingAssetEvent,
+  GTEdgePlugin,
+  GTEdgeRequestEvent,
+  GTSpliceManifest,
+  LocaleResolution,
+  LocaleResolver,
+  MatchChunkResult,
+  MatchSlotsResult,
+  SlotWrapperParts,
+} from '../core/types.js';
+import { createDefaultLocaleResolver } from '../locale/resolveLocale.js';
+import { manifestFromStore } from '../manifest/manifest.js';
+
+const JS_CONTENT_TYPE = 'application/javascript; charset=utf-8';
+const JSON_CONTENT_TYPE = 'application/json; charset=utf-8';
+const HTML_CONTENT_TYPE = 'text/html; charset=utf-8';
+const TEXT_CONTENT_TYPE = 'text/plain; charset=utf-8';
+const DOCUMENT_CACHE_CONTROL = 'no-cache';
+const ALLOWED_METHODS = 'GET, HEAD';
+
+type ObservationalHook =
+  | 'onBeforeSplice'
+  | 'onAfterSplice'
+  | 'onCacheHit'
+  | 'onCacheMiss';
+
+type ObservationalEvent<K extends ObservationalHook> = Parameters<
+  NonNullable<GTEdgePlugin[K]>
+>[0];
+
+type ChunkRoute = Extract<MatchChunkResult, { kind: 'chunk' }>;
+type SlotRoute = Extract<MatchSlotsResult, { kind: 'slot' }>;
+type BatchRoute = Extract<MatchSlotsResult, { kind: 'batch' }>;
+
+type PluginRunner = {
+  observe<K extends ObservationalHook>(
+    hook: K,
+    event: ObservationalEvent<K>,
+    requestEvent: GTEdgeRequestEvent
+  ): Promise<void>;
+  onRequest(event: GTEdgeRequestEvent): Promise<Response | undefined>;
+  onMissingAsset(event: GTEdgeMissingAssetEvent): Promise<Response | undefined>;
+  rewriteHeaders(
+    headers: Headers,
+    event: GTEdgeHeadersEvent,
+    requestEvent: GTEdgeRequestEvent
+  ): void;
+  reportError(error: unknown, event: GTEdgeRequestEvent | undefined): void;
+};
+
+function createPluginRunner(plugins: readonly GTEdgePlugin[]): PluginRunner {
+  const reportError = (
+    error: unknown,
+    event: GTEdgeRequestEvent | undefined
+  ): void => {
+    for (const plugin of plugins) {
+      if (!plugin.onError) continue;
+      try {
+        plugin.onError(error, event);
+      } catch {
+        // A throwing error reporter must never fail the request.
+      }
+    }
+  };
+
+  return {
+    async observe(hook, event, requestEvent) {
+      for (const plugin of plugins) {
+        const fn = plugin[hook] as
+          | ((event: ObservationalEvent<typeof hook>) => unknown)
+          | undefined;
+        if (!fn) continue;
+        try {
+          await fn.call(plugin, event);
+        } catch (error) {
+          reportError(error, requestEvent);
+        }
+      }
+    },
+    async onRequest(event) {
+      for (const plugin of plugins) {
+        if (!plugin.onRequest) continue;
+        const result = await plugin.onRequest(event);
+        if (result instanceof Response) return result;
+      }
+      return undefined;
+    },
+    async onMissingAsset(event) {
+      for (const plugin of plugins) {
+        if (!plugin.onMissingAsset) continue;
+        try {
+          const result = await plugin.onMissingAsset(event);
+          if (result instanceof Response) return result;
+        } catch (error) {
+          reportError(error, event);
+        }
+      }
+      return undefined;
+    },
+    rewriteHeaders(headers, event, requestEvent) {
+      for (const plugin of plugins) {
+        if (!plugin.rewriteHeaders) continue;
+        try {
+          plugin.rewriteHeaders(headers, event);
+        } catch (error) {
+          reportError(error, requestEvent);
+        }
+      }
+    },
+    reportError,
+  };
+}
+
+/** Returns the path and query of an absolute URL exactly as spelled. */
+function requestTargetFromUrl(requestUrl: string): string {
+  const schemeEnd = requestUrl.indexOf('://');
+  const authorityStart = schemeEnd === -1 ? 0 : schemeEnd + 3;
+  const pathStart = requestUrl.indexOf('/', authorityStart);
+  if (pathStart === -1) return '/';
+  const hashStart = requestUrl.indexOf('#', pathStart);
+  return hashStart === -1
+    ? requestUrl.slice(pathStart)
+    : requestUrl.slice(pathStart, hashStart);
+}
+
+function rawPathOf(rawTarget: string): string {
+  const queryStart = rawTarget.indexOf('?');
+  return queryStart === -1 ? rawTarget : rawTarget.slice(0, queryStart);
+}
+
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+function isUnderPrefix(pathname: string, prefix: string): boolean {
+  const path = pathname.toLowerCase();
+  const base = prefix.toLowerCase().replace(/\/+$/, '');
+  return path === base || path.startsWith(`${base}/`);
+}
+
+function targetsAnyPrefix(
+  url: URL,
+  rawTarget: string,
+  prefixes: readonly string[]
+): boolean {
+  const rawPath = safeDecode(rawPathOf(rawTarget)).replace(/[\\/]+/g, '/');
+  return prefixes.some(
+    (prefix) =>
+      isUnderPrefix(url.pathname, prefix) || isUnderPrefix(rawPath, prefix)
+  );
+}
+
+function constantTimeEqual(a: string, b: string): boolean {
+  let diff = a.length ^ b.length;
+  const length = Math.max(a.length, b.length);
+  for (let i = 0; i < length; i++) {
+    diff |= (a.charCodeAt(i) | 0) ^ (b.charCodeAt(i) | 0);
+  }
+  return diff === 0;
+}
+
+function plainResponse(
+  status: number,
+  body: string,
+  extraHeaders: Record<string, string> = {}
+): Response {
+  return new Response(body, {
+    status,
+    headers: {
+      'Content-Type': TEXT_CONTENT_TYPE,
+      'Cache-Control': NO_STORE_CACHE_CONTROL,
+      'X-Content-Type-Options': 'nosniff',
+      ...extraHeaders,
+    },
+  });
+}
+
+function methodNotAllowed(): Response {
+  return plainResponse(405, 'Method Not Allowed', { Allow: ALLOWED_METHODS });
+}
+
+function statusText(status: 400 | 404): string {
+  return status === 400 ? 'Bad Request' : 'Not Found';
+}
+
+function isReadMethod(method: string): boolean {
+  return method === 'GET' || method === 'HEAD';
+}
+
+function cancelBody(body: ReadableStream<Uint8Array> | null | undefined): void {
+  if (body) body.cancel().catch(() => undefined);
+}
+
+function withoutBody(response: Response): Response {
+  cancelBody(response.body);
+  return new Response(null, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  });
+}
+
+function etagMatches(ifNoneMatch: string | null, etag: string): boolean {
+  if (ifNoneMatch === null) return false;
+  return ifNoneMatch.split(',').some((candidate) => {
+    const value = candidate.trim();
+    return value === '*' || value.replace(/^W\//, '') === etag;
+  });
+}
+
+function trimHeaderJson(text: string): string {
+  return text.replace(/[\s;]+$/, '').replace(/^\s+/, '');
+}
+
+function looksLikeDocumentPath(pathname: string): boolean {
+  if (pathname === '/') return true;
+  const lastSegment = pathname.slice(pathname.lastIndexOf('/') + 1);
+  if (lastSegment === '') return true;
+  if (lastSegment.toLowerCase().endsWith('.html')) return true;
+  return !lastSegment.includes('.');
+}
+
+function normalizeResolution(
+  resolution: string | undefined | LocaleResolution
+): LocaleResolution {
+  if (resolution === undefined) return {};
+  if (typeof resolution === 'string') return { locale: resolution };
+  return resolution;
+}
+
+async function readText(asset: AssetBody | null): Promise<string | null> {
+  if (!asset) return null;
+  return new Response(asset.body).text();
+}
+
+export function createGTEdgeHandler(
+  options: GTEdgeHandlerOptions
+): GTEdgeHandler {
+  const plugins: GTEdgePlugin[] = [...(options.plugins ?? [])];
+  if (options.hooks) plugins.push({ name: 'hooks', ...options.hooks });
+  const runner = createPluginRunner(plugins);
+
+  const store: AssetStore = plugins.reduce<AssetStore>(
+    (current, plugin) =>
+      plugin.wrapStore ? plugin.wrapStore(current) : current,
+    options.store
+  );
+  const baseCache: CacheStore =
+    options.cache === false || options.cache === undefined
+      ? new NoopCache()
+      : options.cache;
+  const cache: CacheStore = plugins.reduce<CacheStore>(
+    (current, plugin) =>
+      plugin.wrapCache ? plugin.wrapCache(current) : current,
+    baseCache
+  );
+  const cachingEnabled =
+    !(baseCache instanceof NoopCache) ||
+    plugins.some((plugin) => plugin.wrapCache !== undefined);
+
+  const manifestSource =
+    options.manifest ?? manifestFromStore(store, options.manifestPath);
+  const loadManifest = async (): Promise<GTSpliceManifest> =>
+    typeof manifestSource === 'function' ? manifestSource() : manifestSource;
+  const loadPreviousManifests = async (): Promise<
+    readonly GTSpliceManifest[]
+  > => {
+    const previous = options.previousManifests;
+    if (previous === undefined) return [];
+    return typeof previous === 'function' ? previous() : previous;
+  };
+
+  const resolvers = new WeakMap<GTSpliceManifest, LocaleResolver>();
+  const resolverFor = (manifest: GTSpliceManifest): LocaleResolver => {
+    if (options.resolveLocale) return options.resolveLocale;
+    let resolver = resolvers.get(manifest);
+    if (!resolver) {
+      resolver = createDefaultLocaleResolver(manifest);
+      resolvers.set(manifest, resolver);
+    }
+    return resolver;
+  };
+
+  const readChunk = async (path: string): Promise<AssetBody | null> =>
+    (await store.getChunk(path)) ??
+    (store.getFallbackAsset ? store.getFallbackAsset(path) : null);
+
+  const readHeader = async (path: string): Promise<string | null> => {
+    const header = await store.getHeader(path);
+    if (header !== null) return header;
+    return store.getFallbackAsset
+      ? readText(await store.getFallbackAsset(path))
+      : null;
+  };
+
+  const isInternalRequest = (request: Request): boolean => {
+    const secret = options.internalSecret;
+    if (!secret) return false;
+    const provided = request.headers.get(INTERNAL_FETCH_HEADER);
+    return provided !== null && constantTimeEqual(provided, secret);
+  };
+
+  const finalize = (
+    headers: Headers,
+    headersEvent: GTEdgeHeadersEvent,
+    requestEvent: GTEdgeRequestEvent
+  ): Headers => {
+    runner.rewriteHeaders(headers, headersEvent, requestEvent);
+    return headers;
+  };
+
+  const fallbackResponse = (
+    body: ReadableStream<Uint8Array>,
+    request: Request,
+    route: ChunkRoute,
+    requestEvent: GTEdgeRequestEvent
+  ): Response => {
+    const headers = finalize(
+      new Headers({
+        'Content-Type': JS_CONTENT_TYPE,
+        'Cache-Control': NO_STORE_CACHE_CONTROL,
+        'CDN-Cache-Control': NO_STORE_CACHE_CONTROL,
+        'X-Content-Type-Options': 'nosniff',
+        'x-gt-edge': 'fallback',
+      }),
+      {
+        request,
+        kind: 'fallback',
+        locale: route.locale,
+        file: route.file,
+        spliced: false,
+      },
+      requestEvent
+    );
+    if (request.method === 'HEAD') {
+      cancelBody(body);
+      return new Response(null, { status: 200, headers });
+    }
+    return new Response(body, { status: 200, headers });
+  };
+
+  const handleChunk = async (
+    route: ChunkRoute,
+    requestEvent: GTEdgeRequestEvent,
+    ctx: GTEdgeHandleContext | undefined
+  ): Promise<Response> => {
+    const { request, url, manifest } = requestEvent;
+    const chunkManifest = route.manifest;
+    const cacheKey = `${url.origin}${manifest.chunkPrefix}/${route.locale}/${route.hash}${route.file}`;
+    const etag = `"gt-${route.locale}-${route.hash}"`;
+
+    if (etagMatches(request.headers.get('if-none-match'), etag)) {
+      return new Response(null, {
+        status: 304,
+        headers: finalize(
+          new Headers({
+            ETag: etag,
+            'Cache-Control': IMMUTABLE_CACHE_CONTROL,
+            'CDN-Cache-Control': IMMUTABLE_CACHE_CONTROL,
+          }),
+          { request, kind: 'chunk', locale: route.locale, file: route.file },
+          requestEvent
+        ),
+      });
+    }
+
+    const chunkEvent: GTEdgeChunkEvent = {
+      ...requestEvent,
+      locale: route.locale,
+      hash: route.hash,
+      file: route.file,
+      headerFile: route.headerFile,
+      cacheKey,
+      isPrevious: route.isPrevious,
+    };
+
+    let cached: Response | undefined;
+    try {
+      cached = await cache.match(cacheKey, request);
+    } catch (error) {
+      runner.reportError(error, requestEvent);
+    }
+    if (cached) {
+      await runner.observe('onCacheHit', chunkEvent, requestEvent);
+      return request.method === 'HEAD' ? withoutBody(cached) : cached;
+    }
+    await runner.observe('onCacheMiss', chunkEvent, requestEvent);
+
+    const chunk = await readChunk(route.file);
+    if (!chunk) {
+      return (
+        (await runner.onMissingAsset({
+          ...requestEvent,
+          assetKind: 'chunk',
+          path: route.file,
+          locale: route.locale,
+        })) ?? plainResponse(404, 'Not Found')
+      );
+    }
+
+    let header: string | null = null;
+    try {
+      header = await readHeader(route.headerFile);
+    } catch (error) {
+      runner.reportError(error, requestEvent);
+    }
+    if (header === null) {
+      const replacement = await runner.onMissingAsset({
+        ...requestEvent,
+        assetKind: 'header',
+        path: route.headerFile,
+        locale: route.locale,
+      });
+      if (replacement) {
+        cancelBody(chunk.body);
+        return replacement;
+      }
+      await runner.observe(
+        'onAfterSplice',
+        {
+          ...chunkEvent,
+          durationMs: 0,
+          spliced: false,
+          error: new Error(`Header file ${route.headerFile} was not found.`),
+        },
+        requestEvent
+      );
+      return fallbackResponse(chunk.body, request, route, requestEvent);
+    }
+
+    const liveSwitch = chunkManifest.liveSwitch;
+    const chunkId = route.chunk.id;
+    const wrapper: SlotWrapperParts | undefined =
+      liveSwitch && chunkId !== undefined
+        ? {
+            prefix: `${liveSwitch.callee}(${JSON.stringify(chunkId)},${JSON.stringify(route.locale)},`,
+            suffix: ')',
+          }
+        : undefined;
+
+    await runner.observe('onBeforeSplice', chunkEvent, requestEvent);
+    const startedAt = performance.now();
+    const result = await spliceChunkStream(chunk.body, header, {
+      headerDeclaration: chunkManifest.headerDeclaration,
+      headerLocation: chunkManifest.headerLocation,
+      maxHeaderBytes: options.maxHeaderBytes,
+      onError: 'fallback',
+      wrapper,
+    });
+    const afterEvent: GTEdgeAfterSpliceEvent = {
+      ...chunkEvent,
+      durationMs: performance.now() - startedAt,
+      spliced: result.spliced,
+    };
+    if (result.error !== undefined) afterEvent.error = result.error;
+    await runner.observe('onAfterSplice', afterEvent, requestEvent);
+
+    if (!result.spliced) {
+      runner.reportError(
+        result.error ?? new Error(`Splicing ${route.file} failed.`),
+        requestEvent
+      );
+      return fallbackResponse(result.stream, request, route, requestEvent);
+    }
+
+    const headers = finalize(
+      new Headers({
+        'Content-Type': JS_CONTENT_TYPE,
+        'Cache-Control': IMMUTABLE_CACHE_CONTROL,
+        'CDN-Cache-Control': IMMUTABLE_CACHE_CONTROL,
+        ETag: etag,
+        'X-Content-Type-Options': 'nosniff',
+      }),
+      {
+        request,
+        kind: 'chunk',
+        locale: route.locale,
+        file: route.file,
+        spliced: true,
+      },
+      requestEvent
+    );
+
+    let body: ReadableStream<Uint8Array> = result.stream;
+    if (cachingEnabled) {
+      const [responseBranch, cacheBranch] = body.tee();
+      body = responseBranch;
+      const pending = cache
+        .put(
+          cacheKey,
+          new Response(cacheBranch, {
+            status: 200,
+            headers: new Headers(headers),
+          }),
+          ctx
+        )
+        .catch((error: unknown) => runner.reportError(error, requestEvent));
+      ctx?.waitUntil?.(pending);
+    }
+
+    if (request.method === 'HEAD') {
+      if (!cachingEnabled) cancelBody(body);
+      return new Response(null, { status: 200, headers });
+    }
+    return new Response(body, { status: 200, headers });
+  };
+
+  const slotsResponse = (
+    body: string,
+    cacheControl: string,
+    request: Request,
+    headersEvent: GTEdgeHeadersEvent,
+    requestEvent: GTEdgeRequestEvent
+  ): Response => {
+    const headers = finalize(
+      new Headers({
+        'Content-Type': JSON_CONTENT_TYPE,
+        'Cache-Control': cacheControl,
+        'X-Content-Type-Options': 'nosniff',
+      }),
+      headersEvent,
+      requestEvent
+    );
+    return new Response(request.method === 'HEAD' ? null : body, {
+      status: 200,
+      headers,
+    });
+  };
+
+  const missingSlots = async (
+    requestEvent: GTEdgeRequestEvent,
+    path: string,
+    locale: string
+  ): Promise<Response> =>
+    (await runner.onMissingAsset({
+      ...requestEvent,
+      assetKind: 'slot',
+      path,
+      locale,
+    })) ??
+    plainResponse(404, 'Not Found', { 'x-gt-edge-error': 'missing-slots' });
+
+  const handleSlot = async (
+    route: SlotRoute,
+    requestEvent: GTEdgeRequestEvent
+  ): Promise<Response> => {
+    const header = await readHeader(route.headerFile);
+    if (header === null) {
+      return missingSlots(requestEvent, route.headerFile, route.locale);
+    }
+    const liveSwitch =
+      route.manifest.liveSwitch ?? requestEvent.manifest.liveSwitch;
+    return slotsResponse(
+      trimHeaderJson(header),
+      liveSwitch ? liveSwitch.slotsCacheControl : NO_STORE_CACHE_CONTROL,
+      requestEvent.request,
+      { request: requestEvent.request, kind: 'slot', locale: route.locale },
+      requestEvent
+    );
+  };
+
+  const handleBatch = async (
+    route: BatchRoute,
+    requestEvent: GTEdgeRequestEvent
+  ): Promise<Response> => {
+    const headers = await Promise.all(
+      route.entries.map((entry) => readHeader(entry.headerFile))
+    );
+    const parts: string[] = [];
+    for (let i = 0; i < route.entries.length; i++) {
+      const entry = route.entries[i]!;
+      const header = headers[i];
+      if (header === null || header === undefined) {
+        return missingSlots(requestEvent, entry.headerFile, route.locale);
+      }
+      parts.push(`${JSON.stringify(entry.id)}:${trimHeaderJson(header)}`);
+    }
+    const liveSwitch = route.manifest.liveSwitch;
+    return slotsResponse(
+      `{"locale":${JSON.stringify(route.locale)},"slots":{${parts.join(',')}}}`,
+      liveSwitch ? liveSwitch.slotsCacheControl : NO_STORE_CACHE_CONTROL,
+      requestEvent.request,
+      { request: requestEvent.request, kind: 'batch', locale: route.locale },
+      requestEvent
+    );
+  };
+
+  const handleDocument = async (
+    requestEvent: GTEdgeRequestEvent
+  ): Promise<Response | null> => {
+    const { request, manifest } = requestEvent;
+    const resolution = normalizeResolution(
+      resolverFor(manifest)(request, manifest)
+    );
+    const locale = resolution.locale ?? manifest.defaultLocale;
+    const documentPath =
+      manifest.documents[locale] ?? manifest.documents[manifest.defaultLocale];
+    if (documentPath === undefined) return null;
+    const document = await store.getDocument(documentPath);
+    if (!document) {
+      return (
+        (await runner.onMissingAsset({
+          ...requestEvent,
+          assetKind: 'document',
+          path: documentPath,
+          locale,
+        })) ?? null
+      );
+    }
+    const headers = new Headers({
+      'Content-Type': HTML_CONTENT_TYPE,
+      'Cache-Control': DOCUMENT_CACHE_CONTROL,
+      'X-Content-Type-Options': 'nosniff',
+    });
+    const vary = resolution.vary ?? [];
+    if (vary.length > 0) headers.set('Vary', [...new Set(vary)].join(', '));
+    finalize(headers, { request, kind: 'document', locale }, requestEvent);
+    if (request.method === 'HEAD') {
+      cancelBody(document.body);
+      return new Response(null, { status: 200, headers });
+    }
+    return new Response(document.body, { status: 200, headers });
+  };
+
+  const handleRoutes = async (
+    requestEvent: GTEdgeRequestEvent,
+    previousManifests: readonly GTSpliceManifest[],
+    ctx: GTEdgeHandleContext | undefined
+  ): Promise<Response | null> => {
+    const { request, url, manifest } = requestEvent;
+
+    const chunkRoute = matchChunkRequest(
+      manifest,
+      url.pathname,
+      previousManifests
+    );
+    if (chunkRoute.kind === 'invalid') {
+      return plainResponse(chunkRoute.status, statusText(chunkRoute.status));
+    }
+    if (chunkRoute.kind !== 'pass') {
+      if (!isReadMethod(request.method)) return methodNotAllowed();
+      if (chunkRoute.kind === 'sourcemap') {
+        return new Response(null, {
+          status: 302,
+          headers: finalize(
+            new Headers({
+              Location: chunkRoute.englishMapPath,
+              'Cache-Control': IMMUTABLE_CACHE_CONTROL,
+            }),
+            { request, kind: 'redirect', locale: chunkRoute.locale },
+            requestEvent
+          ),
+        });
+      }
+      if (chunkRoute.kind === 'stale-hash') {
+        return new Response(null, {
+          status: 302,
+          headers: finalize(
+            new Headers({
+              Location: chunkRoute.canonicalUrl,
+              'Cache-Control': STALE_REDIRECT_CACHE_CONTROL,
+            }),
+            {
+              request,
+              kind: 'redirect',
+              locale: chunkRoute.locale,
+              file: chunkRoute.file,
+            },
+            requestEvent
+          ),
+        });
+      }
+      return handleChunk(chunkRoute, requestEvent, ctx);
+    }
+
+    if (manifest.liveSwitch) {
+      const slotsRoute = matchSlotsRequest(
+        manifest,
+        `${url.pathname}${url.search}`,
+        previousManifests
+      );
+      if (slotsRoute.kind !== 'pass') {
+        if (!isReadMethod(request.method)) return methodNotAllowed();
+        if (slotsRoute.kind === 'invalid') {
+          return plainResponse(
+            slotsRoute.status,
+            statusText(slotsRoute.status),
+            slotsRoute.errorCode
+              ? { 'x-gt-edge-error': slotsRoute.errorCode }
+              : {}
+          );
+        }
+        return slotsRoute.kind === 'slot'
+          ? handleSlot(slotsRoute, requestEvent)
+          : handleBatch(slotsRoute, requestEvent);
+      }
+    }
+
+    if (
+      (options.documents === 'spa' || options.documents === true) &&
+      isReadMethod(request.method) &&
+      looksLikeDocumentPath(url.pathname) &&
+      !targetsAnyPrefix(url, requestEvent.rawTarget, gtPrefixes(manifest))
+    ) {
+      return handleDocument(requestEvent);
+    }
+
+    return null;
+  };
+
+  return {
+    async handle(request, ctx) {
+      const url = new URL(request.url);
+      const rawTarget = ctx?.rawTarget ?? requestTargetFromUrl(request.url);
+      const internal = isInternalRequest(request);
+
+      let manifest: GTSpliceManifest;
+      let previousManifests: readonly GTSpliceManifest[];
+      try {
+        [manifest, previousManifests] = await Promise.all([
+          loadManifest(),
+          loadPreviousManifests(),
+        ]);
+      } catch (error) {
+        runner.reportError(error, undefined);
+        if (internal) return null;
+        if (
+          isPrivateHeadersPath(rawTarget, DEFAULT_HEADERS_PREFIX) ||
+          isPrivateHeadersPath(url.pathname, DEFAULT_HEADERS_PREFIX)
+        ) {
+          return plainResponse(404, 'Not Found');
+        }
+        if (targetsAnyPrefix(url, rawTarget, [DEFAULT_CHUNK_PREFIX])) {
+          return plainResponse(503, 'Service Unavailable');
+        }
+        return null;
+      }
+
+      if (
+        isPrivateHeadersPath(rawTarget, manifest.headersPrefix) ||
+        isPrivateHeadersPath(url.pathname, manifest.headersPrefix)
+      ) {
+        return internal ? null : plainResponse(404, 'Not Found');
+      }
+      if (internal) return null;
+
+      if (
+        !validateRawPathTarget(rawTarget).ok &&
+        targetsAnyPrefix(url, rawTarget, gtPrefixes(manifest))
+      ) {
+        return plainResponse(400, 'Bad Request');
+      }
+
+      const requestEvent: GTEdgeRequestEvent = {
+        request,
+        rawTarget,
+        url,
+        manifest,
+      };
+      try {
+        const shortCircuit = await runner.onRequest(requestEvent);
+        if (shortCircuit) return shortCircuit;
+        return await handleRoutes(requestEvent, previousManifests, ctx);
+      } catch (error) {
+        runner.reportError(error, requestEvent);
+        return plainResponse(500, 'Internal Server Error');
+      }
+    },
+  };
+}
+
+function gtPrefixes(manifest: GTSpliceManifest): string[] {
+  const prefixes = [manifest.chunkPrefix];
+  if (manifest.liveSwitch) {
+    prefixes.push(
+      manifest.liveSwitch.slotsPrefix,
+      manifest.liveSwitch.switchPath
+    );
+  }
+  return prefixes;
+}
+
+export function createGTEdge(options: GTEdgeHandlerOptions): GTEdgeHandler {
+  return createGTEdgeHandler(options);
+}
