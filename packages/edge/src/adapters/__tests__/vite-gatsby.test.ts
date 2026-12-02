@@ -5,8 +5,9 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import express from 'express';
-import { createBuilder } from 'vite';
+import { build, createBuilder } from 'vite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { defineManifest } from '../../manifest/manifest';
 import { createGatsbyPlugin } from '../gatsby';
 import { gtEdgeVite, type VitePreviewServerLike } from '../vite';
 import {
@@ -271,6 +272,71 @@ describe('gtEdgeVite', () => {
     }
   });
 
+  it('splices in vite preview from a manifestPath in the client build once headersRoot holds the headers', async () => {
+    const client = path.join(workDir, 'dist/client');
+    await writeTree(client, {
+      ...clientFiles(),
+      'app-manifest.json': JSON.stringify(manifest),
+    });
+    const { 'manifest.json': _manifest, ...headers } = headerFiles();
+    await writeTree(path.join(workDir, 'dist/server/_gt-headers'), headers);
+    const plugin = gtEdgeVite({
+      headersRoot: 'dist/server/_gt-headers',
+      manifestPath: '/app-manifest.json',
+    });
+    plugin.configResolved({ root: workDir, build: { outDir: 'dist/client' } });
+    const origin = await serve(preview(plugin), client);
+
+    const chunk = await fetch(`${origin}${localized(APP)}`);
+    expect(chunk.status).toBe(200);
+    expect(await chunk.text()).toBe(SPLICED_APP);
+  });
+
+  it.each([
+    ['a manifest', 'dist/client/_gt-headers', () => defineManifest(manifest)],
+    [
+      'a manifest loader',
+      'dist/server/_gt-headers',
+      () => async () => defineManifest(manifest),
+    ],
+  ])(
+    'splices in vite preview from %s with no manifest on disk',
+    async (_name, headersDir, provider) => {
+      const client = path.join(workDir, 'dist/client');
+      await writeTree(client, clientFiles());
+      const { 'manifest.json': _manifest, ...headers } = headerFiles();
+      await writeTree(path.join(workDir, headersDir), headers);
+      const plugin = gtEdgeVite({
+        headersRoot: 'dist/server/_gt-headers',
+        manifest: provider(),
+      });
+      plugin.configResolved({
+        root: workDir,
+        build: { outDir: 'dist/client' },
+      });
+      const origin = await serve(preview(plugin), client);
+
+      const chunk = await fetch(`${origin}${localized(LAZY)}`);
+      expect(chunk.status).toBe(200);
+      expect(await chunk.text()).toBe(SPLICED_LAZY);
+    }
+  );
+
+  it("serves each locale's chunks from disk in vite preview once the manifest is gone", async () => {
+    const client = path.join(workDir, 'dist/client');
+    await writeTree(client, {
+      ...clientFiles(),
+      [localized(LAZY).slice(1)]: SPLICED_LAZY,
+    });
+    const plugin = gtEdgeVite({ headersRoot: 'dist/server/_gt-headers' });
+    plugin.configResolved({ root: workDir, build: { outDir: 'dist/client' } });
+    const origin = await serve(preview(plugin), client);
+
+    const chunk = await fetch(`${origin}${localized(LAZY)}`);
+    expect(chunk.status).toBe(200);
+    expect(await chunk.text()).toBe(SPLICED_LAZY);
+  });
+
   async function closeBundle(
     plugin: ReturnType<typeof gtEdgeVite>,
     consumer: 'client' | 'server'
@@ -355,16 +421,12 @@ describe('gtEdgeVite', () => {
     );
   });
 
-  it.each([
-    ['right after the client build', undefined],
-    ['once an app build ends', {}],
-  ])('moves the headers out of the client build %s', async (_name, builder) => {
+  it('moves the headers out of the client build right after a build without buildApp', async () => {
     const client = path.join(workDir, 'dist/client');
     await writeTree(client, buildFiles());
     const plugin = gtEdgeVite({ headersRoot: 'dist/server/_gt-headers' });
     plugin.configResolved({
       root: workDir,
-      builder,
       build: { outDir: 'dist/client' },
       environments: {
         client: { build: { outDir: 'dist/client' } },
@@ -373,6 +435,7 @@ describe('gtEdgeVite', () => {
     });
     await plugin.closeBundle.handler.call({
       environment: {
+        name: 'client',
         config: {
           root: workDir,
           consumer: 'client',
@@ -380,31 +443,79 @@ describe('gtEdgeVite', () => {
         },
       },
     });
-    const moved = path.join(workDir, 'dist/server/_gt-headers/manifest.json');
-    expect(existsSync(moved)).toBe(builder === undefined);
-    await plugin.buildApp.handler();
 
-    expect(existsSync(moved)).toBe(true);
+    expect(
+      existsSync(path.join(workDir, 'dist/server/_gt-headers/manifest.json'))
+    ).toBe(true);
     expect(existsSync(path.join(client, '_gt-headers'))).toBe(false);
   });
 
+  type TestBuilder = {
+    environments: Record<string, unknown>;
+    build(environment: unknown): Promise<unknown>;
+  };
+  const buildsLater = (environment: string) => ({
+    name: `builds-${environment}-later`,
+    buildApp: {
+      order: 'post' as const,
+      async handler(builder: TestBuilder) {
+        await builder.build(builder.environments[environment]);
+      },
+    },
+  });
+
   it.each([
-    ['the default app build', {}],
+    ['vite.build()', { run: 'build' as const }],
+    ['a single-environment vite build', { run: 'legacy' as const }],
+    ['an app build without a builder option', {}],
+    ['the default app build', { builder: {} }],
     [
       'an app build that builds each environment',
       {
-        buildApp: async (builder: {
-          environments: Record<string, unknown>;
-          build(environment: unknown): Promise<unknown>;
-        }) => {
-          await builder.build(builder.environments.client);
-          await builder.build(builder.environments.ssr);
+        builder: {
+          buildApp: async (builder: TestBuilder) => {
+            await builder.build(builder.environments.client);
+            await builder.build(builder.environments.ssr);
+          },
         },
       },
     ],
+    [
+      'an app build that builds the client before a later plugin builds the server',
+      {
+        builder: {
+          buildApp: async (builder: TestBuilder) => {
+            await builder.build(builder.environments.client);
+          },
+        },
+        plugins: [buildsLater('ssr')],
+      },
+    ],
+    [
+      'an app build that builds the server before a later plugin builds the client',
+      {
+        builder: {
+          buildApp: async (builder: TestBuilder) => {
+            await builder.build(builder.environments.ssr);
+          },
+        },
+        plugins: [buildsLater('client')],
+      },
+    ],
   ])(
-    'moves the headers out of the client build once %s ends, with a plugin per environment',
-    async (_name, builder) => {
+    'moves the headers out of the client build after %s, with a plugin per environment',
+    async (
+      _name,
+      {
+        run = 'app',
+        builder,
+        plugins = [],
+      }: {
+        run?: 'app' | 'build' | 'legacy';
+        builder?: object;
+        plugins?: object[];
+      }
+    ) => {
       await writeTree(workDir, {
         'src/client.js': 'export const client = 1;\n',
         'src/server.js': 'export const server = 1;\n',
@@ -429,35 +540,43 @@ describe('gtEdgeVite', () => {
             }
           },
         },
+        ...plugins,
       ]);
       Object.assign(globalThis, { __gtEdgeVitePlugins: createPlugins });
-      try {
-        const vite = await createBuilder({
-          root: workDir,
-          configFile: path.join(workDir, 'vite.config.mjs'),
-          logLevel: 'silent',
-          builder,
-          environments: {
-            client: {
-              build: {
-                outDir: 'dist/client',
-                rollupOptions: { input: path.join(workDir, 'src/client.js') },
-              },
-            },
-            ssr: {
-              build: {
-                outDir: 'dist/server',
-                ssr: path.join(workDir, 'src/server.js'),
-              },
+      const config = {
+        root: workDir,
+        configFile: path.join(workDir, 'vite.config.mjs'),
+        logLevel: 'silent' as const,
+        builder,
+        environments: {
+          client: {
+            build: {
+              outDir: 'dist/client',
+              rollupOptions: { input: path.join(workDir, 'src/client.js') },
             },
           },
-        });
-        await vite.buildApp();
+          ssr: {
+            build: {
+              outDir: 'dist/server',
+              ssr: path.join(workDir, 'src/server.js'),
+            },
+          },
+        },
+      };
+      try {
+        if (run === 'build') {
+          await build(config);
+        } else {
+          const vite = await createBuilder(
+            config,
+            run === 'legacy' ? null : undefined
+          );
+          await vite.buildApp();
+        }
       } finally {
         Reflect.deleteProperty(globalThis, '__gtEdgeVitePlugins');
       }
 
-      expect(createPlugins.mock.calls.length).toBeGreaterThan(1);
       const moved = path.join(workDir, 'dist/server/_gt-headers');
       expect(readFileSync(path.join(moved, 'manifest.json'), 'utf8')).toBe(
         JSON.stringify(manifest)
@@ -465,13 +584,15 @@ describe('gtEdgeVite', () => {
       expect(readFileSync(path.join(moved, 'fr/apphead01.json'), 'utf8')).toBe(
         FR_APP_HEADER
       );
-      expect(readdirSync(path.join(workDir, 'dist/server')).sort()).toEqual([
-        '_gt-headers',
-        'server.mjs',
-      ]);
+      expect(readdirSync(path.join(workDir, 'dist/server')).sort()).toEqual(
+        run === 'app' ? ['_gt-headers', 'server.mjs'] : ['_gt-headers']
+      );
       expect(existsSync(path.join(workDir, 'dist/client/_gt-headers'))).toBe(
         false
       );
+      if (run === 'app') {
+        expect(createPlugins.mock.calls.length).toBeGreaterThan(1);
+      }
     }
   );
 });

@@ -176,6 +176,7 @@ assert.ok(
 );
 const manifest = JSON.parse(firstServer['_gt-headers/manifest.json']);
 assert.equal(manifest.routing, 'path');
+assert.equal(manifest.enableI18nCookieName, 'app.i18n');
 assert.deepEqual(manifest.documents, {});
 const chunkFiles = Object.keys(manifest.chunks);
 assert.ok(chunkFiles.length > 0, 'No chunk was spliced');
@@ -307,7 +308,7 @@ try {
   assert.ok(!enHtml.includes('/_gt/'), '/ssr loads localized chunks');
   assert.ok(enHtml.includes('Hello from the root provider.'));
   const disabled = await fetch(`${origin}/fr/ssr`, {
-    headers: { cookie: `${manifest.enableI18nCookieName}=false` },
+    headers: { cookie: 'app.i18n=false' },
   });
   assert.equal(disabled.headers.get('cache-control'), 'private, no-store');
   assert.equal(disabled.headers.get('vary'), 'Cookie');

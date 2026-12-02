@@ -226,6 +226,66 @@ describe('localizeDocumentResponse', () => {
     }
   );
 
+  it.each([
+    [
+      'a gzip-compressed',
+      'GET',
+      'gt-enable-i18n=true',
+      'Accept-Encoding, Cookie',
+      'public, max-age=300',
+    ],
+    [
+      'a gzip-compressed',
+      'GET',
+      'gt-enable-i18n=false',
+      'Accept-Encoding, Cookie',
+      'private, no-store',
+    ],
+    ['a HEAD', 'HEAD', 'gt-enable-i18n=true', 'Cookie', 'public, max-age=300'],
+    ['a HEAD', 'HEAD', 'gt-enable-i18n=false', 'Cookie', 'private, no-store'],
+  ])(
+    'with an enable-i18n cookie, gives %s %s document with %s its cookie headers, leaving its body',
+    async (_name, method, cookie, expectedVary, cacheControl) => {
+      const compressed = method === 'GET';
+      const body = compressed ? new Uint8Array([0x1f, 0x8b, 0x08, 0x00]) : null;
+      const response = localizeDocumentResponse(
+        new Request(`${ORIGIN}/fr/about`, { method, headers: { cookie } }),
+        new Response(body, {
+          headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'cache-control': 'public, max-age=300',
+            ...(compressed && {
+              'content-encoding': 'gzip',
+              vary: 'Accept-Encoding',
+              'content-length': '4',
+            }),
+          },
+        }),
+        defineManifest({ ...manifest, enableI18nCookieName: 'gt-enable-i18n' })
+      );
+
+      expect(response.headers.get('vary')).toBe(expectedVary);
+      expect(response.headers.get('cache-control')).toBe(cacheControl);
+      if (compressed) {
+        expect(response.headers.get('content-encoding')).toBe('gzip');
+        expect(response.headers.get('content-length')).toBe('4');
+        expect(new Uint8Array(await response.arrayBuffer())).toEqual(body);
+      } else {
+        expect(response.body).toBeNull();
+      }
+    }
+  );
+
+  it('leaves a compressed document alone without an enable-i18n cookie', () => {
+    const original = new Response(new Uint8Array([0x1f, 0x8b]), {
+      headers: { 'content-type': 'text/html', 'content-encoding': 'gzip' },
+    });
+
+    expect(
+      localizeDocumentResponse(request('/fr/about'), original, validated)
+    ).toBe(original);
+  });
+
   it('leaves a locale whose chunks do not share one hash on the default chunks, and says so once', async () => {
     const chunkHashes = defineManifest({
       ...manifest,

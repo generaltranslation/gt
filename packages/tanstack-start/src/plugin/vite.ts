@@ -70,7 +70,8 @@ export function gtTanstackStart(
   const configFile = path.resolve(cwd, config ?? 'gt.config.json');
   const { compilerPlugins, warnings } = createCompilerPlugin(
     experimentalCompilerOptions,
-    configFile
+    configFile,
+    configModuleOptions
   );
   const moduleOptions = JSON.stringify(configModuleOptions);
   let root = cwd;
