@@ -1,4 +1,5 @@
 import { PRIVATE_DOCUMENT_CACHE_CONTROL } from '../core/constants.js';
+import { isHtmlContentType } from '../core/contentType.js';
 import { getLocaleHash } from '../core/routing.js';
 import { isWhitespace, stripSlashes } from '../core/slashes.js';
 import type { GTSpliceManifest, LocaleResolver } from '../core/types.js';
@@ -250,6 +251,25 @@ function mergeVary(headers: Headers, vary: readonly string[]): void {
   headers.set('vary', names.join(', '));
 }
 
+/** `response` with the headers the enable-i18n cookie needs, its body left as it is. */
+function withCookieHeaders(
+  request: Request,
+  response: Response,
+  manifest: GTSpliceManifest
+): Response {
+  if (manifest.enableI18nCookieName === null) return response;
+  const headers = new Headers(response.headers);
+  mergeVary(headers, ['Cookie']);
+  if (isI18nDisabled(request, manifest)) {
+    headers.set('cache-control', PRIVATE_DOCUMENT_CACHE_CONTROL);
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 function withVary(response: Response, vary: readonly string[]): Response {
   if (vary.length === 0) return response;
   const headers = new Headers(response.headers);
@@ -325,10 +345,10 @@ function createSharedHashError(locale: string): Error {
 /**
  * Rewrites a document `request` rendered for a locale other than the default
  * one, which `resolveLocale` (by default the locale prefix of the path under
- * `base`) names. Every rewritable document carries the resolution's `Vary`,
- * and `Cookie` when the manifest names an enable-i18n cookie; one whose
- * request turned i18n off is left on the default-locale chunks and kept out
- * of shared caches.
+ * `base`) names. Every rewritable document carries the resolution's `Vary`.
+ * When the manifest names an enable-i18n cookie, every HTML response, even a
+ * compressed or `HEAD` one, varies on `Cookie`, and one whose request turned
+ * i18n off is left on the default-locale chunks and kept out of shared caches.
  */
 export function localizeDocumentResponse(
   request: Request,
@@ -336,18 +356,15 @@ export function localizeDocumentResponse(
   manifest: GTSpliceManifest,
   { resolveLocale, base, onError }: LocalizeDocumentOptions = {}
 ): Response {
-  if (request.method !== 'GET' || !isRewritableHtml(response)) return response;
-  const cookieVary = manifest.enableI18nCookieName === null ? [] : ['Cookie'];
-  if (isI18nDisabled(request, manifest)) {
-    const headers = new Headers(response.headers);
-    mergeVary(headers, cookieVary);
-    headers.set('cache-control', PRIVATE_DOCUMENT_CACHE_CONTROL);
-    return new Response(response.body, {
-      status: response.status,
-      statusText: response.statusText,
-      headers,
-    });
+  if (!isHtmlContentType(response.headers.get('content-type'))) return response;
+  if (
+    request.method !== 'GET' ||
+    !isRewritableHtml(response) ||
+    isI18nDisabled(request, manifest)
+  ) {
+    return withCookieHeaders(request, response, manifest);
   }
+  const cookieVary = manifest.enableI18nCookieName === null ? [] : ['Cookie'];
   const normalizedBase = normalizeBase(base);
   const resolution = normalizeLocaleResolution(
     (resolveLocale ?? pathLocaleResolver(normalizedBase))(request, manifest)

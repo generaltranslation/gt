@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createServer } from 'vite';
+import { build, createServer } from 'vite';
 import type { Plugin, ResolvedConfig } from 'vite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { gtTanstackStart } from '../vite';
@@ -303,6 +303,67 @@ describe('gtTanstackStart', () => {
         expect(
           typeof config({}, { command: 'build' })?.experimental?.renderBuiltUrl
         ).toBe(relative ? 'function' : 'undefined');
+      }
+    );
+
+    it.each([
+      [
+        'the plugin options',
+        { localeCookieName: 'app.locale', enableI18nCookieName: 'app.i18n' },
+        {},
+      ],
+      [
+        'the splice delivery over the plugin options',
+        { localeCookieName: 'other.locale', enableI18nCookieName: 'other' },
+        { cookieName: 'app.locale', enableI18nCookieName: 'app.i18n' },
+      ],
+    ])(
+      "names the runtime's cookies in the splice manifest from %s",
+      async (_name, cookieNames, delivery) => {
+        vi.stubEnv('NODE_ENV', 'production');
+        const { plugins, root } = createPlugins(
+          {
+            ...cookieNames,
+            experimentalCompilerOptions: {
+              type: 'babel',
+              delivery: { mode: 'splice', ...delivery },
+            },
+          },
+          OUTPUT_CONFIG
+        );
+        fs.mkdirSync(path.join(root, 'src'));
+        fs.writeFileSync(
+          path.join(root, 'src/main.js'),
+          'export const main = 1;\n'
+        );
+        // The app has no translations, which the compiler warns about
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        try {
+          await build({
+            root,
+            configFile: false,
+            logLevel: 'silent',
+            build: {
+              outDir: path.join(root, 'dist'),
+              rollupOptions: { input: path.join(root, 'src/main.js') },
+            },
+            plugins: plugins.slice(2),
+          });
+        } finally {
+          warn.mockRestore();
+        }
+
+        expect(
+          JSON.parse(
+            fs.readFileSync(
+              path.join(root, 'dist/_gt-headers/manifest.json'),
+              'utf8'
+            )
+          )
+        ).toMatchObject({
+          cookieName: 'app.locale',
+          enableI18nCookieName: 'app.i18n',
+        });
       }
     );
 
