@@ -807,8 +807,8 @@ describe('createGTEdgeHandler enableI18nCookieName', () => {
 
   it.each([
     ['cookie', '/settings', { Cookie: 'gt_locale=fr' }, 'Cookie'],
-    ['path', '/fr/page', {}, null],
-    ['header', '/page', { 'X-GT-Locale': 'fr' }, 'x-gt-locale'],
+    ['path', '/fr/page', {}, 'Cookie'],
+    ['header', '/page', { 'X-GT-Locale': 'fr' }, 'x-gt-locale, Cookie'],
   ] as const)(
     'serves the default document privately under %s routing while i18n is disabled',
     async (routing, target, routingHeaders, enabledVary) => {
@@ -841,6 +841,81 @@ describe('createGTEdgeHandler enableI18nCookieName', () => {
         expect(enabled?.headers.get('vary')).toBe(enabledVary);
         expect(enabled?.headers.get('cache-control')).toBe('no-cache');
       }
+    }
+  );
+
+  it.each([
+    ['path routing', { routing: 'path' }, {}, '/fr/page', {}, 'Cookie'],
+    [
+      'header routing',
+      { routing: 'header' },
+      {},
+      '/page',
+      { 'X-GT-Locale': 'fr' },
+      'x-gt-locale, Cookie',
+    ],
+    [
+      'a custom resolver',
+      {},
+      {
+        resolveLocale: () => ({
+          locale: 'fr',
+          vary: ['cookie', 'Accept-Language'],
+        }),
+      },
+      '/page',
+      {},
+      'cookie, Accept-Language',
+    ],
+  ] as const)(
+    'varies enabled documents on Cookie under %s so an HTTP cache misses for opted-out requests',
+    async (_label, manifest, options, target, routingHeaders, enabledVary) => {
+      const handler = createHandler(
+        {
+          documents: 'spa',
+          ...options,
+          hooks: {
+            rewriteHeaders(headers, event) {
+              if (
+                event.kind === 'document' &&
+                headers.get('cache-control') === 'no-cache'
+              ) {
+                headers.set('Cache-Control', 'public, max-age=300');
+              }
+            },
+          },
+        },
+        createManifest({ ...manifest, enableI18nCookieName: ENABLE_COOKIE })
+      );
+      const enabledRequest = request(target, {
+        headers: { ...routingHeaders, Accept: 'text/html' },
+      });
+      const optedOutRequest = request(target, {
+        headers: {
+          ...routingHeaders,
+          Accept: 'text/html',
+          Cookie: `${ENABLE_COOKIE}=false`,
+        },
+      });
+
+      const enabled = await handler.handle(enabledRequest, {});
+      expect(await enabled?.text()).toContain('lang="fr"');
+      expect(enabled?.headers.get('vary')).toBe(enabledVary);
+      expect(enabled?.headers.get('cache-control')).toBe('public, max-age=300');
+      const selectsStoredVariant = (enabled?.headers.get('vary') ?? '')
+        .split(',')
+        .map((field) => field.trim())
+        .every(
+          (field) =>
+            optedOutRequest.headers.get(field) ===
+            enabledRequest.headers.get(field)
+        );
+      expect(selectsStoredVariant).toBe(false);
+
+      const disabled = await handler.handle(optedOutRequest, {});
+      expect(await disabled?.text()).toContain('lang="en"');
+      expect(disabled?.headers.get('vary')).toBe('Cookie');
+      expect(disabled?.headers.get('cache-control')).toBe('private, no-store');
     }
   );
 

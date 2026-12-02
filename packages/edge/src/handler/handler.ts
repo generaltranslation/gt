@@ -794,8 +794,14 @@ export function createInternalGTEdgeHandler(
         : DOCUMENT_CACHE_CONTROL,
       'X-Content-Type-Options': 'nosniff',
     });
-    const vary = resolution.vary ?? [];
-    if (vary.length > 0) headers.set('Vary', [...new Set(vary)].join(', '));
+    const vary = [...new Set(resolution.vary ?? [])];
+    if (
+      manifest.enableI18nCookieName !== null &&
+      !vary.some((header) => header.toLowerCase() === 'cookie')
+    ) {
+      vary.push('Cookie');
+    }
+    if (vary.length > 0) headers.set('Vary', vary.join(', '));
     finalize(headers, { request, kind: 'document', locale }, requestEvent);
     if (request.method === 'HEAD') {
       cancelBody(document.body);
