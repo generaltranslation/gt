@@ -1576,3 +1576,77 @@ describe('createGTEdgeHandler percent-encoded and special chunk filenames', () =
     );
   });
 });
+
+describe('createGTEdgeHandler previous-deploy fixed-name passthrough chunks', () => {
+  const OLD_HASH = 'oldhash1';
+  const NEW_HASH = 'newhash2';
+  const WORKER = '/assets/worker.js';
+  const previousManifest = createManifest({
+    chunks: {
+      [FILE]: {
+        locales: {
+          fr: { hash: OLD_HASH, headerFile: FR_HEADER_FILE },
+        },
+      },
+    },
+    passthroughChunks: [WORKER],
+  });
+  const currentManifest = createManifest({
+    chunks: {
+      [FILE]: {
+        locales: {
+          fr: { hash: NEW_HASH, headerFile: FR_HEADER_FILE },
+        },
+      },
+    },
+    passthroughChunks: [WORKER],
+  });
+
+  it('redirects to the current canonical URL instead of serving new bytes under the old immutable hash when no previous copy exists', async () => {
+    const store = new MemoryAssetStore({
+      chunks: { [FILE]: CHUNK_SOURCE, [WORKER]: '/* worker v2 */' },
+      headers: { [FR_HEADER_FILE]: '["Bonjour","Au revoir"]' },
+    });
+    const handler = createGTEdgeHandler({
+      store,
+      manifest: currentManifest,
+      previousManifests: [previousManifest],
+    });
+    const response = await handle(handler, `/_gt/fr/${OLD_HASH}${WORKER}`, {
+      headers: { 'if-none-match': `"gt-fr-${OLD_HASH}"` },
+    });
+    expect(response?.status).toBe(302);
+    expect(response?.headers.get('location')).toBe(
+      `/_gt/fr/${NEW_HASH}${WORKER}`
+    );
+    expect(response?.headers.get('cache-control')).toBe(
+      STALE_REDIRECT_CACHE_CONTROL
+    );
+  });
+
+  it('serves the previous copy as immutable when getFallbackAsset provides it', async () => {
+    const base = new MemoryAssetStore({
+      chunks: { [FILE]: CHUNK_SOURCE, [WORKER]: '/* worker v2 */' },
+      headers: { [FR_HEADER_FILE]: '["Bonjour","Au revoir"]' },
+    });
+    const fallback = new MemoryAssetStore({
+      chunks: { [WORKER]: '/* worker v1 */' },
+    });
+    const handler = createGTEdgeHandler({
+      store: {
+        getChunk: (path) => base.getChunk(path),
+        getHeader: (path) => base.getHeader(path),
+        getDocument: (path) => base.getDocument(path),
+        getFallbackAsset: (path) => fallback.getChunk(path),
+      },
+      manifest: currentManifest,
+      previousManifests: [previousManifest],
+    });
+    const response = await handle(handler, `/_gt/fr/${OLD_HASH}${WORKER}`);
+    expect(response?.status).toBe(200);
+    expect(await response?.text()).toBe('/* worker v1 */');
+    expect(response?.headers.get('cache-control')).toBe(
+      IMMUTABLE_CACHE_CONTROL
+    );
+  });
+});

@@ -10,6 +10,7 @@ import {
 } from '../core/constants.js';
 import {
   encodePathSegments,
+  getLocaleHash,
   isPrivateHeadersPath,
   matchChunkRequest,
   matchSlotsRequest,
@@ -662,9 +663,10 @@ export function createInternalGTEdgeHandler(
 
   const handlePassthrough = async (
     route: PassthroughRoute,
-    requestEvent: GTEdgeRequestEvent
+    requestEvent: GTEdgeRequestEvent,
+    basePath: string
   ): Promise<Response> => {
-    const { request } = requestEvent;
+    const { request, manifest } = requestEvent;
     const etag = `"gt-${route.locale}-${route.hash}"`;
     const headersEvent: GTEdgeHeadersEvent = {
       request,
@@ -673,7 +675,12 @@ export function createInternalGTEdgeHandler(
       file: route.file,
       spliced: false,
     };
-    if (etagMatches(request.headers.get('if-none-match'), etag)) {
+    const sharedWithCurrent =
+      route.isPrevious && manifest.passthroughChunks.includes(route.file);
+    if (
+      !sharedWithCurrent &&
+      etagMatches(request.headers.get('if-none-match'), etag)
+    ) {
       return new Response(null, {
         status: 304,
         headers: finalize(
@@ -687,8 +694,34 @@ export function createInternalGTEdgeHandler(
         ),
       });
     }
-    const chunk = await readChunk(route.file, route.isPrevious);
+    const chunk = sharedWithCurrent
+      ? await readFallback(route.file)
+      : await readChunk(route.file, route.isPrevious);
     if (!chunk) {
+      if (sharedWithCurrent) {
+        const currentHash = getLocaleHash(manifest, route.locale);
+        if (currentHash !== undefined) {
+          return new Response(null, {
+            status: 302,
+            headers: finalize(
+              new Headers({
+                Location: underBasePath(
+                  basePath,
+                  `${manifest.chunkPrefix}/${route.locale}/${currentHash}${route.file}`
+                ),
+                'Cache-Control': STALE_REDIRECT_CACHE_CONTROL,
+              }),
+              {
+                request,
+                kind: 'redirect',
+                locale: route.locale,
+                file: route.file,
+              },
+              requestEvent
+            ),
+          });
+        }
+      }
       return (
         (await runner.onMissingAsset({
           ...requestEvent,
@@ -697,6 +730,24 @@ export function createInternalGTEdgeHandler(
           locale: route.locale,
         })) ?? plainResponse(404, 'Not Found')
       );
+    }
+    if (
+      sharedWithCurrent &&
+      etagMatches(request.headers.get('if-none-match'), etag)
+    ) {
+      cancelBody(chunk.body);
+      return new Response(null, {
+        status: 304,
+        headers: finalize(
+          new Headers({
+            ETag: etag,
+            'Cache-Control': IMMUTABLE_CACHE_CONTROL,
+            'CDN-Cache-Control': IMMUTABLE_CACHE_CONTROL,
+          }),
+          headersEvent,
+          requestEvent
+        ),
+      });
     }
     const headers = finalize(
       new Headers({
@@ -911,7 +962,7 @@ export function createInternalGTEdgeHandler(
         });
       }
       if (chunkRoute.kind === 'passthrough') {
-        return handlePassthrough(chunkRoute, requestEvent);
+        return handlePassthrough(chunkRoute, requestEvent, basePath);
       }
       return handleChunk(chunkRoute, requestEvent, ctx);
     }
