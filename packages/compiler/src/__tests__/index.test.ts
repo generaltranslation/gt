@@ -50,6 +50,8 @@ const T_COMPONENT_CODE = `
 const T_NATIVE_COMPONENT_CODE = `
   import { jsx } from 'react/jsx-runtime';
   import { T } from 'gt-react-native';
+  import { msg } from 'gt-i18n';
+  export const label = msg('Title');
   export const el = jsx(T, { children: "Save" });
 `;
 

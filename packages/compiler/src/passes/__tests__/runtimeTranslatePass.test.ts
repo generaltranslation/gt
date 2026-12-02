@@ -152,6 +152,8 @@ describe('runtimeTranslatePass', () => {
       `
       import { jsx as _jsx } from 'react/jsx-runtime';
       import { T } from 'gt-react-native';
+      import { msg } from 'gt-i18n';
+      const label = msg('Title');
       const el = _jsx(T, { children: "Save" });
     `,
       {},
