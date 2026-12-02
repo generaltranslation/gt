@@ -491,6 +491,40 @@ describe('gtEdgeVite', () => {
     });
     const errorOrigin = await serve(preview(unrelatedMissing), client);
     expect((await fetch(`${errorOrigin}/`)).status).toBe(500);
+
+    const relativeManifest = path.relative(
+      process.cwd(),
+      path.join(workDir, 'dist/server/gt/manifest.json')
+    );
+    const relativeMoved = gtEdgeVite({
+      headersRoot: 'dist/server/gt',
+      manifest: async () =>
+        JSON.parse(
+          await readFile(relativeManifest, 'utf8')
+        ) as GTSpliceManifest,
+    });
+    relativeMoved.configResolved({
+      root: workDir,
+      build: { outDir: 'dist/client' },
+    });
+    const relativeOrigin = await serve(preview(relativeMoved), client);
+    expect((await fetch(`${relativeOrigin}/`)).status).toBe(200);
+    const relativeChunk = await fetch(`${relativeOrigin}${localized(LAZY)}`);
+    expect(relativeChunk.status).toBe(200);
+    expect(await relativeChunk.text()).toBe(SPLICED_LAZY);
+
+    const missingSidecar = gtEdgeVite({
+      manifest: async () =>
+        JSON.parse(
+          await readFile(`${missingManifestPath}.sha256`, 'utf8')
+        ) as GTSpliceManifest,
+    });
+    missingSidecar.configResolved({
+      root: workDir,
+      build: { outDir: 'dist/client' },
+    });
+    const sidecarOrigin = await serve(preview(missingSidecar), client);
+    expect((await fetch(`${sidecarOrigin}/`)).status).toBe(500);
   });
 
   it.each([
