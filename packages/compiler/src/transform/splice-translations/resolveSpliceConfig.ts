@@ -1,6 +1,9 @@
 import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
-import { defaultLocaleCookieName } from 'gt-i18n/internal/cookies';
+import {
+  defaultEnableI18nCookieName,
+  defaultLocaleCookieName,
+} from 'gt-i18n/internal/cookies';
 import type {
   GTConfig,
   GTSpliceDeliveryOptions,
@@ -38,6 +41,7 @@ export type SpliceTranslationsState = {
   routing: 'cookie' | 'path' | 'header' | 'custom';
   documents: 'spa' | false;
   cookieName: string;
+  enableI18nCookieName: string;
   /** The edge settings the build was given, which hydrateSpliceDefaults completes */
   edgeOptions: Partial<
     Pick<SpliceEdgeSettings, 'chunkPrefix' | 'headersPrefix' | 'localeHeader'>
@@ -127,6 +131,8 @@ export function resolveSpliceConfig(
     routing: options.routing ?? 'cookie',
     documents: options.documents ?? 'spa',
     cookieName: options.cookieName ?? defaultLocaleCookieName,
+    enableI18nCookieName:
+      options.enableI18nCookieName ?? defaultEnableI18nCookieName,
     edgeOptions: {
       chunkPrefix: options.chunkPrefix,
       headersPrefix: options.headersPrefix,

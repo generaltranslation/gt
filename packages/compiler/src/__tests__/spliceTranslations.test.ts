@@ -983,6 +983,81 @@ console.log(<T>Hello world</T>, new Greeter(), data);
     expect(code).not.toContain('@gt/slot:');
   });
 
+  it('splices chunks that keep decorator auto accessors', async () => {
+    const { build } = await setUp();
+    fs.writeFileSync(
+      path.join(root, 'src/main.jsx'),
+      `import { T } from 'gt-react';
+console.log(<T>Hello world</T>);
+`
+    );
+    const accessor = 'export class Counter { @tracked accessor value = 1; }\n';
+    const files = await buildApp(
+      build,
+      { mode: 'splice' },
+      {
+        esbuild: { jsx: 'automatic', target: 'esnext' },
+        build: { target: 'esnext', minify: false },
+        plugins: [
+          {
+            name: 'rendered-auto-accessor',
+            renderChunk: {
+              order: 'pre',
+              handler: (code: string) => `${code}${accessor}`,
+            },
+          },
+          gtUnplugin.vite({
+            gtConfig: gtConfig(),
+            delivery: { mode: 'splice' },
+          }),
+        ],
+      }
+    );
+    const manifest = JSON.parse(files['_gt-headers/manifest.json']) as Manifest;
+    const [entry] = Object.keys(manifest.chunks);
+    const code = files[entry.slice(1)];
+    expect(code).toMatch(/^const __gt=\[null\];\n/);
+    expect(code).toContain('__gt[0]');
+    expect(code).toContain(accessor);
+    expect(code).not.toContain('@gt/slot:');
+  });
+
+  it('keeps the loader of settings destructured out of an object literal', async () => {
+    const { build } = await setUp();
+    fs.writeFileSync(
+      path.join(root, 'src/main.jsx'),
+      `import { T, initializeGTSPA } from 'gt-react';
+const loader = (locale) => 'loaded ' + locale;
+const { loadTranslations, ...settings } = { locales: ['en', 'fr'], loadTranslations: loader };
+initializeGTSPA(settings);
+globalThis.loaded = loadTranslations('fr');
+console.log(<T>Hello world</T>);
+`
+    );
+    const files = await buildApp(
+      build,
+      { mode: 'splice' },
+      { build: { minify: false, modulePreload: { polyfill: false } } }
+    );
+    const manifest = JSON.parse(files['_gt-headers/manifest.json']) as Manifest;
+    const [entry] = Object.keys(manifest.chunks);
+    expect(files[entry.slice(1)]).toContain('loadTranslations: loader');
+    const global = globalThis as {
+      config?: Record<string, unknown>;
+      loaded?: string;
+    };
+    delete global.config;
+    delete global.loaded;
+    await import(pathToFileURL(path.join(root, 'dist', entry)).href);
+    expect(global.loaded).toBe('loaded fr');
+    expect(global.config).toEqual({
+      _reload: undefined,
+      locales: ['en', 'fr'],
+      loadTranslations: undefined,
+      cacheUrl: null,
+    });
+  });
+
   it('drops the catalogs of settings only initializeGTSPA reads, and disables shared ones', async () => {
     const { build } = await setUp();
     const settings = `{ locales: ['en', 'fr'], cacheUrl: 'https://cdn', loadTranslations: (locale) => import(\`./_gt/\${locale}.json\`) }`;
@@ -1175,6 +1250,35 @@ console.log(<T>Hello world</T>, settings);
     expect(french2.navigations).toEqual(['/about']);
   });
 
+  it('reads the enable-i18n cookie the build names with emit static', async () => {
+    const { build } = await setUp();
+    const files = await buildApp(build, {
+      mode: 'splice',
+      emit: 'static',
+      enableI18nCookieName: 'app.i18n',
+    });
+    const cookies = new Map([[defaultEnableI18nCookieName, 'false']]);
+
+    const french = openStaticDocument(
+      files['fr/index.html'],
+      '/fr/index.html',
+      cookies
+    );
+    expect(cookies.get(defaultLocaleCookieName)).toBe('fr');
+    french.set('app.i18n', 'false', { locale: 'fr', enableI18n: false });
+    expect(french.navigations).toEqual(['/index.html']);
+
+    const source = openStaticDocument(
+      files['index.html'],
+      '/index.html',
+      cookies
+    );
+    expect(source.window.__gtL).toBe('fr');
+    expect(cookies.get(defaultLocaleCookieName)).toBe('fr');
+    source.set('app.i18n', 'true', { locale: 'fr', enableI18n: true });
+    expect(source.navigations).toEqual(['/fr/index.html']);
+  });
+
   type GTReactClient = {
     initializeGTSPA(config: object): Promise<void>;
     createOrUpdateBrowserConditionStore(config: object): {
@@ -1304,6 +1408,16 @@ console.log(<T>Hello world</T>);
   it.each([
     [
       'cookie',
+      undefined,
+      (locale: string) => ({
+        pathname: '/page',
+        cookies: { [defaultLocaleCookieName]: locale },
+        headers: {},
+      }),
+    ],
+    [
+      'cookie',
+      'app.i18n',
       (locale: string) => ({
         pathname: '/page',
         cookies: { [defaultLocaleCookieName]: locale },
@@ -1312,6 +1426,7 @@ console.log(<T>Hello world</T>);
     ],
     [
       'path',
+      undefined,
       (locale: string) => ({
         pathname: `/${locale}/page`,
         cookies: {},
@@ -1320,6 +1435,7 @@ console.log(<T>Hello world</T>);
     ],
     [
       'header',
+      undefined,
       (locale: string) => ({
         pathname: '/page',
         cookies: {},
@@ -1327,14 +1443,20 @@ console.log(<T>Hello world</T>);
       }),
     ],
   ] as const)(
-    'serves the source document while i18n is disabled, with %s routing',
-    async (routing, requestFor) => {
+    'serves the source document while i18n is disabled, with %s routing and enable-i18n cookie %s',
+    async (routing, enableI18nCookieName, requestFor) => {
       const { build } = await setUp();
-      const files = await buildApp(build, { mode: 'splice', routing });
+      const files = await buildApp(build, {
+        mode: 'splice',
+        routing,
+        enableI18nCookieName,
+      });
       const manifest = JSON.parse(files['_gt-headers/manifest.json']) as {
         enableI18nCookieName: string;
       };
-      expect(manifest.enableI18nCookieName).toBe(defaultEnableI18nCookieName);
+      const enableI18nCookie =
+        enableI18nCookieName ?? defaultEnableI18nCookieName;
+      expect(manifest.enableI18nCookieName).toBe(enableI18nCookie);
       for (const file of Object.keys(files).filter((name) =>
         name.endsWith('.html')
       )) {
@@ -1344,12 +1466,14 @@ console.log(<T>Hello world</T>);
         store: createFsAssetStore({ root: path.join(root, 'dist') }),
         documents: 'spa',
       });
-      const serve = async (locale: string, enableI18n?: boolean) => {
+      const serve = async (
+        locale: string,
+        enableI18n?: boolean,
+        cookie = enableI18nCookie
+      ) => {
         const request = requestFor(locale);
         const cookies: Record<string, string> = { ...request.cookies };
-        if (enableI18n !== undefined) {
-          cookies[defaultEnableI18nCookieName] = String(enableI18n);
-        }
+        if (enableI18n !== undefined) cookies[cookie] = String(enableI18n);
         const response = await handler.handle(
           new Request(`https://app.test${request.pathname}`, {
             headers: {
@@ -1371,6 +1495,13 @@ console.log(<T>Hello world</T>);
       expect(await serve('zh', false)).toBe(english);
       expect(await serve('fr', true)).toBe(french);
       expect(await serve('zh', true)).toBe(files['_gt-headers/zh/index.html']);
+      expect(
+        await serve(
+          'fr',
+          false,
+          enableI18nCookieName ? defaultEnableI18nCookieName : 'app.i18n'
+        )
+      ).toBe(french);
     }
   );
 });

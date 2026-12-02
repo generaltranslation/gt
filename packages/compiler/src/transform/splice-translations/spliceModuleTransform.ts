@@ -213,6 +213,7 @@ function dropLoaderFromSettings(
   const declarator = binding.path;
   if (
     !declarator.isVariableDeclarator() ||
+    !t.isIdentifier(declarator.node.id) ||
     !t.isObjectExpression(declarator.node.init) ||
     declarator.parentPath.parentPath?.isExportNamedDeclaration()
   ) {

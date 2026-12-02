@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { defaultDefaultLocale } from '@generaltranslation/format/internal';
-import { defaultLocaleCookieName } from 'gt-i18n/internal/cookies';
+import {
+  defaultEnableI18nCookieName,
+  defaultLocaleCookieName,
+} from 'gt-i18n/internal/cookies';
 import {
   DEFAULT_CHUNK_PREFIX,
   DEFAULT_HEADER_DECLARATION,
@@ -53,6 +56,7 @@ describe('resolveSpliceConfig', () => {
       routing: 'cookie',
       documents: 'spa',
       cookieName: defaultLocaleCookieName,
+      enableI18nCookieName: defaultEnableI18nCookieName,
       edge: {
         chunkPrefix: DEFAULT_CHUNK_PREFIX,
         headersPrefix: DEFAULT_HEADERS_PREFIX,
@@ -74,6 +78,7 @@ describe('resolveSpliceConfig', () => {
         routing: 'path',
         documents: false,
         cookieName: 'lang',
+        enableI18nCookieName: 'app.i18n',
         localeHeader: 'x-lang',
       }
     );
@@ -85,6 +90,7 @@ describe('resolveSpliceConfig', () => {
       routing: 'path',
       documents: false,
       cookieName: 'lang',
+      enableI18nCookieName: 'app.i18n',
       edge: {
         chunkPrefix: '/l',
         headersPrefix: '/h',

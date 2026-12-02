@@ -51,6 +51,7 @@ export type GTReactDeliveryConfig =
       routing?: 'cookie' | 'path' | 'header' | 'custom';
       documents?: 'spa' | false;
       cookieName?: string;
+      enableI18nCookieName?: string;
       localeHeader?: string;
     };
 

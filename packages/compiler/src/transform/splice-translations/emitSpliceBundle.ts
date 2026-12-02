@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import { validateMessageTree, type MessageTree } from '@generaltranslation/icu';
 import { checkTranslation } from '@generaltranslation/icu/convert';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
-import { defaultEnableI18nCookieName } from 'gt-i18n/internal/cookies';
 import type {
   GTChunkEntry,
   GTSpliceManifest,
@@ -208,7 +207,7 @@ export async function emitSpliceBundle(
             locale,
             defaultLocale: state.defaultLocale,
             cookieName: state.cookieName,
-            enableI18nCookieName: defaultEnableI18nCookieName,
+            enableI18nCookieName: state.enableI18nCookieName,
           }
         : undefined;
     html.source = localizeDocument(source, {
@@ -259,7 +258,7 @@ export async function emitSpliceBundle(
     headerLocation,
     routing: state.routing,
     cookieName: state.cookieName,
-    enableI18nCookieName: defaultEnableI18nCookieName,
+    enableI18nCookieName: state.enableI18nCookieName,
     localeHeader: edge.localeHeader,
     chunks: chunkEntries,
     documents,

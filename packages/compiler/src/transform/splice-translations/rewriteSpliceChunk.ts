@@ -131,7 +131,7 @@ function tokenizeChunk(code: string): BabelToken[] {
       tokens: true,
       allowImportExportEverywhere: true,
       allowReturnOutsideFunction: true,
-      plugins: [decorators, ...CHUNK_SYNTAX_PLUGINS],
+      plugins: [decorators, 'decoratorAutoAccessors', ...CHUNK_SYNTAX_PLUGINS],
     }).tokens ?? []) as BabelToken[];
   try {
     return tokenize('decorators');

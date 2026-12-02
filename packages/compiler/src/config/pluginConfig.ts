@@ -163,6 +163,8 @@ export type GTSpliceDeliveryOptions = {
   documents?: 'spa' | false;
   /** The cookie that holds the locale. Defaults to gt-react's locale cookie. */
   cookieName?: string;
+  /** The cookie that turns translation off when `false`. Defaults to gt-react's enable-i18n cookie. */
+  enableI18nCookieName?: string;
   /** The request header that holds the locale. Defaults to `x-gt-locale`. */
   localeHeader?: string;
 };
