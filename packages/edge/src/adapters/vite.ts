@@ -68,14 +68,24 @@ type ViteEnvironmentContext = {
   environment?: { name?: string; config: ViteConfigLike };
 };
 
-/** The part of Vite's `ViteBuilder` the plugin reads. */
-export type ViteBuilderLike = {
-  environments: Record<string, { isBuilt?: boolean }>;
+/** The part of Vite's `BuildEnvironment` the plugin reads. */
+export type ViteBuildEnvironmentLike = {
+  name: string;
+  config: { root: string; build: { outDir: string } };
 };
 
+/** The part of Vite's `ViteBuilder` the plugin reads and wraps. */
+export type ViteBuilderLike = {
+  environments: Record<string, ViteBuildEnvironmentLike>;
+  build(environment: ViteBuildEnvironmentLike): Promise<unknown>;
+};
+
+type BuildProgress = { inFlight: Set<string>; completed: Set<string> };
+
 type HeadersMove = {
-  /** The app build in progress, whose environments must all be built before the move. */
   builder: ViteBuilderLike;
+  progress: BuildProgress;
+  finish(): Promise<void>;
   /** The client build whose headers wait to move. */
   distDir?: string;
   config?: ViteConfigLike;
@@ -83,6 +93,38 @@ type HeadersMove = {
 
 // Without `builder.sharedPlugins`, Vite gives each environment its own plugin instance, so they share a move by its target
 const headersMoves = new Map<string, HeadersMove>();
+const buildProgress = new WeakMap<ViteBuilderLike, BuildProgress>();
+
+function trackBuilds(builder: ViteBuilderLike): BuildProgress {
+  const tracked = buildProgress.get(builder);
+  if (tracked) return tracked;
+  const progress: BuildProgress = { inFlight: new Set(), completed: new Set() };
+  buildProgress.set(builder, progress);
+  const build = builder.build.bind(builder);
+  builder.build = async (environment) => {
+    progress.inFlight.add(environment.name);
+    let output: unknown;
+    try {
+      output = await build(environment);
+    } finally {
+      progress.inFlight.delete(environment.name);
+    }
+    progress.completed.add(environment.name);
+    for (const move of headersMoves.values()) {
+      if (move.builder === builder) await move.finish();
+    }
+    return output;
+  };
+  return progress;
+}
+
+function overlaps(a: string, b: string): boolean {
+  const within = (parent: string, child: string) => {
+    const relative = path.relative(parent, child);
+    return !relative.startsWith('..') && !path.isAbsolute(relative);
+  };
+  return within(a, b) || within(b, a);
+}
 
 export type GTEdgeVitePlugin = {
   name: 'gt-edge';
@@ -174,18 +216,24 @@ export function gtEdgeVite(options: GTEdgeViteOptions = {}): GTEdgeVitePlugin {
     });
   };
 
-  /** Moves the headers once every environment of the app build but `current` is built. */
-  const moveOnceBuilt = async (
-    move: HeadersMove,
-    target: string,
-    current: string | undefined
-  ) => {
-    const others = Object.entries(move.builder.environments).filter(
-      ([name]) => name !== current
+  /** Moves the headers once no build runs and every environment whose outDir overlaps `target` is built. */
+  const moveWhenSettled = async (target: string) => {
+    const move = headersMoves.get(target);
+    if (!move?.config || move.distDir === undefined) return;
+    if (move.progress.inFlight.size > 0) return;
+    const pending = Object.values(move.builder.environments).some(
+      (environment) =>
+        !move.progress.completed.has(environment.name) &&
+        overlaps(
+          path.resolve(
+            environment.config.root,
+            environment.config.build.outDir
+          ),
+          target
+        )
     );
-    if (!others.every(([, environment]) => environment.isBuilt)) return;
+    if (pending) return;
     headersMoves.delete(target);
-    if (move.distDir === undefined || !move.config) return;
     await moveHeaders(move.distDir, move.config);
   };
 
@@ -229,12 +277,16 @@ export function gtEdgeVite(options: GTEdgeViteOptions = {}): GTEdgeVitePlugin {
       const handlerFor = (): NodeRequestListener | undefined => {
         if (handlerOptions.store) return readsClientBuild();
         if (build === 'static') return undefined;
+        const headersInClient = existsSync(
+          path.join(previewRoot!, stripSlashes(headersPrefix))
+        );
         const headersMoved =
           previewHeadersRoot !== undefined &&
-          !existsSync(path.join(previewRoot!, stripSlashes(headersPrefix))) &&
+          !headersInClient &&
           existsSync(previewHeadersRoot);
         const splices =
-          handlerOptions.manifest !== undefined ||
+          (handlerOptions.manifest !== undefined &&
+            (headersInClient || headersMoved)) ||
           existsSync(path.join(previewRoot!, manifestPath)) ||
           (headersMoved &&
             movedManifestPath !== undefined &&
@@ -276,10 +328,6 @@ export function gtEdgeVite(options: GTEdgeViteOptions = {}): GTEdgeVitePlugin {
             ? Boolean(config.build.ssr)
             : config.consumer === 'server';
         const distDir = path.resolve(config.root, config.build.outDir);
-        const target =
-          headersRoot === undefined ? undefined : moveTarget(config);
-        const move =
-          target === undefined ? undefined : headersMoves.get(target);
         // A build that does not splice, or whose chunks the compiler already wrote, has no manifest
         if (!isServer && existsSync(path.join(distDir, manifestPath))) {
           if (build !== false) {
@@ -294,25 +342,29 @@ export function gtEdgeVite(options: GTEdgeViteOptions = {}): GTEdgeVitePlugin {
             await materializeStatic({ distDir, manifestPath, maxHeaderBytes });
             return;
           }
-          if (target === undefined) return;
+          if (headersRoot === undefined) return;
+          const move = headersMoves.get(moveTarget(config));
           // `vite.build()` builds one environment without running `buildApp`
           if (!move) {
             await moveHeaders(distDir, config);
             return;
           }
+          // A server build empties its outDir, so the move waits for every build that writes over the target
           move.distDir = distDir;
           move.config = config;
         }
-        if (target === undefined || !move) return;
-        // A server build that runs later empties its outDir, so the move waits for the last environment
-        await moveOnceBuilt(move, target, this?.environment?.name);
       },
     },
     buildApp: {
       order: 'pre',
       handler(builder) {
         if (headersRoot === undefined || !resolved) return;
-        headersMoves.set(moveTarget(resolved), { builder });
+        const target = moveTarget(resolved);
+        headersMoves.set(target, {
+          builder,
+          progress: trackBuilds(builder),
+          finish: () => moveWhenSettled(target),
+        });
       },
     },
   };
