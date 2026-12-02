@@ -5,6 +5,7 @@ import {
   IMMUTABLE_CACHE_CONTROL,
   INTERNAL_FETCH_HEADER,
   NO_STORE_CACHE_CONTROL,
+  PRIVATE_DOCUMENT_CACHE_CONTROL,
   STALE_REDIRECT_CACHE_CONTROL,
 } from '../core/constants.js';
 import {
@@ -57,7 +58,6 @@ const JSON_CONTENT_TYPE = 'application/json; charset=utf-8';
 const HTML_CONTENT_TYPE = 'text/html; charset=utf-8';
 const TEXT_CONTENT_TYPE = 'text/plain; charset=utf-8';
 const DOCUMENT_CACHE_CONTROL = 'no-cache';
-const PRIVATE_DOCUMENT_CACHE_CONTROL = 'private, no-store';
 const ALLOWED_METHODS = 'GET, HEAD';
 const NESTED_DOCUMENT_DESTINATIONS = new Set([
   'iframe',

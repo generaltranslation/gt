@@ -292,7 +292,7 @@ try {
 
   const frDocument = await fetch(`${origin}/fr/ssr`);
   assert.equal(frDocument.status, 200);
-  assert.equal(frDocument.headers.get('vary'), null);
+  assert.equal(frDocument.headers.get('vary'), 'Cookie');
   const frHtml = await frDocument.text();
   assert.ok(
     frHtml.includes(`/_gt/fr/${localeHashes.fr}/assets/`),
@@ -306,7 +306,18 @@ try {
   const enHtml = await (await fetch(`${origin}/ssr`)).text();
   assert.ok(!enHtml.includes('/_gt/'), '/ssr loads localized chunks');
   assert.ok(enHtml.includes('Hello from the root provider.'));
-  console.log("  SSR documents load their locale's chunks, with no Vary");
+  const disabled = await fetch(`${origin}/fr/ssr`, {
+    headers: { cookie: `${manifest.enableI18nCookieName}=false` },
+  });
+  assert.equal(disabled.headers.get('cache-control'), 'private, no-store');
+  assert.equal(disabled.headers.get('vary'), 'Cookie');
+  assert.ok(
+    !(await disabled.text()).includes('/_gt/'),
+    '/fr/ssr with i18n turned off loads localized chunks'
+  );
+  console.log(
+    "  SSR documents load their locale's chunks, varying by the enable-i18n cookie"
+  );
 
   browser = await chromium.launch();
   for (const [pathname, texts, locale] of [

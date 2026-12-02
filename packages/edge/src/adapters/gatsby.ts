@@ -94,6 +94,7 @@ export function createGatsbyPlugin(
         distDir,
         manifestPath,
         maxHeaderBytes,
+        overwriteDocuments: false,
       });
       args?.reporter?.info(
         `gt-edge: localized ${pages.pages.length} pages, wrote ${result.chunks.length} localized chunks and deleted the headers directory.`
@@ -103,7 +104,12 @@ export function createGatsbyPlugin(
       const root = resolvePublicDir(args);
       if (!existsSync(path.join(root, manifestPath))) return;
       args.app.use(
-        createExpressMiddleware({ ...middlewareOptions, maxHeaderBytes, root })
+        createExpressMiddleware({
+          ...middlewareOptions,
+          manifestPath,
+          maxHeaderBytes,
+          root,
+        })
       );
     },
   };

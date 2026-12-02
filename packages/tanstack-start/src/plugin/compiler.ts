@@ -4,6 +4,7 @@ import type { Plugin } from 'vite';
 import { readConfigFile } from './configModule';
 import {
   autoJsxInjectionCompilerWarning,
+  chunkHashStrategyWarning,
   createCompilerUnresolvedWarning,
 } from './diagnostics';
 import type { GTTanstackStartCompilerOptions } from './types';
@@ -33,6 +34,12 @@ export function createCompilerPlugin(
     warnings.push(autoJsxInjectionCompilerWarning);
   }
   if (!enabled) return { compilerPlugins: [], warnings };
+  if (
+    compilerSettings.delivery?.mode === 'splice' &&
+    compilerSettings.delivery.hashStrategy === 'chunk'
+  ) {
+    warnings.push(chunkHashStrategyWarning);
+  }
 
   // Loaded only when enabled, so apps that do not opt in never load Babel.
   let gtCompiler: CompilerVitePlugin;

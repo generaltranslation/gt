@@ -11,6 +11,15 @@ export const autoJsxInjectionCompilerWarning = createDiagnosticMessage({
   fix: "Set experimentalCompilerOptions.type to 'babel' in gtTanstackStart()",
 });
 
+export const chunkHashStrategyWarning = createDiagnosticMessage({
+  source: 'gt-tanstack-start',
+  severity: 'Warning',
+  whatHappened:
+    "delivery { mode: 'splice', hashStrategy: 'chunk' } leaves server-rendered pages on the default-locale chunks",
+  why: 'gt-edge points a page at its locale only when every localized chunk shares one locale hash',
+  fix: "Remove hashStrategy, or set it to 'locale'",
+});
+
 export function createCompilerUnresolvedWarning(error: unknown): string {
   return createDiagnosticMessage({
     source: 'gt-tanstack-start',

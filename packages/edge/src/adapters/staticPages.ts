@@ -1,4 +1,4 @@
-import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { getLocaleHash } from '../core/routing.js';
 import type { GTSpliceManifestInput } from '../core/types.js';
@@ -35,9 +35,19 @@ async function findPages(directory: string, pages: string[]): Promise<void> {
   }
 }
 
+async function isFile(file: string): Promise<boolean> {
+  try {
+    return (await stat(file)).isFile();
+  } catch (error) {
+    if ((error as { code?: string }).code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
 /**
  * Points the prerendered pages under each locale's prefix (`<distDir>/fr/**`
- * `.html`) at that locale's chunks. Run it before `materializeStatic()`,
+ * `.html`, and `<distDir>/fr.html` from Astro's `build.format: 'file'`) at
+ * that locale's chunks. Run it before `materializeStatic()`,
  * which deletes the manifest.
  */
 export async function localizeStaticPages({
@@ -54,6 +64,8 @@ export async function localizeStaticPages({
   for (const locale of manifest.locales) {
     if (locale === manifest.defaultLocale) continue;
     const pages: string[] = [];
+    const localePage = path.join(distDir, `${locale}.html`);
+    if (await isFile(localePage)) pages.push(localePage);
     await findPages(path.join(distDir, locale), pages);
     if (pages.length === 0) continue;
     if (getLocaleHash(manifest, locale) === undefined) {

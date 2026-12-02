@@ -489,24 +489,60 @@ describe('gtEdgeAstro guards and prerendered pages', () => {
     ).toBe(JSON.stringify(manifest));
   });
 
-  it("points each locale's prerendered pages at its chunks in static mode", async () => {
-    const dist = path.join(workDir, 'dist');
-    await writeTree(dist, {
-      ...buildFiles(),
-      'about/index.html': SSR_DOCUMENT,
-      'fr/about/index.html': SSR_DOCUMENT,
-      'fr/index.html': SSR_DOCUMENT,
-    });
-    const integration = gtEdgeAstro();
-    integration.hooks['astro:config:done']({ config: { root: root() } });
-    await integration.hooks['astro:build:done']({
-      dir: pathToFileURL(`${dist}/`),
+  it('refuses a headersRoot holding a file its manifest does not name', async () => {
+    await writeTree(client(), buildFiles());
+    const headersRoot = path.join(workDir, 'dist/server/gt');
+    await writeTree(headersRoot, {
+      'manifest.json': JSON.stringify(manifest),
+      'fr/custom.txt': 'mine',
     });
 
-    const page = (file: string) => readFileSync(path.join(dist, file), 'utf8');
-    expect(page('fr/about/index.html')).toBe(LOCALIZED_DOCUMENT);
-    expect(page('fr/index.html')).toBe(LOCALIZED_DOCUMENT);
-    expect(page('about/index.html')).toBe(SSR_DOCUMENT);
-    expect(page('fr/about/index.html')).toContain(`/_gt/fr/${FR_HASH}/`);
+    await expect(buildSsr('dist/server/gt', 'dist/server')).rejects.toThrow(
+      'did not write'
+    );
+    expect(readFileSync(path.join(headersRoot, 'fr/custom.txt'), 'utf8')).toBe(
+      'mine'
+    );
+    expect(existsSync(path.join(client(), '_gt-headers/manifest.json'))).toBe(
+      true
+    );
   });
+
+  it.each([
+    ['directory', 'fr/index.html', 'fr/about/index.html'],
+    ['file', 'fr.html', 'fr/about.html'],
+  ])(
+    "points each locale's prerendered pages at its chunks in static mode, with build.format %s",
+    async (_format, home, about) => {
+      const dist = path.join(workDir, 'dist');
+      const shell = '<!doctype html><html><body>shell</body></html>';
+      await writeTree(dist, {
+        ...buildFiles(),
+        '_gt-headers/manifest.json': JSON.stringify({
+          ...manifest,
+          documents: { en: '/index.html', fr: '/_gt-headers/fr/index.html' },
+        }),
+        'index.html': shell,
+        '_gt-headers/fr/index.html': shell,
+        'about/index.html': SSR_DOCUMENT,
+        [home]: SSR_DOCUMENT,
+        [about]: SSR_DOCUMENT,
+      });
+      const integration = gtEdgeAstro();
+      integration.hooks['astro:config:done']({ config: { root: root() } });
+      await integration.hooks['astro:build:done']({
+        dir: pathToFileURL(`${dist}/`),
+      });
+
+      const page = (file: string) =>
+        readFileSync(path.join(dist, file), 'utf8');
+      expect(page(home)).toBe(LOCALIZED_DOCUMENT);
+      expect(page(about)).toBe(LOCALIZED_DOCUMENT);
+      expect(page('about/index.html')).toBe(SSR_DOCUMENT);
+      expect(page(about)).toContain(`/_gt/fr/${FR_HASH}/`);
+      expect(existsSync(path.join(dist, 'fr/index.html'))).toBe(
+        home === 'fr/index.html'
+      );
+    }
+  );
 });

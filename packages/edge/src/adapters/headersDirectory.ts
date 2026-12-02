@@ -1,5 +1,8 @@
 import { cp, mkdir, readFile, readdir, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
+import { stripSlashes } from '../core/slashes.js';
+import type { GTSpliceManifest, GTSpliceManifestInput } from '../core/types.js';
+import { defineManifest } from '../manifest/manifest.js';
 
 export type MoveHeadersDirectoryOptions = {
   /** The `headersPrefix` directory in the client build. */
@@ -33,22 +36,51 @@ async function readEntries(directory: string): Promise<string[] | null> {
   }
 }
 
-/** Whether `directory` holds only what an earlier move wrote: a manifest and its locales' headers. */
-async function holdsOnlyHeaders(
+/** The files under `headersPrefix` that `manifest` names, relative to it. */
+function filesNamedBy(manifest: GTSpliceManifest): Set<string> {
+  const prefix = `/${stripSlashes(manifest.headersPrefix)}/`;
+  const files = new Set<string>(['manifest.json']);
+  const add = (assetPath: string) => {
+    if (assetPath.startsWith(prefix)) files.add(assetPath.slice(prefix.length));
+  };
+  for (const chunk of Object.values(manifest.chunks)) {
+    for (const entry of Object.values(chunk.locales)) add(entry.headerFile);
+  }
+  for (const document of Object.values(manifest.documents)) add(document);
+  return files;
+}
+
+/** Whether every file under `directory` is one `owned` names, relative to `root`. */
+async function holdsOnly(
+  root: string,
   directory: string,
-  entries: readonly string[]
+  owned: ReadonlySet<string>
 ): Promise<boolean> {
-  let manifest: { version?: unknown; locales?: unknown };
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const file = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      if (!(await holdsOnly(root, file, owned))) return false;
+      continue;
+    }
+    const relative = path.relative(root, file).split(path.sep).join('/');
+    if (!entry.isFile() || !owned.has(relative)) return false;
+  }
+  return true;
+}
+
+/** Whether `directory` holds only what an earlier move wrote: its manifest and the files it names. */
+async function holdsOnlyHeaders(directory: string): Promise<boolean> {
+  let manifest: GTSpliceManifest;
   try {
-    manifest = JSON.parse(
-      await readFile(path.join(directory, 'manifest.json'), 'utf8')
-    ) as typeof manifest;
+    manifest = defineManifest(
+      JSON.parse(
+        await readFile(path.join(directory, 'manifest.json'), 'utf8')
+      ) as GTSpliceManifestInput
+    );
   } catch {
     return false;
   }
-  if (manifest.version !== 1 || !Array.isArray(manifest.locales)) return false;
-  const known = new Set<unknown>(['manifest.json', ...manifest.locales]);
-  return entries.every((entry) => known.has(entry));
+  return holdsOnly(directory, directory, filesNamedBy(manifest));
 }
 
 /**
@@ -92,7 +124,7 @@ export async function moveHeadersDirectory({
   if (
     existing !== null &&
     existing.length > 0 &&
-    !(await holdsOnlyHeaders(to, existing))
+    !(await holdsOnlyHeaders(to))
   ) {
     refuse('it holds files gt-edge did not write');
   }

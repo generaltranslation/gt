@@ -284,10 +284,16 @@ describe('gtTanstackStart', () => {
     ])(
       'gives delivery %j the defaults of a server-rendered app',
       (delivery, relative) => {
-        const { plugins } = createPlugins(
+        const { plugins, root } = createPlugins(
           { experimentalCompilerOptions: { type: 'babel', delivery } },
           OUTPUT_CONFIG
         );
+        const warnOnce = resolveConfig(plugins[0], root, plugins);
+        expect(
+          warnOnce.mock.calls.some(([message]) =>
+            String(message).includes("hashStrategy: 'chunk' } leaves")
+          )
+        ).toBe(!relative);
         const config = findPlugin(plugins, COMPILER_PLUGIN_NAME)!
           .config as unknown as (
           config: object,

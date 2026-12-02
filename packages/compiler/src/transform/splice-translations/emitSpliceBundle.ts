@@ -241,6 +241,14 @@ export async function emitSpliceBundle(
           .map(([file]) => file)
           .sort(compareStrings)
       : [];
+  // A passthrough asset, such as `assets/worker.js`, keeps its name across builds, so its bytes go into the locale hash
+  const passthroughHashes = passthroughFiles.map((file) => {
+    const output = bundle[file];
+    const content = isChunk(output)
+      ? output.code
+      : (output as SpliceAsset).source;
+    return `/${file}\n${hashContent(content)}`;
+  });
   if (liveSwitch) {
     const defaultHeaders = files.map((file) => {
       const slots = translated
@@ -258,11 +266,12 @@ export async function emitSpliceBundle(
     const defaultLocaleHash =
       state.hashStrategy === 'locale'
         ? hashContent(
-            defaultHeaders
-              .map(
+            [
+              ...defaultHeaders.map(
                 ({ file, chunkHash, json }) => `/${file}\n${chunkHash}\n${json}`
-              )
-              .join('\n')
+              ),
+              ...passthroughHashes,
+            ].join('\n')
           )
         : undefined;
     for (const { file, json, headerHash, chunkHash } of defaultHeaders) {
@@ -306,11 +315,12 @@ export async function emitSpliceBundle(
     const localeHash =
       state.hashStrategy === 'locale'
         ? hashContent(
-            headers
-              .map(
+            [
+              ...headers.map(
                 ({ file, chunkHash, json }) => `/${file}\n${chunkHash}\n${json}`
-              )
-              .join('\n')
+              ),
+              ...passthroughHashes,
+            ].join('\n')
           )
         : undefined;
     const hashes = new Map<string, string>();
@@ -1239,7 +1249,7 @@ function stripLeadingSlash(value: string): string {
   return value.slice(start);
 }
 
-function hashContent(content: string): string {
+function hashContent(content: string | Uint8Array): string {
   return createHash('sha256')
     .update(content)
     .digest('base64url')

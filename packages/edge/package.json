@@ -100,6 +100,7 @@
     "express": "^5.2.1",
     "tsdown": "catalog:",
     "typescript": "catalog:",
+    "vite": "^7.1.7",
     "vitest": "catalog:"
   }
 }

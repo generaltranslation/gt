@@ -6,8 +6,14 @@ import { isPrivateHeadersPath } from '../core/routing.js';
 import { stripSlashes } from '../core/slashes.js';
 import { manifestPathFor } from '../manifest/manifest.js';
 import { materializeStatic, verifyBuildOutput } from '../static/static.js';
+import { createSplitAssetStore } from '../stores/splitStore.js';
 import { moveHeadersDirectory } from './headersDirectory.js';
-import { createNodeHandler, type NodeHandlerOptions } from './node.js';
+import {
+  createFsAssetStore,
+  createNodeHandler,
+  type NodeHandlerOptions,
+  type NodeRequestListener,
+} from './node.js';
 
 export type GTEdgeViteOptions = Omit<NodeHandlerOptions, 'root'> & {
   /**
@@ -25,7 +31,8 @@ export type GTEdgeViteOptions = Omit<NodeHandlerOptions, 'root'> & {
    * Once every environment is built, moves `headersPrefix`'s contents out of
    * the client build into this directory, relative to the project root, such
    * as `dist/server/_gt-headers`: hosts serve the client build before the
-   * server's `fetch` runs. Read it with `createTanStackStartProxy({ headersStore })`.
+   * server's `fetch` runs. Read it with `createTanStackStartProxy({ headersStore })`;
+   * `vite preview` reads it too.
    */
   headersRoot?: string;
   maxHeaderBytes?: number;
@@ -59,8 +66,24 @@ export type VitePreviewServerLike = {
 };
 
 type ViteEnvironmentContext = {
-  environment?: { config: ViteConfigLike };
+  environment?: { name?: string; config: ViteConfigLike };
 };
+
+/** The part of Vite's `ViteBuilder` the plugin reads. */
+export type ViteBuilderLike = {
+  environments: Record<string, { isBuilt?: boolean }>;
+};
+
+type HeadersMove = {
+  /** The client build whose headers wait to move. */
+  distDir?: string;
+  config?: ViteConfigLike;
+  /** Set when Vite builds every environment after `buildApp`, because the app build built none. */
+  builder?: ViteBuilderLike;
+};
+
+// Without `builder.sharedPlugins`, Vite gives each environment its own plugin instance, so they share a move by its target
+const headersMoves = new Map<string, HeadersMove>();
 
 export type GTEdgeVitePlugin = {
   name: 'gt-edge';
@@ -71,7 +94,10 @@ export type GTEdgeVitePlugin = {
     sequential: true;
     handler(this: ViteEnvironmentContext | undefined): Promise<void>;
   };
-  buildApp: { order: 'post'; handler(): Promise<void> };
+  buildApp: {
+    order: 'post';
+    handler(builder?: ViteBuilderLike): Promise<void>;
+  };
 };
 
 function clientOutDir(config: ViteConfigLike): string {
@@ -127,19 +153,39 @@ export function gtEdgeVite(options: GTEdgeViteOptions = {}): GTEdgeVitePlugin {
   const headersPrefix = handlerOptions.headersPrefix ?? DEFAULT_HEADERS_PREFIX;
   const manifestPath =
     handlerOptions.manifestPath ?? manifestPathFor(headersPrefix);
+  const headersPath = `/${stripSlashes(headersPrefix)}`;
+  // Where the manifest is once the headers moved, when it is under headersPrefix
+  const movedManifestPath =
+    manifestPath === headersPath || manifestPath.startsWith(`${headersPath}/`)
+      ? manifestPath.slice(headersPath.length)
+      : undefined;
   let resolved: ViteConfigLike | undefined;
-  // The client build whose headers buildApp moves, once every environment is built
-  let pendingMove: string | undefined;
+
+  const moveTarget = (config: ViteConfigLike) =>
+    path.resolve(config.root, headersRoot!);
 
   const moveHeaders = async (distDir: string, config: ViteConfigLike) => {
     await moveHeadersDirectory({
       source: path.join(distDir, stripSlashes(headersPrefix)),
-      target: path.resolve(config.root, headersRoot!),
+      target: moveTarget(config),
       clientDir: distDir,
       projectRoot: config.root,
       serverDir: serverOutDir(config),
       diagnosticSource: 'gt-edge (vite)',
     });
+  };
+
+  /** Moves the headers once every environment but `current` is built, when Vite builds them after `buildApp`. */
+  const moveOnceBuilt = async (target: string, current: string | undefined) => {
+    const move = headersMoves.get(target);
+    if (!move?.builder) return;
+    const others = Object.entries(move.builder.environments).filter(
+      ([name]) => name !== current
+    );
+    if (!others.every(([, environment]) => environment.isBuilt)) return;
+    headersMoves.delete(target);
+    if (move.distDir === undefined || !move.config) return;
+    await moveHeaders(move.distDir, move.config);
   };
 
   return {
@@ -156,19 +202,45 @@ export function gtEdgeVite(options: GTEdgeViteOptions = {}): GTEdgeVitePlugin {
         );
       }
       const base = previewBase(resolved?.base);
-      const handle = createNodeHandler({
-        ...handlerOptions,
-        maxHeaderBytes,
-        root: previewRoot,
-      });
+      const previewHeadersRoot =
+        headersRoot !== undefined && resolved
+          ? moveTarget(resolved)
+          : undefined;
+      const options = { ...handlerOptions, manifestPath, maxHeaderBytes };
+      let clientHandler: NodeRequestListener | undefined;
+      let splitHandler: NodeRequestListener | undefined;
+      const readsClientBuild = (): NodeRequestListener => {
+        clientHandler ??= createNodeHandler({ ...options, root: previewRoot });
+        return clientHandler;
+      };
       // A static build wrote each locale's chunks and deleted the manifest, so Vite serves them from disk
-      const servesFromDisk = () =>
-        !handlerOptions.store &&
-        (build === 'static' ||
-          !existsSync(path.join(previewRoot!, manifestPath)));
+      const handlerFor = (): NodeRequestListener | undefined => {
+        if (handlerOptions.store) return readsClientBuild();
+        if (build === 'static') return undefined;
+        if (existsSync(path.join(previewRoot!, manifestPath))) {
+          return readsClientBuild();
+        }
+        if (
+          previewHeadersRoot === undefined ||
+          movedManifestPath === undefined ||
+          !existsSync(path.join(previewHeadersRoot, movedManifestPath))
+        ) {
+          return undefined;
+        }
+        splitHandler ??= createNodeHandler({
+          ...options,
+          store: createSplitAssetStore({
+            chunks: createFsAssetStore({ root: previewRoot! }),
+            headers: createFsAssetStore({ root: previewHeadersRoot }),
+            headersPrefix,
+          }),
+        });
+        return splitHandler;
+      };
       server.middlewares.use((req, res, next) => {
         const target = stripBase(req.url ?? '/', base);
-        if (servesFromDisk()) {
+        const handle = handlerFor();
+        if (!handle) {
           if (
             isPrivateHeadersPath(target, headersPrefix) ||
             isPrivateHeadersPath(decodePathname(target), headersPrefix)
@@ -196,35 +268,57 @@ export function gtEdgeVite(options: GTEdgeViteOptions = {}): GTEdgeVitePlugin {
           config.consumer === undefined
             ? Boolean(config.build.ssr)
             : config.consumer === 'server';
-        if (isServer) return;
+        const appBuild = (resolved?.builder ?? config.builder) !== undefined;
         const distDir = path.resolve(config.root, config.build.outDir);
         // A build that does not splice, or whose chunks the compiler already wrote, has no manifest
-        if (!existsSync(path.join(distDir, manifestPath))) return;
-        if (build !== false) {
-          await verifyBuildOutput({
+        if (!isServer && existsSync(path.join(distDir, manifestPath))) {
+          if (build !== false) {
+            await verifyBuildOutput({
+              distDir,
+              manifestPath,
+              maxHeaderBytes,
+              throwOnError: true,
+            });
+          }
+          if (build === 'static') {
+            await materializeStatic({ distDir, manifestPath, maxHeaderBytes });
+            return;
+          }
+          if (headersRoot === undefined) return;
+          // A server build that runs later empties its outDir, so an app build moves the headers once it ends
+          if (!appBuild) {
+            await moveHeaders(distDir, config);
+            return;
+          }
+          const target = moveTarget(config);
+          headersMoves.set(target, {
+            ...headersMoves.get(target),
             distDir,
-            manifestPath,
-            maxHeaderBytes,
-            throwOnError: true,
+            config,
           });
         }
-        if (build === 'static') {
-          await materializeStatic({ distDir, manifestPath, maxHeaderBytes });
-          return;
-        }
-        if (headersRoot === undefined) return;
-        // A server build that runs later empties its outDir, so an app build moves the headers once it ends
-        if (resolved?.builder !== undefined) pendingMove = distDir;
-        else await moveHeaders(distDir, config);
+        if (headersRoot === undefined || !appBuild) return;
+        await moveOnceBuilt(moveTarget(config), this?.environment?.name);
       },
     },
     buildApp: {
       order: 'post',
-      async handler() {
-        const distDir = pendingMove;
-        pendingMove = undefined;
-        if (distDir === undefined || !resolved) return;
-        await moveHeaders(distDir, resolved);
+      async handler(builder) {
+        if (headersRoot === undefined || !resolved) return;
+        const target = moveTarget(resolved);
+        if (
+          builder &&
+          Object.values(builder.environments).every(
+            (environment) => !environment.isBuilt
+          )
+        ) {
+          headersMoves.set(target, { builder });
+          return;
+        }
+        const move = headersMoves.get(target);
+        headersMoves.delete(target);
+        if (move?.distDir === undefined) return;
+        await moveHeaders(move.distDir, move.config ?? resolved);
       },
     },
   };

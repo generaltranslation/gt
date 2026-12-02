@@ -38,6 +38,8 @@ export type MaterializeStaticWarning = {
 export type MaterializeStaticOptions = ManifestSourceOptions & {
   /** Copy each non-default locale's document out of `headersPrefix` to `/<locale>/…`. */
   copyDocuments?: boolean;
+  /** Whether a copied document replaces a page already at its path, such as one a framework prerendered. Defaults to true. */
+  overwriteDocuments?: boolean;
   writeHeadersFile?: boolean;
   deleteHeadersDir?: boolean;
   /** Receives build warnings; defaults to `console.warn`. */
@@ -290,6 +292,18 @@ function liveWrapper(
   };
 }
 
+/** Whether a page is at `target`, or for `/<page>/index.html` at `/<page>.html`, as Astro's `build.format: 'file'` writes it. */
+function hasPage(distDir: string, target: string, output: string): boolean {
+  if (existsSync(output)) return true;
+  const indexSuffix = '/index.html';
+  return (
+    target.endsWith(indexSuffix) &&
+    existsSync(
+      resolveInside(distDir, `${target.slice(0, -indexSuffix.length)}.html`)
+    )
+  );
+}
+
 function localizedDocumentPath(
   manifest: GTSpliceManifest,
   locale: string,
@@ -466,8 +480,15 @@ export async function materializeStatic(
       if (locale === manifest.defaultLocale) continue;
       const target = localizedDocumentPath(manifest, locale, documentPath);
       if (target === null) continue;
+      const output = resolveInside(distDir, target);
+      if (
+        options.overwriteDocuments === false &&
+        hasPage(distDir, target, output)
+      ) {
+        continue;
+      }
       const contents = await readFile(resolveInside(distDir, documentPath));
-      await writeOutput(resolveInside(distDir, target), contents);
+      await writeOutput(output, contents);
       result.documents.push(target);
     }
   }
