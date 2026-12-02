@@ -150,7 +150,9 @@ describe('createCloudflareHandler', () => {
     await ctx.settle();
     expect(ctx.waitUntil).toHaveBeenCalled();
     expect(onCacheMiss).toHaveBeenCalledTimes(1);
-    expect([...webCache.entries.keys()]).toEqual([ORIGIN + CHUNK_PATH]);
+    expect([...webCache.entries.keys()]).toEqual([
+      `https://gt-edge.internal${CHUNK_PATH}`,
+    ]);
 
     const chunkReads = assets.requests.filter(
       (path) => path === '/assets/app-abc123.js'

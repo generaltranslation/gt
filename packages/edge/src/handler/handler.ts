@@ -250,6 +250,47 @@ function looksLikeDocumentPath(pathname: string): boolean {
   return !lastSegment.includes('.');
 }
 
+function isDocumentRequest(request: Request, pathname: string): boolean {
+  if (!looksLikeDocumentPath(pathname)) return false;
+  const secFetchDest = request.headers.get('sec-fetch-dest');
+  if (secFetchDest !== null) {
+    return secFetchDest.toLowerCase() === 'document';
+  }
+  const secFetchMode = request.headers.get('sec-fetch-mode');
+  if (secFetchMode !== null && secFetchMode.toLowerCase() === 'navigate') {
+    return true;
+  }
+  const accept = request.headers.get('accept');
+  if (accept !== null) {
+    return accept.toLowerCase().includes('text/html');
+  }
+  return (
+    pathname === '/' ||
+    pathname.endsWith('/') ||
+    pathname.toLowerCase().endsWith('.html')
+  );
+}
+
+function deriveFallbackHeadersPrefixes(
+  headersPrefix: string | undefined,
+  manifestPath: string | undefined
+): string[] {
+  const prefixes = new Set<string>([DEFAULT_HEADERS_PREFIX]);
+  if (headersPrefix) {
+    prefixes.add(headersPrefix.replace(/\/+$/, '') || DEFAULT_HEADERS_PREFIX);
+  }
+  if (manifestPath) {
+    const normalized = manifestPath.startsWith('/')
+      ? manifestPath
+      : `/${manifestPath}`;
+    const lastSlash = normalized.lastIndexOf('/');
+    if (lastSlash > 0) {
+      prefixes.add(normalized.slice(0, lastSlash));
+    }
+  }
+  return [...prefixes];
+}
+
 function normalizeResolution(
   resolution: string | undefined | LocaleResolution
 ): LocaleResolution {
@@ -323,10 +364,16 @@ export function createGTEdgeHandler(
       : null;
   };
 
+  const internalHeader = options.internalHeader ?? INTERNAL_FETCH_HEADER;
+  const fallbackHeadersPrefixes = deriveFallbackHeadersPrefixes(
+    options.headersPrefix,
+    options.manifestPath
+  );
+
   const isInternalRequest = (request: Request): boolean => {
     const secret = options.internalSecret;
     if (!secret) return false;
-    const provided = request.headers.get(INTERNAL_FETCH_HEADER);
+    const provided = request.headers.get(internalHeader);
     return provided !== null && constantTimeEqual(provided, secret);
   };
 
@@ -374,9 +421,9 @@ export function createGTEdgeHandler(
     requestEvent: GTEdgeRequestEvent,
     ctx: GTEdgeHandleContext | undefined
   ): Promise<Response> => {
-    const { request, url, manifest } = requestEvent;
+    const { request, manifest } = requestEvent;
     const chunkManifest = route.manifest;
-    const cacheKey = `${url.origin}${manifest.chunkPrefix}/${route.locale}/${route.hash}${route.file}`;
+    const cacheKey = `${manifest.chunkPrefix}/${route.locale}/${route.hash}${route.file}`;
     const etag = `"gt-${route.locale}-${route.hash}"`;
 
     if (etagMatches(request.headers.get('if-none-match'), etag)) {
@@ -529,7 +576,7 @@ export function createGTEdgeHandler(
     }
 
     if (request.method === 'HEAD') {
-      if (!cachingEnabled) cancelBody(body);
+      cancelBody(body);
       return new Response(null, { status: 200, headers });
     }
     return new Response(body, { status: 200, headers });
@@ -623,8 +670,11 @@ export function createGTEdgeHandler(
       resolverFor(manifest)(request, manifest)
     );
     const locale = resolution.locale ?? manifest.defaultLocale;
-    const documentPath =
-      manifest.documents[locale] ?? manifest.documents[manifest.defaultLocale];
+    const documentPath = Object.hasOwn(manifest.documents, locale)
+      ? manifest.documents[locale]
+      : Object.hasOwn(manifest.documents, manifest.defaultLocale)
+        ? manifest.documents[manifest.defaultLocale]
+        : undefined;
     if (documentPath === undefined) return null;
     const document = await store.getDocument(documentPath);
     if (!document) {
@@ -729,7 +779,7 @@ export function createGTEdgeHandler(
     if (
       (options.documents === 'spa' || options.documents === true) &&
       isReadMethod(request.method) &&
-      looksLikeDocumentPath(url.pathname) &&
+      isDocumentRequest(request, url.pathname) &&
       !targetsAnyPrefix(url, requestEvent.rawTarget, gtPrefixes(manifest))
     ) {
       return handleDocument(requestEvent);
@@ -740,9 +790,10 @@ export function createGTEdgeHandler(
 
   return {
     async handle(request, ctx) {
+      if (isInternalRequest(request)) return null;
+
       const url = new URL(request.url);
       const rawTarget = ctx?.rawTarget ?? requestTargetFromUrl(request.url);
-      const internal = isInternalRequest(request);
 
       let manifest: GTSpliceManifest;
       let previousManifests: readonly GTSpliceManifest[];
@@ -753,10 +804,12 @@ export function createGTEdgeHandler(
         ]);
       } catch (error) {
         runner.reportError(error, undefined);
-        if (internal) return null;
         if (
-          isPrivateHeadersPath(rawTarget, DEFAULT_HEADERS_PREFIX) ||
-          isPrivateHeadersPath(url.pathname, DEFAULT_HEADERS_PREFIX)
+          fallbackHeadersPrefixes.some(
+            (prefix) =>
+              isPrivateHeadersPath(rawTarget, prefix) ||
+              isPrivateHeadersPath(url.pathname, prefix)
+          )
         ) {
           return plainResponse(404, 'Not Found');
         }
@@ -770,9 +823,8 @@ export function createGTEdgeHandler(
         isPrivateHeadersPath(rawTarget, manifest.headersPrefix) ||
         isPrivateHeadersPath(url.pathname, manifest.headersPrefix)
       ) {
-        return internal ? null : plainResponse(404, 'Not Found');
+        return plainResponse(404, 'Not Found');
       }
-      if (internal) return null;
 
       if (
         !validateRawPathTarget(rawTarget).ok &&

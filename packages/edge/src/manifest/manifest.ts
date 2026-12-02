@@ -618,7 +618,7 @@ export function manifestFromStore(
   };
   return () => {
     if (pending === undefined) {
-      const attempt = load();
+      const attempt = Promise.resolve().then(load);
       pending = attempt;
       attempt.catch(() => {
         if (pending === attempt) pending = undefined;

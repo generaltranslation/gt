@@ -11,6 +11,7 @@ import type {
   GTEdgeHandlerOptions,
   GTSpliceManifest,
 } from '../../core/types.js';
+import { FetchAssetStore } from '../../stores/fetchStore.js';
 import { MemoryAssetStore } from '../../stores/memoryStore.js';
 import { createGTEdge, createGTEdgeHandler } from '../handler.js';
 
@@ -490,9 +491,7 @@ describe('createGTEdgeHandler cache-poisoning resistance', () => {
     await (await handle(handler, `${CHUNK_URL}?a=1`, {}, ctx))?.text();
     await (await handle(handler, `${CHUNK_URL}?b=2`, {}, ctx))?.text();
     await Promise.all(pending);
-    expect(put.mock.calls.map(([key]) => key)).toEqual([
-      `${ORIGIN}${CHUNK_URL}`,
-    ]);
+    expect(put.mock.calls.map(([key]) => key)).toEqual([CHUNK_URL]);
     expect(cache.size).toBe(1);
   });
 });
@@ -594,11 +593,37 @@ describe('createGTEdgeHandler documents and Vary hygiene', () => {
       createHandler({ documents: 'spa' }),
       '/settings',
       {
-        headers: { Cookie: 'gt_locale=fr' },
+        headers: { Accept: 'text/html', Cookie: 'gt_locale=fr' },
       }
     );
     expect(await response?.text()).toContain('lang="fr"');
     expect(response?.headers.get('vary') ?? '').toMatch(/cookie/i);
+  });
+
+  it('passes through non-navigation API requests when documents: spa is enabled', async () => {
+    const handler = createHandler({ documents: 'spa' });
+    expect(
+      await handle(handler, '/api/users', {
+        headers: { Accept: 'application/json' },
+      })
+    ).toBeNull();
+    expect(
+      await handle(handler, '/api/users', {
+        headers: { 'Sec-Fetch-Dest': 'empty', Accept: '*/*' },
+      })
+    ).toBeNull();
+    expect(await handle(handler, '/api/users')).toBeNull();
+  });
+
+  it('falls back safely when a custom resolver returns a prototype key', async () => {
+    for (const locale of ['__proto__', 'constructor', 'toString']) {
+      const response = await handle(
+        createHandler({ documents: 'spa', resolveLocale: () => locale }),
+        '/'
+      );
+      expect(response?.status).toBe(200);
+      expect(await response?.text()).toContain('lang="en"');
+    }
   });
 
   it('emits Vary only from the resolver', async () => {
@@ -618,7 +643,7 @@ describe('createGTEdgeHandler documents and Vary hygiene', () => {
     const response = await handle(
       createHandler({ documents: 'spa' }, manifest),
       '/fr/orders',
-      { headers: { Cookie: 'gt_locale=en' } }
+      { headers: { Accept: 'text/html', Cookie: 'gt_locale=en' } }
     );
     expect(await response?.text()).toContain('lang="fr"');
     expect(response?.headers.get('vary') ?? '').not.toMatch(/cookie/i);
@@ -794,5 +819,66 @@ describe('createGTEdgeHandler pass-through', () => {
       { headers: { [INTERNAL_FETCH_HEADER]: 's3cret' } }
     );
     expect(response).toBeNull();
+  });
+
+  it('does not deadlock when FetchAssetStore self-fetches manifestFromStore asynchronously', async () => {
+    const manifest = createManifest();
+    const originFiles: Record<string, string> = {
+      '/_gt-headers/manifest.json': JSON.stringify(manifest),
+      [FILE]: CHUNK_SOURCE,
+      [FR_HEADER_FILE]: '["Bonjour","Au revoir"]',
+    };
+
+    const customHeader = 'x-custom-gt-internal';
+    let handler: ReturnType<typeof createGTEdgeHandler>;
+    const selfFetch: typeof fetch = async (input, init) => {
+      await Promise.resolve();
+      const request =
+        input instanceof Request ? input : new Request(input, init);
+      const handled = await handler.handle(request);
+      if (handled) return handled;
+      const pathname = new URL(request.url).pathname;
+      const body = originFiles[pathname];
+      return body !== undefined
+        ? new Response(body, { status: 200 })
+        : new Response('Not Found', { status: 404 });
+    };
+
+    handler = createGTEdgeHandler({
+      store: new FetchAssetStore({
+        origin: ORIGIN,
+        fetch: selfFetch,
+        internalSecret: 'loop-secret',
+        internalHeader: customHeader,
+      }),
+      internalSecret: 'loop-secret',
+      internalHeader: customHeader,
+    });
+
+    const response = await handle(handler, CHUNK_URL);
+    expect(response?.status).toBe(200);
+    expect(await response?.text()).toBe(SPLICED_SOURCE);
+  });
+
+  it('returns 404 for custom headersPrefix when manifest fails to load', async () => {
+    const brokenStore = new MemoryAssetStore({});
+    const byOption = createGTEdgeHandler({
+      store: brokenStore,
+      headersPrefix: '/private-gt',
+      manifest: async () => {
+        throw new Error('store unavailable');
+      },
+    });
+    expect(
+      (await handle(byOption, '/private-gt/fr/frhash01.json'))?.status
+    ).toBe(404);
+
+    const byManifestPath = createGTEdgeHandler({
+      store: brokenStore,
+      manifestPath: '/custom-headers/manifest.json',
+    });
+    expect(
+      (await handle(byManifestPath, '/custom-headers/fr/frhash01.json'))?.status
+    ).toBe(404);
   });
 });

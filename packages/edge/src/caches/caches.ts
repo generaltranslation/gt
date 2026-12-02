@@ -36,6 +36,12 @@ export type WebCacheLike = {
   put(request: Request, response: Response): Promise<void>;
 };
 
+const CACHE_KEY_ORIGIN = 'https://gt-edge.internal';
+
+function toCacheRequest(key: string): Request {
+  return new Request(key.startsWith('/') ? `${CACHE_KEY_ORIGIN}${key}` : key);
+}
+
 export class WebCacheAdapter implements CacheStore {
   readonly #cache: WebCacheLike;
 
@@ -45,7 +51,7 @@ export class WebCacheAdapter implements CacheStore {
 
   async match(key: string, _request: Request): Promise<Response | undefined> {
     try {
-      return (await this.#cache.match(new Request(key))) ?? undefined;
+      return (await this.#cache.match(toCacheRequest(key))) ?? undefined;
     } catch {
       return undefined;
     }
@@ -59,9 +65,10 @@ export class WebCacheAdapter implements CacheStore {
     let pending: Promise<void>;
     try {
       pending = this.#cache
-        .put(new Request(key), response.clone())
+        .put(toCacheRequest(key), response)
         .catch(() => undefined);
     } catch {
+      discardBody(response);
       return;
     }
     if (ctx?.waitUntil) {

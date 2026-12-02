@@ -133,11 +133,49 @@ describe('Ring 2 custom cache', () => {
     expect(onCacheHit).toHaveBeenCalledTimes(1);
     expect(onCacheHit).toHaveBeenCalledWith(
       expect.objectContaining({
-        cacheKey: `${ORIGIN}${CHUNK_URL}`,
+        cacheKey: CHUNK_URL,
         locale: 'fr',
         file: FILE,
       })
     );
+  });
+
+  it('shares cache entries across different Host headers', async () => {
+    const store = createStore();
+    const getChunk = vi.spyOn(store, 'getChunk');
+    const cache = new MemoryLruCache();
+    const handler = handlerWith({ store, cache });
+    const { ctx, flush } = createCtx();
+
+    const first = await handler.handle(
+      new Request(`https://a.example${CHUNK_URL}`),
+      ctx
+    );
+    expect(await first?.text()).toBe(SPLICED_SOURCE);
+    await flush();
+
+    const second = await handler.handle(
+      new Request(`https://b.example${CHUNK_URL}`),
+      ctx
+    );
+    expect(await second?.text()).toBe(SPLICED_SOURCE);
+    expect(cache.size).toBe(1);
+    expect(getChunk).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers HEAD with caching enabled without leaving the response branch unread', async () => {
+    const cache = new MemoryLruCache();
+    const handler = handlerWith({ cache });
+    const { ctx, flush } = createCtx();
+    const head = await handler.handle(
+      chunkRequest(CHUNK_URL, { method: 'HEAD' }),
+      ctx
+    );
+    expect(head?.status).toBe(200);
+    expect(head?.body).toBeNull();
+    await flush();
+    const cached = await cache.match(CHUNK_URL, chunkRequest());
+    expect(await cached?.text()).toBe(SPLICED_SOURCE);
   });
 
   it('answers HEAD from the cache without a body', async () => {
@@ -159,7 +197,7 @@ describe('Ring 2 custom cache', () => {
     const { ctx, flush } = createCtx();
     await handlerWith({ cache }).handle(chunkRequest(), ctx);
     await flush();
-    const cached = await cache.match(`${ORIGIN}${CHUNK_URL}`, chunkRequest());
+    const cached = await cache.match(CHUNK_URL, chunkRequest());
     expect(await cached?.text()).toBe(SPLICED_SOURCE);
   });
 
@@ -209,7 +247,9 @@ describe('Ring 2 custom cache', () => {
     );
     expect(pending.length).toBeGreaterThan(0);
     await flush();
-    expect([...stored.keys()]).toEqual([`${ORIGIN}${CHUNK_URL}`]);
+    expect([...stored.keys()]).toEqual([
+      `https://gt-edge.internal${CHUNK_URL}`,
+    ]);
 
     expect(await (await handler.handle(chunkRequest(), ctx))?.text()).toBe(
       SPLICED_SOURCE
@@ -484,7 +524,7 @@ describe('NoopCache', () => {
 });
 
 describe('WebCacheAdapter', () => {
-  it('clones the response before putting it', async () => {
+  it('passes the response directly to put without creating an unread clone', async () => {
     const put = vi.fn(async (_request: Request, response: Response) => {
       await response.text();
     });
@@ -493,8 +533,8 @@ describe('WebCacheAdapter', () => {
     await adapter.put(`${ORIGIN}/a`, original);
     expect(put).toHaveBeenCalledTimes(1);
     expect(put.mock.calls[0]![0].url).toBe(`${ORIGIN}/a`);
-    expect(put.mock.calls[0]![1]).not.toBe(original);
-    expect(await original.text()).toBe('payload');
+    expect(put.mock.calls[0]![1]).toBe(original);
+    expect(original.bodyUsed).toBe(true);
   });
 
   it('hands the write to waitUntil when available', async () => {

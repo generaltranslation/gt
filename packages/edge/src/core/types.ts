@@ -266,6 +266,7 @@ export type GTEdgePlugin = GTEdgeHooks & {
 export type GTEdgeHandlerOptions = {
   manifest?: ManifestProvider;
   manifestPath?: string;
+  headersPrefix?: string;
   previousManifests?:
     | readonly GTSpliceManifest[]
     | (() => MaybePromise<readonly GTSpliceManifest[]>);
@@ -274,6 +275,7 @@ export type GTEdgeHandlerOptions = {
   resolveLocale?: LocaleResolver;
   documents?: 'spa' | boolean;
   internalSecret?: string;
+  internalHeader?: string;
   maxHeaderBytes?: number;
   hooks?: GTEdgeHooks;
   plugins?: readonly GTEdgePlugin[];
