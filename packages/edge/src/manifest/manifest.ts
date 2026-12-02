@@ -11,6 +11,7 @@ import {
   LOCALE_TOKEN_PATTERN,
 } from '../core/constants.js';
 import { hasControlCharacter } from '../core/routing.js';
+import { stripSlashes } from '../core/slashes.js';
 import type {
   AssetStore,
   GTChunkEntry,
@@ -659,9 +660,16 @@ export function defineManifest(input: GTSpliceManifestInput): GTSpliceManifest {
   return deepFreeze(result.manifest);
 }
 
+/** Where the manifest is under `headersPrefix`. */
+export function manifestPathFor(
+  headersPrefix: string = DEFAULT_HEADERS_PREFIX
+): string {
+  return `/${stripSlashes(headersPrefix)}/manifest.json`;
+}
+
 export function manifestFromStore(
   store: AssetStore,
-  manifestPath: string = `${DEFAULT_HEADERS_PREFIX}/manifest.json`
+  manifestPath: string = manifestPathFor()
 ): () => Promise<GTSpliceManifest> {
   let pending: Promise<GTSpliceManifest> | undefined;
   const load = async (): Promise<GTSpliceManifest> => {

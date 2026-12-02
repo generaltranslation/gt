@@ -228,12 +228,17 @@ export async function emitSpliceBundle(
         }
       : { locales: {} };
   }
-  // With one hash per locale, every untranslated chunk is served under each locale's prefix too, so relative imports between localized chunks resolve
+  // With one hash per locale, every untranslated chunk and JavaScript asset, such as a worker, is served under each locale's prefix too, so relative URLs between localized chunks resolve
   const passthroughFiles =
     state.hashStrategy === 'locale' && files.length
-      ? chunks
-          .map((chunk) => chunk.fileName)
-          .filter((file) => !translated.has(file))
+      ? Object.entries(bundle)
+          .filter(
+            ([file, output]) =>
+              !translated.has(file) &&
+              (isChunk(output) ||
+                (output.type === 'asset' && JS_FILE.test(file)))
+          )
+          .map(([file]) => file)
           .sort(compareStrings)
       : [];
   if (liveSwitch) {

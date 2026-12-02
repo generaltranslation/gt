@@ -5,14 +5,9 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryLruCache } from '../../caches/caches';
-import { defineManifest } from '../../manifest/manifest';
 import { MemoryAssetStore } from '../../stores/memoryStore';
-import {
-  localizeAssetUrl,
-  rewriteSsrAssetTags,
-  wrapHtmlResponse,
-} from '../../html/localizeHtml';
-import { createAstroMiddleware, gtEdgeAstro } from '../astro';
+import { createAstroMiddleware } from '../astro';
+import { createAstroNodeMiddleware, gtEdgeAstro } from '../astroIntegration';
 import { createTanStackStartProxy } from '../tanstackStart';
 import {
   APP,
@@ -25,7 +20,6 @@ import {
   VENDOR,
   VENDOR_SOURCE,
   buildFiles,
-  byteStream,
   clientFiles,
   headerFiles,
   htmlResponse,
@@ -176,50 +170,11 @@ describe('createTanStackStartProxy', () => {
   });
 });
 
-describe('SSR document helpers', () => {
-  const validated = defineManifest(manifest);
-
-  it.each([
-    [APP, localized(APP)],
-    [`${VENDOR}?v=1`, `${localized(VENDOR)}?v=1`],
-    ['/assets/app-abc123.css', '/assets/app-abc123.css'],
-  ])('localizes %s', (assetPath, expected) => {
-    expect(localizeAssetUrl(validated, 'fr', assetPath)).toBe(expected);
-  });
-
-  it('localizes URLs under a Vite base', () => {
-    expect(
-      localizeAssetUrl(validated, 'fr', '/app/assets/app-abc123.js', {
-        base: '/app/',
-      })
-    ).toBe(localized(APP));
-  });
-
-  it('keeps the default locale and unknown locales on the default chunks', () => {
-    expect(rewriteSsrAssetTags(SSR_DOCUMENT, validated, 'en')).toBe(
-      SSR_DOCUMENT
-    );
-    expect(localizeAssetUrl(validated, 'de', APP)).toBe(APP);
-  });
-
-  it('rewrites a document streamed one byte at a time', async () => {
-    const response = wrapHtmlResponse(
-      new Response(byteStream(SSR_DOCUMENT), {
-        headers: { 'content-type': 'text/html' },
-      }),
-      validated,
-      'fr'
-    );
-
-    expect(await response.text()).toBe(LOCALIZED_DOCUMENT);
-  });
-});
-
 describe('createAstroMiddleware', () => {
   async function writeSsrBuild() {
     await writeTree(path.join(workDir, 'dist/client'), clientFiles());
     await writeTree(path.join(workDir, 'dist/server/gt'), headerFiles());
-    return createAstroMiddleware({
+    return createAstroNodeMiddleware({
       root: path.join(workDir, 'dist/client'),
       headersRoot: path.join(workDir, 'dist/server/gt'),
     });
@@ -266,7 +221,7 @@ describe('createAstroMiddleware', () => {
 
   it('reads the headers from the client directory with headersRoot: false', async () => {
     await writeTree(path.join(workDir, 'dist'), buildFiles());
-    const middleware = createAstroMiddleware({
+    const middleware = createAstroNodeMiddleware({
       root: path.join(workDir, 'dist'),
       headersRoot: false,
     });
@@ -326,7 +281,7 @@ describe('gtEdgeAstro', () => {
     expect(existsSync(path.join(workDir, 'dist/server/gt/manifest.json'))).toBe(
       true
     );
-    const middleware = createAstroMiddleware({
+    const middleware = createAstroNodeMiddleware({
       root: client,
       headersRoot: path.join(workDir, 'dist/server/gt'),
     });
@@ -353,6 +308,7 @@ describe('gtEdgeAstro', () => {
         dir: pathToFileURL(`${client}/`),
       })
     ).rejects.toThrow('inside the client build directory');
+    expect(existsSync(path.join(client, 'gt'))).toBe(false);
     expect(existsSync(path.join(client, '_gt-headers/manifest.json'))).toBe(
       true
     );
@@ -366,5 +322,191 @@ describe('gtEdgeAstro', () => {
     });
 
     expect(existsSync(path.join(dist, '_headers'))).toBe(false);
+  });
+});
+
+describe('createTanStackStartProxy with a base and split stores', () => {
+  it.each([
+    ['/app/fr/about', LOCALIZED_DOCUMENT],
+    ['/app/about', SSR_DOCUMENT],
+  ])('reads the locale of %s under the base /app/', async (pathname, html) => {
+    const proxy = createTanStackStartProxy({
+      store: createStore(),
+      base: '/app/',
+    });
+    const response = await proxy.wrapFetch(async () =>
+      htmlResponse(SSR_DOCUMENT)
+    )(request(pathname));
+
+    expect(await response.text()).toBe(html);
+  });
+
+  it('reads chunks from store and the headers from headersStore', async () => {
+    const proxy = createTanStackStartProxy({
+      store: new MemoryAssetStore({
+        chunks: {
+          [APP]: APP_SOURCE,
+          [LAZY]: LAZY_SOURCE,
+          [VENDOR]: VENDOR_SOURCE,
+        },
+      }),
+      headersStore: new MemoryAssetStore({
+        headers: Object.fromEntries(
+          Object.entries(headerFiles()).map(([file, contents]) => [
+            `/${file}`,
+            contents,
+          ])
+        ),
+      }),
+    });
+    const fetch = proxy.wrapFetch(async () => htmlResponse(SSR_DOCUMENT));
+
+    expect(await (await fetch(request(localized(APP)))).text()).toBe(
+      APP_SOURCE.replace('["Hello"]', FR_APP_HEADER.trim())
+    );
+    expect((await fetch(request('/_gt-headers/manifest.json'))).status).toBe(
+      404
+    );
+    expect(await (await fetch(request('/fr/about'))).text()).toBe(
+      LOCALIZED_DOCUMENT
+    );
+  });
+});
+
+describe('createAstroMiddleware with a custom headersPrefix', () => {
+  it('reads the manifest under headersPrefix and never serves it', async () => {
+    const privateManifest = {
+      ...manifest,
+      headersPrefix: '/private-gt',
+      chunks: Object.fromEntries(
+        Object.entries(manifest.chunks).map(([file, chunk]) => [
+          file,
+          {
+            locales: {
+              fr: {
+                ...chunk.locales.fr,
+                headerFile: chunk.locales.fr.headerFile.replace(
+                  '/_gt-headers',
+                  '/private-gt'
+                ),
+              },
+            },
+          },
+        ])
+      ),
+    };
+    const middleware = createAstroMiddleware({
+      headersPrefix: '/private-gt',
+      store: new MemoryAssetStore({
+        chunks: { [APP]: APP_SOURCE },
+        headers: {
+          '/private-gt/manifest.json': JSON.stringify(privateManifest),
+          '/private-gt/fr/apphead01.json': FR_APP_HEADER,
+        },
+      }),
+    });
+    const next = vi.fn(async () => new Response('page'));
+
+    expect(
+      await (
+        await middleware({ request: request(localized(APP)) }, next)
+      ).text()
+    ).toBe(APP_SOURCE.replace('["Hello"]', FR_APP_HEADER.trim()));
+    expect(
+      (
+        await middleware(
+          { request: request('/private-gt/manifest.json') },
+          next
+        )
+      ).status
+    ).toBe(404);
+    expect(next).not.toHaveBeenCalled();
+  });
+});
+
+describe('gtEdgeAstro guards and prerendered pages', () => {
+  const root = () => pathToFileURL(`${workDir}/`);
+  const client = () => path.join(workDir, 'dist/client');
+
+  async function buildSsr(
+    headersRoot: string,
+    server: string | undefined = undefined
+  ) {
+    const integration = gtEdgeAstro({ mode: 'ssr', headersRoot });
+    integration.hooks['astro:config:done']({
+      config: {
+        root: root(),
+        build: server
+          ? { server: pathToFileURL(`${path.join(workDir, server)}/`) }
+          : undefined,
+      },
+    });
+    await integration.hooks['astro:build:done']({
+      dir: pathToFileURL(`${client()}/`),
+    });
+  }
+
+  it.each([
+    ['the client build', 'dist/client', undefined, 'inside the client build'],
+    ['an ancestor of the client build', 'dist', undefined, 'holds the client'],
+    ['the project root', '.', undefined, 'holds the client'],
+    ['the server build', 'dist/server', 'dist/server', 'holds the server'],
+    [
+      'a directory with files gt-edge did not write',
+      'dist/server',
+      undefined,
+      'did not write',
+    ],
+  ])(
+    'refuses %s before changing anything',
+    async (_name, headersRoot, server, message) => {
+      await writeTree(client(), buildFiles());
+      await writeTree(path.join(workDir, 'dist/server'), {
+        'entry.mjs': 'export {};',
+      });
+
+      await expect(buildSsr(headersRoot, server)).rejects.toThrow(message);
+      expect(readFileSync(path.join(client(), APP.slice(1)), 'utf8')).toBe(
+        APP_SOURCE
+      );
+      expect(existsSync(path.join(client(), '_gt-headers/manifest.json'))).toBe(
+        true
+      );
+      expect(existsSync(path.join(workDir, 'dist/server/entry.mjs'))).toBe(
+        true
+      );
+    }
+  );
+
+  it('replaces the headers an earlier build moved', async () => {
+    await writeTree(client(), buildFiles());
+    await buildSsr('dist/server/gt', 'dist/server');
+    await writeTree(client(), buildFiles());
+    await buildSsr('dist/server/gt', 'dist/server');
+
+    expect(
+      readFileSync(path.join(workDir, 'dist/server/gt/manifest.json'), 'utf8')
+    ).toBe(JSON.stringify(manifest));
+  });
+
+  it("points each locale's prerendered pages at its chunks in static mode", async () => {
+    const dist = path.join(workDir, 'dist');
+    await writeTree(dist, {
+      ...buildFiles(),
+      'about/index.html': SSR_DOCUMENT,
+      'fr/about/index.html': SSR_DOCUMENT,
+      'fr/index.html': SSR_DOCUMENT,
+    });
+    const integration = gtEdgeAstro();
+    integration.hooks['astro:config:done']({ config: { root: root() } });
+    await integration.hooks['astro:build:done']({
+      dir: pathToFileURL(`${dist}/`),
+    });
+
+    const page = (file: string) => readFileSync(path.join(dist, file), 'utf8');
+    expect(page('fr/about/index.html')).toBe(LOCALIZED_DOCUMENT);
+    expect(page('fr/index.html')).toBe(LOCALIZED_DOCUMENT);
+    expect(page('about/index.html')).toBe(SSR_DOCUMENT);
+    expect(page('fr/about/index.html')).toContain(`/_gt/fr/${FR_HASH}/`);
   });
 });

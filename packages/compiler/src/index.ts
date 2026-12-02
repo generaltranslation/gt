@@ -1160,8 +1160,7 @@ function withSpliceHooks(
   // The header of each rendered chunk, by the name it was rendered under
   const headers = new Map<string, string>();
   const targetOf = (context: unknown): SpliceTarget | undefined => {
-    const environment = (context as SpliceHookContext | undefined)
-      ?.environment;
+    const environment = (context as SpliceHookContext | undefined)?.environment;
     return environment ? readSpliceTarget(environment.config) : resolved;
   };
   const splicesIn = (context: unknown): boolean =>

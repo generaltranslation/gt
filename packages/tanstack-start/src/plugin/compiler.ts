@@ -53,6 +53,9 @@ export function createCompilerPlugin(
 
   const plugins = gtCompiler({
     ...definedSettings,
+    ...(compilerSettings.delivery?.mode === 'splice' && {
+      delivery: withServerRenderedSpliceDefaults(compilerSettings.delivery),
+    }),
     ...(gtConfig ? { gtConfig } : {}),
     autoJsxImportSource: 'gt-tanstack-start',
   });
@@ -62,6 +65,27 @@ export function createCompilerPlugin(
       adaptCompilerPlugin
     ),
     warnings,
+  };
+}
+
+type SpliceDelivery = Extract<
+  NonNullable<GTTanstackStartCompilerOptions['delivery']>,
+  { mode: 'splice' }
+>;
+
+/**
+ * A server-rendered app's documents link its chunks, so each locale's chunks
+ * share one hash (relative imports between them resolve under its prefix),
+ * the build writes no document, and the locale is the path's prefix.
+ */
+function withServerRenderedSpliceDefaults(
+  delivery: SpliceDelivery
+): SpliceDelivery {
+  return {
+    ...delivery,
+    hashStrategy: delivery.hashStrategy ?? 'locale',
+    documents: delivery.documents ?? false,
+    routing: delivery.routing ?? 'path',
   };
 }
 

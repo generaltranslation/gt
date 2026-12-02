@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { DEFAULT_HEADERS_PREFIX } from '../core/constants.js';
+import { manifestPathFor } from '../manifest/manifest.js';
 import { materializeStatic, verifyBuildOutput } from '../static/static.js';
 import {
   createExpressMiddleware,
@@ -9,6 +9,7 @@ import {
   type ExpressMiddlewareOptions,
   type ExpressNextFunction,
 } from './express.js';
+import { localizeStaticPages } from './staticPages.js';
 
 const DEFAULT_PUBLIC_DIR = 'public';
 
@@ -27,7 +28,7 @@ export type GatsbyPluginOptions = Omit<ExpressMiddlewareOptions, 'root'> & {
 /** The parts of Gatsby's node API arguments the plugin reads. */
 export type GatsbyNodeArgsLike = {
   store?: { getState(): { program?: { directory?: string } } };
-  reporter?: { info(message: string): void };
+  reporter?: { info(message: string): void; warn?(message: string): void };
 };
 
 export type GatsbyDevServerArgsLike = GatsbyNodeArgsLike & {
@@ -49,7 +50,8 @@ export type GatsbyPlugin = {
 
 /**
  * Gatsby `gatsby-node` hooks: `onPostBuild` checks the spliced chunks
- * against their manifest and, in static mode, writes each locale's chunks;
+ * against their manifest and, in static mode, points each locale's pages at
+ * its chunks and writes them;
  * `onCreateDevServer` serves a build's localized chunks when `public/` has a
  * manifest.
  */
@@ -63,7 +65,8 @@ export function createGatsbyPlugin(
     ...middlewareOptions
   } = options;
   const manifestPath =
-    middlewareOptions.manifestPath ?? `${DEFAULT_HEADERS_PREFIX}/manifest.json`;
+    middlewareOptions.manifestPath ??
+    manifestPathFor(middlewareOptions.headersPrefix);
   const resolvePublicDir = (args: GatsbyNodeArgsLike | undefined): string =>
     path.resolve(
       args?.store?.getState().program?.directory ?? process.cwd(),
@@ -81,13 +84,19 @@ export function createGatsbyPlugin(
         throwOnError: true,
       });
       if (mode !== 'static') return;
+      const pages = await localizeStaticPages({ distDir, manifestPath });
+      if (pages.skippedLocales.length > 0) {
+        args?.reporter?.warn?.(
+          `gt-edge: left the ${pages.skippedLocales.join(', ')} pages on the default-locale chunks, because their chunks do not share one hash. Build with delivery { hashStrategy: 'locale' }.`
+        );
+      }
       const result = await materializeStatic({
         distDir,
         manifestPath,
         maxHeaderBytes,
       });
       args?.reporter?.info(
-        `gt-edge: wrote ${result.chunks.length} localized chunks and deleted the headers directory.`
+        `gt-edge: localized ${pages.pages.length} pages, wrote ${result.chunks.length} localized chunks and deleted the headers directory.`
       );
     },
     onCreateDevServer(args) {
