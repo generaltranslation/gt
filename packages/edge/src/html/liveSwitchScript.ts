@@ -67,7 +67,7 @@ export function renderLiveSwitchScript(
     'readCk=(c,n)=>{if(!c||!n)return;const ps=c.split(";");for(let i=0;i<ps.length;i++){const p=ps[i].trim();if(p.startsWith(n+"="))return p.slice(n.length+1);}},' +
     'ck=w.document&&typeof w.document.cookie==="string"?w.document.cookie:"",' +
     'off=!!enCk&&readCk(ck,enCk)==="false";' +
-    'let cur=off?def:init,sel=init,ver=0,seq=0,switched,en=off?false:undefined,batch=!!sw;' +
+    'let cur=off?def:init,al=cur,sel=init,ver=0,seq=0,switched,en=off?false:undefined,batch=!!sw;' +
     'if(off){' +
     'const raw=locCk?readCk(ck,locCk):undefined;' +
     'if(raw!==undefined){try{const dec=decodeURIComponent(raw);if(dec){sel=dec;if(st)w.__gtL=dec;}}catch{}}' +
@@ -114,6 +114,7 @@ export function renderLiveSwitchScript(
     'const c=cache[nextSlot];' +
     'for(let i=0;i<ids.length;i++){const next=c&&c[ids[i]],list=reg[ids[i]];if(!Array.isArray(next)){reload();return;}for(let j=0;j<list.length;j++){if(next.length!==list[j].s.length){reload();return;}}}' +
     'for(let i=0;i<ids.length;i++){const next=c[ids[i]],list=reg[ids[i]];for(let j=0;j<list.length;j++){if(list[j].l!==nextSlot){copy(list[j].s,next);list[j].l=nextSlot;}}}' +
+    'al=nextSlot;' +
     'if(w.document&&w.document.documentElement)w.document.documentElement.lang=nextSlot;' +
     'if(nextEn!==undefined)en=nextEn;' +
     'if(setSw||(nextEn!==false&&nextSel!==init))switched=nextSel;' +
@@ -136,7 +137,8 @@ export function renderLiveSwitchScript(
     'u:f=>{subs.add(f);return()=>{subs.delete(f);};},' +
     'v:()=>ver,' +
     'l:()=>switched,' +
-    'g:()=>en' +
+    'g:()=>en,' +
+    'c:()=>al' +
     '};' +
     'w.__gtR=st=>w.__gtLive.r(st);' +
     `})(window,${safeJson(config.callee)},${safeJson(defaultLocale)},${safeJson(locale)},${safeJson(switchPath)},${safeJson(config.slotsPrefix)},${safeJson(config.maxBatch)},${staticDocument ? '1' : '0'},${safeJson(cookieName)},${safeJson(enableI18nCookieName)});`;

@@ -84,6 +84,7 @@ export function createTanStackStartProxy(
     base,
     cspNonce,
     staticSlots,
+    decodedBody,
     localizeDocuments = true,
     manifest,
     manifestPath,
@@ -136,6 +137,7 @@ export function createTanStackStartProxy(
       base,
       cspNonce,
       staticSlots,
+      decodedBody,
       onError: reportError,
     });
   };
