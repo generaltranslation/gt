@@ -27,15 +27,17 @@ export function processImportDeclaration(
 ): VisitNode<t.Node, t.ImportDeclaration> {
   const name = GT_OTHER_FUNCTIONS.GtInternalRuntimeTranslateJsx;
 
+  const isType = (kind?: string | null) => kind === 'type' || kind === 'typeof';
+
   return (path) => {
     const source = path.node.source.value;
     if (!isGTImportSource(source)) return;
     if (
-      path.node.importKind === 'type' ||
+      isType(path.node.importKind) ||
       (path.node.specifiers.length > 0 &&
         path.node.specifiers.every(
           (specifier) =>
-            t.isImportSpecifier(specifier) && specifier.importKind === 'type'
+            t.isImportSpecifier(specifier) && isType(specifier.importKind)
         ))
     ) {
       return;

@@ -34,37 +34,41 @@ function precomputeJsxComponents(
   program: NodePath<BabelTypes.Program>,
   filename: string | null | undefined
 ): void {
-  const ast =
-    program.parent.type === 'File'
-      ? program.parent
-      : BabelTypes.file(program.node);
-  if (isCompiledByReactCompiler(ast)) return;
+  try {
+    const ast =
+      program.parent.type === 'File'
+        ? program.parent
+        : BabelTypes.file(program.node);
+    if (isCompiledByReactCompiler(ast)) return;
 
-  const transformState = initializeState(
-    {
-      compileTimeHash: true,
-      disableBuildChecks: true,
-      logLevel: 'silent',
-    },
-    filename ?? ''
-  );
+    const transformState = initializeState(
+      {
+        compileTimeHash: true,
+        disableBuildChecks: true,
+        logLevel: 'silent',
+      },
+      filename ?? ''
+    );
 
-  if (holdsSourceJsx(ast)) {
-    const lowered = lowerJsx(ast);
-    traverse(lowered.ast, collectionPass(transformState));
+    if (holdsSourceJsx(ast)) {
+      const lowered = lowerJsx(ast);
+      traverse(lowered.ast, collectionPass(transformState));
+      if (!transformState.stringCollector.hasContent()) return;
+      traverse(lowered.ast, injectionPass(transformState));
+      writeBack(ast, lowered, []);
+      return;
+    }
+
+    transformState.scopeTracker = new ScopeTracker();
+    transformState.stringCollector.resetCounter();
+    program.traverse(collectionPass(transformState));
     if (!transformState.stringCollector.hasContent()) return;
-    traverse(lowered.ast, injectionPass(transformState));
-    writeBack(ast, lowered, []);
-    return;
+    transformState.scopeTracker = new ScopeTracker();
+    transformState.stringCollector.resetCounter();
+    program.traverse(injectionPass(transformState));
+  } catch {
+    // Pre-hashing is an optimization; leave the file unhashed rather than breaking a build.
   }
-
-  transformState.scopeTracker = new ScopeTracker();
-  transformState.stringCollector.resetCounter();
-  program.traverse(collectionPass(transformState));
-  if (!transformState.stringCollector.hasContent()) return;
-  transformState.scopeTracker = new ScopeTracker();
-  transformState.stringCollector.resetCounter();
-  program.traverse(injectionPass(transformState));
 }
 
 /**

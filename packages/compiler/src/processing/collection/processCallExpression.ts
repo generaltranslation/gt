@@ -128,10 +128,10 @@ function handleReactInvocation(
     hasDeriveContext || hasDeriveChildren
       ? ''
       : _hash ||
-        (hasDynamicSpread
+        (hasDynamicSpread || children === undefined
           ? ''
           : hashSource({
-              source: children!,
+              source: children,
               ...(context && { context }),
               ...(maxChars != null && { maxChars }),
               ...(requiresReview === true && { requiresReview: true }),

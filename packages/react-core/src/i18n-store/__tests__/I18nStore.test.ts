@@ -159,23 +159,18 @@ describe('lookupUnderProvider', () => {
 });
 
 describe('lookupTranslation', () => {
-  it('returns undefined when the snapshot has no catalog for the requested locale', () => {
-    expect(
-      lookupTranslation(
-        {},
-        {
-          locale: 'fr',
-          content: 'Hello',
-          options: { $format: 'JSX' },
-        }
-      )
-    ).toBeUndefined();
-    expect(
-      lookupTranslation(undefined, {
-        locale: 'fr',
-        content: 'Hello',
-        options: { $format: 'JSX' },
-      })
-    ).toBeUndefined();
+  it('returns undefined without hashing when the snapshot has no catalog for the requested locale', () => {
+    const throwingLookup = {
+      locale: 'fr',
+      get content(): string {
+        throw new Error(
+          'should not read or hash content when locale is missing'
+        );
+      },
+      options: { $format: 'JSX' as const },
+    };
+
+    expect(lookupTranslation({}, throwingLookup)).toBeUndefined();
+    expect(lookupTranslation(undefined, throwingLookup)).toBeUndefined();
   });
 });

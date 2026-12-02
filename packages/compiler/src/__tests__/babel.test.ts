@@ -407,13 +407,22 @@ export function Row({ name }: { name: string }) {
       [reactJsx, { runtime: 'automatic' }],
     ]);
 
+    const expectedTHash = hashSource({
+      source: ['Hello ', { i: 1, k: 'name', v: 'v' }, '!'],
+      dataFormat: 'JSX',
+    });
+    const expectedTemplateHash = hashSource({
+      source: ['Open ', ['name']],
+      dataFormat: 'MESSAGE_TREE',
+    });
+
     expect(events.map((event) => event.kind)).toEqual(['CompileSuccess']);
     expect(code).toContain('react/compiler-runtime');
-    expect(code).toMatch(/_hash:\s*"[0-9a-f]{16}"/);
-    expect(code).toMatch(/\$_hash:\s*"[0-9a-f]{16}"/);
+    expect(code).toMatch(new RegExp(`[^$]_hash:\\s*"${expectedTHash}"`));
+    expect(code).toMatch(new RegExp(`\\$_hash:\\s*"${expectedTemplateHash}"`));
   });
 
-  it('leaves dynamic, Derive, spread, interpolated-name, and pre-hashed <T> untouched while hashing valid siblings', () => {
+  it('leaves dynamic, undefined, Derive, spread, interpolated-name, and pre-hashed <T> untouched while hashing valid siblings', () => {
     const source = `import { T, Var, Derive, derive } from 'gt-react-native';
 export function Mixed({ text, tone, kind, extra, contentProps, varProps }: {
   text: string;
@@ -426,6 +435,8 @@ export function Mixed({ text, tone, kind, extra, contentProps, varProps }: {
   return (
     <>
       <T>{text}</T>
+      <T>{undefined}</T>
+      <T children={undefined} />
       <T>Static valid</T>
       <T><Derive>{text}</Derive></T>
       <T context={derive(tone)}>Derived ctx</T>
