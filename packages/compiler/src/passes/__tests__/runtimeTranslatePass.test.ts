@@ -130,6 +130,37 @@ describe('runtimeTranslatePass', () => {
     expect(runtimeCalls).toEqual([]);
     expect(output).toContain('_hash: "explicit_hash"');
   });
+
+  it('skips runtime translate when a descendant spread can override translatable HTML attributes while keeping static hash', () => {
+    const { output, runtimeCalls } = transform(
+      `
+      import { jsx as _jsx } from 'react/jsx-runtime';
+      import { T } from 'gt-react';
+      const el = _jsx(T, {
+        children: _jsx("a", { title: "Old", ...linkProps, children: "Open" }),
+      });
+    `,
+      {},
+      ['collection', 'injection', 'runtimeTranslate']
+    );
+    expect(runtimeCalls).toEqual([]);
+    expect(output).toContain('_hash: "');
+  });
+
+  it('skips injecting a gt-react import for gt-react-native modules while keeping static hash', () => {
+    const { ast, output, runtimeCalls } = transform(
+      `
+      import { jsx as _jsx } from 'react/jsx-runtime';
+      import { T } from 'gt-react-native';
+      const el = _jsx(T, { children: "Save" });
+    `,
+      {},
+      ['collection', 'injection', 'runtimeTranslate']
+    );
+    expect(runtimeCalls).toEqual([]);
+    expect(importedNames(ast, 'gt-react')).toEqual([]);
+    expect(output).toContain(`_hash: "${jsxHash('Save')}"`);
+  });
 });
 
 describe('devHotReload config resolution', () => {

@@ -19,8 +19,8 @@ export interface TranslationJsx {
   context?: string;
   /** Optional requiresReview from props */
   requiresReview?: boolean;
-  /** Descendant spread may supply children or variable names at runtime */
-  hasDynamicSpread?: boolean;
+  /** Descendant spread may change children, variable names, or translatable attributes at runtime */
+  skipRuntimeTranslate?: boolean;
 }
 
 type SerializedStringCollector = {

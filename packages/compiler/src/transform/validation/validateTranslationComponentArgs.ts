@@ -33,6 +33,7 @@ export function validateTranslationComponentArgs(
   hasDeriveContext?: boolean;
   hasDeriveChildren?: boolean;
   hasDynamicSpread?: boolean;
+  hasDynamicAttrSpread?: boolean;
 } {
   const callExpr = callExprPath.node;
   // Check that there are at least 2 arguments (identifier, args)
@@ -93,6 +94,7 @@ function validateTComponentArgs(
   hasDeriveContext?: boolean;
   hasDeriveChildren?: boolean;
   hasDynamicSpread?: boolean;
+  hasDynamicAttrSpread?: boolean;
 } {
   const errors: string[] = [];
   const args = argsPath.node;
@@ -155,6 +157,7 @@ function validateTComponentArgs(
     hasDeriveContext,
     hasDeriveChildren: childrenValidation.containsDerive,
     hasDynamicSpread: childrenValidation.hasDynamicSpread,
+    hasDynamicAttrSpread: childrenValidation.hasDynamicAttrSpread,
   };
 }
 
@@ -170,6 +173,7 @@ export function validateChildrenProperty(
   hasAutoderive?: boolean;
   containsDerive?: boolean;
   hasDynamicSpread?: boolean;
+  hasDynamicAttrSpread?: boolean;
 } {
   const errors: string[] = [];
 
@@ -209,6 +213,7 @@ export function validateChildrenProperty(
     hasAutoderive,
     containsDerive: validation.containsDerive,
     hasDynamicSpread: validation.hasDynamicSpread,
+    hasDynamicAttrSpread: validation.hasDynamicAttrSpread,
   };
 }
 

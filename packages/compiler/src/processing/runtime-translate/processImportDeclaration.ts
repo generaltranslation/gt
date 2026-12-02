@@ -1,7 +1,10 @@
 import { NodePath, VisitNode } from '@babel/traverse';
 import * as t from '@babel/types';
 import { isGTImportSource } from '../../utils/constants/gt/helpers';
-import { GT_OTHER_FUNCTIONS } from '../../utils/constants/gt/constants';
+import {
+  GT_IMPORT_SOURCES,
+  GT_OTHER_FUNCTIONS,
+} from '../../utils/constants/gt/constants';
 
 /**
  * Tracks the import declaration path where the runtime translate function
@@ -19,12 +22,15 @@ export interface ImportAnchor {
  */
 export function processImportDeclaration(
   onImportFound: () => void,
-  importAnchor: ImportAnchor
+  importAnchor: ImportAnchor,
+  onGtImportSource?: (source: GT_IMPORT_SOURCES) => void
 ): VisitNode<t.Node, t.ImportDeclaration> {
   const name = GT_OTHER_FUNCTIONS.GtInternalRuntimeTranslateJsx;
 
   return (path) => {
-    if (!isGTImportSource(path.node.source.value)) return;
+    const source = path.node.source.value;
+    if (!isGTImportSource(source)) return;
+    onGtImportSource?.(source);
 
     for (const specifier of path.node.specifiers) {
       if (

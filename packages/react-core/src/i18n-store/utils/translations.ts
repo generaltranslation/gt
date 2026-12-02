@@ -14,6 +14,7 @@ export function lookupTranslation<T extends Content>(
   lookup: TranslateLookup<T>
 ): TranslateSnapshot<T> {
   const localeTranslations = translationsSnapshot?.[lookup.locale];
+  // Early return to skip hash calculation when the locale has no loaded catalog.
   if (!localeTranslations) return undefined;
   const hash =
     lookup.options.$_hash ?? hashContent(lookup.content, lookup.options);

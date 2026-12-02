@@ -87,6 +87,7 @@ export function constructJsxChildren(
   value?: JsxChildren;
   containsDerive?: boolean;
   hasDynamicSpread?: boolean;
+  hasDynamicAttrSpread?: boolean;
 } {
   const errors: JsxValidationError[] = [];
 
@@ -99,6 +100,7 @@ export function constructJsxChildren(
   let value: JsxChildren | undefined;
   let containsDerive = false;
   let hasDynamicSpread = false;
+  let hasDynamicAttrSpread = false;
   if (t.isArrayExpression(children)) {
     // Handle ArrayExpression
     value = [];
@@ -140,6 +142,7 @@ export function constructJsxChildren(
       }
       containsDerive ||= !!validation.containsDerive;
       hasDynamicSpread ||= !!validation.hasDynamicSpread;
+      hasDynamicAttrSpread ||= !!validation.hasDynamicAttrSpread;
       // Skip if no value
       if (validation.value === undefined) continue;
       (value as JsxChild[]).push(validation.value);
@@ -160,10 +163,17 @@ export function constructJsxChildren(
     }
     containsDerive = !!validation.containsDerive;
     hasDynamicSpread = !!validation.hasDynamicSpread;
+    hasDynamicAttrSpread = !!validation.hasDynamicAttrSpread;
     value = validation.value;
   }
 
-  return { errors, value, containsDerive, hasDynamicSpread };
+  return {
+    errors,
+    value,
+    containsDerive,
+    hasDynamicSpread,
+    hasDynamicAttrSpread,
+  };
 }
 
 /**
@@ -179,12 +189,14 @@ function constructJsxChild(
   value?: JsxChild;
   containsDerive?: boolean;
   hasDynamicSpread?: boolean;
+  hasDynamicAttrSpread?: boolean;
 } {
   const errors: JsxValidationError[] = [];
   const child = childPath.node;
   let value: JsxChild | undefined;
   let containsDerive = false;
   let hasDynamicSpread = false;
+  let hasDynamicAttrSpread = false;
 
   if (t.isCallExpression(child)) {
     // Construct JsxElement
@@ -199,6 +211,7 @@ function constructJsxChild(
     }
     containsDerive = !!validation.containsDerive;
     hasDynamicSpread = !!validation.hasDynamicSpread;
+    hasDynamicAttrSpread = !!validation.hasDynamicAttrSpread;
     value = validation.value;
   } else if (t.isStringLiteral(child)) {
     value = child.value;
@@ -240,7 +253,13 @@ function constructJsxChild(
     return { errors };
   }
 
-  return { errors, value, containsDerive, hasDynamicSpread };
+  return {
+    errors,
+    value,
+    containsDerive,
+    hasDynamicSpread,
+    hasDynamicAttrSpread,
+  };
 }
 
 /**
@@ -256,6 +275,7 @@ function constructJsxElement(
   value?: JsxElement | Variable;
   containsDerive?: boolean;
   hasDynamicSpread?: boolean;
+  hasDynamicAttrSpread?: boolean;
 } {
   const errors: JsxValidationError[] = [];
   const callExpr = callExprPath.node;
@@ -445,6 +465,10 @@ function constructJsxElement(
       jsxChildrenValidation.hasDynamicSpread ||
       tagValidation.hasDynamicSpread
     ),
+    hasDynamicAttrSpread: !!(
+      jsxChildrenValidation.hasDynamicAttrSpread ||
+      tagValidation.hasDynamicAttrSpread
+    ),
   };
 }
 
@@ -461,6 +485,7 @@ function constructJsxChildrenForJsxElement(
   value?: JsxChildren;
   containsDerive?: boolean;
   hasDynamicSpread?: boolean;
+  hasDynamicAttrSpread?: boolean;
 } {
   const errors: JsxValidationError[] = [];
   const children = childrenPath?.node;
@@ -494,11 +519,13 @@ function constructGTProp(
   value?: GTProp;
   containsDerive?: boolean;
   hasDynamicSpread?: boolean;
+  hasDynamicAttrSpread?: boolean;
 } {
   const errors: JsxValidationError[] = [];
   const value: GTProp = {};
   let containsDerive = false;
   let hasDynamicSpread = false;
+  let hasDynamicAttrSpread = false;
   const args = callExprPath.node.arguments;
 
   // Validate Parameters
@@ -579,6 +606,7 @@ function constructGTProp(
         }
         containsDerive ||= !!validation.containsDerive;
         hasDynamicSpread ||= !!validation.hasDynamicSpread;
+        hasDynamicAttrSpread ||= !!validation.hasDynamicAttrSpread;
         if (validation.value) branches[name] = validation.value;
         continue;
       }
@@ -599,6 +627,7 @@ function constructGTProp(
       }
       containsDerive ||= !!validation.containsDerive;
       hasDynamicSpread ||= !!validation.hasDynamicSpread;
+      hasDynamicAttrSpread ||= !!validation.hasDynamicAttrSpread;
       if (validation.value === undefined) continue;
       branches[name] = validation.value;
     }
@@ -610,6 +639,9 @@ function constructGTProp(
   } else {
     // Get the html content props
     Object.entries(HTML_CONTENT_PROPS).forEach(([prop, name]) => {
+      if (hasUnshadowedSpread(parameters, name)) {
+        hasDynamicAttrSpread = true;
+      }
       const validation = validateStringLiteralPropertyFromArg(parameters, name);
       if (validation.errors.length > 0) {
         errors.push(...validation.errors.map((msg) => structuralError(msg)));
@@ -626,6 +658,7 @@ function constructGTProp(
     value: Object.keys(value).length > 0 ? value : undefined,
     containsDerive,
     hasDynamicSpread,
+    hasDynamicAttrSpread,
   };
 }
 

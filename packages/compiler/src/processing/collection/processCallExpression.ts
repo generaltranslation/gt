@@ -110,6 +110,7 @@ function handleReactInvocation(
     hasDeriveContext,
     hasDeriveChildren,
     hasDynamicSpread,
+    hasDynamicAttrSpread,
   } = validation;
 
   if (errors.length > 0) {
@@ -151,6 +152,6 @@ function handleReactInvocation(
     id,
     context,
     requiresReview,
-    hasDynamicSpread,
+    skipRuntimeTranslate: !!(hasDynamicSpread || hasDynamicAttrSpread),
   });
 }
