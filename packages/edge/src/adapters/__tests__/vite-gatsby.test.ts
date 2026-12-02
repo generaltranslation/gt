@@ -8,6 +8,7 @@ import express from 'express';
 import { build, createBuilder } from 'vite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineManifest } from '../../manifest/manifest';
+import { materializeStatic } from '../../static/static';
 import { createGatsbyPlugin } from '../gatsby';
 import { gtEdgeVite, type VitePreviewServerLike } from '../vite';
 import {
@@ -337,6 +338,34 @@ describe('gtEdgeVite', () => {
     expect(await chunk.text()).toBe(SPLICED_LAZY);
   });
 
+  it.each([
+    ['a manifest', () => defineManifest(manifest)],
+    ['a manifest loader', () => async () => defineManifest(manifest)],
+  ])(
+    "serves each locale's chunks from disk in vite preview given %s once the headers are gone",
+    async (_name, provider) => {
+      const client = path.join(workDir, 'dist/client');
+      await writeTree(client, buildFiles());
+      await materializeStatic({
+        distDir: client,
+        manifestPath: '/_gt-headers/manifest.json',
+      });
+      const plugin = gtEdgeVite({
+        headersRoot: 'dist/server/_gt-headers',
+        manifest: provider(),
+      });
+      plugin.configResolved({
+        root: workDir,
+        build: { outDir: 'dist/client' },
+      });
+      const origin = await serve(preview(plugin), client);
+
+      const chunk = await fetch(`${origin}${localized(LAZY)}`);
+      expect(chunk.status).toBe(200);
+      expect(await chunk.text()).toBe(SPLICED_LAZY);
+    }
+  );
+
   async function closeBundle(
     plugin: ReturnType<typeof gtEdgeVite>,
     consumer: 'client' | 'server'
@@ -464,6 +493,26 @@ describe('gtEdgeVite', () => {
     },
   });
 
+  const closesTogether = (environments: number) => {
+    let closed = 0;
+    let allClosed: () => void;
+    const together = new Promise<void>((resolve) => {
+      allClosed = resolve;
+    });
+    return {
+      name: 'closes-together',
+      closeBundle: {
+        order: 'post' as const,
+        sequential: true as const,
+        async handler() {
+          closed += 1;
+          if (closed === environments) allClosed();
+          await together;
+        },
+      },
+    };
+  };
+
   it.each([
     ['vite.build()', { run: 'build' as const }],
     ['a single-environment vite build', { run: 'legacy' as const }],
@@ -502,6 +551,32 @@ describe('gtEdgeVite', () => {
         plugins: [buildsLater('client')],
       },
     ],
+    [
+      'an app build that builds the client and server in parallel',
+      {
+        builder: {
+          buildApp: async (builder: TestBuilder) => {
+            await Promise.all([
+              builder.build(builder.environments.client),
+              builder.build(builder.environments.ssr),
+            ]);
+          },
+        },
+        plugins: [closesTogether(2)],
+      },
+    ],
+    [
+      'an app build that skips an environment writing elsewhere',
+      {
+        builder: {
+          buildApp: async (builder: TestBuilder) => {
+            await builder.build(builder.environments.client);
+            await builder.build(builder.environments.ssr);
+          },
+        },
+        worker: true,
+      },
+    ],
   ])(
     'moves the headers out of the client build after %s, with a plugin per environment',
     async (
@@ -510,10 +585,12 @@ describe('gtEdgeVite', () => {
         run = 'app',
         builder,
         plugins = [],
+        worker = false,
       }: {
         run?: 'app' | 'build' | 'legacy';
         builder?: object;
         plugins?: object[];
+        worker?: boolean;
       }
     ) => {
       await writeTree(workDir, {
@@ -561,6 +638,14 @@ describe('gtEdgeVite', () => {
               ssr: path.join(workDir, 'src/server.js'),
             },
           },
+          ...(worker && {
+            worker: {
+              build: {
+                outDir: 'dist/worker',
+                ssr: path.join(workDir, 'src/server.js'),
+              },
+            },
+          }),
         },
       };
       try {
