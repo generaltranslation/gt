@@ -5,10 +5,11 @@ export type RuntimeEnvironment = {
 };
 
 export function getRuntimeEnvironment(): 'development' | 'production' {
-  // We have to explicitly check `process.env.NODE_ENV` because it often gets string-replaced by bundler.
-  // Destructuring or checking via other means may not work as expected.
-  if (typeof process === 'object' && process.env?.NODE_ENV === 'development') {
-    return 'development';
+  // A bundler replaces the whole `process.env.NODE_ENV` expression, written as a plain member access, in a browser that has no `process`; where nothing replaced it there, reading it throws.
+  try {
+    if (process.env.NODE_ENV === 'development') return 'development';
+  } catch {
+    // The import.meta checks below decide.
   }
 
   const importMetaMode = readImportMetaEnv(
