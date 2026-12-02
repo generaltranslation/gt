@@ -1,10 +1,11 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import express from 'express';
+import { createBuilder } from 'vite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createGatsbyPlugin } from '../gatsby';
 import { gtEdgeVite, type VitePreviewServerLike } from '../vite';
@@ -12,6 +13,7 @@ import {
   APP,
   APP_SOURCE,
   FR_APP_HEADER,
+  FR_LAZY_HEADER,
   LAZY,
   LAZY_SOURCE,
   SSR_DOCUMENT,
@@ -19,7 +21,9 @@ import {
   VENDOR_SOURCE,
   buildFiles,
   clientFiles,
+  headerFiles,
   localized,
+  manifest,
   writeTree,
 } from './spliceFixture';
 
@@ -70,6 +74,19 @@ function serve(middleware: Middleware, staticDir?: string): Promise<string> {
       resolve(`http://127.0.0.1:${port}`);
     });
   });
+}
+
+/** A build whose headers are under `/private-gt` instead of `/_gt-headers`. */
+function privatePrefixFiles(): Record<string, string> {
+  return {
+    ...clientFiles(),
+    'private-gt/fr/apphead01.json': FR_APP_HEADER,
+    'private-gt/fr/lazyhead1.json': FR_LAZY_HEADER,
+    'private-gt/manifest.json': JSON.stringify({
+      ...manifest,
+      headersPrefix: '/private-gt',
+    }).replaceAll('/_gt-headers/', '/private-gt/'),
+  };
 }
 
 function readBuilt(dist: string, file: string): string {
@@ -155,6 +172,23 @@ describe('createGatsbyPlugin', () => {
     );
   });
 
+  it('serves localized chunks from the dev server under a custom headersPrefix', async () => {
+    await writeTree(path.join(workDir, 'public'), privatePrefixFiles());
+    const app = express();
+    createGatsbyPlugin({ headersPrefix: '/private-gt' }).onCreateDevServer({
+      ...site(),
+      app,
+    });
+    const origin = await serve(app as unknown as Middleware);
+
+    const chunk = await fetch(`${origin}${localized(APP)}`);
+    expect(chunk.status).toBe(200);
+    expect(await chunk.text()).toBe(SPLICED_APP);
+    expect((await fetch(`${origin}/private-gt/manifest.json`)).status).toBe(
+      404
+    );
+  });
+
   it('mounts nothing on the dev server without a build', () => {
     const use = vi.fn();
     createGatsbyPlugin().onCreateDevServer({ ...site(), app: { use } });
@@ -193,6 +227,48 @@ describe('gtEdgeVite', () => {
     );
     // Everything else is left to Vite's static server
     expect((await fetch(`${origin}${APP}`)).status).toBe(418);
+  });
+
+  it('splices in vite preview under a custom headersPrefix', async () => {
+    const dist = path.join(workDir, 'dist');
+    await writeTree(dist, privatePrefixFiles());
+    const plugin = gtEdgeVite({ headersPrefix: '/private-gt' });
+    plugin.configResolved({ root: workDir, build: { outDir: 'dist' } });
+    const origin = await serve(preview(plugin), dist);
+
+    const chunk = await fetch(`${origin}${localized(APP)}`);
+    expect(chunk.status).toBe(200);
+    expect(await chunk.text()).toBe(SPLICED_APP);
+    expect((await fetch(`${origin}/private-gt/manifest.json`)).status).toBe(
+      404
+    );
+  });
+
+  it('splices in vite preview once headersRoot holds the headers', async () => {
+    const client = path.join(workDir, 'dist/client');
+    await writeTree(client, clientFiles());
+    await writeTree(
+      path.join(workDir, 'dist/server/_gt-headers'),
+      headerFiles()
+    );
+    const plugin = gtEdgeVite({ headersRoot: 'dist/server/_gt-headers' });
+    plugin.configResolved({
+      root: workDir,
+      build: { outDir: 'dist/client' },
+      environments: { client: { build: { outDir: 'dist/client' } } },
+    });
+    const origin = await serve(preview(plugin), client);
+
+    const chunk = await fetch(`${origin}${localized(LAZY)}`);
+    expect(chunk.status).toBe(200);
+    expect(await chunk.text()).toBe(SPLICED_LAZY);
+    expect(await (await fetch(`${origin}${APP}`)).text()).toBe(APP_SOURCE);
+    for (const target of [
+      '/_gt-headers/manifest.json',
+      '/_gt-headers/fr/apphead01.json',
+    ]) {
+      expect((await fetch(`${origin}${target}`)).status).toBe(404);
+    }
   });
 
   async function closeBundle(
@@ -311,4 +387,91 @@ describe('gtEdgeVite', () => {
     expect(existsSync(moved)).toBe(true);
     expect(existsSync(path.join(client, '_gt-headers'))).toBe(false);
   });
+
+  it.each([
+    ['the default app build', {}],
+    [
+      'an app build that builds each environment',
+      {
+        buildApp: async (builder: {
+          environments: Record<string, unknown>;
+          build(environment: unknown): Promise<unknown>;
+        }) => {
+          await builder.build(builder.environments.client);
+          await builder.build(builder.environments.ssr);
+        },
+      },
+    ],
+  ])(
+    'moves the headers out of the client build once %s ends, with a plugin per environment',
+    async (_name, builder) => {
+      await writeTree(workDir, {
+        'src/client.js': 'export const client = 1;\n',
+        'src/server.js': 'export const server = 1;\n',
+        'vite.config.mjs':
+          'export default { plugins: globalThis.__gtEdgeVitePlugins() };\n',
+      });
+      const createPlugins = vi.fn(() => [
+        gtEdgeVite({ headersRoot: 'dist/server/_gt-headers' }),
+        {
+          name: 'emit-headers',
+          generateBundle(this: {
+            environment: { name: string };
+            emitFile(file: object): void;
+          }) {
+            if (this.environment.name !== 'client') return;
+            for (const [file, source] of Object.entries(headerFiles())) {
+              this.emitFile({
+                type: 'asset',
+                fileName: `_gt-headers/${file}`,
+                source,
+              });
+            }
+          },
+        },
+      ]);
+      Object.assign(globalThis, { __gtEdgeVitePlugins: createPlugins });
+      try {
+        const vite = await createBuilder({
+          root: workDir,
+          configFile: path.join(workDir, 'vite.config.mjs'),
+          logLevel: 'silent',
+          builder,
+          environments: {
+            client: {
+              build: {
+                outDir: 'dist/client',
+                rollupOptions: { input: path.join(workDir, 'src/client.js') },
+              },
+            },
+            ssr: {
+              build: {
+                outDir: 'dist/server',
+                ssr: path.join(workDir, 'src/server.js'),
+              },
+            },
+          },
+        });
+        await vite.buildApp();
+      } finally {
+        Reflect.deleteProperty(globalThis, '__gtEdgeVitePlugins');
+      }
+
+      expect(createPlugins.mock.calls.length).toBeGreaterThan(1);
+      const moved = path.join(workDir, 'dist/server/_gt-headers');
+      expect(readFileSync(path.join(moved, 'manifest.json'), 'utf8')).toBe(
+        JSON.stringify(manifest)
+      );
+      expect(readFileSync(path.join(moved, 'fr/apphead01.json'), 'utf8')).toBe(
+        FR_APP_HEADER
+      );
+      expect(readdirSync(path.join(workDir, 'dist/server')).sort()).toEqual([
+        '_gt-headers',
+        'server.mjs',
+      ]);
+      expect(existsSync(path.join(workDir, 'dist/client/_gt-headers'))).toBe(
+        false
+      );
+    }
+  );
 });

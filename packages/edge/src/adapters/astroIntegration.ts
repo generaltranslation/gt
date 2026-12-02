@@ -142,6 +142,7 @@ export function gtEdgeAstro(
             distDir,
             manifestPath,
             maxHeaderBytes: options.maxHeaderBytes,
+            overwriteDocuments: false,
           });
           logger?.info(
             `gt-edge: localized ${pages.pages.length} pages, wrote ${result.chunks.length} localized chunks and deleted ${headersPrefix}.`

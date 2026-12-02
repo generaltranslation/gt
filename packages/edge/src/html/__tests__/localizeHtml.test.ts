@@ -166,6 +166,66 @@ describe('localizeDocumentResponse', () => {
     }
   );
 
+  it.each([
+    [
+      'leaves a document whose request turned i18n off on the default chunks, privately',
+      '/fr/about',
+      'gt-enable-i18n=false',
+      'Accept-Encoding',
+      SSR_DOCUMENT,
+      'Accept-Encoding, Cookie',
+      'private, no-store',
+    ],
+    [
+      'localizes a document whose request keeps i18n on, varying by Cookie',
+      '/fr/about',
+      'gt-enable-i18n=true',
+      'Accept-Encoding',
+      LOCALIZED_DOCUMENT,
+      'Accept-Encoding, Cookie',
+      'no-cache',
+    ],
+    [
+      'varies a default-locale document by Cookie',
+      '/about',
+      '',
+      'Accept-Encoding',
+      SSR_DOCUMENT,
+      'Accept-Encoding, Cookie',
+      'no-cache',
+    ],
+    [
+      'adds no second Cookie to a Vary that names it',
+      '/fr/about',
+      '',
+      'accept-encoding, cookie',
+      LOCALIZED_DOCUMENT,
+      'accept-encoding, cookie',
+      'no-cache',
+    ],
+  ])(
+    'with an enable-i18n cookie, %s',
+    async (
+      _name,
+      pathname,
+      cookie,
+      vary,
+      expected,
+      expectedVary,
+      cacheControl
+    ) => {
+      const response = localizeDocumentResponse(
+        request(pathname, { cookie }),
+        htmlResponse(SSR_DOCUMENT, { vary, 'cache-control': 'no-cache' }),
+        defineManifest({ ...manifest, enableI18nCookieName: 'gt-enable-i18n' })
+      );
+
+      expect(response.headers.get('vary')).toBe(expectedVary);
+      expect(response.headers.get('cache-control')).toBe(cacheControl);
+      expect(await response.text()).toBe(expected);
+    }
+  );
+
   it('leaves a locale whose chunks do not share one hash on the default chunks, and says so once', async () => {
     const chunkHashes = defineManifest({
       ...manifest,

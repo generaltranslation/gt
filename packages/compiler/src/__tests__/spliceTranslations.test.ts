@@ -845,7 +845,10 @@ describe('a production Vite build that splices translations', () => {
         sourcemap: true,
         ...(buildOptions as object),
       },
-      plugins: [...plugins, gtUnplugin.vite({ gtConfig: gtConfig(), delivery })],
+      plugins: [
+        ...plugins,
+        gtUnplugin.vite({ gtConfig: gtConfig(), delivery }),
+      ],
       ...config,
     });
     return readTree(outDir);
@@ -867,7 +870,9 @@ describe('a production Vite build that splices translations', () => {
         },
       };
       const files = await buildApp(build, delivery, { plugins: [worker] });
-      expect(await buildApp(build, delivery, { plugins: [worker] })).toEqual(files);
+      expect(await buildApp(build, delivery, { plugins: [worker] })).toEqual(
+        files
+      );
 
       const manifest = JSON.parse(
         files['_gt-headers/manifest.json']
@@ -1114,6 +1119,49 @@ describe('a production Vite build that splices translations', () => {
     expect(
       Object.keys(files).some((file) => file.startsWith('server/_gt-headers'))
     ).toBe(false);
+  });
+
+  it('gives each locale a new hash when only a fixed-name passthrough asset changes', async () => {
+    const { build } = await setUp();
+    const urlHashes = async (workerSource: string) => {
+      const worker = {
+        name: 'worker',
+        generateBundle(this: { emitFile(file: object): void }) {
+          this.emitFile({
+            type: 'asset',
+            fileName: 'assets/worker.js',
+            source: workerSource,
+          });
+        },
+      };
+      const files = await buildApp(
+        build,
+        { mode: 'splice', hashStrategy: 'locale' },
+        { plugins: [worker] }
+      );
+      const manifest = JSON.parse(
+        files['_gt-headers/manifest.json']
+      ) as Manifest;
+      expect(manifest.passthroughChunks).toContain('/assets/worker.js');
+      return Object.fromEntries(
+        Object.entries(manifest.chunks).map(([chunk, { locales }]) => [
+          chunk,
+          Object.fromEntries(
+            Object.entries(locales).map(([locale, { hash }]) => [locale, hash])
+          ),
+        ])
+      );
+    };
+
+    const first = await urlHashes('self.onmessage = () => {};');
+    expect(await urlHashes('self.onmessage = () => {};')).toEqual(first);
+    const changed = await urlHashes('self.onmessage = () => 1;');
+    expect(Object.keys(changed)).toEqual(Object.keys(first));
+    for (const [chunk, locales] of Object.entries(changed)) {
+      for (const [locale, hash] of Object.entries(locales)) {
+        expect(hash).not.toBe(first[chunk][locale]);
+      }
+    }
   });
 
   it.each([['chunk'], ['locale']] as const)(

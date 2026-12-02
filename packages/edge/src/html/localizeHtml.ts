@@ -1,7 +1,9 @@
+import { PRIVATE_DOCUMENT_CACHE_CONTROL } from '../core/constants.js';
 import { getLocaleHash } from '../core/routing.js';
 import { isWhitespace, stripSlashes } from '../core/slashes.js';
 import type { GTSpliceManifest, LocaleResolver } from '../core/types.js';
 import {
+  isI18nDisabled,
   localeFromPathname,
   normalizeLocaleResolution,
 } from '../locale/resolveLocale.js';
@@ -234,14 +236,18 @@ function isRewritableHtml(response: Response): boolean {
 }
 
 function mergeVary(headers: Headers, vary: readonly string[]): void {
-  const names = new Set(
-    (headers.get('vary') ?? '')
-      .split(',')
-      .map((name) => name.trim())
-      .filter(Boolean)
-  );
-  for (const name of vary) names.add(name);
-  headers.set('vary', [...names].join(', '));
+  const names = (headers.get('vary') ?? '')
+    .split(',')
+    .map((name) => name.trim())
+    .filter(Boolean);
+  const seen = new Set(names.map((name) => name.toLowerCase()));
+  for (const name of vary) {
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    names.push(name);
+  }
+  headers.set('vary', names.join(', '));
 }
 
 function withVary(response: Response, vary: readonly string[]): Response {
@@ -319,7 +325,10 @@ function createSharedHashError(locale: string): Error {
 /**
  * Rewrites a document `request` rendered for a locale other than the default
  * one, which `resolveLocale` (by default the locale prefix of the path under
- * `base`) names. Every rewritable document carries the resolution's `Vary`.
+ * `base`) names. Every rewritable document carries the resolution's `Vary`,
+ * and `Cookie` when the manifest names an enable-i18n cookie; one whose
+ * request turned i18n off is left on the default-locale chunks and kept out
+ * of shared caches.
  */
 export function localizeDocumentResponse(
   request: Request,
@@ -328,11 +337,22 @@ export function localizeDocumentResponse(
   { resolveLocale, base, onError }: LocalizeDocumentOptions = {}
 ): Response {
   if (request.method !== 'GET' || !isRewritableHtml(response)) return response;
+  const cookieVary = manifest.enableI18nCookieName === null ? [] : ['Cookie'];
+  if (isI18nDisabled(request, manifest)) {
+    const headers = new Headers(response.headers);
+    mergeVary(headers, cookieVary);
+    headers.set('cache-control', PRIVATE_DOCUMENT_CACHE_CONTROL);
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  }
   const normalizedBase = normalizeBase(base);
   const resolution = normalizeLocaleResolution(
     (resolveLocale ?? pathLocaleResolver(normalizedBase))(request, manifest)
   );
-  const vary = resolution.vary ?? [];
+  const vary = [...(resolution.vary ?? []), ...cookieVary];
   const locale = resolution.locale;
   if (
     locale === undefined ||
