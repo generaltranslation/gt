@@ -2,9 +2,10 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, rename, rm } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { DEFAULT_HEADERS_PREFIX } from '../core/constants.js';
 import { isPrivateHeadersPath } from '../core/routing.js';
-import { stripSlashes } from '../core/slashes.js';
+import { stripLeadingSlashes, stripSlashes } from '../core/slashes.js';
 import { manifestPathFor } from '../manifest/manifest.js';
 import { materializeStatic, verifyBuildOutput } from '../static/static.js';
 import { createSplitAssetStore } from '../stores/splitStore.js';
@@ -222,31 +223,41 @@ function decodePathname(rawTarget: string): string {
   }
 }
 
+function extractMissingModulePath(error: Error): string | undefined {
+  const start = error.message.indexOf("'");
+  if (start === -1) return undefined;
+  const end = error.message.indexOf("'", start + 1);
+  if (end === -1) return undefined;
+  const target = error.message.slice(start + 1, end);
+  if (target.startsWith('file://')) {
+    try {
+      return path.resolve(fileURLToPath(target));
+    } catch {
+      return undefined;
+    }
+  }
+  return path.resolve(target);
+}
+
 function isMissingManifestError(
   error: unknown,
-  candidatePaths: readonly string[]
+  manifestFiles: ReadonlySet<string>,
+  storeManifestMessages: ReadonlySet<string>
 ): boolean {
   if (!(error instanceof Error)) return false;
-  if (error.message.startsWith('The gt-edge manifest was not found at "')) {
-    return true;
-  }
+  if (storeManifestMessages.has(error.message)) return true;
   const code = (error as NodeJS.ErrnoException).code;
-  if (
-    code !== 'ENOENT' &&
-    code !== 'ERR_MODULE_NOT_FOUND' &&
-    code !== 'MODULE_NOT_FOUND'
-  ) {
-    return false;
+  if (code === 'ENOENT') {
+    const errorPath = (error as NodeJS.ErrnoException).path;
+    return (
+      errorPath !== undefined && manifestFiles.has(path.resolve(errorPath))
+    );
   }
-  const errorPath = (error as NodeJS.ErrnoException).path;
-  const haystacks = [
-    errorPath?.replace(/\\/g, '/'),
-    error.message.replace(/\\/g, '/'),
-  ].filter((value): value is string => value !== undefined);
-  return candidatePaths.some((candidate) => {
-    const normalized = candidate.replace(/\\/g, '/');
-    return haystacks.some((text) => text.includes(normalized));
-  });
+  if (code === 'ERR_MODULE_NOT_FOUND' || code === 'MODULE_NOT_FOUND') {
+    const missing = extractMissingModulePath(error);
+    return missing !== undefined && manifestFiles.has(missing);
+  }
+  return false;
 }
 
 /**
@@ -472,13 +483,23 @@ export function gtEdgeVite(options: GTEdgeViteOptions = {}): GTEdgeVitePlugin {
       const headersOnDisk = (prefix: string): boolean =>
         existsSync(path.join(previewRoot!, stripSlashes(prefix))) ||
         (previewHeadersRoot !== undefined && existsSync(previewHeadersRoot));
-      const manifestCandidates = [
-        manifestPath,
-        path.join(previewRoot!, manifestPath),
+      const manifestFiles = new Set<string>([
+        path.resolve(previewRoot!, stripLeadingSlashes(manifestPath)),
         ...(movedManifestPath !== undefined && previewHeadersRoot !== undefined
-          ? [path.join(previewHeadersRoot, movedManifestPath)]
+          ? [
+              path.resolve(
+                previewHeadersRoot,
+                stripLeadingSlashes(movedManifestPath)
+              ),
+            ]
           : []),
-      ];
+      ]);
+      const storeManifestMessages = new Set<string>([
+        `The gt-edge manifest was not found at "${manifestPath}".`,
+        ...(movedManifestPath !== undefined
+          ? [`The gt-edge manifest was not found at "${movedManifestPath}".`]
+          : []),
+      ]);
       const respond = async (
         req: IncomingMessage,
         res: ServerResponse,
@@ -491,7 +512,15 @@ export function gtEdgeVite(options: GTEdgeViteOptions = {}): GTEdgeVitePlugin {
           try {
             prefix = await previewHeadersPrefix();
           } catch (error) {
-            if (!isMissingManifestError(error, manifestCandidates)) throw error;
+            if (
+              !isMissingManifestError(
+                error,
+                manifestFiles,
+                storeManifestMessages
+              )
+            ) {
+              throw error;
+            }
           }
           return hidesHeaders(res, target, prefix);
         }
@@ -501,7 +530,11 @@ export function gtEdgeVite(options: GTEdgeViteOptions = {}): GTEdgeVitePlugin {
         } catch (error) {
           // A manifest loader reading the build fails once a static build deleted the headers
           if (
-            !isMissingManifestError(error, manifestCandidates) ||
+            !isMissingManifestError(
+              error,
+              manifestFiles,
+              storeManifestMessages
+            ) ||
             headersOnDisk(headersPrefix)
           ) {
             throw error;
