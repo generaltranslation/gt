@@ -1,12 +1,14 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import express from 'express';
 import { build, createBuilder } from 'vite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { GTSpliceManifest } from '../../core/types';
 import { defineManifest, manifestFromStore } from '../../manifest/manifest';
 import { materializeStatic } from '../../static/static';
 import { createGatsbyPlugin } from '../gatsby';
@@ -443,6 +445,52 @@ describe('gtEdgeVite', () => {
     });
     const brokenOrigin = await serve(preview(broken), client);
     expect((await fetch(`${brokenOrigin}/`)).status).toBe(500);
+  });
+
+  it('serves materialized builds when a JSON-import manifest provider throws ERR_MODULE_NOT_FOUND, but surfaces unrelated ENOENT errors', async () => {
+    const client = path.join(workDir, 'dist/client');
+    await writeTree(client, {
+      ...buildFiles(),
+      'index.html': '<p>Accueil</p>',
+    });
+    await materializeStatic({
+      distDir: client,
+      manifestPath: '/_gt-headers/manifest.json',
+    });
+    const missingManifestPath = path.join(client, '_gt-headers/manifest.json');
+    const jsonImportPlugin = gtEdgeVite({
+      manifest: async () => {
+        const mod = (await import(pathToFileURL(missingManifestPath).href, {
+          with: { type: 'json' },
+        })) as { default: GTSpliceManifest };
+        return mod.default;
+      },
+    });
+    jsonImportPlugin.configResolved({
+      root: workDir,
+      build: { outDir: 'dist/client' },
+    });
+    const origin = await serve(preview(jsonImportPlugin), client);
+    expect((await fetch(`${origin}/`)).status).toBe(200);
+    const chunk = await fetch(`${origin}${localized(LAZY)}`);
+    expect(chunk.status).toBe(200);
+    expect(await chunk.text()).toBe(SPLICED_LAZY);
+
+    const unrelatedMissing = gtEdgeVite({
+      manifest: async () => {
+        const raw = await readFile(
+          path.join(workDir, 'release-selector.json'),
+          'utf8'
+        );
+        return JSON.parse(raw) as GTSpliceManifest;
+      },
+    });
+    unrelatedMissing.configResolved({
+      root: workDir,
+      build: { outDir: 'dist/client' },
+    });
+    const errorOrigin = await serve(preview(unrelatedMissing), client);
+    expect((await fetch(`${errorOrigin}/`)).status).toBe(500);
   });
 
   it.each([

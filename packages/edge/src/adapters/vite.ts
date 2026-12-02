@@ -222,10 +222,31 @@ function decodePathname(rawTarget: string): string {
   }
 }
 
-function isMissingManifestError(error: unknown): boolean {
+function isMissingManifestError(
+  error: unknown,
+  candidatePaths: readonly string[]
+): boolean {
   if (!(error instanceof Error)) return false;
-  if ((error as NodeJS.ErrnoException).code === 'ENOENT') return true;
-  return error.message.startsWith('The gt-edge manifest was not found at "');
+  if (error.message.startsWith('The gt-edge manifest was not found at "')) {
+    return true;
+  }
+  const code = (error as NodeJS.ErrnoException).code;
+  if (
+    code !== 'ENOENT' &&
+    code !== 'ERR_MODULE_NOT_FOUND' &&
+    code !== 'MODULE_NOT_FOUND'
+  ) {
+    return false;
+  }
+  const errorPath = (error as NodeJS.ErrnoException).path;
+  const haystacks = [
+    errorPath?.replace(/\\/g, '/'),
+    error.message.replace(/\\/g, '/'),
+  ].filter((value): value is string => value !== undefined);
+  return candidatePaths.some((candidate) => {
+    const normalized = candidate.replace(/\\/g, '/');
+    return haystacks.some((text) => text.includes(normalized));
+  });
 }
 
 /**
@@ -451,6 +472,13 @@ export function gtEdgeVite(options: GTEdgeViteOptions = {}): GTEdgeVitePlugin {
       const headersOnDisk = (prefix: string): boolean =>
         existsSync(path.join(previewRoot!, stripSlashes(prefix))) ||
         (previewHeadersRoot !== undefined && existsSync(previewHeadersRoot));
+      const manifestCandidates = [
+        manifestPath,
+        path.join(previewRoot!, manifestPath),
+        ...(movedManifestPath !== undefined && previewHeadersRoot !== undefined
+          ? [path.join(previewHeadersRoot, movedManifestPath)]
+          : []),
+      ];
       const respond = async (
         req: IncomingMessage,
         res: ServerResponse,
@@ -463,7 +491,7 @@ export function gtEdgeVite(options: GTEdgeViteOptions = {}): GTEdgeVitePlugin {
           try {
             prefix = await previewHeadersPrefix();
           } catch (error) {
-            if (!isMissingManifestError(error)) throw error;
+            if (!isMissingManifestError(error, manifestCandidates)) throw error;
           }
           return hidesHeaders(res, target, prefix);
         }
@@ -472,7 +500,10 @@ export function gtEdgeVite(options: GTEdgeViteOptions = {}): GTEdgeVitePlugin {
           prefix = await previewHeadersPrefix();
         } catch (error) {
           // A manifest loader reading the build fails once a static build deleted the headers
-          if (!isMissingManifestError(error) || headersOnDisk(headersPrefix)) {
+          if (
+            !isMissingManifestError(error, manifestCandidates) ||
+            headersOnDisk(headersPrefix)
+          ) {
             throw error;
           }
           return hidesHeaders(res, target, headersPrefix);
