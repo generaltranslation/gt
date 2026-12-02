@@ -4,6 +4,7 @@ import { setWritableConditionStore } from '../../condition-store/singleton-opera
 import { I18nCache } from '../../i18n-cache/I18nCache';
 import { setI18nCache } from '../../i18n-cache/singleton-operations';
 import { initializeI18nConfig } from '../../i18n-config/singleton-operations';
+import { followConditionStore } from '../../condition-store/currentConditions';
 import { msg as stringMsg } from '../../string/msg';
 import {
   isMsg,
@@ -51,6 +52,7 @@ function setup(
     getLocale: () => locale,
     getEnableI18n,
   });
+  followConditionStore();
   return getMessages({ locale, enableI18n: true });
 }
 

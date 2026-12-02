@@ -1,18 +1,14 @@
 import type { MessageTree, MessageFormats } from '@generaltranslation/icu';
 import { forEachPlaceholder } from '@generaltranslation/icu/internal';
-import { formatCutoff, formatMessageTree } from 'generaltranslation/internal';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
-import { getWritableConditionStore } from '../condition-store/singleton-operations';
-import {
-  getI18nConfig,
-  isI18nConfigInitialized,
-} from '../i18n-config/singleton-operations';
 import { createGtI18nDiagnostic } from '../logs/diagnostics';
 import {
   type CreateGTParams,
   createRenderTree,
+  formatSource,
   getGT,
   loadCreateGTParams,
+  type RenderTree,
+  renderTreeWithCurrentConditions,
 } from './gt';
 import { isMsg, type Msg } from './msg';
 import type { MessageTreeMetadata } from './renderMessage';
@@ -76,33 +72,12 @@ const invalidMsgError = createGtI18nDiagnostic({
   fix: 'Pass a string, or the object msg() returned with its fields unchanged',
 });
 
-/**
- * Renders a tree in the default locale: the config's, or the library's in
- * code paths without i18n, which may never initialize a config.
- */
-function formatSource(
-  tree: MessageTree,
-  values: Record<string, unknown>,
-  formats: MessageFormats,
-  maxChars: number | undefined
-): string {
-  const config = isI18nConfigInitialized() ? getI18nConfig() : undefined;
-  const locale = config?.getDefaultLocale() ?? defaultDefaultLocale;
-  const formatted = config
-    ? config.formatMessageTree(tree, { locale, values, formats })
-    : formatMessageTree(tree, { locales: locale, values, formats });
-  const output = Array.isArray(formatted)
-    ? formatted.join('')
-    : String(formatted);
-  if (maxChars == null) return output;
-  return config
-    ? config.formatCutoff(output, { locale, maxChars })
-    : formatCutoff(output, { locales: locale, maxChars });
-}
-
 /** Creates an m that renders like the GT createGT returns for `params`. */
 export function createMessages(params: CreateGTParams): M {
-  const renderTree = createRenderTree(params);
+  return createMessagesFrom(createRenderTree(params));
+}
+
+function createMessagesFrom(renderTree: RenderTree): M {
   return ((message: string | Msg | null | undefined, values?) => {
     if (message == null) return message;
     const {
@@ -115,11 +90,22 @@ export function createMessages(params: CreateGTParams): M {
   }) as M;
 }
 
-/** Global m reading the current locale from the condition store. */
-export const m: M = /* @__PURE__ */ createMessages({
-  getLocale: () => getWritableConditionStore().getLocale(),
-  getEnableI18n: () => getWritableConditionStore().getEnableI18n(),
-});
+/**
+ * Renders a message from `msg()` with the current locale, as `t`
+ * translates a template, for code outside components. Under a provider it
+ * renders the source until the provider has mounted, so call it where the
+ * message is shown, not at the top level of a module. In a component, use
+ * `useMessages()`, which renders again when the locale changes; on a server,
+ * `getMessages()`.
+ *
+ * @example
+ * const greeting = msg`Hello, ${{ name }}!`;
+ * m(greeting);
+ * m(greeting, { name: 'Bo' });
+ */
+export const m: M = /* @__PURE__ */ createMessagesFrom(
+  /* @__PURE__ */ renderTreeWithCurrentConditions('m')
+);
 
 /** Loads the locale's translations, then returns an m bound to that locale. */
 export async function getMessages(

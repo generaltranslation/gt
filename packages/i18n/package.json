@@ -9,7 +9,10 @@
     "dist",
     "CHANGELOG.md"
   ],
-  "sideEffects": false,
+  "sideEffects": [
+    "./dist/testing.cjs",
+    "./dist/testing.mjs"
+  ],
   "scripts": {
     "build:release": "pnpm run build:clean",
     "build:clean": "sh ../../scripts/clean.sh && pnpm run build",
@@ -105,6 +108,16 @@
       "import": {
         "types": "./dist/internal-string.d.mts",
         "default": "./dist/internal-string.mjs"
+      }
+    },
+    "./testing": {
+      "require": {
+        "types": "./dist/testing.d.cts",
+        "default": "./dist/testing.cjs"
+      },
+      "import": {
+        "types": "./dist/testing.d.mts",
+        "default": "./dist/testing.mjs"
       }
     }
   }

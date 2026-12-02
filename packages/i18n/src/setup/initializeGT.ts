@@ -11,6 +11,7 @@ import type {
 import { initializeI18nConfig } from '../i18n-config/singleton-operations';
 import { createGtI18nDiagnostic } from '../logs/diagnostics';
 import logger from '../logs/logger';
+import { followConditionStore } from '../condition-store/currentConditions';
 import { markStartedInSource } from './setLocale';
 
 export type InitializeGTParams = I18nConfigParams &
@@ -46,6 +47,7 @@ export async function initializeGT({
   setI18nCache(i18nCache);
   const conditionStore = new WritableConditionStore({ locale });
   setWritableConditionStore(conditionStore);
+  followConditionStore();
   const startingLocale = conditionStore.getLocale();
   try {
     await i18nCache.ensureTranslations(startingLocale);

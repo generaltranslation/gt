@@ -4,7 +4,8 @@ import { setWritableConditionStore } from '../../condition-store/singleton-opera
 import { I18nCache } from '../../i18n-cache/I18nCache';
 import { setI18nCache } from '../../i18n-cache/singleton-operations';
 import { initializeI18nConfig } from '../../i18n-config/singleton-operations';
-import { t } from '../../index';
+import { followConditionStore } from '../../condition-store/currentConditions';
+import { onLocaleChange, t } from '../../index';
 import { getGT } from '../gt';
 
 const translateMany = vi.fn();
@@ -45,7 +46,7 @@ describe('runtime translation', () => {
     ['a template', () => t({ context: 'button' })`Save`],
     ['a precomputed message', () => t(precomputed)],
   ])(
-    'sends a miss of %s for runtime translation in dev hot reload, like other formats',
+    'sends a miss of %s for runtime translation in dev hot reload, like other formats, and tells listeners when it arrives',
     async (_form, render) => {
       initializeI18nConfig({
         defaultLocale: 'en',
@@ -59,6 +60,7 @@ describe('runtime translation', () => {
         getLocale: () => 'fr',
         getEnableI18n: () => true,
       });
+      followConditionStore();
       await cache.loadTranslations('fr');
 
       const source = 'Save';
@@ -67,9 +69,14 @@ describe('runtime translation', () => {
         [hash]: { success: true, translation: 'Enregistrer' },
       });
 
+      const heard = vi.fn();
+      onLocaleChange(heard);
+
       expect(render()).toBe('Save');
+      expect(heard).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(50);
 
+      expect(heard).toHaveBeenCalledExactlyOnceWith('fr');
       expect(translateMany).toHaveBeenCalledWith({
         [hash]: {
           source,

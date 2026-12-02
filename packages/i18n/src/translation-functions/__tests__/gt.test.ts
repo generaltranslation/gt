@@ -11,6 +11,7 @@ import {
   getI18nConfig,
   initializeI18nConfig,
 } from '../../i18n-config/singleton-operations';
+import { followConditionStore } from '../../condition-store/currentConditions';
 import { t } from '../../index';
 import { buildMessage, buildSiteMessage, withSiteHash } from '../buildMessage';
 import { createGT, getGT } from '../gt';
@@ -83,6 +84,7 @@ function setup({
     getLocale: () => locale,
     getEnableI18n: () => enableI18n,
   });
+  followConditionStore();
   return getGT({ locale, enableI18n });
 }
 
@@ -901,6 +903,7 @@ describe('gt-i18n precomputed messages', () => {
       getLocale: () => locale,
       getEnableI18n: () => true,
     });
+    followConditionStore();
     await getI18nCache().loadTranslations('fr');
     const lookup = vi.spyOn(getI18nCache(), 'lookupTranslation');
 
@@ -966,6 +969,7 @@ describe('gt-i18n precomputed messages', () => {
         getLocale: () => locale,
         getEnableI18n: () => true,
       });
+      followConditionStore();
       await getI18nCache().loadTranslations(locale);
 
       expect(call(t, ...args)).toBe(expected);
@@ -997,6 +1001,7 @@ describe('gt-i18n precomputed messages', () => {
       getLocale: () => 'en',
       getEnableI18n: () => true,
     });
+    followConditionStore();
     const error = /Cannot read I18nCache before it has been initialized/;
     expect(() => call(t, ...args)).toThrow(error);
     expect(() => call(t, ...args)).toThrow(error);

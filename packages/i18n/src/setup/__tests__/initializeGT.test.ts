@@ -268,3 +268,89 @@ describe('initializeGT', () => {
     expect(rendered).toEqual(['Speichern']);
   });
 });
+
+describe('gt-i18n/testing', () => {
+  beforeEach(() => {
+    Reflect.deleteProperty(globalThis, '__generaltranslation');
+  });
+
+  it('renders source text with no setup, then the translations a test sets up, with no loader', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    // The entry sets GT up when it is first imported.
+    vi.resetModules();
+    const testing = await import('../../testing');
+    const save = testing.msg('Save');
+
+    expect(`${testing.t`Save`}|${testing.m(save)}`).toBe('Save|Save');
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
+
+    const heard = vi.fn();
+    testing.onLocaleChange(heard);
+    const loadTranslations = vi.fn(async () => ({}));
+    // Not awaited: it is set up by the time the call returns.
+    const ready = testing.initializeGT({
+      defaultLocale: 'en',
+      locale: 'de',
+      translations: catalogs,
+      loadTranslations,
+    });
+
+    expect(`${testing.t`Save`}|${testing.m(save)}`).toBe('Speichern|Speichern');
+    expect(heard).toHaveBeenCalledExactlyOnceWith('de');
+    await ready;
+
+    await testing.setLocale('fr');
+    expect(testing.t`Save`).toBe('Enregistrer');
+    expect(loadTranslations).not.toHaveBeenCalled();
+  });
+
+  it('starts in the first preferred locale the app supports or has a catalog for, as the main entry does', async () => {
+    const testing = await import('../../testing');
+
+    void testing.initializeGT({
+      defaultLocale: 'en',
+      locales: ['en', 'fr'],
+      locale: ['es', 'fr'],
+      translations: { fr: catalogs.fr },
+    });
+
+    expect(testing.getLocale()).toBe('fr');
+    expect(testing.t`Save`).toBe('Enregistrer');
+
+    // 'lookup' truncates fr-CA to fr and nothing else, so de-AT finds no de-DE.
+    void testing.initializeGT({
+      defaultLocale: 'en',
+      locales: ['en', 'de-DE'],
+      localeMatcher: 'lookup',
+      locale: 'de-AT',
+    });
+    expect(testing.getLocale()).toBe('en');
+  });
+
+  it('leaves a setup that is already there when another copy of the entry is loaded', async () => {
+    const testing = await import('../../testing');
+    await testing.initializeGT({
+      defaultLocale: 'en',
+      locale: 'de',
+      translations: catalogs,
+    });
+    // As when a setup file is CommonJS and the test is an ES module.
+    vi.resetModules();
+    const copy = await import('../../testing');
+
+    expect(copy.initializeGT).not.toBe(testing.initializeGT);
+    expect(testing.t`Save`).toBe('Speichern');
+  });
+
+  it('exports what the main entry does, and formats as the app’s config says', async () => {
+    const testing = await import('../../testing');
+    const main = await import('../../index');
+
+    expect(Object.keys(testing).sort()).toEqual(Object.keys(main).sort());
+
+    void testing.initializeGT({ defaultLocale: 'en-GB', timeZone: 'UTC' });
+    const at = new Date('2026-01-01T12:00:00Z');
+    expect(testing.t`${testing.date({ at })}`).toBe('1 Jan 2026');
+  });
+});

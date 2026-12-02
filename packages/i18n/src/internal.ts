@@ -25,6 +25,14 @@ export { WritableConditionStore } from './condition-store/WritableConditionStore
 export type { WritableConditionStoreParams } from './condition-store/WritableConditionStore';
 export type { LocaleCandidates } from './i18n-config/I18nConfig';
 export { getI18nCache, setI18nCache } from './i18n-cache/singleton-operations';
+export {
+  expectPublisher,
+  followConditionStore,
+  publishConditions,
+  readPublishedConditions,
+  tellListeners,
+  type Published,
+} from './condition-store/currentConditions';
 export { getTranslateListenerKey } from './utils/listenerKeys';
 export type { TranslateListenerLookup } from './utils/listenerKeys';
 
