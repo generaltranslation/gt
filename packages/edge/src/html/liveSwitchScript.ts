@@ -46,13 +46,14 @@ export function renderLiveSwitchScript(
     defaultLocale?: string;
     cspNonce?: string;
     staticSlots?: boolean;
+    staticDocument?: boolean;
     cookieName?: string;
     enableI18nCookieName?: string | null;
   } = {}
 ): string {
   const defaultLocale = options.defaultLocale ?? locale;
   const switchPath = options.staticSlots ? '' : config.switchPath;
-  const staticSlots = Boolean(options.staticSlots);
+  const staticDocument = Boolean(options.staticDocument);
   const cookieName = options.cookieName ?? '';
   const enableI18nCookieName = options.enableI18nCookieName ?? '';
   const openTag =
@@ -138,7 +139,7 @@ export function renderLiveSwitchScript(
     'g:()=>en' +
     '};' +
     'w.__gtR=st=>w.__gtLive.r(st);' +
-    `})(window,${safeJson(config.callee)},${safeJson(defaultLocale)},${safeJson(locale)},${safeJson(switchPath)},${safeJson(config.slotsPrefix)},${safeJson(config.maxBatch)},${staticSlots ? '1' : '0'},${safeJson(cookieName)},${safeJson(enableI18nCookieName)});`;
+    `})(window,${safeJson(config.callee)},${safeJson(defaultLocale)},${safeJson(locale)},${safeJson(switchPath)},${safeJson(config.slotsPrefix)},${safeJson(config.maxBatch)},${staticDocument ? '1' : '0'},${safeJson(cookieName)},${safeJson(enableI18nCookieName)});`;
   return `${openTag}${body}</script>`;
 }
 
@@ -346,6 +347,7 @@ export class LiveSwitchInjector {
   private cursor = 0;
   private headInsertPos = -1;
   private firstScriptPos = -1;
+  private sawExecutableScript = false;
   private pendingScript: {
     start: number;
     bodyStart: number;
@@ -366,6 +368,14 @@ export class LiveSwitchInjector {
     this.buffer += text;
     const emitted = this.advance(false);
     if (emitted !== null) return emitted;
+    if (
+      this.sawExecutableScript &&
+      this.pendingScript === null &&
+      this.rawEndTag === null &&
+      this.cursor === this.buffer.length
+    ) {
+      return this.flushResolved();
+    }
     if (this.buffer.length >= MAX_INJECT_BUFFER) {
       return this.flushFallback();
     }
@@ -400,7 +410,11 @@ export class LiveSwitchInjector {
           if (this.firstScriptPos === -1) {
             this.firstScriptPos = pending.start;
           }
-          return this.flushResolved();
+          this.sawExecutableScript = true;
+          if (this.foundNonce !== undefined) {
+            return this.flushResolved();
+          }
+          continue;
         }
         continue;
       }
@@ -518,7 +532,12 @@ export class LiveSwitchInjector {
           if (this.firstScriptPos === -1) {
             this.firstScriptPos = lt;
           }
-          return this.flushResolved();
+          this.sawExecutableScript = true;
+          this.cursor = opened.endPos + 1;
+          if (this.foundNonce !== undefined) {
+            return this.flushResolved();
+          }
+          continue;
         }
         this.cursor = opened.endPos + 1;
         if (

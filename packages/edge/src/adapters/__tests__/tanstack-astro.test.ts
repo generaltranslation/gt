@@ -4,12 +4,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import {
-  brotliCompressSync,
-  brotliDecompressSync,
-  gunzipSync,
-  gzipSync,
-} from 'node:zlib';
+import { brotliCompressSync, gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryLruCache } from '../../caches/caches';
 import { MemoryAssetStore } from '../../stores/memoryStore';
@@ -690,12 +685,10 @@ describe('liveSwitch SSR proxy and static pages', () => {
         })
     );
     const gzipRes = await gzipFetch(request('/fr/about'));
-    expect(gzipRes.headers.get('content-encoding')).toBe('gzip');
+    expect(gzipRes.headers.get('content-encoding')).toBeNull();
     expect(gzipRes.headers.get('content-length')).toBeNull();
     expect(gzipRes.headers.get('etag')).toBeNull();
-    const decompressed = await new Response(
-      gzipRes.body!.pipeThrough(new DecompressionStream('gzip'))
-    ).text();
+    const decompressed = await gzipRes.text();
     expect(decompressed).toContain('<head><script>');
     expect(decompressed).toContain('__gtM');
     expect(decompressed).toContain(`src="${localized(APP)}"`);
@@ -847,9 +840,32 @@ describe('liveSwitch SSR proxy and static pages', () => {
     });
     const proxy = createTanStackStartProxy({ store });
 
-    // Real HTTP server sending gzipped HTML so fetch() returns a decoded body with Content-Encoding: gzip
+    // Real HTTP server sending gzip and Brotli HTML (including text-first error HTML)
+    // so fetch() returns decoded bodies with Content-Encoding still set.
     const gzippedPayload = gzipSync(Buffer.from(SSR_DOCUMENT, 'utf8'));
-    const server = createServer((_req, res) => {
+    const brHtmlPayload = brotliCompressSync(Buffer.from(SSR_DOCUMENT, 'utf8'));
+    const brErrorPayload = brotliCompressSync(
+      Buffer.from('Page unavailable', 'utf8')
+    );
+    const server = createServer((req, res) => {
+      if (req.url === '/fr/br-html') {
+        res.writeHead(200, {
+          'content-type': 'text/html; charset=utf-8',
+          'content-encoding': 'br',
+          'content-length': String(brHtmlPayload.byteLength),
+        });
+        res.end(brHtmlPayload);
+        return;
+      }
+      if (req.url === '/fr/br-error') {
+        res.writeHead(503, {
+          'content-type': 'text/html; charset=utf-8',
+          'content-encoding': 'br',
+          'content-length': String(brErrorPayload.byteLength),
+        });
+        res.end(brErrorPayload);
+        return;
+      }
       res.writeHead(200, {
         'content-type': 'text/html; charset=utf-8',
         'content-encoding': 'gzip',
@@ -866,22 +882,46 @@ describe('liveSwitch SSR proxy and static pages', () => {
       throw new Error('Expected TCP server address');
     }
     try {
-      const originUrl = `http://127.0.0.1:${address.port}/fr/about`;
-      const fetchedProxy = proxy.wrapFetch(async () => fetch(originUrl));
+      const originBase = `http://127.0.0.1:${address.port}`;
+      const fetchedProxy = proxy.wrapFetch(async (req) =>
+        fetch(`${originBase}${new URL(req.url).pathname}`)
+      );
+
+      // Fetched gzipped HTML
       const fetchedRes = await fetchedProxy(request('/fr/about'));
-      expect(fetchedRes.headers.get('content-encoding')).toBe('gzip');
+      expect(fetchedRes.headers.get('content-encoding')).toBeNull();
       expect(fetchedRes.headers.get('content-length')).toBeNull();
-      const gunzipped = gunzipSync(
-        Buffer.from(await fetchedRes.arrayBuffer())
-      ).toString('utf8');
-      expect(gunzipped).toContain('<head><script>');
-      expect(gunzipped).toContain('__gtM');
-      expect(gunzipped).toContain(`src="${localized(APP)}"`);
+      const fetchedHtml = await fetchedRes.text();
+      expect(fetchedHtml).toContain('<head><script>');
+      expect(fetchedHtml).toContain('__gtM');
+      expect(fetchedHtml).toContain(`src="${localized(APP)}"`);
+
+      // Fetched Brotli HTML (works on both Node 20 and Node 24)
+      const fetchedBrRes = await fetchedProxy(request('/fr/br-html'));
+      expect(fetchedBrRes.headers.get('content-encoding')).toBeNull();
+      expect(fetchedBrRes.headers.get('content-length')).toBeNull();
+      const fetchedBrHtml = await fetchedBrRes.text();
+      expect(fetchedBrHtml).toContain('<head><script>');
+      expect(fetchedBrHtml).toContain(`src="${localized(APP)}"`);
+
+      // Fetched Brotli text-first error HTML (works on both Node 20 and Node 24)
+      const fetchedBrError = await fetchedProxy(request('/fr/br-error'));
+      expect(fetchedBrError.status).toBe(503);
+      expect(fetchedBrError.headers.get('content-encoding')).toBeNull();
+      expect(fetchedBrError.headers.get('content-length')).toBeNull();
+      expect(await fetchedBrError.text()).toBe('Page unavailable');
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
 
-    // Real Brotli-compressed HTML response
+    // Raw Brotli-compressed Response (capability-gated so Node 20 and Node 24 both assert exact behavior)
+    let supportsBrotliStream = false;
+    try {
+      new DecompressionStream('brotli' as CompressionFormat);
+      supportsBrotliStream = true;
+    } catch {
+      supportsBrotliStream = false;
+    }
     const brotliPayload = brotliCompressSync(Buffer.from(SSR_DOCUMENT, 'utf8'));
     const brotliProxy = proxy.wrapFetch(
       async () =>
@@ -895,14 +935,20 @@ describe('liveSwitch SSR proxy and static pages', () => {
         })
     );
     const brotliRes = await brotliProxy(request('/fr/about'));
-    expect(brotliRes.headers.get('content-encoding')).toBe('br');
-    expect(brotliRes.headers.get('content-length')).toBeNull();
-    expect(brotliRes.headers.get('etag')).toBeNull();
-    const brotliHtml = brotliDecompressSync(
-      Buffer.from(await brotliRes.arrayBuffer())
-    ).toString('utf8');
-    expect(brotliHtml).toContain('<head><script>');
-    expect(brotliHtml).toContain('__gtM');
-    expect(brotliHtml).toContain(`src="${localized(APP)}"`);
+    if (supportsBrotliStream) {
+      expect(brotliRes.headers.get('content-encoding')).toBeNull();
+      expect(brotliRes.headers.get('content-length')).toBeNull();
+      expect(brotliRes.headers.get('etag')).toBeNull();
+      const brotliHtml = await brotliRes.text();
+      expect(brotliHtml).toContain('<head><script>');
+      expect(brotliHtml).toContain('__gtM');
+      expect(brotliHtml).toContain(`src="${localized(APP)}"`);
+    } else {
+      expect(brotliRes.headers.get('content-encoding')).toBe('br');
+      expect(brotliRes.headers.get('content-length')).toBe(
+        String(brotliPayload.byteLength)
+      );
+      expect(Buffer.from(await brotliRes.arrayBuffer())).toEqual(brotliPayload);
+    }
   });
 });
