@@ -48,6 +48,11 @@ const HTML_CONTENT_TYPE = 'text/html; charset=utf-8';
 const TEXT_CONTENT_TYPE = 'text/plain; charset=utf-8';
 const DOCUMENT_CACHE_CONTROL = 'no-cache';
 const ALLOWED_METHODS = 'GET, HEAD';
+const NESTED_DOCUMENT_DESTINATIONS = new Set([
+  'iframe',
+  'frame',
+  'fencedframe',
+]);
 
 type ObservationalHook =
   | 'onBeforeSplice'
@@ -258,15 +263,19 @@ function looksLikeDocumentPath(pathname: string): boolean {
 
 function isDocumentRequest(request: Request, pathname: string): boolean {
   if (!looksLikeDocumentPath(pathname)) return false;
-  const secFetchDest = request.headers.get('sec-fetch-dest');
-  if (secFetchDest !== null) {
-    return secFetchDest.toLowerCase() === 'document';
-  }
-  const secFetchMode = request.headers.get('sec-fetch-mode');
-  if (secFetchMode !== null && secFetchMode.toLowerCase() === 'navigate') {
-    return true;
-  }
+  const secFetchDest = request.headers.get('sec-fetch-dest')?.toLowerCase();
+  const secFetchMode = request.headers.get('sec-fetch-mode')?.toLowerCase();
   const accept = request.headers.get('accept');
+  if (secFetchDest !== undefined) {
+    if (secFetchDest === 'document') return true;
+    return (
+      NESTED_DOCUMENT_DESTINATIONS.has(secFetchDest) &&
+      secFetchMode === 'navigate' &&
+      accept !== null &&
+      accept.toLowerCase().includes('text/html')
+    );
+  }
+  if (secFetchMode === 'navigate') return true;
   if (accept !== null) {
     return accept.toLowerCase().includes('text/html');
   }
@@ -343,6 +352,9 @@ export function createInternalGTEdgeHandler(
       plugin.wrapCache ? plugin.wrapCache(current) : current,
     baseCache
   );
+  const handlerCacheNamespace = crypto.randomUUID();
+  const cacheNamespaceFor = (manifest: GTSpliceManifest): string =>
+    options.cacheNamespace ?? manifest.buildId ?? handlerCacheNamespace;
   const cachingEnabled =
     !(baseCache instanceof NoopCache) ||
     plugins.some((plugin) => plugin.wrapCache !== undefined);
@@ -454,7 +466,7 @@ export function createInternalGTEdgeHandler(
   ): Promise<Response> => {
     const { request, manifest } = requestEvent;
     const chunkManifest = route.manifest;
-    const cacheKey = `${manifest.chunkPrefix}/${route.locale}/${route.hash}${route.file}`;
+    const cacheKey = `/${encodeURIComponent(cacheNamespaceFor(manifest))}${manifest.chunkPrefix}/${route.locale}/${route.hash}${route.file}`;
     const etag = `"gt-${route.locale}-${route.hash}"`;
 
     if (etagMatches(request.headers.get('if-none-match'), etag)) {

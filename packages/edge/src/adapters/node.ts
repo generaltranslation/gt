@@ -379,9 +379,18 @@ async function writeResponse(
   res.end();
 }
 
-export function createNodeHandler(
+export type InternalNodeHandleOptions = {
+  rawTarget?: string;
+  rewriteResponse?: (response: Response) => Response;
+};
+
+export function createInternalNodeHandler(
   options: NodeHandlerOptions
-): NodeRequestListener {
+): (
+  req: NodeRequest,
+  res: NodeResponse,
+  handleOptions?: InternalNodeHandleOptions
+) => Promise<boolean> {
   const { root, fallbackRoot, store, cache, ...handlerOptions } = options;
   let resolvedStore = store;
   if (!resolvedStore) {
@@ -398,8 +407,8 @@ export function createNodeHandler(
     cache: resolveCache(cache),
   });
 
-  return async (req, res, rawTargetOverride) => {
-    const rawTarget = rawTargetOverride ?? req.url ?? '/';
+  return async (req, res, handleOptions = {}) => {
+    const rawTarget = handleOptions.rawTarget ?? req.url ?? '/';
     const url = buildRequestUrl(req, rawTarget);
     if (!url) return false;
     const method = (req.method ?? 'GET').toUpperCase();
@@ -421,13 +430,20 @@ export function createNodeHandler(
     });
     if (!response) return false;
     await writeResponse(
-      response,
+      handleOptions.rewriteResponse?.(response) ?? response,
       asResponseLike(res),
       isHttp2(req),
       method === 'HEAD'
     );
     return true;
   };
+}
+
+export function createNodeHandler(
+  options: NodeHandlerOptions
+): NodeRequestListener {
+  const handle = createInternalNodeHandler(options);
+  return (req, res, rawTarget) => handle(req, res, { rawTarget });
 }
 
 function failResponse(res: NodeResponse): void {

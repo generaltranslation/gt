@@ -16,6 +16,11 @@ export type FetchAssetStoreOptions = {
 const DEFAULT_RETRIES = 1;
 const DEFAULT_RETRY_DELAY_MS = 50;
 const MAX_REDIRECTS = 5;
+const ORIGIN_SCOPED_HEADERS = [
+  'authorization',
+  'proxy-authorization',
+  'cookie',
+] as const;
 
 class FetchAssetStoreError extends Error {
   readonly status: number | undefined;
@@ -67,22 +72,25 @@ export class FetchAssetStore implements AssetStore {
       0,
       options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS
     );
-    const crossOriginHeaders: Record<string, string> = { ...options.headers };
+    const headers: Record<string, string> = { ...options.headers };
     this.#followManually = Boolean(options.internalSecret);
-    this.#crossOriginHeaders = crossOriginHeaders;
-    this.#headers = crossOriginHeaders;
+    const strippedOnCrossOrigin = new Set<string>(ORIGIN_SCOPED_HEADERS);
     if (options.internalSecret) {
       const name = (
         options.internalHeader ?? INTERNAL_FETCH_HEADER
       ).toLowerCase();
-      for (const key of Object.keys(crossOriginHeaders)) {
-        if (key.toLowerCase() === name) delete crossOriginHeaders[key];
+      for (const key of Object.keys(headers)) {
+        if (key.toLowerCase() === name) delete headers[key];
       }
-      this.#headers = {
-        ...crossOriginHeaders,
-        [name]: options.internalSecret,
-      };
+      headers[name] = options.internalSecret;
+      strippedOnCrossOrigin.add(name);
     }
+    this.#headers = headers;
+    this.#crossOriginHeaders = Object.fromEntries(
+      Object.entries(headers).filter(
+        ([key]) => !strippedOnCrossOrigin.has(key.toLowerCase())
+      )
+    );
   }
 
   async getChunk(path: string): Promise<AssetBody | null> {

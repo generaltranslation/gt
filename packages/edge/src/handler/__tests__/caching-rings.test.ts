@@ -27,6 +27,7 @@ const FILE = '/assets/app-abc123.js';
 const FR_HASH = 'frhash01';
 const FR_HEADER_FILE = '/_gt-headers/fr/frhash01.json';
 const CHUNK_URL = `/_gt/fr/${FR_HASH}${FILE}`;
+const CACHE_KEY = `/build-1${CHUNK_URL}`;
 const CHUNK_SOURCE = 'const __gt=["Hello"];\nconsole.log(__gt[0]);\n';
 const SPLICED_SOURCE = 'const __gt=["Bonjour"];\nconsole.log(__gt[0]);\n';
 
@@ -133,7 +134,7 @@ describe('Ring 2 custom cache', () => {
     expect(onCacheHit).toHaveBeenCalledTimes(1);
     expect(onCacheHit).toHaveBeenCalledWith(
       expect.objectContaining({
-        cacheKey: CHUNK_URL,
+        cacheKey: CACHE_KEY,
         locale: 'fr',
         file: FILE,
       })
@@ -163,6 +164,67 @@ describe('Ring 2 custom cache', () => {
     expect(getChunk).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['without a buildId', null, null],
+    ['with distinct buildIds', 'app-a-build', 'app-b-build'],
+  ])(
+    'keeps two handlers sharing one cache apart %s',
+    async (_label, buildA, buildB) => {
+      const cache = new MemoryLruCache();
+      const { ctx, flush } = createCtx();
+      const handlerFor = (buildId: string | null, body: string) =>
+        createGTEdgeHandler({
+          manifest: { ...manifest, buildId },
+          cache,
+          store: new MemoryAssetStore({
+            chunks: { [FILE]: `const __gt=["Hello"];\n${body}\n` },
+            headers: { [FR_HEADER_FILE]: '["Bonjour"]\n' },
+          }),
+        });
+      const appA = handlerFor(buildA, 'appA();');
+      const appB = handlerFor(buildB, 'appB();');
+
+      expect(await (await appA.handle(chunkRequest(), ctx))?.text()).toBe(
+        'const __gt=["Bonjour"];\nappA();\n'
+      );
+      await flush();
+      expect(await (await appB.handle(chunkRequest(), ctx))?.text()).toBe(
+        'const __gt=["Bonjour"];\nappB();\n'
+      );
+      await flush();
+      expect(await (await appA.handle(chunkRequest(), ctx))?.text()).toBe(
+        'const __gt=["Bonjour"];\nappA();\n'
+      );
+      expect(cache.size).toBe(2);
+    }
+  );
+
+  it('shares cache entries across handlers with the same cacheNamespace', async () => {
+    const cache = new MemoryLruCache();
+    const { ctx, flush } = createCtx();
+    const store = createStore();
+    const getChunk = vi.spyOn(store, 'getChunk');
+    const options = {
+      manifest: { ...manifest, buildId: null },
+      cache,
+      store,
+      cacheNamespace: 'shared',
+    };
+    await (
+      await createGTEdgeHandler(options).handle(chunkRequest(), ctx)
+    )?.text();
+    await flush();
+    const second = await createGTEdgeHandler(options).handle(
+      chunkRequest(),
+      ctx
+    );
+    expect(await second?.text()).toBe(SPLICED_SOURCE);
+    expect(getChunk).toHaveBeenCalledTimes(1);
+    expect(
+      await cache.match(`/shared${CHUNK_URL}`, chunkRequest())
+    ).toBeInstanceOf(Response);
+  });
+
   it('answers HEAD with caching enabled without leaving the response branch unread', async () => {
     const cache = new MemoryLruCache();
     const handler = handlerWith({ cache });
@@ -174,7 +236,7 @@ describe('Ring 2 custom cache', () => {
     expect(head?.status).toBe(200);
     expect(head?.body).toBeNull();
     await flush();
-    const cached = await cache.match(CHUNK_URL, chunkRequest());
+    const cached = await cache.match(CACHE_KEY, chunkRequest());
     expect(await cached?.text()).toBe(SPLICED_SOURCE);
   });
 
@@ -197,7 +259,7 @@ describe('Ring 2 custom cache', () => {
     const { ctx, flush } = createCtx();
     await handlerWith({ cache }).handle(chunkRequest(), ctx);
     await flush();
-    const cached = await cache.match(CHUNK_URL, chunkRequest());
+    const cached = await cache.match(CACHE_KEY, chunkRequest());
     expect(await cached?.text()).toBe(SPLICED_SOURCE);
   });
 
@@ -248,7 +310,7 @@ describe('Ring 2 custom cache', () => {
     expect(pending.length).toBeGreaterThan(0);
     await flush();
     expect([...stored.keys()]).toEqual([
-      `https://gt-edge.internal${CHUNK_URL}`,
+      `https://gt-edge.internal${CACHE_KEY}`,
     ]);
 
     expect(await (await handler.handle(chunkRequest(), ctx))?.text()).toBe(
@@ -755,6 +817,49 @@ describe('FetchAssetStore', () => {
       [`${ORIGIN}/moved/app.js`, 'manual', 's3cret', '1'],
       ['https://evil.example/steal.js', 'manual', null, '1'],
       [`${ORIGIN}/final.js`, 'manual', 's3cret', '1'],
+    ]);
+  });
+
+  it('strips origin-scoped credentials on cross-origin redirects', async () => {
+    const { calls, fetchFn } = fetchStub(
+      new Response(null, {
+        status: 302,
+        headers: { location: 'https://cdn.example/app.js' },
+      }),
+      new Response('code')
+    );
+    const store = new FetchAssetStore({
+      origin: ORIGIN,
+      fetch: fetchFn,
+      internalSecret: 's3cret',
+      headers: {
+        Authorization: 'Bearer token',
+        'Proxy-Authorization': 'Basic cHJveHk=',
+        COOKIE: 'session=1',
+        'x-extra': '1',
+      },
+    });
+    const asset = await store.getChunk(FILE);
+    expect(await new Response(asset?.body).text()).toBe('code');
+    expect(
+      calls.map((call) => [
+        call.url,
+        call.headers.get('authorization'),
+        call.headers.get('proxy-authorization'),
+        call.headers.get('cookie'),
+        call.headers.get(INTERNAL_FETCH_HEADER),
+        call.headers.get('x-extra'),
+      ])
+    ).toEqual([
+      [
+        `${ORIGIN}${FILE}`,
+        'Bearer token',
+        'Basic cHJveHk=',
+        'session=1',
+        's3cret',
+        '1',
+      ],
+      ['https://cdn.example/app.js', null, null, null, null, '1'],
     ]);
   });
 

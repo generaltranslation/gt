@@ -491,7 +491,9 @@ describe('createGTEdgeHandler cache-poisoning resistance', () => {
     await (await handle(handler, `${CHUNK_URL}?a=1`, {}, ctx))?.text();
     await (await handle(handler, `${CHUNK_URL}?b=2`, {}, ctx))?.text();
     await Promise.all(pending);
-    expect(put.mock.calls.map(([key]) => key)).toEqual([CHUNK_URL]);
+    expect(put.mock.calls.map(([key]) => key)).toEqual([
+      `/build-1${CHUNK_URL}`,
+    ]);
     expect(cache.size).toBe(1);
   });
 });
@@ -649,6 +651,37 @@ describe('createGTEdgeHandler documents and Vary hygiene', () => {
     expect(await response?.text()).toContain('lang="fr"');
     expect(response?.headers.get('vary') ?? '').toMatch(/cookie/i);
   });
+
+  it.each([
+    ['document', 'navigate', 'text/html', true],
+    ['iframe', 'navigate', 'text/html,application/xhtml+xml', true],
+    ['frame', 'navigate', 'text/html', true],
+    ['fencedframe', 'navigate', 'text/html', true],
+    ['iframe', 'no-cors', 'text/html', false],
+    ['iframe', 'navigate', 'application/json', false],
+    ['image', 'navigate', 'text/html', false],
+  ])(
+    'treats Sec-Fetch-Dest %s with mode %s and Accept %s as a document: %s',
+    async (dest, mode, accept, served) => {
+      const response = await handle(
+        createHandler({ documents: 'spa' }),
+        '/embed',
+        {
+          headers: {
+            'Sec-Fetch-Dest': dest,
+            'Sec-Fetch-Mode': mode,
+            Accept: accept,
+            Cookie: 'gt_locale=fr',
+          },
+        }
+      );
+      if (served) {
+        expect(await response?.text()).toContain('lang="fr"');
+      } else {
+        expect(response).toBeNull();
+      }
+    }
+  );
 
   it('passes through non-navigation API requests when documents: spa is enabled', async () => {
     const handler = createHandler({ documents: 'spa' });
@@ -1188,7 +1221,10 @@ describe('createGTEdgeHandler rewriteHeaders with caching', () => {
     expect(head?.body).toBeNull();
     expect(head?.headers.get('access-control-allow-origin')).toBeNull();
     expect(head?.headers.get('etag')).toBe(`"gt-fr-${FR_HASH}"`);
-    const stored = await cache.match(CHUNK_URL, request(CHUNK_URL));
+    const stored = await cache.match(
+      `/build-1${CHUNK_URL}`,
+      request(CHUNK_URL)
+    );
     expect(stored?.headers.get('access-control-allow-origin')).toBeNull();
     expect(stored?.headers.get('vary')).toBeNull();
   });

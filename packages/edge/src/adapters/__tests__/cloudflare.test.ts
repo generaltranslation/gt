@@ -140,6 +140,7 @@ describe('createCloudflareHandler', () => {
     const onCacheHit = vi.fn();
     const onCacheMiss = vi.fn();
     const worker = createCloudflareHandler({
+      cacheNamespace: 'site',
       hooks: { onCacheHit, onCacheMiss },
     });
     const env = { ASSETS: assets };
@@ -151,7 +152,7 @@ describe('createCloudflareHandler', () => {
     expect(ctx.waitUntil).toHaveBeenCalled();
     expect(onCacheMiss).toHaveBeenCalledTimes(1);
     expect([...webCache.entries.keys()]).toEqual([
-      `https://gt-edge.internal${CHUNK_PATH}`,
+      `https://gt-edge.internal/site${CHUNK_PATH}`,
     ]);
 
     const chunkReads = assets.requests.filter(

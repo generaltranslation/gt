@@ -49,7 +49,7 @@ function localizedSegmentPattern(chunkPrefix: string): RegExp {
   if (cached) return cached;
   const prefix = escapeRegExp(stripTrailingSlashes(chunkPrefix));
   const pattern = new RegExp(
-    `(^|[\\s(@"'\`=]|[A-Za-z][A-Za-z0-9+.-]*:\\/\\/[^/\\s()"'\`]*)` +
+    `(^|[\\s(@"'\`=]|(?<![A-Za-z0-9+.-])[A-Za-z][A-Za-z0-9+.-]*:\\/\\/[^/\\s()"'\`]*)` +
       `${prefix}\\/${innerSource(LOCALE_TOKEN_PATTERN)}\\/${innerSource(HASH_TOKEN_PATTERN)}(?=\\/)`,
     'g'
   );
@@ -155,15 +155,24 @@ export function createSentryBeforeSend(
  */
 export function createDatadogBeforeSend(
   options: SourcemapNormalizeOptions = {}
-): (event: DatadogEventLike) => boolean {
+): (event: unknown) => boolean {
   return (event) => {
+    if (typeof event !== 'object' || event === null || !('error' in event)) {
+      return true;
+    }
     const error = event.error;
-    if (!error) return true;
-    if (error.stack !== undefined) {
+    if (typeof error !== 'object' || error === null) return true;
+    if ('stack' in error && typeof error.stack === 'string') {
       error.stack = normalize(error.stack, options);
     }
-    if (error.resource?.url !== undefined) {
-      error.resource.url = normalize(error.resource.url, options);
+    const resource = 'resource' in error ? error.resource : undefined;
+    if (
+      typeof resource === 'object' &&
+      resource !== null &&
+      'url' in resource &&
+      typeof resource.url === 'string'
+    ) {
+      resource.url = normalize(resource.url, options);
     }
     return true;
   };

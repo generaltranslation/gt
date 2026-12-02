@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { createNodeHandler, type NodeHandlerOptions } from './node.js';
+import { stripTrailingSlashes } from '../core/slashes.js';
+import { createInternalNodeHandler, type NodeHandlerOptions } from './node.js';
 
 export type ExpressLikeRequest = IncomingMessage & {
   originalUrl?: string;
@@ -24,6 +25,34 @@ function mountRelativeTarget(req: ExpressLikeRequest): string {
   return rest.startsWith('/') ? rest : url;
 }
 
+/** Prefixes root-relative redirect targets with the mount path, as the handler only sees mount-relative URLs. */
+function mountRedirect(
+  baseUrl: string
+): ((response: Response) => Response) | undefined {
+  const base = stripTrailingSlashes(baseUrl);
+  if (base === '') return undefined;
+  return (response) => {
+    const location = response.headers.get('location');
+    if (
+      response.status < 300 ||
+      response.status > 399 ||
+      location === null ||
+      !location.startsWith('/') ||
+      location.startsWith('//') ||
+      location.startsWith(`${base}/`)
+    ) {
+      return response;
+    }
+    const headers = new Headers(response.headers);
+    headers.set('location', `${base}${location}`);
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  };
+}
+
 export function createExpressMiddleware(
   options: ExpressMiddlewareOptions
 ): (
@@ -31,9 +60,12 @@ export function createExpressMiddleware(
   res: ExpressLikeResponse,
   next: ExpressNextFunction
 ) => void {
-  const handle = createNodeHandler(options);
+  const handle = createInternalNodeHandler(options);
   return (req, res, next) => {
-    handle(req, res, mountRelativeTarget(req)).then(
+    handle(req, res, {
+      rawTarget: mountRelativeTarget(req),
+      rewriteResponse: mountRedirect(req.baseUrl ?? ''),
+    }).then(
       (handled) => {
         if (!handled) next();
       },

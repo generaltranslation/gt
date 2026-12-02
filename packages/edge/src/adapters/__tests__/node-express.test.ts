@@ -22,6 +22,8 @@ const CHUNK_PATH = '/_gt/fr/frhash01/assets/app-abc123.js';
 const ENGLISH_CHUNK =
   'const __gt=["Hello","Goodbye"];\nglobalThis.result = __gt.join("|");\n';
 
+const SOURCE_MAP = '{"version":3,"sources":["app.ts"],"mappings":""}';
+
 const manifest: GTSpliceManifestInput = {
   version: 1,
   defaultLocale: 'en',
@@ -53,6 +55,7 @@ beforeAll(async () => {
   outside = path.join(workDir, 'outside');
   await writeTree(root, {
     'assets/app-abc123.js': ENGLISH_CHUNK,
+    'assets/app-abc123.js.map': SOURCE_MAP,
     '_gt-headers/fr/frhash01.json': '["Bonjour","Au revoir"]\n',
     '_gt-headers/manifest.json': JSON.stringify(manifest),
     'index.html': '<html></html>',
@@ -502,9 +505,42 @@ describe('createExpressMiddleware with Express 5', () => {
         '/app/_gt/fr/frhash01/../frhash01/assets/app-abc123.js'
       );
       expect(invalid.status).toBe(400);
+
+      for (const [target, location] of [
+        [
+          '/app/_gt/fr/frhash01/assets/app-abc123.js.map',
+          '/app/assets/app-abc123.js.map',
+        ],
+        ['/app/_gt/fr/stalehash/assets/app-abc123.js', `/app${CHUNK_PATH}`],
+      ] as const) {
+        const redirect = await fetch(mountedOrigin + target, {
+          redirect: 'manual',
+        });
+        expect(redirect.status).toBe(302);
+        expect(redirect.headers.get('location')).toBe(location);
+      }
+      const map = await fetch(
+        `${mountedOrigin}/app/_gt/fr/frhash01/assets/app-abc123.js.map`
+      );
+      expect(map.status).toBe(200);
+      expect(await map.text()).toBe(SOURCE_MAP);
+      const stale = await fetch(
+        `${mountedOrigin}/app/_gt/fr/stalehash/assets/app-abc123.js`
+      );
+      expect(stale.status).toBe(200);
+      expect(evaluate(await stale.text())).toBe('Bonjour|Au revoir');
     } finally {
       await close(mounted);
     }
+  });
+
+  it('leaves redirects unprefixed when mounted at the root', async () => {
+    const redirect = await fetch(
+      `${origin}/_gt/fr/stalehash/assets/app-abc123.js`,
+      { redirect: 'manual' }
+    );
+    expect(redirect.status).toBe(302);
+    expect(redirect.headers.get('location')).toBe(CHUNK_PATH);
   });
 
   it('takes the raw mount-relative target from originalUrl', async () => {

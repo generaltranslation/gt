@@ -277,6 +277,8 @@ export type GTEdgeHandlerOptions = {
     | (() => MaybePromise<readonly GTSpliceManifest[]>);
   store: AssetStore;
   cache?: CacheStore | false;
+  /** Scopes chunk cache keys so handlers sharing a cache never serve each other's bytes; defaults to the manifest's `buildId`, else an id unique to this handler. */
+  cacheNamespace?: string;
   resolveLocale?: LocaleResolver;
   documents?: 'spa' | boolean;
   internalSecret?: string;

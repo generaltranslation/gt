@@ -295,6 +295,68 @@ describe('materializeStatic', () => {
     );
     expect(french).toContain('//# sourceMappingURL=app-abc123.js.map');
     expect(
+      JSON.parse(
+        await readFile(
+          path.join(distDir, '_gt/fr/frhash01/assets/app-abc123.js.map'),
+          'utf8'
+        )
+      )
+    ).toEqual({
+      version: 3,
+      sources: ['../../../../assets/app.ts'],
+      mappings: ';AAAA',
+    });
+  });
+
+  it.each([
+    [
+      'relative sources',
+      { sources: ['../src/app.ts', 'webpack://app/src/b.ts', '/src/c.ts'] },
+      [
+        'https://example.com/src/app.ts',
+        'webpack://app/src/b.ts',
+        'https://example.com/src/c.ts',
+      ],
+    ],
+    [
+      'a relative sourceRoot',
+      { sourceRoot: '../src/', sources: ['app.ts'] },
+      ['https://example.com/src/app.ts'],
+    ],
+    [
+      'an absolute sourceRoot',
+      { sourceRoot: 'https://cdn.example/src/', sources: ['app.ts'] },
+      ['https://cdn.example/src/app.ts'],
+    ],
+  ])(
+    'keeps %s resolving to the original sources from the localized map',
+    async (_label, fields, expected) => {
+      const distDir = await createReloadFixture();
+      await writeFile(
+        path.join(distDir, 'assets/app-abc123.js.map'),
+        JSON.stringify({ version: 3, mappings: ';AAAA', ...fields })
+      );
+      await materializeStatic({ distDir });
+
+      const emittedPath = '/_gt/fr/frhash01/assets/app-abc123.js.map';
+      const emitted = JSON.parse(
+        await readFile(path.join(distDir, emittedPath), 'utf8')
+      ) as { sources: string[]; sourceRoot?: string };
+      const mapUrl = new URL(emittedPath, 'https://example.com');
+      expect(
+        emitted.sources.map(
+          (source) => new URL((emitted.sourceRoot ?? '') + source, mapUrl).href
+        )
+      ).toEqual(expected);
+    }
+  );
+
+  it('copies an unparsable source map unchanged', async () => {
+    const distDir = await createReloadFixture();
+    const sourceMap = ')]}\'\n{"version":3}';
+    await writeFile(path.join(distDir, 'assets/app-abc123.js.map'), sourceMap);
+    await materializeStatic({ distDir });
+    expect(
       await readFile(
         path.join(distDir, '_gt/fr/frhash01/assets/app-abc123.js.map'),
         'utf8'
@@ -552,6 +614,15 @@ describe('normalizeStackTrace', () => {
       ].join('\n')
     );
   });
+
+  it('scans a long run of scheme characters in linear time', () => {
+    const text = `${'a'.repeat(200_000)} https://cdn.example.com/_gt/fr/abc12345/assets/app.js`;
+    const startedAt = performance.now();
+    expect(normalizeStackTrace(text)).toBe(
+      `${'a'.repeat(200_000)} https://cdn.example.com/assets/app.js`
+    );
+    expect(performance.now() - startedAt).toBeLessThan(1000);
+  });
 });
 
 describe('Sentry integration', () => {
@@ -679,4 +750,33 @@ describe('Datadog integration', () => {
     expect(beforeSend(event)).toBe(true);
     expect(event).toEqual({ type: 'view' });
   });
+
+  it('assigns to a beforeSend over a union of events without an error field', () => {
+    type RumLikeEvent =
+      | { type: 'action'; action: { id: string } }
+      | {
+          type: 'error';
+          error: { stack?: string; resource?: { url?: string } };
+        };
+    const beforeSend: (event: RumLikeEvent) => boolean =
+      createDatadogBeforeSend();
+    const action: RumLikeEvent = { type: 'action', action: { id: 'a1' } };
+    const error: RumLikeEvent = {
+      type: 'error',
+      error: { stack: 'at /_gt/fr/abc12345/assets/app.js:1:1' },
+    };
+    expect(beforeSend(action)).toBe(true);
+    expect(beforeSend(error)).toBe(true);
+    expect(action).toEqual({ type: 'action', action: { id: 'a1' } });
+    expect(error.error.stack).toBe('at /assets/app.js:1:1');
+  });
+
+  it.each([null, 'error', { error: null }, { error: { stack: 42 } }])(
+    'sends a non-error event shape %j untouched',
+    (event) => {
+      const snapshot = structuredClone(event);
+      expect(createDatadogBeforeSend()(event)).toBe(true);
+      expect(event).toEqual(snapshot);
+    }
+  );
 });

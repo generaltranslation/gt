@@ -142,6 +142,90 @@ async function readOptionalBytes(file: string): Promise<Uint8Array | null> {
   }
 }
 
+const ABSOLUTE_URL_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]*:/;
+const SOURCE_MAP_BASE = 'https://gt-edge.invalid';
+
+/** Rewrites a relative URL in the map at `fromMap` so it resolves to the same target from `toMap`. */
+function rebaseRelativeUrl(
+  reference: string,
+  fromMap: string,
+  toMap: string
+): string {
+  if (
+    reference === '' ||
+    reference.startsWith('/') ||
+    ABSOLUTE_URL_PATTERN.test(reference)
+  ) {
+    return reference;
+  }
+  const resolved = new URL(reference, SOURCE_MAP_BASE + fromMap);
+  const relative = path.posix.relative(
+    path.posix.dirname(new URL(toMap, SOURCE_MAP_BASE).pathname),
+    resolved.pathname
+  );
+  const trailingSlash = resolved.pathname.endsWith('/') ? '/' : '';
+  return `${relative || '.'}${trailingSlash}${resolved.search}${resolved.hash}`;
+}
+
+function rebaseSourceMapObject(
+  map: unknown,
+  fromMap: string,
+  toMap: string
+): boolean {
+  if (typeof map !== 'object' || map === null) return false;
+  const record = map as Record<string, unknown>;
+  let changed = false;
+  if (Array.isArray(record.sections)) {
+    for (const section of record.sections as unknown[]) {
+      if (
+        typeof section === 'object' &&
+        section !== null &&
+        rebaseSourceMapObject(
+          (section as { map?: unknown }).map,
+          fromMap,
+          toMap
+        )
+      ) {
+        changed = true;
+      }
+    }
+  }
+  if (typeof record.sourceRoot === 'string' && record.sourceRoot !== '') {
+    const sourceRoot = rebaseRelativeUrl(record.sourceRoot, fromMap, toMap);
+    if (sourceRoot !== record.sourceRoot) {
+      record.sourceRoot = sourceRoot;
+      changed = true;
+    }
+    return changed;
+  }
+  if (Array.isArray(record.sources)) {
+    record.sources = (record.sources as unknown[]).map((source) => {
+      if (typeof source !== 'string') return source;
+      const rebased = rebaseRelativeUrl(source, fromMap, toMap);
+      if (rebased !== source) changed = true;
+      return rebased;
+    });
+  }
+  return changed;
+}
+
+/** Returns the source map at `fromMap` with relative source URLs rebased for `toMap`; unparsable maps are copied as is. */
+function rebaseSourceMap(
+  bytes: Uint8Array,
+  fromMap: string,
+  toMap: string
+): Uint8Array {
+  let map: unknown;
+  try {
+    map = JSON.parse(decoder.decode(bytes));
+  } catch {
+    return bytes;
+  }
+  return rebaseSourceMapObject(map, fromMap, toMap)
+    ? new TextEncoder().encode(JSON.stringify(map))
+    : bytes;
+}
+
 async function readOptionalText(file: string): Promise<string | null> {
   const bytes = await readOptionalBytes(file);
   return bytes === null ? null : decoder.decode(bytes);
@@ -309,7 +393,10 @@ export async function materializeStatic(
       await writeOutput(resolveInside(distDir, target), bytes);
       result.chunks.push(target);
       if (sourceMap !== null) {
-        await writeOutput(resolveInside(distDir, `${target}.map`), sourceMap);
+        await writeOutput(
+          resolveInside(distDir, `${target}.map`),
+          rebaseSourceMap(sourceMap, `${file}.map`, `${target}.map`)
+        );
         result.sourceMaps.push(`${target}.map`);
       }
     }
