@@ -20,6 +20,13 @@ import {
 } from '../../../types/libraries.js';
 
 vi.mock('../../../fs/matchFiles.js', () => ({ matchFiles: vi.fn() }));
+vi.mock('../../jsx/utils/getPathsAndAliases.js', async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import('../../jsx/utils/getPathsAndAliases.js')
+    >();
+  return { ...actual, getPathsAndAliases: vi.fn(actual.getPathsAndAliases) };
+});
 
 const parsingOptions: ParsingConfigOptions = {
   conditionNames: ['browser', 'module', 'import', 'require', 'default'],
@@ -314,6 +321,15 @@ describe('skipping files with no translation entry points', () => {
       ['Hello ', { t: 'Derive', i: 1, c: 'the boy' }, ', welcome.'],
       ['Hello ', { t: 'Derive', i: 1, c: 'the girl' }, ', welcome.'],
     ]);
+  });
+
+  test('a file with no entry points is not traversed', async () => {
+    vi.mocked(getPathsAndAliases).mockClear();
+
+    const result = await scan(Libraries.GT_NEXT, [fixture('plain.tsx')]);
+
+    expect(result.updates).toEqual([]);
+    expect(getPathsAndAliases).not.toHaveBeenCalled();
   });
 
   test('auto JSX injection still scans a file without a GT reference', async () => {
