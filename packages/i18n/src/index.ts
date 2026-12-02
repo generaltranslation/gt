@@ -15,7 +15,7 @@ export {
   type Placeholder,
 } from './translation-functions/placeholders';
 export { isMsg, msg, type Msg } from './translation-functions/msg';
-export { m, mFallback, type M } from './translation-functions/messages';
+export { m, mSource, type M } from './translation-functions/messages';
 export {
   getLocale,
   getRegion,

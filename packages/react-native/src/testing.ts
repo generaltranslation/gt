@@ -55,7 +55,7 @@ export { getTranslationsSnapshot } from '@generaltranslation/react-core/pure';
 export {
   msg,
   isMsg,
-  mFallback,
+  mSource,
   derive,
   plural,
   ordinal,

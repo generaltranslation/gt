@@ -111,7 +111,7 @@ const rootExportNames = [
   'getLocale',
   'getMessages',
   'isMsg',
-  'mFallback',
+  'mSource',
   'msg',
   'n',
   'num',
