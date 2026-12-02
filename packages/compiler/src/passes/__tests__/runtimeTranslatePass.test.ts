@@ -153,6 +153,7 @@ describe('runtimeTranslatePass', () => {
       import { jsx as _jsx } from 'react/jsx-runtime';
       import { T } from 'gt-react-native';
       import { msg } from 'gt-i18n';
+      import type { GTProviderProps } from 'gt-react';
       const label = msg('Title');
       const el = _jsx(T, { children: "Save" });
     `,
@@ -160,7 +161,8 @@ describe('runtimeTranslatePass', () => {
       ['collection', 'injection', 'runtimeTranslate']
     );
     expect(runtimeCalls).toEqual([]);
-    expect(importedNames(ast, 'gt-react')).toEqual([]);
+    expect(importedNames(ast, 'gt-react')).toEqual(['GTProviderProps']);
+    expect(output).not.toContain('GtInternalRuntimeTranslateJsx');
     expect(output).toContain(`_hash: "${jsxHash('Save')}"`);
   });
 });

@@ -30,6 +30,16 @@ export function processImportDeclaration(
   return (path) => {
     const source = path.node.source.value;
     if (!isGTImportSource(source)) return;
+    if (
+      path.node.importKind === 'type' ||
+      (path.node.specifiers.length > 0 &&
+        path.node.specifiers.every(
+          (specifier) =>
+            t.isImportSpecifier(specifier) && specifier.importKind === 'type'
+        ))
+    ) {
+      return;
+    }
     onGtImportSource?.(source);
 
     for (const specifier of path.node.specifiers) {
