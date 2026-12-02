@@ -1732,4 +1732,50 @@ describe('createGTEdgeHandler previous-deploy fixed-name passthrough chunks', ()
       STALE_REDIRECT_CACHE_CONTROL
     );
   });
+
+  it('serves an archived passthrough chunk when two retained releases share the same locale hash and the current release removed it', async () => {
+    const secondPrevious = createManifest({
+      buildId: 'release-2',
+      chunks: {
+        [FILE]: {
+          locales: {
+            fr: { hash: OLD_HASH, headerFile: FR_HEADER_FILE },
+          },
+        },
+      },
+      passthroughChunks: [WORKER],
+    });
+    const base = new MemoryAssetStore({
+      chunks: { [FILE]: CHUNK_SOURCE },
+      headers: { [FR_HEADER_FILE]: '["Bonjour","Au revoir"]' },
+    });
+    const fallback = new MemoryAssetStore({
+      chunks: { [WORKER]: '/* worker v1 */' },
+    });
+    const handler = createGTEdgeHandler({
+      store: {
+        getChunk: (path) => base.getChunk(path),
+        getHeader: (path) => base.getHeader(path),
+        getDocument: (path) => base.getDocument(path),
+        getFallbackAsset: (path) => fallback.getChunk(path),
+      },
+      manifest: createManifest({
+        chunks: {
+          [FILE]: {
+            locales: {
+              fr: { hash: NEW_HASH, headerFile: FR_HEADER_FILE },
+            },
+          },
+        },
+        passthroughChunks: [],
+      }),
+      previousManifests: [secondPrevious, previousManifest],
+    });
+    const response = await handle(handler, `/_gt/fr/${OLD_HASH}${WORKER}`);
+    expect(response?.status).toBe(200);
+    expect(await response?.text()).toBe('/* worker v1 */');
+    expect(response?.headers.get('cache-control')).toBe(
+      IMMUTABLE_CACHE_CONTROL
+    );
+  });
 });
