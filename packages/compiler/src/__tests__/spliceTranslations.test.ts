@@ -263,7 +263,7 @@ export const App = () => <T _hash="written">Hello</T>;`
       "projectId: 'proj_123', ",
     ],
     ['initializeGTSPA()', ''],
-    ['initializeGTSPA(gtConfig)', '...gtConfig, '],
+    ['initializeGTSPA(gtConfig)', '...gtConfig, loadTranslations: undefined, '],
   ])('loads no catalog from %s', async (call, kept) => {
     const code = await transform(
       { ...SPLICE, gtConfig: gtConfig() },
@@ -647,10 +647,10 @@ describe('a production Vite build that splices translations', () => {
         Object.keys(files).some((file) => file.startsWith('_gt-headers/'))
       ).toBe(false);
       expect(files._headers).toContain('/_gt/*');
-      expect(files['index.html']).toContain('window.__GT_STATIC__=');
+      expect(files['index.html']).toContain('window.__GT_SPLICE__=');
       expect(files['index.html']).toContain('"locale":"en"');
       expect(files['fr/index.html']).toContain('src="/_gt/fr/');
-      expect(files['fr/index.html']).toContain('window.__GT_STATIC__=');
+      expect(files['fr/index.html']).toContain('window.__GT_SPLICE__=');
       expect(files['fr/index.html']).toContain('"locale":"fr"');
       const localized = Object.keys(files).filter(
         (file) => file.startsWith('_gt/fr/') && file.endsWith('.js')

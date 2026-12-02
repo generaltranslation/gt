@@ -11,7 +11,13 @@ import {
   readBrowserLocale,
 } from './readBrowserLocale';
 import { GetEnableI18n, GetLocale, GetRegion } from '../i18n-cache/types';
-import { getStaticSpliceConfig, resolveStaticSpliceUrl } from './staticSplice';
+import {
+  consumePreDisableLocale,
+  getSpliceDocumentConfig,
+  getStaticSpliceConfig,
+  resolveStaticSpliceUrl,
+  savePreDisableLocale,
+} from './staticSplice';
 
 type SerializedBrowserConditionStoreState = {
   locale: string;
@@ -117,6 +123,21 @@ export class BrowserConditionStore implements WritableConditionStoreInterface {
   };
 
   setEnableI18n = (enableI18n: boolean): void => {
+    const spliceConfig = getSpliceDocumentConfig();
+    if (spliceConfig?.emit === 'runtime') {
+      if (!enableI18n) {
+        const current = this.getLocale();
+        if (current !== spliceConfig.defaultLocale) {
+          savePreDisableLocale(current);
+          this.updateLocale(spliceConfig.defaultLocale);
+        }
+      } else {
+        const saved = consumePreDisableLocale();
+        if (saved) {
+          this.updateLocale(saved);
+        }
+      }
+    }
     this.updateEnableI18n(enableI18n);
     this.reload();
   };

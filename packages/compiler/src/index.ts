@@ -1152,6 +1152,10 @@ function withSpliceHooks(
           const { missingLocales, invalidTranslations } =
             await emitSpliceBundle(this, bundle, state, { base });
           emitted = true;
+          const unsplicedSites = state.unspliced.size
+            ? [...state.unspliced].sort(compareStrings)
+            : [];
+          state.unspliced.clear();
           if (!warns) return;
           if (missingLocales.length) {
             console.warn(
@@ -1163,12 +1167,8 @@ function withSpliceHooks(
               createInvalidSpliceTranslationsWarning(invalidTranslations)
             );
           }
-          if (state.unspliced.size) {
-            console.warn(
-              createUnsplicedSitesWarning(
-                [...state.unspliced].sort(compareStrings)
-              )
-            );
+          if (unsplicedSites.length) {
+            console.warn(createUnsplicedSitesWarning(unsplicedSites));
           }
         },
       },

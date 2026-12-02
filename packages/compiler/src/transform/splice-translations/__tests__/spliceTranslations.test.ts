@@ -218,6 +218,22 @@ describe('rewriteSpliceChunk', () => {
     expect(lines[2]).toContain('val: __gt[0]');
   });
 
+  it('replaces placeholders that follow regex literals containing quotes or double slashes', async () => {
+    const state = await createState();
+    record(state, [HASH_A]);
+    const token = placeholder(HASH_A);
+    const source = [
+      'const isQuote = /"/;',
+      "const stripped = x.replace(/'/g, 'x');",
+      'const slashes = /\\/\\//;',
+      `const msg = t({ $_tree: ${token}, $_spliced: true });`,
+    ].join('\n');
+    const rewritten = replaceSlotPlaceholders(source, 'a.js', state);
+    expect(rewritten).not.toBe(null);
+    expect(rewritten!.code).toContain('$_tree: __gt[0]');
+    expect(rewritten!.code).not.toContain(token);
+  });
+
   it('escapes line separators, which would end the header line', async () => {
     const state = await createState();
     state.slots.set(HASH_A, {

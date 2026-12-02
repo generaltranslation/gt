@@ -20,6 +20,7 @@ import {
 } from 'generaltranslation/internal';
 import { TRANSLATION_OPTION_KEYS } from '../../utils/constants/gt/constants';
 import { buildPrecomputedCall, type Binding } from './precomputeMessage';
+import { createSlotPlaceholder } from '../splice-translations/slotPlaceholders';
 
 type OptionKey = keyof MessageTreeHashMetadata;
 
@@ -98,19 +99,36 @@ export function injectTaggedTemplateHash(
   const passed = onHash?.(hash, kind === 'msg', template.tree) ?? hash;
   // msg templates are rendered by m() away from their call site.
   if (kind === 'gt' && precompute()) {
-    const splicedSlot = onSpliceSlot?.(hash, template.tree);
+    const candidateSlot = onSpliceSlot
+      ? createSlotPlaceholder(hash)
+      : undefined;
     const call = buildPrecomputedCall({
       callee: callee as t.Identifier,
       hash: passed,
       metadata,
       tree: template.tree,
       bindings: template.bindings,
-      splicedSlot,
+      splicedSlot: candidateSlot,
     });
     if (call) {
-      path.replaceWith(call);
-      if (splicedSlot === undefined) onUnspliced?.(NON_STATIC_TEMPLATE);
-      return true;
+      const splicedSlot = onSpliceSlot?.(hash, template.tree);
+      if (splicedSlot !== undefined) {
+        path.replaceWith(call);
+        return true;
+      }
+      // Fall back to standard precomputed call if hash wasn't recordable
+      const unsplicedCall = buildPrecomputedCall({
+        callee: callee as t.Identifier,
+        hash: passed,
+        metadata,
+        tree: template.tree,
+        bindings: template.bindings,
+      });
+      if (unsplicedCall) {
+        path.replaceWith(unsplicedCall);
+        onUnspliced?.(NON_STATIC_TEMPLATE);
+        return true;
+      }
     }
   }
   onUnspliced?.(kind === 'msg' ? MSG_TEMPLATE : NON_STATIC_TEMPLATE);

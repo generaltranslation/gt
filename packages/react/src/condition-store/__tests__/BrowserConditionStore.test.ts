@@ -287,17 +287,18 @@ describe('BrowserConditionStore locale aliases', () => {
   });
 });
 
-describe('BrowserConditionStore static splice documents', () => {
+describe('BrowserConditionStore splice documents', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it('initializes from window.__GT_STATIC__ and navigates across locale documents on switch', () => {
+  it('initializes from static window.__GT_SPLICE__ and navigates across locale documents on switch', () => {
     configure();
     const assign = vi.fn();
     const reload = vi.fn();
     vi.stubGlobal('window', {
-      __GT_STATIC__: {
+      __GT_SPLICE__: {
+        emit: 'static',
         locale: 'fr',
         defaultLocale: 'en',
         locales: ['en', 'fr', 'es'],
@@ -321,5 +322,33 @@ describe('BrowserConditionStore static splice documents', () => {
 
     store.setEnableI18n(false);
     expect(assign).toHaveBeenCalledWith('/index.html?tab=1#top');
+  });
+
+  it('switches to defaultLocale and restores previous locale on setEnableI18n in runtime splice mode', () => {
+    const config = configure();
+    const reload = vi.fn();
+    const storage = new Map<string, string>();
+    vi.stubGlobal('window', {
+      __GT_SPLICE__: { emit: 'runtime', defaultLocale: 'en' },
+      location: { pathname: '/', search: '', hash: '', reload },
+    });
+    vi.stubGlobal('sessionStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, val: string) => storage.set(key, val),
+      removeItem: (key: string) => storage.delete(key),
+    });
+
+    const store = new BrowserConditionStore({ locale: 'fr' });
+    expect(store.getLocale()).toBe('fr');
+
+    store.setEnableI18n(false);
+    expect(cookieValues.get(config.getLocaleCookieName())).toBe('en');
+    expect(cookieValues.get(config.getEnableI18nCookieName())).toBe('false');
+    expect(reload).toHaveBeenCalledTimes(1);
+
+    store.setEnableI18n(true);
+    expect(cookieValues.get(config.getLocaleCookieName())).toBe('fr');
+    expect(cookieValues.get(config.getEnableI18nCookieName())).toBe('true');
+    expect(reload).toHaveBeenCalledTimes(2);
   });
 });

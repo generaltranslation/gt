@@ -23,8 +23,10 @@ import {
 import {
   compareStrings,
   formatSpliceHeader,
+  replaceSlotPlaceholders,
   stringifySlots,
 } from './rewriteSpliceChunk';
+import { SLOT_PLACEHOLDER_PREFIX } from './slotPlaceholders';
 
 /** The part of a Rollup plugin context the build emits its files with. */
 export type SpliceEmitContext = {
@@ -55,14 +57,29 @@ export type SpliceBundleResult = {
   invalidTranslations: string[];
 };
 
-type StaticBootstrapConfig = {
-  locale: string;
-  defaultLocale: string;
-  locales: readonly string[];
-};
+type SpliceBootstrapConfig =
+  | {
+      emit: 'static';
+      locale: string;
+      defaultLocale: string;
+      locales: readonly string[];
+    }
+  | {
+      emit: 'runtime';
+      defaultLocale: string;
+    };
 
 const CONTENT_HASH_LENGTH = 12;
 const JS_FILE = /\.[cm]?js$/;
+
+const createUnreplacedPlaceholderError = (file: string) =>
+  createDiagnosticMessage({
+    source: '@generaltranslation/compiler',
+    severity: 'Error',
+    whatHappened: `The chunk ${file} still contains an unreplaced splice slot placeholder`,
+    why: 'a slot placeholder survived chunk rewriting and would render literally at runtime',
+    fix: 'Rebuild without plugins that inject or rewrite slot placeholders after rendering',
+  });
 
 const createLostHeaderError = (file: string) =>
   createDiagnosticMessage({
@@ -92,6 +109,12 @@ export async function emitSpliceBundle(
   const translated = new Map<string, readonly string[]>();
   const bodyHashes = new Map<string, string>();
   for (const chunk of chunks) {
+    if (
+      chunk.code.includes(SLOT_PLACEHOLDER_PREFIX) &&
+      replaceSlotPlaceholders(chunk.code, chunk.fileName, state) !== null
+    ) {
+      throw new Error(createUnreplacedPlaceholderError(chunk.fileName));
+    }
     const rendered = chunk.preliminaryFileName ?? chunk.fileName;
     const slotHashes =
       state.chunkSlots.get(rendered) ?? state.chunkSlots.get(chunk.fileName);
@@ -182,18 +205,24 @@ export async function emitSpliceBundle(
       typeof html.source === 'string'
         ? html.source
         : new TextDecoder().decode(html.source);
-    if (state.emit === 'static') {
-      html.source = localizeDocument(source, {
-        base,
-        localizedUrls: new Map(),
-        imports: {},
-        staticBootstrap: {
-          locale: state.defaultLocale,
-          defaultLocale: state.defaultLocale,
-          locales: allLocales,
-        },
-      });
-    }
+    const makeBootstrap = (locale: string): SpliceBootstrapConfig =>
+      state.emit === 'static'
+        ? {
+            emit: 'static',
+            locale,
+            defaultLocale: state.defaultLocale,
+            locales: allLocales,
+          }
+        : {
+            emit: 'runtime',
+            defaultLocale: state.defaultLocale,
+          };
+    html.source = localizeDocument(source, {
+      base,
+      localizedUrls: new Map(),
+      imports: {},
+      spliceBootstrap: makeBootstrap(state.defaultLocale),
+    });
     documents[state.defaultLocale] = `/${html.fileName}`;
     for (const locale of state.targetLocales) {
       const localizedUrls = new Map(
@@ -211,14 +240,7 @@ export async function emitSpliceBundle(
           urlHashes: urlHashes.get(locale)!,
           mapsEveryChunk: state.hashStrategy === 'chunk',
         }),
-        staticBootstrap:
-          state.emit === 'static'
-            ? {
-                locale,
-                defaultLocale: state.defaultLocale,
-                locales: allLocales,
-              }
-            : undefined,
+        spliceBootstrap: makeBootstrap(locale),
       });
       const fileName = `${headersDir}/${locale}/${html.fileName}`;
       context.emitFile({ type: 'asset', fileName, source: localized });
@@ -397,12 +419,12 @@ function localizeDocument(
     base,
     localizedUrls,
     imports,
-    staticBootstrap,
+    spliceBootstrap,
   }: {
     base: string;
     localizedUrls: ReadonlyMap<string, string>;
     imports: Record<string, string>;
-    staticBootstrap?: StaticBootstrapConfig;
+    spliceBootstrap?: SpliceBootstrapConfig;
   }
 ): string {
   const byUrl = new Map<string, string>();
@@ -510,8 +532,8 @@ function localizeDocument(
   if (Object.keys(imports).length) {
     injected += `<script type="importmap">${escapeInlineJson({ imports })}</script>`;
   }
-  if (staticBootstrap) {
-    injected += `<script>window.__GT_STATIC__=${escapeInlineJson(staticBootstrap)};</script>`;
+  if (spliceBootstrap) {
+    injected += `<script>window.__GT_SPLICE__=${escapeInlineJson(spliceBootstrap)};</script>`;
   }
   if (injected) {
     const insertAt =

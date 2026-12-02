@@ -1,3 +1,4 @@
+import { parse } from '@babel/parser';
 import {
   getSpliceEdgeSettings,
   type SpliceTranslationsState,
@@ -8,12 +9,18 @@ import {
 } from './slotPlaceholders';
 
 const HEX_HASH = /^[0-9a-f]{16}$/;
-const PLACEHOLDER_BODY_LENGTH = SLOT_PLACEHOLDER_PREFIX.length + 16;
 
 type PlaceholderMatch = {
   start: number;
   end: number;
   hash: string;
+};
+
+type BabelToken = {
+  type: { label?: string };
+  value?: unknown;
+  start: number;
+  end: number;
 };
 
 /**
@@ -56,131 +63,62 @@ export function replaceSlotPlaceholders(
 }
 
 /**
- * Scans rendered JS linearly for quoted placeholder literals, skipping line
- * comments, block comments, and quoted object property keys.
+ * Finds quoted placeholder literals using Babel's JS parser tokens so regex
+ * literals, comments, template expressions, and quoted object keys are handled
+ * with full JS lexical accuracy.
  */
 function findSlotPlaceholderMatches(
   code: string,
   state: SpliceTranslationsState
 ): PlaceholderMatch[] {
+  const ast = parse(code, {
+    sourceType: 'module',
+    tokens: true,
+    allowImportExportEverywhere: true,
+    allowReturnOutsideFunction: true,
+  });
+  const tokens = (ast.tokens ?? []) as BabelToken[];
   const matches: PlaceholderMatch[] = [];
-  const length = code.length;
-  let i = 0;
-  let prevNonWs = '';
 
-  while (i < length) {
-    const ch = code[i];
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    const label = token.type.label;
+    let rawValue: string | undefined;
+    let start = token.start;
+    let end = token.end;
+    let prevToken = tokens[i - 1];
+    let nextToken = tokens[i + 1];
 
-    if (ch === '/' && i + 1 < length) {
-      const next = code[i + 1];
-      if (next === '/') {
-        i += 2;
-        while (i < length && code[i] !== '\n' && code[i] !== '\r') i++;
-        continue;
-      }
-      if (next === '*') {
-        i += 2;
-        while (i + 1 < length && !(code[i] === '*' && code[i + 1] === '/')) i++;
-        i = Math.min(length, i + 2);
-        continue;
-      }
-    }
-
-    if (ch === '"' || ch === "'" || ch === '`') {
-      const start = i;
-      const quote = ch;
-      i++;
-      let hasInterpolation = false;
-      while (i < length) {
-        const c = code[i];
-        if (c === '\\') {
-          i += 2;
-          continue;
-        }
-        if (quote === '`' && c === '$' && code[i + 1] === '{') {
-          hasInterpolation = true;
-          i += 2;
-          let depth = 1;
-          while (i < length && depth > 0) {
-            const inner = code[i];
-            if (inner === '{') depth++;
-            else if (inner === '}') depth--;
-            else if (inner === '"' || inner === "'" || inner === '`') {
-              i = skipQuoted(code, i);
-              continue;
-            }
-            i++;
-          }
-          continue;
-        }
-        if (c === quote) {
-          i++;
-          break;
-        }
-        i++;
-      }
-      const end = i;
-      if (
-        !hasInterpolation &&
-        end - start === PLACEHOLDER_BODY_LENGTH + 2 &&
-        code.startsWith(SLOT_PLACEHOLDER_PREFIX, start + 1)
-      ) {
-        const hash = code.slice(
-          start + 1 + SLOT_PLACEHOLDER_PREFIX.length,
-          end - 1
-        );
-        if (HEX_HASH.test(hash) && state.slots.has(hash)) {
-          const nextNonWs = peekNextNonWs(code, end);
-          const isObjectKey =
-            nextNonWs === ':' && (prevNonWs === '{' || prevNonWs === ',');
-          if (!isObjectKey) {
-            matches.push({ start, end, hash });
-          }
-        }
-      }
-      prevNonWs = quote;
+    if (label === 'string' && typeof token.value === 'string') {
+      rawValue = token.value;
+    } else if (
+      label === 'template' &&
+      typeof token.value === 'string' &&
+      prevToken?.type.label === '`' &&
+      nextToken?.type.label === '`'
+    ) {
+      rawValue = token.value;
+      start = prevToken.start;
+      end = nextToken.end;
+      prevToken = tokens[i - 2];
+      nextToken = tokens[i + 2];
+    } else {
       continue;
     }
 
-    if (!isWhitespace(ch)) {
-      prevNonWs = ch;
-    }
-    i++;
+    if (!rawValue.startsWith(SLOT_PLACEHOLDER_PREFIX)) continue;
+    const hash = rawValue.slice(SLOT_PLACEHOLDER_PREFIX.length);
+    if (!HEX_HASH.test(hash) || !state.slots.has(hash)) continue;
+
+    const isObjectKey =
+      nextToken?.type.label === ':' &&
+      (prevToken?.type.label === '{' || prevToken?.type.label === ',');
+    if (isObjectKey) continue;
+
+    matches.push({ start, end, hash });
   }
 
   return matches;
-}
-
-function skipQuoted(code: string, start: number): number {
-  const quote = code[start];
-  let i = start + 1;
-  while (i < code.length) {
-    const c = code[i];
-    if (c === '\\') {
-      i += 2;
-      continue;
-    }
-    if (c === quote) return i + 1;
-    i++;
-  }
-  return code.length;
-}
-
-function peekNextNonWs(code: string, start: number): string {
-  let i = start;
-  while (i < code.length && isWhitespace(code[i])) i++;
-  return i < code.length ? code[i] : '';
-}
-
-function isWhitespace(ch: string): boolean {
-  return (
-    ch === ' ' ||
-    ch === '\t' ||
-    ch === '\n' ||
-    ch === '\r' ||
-    ch === '\f' ||
-    ch === '\v'
-  );
 }
 
 /**

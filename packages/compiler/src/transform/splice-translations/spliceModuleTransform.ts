@@ -104,7 +104,14 @@ export function dropSpliceCatalogLoader(ast: t.File): boolean {
         );
         options.properties.push(disabled);
       } else if (t.isExpression(options)) {
-        args[0] = t.objectExpression([t.spreadElement(options), disabled]);
+        args[0] = t.objectExpression([
+          t.spreadElement(options),
+          t.objectProperty(
+            t.identifier('loadTranslations'),
+            t.identifier('undefined')
+          ),
+          disabled,
+        ]);
       } else {
         return;
       }

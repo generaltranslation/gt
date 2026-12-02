@@ -1,26 +1,70 @@
 export type StaticSpliceDocumentConfig = {
+  emit: 'static';
   locale: string;
   defaultLocale: string;
   locales: readonly string[];
 };
 
-const GLOBAL_KEY = '__GT_STATIC__';
+export type RuntimeSpliceDocumentConfig = {
+  emit: 'runtime';
+  defaultLocale: string;
+};
+
+export type SpliceDocumentConfig =
+  | StaticSpliceDocumentConfig
+  | RuntimeSpliceDocumentConfig;
+
+const GLOBAL_KEY = '__GT_SPLICE__';
+const SAVED_LOCALE_KEY = 'gt:pre-disable-locale';
+
+export function getSpliceDocumentConfig(): SpliceDocumentConfig | undefined {
+  if (typeof window === 'undefined') return undefined;
+  const raw = (window as unknown as Record<string, unknown>)[GLOBAL_KEY];
+  if (!raw || typeof raw !== 'object') return undefined;
+  const { emit, locale, defaultLocale, locales } = raw as Record<
+    string,
+    unknown
+  >;
+  if (typeof defaultLocale !== 'string') return undefined;
+  if (
+    emit === 'static' &&
+    typeof locale === 'string' &&
+    Array.isArray(locales)
+  ) {
+    return { emit: 'static', locale, defaultLocale, locales };
+  }
+  if (emit === 'runtime') {
+    return { emit: 'runtime', defaultLocale };
+  }
+  return undefined;
+}
 
 export function getStaticSpliceConfig():
   | StaticSpliceDocumentConfig
   | undefined {
-  if (typeof window === 'undefined') return undefined;
-  const raw = (window as unknown as Record<string, unknown>)[GLOBAL_KEY];
-  if (!raw || typeof raw !== 'object') return undefined;
-  const { locale, defaultLocale, locales } = raw as Record<string, unknown>;
-  if (
-    typeof locale !== 'string' ||
-    typeof defaultLocale !== 'string' ||
-    !Array.isArray(locales)
-  ) {
+  const config = getSpliceDocumentConfig();
+  return config?.emit === 'static' ? config : undefined;
+}
+
+export function savePreDisableLocale(locale: string): void {
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem(SAVED_LOCALE_KEY, locale);
+    }
+  } catch {
+    // Ignore storage failures in restricted contexts.
+  }
+}
+
+export function consumePreDisableLocale(): string | undefined {
+  try {
+    if (typeof sessionStorage === 'undefined') return undefined;
+    const saved = sessionStorage.getItem(SAVED_LOCALE_KEY) ?? undefined;
+    if (saved !== undefined) sessionStorage.removeItem(SAVED_LOCALE_KEY);
+    return saved;
+  } catch {
     return undefined;
   }
-  return { locale, defaultLocale, locales };
 }
 
 export function resolveStaticSpliceUrl(
