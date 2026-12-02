@@ -1,3 +1,4 @@
+import { useSyncExternalStore, type ReactNode } from 'react';
 import { createOrUpdateBrowserConditionStore } from 'gt-react';
 import { getReadonlyConditionStore } from '@generaltranslation/react-core/pure';
 import { GTProvider } from '../provider/GTProvider.client';
@@ -6,7 +7,11 @@ import {
   replaceWithLocaleURL,
 } from 'gt-tanstack-start/internal/localeRouting';
 import { ensureInitialized } from '../setup/initializeGT.client';
-import { createGTRouterWrap, readGTRouterState } from './createGTRouterWrap';
+import {
+  createGTRouterWrap,
+  readGTRouterState,
+  type GTConditionSource,
+} from './createGTRouterWrap';
 import {
   resolveIntegrationOptions,
   type RouterIntegrationOptions,
@@ -46,9 +51,7 @@ export function integrateRouter<State extends GTRouterState>(
     Provider,
     loadState,
   }: Pick<Parameters<typeof createGTRouterWrap<State>>[0], 'Provider'> & {
-    loadState: (
-      conditionStore: ReturnType<typeof getReadonlyConditionStore>
-    ) => Promise<State>;
+    loadState: (conditionStore: GTConditionSource) => Promise<State>;
   }
 ): void {
   if (integratedRouters.has(router)) return;
@@ -56,11 +59,57 @@ export function integrateRouter<State extends GTRouterState>(
   ensureInitialized();
 
   const { hydrate: originalHydrate } = router.options;
+  // Installed now rather than in hydrate: Router parses the initial location
+  // through the rewrite before hydrating.
+  const rewrite = localeRewrite
+    ? getRouterLocaleRewrite(router, () =>
+        getReadonlyConditionStore().getLocale()
+      )
+    : undefined;
+  const live =
+    !rewrite &&
+    typeof window !== 'undefined' &&
+    typeof router.invalidate === 'function'
+      ? (
+          window as {
+            __gtLive?: {
+              o?: (fn: () => void) => () => void;
+              l?: () => string | undefined;
+              g?: () => boolean | undefined;
+            };
+          }
+        ).__gtLive
+      : undefined;
+
+  function LiveRouterProvider(
+    props: State & { children: ReactNode; _syncConditions?: boolean }
+  ) {
+    const current = useSyncExternalStore(
+      gt.subscribe,
+      gt.getSnapshot,
+      () => props
+    );
+    const effective =
+      props._syncConditions === false || current === undefined
+        ? props
+        : { ...props, ...current };
+    return <Provider {...effective} />;
+  }
+
   const gt = createGTRouterWrap({
     Wrap: router.options.Wrap,
-    Provider,
+    Provider: live?.o ? LiveRouterProvider : Provider,
     // The visitor's state, for client-only roots (ssr: false) and SPA shells.
-    loadState: () => loadState(getReadonlyConditionStore()),
+    loadState: (conditions) =>
+      loadState(
+        conditions
+          ? {
+              getLocale: () => conditions.locale,
+              getRegion: () => conditions.region,
+              getEnableI18n: () => conditions.enableI18n,
+            }
+          : getReadonlyConditionStore()
+      ),
   });
   const options: Partial<GTRouterOptions> = {
     // Apply the server's locale first, so the app's hydrate callback and the
@@ -88,31 +137,12 @@ export function integrateRouter<State extends GTRouterState>(
     },
     Wrap: gt.Wrap,
   };
-  // Installed now rather than in hydrate: Router parses the initial location
-  // through the rewrite before hydrating.
-  const rewrite = localeRewrite
-    ? getRouterLocaleRewrite(router, () =>
-        getReadonlyConditionStore().getLocale()
-      )
-    : undefined;
   if (rewrite) {
     options.rewrite = rewrite;
-  } else if (
-    typeof window !== 'undefined' &&
-    typeof router.invalidate === 'function'
-  ) {
-    const live = (
-      window as {
-        __gtLive?: {
-          o?: (fn: () => void) => () => void;
-          l?: () => string | undefined;
-          g?: () => boolean | undefined;
-        };
-      }
-    ).__gtLive;
-    live?.o?.(() => {
+  } else if (live?.o) {
+    live.o(() => {
       const store = getReadonlyConditionStore();
-      gt.updateConditions({
+      void gt.updateConditions({
         locale: live.l?.() ?? store.getLocale(),
         region: store.getRegion(),
         enableI18n: live.g?.() ?? store.getEnableI18n(),

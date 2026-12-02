@@ -235,6 +235,8 @@ function createLiveSwitchInjector(
         defaultLocale: manifest.defaultLocale,
         cspNonce: nonce,
         staticSlots: options.staticSlots,
+        cookieName: manifest.cookieName,
+        enableI18nCookieName: manifest.enableI18nCookieName,
       }),
     options.cspNonce
   );
@@ -259,23 +261,245 @@ export function rewriteSsrAssetTags(
   return injector.write(rewritten) + injector.end();
 }
 
-type HtmlCompressionFormat = 'gzip' | 'deflate';
+type HtmlCompressionFormat = 'gzip' | 'deflate' | 'brotli';
 type HtmlContentEncoding = 'identity' | HtmlCompressionFormat | 'unsupported';
+
+const decompressionSupport = new WeakMap<
+  object,
+  Map<HtmlCompressionFormat, boolean>
+>();
+const compressionSupport = new WeakMap<
+  object,
+  Map<HtmlCompressionFormat, boolean>
+>();
+
+function probeStreamSupport(
+  ctor: unknown,
+  cache: WeakMap<object, Map<HtmlCompressionFormat, boolean>>,
+  format: HtmlCompressionFormat
+): boolean {
+  if (typeof ctor !== 'function') return false;
+  let byFormat = cache.get(ctor);
+  if (byFormat === undefined) {
+    byFormat = new Map();
+    cache.set(ctor, byFormat);
+  }
+  const cached = byFormat.get(format);
+  if (cached !== undefined) return cached;
+  let supported = false;
+  try {
+    new (ctor as new (format: string) => unknown)(format);
+    supported = true;
+  } catch {
+    supported = false;
+  }
+  byFormat.set(format, supported);
+  return supported;
+}
+
+function supportsDecompression(format: HtmlCompressionFormat): boolean {
+  return probeStreamSupport(
+    typeof DecompressionStream === 'function' ? DecompressionStream : undefined,
+    decompressionSupport,
+    format
+  );
+}
+
+function supportsCompression(format: HtmlCompressionFormat): boolean {
+  return probeStreamSupport(
+    typeof CompressionStream === 'function' ? CompressionStream : undefined,
+    compressionSupport,
+    format
+  );
+}
 
 function getHtmlContentEncoding(response: Response): HtmlContentEncoding {
   const encoding = response.headers.get('content-encoding');
   if (encoding === null) return 'identity';
   const normalized = encoding.trim().toLowerCase();
   if (normalized === '' || normalized === 'identity') return 'identity';
+  let format: HtmlCompressionFormat;
   if (normalized === 'gzip' || normalized === 'x-gzip') {
-    return typeof DecompressionStream === 'function' ? 'gzip' : 'unsupported';
+    format = 'gzip';
+  } else if (normalized === 'deflate') {
+    format = 'deflate';
+  } else if (normalized === 'br') {
+    format = 'brotli';
+  } else {
+    return 'unsupported';
   }
-  if (normalized === 'deflate') {
-    return typeof DecompressionStream === 'function'
-      ? 'deflate'
-      : 'unsupported';
+  return supportsDecompression(format) ? format : 'unsupported';
+}
+
+function concatBytes(chunks: readonly Uint8Array[], total: number): Uint8Array {
+  if (chunks.length === 0) return new Uint8Array(0);
+  if (chunks.length === 1) return chunks[0];
+  const combined = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
   }
-  return 'unsupported';
+  return combined;
+}
+
+function classifyStreamFormat(
+  bytes: Uint8Array,
+  format: HtmlCompressionFormat,
+  isEof: boolean
+): 'compressed' | 'plain' | 'need-more' {
+  if (bytes.byteLength === 0) return isEof ? 'plain' : 'need-more';
+  if (format === 'gzip') {
+    if (bytes[0] !== 0x1f) return 'plain';
+    if (bytes.byteLength < 2) return isEof ? 'plain' : 'need-more';
+    return bytes[1] === 0x8b ? 'compressed' : 'plain';
+  }
+  if (format === 'deflate') {
+    if ((bytes[0] & 0x0f) !== 8 || bytes[0] >> 4 > 7) return 'plain';
+    if (bytes.byteLength < 2) return isEof ? 'plain' : 'need-more';
+    return ((bytes[0] << 8) | bytes[1]) % 31 === 0 ? 'compressed' : 'plain';
+  }
+  let offset = 0;
+  if (bytes[0] === 0xef) {
+    if (bytes.byteLength < 3) return isEof ? 'compressed' : 'need-more';
+    if (bytes[1] === 0xbb && bytes[2] === 0xbf) {
+      offset = 3;
+    } else {
+      return 'compressed';
+    }
+  }
+  while (offset < bytes.byteLength && isWhitespace(bytes[offset])) {
+    offset++;
+  }
+  if (offset === bytes.byteLength) {
+    return isEof || bytes.byteLength >= 64 ? 'plain' : 'need-more';
+  }
+  if (bytes[offset] !== LESS_THAN) return 'compressed';
+  if (offset + 1 >= bytes.byteLength) return isEof ? 'compressed' : 'need-more';
+  const next = bytes[offset + 1];
+  const startsTag =
+    next === 33 ||
+    next === 63 ||
+    (next >= 65 && next <= 90) ||
+    (next >= 97 && next <= 122);
+  if (!startsTag) return 'compressed';
+  for (let i = offset; i < bytes.byteLength; i++) {
+    const b = bytes[i];
+    if (b < 0x09 || (b >= 0x0e && b <= 0x1f)) return 'compressed';
+  }
+  return 'plain';
+}
+
+/**
+ * Streams a response body whose `Content-Encoding` header names `format`,
+ * skipping decompression when the bytes are already decoded (such as a body
+ * forwarded from `fetch()`).
+ */
+function maybeDecompressStream(
+  source: ReadableStream<Uint8Array>,
+  format: HtmlCompressionFormat
+): ReadableStream<Uint8Array> {
+  const reader = source.getReader();
+  let mode: 'peeking' | 'plain' | 'decompressing' = 'peeking';
+  let peekChunks: Uint8Array[] = [];
+  let peekBytes = 0;
+  let decompReader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+  let decompWriter: WritableStreamDefaultWriter<Uint8Array> | null = null;
+  let pumpPromise: Promise<void> | null = null;
+
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      if (mode === 'peeking') {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (!done && value !== undefined && value.byteLength > 0) {
+            peekChunks.push(value);
+            peekBytes += value.byteLength;
+          }
+          const combined = concatBytes(peekChunks, peekBytes);
+          const verdict = classifyStreamFormat(combined, format, done);
+          if (verdict === 'need-more' && !done) continue;
+
+          peekChunks = [];
+          peekBytes = 0;
+
+          if (verdict === 'compressed') {
+            mode = 'decompressing';
+            const decomp = new DecompressionStream(
+              format as CompressionFormat
+            ) as unknown as TransformStream<Uint8Array, Uint8Array>;
+            decompReader = decomp.readable.getReader();
+            decompWriter = decomp.writable.getWriter();
+            const writer = decompWriter;
+            pumpPromise = (async () => {
+              try {
+                if (combined.byteLength > 0) {
+                  await writer.write(combined);
+                }
+                if (!done) {
+                  while (true) {
+                    const next = await reader.read();
+                    if (next.done) break;
+                    if (next.value !== undefined && next.value.byteLength > 0) {
+                      await writer.write(next.value);
+                    }
+                  }
+                }
+                await writer.close();
+              } catch (error) {
+                await writer.abort(error).catch(() => {});
+              }
+            })();
+            break;
+          }
+
+          mode = 'plain';
+          if (combined.byteLength > 0) {
+            controller.enqueue(combined);
+            if (done) controller.close();
+            return;
+          }
+          if (done) {
+            controller.close();
+            return;
+          }
+          break;
+        }
+      }
+
+      if (mode === 'plain') {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) {
+            controller.close();
+            return;
+          }
+          if (value !== undefined && value.byteLength > 0) {
+            controller.enqueue(value);
+            return;
+          }
+        }
+      }
+
+      while (true) {
+        const { done, value } = await decompReader!.read();
+        if (done) {
+          await pumpPromise;
+          controller.close();
+          return;
+        }
+        if (value !== undefined && value.byteLength > 0) {
+          controller.enqueue(value);
+          return;
+        }
+      }
+    },
+    async cancel(reason) {
+      await reader.cancel(reason).catch(() => {});
+      await decompReader?.cancel(reason).catch(() => {});
+      await decompWriter?.abort(reason).catch(() => {});
+    },
+  });
 }
 
 function isRewritableHtml(
@@ -338,10 +562,10 @@ function withVary(response: Response, vary: readonly string[]): Response {
 
 /**
  * A server-rendered HTML response whose chunk URLs load `locale`'s copies,
- * rewritten as it streams (including `gzip` and `deflate` responses). Responses
- * with unsupported encodings or no body are returned unchanged. A path-routed
- * document varies by its URL alone, so no `Vary` header is added unless `vary`
- * names one.
+ * rewritten as it streams (including `gzip`, `deflate`, and `br` responses
+ * when the runtime supports them). Responses with unsupported encodings or no
+ * body are returned unchanged. A path-routed document varies by its URL alone,
+ * so no `Vary` header is added unless `vary` names one.
  */
 export function wrapHtmlResponse(
   response: Response,
@@ -364,12 +588,7 @@ export function wrapHtmlResponse(
   const rewriter = target.urls.size > 0 ? new QuotedUrlRewriter(target) : null;
   let source: ReadableStream<Uint8Array> = response.body!;
   if (encoding !== 'identity') {
-    source = source.pipeThrough(
-      new DecompressionStream(encoding) as unknown as ReadableWritablePair<
-        Uint8Array,
-        Uint8Array
-      >
-    );
+    source = maybeDecompressStream(source, encoding);
   }
   let body: ReadableStream<Uint8Array> = source.pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
@@ -391,12 +610,11 @@ export function wrapHtmlResponse(
   headers.delete('content-length');
   headers.delete('etag');
   if (encoding !== 'identity') {
-    if (typeof CompressionStream === 'function') {
+    if (supportsCompression(encoding)) {
       body = body.pipeThrough(
-        new CompressionStream(encoding) as unknown as ReadableWritablePair<
-          Uint8Array,
-          Uint8Array
-        >
+        new CompressionStream(
+          encoding as CompressionFormat
+        ) as unknown as ReadableWritablePair<Uint8Array, Uint8Array>
       );
     } else {
       headers.delete('content-encoding');
