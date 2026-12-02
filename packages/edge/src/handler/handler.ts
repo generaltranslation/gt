@@ -728,15 +728,20 @@ export function createInternalGTEdgeHandler(
         ),
       });
     };
-    // A fallback store looks assets up by path alone, so it cannot tell which build owns a path several builds share
+    // A fallback store looks assets up by path alone, so it cannot tell which build owns a path when retained releases disagree on its content identity
     const previousOwners = route.isPrevious
       ? previousManifests.filter((previous) =>
           manifestHasFile(previous, route.file)
-        ).length
-      : 0;
-    if (previousOwners > 1) return redirectToCurrent();
+        )
+      : [];
+    const conflictingPreviousOwner = previousOwners.some(
+      (previous) =>
+        !previous.passthroughChunks.includes(route.file) ||
+        getLocaleHash(previous, route.locale) !== route.hash
+    );
+    if (conflictingPreviousOwner) return redirectToCurrent();
     const sharedWithCurrent =
-      previousOwners === 1 && manifestHasFile(manifest, route.file);
+      previousOwners.length > 0 && manifestHasFile(manifest, route.file);
     if (
       !sharedWithCurrent &&
       etagMatches(request.headers.get('if-none-match'), etag)

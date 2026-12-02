@@ -414,6 +414,37 @@ describe('gtEdgeVite', () => {
     }
   );
 
+  it('protects a custom headersPrefix supplied by a manifest loader in build: static preview and surfaces non-missing provider errors', async () => {
+    const client = path.join(workDir, 'dist/client');
+    await writeTree(client, {
+      'index.html': '<p>Accueil</p>',
+      'private-gt/secret.json': '["secret"]',
+    });
+    const plugin = gtEdgeVite({
+      build: 'static',
+      manifest: async () => privateManifest(),
+    });
+    plugin.configResolved({
+      root: workDir,
+      build: { outDir: 'dist/client' },
+    });
+    const origin = await serve(preview(plugin), client);
+    expect((await fetch(`${origin}/`)).status).toBe(200);
+    expect((await fetch(`${origin}/private-gt/secret.json`)).status).toBe(404);
+
+    const broken = gtEdgeVite({
+      manifest: async () => {
+        throw new Error('upstream manifest error');
+      },
+    });
+    broken.configResolved({
+      root: workDir,
+      build: { outDir: 'dist/client' },
+    });
+    const brokenOrigin = await serve(preview(broken), client);
+    expect((await fetch(`${brokenOrigin}/`)).status).toBe(500);
+  });
+
   it.each([
     ['a manifest', 'dist/client/private-gt', () => privateManifest()],
     [
@@ -560,15 +591,18 @@ describe('gtEdgeVite', () => {
     expect(existsSync(path.join(workDir, 'dist/server'))).toBe(false);
   });
 
-  it('writes each locale into every client output directory with build: static', async () => {
+  it('writes each locale into every client output directory with build: static even when headersRoot is set', async () => {
     const outputs = ['out-a', 'out-b'].map((dir) => path.join(workDir, dir));
     for (const output of outputs) await writeTree(output, buildFiles());
 
-    await closeTwoOutputs(gtEdgeVite({ build: 'static' }));
+    await closeTwoOutputs(
+      gtEdgeVite({ build: 'static', headersRoot: 'dist/server/_gt-headers' })
+    );
     for (const output of outputs) {
       expect(readBuilt(output, localized(LAZY))).toBe(SPLICED_LAZY);
       expect(existsSync(path.join(output, '_gt-headers'))).toBe(false);
     }
+    expect(existsSync(path.join(workDir, 'dist/server'))).toBe(false);
   });
 
   it('serves a static build from disk in vite preview, and never its headers', async () => {

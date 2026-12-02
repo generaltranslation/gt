@@ -222,6 +222,12 @@ function decodePathname(rawTarget: string): string {
   }
 }
 
+function isMissingManifestError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  if ((error as NodeJS.ErrnoException).code === 'ENOENT') return true;
+  return error.message.startsWith('The gt-edge manifest was not found at "');
+}
+
 /**
  * A Vite plugin that splices in `vite preview`, so a build that splices
  * translations can be checked locally, and optionally checks or statically
@@ -453,10 +459,12 @@ export function gtEdgeVite(options: GTEdgeViteOptions = {}): GTEdgeVitePlugin {
         if (handlerOptions.store) return readsClientBuild()(req, res, target);
         // A static build wrote each locale's chunks and deleted the manifest, so Vite serves them from disk
         if (build === 'static') {
-          const prefix =
-            manifest === undefined || typeof manifest === 'function'
-              ? headersPrefix
-              : (handlerOptions.headersPrefix ?? manifest.headersPrefix);
+          let prefix = headersPrefix;
+          try {
+            prefix = await previewHeadersPrefix();
+          } catch (error) {
+            if (!isMissingManifestError(error)) throw error;
+          }
           return hidesHeaders(res, target, prefix);
         }
         let prefix: string;
@@ -464,7 +472,9 @@ export function gtEdgeVite(options: GTEdgeViteOptions = {}): GTEdgeVitePlugin {
           prefix = await previewHeadersPrefix();
         } catch (error) {
           // A manifest loader reading the build fails once a static build deleted the headers
-          if (headersOnDisk(headersPrefix)) throw error;
+          if (!isMissingManifestError(error) || headersOnDisk(headersPrefix)) {
+            throw error;
+          }
           return hidesHeaders(res, target, headersPrefix);
         }
         const handle = handlerFor(prefix);
@@ -494,7 +504,11 @@ export function gtEdgeVite(options: GTEdgeViteOptions = {}): GTEdgeVitePlugin {
           existsSync(path.join(dir, manifestPath))
         );
         if (manifestDirs.length === 0) return;
-        if (headersRoot !== undefined && manifestDirs.length > 1) {
+        if (
+          headersRoot !== undefined &&
+          build !== 'static' &&
+          manifestDirs.length > 1
+        ) {
           throw new Error(
             `gt-edge (vite): refused to move the headers to \`${moveTarget(config)}\`, because several client output directories hold a splice manifest: ${manifestDirs.map((dir) => `\`${dir}\``).join(', ')}. Give the client build one output directory, or leave \`headersRoot\` unset.`
           );
