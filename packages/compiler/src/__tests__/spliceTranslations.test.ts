@@ -1094,6 +1094,42 @@ console.log(<T>Hello world</T>);
     });
   });
 
+  it('drops an unused loader from rest-destructured settings when only unrelated keys are extracted', async () => {
+    const { build } = await setUp();
+    fs.writeFileSync(
+      path.join(root, 'src/main.jsx'),
+      `import { T, initializeGTSPA } from 'gt-react';
+import fr from './_gt/fr.json';
+const { debug, ...settings } = { debug: true, locales: ['en', 'fr'], loadTranslations: () => fr };
+initializeGTSPA(settings);
+globalThis.debugFlag = debug;
+console.log(<T>Hello world</T>);
+`
+    );
+    const files = await buildApp(
+      build,
+      { mode: 'splice' },
+      { build: { modulePreload: { polyfill: false } } }
+    );
+    const manifest = JSON.parse(files['_gt-headers/manifest.json']) as Manifest;
+    const [entry] = Object.keys(manifest.chunks);
+    expect(files[entry.slice(1)]).not.toContain('Bonjour le monde');
+    const global = globalThis as {
+      config?: Record<string, unknown>;
+      debugFlag?: boolean;
+    };
+    delete global.config;
+    delete global.debugFlag;
+    await import(pathToFileURL(path.join(root, 'dist', entry)).href);
+    expect(global.debugFlag).toBe(true);
+    expect(global.config).toEqual({
+      _reload: undefined,
+      locales: ['en', 'fr'],
+      loadTranslations: undefined,
+      cacheUrl: null,
+    });
+  });
+
   it('drops the catalogs of settings only initializeGTSPA reads, and disables shared ones', async () => {
     const { build } = await setUp();
     const settings = `{ locales: ['en', 'fr'], cacheUrl: 'https://cdn', loadTranslations: (locale) => import(\`./_gt/\${locale}.json\`) }`;

@@ -213,14 +213,44 @@ function dropLoaderFromSettings(
   const declarator = binding.path;
   if (
     !declarator.isVariableDeclarator() ||
-    !t.isIdentifier(declarator.node.id) ||
     !t.isObjectExpression(declarator.node.init) ||
     declarator.parentPath.parentPath?.isExportNamedDeclaration()
   ) {
     return;
   }
-  declarator.node.init.properties =
-    declarator.node.init.properties.filter(isKeptOption);
+  const { id } = declarator.node;
+  if (t.isIdentifier(id)) {
+    declarator.node.init.properties =
+      declarator.node.init.properties.filter(isKeptOption);
+    return;
+  }
+  if (!t.isObjectPattern(id)) return;
+  const extractedKeys = new Set<string>();
+  let bindsRest = false;
+  for (const prop of id.properties) {
+    if (t.isRestElement(prop)) {
+      if (t.isIdentifier(prop.argument, { name: reference.name })) {
+        bindsRest = true;
+      }
+      continue;
+    }
+    if (!t.isObjectProperty(prop) || prop.computed) return;
+    const key = t.isIdentifier(prop.key)
+      ? prop.key.name
+      : t.isStringLiteral(prop.key)
+        ? prop.key.value
+        : undefined;
+    if (key === undefined) return;
+    extractedKeys.add(key);
+  }
+  if (!bindsRest) return;
+  const keepLoader = extractedKeys.has(LOAD_TRANSLATIONS);
+  const keepCacheUrl = extractedKeys.has(CACHE_URL);
+  declarator.node.init.properties = declarator.node.init.properties.filter(
+    (property) =>
+      (keepLoader || !isCatalogLoader(property)) &&
+      (keepCacheUrl || !isCacheUrl(property))
+  );
 }
 
 function isCacheUrl(property: t.ObjectExpression['properties'][number]) {
