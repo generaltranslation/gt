@@ -269,13 +269,31 @@ describe('gtTanstackStart', () => {
       const id = path.join(root, 'src/routes/index.tsx');
 
       expect(await runTransform(compiler, T_FIXTURE, id)).toMatch(
-        /_spliced: "@gt\/slot:[0-9a-f]{16}"/
+        /_spliced: \(\) => "@gt\/slot:[0-9a-f]{16}"/
       );
       const server = await runTransform(compiler, T_FIXTURE, id, {
         ssr: true,
       });
       expect(server).not.toContain('@gt/slot:');
       expect(server).toMatch(/_hash: "[0-9a-f]{16}"/);
+
+      const { plugins: reloadPlugins } = createPlugins(
+        {
+          experimentalCompilerOptions: {
+            type: 'babel',
+            delivery: {
+              mode: 'splice',
+              hashStrategy: 'locale',
+              liveSwitch: false,
+            },
+          },
+        },
+        OUTPUT_CONFIG
+      );
+      const reloadCompiler = findPlugin(reloadPlugins, COMPILER_PLUGIN_NAME)!;
+      expect(await runTransform(reloadCompiler, T_FIXTURE, id)).toMatch(
+        /_spliced: "@gt\/slot:[0-9a-f]{16}"/
+      );
     });
 
     it.each([
