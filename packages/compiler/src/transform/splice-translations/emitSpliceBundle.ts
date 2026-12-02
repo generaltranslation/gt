@@ -85,6 +85,16 @@ const createLostHeaderError = (file: string) =>
     fix: 'Do not rewrite chunks that hold spliced translations after the bundle is generated',
   });
 
+const createImportCycleError = (cycle: readonly string[]) =>
+  createDiagnosticMessage({
+    source: '@generaltranslation/compiler',
+    severity: 'Error',
+    whatHappened: `The chunk ${cycle[0]} holds spliced translations and is part of a circular static import between chunks`,
+    why: 'a circular static import can run a function of a spliced chunk before its const __gt table initializes, which throws a ReferenceError at startup',
+    fix: 'Break the import cycle, or change manualChunks so chunks with spliced translations do not import each other in a circle',
+    details: cycle.join(' -> '),
+  });
+
 /**
  * Writes the header of each chunk with spliced translations, and emits what
  * gt-edge serves the chunks in each locale with: the header of each chunk
@@ -127,6 +137,8 @@ export async function emitSpliceBundle(
     writeHeader(bundle, chunk, header);
   }
   const files = [...translated.keys()].sort(compareStrings);
+  const cycle = findImportCycle(chunks, files);
+  if (cycle) throw new Error(createImportCycleError(cycle));
   const headerLocation = findHeaderLocation(
     files.map((file) => bundle[file] as SpliceChunk),
     edge.headerDeclaration
@@ -327,6 +339,91 @@ function writeHeader(bundle: SpliceBundle, chunk: SpliceChunk, header: string) {
   const code = chunk.code;
   chunk.code = header + code;
   moveChunkMap(bundle, chunk, code, [{ start: 0, end: 0, content: header }]);
+}
+
+/**
+ * A static import cycle between chunks that passes through one of `files`,
+ * as the chunks from that file back to itself, found in linear time from the
+ * graph's strongly connected components.
+ */
+function findImportCycle(
+  chunks: readonly SpliceChunk[],
+  files: readonly string[]
+): string[] | undefined {
+  const graph = new Map<string, readonly string[]>(
+    chunks.map((chunk) => [chunk.fileName, chunk.imports ?? []])
+  );
+  const index = new Map<string, number>();
+  const low = new Map<string, number>();
+  const component = new Map<string, number>();
+  const stack: string[] = [];
+  const onStack = new Set<string>();
+  let components = 0;
+  const enter = (file: string) => {
+    index.set(file, index.size);
+    low.set(file, index.get(file)!);
+    stack.push(file);
+    onStack.add(file);
+  };
+  for (const root of graph.keys()) {
+    if (index.has(root)) continue;
+    enter(root);
+    const work: [file: string, next: number][] = [[root, 0]];
+    while (work.length) {
+      const frame = work[work.length - 1];
+      const [file, next] = frame;
+      const targets = graph.get(file)!;
+      if (next < targets.length) {
+        frame[1]++;
+        const target = targets[next];
+        if (!graph.has(target)) continue;
+        if (!index.has(target)) {
+          enter(target);
+          work.push([target, 0]);
+        } else if (onStack.has(target)) {
+          low.set(file, Math.min(low.get(file)!, index.get(target)!));
+        }
+        continue;
+      }
+      work.pop();
+      if (work.length) {
+        const parent = work[work.length - 1][0];
+        low.set(parent, Math.min(low.get(parent)!, low.get(file)!));
+      }
+      if (low.get(file) !== index.get(file)) continue;
+      let member: string;
+      do {
+        member = stack.pop()!;
+        onStack.delete(member);
+        component.set(member, components);
+      } while (member !== file);
+      components++;
+    }
+  }
+
+  for (const start of files) {
+    const id = component.get(start);
+    const previous = new Map<string, string>();
+    const queue = [start];
+    for (let i = 0; i < queue.length; i++) {
+      const file = queue[i];
+      for (const target of graph.get(file)!) {
+        if (component.get(target) !== id) continue;
+        if (target === start) {
+          const cycle = [start, file];
+          for (let at = file; at !== start; ) {
+            at = previous.get(at)!;
+            cycle.push(at);
+          }
+          return cycle.reverse();
+        }
+        if (previous.has(target)) continue;
+        previous.set(target, file);
+        queue.push(target);
+      }
+    }
+  }
+  return undefined;
 }
 
 function findHeaderLocation(

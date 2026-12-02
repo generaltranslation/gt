@@ -971,6 +971,96 @@ describe('a production Vite build that splices translations', () => {
     ).toBe(false);
   });
 
+  /** Writes `src` files and builds them with each named module in its own chunk. */
+  async function buildChunks(sources: Record<string, string>) {
+    const { build } = await setUp();
+    for (const [file, code] of Object.entries(sources)) {
+      fs.writeFileSync(path.join(root, 'src', file), code);
+    }
+    const names = Object.keys(sources).filter((file) => file !== 'main.jsx');
+    return buildApp(
+      build,
+      { mode: 'splice' },
+      {
+        build: {
+          rollupOptions: {
+            output: {
+              manualChunks: (id: string) =>
+                names
+                  .find((file) => id.endsWith(`/src/${file}`))
+                  ?.replace('.jsx', ''),
+            },
+          },
+        },
+      }
+    );
+  }
+
+  const CYCLE_MAIN = `import { a } from './a.jsx';
+import { b } from './b.jsx';
+console.log(a(), b());
+`;
+
+  it('rejects a spliced chunk in a circular static import between chunks', async () => {
+    await expect(
+      buildChunks({
+        'main.jsx': CYCLE_MAIN,
+        'a.jsx': `import { T } from 'gt-react';
+import { b } from './b.jsx';
+export function a() { return [<T>Hello world</T>, b]; }
+`,
+        'b.jsx': `import { a } from './a.jsx';
+export function b() { return a(); }
+`,
+      })
+    ).rejects.toThrow(
+      /circular static import[\s\S]*assets\/a-[\w-]+\.js -> assets\/b-[\w-]+\.js -> assets\/a-[\w-]+\.js/
+    );
+  });
+
+  it.each([
+    [
+      'a diamond of chunks',
+      {
+        'main.jsx': CYCLE_MAIN,
+        'a.jsx': `import { T } from 'gt-react';
+import { shared } from './shared.jsx';
+export function a() { return [<T>Hello world</T>, shared()]; }
+`,
+        'b.jsx': `import { shared } from './shared.jsx';
+export function b() { return shared(); }
+`,
+        'shared.jsx': `import { T } from 'gt-react';
+export function shared() { return <T>Lazy page</T>; }
+`,
+      },
+      ['a', 'shared'],
+    ],
+    [
+      'a circular static import between chunks without spliced messages',
+      {
+        'main.jsx': `import { T } from 'gt-react';
+${CYCLE_MAIN}console.log(<T>Hello world</T>);
+`,
+        'a.jsx': `import { b } from './b.jsx';
+export function a() { return b; }
+`,
+        'b.jsx': `import { a } from './a.jsx';
+export function b() { return a(); }
+`,
+      },
+      ['index'],
+    ],
+  ])('splices %s', async (_, sources, spliced) => {
+    const files = await buildChunks(sources);
+    const manifest = JSON.parse(files['_gt-headers/manifest.json']) as Manifest;
+    expect(
+      Object.keys(manifest.chunks).map(
+        (chunk) => /^\/assets\/(\w+)-/.exec(chunk)![1]
+      )
+    ).toEqual(spliced);
+  });
+
   it('emits a deterministic buildId in the manifest', async () => {
     const { build } = await setUp();
     const first = JSON.parse(
