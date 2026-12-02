@@ -541,12 +541,16 @@ describe('gtEdgeVite', () => {
       ),
       'provider.cjs':
         "module.exports = () => require('./dist/client/_gt-headers/manifest.json');\n",
+      'extensionless-provider.cjs':
+        "module.exports = () => require('./dist/client/_gt-headers/manifest');\n",
       'moved-provider.cjs':
         "module.exports = () => require('./dist/server/gt/manifest.json');\n",
       'unrelated-provider.cjs':
         "module.exports = () => require('./other.json');\n",
       'sidecar-provider.cjs':
         "module.exports = () => require('./dist/client/_gt-headers/manifest.json.sha256');\n",
+      'js-provider.cjs':
+        "module.exports = () => require('./dist/client/_gt-headers/manifest.js');\n",
     });
     await materializeStatic({
       distDir: client,
@@ -554,31 +558,33 @@ describe('gtEdgeVite', () => {
     });
 
     const requireFromTest = createRequire(import.meta.url);
-    const loadManifest = requireFromTest(
-      path.join(appDir, 'provider.cjs')
-    ) as () => GTSpliceManifest;
-    const previewServer = await vitePreview({
-      root: appDir,
-      configFile: false,
-      logLevel: 'silent',
-      build: { outDir: 'dist/client' },
-      preview: { host: '127.0.0.1', port: 0, strictPort: false },
-      plugins: [gtEdgeVite({ manifest: loadManifest })],
-    });
-    try {
-      const origin = previewServer.resolvedUrls?.local[0]?.replace(/\/$/, '');
-      expect(origin).toBeDefined();
-      const home = await fetch(`${origin}/`);
-      expect(home.status).toBe(200);
-      expect(await home.text()).toBe('<p>Accueil</p>');
-      const chunk = await fetch(`${origin}${localized(LAZY)}`);
-      expect(chunk.status).toBe(200);
-      expect(await chunk.text()).toBe(SPLICED_LAZY);
-      expect((await fetch(`${origin}/_gt-headers/manifest.json`)).status).toBe(
-        404
-      );
-    } finally {
-      await previewServer.close();
+    for (const file of ['provider.cjs', 'extensionless-provider.cjs']) {
+      const loadManifest = requireFromTest(
+        path.join(appDir, file)
+      ) as () => GTSpliceManifest;
+      const previewServer = await vitePreview({
+        root: appDir,
+        configFile: false,
+        logLevel: 'silent',
+        build: { outDir: 'dist/client' },
+        preview: { host: '127.0.0.1', port: 0, strictPort: false },
+        plugins: [gtEdgeVite({ manifest: loadManifest })],
+      });
+      try {
+        const origin = previewServer.resolvedUrls?.local[0]?.replace(/\/$/, '');
+        expect(origin).toBeDefined();
+        const home = await fetch(`${origin}/`);
+        expect(home.status).toBe(200);
+        expect(await home.text()).toBe('<p>Accueil</p>');
+        const chunk = await fetch(`${origin}${localized(LAZY)}`);
+        expect(chunk.status).toBe(200);
+        expect(await chunk.text()).toBe(SPLICED_LAZY);
+        expect(
+          (await fetch(`${origin}/_gt-headers/manifest.json`)).status
+        ).toBe(404);
+      } finally {
+        await previewServer.close();
+      }
     }
 
     const loadMoved = requireFromTest(
@@ -598,7 +604,11 @@ describe('gtEdgeVite', () => {
     expect(movedChunk.status).toBe(200);
     expect(await movedChunk.text()).toBe(SPLICED_LAZY);
 
-    for (const file of ['unrelated-provider.cjs', 'sidecar-provider.cjs']) {
+    for (const file of [
+      'unrelated-provider.cjs',
+      'sidecar-provider.cjs',
+      'js-provider.cjs',
+    ]) {
       const loadBroken = requireFromTest(
         path.join(appDir, file)
       ) as () => GTSpliceManifest;

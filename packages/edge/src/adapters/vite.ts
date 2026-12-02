@@ -274,14 +274,10 @@ function requiringModulePath(error: NodeModuleError): string | undefined {
   return entry.length > 0 ? entry : undefined;
 }
 
-function extractMissingModulePath(error: NodeModuleError): string | undefined {
-  const firstLine = error.message.split('\n', 1)[0];
-  const start = firstLine.indexOf("'");
-  if (start === -1) return undefined;
-  const importedFrom = firstLine.lastIndexOf("' imported from ");
-  const end = importedFrom > start ? importedFrom : firstLine.lastIndexOf("'");
-  if (end <= start) return undefined;
-  const target = firstLine.slice(start + 1, end);
+function resolveMissingModuleTarget(
+  target: string,
+  error: NodeModuleError
+): string | undefined {
   if (target.startsWith('file://')) {
     try {
       return canonicalizePath(fileURLToPath(target));
@@ -301,6 +297,32 @@ function extractMissingModulePath(error: NodeModuleError): string | undefined {
   return undefined;
 }
 
+function isMissingManifestModule(
+  error: NodeModuleError,
+  manifestFiles: ReadonlySet<string>
+): boolean {
+  const firstLine = error.message.split('\n', 1)[0];
+  const start = firstLine.indexOf("'");
+  if (start === -1) return false;
+  const importedFrom = firstLine.lastIndexOf("' imported from ");
+  const end = importedFrom > start ? importedFrom : firstLine.lastIndexOf("'");
+  if (end <= start) return false;
+  const target = firstLine.slice(start + 1, end);
+  const missing = resolveMissingModuleTarget(target, error);
+  if (missing === undefined) return false;
+  if (error.code !== 'MODULE_NOT_FOUND') {
+    return manifestFiles.has(missing);
+  }
+  const directoryOnly = target.endsWith('/') || target.endsWith('\\');
+  if (
+    !directoryOnly &&
+    (manifestFiles.has(missing) || manifestFiles.has(`${missing}.json`))
+  ) {
+    return true;
+  }
+  return manifestFiles.has(path.join(missing, 'index.json'));
+}
+
 function isMissingManifestError(
   error: unknown,
   manifestFiles: ReadonlySet<string>,
@@ -317,8 +339,7 @@ function isMissingManifestError(
     );
   }
   if (code === 'ERR_MODULE_NOT_FOUND' || code === 'MODULE_NOT_FOUND') {
-    const missing = extractMissingModulePath(moduleError);
-    return missing !== undefined && manifestFiles.has(missing);
+    return isMissingManifestModule(moduleError, manifestFiles);
   }
   return false;
 }
