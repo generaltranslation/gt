@@ -45,6 +45,26 @@ import {
   dynamicContentError,
   structuralError,
 } from './errors';
+import { objectPropertyMatchesName } from '../../utils/parsing/getObjectPropertyFromObjectExpression';
+
+/** Whether a spread in `parameters` is not overwritten by a later `propName` property. */
+function hasUnshadowedSpread(
+  parameters: t.ObjectExpression,
+  propName: string
+): boolean {
+  let shadowed = false;
+  for (let i = parameters.properties.length - 1; i >= 0; i--) {
+    const property = parameters.properties[i];
+    if (t.isSpreadElement(property)) return !shadowed;
+    if (
+      t.isObjectProperty(property) &&
+      objectPropertyMatchesName(property, propName)
+    ) {
+      shadowed = true;
+    }
+  }
+  return false;
+}
 
 /**
  * Given the children of a <T> component, constructs a JsxChildren object.
@@ -66,6 +86,7 @@ export function constructJsxChildren(
   errors: JsxValidationError[];
   value?: JsxChildren;
   containsDerive?: boolean;
+  hasDynamicSpread?: boolean;
 } {
   const errors: JsxValidationError[] = [];
 
@@ -77,6 +98,7 @@ export function constructJsxChildren(
   const children = childrenPath.node;
   let value: JsxChildren | undefined;
   let containsDerive = false;
+  let hasDynamicSpread = false;
   if (t.isArrayExpression(children)) {
     // Handle ArrayExpression
     value = [];
@@ -117,6 +139,7 @@ export function constructJsxChildren(
         return { errors };
       }
       containsDerive ||= !!validation.containsDerive;
+      hasDynamicSpread ||= !!validation.hasDynamicSpread;
       // Skip if no value
       if (validation.value === undefined) continue;
       (value as JsxChild[]).push(validation.value);
@@ -136,10 +159,11 @@ export function constructJsxChildren(
       return { errors };
     }
     containsDerive = !!validation.containsDerive;
+    hasDynamicSpread = !!validation.hasDynamicSpread;
     value = validation.value;
   }
 
-  return { errors, value, containsDerive };
+  return { errors, value, containsDerive, hasDynamicSpread };
 }
 
 /**
@@ -154,11 +178,13 @@ function constructJsxChild(
   errors: JsxValidationError[];
   value?: JsxChild;
   containsDerive?: boolean;
+  hasDynamicSpread?: boolean;
 } {
   const errors: JsxValidationError[] = [];
   const child = childPath.node;
   let value: JsxChild | undefined;
   let containsDerive = false;
+  let hasDynamicSpread = false;
 
   if (t.isCallExpression(child)) {
     // Construct JsxElement
@@ -172,6 +198,7 @@ function constructJsxChild(
       return { errors };
     }
     containsDerive = !!validation.containsDerive;
+    hasDynamicSpread = !!validation.hasDynamicSpread;
     value = validation.value;
   } else if (t.isStringLiteral(child)) {
     value = child.value;
@@ -213,7 +240,7 @@ function constructJsxChild(
     return { errors };
   }
 
-  return { errors, value, containsDerive };
+  return { errors, value, containsDerive, hasDynamicSpread };
 }
 
 /**
@@ -228,6 +255,7 @@ function constructJsxElement(
   errors: JsxValidationError[];
   value?: JsxElement | Variable;
   containsDerive?: boolean;
+  hasDynamicSpread?: boolean;
 } {
   const errors: JsxValidationError[] = [];
   const callExpr = callExprPath.node;
@@ -294,7 +322,11 @@ function constructJsxElement(
     if (variableValidation.errors.length > 0) {
       return { errors };
     }
-    return { errors, value: variableValidation.value! };
+    return {
+      errors,
+      value: variableValidation.value!,
+      hasDynamicSpread: variableValidation.hasDynamicSpread,
+    };
   }
 
   // Set the component name
@@ -357,16 +389,23 @@ function constructJsxElement(
     return { errors };
   }
 
+  const isBranch =
+    canonicalName &&
+    type === 'generaltranslation' &&
+    isBranchComponent(canonicalName);
+  const elementParameters = callExpr.arguments[1];
+  const spreadCanChangeChildren =
+    !isBranch &&
+    t.isObjectExpression(elementParameters) &&
+    hasUnshadowedSpread(elementParameters, 'children');
+
   // Construct JsxChildren. The children of a Select or a Plural are its
   // `other` branch, which constructGTProp constructs.
   const jsxChildrenValidation: ReturnType<
     typeof constructJsxChildrenForJsxElement
-  > =
-    canonicalName &&
-    type === 'generaltranslation' &&
-    isBranchComponent(canonicalName)
-      ? { errors: [] }
-      : constructJsxChildrenForJsxElement(childrenValidation.value, state, id);
+  > = isBranch
+    ? { errors: [] }
+    : constructJsxChildrenForJsxElement(childrenValidation.value, state, id);
   errors.push(...jsxChildrenValidation.errors);
   if (jsxChildrenValidation.errors.length > 0) {
     return { errors };
@@ -401,6 +440,11 @@ function constructJsxElement(
     containsDerive: !!(
       jsxChildrenValidation.containsDerive || tagValidation.containsDerive
     ),
+    hasDynamicSpread: !!(
+      spreadCanChangeChildren ||
+      jsxChildrenValidation.hasDynamicSpread ||
+      tagValidation.hasDynamicSpread
+    ),
   };
 }
 
@@ -416,6 +460,7 @@ function constructJsxChildrenForJsxElement(
   errors: JsxValidationError[];
   value?: JsxChildren;
   containsDerive?: boolean;
+  hasDynamicSpread?: boolean;
 } {
   const errors: JsxValidationError[] = [];
   const children = childrenPath?.node;
@@ -448,10 +493,12 @@ function constructGTProp(
   errors: JsxValidationError[];
   value?: GTProp;
   containsDerive?: boolean;
+  hasDynamicSpread?: boolean;
 } {
   const errors: JsxValidationError[] = [];
   const value: GTProp = {};
   let containsDerive = false;
+  let hasDynamicSpread = false;
   const args = callExprPath.node.arguments;
 
   // Validate Parameters
@@ -531,6 +578,7 @@ function constructGTProp(
           return { errors };
         }
         containsDerive ||= !!validation.containsDerive;
+        hasDynamicSpread ||= !!validation.hasDynamicSpread;
         if (validation.value) branches[name] = validation.value;
         continue;
       }
@@ -550,6 +598,7 @@ function constructGTProp(
         return { errors };
       }
       containsDerive ||= !!validation.containsDerive;
+      hasDynamicSpread ||= !!validation.hasDynamicSpread;
       if (validation.value === undefined) continue;
       branches[name] = validation.value;
     }
@@ -576,6 +625,7 @@ function constructGTProp(
     errors,
     value: Object.keys(value).length > 0 ? value : undefined,
     containsDerive,
+    hasDynamicSpread,
   };
 }
 
@@ -586,7 +636,7 @@ function constructVariable(
   canonicalName: VariableComponent,
   args: (t.ArgumentPlaceholder | t.SpreadElement | t.Expression)[],
   id: IdObject
-): { errors: string[]; value?: Variable } {
+): { errors: string[]; value?: Variable; hasDynamicSpread?: boolean } {
   const errors: string[] = [];
   // Validate Parameters
   if (args.length < 2) {
@@ -620,5 +670,9 @@ function constructVariable(
     v: VARIABLE_COMPONENT_TYPES[canonicalName],
   };
 
-  return { errors, value };
+  return {
+    errors,
+    value,
+    hasDynamicSpread: hasUnshadowedSpread(parameters, 'name'),
+  };
 }

@@ -83,6 +83,22 @@ function handleReactInvocation(
   }
 
   // Validate the arguments
+  let validation: ReturnType<typeof validateTranslationComponentArgs>;
+  try {
+    validation = validateTranslationComponentArgs(
+      callExprPath,
+      canonicalName,
+      state
+    );
+  } catch (error) {
+    if (!state.settings.disableBuildChecks) throw error;
+    state.errorTracker.addErrors([
+      error instanceof Error ? error.message : String(error),
+    ]);
+    state.stringCollector.incrementCounter();
+    return;
+  }
+
   const {
     errors,
     _hash,
@@ -93,7 +109,8 @@ function handleReactInvocation(
     requiresReview,
     hasDeriveContext,
     hasDeriveChildren,
-  } = validateTranslationComponentArgs(callExprPath, canonicalName, state);
+    hasDynamicSpread,
+  } = validation;
 
   if (errors.length > 0) {
     state.errorTracker.addErrors(errors);
@@ -102,11 +119,11 @@ function handleReactInvocation(
     return;
   }
 
-  // Calculate hash (skip when context contains derive or children contain a
-  // <Derive> element — one hash per resolved variant, so the runtime computes
-  // it; the CLI handles variant resolution)
+  // Calculate hash (skip when context contains derive, children contain a
+  // <Derive> element, or a descendant spread can supply/override children or a
+  // variable name — only the runtime knows the resolved content)
   const hash =
-    hasDeriveContext || hasDeriveChildren
+    hasDeriveContext || hasDeriveChildren || hasDynamicSpread
       ? ''
       : _hash ||
         hashSource({

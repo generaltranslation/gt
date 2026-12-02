@@ -413,9 +413,16 @@ export function Row({ name }: { name: string }) {
     expect(code).toMatch(/\$_hash:\s*"[0-9a-f]{16}"/);
   });
 
-  it('leaves dynamic, Derive, spread, and pre-hashed <T> untouched while hashing valid siblings', () => {
-    const source = `import { T, Derive, derive } from 'gt-react-native';
-export function Mixed({ text, tone, extra }: { text: string; tone: 'a' | 'b'; extra: Record<string, unknown> }) {
+  it('leaves dynamic, Derive, spread, interpolated-name, and pre-hashed <T> untouched while hashing valid siblings', () => {
+    const source = `import { T, Var, Derive, derive } from 'gt-react-native';
+export function Mixed({ text, tone, kind, extra, contentProps, varProps }: {
+  text: string;
+  tone: 'a' | 'b';
+  kind: string;
+  extra: Record<string, unknown>;
+  contentProps: Record<string, unknown>;
+  varProps: Record<string, unknown>;
+}) {
   return (
     <>
       <T>{text}</T>
@@ -423,6 +430,13 @@ export function Mixed({ text, tone, extra }: { text: string; tone: 'a' | 'b'; ex
       <T><Derive>{text}</Derive></T>
       <T context={derive(tone)}>Derived ctx</T>
       <T {...extra}>Spread</T>
+      <T><Var name={\`user-\${kind}\`}>{text}</Var></T>
+      <T><b {...contentProps} /></T>
+      <T><b children="Save" {...contentProps} /></T>
+      <T><Var {...varProps}>{text}</Var></T>
+      <T><Var name="user" {...varProps}>{text}</Var></T>
+      <T><b {...contentProps}>Shadowed spread</b></T>
+      <T><Var {...varProps} name="user">{text}</Var></T>
       <T _hash="custom-hash">Already hashed</T>
       <T>Second valid</T>
     </>
@@ -438,13 +452,34 @@ export function Mixed({ text, tone, extra }: { text: string; tone: 'a' | 'b'; ex
       source: 'Second valid',
       dataFormat: 'JSX',
     });
+    const shadowedChildHash = hashSource({
+      source: { t: 'b', i: 1, c: 'Shadowed spread' },
+      dataFormat: 'JSX',
+    });
+    const shadowedVarHash = hashSource({
+      source: { i: 1, k: 'user', v: 'v' },
+      dataFormat: 'JSX',
+    });
 
     expect(code).toContain(`<T _hash="${staticHash}">Static valid</T>`);
     expect(code).toContain(`<T _hash="${secondHash}">Second valid</T>`);
+    expect(code).toContain(
+      `<T _hash="${shadowedChildHash}"><b {...contentProps}>Shadowed spread</b></T>`
+    );
+    expect(code).toContain(
+      `<T _hash="${shadowedVarHash}"><Var {...varProps} name="user">{text}</Var></T>`
+    );
     expect(code).toContain('<T>{text}</T>');
     expect(code).toContain('<T><Derive>{text}</Derive></T>');
     expect(code).toContain('<T context={derive(tone)}>Derived ctx</T>');
     expect(code).toContain('<T {...extra}>Spread</T>');
+    expect(code).toContain('<T><Var name={`user-${kind}`}>{text}</Var></T>');
+    expect(code).toContain('<T><b {...contentProps} /></T>');
+    expect(code).toContain('<T><b children="Save" {...contentProps} /></T>');
+    expect(code).toContain('<T><Var {...varProps}>{text}</Var></T>');
+    expect(code).toContain(
+      '<T><Var name="user" {...varProps}>{text}</Var></T>'
+    );
     expect(code).toContain('<T _hash="custom-hash">Already hashed</T>');
   });
 
