@@ -13,7 +13,12 @@ import {
   matchSlotsRequest,
   validateRawPathTarget,
 } from '../core/routing.js';
-import { spliceChunkStream } from '../core/splice.js';
+import { collapseSeparators, stripTrailingSlashes } from '../core/slashes.js';
+import {
+  GTSpliceError,
+  normalizeHeaderReplacement,
+  spliceChunkStream,
+} from '../core/splice.js';
 import type {
   AssetBody,
   AssetStore,
@@ -164,7 +169,7 @@ function safeDecode(value: string): string {
 
 function isUnderPrefix(pathname: string, prefix: string): boolean {
   const path = pathname.toLowerCase();
-  const base = prefix.toLowerCase().replace(/\/+$/, '');
+  const base = stripTrailingSlashes(prefix.toLowerCase());
   return path === base || path.startsWith(`${base}/`);
 }
 
@@ -173,7 +178,7 @@ function targetsAnyPrefix(
   rawTarget: string,
   prefixes: readonly string[]
 ): boolean {
-  const rawPath = safeDecode(rawPathOf(rawTarget)).replace(/[\\/]+/g, '/');
+  const rawPath = collapseSeparators(safeDecode(rawPathOf(rawTarget)));
   return prefixes.some(
     (prefix) =>
       isUnderPrefix(url.pathname, prefix) || isUnderPrefix(rawPath, prefix)
@@ -221,25 +226,26 @@ function cancelBody(body: ReadableStream<Uint8Array> | null | undefined): void {
   if (body) body.cancel().catch(() => undefined);
 }
 
-function withoutBody(response: Response): Response {
-  cancelBody(response.body);
-  return new Response(null, {
-    status: response.status,
-    statusText: response.statusText,
-    headers: response.headers,
-  });
-}
-
 function etagMatches(ifNoneMatch: string | null, etag: string): boolean {
   if (ifNoneMatch === null) return false;
   return ifNoneMatch.split(',').some((candidate) => {
     const value = candidate.trim();
-    return value === '*' || value.replace(/^W\//, '') === etag;
+    return (
+      value === '*' ||
+      (value.startsWith('W/') ? value.slice(2) : value) === etag
+    );
   });
 }
 
-function trimHeaderJson(text: string): string {
-  return text.replace(/[\s;]+$/, '').replace(/^\s+/, '');
+function slotsJson(
+  header: string
+): { ok: true; json: string } | { ok: false; error: GTSpliceError } {
+  try {
+    return { ok: true, json: normalizeHeaderReplacement(header) };
+  } catch (error) {
+    if (error instanceof GTSpliceError) return { ok: false, error };
+    throw error;
+  }
 }
 
 function looksLikeDocumentPath(pathname: string): boolean {
@@ -277,7 +283,7 @@ function deriveFallbackHeadersPrefixes(
 ): string[] {
   const prefixes = new Set<string>([DEFAULT_HEADERS_PREFIX]);
   if (headersPrefix) {
-    prefixes.add(headersPrefix.replace(/\/+$/, '') || DEFAULT_HEADERS_PREFIX);
+    prefixes.add(stripTrailingSlashes(headersPrefix) || DEFAULT_HEADERS_PREFIX);
   }
   if (manifestPath) {
     const normalized = manifestPath.startsWith('/')
@@ -304,9 +310,21 @@ async function readText(asset: AssetBody | null): Promise<string | null> {
   return new Response(asset.body).text();
 }
 
+export type InternalGTEdgeHandler = GTEdgeHandler & {
+  /** Answers 404 when the target is in the private headers directory, without routing it. */
+  rejectPrivateTarget(url: URL, rawTarget: string): Promise<Response | null>;
+};
+
 export function createGTEdgeHandler(
   options: GTEdgeHandlerOptions
 ): GTEdgeHandler {
+  const { handle } = createInternalGTEdgeHandler(options);
+  return { handle };
+}
+
+export function createInternalGTEdgeHandler(
+  options: GTEdgeHandlerOptions
+): InternalGTEdgeHandler {
   const plugins: GTEdgePlugin[] = [...(options.plugins ?? [])];
   if (options.hooks) plugins.push({ name: 'hooks', ...options.hooks });
   const runner = createPluginRunner(plugins);
@@ -352,16 +370,29 @@ export function createGTEdgeHandler(
     return resolver;
   };
 
-  const readChunk = async (path: string): Promise<AssetBody | null> =>
-    (await store.getChunk(path)) ??
-    (store.getFallbackAsset ? store.getFallbackAsset(path) : null);
+  const readFallback = async (path: string): Promise<AssetBody | null> =>
+    store.getFallbackAsset ? store.getFallbackAsset(path) : null;
 
-  const readHeader = async (path: string): Promise<string | null> => {
-    const header = await store.getHeader(path);
-    if (header !== null) return header;
-    return store.getFallbackAsset
-      ? readText(await store.getFallbackAsset(path))
-      : null;
+  const readChunk = async (
+    path: string,
+    isPrevious: boolean
+  ): Promise<AssetBody | null> => {
+    if (isPrevious) {
+      return (await readFallback(path)) ?? store.getChunk(path);
+    }
+    return (await store.getChunk(path)) ?? readFallback(path);
+  };
+
+  const readHeader = async (
+    path: string,
+    isPrevious: boolean
+  ): Promise<string | null> => {
+    if (isPrevious) {
+      return (
+        (await readText(await readFallback(path))) ?? store.getHeader(path)
+      );
+    }
+    return (await store.getHeader(path)) ?? readText(await readFallback(path));
   };
 
   const internalHeader = options.internalHeader ?? INTERNAL_FETCH_HEADER;
@@ -459,11 +490,26 @@ export function createGTEdgeHandler(
     }
     if (cached) {
       await runner.observe('onCacheHit', chunkEvent, requestEvent);
-      return request.method === 'HEAD' ? withoutBody(cached) : cached;
+      const headers = finalize(
+        new Headers(cached.headers),
+        {
+          request,
+          kind: 'chunk',
+          locale: route.locale,
+          file: route.file,
+          spliced: true,
+        },
+        requestEvent
+      );
+      if (request.method === 'HEAD') {
+        cancelBody(cached.body);
+        return new Response(null, { status: cached.status, headers });
+      }
+      return new Response(cached.body, { status: cached.status, headers });
     }
     await runner.observe('onCacheMiss', chunkEvent, requestEvent);
 
-    const chunk = await readChunk(route.file);
+    const chunk = await readChunk(route.file, route.isPrevious);
     if (!chunk) {
       return (
         (await runner.onMissingAsset({
@@ -477,7 +523,7 @@ export function createGTEdgeHandler(
 
     let header: string | null = null;
     try {
-      header = await readHeader(route.headerFile);
+      header = await readHeader(route.headerFile, route.isPrevious);
     } catch (error) {
       runner.reportError(error, requestEvent);
     }
@@ -540,23 +586,13 @@ export function createGTEdgeHandler(
       return fallbackResponse(result.stream, request, route, requestEvent);
     }
 
-    const headers = finalize(
-      new Headers({
-        'Content-Type': JS_CONTENT_TYPE,
-        'Cache-Control': IMMUTABLE_CACHE_CONTROL,
-        'CDN-Cache-Control': IMMUTABLE_CACHE_CONTROL,
-        ETag: etag,
-        'X-Content-Type-Options': 'nosniff',
-      }),
-      {
-        request,
-        kind: 'chunk',
-        locale: route.locale,
-        file: route.file,
-        spliced: true,
-      },
-      requestEvent
-    );
+    const headers = new Headers({
+      'Content-Type': JS_CONTENT_TYPE,
+      'Cache-Control': IMMUTABLE_CACHE_CONTROL,
+      'CDN-Cache-Control': IMMUTABLE_CACHE_CONTROL,
+      ETag: etag,
+      'X-Content-Type-Options': 'nosniff',
+    });
 
     let body: ReadableStream<Uint8Array> = result.stream;
     if (cachingEnabled) {
@@ -574,6 +610,18 @@ export function createGTEdgeHandler(
         .catch((error: unknown) => runner.reportError(error, requestEvent));
       ctx?.waitUntil?.(pending);
     }
+
+    finalize(
+      headers,
+      {
+        request,
+        kind: 'chunk',
+        locale: route.locale,
+        file: route.file,
+        spliced: true,
+      },
+      requestEvent
+    );
 
     if (request.method === 'HEAD') {
       cancelBody(body);
@@ -617,18 +665,30 @@ export function createGTEdgeHandler(
     })) ??
     plainResponse(404, 'Not Found', { 'x-gt-edge-error': 'missing-slots' });
 
+  const malformedSlots = (
+    requestEvent: GTEdgeRequestEvent,
+    error: GTSpliceError
+  ): Response => {
+    runner.reportError(error, requestEvent);
+    return plainResponse(500, 'Internal Server Error', {
+      'x-gt-edge-error': 'malformed-slots',
+    });
+  };
+
   const handleSlot = async (
     route: SlotRoute,
     requestEvent: GTEdgeRequestEvent
   ): Promise<Response> => {
-    const header = await readHeader(route.headerFile);
+    const header = await readHeader(route.headerFile, route.isPrevious);
     if (header === null) {
       return missingSlots(requestEvent, route.headerFile, route.locale);
     }
+    const slots = slotsJson(header);
+    if (!slots.ok) return malformedSlots(requestEvent, slots.error);
     const liveSwitch =
       route.manifest.liveSwitch ?? requestEvent.manifest.liveSwitch;
     return slotsResponse(
-      trimHeaderJson(header),
+      slots.json,
       liveSwitch ? liveSwitch.slotsCacheControl : NO_STORE_CACHE_CONTROL,
       requestEvent.request,
       { request: requestEvent.request, kind: 'slot', locale: route.locale },
@@ -641,7 +701,9 @@ export function createGTEdgeHandler(
     requestEvent: GTEdgeRequestEvent
   ): Promise<Response> => {
     const headers = await Promise.all(
-      route.entries.map((entry) => readHeader(entry.headerFile))
+      route.entries.map((entry) =>
+        readHeader(entry.headerFile, entry.isPrevious)
+      )
     );
     const parts: string[] = [];
     for (let i = 0; i < route.entries.length; i++) {
@@ -650,7 +712,9 @@ export function createGTEdgeHandler(
       if (header === null || header === undefined) {
         return missingSlots(requestEvent, entry.headerFile, route.locale);
       }
-      parts.push(`${JSON.stringify(entry.id)}:${trimHeaderJson(header)}`);
+      const slots = slotsJson(header);
+      if (!slots.ok) return malformedSlots(requestEvent, slots.error);
+      parts.push(`${JSON.stringify(entry.id)}:${slots.json}`);
     }
     const liveSwitch = route.manifest.liveSwitch;
     return slotsResponse(
@@ -788,67 +852,101 @@ export function createGTEdgeHandler(
     return null;
   };
 
-  return {
-    async handle(request, ctx) {
-      if (isInternalRequest(request)) return null;
+  const targetsPrivateHeaders = (
+    url: URL,
+    rawTarget: string,
+    prefixes: readonly string[]
+  ): boolean =>
+    prefixes.some(
+      (prefix) =>
+        isPrivateHeadersPath(rawTarget, prefix) ||
+        isPrivateHeadersPath(url.pathname, prefix)
+    );
 
-      const url = new URL(request.url);
-      const rawTarget = ctx?.rawTarget ?? requestTargetFromUrl(request.url);
-
-      let manifest: GTSpliceManifest;
-      let previousManifests: readonly GTSpliceManifest[];
-      try {
-        [manifest, previousManifests] = await Promise.all([
-          loadManifest(),
-          loadPreviousManifests(),
-        ]);
-      } catch (error) {
-        runner.reportError(error, undefined);
-        if (
-          fallbackHeadersPrefixes.some(
-            (prefix) =>
-              isPrivateHeadersPath(rawTarget, prefix) ||
-              isPrivateHeadersPath(url.pathname, prefix)
-          )
-        ) {
-          return plainResponse(404, 'Not Found');
-        }
-        if (targetsAnyPrefix(url, rawTarget, [DEFAULT_CHUNK_PREFIX])) {
-          return plainResponse(503, 'Service Unavailable');
-        }
-        return null;
+  const loadManifests = async (): Promise<
+    | {
+        ok: true;
+        manifest: GTSpliceManifest;
+        previous: readonly GTSpliceManifest[];
       }
+    | { ok: false }
+  > => {
+    const [current, previous] = await Promise.allSettled([
+      loadManifest(),
+      loadPreviousManifests(),
+    ]);
+    if (current.status === 'rejected') {
+      runner.reportError(current.reason, undefined);
+      return { ok: false };
+    }
+    if (previous.status === 'rejected') {
+      runner.reportError(previous.reason, undefined);
+      return { ok: true, manifest: current.value, previous: [] };
+    }
+    return { ok: true, manifest: current.value, previous: previous.value };
+  };
 
-      if (
-        isPrivateHeadersPath(rawTarget, manifest.headersPrefix) ||
-        isPrivateHeadersPath(url.pathname, manifest.headersPrefix)
-      ) {
+  const rejectPrivateTarget = async (
+    url: URL,
+    rawTarget: string
+  ): Promise<Response | null> => {
+    let prefixes = fallbackHeadersPrefixes;
+    try {
+      prefixes = [(await loadManifest()).headersPrefix];
+    } catch (error) {
+      runner.reportError(error, undefined);
+    }
+    return targetsPrivateHeaders(url, rawTarget, prefixes)
+      ? plainResponse(404, 'Not Found')
+      : null;
+  };
+
+  const handle: GTEdgeHandler['handle'] = async (request, ctx) => {
+    if (isInternalRequest(request)) return null;
+
+    const url = new URL(request.url);
+    const rawTarget = ctx?.rawTarget ?? requestTargetFromUrl(request.url);
+
+    const loaded = await loadManifests();
+    if (!loaded.ok) {
+      if (targetsPrivateHeaders(url, rawTarget, fallbackHeadersPrefixes)) {
         return plainResponse(404, 'Not Found');
       }
-
-      if (
-        !validateRawPathTarget(rawTarget).ok &&
-        targetsAnyPrefix(url, rawTarget, gtPrefixes(manifest))
-      ) {
-        return plainResponse(400, 'Bad Request');
+      if (targetsAnyPrefix(url, rawTarget, [DEFAULT_CHUNK_PREFIX])) {
+        return plainResponse(503, 'Service Unavailable');
       }
+      return null;
+    }
+    const { manifest, previous: previousManifests } = loaded;
 
-      const requestEvent: GTEdgeRequestEvent = {
-        request,
-        rawTarget,
-        url,
-        manifest,
-      };
-      try {
-        const shortCircuit = await runner.onRequest(requestEvent);
-        if (shortCircuit) return shortCircuit;
-        return await handleRoutes(requestEvent, previousManifests, ctx);
-      } catch (error) {
-        runner.reportError(error, requestEvent);
-        return plainResponse(500, 'Internal Server Error');
-      }
-    },
+    if (targetsPrivateHeaders(url, rawTarget, [manifest.headersPrefix])) {
+      return plainResponse(404, 'Not Found');
+    }
+
+    if (
+      !validateRawPathTarget(rawTarget).ok &&
+      targetsAnyPrefix(url, rawTarget, gtPrefixes(manifest))
+    ) {
+      return plainResponse(400, 'Bad Request');
+    }
+
+    const requestEvent: GTEdgeRequestEvent = {
+      request,
+      rawTarget,
+      url,
+      manifest,
+    };
+    try {
+      const shortCircuit = await runner.onRequest(requestEvent);
+      if (shortCircuit) return shortCircuit;
+      return await handleRoutes(requestEvent, previousManifests, ctx);
+    } catch (error) {
+      runner.reportError(error, requestEvent);
+      return plainResponse(500, 'Internal Server Error');
+    }
   };
+
+  return { handle, rejectPrivateTarget };
 }
 
 function gtPrefixes(manifest: GTSpliceManifest): string[] {

@@ -3,6 +3,7 @@ import { createNodeHandler, type NodeHandlerOptions } from './node.js';
 
 export type ExpressLikeRequest = IncomingMessage & {
   originalUrl?: string;
+  baseUrl?: string;
 };
 
 export type ExpressLikeResponse = ServerResponse;
@@ -10,6 +11,18 @@ export type ExpressLikeResponse = ServerResponse;
 export type ExpressNextFunction = (error?: unknown) => void;
 
 export type ExpressMiddlewareOptions = NodeHandlerOptions;
+
+/** The mount-relative request target, spelled as the client sent it when Express kept that spelling. */
+function mountRelativeTarget(req: ExpressLikeRequest): string {
+  const url = req.url ?? '/';
+  const { originalUrl, baseUrl = '' } = req;
+  if (originalUrl === undefined) return url;
+  if (baseUrl === '') return originalUrl;
+  if (!originalUrl.startsWith(baseUrl)) return url;
+  const rest = originalUrl.slice(baseUrl.length);
+  if (rest === '' || rest.startsWith('?')) return `/${rest}`;
+  return rest.startsWith('/') ? rest : url;
+}
 
 export function createExpressMiddleware(
   options: ExpressMiddlewareOptions
@@ -20,7 +33,7 @@ export function createExpressMiddleware(
 ) => void {
   const handle = createNodeHandler(options);
   return (req, res, next) => {
-    handle(req, res, req.originalUrl ?? req.url ?? '/').then(
+    handle(req, res, mountRelativeTarget(req)).then(
       (handled) => {
         if (!handled) next();
       },

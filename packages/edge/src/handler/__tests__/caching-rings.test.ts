@@ -483,6 +483,40 @@ describe('MemoryLruCache', () => {
     expect(cache.byteSize).toBe(0);
   });
 
+  it('stops reading an undeclared-length stream once it passes maxBytes', async () => {
+    const cancel = vi.fn();
+    let pulls = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls++;
+        controller.enqueue(new Uint8Array(4));
+      },
+      cancel,
+    });
+    const cache = new MemoryLruCache({ maxBytes: 10 });
+    await cache.put('a', new Response(body));
+    expect(pulls).toBe(3);
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(cache.size).toBe(0);
+    expect(cache.byteSize).toBe(0);
+  });
+
+  it('caches an undeclared-length stream within maxBytes', async () => {
+    const pieces = [new Uint8Array([1, 2]), new Uint8Array([3])];
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        const piece = pieces.shift();
+        if (piece) controller.enqueue(piece);
+        else controller.close();
+      },
+    });
+    const cache = new MemoryLruCache({ maxBytes: 10 });
+    await cache.put('a', new Response(body));
+    expect(cache.byteSize).toBe(3);
+    const cached = await cache.match('a', request);
+    expect([...new Uint8Array(await cached!.arrayBuffer())]).toEqual([1, 2, 3]);
+  });
+
   it('returns a fresh Response on every match', async () => {
     const cache = new MemoryLruCache();
     await cache.put(
@@ -654,6 +688,98 @@ describe('FetchAssetStore', () => {
     const { calls, fetchFn } = fetchStub(new Response('[]'));
     await new FetchAssetStore({ origin: ORIGIN, fetch: fetchFn }).getText('/a');
     expect(calls[0]!.headers.get(INTERNAL_FETCH_HEADER)).toBeNull();
+  });
+
+  it.each(['text/html; charset=utf-8', 'TEXT/HTML', 'application/xhtml+xml'])(
+    'treats a 200 %s SPA fallback as a missing chunk or header',
+    async (contentType) => {
+      const cancel = vi.fn();
+      const html = () => {
+        let sent = false;
+        return new Response(
+          new ReadableStream({
+            pull(controller) {
+              if (sent) return controller.close();
+              sent = true;
+              controller.enqueue(new TextEncoder().encode('<!doctype html>'));
+            },
+            cancel,
+          }),
+          { headers: { 'content-type': contentType } }
+        );
+      };
+      const { fetchFn } = fetchStub(html(), html(), html());
+      const store = new FetchAssetStore({ origin: ORIGIN, fetch: fetchFn });
+      expect(await store.getChunk(FILE)).toBeNull();
+      expect(await store.getHeader(FR_HEADER_FILE)).toBeNull();
+      expect(cancel).toHaveBeenCalledTimes(2);
+      const document = await store.getDocument('/index.html');
+      expect(await new Response(document?.body).text()).toBe('<!doctype html>');
+    }
+  );
+
+  it('keeps the internal secret on same-origin redirects only', async () => {
+    const { calls, fetchFn } = fetchStub(
+      new Response(null, {
+        status: 302,
+        headers: { location: '/moved/app.js' },
+      }),
+      new Response(null, {
+        status: 307,
+        headers: { location: 'https://evil.example/steal.js' },
+      }),
+      new Response(null, {
+        status: 301,
+        headers: { location: `${ORIGIN}/final.js` },
+      }),
+      new Response('code')
+    );
+    const store = new FetchAssetStore({
+      origin: ORIGIN,
+      fetch: fetchFn,
+      internalSecret: 's3cret',
+      internalHeader: 'X-Custom-Loop',
+      headers: { 'x-extra': '1' },
+    });
+    const asset = await store.getChunk(FILE);
+    expect(await new Response(asset?.body).text()).toBe('code');
+    expect(
+      calls.map((call) => [
+        call.url,
+        call.redirect,
+        call.headers.get('x-custom-loop'),
+        call.headers.get('x-extra'),
+      ])
+    ).toEqual([
+      [`${ORIGIN}${FILE}`, 'manual', 's3cret', '1'],
+      [`${ORIGIN}/moved/app.js`, 'manual', 's3cret', '1'],
+      ['https://evil.example/steal.js', 'manual', null, '1'],
+      [`${ORIGIN}/final.js`, 'manual', 's3cret', '1'],
+    ]);
+  });
+
+  it('stops following redirects after five hops', async () => {
+    const redirect = () =>
+      new Response(null, { status: 302, headers: { location: '/loop.js' } });
+    const { calls, fetchFn } = fetchStub(
+      ...Array.from({ length: 6 }, redirect)
+    );
+    const store = new FetchAssetStore({
+      origin: ORIGIN,
+      fetch: fetchFn,
+      internalSecret: 's3cret',
+      retries: 0,
+    });
+    await expect(store.getChunk(FILE)).rejects.toThrow(/302/);
+    expect(calls).toHaveLength(6);
+  });
+
+  it('lets fetch follow redirects when no secret is configured', async () => {
+    const { calls, fetchFn } = fetchStub(new Response('code'));
+    await new FetchAssetStore({ origin: ORIGIN, fetch: fetchFn }).getChunk(
+      FILE
+    );
+    expect(calls[0]!.redirect).toBe('follow');
   });
 
   it('returns null on 404', async () => {

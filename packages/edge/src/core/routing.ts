@@ -3,6 +3,7 @@ import {
   HASH_TOKEN_PATTERN,
   LOCALE_TOKEN_PATTERN,
 } from './constants.js';
+import { isWhitespace, trimEnd } from './slashes.js';
 import type {
   GTChunkEntry,
   GTSpliceManifest,
@@ -16,7 +17,6 @@ const ENCODED_NUL = /%00/;
 const ENCODED_SEPARATOR = /%(?:2f|5c)/i;
 const PERCENT_ESCAPE = /%([0-9A-Fa-f]{2})/g;
 const ENCODED_DOT = /%2e/gi;
-const TRAILING_DOTS_AND_SPACES = /[.\s]+$/;
 
 export function hasControlCharacter(value: string): boolean {
   for (let index = 0; index < value.length; index++) {
@@ -95,7 +95,10 @@ function lenientSegments(rawTarget: string): string[] {
       segments.pop();
       continue;
     }
-    const trimmed = segment.replace(TRAILING_DOTS_AND_SPACES, '');
+    const trimmed = trimEnd(
+      segment,
+      (code) => code === 0x2e || isWhitespace(code)
+    );
     if (trimmed !== '') segments.push(trimmed);
   }
   return segments;

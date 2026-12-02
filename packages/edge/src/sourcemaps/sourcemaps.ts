@@ -3,6 +3,7 @@ import {
   HASH_TOKEN_PATTERN,
   LOCALE_TOKEN_PATTERN,
 } from '../core/constants.js';
+import { stripTrailingSlashes } from '../core/slashes.js';
 
 export type SourcemapNormalizeOptions = {
   chunkPrefix?: string;
@@ -46,7 +47,7 @@ function innerSource(pattern: RegExp): string {
 function localizedSegmentPattern(chunkPrefix: string): RegExp {
   const cached = patternCache.get(chunkPrefix);
   if (cached) return cached;
-  const prefix = escapeRegExp(chunkPrefix.replace(/\/+$/, ''));
+  const prefix = escapeRegExp(stripTrailingSlashes(chunkPrefix));
   const pattern = new RegExp(
     `(^|[\\s(@"'\`=]|[A-Za-z][A-Za-z0-9+.-]*:\\/\\/[^/\\s()"'\`]*)` +
       `${prefix}\\/${innerSource(LOCALE_TOKEN_PATTERN)}\\/${innerSource(HASH_TOKEN_PATTERN)}(?=\\/)`,
@@ -148,26 +149,22 @@ export function createSentryBeforeSend(
   };
 }
 
+/**
+ * Datadog RUM `beforeSend`: rewrites `error.stack` and `error.resource.url` in
+ * place, as Datadog only keeps in-place edits, and returns `true` to send the event.
+ */
 export function createDatadogBeforeSend(
   options: SourcemapNormalizeOptions = {}
-): <T extends DatadogEventLike>(event: T) => T {
-  return <T extends DatadogEventLike>(event: T): T => {
+): (event: DatadogEventLike) => boolean {
+  return (event) => {
     const error = event.error;
-    if (!error) return event;
-    const stack =
-      error.stack === undefined ? undefined : normalize(error.stack, options);
-    const resourceUrl =
-      error.resource?.url === undefined
-        ? undefined
-        : normalize(error.resource.url, options);
-    if (stack === error.stack && resourceUrl === error.resource?.url) {
-      return event;
+    if (!error) return true;
+    if (error.stack !== undefined) {
+      error.stack = normalize(error.stack, options);
     }
-    const nextError = { ...error };
-    if (stack !== undefined) nextError.stack = stack;
-    if (resourceUrl !== undefined && error.resource) {
-      nextError.resource = { ...error.resource, url: resourceUrl };
+    if (error.resource?.url !== undefined) {
+      error.resource.url = normalize(error.resource.url, options);
     }
-    return { ...event, error: nextError };
+    return true;
   };
 }

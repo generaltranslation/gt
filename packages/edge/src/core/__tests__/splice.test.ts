@@ -171,11 +171,25 @@ describe('normalizeHeaderReplacement', () => {
     expect(normalizeHeaderReplacement('  ["a"]')).toBe('  ["a"]');
   });
 
+  it('escapes U+2028 and U+2029 so the header stays one line in every engine', () => {
+    const normalized = normalizeHeaderReplacement('["a\u2028b\u2029c"]');
+    expect(normalized).toBe('["a\\u2028b\\u2029c"]');
+    expect(JSON.parse(normalized)).toEqual(['a\u2028b\u2029c']);
+  });
+
   it('rejects empty and multiline replacements', () => {
     for (const value of ['', '\n', ';\n', ' ; \r\n']) {
       expect(() => normalizeHeaderReplacement(value)).toThrow(GTSpliceError);
     }
-    for (const value of ['["a",\n"b"]', '["a"]\r["b"]']) {
+    for (const value of [
+      '["a",\n"b"]',
+      '["a"]\r["b"]',
+      '["Bonjour"',
+      '["Bonjour","Au rev',
+      '{"0":"a"}',
+      '"a"',
+      '["a"]garbage',
+    ]) {
       try {
         normalizeHeaderReplacement(value);
         expect.unreachable();
@@ -413,6 +427,12 @@ describe('spliceChunkBytes', () => {
         source: englishSource,
         code: 'invalid-replacement',
         header: '["a",\n"b"]',
+      },
+      {
+        name: 'truncated JSON replacement',
+        source: englishSource,
+        code: 'invalid-replacement',
+        header: '["Bonjour"',
       },
       {
         name: 'multiline wrapper',

@@ -4,6 +4,7 @@ export {
   verifyBuildOutput,
   type MaterializeStaticOptions,
   type MaterializeStaticResult,
+  type MaterializeStaticWarning,
   type VerifyBuildIssue,
   type VerifyBuildOutputOptions,
   type VerifyBuildOutputResult,

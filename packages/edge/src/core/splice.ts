@@ -18,7 +18,13 @@ const NEWLINE_WORD = 0x0a0a0a0a;
 const LOW_BITS = 0x01010101;
 const HIGH_BITS = 0x80808080;
 
+const LINE_SEPARATORS = /[\u2028\u2029]/g;
+
 const encoder = new TextEncoder();
+
+function escapeLineSeparator(character: string): string {
+  return character === '\u2028' ? '\\u2028' : '\\u2029';
+}
 
 type IndexableBuffer = {
   indexOf(value: number, byteOffset?: number): number;
@@ -128,7 +134,22 @@ export function normalizeHeaderReplacement(headerJson: string): string {
       'The replacement header spans more than one line.'
     );
   }
-  return normalized;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(normalized);
+  } catch {
+    throw new GTSpliceError(
+      'invalid-replacement',
+      'The replacement header is not valid JSON.'
+    );
+  }
+  if (!Array.isArray(parsed)) {
+    throw new GTSpliceError(
+      'invalid-replacement',
+      'The replacement header is not a JSON array.'
+    );
+  }
+  return normalized.replace(LINE_SEPARATORS, escapeLineSeparator);
 }
 
 export type HeaderCursorState =

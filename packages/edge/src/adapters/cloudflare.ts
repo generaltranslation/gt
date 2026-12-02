@@ -1,4 +1,5 @@
 import { WebCacheAdapter, type WebCacheLike } from '../caches/caches.js';
+import { isHtmlContentType } from '../core/contentType.js';
 import type {
   AssetBody,
   AssetStore,
@@ -6,6 +7,11 @@ import type {
   GTEdgeHandler,
   GTEdgeHandlerOptions,
 } from '../core/types.js';
+import {
+  stripLeadingSlashes,
+  stripSlashes,
+  stripTrailingSlashes,
+} from '../core/slashes.js';
 import { createGTEdgeHandler } from '../handler/handler.js';
 
 export type CloudflareFetcherLike = {
@@ -56,9 +62,7 @@ const DEFAULT_ASSETS_ORIGIN = 'https://assets.gt-edge.invalid';
 const MAX_ASSET_REDIRECTS = 2;
 
 function isHtmlResponse(response: Response): boolean {
-  return (response.headers.get('content-type') ?? '')
-    .toLowerCase()
-    .includes('text/html');
+  return isHtmlContentType(response.headers.get('content-type'));
 }
 
 function discard(response: Response): void {
@@ -94,10 +98,9 @@ export class CloudflareAssetsStore implements AssetStore {
   constructor(options: CloudflareAssetsStoreOptions) {
     this.#assets = options.assets;
     this.#r2 = options.r2;
-    this.#r2Prefix = (options.r2Prefix ?? '').replace(/^\/+|\/+$/g, '');
-    this.#origin = (options.origin ?? DEFAULT_ASSETS_ORIGIN).replace(
-      /\/+$/,
-      ''
+    this.#r2Prefix = stripSlashes(options.r2Prefix ?? '');
+    this.#origin = stripTrailingSlashes(
+      options.origin ?? DEFAULT_ASSETS_ORIGIN
     );
   }
 
@@ -128,7 +131,7 @@ export class CloudflareAssetsStore implements AssetStore {
   }
 
   #r2Key(assetPath: string): string {
-    const key = assetPath.replace(/^\/+/, '');
+    const key = stripLeadingSlashes(assetPath);
     return this.#r2Prefix ? `${this.#r2Prefix}/${key}` : key;
   }
 
@@ -194,6 +197,30 @@ function resolveDefaultCache(): CacheStore | false {
   return platformCache ? new WebCacheAdapter(platformCache) : false;
 }
 
+/**
+ * Cloudflare serves a matching static asset before invoking the Worker, which
+ * would publish `_gt-headers/` and skip splicing, so set
+ * `assets.run_worker_first` to `true` or to routes covering the chunk prefix,
+ * the headers prefix and any SPA documents:
+ *
+ * ```jsonc
+ * // wrangler.jsonc
+ * {
+ *   "main": "src/worker.ts",
+ *   "assets": {
+ *     "directory": "./dist",
+ *     "binding": "ASSETS",
+ *     "run_worker_first": true
+ *     // or: "run_worker_first": ["/_gt/*", "/_gt-headers/*"]
+ *   }
+ * }
+ * ```
+ *
+ * ```ts
+ * // src/worker.ts, with `createCloudflareHandler` from `gt-edge/cloudflare`
+ * export default createCloudflareHandler();
+ * ```
+ */
 export function createCloudflareHandler(
   options: CloudflareHandlerOptions = {}
 ): {

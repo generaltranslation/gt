@@ -264,6 +264,77 @@ describe('materializeStatic', () => {
     await writeFile(path.join(distDir, 'assets/app-abc123.js'), CHUNK_BODY);
     await expect(materializeStatic({ distDir })).rejects.toThrow();
   });
+
+  it('fails loudly when a header file holds truncated JSON', async () => {
+    const distDir = await createReloadFixture();
+    await writeFile(
+      path.join(distDir, '_gt-headers/fr/frhash01.json'),
+      '["Bonjour"'
+    );
+    await expect(materializeStatic({ distDir })).rejects.toMatchObject({
+      code: 'invalid-replacement',
+    });
+    expect(
+      existsSync(path.join(distDir, '_gt/fr/frhash01/assets/app-abc123.js'))
+    ).toBe(false);
+  });
+
+  it('copies the source map next to each localized chunk', async () => {
+    const distDir = await createReloadFixture();
+    const sourceMap = '{"version":3,"sources":["app.ts"],"mappings":";AAAA"}';
+    await writeFile(path.join(distDir, 'assets/app-abc123.js.map'), sourceMap);
+    const result = await materializeStatic({ distDir });
+
+    expect(result.sourceMaps.sort()).toEqual([
+      '/_gt/es/eshash01/assets/app-abc123.js.map',
+      '/_gt/fr/frhash01/assets/app-abc123.js.map',
+    ]);
+    const french = await readFile(
+      path.join(distDir, '_gt/fr/frhash01/assets/app-abc123.js'),
+      'utf8'
+    );
+    expect(french).toContain('//# sourceMappingURL=app-abc123.js.map');
+    expect(
+      await readFile(
+        path.join(distDir, '_gt/fr/frhash01/assets/app-abc123.js.map'),
+        'utf8'
+      )
+    ).toBe(sourceMap);
+  });
+
+  it('emits no source maps when the build has none', async () => {
+    const result = await materializeStatic({
+      distDir: await createReloadFixture(),
+    });
+    expect(result.sourceMaps).toEqual([]);
+  });
+
+  it('warns when a locale mixes per-chunk hashes that break relative imports', async () => {
+    const manifest = reloadManifest();
+    manifest.chunks['/assets/vendor-def456.js'] = {
+      locales: {
+        fr: { hash: 'frhash02', headerFile: '/_gt-headers/fr/frhash02.json' },
+        es: { hash: 'eshash01', headerFile: '/_gt-headers/es/eshash01.json' },
+      },
+    };
+    const distDir = await createReloadFixture(manifest);
+    await writeTree(distDir, {
+      'assets/vendor-def456.js': `const __gt=["Hello","Goodbye"];\n${CHUNK_BODY}`,
+      '_gt-headers/fr/frhash02.json': '["Salut","Ciao"]',
+    });
+    const warnings: unknown[] = [];
+    await materializeStatic({
+      distDir,
+      onWarning: (warning) => warnings.push(warning),
+    });
+    expect(warnings).toEqual([
+      expect.objectContaining({
+        code: 'mixed-locale-hashes',
+        locale: 'fr',
+        message: expect.stringContaining('uniform hash per locale'),
+      }),
+    ]);
+  });
 });
 
 describe('formatStaticHeadersFile', () => {
@@ -570,7 +641,7 @@ describe('Sentry integration', () => {
 });
 
 describe('Datadog integration', () => {
-  it('normalizes error.stack and error.resource.url', () => {
+  it('normalizes error.stack and error.resource.url in place and keeps the event', () => {
     const beforeSend = createDatadogBeforeSend({ chunkPrefix: '/_gt' });
     const event = {
       type: 'error',
@@ -584,24 +655,28 @@ describe('Datadog integration', () => {
         },
       },
     };
-    const snapshot = structuredClone(event);
-    const result = beforeSend(event);
+    const { error } = event;
 
-    expect(event).toEqual(snapshot);
-    expect(result.type).toBe('error');
-    expect(result.error.message).toBe('boom');
-    expect(result.error.stack).toBe(
-      'Error: boom\n    at f (https://cdn.example.com/assets/app.js:1:5)'
-    );
-    expect(result.error.resource).toEqual({
-      url: 'https://cdn.example.com/assets/app.js',
-      method: 'GET',
+    expect(beforeSend(event)).toBe(true);
+    expect(event.error).toBe(error);
+    expect(event).toEqual({
+      type: 'error',
+      error: {
+        message: 'boom',
+        stack:
+          'Error: boom\n    at f (https://cdn.example.com/assets/app.js:1:5)',
+        resource: {
+          url: 'https://cdn.example.com/assets/app.js',
+          method: 'GET',
+        },
+      },
     });
   });
 
-  it('returns unrelated events unchanged', () => {
+  it('sends unrelated events untouched', () => {
     const beforeSend = createDatadogBeforeSend();
     const event: DatadogEventLike & { type: string } = { type: 'view' };
-    expect(beforeSend(event)).toBe(event);
+    expect(beforeSend(event)).toBe(true);
+    expect(event).toEqual({ type: 'view' });
   });
 });

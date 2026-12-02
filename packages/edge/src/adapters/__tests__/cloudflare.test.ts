@@ -264,6 +264,73 @@ describe('createCloudflareHandler', () => {
   });
 });
 
+describe('Cloudflare routing with run_worker_first', () => {
+  type RunWorkerFirst = boolean | string[];
+
+  function runsWorkerFirst(config: RunWorkerFirst, pathname: string) {
+    if (typeof config === 'boolean') return config;
+    return config.some((pattern) =>
+      pattern.endsWith('/*')
+        ? pathname.startsWith(pattern.slice(0, -1))
+        : pathname === pattern
+    );
+  }
+
+  function deployWorker(runWorkerFirst: RunWorkerFirst) {
+    const assets = createAssets(deployFiles);
+    const worker = createCloudflareHandler({ cache: false });
+    const route = async (request: Request): Promise<Response> => {
+      const { pathname } = new URL(request.url);
+      if (!runsWorkerFirst(runWorkerFirst, pathname)) {
+        const asset = await assets.fetch(request);
+        if (asset.status !== 404) return asset;
+      }
+      return worker.fetch(request, { ASSETS: assets });
+    };
+    return { assets, route };
+  }
+
+  it.each<[string, RunWorkerFirst]>([
+    ['true', true],
+    ['GT routes', ['/_gt/*', '/_gt-headers/*']],
+  ])(
+    'hides private headers while the Worker reads them through env.ASSETS with run_worker_first: %s',
+    async (_label, runWorkerFirst) => {
+      const { assets, route } = deployWorker(runWorkerFirst);
+      const manifest = await route(
+        new Request(`${ORIGIN}/_gt-headers/manifest.json`)
+      );
+      expect(manifest.status).toBe(404);
+      expect(await manifest.text()).not.toContain('frhash01');
+      const header = await route(
+        new Request(`${ORIGIN}/_gt-headers/fr/frhash01.json`)
+      );
+      expect(header.status).toBe(404);
+      expect(await header.text()).not.toContain('Bonjour');
+
+      const chunk = await route(new Request(ORIGIN + CHUNK_PATH));
+      expect(evaluate(await chunk.text())).toBe('Bonjour|Au revoir');
+      expect(assets.requests).toEqual(
+        expect.arrayContaining([
+          '/_gt-headers/manifest.json',
+          '/_gt-headers/fr/frhash01.json',
+        ])
+      );
+      const favicon = await route(new Request(`${ORIGIN}/favicon.ico`));
+      expect(await favicon.text()).toBe('icon');
+    }
+  );
+
+  it('exposes the headers directory when assets are served before the Worker', async () => {
+    const { route } = deployWorker(false);
+    const manifest = await route(
+      new Request(`${ORIGIN}/_gt-headers/manifest.json`)
+    );
+    expect(manifest.status).toBe(200);
+    expect(await manifest.text()).toContain('frhash01');
+  });
+});
+
 describe('CloudflareAssetsStore', () => {
   it('refuses HTML served for a missing chunk or header', async () => {
     const store = createCloudflareAssetsStore({

@@ -5,6 +5,7 @@ import {
   DEFAULT_HEADERS_PREFIX,
   IMMUTABLE_CACHE_CONTROL,
 } from '../core/constants.js';
+import { stripSlashes, stripTrailingSlashes } from '../core/slashes.js';
 import {
   HeaderCursor,
   normalizeHeaderReplacement,
@@ -27,17 +28,27 @@ type ManifestSourceOptions = {
   maxHeaderBytes?: number;
 };
 
+export type MaterializeStaticWarning = {
+  code: 'mixed-locale-hashes';
+  locale: string;
+  message: string;
+};
+
 export type MaterializeStaticOptions = ManifestSourceOptions & {
   /** Copy each non-default locale's document out of `headersPrefix` to `/<locale>/…`. */
   copyDocuments?: boolean;
   writeHeadersFile?: boolean;
   deleteHeadersDir?: boolean;
+  /** Receives build warnings; defaults to `console.warn`. */
+  onWarning?: (warning: MaterializeStaticWarning) => void;
 };
 
 export type MaterializeStaticResult = {
   manifest: GTSpliceManifest;
   /** Written localized chunk paths, relative to `distDir`. */
   chunks: string[];
+  /** Source maps copied next to localized chunks, relative to `distDir`. */
+  sourceMaps: string[];
   /** Written live-switch slot files, relative to `distDir`. */
   slots: string[];
   /** Written localized documents, relative to `distDir`. */
@@ -88,10 +99,6 @@ function resolveInside(distDir: string, assetPath: string): string {
     );
   }
   return resolved;
-}
-
-function stripSlashes(value: string): string {
-  return value.replace(/^\/+|\/+$/g, '');
 }
 
 function joinUrlPath(...segments: string[]): string {
@@ -157,7 +164,7 @@ function localizedDocumentPath(
   locale: string,
   documentPath: string
 ): string | null {
-  const headersRoot = `${manifest.headersPrefix.replace(/\/+$/, '')}/`;
+  const headersRoot = `${stripTrailingSlashes(manifest.headersPrefix)}/`;
   if (!documentPath.startsWith(headersRoot)) return null;
   let rest = documentPath.slice(headersRoot.length);
   if (rest.startsWith(`${locale}/`)) rest = rest.slice(locale.length + 1);
@@ -172,7 +179,7 @@ export function formatStaticHeadersFile(manifest: GTSpliceManifest): string {
   ];
   const lines: string[] = [HEADERS_BLOCK_START];
   const live = manifest.liveSwitch;
-  const chunkPrefix = manifest.chunkPrefix.replace(/\/+$/, '');
+  const chunkPrefix = stripTrailingSlashes(manifest.chunkPrefix);
   if (live && live.slotsPrefix.startsWith(`${chunkPrefix}/`)) {
     for (const locale of manifest.locales) {
       if (locale === manifest.defaultLocale) continue;
@@ -183,7 +190,7 @@ export function formatStaticHeadersFile(manifest: GTSpliceManifest): string {
   }
   if (live) {
     lines.push(
-      `${live.slotsPrefix.replace(/\/+$/, '')}/*`,
+      `${stripTrailingSlashes(live.slotsPrefix)}/*`,
       `  Cache-Control: ${live.slotsCacheControl}`,
       '  X-Content-Type-Options: nosniff'
     );
@@ -205,6 +212,33 @@ function mergeHeadersFile(existing: string | null, block: string): string {
   return existing + separator + block;
 }
 
+/**
+ * A static host has no stale-hash redirect, so a relative import between two
+ * localized chunks only resolves when both share the locale's hash directory.
+ */
+function warnAboutMixedLocaleHashes(
+  manifest: GTSpliceManifest,
+  onWarning: (warning: MaterializeStaticWarning) => void
+): void {
+  const hashes = new Map<string, Set<string>>();
+  for (const chunk of Object.values(manifest.chunks)) {
+    for (const [locale, entry] of Object.entries(chunk.locales)) {
+      if (locale === manifest.defaultLocale) continue;
+      const seen = hashes.get(locale) ?? new Set<string>();
+      seen.add(entry.hash);
+      hashes.set(locale, seen);
+    }
+  }
+  for (const [locale, seen] of hashes) {
+    if (seen.size < 2) continue;
+    onWarning({
+      code: 'mixed-locale-hashes',
+      locale,
+      message: `gt-edge (static): the \`${locale}\` chunks use ${seen.size} different hashes, so relative imports between them resolve into another hash directory and 404 on a static host. Emit one uniform hash per locale for static builds whose chunks import each other.`,
+    });
+  }
+}
+
 async function writeOutput(file: string, contents: Uint8Array | string) {
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, contents);
@@ -218,6 +252,7 @@ export async function materializeStatic(
   const result: MaterializeStaticResult = {
     manifest,
     chunks: [],
+    sourceMaps: [],
     slots: [],
     documents: [],
     headersFile: null,
@@ -230,9 +265,16 @@ export async function materializeStatic(
     onError: 'throw' as const,
   };
   const writtenSlots = new Set<string>();
+  warnAboutMixedLocaleHashes(
+    manifest,
+    options.onWarning ?? ((warning) => console.warn(warning.message))
+  );
 
   for (const [file, chunk] of Object.entries(manifest.chunks)) {
     const source = new Uint8Array(await readFile(resolveInside(distDir, file)));
+    const sourceMap = await readOptionalBytes(
+      resolveInside(distDir, `${file}.map`)
+    );
     for (const [locale, entry] of Object.entries(chunk.locales)) {
       const headerJson = await readFile(
         resolveInside(distDir, entry.headerFile),
@@ -266,6 +308,10 @@ export async function materializeStatic(
       });
       await writeOutput(resolveInside(distDir, target), bytes);
       result.chunks.push(target);
+      if (sourceMap !== null) {
+        await writeOutput(resolveInside(distDir, `${target}.map`), sourceMap);
+        result.sourceMaps.push(`${target}.map`);
+      }
     }
   }
 
@@ -465,9 +511,9 @@ export async function verifyBuildOutput(
           });
           continue;
         }
-        let slots: unknown;
+        let slots: unknown[];
         try {
-          slots = JSON.parse(normalizeHeaderReplacement(text));
+          slots = JSON.parse(normalizeHeaderReplacement(text)) as unknown[];
         } catch (error) {
           issues.push({
             code: 'invalid-header-file',
@@ -475,16 +521,6 @@ export async function verifyBuildOutput(
             chunk: file,
             locale,
             message: `The header file is not a single-line JSON array: ${describeError(error)}`,
-          });
-          continue;
-        }
-        if (!Array.isArray(slots)) {
-          issues.push({
-            code: 'invalid-header-file',
-            path: entry.headerFile,
-            chunk: file,
-            locale,
-            message: 'The header file is not a JSON array.',
           });
           continue;
         }

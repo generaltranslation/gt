@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import http, { type Server } from 'node:http';
 import http2, { type Http2Server } from 'node:http2';
@@ -8,6 +9,8 @@ import vm from 'node:vm';
 import express from 'express';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { GTSpliceManifestInput } from '../../core/types';
+import { defineManifest } from '../../manifest/manifest';
+import { MemoryAssetStore } from '../../stores/memoryStore';
 import { createExpressMiddleware } from '../express';
 import {
   createFsAssetStore,
@@ -98,6 +101,33 @@ function rawGet(
     req.on('error', reject);
     req.end();
   });
+}
+
+class FakeResponse extends EventEmitter {
+  statusCode = 200;
+  headersSent = false;
+  writableEnded = false;
+  destroyed = false;
+  ended = false;
+  readonly written: Uint8Array[] = [];
+
+  setHeader(): void {}
+
+  write(chunk: Uint8Array): boolean {
+    this.headersSent = true;
+    this.written.push(chunk);
+    return true;
+  }
+
+  end(): void {
+    this.ended = true;
+    this.writableEnded = true;
+  }
+
+  destroy(): void {
+    this.destroyed = true;
+    this.emit('close');
+  }
 }
 
 function evaluate(source: string): string | undefined {
@@ -225,6 +255,19 @@ describe('createNodeHandler over node:http', () => {
     expect(response.status).toBe(400);
   });
 
+  it.each([
+    ['TRACE', '/about', 418],
+    ['trace', '/about', 418],
+    ['TRACE', '/_gt-headers/manifest.json', 404],
+    ['TRACE', '/%5Fgt-headers/fr/frhash01.json', 404],
+  ])('answers %s %s without a 500', async (method, rawPath, status) => {
+    fallback.mockClear();
+    const response = await rawGet(origin, rawPath, method);
+    expect(response.status).toBe(status);
+    expect(response.body).not.toContain('Bonjour');
+    expect(fallback).toHaveBeenCalledTimes(status === 418 ? 1 : 0);
+  });
+
   it('hands unrelated requests to the fallback', async () => {
     fallback.mockClear();
     const response = await fetch(`${origin}/about`);
@@ -250,6 +293,76 @@ describe('createNodeHandler over node:http', () => {
     } finally {
       await close(passServer);
     }
+  });
+
+  it.each([
+    ['TRACK', '/about', false],
+    ['CONNECT', '/about', false],
+    ['TRACK', '/_gt-headers/manifest.json', true],
+  ])(
+    'handles %s %s without building a Fetch Request',
+    async (method, url, handled) => {
+      const res = new FakeResponse();
+      const req = Object.assign(new http.IncomingMessage(null as never), {
+        url,
+        method,
+        headers: { host: 'example.com' },
+      });
+      expect(await createNodeHandler({ root })(req, res as never)).toBe(
+        handled
+      );
+      expect(res.ended).toBe(handled);
+      if (handled) expect(res.statusCode).toBe(404);
+    }
+  );
+
+  it('cancels a stalled body as soon as the client disconnects', async () => {
+    const cancel = vi.fn();
+    let sentHeader = false;
+    const handle = createNodeHandler({
+      manifest: defineManifest(manifest),
+      store: new MemoryAssetStore({
+        headers: { '/_gt-headers/fr/frhash01.json': '["Bonjour"]' },
+      }),
+      plugins: [
+        {
+          name: 'stalled-chunk',
+          wrapStore: (store) => ({
+            ...store,
+            getHeader: (assetPath) => store.getHeader(assetPath),
+            getChunk: async () => ({
+              body: new ReadableStream<Uint8Array>({
+                pull(controller) {
+                  if (sentHeader) return new Promise<void>(() => undefined);
+                  sentHeader = true;
+                  controller.enqueue(
+                    new TextEncoder().encode('const __gt=["Hello"];\n')
+                  );
+                },
+                cancel,
+              }),
+            }),
+          }),
+        },
+      ],
+    });
+    const res = new FakeResponse();
+    const req = Object.assign(new http.IncomingMessage(null as never), {
+      url: CHUNK_PATH,
+      method: 'GET',
+      headers: { host: 'example.com' },
+    });
+    const done = handle(req, res as never);
+    await vi.waitFor(() =>
+      expect(Buffer.concat(res.written).toString()).toBe(
+        'const __gt=["Bonjour"];\n'
+      )
+    );
+    res.destroy();
+    await vi.waitFor(() => expect(cancel).toHaveBeenCalledTimes(1));
+    expect(await done).toBe(true);
+    expect(res.ended).toBe(false);
+    expect(res.listenerCount('close')).toBe(0);
   });
 
   it('needs a root or a store', () => {
@@ -361,6 +474,54 @@ describe('createExpressMiddleware with Express 5', () => {
     const response = await fetch(`${origin}/nothing-here`);
     expect(response.status).toBe(404);
     expect(await response.text()).toBe('express 404');
+  });
+
+  it('routes mount-relative paths and hides private headers when mounted', async () => {
+    const app = express();
+    app.use('/app', createExpressMiddleware({ root }));
+    app.use('/app', express.static(root));
+    const mounted = app.listen(0, '127.0.0.1');
+    await new Promise<void>((resolve) => mounted.once('listening', resolve));
+    const { port } = mounted.address() as AddressInfo;
+    const mountedOrigin = `http://127.0.0.1:${port}`;
+    try {
+      for (const rawPath of [
+        '/app/_gt-headers/manifest.json',
+        '/app/%5Fgt-headers/fr/frhash01.json',
+      ]) {
+        const hidden = await rawGet(mountedOrigin, rawPath);
+        expect(hidden.status).toBe(404);
+        expect(hidden.body).not.toContain('frhash01');
+        expect(hidden.body).not.toContain('Bonjour');
+      }
+      const chunk = await fetch(`${mountedOrigin}/app${CHUNK_PATH}`);
+      expect(chunk.status).toBe(200);
+      expect(evaluate(await chunk.text())).toBe('Bonjour|Au revoir');
+      const invalid = await rawGet(
+        mountedOrigin,
+        '/app/_gt/fr/frhash01/../frhash01/assets/app-abc123.js'
+      );
+      expect(invalid.status).toBe(400);
+    } finally {
+      await close(mounted);
+    }
+  });
+
+  it('takes the raw mount-relative target from originalUrl', async () => {
+    const middleware = createExpressMiddleware({ root });
+    const res = new FakeResponse();
+    const next = vi.fn();
+    const req = Object.assign(new http.IncomingMessage(null as never), {
+      url: '/_gt-headers/manifest.json',
+      originalUrl: '/app/_gt-headers/manifest.json',
+      baseUrl: '/app',
+      method: 'GET',
+      headers: { host: 'example.com' },
+    });
+    middleware(req, res as never, next);
+    await vi.waitFor(() => expect(res.ended).toBe(true));
+    expect(res.statusCode).toBe(404);
+    expect(next).not.toHaveBeenCalled();
   });
 
   it('forwards unexpected errors to next(err)', async () => {

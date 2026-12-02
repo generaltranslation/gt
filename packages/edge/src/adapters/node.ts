@@ -13,7 +13,8 @@ import type {
   CacheStore,
   GTEdgeHandlerOptions,
 } from '../core/types.js';
-import { createGTEdgeHandler } from '../handler/handler.js';
+import { stripLeadingSeparators } from '../core/slashes.js';
+import { createInternalGTEdgeHandler } from '../handler/handler.js';
 
 export type FsAssetStoreOptions = {
   root: string;
@@ -94,7 +95,7 @@ class FsRoot {
 
   async resolve(assetPath: string): Promise<string | null> {
     if (assetPath.includes('\0')) return null;
-    const relative = assetPath.replace(/^[/\\]+/, '');
+    const relative = stripLeadingSeparators(assetPath);
     if (relative === '') return null;
     const candidate = path.resolve(this.base, relative);
     if (!isInside(this.base, candidate)) return null;
@@ -219,6 +220,13 @@ const HTTP2_FORBIDDEN_HEADERS = new Set([
   'http2-settings',
 ]);
 
+/** Methods the Fetch `Request` constructor rejects. */
+const FORBIDDEN_REQUEST_METHODS = new Set(['CONNECT', 'TRACE', 'TRACK']);
+
+function isHttp2(req: NodeRequest): boolean {
+  return req.httpVersionMajor === 2;
+}
+
 const HOST_PATTERN =
   /^[A-Za-z0-9.-]+(?::\d{1,5})?$|^\[[0-9A-Fa-f:.]+\](?::\d{1,5})?$/;
 
@@ -342,13 +350,21 @@ async function writeResponse(
   }
 
   const reader = body.getReader();
+  let aborted = false;
+  const onAbort = () => {
+    aborted = true;
+    reader.cancel().catch(() => undefined);
+  };
+  res.once('close', onAbort);
+  res.once('error', onAbort);
   try {
     for (;;) {
-      if (res.destroyed) {
+      if (aborted || res.destroyed) {
         await reader.cancel().catch(() => undefined);
         return;
       }
       const { done, value } = await reader.read();
+      if (aborted) return;
       if (done) break;
       if (!res.write(value) && !(await waitForDrain(res))) {
         await reader.cancel().catch(() => undefined);
@@ -356,6 +372,8 @@ async function writeResponse(
       }
     }
   } finally {
+    res.off('close', onAbort);
+    res.off('error', onAbort);
     reader.releaseLock();
   }
   res.end();
@@ -374,7 +392,7 @@ export function createNodeHandler(
     }
     resolvedStore = createFsAssetStore({ root, fallbackRoot });
   }
-  const handler = createGTEdgeHandler({
+  const handler = createInternalGTEdgeHandler({
     ...handlerOptions,
     store: resolvedStore,
     cache: resolveCache(cache),
@@ -385,6 +403,15 @@ export function createNodeHandler(
     const url = buildRequestUrl(req, rawTarget);
     if (!url) return false;
     const method = (req.method ?? 'GET').toUpperCase();
+    if (FORBIDDEN_REQUEST_METHODS.has(method)) {
+      const rejection = await handler.rejectPrivateTarget(
+        url,
+        rawTargetPath(rawTarget)
+      );
+      if (!rejection) return false;
+      await writeResponse(rejection, asResponseLike(res), isHttp2(req), false);
+      return true;
+    }
     const request = new Request(url, {
       method,
       headers: buildHeaders(req),
@@ -396,7 +423,7 @@ export function createNodeHandler(
     await writeResponse(
       response,
       asResponseLike(res),
-      req.httpVersionMajor === 2,
+      isHttp2(req),
       method === 'HEAD'
     );
     return true;

@@ -141,8 +141,8 @@ export class MemoryLruCache implements CacheStore {
       discardBody(response);
       return;
     }
-    const body = new Uint8Array(await response.arrayBuffer());
-    if (body.byteLength > this.#maxBytes) return;
+    const body = await this.#readWithinLimit(response);
+    if (body === null) return;
 
     this.#remove(key);
     this.#entries.set(key, {
@@ -153,6 +153,36 @@ export class MemoryLruCache implements CacheStore {
     });
     this.#byteSize += body.byteLength;
     this.#evict();
+  }
+
+  async #readWithinLimit(
+    response: Response
+  ): Promise<Uint8Array<ArrayBuffer> | null> {
+    if (!response.body) return new Uint8Array(0);
+    const reader = response.body.getReader();
+    const pieces: Uint8Array[] = [];
+    let totalBytes = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        totalBytes += value.byteLength;
+        if (totalBytes > this.#maxBytes) {
+          await reader.cancel().catch(() => undefined);
+          return null;
+        }
+        pieces.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const body = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const piece of pieces) {
+      body.set(piece, offset);
+      offset += piece.byteLength;
+    }
+    return body;
   }
 
   #declaredLengthExceedsLimit(response: Response): boolean {

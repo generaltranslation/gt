@@ -4,7 +4,13 @@ export type GTRouting = 'cookie' | 'path' | 'header' | 'custom';
 export type HeaderLocation = 'first-line' | 'line-start';
 
 export type GTChunkLocaleEntry = {
-  /** Content hash of this (chunk, locale) header, or a uniform per-locale build hash. */
+  /**
+   * Header hash or uniform per-locale build hash; because localized chunks are
+   * served `immutable` with an ETag from this hash,
+   * `<chunkPrefix>/<locale>/<hash><file>` must change whenever the source JS
+   * or the translations change, through a content-addressed chunk filename or
+   * a hash over the chunk body and header together.
+   */
   hash: string;
   /** Store path inside `headersPrefix` (never directly served). */
   headerFile: string;
@@ -43,22 +49,21 @@ export type GTSpliceManifest = {
   buildId: string | null;
 };
 
-export type GTSpliceManifestInput = {
-  version: 1;
-  defaultLocale: string;
-  locales: readonly string[];
-  chunkPrefix?: string;
-  headersPrefix?: string;
-  headerDeclaration?: string;
-  headerLocation?: HeaderLocation;
-  routing?: GTRouting;
-  cookieName?: string;
-  localeHeader?: string;
-  chunks: Record<string, GTChunkEntry>;
-  documents?: Record<string, string>;
-  liveSwitch?: Partial<GTLiveSwitchConfig> | null;
-  buildId?: string | null;
-};
+type RequiredManifestInputKey =
+  | 'version'
+  | 'defaultLocale'
+  | 'locales'
+  | 'chunks';
+
+export type GTSpliceManifestInput = Pick<
+  GTSpliceManifest,
+  RequiredManifestInputKey
+> &
+  Partial<
+    Omit<GTSpliceManifest, RequiredManifestInputKey | 'liveSwitch'> & {
+      liveSwitch: Partial<GTLiveSwitchConfig> | null;
+    }
+  >;
 
 export type ManifestValidationIssue = {
   path: string;
