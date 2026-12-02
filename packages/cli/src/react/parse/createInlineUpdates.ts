@@ -1,9 +1,5 @@
-import fs from 'node:fs';
 import { Updates } from '../../types/index.js';
 
-import { parse } from '@babel/parser';
-import { parseTranslationComponent } from '../jsx/utils/jsxParsing/parseJsx.js';
-import { parseStrings } from '../jsx/utils/parseStringFunction.js';
 import { logger } from '../../console/logger.js';
 import { matchFiles } from '../../fs/matchFiles.js';
 import { DEFAULT_SRC_PATTERNS } from '../../config/generateSettings.js';
@@ -11,30 +7,15 @@ import type {
   ParsingConfigOptions,
   GTParsingFlags,
 } from '../../types/parsing.js';
-import { resolveAutoderive } from '../../types/parsing.js';
-import {
-  getPathsAndAliases,
-  hasTranslationEntryPoints,
-} from '../jsx/utils/getPathsAndAliases.js';
-import {
-  GTLibrary,
-  GT_LIBRARIES_UPSTREAM,
-  REACT_LIBRARIES,
-  ReactLibrary,
-} from '../../types/libraries.js';
+import { GTLibrary } from '../../types/libraries.js';
 import {
   calculateHashes,
   dedupeUpdates,
   linkDeriveUpdates,
 } from '../../extraction/postProcess.js';
 import { warnDeprecatedTSugarPropsSync } from '../../console/index.js';
-import {
-  ensureTAndVarImported,
-  autoInsertJsxComponents,
-} from '../jsx/utils/jsxParsing/autoInsertion.js';
-import { INTERNAL_TRANSLATION_COMPONENT } from '../jsx/utils/constants.js';
-import traverseModule from '@babel/traverse';
-const traverse = traverseModule.default || traverseModule;
+import { scanFiles, type ScanContext, type ScanResult } from './scanFiles.js';
+import { scanFilesInThreads, scanThreads } from './scanPool.js';
 
 export async function createInlineUpdates(
   pkg: GTLibrary,
@@ -43,160 +24,43 @@ export async function createInlineUpdates(
   parsingFlags: GTParsingFlags,
   parsingOptions: ParsingConfigOptions
 ): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
-  const updates: Updates = [];
-
-  const errors: string[] = [];
-  const warnings: Set<string> = new Set();
-  // Deprecated $-prefixed <T> prop occurrences, consolidated into one warning
-  const sugarPropLocations: string[] = [];
-
-  const pkgs = getUpstreamPackages(pkg);
-
-  const autoderive = resolveAutoderive(parsingFlags.autoderive);
-
-  // Auto JSX injection extracts from files that reference no GT package.
-  const skipUnrelatedFiles = !parsingFlags.enableAutoJsxInjection;
-
   // Use the provided app directory or default to the current directory
   const files = matchFiles(process.cwd(), filePatterns || DEFAULT_SRC_PATTERNS);
 
-  for (const file of files) {
-    const code = await fs.promises.readFile(file, 'utf8');
-    let ast;
-    try {
-      ast = parse(code, {
-        sourceType: 'module',
-        plugins: ['jsx', 'typescript'],
-      });
-    } catch (error) {
-      logger.error(`Error parsing file ${file}: ${error}`);
-      continue;
+  const context: ScanContext = { pkg, parsingFlags, parsingOptions };
+  const threads = scanThreads(files.length);
+  const results =
+    threads > 0
+      ? await scanFilesInThreads(files, context, threads)
+      : [scanFiles(files, context)];
+
+  return collectScanResults(results);
+}
+
+/**
+ * Joins the results of a scan, given in file order, into what one pass over
+ * every file gives.
+ */
+export async function collectScanResults(
+  results: readonly ScanResult[]
+): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
+  const updates: Updates = [];
+  const errors: string[] = [];
+  const warnings: Set<string> = new Set();
+  const sugarPropLocations: string[] = [];
+  // Each thread reports a problem in a file several of them resolved into.
+  const earlierErrors = new Set<string>();
+
+  for (const result of results) {
+    for (const message of result.parseErrors) logger.error(message);
+    for (const update of result.updates) updates.push(update);
+    for (const error of result.errors) {
+      if (!earlierErrors.has(error)) errors.push(error);
     }
-
-    if (skipUnrelatedFiles && !hasTranslationEntryPoints(ast, pkgs)) continue;
-
-    // First pass: collect imports and process translation functions
-    const { importAliases, inlineTranslationPaths, translationComponentPaths } =
-      getPathsAndAliases(ast, pkgs);
-
-    // Process translation functions asynchronously
-    for (const {
-      localName: name,
-      originalName,
-      path,
-    } of inlineTranslationPaths) {
-      parseStrings(
-        name,
-        originalName,
-        path,
-        {
-          parsingOptions,
-          file,
-          ignoreInlineMetadata: false,
-          ignoreDynamicContent: false,
-          ignoreInvalidIcu: false,
-          ignoreInlineListContent: false,
-          includeSourceCodeContext: parsingFlags.includeSourceCodeContext,
-          ignoreTaggedTemplates: false,
-          ignoreGlobalTaggedTemplates: false,
-          // User configurable, otherwise default to AUTO
-          autoderiveMethod: autoderive.strings ? 'AUTO' : 'DISABLED',
-        },
-        { updates, errors, warnings }
-      );
-    }
-
-    // Parse <T> components — PASS 1: user-written T
-    if (REACT_LIBRARIES.includes(pkg as ReactLibrary)) {
-      for (const { localName, path } of translationComponentPaths) {
-        parseTranslationComponent({
-          originalName: localName,
-          localName,
-          path,
-          updates,
-          config: {
-            importAliases,
-            parsingOptions,
-            pkgs,
-            file,
-            includeSourceCodeContext: parsingFlags.includeSourceCodeContext,
-            autoderive: autoderive.jsx,
-          },
-          output: {
-            errors,
-            warnings,
-            unwrappedExpressions: [],
-            sugarPropLocations,
-          },
-        });
-      }
-
-      // PASS 2: Auto-inject GtInternalTranslateJsx and GtInternalVar and extract (flag-gated)
-      if (parsingFlags.enableAutoJsxInjection) {
-        // Add translation component names to importAliases so autoInsertJsxComponents
-        // recognizes user T as hands-off (getPathsAndAliases separates them out)
-        for (const { localName, originalName } of translationComponentPaths) {
-          importAliases[localName] = originalName;
-        }
-
-        // Ensure GtInternalTranslateJsx and GtInternalVar are imported in the AST
-        ensureTAndVarImported(
-          ast,
-          importAliases,
-          parsingFlags.legacyGtReactImportSource
-        );
-
-        // Insert T/Var into the AST
-        autoInsertJsxComponents(ast, importAliases);
-
-        // Refresh scope to pick up new T references
-        traverse(ast, {
-          Program(programPath) {
-            programPath.scope.crawl();
-          },
-        });
-
-        // Re-collect with updated AST
-        const refreshed = getPathsAndAliases(ast, pkgs);
-
-        // Add translation component names to refreshed aliases so parseJsx
-        // can recognize GtInternalTranslateJsx inside Derive for transparent unwrap
-        for (const {
-          localName: tLocalName,
-          originalName: tOrigName,
-        } of refreshed.translationComponentPaths) {
-          refreshed.importAliases[tLocalName] = tOrigName;
-        }
-
-        // Extract only from auto-injected GtInternalTranslateJsx — never re-extract user T
-        for (const {
-          localName,
-          path,
-          originalName,
-        } of refreshed.translationComponentPaths) {
-          if (originalName !== INTERNAL_TRANSLATION_COMPONENT) continue;
-          parseTranslationComponent({
-            originalName: localName,
-            localName,
-            path,
-            updates,
-            config: {
-              importAliases: refreshed.importAliases,
-              parsingOptions,
-              pkgs,
-              file,
-              includeSourceCodeContext: parsingFlags.includeSourceCodeContext,
-              enableAutoJsxInjection: true,
-              autoderive: autoderive.jsx,
-            },
-            output: {
-              errors,
-              warnings,
-              unwrappedExpressions: [],
-            },
-          });
-        }
-      }
+    for (const error of result.errors) earlierErrors.add(error);
+    for (const warning of result.warnings) warnings.add(warning);
+    for (const location of result.sugarPropLocations) {
+      sugarPropLocations.push(location);
     }
   }
 
@@ -211,15 +75,6 @@ export async function createInlineUpdates(
   linkDeriveUpdates(updates);
 
   return { updates, errors, warnings: [...warnings] };
-}
-
-/**
- * Given a package name, return the upstream packages that it depends on
- * @param pkg - The package name
- * @returns The upstream packages that the package depends on
- */
-function getUpstreamPackages(pkg: GTLibrary): GTLibrary[] {
-  return GT_LIBRARIES_UPSTREAM[pkg];
 }
 
 export { dedupeUpdates as _test_dedupeUpdates };
