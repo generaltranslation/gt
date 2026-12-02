@@ -47,6 +47,10 @@
       "types": "./dist/astro.d.ts",
       "import": "./dist/astro.js"
     },
+    "./astro/integration": {
+      "types": "./dist/astro-integration.d.ts",
+      "import": "./dist/astro-integration.js"
+    },
     "./gatsby": {
       "types": "./dist/gatsby.d.ts",
       "import": "./dist/gatsby.js"

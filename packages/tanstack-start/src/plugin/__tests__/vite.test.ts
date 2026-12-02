@@ -278,6 +278,28 @@ describe('gtTanstackStart', () => {
       expect(server).toMatch(/_hash: "[0-9a-f]{16}"/);
     });
 
+    it.each([
+      [{ mode: 'splice' } as const, true],
+      [{ mode: 'splice', hashStrategy: 'chunk' } as const, false],
+    ])(
+      'gives delivery %j the defaults of a server-rendered app',
+      (delivery, relative) => {
+        const { plugins } = createPlugins(
+          { experimentalCompilerOptions: { type: 'babel', delivery } },
+          OUTPUT_CONFIG
+        );
+        const config = findPlugin(plugins, COMPILER_PLUGIN_NAME)!
+          .config as unknown as (
+          config: object,
+          env: { command: string }
+        ) => { experimental?: { renderBuiltUrl?: unknown } } | undefined;
+
+        expect(
+          typeof config({}, { command: 'build' })?.experimental?.renderBuiltUrl
+        ).toBe(relative ? 'function' : 'undefined');
+      }
+    );
+
     it('adapts every plugin the compiler returns for a delivery that adds plugins', () => {
       const { plugins } = createPlugins(
         {

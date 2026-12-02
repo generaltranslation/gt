@@ -14,6 +14,7 @@ import {
   FR_APP_HEADER,
   LAZY,
   LAZY_SOURCE,
+  SSR_DOCUMENT,
   VENDOR,
   VENDOR_SOURCE,
   buildFiles,
@@ -47,10 +48,17 @@ afterEach(async () => {
   await rm(workDir, { recursive: true, force: true });
 });
 
-/** Serves `middleware`, answering what it passes on with 418. */
-function serve(middleware: Middleware): Promise<string> {
+/** Serves `middleware`, answering what it passes on from `staticDir`, else with 418. */
+function serve(middleware: Middleware, staticDir?: string): Promise<string> {
   const server = http.createServer((req, res) =>
     middleware(req, res, (error) => {
+      const file =
+        staticDir &&
+        path.join(staticDir, new URL(req.url!, 'http://x').pathname);
+      if (!error && file && existsSync(file)) {
+        res.end(readFileSync(file));
+        return;
+      }
       res.statusCode = error ? 500 : 418;
       res.end();
     })
@@ -88,6 +96,25 @@ describe('createGatsbyPlugin', () => {
       'Cache-Control: public, max-age=31536000, immutable'
     );
     expect(args.reporter.info).toHaveBeenCalledTimes(1);
+  });
+
+  it("points each locale's prerendered pages at its chunks", async () => {
+    const publicDir = path.join(workDir, 'public');
+    await writeTree(publicDir, {
+      ...buildFiles(),
+      'about/index.html': SSR_DOCUMENT,
+      'fr/about/index.html': SSR_DOCUMENT,
+    });
+    await createGatsbyPlugin().onPostBuild(site());
+
+    const page = (file: string) =>
+      readFileSync(path.join(publicDir, file), 'utf8');
+    expect(page('fr/about/index.html')).toContain(`src="${localized(APP)}"`);
+    expect(page('fr/about/index.html')).toContain(
+      `href="${localized(VENDOR)}"`
+    );
+    expect(page('fr/about/index.html')).not.toContain(`"${LAZY}"`);
+    expect(page('about/index.html')).toBe(SSR_DOCUMENT);
   });
 
   it('only checks the build in runtime mode', async () => {
@@ -210,5 +237,78 @@ describe('gtEdgeVite', () => {
     await closeBundle(gtEdgeVite(options), 'client');
 
     expect(existsSync(path.join(dist, '_gt'))).toBe(false);
+  });
+  it('serves a static build from disk in vite preview, and never its headers', async () => {
+    const dist = path.join(workDir, 'dist');
+    await writeTree(dist, buildFiles());
+    const plugin = gtEdgeVite({ build: 'static' });
+    plugin.configResolved({ root: workDir, build: { outDir: 'dist' } });
+    await closeBundle(plugin, 'client');
+    await writeTree(dist, { '_gt-headers/manifest.json': '{}' });
+    const origin = await serve(preview(plugin), dist);
+
+    const chunk = await fetch(`${origin}${localized(LAZY)}`);
+    expect(chunk.status).toBe(200);
+    expect(await chunk.text()).toBe(SPLICED_LAZY);
+    expect((await fetch(`${origin}/_gt-headers/manifest.json`)).status).toBe(
+      404
+    );
+    expect((await fetch(`${origin}/%5Fgt-headers/manifest.json`)).status).toBe(
+      404
+    );
+  });
+
+  it('strips a non-root base in vite preview', async () => {
+    await writeTree(path.join(workDir, 'dist'), buildFiles());
+    const plugin = gtEdgeVite();
+    plugin.configResolved({
+      root: workDir,
+      base: '/app/',
+      build: { outDir: 'dist' },
+    });
+    const origin = await serve(preview(plugin));
+
+    expect(
+      (await fetch(`${origin}/app/_gt-headers/manifest.json`)).status
+    ).toBe(404);
+    expect(
+      (await fetch(`${origin}/app/%5Fgt-headers/fr/apphead01.json`)).status
+    ).toBe(404);
+    expect(await (await fetch(`${origin}/app${localized(APP)}`)).text()).toBe(
+      SPLICED_APP
+    );
+  });
+
+  it.each([
+    ['right after the client build', undefined],
+    ['once an app build ends', {}],
+  ])('moves the headers out of the client build %s', async (_name, builder) => {
+    const client = path.join(workDir, 'dist/client');
+    await writeTree(client, buildFiles());
+    const plugin = gtEdgeVite({ headersRoot: 'dist/server/_gt-headers' });
+    plugin.configResolved({
+      root: workDir,
+      builder,
+      build: { outDir: 'dist/client' },
+      environments: {
+        client: { build: { outDir: 'dist/client' } },
+        ssr: { build: { outDir: 'dist/server' } },
+      },
+    });
+    await plugin.closeBundle.handler.call({
+      environment: {
+        config: {
+          root: workDir,
+          consumer: 'client',
+          build: { outDir: 'dist/client' },
+        },
+      },
+    });
+    const moved = path.join(workDir, 'dist/server/_gt-headers/manifest.json');
+    expect(existsSync(moved)).toBe(builder === undefined);
+    await plugin.buildApp.handler();
+
+    expect(existsSync(moved)).toBe(true);
+    expect(existsSync(path.join(client, '_gt-headers'))).toBe(false);
   });
 });

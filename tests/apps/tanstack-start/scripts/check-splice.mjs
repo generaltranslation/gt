@@ -1,9 +1,11 @@
 // Builds this app with delivery: 'splice' twice, checks the builds match,
-// serves the build through gt-edge/tanstack-start, and loads it in Chromium.
+// serves its static files in front of gt-edge/tanstack-start as a host does,
+// and loads it in Chromium.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -17,6 +19,9 @@ const appRoot = path.resolve(
   '..'
 );
 const clientDir = path.join(appRoot, 'dist/client');
+const serverDir = path.join(appRoot, 'dist/server');
+// gtEdgeVite({ headersRoot }) moves the headers here, where no host serves them
+const headersDir = path.join(serverDir, '_gt-headers');
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 
 const MIME_TYPES = {
@@ -47,6 +52,7 @@ function build() {
 }
 
 function readTree(dir, at = dir, files = {}) {
+  if (!fs.existsSync(at)) return files;
   for (const entry of fs.readdirSync(at, { withFileTypes: true })) {
     const file = path.join(at, entry.name);
     if (entry.isDirectory()) readTree(dir, file, files);
@@ -89,8 +95,8 @@ async function writeResponse(res, response) {
   res.end();
 }
 
-/** The client build's static files, then TanStack Start's server, as a host serves them. */
-function serveApp(server) {
+/** The client build's static files, then `fetch`, as a host serves them. */
+function serveApp(fetch) {
   return async (request) => {
     const { pathname } = new URL(request.url);
     const file = path.join(clientDir, decodeURIComponent(pathname));
@@ -107,7 +113,7 @@ function serveApp(server) {
         },
       });
     }
-    return server.fetch(request);
+    return fetch(request);
   };
 }
 
@@ -139,22 +145,36 @@ function relativeImports(code) {
 console.log('Building tanstack-start with delivery: splice (1/2)...');
 build();
 const first = readTree(clientDir);
+const firstServer = readTree(serverDir);
 console.log('Building tanstack-start with delivery: splice (2/2)...');
 build();
-const second = readTree(clientDir);
-assert.deepEqual(
-  Object.keys(second).sort(),
-  Object.keys(first).sort(),
-  'Back-to-back builds wrote different client files'
-);
-for (const [file, contents] of Object.entries(first)) {
-  assert.equal(second[file], contents, `${file} differs between builds`);
+for (const [name, dir, before] of [
+  ['client', clientDir, first],
+  ['server', serverDir, firstServer],
+]) {
+  const after = readTree(dir);
+  assert.deepEqual(
+    Object.keys(after).sort(),
+    Object.keys(before).sort(),
+    `Back-to-back builds wrote different ${name} files`
+  );
+  for (const [file, contents] of Object.entries(before)) {
+    assert.equal(
+      after[file],
+      contents,
+      `${name} ${file} differs between builds`
+    );
+  }
+  console.log(
+    `  ${Object.keys(before).length} ${name} files identical across builds`
+  );
 }
-console.log(
-  `  ${Object.keys(first).length} client files identical across builds`
-);
 
-const manifest = JSON.parse(first['_gt-headers/manifest.json']);
+assert.ok(
+  !Object.keys(first).some((file) => file.startsWith('_gt-headers/')),
+  'dist/client still holds the headers'
+);
+const manifest = JSON.parse(firstServer['_gt-headers/manifest.json']);
 assert.equal(manifest.routing, 'path');
 assert.deepEqual(manifest.documents, {});
 const chunkFiles = Object.keys(manifest.chunks);
@@ -186,19 +206,26 @@ for (const file of Object.keys(first).filter(
     `${file} kept a slot placeholder`
   );
 }
-for (const file of fs.readdirSync(path.join(appRoot, 'dist/server/assets'))) {
-  const code = fs.readFileSync(
-    path.join(appRoot, 'dist/server/assets', file),
-    'utf8'
-  );
+for (const [file, code] of Object.entries(firstServer).filter(([name]) =>
+  /\.[cm]?js$/.test(name)
+)) {
   assert.ok(
     !code.includes('@gt/slot:'),
     `server ${file} kept a slot placeholder`
   );
   assert.ok(!code.startsWith('const __gt='), `server ${file} was spliced`);
 }
-const verified = await verifyBuildOutput({ distDir: clientDir });
-assert.deepEqual(verified.issues, []);
+const verifyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gt-splice-verify-'));
+try {
+  fs.cpSync(clientDir, verifyDir, { recursive: true });
+  fs.cpSync(headersDir, path.join(verifyDir, '_gt-headers'), {
+    recursive: true,
+  });
+  const verified = await verifyBuildOutput({ distDir: verifyDir });
+  assert.deepEqual(verified.issues, []);
+} finally {
+  fs.rmSync(verifyDir, { recursive: true, force: true });
+}
 console.log(
   `  ${chunkFiles.length} spliced and ${manifest.passthroughChunks.length} passthrough chunks, verified`
 );
@@ -208,9 +235,10 @@ const { default: startServerEntry } = await import(
 );
 const proxy = createTanStackStartProxy({
   store: createFsAssetStore({ root: clientDir }),
+  headersStore: createFsAssetStore({ root: headersDir }),
 });
 const { server, origin } = await startServer(
-  proxy.wrapFetch(serveApp(startServerEntry))
+  serveApp(proxy.wrapFetch((request) => startServerEntry.fetch(request)))
 );
 
 let browser;
@@ -248,10 +276,15 @@ try {
     `  /_gt/fr/${localeHashes.fr}${frChunk} spliced; ${imports.length} relative imports resolve with 0 redirects`
   );
 
+  const headerFile = manifest.chunks[chunkFiles[0]].locales.fr.headerFile;
+  assert.ok(
+    fs.existsSync(path.join(serverDir, headerFile)),
+    `${headerFile} was not moved to ${headersDir}`
+  );
   for (const target of [
     '/_gt-headers/manifest.json',
     '/%5Fgt-headers/manifest.json',
-    `/${chunkFiles[0].slice(1).replace('assets', '_gt-headers/fr')}`,
+    headerFile,
   ]) {
     const response = await fetch(`${origin}${target}`);
     assert.equal(response.status, 404, `${target} answered ${response.status}`);

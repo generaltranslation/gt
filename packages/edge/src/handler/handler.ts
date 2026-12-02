@@ -48,6 +48,7 @@ import type {
 import {
   createDefaultLocaleResolver,
   isI18nDisabled,
+  normalizeLocaleResolution,
 } from '../locale/resolveLocale.js';
 import { manifestFromStore } from '../manifest/manifest.js';
 
@@ -315,14 +316,6 @@ function deriveFallbackHeadersPrefixes(
     }
   }
   return [...prefixes];
-}
-
-function normalizeResolution(
-  resolution: string | undefined | LocaleResolution
-): LocaleResolution {
-  if (resolution === undefined) return {};
-  if (typeof resolution === 'string') return { locale: resolution };
-  return resolution;
 }
 
 function underBasePath(basePath: string, location: string): string {
@@ -826,7 +819,7 @@ export function createInternalGTEdgeHandler(
     const i18nDisabled = isI18nDisabled(request, manifest);
     const resolution: LocaleResolution = i18nDisabled
       ? { vary: ['Cookie'] }
-      : normalizeResolution(resolverFor(manifest)(request, manifest));
+      : normalizeLocaleResolution(resolverFor(manifest)(request, manifest));
     const locale = resolution.locale ?? manifest.defaultLocale;
     const documentPath = Object.hasOwn(manifest.documents, locale)
       ? manifest.documents[locale]

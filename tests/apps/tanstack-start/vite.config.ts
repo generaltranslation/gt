@@ -1,5 +1,6 @@
 import { tanstackStart } from '@tanstack/react-start/plugin/vite';
 import react from '@vitejs/plugin-react';
+import { gtEdgeVite } from 'gt-edge/vite';
 import { gtTanstackStart } from 'gt-tanstack-start/plugin/vite';
 import { defineConfig } from 'vite';
 
@@ -21,15 +22,17 @@ export default defineConfig({
       // Opted in so the e2e suite also covers compiled route chunks.
       experimentalCompilerOptions: {
         type: 'babel',
-        ...(isSplice && {
-          delivery: {
-            mode: 'splice',
-            hashStrategy: 'locale',
-            routing: 'path',
-            documents: false,
-          },
-        }),
+        ...(isSplice && { delivery: { mode: 'splice' } }),
       },
     }),
+    // Hosts serve dist/client before the server, so the headers move out of it
+    ...(isSplice
+      ? [
+          gtEdgeVite({
+            build: 'verify',
+            headersRoot: 'dist/server/_gt-headers',
+          }),
+        ]
+      : []),
   ],
 });

@@ -72,6 +72,10 @@ export {
   type FetchAssetStoreOptions,
 } from './stores/fetchStore.js';
 export {
+  createSplitAssetStore,
+  type SplitAssetStoreOptions,
+} from './stores/splitStore.js';
+export {
   MemoryLruCache,
   NoopCache,
   WebCacheAdapter,

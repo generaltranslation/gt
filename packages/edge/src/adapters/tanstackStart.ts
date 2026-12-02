@@ -11,15 +11,22 @@ import {
   localizeDocumentResponse,
   type LocalizeHtmlOptions,
 } from '../html/localizeHtml.js';
-import { manifestFromStore } from '../manifest/manifest.js';
+import { manifestFromStore, manifestPathFor } from '../manifest/manifest.js';
+import { createSplitAssetStore } from '../stores/splitStore.js';
 
 export type TanStackStartProxyOptions = Omit<
   GTEdgeHandlerOptions,
   'store' | 'cache' | 'documents'
 > &
   LocalizeHtmlOptions & {
-    /** Where the client build's chunks, headers and manifest are read from. */
+    /** Where the client build's chunks are read from, and its headers and manifest unless `headersStore` is set. */
     store: AssetStore;
+    /**
+     * Where `headersPrefix`'s contents are read from, at paths without the
+     * prefix, such as the directory `gtEdgeVite({ headersRoot })` moves them
+     * to, outside the client build that hosts serve.
+     */
+    headersStore?: AssetStore;
     cache?: CacheStore | false;
     /**
      * Whether a document rendered for a locale other than the default one
@@ -71,7 +78,8 @@ export function createTanStackStartProxy(
   options: TanStackStartProxyOptions
 ): TanStackStartProxy {
   const {
-    store,
+    store: chunkStore,
+    headersStore,
     cache,
     base,
     localizeDocuments = true,
@@ -79,7 +87,26 @@ export function createTanStackStartProxy(
     manifestPath,
     ...handlerOptions
   } = options;
-  const manifestSource = manifest ?? manifestFromStore(store, manifestPath);
+  const store = headersStore
+    ? createSplitAssetStore({
+        chunks: chunkStore,
+        headers: headersStore,
+        headersPrefix: handlerOptions.headersPrefix,
+      })
+    : chunkStore;
+  const reportError = (error: unknown) => {
+    try {
+      handlerOptions.hooks?.onError?.(error, undefined);
+    } catch {
+      // An observational hook must never break the page.
+    }
+  };
+  const manifestSource =
+    manifest ??
+    manifestFromStore(
+      store,
+      manifestPath ?? manifestPathFor(handlerOptions.headersPrefix)
+    );
   const loadManifest = async (): Promise<GTSpliceManifest> =>
     typeof manifestSource === 'function' ? manifestSource() : manifestSource;
   const handler = createGTEdgeHandler({
@@ -99,16 +126,13 @@ export function createTanStackStartProxy(
     try {
       current = await loadManifest();
     } catch (error) {
-      try {
-        handlerOptions.hooks?.onError?.(error, undefined);
-      } catch {
-        // An observational hook must never break the page.
-      }
+      reportError(error);
       return response;
     }
     return localizeDocumentResponse(request, response, current, {
       resolveLocale: handlerOptions.resolveLocale,
       base,
+      onError: reportError,
     });
   };
 

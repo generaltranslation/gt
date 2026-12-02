@@ -1,32 +1,43 @@
 import { getLocaleHash } from '../core/routing.js';
-import type {
-  GTSpliceManifest,
-  LocaleResolution,
-  LocaleResolver,
-} from '../core/types.js';
-import { fromPathPrefix } from '../locale/resolveLocale.js';
+import { isWhitespace, stripSlashes } from '../core/slashes.js';
+import type { GTSpliceManifest, LocaleResolver } from '../core/types.js';
+import {
+  localeFromPathname,
+  normalizeLocaleResolution,
+} from '../locale/resolveLocale.js';
 
 export type LocalizeHtmlOptions = {
   /** The Vite `base` that a document's asset URLs start with. Defaults to `/`. */
   base?: string;
 };
 
-// A quoted root-relative JavaScript URL, as script tags, module preloads and inlined router state write it
-const QUOTED_SCRIPT_URL =
-  /(["'`])(\/[^"'`\s<>\\]{1,1024}?\.m?js)([?#][^"'`\s<>\\]*)?\1/g;
-// A chunk URL can be split between two stream pieces only after its opening quote
-const MAX_PENDING_URL = 2048;
-const QUOTES = ['"', "'", '`'];
+export type LocalizeDocumentOptions = LocalizeHtmlOptions & {
+  /** Names a document's locale. Defaults to the locale prefix of the path under `base`. */
+  resolveLocale?: LocaleResolver;
+  /** Receives why a document was left on the default-locale chunks, once per manifest. */
+  onError?: (error: unknown) => void;
+};
 
-const urlMaps = new WeakMap<
-  GTSpliceManifest,
-  Map<string, Map<string, string>>
->();
+type LocalizedUrls = {
+  urls: ReadonlyMap<string, string>;
+  /** The length of the longest URL in `urls`, past which a quoted string cannot be one. */
+  longest: number;
+};
+
+const urlMaps = new WeakMap<GTSpliceManifest, Map<string, LocalizedUrls>>();
+const reportedManifests = new WeakSet<GTSpliceManifest>();
+
+const QUOTE_CHARS = new Set([34, 39, 96]);
+const LESS_THAN = 60;
+const GREATER_THAN = 62;
+const BACKSLASH = 92;
+const SLASH = 47;
+const QUESTION_MARK = 63;
+const NUMBER_SIGN = 35;
 
 function normalizeBase(base: string | undefined): string {
-  if (base === undefined || base === '' || base === '/') return '/';
-  const withLeading = base.startsWith('/') ? base : `/${base}`;
-  return withLeading.endsWith('/') ? withLeading : `${withLeading}/`;
+  const trimmed = stripSlashes(base ?? '');
+  return trimmed === '' ? '/' : `/${trimmed}/`;
 }
 
 /** Each chunk URL a document can write, mapped to its copy in `locale`. */
@@ -34,7 +45,7 @@ function localizedUrls(
   manifest: GTSpliceManifest,
   locale: string,
   base: string
-): Map<string, string> {
+): LocalizedUrls {
   let byKey = urlMaps.get(manifest);
   if (byKey === undefined) {
     byKey = new Map();
@@ -44,10 +55,15 @@ function localizedUrls(
   const cached = byKey.get(key);
   if (cached !== undefined) return cached;
   const urls = new Map<string, string>();
+  let longest = 0;
+  const set = (url: string, localized: string) => {
+    urls.set(url, localized);
+    longest = Math.max(longest, url.length);
+  };
   const add = (file: string, hash: string) => {
     const localized = `${manifest.chunkPrefix}/${locale}/${hash}${file}`;
-    urls.set(file, localized);
-    if (base !== '/') urls.set(`${base}${file.slice(1)}`, localized);
+    set(file, localized);
+    if (base !== '/') set(`${base}${file.slice(1)}`, localized);
   };
   if (locale !== manifest.defaultLocale) {
     for (const [file, chunk] of Object.entries(manifest.chunks)) {
@@ -61,8 +77,9 @@ function localizedUrls(
       for (const file of manifest.passthroughChunks) add(file, localeHash);
     }
   }
-  byKey.set(key, urls);
-  return urls;
+  const result = { urls, longest };
+  byKey.set(key, result);
+  return result;
 }
 
 /**
@@ -84,21 +101,108 @@ export function localizeAssetUrl(
     manifest,
     locale,
     normalizeBase(options.base)
-  ).get(pathname);
+  ).urls.get(pathname);
   return localized === undefined ? assetPath : localized + suffix;
 }
 
-function rewrite(html: string, urls: ReadonlyMap<string, string>): string {
-  if (urls.size === 0) return html;
-  return html.replace(
-    QUOTED_SCRIPT_URL,
-    (match, quote: string, pathname: string, suffix: string | undefined) => {
-      const localized = urls.get(pathname);
-      return localized === undefined
-        ? match
-        : `${quote}${localized}${suffix ?? ''}${quote}`;
-    }
+function endsCandidate(code: number): boolean {
+  return (
+    QUOTE_CHARS.has(code) ||
+    code === LESS_THAN ||
+    code === GREATER_THAN ||
+    code === BACKSLASH ||
+    isWhitespace(code)
   );
+}
+
+/**
+ * Rewrites each quoted root-relative chunk URL, such as `"/assets/app.js?v=1"`,
+ * in text written piece by piece: a quoted string is held only while it can
+ * still be a URL, so a URL split between pieces is rewritten whole.
+ */
+class QuotedUrlRewriter {
+  private quote = -1;
+  private held = '';
+  private pathEnd = -1;
+
+  constructor(private readonly target: LocalizedUrls) {}
+
+  write(text: string): string {
+    let output = '';
+    let index = 0;
+    while (index < text.length) {
+      if (this.quote === -1) {
+        const start = index;
+        while (index < text.length && !QUOTE_CHARS.has(text.charCodeAt(index)))
+          index++;
+        output += text.slice(start, index);
+        if (index === text.length) break;
+        this.open(text.charCodeAt(index));
+        index++;
+        continue;
+      }
+      const code = text.charCodeAt(index);
+      if (code === this.quote) {
+        output += this.close();
+        index++;
+        continue;
+      }
+      if (endsCandidate(code) || (this.held === '' && code !== SLASH)) {
+        // The character can open the next quoted string, so it is read again
+        output += this.release();
+        continue;
+      }
+      if (
+        this.pathEnd === -1 &&
+        (code === QUESTION_MARK || code === NUMBER_SIGN)
+      ) {
+        this.pathEnd = this.held.length;
+      }
+      this.held += text[index];
+      index++;
+      if (this.pathEnd === -1 && this.held.length > this.target.longest) {
+        output += this.release();
+      }
+    }
+    return output;
+  }
+
+  end(): string {
+    return this.quote === -1 ? '' : this.release();
+  }
+
+  private open(quote: number): void {
+    this.quote = quote;
+    this.held = '';
+    this.pathEnd = -1;
+  }
+
+  private release(): string {
+    const released = String.fromCharCode(this.quote) + this.held;
+    this.quote = -1;
+    this.held = '';
+    return released;
+  }
+
+  private close(): string {
+    const quote = String.fromCharCode(this.quote);
+    const pathname =
+      this.pathEnd === -1 ? this.held : this.held.slice(0, this.pathEnd);
+    const localized = this.target.urls.get(pathname);
+    const contents =
+      localized === undefined
+        ? this.held
+        : localized + this.held.slice(pathname.length);
+    this.quote = -1;
+    this.held = '';
+    return quote + contents + quote;
+  }
+}
+
+function rewrite(html: string, target: LocalizedUrls): string {
+  if (target.urls.size === 0) return html;
+  const rewriter = new QuotedUrlRewriter(target);
+  return rewriter.write(html) + rewriter.end();
 }
 
 /**
@@ -119,26 +223,6 @@ export function rewriteSsrAssetTags(
   );
 }
 
-/**
- * Where the text of a stream piece can be rewritten up to: before its last
- * quote, unless a complete URL ends past it, since a URL split between two
- * pieces is still open there.
- */
-function safeEnd(text: string): number {
-  let lastQuote = -1;
-  for (const quote of QUOTES) {
-    lastQuote = Math.max(lastQuote, text.lastIndexOf(quote));
-  }
-  if (lastQuote === -1 || text.length - lastQuote > MAX_PENDING_URL) {
-    return text.length;
-  }
-  let lastMatchEnd = 0;
-  for (const match of text.matchAll(QUOTED_SCRIPT_URL)) {
-    lastMatchEnd = match.index + match[0].length;
-  }
-  return lastMatchEnd > lastQuote ? text.length : lastQuote;
-}
-
 function isRewritableHtml(response: Response): boolean {
   const contentType = response.headers.get('content-type') ?? '';
   const encoding = response.headers.get('content-encoding');
@@ -147,6 +231,28 @@ function isRewritableHtml(response: Response): boolean {
     contentType.toLowerCase().includes('text/html') &&
     (encoding === null || encoding.toLowerCase() === 'identity')
   );
+}
+
+function mergeVary(headers: Headers, vary: readonly string[]): void {
+  const names = new Set(
+    (headers.get('vary') ?? '')
+      .split(',')
+      .map((name) => name.trim())
+      .filter(Boolean)
+  );
+  for (const name of vary) names.add(name);
+  headers.set('vary', [...names].join(', '));
+}
+
+function withVary(response: Response, vary: readonly string[]): Response {
+  if (vary.length === 0) return response;
+  const headers = new Headers(response.headers);
+  mergeVary(headers, vary);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }
 
 /**
@@ -161,26 +267,20 @@ export function wrapHtmlResponse(
   locale: string,
   options: LocalizeHtmlOptions & { vary?: readonly string[] } = {}
 ): Response {
-  const urls = localizedUrls(manifest, locale, normalizeBase(options.base));
-  if (urls.size === 0 || !isRewritableHtml(response)) return response;
+  const target = localizedUrls(manifest, locale, normalizeBase(options.base));
+  if (target.urls.size === 0 || !isRewritableHtml(response)) return response;
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
-  let pending = '';
+  const rewriter = new QuotedUrlRewriter(target);
   const body = response.body!.pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
       transform(piece, controller) {
-        const text = pending + decoder.decode(piece, { stream: true });
-        const end = safeEnd(text);
-        pending = text.slice(end);
-        if (end > 0) {
-          controller.enqueue(encoder.encode(rewrite(text.slice(0, end), urls)));
-        }
+        const text = rewriter.write(decoder.decode(piece, { stream: true }));
+        if (text !== '') controller.enqueue(encoder.encode(text));
       },
       flush(controller) {
-        const text = pending + decoder.decode();
-        pending = '';
-        if (text !== '')
-          controller.enqueue(encoder.encode(rewrite(text, urls)));
+        const text = rewriter.write(decoder.decode()) + rewriter.end();
+        if (text !== '') controller.enqueue(encoder.encode(text));
       },
     })
   );
@@ -188,15 +288,7 @@ export function wrapHtmlResponse(
   headers.delete('content-length');
   headers.delete('etag');
   if (options.vary !== undefined && options.vary.length > 0) {
-    const existing = headers.get('vary');
-    const names = new Set(
-      (existing ?? '')
-        .split(',')
-        .map((name) => name.trim())
-        .filter(Boolean)
-    );
-    for (const name of options.vary) names.add(name);
-    headers.set('vary', [...names].join(', '));
+    mergeVary(headers, options.vary);
   }
   return new Response(body, {
     status: response.status,
@@ -205,39 +297,61 @@ export function wrapHtmlResponse(
   });
 }
 
-function normalizeResolution(
-  result: string | undefined | LocaleResolution
-): LocaleResolution {
-  if (result === undefined) return {};
-  if (typeof result === 'string') return { locale: result };
-  return result;
+function pathLocaleResolver(base: string): LocaleResolver {
+  return (request, manifest) => {
+    const { pathname } = new URL(request.url);
+    const underBase =
+      base !== '/' &&
+      (pathname === base.slice(0, -1) || pathname.startsWith(base));
+    return localeFromPathname(
+      underBase ? pathname.slice(base.length - 1) || '/' : pathname,
+      manifest
+    );
+  };
+}
+
+function createSharedHashError(locale: string): Error {
+  return new Error(
+    `gt-edge: left a "${locale}" document on the default-locale chunks, because its chunks do not share one hash. Build with delivery { hashStrategy: 'locale' }, so the chunks a localized chunk imports resolve under its prefix.`
+  );
 }
 
 /**
  * Rewrites a document `request` rendered for a locale other than the default
- * one, which `resolveLocale` (by default the path's locale prefix) names.
+ * one, which `resolveLocale` (by default the locale prefix of the path under
+ * `base`) names. Every rewritable document carries the resolution's `Vary`.
  */
 export function localizeDocumentResponse(
   request: Request,
   response: Response,
   manifest: GTSpliceManifest,
-  {
-    resolveLocale = fromPathPrefix,
-    base,
-  }: LocalizeHtmlOptions & { resolveLocale?: LocaleResolver } = {}
+  { resolveLocale, base, onError }: LocalizeDocumentOptions = {}
 ): Response {
   if (request.method !== 'GET' || !isRewritableHtml(response)) return response;
-  const resolution = normalizeResolution(resolveLocale(request, manifest));
+  const normalizedBase = normalizeBase(base);
+  const resolution = normalizeLocaleResolution(
+    (resolveLocale ?? pathLocaleResolver(normalizedBase))(request, manifest)
+  );
+  const vary = resolution.vary ?? [];
   const locale = resolution.locale;
   if (
     locale === undefined ||
     locale === manifest.defaultLocale ||
-    !manifest.locales.includes(locale)
+    !manifest.locales.includes(locale) ||
+    localizedUrls(manifest, locale, normalizedBase).urls.size === 0
   ) {
-    return response;
+    return withVary(response, vary);
   }
-  return wrapHtmlResponse(response, manifest, locale, {
-    base,
-    vary: resolution.vary,
-  });
+  if (getLocaleHash(manifest, locale) === undefined) {
+    if (!reportedManifests.has(manifest)) {
+      reportedManifests.add(manifest);
+      try {
+        onError?.(createSharedHashError(locale));
+      } catch {
+        // An observational hook must never break the page.
+      }
+    }
+    return withVary(response, vary);
+  }
+  return wrapHtmlResponse(response, manifest, locale, { base, vary });
 }

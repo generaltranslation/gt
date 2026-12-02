@@ -211,19 +211,31 @@ describe('delivery options', () => {
       { command: 'build' }
     )!.experimental;
 
-    expect(renderBuiltUrl('assets/lazy-abc.js', { hostType: 'js' })).toEqual({
+    const url = (
+      type: 'asset' | 'public',
+      hostType: 'js' | 'css' | 'html',
+      ssr = false
+    ) => ({ type, hostId: 'assets/main.js', hostType, ssr });
+
+    expect(renderBuiltUrl('assets/lazy-abc.js', url('asset', 'js'))).toEqual({
       relative: true,
     });
-    expect(renderBuiltUrl('assets/app.css', { hostType: 'js' })).toBe(
+    expect(renderBuiltUrl('assets/app.css', url('asset', 'js'))).toBe(
       undefined
     );
-    expect(renderBuiltUrl('assets/app.js', { hostType: 'html' })).toBe(
+    expect(renderBuiltUrl('assets/app.js', url('asset', 'html'))).toBe(
       undefined
     );
-    expect(renderBuiltUrl('assets/logo.svg', { hostType: 'js' })).toBe(
+    expect(renderBuiltUrl('assets/lazy-abc.js', url('asset', 'js', true))).toBe(
+      undefined
+    );
+    expect(renderBuiltUrl('vendor.js', url('public', 'js'))).toBe(undefined);
+    expect(renderBuiltUrl('assets/logo.svg', url('asset', 'js'))).toBe(
       'https://cdn.example/logo.svg'
     );
-    expect(configOf('chunk')({}, { command: 'build' })).toBe(undefined);
+    expect(configOf('chunk')({}, { command: 'build' })).not.toHaveProperty(
+      'experimental'
+    );
     expect(configOf('locale')({}, { command: 'serve' })).toBe(undefined);
   });
 
@@ -808,7 +820,11 @@ describe('a production Vite build that splices translations', () => {
   async function buildApp(
     build: ViteBuild,
     delivery: GTDeliveryConfig,
-    { build: buildOptions, ...config }: Record<string, unknown> = {}
+    {
+      build: buildOptions,
+      plugins = [],
+      ...config
+    }: Record<string, unknown> & { plugins?: object[] } = {}
   ): Promise<Record<string, string>> {
     const outDir = path.join(root, 'dist');
     await build({
@@ -829,7 +845,7 @@ describe('a production Vite build that splices translations', () => {
         sourcemap: true,
         ...(buildOptions as object),
       },
-      plugins: [gtUnplugin.vite({ gtConfig: gtConfig(), delivery })],
+      plugins: [...plugins, gtUnplugin.vite({ gtConfig: gtConfig(), delivery })],
       ...config,
     });
     return readTree(outDir);
@@ -840,8 +856,18 @@ describe('a production Vite build that splices translations', () => {
     async (hashStrategy) => {
       const { build, slots } = await setUp();
       const delivery: GTDeliveryConfig = { mode: 'splice', hashStrategy };
-      const files = await buildApp(build, delivery);
-      expect(await buildApp(build, delivery)).toEqual(files);
+      const worker = {
+        name: 'worker',
+        generateBundle(this: { emitFile(file: object): void }) {
+          this.emitFile({
+            type: 'asset',
+            fileName: 'assets/worker.js',
+            source: 'self.onmessage = () => {};',
+          });
+        },
+      };
+      const files = await buildApp(build, delivery, { plugins: [worker] });
+      expect(await buildApp(build, delivery, { plugins: [worker] })).toEqual(files);
 
       const manifest = JSON.parse(
         files['_gt-headers/manifest.json']
@@ -872,7 +898,7 @@ describe('a production Vite build that splices translations', () => {
       const [lazy] = chunks.filter((chunk) => chunk.includes('/Lazy-'));
       const plain = `/${Object.keys(files).find((file) => /^assets\/Plain-.*\.js$/.test(file))}`;
       expect(manifest.passthroughChunks).toEqual(
-        hashStrategy === 'locale' ? [plain] : []
+        hashStrategy === 'locale' ? [plain, '/assets/worker.js'] : []
       );
       // Missing in zh: the plural falls back to English, without `one`
       const headerOf = (chunk: string, locale: string) =>

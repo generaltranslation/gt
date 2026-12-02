@@ -4,8 +4,9 @@ import type { InitializeGTParams } from '../types/InitializeGTParams';
 
 /**
  * Mirrors gt-next's withGTConfig experimentalCompilerOptions, plus the
- * compiler's `delivery`, such as `{ mode: 'splice', hashStrategy: 'locale',
- * routing: 'path', documents: false }` for `gt-edge/tanstack-start`.
+ * compiler's `delivery`. `{ mode: 'splice' }`, for `gt-edge/tanstack-start`,
+ * defaults to `hashStrategy: 'locale'`, `documents: false` and
+ * `routing: 'path'`.
  */
 export type GTTanstackStartCompilerOptions = GTCompilerOptions &
   Pick<GTUnpluginOptions, 'delivery'> & {
