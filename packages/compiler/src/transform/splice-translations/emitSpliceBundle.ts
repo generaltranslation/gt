@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { validateMessageTree, type MessageTree } from '@generaltranslation/icu';
 import { checkTranslation } from '@generaltranslation/icu/convert';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
+import { defaultEnableI18nCookieName } from 'gt-i18n/internal/cookies';
 import type {
   GTChunkEntry,
   GTSpliceManifest,
@@ -57,18 +58,12 @@ export type SpliceBundleResult = {
   invalidTranslations: string[];
 };
 
-type SpliceBootstrapConfig =
-  | {
-      emit: 'static';
-      locale: string;
-      defaultLocale: string;
-      cookieName: string;
-    }
-  | {
-      emit: 'runtime';
-      defaultLocale: string;
-      cookieName: string;
-    };
+type SpliceBootstrapConfig = {
+  locale: string;
+  defaultLocale: string;
+  cookieName: string;
+  enableI18nCookieName: string;
+};
 
 const CONTENT_HASH_LENGTH = 12;
 const JS_FILE = /\.[cm]?js$/;
@@ -103,7 +98,7 @@ export async function emitSpliceBundle(
   context: SpliceEmitContext,
   bundle: SpliceBundle,
   state: SpliceTranslationsState,
-  { base }: { base: string }
+  { base, cspNonce }: { base: string; cspNonce?: string }
 ): Promise<SpliceBundleResult> {
   const edge = await hydrateSpliceDefaults(state);
   const chunks = Object.values(bundle).filter(isChunk);
@@ -206,24 +201,22 @@ export async function emitSpliceBundle(
       typeof html.source === 'string'
         ? html.source
         : new TextDecoder().decode(html.source);
-    const makeBootstrap = (locale: string): SpliceBootstrapConfig =>
+    // gt-edge reads the enable-i18n cookie itself, so only static documents navigate between locales
+    const makeBootstrap = (locale: string): SpliceBootstrapConfig | undefined =>
       state.emit === 'static'
         ? {
-            emit: 'static',
             locale,
             defaultLocale: state.defaultLocale,
             cookieName: state.cookieName,
+            enableI18nCookieName: defaultEnableI18nCookieName,
           }
-        : {
-            emit: 'runtime',
-            defaultLocale: state.defaultLocale,
-            cookieName: state.cookieName,
-          };
+        : undefined;
     html.source = localizeDocument(source, {
       base,
       localizedUrls: new Map(),
       imports: {},
       spliceBootstrap: makeBootstrap(state.defaultLocale),
+      cspNonce,
     });
     documents[state.defaultLocale] = `/${html.fileName}`;
     for (const locale of state.targetLocales) {
@@ -243,6 +236,7 @@ export async function emitSpliceBundle(
           mapsEveryChunk: state.hashStrategy === 'chunk',
         }),
         spliceBootstrap: makeBootstrap(locale),
+        cspNonce,
       });
       const fileName = `${headersDir}/${locale}/${html.fileName}`;
       context.emitFile({ type: 'asset', fileName, source: localized });
@@ -265,6 +259,7 @@ export async function emitSpliceBundle(
     headerLocation,
     routing: state.routing,
     cookieName: state.cookieName,
+    enableI18nCookieName: defaultEnableI18nCookieName,
     localeHeader: edge.localeHeader,
     chunks: chunkEntries,
     documents,
@@ -415,7 +410,8 @@ type HtmlEdit = {
 /**
  * A locale's copy of the document: each module script and module preload of
  * a translated chunk loads the locale's copy, and the import map (and static
- * locale bootstrap, when present) is injected at the start of `<head>`.
+ * locale bootstrap, when present) is injected at the start of `<head>`, with
+ * `cspNonce`, or else the nonce of the document's first script with one.
  * Uses a comment- and raw-text-aware HTML scan so tags inside comments or
  * script bodies are never rewritten.
  */
@@ -426,11 +422,13 @@ function localizeDocument(
     localizedUrls,
     imports,
     spliceBootstrap,
+    cspNonce,
   }: {
     base: string;
     localizedUrls: ReadonlyMap<string, string>;
     imports: Record<string, string>;
     spliceBootstrap?: SpliceBootstrapConfig;
+    cspNonce?: string;
   }
 ): string {
   const byUrl = new Map<string, string>();
@@ -442,6 +440,7 @@ function localizeDocument(
   const edits: HtmlEdit[] = [];
   let headInsertAt = -1;
   let firstScriptAt = -1;
+  let scriptNonce: string | undefined;
   const length = html.length;
   let i = 0;
 
@@ -487,8 +486,9 @@ function localizeDocument(
     if (tagName === 'head' && headInsertAt === -1) {
       headInsertAt = afterTag;
     }
-    if (tagName === 'script' && firstScriptAt === -1) {
-      firstScriptAt = lt;
+    if (tagName === 'script' && firstScriptAt === -1) firstScriptAt = lt;
+    if (tagName === 'script' && scriptNonce === undefined) {
+      scriptNonce = attrs.find((attr) => attr.name === 'nonce')?.value;
     }
 
     if (tagName === 'script') {
@@ -534,12 +534,17 @@ function localizeDocument(
     i = afterTag;
   }
 
+  const nonce =
+    cspNonce !== undefined
+      ? escapeHtmlAttr(cspNonce)
+      : scriptNonce?.replace(/"/g, '&quot;');
+  const nonceAttr = nonce ? ` nonce="${nonce}"` : '';
   let injected = '';
   if (Object.keys(imports).length) {
-    injected += `<script type="importmap">${escapeInlineJson({ imports })}</script>`;
+    injected += `<script type="importmap"${nonceAttr}>${escapeInlineJson({ imports })}</script>`;
   }
   if (spliceBootstrap) {
-    injected += `<script>${renderSpliceBootstrapScript(spliceBootstrap)}</script>`;
+    injected += `<script${nonceAttr}>${renderSpliceBootstrapScript(spliceBootstrap)}</script>`;
   }
   if (injected) {
     const insertAt =
@@ -563,30 +568,33 @@ function localizeDocument(
 
 function renderSpliceBootstrapScript(config: SpliceBootstrapConfig): string {
   const def = escapeInlineJson(config.defaultLocale);
-  if (config.emit === 'static') {
-    const loc = escapeInlineJson(config.locale);
-    const cookie = escapeInlineJson(
-      `${config.cookieName}=${encodeURIComponent(config.locale)};path=/;SameSite=Lax`
-    );
-    return (
-      `document.cookie=${cookie};window.__gtR=function(s){` +
-      `var t=s.enableI18n?s.locale:${def},l=location,p=l.pathname;` +
-      `if(${loc}!==${def}){var pre="/"+${loc};if(p===pre)p="/";else if(p.indexOf(pre+"/")===0)p=p.slice(pre.length);}` +
-      `if(p[0]!=="/")p="/"+p;` +
-      `var n=(t===${def}?p:"/"+t+p)+l.search+l.hash;` +
-      `if(n!==l.pathname+l.search+l.hash)l.assign(n);else l.reload();` +
-      `};`
-    );
-  }
-  const name = escapeInlineJson(`${config.cookieName}=`);
+  const loc = escapeInlineJson(config.locale);
+  const cookie = escapeInlineJson(
+    `${config.cookieName}=${encodeURIComponent(config.locale)};path=/;SameSite=Lax`
+  );
+  const disabled = `/(?:^|;\\s*)${escapeRegExp(config.enableI18nCookieName)}=false(?:;|$)/`;
   return (
+    `if(!${disabled}.test(document.cookie))document.cookie=${cookie};` +
     `window.__gtR=function(s){` +
-    `var k="gt:pre-disable-locale",w=function(v){document.cookie=${name}+encodeURIComponent(v)+";path=/;SameSite=Lax";};` +
-    `try{if(!s.enableI18n){if(s.locale!==${def}){sessionStorage.setItem(k,s.locale);w(${def});}}` +
-    `else{var p=sessionStorage.getItem(k);if(p){sessionStorage.removeItem(k);if(s.locale===${def})w(p);}}}catch(_){}` +
-    `location.reload();` +
+    `var t=s.enableI18n?s.locale:${def},l=location,p=l.pathname;` +
+    `if(${loc}!==${def}){var pre="/"+${loc};if(p===pre)p="/";else if(p.indexOf(pre+"/")===0)p=p.slice(pre.length);}` +
+    `if(p[0]!=="/")p="/"+p;` +
+    `var n=(t===${def}?p:"/"+t+p)+l.search+l.hash;` +
+    `if(n!==l.pathname+l.search+l.hash)l.assign(n);else l.reload();` +
     `};`
   );
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+}
+
+function escapeHtmlAttr(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
 }
 
 function escapeInlineJson(value: unknown): string {

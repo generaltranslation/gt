@@ -1,9 +1,12 @@
 import path from 'node:path';
-import traverse from '@babel/traverse';
+import traverse, { type NodePath } from '@babel/traverse';
 import * as t from '@babel/types';
 import type { TransformState } from '../../state/types';
 import { GT_IMPORT_SOURCES } from '../../utils/constants/gt/constants';
-import { isCatalogLoader } from '../chunk-translations/chunkTranslationsModule';
+import {
+  LOAD_TRANSLATIONS,
+  isCatalogLoader,
+} from '../chunk-translations/chunkTranslationsModule';
 import type { SpliceSlotKind } from './resolveSpliceConfig';
 import { createSlotPlaceholder } from './slotPlaceholders';
 
@@ -55,8 +58,10 @@ export function recordUnsplicedSite(
  * Makes each call of `initializeGTSPA` imported from gt-react load no
  * translations: it takes out `loadTranslations`, so the bundler drops the
  * catalogs it imports, and sets `cacheUrl: null`, so a project ID does not
- * load them from the GT CDN. A spliced chunk carries its own messages.
- * Returns whether the file changed.
+ * load them from the GT CDN. Settings it spreads or passes by name get
+ * `loadTranslations: undefined` after them, and a `const` object literal
+ * read only there loses its loader too. A spliced chunk carries its own
+ * messages. Returns whether the file changed.
  */
 export function dropSpliceCatalogLoader(ast: t.File): boolean {
   const locals = new Set<string>();
@@ -109,23 +114,32 @@ export function dropSpliceCatalogLoader(ast: t.File): boolean {
           t.identifier('undefined')
         )
       );
+      const noLoader = t.objectProperty(
+        t.identifier(LOAD_TRANSLATIONS),
+        t.identifier('undefined')
+      );
       if (options === undefined) {
         args.push(t.objectExpression([reloadFallback, disabled]));
       } else if (t.isObjectExpression(options)) {
         const hasReload = options.properties.some(isReloadOption);
-        options.properties = options.properties.filter(
-          (property) => !isCatalogLoader(property) && !isCacheUrl(property)
+        const spreads = options.properties.filter((property) =>
+          t.isSpreadElement(property)
         );
+        for (const spread of spreads) {
+          if (t.isIdentifier(spread.argument)) {
+            dropLoaderFromSettings(callPath, spread.argument);
+          }
+        }
+        options.properties = options.properties.filter(isKeptOption);
         if (!hasReload) options.properties.unshift(reloadFallback);
+        if (spreads.length) options.properties.push(noLoader);
         options.properties.push(disabled);
       } else if (t.isExpression(options)) {
+        if (t.isIdentifier(options)) dropLoaderFromSettings(callPath, options);
         args[0] = t.objectExpression([
           reloadFallback,
           t.spreadElement(options),
-          t.objectProperty(
-            t.identifier('loadTranslations'),
-            t.identifier('undefined')
-          ),
+          noLoader,
           disabled,
         ]);
       } else {
@@ -135,6 +149,39 @@ export function dropSpliceCatalogLoader(ast: t.File): boolean {
     },
   });
   return changed;
+}
+
+function isKeptOption(property: t.ObjectExpression['properties'][number]) {
+  return !isCatalogLoader(property) && !isCacheUrl(property);
+}
+
+/**
+ * Takes the loader out of the object literal a `const` holds when the call
+ * is its only reader, so the bundler drops the catalogs it imports.
+ */
+function dropLoaderFromSettings(
+  callPath: NodePath<t.CallExpression>,
+  reference: t.Identifier
+): void {
+  const binding = callPath.scope.getBinding(reference.name);
+  if (
+    binding?.kind !== 'const' ||
+    !binding.constant ||
+    binding.referencePaths.length !== 1 ||
+    binding.referencePaths[0].node !== reference
+  ) {
+    return;
+  }
+  const declarator = binding.path;
+  if (
+    !declarator.isVariableDeclarator() ||
+    !t.isObjectExpression(declarator.node.init) ||
+    declarator.parentPath.parentPath?.isExportNamedDeclaration()
+  ) {
+    return;
+  }
+  declarator.node.init.properties =
+    declarator.node.init.properties.filter(isKeptOption);
 }
 
 function isCacheUrl(property: t.ObjectExpression['properties'][number]) {

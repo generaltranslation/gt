@@ -1028,6 +1028,7 @@ type SpliceViteConfig = ViteSsrConfig & {
   root: string;
   base: string;
   build: { outDir: string; write?: boolean };
+  html?: { cspNonce?: string };
 };
 
 type ViteUserBuildConfig = {
@@ -1063,6 +1064,7 @@ function withSpliceHooks(
   let outDir = '';
   let emitOutDir = '';
   let base = '/';
+  let cspNonce: string | undefined;
   let writes = true;
   let splices = false;
   // Whether this build emitted a manifest, which closeBundle then checks
@@ -1115,6 +1117,7 @@ function withSpliceHooks(
         outDir = path.resolve(config.root, config.build.outDir);
         emitOutDir = outDir;
         base = config.base;
+        cspNonce = config.html?.cspNonce;
         writes = config.build.write !== false;
         splices = !config.build.ssr;
       },
@@ -1150,7 +1153,7 @@ function withSpliceHooks(
             ? path.resolve(configRoot, outputOptions.dir)
             : outDir;
           const { missingLocales, invalidTranslations } =
-            await emitSpliceBundle(this, bundle, state, { base });
+            await emitSpliceBundle(this, bundle, state, { base, cspNonce });
           emitted = true;
           const unsplicedSites = state.unspliced.size
             ? [...state.unspliced].sort(compareStrings)

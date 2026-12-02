@@ -1,4 +1,4 @@
-import { parse } from '@babel/parser';
+import { parse, type ParserPlugin } from '@babel/parser';
 import {
   getSpliceEdgeSettings,
   type SpliceTranslationsState,
@@ -9,6 +9,14 @@ import {
 } from './slotPlaceholders';
 
 const HEX_HASH = /^[0-9a-f]{16}$/;
+
+const CHUNK_SYNTAX_PLUGINS: ParserPlugin[] = [
+  'importAttributes',
+  'deprecatedImportAssert',
+  'explicitResourceManagement',
+  'deferredImportEvaluation',
+  'sourcePhaseImports',
+];
 
 type PlaceholderMatch = {
   start: number;
@@ -71,13 +79,7 @@ function findSlotPlaceholderMatches(
   code: string,
   state: SpliceTranslationsState
 ): PlaceholderMatch[] {
-  const ast = parse(code, {
-    sourceType: 'module',
-    tokens: true,
-    allowImportExportEverywhere: true,
-    allowReturnOutsideFunction: true,
-  });
-  const tokens = (ast.tokens ?? []) as BabelToken[];
+  const tokens = tokenizeChunk(code);
   const matches: PlaceholderMatch[] = [];
 
   for (let i = 0; i < tokens.length; i++) {
@@ -119,6 +121,27 @@ function findSlotPlaceholderMatches(
   }
 
   return matches;
+}
+
+/** A rendered chunk keeps syntax Rollup does not lower, such as decorators and `assert` import attributes. */
+function tokenizeChunk(code: string): BabelToken[] {
+  const tokenize = (decorators: ParserPlugin) =>
+    (parse(code, {
+      sourceType: 'module',
+      tokens: true,
+      allowImportExportEverywhere: true,
+      allowReturnOutsideFunction: true,
+      plugins: [decorators, ...CHUNK_SYNTAX_PLUGINS],
+    }).tokens ?? []) as BabelToken[];
+  try {
+    return tokenize('decorators');
+  } catch (error) {
+    try {
+      return tokenize('decorators-legacy');
+    } catch {
+      throw error;
+    }
+  }
 }
 
 /**

@@ -9,7 +9,13 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UnpluginOptions } from 'unplugin';
+import { createGTEdgeHandler } from 'gt-edge';
+import { createFsAssetStore } from 'gt-edge/node';
 import { verifyBuildOutput } from 'gt-edge/static';
+import {
+  defaultEnableI18nCookieName,
+  defaultLocaleCookieName,
+} from 'gt-i18n/internal/cookies';
 import gtUnplugin from '../index';
 import type { GTDeliveryConfig, GTUnpluginOptions } from '../index';
 import { transformOf } from './transformWithPlugin';
@@ -259,7 +265,11 @@ export const App = () => <T _hash="written">Hello</T>;`
   it.each([
     [
       'initializeGTSPA({ ...gtConfig, loadTranslations })',
-      '_reload: typeof window !== "undefined" ? window.__gtR : undefined, ...gtConfig, ',
+      '_reload: typeof window !== "undefined" ? window.__gtR : undefined, ...gtConfig, loadTranslations: undefined, ',
+    ],
+    [
+      "initializeGTSPA({ ...gtConfig, locales: ['en'] })",
+      '_reload: typeof window !== "undefined" ? window.__gtR : undefined, ...gtConfig, locales: [\'en\'], loadTranslations: undefined, ',
     ],
     [
       "initializeGTSPA({ projectId: 'proj_123', cacheUrl: 'https://cdn' })",
@@ -285,6 +295,59 @@ ${call};`
     );
     expect(code).toContain(`initializeGTSPA({ ${kept}cacheUrl: null })`);
   });
+
+  it('takes the loader out of a const object literal that only the call reads', async () => {
+    const code = await transform(
+      { ...SPLICE, gtConfig: gtConfig() },
+      `import { initializeGTSPA } from 'gt-react';
+const settings = { locales: ['en', 'fr'], cacheUrl: 'https://cdn', loadTranslations: (locale) => import(\`./_gt/\${locale}.json\`) };
+function start() {
+  const spread = { defaultLocale: 'en', loadTranslations: (locale) => import(\`./_gt/\${locale}.json\`) };
+  initializeGTSPA({ ...spread });
+}
+initializeGTSPA(settings);
+start();`
+    );
+    expect(code).not.toContain('import(');
+    expect(code).not.toContain('https://cdn');
+    expect(code).toContain("const settings = { locales: ['en', 'fr'] };");
+    expect(code).toContain("const spread = { defaultLocale: 'en' };");
+    expect(code).toContain(
+      'initializeGTSPA({ _reload: typeof window !== "undefined" ? window.__gtR : undefined, ...settings, loadTranslations: undefined, cacheUrl: null })'
+    );
+    expect(code).toContain(
+      'initializeGTSPA({ _reload: typeof window !== "undefined" ? window.__gtR : undefined, ...spread, loadTranslations: undefined, cacheUrl: null })'
+    );
+  });
+
+  it.each([
+    [
+      'exported',
+      'export const settings = SETTINGS;\ninitializeGTSPA(settings);',
+    ],
+    [
+      'exported by name',
+      'const settings = SETTINGS;\nexport { settings };\ninitializeGTSPA({ ...settings });',
+    ],
+    [
+      'read elsewhere',
+      'const settings = SETTINGS;\ninitializeGTSPA(settings);\nconsole.log(settings);',
+    ],
+    ['reassignable', 'let settings = SETTINGS;\ninitializeGTSPA(settings);'],
+  ])(
+    'keeps the loader of settings %s, and loads no catalog at the call',
+    async (_, source) => {
+      const code = await transform(
+        { ...SPLICE, gtConfig: gtConfig() },
+        `import { initializeGTSPA } from 'gt-react';
+${source.replace('SETTINGS', '{ loadTranslations: (locale) => import(`./_gt/${locale}.json`) }')}`
+      );
+      expect(code).toContain('import(');
+      expect(code).toContain(
+        '...settings, loadTranslations: undefined, cacheUrl: null })'
+      );
+    }
+  );
 
   it('writes hashes and keeps the catalog loader in a server transform', async () => {
     const code = await transform(
@@ -469,7 +532,8 @@ describe('a production Vite build that splices translations', () => {
 
   async function buildApp(
     build: ViteBuild,
-    delivery: GTDeliveryConfig
+    delivery: GTDeliveryConfig,
+    { build: buildOptions, ...config }: Record<string, unknown> = {}
   ): Promise<Record<string, string>> {
     const outDir = path.join(root, 'dist');
     await build({
@@ -484,8 +548,14 @@ describe('a production Vite build that splices translations', () => {
           'react/jsx-runtime': path.join(root, 'stubs/jsx-runtime.js'),
         },
       },
-      build: { outDir, emptyOutDir: true, sourcemap: true },
+      build: {
+        outDir,
+        emptyOutDir: true,
+        sourcemap: true,
+        ...(buildOptions as object),
+      },
       plugins: [gtUnplugin.vite({ gtConfig: gtConfig(), delivery })],
+      ...config,
     });
     return readTree(outDir);
   }
@@ -843,94 +913,303 @@ describe('a production Vite build that splices translations', () => {
     expect(second.buildId).toBe(first.buildId);
   });
 
-  it('wires window.__gtR for static navigation and runtime enableI18n toggling', async () => {
+  it('splices chunks that keep decorators and assert import attributes', async () => {
     const { build } = await setUp();
-    const staticFiles = await buildApp(build, {
-      mode: 'splice',
-      emit: 'static',
-    });
-    const staticMatch = staticFiles['fr/index.html'].match(
-      /<script>(document\.cookie=[\s\S]*?)<\/script>/
+    fs.writeFileSync(
+      path.join(root, 'src/decorated.mjs'),
+      'function sealed(value) { return value; }\n@sealed export class Greeter {}\n'
     );
-    expect(staticMatch).not.toBeNull();
-    const staticScript = staticMatch![1];
-    const cookies: string[] = [];
-    const assigned: string[] = [];
-    let reloaded = 0;
-    const runStatic = (pathname: string) => {
-      const win: {
-        __gtR?: (s: { locale: string; enableI18n: boolean }) => void;
-      } = {};
-      const doc = {
-        set cookie(value: string) {
-          cookies.push(value);
-        },
-      };
-      const loc = {
-        pathname,
-        search: '?tab=1',
-        hash: '#top',
-        assign: (url: string) => assigned.push(url),
-        reload: () => {
-          reloaded += 1;
-        },
-      };
-      new Function('window', 'document', 'location', staticScript)(
-        win,
-        doc,
-        loc
-      );
-      return win.__gtR!;
-    };
-    const staticReload = runStatic('/fr/about');
-    expect(cookies.at(-1)).toContain('generaltranslation.locale=fr');
-    staticReload({ locale: 'en', enableI18n: true });
-    expect(assigned.at(-1)).toBe('/about?tab=1#top');
-    staticReload({ locale: 'fr', enableI18n: false });
-    expect(assigned.at(-1)).toBe('/about?tab=1#top');
-    staticReload({ locale: 'fr', enableI18n: true });
-    expect(reloaded).toBe(1);
-
-    const runtimeFiles = await buildApp(build, { mode: 'splice' });
-    const runtimeMatch = runtimeFiles['_gt-headers/fr/index.html'].match(
-      /<script>(window\.__gtR=[\s\S]*?)<\/script>/
+    fs.writeFileSync(
+      path.join(root, 'src/main.jsx'),
+      `import { T } from 'gt-react';
+import { Greeter } from './decorated.mjs';
+import data from 'external-data.json' with { type: 'json' };
+console.log(<T>Hello world</T>, new Greeter(), data);
+`
     );
-    expect(runtimeMatch).not.toBeNull();
-    const storage = new Map<string, string>();
-    const runtimeCookies: string[] = [];
-    let runtimeReloads = 0;
-    const runtimeWin: {
-      __gtR?: (s: { locale: string; enableI18n: boolean }) => void;
-    } = {};
-    new Function(
-      'window',
-      'document',
-      'location',
-      'sessionStorage',
-      runtimeMatch![1]
-    )(
-      runtimeWin,
+    const files = await buildApp(
+      build,
+      { mode: 'splice' },
       {
-        set cookie(value: string) {
-          runtimeCookies.push(value);
+        esbuild: { jsx: 'automatic', target: 'esnext' },
+        build: {
+          target: 'esnext',
+          minify: false,
+          rollupOptions: { external: ['external-data.json'] },
         },
-      },
-      {
-        reload: () => {
-          runtimeReloads += 1;
-        },
-      },
-      {
-        getItem: (k: string) => storage.get(k) ?? null,
-        setItem: (k: string, v: string) => storage.set(k, v),
-        removeItem: (k: string) => storage.delete(k),
       }
     );
-    runtimeWin.__gtR!({ locale: 'fr', enableI18n: false });
-    expect(runtimeCookies.at(-1)).toContain('generaltranslation.locale=en');
-    expect(runtimeReloads).toBe(1);
-    runtimeWin.__gtR!({ locale: 'en', enableI18n: true });
-    expect(runtimeCookies.at(-1)).toContain('generaltranslation.locale=fr');
-    expect(runtimeReloads).toBe(2);
+    const manifest = JSON.parse(files['_gt-headers/manifest.json']) as Manifest;
+    const [entry] = Object.keys(manifest.chunks);
+    const code = files[entry.slice(1)];
+    expect(code).toMatch(/^const __gt=\[null\];\n/);
+    expect(code).toContain('@sealed');
+    expect(code).toContain(`assert { type: "json" }`);
+    expect(code).toContain('__gt[0]');
+    expect(code).not.toContain('@gt/slot:');
   });
+
+  it('drops the catalogs of settings only initializeGTSPA reads, and disables shared ones', async () => {
+    const { build } = await setUp();
+    const settings = `{ locales: ['en', 'fr'], cacheUrl: 'https://cdn', loadTranslations: (locale) => import(\`./_gt/\${locale}.json\`) }`;
+    const run = async (files: Record<string, string>) => {
+      const manifest = JSON.parse(
+        files['_gt-headers/manifest.json']
+      ) as Manifest;
+      const [entry] = Object.keys(manifest.chunks);
+      const config = globalThis as { config?: Record<string, unknown> };
+      delete config.config;
+      await import(pathToFileURL(path.join(root, 'dist', entry)).href);
+      return config.config!;
+    };
+
+    fs.writeFileSync(
+      path.join(root, 'src/main.jsx'),
+      `import { T, initializeGTSPA } from 'gt-react';
+const settings = ${settings};
+initializeGTSPA(settings);
+console.log(<T>Hello world</T>);
+`
+    );
+    const noPolyfill = { build: { modulePreload: { polyfill: false } } };
+    const local = await buildApp(build, { mode: 'splice' }, noPolyfill);
+    expect(
+      Object.keys(local).filter((file) => file.endsWith('.js'))
+    ).toHaveLength(1);
+    const localConfig = await run(local);
+    expect(localConfig).toEqual({
+      _reload: undefined,
+      locales: ['en', 'fr'],
+      loadTranslations: undefined,
+      cacheUrl: null,
+    });
+
+    fs.writeFileSync(
+      path.join(root, 'src/settings.js'),
+      `export const settings = ${settings};\n`
+    );
+    fs.writeFileSync(
+      path.join(root, 'src/main.jsx'),
+      `import { T, initializeGTSPA } from 'gt-react';
+import { settings } from './settings.js';
+initializeGTSPA(settings);
+console.log(<T>Hello world</T>, settings);
+`
+    );
+    const shared = await run(
+      await buildApp(build, { mode: 'splice' }, noPolyfill)
+    );
+    expect(shared.locales).toEqual(['en', 'fr']);
+    expect(shared.loadTranslations).toBe(undefined);
+    expect(shared.cacheUrl).toBe(null);
+  });
+
+  it.each([
+    ['runtime', { html: { cspNonce: 'CSP_NONCE_TOKEN' } }],
+    ['static', { html: { cspNonce: 'CSP_NONCE_TOKEN' } }],
+    ['static', {}],
+  ] as const)(
+    'puts the CSP nonce on the scripts it injects, with emit %s and %o',
+    async (emit, config) => {
+      const { build } = await setUp();
+      if (!('html' in config)) {
+        fs.writeFileSync(
+          path.join(root, 'index.html'),
+          '<!doctype html><html><head><title>App</title><script nonce="CSP_NONCE_TOKEN">window.ready = true;</script></head><body><script type="module" src="/src/main.jsx"></script></body></html>'
+        );
+      }
+      const files = await buildApp(
+        build,
+        { mode: 'splice', emit, hashStrategy: 'chunk' },
+        config
+      );
+      const document =
+        files[
+          emit === 'static' ? 'fr/index.html' : '_gt-headers/fr/index.html'
+        ];
+      expect(document).toContain(
+        '<script type="importmap" nonce="CSP_NONCE_TOKEN">'
+      );
+      expect(document).not.toMatch(/<script(?: type="importmap")?>/);
+      if (emit === 'static') {
+        expect(document).toContain('<script nonce="CSP_NONCE_TOKEN">if(!');
+        expect(files['index.html']).toContain(
+          '<script nonce="CSP_NONCE_TOKEN">if(!'
+        );
+      }
+    }
+  );
+
+  type ReloadState = { locale: string; enableI18n: boolean };
+
+  /** Runs a static document's bootstrap script in a page at `pathname` that shares `cookies`. */
+  function openStaticDocument(
+    html: string,
+    pathname: string,
+    cookies: Map<string, string>
+  ) {
+    const script = /<script>(if\(![\s\S]*?)<\/script>/.exec(html)![1];
+    const navigations: string[] = [];
+    const window: { __gtR?: (state: ReloadState) => void } = {};
+    const document = {
+      get cookie() {
+        return [...cookies]
+          .map(([name, value]) => `${name}=${value}`)
+          .join('; ');
+      },
+      set cookie(value: string) {
+        const [pair] = value.split(';');
+        const at = pair.indexOf('=');
+        cookies.set(pair.slice(0, at), decodeURIComponent(pair.slice(at + 1)));
+      },
+    };
+    const location = {
+      pathname,
+      search: '',
+      hash: '',
+      assign: (url: string) => navigations.push(url),
+      reload: () => navigations.push('reload'),
+    };
+    new Function('window', 'document', 'location', script)(
+      window,
+      document,
+      location
+    );
+    return {
+      navigations,
+      /** What gt-react's condition store does on setLocale or setEnableI18n. */
+      set(name: string, value: string, state: ReloadState) {
+        cookies.set(name, value);
+        window.__gtR!(state);
+      },
+    };
+  }
+
+  it('keeps the locale while i18n is disabled with emit static, and restores it', async () => {
+    const { build } = await setUp();
+    const files = await buildApp(build, { mode: 'splice', emit: 'static' });
+    const cookies = new Map<string, string>();
+
+    const french = openStaticDocument(
+      files['fr/index.html'],
+      '/fr/index.html',
+      cookies
+    );
+    expect(cookies.get(defaultLocaleCookieName)).toBe('fr');
+    french.set(defaultEnableI18nCookieName, 'false', {
+      locale: 'fr',
+      enableI18n: false,
+    });
+    expect(french.navigations).toEqual(['/index.html']);
+
+    const source = openStaticDocument(
+      files['index.html'],
+      '/index.html',
+      cookies
+    );
+    expect(cookies.get(defaultLocaleCookieName)).toBe('fr');
+    source.set(defaultLocaleCookieName, 'zh', {
+      locale: 'zh',
+      enableI18n: false,
+    });
+    expect(source.navigations).toEqual(['reload']);
+
+    const freshTab = openStaticDocument(
+      files['index.html'],
+      '/index.html',
+      cookies
+    );
+    expect(cookies.get(defaultLocaleCookieName)).toBe('zh');
+    freshTab.set(defaultEnableI18nCookieName, 'true', {
+      locale: 'zh',
+      enableI18n: true,
+    });
+    expect(freshTab.navigations).toEqual(['/zh/index.html']);
+
+    openStaticDocument(files['index.html'], '/index.html', cookies);
+    expect(cookies.get(defaultLocaleCookieName)).toBe('en');
+    const french2 = openStaticDocument(
+      files['fr/index.html'],
+      '/fr/about',
+      cookies
+    );
+    french2.set(defaultLocaleCookieName, 'en', {
+      locale: 'en',
+      enableI18n: true,
+    });
+    expect(french2.navigations).toEqual(['/about']);
+  });
+
+  it.each([
+    [
+      'cookie',
+      (locale: string) => ({
+        pathname: '/page',
+        cookies: { [defaultLocaleCookieName]: locale },
+        headers: {},
+      }),
+    ],
+    [
+      'path',
+      (locale: string) => ({
+        pathname: `/${locale}/page`,
+        cookies: {},
+        headers: {},
+      }),
+    ],
+    [
+      'header',
+      (locale: string) => ({
+        pathname: '/page',
+        cookies: {},
+        headers: { 'x-gt-locale': locale },
+      }),
+    ],
+  ] as const)(
+    'serves the source document while i18n is disabled, with %s routing',
+    async (routing, requestFor) => {
+      const { build } = await setUp();
+      const files = await buildApp(build, { mode: 'splice', routing });
+      const manifest = JSON.parse(files['_gt-headers/manifest.json']) as {
+        enableI18nCookieName: string;
+      };
+      expect(manifest.enableI18nCookieName).toBe(defaultEnableI18nCookieName);
+      for (const file of Object.keys(files).filter((name) =>
+        name.endsWith('.html')
+      )) {
+        expect(files[file]).not.toContain('__gtR=');
+      }
+      const handler = createGTEdgeHandler({
+        store: createFsAssetStore({ root: path.join(root, 'dist') }),
+        documents: 'spa',
+      });
+      const serve = async (locale: string, enableI18n?: boolean) => {
+        const request = requestFor(locale);
+        const cookies: Record<string, string> = { ...request.cookies };
+        if (enableI18n !== undefined) {
+          cookies[defaultEnableI18nCookieName] = String(enableI18n);
+        }
+        const response = await handler.handle(
+          new Request(`https://app.test${request.pathname}`, {
+            headers: {
+              ...request.headers,
+              accept: 'text/html',
+              'sec-fetch-dest': 'document',
+              cookie: Object.entries(cookies)
+                .map(([name, value]) => `${name}=${value}`)
+                .join('; '),
+            },
+          })
+        );
+        return response!.text();
+      };
+      const english = files['index.html'];
+      const french = files['_gt-headers/fr/index.html'];
+      expect(await serve('fr')).toBe(french);
+      expect(await serve('fr', false)).toBe(english);
+      expect(await serve('zh', false)).toBe(english);
+      expect(await serve('fr', true)).toBe(french);
+      expect(await serve('zh', true)).toBe(files['_gt-headers/zh/index.html']);
+    }
+  );
 });
