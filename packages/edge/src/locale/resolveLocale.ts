@@ -76,6 +76,17 @@ function readCookie(header: string | null, name: string): string | undefined {
   return undefined;
 }
 
+export function isI18nDisabled(
+  request: Request,
+  manifest: GTSpliceManifest
+): boolean {
+  return (
+    manifest.enableI18nCookieName !== null &&
+    readCookie(request.headers.get('cookie'), manifest.enableI18nCookieName) ===
+      'false'
+  );
+}
+
 export function fromCookie(
   request: Request,
   manifest: GTSpliceManifest

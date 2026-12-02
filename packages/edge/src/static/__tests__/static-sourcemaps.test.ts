@@ -351,6 +351,95 @@ describe('materializeStatic', () => {
     }
   );
 
+  it.each([
+    [
+      'leading ".." above the site root',
+      { sources: ['../../src/app.ts'] },
+      { sources: ['../../../../../src/app.ts'] },
+    ],
+    [
+      'non-ASCII and space characters with a query and hash',
+      { sources: ['../src/Über file.ts?v=1#L2', './a b/ü.ts'] },
+      {
+        sources: [
+          '../../../../src/Über file.ts?v=1#L2',
+          '../../../../assets/a b/ü.ts',
+        ],
+      },
+    ],
+    [
+      'a relative sourceRoot above the site root',
+      { sourceRoot: '../../src/', sources: ['Über.ts'] },
+      { sourceRoot: '../../../../../src/', sources: ['Über.ts'] },
+    ],
+    [
+      'scheme, protocol-relative and root-relative URLs',
+      {
+        sources: [
+          'webpack://app/./src/a.ts',
+          'https://cdn.example/b.ts',
+          '//cdn.example/c.ts',
+          '/src/d.ts',
+        ],
+      },
+      {
+        sources: [
+          'webpack://app/./src/a.ts',
+          'https://cdn.example/b.ts',
+          '//cdn.example/c.ts',
+          '/src/d.ts',
+        ],
+      },
+    ],
+  ])(
+    'rebases %s without changing its spelling',
+    async (_label, fields, expected) => {
+      const distDir = await createReloadFixture();
+      await writeFile(
+        path.join(distDir, 'assets/app-abc123.js.map'),
+        JSON.stringify({ version: 3, mappings: ';AAAA', ...fields })
+      );
+      await materializeStatic({ distDir });
+      expect(
+        JSON.parse(
+          await readFile(
+            path.join(distDir, '_gt/fr/frhash01/assets/app-abc123.js.map'),
+            'utf8'
+          )
+        )
+      ).toEqual({ version: 3, mappings: ';AAAA', ...expected });
+    }
+  );
+
+  it('keeps ".." sources resolving to the same file under a subpath deployment', async () => {
+    const distDir = await createReloadFixture();
+    await writeFile(
+      path.join(distDir, 'assets/app-abc123.js.map'),
+      JSON.stringify({
+        version: 3,
+        mappings: ';AAAA',
+        sources: ['../../src/app.ts'],
+      })
+    );
+    await materializeStatic({ distDir });
+    const emitted = JSON.parse(
+      await readFile(
+        path.join(distDir, '_gt/fr/frhash01/assets/app-abc123.js.map'),
+        'utf8'
+      )
+    ) as { sources: string[] };
+    const site = 'https://example.com/tools';
+    expect(
+      new URL(
+        emitted.sources[0]!,
+        `${site}/_gt/fr/frhash01/assets/app-abc123.js.map`
+      ).pathname
+    ).toBe(
+      new URL('../../src/app.ts', `${site}/assets/app-abc123.js.map`).pathname
+    );
+    expect(emitted.sources[0]).toBe('../../../../../src/app.ts');
+  });
+
   it('copies an unparsable source map unchanged', async () => {
     const distDir = await createReloadFixture();
     const sourceMap = ')]}\'\n{"version":3}';

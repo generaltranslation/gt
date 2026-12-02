@@ -38,6 +38,7 @@ function createManifest(
     headerLocation: 'first-line',
     routing: 'cookie',
     cookieName: 'gt_locale',
+    enableI18nCookieName: null,
     localeHeader: 'x-gt-locale',
     chunks: {
       [FILE]: {
@@ -487,13 +488,11 @@ describe('createGTEdgeHandler cache-poisoning resistance', () => {
     const ctx = {
       waitUntil: (promise: Promise<unknown>) => pending.push(promise),
     };
-    const handler = createHandler({ cache });
+    const handler = createHandler({ cache, cacheNamespace: 'app-1' });
     await (await handle(handler, `${CHUNK_URL}?a=1`, {}, ctx))?.text();
     await (await handle(handler, `${CHUNK_URL}?b=2`, {}, ctx))?.text();
     await Promise.all(pending);
-    expect(put.mock.calls.map(([key]) => key)).toEqual([
-      `/build-1${CHUNK_URL}`,
-    ]);
+    expect(put.mock.calls.map(([key]) => key)).toEqual([`/app-1${CHUNK_URL}`]);
     expect(cache.size).toBe(1);
   });
 });
@@ -800,6 +799,87 @@ describe('createGTEdgeHandler documents and Vary hygiene', () => {
       '/_gt/fr'
     );
     expect(response?.status).not.toBe(200);
+  });
+});
+
+describe('createGTEdgeHandler enableI18nCookieName', () => {
+  const ENABLE_COOKIE = 'gt_enable_i18n';
+
+  it.each([
+    ['cookie', '/settings', { Cookie: 'gt_locale=fr' }, 'Cookie'],
+    ['path', '/fr/page', {}, null],
+    ['header', '/page', { 'X-GT-Locale': 'fr' }, 'x-gt-locale'],
+  ] as const)(
+    'serves the default document privately under %s routing while i18n is disabled',
+    async (routing, target, routingHeaders, enabledVary) => {
+      const handler = createHandler(
+        { documents: 'spa' },
+        createManifest({ routing, enableI18nCookieName: ENABLE_COOKIE })
+      );
+      const get = (enableCookie: string | undefined) => {
+        const cookies = [
+          'Cookie' in routingHeaders ? routingHeaders.Cookie : undefined,
+          enableCookie,
+        ].filter((cookie) => cookie !== undefined);
+        return handle(handler, target, {
+          headers: {
+            ...routingHeaders,
+            Accept: 'text/html',
+            ...(cookies.length > 0 ? { Cookie: cookies.join('; ') } : {}),
+          },
+        });
+      };
+
+      const disabled = await get(`${ENABLE_COOKIE}=false`);
+      expect(await disabled?.text()).toContain('lang="en"');
+      expect(disabled?.headers.get('vary')).toBe('Cookie');
+      expect(disabled?.headers.get('cache-control')).toBe('private, no-store');
+
+      for (const enableCookie of [`${ENABLE_COOKIE}=true`, undefined]) {
+        const enabled = await get(enableCookie);
+        expect(await enabled?.text()).toContain('lang="fr"');
+        expect(enabled?.headers.get('vary')).toBe(enabledVary);
+        expect(enabled?.headers.get('cache-control')).toBe('no-cache');
+      }
+    }
+  );
+
+  it('bypasses a custom resolveLocale while i18n is disabled', async () => {
+    const resolveLocale = vi.fn(() => 'fr');
+    const response = await handle(
+      createHandler(
+        { documents: 'spa', resolveLocale },
+        createManifest({ enableI18nCookieName: ENABLE_COOKIE })
+      ),
+      '/',
+      { headers: { Cookie: `${ENABLE_COOKIE}=false` } }
+    );
+    expect(await response?.text()).toContain('lang="en"');
+    expect(resolveLocale).not.toHaveBeenCalled();
+  });
+
+  it('ignores the cookie when the manifest names no enableI18nCookieName', async () => {
+    const response = await handle(
+      createHandler({ documents: 'spa' }, createManifest({ routing: 'path' })),
+      '/fr/page',
+      { headers: { Accept: 'text/html', Cookie: `${ENABLE_COOKIE}=false` } }
+    );
+    expect(await response?.text()).toContain('lang="fr"');
+    expect(response?.headers.get('vary')).toBeNull();
+    expect(response?.headers.get('cache-control')).toBe('no-cache');
+  });
+
+  it('keeps localized chunks served while i18n is disabled', async () => {
+    const response = await handle(
+      createHandler(
+        { documents: 'spa' },
+        createManifest({ enableI18nCookieName: ENABLE_COOKIE })
+      ),
+      CHUNK_URL,
+      { headers: { Cookie: `${ENABLE_COOKIE}=false` } }
+    );
+    expect(await response?.text()).toBe(SPLICED_SOURCE);
+    expect(response?.headers.get('vary')).toBeNull();
   });
 });
 
@@ -1183,6 +1263,7 @@ describe('createGTEdgeHandler rewriteHeaders with caching', () => {
     };
     const handler = createHandler({
       cache,
+      cacheNamespace: 'app-1',
       hooks: {
         onCacheHit,
         rewriteHeaders(headers, event) {
@@ -1221,10 +1302,7 @@ describe('createGTEdgeHandler rewriteHeaders with caching', () => {
     expect(head?.body).toBeNull();
     expect(head?.headers.get('access-control-allow-origin')).toBeNull();
     expect(head?.headers.get('etag')).toBe(`"gt-fr-${FR_HASH}"`);
-    const stored = await cache.match(
-      `/build-1${CHUNK_URL}`,
-      request(CHUNK_URL)
-    );
+    const stored = await cache.match(`/app-1${CHUNK_URL}`, request(CHUNK_URL));
     expect(stored?.headers.get('access-control-allow-origin')).toBeNull();
     expect(stored?.headers.get('vary')).toBeNull();
   });

@@ -28,6 +28,7 @@ import {
   fromCookie,
   fromHeader,
   fromPathPrefix,
+  isI18nDisabled,
   resolveLocaleChain,
 } from '../../locale/resolveLocale.js';
 import {
@@ -122,6 +123,7 @@ describe('validateManifest', () => {
       headerLocation: 'first-line',
       routing: 'cookie',
       cookieName: DEFAULT_COOKIE_NAME,
+      enableI18nCookieName: null,
       localeHeader: DEFAULT_LOCALE_HEADER,
       documents: {},
       liveSwitch: null,
@@ -131,6 +133,22 @@ describe('validateManifest', () => {
       hash: 'frhash01',
       headerFile: '/_gt-headers/fr/frhash01.json',
     });
+  });
+
+  it.each([
+    [null, null],
+    ['gt_enable_i18n', 'gt_enable_i18n'],
+  ])('accepts enableI18nCookieName %j', (input, expected) => {
+    const result = validateManifest(
+      reloadInput({ enableI18nCookieName: input })
+    );
+    expect(result.ok && result.manifest.enableI18nCookieName).toBe(expected);
+  });
+
+  it.each([[''], [42], ['a;b']])('rejects enableI18nCookieName %j', (input) => {
+    expect(
+      issuePaths({ ...reloadInput(), enableI18nCookieName: input })
+    ).toEqual(['enableI18nCookieName']);
   });
 
   it('applies live-switch defaults under the chunk prefix', () => {
@@ -154,6 +172,7 @@ describe('validateManifest', () => {
       headerLocation: 'middle',
       routing: 'dns',
       cookieName: 'bad cookie',
+      enableI18nCookieName: 'bad cookie',
       chunks: {
         [APP]: {
           locales: {
@@ -178,6 +197,7 @@ describe('validateManifest', () => {
         'headerLocation',
         'routing',
         'cookieName',
+        'enableI18nCookieName',
         `chunks["${APP}"].locales.fr.hash`,
         `chunks["${APP}"].locales.not a locale`,
         `chunks["${APP}"].locales.de`,
@@ -857,6 +877,27 @@ describe('locale resolvers', () => {
       vary: ['Cookie'],
     });
   });
+
+  it.each([
+    ['gt_enable_i18n', 'gt_enable_i18n=false', true],
+    ['gt_enable_i18n', 'a=1; gt_enable_i18n="false"', true],
+    ['gt_enable_i18n', 'gt_enable_i18n=true', false],
+    ['gt_enable_i18n', 'gt_enable_i18n=FALSE', false],
+    ['gt_enable_i18n', 'other=false', false],
+    ['gt_enable_i18n', undefined, false],
+    [null, 'gt_enable_i18n=false', false],
+  ] as const)(
+    'isI18nDisabled with cookie name %j and Cookie %j is %j',
+    (enableI18nCookieName, cookie, expected) => {
+      const disabling = defineManifest(reloadInput({ enableI18nCookieName }));
+      expect(
+        isI18nDisabled(
+          request('/', cookie === undefined ? {} : { cookie }),
+          disabling
+        )
+      ).toBe(expected);
+    }
+  );
 
   it('fromHeader reads the configured header', () => {
     expect(fromHeader(request('/', { 'x-my-locale': 'ES' }), manifest)).toEqual(

@@ -27,7 +27,8 @@ const FILE = '/assets/app-abc123.js';
 const FR_HASH = 'frhash01';
 const FR_HEADER_FILE = '/_gt-headers/fr/frhash01.json';
 const CHUNK_URL = `/_gt/fr/${FR_HASH}${FILE}`;
-const CACHE_KEY = `/build-1${CHUNK_URL}`;
+const CACHE_NAMESPACE = 'app-1';
+const CACHE_KEY = `/${CACHE_NAMESPACE}${CHUNK_URL}`;
 const CHUNK_SOURCE = 'const __gt=["Hello"];\nconsole.log(__gt[0]);\n';
 const SPLICED_SOURCE = 'const __gt=["Bonjour"];\nconsole.log(__gt[0]);\n';
 
@@ -41,6 +42,7 @@ const manifest: GTSpliceManifest = {
   headerLocation: 'first-line',
   routing: 'cookie',
   cookieName: 'gt_locale',
+  enableI18nCookieName: null,
   localeHeader: 'x-gt-locale',
   chunks: {
     [FILE]: { locales: { fr: { hash: FR_HASH, headerFile: FR_HEADER_FILE } } },
@@ -73,7 +75,12 @@ function chunkRequest(target = CHUNK_URL, init: RequestInit = {}): Request {
 }
 
 function handlerWith(options: Partial<GTEdgeHandlerOptions> = {}) {
-  return createGTEdgeHandler({ manifest, store: createStore(), ...options });
+  return createGTEdgeHandler({
+    manifest,
+    store: createStore(),
+    cacheNamespace: CACHE_NAMESPACE,
+    ...options,
+  });
 }
 
 function bytesResponse(size: number, headers: Record<string, string> = {}) {
@@ -167,6 +174,7 @@ describe('Ring 2 custom cache', () => {
   it.each([
     ['without a buildId', null, null],
     ['with distinct buildIds', 'app-a-build', 'app-b-build'],
+    ['with the same buildId', 'release-42', 'release-42'],
   ])(
     'keeps two handlers sharing one cache apart %s',
     async (_label, buildA, buildB) => {
@@ -205,7 +213,7 @@ describe('Ring 2 custom cache', () => {
     const store = createStore();
     const getChunk = vi.spyOn(store, 'getChunk');
     const options = {
-      manifest: { ...manifest, buildId: null },
+      manifest: { ...manifest, buildId: 'release-42' },
       cache,
       store,
       cacheNamespace: 'shared',
@@ -223,6 +231,70 @@ describe('Ring 2 custom cache', () => {
     expect(
       await cache.match(`/shared${CHUNK_URL}`, chunkRequest())
     ).toBeInstanceOf(Response);
+  });
+
+  it('generates no cache namespace while the handler is created', () => {
+    const randomUUID = vi.spyOn(crypto, 'randomUUID');
+    try {
+      createGTEdgeHandler({ manifest, store: createStore() });
+      createGTEdgeHandler({
+        manifest,
+        store: createStore(),
+        cache: new MemoryLruCache(),
+        cacheNamespace: 'site',
+      });
+      createGTEdgeHandler({
+        manifest,
+        store: createStore(),
+        cache: new MemoryLruCache(),
+      });
+      expect(randomUUID).not.toHaveBeenCalled();
+    } finally {
+      randomUUID.mockRestore();
+    }
+  });
+
+  it('generates the fallback namespace on the first request and keeps it', async () => {
+    const randomUUID = vi
+      .spyOn(crypto, 'randomUUID')
+      .mockReturnValue('00000000-0000-4000-8000-000000000001');
+    try {
+      const cache = new MemoryLruCache();
+      const store = createStore();
+      const getChunk = vi.spyOn(store, 'getChunk');
+      const handler = createGTEdgeHandler({ manifest, store, cache });
+      const { ctx, flush } = createCtx();
+      expect(await (await handler.handle(chunkRequest(), ctx))?.text()).toBe(
+        SPLICED_SOURCE
+      );
+      await flush();
+      expect(await (await handler.handle(chunkRequest(), ctx))?.text()).toBe(
+        SPLICED_SOURCE
+      );
+      expect(randomUUID).toHaveBeenCalledTimes(1);
+      expect(getChunk).toHaveBeenCalledTimes(1);
+      expect(
+        await cache.match(
+          `/00000000-0000-4000-8000-000000000001${CHUNK_URL}`,
+          chunkRequest()
+        )
+      ).toBeInstanceOf(Response);
+    } finally {
+      randomUUID.mockRestore();
+    }
+  });
+
+  it('never generates a namespace when cacheNamespace is given', async () => {
+    const randomUUID = vi.spyOn(crypto, 'randomUUID');
+    try {
+      const handler = handlerWith({ cache: new MemoryLruCache() });
+      const { ctx, flush } = createCtx();
+      await (await handler.handle(chunkRequest(), ctx))?.text();
+      await flush();
+      expect(randomUUID).not.toHaveBeenCalled();
+    } finally {
+      randomUUID.mockRestore();
+    }
   });
 
   it('answers HEAD with caching enabled without leaving the response branch unread', async () => {

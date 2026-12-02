@@ -13,7 +13,12 @@ import {
   matchSlotsRequest,
   validateRawPathTarget,
 } from '../core/routing.js';
-import { collapseSeparators, stripTrailingSlashes } from '../core/slashes.js';
+import {
+  collapseSeparators,
+  stripLeadingSlashes,
+  stripSlashes,
+  stripTrailingSlashes,
+} from '../core/slashes.js';
 import {
   GTSpliceError,
   normalizeHeaderReplacement,
@@ -39,7 +44,10 @@ import type {
   MatchSlotsResult,
   SlotWrapperParts,
 } from '../core/types.js';
-import { createDefaultLocaleResolver } from '../locale/resolveLocale.js';
+import {
+  createDefaultLocaleResolver,
+  isI18nDisabled,
+} from '../locale/resolveLocale.js';
 import { manifestFromStore } from '../manifest/manifest.js';
 
 const JS_CONTENT_TYPE = 'application/javascript; charset=utf-8';
@@ -47,6 +55,7 @@ const JSON_CONTENT_TYPE = 'application/json; charset=utf-8';
 const HTML_CONTENT_TYPE = 'text/html; charset=utf-8';
 const TEXT_CONTENT_TYPE = 'text/plain; charset=utf-8';
 const DOCUMENT_CACHE_CONTROL = 'no-cache';
+const PRIVATE_DOCUMENT_CACHE_CONTROL = 'private, no-store';
 const ALLOWED_METHODS = 'GET, HEAD';
 const NESTED_DOCUMENT_DESTINATIONS = new Set([
   'iframe',
@@ -314,12 +323,23 @@ function normalizeResolution(
   return resolution;
 }
 
+function underBasePath(basePath: string, location: string): string {
+  const base = stripSlashes(basePath);
+  return base === '' ? location : `/${base}/${stripLeadingSlashes(location)}`;
+}
+
 async function readText(asset: AssetBody | null): Promise<string | null> {
   if (!asset) return null;
   return new Response(asset.body).text();
 }
 
-export type InternalGTEdgeHandler = GTEdgeHandler & {
+export type InternalGTEdgeHandler = {
+  /** `basePath` is the path the app is mounted at, which the handler prefixes to the redirects it builds. */
+  handle(
+    request: Request,
+    ctx?: GTEdgeHandleContext,
+    basePath?: string
+  ): Promise<Response | null>;
   /** Answers 404 when the target is in the private headers directory, without routing it. */
   rejectPrivateTarget(url: URL, rawTarget: string): Promise<Response | null>;
 };
@@ -327,8 +347,8 @@ export type InternalGTEdgeHandler = GTEdgeHandler & {
 export function createGTEdgeHandler(
   options: GTEdgeHandlerOptions
 ): GTEdgeHandler {
-  const { handle } = createInternalGTEdgeHandler(options);
-  return { handle };
+  const internal = createInternalGTEdgeHandler(options);
+  return { handle: (request, ctx) => internal.handle(request, ctx) };
 }
 
 export function createInternalGTEdgeHandler(
@@ -352,9 +372,12 @@ export function createInternalGTEdgeHandler(
       plugin.wrapCache ? plugin.wrapCache(current) : current,
     baseCache
   );
-  const handlerCacheNamespace = crypto.randomUUID();
-  const cacheNamespaceFor = (manifest: GTSpliceManifest): string =>
-    options.cacheNamespace ?? manifest.buildId ?? handlerCacheNamespace;
+  let fallbackNamespace: string | undefined;
+  const resolveCacheNamespace = (): string => {
+    if (options.cacheNamespace !== undefined) return options.cacheNamespace;
+    fallbackNamespace ??= crypto.randomUUID();
+    return fallbackNamespace;
+  };
   const cachingEnabled =
     !(baseCache instanceof NoopCache) ||
     plugins.some((plugin) => plugin.wrapCache !== undefined);
@@ -466,7 +489,7 @@ export function createInternalGTEdgeHandler(
   ): Promise<Response> => {
     const { request, manifest } = requestEvent;
     const chunkManifest = route.manifest;
-    const cacheKey = `/${encodeURIComponent(cacheNamespaceFor(manifest))}${manifest.chunkPrefix}/${route.locale}/${route.hash}${route.file}`;
+    const cacheKey = `/${encodeURIComponent(resolveCacheNamespace())}${manifest.chunkPrefix}/${route.locale}/${route.hash}${route.file}`;
     const etag = `"gt-${route.locale}-${route.hash}"`;
 
     if (etagMatches(request.headers.get('if-none-match'), etag)) {
@@ -742,9 +765,10 @@ export function createInternalGTEdgeHandler(
     requestEvent: GTEdgeRequestEvent
   ): Promise<Response | null> => {
     const { request, manifest } = requestEvent;
-    const resolution = normalizeResolution(
-      resolverFor(manifest)(request, manifest)
-    );
+    const i18nDisabled = isI18nDisabled(request, manifest);
+    const resolution: LocaleResolution = i18nDisabled
+      ? { vary: ['Cookie'] }
+      : normalizeResolution(resolverFor(manifest)(request, manifest));
     const locale = resolution.locale ?? manifest.defaultLocale;
     const documentPath = Object.hasOwn(manifest.documents, locale)
       ? manifest.documents[locale]
@@ -765,7 +789,9 @@ export function createInternalGTEdgeHandler(
     }
     const headers = new Headers({
       'Content-Type': HTML_CONTENT_TYPE,
-      'Cache-Control': DOCUMENT_CACHE_CONTROL,
+      'Cache-Control': i18nDisabled
+        ? PRIVATE_DOCUMENT_CACHE_CONTROL
+        : DOCUMENT_CACHE_CONTROL,
       'X-Content-Type-Options': 'nosniff',
     });
     const vary = resolution.vary ?? [];
@@ -781,7 +807,8 @@ export function createInternalGTEdgeHandler(
   const handleRoutes = async (
     requestEvent: GTEdgeRequestEvent,
     previousManifests: readonly GTSpliceManifest[],
-    ctx: GTEdgeHandleContext | undefined
+    ctx: GTEdgeHandleContext | undefined,
+    basePath: string
   ): Promise<Response | null> => {
     const { request, url, manifest } = requestEvent;
 
@@ -800,7 +827,7 @@ export function createInternalGTEdgeHandler(
           status: 302,
           headers: finalize(
             new Headers({
-              Location: chunkRoute.englishMapPath,
+              Location: underBasePath(basePath, chunkRoute.englishMapPath),
               'Cache-Control': IMMUTABLE_CACHE_CONTROL,
             }),
             { request, kind: 'redirect', locale: chunkRoute.locale },
@@ -813,7 +840,7 @@ export function createInternalGTEdgeHandler(
           status: 302,
           headers: finalize(
             new Headers({
-              Location: chunkRoute.canonicalUrl,
+              Location: underBasePath(basePath, chunkRoute.canonicalUrl),
               'Cache-Control': STALE_REDIRECT_CACHE_CONTROL,
             }),
             {
@@ -913,7 +940,11 @@ export function createInternalGTEdgeHandler(
       : null;
   };
 
-  const handle: GTEdgeHandler['handle'] = async (request, ctx) => {
+  const handle: InternalGTEdgeHandler['handle'] = async (
+    request,
+    ctx,
+    basePath = ''
+  ) => {
     if (isInternalRequest(request)) return null;
 
     const url = new URL(request.url);
@@ -951,7 +982,7 @@ export function createInternalGTEdgeHandler(
     try {
       const shortCircuit = await runner.onRequest(requestEvent);
       if (shortCircuit) return shortCircuit;
-      return await handleRoutes(requestEvent, previousManifests, ctx);
+      return await handleRoutes(requestEvent, previousManifests, ctx, basePath);
     } catch (error) {
       runner.reportError(error, requestEvent);
       return plainResponse(500, 'Internal Server Error');

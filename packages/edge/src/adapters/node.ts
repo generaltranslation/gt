@@ -381,7 +381,7 @@ async function writeResponse(
 
 export type InternalNodeHandleOptions = {
   rawTarget?: string;
-  rewriteResponse?: (response: Response) => Response;
+  basePath?: string;
 };
 
 export function createInternalNodeHandler(
@@ -425,12 +425,14 @@ export function createInternalNodeHandler(
       method,
       headers: buildHeaders(req),
     });
-    const response = await handler.handle(request, {
-      rawTarget: rawTargetPath(rawTarget),
-    });
+    const response = await handler.handle(
+      request,
+      { rawTarget: rawTargetPath(rawTarget) },
+      handleOptions.basePath
+    );
     if (!response) return false;
     await writeResponse(
-      handleOptions.rewriteResponse?.(response) ?? response,
+      response,
       asResponseLike(res),
       isHttp2(req),
       method === 'HEAD'

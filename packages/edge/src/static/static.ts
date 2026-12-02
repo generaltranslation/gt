@@ -143,9 +143,46 @@ async function readOptionalBytes(file: string): Promise<Uint8Array | null> {
 }
 
 const ABSOLUTE_URL_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]*:/;
-const SOURCE_MAP_BASE = 'https://gt-edge.invalid';
 
-/** Rewrites a relative URL in the map at `fromMap` so it resolves to the same target from `toMap`. */
+type RelativeTarget = { up: number; segments: string[] };
+
+function directorySegments(mapPath: string): string[] {
+  return mapPath.split('/').slice(0, -1).filter(Boolean);
+}
+
+function resolveRelative(
+  base: readonly string[],
+  reference: string
+): RelativeTarget {
+  const segments = [...base];
+  let up = 0;
+  for (const segment of reference.split('/')) {
+    if (segment === '' || segment === '.') continue;
+    if (segment !== '..') segments.push(segment);
+    else if (segments.length > 0) segments.pop();
+    else up++;
+  }
+  return { up, segments };
+}
+
+function relativeFrom(from: readonly string[], target: RelativeTarget): string {
+  let shared = 0;
+  if (target.up === 0) {
+    while (
+      shared < from.length &&
+      shared < target.segments.length &&
+      from[shared] === target.segments[shared]
+    ) {
+      shared++;
+    }
+  }
+  return [
+    ...Array<string>(from.length - shared + target.up).fill('..'),
+    ...target.segments.slice(shared),
+  ].join('/');
+}
+
+/** Rewrites a relative URL in the map at `fromMap` so it resolves to the same target from `toMap`, keeping its spelling and any `..` above the site root. */
 function rebaseRelativeUrl(
   reference: string,
   fromMap: string,
@@ -158,13 +195,20 @@ function rebaseRelativeUrl(
   ) {
     return reference;
   }
-  const resolved = new URL(reference, SOURCE_MAP_BASE + fromMap);
-  const relative = path.posix.relative(
-    path.posix.dirname(new URL(toMap, SOURCE_MAP_BASE).pathname),
-    resolved.pathname
+  const query = reference.indexOf('?');
+  const hash = reference.indexOf('#');
+  const suffixStart =
+    query === -1 ? hash : hash === -1 ? query : Math.min(query, hash);
+  const pathPart =
+    suffixStart === -1 ? reference : reference.slice(0, suffixStart);
+  const suffix = suffixStart === -1 ? '' : reference.slice(suffixStart);
+  const target = resolveRelative(
+    directorySegments(fromMap),
+    pathPart === '' ? path.posix.basename(fromMap) : pathPart
   );
-  const trailingSlash = resolved.pathname.endsWith('/') ? '/' : '';
-  return `${relative || '.'}${trailingSlash}${resolved.search}${resolved.hash}`;
+  const relative = relativeFrom(directorySegments(toMap), target);
+  const trailingSlash = pathPart.endsWith('/') ? '/' : '';
+  return `${relative || '.'}${trailingSlash}${suffix}`;
 }
 
 function rebaseSourceMapObject(

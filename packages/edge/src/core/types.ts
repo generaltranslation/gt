@@ -42,6 +42,8 @@ export type GTSpliceManifest = {
   headerLocation: HeaderLocation;
   routing: GTRouting;
   cookieName: string;
+  /** Cookie whose value `false` makes documents serve `defaultLocale` privately, whatever the routing. */
+  enableI18nCookieName: string | null;
   localeHeader: string;
   chunks: Record<string, GTChunkEntry>;
   documents: Record<string, string>;
@@ -277,7 +279,7 @@ export type GTEdgeHandlerOptions = {
     | (() => MaybePromise<readonly GTSpliceManifest[]>);
   store: AssetStore;
   cache?: CacheStore | false;
-  /** Scopes chunk cache keys so handlers sharing a cache never serve each other's bytes; defaults to the manifest's `buildId`, else an id unique to this handler. */
+  /** Scopes chunk cache keys so handlers sharing a cache never serve each other's bytes; defaults to an id unique to this handler, so pass the same value to share entries across handlers or isolates. */
   cacheNamespace?: string;
   resolveLocale?: LocaleResolver;
   documents?: 'spa' | boolean;

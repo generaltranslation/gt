@@ -369,6 +369,19 @@ export function validateManifest(input: unknown): ManifestValidationResult {
     issues,
     HTTP_TOKEN
   );
+  let enableI18nCookieName: string | null | undefined = null;
+  if (
+    input.enableI18nCookieName !== undefined &&
+    input.enableI18nCookieName !== null
+  ) {
+    enableI18nCookieName = readString(
+      input.enableI18nCookieName,
+      '',
+      'enableI18nCookieName',
+      issues,
+      HTTP_TOKEN
+    );
+  }
   const localeHeader = readString(
     input.localeHeader,
     DEFAULT_LOCALE_HEADER,
@@ -532,6 +545,7 @@ export function validateManifest(input: unknown): ManifestValidationResult {
     headerLocation === undefined ||
     routing === undefined ||
     cookieName === undefined ||
+    enableI18nCookieName === undefined ||
     localeHeader === undefined ||
     liveSwitch === undefined
   ) {
@@ -550,6 +564,7 @@ export function validateManifest(input: unknown): ManifestValidationResult {
       headerLocation,
       routing,
       cookieName,
+      enableI18nCookieName,
       localeHeader,
       chunks,
       documents,

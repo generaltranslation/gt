@@ -534,6 +534,75 @@ describe('createExpressMiddleware with Express 5', () => {
     }
   });
 
+  async function withMountedApp(
+    mountPath: string,
+    options: Parameters<typeof createExpressMiddleware>[0],
+    run: (mountedOrigin: string) => Promise<void>
+  ): Promise<void> {
+    const app = express();
+    app.use(mountPath, createExpressMiddleware(options));
+    app.use(mountPath, express.static(root));
+    const mounted = app.listen(0, '127.0.0.1');
+    await new Promise<void>((resolve) => mounted.once('listening', resolve));
+    const { port } = mounted.address() as AddressInfo;
+    try {
+      await run(`http://127.0.0.1:${port}`);
+    } finally {
+      await close(mounted);
+    }
+  }
+
+  it('prefixes its redirects with a mount path that matches the chunk directory', async () => {
+    await withMountedApp('/assets', { root }, async (mountedOrigin) => {
+      for (const [target, location] of [
+        [
+          '/assets/_gt/fr/frhash01/assets/app-abc123.js.map',
+          '/assets/assets/app-abc123.js.map',
+        ],
+        [
+          '/assets/_gt/fr/stalehash/assets/app-abc123.js',
+          `/assets${CHUNK_PATH}`,
+        ],
+      ] as const) {
+        const redirect = await fetch(mountedOrigin + target, {
+          redirect: 'manual',
+        });
+        expect(redirect.status).toBe(302);
+        expect(redirect.headers.get('location')).toBe(location);
+      }
+      const map = await fetch(
+        `${mountedOrigin}/assets/_gt/fr/frhash01/assets/app-abc123.js.map`
+      );
+      expect(map.status).toBe(200);
+      expect(await map.text()).toBe(SOURCE_MAP);
+    });
+  });
+
+  it('leaves redirects from application hooks as written when mounted', async () => {
+    await withMountedApp(
+      '/app',
+      {
+        root,
+        hooks: {
+          onRequest: ({ url }) =>
+            url.pathname === '/private'
+              ? new Response(null, {
+                  status: 302,
+                  headers: { Location: '/login' },
+                })
+              : undefined,
+        },
+      },
+      async (mountedOrigin) => {
+        const redirect = await fetch(`${mountedOrigin}/app/private`, {
+          redirect: 'manual',
+        });
+        expect(redirect.status).toBe(302);
+        expect(redirect.headers.get('location')).toBe('/login');
+      }
+    );
+  });
+
   it('leaves redirects unprefixed when mounted at the root', async () => {
     const redirect = await fetch(
       `${origin}/_gt/fr/stalehash/assets/app-abc123.js`,
