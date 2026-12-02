@@ -95,6 +95,17 @@ export function integrateRouter<State extends GTRouterState>(
         getReadonlyConditionStore().getLocale()
       )
     : undefined;
-  if (rewrite) options.rewrite = rewrite;
+  if (rewrite) {
+    options.rewrite = rewrite;
+  } else if (
+    typeof window !== 'undefined' &&
+    typeof router.invalidate === 'function'
+  ) {
+    (
+      window as { __gtLive?: { o?: (fn: () => void) => () => void } }
+    ).__gtLive?.o?.(() => {
+      void router.invalidate?.();
+    });
+  }
   router.update(options);
 }

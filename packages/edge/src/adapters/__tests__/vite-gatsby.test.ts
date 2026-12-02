@@ -150,6 +150,64 @@ describe('createGatsbyPlugin', () => {
     expect(page('about/index.html')).toBe(SSR_DOCUMENT);
   });
 
+  it('injects staticSlots live-switch runtime into default and localized Gatsby pages', async () => {
+    const publicDir = path.join(workDir, 'public');
+    const appId = 'appLayout01';
+    const lazyId = 'lazyLayout2';
+    const liveManifest = {
+      ...manifest,
+      liveSwitch: {},
+      chunks: {
+        [APP]: {
+          id: appId,
+          slots: 1,
+          locales: {
+            en: {
+              hash: 'enlocale01',
+              headerFile: '/_gt-headers/en/apphead01.json',
+            },
+            fr: manifest.chunks[APP].locales.fr,
+          },
+        },
+        [LAZY]: {
+          id: lazyId,
+          slots: 1,
+          locales: {
+            en: {
+              hash: 'enlocale01',
+              headerFile: '/_gt-headers/en/lazyhead1.json',
+            },
+            fr: manifest.chunks[LAZY].locales.fr,
+          },
+        },
+      },
+    };
+    await writeTree(publicDir, {
+      'assets/app-abc123.js': `const __gt=__gtM("${appId}","en",["Hello"]);\nimport "./vendor-789xyz.js";\n`,
+      'assets/lazy-def456.js': `const __gt=__gtM("${lazyId}","en",["Lazy page"]);\nexport const label = __gt[0];\n`,
+      'assets/vendor-789xyz.js': VENDOR_SOURCE,
+      '_gt-headers/en/apphead01.json': '["Hello"]\n',
+      '_gt-headers/en/lazyhead1.json': '["Lazy page"]\n',
+      '_gt-headers/fr/apphead01.json': FR_APP_HEADER,
+      '_gt-headers/fr/lazyhead1.json': FR_LAZY_HEADER,
+      '_gt-headers/manifest.json': JSON.stringify(liveManifest),
+      'about/index.html': SSR_DOCUMENT,
+      'fr/about/index.html': SSR_DOCUMENT,
+    });
+    await createGatsbyPlugin().onPostBuild(site());
+
+    const page = (file: string) =>
+      readFileSync(path.join(publicDir, file), 'utf8');
+    expect(page('about/index.html')).toContain('<head><script>');
+    expect(page('about/index.html')).not.toContain('"/_gt/switch"');
+    expect(page('fr/about/index.html')).toContain('<head><script>');
+    expect(page('fr/about/index.html')).toContain(`src="${localized(APP)}"`);
+    expect(page('fr/about/index.html')).not.toContain('"/_gt/switch"');
+    expect(
+      readFileSync(path.join(publicDir, `_gt/slots/fr/${appId}.json`), 'utf8')
+    ).toBe('["Bonjour"]');
+  });
+
   it('only checks the build in runtime mode', async () => {
     const publicDir = path.join(workDir, 'public');
     await writeTree(publicDir, buildFiles());

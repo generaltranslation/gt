@@ -8,10 +8,18 @@ import {
   localeFromPathname,
   normalizeLocaleResolution,
 } from '../locale/resolveLocale.js';
+import {
+  LiveSwitchInjector,
+  renderLiveSwitchScript,
+} from './liveSwitchScript.js';
 
 export type LocalizeHtmlOptions = {
   /** The Vite `base` that a document's asset URLs start with. Defaults to `/`. */
   base?: string;
+  /** Explicit CSP nonce for the injected live-switch `<script>` tag. */
+  cspNonce?: string;
+  /** Fetch per-chunk slot JSON files under `slotsPrefix` directly instead of calling `switchPath`. */
+  staticSlots?: boolean;
 };
 
 export type LocalizeDocumentOptions = LocalizeHtmlOptions & {
@@ -208,6 +216,28 @@ function rewrite(html: string, target: LocalizedUrls): string {
   return rewriter.write(html) + rewriter.end();
 }
 
+function createLiveSwitchInjector(
+  manifest: GTSpliceManifest,
+  locale: string,
+  target: LocalizedUrls,
+  options: LocalizeHtmlOptions
+): LiveSwitchInjector | null {
+  const liveSwitch = manifest.liveSwitch;
+  if (liveSwitch === null) return null;
+  const scriptLocale =
+    locale === manifest.defaultLocale || target.urls.size > 0
+      ? locale
+      : manifest.defaultLocale;
+  return new LiveSwitchInjector(
+    (nonce) =>
+      renderLiveSwitchScript(liveSwitch, scriptLocale, {
+        cspNonce: nonce,
+        staticSlots: options.staticSlots,
+      }),
+    options.cspNonce
+  );
+}
+
 /**
  * Points every quoted chunk URL in a server-rendered document at its copy in
  * `locale`: `<script src>`, `<link rel="modulepreload">`, inline dynamic imports
@@ -220,10 +250,11 @@ export function rewriteSsrAssetTags(
   locale: string,
   options: LocalizeHtmlOptions = {}
 ): string {
-  return rewrite(
-    html,
-    localizedUrls(manifest, locale, normalizeBase(options.base))
-  );
+  const target = localizedUrls(manifest, locale, normalizeBase(options.base));
+  const rewritten = rewrite(html, target);
+  const injector = createLiveSwitchInjector(manifest, locale, target, options);
+  if (injector === null) return rewritten;
+  return injector.write(rewritten) + injector.end();
 }
 
 function isRewritableHtml(response: Response): boolean {
@@ -294,18 +325,28 @@ export function wrapHtmlResponse(
   options: LocalizeHtmlOptions & { vary?: readonly string[] } = {}
 ): Response {
   const target = localizedUrls(manifest, locale, normalizeBase(options.base));
-  if (target.urls.size === 0 || !isRewritableHtml(response)) return response;
+  const injector = createLiveSwitchInjector(manifest, locale, target, options);
+  if (
+    (target.urls.size === 0 && injector === null) ||
+    !isRewritableHtml(response)
+  ) {
+    return response;
+  }
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
-  const rewriter = new QuotedUrlRewriter(target);
+  const rewriter = target.urls.size > 0 ? new QuotedUrlRewriter(target) : null;
   const body = response.body!.pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
       transform(piece, controller) {
-        const text = rewriter.write(decoder.decode(piece, { stream: true }));
+        let text = decoder.decode(piece, { stream: true });
+        if (rewriter !== null) text = rewriter.write(text);
+        if (injector !== null) text = injector.write(text);
         if (text !== '') controller.enqueue(encoder.encode(text));
       },
       flush(controller) {
-        const text = rewriter.write(decoder.decode()) + rewriter.end();
+        let text = decoder.decode();
+        if (rewriter !== null) text = rewriter.write(text) + rewriter.end();
+        if (injector !== null) text = injector.write(text) + injector.end();
         if (text !== '') controller.enqueue(encoder.encode(text));
       },
     })
@@ -354,15 +395,26 @@ export function localizeDocumentResponse(
   request: Request,
   response: Response,
   manifest: GTSpliceManifest,
-  { resolveLocale, base, onError }: LocalizeDocumentOptions = {}
+  {
+    resolveLocale,
+    base,
+    onError,
+    cspNonce,
+    staticSlots,
+  }: LocalizeDocumentOptions = {}
 ): Response {
   if (!isHtmlContentType(response.headers.get('content-type'))) return response;
-  if (
-    request.method !== 'GET' ||
-    !isRewritableHtml(response) ||
-    isI18nDisabled(request, manifest)
-  ) {
+  if (request.method !== 'GET' || !isRewritableHtml(response)) {
     return withCookieHeaders(request, response, manifest);
+  }
+  if (isI18nDisabled(request, manifest)) {
+    const withHeaders = withCookieHeaders(request, response, manifest);
+    if (manifest.liveSwitch === null) return withHeaders;
+    return wrapHtmlResponse(withHeaders, manifest, manifest.defaultLocale, {
+      base,
+      cspNonce,
+      staticSlots,
+    });
   }
   const cookieVary = manifest.enableI18nCookieName === null ? [] : ['Cookie'];
   const normalizedBase = normalizeBase(base);
@@ -377,6 +429,14 @@ export function localizeDocumentResponse(
     !manifest.locales.includes(locale) ||
     localizedUrls(manifest, locale, normalizedBase).urls.size === 0
   ) {
+    if (manifest.liveSwitch !== null) {
+      return wrapHtmlResponse(response, manifest, manifest.defaultLocale, {
+        base,
+        vary,
+        cspNonce,
+        staticSlots,
+      });
+    }
     return withVary(response, vary);
   }
   if (getLocaleHash(manifest, locale) === undefined) {
@@ -388,7 +448,20 @@ export function localizeDocumentResponse(
         // An observational hook must never break the page.
       }
     }
+    if (manifest.liveSwitch !== null) {
+      return wrapHtmlResponse(response, manifest, manifest.defaultLocale, {
+        base,
+        vary,
+        cspNonce,
+        staticSlots,
+      });
+    }
     return withVary(response, vary);
   }
-  return wrapHtmlResponse(response, manifest, locale, { base, vary });
+  return wrapHtmlResponse(response, manifest, locale, {
+    base,
+    vary,
+    cspNonce,
+    staticSlots,
+  });
 }
