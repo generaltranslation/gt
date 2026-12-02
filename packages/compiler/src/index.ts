@@ -267,12 +267,18 @@ function getSplitTranslationsOptions(
 
 type ViteSsrConfig = ViteSourceMapConfig & { build: { ssr?: unknown } };
 
-/** Whether a Vite 6+ hook runs for a server environment, such as an SSR build. */
-function isServerEnvironment(context: unknown): boolean {
-  return (
-    (context as { environment?: { config?: { consumer?: string } } } | null)
-      ?.environment?.config?.consumer === 'server'
-  );
+/** Whether a transform runs for a server: a Vite 6+ environment says so, and older Vite builds and SSR loads do. */
+function isServerTransform(
+  context: unknown,
+  buildsSsr: boolean,
+  transformOptions: { ssr?: boolean } | undefined
+): boolean {
+  const consumer = (
+    context as { environment?: { config?: { consumer?: string } } } | null
+  )?.environment?.config?.consumer;
+  return consumer === undefined
+    ? buildsSsr || transformOptions?.ssr === true
+    : consumer === 'server';
 }
 
 function shouldWarn(logLevel: PluginConfig['logLevel']): boolean {
@@ -498,10 +504,11 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
         );
       },
       transform(code: string, id: string, transformOptions?: unknown) {
-        const transformsForServer =
-          buildsSsr ||
-          isServerEnvironment(this) ||
-          (transformOptions as { ssr?: boolean } | undefined)?.ssr === true;
+        const transformsForServer = isServerTransform(
+          this,
+          buildsSsr,
+          transformOptions as { ssr?: boolean } | undefined
+        );
         // Initialize processing state
         const state = initializeState(
           resolvedOptions,
@@ -1039,25 +1046,99 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
 type SpliceViteConfig = ViteSsrConfig & {
   root: string;
   base: string;
+  consumer?: 'client' | 'server';
   build: { outDir: string; write?: boolean };
   html?: { cspNonce?: string };
 };
+
+/**
+ * The part of a Vite plugin context the splice hooks read: Vite 6 and later
+ * share one plugin across environments, such as TanStack Start's client and
+ * ssr builds, so each hook reads the environment it runs in.
+ */
+type SpliceHookContext = {
+  environment?: { name: string; config: SpliceViteConfig };
+};
+
+/** Vite's `experimental.renderBuiltUrl`, as `RenderBuiltAssetUrl` types it. */
+type RenderBuiltUrl = (
+  filename: string,
+  type: {
+    type: 'public' | 'asset';
+    hostId: string;
+    hostType: 'js' | 'css' | 'html';
+    ssr: boolean;
+  }
+) => string | { relative?: boolean; runtime?: string } | undefined;
 
 type ViteUserBuildConfig = {
   build?: {
     ssr?: unknown;
     modulePreload?: boolean | { resolveDependencies?: unknown };
   };
+  experimental?: { renderBuiltUrl?: RenderBuiltUrl };
 };
 
 const JS_DEPENDENCY = /\.[cm]?js$/;
 
 /**
+ * Makes a client chunk name the JavaScript files it loads relative to its
+ * own URL, as `base: './'` does, so a chunk served under a locale's prefix
+ * loads that locale's copies. Other URLs are left to `user`.
+ */
+function relativeChunkUrls(user: RenderBuiltUrl | undefined): RenderBuiltUrl {
+  return (filename, type) => {
+    const rendered = user?.(filename, type);
+    if (rendered !== undefined) return rendered;
+    return !type.ssr &&
+      type.hostType === 'js' &&
+      type.type === 'asset' &&
+      JS_DEPENDENCY.test(filename)
+      ? { relative: true }
+      : undefined;
+  };
+}
+
+/** Drops the JavaScript a lazy chunk preloads, whose URLs name the default locale's copies. */
+function preloadsNoChunks(
+  _filename: string,
+  dependencies: string[],
+  { hostType }: { hostType: 'html' | 'js' }
+): string[] {
+  return hostType === 'js'
+    ? dependencies.filter((dependency) => !JS_DEPENDENCY.test(dependency))
+    : dependencies;
+}
+
+type SpliceTarget = {
+  splices: boolean;
+  root: string;
+  outDir: string;
+  base: string;
+  cspNonce: string | undefined;
+  writes: boolean;
+};
+
+function readSpliceTarget(config: SpliceViteConfig): SpliceTarget {
+  return {
+    splices:
+      config.consumer === undefined
+        ? !config.build.ssr
+        : config.consumer === 'client',
+    root: config.root,
+    outDir: path.resolve(config.root, config.build.outDir),
+    base: config.base,
+    cspNonce: config.html?.cspNonce,
+    writes: config.build.write !== false,
+  };
+}
+
+/**
  * The plugin of a build that splices translations: once the bundler renders
  * a chunk, its slot placeholders become `__gt[k]`; once the chunks are
  * minified and named, each gets its header and the build emits what gt-edge
- * serves them with; once they are written, the build checks them. A server
- * build reads no spliced chunk, so it is left as it is.
+ * serves them with; once they are written, the build checks them. Only
+ * client builds splice.
  */
 function withSpliceHooks(
   plugin: UnpluginOptions,
@@ -1072,33 +1153,45 @@ function withSpliceHooks(
     warns: boolean;
   }
 ): UnpluginOptions {
-  let configRoot = '';
-  let outDir = '';
-  let emitOutDir = '';
-  let base = '/';
-  let cspNonce: string | undefined;
-  let writes = true;
-  let splices = false;
-  // Whether this build emitted a manifest, which closeBundle then checks
-  let emitted = false;
+  // The last resolved config, for Vite versions without environments
+  let resolved: SpliceTarget | undefined;
+  // The directory each environment's build emitted a manifest into, which closeBundle then checks
+  const emitted = new Map<string, string>();
   // The header of each rendered chunk, by the name it was rendered under
   const headers = new Map<string, string>();
-  const splicesIn = (context: unknown) =>
-    isProduction() && splices && !isServerEnvironment(context);
+  const targetOf = (context: unknown): SpliceTarget | undefined => {
+    const environment = (context as SpliceHookContext | undefined)
+      ?.environment;
+    return environment ? readSpliceTarget(environment.config) : resolved;
+  };
+  const splicesIn = (context: unknown): boolean =>
+    isProduction() && targetOf(context)?.splices === true;
+  const environmentName = (context: unknown) =>
+    (context as SpliceHookContext | undefined)?.environment?.name ?? '';
   return {
     ...plugin,
     async buildStart(this: UnpluginBuildContext) {
       await plugin.buildStart?.call(this);
       if (!splicesIn(this)) return;
       await hydrateSpliceDefaults(state);
+      const { base } = targetOf(this)!;
       if (base !== '/') throw new Error(createNonRootBaseError(base));
     },
     vite: {
       ...plugin.vite,
-      // A lazy chunk's module preload names its default-locale copy, which a localized document would download besides its own
       config(userConfig: ViteUserBuildConfig, env: { command: string }) {
         const build = userConfig.build;
         if (env.command !== 'build' || build?.ssr) return undefined;
+        // With one hash per locale, every chunk a localized chunk loads is under the same prefix
+        if (state.hashStrategy === 'locale') {
+          return {
+            experimental: {
+              renderBuiltUrl: relativeChunkUrls(
+                userConfig.experimental?.renderBuiltUrl
+              ),
+            },
+          };
+        }
         const preload = build?.modulePreload;
         if (
           preload === false ||
@@ -1107,38 +1200,19 @@ function withSpliceHooks(
           return undefined;
         }
         return {
-          build: {
-            modulePreload: {
-              resolveDependencies: (
-                _filename: string,
-                dependencies: string[],
-                { hostType }: { hostType: 'html' | 'js' }
-              ) =>
-                hostType === 'js'
-                  ? dependencies.filter(
-                      (dependency) => !JS_DEPENDENCY.test(dependency)
-                    )
-                  : dependencies,
-            },
-          },
+          build: { modulePreload: { resolveDependencies: preloadsNoChunks } },
         };
       },
       configResolved(config: SpliceViteConfig) {
         keepViteConfig(config);
-        configRoot = config.root;
-        outDir = path.resolve(config.root, config.build.outDir);
-        emitOutDir = outDir;
-        base = config.base;
-        cspNonce = config.html?.cspNonce;
-        writes = config.build.write !== false;
-        splices = !config.build.ssr;
+        resolved = readSpliceTarget(config);
       },
       renderStart() {
-        if (isServerEnvironment(this)) return;
+        if (!splicesIn(this)) return;
         // Slots are named by content, so they stay valid across rebuilds whose modules are cached
         state.chunkSlots.clear();
         headers.clear();
-        emitted = false;
+        emitted.delete(environmentName(this));
       },
       renderChunk(code: string, chunk: { fileName: string }) {
         if (!splicesIn(this)) return null;
@@ -1161,12 +1235,18 @@ function withSpliceHooks(
           bundle: SpliceBundle
         ) {
           if (!splicesIn(this)) return;
-          emitOutDir = outputOptions?.dir
-            ? path.resolve(configRoot, outputOptions.dir)
-            : outDir;
+          const target = targetOf(this)!;
           const { missingLocales, invalidTranslations } =
-            await emitSpliceBundle(this, bundle, state, { base, cspNonce });
-          emitted = true;
+            await emitSpliceBundle(this, bundle, state, {
+              base: target.base,
+              cspNonce: target.cspNonce,
+            });
+          emitted.set(
+            environmentName(this),
+            outputOptions?.dir
+              ? path.resolve(target.root, outputOptions.dir)
+              : target.outDir
+          );
           const unsplicedSites = state.unspliced.size
             ? [...state.unspliced].sort(compareStrings)
             : [];
@@ -1188,10 +1268,11 @@ function withSpliceHooks(
         },
       },
       async closeBundle() {
-        if (!isProduction() || !emitted || !writes) return;
-        if (isServerEnvironment(this)) return;
-        emitted = false;
-        await finalizeSpliceBuild(emitOutDir || outDir, state);
+        const name = environmentName(this);
+        const outDir = emitted.get(name);
+        if (!isProduction() || !targetOf(this)?.writes || !outDir) return;
+        emitted.delete(name);
+        await finalizeSpliceBuild(outDir, state);
       },
     },
   };

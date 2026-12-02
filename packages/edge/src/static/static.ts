@@ -6,6 +6,7 @@ import {
   IMMUTABLE_CACHE_CONTROL,
 } from '../core/constants.js';
 import { stripSlashes, stripTrailingSlashes } from '../core/slashes.js';
+import { getLocaleHash } from '../core/routing.js';
 import {
   HeaderCursor,
   normalizeHeaderReplacement,
@@ -49,6 +50,8 @@ export type MaterializeStaticResult = {
   chunks: string[];
   /** Source maps copied next to localized chunks, relative to `distDir`. */
   sourceMaps: string[];
+  /** Copied passthrough chunk paths, relative to `distDir`. */
+  passthroughChunks: string[];
   /** Written live-switch slot files, relative to `distDir`. */
   slots: string[];
   /** Written localized documents, relative to `distDir`. */
@@ -381,6 +384,7 @@ export async function materializeStatic(
     manifest,
     chunks: [],
     sourceMaps: [],
+    passthroughChunks: [],
     slots: [],
     documents: [],
     headersFile: null,
@@ -443,6 +447,17 @@ export async function materializeStatic(
         );
         result.sourceMaps.push(`${target}.map`);
       }
+    }
+  }
+
+  for (const file of manifest.passthroughChunks) {
+    const source = await readFile(resolveInside(distDir, file));
+    for (const locale of manifest.locales) {
+      const hash = getLocaleHash(manifest, locale);
+      if (locale === manifest.defaultLocale || hash === undefined) continue;
+      const target = joinUrlPath(manifest.chunkPrefix, locale, hash, file);
+      await writeOutput(resolveInside(distDir, target), source);
+      result.passthroughChunks.push(target);
     }
   }
 
@@ -664,6 +679,18 @@ export async function verifyBuildOutput(
             message: `The header file has ${slots.length} slots, but the chunk has ${expectedSlots}.`,
           });
         }
+      }
+    }
+
+    for (const file of manifest.passthroughChunks) {
+      if (!existsSync(resolveInside(distDir, file))) {
+        issues.push({
+          code: 'missing-chunk',
+          path: file,
+          chunk: file,
+          message:
+            'The passthrough chunk is listed in the manifest but missing on disk.',
+        });
       }
     }
 

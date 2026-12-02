@@ -42,7 +42,8 @@ function findPlugin(plugins: Plugin[], name: string): Plugin | undefined {
 async function runTransform(
   plugin: Plugin,
   code: string,
-  id: string
+  id: string,
+  transformOptions?: { ssr?: boolean }
 ): Promise<string | null> {
   const transform = plugin.transform;
   if (!transform) throw new Error('Expected a transform hook');
@@ -51,7 +52,8 @@ async function runTransform(
   const result = await handler.call(
     {} as ThisParameterType<typeof handler>,
     code,
-    id
+    id,
+    transformOptions
   );
   if (!result) return null;
   return typeof result === 'string' ? result : (result.code ?? null);
@@ -235,6 +237,71 @@ describe('gtTanstackStart', () => {
       compiler,
     ]);
     expect(singleWarnOnce).not.toHaveBeenCalled();
+  });
+
+  describe('delivery', () => {
+    const OUTPUT_CONFIG = {
+      locales: ['fr', 'zh'],
+      files: { gt: { output: 'src/_gt/[locale].json' } },
+    };
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it("passes delivery: 'splice' to the compiler, which splices client modules only", async () => {
+      vi.stubEnv('NODE_ENV', 'production');
+      const { plugins, root } = createPlugins(
+        {
+          experimentalCompilerOptions: {
+            type: 'babel',
+            delivery: { mode: 'splice', hashStrategy: 'locale' },
+          },
+        },
+        OUTPUT_CONFIG
+      );
+      const compiler = findPlugin(plugins, COMPILER_PLUGIN_NAME)!;
+      expect(compiler).toMatchObject({
+        renderChunk: expect.any(Function),
+        generateBundle: { order: 'post' },
+        closeBundle: expect.any(Function),
+      });
+      const id = path.join(root, 'src/routes/index.tsx');
+
+      expect(await runTransform(compiler, T_FIXTURE, id)).toMatch(
+        /_spliced: "@gt\/slot:[0-9a-f]{16}"/
+      );
+      const server = await runTransform(compiler, T_FIXTURE, id, {
+        ssr: true,
+      });
+      expect(server).not.toContain('@gt/slot:');
+      expect(server).toMatch(/_hash: "[0-9a-f]{16}"/);
+    });
+
+    it('adapts every plugin the compiler returns for a delivery that adds plugins', () => {
+      const { plugins } = createPlugins(
+        {
+          experimentalCompilerOptions: {
+            type: 'babel',
+            delivery: { mode: 'split' },
+          },
+        },
+        OUTPUT_CONFIG
+      );
+
+      expect(plugins.map((plugin) => plugin.name)).toEqual([
+        'gt-tanstack-start',
+        'gt-react',
+        COMPILER_PLUGIN_NAME,
+        `${COMPILER_PLUGIN_NAME}:chunk-translations`,
+      ]);
+      for (const plugin of plugins.slice(2)) {
+        if (!plugin.transform) continue;
+        expect(plugin.transform).toMatchObject({
+          filter: { id: { exclude: expect.any(RegExp) } },
+        });
+      }
+    });
   });
 });
 

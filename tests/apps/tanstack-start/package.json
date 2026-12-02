@@ -7,6 +7,7 @@
     "dev": "vite dev --port 5173 --strictPort",
     "build": "vite build",
     "preview": "vite preview --port 4173 --strictPort",
+    "check:splice": "node scripts/check-splice.mjs",
     "lint": "oxlint --config ../../../examples/.oxlintrc.react.json .",
     "typecheck": "tsc --noEmit"
   },
@@ -22,6 +23,8 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6.0.2",
+    "gt-edge": "workspace:*",
+    "playwright-core": "^1.64.1",
     "typescript": "^5",
     "vite": "^8.0.16"
   }

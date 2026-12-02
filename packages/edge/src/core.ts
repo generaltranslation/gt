@@ -19,6 +19,7 @@ export {
   type HeaderCursorStepResult,
 } from './core/splice.js';
 export {
+  getLocaleHash,
   isPrivateHeadersPath,
   matchChunkRequest,
   matchSlotsRequest,

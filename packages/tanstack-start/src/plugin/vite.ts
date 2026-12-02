@@ -68,7 +68,7 @@ export function gtTanstackStart(
     ...configModuleOptions
   }: GTTanstackStartPluginOptions = options;
   const configFile = path.resolve(cwd, config ?? 'gt.config.json');
-  const { compilerPlugin, warnings } = createCompilerPlugin(
+  const { compilerPlugins, warnings } = createCompilerPlugin(
     experimentalCompilerOptions,
     configFile
   );
@@ -115,10 +115,11 @@ export function gtTanstackStart(
       logger = config.logger;
       isServe = config.command === 'serve';
       for (const warning of warnings) config.logger.warnOnce(warning);
+      const compilerName = compilerPlugins[0]?.name;
       if (
-        compilerPlugin &&
-        config.plugins.filter((plugin) => plugin.name === compilerPlugin.name)
-          .length > 1
+        compilerName !== undefined &&
+        config.plugins.filter((plugin) => plugin.name === compilerName).length >
+          1
       ) {
         config.logger.warnOnce(duplicateCompilerWarning);
       }
@@ -158,6 +159,5 @@ export function gtTanstackStart(
     },
   };
 
-  const plugins = [configPlugin, gtReact()];
-  return compilerPlugin ? [...plugins, compilerPlugin] : plugins;
+  return [configPlugin, gtReact(), ...compilerPlugins];
 }

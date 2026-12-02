@@ -195,6 +195,53 @@ function findChunk(
   return undefined;
 }
 
+const localeHashes = new WeakMap<
+  GTSpliceManifest,
+  Map<string, string | null>
+>();
+
+/**
+ * The hash every chunk of `locale` shares in its URL, or undefined when the
+ * locale has no chunk or its chunks have different hashes
+ * (`hashStrategy: 'chunk'`).
+ */
+export function getLocaleHash(
+  manifest: GTSpliceManifest,
+  locale: string
+): string | undefined {
+  let byLocale = localeHashes.get(manifest);
+  if (byLocale === undefined) {
+    byLocale = new Map();
+    for (const chunk of Object.values(manifest.chunks)) {
+      for (const [chunkLocale, entry] of Object.entries(chunk.locales)) {
+        const known = byLocale.get(chunkLocale);
+        if (known === undefined) byLocale.set(chunkLocale, entry.hash);
+        else if (known !== entry.hash) byLocale.set(chunkLocale, null);
+      }
+    }
+    localeHashes.set(manifest, byLocale);
+  }
+  return byLocale.get(locale) ?? undefined;
+}
+
+function findPassthrough(
+  manifests: readonly GTSpliceManifest[],
+  file: string,
+  locale: string,
+  hash: string
+): { manifest: GTSpliceManifest; isPrevious: boolean } | undefined {
+  for (let index = 0; index < manifests.length; index++) {
+    const manifest = manifests[index];
+    if (
+      manifest.passthroughChunks.includes(file) &&
+      getLocaleHash(manifest, locale) === hash
+    ) {
+      return { manifest, isPrevious: index > 0 };
+    }
+  }
+  return undefined;
+}
+
 export function matchChunkRequest(
   manifest: GTSpliceManifest,
   rawPathname: string,
@@ -265,12 +312,26 @@ export function matchChunkRequest(
   }
 
   for (const candidate of candidates) {
+    const passthrough = findPassthrough(manifests, candidate.file, locale, hash);
+    if (passthrough !== undefined) {
+      return {
+        kind: 'passthrough',
+        locale,
+        hash,
+        file: candidate.file,
+        ...passthrough,
+      };
+    }
+  }
+
+  for (const candidate of candidates) {
     const sourceFile = candidate.file.endsWith('.map')
       ? candidate.file.slice(0, -4)
       : undefined;
     if (
       sourceFile !== undefined &&
-      findChunk(manifests, sourceFile, locale, hash) !== undefined
+      (findChunk(manifests, sourceFile, locale, hash) !== undefined ||
+        findPassthrough(manifests, sourceFile, locale, hash) !== undefined)
     ) {
       return {
         kind: 'sourcemap',
@@ -286,11 +347,16 @@ export function matchChunkRequest(
       ? candidate.file.slice(0, -4)
       : undefined;
     const currentFile = sourceFile ?? candidate.file;
+    let currentHash: string | undefined;
     if (
       Object.hasOwn(manifest.chunks, currentFile) &&
       Object.hasOwn(manifest.chunks[currentFile].locales, locale)
     ) {
-      const currentHash = manifest.chunks[currentFile].locales[locale].hash;
+      currentHash = manifest.chunks[currentFile].locales[locale].hash;
+    } else if (manifest.passthroughChunks.includes(currentFile)) {
+      currentHash = getLocaleHash(manifest, locale);
+    }
+    if (currentHash !== undefined) {
       return {
         kind: 'stale-hash',
         locale,

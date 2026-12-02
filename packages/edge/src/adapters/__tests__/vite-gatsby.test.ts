@@ -1,0 +1,214 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import http, { type IncomingMessage, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import express from 'express';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createGatsbyPlugin } from '../gatsby';
+import { gtEdgeVite, type VitePreviewServerLike } from '../vite';
+import {
+  APP,
+  APP_SOURCE,
+  FR_APP_HEADER,
+  LAZY,
+  LAZY_SOURCE,
+  VENDOR,
+  VENDOR_SOURCE,
+  buildFiles,
+  clientFiles,
+  localized,
+  writeTree,
+} from './spliceFixture';
+
+const SPLICED_APP = APP_SOURCE.replace('["Hello"]', FR_APP_HEADER.trim());
+const SPLICED_LAZY = LAZY_SOURCE.replace('["Lazy page"]', '["Page différée"]');
+
+type Middleware = (
+  req: IncomingMessage,
+  res: ServerResponse,
+  next: (error?: unknown) => void
+) => void;
+
+let workDir: string;
+const servers: http.Server[] = [];
+
+beforeEach(async () => {
+  workDir = await mkdtemp(path.join(tmpdir(), 'gt-edge-static-'));
+});
+
+afterEach(async () => {
+  await Promise.all(
+    servers
+      .splice(0)
+      .map((server) => new Promise((resolve) => server.close(resolve)))
+  );
+  await rm(workDir, { recursive: true, force: true });
+});
+
+/** Serves `middleware`, answering what it passes on with 418. */
+function serve(middleware: Middleware): Promise<string> {
+  const server = http.createServer((req, res) =>
+    middleware(req, res, (error) => {
+      res.statusCode = error ? 500 : 418;
+      res.end();
+    })
+  );
+  servers.push(server);
+  return new Promise((resolve) => {
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address() as AddressInfo;
+      resolve(`http://127.0.0.1:${port}`);
+    });
+  });
+}
+
+function readBuilt(dist: string, file: string): string {
+  return readFileSync(path.join(dist, file.slice(1)), 'utf8');
+}
+
+describe('createGatsbyPlugin', () => {
+  const site = () => ({
+    store: { getState: () => ({ program: { directory: workDir } }) },
+    reporter: { info: vi.fn() },
+  });
+
+  it('writes each locale into public/ after the build and deletes the headers directory', async () => {
+    const publicDir = path.join(workDir, 'public');
+    await writeTree(publicDir, buildFiles());
+    const args = site();
+    await createGatsbyPlugin().onPostBuild(args);
+
+    expect(readBuilt(publicDir, localized(APP))).toBe(SPLICED_APP);
+    expect(readBuilt(publicDir, localized(LAZY))).toBe(SPLICED_LAZY);
+    expect(readBuilt(publicDir, localized(VENDOR))).toBe(VENDOR_SOURCE);
+    expect(existsSync(path.join(publicDir, '_gt-headers'))).toBe(false);
+    expect(readFileSync(path.join(publicDir, '_headers'), 'utf8')).toContain(
+      'Cache-Control: public, max-age=31536000, immutable'
+    );
+    expect(args.reporter.info).toHaveBeenCalledTimes(1);
+  });
+
+  it('only checks the build in runtime mode', async () => {
+    const publicDir = path.join(workDir, 'public');
+    await writeTree(publicDir, buildFiles());
+    await createGatsbyPlugin({ mode: 'runtime' }).onPostBuild(site());
+
+    expect(existsSync(path.join(publicDir, '_gt-headers/manifest.json'))).toBe(
+      true
+    );
+    expect(existsSync(path.join(publicDir, localized(APP).slice(1)))).toBe(
+      false
+    );
+  });
+
+  it('fails the build when a header does not fit its chunk', async () => {
+    const publicDir = path.join(workDir, 'public');
+    await writeTree(publicDir, {
+      ...buildFiles(),
+      '_gt-headers/fr/apphead01.json': '["Bonjour","de trop"]\n',
+    });
+
+    await expect(createGatsbyPlugin().onPostBuild(site())).rejects.toThrow(
+      'has 2 slots, but the chunk has 1'
+    );
+  });
+
+  it("serves a build's localized chunks from the dev server", async () => {
+    await writeTree(path.join(workDir, 'public'), buildFiles());
+    const app = express();
+    createGatsbyPlugin().onCreateDevServer({ ...site(), app });
+    const origin = await serve(app as unknown as Middleware);
+
+    const chunk = await fetch(`${origin}${localized(APP)}`);
+    expect(await chunk.text()).toBe(SPLICED_APP);
+    expect((await fetch(`${origin}/_gt-headers/manifest.json`)).status).toBe(
+      404
+    );
+  });
+
+  it('mounts nothing on the dev server without a build', () => {
+    const use = vi.fn();
+    createGatsbyPlugin().onCreateDevServer({ ...site(), app: { use } });
+
+    expect(use).not.toHaveBeenCalled();
+  });
+});
+
+describe('gtEdgeVite', () => {
+  function preview(plugin: ReturnType<typeof gtEdgeVite>): Middleware {
+    const middlewares: Middleware[] = [];
+    const server: VitePreviewServerLike = {
+      middlewares: { use: (middleware) => middlewares.push(middleware) },
+    };
+    plugin.configurePreviewServer(server);
+    expect(middlewares).toHaveLength(1);
+    return middlewares[0];
+  }
+
+  it("splices in vite preview, from the client environment's outDir", async () => {
+    await writeTree(path.join(workDir, 'dist/client'), buildFiles());
+    const plugin = gtEdgeVite();
+    plugin.configResolved({
+      root: workDir,
+      build: { outDir: 'dist' },
+      environments: { client: { build: { outDir: 'dist/client' } } },
+    });
+    const origin = await serve(preview(plugin));
+
+    const chunk = await fetch(`${origin}${localized(APP)}`);
+    expect(await chunk.text()).toBe(SPLICED_APP);
+    expect(chunk.headers.get('vary')).toBeNull();
+    expect((await fetch(`${origin}${localized(VENDOR)}`)).status).toBe(200);
+    expect((await fetch(`${origin}/_gt-headers/manifest.json`)).status).toBe(
+      404
+    );
+    // Everything else is left to Vite's static server
+    expect((await fetch(`${origin}${APP}`)).status).toBe(418);
+  });
+
+  async function closeBundle(
+    plugin: ReturnType<typeof gtEdgeVite>,
+    consumer: 'client' | 'server'
+  ) {
+    await plugin.closeBundle.handler.call({
+      environment: {
+        config: { root: workDir, consumer, build: { outDir: 'dist' } },
+      },
+    });
+  }
+
+  it('writes each locale after a client build with build: static', async () => {
+    const dist = path.join(workDir, 'dist');
+    await writeTree(dist, buildFiles());
+    const plugin = gtEdgeVite({ build: 'static' });
+    await closeBundle(plugin, 'server');
+    expect(existsSync(path.join(dist, '_gt-headers'))).toBe(true);
+
+    await closeBundle(plugin, 'client');
+    expect(readBuilt(dist, localized(LAZY))).toBe(SPLICED_LAZY);
+    expect(existsSync(path.join(dist, '_gt-headers'))).toBe(false);
+  });
+
+  it('checks a client build with build: verify', async () => {
+    const dist = path.join(workDir, 'dist');
+    await writeTree(dist, buildFiles());
+    await writeFile(path.join(dist, LAZY.slice(1)), 'export const lazy = 1;\n');
+
+    await expect(
+      closeBundle(gtEdgeVite({ build: 'verify' }), 'client')
+    ).rejects.toThrow('failed verification');
+  });
+
+  it.each([
+    ['by default', {}, buildFiles],
+    ['a build that does not splice', { build: 'verify' as const }, clientFiles],
+  ])('leaves %s alone', async (_name, options, files) => {
+    const dist = path.join(workDir, 'dist');
+    await writeTree(dist, files());
+    await closeBundle(gtEdgeVite(options), 'client');
+
+    expect(existsSync(path.join(dist, '_gt'))).toBe(false);
+  });
+});

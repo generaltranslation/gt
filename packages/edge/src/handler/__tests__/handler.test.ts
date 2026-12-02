@@ -45,6 +45,7 @@ function createManifest(
         locales: { fr: { hash: FR_HASH, headerFile: FR_HEADER_FILE } },
       },
     },
+    passthroughChunks: [],
     documents: { en: '/index.html', fr: '/_gt-headers/fr/index.html' },
     liveSwitch: null,
     buildId: 'build-1',

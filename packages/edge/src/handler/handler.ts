@@ -75,6 +75,7 @@ type ObservationalEvent<K extends ObservationalHook> = Parameters<
 >[0];
 
 type ChunkRoute = Extract<MatchChunkResult, { kind: 'chunk' }>;
+type PassthroughRoute = Extract<MatchChunkResult, { kind: 'passthrough' }>;
 type SlotRoute = Extract<MatchSlotsResult, { kind: 'slot' }>;
 type BatchRoute = Extract<MatchSlotsResult, { kind: 'batch' }>;
 
@@ -666,6 +667,62 @@ export function createInternalGTEdgeHandler(
     return new Response(body, { status: 200, headers });
   };
 
+  const handlePassthrough = async (
+    route: PassthroughRoute,
+    requestEvent: GTEdgeRequestEvent
+  ): Promise<Response> => {
+    const { request } = requestEvent;
+    const etag = `"gt-${route.locale}-${route.hash}"`;
+    const headersEvent: GTEdgeHeadersEvent = {
+      request,
+      kind: 'passthrough',
+      locale: route.locale,
+      file: route.file,
+      spliced: false,
+    };
+    if (etagMatches(request.headers.get('if-none-match'), etag)) {
+      return new Response(null, {
+        status: 304,
+        headers: finalize(
+          new Headers({
+            ETag: etag,
+            'Cache-Control': IMMUTABLE_CACHE_CONTROL,
+            'CDN-Cache-Control': IMMUTABLE_CACHE_CONTROL,
+          }),
+          headersEvent,
+          requestEvent
+        ),
+      });
+    }
+    const chunk = await readChunk(route.file, route.isPrevious);
+    if (!chunk) {
+      return (
+        (await runner.onMissingAsset({
+          ...requestEvent,
+          assetKind: 'chunk',
+          path: route.file,
+          locale: route.locale,
+        })) ?? plainResponse(404, 'Not Found')
+      );
+    }
+    const headers = finalize(
+      new Headers({
+        'Content-Type': JS_CONTENT_TYPE,
+        'Cache-Control': IMMUTABLE_CACHE_CONTROL,
+        'CDN-Cache-Control': IMMUTABLE_CACHE_CONTROL,
+        ETag: etag,
+        'X-Content-Type-Options': 'nosniff',
+      }),
+      headersEvent,
+      requestEvent
+    );
+    if (request.method === 'HEAD') {
+      cancelBody(chunk.body);
+      return new Response(null, { status: 200, headers });
+    }
+    return new Response(chunk.body, { status: 200, headers });
+  };
+
   const slotsResponse = (
     body: string,
     cacheControl: string,
@@ -859,6 +916,9 @@ export function createInternalGTEdgeHandler(
             requestEvent
           ),
         });
+      }
+      if (chunkRoute.kind === 'passthrough') {
+        return handlePassthrough(chunkRoute, requestEvent);
       }
       return handleChunk(chunkRoute, requestEvent, ctx);
     }
