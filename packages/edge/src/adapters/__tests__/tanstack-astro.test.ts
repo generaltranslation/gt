@@ -983,11 +983,15 @@ describe('liveSwitch SSR proxy and static pages', () => {
 
       // Pass-through page (liveSwitch: null, default locale) preserves origin metadata on both GET and HEAD
       const noLiveStore = new MemoryAssetStore({
-        ...buildFiles(),
-        '/_gt-headers/manifest.json': JSON.stringify({
-          ...manifest,
-          liveSwitch: null,
-        }),
+        chunks: {
+          [APP]: APP_SOURCE,
+          [LAZY]: LAZY_SOURCE,
+          [VENDOR]: VENDOR_SOURCE,
+        },
+        headers: {
+          '/_gt-headers/fr/apphead01.json': FR_APP_HEADER,
+          '/_gt-headers/manifest.json': JSON.stringify(manifest),
+        },
       });
       const passProxy = createTanStackStartProxy({ store: noLiveStore });
       const passRaw = passProxy.wrapFetch(
@@ -1016,6 +1020,78 @@ describe('liveSwitch SSR proxy and static pages', () => {
         String(brHtmlPayload.byteLength)
       );
       expect(passHead.headers.get('etag')).toBe('"br-pass"');
+
+      // Pass-through default-locale route with decoded fetch() body AND middleware copy (decodedBody: true)
+      // normalizes encoding/length/etag headers on both GET and HEAD.
+      const passFetched = passProxy.wrapFetch(async (req) =>
+        fetch(`${originBase}${new URL(req.url).pathname}`, {
+          method: req.method,
+        })
+      );
+      const passFetchedGet = await passFetched(request('/en-pass'));
+      const passFetchedHead = await passFetched(
+        request('/en-pass', { method: 'HEAD' })
+      );
+      expect(passFetchedGet.headers.get('content-encoding')).toBeNull();
+      expect(passFetchedGet.headers.get('content-length')).toBeNull();
+      expect(passFetchedGet.headers.get('etag')).toBeNull();
+      expect(await passFetchedGet.text()).toBe(SSR_DOCUMENT);
+      expect(passFetchedHead.headers.get('content-encoding')).toBeNull();
+      expect(passFetchedHead.headers.get('content-length')).toBeNull();
+      expect(passFetchedHead.headers.get('etag')).toBeNull();
+
+      const passDecodedProxy = createTanStackStartProxy({
+        store: noLiveStore,
+        decodedBody: true,
+      });
+      const passCopied = passDecodedProxy.wrapFetch(async (req) => {
+        const up = await fetch(`${originBase}${new URL(req.url).pathname}`, {
+          method: req.method,
+        });
+        return new Response(up.body, {
+          status: up.status,
+          statusText: up.statusText,
+          headers: new Headers(up.headers),
+        });
+      });
+      const passCopiedGet = await passCopied(request('/en-pass'));
+      const passCopiedHead = await passCopied(
+        request('/en-pass', { method: 'HEAD' })
+      );
+      expect(passCopiedGet.headers.get('content-encoding')).toBeNull();
+      expect(passCopiedGet.headers.get('content-length')).toBeNull();
+      expect(passCopiedGet.headers.get('etag')).toBeNull();
+      expect(await passCopiedGet.text()).toBe(SSR_DOCUMENT);
+      expect(passCopiedHead.headers.get('content-encoding')).toBeNull();
+      expect(passCopiedHead.headers.get('content-length')).toBeNull();
+      expect(passCopiedHead.headers.get('etag')).toBeNull();
+
+      // Encoded fetch response with non-empty response.url (e.g. workerd deflate / Bun decompress: false)
+      // decompresses cleanly when decodedBody: false is specified.
+      const rawFetchProxy = createTanStackStartProxy({
+        store,
+        decodedBody: false,
+      });
+      const deflateDoc = deflateSync(Buffer.from(SSR_DOCUMENT, 'utf8'));
+      const rawFetchWrapped = rawFetchProxy.wrapFetch(async () => {
+        const res = new Response(new Uint8Array(deflateDoc), {
+          headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'content-encoding': 'deflate',
+            'content-length': String(deflateDoc.byteLength),
+          },
+        });
+        Object.defineProperty(res, 'url', {
+          value: `${originBase}/fr/about`,
+        });
+        return res;
+      });
+      const rawFetchRes = await rawFetchWrapped(request('/fr/about'));
+      expect(rawFetchRes.headers.get('content-encoding')).toBeNull();
+      expect(rawFetchRes.headers.get('content-length')).toBeNull();
+      const rawFetchHtml = await rawFetchRes.text();
+      expect(rawFetchHtml).toContain('<head><script>');
+      expect(rawFetchHtml).toContain(`src="${localized(APP)}"`);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }

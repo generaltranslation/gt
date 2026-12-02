@@ -23,9 +23,11 @@ export type LocalizeHtmlOptions = {
   /** Initialize the document as a prerendered static page (syncing the locale cookie and `window.__gtL`). */
   staticDocument?: boolean;
   /**
-   * Treat responses carrying `Content-Encoding: gzip | deflate | br` as
-   * already decoded (for middleware that copies a `fetch()` response body
-   * into a new `Response`, clearing `response.url`).
+   * Whether responses carrying `Content-Encoding: gzip | deflate | br` already
+   * have a decoded body. Defaults to automatic detection (`response.url !== ''`
+   * for `fetch()` responses). Set `true` for middleware that copies a `fetch()`
+   * body into a new `Response` (clearing `response.url`), or `false` when a
+   * `fetch()` response still carries raw compressed bytes (e.g., `decompress: false`).
    */
   decodedBody?: boolean;
 };
@@ -381,7 +383,8 @@ function getHtmlContentEncoding(
   }
   // Per the Fetch Standard, fetch() responses (url !== '') already decode
   // gzip/deflate/br bodies while retaining Content-Encoding on headers.
-  if (decodedBody === true || response.url !== '') {
+  // Callers may override this explicitly via `decodedBody: true | false`.
+  if (decodedBody === true || (decodedBody !== false && response.url !== '')) {
     return 'decoded';
   }
   return supportsDecompression(format) ? format : 'unsupported';
@@ -420,13 +423,22 @@ function mergeVary(headers: Headers, vary: readonly string[]): void {
 function withCookieHeaders(
   request: Request,
   response: Response,
-  manifest: GTSpliceManifest
+  manifest: GTSpliceManifest,
+  stripDecoded = false
 ): Response {
-  if (manifest.enableI18nCookieName === null) return response;
+  const needsCookieHeaders = manifest.enableI18nCookieName !== null;
+  if (!needsCookieHeaders && !stripDecoded) return response;
   const headers = new Headers(response.headers);
-  mergeVary(headers, ['Cookie']);
-  if (isI18nDisabled(request, manifest)) {
-    headers.set('cache-control', PRIVATE_DOCUMENT_CACHE_CONTROL);
+  if (stripDecoded) {
+    headers.delete('content-encoding');
+    headers.delete('content-length');
+    headers.delete('etag');
+  }
+  if (needsCookieHeaders) {
+    mergeVary(headers, ['Cookie']);
+    if (isI18nDisabled(request, manifest)) {
+      headers.set('cache-control', PRIVATE_DOCUMENT_CACHE_CONTROL);
+    }
   }
   return new Response(response.body, {
     status: response.status,
@@ -435,10 +447,19 @@ function withCookieHeaders(
   });
 }
 
-function withVary(response: Response, vary: readonly string[]): Response {
-  if (vary.length === 0) return response;
+function withVary(
+  response: Response,
+  vary: readonly string[],
+  stripDecoded = false
+): Response {
+  if (vary.length === 0 && !stripDecoded) return response;
   const headers = new Headers(response.headers);
-  mergeVary(headers, vary);
+  if (stripDecoded) {
+    headers.delete('content-encoding');
+    headers.delete('content-length');
+    headers.delete('etag');
+  }
+  if (vary.length > 0) mergeVary(headers, vary);
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
@@ -578,6 +599,7 @@ export function localizeDocumentResponse(
   if (!isHtmlContentType(response.headers.get('content-type'))) return response;
   const isHead = request.method === 'HEAD';
   const encoding = getHtmlContentEncoding(response, decodedBody);
+  const stripDecoded = encoding === 'decoded';
   if (!isRewritableHtml(response, encoding, isHead)) {
     if (
       manifest.liveSwitch !== null &&
@@ -595,11 +617,11 @@ export function localizeDocumentResponse(
         // An observational hook must never break the page.
       }
     }
-    return withCookieHeaders(request, response, manifest);
+    return withCookieHeaders(request, response, manifest, stripDecoded);
   }
   if (isI18nDisabled(request, manifest)) {
     if (manifest.liveSwitch === null) {
-      return withCookieHeaders(request, response, manifest);
+      return withCookieHeaders(request, response, manifest, stripDecoded);
     }
     return withCookieHeaders(
       request,
@@ -636,7 +658,7 @@ export function localizeDocumentResponse(
         headOnly: isHead,
       });
     }
-    return withVary(response, vary);
+    return withVary(response, vary, stripDecoded);
   }
   if (getLocaleHash(manifest, locale) === undefined) {
     if (!reportedManifests.has(manifest)) {
@@ -657,7 +679,7 @@ export function localizeDocumentResponse(
         headOnly: isHead,
       });
     }
-    return withVary(response, vary);
+    return withVary(response, vary, stripDecoded);
   }
   return wrapHtmlResponse(response, manifest, locale, {
     base,
