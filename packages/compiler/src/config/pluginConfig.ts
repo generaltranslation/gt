@@ -7,6 +7,7 @@ import type {
   ChunkTranslationsNaming,
   ChunkTranslationsSplit,
 } from '../transform/chunk-translations/resolveChunkTranslations';
+import type { SpliceTranslationsState } from '../transform/splice-translations/resolveSpliceConfig';
 import type {
   GTCompilerOptions,
   GTConfig as SharedGTConfig,
@@ -113,6 +114,64 @@ export type SplitTranslationsOptions = {
   previous?: string;
 };
 
+/** `delivery: { mode: 'inline' }`: every locale's catalog loads at runtime, the default. */
+export type GTInlineDeliveryOptions = { mode: 'inline' };
+
+/** `delivery: { mode: 'split' }`: the options of `experimentalSplitTranslations`. */
+export type GTSplitDeliveryOptions = {
+  mode: 'split';
+} & Omit<SplitTranslationsOptions, 'enabled'>;
+
+/**
+ * `delivery: { mode: 'splice' }`, for production builds of single-page apps
+ * on `gt-react` with Vite: each `<T>` and static `t` template reads its
+ * message from a slot of a one-line header, `const __gt=[...];`, which the
+ * build writes at the top of each JavaScript chunk in the default locale and
+ * as a JSON file per locale under `headersPrefix`, with a `gt-edge` manifest.
+ * `gt-edge` swaps the header for a locale's when it serves the chunk, or, with
+ * `emit: 'static'`, the build writes each locale's chunks itself.
+ */
+export type GTSpliceDeliveryOptions = {
+  mode: 'splice';
+  /**
+   * `'runtime'` (the default) leaves the headers and the manifest for
+   * `gt-edge` to serve; `'static'` writes each locale's chunks and documents
+   * after the build, a `_headers` file, and deletes `headersPrefix`.
+   */
+  emit?: 'runtime' | 'static';
+  /**
+   * What the hash in a localized chunk's URL names: `'chunk'` (the default),
+   * the chunk's own header, so a changed message renames only its chunks, or
+   * `'locale'`, every header of the locale, so relative imports between
+   * localized chunks resolve without an import map entry.
+   */
+  hashStrategy?: 'chunk' | 'locale';
+  /** Live locale switching, which the build does not support yet. */
+  liveSwitch?: boolean | { callee?: string };
+  /** Where localized chunks are served from. Defaults to `/_gt`. */
+  chunkPrefix?: string;
+  /** Where headers, documents and the manifest are written. Defaults to `/_gt-headers`. */
+  headersPrefix?: string;
+  /** How `gt-edge` picks a request's locale. Defaults to `'cookie'`. */
+  routing?: 'cookie' | 'path' | 'header' | 'custom';
+  /**
+   * `'spa'` (the default) writes each locale's `index.html`, whose scripts,
+   * module preloads and import map load the localized chunks; false writes
+   * none.
+   */
+  documents?: 'spa' | false;
+  /** The cookie that holds the locale. Defaults to gt-react's locale cookie. */
+  cookieName?: string;
+  /** The request header that holds the locale. Defaults to `x-gt-locale`. */
+  localeHeader?: string;
+};
+
+/** How translations reach the page in a production build. */
+export type GTDeliveryConfig =
+  | GTInlineDeliveryOptions
+  | GTSplitDeliveryOptions
+  | GTSpliceDeliveryOptions;
+
 /**
  * Plugin configuration options (from babel config). The parsing flags override
  * the same flags in gt.config.json.
@@ -169,6 +228,12 @@ export interface PluginConfig
    */
   experimentalSplitTranslations?: SplitTranslationsOptions;
   /**
+   * How translations reach the page in a production build: `inline` (the
+   * default), `split` (the same as `experimentalSplitTranslations`, which
+   * cannot be set with it) or `splice`.
+   */
+  delivery?: GTDeliveryConfig;
+  /**
    * Replaces each static `t` template with a call
    * that passes its message, built at compile time and written at the call,
    * so the call site builds no message tree when it renders. An older
@@ -199,6 +264,8 @@ export interface PluginSettings {
   devHotReload: { jsx: boolean };
   /** Set when a build writes translations per chunk, which the build then splits */
   chunkTranslations?: ChunkTranslations;
+  /** Set when a production build splices translations into chunk headers */
+  spliceTranslations?: SpliceTranslationsState;
   /** Replace static t templates with calls that read a precomputed message */
   precomputeMessages: boolean;
 }

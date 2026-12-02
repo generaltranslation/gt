@@ -13,7 +13,7 @@ import {
 } from '../../i18n-config/singleton-operations';
 import { t } from '../../index';
 import { buildMessage, buildSiteMessage, withSiteHash } from '../buildMessage';
-import { createGT, getGT } from '../gt';
+import { createGT, getGT, renderCachedMessage } from '../gt';
 import type {
   LookupTreeTranslation,
   MessageTreeMetadata,
@@ -754,7 +754,7 @@ describe('gt-i18n precomputed messages', () => {
   });
 
   type Call = [
-    site: PrecomputedMessage,
+    site: PrecomputedMessage & { $_hash: string },
     values?: Record<string, unknown>,
     formats?: Record<string, object>,
   ];
@@ -767,7 +767,7 @@ describe('gt-i18n precomputed messages', () => {
     (metadata: MessageTreeHashMetadata = {}) =>
     (strings: TemplateStringsArray, ...holes: unknown[]): Call => {
       const { tree, values, formats } = buildMessage(strings, holes);
-      const site: PrecomputedMessage = {
+      const site: PrecomputedMessage & { $_hash: string } = {
         $_hash: keyOf(metadata)(strings, ...holes),
         $_tree: tree,
         ...metadata,
@@ -1041,5 +1041,99 @@ describe('gt-i18n precomputed messages', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('gt-i18n spliced messages', () => {
+  beforeEach(resetGTGlobals);
+  afterEach(resetGTGlobals);
+
+  type Call = [
+    site: PrecomputedMessage,
+    values?: Record<string, unknown>,
+    formats?: Record<string, object>,
+  ];
+  const call = (gt: unknown, ...args: Call) =>
+    (gt as (...args: Call) => string)(...args);
+  const spliced = (
+    tree: PrecomputedMessage['$_tree'],
+    metadata: Omit<PrecomputedMessage, '$_tree' | '$_spliced'> = {}
+  ): PrecomputedMessage => ({ $_tree: tree, ...metadata, $_spliced: true });
+  const euros = (locale: string, currency = 'EUR') =>
+    new Intl.NumberFormat(locale, { style: 'currency', currency }).format(
+      1234.5
+    );
+  const price = spliced([['price', 'number', 'currency']], {
+    $_formats: { price: { currency: 'EUR' } },
+  });
+  const items = spliced([
+    [
+      'count',
+      'plural',
+      { '=1': '一个项目', '=-1': '负一个项目', other: [0, ' 个项目'] },
+    ],
+  ]);
+
+  it.each<[string, string, Call, string]>([
+    ['text', 'fr', [spliced('Enregistrer')], 'Enregistrer'],
+    [
+      'variables',
+      'fr',
+      [spliced(['Bonjour, ', ['name'], ' !']), { name }],
+      'Bonjour, Ada !',
+    ],
+    ['static formats', 'fr', [price, { price: 1234.5 }], euros('fr')],
+    [
+      'formats passed with the values',
+      'fr',
+      [price, { price: 1234.5 }, { price: { currency: 'USD' } }],
+      euros('fr', 'USD'),
+    ],
+    ['a plural exact branch', 'zh', [items, { count: 1 }], '一个项目'],
+    ['a negative exact branch', 'zh', [items, { count: -1 }], '负一个项目'],
+    ['a plural other branch', 'zh', [items, { count: 1.5 }], '1.5 个项目'],
+    [
+      'maxChars',
+      'fr',
+      [spliced('En savoir plus sur les tarifs', { maxChars: 12 })],
+      formatCutoff('En savoir plus sur les tarifs', {
+        locales: 'fr',
+        maxChars: 12,
+      }),
+    ],
+  ])(
+    'renders %s in the target locale without a lookup',
+    (_name, locale, args, expected) => {
+      initializeI18nConfig({
+        defaultLocale: 'en',
+        locales: ['en', 'fr', 'zh'],
+      });
+      const cache = new I18nCache({ loadTranslations: async () => ({}) });
+      setI18nCache(cache);
+      setWritableConditionStore({
+        getLocale: () => locale,
+        getEnableI18n: () => true,
+      });
+      const cacheLookup = vi.spyOn(cache, 'lookupTranslation');
+      const lookupTranslation = vi.fn<LookupTreeTranslation>(() => 'Wrong');
+      const gt = createGT({ getLocale: () => locale, lookupTranslation });
+
+      expect(call(gt, ...args)).toBe(expected);
+      expect(call(t, ...args)).toBe(expected);
+      expect(renderCachedMessage(args[0], args[1], args[2], locale, true)).toBe(
+        expected
+      );
+      expect(lookupTranslation).not.toHaveBeenCalled();
+      expect(cacheLookup).not.toHaveBeenCalled();
+    }
+  );
+
+  it('renders without an I18nCache', () => {
+    initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr'] });
+    setWritableConditionStore({
+      getLocale: () => 'fr',
+      getEnableI18n: () => true,
+    });
+    expect(call(t, spliced('Enregistrer'))).toBe('Enregistrer');
   });
 });

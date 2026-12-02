@@ -7,6 +7,7 @@ import { Logger } from '../Logger';
 import { ErrorTracker } from '../ErrorTracker';
 import { GT_IMPORT_SOURCES } from '../../utils/constants/gt/constants';
 import type { ChunkTranslations } from '../../transform/chunk-translations/resolveChunkTranslations';
+import type { SpliceTranslationsState } from '../../transform/splice-translations/resolveSpliceConfig';
 
 const DEFAULT_SETTINGS: PluginSettings = {
   logLevel: 'warn',
@@ -30,7 +31,8 @@ const DEFAULT_SETTINGS: PluginSettings = {
 export function initializeState(
   options: GTUnpluginOptions,
   filename: string,
-  chunkTranslations?: ChunkTranslations
+  chunkTranslations?: ChunkTranslations,
+  spliceTranslations?: SpliceTranslationsState
 ): TransformState {
   // Pull enableAutoJsxInjection from gtConfig if provided
   const gtConfig = options.gtConfig;
@@ -49,6 +51,7 @@ export function initializeState(
     autoderive: _a,
     devHotReload: _b,
     experimentalSplitTranslations: _g,
+    delivery: _d,
     ...restOptions
   } = options;
 
@@ -64,6 +67,8 @@ export function initializeState(
     // Dev builds keep loading translations at runtime
     chunkTranslations:
       process.env.NODE_ENV === 'production' ? chunkTranslations : undefined,
+    spliceTranslations:
+      process.env.NODE_ENV === 'production' ? spliceTranslations : undefined,
     precomputeMessages:
       options.precomputeMessages ?? DEFAULT_SETTINGS.precomputeMessages,
     filename,

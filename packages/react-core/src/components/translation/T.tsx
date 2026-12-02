@@ -1,8 +1,13 @@
 import { useTranslate } from '../../hooks/external-store';
+import { useEnableI18n, useLocale } from '../../hooks/condition-store';
+import { useDefaultLocale } from '../../hooks/i18n-config';
 import { getI18nConfig } from 'gt-i18n/internal';
-import { useRef, type ReactNode } from 'react';
+import { useMemo, useRef, type ReactNode } from 'react';
 import { renderPreparedT } from '../../utils/rendering/renderPipeline.rsc';
-import type { TProps } from '../../utils/translation/prepareT.shared';
+import {
+  prepareTaggedSourceChildren,
+  type TProps,
+} from '../../utils/translation/prepareT.shared';
 import { usePrepareT } from '../../utils/translation/usePrepareT';
 import type { GTMarker } from '../../utils/marker';
 
@@ -12,11 +17,15 @@ import type { GTMarker } from '../../utils/marker';
  * External-store version of the `<T>` component.
  */
 function T(props: TProps): ReactNode {
-  return useComputeT(props);
+  return props._spliced !== undefined
+    ? useComputeSplicedT(props)
+    : useComputeT(props);
 }
 
 function GtInternalTranslateJsx(props: TProps): ReactNode {
-  return useComputeT(props);
+  return props._spliced !== undefined
+    ? useComputeSplicedT(props)
+    : useComputeT(props);
 }
 
 /** @internal _gtt - The GT transformation for the component. */
@@ -34,6 +43,31 @@ const usePrevTranslationRef: () => { current: ReactNode | null } | null =
     : function usePrevTranslationRefDev() {
         return useRef<ReactNode | null>(null);
       };
+
+/**
+ * Renders the translation the compiler spliced into the chunk, with no
+ * catalog lookup.
+ */
+function useComputeSplicedT({
+  children: sourceChildren,
+  _spliced,
+}: TProps): ReactNode {
+  const locale = useLocale();
+  const defaultLocale = useDefaultLocale();
+  const enableI18n = useEnableI18n();
+  const taggedSourceChildren = useMemo(
+    () => prepareTaggedSourceChildren(sourceChildren),
+    [sourceChildren]
+  );
+  return renderPreparedT({
+    taggedSourceChildren,
+    targetJsxChildren: _spliced,
+    locale,
+    defaultLocale,
+    enableI18n,
+    shouldTranslate: enableI18n && _spliced != null,
+  });
+}
 
 /**
  * Render logic

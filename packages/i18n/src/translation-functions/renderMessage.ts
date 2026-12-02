@@ -115,10 +115,12 @@ export function renderMessage(
  * values in place of the template.
  */
 export type PrecomputedMessage = MessageTreeHashMetadata & {
-  $_hash: string;
+  $_hash?: string;
   $_tree: MessageTree;
   /** The formatting context of the tree's variables, when it is static. */
   $_formats?: MessageFormats;
+  /** True when the compiler spliced the target locale's tree directly into the chunk. */
+  $_spliced?: true;
 };
 
 const NO_VALUES: Record<string, unknown> = {};
@@ -133,7 +135,8 @@ export function isPrecomputedMessage(
 /**
  * Renders a precomputed message like renderMessage renders its template:
  * the same lookup, validation, formatting, fallback and cutoff, and the
- * source without `lookupTranslation`.
+ * source without `lookupTranslation`. A spliced message is already in
+ * `locale`, so it is formatted there without a lookup.
  */
 export function renderPrecomputedMessage(
   site: PrecomputedMessage,
@@ -143,7 +146,16 @@ export function renderPrecomputedMessage(
   lookupTranslation: LookupTreeTranslation | undefined
 ): string {
   const tree = site.$_tree;
-  const hash = site.$_hash;
+  if (site.$_spliced) {
+    const output = formatTree(tree, locale, values, formats);
+    return site.maxChars == null
+      ? output
+      : getI18nConfig().formatCutoff(output, {
+          locale,
+          maxChars: site.maxChars,
+        });
+  }
+  const hash = site.$_hash ?? '';
   let translation: MessageTree | undefined;
   if (lookupTranslation) {
     const entry = lookupTranslation(

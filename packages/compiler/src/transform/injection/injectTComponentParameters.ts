@@ -11,6 +11,7 @@ import {
   recordRuntimeReader,
   recordWrittenHash,
 } from '../chunk-translations/chunkTranslationsModule';
+import { recordSpliceSlot } from '../splice-translations/spliceModuleTransform';
 
 /**
  * Inject parameters into a T component
@@ -52,6 +53,28 @@ export function injectTComponentParameters(
     return;
   }
 
+  // A build that splices translations passes the slot a <T> reads its translation from, unless a hash was written
+  const props = callExpr.arguments[1];
+  if (
+    state.settings.spliceTranslations &&
+    !getObjectPropertyFromObjectExpression(props, '_hash') &&
+    !getObjectPropertyFromObjectExpression(props, '$_hash') &&
+    !hasComputedKey(props)
+  ) {
+    const placeholder = recordSpliceSlot(
+      state,
+      translationJsx.hash,
+      'jsx',
+      null
+    );
+    if (placeholder !== undefined) {
+      props.properties.push(
+        t.objectProperty(t.identifier('_spliced'), t.stringLiteral(placeholder))
+      );
+      return;
+    }
+  }
+
   const hash = state.settings.chunkTranslations
     ? recordTHash(callExpr.arguments[1], translationJsx.hash, state)
     : translationJsx.hash;
@@ -82,14 +105,7 @@ function recordTHash(
   if (getObjectPropertyFromObjectExpression(props, '$_hash')) {
     return computedHash;
   }
-  if (
-    props.properties.some(
-      (prop) =>
-        !t.isSpreadElement(prop) &&
-        prop.computed &&
-        !t.isStringLiteral(prop.key)
-    )
-  ) {
+  if (hasComputedKey(props)) {
     keepUnsplit(computedHash, state);
     return computedHash;
   }
@@ -106,4 +122,12 @@ function recordTHash(
     recordWrittenHash(hashProp.value.value, state);
   }
   return computedHash;
+}
+
+/** Whether a computed key could name a prop the runtime reads by hash. */
+function hasComputedKey(props: t.ObjectExpression): boolean {
+  return props.properties.some(
+    (prop) =>
+      !t.isSpreadElement(prop) && prop.computed && !t.isStringLiteral(prop.key)
+  );
 }

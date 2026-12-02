@@ -48,6 +48,10 @@ function nonStatic(): never {
  * in either form, and whether it is a `msg`, which `m()` renders away from
  * its call site. It returns what the call site passes as its `$_hash`.
  *
+ * `onSpliceSlot`, in a build that splices translations, is called with the
+ * hash and tree of each `t` template that becomes a precomputed call, and
+ * returns the slot placeholder the call passes in place of its tree.
+ *
  * `onRuntimeTree` is called for each template that is left to the runtime to
  * hash, with the tree it builds there when each value the compiler cannot be
  * sure of is a primitive, or with undefined when nothing says what it
@@ -58,7 +62,8 @@ export function injectTaggedTemplateHash(
   path: NodePath<t.TaggedTemplateExpression>,
   onHash?: (hash: string, isMsg: boolean, tree: MessageTree) => string,
   precompute: () => boolean = () => false,
-  onRuntimeTree?: (tree: MessageTree | undefined) => void
+  onRuntimeTree?: (tree: MessageTree | undefined) => void,
+  onSpliceSlot?: (hash: string, tree: MessageTree) => string | undefined
 ): boolean {
   const { tag, quasi } = path.node;
   const callee = t.isCallExpression(tag) ? tag.callee : tag;
@@ -92,6 +97,7 @@ export function injectTaggedTemplateHash(
       metadata,
       tree: template.tree,
       bindings: template.bindings,
+      splicedSlot: onSpliceSlot?.(hash, template.tree),
     });
     if (call) {
       path.replaceWith(call);

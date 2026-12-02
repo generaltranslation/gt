@@ -7,6 +7,7 @@ import { TRANSLATION_OPTION_KEYS } from '../../utils/constants/gt/constants';
 // (packages/i18n/src/translation-functions/renderMessage.ts, PrecomputedMessage).
 const TREE_KEY = '$_tree';
 const FORMATS_KEY = '$_formats';
+const SPLICED_KEY = '$_spliced';
 
 /** A value a template binds at runtime: one variable of its tree. */
 export type Binding = {
@@ -33,12 +34,18 @@ export function buildPrecomputedCall({
   metadata,
   tree,
   bindings,
+  splicedSlot,
 }: {
   callee: t.Identifier;
   hash: string;
   metadata: MessageTreeHashMetadata;
   tree: MessageTree;
   bindings: Binding[];
+  /**
+   * The slot placeholder of a build that splices translations: the call then
+   * passes it as its tree, with `$_spliced` and without its hash.
+   */
+  splicedSlot?: string;
 }): t.CallExpression | undefined {
   const variables = toVariables(bindings);
   if (!variables) return undefined;
@@ -80,11 +87,21 @@ export function buildPrecomputedCall({
     : undefined;
 
   const message = t.objectExpression([
-    t.objectProperty(
-      t.identifier(TRANSLATION_OPTION_KEYS.$_hash),
-      t.stringLiteral(hash)
-    ),
-    t.objectProperty(t.identifier(TREE_KEY), t.valueToNode(tree)),
+    ...(splicedSlot === undefined
+      ? [
+          t.objectProperty(
+            t.identifier(TRANSLATION_OPTION_KEYS.$_hash),
+            t.stringLiteral(hash)
+          ),
+          t.objectProperty(t.identifier(TREE_KEY), t.valueToNode(tree)),
+        ]
+      : [
+          t.objectProperty(
+            t.identifier(TREE_KEY),
+            t.stringLiteral(splicedSlot)
+          ),
+          t.objectProperty(t.identifier(SPLICED_KEY), t.booleanLiteral(true)),
+        ]),
     ...Object.entries(metadata)
       .filter(([, value]) => value !== undefined)
       .map(([key, value]) =>

@@ -13,7 +13,11 @@ import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { GT_MESSAGE_IMPORT_SOURCES } from 'generaltranslation/internal';
 
 // Core modules
-import { GTConfig, PluginConfig } from './config/pluginConfig';
+import {
+  GTConfig,
+  PluginConfig,
+  type SplitTranslationsOptions,
+} from './config/pluginConfig';
 
 // Import passes
 import { collectionPass } from './passes/collectionPass';
@@ -107,6 +111,25 @@ import {
   PRECOMPUTED_MESSAGES_UNSUPPORTED_WARNING,
 } from './transform/injection/precomputedMessageSupport';
 import { runtimeTranslatePass } from './passes/runtimeTranslatePass';
+import {
+  resolveSpliceConfig,
+  type SpliceTranslationsState,
+} from './transform/splice-translations/resolveSpliceConfig';
+import { dropSpliceCatalogLoader } from './transform/splice-translations/spliceModuleTransform';
+import { replaceSlotPlaceholders } from './transform/splice-translations/rewriteSpliceChunk';
+import {
+  emitSpliceBundle,
+  finalizeSpliceBuild,
+  type SpliceBundle,
+  type SpliceEmitContext,
+} from './transform/splice-translations/emitSpliceBundle';
+
+export type {
+  GTDeliveryConfig,
+  GTInlineDeliveryOptions,
+  GTSpliceDeliveryOptions,
+  GTSplitDeliveryOptions,
+} from './config/pluginConfig';
 import {
   importsMessageSource,
   taggedTemplateHashInjectionPass,
@@ -207,6 +230,28 @@ function isDependency(id: string): boolean {
   }
 }
 
+export const DELIVERY_CONFLICT_ERROR = createDiagnosticMessage({
+  source: '@generaltranslation/compiler',
+  severity: 'Error',
+  whatHappened: 'Both delivery and experimentalSplitTranslations are set',
+  why: "experimentalSplitTranslations is the same as delivery: { mode: 'split' }",
+  fix: 'Remove experimentalSplitTranslations and keep delivery',
+});
+
+/**
+ * The options of a build that splits translations by chunk: `delivery` in
+ * split mode, else `experimentalSplitTranslations`.
+ */
+function getSplitTranslationsOptions(
+  options: PluginConfig
+): SplitTranslationsOptions | undefined {
+  const { delivery } = options;
+  if (!delivery) return options.experimentalSplitTranslations;
+  if (delivery.mode !== 'split') return undefined;
+  const { mode: _mode, ...split } = delivery;
+  return { ...split, enabled: true };
+}
+
 function shouldWarn(logLevel: PluginConfig['logLevel']): boolean {
   return logLevel !== 'silent' && logLevel !== 'error';
 }
@@ -304,7 +349,12 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
       gtConfigLoadResult.status === 'loaded'
         ? gtConfigLoadResult.gtConfig
         : undefined;
-    const splitTranslations = options.experimentalSplitTranslations;
+    const deliveryConflict =
+      options.delivery !== undefined &&
+      options.experimentalSplitTranslations !== undefined;
+    const splitTranslations = deliveryConflict
+      ? undefined
+      : getSplitTranslationsOptions(options);
     const resolveChunkTranslationsOptions = () => {
       const split = getChunkTranslationsSplit(splitTranslations?.by);
       return resolveChunkTranslations(loadedGTConfig, {
@@ -324,6 +374,17 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
     const chunkTranslations =
       chunkTranslationsResolution && !('error' in chunkTranslationsResolution)
         ? chunkTranslationsResolution
+        : undefined;
+    const spliceResolution =
+      !deliveryConflict && options.delivery?.mode === 'splice'
+        ? resolveSpliceConfig(loadedGTConfig, options.delivery, {
+            framework: meta.framework,
+            compileTimeHash: options.compileTimeHash !== false,
+          })
+        : undefined;
+    const spliceTranslations =
+      spliceResolution && !('error' in spliceResolution)
+        ? spliceResolution
         : undefined;
     const resolvedOptions: GTUnpluginOptions = {
       ...options,
@@ -388,12 +449,16 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
       name: '@generaltranslation/GT_PLUGIN',
       vite: { configResolved: keepViteConfig },
       buildStart() {
+        if (!isProduction()) return;
+        if (deliveryConflict) throw new Error(DELIVERY_CONFLICT_ERROR);
         if (
-          isProduction() &&
           chunkTranslationsResolution &&
           'error' in chunkTranslationsResolution
         ) {
           throw new Error(chunkTranslationsResolution.error);
+        }
+        if (spliceResolution && 'error' in spliceResolution) {
+          throw new Error(spliceResolution.error);
         }
       },
       transformInclude(id: string) {
@@ -408,7 +473,12 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
       },
       transform(code: string, id: string) {
         // Initialize processing state
-        const state = initializeState(resolvedOptions, id, chunkTranslations);
+        const state = initializeState(
+          resolvedOptions,
+          id,
+          chunkTranslations,
+          spliceTranslations
+        );
         if (debugManifest) state.debugManifest = debugManifest;
         try {
           // Skip transformation if not needed
@@ -530,10 +600,14 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
             ast,
             state
           );
+          const spliceChanged =
+            state.settings.spliceTranslations !== undefined &&
+            dropSpliceCatalogLoader(ast);
 
           // Generate code if any pass modified the AST
           if (
             !chunkTranslationsChanged &&
+            !spliceChanged &&
             !injectionRan &&
             state.statistics.jsxInsertionsCount === 0 &&
             state.statistics.runtimeTranslateCount === 0 &&
@@ -598,6 +672,13 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
     } as UnpluginOptions['transform'];
     if (meta.framework === 'webpack' || meta.framework === 'rspack') {
       plugin.enforce = 'pre';
+    }
+    if (spliceTranslations) {
+      return withSpliceHooks(plugin, spliceTranslations, {
+        isProduction,
+        keepViteConfig,
+        warns: shouldWarn(options.logLevel),
+      });
     }
     if (!chunkTranslations || !gtFiles) return plugin;
 
@@ -908,6 +989,110 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
     ] as UnpluginOptions[];
   }
 );
+
+type SpliceViteConfig = ViteSourceMapConfig & {
+  root: string;
+  base: string;
+  build: { outDir: string; write?: boolean; ssr?: unknown };
+};
+
+/**
+ * The plugin of a build that splices translations: once the bundler renders
+ * a chunk, its slot placeholders become `__gt[k]`; once the chunks are
+ * minified and named, each gets its header and the build emits what gt-edge
+ * serves them with; once they are written, the build checks them.
+ */
+function withSpliceHooks(
+  plugin: UnpluginOptions,
+  state: SpliceTranslationsState,
+  {
+    isProduction,
+    keepViteConfig,
+    warns,
+  }: {
+    isProduction: () => boolean;
+    keepViteConfig: (config: ViteSourceMapConfig) => void;
+    warns: boolean;
+  }
+): UnpluginOptions {
+  let outDir = '';
+  let base = '/';
+  let writes = true;
+  let splices = false;
+  // Whether this build emitted a manifest, which closeBundle then checks
+  let emitted = false;
+  // The header of each rendered chunk, by the name it was rendered under
+  const headers = new Map<string, string>();
+  return {
+    ...plugin,
+    vite: {
+      ...plugin.vite,
+      configResolved(config: SpliceViteConfig) {
+        keepViteConfig(config);
+        outDir = path.resolve(config.root, config.build.outDir);
+        base = config.base;
+        writes = config.build.write !== false;
+        splices = !config.build.ssr;
+      },
+      renderStart() {
+        // Slots are named by content, so they stay valid across rebuilds whose modules are cached
+        state.chunkSlots.clear();
+        headers.clear();
+        emitted = false;
+      },
+      renderChunk(code: string, chunk: { fileName: string }) {
+        if (!isProduction() || !splices) return null;
+        const rewritten = replaceSlotPlaceholders(code, chunk.fileName, state);
+        if (!rewritten) return null;
+        headers.set(chunk.fileName, rewritten.headerLine);
+        // Every column stays where it was, so the source map does too
+        return { code: rewritten.code, map: null };
+      },
+      // The header is written after minification, but names the chunk with what it holds
+      augmentChunkHash(chunk: { fileName: string }) {
+        if (!isProduction() || !splices) return undefined;
+        return headers.get(chunk.fileName);
+      },
+      generateBundle: {
+        order: 'post',
+        async handler(
+          this: SpliceEmitContext,
+          _outputOptions: unknown,
+          bundle: SpliceBundle
+        ) {
+          if (!isProduction() || !splices) return;
+          const { missingLocales } = await emitSpliceBundle(
+            this,
+            bundle,
+            state,
+            { base }
+          );
+          emitted = true;
+          if (warns && missingLocales.length) {
+            console.warn(
+              createMissingSpliceTranslationsWarning(missingLocales)
+            );
+          }
+        },
+      },
+      async closeBundle() {
+        if (!isProduction() || !emitted || !writes) return;
+        emitted = false;
+        await finalizeSpliceBuild(outDir, state);
+      },
+    },
+  };
+}
+
+const createMissingSpliceTranslationsWarning = (locales: string[]) =>
+  createDiagnosticMessage({
+    source: '@generaltranslation/compiler',
+    severity: 'Warning',
+    whatHappened: `Spliced no translations for ${locales.map((locale) => `"${locale}"`).join(', ')}`,
+    why: 'files.gt.output has no translations file for them',
+    reassurance: 'Those locales render the source text',
+    fix: 'Add their translation files and build again',
+  });
 
 // Export the unplugin with different bundler integrations
 export default gtUnplugin;

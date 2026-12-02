@@ -1,0 +1,508 @@
+/**
+ * `delivery` through the real plugin: its options, what the transform writes
+ * in a build that splices translations, and production Vite builds.
+ */
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { UnpluginOptions } from 'unplugin';
+import { verifyBuildOutput } from 'gt-edge/static';
+import gtUnplugin, { DELIVERY_CONFLICT_ERROR } from '../index';
+import type { GTDeliveryConfig, GTUnpluginOptions } from '../index';
+import { transformOf } from './transformWithPlugin';
+
+const GT_REACT_PACKAGE = fileURLToPath(
+  new URL('../../node_modules/gt-react/package.json', import.meta.url)
+);
+
+type ViteBuild = (config: Record<string, unknown>) => Promise<unknown>;
+
+/** Vite, from gt-react's install, which builds with it. */
+async function loadViteBuild(): Promise<ViteBuild> {
+  const vitePath = createRequire(GT_REACT_PACKAGE).resolve('vite');
+  const vite = (await import(pathToFileURL(vitePath).href)) as {
+    build: ViteBuild;
+  };
+  return vite.build;
+}
+
+let root: string;
+const gtConfig = () => ({
+  defaultLocale: 'en',
+  locales: ['en', 'fr', 'zh'],
+  files: { gt: { output: path.join(root, 'src/_gt/[locale].json') } },
+});
+
+beforeEach(() => {
+  root = fs.realpathSync(
+    fs.mkdtempSync(path.join(os.tmpdir(), 'gt-compiler-splice-'))
+  );
+  vi.stubEnv('NODE_ENV', 'production');
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  fs.rmSync(root, { force: true, recursive: true });
+});
+
+function createPlugins(
+  options: GTUnpluginOptions,
+  framework: 'vite' | 'webpack' = 'vite'
+): UnpluginOptions[] {
+  const plugins = gtUnplugin.raw(options, { framework });
+  return Array.isArray(plugins) ? plugins : [plugins];
+}
+
+async function transform(
+  options: GTUnpluginOptions,
+  code: string,
+  file = 'App.jsx'
+): Promise<string> {
+  const [plugin] = createPlugins(options);
+  const result = await transformOf(plugin).call(
+    {} as never,
+    code,
+    path.join(root, file)
+  );
+  if (!result) throw new Error(`${file} was not transformed`);
+  return typeof result === 'string' ? result : result.code;
+}
+
+function buildStart(plugin: UnpluginOptions) {
+  return (plugin.buildStart as () => void).call({});
+}
+
+describe('delivery options', () => {
+  it('splits by chunk with delivery split, as experimentalSplitTranslations does', () => {
+    const delivery = createPlugins({
+      gtConfig: gtConfig(),
+      delivery: { mode: 'split', naming: 'map' },
+    });
+    const legacy = createPlugins({
+      gtConfig: gtConfig(),
+      experimentalSplitTranslations: { naming: 'map' },
+    });
+    expect(delivery.map((plugin) => plugin.name)).toEqual([
+      '@generaltranslation/GT_PLUGIN',
+      '@generaltranslation/GT_PLUGIN:chunk-translations',
+    ]);
+    expect(legacy.map((plugin) => plugin.name)).toEqual(
+      delivery.map((plugin) => plugin.name)
+    );
+    expect(Object.keys(delivery[0].vite ?? {})).toEqual(
+      Object.keys(legacy[0].vite ?? {})
+    );
+  });
+
+  it.each<GTDeliveryConfig>([{ mode: 'inline' }, { mode: 'splice' }])(
+    'does not split by chunk with delivery %o',
+    (delivery) => {
+      const plugins = createPlugins({ gtConfig: gtConfig(), delivery });
+      expect(plugins).toHaveLength(1);
+    }
+  );
+
+  it('adds the splice hooks with delivery splice', () => {
+    const [plugin] = createPlugins({
+      gtConfig: gtConfig(),
+      delivery: { mode: 'splice' },
+    });
+    expect(Object.keys(plugin.vite ?? {}).sort()).toEqual([
+      'augmentChunkHash',
+      'closeBundle',
+      'configResolved',
+      'generateBundle',
+      'renderChunk',
+      'renderStart',
+    ]);
+  });
+
+  it('fails a production build given both delivery and experimentalSplitTranslations', () => {
+    const [plugin] = createPlugins({
+      gtConfig: gtConfig(),
+      delivery: { mode: 'split' },
+      experimentalSplitTranslations: {},
+    });
+    expect(() => buildStart(plugin)).toThrow(DELIVERY_CONFLICT_ERROR);
+    vi.stubEnv('NODE_ENV', 'development');
+    expect(() => buildStart(plugin)).not.toThrow();
+  });
+
+  it('fails a production build that splices with another bundler', () => {
+    const [plugin] = createPlugins(
+      { gtConfig: gtConfig(), delivery: { mode: 'splice' } },
+      'webpack'
+    );
+    expect(() => buildStart(plugin)).toThrow('with webpack');
+  });
+});
+
+const SPLICE: GTUnpluginOptions = {
+  delivery: { mode: 'splice' },
+};
+const SLOT = /"@gt\/slot:([0-9a-f]{16})"/g;
+
+describe('the transform of a build that splices translations', () => {
+  it('passes the slot of each <T> and static t template, and drops the catalog loader', async () => {
+    const code = await transform(
+      { ...SPLICE, gtConfig: gtConfig() },
+      `import { T, initializeGTSPA, useGT, t } from 'gt-react';
+initializeGTSPA({ locales: ['en', 'fr'], loadTranslations: (locale) => import(\`./_gt/\${locale}.json\`) });
+export const label = () => t\`Save\`;
+export function App({ name }) {
+  const t = useGT();
+  return <main><T>Hello world</T>{t\`Hi, \${{ name }}!\`}</main>;
+}`
+    );
+    const slots = [...code.matchAll(SLOT)].map((match) => match[1]);
+    expect(slots).toHaveLength(3);
+    expect(code).toContain(
+      `t({ $_tree: "@gt/slot:${slots[0]}", $_spliced: true })`
+    );
+    expect(code).toContain(
+      `<T _spliced="@gt/slot:${slots[1]}">Hello world</T>`
+    );
+    expect(code).toContain(
+      `t({ $_tree: "@gt/slot:${slots[2]}", $_spliced: true }, { name })`
+    );
+    expect(code).not.toContain('$_hash');
+    expect(code).not.toContain('_hash=');
+    expect(code).not.toContain('loadTranslations');
+  });
+
+  it('keeps a hash the file wrote, and the msg form', async () => {
+    const code = await transform(
+      { ...SPLICE, gtConfig: gtConfig() },
+      `import { T, msg } from 'gt-react';
+export const label = msg\`Label\`;
+export const App = () => <T _hash="written">Hello</T>;`
+    );
+    expect(code).not.toContain('@gt/slot:');
+    expect(code).toContain('_hash="written"');
+    expect(code).toMatch(/msg\(\{\s*\$_hash: "[0-9a-f]{16}"\s*\}\)`Label`/);
+  });
+
+  it('writes hashes in development', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    const code = await transform(
+      { ...SPLICE, gtConfig: gtConfig(), precomputeMessages: false },
+      `import { T } from 'gt-react';
+export const App = () => <T>Hello</T>;`
+    );
+    expect(code).toMatch(/<T _hash="[0-9a-f]{16}">Hello<\/T>/);
+  });
+});
+
+const MAIN = `import { T, initializeGTSPA, useGT, plural } from 'gt-react';
+initializeGTSPA({
+  defaultLocale: 'en',
+  locales: ['en', 'fr', 'zh'],
+  loadTranslations: (locale) => import(\`./_gt/\${locale}.json\`),
+});
+export function App({ count }) {
+  const t = useGT();
+  return [
+    <T>Hello world</T>,
+    t\`Save\`,
+    t\`You have \${plural({ count }, { one: 'one item', other: '# items' })}\`,
+  ];
+}
+import('./Lazy.jsx').then((module) => console.log(module.Lazy, App));
+`;
+const LAZY = `import { T, useGT } from 'gt-react';
+export function Lazy() {
+  const t = useGT();
+  return [<T>Lazy page</T>, t\`Lazy save\`];
+}
+`;
+const GT_REACT_STUB = `export const T = (props) => props;
+export const useGT = () => (message) => message;
+export const plural = () => undefined;
+export function initializeGTSPA(config) { globalThis.config = config; }
+`;
+const JSX_RUNTIME_STUB = `export const jsx = (type, props) => ({ type, props });
+export const jsxs = jsx;
+export const Fragment = 'fragment';
+`;
+
+function writeApp(): Record<string, string> {
+  const files: Record<string, string> = {
+    'index.html':
+      '<!doctype html><html><head><title>App</title></head><body><script type="module" src="/src/main.jsx"></script></body></html>',
+    'src/main.jsx': MAIN,
+    'src/Lazy.jsx': LAZY,
+    'stubs/gt-react.js': GT_REACT_STUB,
+    'stubs/jsx-runtime.js': JSX_RUNTIME_STUB,
+  };
+  for (const [file, content] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), content);
+  }
+  return files;
+}
+
+/** The slots of a file's call sites, in the order they are written. */
+async function findSlots(code: string, file: string): Promise<string[]> {
+  const transformed = await transform(
+    { ...SPLICE, gtConfig: gtConfig() },
+    code,
+    file
+  );
+  return [...transformed.matchAll(SLOT)].map((match) => match[1]);
+}
+
+function writeTranslations(locale: string, translations: object) {
+  fs.mkdirSync(path.join(root, 'src/_gt'), { recursive: true });
+  fs.writeFileSync(
+    path.join(root, `src/_gt/${locale}.json`),
+    JSON.stringify(translations)
+  );
+}
+
+function readTree(directory: string): Record<string, string> {
+  const files: Record<string, string> = {};
+  const walk = (at: string) => {
+    for (const entry of fs.readdirSync(at, { withFileTypes: true })) {
+      const file = path.join(at, entry.name);
+      if (entry.isDirectory()) walk(file);
+      else
+        files[path.relative(directory, file)] = fs.readFileSync(file, 'utf8');
+    }
+  };
+  walk(directory);
+  return Object.fromEntries(
+    Object.entries(files).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  );
+}
+
+type Manifest = {
+  headerLocation: string;
+  chunks: Record<
+    string,
+    { locales: Record<string, { hash: string; headerFile: string }> }
+  >;
+  documents: Record<string, string>;
+};
+
+describe('a production Vite build that splices translations', () => {
+  async function setUp() {
+    writeApp();
+    const [hello, save, items] = await findSlots(MAIN, 'src/main.jsx');
+    const [lazyPage, lazySave] = await findSlots(LAZY, 'src/Lazy.jsx');
+    writeTranslations('fr', {
+      [hello]: 'Bonjour le monde',
+      [save]: 'Enregistrer',
+      [items]: [
+        'Vous avez ',
+        ['count', 'plural', { one: 'un article', other: [0, ' articles'] }],
+      ],
+      [lazyPage]: 'Page différée',
+      [lazySave]: 'Enregistrer différé',
+    });
+    writeTranslations('zh', { [hello]: '你好世界', [save]: '保存' });
+    return {
+      build: await loadViteBuild(),
+      slots: { hello, save, items, lazyPage, lazySave },
+    };
+  }
+
+  /** A header's JSON: its slots in the order of their hashes. */
+  const slotsJson = (slots: [hash: string, value: unknown][]) =>
+    JSON.stringify(
+      [...slots]
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([, value]) => value)
+    );
+
+  async function buildApp(
+    build: ViteBuild,
+    delivery: GTDeliveryConfig
+  ): Promise<Record<string, string>> {
+    const outDir = path.join(root, 'dist');
+    await build({
+      root,
+      configFile: false,
+      logLevel: 'silent',
+      mode: 'production',
+      esbuild: { jsx: 'automatic' },
+      resolve: {
+        alias: {
+          'gt-react': path.join(root, 'stubs/gt-react.js'),
+          'react/jsx-runtime': path.join(root, 'stubs/jsx-runtime.js'),
+        },
+      },
+      build: { outDir, emptyOutDir: true, sourcemap: true },
+      plugins: [gtUnplugin.vite({ gtConfig: gtConfig(), delivery })],
+    });
+    return readTree(outDir);
+  }
+
+  it.each([['chunk'], ['locale']] as const)(
+    'serves each locale with gt-edge, with hashStrategy %s',
+    async (hashStrategy) => {
+      const { build, slots } = await setUp();
+      const delivery: GTDeliveryConfig = { mode: 'splice', hashStrategy };
+      const files = await buildApp(build, delivery);
+      expect(await buildApp(build, delivery)).toEqual(files);
+
+      const manifest = JSON.parse(
+        files['_gt-headers/manifest.json']
+      ) as Manifest;
+      expect(manifest.headerLocation).toBe('first-line');
+      const chunks = Object.keys(manifest.chunks);
+      expect(chunks).toHaveLength(2);
+      for (const chunk of chunks) {
+        expect(files[chunk.slice(1)]).toMatch(/^const __gt=\[[^\n]*\];\n/);
+        // The header line maps to nothing
+        expect(JSON.parse(files[`${chunk.slice(1)}.map`]).mappings).toMatch(
+          /^;/
+        );
+      }
+      const [entry] = chunks.filter((chunk) => chunk.includes('/index-'));
+      const [lazy] = chunks.filter((chunk) => chunk.includes('/Lazy-'));
+      // Missing in zh: the plural falls back to English, without `one`
+      const headerOf = (chunk: string, locale: string) =>
+        files[manifest.chunks[chunk].locales[locale].headerFile.slice(1)];
+      const englishItems = [
+        'You have ',
+        ['count', 'plural', { one: 'one item', other: '# items' }],
+      ];
+      expect(files[entry.slice(1)].split('\n')[0]).toBe(
+        `const __gt=${slotsJson([
+          [slots.hello, null],
+          [slots.save, 'Save'],
+          [slots.items, englishItems],
+        ])};`
+      );
+      expect(headerOf(entry, 'fr')).toBe(
+        slotsJson([
+          [slots.hello, 'Bonjour le monde'],
+          [slots.save, 'Enregistrer'],
+          [
+            slots.items,
+            [
+              'Vous avez ',
+              [
+                'count',
+                'plural',
+                { one: 'un article', other: [0, ' articles'] },
+              ],
+            ],
+          ],
+        ])
+      );
+      expect(headerOf(entry, 'zh')).toBe(
+        slotsJson([
+          [slots.hello, '你好世界'],
+          [slots.save, '保存'],
+          [
+            slots.items,
+            [
+              'You have ',
+              [
+                'count',
+                'plural',
+                { '=1': 'one item', '=-1': 'one item', other: '# items' },
+              ],
+            ],
+          ],
+        ])
+      );
+      expect(headerOf(lazy, 'zh')).toBe(
+        slotsJson([
+          [slots.lazyPage, null],
+          [slots.lazySave, 'Lazy save'],
+        ])
+      );
+      // The catalogs are not bundled
+      expect(Object.keys(files).some((file) => file.includes('fr-'))).toBe(
+        false
+      );
+      expect(
+        Object.entries(files)
+          .filter(([file]) => file.endsWith('.js'))
+          .map(([, code]) => code)
+          .join('\n')
+      ).not.toContain('Bonjour');
+
+      const fr = (chunk: string) => manifest.chunks[chunk].locales.fr.hash;
+      if (hashStrategy === 'locale') expect(fr(entry)).toBe(fr(lazy));
+      else expect(fr(entry)).not.toBe(fr(lazy));
+      expect(manifest.documents).toEqual({
+        en: '/index.html',
+        fr: '/_gt-headers/fr/index.html',
+        zh: '/_gt-headers/zh/index.html',
+      });
+      const document = files['_gt-headers/fr/index.html'];
+      expect(document).toContain(
+        `<script type="module" crossorigin src="/_gt/fr/${fr(entry)}${entry}">`
+      );
+      const importMap = /<head><script type="importmap">(.*?)<\/script>/.exec(
+        document
+      );
+      if (hashStrategy === 'chunk') {
+        expect(JSON.parse(importMap![1])).toEqual({
+          imports: {
+            [`/_gt/fr/${fr(entry)}${lazy}`]: `/_gt/fr/${fr(lazy)}${lazy}`,
+            // Lazy imports the entry, which stays one module
+            [`/_gt/fr/${fr(lazy)}${entry}`]: `/_gt/fr/${fr(entry)}${entry}`,
+            [entry]: `/_gt/fr/${fr(entry)}${entry}`,
+            [lazy]: `/_gt/fr/${fr(lazy)}${lazy}`,
+          },
+        });
+      } else {
+        expect(importMap).toBe(null);
+      }
+
+      const verified = await verifyBuildOutput({
+        distDir: path.join(root, 'dist'),
+      });
+      expect(verified.issues).toEqual([]);
+    }
+  );
+
+  it.each([['chunk'], ['locale']] as const)(
+    'writes each locale with emit static, with hashStrategy %s',
+    async (hashStrategy) => {
+      const { build, slots } = await setUp();
+      const delivery: GTDeliveryConfig = {
+        mode: 'splice',
+        emit: 'static',
+        hashStrategy,
+      };
+      const files = await buildApp(build, delivery);
+      expect(await buildApp(build, delivery)).toEqual(files);
+
+      expect(
+        Object.keys(files).some((file) => file.startsWith('_gt-headers/'))
+      ).toBe(false);
+      expect(files._headers).toContain('/_gt/*');
+      expect(files['fr/index.html']).toContain('src="/_gt/fr/');
+      const localized = Object.keys(files).filter(
+        (file) => file.startsWith('_gt/fr/') && file.endsWith('.js')
+      );
+      expect(localized).toHaveLength(2);
+      const english = (file: string) => file.split('/').slice(3).join('/');
+      for (const file of localized) {
+        const [header, ...code] = files[file].split('\n');
+        const [englishHeader, ...englishCode] =
+          files[english(file)].split('\n');
+        expect(code).toEqual(englishCode);
+        expect(header).not.toBe(englishHeader);
+      }
+      expect(
+        files[localized.find((file) => file.includes('/Lazy-'))!].split('\n')[0]
+      ).toBe(
+        `const __gt=${slotsJson([
+          [slots.lazyPage, 'Page différée'],
+          [slots.lazySave, 'Enregistrer différé'],
+        ])};`
+      );
+    }
+  );
+});

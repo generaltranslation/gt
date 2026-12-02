@@ -9,6 +9,7 @@ import {
   recordChunkHash,
   recordRuntimeReader,
 } from '../transform/chunk-translations/chunkTranslationsModule';
+import { recordSpliceSlot } from '../transform/splice-translations/spliceModuleTransform';
 
 /**
  * Tagged template hash injection pass — injects `$_hash` into statically
@@ -36,13 +37,29 @@ export function taggedTemplateHashInjectionPass(
   const onRuntimeTree = state.settings.chunkTranslations?.runtimeReaders
     ? (tree: MessageTree | undefined) => recordRuntimeReader(tree, state)
     : undefined;
+  // A build that splices translations precomputes each static t template, whose tree is then its slot's default
+  const splices = state.settings.spliceTranslations !== undefined;
+  const onSpliceSlot = splices
+    ? (hash: string, tree: MessageTree) =>
+        recordSpliceSlot(state, hash, 'tree', tree)
+    : undefined;
   let found: boolean | undefined;
-  const precompute = findPrecompute
-    ? () => (found ??= findPrecompute())
-    : () => state.settings.precomputeMessages;
+  const precompute = splices
+    ? () => true
+    : findPrecompute
+      ? () => (found ??= findPrecompute())
+      : () => state.settings.precomputeMessages;
   return {
     TaggedTemplateExpression(path) {
-      if (injectTaggedTemplateHash(path, onHash, precompute, onRuntimeTree)) {
+      if (
+        injectTaggedTemplateHash(
+          path,
+          onHash,
+          precompute,
+          onRuntimeTree,
+          onSpliceSlot
+        )
+      ) {
         state.statistics.taggedTemplateHashInjectionsCount += 1;
       }
     },

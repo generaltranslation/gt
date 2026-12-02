@@ -24,9 +24,14 @@ export function writeBack(
   insertions: JsxInsertion[]
 ): void {
   for (const [call, element] of elements) {
+    if (!t.isJSXElement(element)) continue;
     const hash = injectedHash(call);
-    if (hash !== undefined && t.isJSXElement(element)) {
+    if (hash !== undefined) {
       element.openingElement.attributes.push(hashAttribute(hash));
+    }
+    const spliced = injectedSpliced(call);
+    if (spliced !== undefined) {
+      element.openingElement.attributes.push(splicedAttribute(spliced));
     }
   }
   if (insertions.length === 0) return;
@@ -46,11 +51,11 @@ export function writeBack(
     children: t.JSXElement['children']
   ) => {
     const hash = injectedHash(wrapper);
-    return wrap(
-      GT_COMPONENT_TYPES.GtInternalTranslateJsx,
-      children,
-      hash === undefined ? [] : [hashAttribute(hash)]
-    );
+    const spliced = injectedSpliced(wrapper);
+    return wrap(GT_COMPONENT_TYPES.GtInternalTranslateJsx, children, [
+      ...(hash === undefined ? [] : [hashAttribute(hash)]),
+      ...(spliced === undefined ? [] : [splicedAttribute(spliced)]),
+    ]);
   };
   const wrapElement = (path: NodePath<t.JSXElement | t.JSXFragment>) => {
     const { node } = path;
@@ -144,15 +149,34 @@ function hashAttribute(hash: string): t.JSXAttribute {
   return t.jsxAttribute(t.jsxIdentifier('_hash'), t.stringLiteral(hash));
 }
 
+function splicedAttribute(placeholder: string): t.JSXAttribute {
+  return t.jsxAttribute(
+    t.jsxIdentifier('_spliced'),
+    t.stringLiteral(placeholder)
+  );
+}
+
 /** The `_hash` the injection pass added to a call: unlike a prop the file wrote, it has no place in the source. */
 function injectedHash(call: t.CallExpression): string | undefined {
+  return injectedString(call, '_hash');
+}
+
+/** The `_spliced` slot placeholder the injection pass added to a call. */
+function injectedSpliced(call: t.CallExpression): string | undefined {
+  return injectedString(call, '_spliced');
+}
+
+function injectedString(
+  call: t.CallExpression,
+  name: string
+): string | undefined {
   const props = call.arguments[1];
   if (!t.isObjectExpression(props)) return undefined;
   const injected = props.properties.find(
     (prop): prop is t.ObjectProperty =>
       t.isObjectProperty(prop) &&
       !prop.loc &&
-      objectPropertyMatchesName(prop, '_hash')
+      objectPropertyMatchesName(prop, name)
   );
   return injected && t.isStringLiteral(injected.value)
     ? injected.value.value
