@@ -1,14 +1,20 @@
+import type { GTUnpluginOptions } from '@generaltranslation/compiler';
 import type { GTCompilerOptions } from 'generaltranslation';
 import type { InitializeGTParams } from '../types/InitializeGTParams';
 
-/** Mirrors gt-next's withGTConfig experimentalCompilerOptions. */
-export type GTTanstackStartCompilerOptions = GTCompilerOptions & {
-  /**
-   * Which compiler plugin to use: babel or none.
-   * @default 'none'
-   */
-  type?: 'babel' | 'none';
-};
+/**
+ * Mirrors gt-next's withGTConfig experimentalCompilerOptions, plus the
+ * compiler's `delivery`, such as `{ mode: 'splice', hashStrategy: 'locale',
+ * routing: 'path', documents: false }` for `gt-edge/tanstack-start`.
+ */
+export type GTTanstackStartCompilerOptions = GTCompilerOptions &
+  Pick<GTUnpluginOptions, 'delivery'> & {
+    /**
+     * Which compiler plugin to use: babel or none.
+     * @default 'none'
+     */
+    type?: 'babel' | 'none';
+  };
 
 /**
  * Runtime settings that gt.config.json cannot hold. They override

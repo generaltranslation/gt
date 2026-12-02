@@ -46,6 +46,12 @@ export type GTSpliceManifest = {
   enableI18nCookieName: string | null;
   localeHeader: string;
   chunks: Record<string, GTChunkEntry>;
+  /**
+   * Default-locale chunks without a header, served unchanged under each
+   * locale's hash, so a localized chunk's relative imports resolve. Needs one
+   * hash per locale (`hashStrategy: 'locale'`).
+   */
+  passthroughChunks: readonly string[];
   documents: Record<string, string>;
   liveSwitch: GTLiveSwitchConfig | null;
   buildId: string | null;
@@ -121,6 +127,14 @@ export type MatchChunkResult =
       file: string;
       headerFile: string;
       chunk: GTChunkEntry;
+      manifest: GTSpliceManifest;
+      isPrevious: boolean;
+    }
+  | {
+      kind: 'passthrough';
+      locale: string;
+      hash: string;
+      file: string;
       manifest: GTSpliceManifest;
       isPrevious: boolean;
     }
@@ -245,7 +259,14 @@ export type GTEdgeMissingAssetEvent = GTEdgeRequestEvent & {
 
 export type GTEdgeHeadersEvent = {
   request: Request;
-  kind: 'chunk' | 'document' | 'slot' | 'batch' | 'redirect' | 'fallback';
+  kind:
+    | 'chunk'
+    | 'passthrough'
+    | 'document'
+    | 'slot'
+    | 'batch'
+    | 'redirect'
+    | 'fallback';
   locale?: string;
   file?: string;
   spliced?: boolean;

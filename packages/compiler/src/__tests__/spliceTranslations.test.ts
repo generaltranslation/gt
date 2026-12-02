@@ -32,14 +32,24 @@ const GT_REACT_PACKAGE = fileURLToPath(
 );
 
 type ViteBuild = (config: Record<string, unknown>) => Promise<unknown>;
+type ViteCreateBuilder = (
+  config: Record<string, unknown>
+) => Promise<{ buildApp(): Promise<void> }>;
 
 /** Vite, from gt-react's install, which builds with it. */
-async function loadViteBuild(): Promise<ViteBuild> {
+async function loadVite(): Promise<{
+  build: ViteBuild;
+  createBuilder: ViteCreateBuilder;
+}> {
   const vitePath = createRequire(GT_REACT_PACKAGE).resolve('vite');
-  const vite = (await import(pathToFileURL(vitePath).href)) as {
+  return (await import(pathToFileURL(vitePath).href)) as {
     build: ViteBuild;
+    createBuilder: ViteCreateBuilder;
   };
-  return vite.build;
+}
+
+async function loadViteBuild(): Promise<ViteBuild> {
+  return (await loadVite()).build;
 }
 
 let root: string;
@@ -78,7 +88,7 @@ async function transform(
   code: string,
   file = 'App.jsx',
   plugin = createPlugins(options)[0],
-  transformOptions?: { ssr?: boolean }
+  { context = {}, ssr }: { context?: object; ssr?: boolean } = {}
 ): Promise<string> {
   const result = await (
     transformOf(plugin) as (
@@ -87,7 +97,12 @@ async function transform(
       id: string,
       options?: { ssr?: boolean }
     ) => ReturnType<ReturnType<typeof transformOf>>
-  ).call({}, code, path.join(root, file), transformOptions);
+  ).call(
+    context,
+    code,
+    path.join(root, file),
+    ssr === undefined ? undefined : { ssr }
+  );
   if (!result) throw new Error(`${file} was not transformed`);
   return typeof result === 'string' ? result : result.code;
 }
@@ -171,6 +186,45 @@ describe('delivery options', () => {
       'renderChunk',
       'renderStart',
     ]);
+  });
+
+  it("makes chunks preload relative to their own URL with hashStrategy 'locale'", () => {
+    type ConfigHook = (
+      config: object,
+      env: { command: string }
+    ) =>
+      | {
+          experimental: {
+            renderBuiltUrl: (file: string, type: object) => unknown;
+          };
+        }
+      | undefined;
+    const configOf = (hashStrategy: 'chunk' | 'locale') =>
+      createPlugins({
+        gtConfig: gtConfig(),
+        delivery: { mode: 'splice', hashStrategy },
+      })[0].vite!.config as unknown as ConfigHook;
+    const user = (file: string) =>
+      file.endsWith('.svg') ? 'https://cdn.example/logo.svg' : undefined;
+    const { renderBuiltUrl } = configOf('locale')(
+      { experimental: { renderBuiltUrl: user } },
+      { command: 'build' }
+    )!.experimental;
+
+    expect(renderBuiltUrl('assets/lazy-abc.js', { hostType: 'js' })).toEqual({
+      relative: true,
+    });
+    expect(renderBuiltUrl('assets/app.css', { hostType: 'js' })).toBe(
+      undefined
+    );
+    expect(renderBuiltUrl('assets/app.js', { hostType: 'html' })).toBe(
+      undefined
+    );
+    expect(renderBuiltUrl('assets/logo.svg', { hostType: 'js' })).toBe(
+      'https://cdn.example/logo.svg'
+    );
+    expect(configOf('chunk')({}, { command: 'build' })).toBe(undefined);
+    expect(configOf('locale')({}, { command: 'serve' })).toBe(undefined);
   });
 
   it('fails a production build given both delivery and experimentalSplitTranslations', () => {
@@ -572,6 +626,32 @@ export const label = gt.msg\`Label\`;`,
     expect(warning).toContain('source text in every target locale');
   });
 
+  it.each([
+    [
+      'a server environment',
+      {
+        context: {
+          environment: { name: 'ssr', config: { consumer: 'server' } },
+        },
+      },
+    ],
+    ['an ssr transform', { ssr: true }],
+  ])(
+    'writes hashes for %s, which looks translations up per request',
+    async (_name, call) => {
+      const code = await transform(
+        { ...SPLICE, gtConfig: gtConfig(), precomputeMessages: false },
+        `import { T } from 'gt-react';
+export const App = () => <T>Hello</T>;`,
+        'App.jsx',
+        undefined,
+        call
+      );
+      expect(code).not.toContain('@gt/slot:');
+      expect(code).toMatch(/<T _hash="[0-9a-f]{16}">Hello<\/T>/);
+    }
+  );
+
   it('writes hashes in development', async () => {
     vi.stubEnv('NODE_ENV', 'development');
     const code = await transform(
@@ -598,6 +678,10 @@ export function App({ count }) {
   ];
 }
 import('./Lazy.jsx').then((module) => console.log(module.Lazy, App));
+import('./Plain.js').then((module) => console.log(module.plain));
+`;
+// A chunk with no message, which only hashStrategy 'locale' serves under each locale's prefix
+const PLAIN = `export const plain = 'plain';
 `;
 const LAZY = `import { T, useGT } from 'gt-react';
 export function Lazy() {
@@ -622,6 +706,7 @@ function writeApp(): Record<string, string> {
       '<!doctype html><html><head><title>App</title></head><body><script type="module" src="/src/main.jsx"></script></body></html>',
     'src/main.jsx': MAIN,
     'src/Lazy.jsx': LAZY,
+    'src/Plain.js': PLAIN,
     'stubs/gt-react.js': GT_REACT_STUB,
     'stubs/jsx-runtime.js': JSX_RUNTIME_STUB,
   };
@@ -684,6 +769,7 @@ type Manifest = {
       locales: Record<string, { hash: string; headerFile: string }>;
     }
   >;
+  passthroughChunks: string[];
   documents: Record<string, string>;
 };
 
@@ -784,6 +870,10 @@ describe('a production Vite build that splices translations', () => {
       }
       const [entry] = chunks.filter((chunk) => chunk.includes('/index-'));
       const [lazy] = chunks.filter((chunk) => chunk.includes('/Lazy-'));
+      const plain = `/${Object.keys(files).find((file) => /^assets\/Plain-.*\.js$/.test(file))}`;
+      expect(manifest.passthroughChunks).toEqual(
+        hashStrategy === 'locale' ? [plain] : []
+      );
       // Missing in zh: the plural falls back to English, without `one`
       const headerOf = (chunk: string, locale: string) =>
         files[manifest.chunks[chunk].locales[locale].headerFile.slice(1)];
@@ -885,6 +975,8 @@ describe('a production Vite build that splices translations', () => {
             [`/_gt/fr/${fr(entry)}${lazy}`]: `/_gt/fr/${fr(lazy)}${lazy}`,
             // Lazy imports the entry, which stays one module
             [`/_gt/fr/${fr(lazy)}${entry}`]: `/_gt/fr/${fr(entry)}${entry}`,
+            // The entry's import of an untranslated chunk loads the default locale's
+            [`/_gt/fr/${fr(entry)}${plain}`]: plain,
             [entry]: `/_gt/fr/${fr(entry)}${entry}`,
             [lazy]: `/_gt/fr/${fr(lazy)}${lazy}`,
           },
@@ -938,6 +1030,66 @@ describe('a production Vite build that splices translations', () => {
     expect(warning).toContain('bogus');
   });
 
+  it('splices only the client environment of a build that shares the plugin across environments', async () => {
+    const { slots } = await setUp();
+    const { createBuilder } = await loadVite();
+    const outDir = path.join(root, 'dist');
+    const builder = await createBuilder({
+      root,
+      configFile: false,
+      logLevel: 'silent',
+      mode: 'production',
+      esbuild: { jsx: 'automatic' },
+      resolve: {
+        alias: {
+          'gt-react': path.join(root, 'stubs/gt-react.js'),
+          'react/jsx-runtime': path.join(root, 'stubs/jsx-runtime.js'),
+        },
+      },
+      environments: {
+        client: { build: { outDir: path.join(outDir, 'client') } },
+        ssr: {
+          build: {
+            outDir: path.join(outDir, 'server'),
+            ssr: path.join(root, 'src/main.jsx'),
+          },
+        },
+      },
+      builder: { sharedPlugins: true },
+      plugins: [
+        gtUnplugin.vite({
+          gtConfig: gtConfig(),
+          delivery: {
+            mode: 'splice',
+            hashStrategy: 'locale',
+            documents: false,
+          },
+        }),
+      ],
+    });
+    await builder.buildApp();
+    const files = readTree(outDir);
+
+    const manifest = JSON.parse(
+      files['client/_gt-headers/manifest.json']
+    ) as Manifest;
+    expect(Object.keys(manifest.chunks)).toHaveLength(2);
+    const verified = await verifyBuildOutput({
+      distDir: path.join(outDir, 'client'),
+    });
+    expect(verified.issues).toEqual([]);
+    const server = Object.entries(files)
+      .filter(([file]) => file.startsWith('server/') && file.endsWith('.mjs'))
+      .map(([, code]) => code)
+      .join('\n');
+    expect(server).not.toContain('@gt/slot:');
+    expect(server).not.toContain('const __gt=');
+    expect(server).toContain(slots.hello);
+    expect(
+      Object.keys(files).some((file) => file.startsWith('server/_gt-headers'))
+    ).toBe(false);
+  });
+
   it.each([['chunk'], ['locale']] as const)(
     'writes each locale with emit static, with hashStrategy %s',
     async (hashStrategy) => {
@@ -965,7 +1117,8 @@ describe('a production Vite build that splices translations', () => {
       const localized = Object.keys(files).filter(
         (file) => file.startsWith('_gt/fr/') && file.endsWith('.js')
       );
-      expect(localized).toHaveLength(2);
+      // With one hash per locale, the untranslated chunk is copied under the locale's prefix too
+      expect(localized).toHaveLength(hashStrategy === 'locale' ? 3 : 2);
       const slotFiles = Object.keys(files).filter((file) =>
         file.startsWith('_gt/slots/')
       );
@@ -985,6 +1138,10 @@ describe('a production Vite build that splices translations', () => {
       );
       const english = (file: string) => file.split('/').slice(3).join('/');
       for (const file of localized) {
+        if (file.includes('/Plain-')) {
+          expect(files[file]).toBe(files[english(file)]);
+          continue;
+        }
         const [header, ...code] = files[file].split('\n');
         const [englishHeader, ...englishCode] =
           files[english(file)].split('\n');

@@ -137,9 +137,11 @@ export type GTSpliceLiveSwitchOptions = {
 };
 
 /**
- * `delivery: { mode: 'splice' }`, for production builds of single-page apps
- * on `gt-react` with Vite: each `<T>` and static `t` template reads its
- * message from a slot of a one-line header, `const __gt=...;`, which the
+ * `delivery: { mode: 'splice' }`, for production Vite builds of apps on
+ * `gt-react` and the frameworks built on it; only the client environment
+ * splices, and server-rendered modules keep looking translations up: each `<T>`
+ * and static `t` template reads its message from a slot of a one-line header,
+ * `const __gt=...;`, which the
  * build writes at the top of each JavaScript chunk in the default locale and
  * as a JSON file per locale under `headersPrefix`, with a `gt-edge` manifest.
  * `gt-edge` swaps the header for a locale's when it serves the chunk, or, with
@@ -158,7 +160,10 @@ export type GTSpliceDeliveryOptions = {
    * What the hash in a localized chunk's URL names: `'chunk'` (the default),
    * the chunk's own header, so a changed message renames only its chunks, or
    * `'locale'`, every header of the locale, so relative imports between
-   * localized chunks resolve without an import map entry.
+   * localized chunks resolve without an import map entry: the manifest lists
+   * each untranslated chunk in `passthroughChunks`, which `gt-edge` serves
+   * unchanged under the locale's hash. Use it for server-rendered apps, whose
+   * documents link the chunks.
    */
   hashStrategy?: 'chunk' | 'locale';
   /**

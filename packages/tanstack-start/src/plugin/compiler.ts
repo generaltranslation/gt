@@ -10,12 +10,15 @@ import type { GTTanstackStartCompilerOptions } from './types';
 
 const NODE_MODULES_PATTERN = /[\\/]node_modules[\\/]/;
 
-type CompilerVitePlugin = (options: Record<string, unknown>) => Plugin;
+// A delivery that splits or splices translations adds plugins after the transform
+type CompilerVitePlugin = (
+  options: Record<string, unknown>
+) => Plugin | Plugin[];
 
 export function createCompilerPlugin(
   { type = 'none', ...compilerSettings }: GTTanstackStartCompilerOptions = {},
   configFile: string
-): { compilerPlugin: Plugin | undefined; warnings: string[] } {
+): { compilerPlugins: Plugin[]; warnings: string[] } {
   const warnings: string[] = [];
   const enabled = type === 'babel';
   const gtConfig = fs.existsSync(configFile)
@@ -29,7 +32,7 @@ export function createCompilerPlugin(
   if (autoJsxInjection && !enabled) {
     warnings.push(autoJsxInjectionCompilerWarning);
   }
-  if (!enabled) return { compilerPlugin: undefined, warnings };
+  if (!enabled) return { compilerPlugins: [], warnings };
 
   // Loaded only when enabled, so apps that do not opt in never load Babel.
   let gtCompiler: CompilerVitePlugin;
@@ -39,7 +42,7 @@ export function createCompilerPlugin(
     ).vite;
   } catch (error) {
     warnings.push(createCompilerUnresolvedWarning(error));
-    return { compilerPlugin: undefined, warnings };
+    return { compilerPlugins: [], warnings };
   }
 
   // The compiler spreads options over its defaults, so an explicit undefined
@@ -48,13 +51,18 @@ export function createCompilerPlugin(
     Object.entries(compilerSettings).filter(([, value]) => value !== undefined)
   );
 
-  const plugin = gtCompiler({
+  const plugins = gtCompiler({
     ...definedSettings,
     ...(gtConfig ? { gtConfig } : {}),
     autoJsxImportSource: 'gt-tanstack-start',
   });
 
-  return { compilerPlugin: adaptCompilerPlugin(plugin), warnings };
+  return {
+    compilerPlugins: (Array.isArray(plugins) ? plugins : [plugins]).map(
+      adaptCompilerPlugin
+    ),
+    warnings,
+  };
 }
 
 /**

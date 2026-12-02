@@ -3,6 +3,9 @@ import react from '@vitejs/plugin-react';
 import { gtTanstackStart } from 'gt-tanstack-start/plugin/vite';
 import { defineConfig } from 'vite';
 
+// scripts/check-splice.mjs builds with delivery: 'splice' for gt-edge/tanstack-start
+const isSplice = process.env.GT_DELIVERY === 'splice';
+
 export default defineConfig({
   server: {
     port: 5173,
@@ -16,7 +19,17 @@ export default defineConfig({
       // The e2e suite reuses this app with locale routing enabled.
       config: process.env.GT_TEST_CONFIG ?? 'gt.config.json',
       // Opted in so the e2e suite also covers compiled route chunks.
-      experimentalCompilerOptions: { type: 'babel' },
+      experimentalCompilerOptions: {
+        type: 'babel',
+        ...(isSplice && {
+          delivery: {
+            mode: 'splice',
+            hashStrategy: 'locale',
+            routing: 'path',
+            documents: false,
+          },
+        }),
+      },
     }),
   ],
 });
