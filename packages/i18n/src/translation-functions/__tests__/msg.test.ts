@@ -8,7 +8,7 @@ import { msg as stringMsg } from '../../string/msg';
 import {
   isMsg,
   m as globalM,
-  mFallback,
+  mSource,
   msg,
   t as globalT,
   type Msg,
@@ -90,7 +90,7 @@ describe('msg', () => {
     const text = "It's {name} #1";
     const m = await setup({ [keyOf`It's {name} #1`]: "C'est {name} n°1" });
     expect(m(text)).toBe("C'est {name} n°1");
-    expect(mFallback(text)).toBe(text);
+    expect(mSource(text)).toBe(text);
     expect(m('')).toBe('');
   });
 
@@ -263,7 +263,7 @@ describe('msg', () => {
     const m = await setup();
     expect(m(null)).toBeNull();
     expect(m(undefined)).toBeUndefined();
-    expect(mFallback(null)).toBeNull();
+    expect(mSource(null)).toBeNull();
   });
 
   it('returns a template with values as a Msg and renders it through m', async () => {
@@ -283,8 +283,8 @@ describe('msg', () => {
     );
     expect(m(greeting)).toBe('Bonjour, Ada !');
     expect(m(greeting, { name: 'Bo' })).toBe('Bonjour, Bo !');
-    expect(mFallback(greeting)).toBe('Hello, Ada!');
-    expect(mFallback(greeting, { name: 'Bo' })).toBe('Hello, Bo!');
+    expect(mSource(greeting)).toBe('Hello, Ada!');
+    expect(mSource(greeting, { name: 'Bo' })).toBe('Hello, Bo!');
   });
 
   it('returns a Msg for a template with options', async () => {
@@ -297,7 +297,7 @@ describe('msg', () => {
     });
     const save = msg({ context: 'button' })`Save`;
     expect(save).toMatchObject({ tree: 'Save', context: 'button' });
-    expect(mFallback(save)).toBe('Save');
+    expect(mSource(save)).toBe('Save');
     expect(m(save)).toBe('Enregistrer');
     expect(m(msg('Save'))).toBe('Save');
   });
@@ -335,7 +335,7 @@ describe('msg', () => {
     expect((message as Msg).formats).toEqual({ due: { timeZone: 'UTC' } });
     expect((message as Msg).tree).toContainEqual(['due', 'date', 'medium']);
     expect(m(message)).toBe(expected);
-    expect(mFallback(message)).toBe(expected);
+    expect(mSource(message)).toBe(expected);
   });
 
   it('renders select and plural branches from the tree', async () => {
@@ -375,7 +375,7 @@ describe('msg', () => {
     const encoded = stringMsg('Hello, {name}', { name });
     for (const message of ['Time: 12:30', encoded]) {
       expect(m(message)).toBe(message);
-      expect(mFallback(message)).toBe(message);
+      expect(mSource(message)).toBe(message);
     }
   });
 
@@ -393,9 +393,7 @@ describe('msg', () => {
     ];
     for (const message of invalid) {
       expect(() => m(message as Msg)).toThrow('not a message from msg()');
-      expect(() => mFallback(message as Msg)).toThrow(
-        'not a message from msg()'
-      );
+      expect(() => mSource(message as Msg)).toThrow('not a message from msg()');
     }
   });
 
@@ -435,7 +433,7 @@ describe('msg', () => {
     const sent = JSON.parse(JSON.stringify(msg`Hi ${{ who }}!`)) as Msg;
     expect(sent.values).toEqual({});
     expect(m(sent)).toBe('Hi !');
-    expect(mFallback(sent)).toBe('Hi !');
+    expect(mSource(sent)).toBe('Hi !');
   });
 
   it('renders the source when a translation uses a variable the message lacks', async () => {
@@ -465,16 +463,16 @@ describe('msg', () => {
     expect(globalM(msg('Save'))).toBe('Save');
   });
 
-  it('mFallback formats in the default locale of the config, or of the library without one', () => {
+  it('mSource formats in the default locale of the config, or of the library without one', () => {
     const price = msg`${num({ price: 1234.5 })}`;
     const cut = msg({ maxChars: 4 })`abcdef`;
-    expect(mFallback(price)).toBe('1,234.5');
-    expect(mFallback(cut)).toBe('abc…');
+    expect(mSource(price)).toBe('1,234.5');
+    expect(mSource(cut)).toBe('abc…');
     initializeI18nConfig({ defaultLocale: 'de', locales: ['de', 'fr'] });
-    expect(mFallback(price)).toBe('1.234,5');
+    expect(mSource(price)).toBe('1.234,5');
     // German cuts like English; Japanese doubles the ellipsis.
     initializeI18nConfig({ defaultLocale: 'ja', locales: ['ja', 'fr'] });
-    expect(mFallback(cut)).toBe('ab……');
+    expect(mSource(cut)).toBe('ab……');
   });
 
   it('createMessages reads a custom lookupTranslation', () => {

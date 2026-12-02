@@ -131,7 +131,7 @@ describe('rsc component wrappers', () => {
     for (const name of [
       'msg',
       'isMsg',
-      'mFallback',
+      'mSource',
       'derive',
       'plural',
       'ordinal',
