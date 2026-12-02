@@ -98,6 +98,9 @@ type HeadersMove = {
 
 // Without `builder.sharedPlugins`, Vite gives each environment its own plugin instance, so they share a move by its target
 const headersMoves = new Map<string, HeadersMove>();
+type ClientBuild = { distDir: string; config: ViteConfigLike };
+// Client builds whose headers moved outside an app build's tracking, such as in an earlier `buildApp` hook, by target
+const untrackedMoves = new Map<string, ClientBuild>();
 const runningBuilds = new WeakMap<ViteBuilderLike, { count: number }>();
 
 function isBuilding(builder: ViteBuilderLike): boolean {
@@ -272,17 +275,18 @@ export function gtEdgeVite(options: GTEdgeViteOptions = {}): GTEdgeVitePlugin {
   /** Moves the client build's headers once no build runs, keeping them aside while a later build empties a directory that holds them. */
   const createHeadersMove = (
     builder: ViteBuilderLike,
-    target: string,
-    config: ViteConfigLike
+    target: string
   ): HeadersMove => {
-    type ClientBuild = { distDir: string; config: ViteConfigLike };
     let pending: ClientBuild | undefined;
-    // An earlier `buildApp` hook may have built the client, whose headers moved when it closed
+    const earlier = untrackedMoves.get(target);
+    untrackedMoves.delete(target);
     let moved: ClientBuild | undefined =
+      earlier !== undefined &&
       Object.values(builder.environments).some(
         (environment) => environment.isBuilt
-      ) && existsSync(target)
-        ? { distDir: clientOutDir(config), config }
+      ) &&
+      existsSync(target)
+        ? earlier
         : undefined;
     let staged: Promise<string> | undefined;
     const stage = async (outDirs: string[]): Promise<string> => {
@@ -321,17 +325,14 @@ export function gtEdgeVite(options: GTEdgeViteOptions = {}): GTEdgeVitePlugin {
         const stageDir = await staged?.catch(() => undefined);
         staged = undefined;
         if (stageDir !== undefined) {
-          try {
-            if (moved) {
-              await moveHeaders(
-                path.join(stageDir, 'headers'),
-                moved.distDir,
-                moved.config
-              );
-            }
-          } finally {
-            await rm(stageDir, { recursive: true, force: true });
+          if (moved) {
+            await moveHeaders(
+              path.join(stageDir, 'headers'),
+              moved.distDir,
+              moved.config
+            );
           }
+          await rm(stageDir, { recursive: true, force: true });
         }
         if (pending) {
           const client = pending;
@@ -407,10 +408,7 @@ export function gtEdgeVite(options: GTEdgeViteOptions = {}): GTEdgeVitePlugin {
         });
         return splitHandler;
       };
-      // A static build wrote each locale's chunks and deleted the manifest, so Vite serves them from disk
       const handlerFor = (prefix: string): NodeRequestListener | undefined => {
-        if (handlerOptions.store) return readsClientBuild();
-        if (build === 'static') return undefined;
         const headersInClient = existsSync(
           path.join(previewRoot!, stripSlashes(prefix))
         );
@@ -429,23 +427,49 @@ export function gtEdgeVite(options: GTEdgeViteOptions = {}): GTEdgeVitePlugin {
           ? readsSplitBuild(previewHeadersRoot, prefix)
           : readsClientBuild();
       };
+      const hidesHeaders = (
+        res: ServerResponse,
+        target: string,
+        prefix: string
+      ): boolean => {
+        if (
+          !isPrivateHeadersPath(target, prefix) &&
+          !isPrivateHeadersPath(decodePathname(target), prefix)
+        ) {
+          return false;
+        }
+        res.statusCode = 404;
+        res.end('Not Found');
+        return true;
+      };
+      const headersOnDisk = (prefix: string): boolean =>
+        existsSync(path.join(previewRoot!, stripSlashes(prefix))) ||
+        (previewHeadersRoot !== undefined && existsSync(previewHeadersRoot));
       const respond = async (
         req: IncomingMessage,
         res: ServerResponse,
         target: string
       ): Promise<boolean> => {
-        const prefix = await previewHeadersPrefix();
+        if (handlerOptions.store) return readsClientBuild()(req, res, target);
+        // A static build wrote each locale's chunks and deleted the manifest, so Vite serves them from disk
+        if (build === 'static') {
+          const prefix =
+            manifest === undefined || typeof manifest === 'function'
+              ? headersPrefix
+              : (handlerOptions.headersPrefix ?? manifest.headersPrefix);
+          return hidesHeaders(res, target, prefix);
+        }
+        let prefix: string;
+        try {
+          prefix = await previewHeadersPrefix();
+        } catch (error) {
+          // A manifest loader reading the build fails once a static build deleted the headers
+          if (headersOnDisk(headersPrefix)) throw error;
+          return hidesHeaders(res, target, headersPrefix);
+        }
         const handle = handlerFor(prefix);
         if (handle) return handle(req, res, target);
-        if (
-          isPrivateHeadersPath(target, prefix) ||
-          isPrivateHeadersPath(decodePathname(target), prefix)
-        ) {
-          res.statusCode = 404;
-          res.end('Not Found');
-          return true;
-        }
-        return false;
+        return hidesHeaders(res, target, prefix);
       };
       server.middlewares.use((req, res, next) => {
         respond(req, res, stripBase(req.url ?? '/', base)).then((handled) => {
@@ -466,27 +490,38 @@ export function gtEdgeVite(options: GTEdgeViteOptions = {}): GTEdgeVitePlugin {
             : config.consumer === 'server';
         if (isServer) return;
         // A build that does not splice, or whose chunks the compiler already wrote, has no manifest
-        const distDir = environmentOutDirs(config).find((dir) =>
+        const manifestDirs = environmentOutDirs(config).filter((dir) =>
           existsSync(path.join(dir, manifestPath))
         );
-        if (distDir === undefined) return;
+        if (manifestDirs.length === 0) return;
+        if (headersRoot !== undefined && manifestDirs.length > 1) {
+          throw new Error(
+            `gt-edge (vite): refused to move the headers to \`${moveTarget(config)}\`, because several client output directories hold a splice manifest: ${manifestDirs.map((dir) => `\`${dir}\``).join(', ')}. Give the client build one output directory, or leave \`headersRoot\` unset.`
+          );
+        }
         if (build !== false) {
-          await verifyBuildOutput({
-            distDir,
-            manifestPath,
-            maxHeaderBytes,
-            throwOnError: true,
-          });
+          for (const distDir of manifestDirs) {
+            await verifyBuildOutput({
+              distDir,
+              manifestPath,
+              maxHeaderBytes,
+              throwOnError: true,
+            });
+          }
         }
         if (build === 'static') {
-          await materializeStatic({ distDir, manifestPath, maxHeaderBytes });
+          for (const distDir of manifestDirs) {
+            await materializeStatic({ distDir, manifestPath, maxHeaderBytes });
+          }
           return;
         }
         if (headersRoot === undefined) return;
+        const [distDir] = manifestDirs;
         const move = headersMoves.get(moveTarget(config));
         // `vite.build()` builds one environment without running `buildApp`
         if (!move || !isBuilding(move.builder)) {
           await moveClientHeaders(distDir, config);
+          untrackedMoves.set(moveTarget(config), { distDir, config });
           return;
         }
         // A later build may empty the target, so the move waits until no build runs
@@ -499,7 +534,7 @@ export function gtEdgeVite(options: GTEdgeViteOptions = {}): GTEdgeVitePlugin {
         if (headersRoot === undefined || !resolved) return;
         const target = moveTarget(resolved);
         trackBuilds(builder);
-        headersMoves.set(target, createHeadersMove(builder, target, resolved));
+        headersMoves.set(target, createHeadersMove(builder, target));
       },
     },
   };
