@@ -48,6 +48,7 @@ const files = [
   ...sourceFiles(path.join(__dirname, '../../../../../../tests/seeds')),
   ...sourceFiles(fixture('entry-points')),
   ...sourceFiles(fixture('context-props')),
+  ...sourceFiles(fixture('mixed-callbacks')),
 ];
 
 describe('scanThreads', () => {
