@@ -45,8 +45,6 @@ vi.mock('../../utils/nativeStore', () => ({
 
 const { GTProvider } = await import('../GTProvider');
 const { initializeGT } = await import('../../setup/initializeGT');
-const { getCurrentMessages, getMessages } =
-  await import('@generaltranslation/react-core/pure');
 const { getLocale } = await import('../../utils/getLocale');
 
 const key = hashSource({ source: 'Save', dataFormat: 'MESSAGE_TREE' });
@@ -210,41 +208,14 @@ describe('GTProvider', () => {
     native.pending.forEach((write) => write());
     expect(native.store.get(regionStoreKey)).toBe('');
   });
-  it('gives getMessages() the locale on screen, and none once it has unmounted', async () => {
-    await render();
-    await act(async () => setLocale('fr'));
-    expect((await getMessages())('Save')).toBe('Enregistrer');
-
-    await act(async () => root.render(null));
-    await expect(getMessages()).rejects.toThrow(
-      'before it has been initialized'
-    );
-  });
-
-  it('gives getCurrentMessages() the locale on screen until the next has loaded, and none once it has unmounted', async () => {
-    expect(getCurrentMessages()).toBeUndefined();
-    await render();
-    expect(getCurrentMessages()!('Save')).toBe('Speichern');
-
-    hold = true;
-    act(() => setLocale('fr'));
-    await loading('fr');
-    expect(getCurrentMessages()!('Save')).toBe('Speichern');
-    await act(async () => held.get('fr')!());
-    expect(getCurrentMessages()!('Save')).toBe('Enregistrer');
-
-    await act(async () => root.render(null));
-    expect(getCurrentMessages()).toBeUndefined();
-  });
-
-  it('gives getLocale() the locale on screen, and the saved one where it is asked for', async () => {
+  it('gives getLocale() the saved locale, whatever a provider is told to render', async () => {
     native.store.set(localeStoreKey, 'es');
     expect(getLocale()).toBe('es');
 
     await render({ locale: 'fr' });
 
     expect(shown()).toBe('fr:undefined:Enregistrer');
-    expect(getLocale()).toBe('fr');
+    expect(getLocale()).toBe('es');
     expect(getLocale({ localeStoreKey })).toBe('es');
   });
 
