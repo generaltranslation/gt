@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from 'react';
 import { getI18nConfig, resolveDerivableText } from 'gt-i18n/internal';
 import { useEnableI18n, useLocale } from '../../hooks/condition-store';
 import { useDefaultLocale } from '../../hooks/i18n-config';
+import { useLiveSwitchVersion } from '../../hooks/liveSwitch';
 import {
   useI18nStore,
   useTranslationsSnapshot,
@@ -22,6 +23,7 @@ function useComputeSplicedT({
   const locale = useLocale();
   const defaultLocale = useDefaultLocale();
   const enableI18n = useEnableI18n();
+  useLiveSwitchVersion();
   const i18nStore = useI18nStore();
   const translationsSnapshot = useTranslationsSnapshot();
   const shouldTranslate =

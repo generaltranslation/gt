@@ -58,6 +58,16 @@ export type BrowserConditionStoreParams = WritableConditionStoreParams & {
   _reload?: ReloadType;
 };
 
+function getBrowserEnableI18n(customGetEnableI18n?: GetEnableI18n): boolean {
+  // App Router does not resolve this preference on the server yet, so retain
+  // its existing client behavior rather than accepting the server's true.
+  const cookieEnableI18n = getCookie(getI18nConfig().getEnableI18nCookieName());
+  if (cookieEnableI18n === undefined) {
+    return customGetEnableI18n?.() ?? true;
+  }
+  return cookieEnableI18n === 'true';
+}
+
 /**
  * Condition store implementation for Browser.
  */
@@ -77,9 +87,8 @@ export class BrowserConditionStore implements WritableConditionStoreInterface {
     this.updateEnableI18n(config.enableI18n ?? true);
   }
 
-  getLocale = (): string => {
-    return getBrowserLocale(this.customGetLocale);
-  };
+  getLocale = (): string =>
+    getLiveSwitch()?.l?.() ?? getBrowserLocale(this.customGetLocale);
 
   setLocale = (locale: LocaleCandidates): void => {
     this.updateLocale(locale);
@@ -96,17 +105,8 @@ export class BrowserConditionStore implements WritableConditionStoreInterface {
     this.reload();
   };
 
-  getEnableI18n = (): boolean => {
-    // App Router does not resolve this preference on the server yet, so retain
-    // its existing client behavior rather than accepting the server's true.
-    const cookieEnableI18n = getCookie(
-      getI18nConfig().getEnableI18nCookieName()
-    );
-    if (cookieEnableI18n === undefined) {
-      return this.customGetEnableI18n?.() ?? true;
-    }
-    return cookieEnableI18n === 'true';
-  };
+  getEnableI18n = (): boolean =>
+    getLiveSwitch()?.g?.() ?? getBrowserEnableI18n(this.customGetEnableI18n);
 
   setEnableI18n = (enableI18n: boolean): void => {
     this.updateEnableI18n(enableI18n);
@@ -152,9 +152,9 @@ export class BrowserConditionStore implements WritableConditionStoreInterface {
    */
   reload = (): void => {
     const state = {
-      locale: this.getLocale(),
+      locale: getBrowserLocale(this.customGetLocale),
       region: this.getRegion(),
-      enableI18n: this.getEnableI18n(),
+      enableI18n: getBrowserEnableI18n(this.customGetEnableI18n),
     };
     this.customReload(state);
   };

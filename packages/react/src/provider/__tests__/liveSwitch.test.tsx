@@ -12,7 +12,7 @@ import {
   useSetLocale,
   useSetRegion,
 } from '@generaltranslation/react-core/hooks';
-import { t } from 'gt-i18n';
+import { t as importedT } from 'gt-i18n';
 import {
   ReactI18nCache,
   initializeI18nConfig,
@@ -32,6 +32,7 @@ type LiveWindow = typeof window & { __gtLive?: LiveSwitchRuntime };
 
 function createMockLiveSwitch(initialLocale = 'en') {
   let activeLocale = initialLocale;
+  let switchedLocale: string | undefined;
   let version = 0;
   const listeners = new Set<() => void>();
   const notify = () => {
@@ -41,6 +42,7 @@ function createMockLiveSwitch(initialLocale = 'en') {
   const s = vi.fn(async (locale: string) => {
     if (locale === activeLocale) return;
     activeLocale = locale;
+    switchedLocale = locale;
     notify();
   });
   const e = vi.fn(async (enabled: boolean) => {
@@ -49,6 +51,7 @@ function createMockLiveSwitch(initialLocale = 'en') {
   });
   const r = vi.fn(async (state: { locale: string; enableI18n: boolean }) => {
     activeLocale = state.enableI18n ? state.locale : 'en';
+    switchedLocale = state.locale;
     notify();
   });
   const runtime: LiveSwitchRuntime = {
@@ -60,7 +63,7 @@ function createMockLiveSwitch(initialLocale = 'en') {
       return () => listeners.delete(listener);
     },
     v: () => version,
-    l: () => activeLocale,
+    l: () => switchedLocale,
     c: () => activeLocale,
   };
   return { runtime, s, e, r };
@@ -391,7 +394,7 @@ describe('liveSwitch integration', () => {
       useLocale();
       return (
         <output>
-          {(t as unknown as (site: object) => string)({
+          {(importedT as unknown as (site: object) => string)({
             $_hash: '0123456789abcdef',
             $_tree: 'Save',
             $_spliced: slots[0],
@@ -513,5 +516,238 @@ describe('liveSwitch integration', () => {
     expect(
       container.querySelector('[data-testid="defaultLoc"]')?.textContent
     ).toBe('Hello source');
+  });
+
+  it('refreshes mounted spliced <T> and useGT immediately after a deferred slot fetch on a controlled BrowserGTProvider prop change', async () => {
+    const slots = ['Hello'];
+    let activeLocale = 'en';
+    let committedLocale: string | undefined = 'en';
+    let version = 0;
+    const listeners = new Set<() => void>();
+    const pendingFetches: Array<() => void> = [];
+
+    (window as LiveWindow).__gtLive = {
+      r: vi.fn((state) => {
+        const target = state.enableI18n ? state.locale : 'en';
+        return new Promise<void>((resolve) => {
+          pendingFetches.push(() => {
+            slots[0] = target === 'fr' ? 'Bonjour' : 'Hello';
+            activeLocale = target;
+            committedLocale = state.locale;
+            version++;
+            listeners.forEach((fn) => fn());
+            resolve();
+          });
+        });
+      }),
+      u: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      v: () => version,
+      l: () => committedLocale,
+      c: () => activeLocale,
+    };
+
+    function Child() {
+      const locale = useLocale();
+      const t = useGT();
+      const fromUseGT = (t as unknown as (site: object) => string)({
+        $_hash: '0123456789abcdef',
+        $_tree: 'Hello',
+        $_spliced: slots[0],
+      });
+      return (
+        <output>
+          {locale}|<T _spliced={() => slots[0]}>Hello</T>|{fromUseGT}
+        </output>
+      );
+    }
+
+    let setControlledLocale!: (locale: string) => void;
+    function App() {
+      const [locale, setLocale] = useState('en');
+      setControlledLocale = setLocale;
+      return (
+        <BrowserGTProvider locale={locale} translations={{}}>
+          <Child />
+        </BrowserGTProvider>
+      );
+    }
+
+    root = createRoot(container);
+    await act(async () => {
+      root!.render(<App />);
+    });
+    expect(container.textContent).toBe('en|Hello|Hello');
+
+    await act(async () => {
+      setControlledLocale('fr');
+    });
+    expect(pendingFetches).toHaveLength(1);
+    expect(container.textContent).toBe('fr|Hello|Hello');
+
+    await act(async () => {
+      pendingFetches.shift()!();
+    });
+    expect(container.textContent).toBe('fr|Bonjour|Bonjour');
+  });
+
+  it('refreshes spliced <T>, useGT, and imported t in a provider-free SPA when a rerender occurs between setLocale and deferred slot fetch completion', async () => {
+    const slots = ['Hello'];
+    let activeLocale = 'en';
+    let committedLocale: string | undefined;
+    let version = 0;
+    const listeners = new Set<() => void>();
+    const pendingFetches: Array<() => void> = [];
+
+    (window as LiveWindow).__gtLive = {
+      r: vi.fn((state) => {
+        const target = state.enableI18n ? state.locale : 'en';
+        if (target === activeLocale) {
+          committedLocale = state.locale;
+          return Promise.resolve();
+        }
+        committedLocale ??= activeLocale;
+        return new Promise<void>((resolve) => {
+          pendingFetches.push(() => {
+            slots[0] = target === 'fr' ? 'Bonjour' : 'Hello';
+            activeLocale = target;
+            committedLocale = state.locale;
+            version++;
+            listeners.forEach((fn) => fn());
+            resolve();
+          });
+        });
+      }),
+      u: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      v: () => version,
+      l: () => committedLocale,
+      c: () => activeLocale,
+    };
+
+    await initializeGTSPA({ defaultLocale: 'en', locales: ['en', 'fr'] });
+
+    let setLocale!: (locale: string) => void;
+    let forceRerender!: () => void;
+    function App() {
+      const [tick, setTick] = useState(0);
+      setLocale = useSetLocale();
+      forceRerender = () => setTick((n) => n + 1);
+      const locale = useLocale();
+      useEnableI18n();
+      const t = useGT();
+      const fromUseGT = (t as unknown as (site: object) => string)({
+        $_hash: '0123456789abcdef',
+        $_tree: 'Hello',
+        $_spliced: slots[0],
+      });
+      const fromImportedT = (importedT as unknown as (site: object) => string)({
+        $_hash: '0123456789abcdef',
+        $_tree: 'Hello',
+        $_spliced: slots[0],
+      });
+      return (
+        <output data-tick={tick}>
+          {locale}|<T _spliced={() => slots[0]}>Hello</T>|{fromUseGT}|
+          {fromImportedT}
+        </output>
+      );
+    }
+
+    root = createRoot(container);
+    await act(async () => {
+      root!.render(<App />);
+    });
+    expect(container.textContent).toBe('en|Hello|Hello|Hello');
+
+    await act(async () => {
+      setLocale('fr');
+    });
+    expect(pendingFetches).toHaveLength(1);
+
+    await act(async () => {
+      forceRerender();
+    });
+    expect(container.textContent).toBe('en|Hello|Hello|Hello');
+
+    await act(async () => {
+      pendingFetches.shift()!();
+    });
+    expect(container.textContent).toBe('fr|Bonjour|Bonjour|Bonjour');
+  });
+
+  it('refreshes spliced <T> and useGT when a slot switch completes after locale already matches the last render', async () => {
+    const slots = ['Hello'];
+    let activeLocale = 'en';
+    let version = 0;
+    const listeners = new Set<() => void>();
+    let resolveSwitch!: () => void;
+
+    const liveRuntime: LiveSwitchRuntime = {
+      r: vi.fn((state) => {
+        const target = state.enableI18n ? state.locale : 'en';
+        if (target === activeLocale) return Promise.resolve();
+        return new Promise<void>((resolve) => {
+          resolveSwitch = () => {
+            slots[0] = target === 'fr' ? 'Bonjour' : 'Hello';
+            activeLocale = target;
+            version++;
+            listeners.forEach((fn) => fn());
+            resolve();
+          };
+        });
+      }),
+      u: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      v: () => version,
+      l: () => undefined,
+      c: () => activeLocale,
+    };
+    (window as LiveWindow).__gtLive = liveRuntime;
+
+    await initializeGTSPA({ defaultLocale: 'en', locales: ['en', 'fr'] });
+
+    let forceRerender!: () => void;
+    function App() {
+      const [tick, setTick] = useState(0);
+      forceRerender = () => setTick((n) => n + 1);
+      const locale = useLocale();
+      const t = useGT();
+      const fromUseGT = (t as unknown as (site: object) => string)({
+        $_hash: '0123456789abcdef',
+        $_tree: 'Hello',
+        $_spliced: slots[0],
+      });
+      return (
+        <output data-tick={tick}>
+          {locale}|<T _spliced={() => slots[0]}>Hello</T>|{fromUseGT}
+        </output>
+      );
+    }
+
+    root = createRoot(container);
+    await act(async () => {
+      root!.render(<App />);
+    });
+    expect(container.textContent).toBe('en|Hello|Hello');
+
+    // Simulate cookie already updated to 'fr' while slot fetch is still pending
+    document.cookie = 'generaltranslation.locale=fr; path=/';
+    void liveRuntime.r!({ locale: 'fr', region: undefined, enableI18n: true });
+    await act(async () => {
+      forceRerender();
+    });
+    expect(container.textContent).toBe('fr|Hello|Hello');
+
+    await act(async () => {
+      resolveSwitch();
+    });
+    expect(container.textContent).toBe('fr|Bonjour|Bonjour');
   });
 });

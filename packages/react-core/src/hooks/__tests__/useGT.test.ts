@@ -7,6 +7,8 @@ import { useGT } from '../useGT';
 
 vi.mock('react', () => ({
   useMemo: <T>(factory: () => T): T => factory(),
+  useSyncExternalStore: <T>(_sub: unknown, getSnapshot: () => T): T =>
+    getSnapshot(),
 }));
 
 vi.mock('../external-store/useTrackedTranslationResolver', () => ({

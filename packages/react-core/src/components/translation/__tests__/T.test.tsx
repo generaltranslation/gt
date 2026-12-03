@@ -22,6 +22,8 @@ const conditions = vi.hoisted(() => ({
 vi.mock('react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react')>()),
   useMemo: <V,>(factory: () => V): V => factory(),
+  useSyncExternalStore: <V,>(_sub: unknown, getSnapshot: () => V): V =>
+    getSnapshot(),
 }));
 
 vi.mock('../../../hooks/condition-store', () => ({
