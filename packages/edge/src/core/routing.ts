@@ -121,13 +121,48 @@ function isUnder(pathname: string, prefix: string): boolean {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
 }
 
+function encodePathSegments(pathname: string): string {
+  return pathname
+    .split('/')
+    .map((segment) => encodeURIComponent(segment))
+    .join('/');
+}
+
+function decodeChunkPath(rawFile: string): string | null {
+  if (!rawFile.startsWith('/')) return null;
+  const rawSegments = rawFile.slice(1).split('/');
+  const decodedSegments: string[] = [];
+  for (const rawSegment of rawSegments) {
+    if (rawSegment === '') return null;
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(rawSegment);
+    } catch {
+      return null;
+    }
+    if (
+      decoded === '' ||
+      decoded === '.' ||
+      decoded === '..' ||
+      decoded.includes('/') ||
+      decoded.includes('\\') ||
+      decoded.includes('\0') ||
+      hasControlCharacter(decoded)
+    ) {
+      return null;
+    }
+    decodedSegments.push(decoded);
+  }
+  return `/${decodedSegments.join('/')}`;
+}
+
 function chunkUrl(
   manifest: GTSpliceManifest,
   locale: string,
   hash: string,
   file: string
 ): string {
-  return `${manifest.chunkPrefix}/${locale}/${hash}${file}`;
+  return `${manifest.chunkPrefix}/${locale}/${hash}${encodePathSegments(file)}`;
 }
 
 type ChunkHit = {
@@ -196,7 +231,14 @@ export function matchChunkRequest(
   if (hash === null) {
     return { kind: 'invalid', status: 400, reason: 'invalid-hash' };
   }
-  const file = rest.slice(hashEnd);
+  const file = decodeChunkPath(rest.slice(hashEnd));
+  if (file === null) {
+    return {
+      kind: 'invalid',
+      status: 400,
+      reason: 'malformed-percent-encoding',
+    };
+  }
   const manifests = [manifest, ...previousManifests];
 
   const hit = findChunk(manifests, file, locale, hash);
@@ -218,7 +260,12 @@ export function matchChunkRequest(
     sourceFile !== undefined &&
     findChunk(manifests, sourceFile, locale, hash) !== undefined
   ) {
-    return { kind: 'sourcemap', locale, hash, englishMapPath: file };
+    return {
+      kind: 'sourcemap',
+      locale,
+      hash,
+      englishMapPath: encodePathSegments(file),
+    };
   }
 
   const currentFile = sourceFile ?? file;

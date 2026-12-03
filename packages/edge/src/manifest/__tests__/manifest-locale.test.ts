@@ -619,6 +619,76 @@ describe('matchChunkRequest', () => {
     });
   });
 
+  it('decodes percent-encoded UTF-8 and space chunk filenames and percent-encodes redirect URLs', () => {
+    const unicodeChunk = '/assets/Über.js';
+    const spaceChunk = '/assets/my app.js';
+    const specialManifest = defineManifest(
+      reloadInput({
+        chunks: {
+          [unicodeChunk]: {
+            locales: {
+              fr: { hash: 'frhash01', headerFile: '/_gt-headers/fr/uber.json' },
+            },
+          },
+          [spaceChunk]: {
+            locales: {
+              fr: {
+                hash: 'frhash01',
+                headerFile: '/_gt-headers/fr/myapp.json',
+              },
+            },
+          },
+        },
+      })
+    );
+
+    expect(
+      matchChunkRequest(specialManifest, '/_gt/fr/frhash01/assets/%C3%9Cber.js')
+    ).toEqual({
+      kind: 'chunk',
+      locale: 'fr',
+      hash: 'frhash01',
+      file: unicodeChunk,
+      headerFile: '/_gt-headers/fr/uber.json',
+      chunk: specialManifest.chunks[unicodeChunk],
+      manifest: specialManifest,
+      isPrevious: false,
+    });
+    expect(
+      matchChunkRequest(specialManifest, '/_gt/fr/frhash01/assets/my%20app.js')
+    ).toEqual({
+      kind: 'chunk',
+      locale: 'fr',
+      hash: 'frhash01',
+      file: spaceChunk,
+      headerFile: '/_gt-headers/fr/myapp.json',
+      chunk: specialManifest.chunks[spaceChunk],
+      manifest: specialManifest,
+      isPrevious: false,
+    });
+    expect(
+      matchChunkRequest(
+        specialManifest,
+        '/_gt/fr/frhash01/assets/%C3%9Cber.js.map'
+      )
+    ).toEqual({
+      kind: 'sourcemap',
+      locale: 'fr',
+      hash: 'frhash01',
+      englishMapPath: '/assets/%C3%9Cber.js.map',
+    });
+    expect(
+      matchChunkRequest(specialManifest, '/_gt/fr/oldfrhash/assets/my%20app.js')
+    ).toEqual({
+      kind: 'stale-hash',
+      locale: 'fr',
+      requestedHash: 'oldfrhash',
+      currentHash: 'frhash01',
+      file: spaceChunk,
+      canonicalUrl: '/_gt/fr/frhash01/assets/my%20app.js',
+    });
+  });
+
   it('ignores the query string', () => {
     expect(matchChunkRequest(manifest, `/_gt/fr/frhash01${APP}?v=1`).kind).toBe(
       'chunk'
@@ -681,6 +751,9 @@ describe('matchChunkRequest', () => {
     [`/_gt/fr/frhash01/assets/%2e%2e/app.js`, 400, 'dot-segment'],
     [`/_gt/fr/frhash01/assets%2fapp.js`, 400, 'encoded-separator'],
     [`/_gt/fr/frhash01/assets%5capp.js`, 400, 'encoded-separator'],
+    [`/_gt/fr/frhash01/assets/%E0%A4%A.js`, 400, 'malformed-percent-encoding'],
+    [`/_gt/fr/frhash01/assets/%FF.js`, 400, 'malformed-percent-encoding'],
+    [`/_gt/fr/frhash01/assets/bad%0a.js`, 400, 'malformed-percent-encoding'],
     [`/_gt/fr/frhash01\\assets\\app.js`, 400, 'backslash'],
     [`/_gt/fr/frhash01${APP}%00`, 400, 'encoded-nul'],
     [`//_gt/fr/frhash01${APP}`, 400, 'empty-segment'],
