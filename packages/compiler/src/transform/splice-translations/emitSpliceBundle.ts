@@ -285,12 +285,15 @@ export async function emitSpliceBundle(
   }
 
   const emittedAssets = new Set<string>();
+  const emittedUrlTargets = new Set<string>();
   for (const entry of Object.values(bundle)) {
-    if (
-      entry.type === 'asset' &&
-      typeof (entry as SpliceAsset).fileName === 'string'
-    ) {
-      emittedAssets.add((entry as SpliceAsset).fileName.replace(/^\/+/, ''));
+    if (typeof (entry as SpliceAsset).fileName !== 'string') continue;
+    const rel = (entry as SpliceAsset).fileName.replace(/^\/+/, '');
+    if (entry.type === 'asset') {
+      emittedAssets.add(rel);
+      emittedUrlTargets.add(rel);
+    } else if (entry.type === 'chunk' && !translated.has(rel)) {
+      emittedUrlTargets.add(rel);
     }
   }
   const referencedAssets = new Set<string>();
@@ -302,14 +305,20 @@ export async function emitSpliceBundle(
     ]) {
       if (!group) continue;
       for (const file of group) {
-        referencedAssets.add(file.replace(/^\/+/, ''));
+        const rel = file.replace(/^\/+/, '');
+        if (emittedAssets.has(rel)) referencedAssets.add(rel);
       }
     }
+    collectModuleRelativeUrlAssets(
+      chunk,
+      emittedUrlTargets,
+      base,
+      referencedAssets
+    );
   }
   const publicAssets = [...referencedAssets]
     .filter(
       (rel) =>
-        emittedAssets.has(rel) &&
         !rel.endsWith('.html') &&
         !rel.endsWith('.map') &&
         !rel.split('/').some((seg) => seg.startsWith('.'))
@@ -471,6 +480,94 @@ function wrapDynamicImports(
     chunk.code = rewritten;
     moveChunkMap(bundle, chunk, original, replacements);
   }
+}
+
+const BUNDLE_ORIGIN = 'https://bundle.invalid';
+
+function collectModuleRelativeUrlAssets(
+  chunk: SpliceChunk,
+  emittedUrlTargets: ReadonlySet<string>,
+  base: string,
+  out: Set<string>
+): void {
+  if (!chunk.code.includes('import.meta.url')) return;
+  const encodedChunkPath = chunk.fileName
+    .replace(/^\/+/, '')
+    .split('/')
+    .map(encodeURIComponent)
+    .join('/');
+  const chunkBaseUrl = `${BUNDLE_ORIGIN}/${encodedChunkPath}`;
+
+  traverse(parseChunkAst(chunk.code), {
+    NewExpression({ node }) {
+      if (node.arguments.length < 2) return;
+      const callee = node.callee;
+      const isUrl =
+        (callee.type === 'Identifier' && callee.name === 'URL') ||
+        (callee.type === 'MemberExpression' &&
+          !callee.computed &&
+          callee.property.type === 'Identifier' &&
+          callee.property.name === 'URL' &&
+          callee.object.type === 'Identifier' &&
+          (callee.object.name === 'globalThis' ||
+            callee.object.name === 'self' ||
+            callee.object.name === 'window'));
+      if (!isUrl) return;
+
+      const second = node.arguments[1];
+      if (
+        second.type !== 'MemberExpression' ||
+        second.computed ||
+        second.object.type !== 'MetaProperty' ||
+        second.object.meta.name !== 'import' ||
+        second.object.property.name !== 'meta' ||
+        second.property.type !== 'Identifier' ||
+        second.property.name !== 'url'
+      ) {
+        return;
+      }
+
+      const first = node.arguments[0];
+      let specifier: string | undefined;
+      if (first.type === 'StringLiteral') {
+        specifier = first.value;
+      } else if (
+        first.type === 'TemplateLiteral' &&
+        first.expressions.length === 0 &&
+        first.quasis.length === 1
+      ) {
+        specifier = first.quasis[0].value.cooked ?? first.quasis[0].value.raw;
+      }
+      if (!specifier) return;
+
+      let resolved: URL;
+      try {
+        resolved = new URL(specifier, chunkBaseUrl);
+      } catch {
+        return;
+      }
+      if (resolved.origin !== BUNDLE_ORIGIN) return;
+
+      const candidates = [resolved.pathname.replace(/^\/+/, '')];
+      if (base !== '/' && resolved.pathname.startsWith(base)) {
+        candidates.push(
+          resolved.pathname.slice(base.length).replace(/^\/+/, '')
+        );
+      }
+      for (const candidate of candidates) {
+        if (emittedUrlTargets.has(candidate)) {
+          out.add(candidate);
+          continue;
+        }
+        try {
+          const decoded = decodeURIComponent(candidate);
+          if (emittedUrlTargets.has(decoded)) out.add(decoded);
+        } catch {
+          // Ignore malformed percent-encoding.
+        }
+      }
+    },
+  });
 }
 
 function findImportCycle(
@@ -709,7 +806,7 @@ export function renderLiveSwitchScript(
     `function fB(lc,bt){return fetch(W+"?locale="+encodeURIComponent(lc)+"&chunks="+bt.map(encodeURIComponent).join(",")).then(function(r){if(!r.ok)throw new Error("switch "+r.status);return r.json().then(function(d){var slt=d&&d.chunks;if(!slt||typeof slt!=="object")throw new Error("switch format");var mp=ca[lc]||(ca[lc]=Object.create(null));for(var i=0;i<bt.length;i++){var id=bt[i],a=slt[id];if(!Array.isArray(a))throw new Error("missing slot "+id);mp[id]=a;}});});}` +
     `function en(lc,ids){var mp=ca[lc],wt=[],ms=[],sn=Object.create(null);for(var i=0;i<ids.length;i++){var id=ids[i];if(sn[id]||(mp&&mp[id]))continue;sn[id]=1;var k=lc+"\\0"+id;if(inf[k])wt.push(inf[k]);else ms.push(id);}if(ms.length){ms.sort();for(var b=0;b<ms.length;b+=B){var slc=ms.slice(b,b+B),p=fB(lc,slc);wt.push(p);for(var j=0;j<slc.length;j++){(function(id,pr){var k=lc+"\\0"+id;inf[k]=pr;pr.then(function(){if(inf[k]===pr)delete inf[k];},function(){if(inf[k]===pr)delete inf[k];});})(slc[j],p);}}}return wt.length?Promise.all(wt).then(function(){}):Promise.resolve();}` +
     `function M(id,ar){var mp=ca[I]||(ca[I]=Object.create(null));if(!mp[id])mp[id]=ar.slice();var e={s:ar,l:I};(rg[id]||(rg[id]=[])).push(e);if(cur!==I){var tg=cur,cd=ca[tg]&&ca[tg][id];if(cd){if(!pt(e,cd,tg))fb();else sy();}else{en(tg,[id]).then(function(){if(cur!==tg||e.l===tg)return;var nx=ca[tg]&&ca[tg][id];if(pt(e,nx,tg)){sy();nt();}else fb();},function(){if(cur===tg)fb();});}}return ar;}` +
-    `M.i=function(ld,ids){function go(n){if(cur===I)return ld();var tg=cur;return en(tg,ids).then(function(){if(cur===tg)return ld();if(n<4)return go(n+1);throw new Error("slot switch");},function(err){if(cur!==tg&&n<4)return go(n+1);throw err;});}return go(0);};` +
+    `M.i=function(ld,ids){function syL(m,n){var tg=cur,nd=false;for(var i=0;i<ids.length;i++){var ls=rg[ids[i]];if(ls)for(var j=0;j<ls.length;j++)if(ls[j].l!==tg){nd=true;break;}if(nd)break;}if(!nd)return m;return en(tg,ids).then(function(){if(cur!==tg){if(n<4)return syL(m,n+1);throw new Error("slot switch");}if(!ap(tg,ids)){fb();throw new Error("slot patch");}sy();return m;},function(err){if(cur!==tg&&n<4)return syL(m,n+1);throw err;});}function go(n){if(cur===I)return ld().then(function(m){return syL(m,0);});var tg=cur;return en(tg,ids).then(function(){if(cur===tg)return ld().then(function(m){return syL(m,0);});if(n<4)return go(n+1);throw new Error("slot switch");},function(err){if(cur!==tg&&n<4)return go(n+1);throw err;});}return go(0);};` +
     `function sw(slc,ll,eb,gn,hr){var ms=++sq,ids=[];for(var id in rg){var ls=rg[id];for(var j=0;j<ls.length;j++){if(ls[j].l!==slc){ids.push(id);break;}}}if(!ids.length&&slc===cur&&ll===cl&&eb===ce){al=slc;if(hr&&(gn!==cr||!rs)){cr=gn;rs=1;nt();}return Promise.resolve();}if(sl===undefined)sl=cl;if(eo===undefined&&eb!==ce)eo=ce;cur=slc;A=ll;` +
     `var dn=function(){if(sq!==ms)return;if(ids.length&&!ap(slc,ids)){fb();return;}al=slc;cl=ll;ce=eb;if(hr){cr=gn;rs=1;}sl=ll;if(eo!==undefined||eb!==true)eo=eb;if(typeof document!=="undefined"&&document.documentElement)document.documentElement.lang=eb?ll:D;nt();};` +
     `var ac=true,mp=ca[slc];for(var i=0;i<ids.length;i++){if(!mp||!mp[ids[i]]){ac=false;break;}}if(ac){dn();return Promise.resolve();}return en(slc,ids).then(dn,function(){if(sq===ms)fb();});}` +

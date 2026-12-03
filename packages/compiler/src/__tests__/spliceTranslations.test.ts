@@ -393,6 +393,36 @@ describe('splice module transform', () => {
     expect(getterMatch![1]).not.toMatch(/_gtUseLocale|_gtUseEnableI18n/);
   });
 
+  it('ignores non-React memo/forwardRef helpers while supporting React namespace and global wrappers', () => {
+    const res = runTransform(`
+      import React from 'react';
+      import { memo } from 'lodash-es';
+      import { t } from 'gt-react';
+      const cache = { memo: (fn: () => string) => fn };
+      export const cachedLabel = memo(() => t\`Save\`);
+      export const cacheMethodLabel = cache.memo(() => t\`Save\`);
+      export const ReactMemoLabel = React.memo(() => <p>{t\`Save\`}</p>);
+    `);
+    const code = res!.code;
+
+    const cachedMatch = code.match(/cachedLabel = memo\(([\s\S]*?)\);/);
+    expect(cachedMatch).not.toBeNull();
+    expect(cachedMatch![1]).not.toMatch(/_gtUseLocale|_gtUseEnableI18n/);
+
+    const cacheMethodMatch = code.match(
+      /cacheMethodLabel = cache\.memo\(([\s\S]*?)\);/
+    );
+    expect(cacheMethodMatch).not.toBeNull();
+    expect(cacheMethodMatch![1]).not.toMatch(/_gtUseLocale|_gtUseEnableI18n/);
+
+    const reactMemoMatch = code.match(
+      /ReactMemoLabel = React\.memo\(\(\) => \{([\s\S]*?)\}\);/
+    );
+    expect(reactMemoMatch).not.toBeNull();
+    expect(reactMemoMatch![1]).toMatch(/_gtUseLocale\d*\(\)/);
+    expect(reactMemoMatch![1]).toMatch(/\$_l:\s*_gtLocale\d*/);
+  });
+
   it('strips loadTranslations, forwards custom delivery cookies, preserves explicit locale, and renames __gt / __gtM collisions', () => {
     const res = runTransform(
       `
@@ -948,6 +978,148 @@ describe('emitSpliceBundle + gt-edge integration', () => {
       emitSpliceBundle({ emitFile: () => {} }, bundle, state, { base: '/' })
     ).rejects.toThrow('circular static import');
   });
+
+  it('discovers module-relative new URL(..., import.meta.url) assets and worker chunks even when referencedFiles is absent', async () => {
+    const dir = makeTempProject({
+      '_gt/fr.json': JSON.stringify({ '1111111111111111': 'Bonjour' }),
+    });
+    const state = resolveSpliceConfig(
+      makeGTConfig(path.join(dir, '_gt/[locale].json')),
+      { mode: 'splice' },
+      { framework: 'vite', compileTimeHash: true }
+    );
+    if ('error' in state) throw new Error(state.error);
+    await hydrateSpliceDefaults(state);
+    const hash = '1111111111111111';
+    state.slots.set(hash, { hash, kind: 'tree', defaultValue: 'Hello' });
+    state.chunkSlots.set('assets/entry.js', [hash]);
+
+    const bundle: SpliceBundle = {
+      'assets/entry.js': {
+        type: 'chunk',
+        fileName: 'assets/entry.js',
+        code: [
+          'export const label = __gt[0];',
+          'export const svgUrl = new URL("../extra.svg", import.meta.url).href;',
+          'export const wasmUrl = new URL("./engine.wasm?v=2#bin", import.meta.url);',
+          'export const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });',
+          'export const external = new URL("https://cdn.example/offsite.svg", import.meta.url);',
+        ].join('\n'),
+        imports: [],
+        dynamicImports: [],
+      } as unknown as SpliceBundle[string],
+      'assets/worker.js': {
+        type: 'chunk',
+        fileName: 'assets/worker.js',
+        code: 'self.postMessage("ready");',
+        imports: [],
+        dynamicImports: [],
+      } as unknown as SpliceBundle[string],
+      'extra.svg': {
+        type: 'asset',
+        fileName: 'extra.svg',
+        source: '<svg/>',
+      },
+      'assets/engine.wasm': {
+        type: 'asset',
+        fileName: 'assets/engine.wasm',
+        source: new Uint8Array([0, 97, 115, 109]),
+      },
+      'assets/unreferenced.txt': {
+        type: 'asset',
+        fileName: 'assets/unreferenced.txt',
+        source: 'secret',
+      },
+      '.vite/manifest.json': {
+        type: 'asset',
+        fileName: '.vite/manifest.json',
+        source: '{}',
+      },
+      'index.html': {
+        type: 'asset',
+        fileName: 'index.html',
+        source:
+          '<!doctype html><html lang="en"><head><script type="module" src="/assets/entry.js"></script></head><body></body></html>',
+      },
+    };
+
+    const emitted: Record<string, string> = {};
+    const { manifest } = await emitSpliceBundle(
+      {
+        emitFile: ({ fileName, source }) => {
+          emitted[fileName] = source;
+        },
+      },
+      bundle,
+      state,
+      { base: '/' }
+    );
+
+    expect(manifest.publicAssets).toEqual([
+      '/assets/engine.wasm',
+      '/assets/worker.js',
+      '/extra.svg',
+    ]);
+
+    const assets: Record<string, string> = {
+      '/assets/entry.js': (
+        bundle['assets/entry.js'] as unknown as { code: string }
+      ).code,
+      '/assets/worker.js': (
+        bundle['assets/worker.js'] as unknown as { code: string }
+      ).code,
+      '/extra.svg': '<svg/>',
+      '/assets/engine.wasm': 'wasm',
+      '/assets/unreferenced.txt': 'secret',
+      '/.vite/manifest.json': '{}',
+      '/index.html': (bundle['index.html'] as { source: string }).source,
+    };
+    for (const [fileName, source] of Object.entries(emitted)) {
+      assets[`/${fileName}`] = source;
+    }
+    const edge = createGTEdgeHandler({
+      manifest,
+      store: new MemoryAssetStore(assets),
+    });
+    const frHash = manifest.chunks['/assets/entry.js'].locales.fr.hash;
+
+    const svgRes = await edge.handle(
+      new Request(`https://app.example/_gt/fr/${frHash}/extra.svg`)
+    );
+    expect(svgRes?.status).toBe(302);
+    expect(svgRes?.headers.get('location')).toBe('/extra.svg');
+
+    const wasmRes = await edge.handle(
+      new Request(`https://app.example/_gt/fr/${frHash}/assets/engine.wasm?v=2`)
+    );
+    expect(wasmRes?.status).toBe(302);
+    expect(wasmRes?.headers.get('location')).toBe('/assets/engine.wasm?v=2');
+
+    const workerRes = await edge.handle(
+      new Request(`https://app.example/_gt/fr/${frHash}/assets/worker.js`)
+    );
+    expect(workerRes?.status).toBe(302);
+    expect(workerRes?.headers.get('location')).toBe('/assets/worker.js');
+
+    expect(
+      (
+        await edge.handle(
+          new Request(
+            `https://app.example/_gt/fr/${frHash}/assets/unreferenced.txt`
+          )
+        )
+      )?.status
+    ).toBe(404);
+    expect(
+      (
+        await edge.handle(
+          new Request(
+            `https://app.example/_gt/fr/${frHash}/.vite/manifest.json`
+          )
+        )
+      )?.status
+    ).toBe(404);
+  });
 });
 
 describe('renderLiveSwitchScript runtime', () => {
@@ -1076,5 +1248,68 @@ describe('renderLiveSwitchScript runtime', () => {
     )({ locale: 'fr', region: 'CA', enableI18n: true });
     expect(ticks.mock.calls.length).toBe(ticksBeforeRegion + 1);
     expect(fetchMock.mock.calls.length).toBe(fetchesBeforeRegion);
+  });
+
+  it('waits to patch lazy slots when the locale switches while M.i is downloading', async () => {
+    let releaseLazyFetch!: () => void;
+    const lazyFetchReady = new Promise<void>((resolve) => {
+      releaseLazyFetch = resolve;
+    });
+    let lazyFetchStarted = false;
+
+    const { win, fetchMock } = bootRuntime(async (url) => {
+      const parsed = new URL(url, 'https://app.example');
+      const locale = parsed.searchParams.get('locale');
+      const ids = parsed.searchParams.get('chunks')!.split(',');
+      if (ids.includes('lazy1')) {
+        lazyFetchStarted = true;
+        await lazyFetchReady;
+      }
+      const chunks: Record<string, unknown[]> = {};
+      for (const id of ids) {
+        if (id === 'entry1')
+          chunks[id] = locale === 'fr' ? ['Bonjour'] : ['Hello'];
+        if (id === 'lazy1')
+          chunks[id] = locale === 'fr' ? ['Paresseux'] : ['Lazy'];
+      }
+      return { ok: true, status: 200, json: async () => ({ chunks }) };
+    });
+
+    win.__gtM('entry1', ['Hello']);
+
+    let releaseImport!: () => void;
+    const importReady = new Promise<void>((resolve) => {
+      releaseImport = resolve;
+    });
+
+    // Start lazy import while cur === 'en' (initial locale)
+    let resolvedSlots: unknown[] | undefined;
+    const importPromise = win.__gtM
+      .i(async () => {
+        await importReady;
+        return { slots: win.__gtM('lazy1', ['Lazy']) };
+      }, ['lazy1'])
+      .then((mod) => {
+        resolvedSlots = [...(mod as { slots: unknown[] }).slots];
+        return mod;
+      });
+
+    // Switch to French while the lazy chunk download is still in flight
+    await win.__gtLive.s('fr');
+
+    // Now the lazy chunk finishes downloading and registers its English slots
+    releaseImport();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    // M.i must NOT resolve yet with untranslated English slots while /_gt/switch is in flight
+    expect(lazyFetchStarted).toBe(true);
+    expect(resolvedSlots).toBeUndefined();
+
+    // Once /_gt/switch finishes, M.i resolves with French slots already patched in place
+    releaseLazyFetch();
+    const mod = (await importPromise) as { slots: unknown[] };
+    expect(resolvedSlots).toEqual(['Paresseux']);
+    expect(mod.slots).toEqual(['Paresseux']);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

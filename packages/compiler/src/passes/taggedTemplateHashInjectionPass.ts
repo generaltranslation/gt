@@ -107,7 +107,6 @@ function unwrapParent(fnPath: NodePath<t.Function>): {
 function isReactComponentWrapperCall(calleePath: NodePath): boolean {
   const callee = calleePath.node;
   if (t.isIdentifier(callee)) {
-    if (REACT_COMPONENT_WRAPPERS.has(callee.name)) return true;
     const binding = calleePath.scope.getBinding(callee.name);
     if (
       binding?.path.isImportSpecifier() &&
@@ -125,9 +124,18 @@ function isReactComponentWrapperCall(calleePath: NodePath): boolean {
   if (
     t.isMemberExpression(callee) &&
     !callee.computed &&
-    t.isIdentifier(callee.property)
+    t.isIdentifier(callee.property) &&
+    REACT_COMPONENT_WRAPPERS.has(callee.property.name) &&
+    t.isIdentifier(callee.object)
   ) {
-    return REACT_COMPONENT_WRAPPERS.has(callee.property.name);
+    const objBinding = calleePath.scope.getBinding(callee.object.name);
+    if (!objBinding) return callee.object.name === 'React';
+    return (
+      (objBinding.path.isImportDefaultSpecifier() ||
+        objBinding.path.isImportNamespaceSpecifier()) &&
+      objBinding.path.parentPath.isImportDeclaration() &&
+      objBinding.path.parentPath.node.source.value === 'react'
+    );
   }
   return false;
 }
