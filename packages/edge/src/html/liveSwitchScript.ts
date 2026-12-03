@@ -106,7 +106,7 @@ export function renderLiveSwitchScript(
     '}' +
     'return arr;' +
     '};' +
-    'M.i=(load,ids)=>{const step=n=>{if(cur===init)return load();const t=cur;return ensure(t,ids).catch(()=>{}).then(()=>cur===t||n>4?load():step(n+1));};return step(0);};' +
+    'M.i=(load,ids)=>{const step=n=>{if(cur===init)return load();const t=cur;return ensure(t,ids).then(()=>{if(cur===t)return load();if(n<4)return step(n+1);throw new Error("slot switch");},err=>{if(cur!==t&&n<4)return step(n+1);throw err;});};return step(0);};' +
     'const go=(nextSlot,nextSel,nextEn,setSw,runH)=>{' +
     'const tok=++seq;cur=nextSlot;sel=nextSel;const ids=Object.keys(reg);' +
     'const done=()=>{' +
