@@ -292,6 +292,52 @@ describe('localizeDocumentResponse', () => {
     ).toBe(original);
   });
 
+  it('passes canonical encoding to decodedBody callback once and falls back to auto-detection on undefined', async () => {
+    const seen: Array<'gzip' | 'deflate' | 'br'> = [];
+    const decodedBody = vi.fn(
+      (_res: Response, encoding: 'gzip' | 'deflate' | 'br') => {
+        seen.push(encoding);
+        if (encoding === 'br') return true;
+        return undefined;
+      }
+    );
+
+    const brRes = localizeDocumentResponse(
+      request('/fr/about'),
+      new Response(SSR_DOCUMENT, {
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'content-encoding': 'br',
+        },
+      }),
+      validated,
+      { decodedBody }
+    );
+    expect(brRes.headers.get('content-encoding')).toBeNull();
+    expect(await brRes.text()).toBe(LOCALIZED_DOCUMENT);
+
+    const xGzipFetched = new Response(SSR_DOCUMENT, {
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'content-encoding': 'x-gzip',
+      },
+    });
+    Object.defineProperty(xGzipFetched, 'url', {
+      value: `${ORIGIN}/fr/about`,
+    });
+    const xGzipRes = localizeDocumentResponse(
+      request('/fr/about'),
+      xGzipFetched,
+      validated,
+      { decodedBody }
+    );
+    expect(xGzipRes.headers.get('content-encoding')).toBeNull();
+    expect(await xGzipRes.text()).toBe(LOCALIZED_DOCUMENT);
+
+    expect(decodedBody).toHaveBeenCalledTimes(2);
+    expect(seen).toEqual(['br', 'gzip']);
+  });
+
   it('falls back cleanly on platforms whose DecompressionStream lacks brotli support', () => {
     const RealDecompressionStream = globalThis.DecompressionStream;
     class NoBrotliDecompressionStream extends RealDecompressionStream {

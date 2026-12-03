@@ -1,10 +1,15 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { createServer } from 'node:http';
+import { createServer, request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { brotliCompressSync, deflateSync, gzipSync } from 'node:zlib';
+import {
+  brotliCompressSync,
+  deflateSync,
+  gzipSync,
+  inflateSync,
+} from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryLruCache } from '../../caches/caches';
 import { MemoryAssetStore } from '../../stores/memoryStore';
@@ -1131,6 +1136,177 @@ describe('liveSwitch SSR proxy and static pages', () => {
         String(brotliPayload.byteLength)
       );
       expect(Buffer.from(await brotliRes.arrayBuffer())).toEqual(brotliPayload);
+    }
+  });
+
+  it('handles mixed workerd deflate and auto-decoded gzip responses through one proxy automatically and via decodedBody callback', async () => {
+    const noLiveStore = new MemoryAssetStore({
+      chunks: {
+        [APP]: APP_SOURCE,
+        [LAZY]: LAZY_SOURCE,
+        [VENDOR]: VENDOR_SOURCE,
+      },
+      headers: {
+        '/_gt-headers/fr/apphead01.json': FR_APP_HEADER,
+        '/_gt-headers/fr/lazyhead1.json': '["Page différée"]\n',
+        '/_gt-headers/manifest.json': JSON.stringify(manifest),
+      },
+    });
+    const deflatePayload = deflateSync(Buffer.from(SSR_DOCUMENT, 'utf8'));
+    const gzipPayload = gzipSync(Buffer.from(SSR_DOCUMENT, 'utf8'));
+
+    const server = createServer((req, res) => {
+      if (req.url === '/fr/gzip') {
+        res.writeHead(200, {
+          'content-type': 'text/html; charset=utf-8',
+          'content-encoding': 'gzip',
+          'content-length': String(gzipPayload.byteLength),
+          etag: '"gz-fr"',
+        });
+        res.end(gzipPayload);
+        return;
+      }
+      res.writeHead(200, {
+        'content-type': 'text/html; charset=utf-8',
+        'content-encoding': 'deflate',
+        'content-length': String(deflatePayload.byteLength),
+        etag: req.url === '/fr/deflate' ? '"def-fr"' : '"def-en"',
+      });
+      res.end(deflatePayload);
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, '127.0.0.1', resolve)
+    );
+    const address = server.address();
+    if (!address || typeof address === 'string') {
+      server.close();
+      throw new Error('Expected TCP server address');
+    }
+
+    const originBase = `http://127.0.0.1:${address.port}`;
+    // Simulates Cloudflare Workers (workerd) fetch(): gzip is auto-decoded while
+    // retaining Content-Encoding, whereas deflate stays raw-encoded with response.url set.
+    const workerdFetch = async (req: Request): Promise<Response> => {
+      const targetUrl = `${originBase}${new URL(req.url).pathname}`;
+      if (targetUrl.endsWith('/gzip')) {
+        return fetch(targetUrl, { method: req.method });
+      }
+      return new Promise<Response>((resolve, reject) => {
+        const clientReq = httpRequest(
+          targetUrl,
+          { method: req.method },
+          (res) => {
+            const chunks: Buffer[] = [];
+            res.on('data', (chunk: Buffer) => chunks.push(chunk));
+            res.on('end', () => {
+              const headers = new Headers();
+              for (const [key, value] of Object.entries(res.headers)) {
+                if (Array.isArray(value)) {
+                  for (const item of value) headers.append(key, item);
+                } else if (value !== undefined) {
+                  headers.set(key, value);
+                }
+              }
+              const response = new Response(
+                new Uint8Array(Buffer.concat(chunks)),
+                {
+                  status: res.statusCode ?? 200,
+                  statusText: res.statusMessage ?? '',
+                  headers,
+                }
+              );
+              Object.defineProperty(response, 'url', { value: targetUrl });
+              resolve(response);
+            });
+            res.on('error', reject);
+          }
+        );
+        clientReq.on('error', reject);
+        clientReq.end();
+      });
+    };
+
+    try {
+      // 1. Automatic Cloudflare Workers detection with liveSwitch: null
+      vi.stubGlobal('navigator', { userAgent: 'Cloudflare-Workers' });
+      try {
+        const autoProxy = createTanStackStartProxy({ store: noLiveStore });
+        const wrappedAuto = autoProxy.wrapFetch(workerdFetch);
+
+        const defaultDeflate = await wrappedAuto(request('/en-deflate'));
+        expect(defaultDeflate.headers.get('content-encoding')).toBe('deflate');
+        expect(defaultDeflate.headers.get('content-length')).toBe(
+          String(deflatePayload.byteLength)
+        );
+        expect(defaultDeflate.headers.get('etag')).toBe('"def-en"');
+        const defaultDeflateBytes = Buffer.from(
+          await defaultDeflate.arrayBuffer()
+        );
+        expect(defaultDeflateBytes).toEqual(deflatePayload);
+        expect(inflateSync(defaultDeflateBytes).toString('utf8')).toBe(
+          SSR_DOCUMENT
+        );
+
+        const localizedGzip = await wrappedAuto(request('/fr/gzip'));
+        expect(localizedGzip.headers.get('content-encoding')).toBeNull();
+        expect(localizedGzip.headers.get('content-length')).toBeNull();
+        expect(localizedGzip.headers.get('etag')).toBeNull();
+        expect(await localizedGzip.text()).toBe(LOCALIZED_DOCUMENT);
+
+        const localizedDeflate = await wrappedAuto(request('/fr/deflate'));
+        expect(localizedDeflate.headers.get('content-encoding')).toBeNull();
+        expect(localizedDeflate.headers.get('content-length')).toBeNull();
+        expect(localizedDeflate.headers.get('etag')).toBeNull();
+        expect(await localizedDeflate.text()).toBe(LOCALIZED_DOCUMENT);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+
+      // 2. Explicit per-response callback decodedBody on a single proxy
+      const decodedBody = vi.fn(
+        (_res: Response, encoding: 'gzip' | 'deflate' | 'br') =>
+          encoding !== 'deflate'
+      );
+      const callbackProxy = createTanStackStartProxy({
+        store: noLiveStore,
+        decodedBody,
+      });
+      const wrappedCallback = callbackProxy.wrapFetch(workerdFetch);
+
+      const cbDefaultDeflate = await wrappedCallback(request('/en-deflate'));
+      expect(cbDefaultDeflate.headers.get('content-encoding')).toBe('deflate');
+      expect(cbDefaultDeflate.headers.get('content-length')).toBe(
+        String(deflatePayload.byteLength)
+      );
+      expect(cbDefaultDeflate.headers.get('etag')).toBe('"def-en"');
+      const cbDefaultDeflateBytes = Buffer.from(
+        await cbDefaultDeflate.arrayBuffer()
+      );
+      expect(cbDefaultDeflateBytes).toEqual(deflatePayload);
+      expect(inflateSync(cbDefaultDeflateBytes).toString('utf8')).toBe(
+        SSR_DOCUMENT
+      );
+
+      const cbLocalizedGzip = await wrappedCallback(request('/fr/gzip'));
+      expect(cbLocalizedGzip.headers.get('content-encoding')).toBeNull();
+      expect(cbLocalizedGzip.headers.get('content-length')).toBeNull();
+      expect(cbLocalizedGzip.headers.get('etag')).toBeNull();
+      expect(await cbLocalizedGzip.text()).toBe(LOCALIZED_DOCUMENT);
+
+      const cbLocalizedDeflate = await wrappedCallback(request('/fr/deflate'));
+      expect(cbLocalizedDeflate.headers.get('content-encoding')).toBeNull();
+      expect(cbLocalizedDeflate.headers.get('content-length')).toBeNull();
+      expect(cbLocalizedDeflate.headers.get('etag')).toBeNull();
+      expect(await cbLocalizedDeflate.text()).toBe(LOCALIZED_DOCUMENT);
+
+      expect(decodedBody).toHaveBeenCalledTimes(3);
+      expect(decodedBody.mock.calls.map(([, enc]) => enc)).toEqual([
+        'deflate',
+        'gzip',
+        'deflate',
+      ]);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
 });

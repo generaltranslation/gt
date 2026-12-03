@@ -25,11 +25,17 @@ export type LocalizeHtmlOptions = {
   /**
    * Whether responses carrying `Content-Encoding: gzip | deflate | br` already
    * have a decoded body. Defaults to automatic detection (`response.url !== ''`
-   * for `fetch()` responses). Set `true` for middleware that copies a `fetch()`
-   * body into a new `Response` (clearing `response.url`), or `false` when a
-   * `fetch()` response still carries raw compressed bytes (e.g., `decompress: false`).
+   * for `fetch()` responses, except `deflate` on Cloudflare Workers where
+   * `fetch()` leaves `deflate` encoded). Pass a boolean or a per-response
+   * predicate `(response, encoding) => boolean | undefined` when upstream
+   * responses differ by encoding or middleware copies `fetch()` bodies.
    */
-  decodedBody?: boolean;
+  decodedBody?:
+    | boolean
+    | ((
+        response: Response,
+        encoding: 'gzip' | 'deflate' | 'br'
+      ) => boolean | undefined);
 };
 
 export type LocalizeDocumentOptions = LocalizeHtmlOptions & {
@@ -363,9 +369,16 @@ function extractCspNonceFromHeaders(headers: Headers): string | undefined {
   return undefined;
 }
 
+function isCloudflareWorkersRuntime(): boolean {
+  return (
+    typeof navigator !== 'undefined' &&
+    navigator.userAgent === 'Cloudflare-Workers'
+  );
+}
+
 function getHtmlContentEncoding(
   response: Response,
-  decodedBody?: boolean
+  decodedBody?: LocalizeHtmlOptions['decodedBody']
 ): HtmlContentEncoding {
   const encoding = response.headers.get('content-encoding');
   if (encoding === null) return 'identity';
@@ -381,10 +394,17 @@ function getHtmlContentEncoding(
   } else {
     return 'unsupported';
   }
-  // Per the Fetch Standard, fetch() responses (url !== '') already decode
-  // gzip/deflate/br bodies while retaining Content-Encoding on headers.
-  // Callers may override this explicitly via `decodedBody: true | false`.
-  if (decodedBody === true || (decodedBody !== false && response.url !== '')) {
+  const canonicalEncoding: 'gzip' | 'deflate' | 'br' =
+    format === 'brotli' ? 'br' : format;
+  const resolved =
+    typeof decodedBody === 'function'
+      ? decodedBody(response, canonicalEncoding)
+      : decodedBody;
+  // Cloudflare Workers' fetch() auto-decodes gzip and br, but leaves deflate encoded.
+  const autoDecoded =
+    response.url !== '' &&
+    !(format === 'deflate' && isCloudflareWorkersRuntime());
+  if (resolved === true || (resolved !== false && autoDecoded)) {
     return 'decoded';
   }
   return supportsDecompression(format) ? format : 'unsupported';
@@ -600,6 +620,7 @@ export function localizeDocumentResponse(
   const isHead = request.method === 'HEAD';
   const encoding = getHtmlContentEncoding(response, decodedBody);
   const stripDecoded = encoding === 'decoded';
+  const resolvedDecodedBody = stripDecoded;
   if (!isRewritableHtml(response, encoding, isHead)) {
     if (
       manifest.liveSwitch !== null &&
@@ -629,7 +650,7 @@ export function localizeDocumentResponse(
         base,
         cspNonce,
         staticSlots,
-        decodedBody,
+        decodedBody: resolvedDecodedBody,
         headOnly: isHead,
       }),
       manifest
@@ -654,7 +675,7 @@ export function localizeDocumentResponse(
         vary,
         cspNonce,
         staticSlots,
-        decodedBody,
+        decodedBody: resolvedDecodedBody,
         headOnly: isHead,
       });
     }
@@ -675,7 +696,7 @@ export function localizeDocumentResponse(
         vary,
         cspNonce,
         staticSlots,
-        decodedBody,
+        decodedBody: resolvedDecodedBody,
         headOnly: isHead,
       });
     }
@@ -686,7 +707,7 @@ export function localizeDocumentResponse(
     vary,
     cspNonce,
     staticSlots,
-    decodedBody,
+    decodedBody: resolvedDecodedBody,
     headOnly: isHead,
   });
 }
