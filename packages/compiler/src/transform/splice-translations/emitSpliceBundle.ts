@@ -279,6 +279,25 @@ export async function emitSpliceBundle(
     }
   }
 
+  const publicAssets = Object.values(bundle)
+    .filter(
+      (f): f is SpliceAsset =>
+        f.type === 'asset' &&
+        typeof (f as SpliceAsset).fileName === 'string' &&
+        !(f as SpliceAsset).fileName.endsWith('.html') &&
+        !(f as SpliceAsset).fileName.endsWith('.map')
+    )
+    .map((asset) => `/${asset.fileName.replace(/^\/+/, '')}`)
+    .filter(
+      (asset) =>
+        asset !== edge.switchPath &&
+        asset !== edge.headersPrefix &&
+        !asset.startsWith(`${edge.headersPrefix}/`) &&
+        asset !== edge.chunkPrefix &&
+        !asset.startsWith(`${edge.chunkPrefix}/`)
+    )
+    .sort(compareStrings);
+
   const { defineManifest } = await import('gt-edge');
   const input: GTSpliceManifestInput = {
     version: 1,
@@ -296,6 +315,7 @@ export async function emitSpliceBundle(
     },
     documents,
     chunks: chunkEntries,
+    publicAssets,
   };
   const manifest = defineManifest(input);
   context.emitFile({

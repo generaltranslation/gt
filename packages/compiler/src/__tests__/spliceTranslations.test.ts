@@ -501,6 +501,16 @@ describe('emitSpliceBundle + gt-edge integration', () => {
         imports: [],
         dynamicImports: [],
       } as unknown as SpliceBundle[string],
+      'assets/logo.svg': {
+        type: 'asset',
+        fileName: 'assets/logo.svg',
+        source: '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+      },
+      'assets/entry.js.map': {
+        type: 'asset',
+        fileName: 'assets/entry.js.map',
+        source: '{}',
+      },
       'index.html': {
         type: 'asset',
         fileName: 'index.html',
@@ -558,6 +568,12 @@ describe('emitSpliceBundle + gt-edge integration', () => {
       '/assets/lazy.js': (
         bundle['assets/lazy.js'] as unknown as { code: string }
       ).code,
+      '/assets/logo.svg': (bundle['assets/logo.svg'] as { source: string })
+        .source,
+      '/assets/entry.js.map': (
+        bundle['assets/entry.js.map'] as { source: string }
+      ).source,
+      '/assets/private.txt': 'unlisted-secret',
       '/index.html': (bundle['index.html'] as { source: string }).source,
     };
     for (const [fileName, source] of Object.entries(emitted)) {
@@ -565,6 +581,7 @@ describe('emitSpliceBundle + gt-edge integration', () => {
     }
     const store = new MemoryAssetStore(assets);
     const manifest = await manifestFromStore(store);
+    expect(manifest.publicAssets).toEqual(['/assets/logo.svg']);
     const edge = createGTEdgeHandler({ manifest, store });
 
     // Private headers blocked with 404
@@ -593,6 +610,33 @@ describe('emitSpliceBundle + gt-edge integration', () => {
     expect(await frChunk?.text()).toContain(
       `const __gt=__gtM("${entryId}",["Bonjour"]);`
     );
+
+    // Public Rollup-emitted asset resolved via new URL('./logo.svg', import.meta.url) succeeds,
+    // while sourcemaps and unlisted store files stay 404.
+    const frLogo = await edge.handle(
+      new Request(`https://app.example/_gt/fr/${frHash}/assets/logo.svg`)
+    );
+    expect(frLogo?.status).toBe(200);
+    expect(frLogo?.headers.get('content-type')).toBe('image/svg+xml');
+    expect(await frLogo?.text()).toBe(
+      '<svg xmlns="http://www.w3.org/2000/svg"></svg>'
+    );
+    expect(
+      (
+        await edge.handle(
+          new Request(
+            `https://app.example/_gt/fr/${frHash}/assets/entry.js.map`
+          )
+        )
+      )?.status
+    ).toBe(404);
+    expect(
+      (
+        await edge.handle(
+          new Request(`https://app.example/_gt/fr/${frHash}/assets/private.txt`)
+        )
+      )?.status
+    ).toBe(404);
 
     // /_gt/switch returns { chunks: { [id]: [...] } } with public, no-cache and $f fallback on broken translation
     const swRes = await edge.handle(
