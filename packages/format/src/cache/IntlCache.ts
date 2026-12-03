@@ -24,6 +24,9 @@ const CustomIntl: CustomIntlType = {
   CutoffFormat: CutoffFormatConstructor,
 };
 
+// Locale strings can come from requests (headers, cookies, paths), so each constructor's cache is capped.
+export const maxIntlCacheSize = 1000;
+
 /**
  * Cache for Intl and custom format instances to avoid repeated instantiation
  * Uses a two-level structure: constructor name -> cache key -> instance.
@@ -64,15 +67,17 @@ class IntlCache {
     const key = this.generateKey(locales, options);
     let cache = this.cache[constructor];
     if (cache === undefined) {
-      cache = {};
+      cache = new Map();
       this.cache[constructor] = cache;
     }
-    let intlObject = cache[key];
+    let intlObject = cache.get(key);
 
     if (intlObject === undefined) {
-      // Create new instance and cache it
       intlObject = new CustomIntl[constructor](...args);
-      cache[key] = intlObject;
+      if (cache.size >= maxIntlCacheSize) {
+        cache.delete(cache.keys().next().value!);
+      }
+      cache.set(key, intlObject);
     }
 
     return intlObject;

@@ -29,11 +29,11 @@ export type ConstructorType<K extends keyof CustomIntlConstructors> = new (
 ) => InstanceType<CustomIntlConstructors[K]>;
 
 /**
- * Type for the cache object structure - each constructor gets its own Record
+ * Type for the cache object structure - each constructor gets its own Map
  * mapping cache keys to instances of that specific constructor type
  */
 export type IntlCacheObject = {
-  [K in keyof CustomIntlConstructors]?: Record<
+  [K in keyof CustomIntlConstructors]?: Map<
     string,
     InstanceType<ConstructorType<K>>
   >;

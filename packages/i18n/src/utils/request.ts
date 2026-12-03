@@ -1,5 +1,8 @@
 type HeaderValue = string | string[] | null | undefined;
 
+// Browsers send a handful of languages; a cap bounds per-request locale matching work.
+export const maxAcceptLanguageEntries = 32;
+
 /**
  * Parse an Accept-Language header into locale candidates by preference.
  */
@@ -8,6 +11,7 @@ export function parseAcceptLanguage(header: HeaderValue): string[] {
 
   return headerValues
     .flatMap((value) => value?.split(',') ?? [])
+    .slice(0, maxAcceptLanguageEntries)
     .map((entry, index) => {
       const [locale = '', ...parameters] = entry
         .split(';')
