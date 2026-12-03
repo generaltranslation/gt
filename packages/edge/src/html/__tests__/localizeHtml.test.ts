@@ -1527,6 +1527,63 @@ describe('liveSwitch inline runtime behavior', () => {
     expect(loaded.lazySlots).toEqual(['Página diferida']);
   });
 
+  it('rejects M.i without executing load() when slot fetch fails, and retries if locale changes mid-failure', async () => {
+    const failedVm = evalLiveScript(defaultHtml, async (url) => {
+      if (url === `/_gt/switch?locale=fr&chunks=${APP_ID}`) {
+        return Response.json({
+          locale: 'fr',
+          slots: { [APP_ID]: ['Bonjour'] },
+        });
+      }
+      return new Response('Server Error', { status: 500 });
+    });
+    failedVm.M(APP_ID, 'en', ['Hello']);
+    await failedVm.live.s('fr');
+
+    const loadSpy = vi.fn(async () => ({ ok: true }));
+    await expect(failedVm.M.i(loadSpy, [LAZY_ID])).rejects.toThrow();
+    expect(loadSpy).not.toHaveBeenCalled();
+
+    let rejectFrLazy!: (err: Error) => void;
+    const retryVm = evalLiveScript(defaultHtml, async (url) => {
+      if (url === `/_gt/switch?locale=fr&chunks=${APP_ID}`) {
+        return Response.json({
+          locale: 'fr',
+          slots: { [APP_ID]: ['Bonjour'] },
+        });
+      }
+      if (url === `/_gt/switch?locale=es&chunks=${APP_ID}`) {
+        return Response.json({
+          locale: 'es',
+          slots: { [APP_ID]: ['Hola'] },
+        });
+      }
+      if (url === `/_gt/switch?locale=fr&chunks=${LAZY_ID}`) {
+        return new Promise<Response>((_resolve, reject) => {
+          rejectFrLazy = reject;
+        });
+      }
+      if (url === `/_gt/switch?locale=es&chunks=${LAZY_ID}`) {
+        return Response.json({
+          locale: 'es',
+          slots: { [LAZY_ID]: ['Página diferida'] },
+        });
+      }
+      return new Response('Not Found', { status: 404 });
+    });
+    retryVm.M(APP_ID, 'en', ['Hello']);
+    await retryVm.live.s('fr');
+
+    const pending = retryVm.M.i(async () => {
+      const lazySlots = retryVm.M(LAZY_ID, 'en', ['Lazy page']);
+      return { lazySlots };
+    }, [LAZY_ID]);
+    await retryVm.live.s('es');
+    rejectFrLazy(new Error('network failure'));
+    const retried = await pending;
+    expect(retried.lazySlots).toEqual(['Página diferida']);
+  });
+
   it('honors a saved enable-i18n=false cookie and saved locale when replacing a compiler static bootstrap', async () => {
     const cookieManifest = defineManifest({
       ...liveManifest,
