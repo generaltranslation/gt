@@ -9,6 +9,7 @@ import {
 } from '../../jsx/utils/getPathsAndAliases.js';
 import { parse } from '@babel/parser';
 import { scanFilesInThreads, scanThreads } from '../scanPool.js';
+import { clearParsingCaches } from '../../jsx/utils/parseStringFunction.js';
 import { matchFiles } from '../../../fs/matchFiles.js';
 import { hashSource } from 'generaltranslation/id';
 import type {
@@ -290,7 +291,13 @@ describe('skipping files with no translation entry points', () => {
     ['const a = format`Hello`;', false],
     ['const $t = 1; const at = 2;', false],
   ])('text check: %s -> %s', (code, expected) => {
-    expect(mayHaveTranslationEntryPoints(code, pkgs)).toBe(expected);
+    expect(mayHaveTranslationEntryPoints(code, pkgs, true)).toBe(expected);
+  });
+
+  test('text check ignores the global tag when global tags are not extracted', () => {
+    expect(
+      mayHaveTranslationEntryPoints('const a = t`Hello`;', pkgs, false)
+    ).toBe(false);
   });
 
   test('accepts every seed and fixture file where the scanner finds something', () => {
@@ -319,7 +326,9 @@ describe('skipping files with no translation entry points', () => {
         continue;
       }
       filesWithContent++;
-      expect(mayHaveTranslationEntryPoints(code, upstream), file).toBe(true);
+      expect(mayHaveTranslationEntryPoints(code, upstream, true), file).toBe(
+        true
+      );
       expect(hasTranslationEntryPoints(ast, upstream), file).toBe(true);
     }
     expect(filesWithContent).toBeGreaterThan(50);
@@ -385,6 +394,31 @@ describe('skipping files with no translation entry points', () => {
 
     expect(result.updates.map((update) => update.source)).toEqual([
       'Plain text with no GT reference',
+    ]);
+  });
+});
+
+describe('a helper given translation functions of different hooks', () => {
+  const FIXTURES = path.join(__dirname, '__fixtures__/mixed-callbacks');
+  const entries = async (...files: string[]) => {
+    clearParsingCaches();
+    const result = await scan(
+      Libraries.GT_NEXT,
+      files.map((file) => path.join(FIXTURES, file))
+    );
+    return result.updates
+      .map((update) => [update.source, update.metadata.context ?? null])
+      .sort((a, b) => String(a[1]).localeCompare(String(b[1])));
+  };
+
+  // useGT reads the inline context and useMessages ignores it, whichever file is scanned first.
+  test.each([
+    [['withGT.tsx', 'withMessages.tsx']],
+    [['withMessages.tsx', 'withGT.tsx']],
+  ])('is extracted once per hook, scanning %j', async (files) => {
+    expect(await entries(...files)).toEqual([
+      ['Book', 'noun'],
+      ['Book', null],
     ]);
   });
 });

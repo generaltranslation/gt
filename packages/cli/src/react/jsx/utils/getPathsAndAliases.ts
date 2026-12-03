@@ -62,13 +62,18 @@ const GLOBAL_TAG_NAME = new RegExp(
 
 /**
  * Text check before parsing: false only for a file that names no GT package
- * and never uses the global tag's name, where hasTranslationEntryPoints is false too.
+ * and, when global tags are extracted, never uses the global tag's name,
+ * where hasTranslationEntryPoints finds nothing to extract either.
  */
 export function mayHaveTranslationEntryPoints(
   code: string,
-  pkgs: GTLibrary[]
+  pkgs: GTLibrary[],
+  includeGlobalTag: boolean
 ): boolean {
-  return pkgs.some((pkg) => code.includes(pkg)) || GLOBAL_TAG_NAME.test(code);
+  return (
+    pkgs.some((pkg) => code.includes(pkg)) ||
+    (includeGlobalTag && GLOBAL_TAG_NAME.test(code))
+  );
 }
 
 function someNode(node: t.Node, test: (node: t.Node) => boolean): boolean {
