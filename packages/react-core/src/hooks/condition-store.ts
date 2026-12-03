@@ -45,6 +45,7 @@ export function useLocale(): string {
  */
 export function useRegion(): string | undefined {
   const context = useGTContext();
+  useLiveSwitch();
   return context ? context.region : getReadonlyConditionStore().getRegion();
 }
 

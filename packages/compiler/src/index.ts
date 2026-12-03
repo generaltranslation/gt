@@ -8,6 +8,7 @@ import path from 'node:path';
 import * as parser from '@babel/parser';
 import generate from '@babel/generator';
 import traverse from '@babel/traverse';
+import type { GTSpliceDeliveryOptions } from 'generaltranslation';
 import {
   describeConfigParseError,
   gtConfigFilePaths,
@@ -20,7 +21,6 @@ import { GT_MESSAGE_IMPORT_SOURCES } from 'generaltranslation/internal';
 import {
   GTConfig,
   PluginConfig,
-  type GTSpliceDeliveryOptions,
   type SplitTranslationsOptions,
 } from './config/pluginConfig';
 
@@ -135,13 +135,6 @@ import {
   type SpliceBundle,
   type SpliceEmitContext,
 } from './transform/splice-translations/emitSpliceBundle';
-
-export type {
-  GTDeliveryConfig,
-  GTInlineDeliveryOptions,
-  GTSpliceDeliveryOptions,
-  GTSplitDeliveryOptions,
-} from './config/pluginConfig';
 import {
   importsMessageSource,
   taggedTemplateHashInjectionPass,
@@ -642,7 +635,10 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
           );
           let spliceChanged = false;
           if (state.settings.spliceTranslations !== undefined) {
-            const droppedLoader = dropSpliceCatalogLoader(ast);
+            const droppedLoader = dropSpliceCatalogLoader(
+              ast,
+              state.settings.spliceTranslations
+            );
             const renamedCollisions = renameSpliceHeaderCollisions(ast);
             spliceChanged = droppedLoader || renamedCollisions;
           }

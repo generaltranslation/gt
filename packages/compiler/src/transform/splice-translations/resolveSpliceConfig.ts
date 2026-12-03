@@ -1,13 +1,11 @@
 import { defaultDefaultLocale } from '@generaltranslation/format/internal';
+import type { GTSpliceDeliveryOptions } from 'generaltranslation';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import {
   defaultEnableI18nCookieName,
   defaultLocaleCookieName,
 } from 'gt-i18n/internal/cookies';
-import type {
-  GTConfig,
-  GTSpliceDeliveryOptions,
-} from '../../config/pluginConfig';
+import type { GTConfig } from '../../config/pluginConfig';
 
 export type SpliceSlotKind = 'jsx' | 'tree';
 export type SpliceSlotRecord = {

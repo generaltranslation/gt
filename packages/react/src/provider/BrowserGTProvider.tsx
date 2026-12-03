@@ -1,20 +1,15 @@
 import { I18nStore, getI18nConfig } from '@generaltranslation/react-core/pure';
 import { InternalGTProvider } from '@generaltranslation/react-core/components';
-import { getGTContext } from '@generaltranslation/react-core/hooks';
 import { defaultResetLocaleCookieName } from 'gt-i18n/internal/cookies';
 import {
   useCallback,
-  useContext,
   useEffect,
   useInsertionEffect,
   useRef,
   useState,
 } from 'react';
 import type { SharedGTProviderProps } from './GTProviderProps';
-import {
-  reloadPage,
-  syncLiveSwitch,
-} from '../condition-store/BrowserConditionStore';
+import { reloadPage } from '../condition-store/BrowserConditionStore';
 import { setCookieValue } from '../condition-store/cookies';
 
 type Conditions = Parameters<NonNullable<SharedGTProviderProps['_reload']>>[0];
@@ -25,7 +20,6 @@ const setCookie = (cookieName: string, value: string) =>
 /** Client-side provider for server-rendered applications. */
 export function BrowserGTProvider(props: SharedGTProviderProps) {
   const i18nConfig = getI18nConfig();
-  const nested = useContext(getGTContext()) !== undefined;
   const propLocale = props.locale;
   const propRegion = props.region;
   const propEnableI18n = props.enableI18n ?? true;
@@ -132,27 +126,6 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
     [i18nConfig, applyUpdate]
   );
 
-  const lastSyncedPropKeyRef = useRef(propKey);
-  useEffect(() => {
-    if (lastSyncedPropKeyRef.current === propKey) return;
-    lastSyncedPropKeyRef.current = propKey;
-    if (!props._reload && !nested && syncConditions) {
-      void syncLiveSwitch({
-        locale: propLocale,
-        region: propRegion,
-        enableI18n: propEnableI18n,
-      });
-    }
-  }, [
-    propKey,
-    propLocale,
-    propRegion,
-    propEnableI18n,
-    props._reload,
-    nested,
-    syncConditions,
-  ]);
-
   useEffect(() => {
     if (!syncConditions) return;
     setCookie(i18nConfig.getLocaleCookieName(), locale);
@@ -184,6 +157,7 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
       setRegion={setRegion}
       setEnableI18n={setEnableI18n}
       i18nStore={(i18nStoreRef.current ??= new I18nStore())}
+      syncLiveKey={!props._reload && syncConditions ? propKey : undefined}
     />
   );
 }

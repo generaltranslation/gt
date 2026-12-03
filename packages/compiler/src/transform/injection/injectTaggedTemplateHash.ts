@@ -65,7 +65,11 @@ export function injectTaggedTemplateHash(
   onRuntimeTree?: (tree: MessageTree | undefined) => void,
   onSpliceSlot?: (hash: string, tree: MessageTree) => string | undefined,
   onUnspliced?: (reason: string) => void,
-  onModuleLevelCall?: (node: t.TaggedTemplateExpression) => void
+  onModuleLevelCall?: (node: t.TaggedTemplateExpression) => void,
+  onImportedTSpliced?: (
+    path: NodePath<t.TaggedTemplateExpression>,
+    importSource: string
+  ) => void
 ): boolean {
   const { tag, quasi } = path.node;
   const callee = t.isCallExpression(tag) ? tag.callee : tag;
@@ -74,6 +78,10 @@ export function injectTaggedTemplateHash(
   if (kind === 'gt' && onModuleLevelCall && isEvaluatedAtModuleLoad(path)) {
     onModuleLevelCall(path.node);
   }
+  const importedTSource =
+    kind === 'gt' && onImportedTSpliced
+      ? getImportedTHelperSource(callee, path.scope)
+      : undefined;
   let hash: string;
   let metadata: MessageTreeHashMetadata;
   let template: StaticTemplate;
@@ -109,6 +117,9 @@ export function injectTaggedTemplateHash(
     if (call) {
       const splicedSlot = onSpliceSlot?.(hash, template.tree);
       if (splicedSlot !== undefined || !onSpliceSlot) {
+        if (splicedSlot !== undefined && importedTSource) {
+          onImportedTSpliced?.(path, importedTSource);
+        }
         path.replaceWith(call);
         return true;
       }
@@ -264,8 +275,35 @@ function getEnclosingFunctionBinding(
     : undefined;
 }
 
+function getLocalFunctionPath(
+  calleePath: NodePath
+): NodePath<t.Function> | undefined {
+  let cur: NodePath = calleePath;
+  while (
+    cur.isParenthesizedExpression() ||
+    cur.isTSAsExpression() ||
+    cur.isTSSatisfiesExpression() ||
+    cur.isTSNonNullExpression()
+  ) {
+    cur = cur.get('expression') as NodePath;
+  }
+  if (cur.isFunctionExpression() || cur.isArrowFunctionExpression()) {
+    return cur;
+  }
+  if (!cur.isIdentifier()) return undefined;
+  const binding = cur.scope.getBinding(cur.node.name);
+  if (!binding?.constant) return undefined;
+  if (binding.path.isFunctionDeclaration()) return binding.path;
+  if (binding.path.isVariableDeclarator()) {
+    const init = binding.path.get('init');
+    if (init.isExpression()) return getLocalFunctionPath(init);
+  }
+  return undefined;
+}
+
 function getSynchronousInvocationCall(
-  exprPath: NodePath
+  exprPath: NodePath,
+  visited: Set<NodePath>
 ): NodePath<t.CallExpression | t.OptionalCallExpression> | undefined {
   let outer: NodePath | null = exprPath.parentPath;
   let inner: t.Node = exprPath.node;
@@ -286,37 +324,60 @@ function getSynchronousInvocationCall(
     return undefined;
   }
   if (outer.node.callee === inner) return outer;
+  const argIndex = outer.node.arguments.indexOf(inner as t.Expression);
+  if (argIndex === -1) return undefined;
   const callee = unwrapTypeScript(outer.node.callee);
-  if (!t.isMemberExpression(callee) && !t.isOptionalMemberExpression(callee)) {
+  if (t.isMemberExpression(callee) || t.isOptionalMemberExpression(callee)) {
+    const method = getStaticPropertyName(callee);
+    if (!method) return undefined;
+    if (
+      argIndex === 0 &&
+      SYNC_ARRAY_CALLBACK_METHODS.has(method) &&
+      isStaticallyIdentifiableArray(callee.object, outer.scope)
+    ) {
+      return outer;
+    }
+    if (
+      argIndex === 1 &&
+      method === 'from' &&
+      t.isIdentifier(callee.object, { name: 'Array' }) &&
+      !outer.scope.getBinding('Array')
+    ) {
+      return outer;
+    }
     return undefined;
   }
-  const method = getStaticPropertyName(callee);
-  if (!method) return undefined;
-  if (
-    outer.node.arguments[0] === inner &&
-    SYNC_ARRAY_CALLBACK_METHODS.has(method) &&
-    isStaticallyIdentifiableArray(callee.object, outer.scope)
-  ) {
-    return outer;
-  }
-  if (
-    outer.node.arguments[1] === inner &&
-    method === 'from' &&
-    t.isIdentifier(callee.object, { name: 'Array' }) &&
-    !outer.scope.getBinding('Array')
-  ) {
-    return outer;
-  }
-  return undefined;
+  const fnPath = getLocalFunctionPath(outer.get('callee') as NodePath);
+  if (!fnPath || visited.has(fnPath)) return undefined;
+  const param = fnPath.node.params[argIndex];
+  const paramId = t.isIdentifier(param)
+    ? param
+    : t.isAssignmentPattern(param) && t.isIdentifier(param.left)
+      ? param.left
+      : undefined;
+  if (!paramId) return undefined;
+  const paramBinding = fnPath.scope.getBinding(paramId.name);
+  if (!paramBinding) return undefined;
+  const nextVisited = new Set(visited);
+  nextVisited.add(fnPath);
+  const invoked = paramBinding.referencePaths.some((refPath) => {
+    const callPath = getSynchronousInvocationCall(refPath, nextVisited);
+    return (
+      callPath !== undefined && isEvaluatedInside(callPath, fnPath, nextVisited)
+    );
+  });
+  return invoked ? outer : undefined;
 }
 
-function isEvaluatedAtModuleLoad(
+function isEvaluatedInside(
   path: NodePath,
+  stopAt: NodePath | null,
   visited = new Set<NodePath>()
 ): boolean {
   for (let cur: NodePath | null = path.parentPath; cur; cur = cur.parentPath) {
+    if (cur === stopAt) return true;
     if (cur.isFunction()) {
-      const directCall = getSynchronousInvocationCall(cur);
+      const directCall = getSynchronousInvocationCall(cur, visited);
       if (directCall) {
         cur = directCall;
         continue;
@@ -326,9 +387,9 @@ function isEvaluatedAtModuleLoad(
       const binding = getEnclosingFunctionBinding(cur);
       if (!binding) return false;
       return binding.referencePaths.some((refPath) => {
-        const callPath = getSynchronousInvocationCall(refPath);
+        const callPath = getSynchronousInvocationCall(refPath, visited);
         return (
-          callPath !== undefined && isEvaluatedAtModuleLoad(callPath, visited)
+          callPath !== undefined && isEvaluatedInside(callPath, stopAt, visited)
         );
       });
     }
@@ -339,7 +400,11 @@ function isEvaluatedAtModuleLoad(
       return false;
     }
   }
-  return true;
+  return stopAt === null;
+}
+
+function isEvaluatedAtModuleLoad(path: NodePath): boolean {
+  return isEvaluatedInside(path, null);
 }
 
 /**
@@ -368,6 +433,20 @@ function getMessageTagKind(
   if (!t.isCallExpression(init)) return;
   const hook = getHelperName(init.callee, binding.path.scope);
   return hook === 'useGT' || hook === 'getGT' ? 'gt' : undefined;
+}
+
+function getImportedTHelperSource(
+  node: t.Node,
+  scope: Scope
+): string | undefined {
+  if (getHelperName(node, scope) !== 't') return undefined;
+  const binding = t.isIdentifier(node)
+    ? scope.getBinding(node.name)
+    : t.isMemberExpression(node) && t.isIdentifier(node.object)
+      ? scope.getBinding(node.object.name)
+      : undefined;
+  const decl = binding?.path.parentPath;
+  return decl?.isImportDeclaration() ? decl.node.source.value : undefined;
 }
 
 function getHelperName(

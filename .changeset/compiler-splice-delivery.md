@@ -1,4 +1,5 @@
 ---
+'generaltranslation': minor
 '@generaltranslation/compiler': minor
 '@generaltranslation/react-core': minor
 'gt-i18n': minor

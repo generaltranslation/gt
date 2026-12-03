@@ -187,22 +187,45 @@ describe('resolveSpliceConfig & hydrateSpliceDefaults', () => {
 });
 
 describe('splice module transform', () => {
-  it('transforms <T> into lazy _spliced getters and static t templates into spliced precomputed calls', () => {
+  it('transforms <T> into lazy _spliced getters, keeps source $_tree with $_spliced slot, and subscribes imported-t components via useLocale', () => {
     const res = runTransform(`
       import { T, t } from 'gt-react';
       export function App() {
         const label = t\`Save changes\`;
         return <T><p>Hello world</p></T>;
       }
+      export function OnlyT() {
+        return <button>{t\`Submit\`}</button>;
+      }
+      export function ClickOnly() {
+        return <button onClick={() => alert(t\`Saved\`)}>Go</button>;
+      }
+      function plainHelper() {
+        return t\`Helper\`;
+      }
     `);
     expect(res?.code).toContain('_spliced={() => "@gt/slot:');
-    expect(res?.code).toContain('$_spliced: true');
-    expect(res?.code).toContain('$_tree: "@gt/slot:');
+    expect(res?.code).toContain('$_tree: "Save changes"');
+    expect(res?.code).toContain('$_spliced: "@gt/slot:');
     expect(res?.code).toContain('$_hash:');
+    expect(res?.code).toMatch(/import\s*\{[^}]*useLocale/);
+    const onlyTMatch = res?.code.match(
+      /export function OnlyT\(\)\s*\{([\s\S]*?)\n\}/
+    );
+    expect(onlyTMatch?.[1]).toMatch(/_gtUseLocale\d*\(\)/);
+    const clickOnlyMatch = res?.code.match(
+      /export function ClickOnly\(\)\s*\{([\s\S]*?)\n\}/
+    );
+    expect(clickOnlyMatch?.[1]).not.toMatch(/useLocale/);
+    const helperMatch = res?.code.match(
+      /function plainHelper\(\)\s*\{([\s\S]*?)\n\}/
+    );
+    expect(helperMatch?.[1]).not.toMatch(/useLocale/);
   });
 
-  it('strips loadTranslations from initializeGTSPA and renames __gt / __gtM collisions', () => {
-    const res = runTransform(`
+  it('strips loadTranslations, forwards custom delivery cookies, preserves explicit locale, and renames __gt / __gtM collisions', () => {
+    const res = runTransform(
+      `
       import { initializeGTSPA } from 'gt-react';
       const __gt = 'user-var';
       const __gtM = 'user-helper';
@@ -212,21 +235,37 @@ describe('splice module transform', () => {
       };
       initializeGTSPA(cfg);
       export const out = [__gt, __gtM];
-    `);
+    `,
+      {
+        delivery: {
+          mode: 'splice',
+          cookieName: 'app_loc',
+          enableI18nCookieName: 'app_i18n',
+        },
+      }
+    );
     expect(res?.code).not.toContain('import(');
     expect(res?.code).toContain('loadTranslations: undefined');
     expect(res?.code).toContain('cacheUrl: null');
     expect(res?.code).toContain('window.__gtR');
     expect(res?.code).toContain('window.__gtL');
+    expect(res?.code).toContain('localeCookieName: "app_loc"');
+    expect(res?.code).toContain('enableI18nCookieName: "app_i18n"');
+    // User config spreads after documentLocale so explicit locale wins over window.__gtL
+    const gtLPos = res!.code.indexOf('window.__gtL');
+    const cfgSpreadPos = res!.code.indexOf('...cfg');
+    expect(gtLPos).toBeGreaterThan(-1);
+    expect(cfgSpreadPos).toBeGreaterThan(gtLPos);
     expect(res?.code).not.toMatch(/\bconst __gt\b/);
     expect(res?.code).not.toMatch(/\bconst __gtM\b/);
   });
 
-  it('rejects eager module-load t calls while allowing lazy wrappers and render-time functions', () => {
+  it('rejects eager module-load t calls including local callback helpers while allowing lazy wrappers and render-time functions', () => {
     const eagerCases = [
       `import { t } from 'gt-react'; export const label = t\`Direct\`;`,
       `import { t } from 'gt-react'; export const label = (() => t\`IIFE\`)();`,
       `import { t } from 'gt-react'; const helper = () => t\`Helper\`; export const label = helper();`,
+      `import { t } from 'gt-react'; function run(cb) { return cb(); } export const label = run(() => t\`Local CB\`);`,
       `import { t } from 'gt-react'; export const items = [1, 2].map(() => t\`Array map\`);`,
       `import { t } from 'gt-react'; const keys = Object.keys({ a: 1 }); export const labels = keys.map(() => t\`Object keys\`);`,
       `import { t } from 'gt-react'; export const labels = Array.from([1], () => t\`Array from\`);`,
@@ -239,6 +278,7 @@ describe('splice module transform', () => {
 
     const lazyCases = [
       `import { t } from 'gt-react'; export function Comp() { return t\`Render\`; }`,
+      `import { t } from 'gt-react'; function defer(cb) { return () => cb(); } export const getLabel = defer(() => t\`Deferred\`);`,
       `import { t } from 'gt-react'; export const lazy = Seq([1]).map(() => t\`Lazy seq\`);`,
       `import { t } from 'gt-react'; export class Box { label = () => t\`Instance\`; }`,
     ];
@@ -288,10 +328,11 @@ describe('replaceSlotPlaceholders & formatSpliceHeader', () => {
     expect(rewritten!.code).toContain('__gt[0]');
     expect(rewritten!.code.length).toBe(input.length);
 
-    const expectedId = computeChunkId([hA, hB]);
-    expect(formatSpliceHeader(state, [hA, hB])).toBe(
+    const expectedId = computeChunkId([hA, hB], 'assets/app.js');
+    expect(formatSpliceHeader(state, [hA, hB], 'assets/app.js')).toBe(
       `const __gt=__gtM("${expectedId}",["Alpha",null]);\n`
     );
+    expect(computeChunkId([hA, hB], 'assets/other.js')).not.toBe(expectedId);
   });
 });
 
@@ -306,6 +347,19 @@ describe('emitSpliceBundle + gt-edge integration', () => {
       source: ['Hi ', ['name']],
       dataFormat: 'MESSAGE_TREE',
     });
+    const hJaPlural = hashSource({
+      source: [
+        [
+          'count',
+          'plural',
+          {
+            one: ['1 item for ', ['owner']],
+            other: [0, ' items'],
+          },
+        ],
+      ],
+      dataFormat: 'MESSAGE_TREE',
+    });
 
     const dir = makeTempProject({
       '_gt/fr.json': JSON.stringify({
@@ -313,10 +367,20 @@ describe('emitSpliceBundle + gt-edge integration', () => {
         [hLazy]: 'Note paresseuse',
         [hBroken]: ['Salut ', ['wrongVar']],
       }),
+      '_gt/ja.json': JSON.stringify({
+        [hTitle]: 'こんにちは',
+        // Japanese has no `one` plural form, so omitting `owner` is valid for `ja`.
+        [hJaPlural]: [['count', 'plural', { other: [0, ' 件'] }]],
+      }),
     });
 
     const state = resolveSpliceConfig(
-      makeGTConfig(path.join(dir, '_gt/[locale].json'), ['en', 'fr', 'es']),
+      makeGTConfig(path.join(dir, '_gt/[locale].json'), [
+        'en',
+        'fr',
+        'ja',
+        'es',
+      ]),
       { mode: 'splice', cspNonce: 'csp-xyz' },
       { framework: 'vite', compileTimeHash: true }
     );
@@ -337,11 +401,28 @@ describe('emitSpliceBundle + gt-edge integration', () => {
       kind: 'tree',
       defaultValue: ['Hi ', ['name']],
     });
+    state.slots.set(hJaPlural, {
+      hash: hJaPlural,
+      kind: 'tree',
+      defaultValue: [
+        [
+          'count',
+          'plural',
+          {
+            one: ['1 item for ', ['owner']],
+            other: [0, ' items'],
+          },
+        ],
+      ],
+    });
 
     const entryCode = `export const title = __gt[0]; export const load = () => import("./lazy.js");`;
-    const lazyCode = `export const note = [__gt[0], __gt[1]];`;
+    const twinCode = `export const twin = __gt[0];`;
+    const lazyCode = `export const note = [__gt[0], __gt[1], __gt[2]];`;
     state.chunkSlots.set('assets/entry.js', [hTitle]);
-    state.chunkSlots.set('assets/lazy.js', [hBroken, hLazy].sort());
+    state.chunkSlots.set('assets/twin.js', [hTitle]);
+    const lazySorted = [hBroken, hJaPlural, hLazy].sort();
+    state.chunkSlots.set('assets/lazy.js', lazySorted);
 
     const bundle: SpliceBundle = {
       'assets/entry.js': {
@@ -350,6 +431,13 @@ describe('emitSpliceBundle + gt-edge integration', () => {
         code: entryCode,
         imports: [],
         dynamicImports: ['assets/lazy.js'],
+      } as unknown as SpliceBundle[string],
+      'assets/twin.js': {
+        type: 'chunk',
+        fileName: 'assets/twin.js',
+        code: twinCode,
+        imports: [],
+        dynamicImports: [],
       } as unknown as SpliceBundle[string],
       'assets/lazy.js': {
         type: 'chunk',
@@ -362,7 +450,7 @@ describe('emitSpliceBundle + gt-edge integration', () => {
         type: 'asset',
         fileName: 'index.html',
         source:
-          '<!doctype html><html><head><link rel="modulepreload" href="/assets/lazy.js"><script type="module" src="/assets/entry.js"></script></head><body></body></html>',
+          '<!doctype html><html lang="en"><head><title>Using <script type="module" src="/assets/entry.js"> tags</title><link rel="modulepreload" href="/assets/lazy.js"><script type="module" src="/assets/entry.js"></script></head><body><textarea><script type="module" src="/assets/entry.js"></script></textarea></body></html>',
       },
     };
 
@@ -382,17 +470,26 @@ describe('emitSpliceBundle + gt-edge integration', () => {
     expect(result.invalidTranslations).toHaveLength(1);
     expect(result.invalidTranslations[0]).toContain(`fr: ${hBroken}`);
 
+    const entryId = computeChunkId([hTitle], 'assets/entry.js');
+    const twinId = computeChunkId([hTitle], 'assets/twin.js');
+    expect(twinId).not.toBe(entryId);
+
     const entryOut = (bundle['assets/entry.js'] as unknown as { code: string })
       .code;
-    const lazyId = computeChunkId([hBroken, hLazy].sort());
-    expect(entryOut).toContain(
-      `const __gt=__gtM("${computeChunkId([hTitle])}",["Hello"]);\n`
-    );
+    const lazyId = computeChunkId(lazySorted, 'assets/lazy.js');
+    expect(entryOut).toContain(`const __gt=__gtM("${entryId}",["Hello"]);\n`);
     expect(entryOut).toContain(
       `__gtM.i(()=>import("./lazy.js"),["${lazyId}"])`
     );
 
     const frHtml = emitted['_gt/headers/fr/index.html'];
+    expect(frHtml).toContain('<html lang="fr">');
+    expect(frHtml).toContain(
+      '<title>Using <script type="module" src="/assets/entry.js"> tags</title>'
+    );
+    expect(frHtml).toContain(
+      '<textarea><script type="module" src="/assets/entry.js"></script></textarea>'
+    );
     expect(frHtml).toContain('<script type="importmap" nonce="csp-xyz">');
     expect(frHtml).toContain('<script nonce="csp-xyz">(function(){');
     expect(frHtml).toContain('/_gt/fr/');
@@ -400,6 +497,9 @@ describe('emitSpliceBundle + gt-edge integration', () => {
     // Feed emitted assets straight into PR #3116's gt-edge handler!
     const assets: Record<string, string> = {
       '/assets/entry.js': entryOut,
+      '/assets/twin.js': (
+        bundle['assets/twin.js'] as unknown as { code: string }
+      ).code,
       '/assets/lazy.js': (
         bundle['assets/lazy.js'] as unknown as { code: string }
       ).code,
@@ -425,7 +525,9 @@ describe('emitSpliceBundle + gt-edge integration', () => {
       })
     );
     expect(frDoc?.status).toBe(200);
-    expect(await frDoc?.text()).toContain('/_gt/fr/');
+    const frDocText = await frDoc!.text();
+    expect(frDocText).toContain('<html lang="fr">');
+    expect(frDocText).toContain('/_gt/fr/');
 
     // Localized chunk spliced on the fly
     const frHash = manifest.chunks['/assets/entry.js'].locales.fr.hash;
@@ -434,24 +536,120 @@ describe('emitSpliceBundle + gt-edge integration', () => {
     );
     expect(frChunk?.status).toBe(200);
     expect(await frChunk?.text()).toContain(
-      `const __gt=__gtM("${computeChunkId([hTitle])}",["Bonjour"]);`
+      `const __gt=__gtM("${entryId}",["Bonjour"]);`
     );
 
-    // /_gt/switch returns { chunks: { [id]: [...] } } with $f fallback on broken translation
+    // /_gt/switch returns { chunks: { [id]: [...] } } with public, no-cache and $f fallback on broken translation
     const swRes = await edge.handle(
       new Request(`https://app.example/_gt/switch?locale=fr&chunks=${lazyId}`)
     );
     expect(swRes?.status).toBe(200);
+    expect(swRes?.headers.get('cache-control')).toBe('public, no-cache');
+    const swEtag1 = swRes?.headers.get('etag');
+    expect(swEtag1).toBeTruthy();
     const swJson = (await swRes?.json()) as {
       chunks: Record<string, unknown[]>;
     };
-    const sorted = [hBroken, hLazy].sort();
-    expect(swJson.chunks[lazyId][sorted.indexOf(hLazy)]).toBe(
+    expect(swJson.chunks[lazyId][lazySorted.indexOf(hLazy)]).toBe(
       'Note paresseuse'
     );
-    expect(swJson.chunks[lazyId][sorted.indexOf(hBroken)]).toEqual({
+    expect(swJson.chunks[lazyId][lazySorted.indexOf(hBroken)]).toEqual({
       $f: ['Hi ', ['name']],
     });
+
+    // Japanese plural translation passed locale-aware validation and is present in /_gt/switch
+    const jaRes = await edge.handle(
+      new Request(`https://app.example/_gt/switch?locale=ja&chunks=${lazyId}`)
+    );
+    const jaJson = (await jaRes?.json()) as {
+      chunks: Record<string, unknown[]>;
+    };
+    expect(jaJson.chunks[lazyId][lazySorted.indexOf(hJaPlural)]).toEqual([
+      ['count', 'plural', { other: [0, ' 件'] }],
+    ]);
+
+    // A second build with edited French translation produces a new ETag and revalidates /_gt/switch
+    fs.writeFileSync(
+      path.join(dir, '_gt/fr.json'),
+      JSON.stringify({
+        [hTitle]: 'Salut',
+        [hLazy]: 'Note mise à jour',
+      })
+    );
+    const bundle2: SpliceBundle = {
+      'assets/entry.js': {
+        type: 'chunk',
+        fileName: 'assets/entry.js',
+        code: entryCode,
+        imports: [],
+        dynamicImports: ['assets/lazy.js'],
+      } as unknown as SpliceBundle[string],
+      'assets/twin.js': {
+        type: 'chunk',
+        fileName: 'assets/twin.js',
+        code: twinCode,
+        imports: [],
+        dynamicImports: [],
+      } as unknown as SpliceBundle[string],
+      'assets/lazy.js': {
+        type: 'chunk',
+        fileName: 'assets/lazy.js',
+        code: lazyCode,
+        imports: [],
+        dynamicImports: [],
+      } as unknown as SpliceBundle[string],
+      'index.html': {
+        type: 'asset',
+        fileName: 'index.html',
+        source:
+          '<!doctype html><html lang="en"><head><script type="module" src="/assets/entry.js"></script></head><body></body></html>',
+      },
+    };
+    const emitted2: Record<string, string> = {};
+    await emitSpliceBundle(
+      {
+        emitFile: ({ fileName, source }) => {
+          emitted2[fileName] = source;
+        },
+      },
+      bundle2,
+      state,
+      { base: '/' }
+    );
+    const assets2: Record<string, string> = {
+      '/assets/entry.js': (
+        bundle2['assets/entry.js'] as unknown as { code: string }
+      ).code,
+      '/assets/twin.js': (
+        bundle2['assets/twin.js'] as unknown as { code: string }
+      ).code,
+      '/assets/lazy.js': (
+        bundle2['assets/lazy.js'] as unknown as { code: string }
+      ).code,
+      '/index.html': (bundle2['index.html'] as { source: string }).source,
+    };
+    for (const [fileName, source] of Object.entries(emitted2)) {
+      assets2[`/${fileName}`] = source;
+    }
+    const store2 = new MemoryAssetStore(assets2);
+    const edge2 = createGTEdgeHandler({
+      manifest: await manifestFromStore(store2),
+      store: store2,
+    });
+    const swRes2 = await edge2.handle(
+      new Request(`https://app.example/_gt/switch?locale=fr&chunks=${lazyId}`, {
+        headers: { 'if-none-match': swEtag1! },
+      })
+    );
+    expect(swRes2?.status).toBe(200);
+    expect(swRes2?.headers.get('cache-control')).toBe('public, no-cache');
+    expect(swRes2?.headers.get('etag')).not.toBe(swEtag1);
+    const swJson2 = (await swRes2?.json()) as {
+      chunks: Record<string, unknown[]>;
+    };
+    expect(swJson2.chunks[lazyId][lazySorted.indexOf(hLazy)]).toBe(
+      'Note mise à jour'
+    );
   });
 
   it('rejects circular static imports involving translated chunks', async () => {
@@ -601,5 +799,18 @@ describe('renderLiveSwitchScript runtime', () => {
     await win.__gtLive.e(true);
     expect(entrySlots).toEqual(['Bonjour']);
     expect(loaded.slots).toEqual(['Paresseux']);
+
+    // Region-only update notifies subscribers without fetching or reloading
+    const fetchesBeforeRegion = fetchMock.mock.calls.length;
+    const ticksBeforeRegion = ticks.mock.calls.length;
+    await (
+      win.__gtLive.r as (s: {
+        locale: string;
+        region?: string;
+        enableI18n: boolean;
+      }) => Promise<void>
+    )({ locale: 'fr', region: 'CA', enableI18n: true });
+    expect(ticks.mock.calls.length).toBe(ticksBeforeRegion + 1);
+    expect(fetchMock.mock.calls.length).toBe(fetchesBeforeRegion);
   });
 });

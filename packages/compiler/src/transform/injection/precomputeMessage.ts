@@ -87,15 +87,15 @@ export function buildPrecomputedCall({
       t.identifier(TRANSLATION_OPTION_KEYS.$_hash),
       t.stringLiteral(hash)
     ),
-    ...(splicedSlot === undefined
-      ? [t.objectProperty(t.identifier(TREE_KEY), t.valueToNode(tree))]
-      : [
+    t.objectProperty(t.identifier(TREE_KEY), t.valueToNode(tree)),
+    ...(splicedSlot !== undefined
+      ? [
           t.objectProperty(
-            t.identifier(TREE_KEY),
+            t.identifier(SPLICED_KEY),
             t.stringLiteral(splicedSlot)
           ),
-          t.objectProperty(t.identifier(SPLICED_KEY), t.booleanLiteral(true)),
-        ]),
+        ]
+      : []),
     ...Object.entries(metadata)
       .filter(([, value]) => value !== undefined)
       .map(([key, value]) =>

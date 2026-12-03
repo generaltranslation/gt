@@ -3,6 +3,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   type ReactNode,
 } from 'react';
 import { I18nStore } from '../i18n-store/I18nStore';
@@ -13,6 +14,7 @@ import {
   publishConditions,
   type Published,
 } from '../condition-store/publishedConditions';
+import { getLiveSwitch } from '../hooks/condition-store';
 import type { OnMissingTranslation } from '../hooks/utils/missing-translation';
 
 export type InternalGTProviderProps = {
@@ -28,6 +30,7 @@ export type InternalGTProviderProps = {
   i18nStore: I18nStore;
   // Custom override missing translation behavior for dev hot reload
   onMissingTranslation?: OnMissingTranslation;
+  syncLiveKey?: string;
 };
 
 // ===== Component ===== //
@@ -55,6 +58,7 @@ export function InternalGTProvider({
   setEnableI18n,
   i18nStore,
   onMissingTranslation,
+  syncLiveKey,
 }: InternalGTProviderProps) {
   const value = useMemo(
     () => ({
@@ -88,6 +92,16 @@ export function InternalGTProvider({
 
   // A provider inside another covers part of the app, so only the outer one answers for it.
   const nested = useContext(GTContext) !== undefined;
+  const lastLiveKeyRef = useRef(syncLiveKey);
+  useEffect(() => {
+    if (syncLiveKey === undefined || lastLiveKeyRef.current === syncLiveKey) {
+      return;
+    }
+    lastLiveKeyRef.current = syncLiveKey;
+    if (!nested) {
+      void getLiveSwitch()?.r?.({ locale, region, enableI18n });
+    }
+  }, [syncLiveKey, nested, locale, region, enableI18n]);
 
   return (
     <GTContext.Provider value={value}>

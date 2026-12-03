@@ -3,7 +3,9 @@ import path from 'node:path';
 import type {
   GTCompilerOptions,
   GTConfig,
+  GTDeliveryConfig,
   GTParsingFlags,
+  GTSplitDeliveryOptions,
 } from 'generaltranslation';
 import {
   createDiagnosticMessage,
@@ -31,26 +33,6 @@ function createCompilerUnresolvedError(error: unknown): string {
   });
 }
 
-export type GTReactDeliveryConfig =
-  | 'splice'
-  | { mode: 'inline' }
-  | {
-      mode: 'split';
-      by?: 'chunk' | 'module';
-      minifyHashes?: boolean;
-      naming?: 'token' | 'map';
-      requestCost?: number;
-      previous?: string;
-    }
-  | {
-      mode: 'splice';
-      chunkPrefix?: string;
-      headersPrefix?: string;
-      cookieName?: string;
-      enableI18nCookieName?: string;
-      cspNonce?: string;
-    };
-
 /** The options accepted by `gtReact(options)` and forwarded to `@generaltranslation/compiler`. */
 export type GTReactVitePluginOptions = GTCompilerOptions &
   Pick<GTParsingFlags, 'autoderive' | 'devHotReload'> &
@@ -66,14 +48,9 @@ export type GTReactVitePluginOptions = GTCompilerOptions &
     gtConfig?: Partial<GTConfig>;
     autoJsxImportSource?: string;
     precomputeMessages?: boolean;
-    delivery?: GTReactDeliveryConfig;
-    experimentalSplitTranslations?: {
+    delivery?: GTDeliveryConfig;
+    experimentalSplitTranslations?: Omit<GTSplitDeliveryOptions, 'mode'> & {
       enabled?: boolean;
-      by?: 'chunk' | 'module';
-      minifyHashes?: boolean;
-      naming?: 'token' | 'map';
-      requestCost?: number;
-      previous?: string;
     };
     /** Optional app root directory to resolve `@generaltranslation/compiler` from. */
     root?: string;

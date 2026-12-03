@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import traverse from '@babel/traverse';
+import { parse as parseHtml, type DefaultTreeAdapterMap } from 'parse5';
 import { validateMessageTree, type MessageTree } from '@generaltranslation/icu';
 import { checkTranslation } from '@generaltranslation/icu/convert';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
@@ -67,8 +68,6 @@ type LiveSwitchBootstrapConfig = {
 };
 
 const JS_FILE = /\.[cm]?js$/;
-const HTML_ATTR_RE =
-  /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
 
 const createUnreplacedPlaceholderError = (file: string) =>
   createDiagnosticMessage({
@@ -116,7 +115,7 @@ export async function emitSpliceBundle(
       state.chunkSlots.set(chunk.fileName, slotHashes);
     }
     translated.set(chunk.fileName, slotHashes);
-    chunkIds.set(chunk.fileName, computeChunkId(slotHashes));
+    chunkIds.set(chunk.fileName, computeChunkId(slotHashes, chunk.fileName));
   }
 
   const files = [...translated.keys()].sort(compareStrings);
@@ -128,7 +127,7 @@ export async function emitSpliceBundle(
   const bodyHashes = new Map<string, string>();
   for (const file of files) {
     const chunk = bundle[file] as SpliceChunk;
-    const header = formatSpliceHeader(state, translated.get(file)!);
+    const header = formatSpliceHeader(state, translated.get(file)!, file);
     if (!chunk.code.startsWith(header)) {
       const code = chunk.code;
       chunk.code = header + code;
@@ -186,7 +185,7 @@ export async function emitSpliceBundle(
         if (slot?.kind !== 'tree') return translation ?? null;
         const source = slot.defaultValue as MessageTree;
         if (translation !== undefined) {
-          const problem = findTranslationProblem(source, translation);
+          const problem = findTranslationProblem(source, translation, locale);
           if (problem === undefined) return translation;
           invalidTranslations.push(`${locale}: ${hash} (${problem})`);
         }
@@ -229,6 +228,7 @@ export async function emitSpliceBundle(
     const source = readHtml(primaryHtml);
     primaryHtml.source = localizeDocument(source, {
       base,
+      locale: state.defaultLocale,
       localizedUrls: new Map(),
       imports: {},
       bootstrapScript: makeScript(state.defaultLocale),
@@ -250,6 +250,7 @@ export async function emitSpliceBundle(
         fileName,
         source: localizeDocument(source, {
           base,
+          locale,
           localizedUrls,
           imports: createImportMap(
             chunks,
@@ -269,6 +270,7 @@ export async function emitSpliceBundle(
       if (doc === primaryHtml) continue;
       doc.source = localizeDocument(readHtml(doc), {
         base,
+        locale: state.defaultLocale,
         localizedUrls: new Map(),
         imports: {},
         bootstrapScript: makeScript(state.defaultLocale),
@@ -311,15 +313,20 @@ export async function emitSpliceBundle(
 
 function findTranslationProblem(
   source: MessageTree,
-  translation: unknown
+  translation: unknown,
+  locale: string
 ): string | undefined {
   const invalid = validateMessageTree(translation);
   if (invalid) return invalid.message;
   try {
-    return checkTranslation(source, {
-      tree: translation as MessageTree,
-      formats: {},
-    });
+    return checkTranslation(
+      source,
+      {
+        tree: translation as MessageTree,
+        formats: {},
+      },
+      { locale }
+    );
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }
@@ -497,16 +504,21 @@ function createImportMap(
   );
 }
 
+type HtmlElement = DefaultTreeAdapterMap['element'];
+type HtmlParent = DefaultTreeAdapterMap['parentNode'];
+
 function localizeDocument(
   html: string,
   {
     base,
+    locale,
     localizedUrls,
     imports,
     bootstrapScript,
     cspNonce,
   }: {
     base: string;
+    locale: string;
     localizedUrls: ReadonlyMap<string, string>;
     imports: Record<string, string>;
     bootstrapScript: string;
@@ -522,124 +534,84 @@ function localizeDocument(
   let headInsertAt = -1;
   let firstScriptAt = -1;
   let scriptNonce: string | undefined;
+  let htmlLangUpdated = false;
 
-  for (let i = 0; i < html.length; ) {
-    const lt = html.indexOf('<', i);
-    if (lt === -1) break;
-    i = lt;
-    if (html.startsWith('<!--', i)) {
-      const end = html.indexOf('-->', i + 4);
-      i = end === -1 ? html.length : end + 3;
-      continue;
-    }
-    if (html.startsWith('<![CDATA[', i)) {
-      const end = html.indexOf(']]>', i + 9);
-      i = end === -1 ? html.length : end + 3;
-      continue;
-    }
-    if (
-      html.startsWith('<!', i) ||
-      html.startsWith('<?', i) ||
-      html[i + 1] === '/'
-    ) {
-      const end = html.indexOf('>', i + 2);
-      i = end === -1 ? html.length : end + 1;
-      continue;
-    }
-    const nameMatch = /^<([A-Za-z][A-Za-z0-9-]*)/.exec(html.slice(i));
-    if (!nameMatch) {
-      i++;
-      continue;
-    }
-    const tagName = nameMatch[1].toLowerCase();
-    const attrsOffset = i + nameMatch[0].length;
-    let tagEnd = attrsOffset;
-    while (tagEnd < html.length && html[tagEnd] !== '>') {
-      const ch = html[tagEnd];
-      if (ch === '"' || ch === "'") {
-        const close = html.indexOf(ch, tagEnd + 1);
-        tagEnd = close === -1 ? html.length : close + 1;
-      } else {
-        tagEnd++;
-      }
-    }
-    const attrsText = html.slice(attrsOffset, tagEnd);
-    const afterTag = tagEnd < html.length ? tagEnd + 1 : html.length;
-    const attrs = new Map<
-      string,
-      { value: string; start: number; end: number }
-    >();
-    HTML_ATTR_RE.lastIndex = 0;
-    for (
-      let m = HTML_ATTR_RE.exec(attrsText);
-      m;
-      m = HTML_ATTR_RE.exec(attrsText)
-    ) {
-      const val = m[2] ?? m[3] ?? m[4] ?? '';
-      const raw = m[0];
-      const eq = raw.indexOf('=');
-      let start = attrsOffset + m.index + raw.length;
-      let end = start;
-      if (eq !== -1) {
-        const afterEq = raw.slice(eq + 1);
-        const leadWs = afterEq.length - afterEq.trimStart().length;
-        const quoted = m[2] !== undefined || m[3] !== undefined;
-        start = attrsOffset + m.index + eq + 1 + leadWs + (quoted ? 1 : 0);
-        end = start + val.length;
-      }
-      attrs.set(m[1].toLowerCase(), { value: val, start, end });
-    }
+  const doc = parseHtml(html, { sourceCodeLocationInfo: true });
+  const getAttr = (el: HtmlElement, name: string) =>
+    el.attrs.find((attr) => attr.name === name)?.value;
 
-    if (tagName === 'head' && headInsertAt === -1) headInsertAt = afterTag;
-    if (tagName === 'script' && firstScriptAt === -1) firstScriptAt = lt;
-    if (tagName === 'script' && scriptNonce === undefined) {
-      scriptNonce = attrs.get('nonce')?.value;
-    }
-    if (tagName === 'script') {
-      if (attrs.get('type')?.value.trim().toLowerCase() === 'module') {
-        const src = attrs.get('src');
-        const localized = src ? byUrl.get(src.value) : undefined;
-        if (src && localized) {
-          edits.push({
-            start: src.start,
-            end: src.end,
-            replacement: localized,
-          });
+  const walk = (parent: HtmlParent) => {
+    for (const node of parent.childNodes) {
+      if (!('tagName' in node)) continue;
+      const el = node as HtmlElement;
+      const loc = el.sourceCodeLocation;
+      const startTag = loc?.startTag;
+      if (startTag) {
+        if (el.tagName === 'html' && !htmlLangUpdated) {
+          htmlLangUpdated = true;
+          const langLoc = loc?.attrs?.lang;
+          const langAttr = `lang="${escapeHtmlAttr(locale)}"`;
+          if (langLoc) {
+            edits.push({
+              start: langLoc.startOffset,
+              end: langLoc.endOffset,
+              replacement: langAttr,
+            });
+          } else {
+            const insertPos =
+              startTag.endOffset -
+              (html[startTag.endOffset - 2] === '/' ? 2 : 1);
+            edits.push({
+              start: insertPos,
+              end: insertPos,
+              replacement: ` ${langAttr}`,
+            });
+          }
+        }
+        if (el.tagName === 'head' && headInsertAt === -1) {
+          headInsertAt = startTag.endOffset;
+        }
+        if (el.tagName === 'script') {
+          if (firstScriptAt === -1) firstScriptAt = startTag.startOffset;
+          if (scriptNonce === undefined) scriptNonce = getAttr(el, 'nonce');
+          if (getAttr(el, 'type')?.trim().toLowerCase() === 'module') {
+            const src = getAttr(el, 'src');
+            const srcLoc = loc?.attrs?.src;
+            const localized = src ? byUrl.get(src) : undefined;
+            if (srcLoc && localized) {
+              edits.push({
+                start: srcLoc.startOffset,
+                end: srcLoc.endOffset,
+                replacement: `src="${escapeHtmlAttr(localized)}"`,
+              });
+            }
+          }
+        }
+        if (
+          el.tagName === 'link' &&
+          getAttr(el, 'rel')
+            ?.toLowerCase()
+            .split(/\s+/)
+            .includes('modulepreload')
+        ) {
+          const href = getAttr(el, 'href');
+          const hrefLoc = loc?.attrs?.href;
+          const localized = href ? byUrl.get(href) : undefined;
+          if (hrefLoc && localized) {
+            edits.push({
+              start: hrefLoc.startOffset,
+              end: hrefLoc.endOffset,
+              replacement: `href="${escapeHtmlAttr(localized)}"`,
+            });
+          }
         }
       }
-      const close = new RegExp(`</script(?=[\\s/>])[^>]*>`, 'i').exec(
-        html.slice(afterTag)
-      );
-      i = close ? afterTag + close.index + close[0].length : html.length;
-      continue;
-    }
-    if (tagName === 'style') {
-      const close = new RegExp(`</style(?=[\\s/>])[^>]*>`, 'i').exec(
-        html.slice(afterTag)
-      );
-      i = close ? afterTag + close.index + close[0].length : html.length;
-      continue;
-    }
-    if (
-      tagName === 'link' &&
-      attrs
-        .get('rel')
-        ?.value.toLowerCase()
-        .split(/\s+/)
-        .includes('modulepreload')
-    ) {
-      const href = attrs.get('href');
-      const localized = href ? byUrl.get(href.value) : undefined;
-      if (href && localized) {
-        edits.push({
-          start: href.start,
-          end: href.end,
-          replacement: localized,
-        });
+      if ('childNodes' in el && el.childNodes.length) {
+        walk(el);
       }
     }
-    i = afterTag;
-  }
+  };
+  walk(doc);
 
   const nonce =
     cspNonce !== undefined
@@ -681,7 +653,7 @@ export function renderLiveSwitchScript(
     `var C=typeof document!=="undefined"?document.cookie:"",E=!${disabled}.test(C),A=I;` +
     `if(!E){var m=${saved}.exec(C);if(m)try{var d=decodeURIComponent(m[1]);if(d)A=d;}catch(e){}if(typeof document!=="undefined"&&document.documentElement)document.documentElement.lang=D;}` +
     `else if(I!==D){window.__gtL=I;}` +
-    `var cur=E?A:D,al=I,cl=A,ce=E,ca=Object.create(null),rg=Object.create(null),inf=Object.create(null),sb=new Set(),vr=0,sq=0,sl,eo;` +
+    `var cur=E?A:D,al=I,cl=A,ce=E,cr,rs=0,ca=Object.create(null),rg=Object.create(null),inf=Object.create(null),sb=new Set(),vr=0,sq=0,sl,eo;` +
     `function sy(){for(var id in rg){var ls=rg[id];for(var j=0;j<ls.length;j++)if(ls[j].l!==cur)return;}al=cur;}` +
     `function nt(){vr++;sb.forEach(function(f){f();});}` +
     `function fb(){location.reload();}` +
@@ -691,14 +663,14 @@ export function renderLiveSwitchScript(
     `function en(lc,ids){var mp=ca[lc],wt=[],ms=[],sn=Object.create(null);for(var i=0;i<ids.length;i++){var id=ids[i];if(sn[id]||(mp&&mp[id]))continue;sn[id]=1;var k=lc+"\\0"+id;if(inf[k])wt.push(inf[k]);else ms.push(id);}if(ms.length){ms.sort();for(var b=0;b<ms.length;b+=B){var slc=ms.slice(b,b+B),p=fB(lc,slc);wt.push(p);for(var j=0;j<slc.length;j++){(function(id,pr){var k=lc+"\\0"+id;inf[k]=pr;pr.then(function(){if(inf[k]===pr)delete inf[k];},function(){if(inf[k]===pr)delete inf[k];});})(slc[j],p);}}}return wt.length?Promise.all(wt).then(function(){}):Promise.resolve();}` +
     `function M(id,ar){var mp=ca[I]||(ca[I]=Object.create(null));if(!mp[id])mp[id]=ar.slice();var e={s:ar,l:I};(rg[id]||(rg[id]=[])).push(e);if(cur!==I){var tg=cur,cd=ca[tg]&&ca[tg][id];if(cd){if(!pt(e,cd,tg))fb();else sy();}else{en(tg,[id]).then(function(){if(cur!==tg||e.l===tg)return;var nx=ca[tg]&&ca[tg][id];if(pt(e,nx,tg)){sy();nt();}else fb();},function(){if(cur===tg)fb();});}}return ar;}` +
     `M.i=function(ld,ids){function go(n){if(cur===I)return ld();var tg=cur;return en(tg,ids).then(function(){if(cur===tg)return ld();if(n<4)return go(n+1);throw new Error("slot switch");},function(err){if(cur!==tg&&n<4)return go(n+1);throw err;});}return go(0);};` +
-    `function sw(slc,ll,eb){var ms=++sq,ids=[];for(var id in rg){var ls=rg[id];for(var j=0;j<ls.length;j++){if(ls[j].l!==slc){ids.push(id);break;}}}if(!ids.length&&slc===cur&&ll===cl&&eb===ce){al=slc;return Promise.resolve();}if(sl===undefined)sl=cl;if(eo===undefined&&eb!==ce)eo=ce;cur=slc;A=ll;` +
-    `var dn=function(){if(sq!==ms)return;if(ids.length&&!ap(slc,ids)){fb();return;}al=slc;cl=ll;ce=eb;sl=ll;if(eo!==undefined||eb!==true)eo=eb;if(typeof document!=="undefined"&&document.documentElement)document.documentElement.lang=eb?ll:D;nt();};` +
+    `function sw(slc,ll,eb,gn,hr){var ms=++sq,ids=[];for(var id in rg){var ls=rg[id];for(var j=0;j<ls.length;j++){if(ls[j].l!==slc){ids.push(id);break;}}}if(!ids.length&&slc===cur&&ll===cl&&eb===ce){al=slc;if(hr&&(gn!==cr||!rs)){cr=gn;rs=1;nt();}return Promise.resolve();}if(sl===undefined)sl=cl;if(eo===undefined&&eb!==ce)eo=ce;cur=slc;A=ll;` +
+    `var dn=function(){if(sq!==ms)return;if(ids.length&&!ap(slc,ids)){fb();return;}al=slc;cl=ll;ce=eb;if(hr){cr=gn;rs=1;}sl=ll;if(eo!==undefined||eb!==true)eo=eb;if(typeof document!=="undefined"&&document.documentElement)document.documentElement.lang=eb?ll:D;nt();};` +
     `var ac=true,mp=ca[slc];for(var i=0;i<ids.length;i++){if(!mp||!mp[ids[i]]){ac=false;break;}}if(ac){dn();return Promise.resolve();}return en(slc,ids).then(dn,function(){if(sq===ms)fb();});}` +
     `window.${config.callee}=M;` +
     `window.__gtLive={` +
-    `s:function(l){var eb=eo===undefined?ce:eo;return sw(eb?l:D,l,eb);},` +
-    `e:function(b){var eb=Boolean(b);return sw(eb?A:D,A,eb);},` +
-    `r:function(s){var eb=s.enableI18n!==false,l=s.locale||A;return sw(eb?l:D,l,eb);},` +
+    `s:function(l){var eb=eo===undefined?ce:eo;return sw(eb?l:D,l,eb,cr,0);},` +
+    `e:function(b){var eb=Boolean(b);return sw(eb?A:D,A,eb,cr,0);},` +
+    `r:function(s){var eb=s.enableI18n!==false,l=s.locale||A;return sw(eb?l:D,l,eb,s.region,"region"in s);},` +
     `u:function(f){sb.add(f);return function(){sb.delete(f);};},` +
     `v:function(){return vr;},` +
     `l:function(){return sl;},` +

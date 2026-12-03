@@ -242,12 +242,21 @@ try {
       window.__gtSentinel = 'alive';
     });
     requests.length = 0;
+    const switchResponses = [];
+    page.on('response', (res) => {
+      if (res.url().includes('/_gt/switch')) switchResponses.push(res);
+    });
     await page.locator('select').selectOption('fr');
     await verifyPageRender(page, 'fr');
     assert.equal(await page.evaluate(() => window.__gtSentinel), 'alive');
     assert(
       requests.some((u) => u.includes('/_gt/switch?locale=fr')),
       'Expected /_gt/switch request for fr'
+    );
+    assert.equal(
+      switchResponses.at(-1)?.headers()['cache-control'],
+      'public, no-cache',
+      'Expected /_gt/switch Cache-Control: public, no-cache'
     );
 
     requests.length = 0;
@@ -280,6 +289,11 @@ try {
       const freshReqs = [];
       freshPage.on('request', (r) => freshReqs.push(r.url()));
       await freshPage.goto(server.origin, { waitUntil: 'networkidle' });
+      assert.equal(
+        await freshPage.evaluate(() => document.documentElement.lang),
+        locale,
+        `Expected fresh ${locale} load to have <html lang="${locale}">`
+      );
       await verifyPageRender(freshPage, locale);
       assert(
         freshReqs.some(

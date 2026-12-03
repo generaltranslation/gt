@@ -7,12 +7,17 @@ import {
   LOAD_TRANSLATIONS,
   isCatalogLoader,
 } from '../chunk-translations/chunkTranslationsModule';
-import type { SpliceSlotKind } from './resolveSpliceConfig';
+import type {
+  SpliceSlotKind,
+  SpliceTranslationsState,
+} from './resolveSpliceConfig';
 import { createSlotPlaceholder } from './slotPlaceholders';
 
 const INITIALIZE_SPA = 'initializeGTSPA';
 const CACHE_URL = 'cacheUrl';
 const RELOAD_OPTION = '_reload';
+const LOCALE_COOKIE_OPTION = 'localeCookieName';
+const ENABLE_I18N_COOKIE_OPTION = 'enableI18nCookieName';
 const RESERVED_SPLICE_GLOBALS = ['__gt', '__gtM'] as const;
 const COMPUTED_HASH = /^[0-9a-f]{16}$/;
 
@@ -45,7 +50,10 @@ export function recordUnsplicedSite(
  * Strips `loadTranslations` and disables `cacheUrl` on `initializeGTSPA` calls
  * so spliced builds drop runtime catalog chunks and wire live-switch hooks.
  */
-export function dropSpliceCatalogLoader(ast: t.File): boolean {
+export function dropSpliceCatalogLoader(
+  ast: t.File,
+  splice?: Pick<SpliceTranslationsState, 'cookieName' | 'enableI18nCookieName'>
+): boolean {
   const locals = new Set<string>();
   const namespaces = new Set<string>();
   for (const stmt of ast.program.body) {
@@ -119,13 +127,30 @@ export function dropSpliceCatalogLoader(ast: t.File): boolean {
           t.objectExpression([])
         )
       );
+      const cookieProps = splice
+        ? [
+            t.objectProperty(
+              t.identifier(LOCALE_COOKIE_OPTION),
+              t.stringLiteral(splice.cookieName)
+            ),
+            t.objectProperty(
+              t.identifier(ENABLE_I18N_COOKIE_OPTION),
+              t.stringLiteral(splice.enableI18nCookieName)
+            ),
+          ]
+        : [];
       const noLoader = t.objectProperty(
         t.identifier(LOAD_TRANSLATIONS),
         t.identifier('undefined')
       );
       if (options === undefined) {
         args.push(
-          t.objectExpression([reloadFallback, documentLocale, disabled])
+          t.objectExpression([
+            reloadFallback,
+            documentLocale,
+            ...cookieProps,
+            disabled,
+          ])
         );
       } else if (t.isObjectExpression(options)) {
         const hasReload = options.properties.some((p) =>
@@ -138,16 +163,19 @@ export function dropSpliceCatalogLoader(ast: t.File): boolean {
           }
         }
         options.properties = options.properties.filter(isKeptOption);
-        if (!hasReload) options.properties.unshift(reloadFallback);
-        options.properties.push(documentLocale);
+        options.properties.unshift(
+          ...(hasReload ? [] : [reloadFallback]),
+          documentLocale
+        );
         if (spreads.length) options.properties.push(noLoader);
-        options.properties.push(disabled);
+        options.properties.push(...cookieProps, disabled);
       } else if (t.isExpression(options)) {
         if (t.isIdentifier(options)) dropLoaderFromSettings(callPath, options);
         args[0] = t.objectExpression([
           reloadFallback,
-          t.spreadElement(options),
           documentLocale,
+          t.spreadElement(options),
+          ...cookieProps,
           noLoader,
           disabled,
         ]);

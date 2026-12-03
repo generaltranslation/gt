@@ -5,16 +5,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { T } from '@generaltranslation/react-core/components';
 import {
   useEnableI18n,
+  useGT,
   useLocale,
+  useRegion,
   useSetEnableI18n,
   useSetLocale,
+  useSetRegion,
 } from '@generaltranslation/react-core/hooks';
+import { t } from 'gt-i18n';
 import {
   ReactI18nCache,
   initializeI18nConfig,
   setReactI18nCache,
 } from '@generaltranslation/react-core/pure';
 import { BrowserConditionStore } from '../../condition-store/BrowserConditionStore';
+import { initializeGTSPA } from '../../setup/initializeGTSPA';
 import { BrowserGTProvider } from '../BrowserGTProvider';
 import { GTProvider } from '../GTProvider.client';
 
@@ -81,6 +86,8 @@ beforeEach(() => {
   delete (window as LiveWindow).__gtLive;
   document.cookie =
     'generaltranslation.locale=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+  document.cookie =
+    'generaltranslation.region=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
   document.cookie =
     'generaltranslation.enable-i18n=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
   initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr', 'es'] });
@@ -285,5 +292,150 @@ describe('liveSwitch integration', () => {
     const inputAfter = container.querySelector('input')!;
     expect(inputAfter).toBe(inputBefore);
     expect(inputAfter.value).toBe('typed-by-user');
+  });
+
+  it('re-renders a component using imported t (with useLocale subscription) when a sibling switches locale', async () => {
+    const slots = ['Save'];
+    const live = createMockLiveSwitch('en');
+    live.r.mockImplementation(async (state) => {
+      slots[0] =
+        state.enableI18n && state.locale === 'fr' ? 'Enregistrer' : 'Save';
+      await live.s(state.enableI18n ? state.locale : 'en');
+    });
+    (window as LiveWindow).__gtLive = live.runtime;
+
+    await initializeGTSPA({ defaultLocale: 'en', locales: ['en', 'fr'] });
+
+    let setLocale!: (locale: string) => void;
+    function Picker() {
+      setLocale = useSetLocale();
+      return null;
+    }
+    function SplicedImportedT() {
+      useLocale();
+      return (
+        <output>
+          {(t as unknown as (site: object) => string)({
+            $_hash: '0123456789abcdef',
+            $_tree: 'Save',
+            $_spliced: slots[0],
+          })}
+        </output>
+      );
+    }
+
+    root = createRoot(container);
+    await act(async () => {
+      root!.render(
+        <>
+          <Picker />
+          <SplicedImportedT />
+        </>
+      );
+    });
+    expect(container.textContent).toBe('Save');
+
+    await act(async () => {
+      setLocale('fr');
+    });
+    expect(container.textContent).toBe('Enregistrer');
+  });
+
+  it('updates a provider-free useRegion consumer via setRegion without reloading', async () => {
+    const live = createMockLiveSwitch('en');
+    (window as LiveWindow).__gtLive = live.runtime;
+
+    await initializeGTSPA({ defaultLocale: 'en', locales: ['en', 'fr'] });
+
+    let setRegion!: (region: string | undefined) => void;
+    function Controls() {
+      setRegion = useSetRegion();
+      return null;
+    }
+    function RegionBadge() {
+      return <output>{useRegion() ?? 'none'}</output>;
+    }
+
+    root = createRoot(container);
+    await act(async () => {
+      root!.render(
+        <>
+          <Controls />
+          <RegionBadge />
+        </>
+      );
+    });
+    expect(container.textContent).toBe('none');
+
+    await act(async () => {
+      setRegion('CA');
+    });
+    expect(container.textContent).toBe('CA');
+    expect(live.r).toHaveBeenLastCalledWith({
+      locale: 'en',
+      region: 'CA',
+      enableI18n: true,
+    });
+  });
+
+  it('syncs __gtLive slots inside initializeGTSPA when explicit locale differs from document locale', async () => {
+    const live = createMockLiveSwitch('en');
+    (window as LiveWindow).__gtLive = live.runtime;
+
+    await initializeGTSPA({
+      defaultLocale: 'en',
+      locales: ['en', 'fr'],
+      locale: 'fr',
+    });
+
+    expect(live.r).toHaveBeenCalledWith({
+      locale: 'fr',
+      region: undefined,
+      enableI18n: true,
+    });
+    expect(live.runtime.c?.()).toBe('fr');
+  });
+
+  it('renders English source inside nested enableI18n={false} and default-locale providers on a French page', async () => {
+    const live = createMockLiveSwitch('fr');
+    (window as LiveWindow).__gtLive = live.runtime;
+
+    function SplicedLabel({ id }: { id: string }) {
+      const t = useGT();
+      return (
+        <span data-testid={id}>
+          {(t as unknown as (site: object) => string)({
+            $_hash: '0123456789abcdef',
+            $_tree: 'Hello source',
+            $_spliced: 'Bonjour slot',
+          })}
+        </span>
+      );
+    }
+
+    root = createRoot(container);
+    await act(async () => {
+      root!.render(
+        <BrowserGTProvider locale='fr' translations={{}}>
+          <SplicedLabel id='outer' />
+          <BrowserGTProvider locale='fr' enableI18n={false} translations={{}}>
+            <SplicedLabel id='disabled' />
+          </BrowserGTProvider>
+          <BrowserGTProvider locale='en' translations={{}}>
+            <SplicedLabel id='defaultLoc' />
+          </BrowserGTProvider>
+        </BrowserGTProvider>
+      );
+    });
+
+    expect(container.querySelector('[data-testid="outer"]')?.textContent).toBe(
+      'Bonjour slot'
+    );
+    expect(
+      container.querySelector('[data-testid="disabled"]')?.textContent
+    ).toBe('Hello source');
+    expect(
+      container.querySelector('[data-testid="defaultLoc"]')?.textContent
+    ).toBe('Hello source');
   });
 });

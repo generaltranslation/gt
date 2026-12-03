@@ -118,10 +118,10 @@ type SplicedFallbackTree = { $f: MessageTree };
  */
 export type PrecomputedMessage = MessageTreeHashMetadata & {
   $_hash?: string;
-  $_tree: MessageTree | SplicedFallbackTree;
+  $_tree: MessageTree;
   /** The formatting context of the tree's variables, when it is static. */
   $_formats?: MessageFormats;
-  $_spliced?: true;
+  $_spliced?: MessageTree | SplicedFallbackTree;
 };
 
 const NO_VALUES: Record<string, unknown> = {};
@@ -136,8 +136,9 @@ export function isPrecomputedMessage(
 /**
  * Renders a precomputed message like renderMessage renders its template:
  * the same lookup, validation, formatting, fallback and cutoff, and the
- * source without `lookupTranslation`. A spliced message is already in
- * `locale`, so it is formatted there without a lookup.
+ * source without `lookupTranslation`. A spliced slot matching `locale` is
+ * formatted directly without a catalog lookup while `$_tree` preserves the
+ * source message for disabled or mismatched-locale providers.
  */
 export function renderPrecomputedMessage(
   site: PrecomputedMessage,
@@ -146,47 +147,40 @@ export function renderPrecomputedMessage(
   locale: string,
   lookupTranslation: LookupTreeTranslation | undefined
 ): string {
-  const fallback = (site.$_tree as SplicedFallbackTree)?.$f;
-  const tree = fallback ?? (site.$_tree as MessageTree);
+  const tree = site.$_tree;
   const hash = site.$_hash ?? '';
-  const live = (
-    globalThis as {
-      __gtLive?: {
-        c?: () => string;
-        l?: () => string | undefined;
-      };
-    }
-  ).__gtLive;
-  const slotLocale = live?.c?.() ?? live?.l?.();
-  const slotMismatch =
-    site.$_spliced === true &&
-    slotLocale !== undefined &&
-    slotLocale !== locale;
   let translation: MessageTree | undefined;
-  if (site.$_spliced && !slotMismatch) {
-    translation = tree;
-    if (fallback) locale = getI18nConfig().getDefaultLocale();
-    lookupTranslation = undefined;
-  } else if (lookupTranslation) {
-    const entry = lookupTranslation(
-      tree,
-      createMessageTreeLookupOptions(tree, locale, site)
-    );
-    // The compiler built the site's own tree, the default locale's entry.
-    translation =
-      entry === tree ? tree : lookupTreeTranslation(entry, locale, hash);
-    if (slotMismatch && translation === undefined) {
-      translation = tree;
-      locale = fallback ? getI18nConfig().getDefaultLocale() : slotLocale;
-      lookupTranslation = undefined;
+  if (lookupTranslation) {
+    const spliced = site.$_spliced;
+    const live = (
+      globalThis as {
+        __gtLive?: {
+          c?: () => string;
+          l?: () => string | undefined;
+        };
+      }
+    ).__gtLive;
+    const slotLocale = live?.c?.() ?? live?.l?.();
+    if (
+      spliced !== undefined &&
+      (slotLocale === undefined || slotLocale === locale)
+    ) {
+      const fallback = (spliced as SplicedFallbackTree)?.$f;
+      translation =
+        fallback !== undefined ? undefined : (spliced as MessageTree);
+    } else {
+      const entry = lookupTranslation(
+        tree,
+        createMessageTreeLookupOptions(tree, locale, site)
+      );
+      // The compiler built the site's own tree, the default locale's entry.
+      translation =
+        entry === tree ? tree : lookupTreeTranslation(entry, locale, hash);
     }
-  } else if (slotMismatch) {
-    translation = tree;
-    locale = fallback ? getI18nConfig().getDefaultLocale() : slotLocale;
   }
 
   return formatTranslationOrSource(
-    site.$_spliced ? '' : tree,
+    tree,
     translation,
     values,
     formats,

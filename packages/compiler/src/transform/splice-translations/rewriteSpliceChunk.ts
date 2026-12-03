@@ -89,7 +89,10 @@ export function replaceSlotPlaceholders(
   }
   replaced += code.slice(cursor);
   state.chunkSlots.set(chunkFileName, slotHashes);
-  return { code: replaced, headerLine: formatSpliceHeader(state, slotHashes) };
+  return {
+    code: replaced,
+    headerLine: formatSpliceHeader(state, slotHashes, chunkFileName),
+  };
 }
 
 export function parseChunkAst(code: string, tokens = false) {
@@ -112,8 +115,13 @@ export function parseChunkAst(code: string, tokens = false) {
   }
 }
 
-export const computeChunkId = (slotHashes: readonly string[]) =>
+export const computeChunkId = (
+  slotHashes: readonly string[],
+  chunkFileName = ''
+) =>
   createHash('sha256')
+    .update(chunkFileName)
+    .update('\0')
     .update(slotHashes.join('\n'))
     .digest('base64url')
     .slice(0, 16);
@@ -129,13 +137,14 @@ export function rewriteSpliceChunk(
 
 export function formatSpliceHeader(
   state: SpliceTranslationsState,
-  slotHashes: readonly string[]
+  slotHashes: readonly string[],
+  chunkFileName = ''
 ): string {
   const edge = getSpliceEdgeSettings(state);
   const defaultSlots = slotHashes.map(
     (hash) => state.slots.get(hash)?.defaultValue ?? null
   );
-  return `${edge.headerDeclaration}${edge.callee}(${JSON.stringify(computeChunkId(slotHashes))},${stringifySlots(defaultSlots)});\n`;
+  return `${edge.headerDeclaration}${edge.callee}(${JSON.stringify(computeChunkId(slotHashes, chunkFileName))},${stringifySlots(defaultSlots)});\n`;
 }
 
 export function stringifySlots(slots: readonly unknown[]): string {
