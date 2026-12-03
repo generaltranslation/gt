@@ -129,15 +129,17 @@ export async function getMessages(
 }
 
 /**
- * An m that never translates: it renders the source in the default locale,
- * which is the library's in code paths without i18n.
+ * Renders the source text of a message on purpose, whatever the current
+ * locale, for text that must not follow it, such as a search index, a log
+ * line or an analytics label. It formats in the default locale, which is the
+ * library's where GT was never set up. To render the current locale, use an
+ * `m`: the one `useMessages()` or `getMessages()` returns, or the exported one
+ * where the package has it.
  *
  * @example
- * function label(m: M = mFallback) {
- *   return m(msg('Save'));
- * }
+ * const searchText = mSource(item.title).toLowerCase();
  */
-export const mFallback: M = ((
+export const mSource: M = ((
   message: string | Msg | null | undefined,
   values?: Record<string, unknown>
 ) => {

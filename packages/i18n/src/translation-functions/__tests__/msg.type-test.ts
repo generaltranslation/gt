@@ -2,7 +2,7 @@
 import {
   date,
   type M,
-  mFallback,
+  mSource,
   msg,
   type Msg,
   n,
@@ -26,9 +26,9 @@ export function validUsage(): unknown[] {
   const translated: string = m(save);
   const rendered: string = m(greeting);
   const missing: undefined = m(undefined);
-  const nothing: null = mFallback(null);
+  const nothing: null = mSource(null);
   const optional: string | undefined = m(maybe, { name });
-  const fallback: string = mFallback(button);
+  const fallback: string = mSource(button);
   return [
     message,
     button,
