@@ -35,6 +35,26 @@
       "types": "./dist/cloudflare.d.ts",
       "import": "./dist/cloudflare.js"
     },
+    "./vite": {
+      "types": "./dist/vite.d.ts",
+      "import": "./dist/vite.js"
+    },
+    "./tanstack-start": {
+      "types": "./dist/tanstack-start.d.ts",
+      "import": "./dist/tanstack-start.js"
+    },
+    "./astro": {
+      "types": "./dist/astro.d.ts",
+      "import": "./dist/astro.js"
+    },
+    "./astro/integration": {
+      "types": "./dist/astro-integration.d.ts",
+      "import": "./dist/astro-integration.js"
+    },
+    "./gatsby": {
+      "types": "./dist/gatsby.d.ts",
+      "import": "./dist/gatsby.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -66,6 +86,10 @@
     "translation",
     "edge",
     "cloudflare",
+    "tanstack-start",
+    "astro",
+    "gatsby",
+    "vite",
     "splice",
     "general-translation"
   ],
@@ -76,6 +100,7 @@
     "express": "^5.2.1",
     "tsdown": "catalog:",
     "typescript": "catalog:",
+    "vite": "^7.1.7",
     "vitest": "catalog:"
   }
 }

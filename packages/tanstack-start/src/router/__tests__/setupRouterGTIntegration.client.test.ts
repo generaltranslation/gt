@@ -324,4 +324,134 @@ describe.sequential('setupRouterGTIntegration client', () => {
     expect(appHydrate).toHaveBeenCalledOnce();
     expect(mockCreateOrUpdateBrowserConditionStore).toHaveBeenCalledOnce();
   });
+
+  it('registers router.invalidate on window.__gtLive.o when cookie routing is active', () => {
+    const previousWindow = (globalThis as { window?: unknown }).window;
+    const onSwitchCallbacks: Array<() => void> = [];
+    const registerOnSwitch = vi.fn((fn: () => void) => {
+      onSwitchCallbacks.push(fn);
+      return () => {};
+    });
+    (globalThis as { window?: unknown }).window = {
+      __gtLive: { o: registerOnSwitch },
+    };
+
+    try {
+      // Path-routed router does not register on __gtLive.o
+      const pathRouter = { ...createRouter(), invalidate: vi.fn() };
+      setupRouterGTIntegration({ router: pathRouter });
+      expect(registerOnSwitch).not.toHaveBeenCalled();
+
+      // Explicit localeRewrite: false registers router.invalidate
+      const optedOutRouter = { ...createRouter(), invalidate: vi.fn() };
+      setupRouterGTIntegration({
+        router: optedOutRouter,
+        localeRewrite: false,
+      });
+      expect(registerOnSwitch).toHaveBeenCalledTimes(1);
+      onSwitchCallbacks[0]();
+      expect(optedOutRouter.invalidate).toHaveBeenCalledOnce();
+
+      // Disabled localeRouting also registers router.invalidate
+      pluginModule.localeRoutingEnabled = false;
+      const cookieRouter = Object.assign(createRouter(), {
+        invalidate: vi.fn(),
+      });
+      setupRouterGTIntegration({ router: cookieRouter });
+      expect(registerOnSwitch).toHaveBeenCalledTimes(2);
+      onSwitchCallbacks[1]();
+      expect(cookieRouter.invalidate).toHaveBeenCalledOnce();
+
+      // Safe when router.invalidate or window.__gtLive is absent
+      const noInvalidateRouter = createRouter();
+      setupRouterGTIntegration({ router: noInvalidateRouter });
+      expect(registerOnSwitch).toHaveBeenCalledTimes(2);
+
+      (globalThis as { window?: unknown }).window = {};
+      const noLiveRouter = { ...createRouter(), invalidate: vi.fn() };
+      expect(() =>
+        setupRouterGTIntegration({ router: noLiveRouter })
+      ).not.toThrow();
+    } finally {
+      if (previousWindow === undefined) {
+        Reflect.deleteProperty(globalThis, 'window');
+      } else {
+        (globalThis as { window?: unknown }).window = previousWindow;
+      }
+    }
+  });
+
+  it('keeps GTRouterWrap condition snapshot current across disable-i18n and locale live switches in cookie-routing mode', async () => {
+    const previousWindow = (globalThis as { window?: unknown }).window;
+    const onSwitchCallbacks: Array<() => void> = [];
+    let liveLocale: string | undefined;
+    let liveEnableI18n: boolean | undefined;
+
+    (globalThis as { window?: unknown }).window = {
+      __gtLive: {
+        o: (fn: () => void) => {
+          onSwitchCallbacks.push(fn);
+          return () => {};
+        },
+        l: () => liveLocale,
+        g: () => liveEnableI18n,
+      },
+    };
+
+    try {
+      pluginModule.localeRoutingEnabled = false;
+      const cookieRouter = Object.assign(createRouter(), {
+        invalidate: vi.fn(),
+      });
+      setupRouterGTIntegration({ router: cookieRouter });
+
+      await cookieRouter.options.hydrate?.({
+        gt: {
+          locale: 'en',
+          region: undefined,
+          enableI18n: true,
+          translations: {},
+        },
+      });
+
+      const Wrap = cookieRouter.options.Wrap as unknown as WrapComponent;
+      expect(Wrap({ children: 'app' }).props.children.props).toMatchObject({
+        locale: 'en',
+        enableI18n: true,
+      });
+
+      // Step 1: disable i18n via cookie + live switch
+      mockConditionStore.getLocale.mockReturnValue('en');
+      mockConditionStore.getEnableI18n.mockReturnValue(false);
+      liveEnableI18n = false;
+      onSwitchCallbacks[0]();
+
+      expect(cookieRouter.invalidate).toHaveBeenCalledTimes(1);
+      expect(Wrap({ children: 'app' }).props.children.props).toMatchObject({
+        locale: 'en',
+        enableI18n: false,
+      });
+
+      // Step 2: switch locale to fr while i18n remains disabled
+      mockConditionStore.getLocale.mockReturnValue('fr');
+      mockConditionStore.getEnableI18n.mockReturnValue(false);
+      liveLocale = 'fr';
+      liveEnableI18n = false;
+      onSwitchCallbacks[0]();
+
+      expect(cookieRouter.invalidate).toHaveBeenCalledTimes(2);
+      expect(Wrap({ children: 'app' }).props.children.props).toMatchObject({
+        locale: 'fr',
+        enableI18n: false,
+      });
+    } finally {
+      mockConditionStore.getLocale.mockReturnValue('fr');
+      mockConditionStore.getEnableI18n.mockReturnValue(true);
+      if (previousWindow === undefined) {
+        Reflect.deleteProperty(globalThis, 'window');
+      } else {
+        (globalThis as { window?: unknown }).window = previousWindow;
+      }
+    }
+  });
 });

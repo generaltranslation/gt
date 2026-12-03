@@ -11,6 +11,7 @@ import {
   LOCALE_TOKEN_PATTERN,
 } from '../core/constants.js';
 import { hasControlCharacter } from '../core/routing.js';
+import { stripSlashes } from '../core/slashes.js';
 import type {
   AssetStore,
   GTChunkEntry,
@@ -496,6 +497,58 @@ export function validateManifest(input: unknown): ManifestValidationResult {
     issues.push({ path: 'chunks', message: 'must be an object' });
   }
 
+  const passthroughChunks: string[] = [];
+  if (input.passthroughChunks !== undefined) {
+    if (Array.isArray(input.passthroughChunks)) {
+      const seen = new Set<string>();
+      input.passthroughChunks.forEach((value: unknown, index: number) => {
+        const path = `passthroughChunks[${index}]`;
+        const file = readPath(value, path, issues);
+        if (file === undefined) return;
+        if (
+          (headersPrefix !== undefined && overlaps(file, headersPrefix)) ||
+          (chunkPrefix !== undefined && overlaps(file, chunkPrefix))
+        ) {
+          issues.push({
+            path,
+            message: 'must not be under chunkPrefix or headersPrefix',
+          });
+          return;
+        }
+        if (Object.hasOwn(chunks, file)) {
+          issues.push({ path, message: 'must not also be a key of chunks' });
+          return;
+        }
+        if (seen.has(file)) {
+          issues.push({ path, message: 'must not be listed twice' });
+          return;
+        }
+        seen.add(file);
+        passthroughChunks.push(file);
+      });
+      if (passthroughChunks.length > 0) {
+        const hashes = new Map<string, Set<string>>();
+        for (const chunk of Object.values(chunks)) {
+          for (const [locale, entry] of Object.entries(chunk.locales)) {
+            const set = hashes.get(locale) ?? new Set<string>();
+            set.add(entry.hash);
+            hashes.set(locale, set);
+          }
+        }
+        for (const [locale, set] of hashes) {
+          if (set.size > 1) {
+            issues.push({
+              path: 'passthroughChunks',
+              message: `need one hash per locale, but the chunks of "${locale}" have ${set.size}`,
+            });
+          }
+        }
+      }
+    } else {
+      issues.push({ path: 'passthroughChunks', message: 'must be an array' });
+    }
+  }
+
   const documents: Record<string, string> = {};
   if (input.documents !== undefined) {
     if (isRecord(input.documents)) {
@@ -567,6 +620,7 @@ export function validateManifest(input: unknown): ManifestValidationResult {
       enableI18nCookieName,
       localeHeader,
       chunks,
+      passthroughChunks,
       documents,
       liveSwitch,
       buildId,
@@ -606,9 +660,16 @@ export function defineManifest(input: GTSpliceManifestInput): GTSpliceManifest {
   return deepFreeze(result.manifest);
 }
 
+/** Where the manifest is under `headersPrefix`. */
+export function manifestPathFor(
+  headersPrefix: string = DEFAULT_HEADERS_PREFIX
+): string {
+  return `/${stripSlashes(headersPrefix)}/manifest.json`;
+}
+
 export function manifestFromStore(
   store: AssetStore,
-  manifestPath: string = `${DEFAULT_HEADERS_PREFIX}/manifest.json`
+  manifestPath: string = manifestPathFor()
 ): () => Promise<GTSpliceManifest> {
   let pending: Promise<GTSpliceManifest> | undefined;
   const load = async (): Promise<GTSpliceManifest> => {

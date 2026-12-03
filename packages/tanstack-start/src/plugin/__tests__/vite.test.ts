@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createServer } from 'vite';
+import { build, createServer } from 'vite';
 import type { Plugin, ResolvedConfig } from 'vite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { gtTanstackStart } from '../vite';
@@ -42,7 +42,8 @@ function findPlugin(plugins: Plugin[], name: string): Plugin | undefined {
 async function runTransform(
   plugin: Plugin,
   code: string,
-  id: string
+  id: string,
+  transformOptions?: { ssr?: boolean }
 ): Promise<string | null> {
   const transform = plugin.transform;
   if (!transform) throw new Error('Expected a transform hook');
@@ -51,7 +52,8 @@ async function runTransform(
   const result = await handler.call(
     {} as ThisParameterType<typeof handler>,
     code,
-    id
+    id,
+    transformOptions
   );
   if (!result) return null;
   return typeof result === 'string' ? result : (result.code ?? null);
@@ -235,6 +237,217 @@ describe('gtTanstackStart', () => {
       compiler,
     ]);
     expect(singleWarnOnce).not.toHaveBeenCalled();
+  });
+
+  describe('delivery', () => {
+    const OUTPUT_CONFIG = {
+      locales: ['fr', 'zh'],
+      files: { gt: { output: 'src/_gt/[locale].json' } },
+    };
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it("passes delivery: 'splice' to the compiler, which splices client modules only", async () => {
+      vi.stubEnv('NODE_ENV', 'production');
+      const { plugins, root } = createPlugins(
+        {
+          experimentalCompilerOptions: {
+            type: 'babel',
+            delivery: { mode: 'splice', hashStrategy: 'locale' },
+          },
+        },
+        OUTPUT_CONFIG
+      );
+      const compiler = findPlugin(plugins, COMPILER_PLUGIN_NAME)!;
+      expect(compiler).toMatchObject({
+        renderChunk: expect.any(Function),
+        generateBundle: { order: 'post' },
+        closeBundle: expect.any(Function),
+      });
+      const id = path.join(root, 'src/routes/index.tsx');
+
+      expect(await runTransform(compiler, T_FIXTURE, id)).toMatch(
+        /_spliced: \(\) => "@gt\/slot:[0-9a-f]{16}"/
+      );
+      const server = await runTransform(compiler, T_FIXTURE, id, {
+        ssr: true,
+      });
+      expect(server).not.toContain('@gt/slot:');
+      expect(server).toMatch(/_hash: "[0-9a-f]{16}"/);
+
+      const { plugins: reloadPlugins } = createPlugins(
+        {
+          experimentalCompilerOptions: {
+            type: 'babel',
+            delivery: {
+              mode: 'splice',
+              hashStrategy: 'locale',
+              liveSwitch: false,
+            },
+          },
+        },
+        OUTPUT_CONFIG
+      );
+      const reloadCompiler = findPlugin(reloadPlugins, COMPILER_PLUGIN_NAME)!;
+      expect(await runTransform(reloadCompiler, T_FIXTURE, id)).toMatch(
+        /_spliced: "@gt\/slot:[0-9a-f]{16}"/
+      );
+    });
+
+    it.each([
+      [{ mode: 'splice' } as const, true],
+      [{ mode: 'splice', hashStrategy: 'chunk' } as const, false],
+    ])(
+      'gives delivery %j the defaults of a server-rendered app',
+      (delivery, relative) => {
+        const { plugins, root } = createPlugins(
+          { experimentalCompilerOptions: { type: 'babel', delivery } },
+          OUTPUT_CONFIG
+        );
+        const warnOnce = resolveConfig(plugins[0], root, plugins);
+        expect(
+          warnOnce.mock.calls.some(([message]) =>
+            String(message).includes("hashStrategy: 'chunk' } leaves")
+          )
+        ).toBe(!relative);
+        const config = findPlugin(plugins, COMPILER_PLUGIN_NAME)!
+          .config as unknown as (
+          config: object,
+          env: { command: string }
+        ) => { experimental?: { renderBuiltUrl?: unknown } } | undefined;
+
+        expect(
+          typeof config({}, { command: 'build' })?.experimental?.renderBuiltUrl
+        ).toBe(relative ? 'function' : 'undefined');
+      }
+    );
+
+    it.each([
+      [
+        'the plugin options',
+        { localeCookieName: 'app.locale', enableI18nCookieName: 'app.i18n' },
+        {},
+      ],
+      [
+        'the splice delivery over the plugin options',
+        { localeCookieName: 'other.locale', enableI18nCookieName: 'other' },
+        { cookieName: 'app.locale', enableI18nCookieName: 'app.i18n' },
+      ],
+    ])(
+      "names the runtime's cookies in the splice manifest from %s",
+      async (_name, cookieNames, delivery) => {
+        vi.stubEnv('NODE_ENV', 'production');
+        const { plugins, root } = createPlugins(
+          {
+            ...cookieNames,
+            experimentalCompilerOptions: {
+              type: 'babel',
+              delivery: { mode: 'splice', ...delivery },
+            },
+          },
+          OUTPUT_CONFIG
+        );
+        fs.mkdirSync(path.join(root, 'src'));
+        fs.writeFileSync(
+          path.join(root, 'src/main.js'),
+          'export const main = 1;\n'
+        );
+        // The app has no translations, which the compiler warns about
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        try {
+          await build({
+            root,
+            configFile: false,
+            logLevel: 'silent',
+            build: {
+              outDir: path.join(root, 'dist'),
+              rollupOptions: { input: path.join(root, 'src/main.js') },
+            },
+            plugins: plugins.slice(2),
+          });
+        } finally {
+          warn.mockRestore();
+        }
+
+        expect(
+          JSON.parse(
+            fs.readFileSync(
+              path.join(root, 'dist/_gt-headers/manifest.json'),
+              'utf8'
+            )
+          )
+        ).toMatchObject({
+          cookieName: 'app.locale',
+          enableI18nCookieName: 'app.i18n',
+        });
+      }
+    );
+
+    it('accepts full liveSwitch splice delivery options and forwards them', () => {
+      const configured: GTTanstackStartPluginOptions = {
+        experimentalCompilerOptions: {
+          type: 'babel',
+          delivery: {
+            mode: 'splice',
+            liveSwitch: {
+              callee: '__customM',
+              slotsPrefix: '/_gt/slots',
+              switchPath: '/_gt/switch',
+              maxBatch: 50,
+              slotsCacheControl: 'public, max-age=60',
+            },
+          },
+        },
+      };
+      expect(configured.experimentalCompilerOptions?.delivery).toMatchObject({
+        mode: 'splice',
+        liveSwitch: {
+          callee: '__customM',
+          slotsPrefix: '/_gt/slots',
+          switchPath: '/_gt/switch',
+          maxBatch: 50,
+          slotsCacheControl: 'public, max-age=60',
+        },
+      });
+
+      const { plugins } = createPlugins(
+        {
+          experimentalCompilerOptions: {
+            type: 'babel',
+            delivery: { mode: 'splice', liveSwitch: false },
+          },
+        },
+        OUTPUT_CONFIG
+      );
+      expect(findPlugin(plugins, COMPILER_PLUGIN_NAME)).toBeDefined();
+    });
+
+    it('adapts every plugin the compiler returns for a delivery that adds plugins', () => {
+      const { plugins } = createPlugins(
+        {
+          experimentalCompilerOptions: {
+            type: 'babel',
+            delivery: { mode: 'split' },
+          },
+        },
+        OUTPUT_CONFIG
+      );
+
+      expect(plugins.map((plugin) => plugin.name)).toEqual([
+        'gt-tanstack-start',
+        'gt-react',
+        COMPILER_PLUGIN_NAME,
+        `${COMPILER_PLUGIN_NAME}:chunk-translations`,
+      ]);
+      for (const plugin of plugins.slice(2)) {
+        if (!plugin.transform) continue;
+        expect(plugin.transform).toMatchObject({
+          filter: { id: { exclude: expect.any(RegExp) } },
+        });
+      }
+    });
   });
 });
 

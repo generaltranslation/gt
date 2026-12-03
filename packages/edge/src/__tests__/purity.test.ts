@@ -55,6 +55,8 @@ describe('gt-edge built dist runtime purity', () => {
     'core.js',
     'sourcemaps.js',
     'cloudflare.js',
+    'tanstack-start.js',
+    'astro.js',
   ] as const;
 
   for (const entry of pureEntries) {

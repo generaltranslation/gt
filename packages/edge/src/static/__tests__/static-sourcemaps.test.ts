@@ -460,6 +460,34 @@ describe('materializeStatic', () => {
     expect(result.sourceMaps).toEqual([]);
   });
 
+  it('copies and rebases optional source maps for passthrough chunks', async () => {
+    const distDir = await createReloadFixture({
+      ...reloadManifest(),
+      passthroughChunks: ['/assets/vendor-def456.js'],
+    });
+    await writeTree(distDir, {
+      'assets/vendor-def456.js':
+        'export const v = 1;\n//# sourceMappingURL=vendor-def456.js.map\n',
+      'assets/vendor-def456.js.map': JSON.stringify({
+        version: 3,
+        mappings: 'AAAA',
+        sources: ['../src/vendor.ts'],
+      }),
+    });
+    const result = await materializeStatic({ distDir });
+    expect(result.sourceMaps).toEqual([
+      '/_gt/fr/frhash01/assets/vendor-def456.js.map',
+      '/_gt/es/eshash01/assets/vendor-def456.js.map',
+    ]);
+    const rebased = JSON.parse(
+      await readFile(
+        path.join(distDir, '_gt/fr/frhash01/assets/vendor-def456.js.map'),
+        'utf8'
+      )
+    ) as { sources: string[] };
+    expect(rebased.sources).toEqual(['../../../../src/vendor.ts']);
+  });
+
   it('warns when a locale mixes per-chunk hashes that break relative imports', async () => {
     const manifest = reloadManifest();
     manifest.chunks['/assets/vendor-def456.js'] = {

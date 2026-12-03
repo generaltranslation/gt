@@ -6,6 +6,7 @@ import {
   IMMUTABLE_CACHE_CONTROL,
 } from '../core/constants.js';
 import { stripSlashes, stripTrailingSlashes } from '../core/slashes.js';
+import { getLocaleHash } from '../core/routing.js';
 import {
   HeaderCursor,
   normalizeHeaderReplacement,
@@ -37,6 +38,8 @@ export type MaterializeStaticWarning = {
 export type MaterializeStaticOptions = ManifestSourceOptions & {
   /** Copy each non-default locale's document out of `headersPrefix` to `/<locale>/…`. */
   copyDocuments?: boolean;
+  /** Whether a copied document replaces a page already at its path, such as one a framework prerendered. Defaults to true. */
+  overwriteDocuments?: boolean;
   writeHeadersFile?: boolean;
   deleteHeadersDir?: boolean;
   /** Receives build warnings; defaults to `console.warn`. */
@@ -49,6 +52,8 @@ export type MaterializeStaticResult = {
   chunks: string[];
   /** Source maps copied next to localized chunks, relative to `distDir`. */
   sourceMaps: string[];
+  /** Copied passthrough chunk paths, relative to `distDir`. */
+  passthroughChunks: string[];
   /** Written live-switch slot files, relative to `distDir`. */
   slots: string[];
   /** Written localized documents, relative to `distDir`. */
@@ -287,6 +292,18 @@ function liveWrapper(
   };
 }
 
+/** Whether a page is at `target`, or for `/<page>/index.html` at `/<page>.html`, as Astro's `build.format: 'file'` writes it. */
+function hasPage(distDir: string, target: string, output: string): boolean {
+  if (existsSync(output)) return true;
+  const indexSuffix = '/index.html';
+  return (
+    target.endsWith(indexSuffix) &&
+    existsSync(
+      resolveInside(distDir, `${target.slice(0, -indexSuffix.length)}.html`)
+    )
+  );
+}
+
 function localizedDocumentPath(
   manifest: GTSpliceManifest,
   locale: string,
@@ -381,6 +398,7 @@ export async function materializeStatic(
     manifest,
     chunks: [],
     sourceMaps: [],
+    passthroughChunks: [],
     slots: [],
     documents: [],
     headersFile: null,
@@ -446,13 +464,41 @@ export async function materializeStatic(
     }
   }
 
+  for (const file of manifest.passthroughChunks) {
+    const source = await readFile(resolveInside(distDir, file));
+    const sourceMap = await readOptionalBytes(
+      resolveInside(distDir, `${file}.map`)
+    );
+    for (const locale of manifest.locales) {
+      const hash = getLocaleHash(manifest, locale);
+      if (locale === manifest.defaultLocale || hash === undefined) continue;
+      const target = joinUrlPath(manifest.chunkPrefix, locale, hash, file);
+      await writeOutput(resolveInside(distDir, target), source);
+      result.passthroughChunks.push(target);
+      if (sourceMap !== null) {
+        await writeOutput(
+          resolveInside(distDir, `${target}.map`),
+          rebaseSourceMap(sourceMap, `${file}.map`, `${target}.map`)
+        );
+        result.sourceMaps.push(`${target}.map`);
+      }
+    }
+  }
+
   if (options.copyDocuments !== false) {
     for (const [locale, documentPath] of Object.entries(manifest.documents)) {
       if (locale === manifest.defaultLocale) continue;
       const target = localizedDocumentPath(manifest, locale, documentPath);
       if (target === null) continue;
+      const output = resolveInside(distDir, target);
+      if (
+        options.overwriteDocuments === false &&
+        hasPage(distDir, target, output)
+      ) {
+        continue;
+      }
       const contents = await readFile(resolveInside(distDir, documentPath));
-      await writeOutput(resolveInside(distDir, target), contents);
+      await writeOutput(output, contents);
       result.documents.push(target);
     }
   }
@@ -664,6 +710,18 @@ export async function verifyBuildOutput(
             message: `The header file has ${slots.length} slots, but the chunk has ${expectedSlots}.`,
           });
         }
+      }
+    }
+
+    for (const file of manifest.passthroughChunks) {
+      if (!existsSync(resolveInside(distDir, file))) {
+        issues.push({
+          code: 'missing-chunk',
+          path: file,
+          chunk: file,
+          message:
+            'The passthrough chunk is listed in the manifest but missing on disk.',
+        });
       }
     }
 

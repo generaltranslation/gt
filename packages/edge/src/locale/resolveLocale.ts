@@ -48,14 +48,21 @@ function withLocale(
   return resolution;
 }
 
+/** The locale the first segment of `pathname` names. */
+export function localeFromPathname(
+  pathname: string,
+  manifest: GTSpliceManifest
+): LocaleResolution {
+  const end = pathname.indexOf('/', 1);
+  const segment = pathname.slice(1, end === -1 ? undefined : end);
+  return withLocale(canonicalLocale(manifest, segment));
+}
+
 export function fromPathPrefix(
   request: Request,
   manifest: GTSpliceManifest
 ): LocaleResolution {
-  const { pathname } = new URL(request.url);
-  const end = pathname.indexOf('/', 1);
-  const segment = pathname.slice(1, end === -1 ? undefined : end);
-  return withLocale(canonicalLocale(manifest, segment));
+  return localeFromPathname(new URL(request.url).pathname, manifest);
 }
 
 function readCookie(header: string | null, name: string): string | undefined {
@@ -143,7 +150,7 @@ export function fromAcceptLanguage(
   return withLocale(undefined, ['Accept-Language']);
 }
 
-function normalizeResolution(
+export function normalizeLocaleResolution(
   result: string | undefined | LocaleResolution
 ): LocaleResolution {
   if (result === undefined) return {};
@@ -160,7 +167,7 @@ export function resolveLocaleChain(
     const seen = new Set<string>();
     let locale: string | undefined;
     for (const resolver of resolvers) {
-      const resolution = normalizeResolution(resolver(request, manifest));
+      const resolution = normalizeLocaleResolution(resolver(request, manifest));
       for (const header of resolution.vary ?? []) {
         const key = header.toLowerCase();
         if (seen.has(key)) continue;

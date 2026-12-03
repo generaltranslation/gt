@@ -4,18 +4,31 @@ import type { Plugin } from 'vite';
 import { readConfigFile } from './configModule';
 import {
   autoJsxInjectionCompilerWarning,
+  chunkHashStrategyWarning,
   createCompilerUnresolvedWarning,
 } from './diagnostics';
-import type { GTTanstackStartCompilerOptions } from './types';
+import type {
+  GTTanstackStartCompilerOptions,
+  GTTanstackStartRuntimeOptions,
+} from './types';
+
+type SpliceCookieNames = Pick<
+  GTTanstackStartRuntimeOptions,
+  'localeCookieName' | 'enableI18nCookieName'
+>;
 
 const NODE_MODULES_PATTERN = /[\\/]node_modules[\\/]/;
 
-type CompilerVitePlugin = (options: Record<string, unknown>) => Plugin;
+// A delivery that splits or splices translations adds plugins after the transform
+type CompilerVitePlugin = (
+  options: Record<string, unknown>
+) => Plugin | Plugin[];
 
 export function createCompilerPlugin(
   { type = 'none', ...compilerSettings }: GTTanstackStartCompilerOptions = {},
-  configFile: string
-): { compilerPlugin: Plugin | undefined; warnings: string[] } {
+  configFile: string,
+  cookieNames: SpliceCookieNames
+): { compilerPlugins: Plugin[]; warnings: string[] } {
   const warnings: string[] = [];
   const enabled = type === 'babel';
   const gtConfig = fs.existsSync(configFile)
@@ -29,7 +42,13 @@ export function createCompilerPlugin(
   if (autoJsxInjection && !enabled) {
     warnings.push(autoJsxInjectionCompilerWarning);
   }
-  if (!enabled) return { compilerPlugin: undefined, warnings };
+  if (!enabled) return { compilerPlugins: [], warnings };
+  if (
+    compilerSettings.delivery?.mode === 'splice' &&
+    compilerSettings.delivery.hashStrategy === 'chunk'
+  ) {
+    warnings.push(chunkHashStrategyWarning);
+  }
 
   // Loaded only when enabled, so apps that do not opt in never load Babel.
   let gtCompiler: CompilerVitePlugin;
@@ -39,7 +58,7 @@ export function createCompilerPlugin(
     ).vite;
   } catch (error) {
     warnings.push(createCompilerUnresolvedWarning(error));
-    return { compilerPlugin: undefined, warnings };
+    return { compilerPlugins: [], warnings };
   }
 
   // The compiler spreads options over its defaults, so an explicit undefined
@@ -48,13 +67,51 @@ export function createCompilerPlugin(
     Object.entries(compilerSettings).filter(([, value]) => value !== undefined)
   );
 
-  const plugin = gtCompiler({
+  const plugins = gtCompiler({
     ...definedSettings,
+    ...(compilerSettings.delivery?.mode === 'splice' && {
+      delivery: withServerRenderedSpliceDefaults(
+        compilerSettings.delivery,
+        cookieNames
+      ),
+    }),
     ...(gtConfig ? { gtConfig } : {}),
     autoJsxImportSource: 'gt-tanstack-start',
   });
 
-  return { compilerPlugin: adaptCompilerPlugin(plugin), warnings };
+  return {
+    compilerPlugins: (Array.isArray(plugins) ? plugins : [plugins]).map(
+      adaptCompilerPlugin
+    ),
+    warnings,
+  };
+}
+
+type SpliceDelivery = Extract<
+  NonNullable<GTTanstackStartCompilerOptions['delivery']>,
+  { mode: 'splice' }
+>;
+
+/**
+ * A server-rendered app's documents link its chunks, so each locale's chunks
+ * share one hash (relative imports between them resolve under its prefix),
+ * the build writes no document, and the locale is the path's prefix. The
+ * runtime's cookie names are the splice's, so its manifest reads the same ones.
+ */
+function withServerRenderedSpliceDefaults(
+  delivery: SpliceDelivery,
+  { localeCookieName, enableI18nCookieName }: SpliceCookieNames
+): SpliceDelivery {
+  const cookieName = delivery.cookieName ?? localeCookieName;
+  const enableI18n = delivery.enableI18nCookieName ?? enableI18nCookieName;
+  return {
+    ...delivery,
+    ...(cookieName !== undefined && { cookieName }),
+    ...(enableI18n !== undefined && { enableI18nCookieName: enableI18n }),
+    hashStrategy: delivery.hashStrategy ?? 'locale',
+    documents: delivery.documents ?? false,
+    routing: delivery.routing ?? 'path',
+  };
 }
 
 /**

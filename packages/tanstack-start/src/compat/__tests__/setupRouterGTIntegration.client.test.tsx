@@ -16,7 +16,7 @@ const {
   },
   mockConditionStore: {
     getLocale: vi.fn(() => 'fr'),
-    getRegion: vi.fn(() => undefined),
+    getRegion: vi.fn((): string | undefined => undefined),
     getEnableI18n: vi.fn(() => true),
   },
   mockInitializeDictionaryManager: vi.fn(),
@@ -170,5 +170,83 @@ describe.sequential('compat setupRouterGTIntegration client', () => {
     expect(renderOrSuspend(router.options)).toBe(error);
     expect(renderOrSuspend(router.options)).toBe(error);
     expect(mockLoadDictionary).toHaveBeenCalledOnce();
+  });
+
+  it('loads target dictionaries on a live locale switch and preserves them on region or enable-only updates', async () => {
+    const previousWindow = (globalThis as { window?: unknown }).window;
+    const onSwitchCallbacks: Array<() => void> = [];
+    let liveLocale: string | undefined;
+    let liveEnableI18n: boolean | undefined;
+
+    (globalThis as { window?: unknown }).window = {
+      __gtLive: {
+        o: (fn: () => void) => {
+          onSwitchCallbacks.push(fn);
+          return () => {};
+        },
+        l: () => liveLocale,
+        g: () => liveEnableI18n,
+      },
+    };
+
+    try {
+      const router = Object.assign(createRouter(), { invalidate: vi.fn() });
+      setupRouterGTIntegration({ router });
+
+      await router.options.hydrate?.({
+        gt: {
+          locale: 'en',
+          region: undefined,
+          enableI18n: true,
+          translations: {},
+          dictionaries: {},
+        },
+      });
+      expect(render(router.options)).toBe('en {}');
+      expect(mockLoadDictionary).not.toHaveBeenCalled();
+
+      // Switch locale to fr -> loads French dictionary
+      mockConditionStore.getLocale.mockReturnValue('fr');
+      liveLocale = 'fr';
+      liveEnableI18n = true;
+      onSwitchCallbacks[0]();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(mockLoadDictionary).toHaveBeenCalledTimes(1);
+      expect(mockLoadDictionary).toHaveBeenCalledWith('fr');
+      expect(router.invalidate).toHaveBeenCalledTimes(1);
+      expect(render(router.options)).toBe(
+        'fr {&quot;fr&quot;:{&quot;greeting&quot;:&quot;fr&quot;}}'
+      );
+
+      // Region-only update -> preserves French dictionary without reloading
+      mockConditionStore.getRegion.mockReturnValue('CA');
+      onSwitchCallbacks[0]();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(mockLoadDictionary).toHaveBeenCalledTimes(1);
+      expect(render(router.options)).toBe(
+        'fr {&quot;fr&quot;:{&quot;greeting&quot;:&quot;fr&quot;}}'
+      );
+
+      // Enable-only update -> preserves French dictionary without reloading
+      mockConditionStore.getEnableI18n.mockReturnValue(false);
+      liveEnableI18n = false;
+      onSwitchCallbacks[0]();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(mockLoadDictionary).toHaveBeenCalledTimes(1);
+      expect(render(router.options)).toBe(
+        'fr {&quot;fr&quot;:{&quot;greeting&quot;:&quot;fr&quot;}}'
+      );
+    } finally {
+      mockConditionStore.getRegion.mockReturnValue(undefined);
+      mockConditionStore.getEnableI18n.mockReturnValue(true);
+      if (previousWindow === undefined) {
+        Reflect.deleteProperty(globalThis, 'window');
+      } else {
+        (globalThis as { window?: unknown }).window = previousWindow;
+      }
+    }
   });
 });

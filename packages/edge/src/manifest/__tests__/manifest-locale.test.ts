@@ -10,6 +10,7 @@ import {
   DEFAULT_SLOTS_CACHE_CONTROL,
 } from '../../core/constants.js';
 import {
+  getLocaleHash,
   isPrivateHeadersPath,
   matchChunkRequest,
   matchSlotsRequest,
@@ -41,6 +42,7 @@ import {
 
 const APP = '/assets/app-abc123.js';
 const LAZY = '/assets/lazy-def456.js';
+const VENDOR = '/assets/vendor-789xyz.js';
 
 function reloadInput(
   overrides: Partial<GTSpliceManifestInput> = {}
@@ -100,6 +102,25 @@ function liveInput(
   };
 }
 
+/** One hash per locale, as `hashStrategy: 'locale'` builds, with an untranslated chunk. */
+function localeHashInput(
+  overrides: Partial<GTSpliceManifestInput> = {}
+): GTSpliceManifestInput {
+  const entry = (file: string) => ({
+    hash: 'frlocale01',
+    headerFile: `/_gt-headers/fr/${file}.json`,
+  });
+  return reloadInput({
+    locales: ['en', 'fr'],
+    chunks: {
+      [APP]: { locales: { fr: entry('app') } },
+      [LAZY]: { locales: { fr: entry('lazy') } },
+    },
+    passthroughChunks: [VENDOR],
+    ...overrides,
+  });
+}
+
 function issuePaths(input: unknown): string[] {
   const result = validateManifest(input);
   return result.ok ? [] : result.issues.map((issue) => issue.path);
@@ -125,6 +146,7 @@ describe('validateManifest', () => {
       cookieName: DEFAULT_COOKIE_NAME,
       enableI18nCookieName: null,
       localeHeader: DEFAULT_LOCALE_HEADER,
+      passthroughChunks: [],
       documents: {},
       liveSwitch: null,
       buildId: null,
@@ -305,6 +327,27 @@ describe('validateManifest', () => {
       },
     });
     expect(issuePaths(mismatched)).toEqual([`chunks["${LAZY}"].id`]);
+  });
+
+  it.each([
+    [[VENDOR, VENDOR], 'passthroughChunks[1]'],
+    [[APP], 'passthroughChunks[0]'],
+    [['/_gt/a.js'], 'passthroughChunks[0]'],
+    [['vendor.js'], 'passthroughChunks[0]'],
+    ['/vendor.js', 'passthroughChunks'],
+  ])('rejects passthroughChunks %j', (passthroughChunks, path) => {
+    expect(
+      issuePaths(
+        localeHashInput({ passthroughChunks: passthroughChunks as string[] })
+      )
+    ).toEqual([path]);
+  });
+
+  it('requires one hash per locale for passthroughChunks', () => {
+    expect(issuePaths(localeHashInput())).toEqual([]);
+    expect(issuePaths(reloadInput({ passthroughChunks: [VENDOR] }))).toEqual([
+      'passthroughChunks',
+    ]);
   });
 
   it('rejects chunk locales missing from the locale list', () => {
@@ -851,6 +894,58 @@ describe('matchChunkRequest', () => {
     '/foo/../bar',
   ])('passes %j', (target) => {
     expect(matchChunkRequest(manifest, target)).toEqual({ kind: 'pass' });
+  });
+
+  describe('with one hash per locale', () => {
+    const localeHash = defineManifest(localeHashInput());
+    const before = defineManifest(
+      localeHashInput({
+        chunks: {
+          [APP]: {
+            locales: {
+              fr: {
+                hash: 'frlocale00',
+                headerFile: '/_gt-headers/fr/old.json',
+              },
+            },
+          },
+        },
+      })
+    );
+
+    it('knows the hash of each locale', () => {
+      expect(getLocaleHash(localeHash, 'fr')).toBe('frlocale01');
+      expect(getLocaleHash(localeHash, 'en')).toBeUndefined();
+      expect(getLocaleHash(manifest, 'fr')).toBeUndefined();
+    });
+
+    it("serves a passthrough chunk under its locale's hash", () => {
+      expect(
+        matchChunkRequest(localeHash, `/_gt/fr/frlocale01${VENDOR}`)
+      ).toEqual({
+        kind: 'passthrough',
+        locale: 'fr',
+        hash: 'frlocale01',
+        file: VENDOR,
+        manifest: localeHash,
+        isPrevious: false,
+      });
+      expect(
+        matchChunkRequest(localeHash, `/_gt/fr/frlocale00${VENDOR}`, [before])
+      ).toMatchObject({ kind: 'passthrough', isPrevious: true });
+      expect(
+        matchChunkRequest(localeHash, `/_gt/fr/frlocale01${VENDOR}.map`).kind
+      ).toBe('sourcemap');
+    });
+
+    it.each([
+      [`/_gt/fr/frlocale00${VENDOR}`, 'stale-hash'],
+      [`/_gt/en/frlocale01${VENDOR}`, 'invalid'],
+      [`/_gt/de/frlocale01${VENDOR}`, 'invalid'],
+      ['/_gt/fr/frlocale01/assets/unlisted.js', 'invalid'],
+    ])('does not serve %j as a passthrough chunk', (target, kind) => {
+      expect(matchChunkRequest(localeHash, target).kind).toBe(kind);
+    });
   });
 
   it('passes live-switch routes under the chunk prefix', () => {

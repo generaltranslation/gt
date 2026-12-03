@@ -162,6 +162,7 @@ export async function emitSpliceBundle(
     : new Set<string>();
 
   let bootstrapModuleFile: string | undefined;
+  let bootstrapModuleSource: string | undefined;
   if (liveSwitch && htmlDocuments.length === 0 && files.length > 0) {
     const bootstrapBody = renderLiveSwitchScript({
       locale: state.defaultLocale,
@@ -176,9 +177,9 @@ export async function emitSpliceBundle(
       staticDocument: false,
       sharedEntry: true,
     });
-    const bootstrapSource = `if(typeof window!=="undefined"&&!window.__gtLive)${bootstrapBody}\n`;
+    bootstrapModuleSource = `if(typeof window!=="undefined"&&!window.__gtLive)${bootstrapBody}\n`;
     const firstDir = path.posix.dirname(files[0]);
-    const bootstrapHash = hashContent(bootstrapSource);
+    const bootstrapHash = hashContent(bootstrapModuleSource);
     bootstrapModuleFile =
       firstDir === '.'
         ? `gt-live-switch-${bootstrapHash}.js`
@@ -186,7 +187,7 @@ export async function emitSpliceBundle(
     context.emitFile({
       type: 'asset',
       fileName: bootstrapModuleFile,
-      source: bootstrapSource,
+      source: bootstrapModuleSource,
     });
     for (const wrappedFile of dynamicImportWrapped) {
       if (translated.has(wrappedFile)) continue;
@@ -228,6 +229,34 @@ export async function emitSpliceBundle(
         }
       : { locales: {} };
   }
+  // With one hash per locale, every untranslated chunk and JavaScript asset, such as a worker, is served under each locale's prefix too, so relative URLs between localized chunks resolve
+  const passthroughFiles =
+    state.hashStrategy === 'locale' && files.length
+      ? [
+          ...new Set([
+            ...Object.entries(bundle)
+              .filter(
+                ([file, output]) =>
+                  !translated.has(file) &&
+                  (isChunk(output) ||
+                    (output.type === 'asset' && JS_FILE.test(file)))
+              )
+              .map(([file]) => file),
+            ...(bootstrapModuleFile !== undefined ? [bootstrapModuleFile] : []),
+          ]),
+        ].sort(compareStrings)
+      : [];
+  // A passthrough asset, such as `assets/worker.js`, keeps its name across builds, so its bytes go into the locale hash
+  const passthroughHashes = passthroughFiles.map((file) => {
+    const output = bundle[file];
+    const content =
+      output === undefined
+        ? (bootstrapModuleSource ?? '')
+        : isChunk(output)
+          ? output.code
+          : (output as SpliceAsset).source;
+    return `/${file}\n${hashContent(content)}`;
+  });
   if (liveSwitch) {
     const defaultHeaders = files.map((file) => {
       const slots = translated
@@ -245,11 +274,12 @@ export async function emitSpliceBundle(
     const defaultLocaleHash =
       state.hashStrategy === 'locale'
         ? hashContent(
-            defaultHeaders
-              .map(
+            [
+              ...defaultHeaders.map(
                 ({ file, chunkHash, json }) => `/${file}\n${chunkHash}\n${json}`
-              )
-              .join('\n')
+              ),
+              ...passthroughHashes,
+            ].join('\n')
           )
         : undefined;
     for (const { file, json, headerHash, chunkHash } of defaultHeaders) {
@@ -264,7 +294,7 @@ export async function emitSpliceBundle(
       };
     }
   }
-  // The hash in the URL of each translated chunk, by locale
+  // The hash in the URL of each localized chunk, by locale
   const urlHashes = new Map<string, Map<string, string>>();
   for (const locale of state.targetLocales) {
     const translations = table[locale] ?? {};
@@ -293,11 +323,12 @@ export async function emitSpliceBundle(
     const localeHash =
       state.hashStrategy === 'locale'
         ? hashContent(
-            headers
-              .map(
+            [
+              ...headers.map(
                 ({ file, chunkHash, json }) => `/${file}\n${chunkHash}\n${json}`
-              )
-              .join('\n')
+              ),
+              ...passthroughHashes,
+            ].join('\n')
           )
         : undefined;
     const hashes = new Map<string, string>();
@@ -313,6 +344,9 @@ export async function emitSpliceBundle(
         hash: urlHash,
         headerFile: `/${headerFile}`,
       };
+    }
+    if (localeHash !== undefined) {
+      for (const file of passthroughFiles) hashes.set(file, localeHash);
     }
     urlHashes.set(locale, hashes);
   }
@@ -435,6 +469,7 @@ export async function emitSpliceBundle(
     enableI18nCookieName: state.enableI18nCookieName,
     localeHeader: edge.localeHeader,
     chunks: chunkEntries,
+    passthroughChunks: passthroughFiles.map((file) => `/${file}`),
     documents,
     liveSwitch,
     buildId,
@@ -1222,7 +1257,7 @@ function stripLeadingSlash(value: string): string {
   return value.slice(start);
 }
 
-function hashContent(content: string): string {
+function hashContent(content: string | Uint8Array): string {
   return createHash('sha256')
     .update(content)
     .digest('base64url')

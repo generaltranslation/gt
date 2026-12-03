@@ -5,10 +5,12 @@ import {
   IMMUTABLE_CACHE_CONTROL,
   INTERNAL_FETCH_HEADER,
   NO_STORE_CACHE_CONTROL,
+  PRIVATE_DOCUMENT_CACHE_CONTROL,
   STALE_REDIRECT_CACHE_CONTROL,
 } from '../core/constants.js';
 import {
   encodePathSegments,
+  getLocaleHash,
   isPrivateHeadersPath,
   matchChunkRequest,
   matchSlotsRequest,
@@ -48,6 +50,7 @@ import type {
 import {
   createDefaultLocaleResolver,
   isI18nDisabled,
+  normalizeLocaleResolution,
 } from '../locale/resolveLocale.js';
 import { manifestFromStore } from '../manifest/manifest.js';
 
@@ -56,7 +59,6 @@ const JSON_CONTENT_TYPE = 'application/json; charset=utf-8';
 const HTML_CONTENT_TYPE = 'text/html; charset=utf-8';
 const TEXT_CONTENT_TYPE = 'text/plain; charset=utf-8';
 const DOCUMENT_CACHE_CONTROL = 'no-cache';
-const PRIVATE_DOCUMENT_CACHE_CONTROL = 'private, no-store';
 const ALLOWED_METHODS = 'GET, HEAD';
 const NESTED_DOCUMENT_DESTINATIONS = new Set([
   'iframe',
@@ -75,6 +77,7 @@ type ObservationalEvent<K extends ObservationalHook> = Parameters<
 >[0];
 
 type ChunkRoute = Extract<MatchChunkResult, { kind: 'chunk' }>;
+type PassthroughRoute = Extract<MatchChunkResult, { kind: 'passthrough' }>;
 type SlotRoute = Extract<MatchSlotsResult, { kind: 'slot' }>;
 type BatchRoute = Extract<MatchSlotsResult, { kind: 'batch' }>;
 
@@ -316,12 +319,29 @@ function deriveFallbackHeadersPrefixes(
   return [...prefixes];
 }
 
-function normalizeResolution(
-  resolution: string | undefined | LocaleResolution
-): LocaleResolution {
-  if (resolution === undefined) return {};
-  if (typeof resolution === 'string') return { locale: resolution };
-  return resolution;
+function manifestHasFile(manifest: GTSpliceManifest, file: string): boolean {
+  return (
+    manifest.passthroughChunks.includes(file) ||
+    Object.hasOwn(manifest.chunks, file)
+  );
+}
+
+/** Where `manifest` serves `file` for `locale`, translated or passed through. */
+function currentCanonicalUrl(
+  manifest: GTSpliceManifest,
+  locale: string,
+  file: string
+): string | undefined {
+  let hash: string | undefined;
+  if (Object.hasOwn(manifest.chunks, file)) {
+    const { locales } = manifest.chunks[file];
+    hash = Object.hasOwn(locales, locale) ? locales[locale].hash : undefined;
+  } else if (manifest.passthroughChunks.includes(file)) {
+    hash = getLocaleHash(manifest, locale);
+  }
+  return hash === undefined
+    ? undefined
+    : `${manifest.chunkPrefix}/${locale}/${hash}${file}`;
 }
 
 function underBasePath(basePath: string, location: string): string {
@@ -666,6 +686,119 @@ export function createInternalGTEdgeHandler(
     return new Response(body, { status: 200, headers });
   };
 
+  const handlePassthrough = async (
+    route: PassthroughRoute,
+    requestEvent: GTEdgeRequestEvent,
+    previousManifests: readonly GTSpliceManifest[],
+    basePath: string
+  ): Promise<Response> => {
+    const { request, manifest } = requestEvent;
+    const etag = `"gt-${route.locale}-${route.hash}"`;
+    const headersEvent: GTEdgeHeadersEvent = {
+      request,
+      kind: 'passthrough',
+      locale: route.locale,
+      file: route.file,
+      spliced: false,
+    };
+    const missing = async (): Promise<Response> =>
+      (await runner.onMissingAsset({
+        ...requestEvent,
+        assetKind: 'chunk',
+        path: route.file,
+        locale: route.locale,
+      })) ?? plainResponse(404, 'Not Found');
+    const redirectToCurrent = async (): Promise<Response> => {
+      const canonical = currentCanonicalUrl(manifest, route.locale, route.file);
+      if (canonical === undefined) return missing();
+      return new Response(null, {
+        status: 302,
+        headers: finalize(
+          new Headers({
+            Location: underBasePath(basePath, canonical),
+            'Cache-Control': STALE_REDIRECT_CACHE_CONTROL,
+          }),
+          {
+            request,
+            kind: 'redirect',
+            locale: route.locale,
+            file: route.file,
+          },
+          requestEvent
+        ),
+      });
+    };
+    // A fallback store looks assets up by path alone, so it cannot tell which build owns a path when retained releases disagree on its content identity
+    const previousOwners = route.isPrevious
+      ? previousManifests.filter((previous) =>
+          manifestHasFile(previous, route.file)
+        )
+      : [];
+    const conflictingPreviousOwner = previousOwners.some(
+      (previous) =>
+        !previous.passthroughChunks.includes(route.file) ||
+        getLocaleHash(previous, route.locale) !== route.hash
+    );
+    if (conflictingPreviousOwner) return redirectToCurrent();
+    const sharedWithCurrent =
+      previousOwners.length > 0 && manifestHasFile(manifest, route.file);
+    if (
+      !sharedWithCurrent &&
+      etagMatches(request.headers.get('if-none-match'), etag)
+    ) {
+      return new Response(null, {
+        status: 304,
+        headers: finalize(
+          new Headers({
+            ETag: etag,
+            'Cache-Control': IMMUTABLE_CACHE_CONTROL,
+            'CDN-Cache-Control': IMMUTABLE_CACHE_CONTROL,
+          }),
+          headersEvent,
+          requestEvent
+        ),
+      });
+    }
+    const chunk = sharedWithCurrent
+      ? await readFallback(route.file)
+      : await readChunk(route.file, route.isPrevious);
+    if (!chunk) return sharedWithCurrent ? redirectToCurrent() : missing();
+    if (
+      sharedWithCurrent &&
+      etagMatches(request.headers.get('if-none-match'), etag)
+    ) {
+      cancelBody(chunk.body);
+      return new Response(null, {
+        status: 304,
+        headers: finalize(
+          new Headers({
+            ETag: etag,
+            'Cache-Control': IMMUTABLE_CACHE_CONTROL,
+            'CDN-Cache-Control': IMMUTABLE_CACHE_CONTROL,
+          }),
+          headersEvent,
+          requestEvent
+        ),
+      });
+    }
+    const headers = finalize(
+      new Headers({
+        'Content-Type': JS_CONTENT_TYPE,
+        'Cache-Control': IMMUTABLE_CACHE_CONTROL,
+        'CDN-Cache-Control': IMMUTABLE_CACHE_CONTROL,
+        ETag: etag,
+        'X-Content-Type-Options': 'nosniff',
+      }),
+      headersEvent,
+      requestEvent
+    );
+    if (request.method === 'HEAD') {
+      cancelBody(chunk.body);
+      return new Response(null, { status: 200, headers });
+    }
+    return new Response(chunk.body, { status: 200, headers });
+  };
+
   const slotsResponse = (
     body: string,
     cacheControl: string,
@@ -769,7 +902,7 @@ export function createInternalGTEdgeHandler(
     const i18nDisabled = isI18nDisabled(request, manifest);
     const resolution: LocaleResolution = i18nDisabled
       ? { vary: ['Cookie'] }
-      : normalizeResolution(resolverFor(manifest)(request, manifest));
+      : normalizeLocaleResolution(resolverFor(manifest)(request, manifest));
     const locale = resolution.locale ?? manifest.defaultLocale;
     const documentPath = Object.hasOwn(manifest.documents, locale)
       ? manifest.documents[locale]
@@ -859,6 +992,14 @@ export function createInternalGTEdgeHandler(
             requestEvent
           ),
         });
+      }
+      if (chunkRoute.kind === 'passthrough') {
+        return handlePassthrough(
+          chunkRoute,
+          requestEvent,
+          previousManifests,
+          basePath
+        );
       }
       return handleChunk(chunkRoute, requestEvent, ctx);
     }
