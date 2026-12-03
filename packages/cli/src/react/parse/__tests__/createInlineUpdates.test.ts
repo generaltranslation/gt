@@ -281,7 +281,13 @@ describe('skipping files with no translation entry points', () => {
     ['const a = format`Hello`;', false],
     ['const $t = 1; const at = 2;', false],
   ])('text check: %s -> %s', (code, expected) => {
-    expect(mayHaveTranslationEntryPoints(code, pkgs)).toBe(expected);
+    expect(mayHaveTranslationEntryPoints(code, pkgs, true)).toBe(expected);
+  });
+
+  test('text check ignores the global tag when global tags are not extracted', () => {
+    expect(
+      mayHaveTranslationEntryPoints('const a = t`Hello`;', pkgs, false)
+    ).toBe(false);
   });
 
   test('accepts every seed and fixture file where the scanner finds something', () => {
@@ -310,7 +316,9 @@ describe('skipping files with no translation entry points', () => {
         continue;
       }
       filesWithContent++;
-      expect(mayHaveTranslationEntryPoints(code, upstream), file).toBe(true);
+      expect(mayHaveTranslationEntryPoints(code, upstream, true), file).toBe(
+        true
+      );
       expect(hasTranslationEntryPoints(ast, upstream), file).toBe(true);
     }
     expect(filesWithContent).toBeGreaterThan(50);

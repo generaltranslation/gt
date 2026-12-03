@@ -55,6 +55,8 @@ export async function createInlineUpdates(
 
   const autoderive = resolveAutoderive(parsingFlags.autoderive);
 
+  const ignoreGlobalTaggedTemplates = false;
+
   // Auto JSX injection extracts from files that reference no GT package.
   const skipUnrelatedFiles = !parsingFlags.enableAutoJsxInjection;
 
@@ -63,7 +65,10 @@ export async function createInlineUpdates(
 
   for (const file of files) {
     const code = await fs.promises.readFile(file, 'utf8');
-    if (skipUnrelatedFiles && !mayHaveTranslationEntryPoints(code, pkgs)) {
+    if (
+      skipUnrelatedFiles &&
+      !mayHaveTranslationEntryPoints(code, pkgs, !ignoreGlobalTaggedTemplates)
+    ) {
       continue;
     }
     let ast;
@@ -102,7 +107,7 @@ export async function createInlineUpdates(
           ignoreInlineListContent: false,
           includeSourceCodeContext: parsingFlags.includeSourceCodeContext,
           ignoreTaggedTemplates: false,
-          ignoreGlobalTaggedTemplates: false,
+          ignoreGlobalTaggedTemplates,
           // User configurable, otherwise default to AUTO
           autoderiveMethod: autoderive.strings ? 'AUTO' : 'DISABLED',
         },
