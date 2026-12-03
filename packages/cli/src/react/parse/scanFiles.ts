@@ -12,6 +12,7 @@ import { resolveAutoderive } from '../../types/parsing.js';
 import {
   getPathsAndAliases,
   hasTranslationEntryPoints,
+  mayHaveTranslationEntryPoints,
 } from '../jsx/utils/getPathsAndAliases.js';
 import {
   GTLibrary,
@@ -66,6 +67,9 @@ export function scanFiles(
 
   for (const file of files) {
     const code = fs.readFileSync(file, 'utf8');
+    if (skipUnrelatedFiles && !mayHaveTranslationEntryPoints(code, pkgs)) {
+      continue;
+    }
     let ast;
     try {
       ast = parse(code, {
