@@ -175,6 +175,12 @@ describe('createGTEdgeHandler', () => {
     expect(publicSvg?.headers.get('location')).toBe('/assets/logo.svg');
     expect(publicSvg?.headers.get('cache-control')).toBe(SWITCH_CACHE_CONTROL);
 
+    const querySvg = await handler.handle(
+      new Request('https://example.com/_gt/es/es222222/assets/logo.svg?v=2')
+    );
+    expect(querySvg?.status).toBe(302);
+    expect(querySvg?.headers.get('location')).toBe('/assets/logo.svg?v=2');
+
     const rawPercentSvg = await handler.handle(
       new Request('https://example.com/_gt/es/es222222/assets/raw%20key.svg')
     );

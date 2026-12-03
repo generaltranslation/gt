@@ -177,6 +177,7 @@ export function createGTEdgeHandler(
     m: GTSpliceManifest,
     req: Request,
     raw: string,
+    url: URL,
     ctx?: GTEdgeExecutionContext
   ): Promise<Response | null> {
     const match = matchChunkRequest(m, raw);
@@ -203,7 +204,7 @@ export function createGTEdgeHandler(
       return new Response(null, {
         status: 302,
         headers: {
-          Location: encodePathSegments(match.file),
+          Location: `${encodePathSegments(match.file)}${url.search}`,
           'Cache-Control': SWITCH_CACHE_CONTROL,
           'X-Content-Type-Options': 'nosniff',
         },
@@ -332,7 +333,7 @@ export function createGTEdgeHandler(
       if (url.pathname === m.liveSwitch.switchPath)
         return handleSwitch(m, request, url);
       return (
-        (await handleChunk(m, request, raw, ctx)) ??
+        (await handleChunk(m, request, raw, url, ctx)) ??
         handleDocument(m, request, url.pathname)
       );
     },
