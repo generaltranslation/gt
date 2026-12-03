@@ -2,14 +2,22 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { aggregateFiles } from '../aggregateFiles.js';
 import { logger } from '../../../console/logger.js';
 import { logErrorAndExit } from '../../../console/logging.js';
-import { readFile, getRelative } from '../../../fs/findFilepath.js';
+import {
+  readFile,
+  getRelative,
+  readBinaryFileBase64,
+} from '../../../fs/findFilepath.js';
 import { readFileContent } from '../../../fs/fileContent.js';
 import { parseJson } from '../../json/parseJson.js';
 import parseYaml from '../../yaml/parseYaml.js';
 import sanitizeFileContent from '../../../utils/sanitizeFileContent.js';
 import { determineLibrary } from '../../../fs/determineFramework/index.js';
 import { isValidMdx } from '../../../utils/validateMdx.js';
-import { hashStringSync, hashVersionId } from '../../../utils/hash.js';
+import {
+  hashBytesSync,
+  hashStringSync,
+  hashVersionId,
+} from '../../../utils/hash.js';
 import { configureApiClient } from '../../../utils/api.js';
 import type { Settings } from '../../../types/index.js';
 
@@ -65,6 +73,7 @@ const mockLogErrorAndExit = vi.mocked(logErrorAndExit);
 const mockReadFile = vi.mocked(readFile);
 const mockReadFileContent = vi.mocked(readFileContent);
 const mockGetRelative = vi.mocked(getRelative);
+const mockReadBinaryFileBase64 = vi.mocked(readBinaryFileBase64);
 const mockParseJson = vi.mocked(parseJson);
 const mockParseYaml = vi.mocked(parseYaml);
 const mockSanitizeFileContent = vi.mocked(sanitizeFileContent);
@@ -480,6 +489,72 @@ describe('aggregateFiles - Empty File Handling', () => {
       );
       expect(result).toHaveLength(1);
       expect(result[0].fileName).toBe(`valid.${extension}`);
+    });
+  });
+
+  describe('image files', () => {
+    const pngBytes = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+    ]);
+
+    it('uploads each image as base64 in the format of its file type, versioned by its bytes', async () => {
+      const settings = {
+        files: {
+          resolvedPaths: {
+            png: ['/full/path/img/en/hero.png'],
+            jpeg: ['/full/path/img/en/banner.jpg', '/full/path/img/en/a.jpeg'],
+          },
+          placeholderPaths: {},
+        },
+        options: {},
+        defaultLocale: 'en',
+      };
+
+      mockReadBinaryFileBase64.mockReturnValue(pngBytes.toString('base64'));
+
+      const { files: result } = await aggregateTestFiles(settings);
+
+      expect(result).toHaveLength(3);
+      expect(result[0]).toMatchObject({
+        fileName: 'img/en/hero.png',
+        fileFormat: 'PNG',
+        content: pngBytes.toString('base64'),
+        fileId: hashStringSync('img/en/hero.png'),
+        versionId: hashBytesSync(pngBytes),
+        locale: 'en',
+      });
+      expect(result.slice(1).map((file) => file.fileFormat)).toEqual([
+        'JPEG',
+        'JPEG',
+      ]);
+    });
+
+    it('skips an unreadable image and logs a warning', async () => {
+      const settings = {
+        files: {
+          resolvedPaths: {
+            webp: [
+              '/full/path/img/en/missing.webp',
+              '/full/path/img/en/hero.webp',
+            ],
+          },
+          placeholderPaths: {},
+        },
+        options: {},
+        defaultLocale: 'en',
+      };
+
+      mockReadBinaryFileBase64
+        .mockReturnValueOnce('')
+        .mockReturnValueOnce(pngBytes.toString('base64'));
+
+      const { files: result } = await aggregateTestFiles(settings);
+
+      expect(result.map((file) => file.fileName)).toEqual(['img/en/hero.webp']);
+      expect(result[0].fileFormat).toBe('WEBP');
+      expect(mockLogWarning).toHaveBeenCalledWith(
+        expect.stringContaining('img/en/missing.webp')
+      );
     });
   });
 

@@ -16,7 +16,27 @@ export const SUPPORTED_FILE_EXTENSIONS = [
   'xcstrings',
   'srt',
   'resx',
+  'png',
+  'jpeg',
+  'webp',
+  'tiff',
+  'bmp',
+  'avif',
+  'heic',
+  'gif',
 ] as const;
+
+/** The file types uploaded as image bytes and translated by the image translation agent. */
+export const IMAGE_FILE_TYPES = [
+  'png',
+  'jpeg',
+  'webp',
+  'tiff',
+  'bmp',
+  'avif',
+  'heic',
+  'gif',
+] as const satisfies readonly (typeof SUPPORTED_FILE_EXTENSIONS)[number][];
 
 /** The formats setup offers: an intentional subset of the supported ones. */
 export const SETUP_FILE_FORMATS = [
@@ -47,4 +67,12 @@ export const FILE_EXT_TO_EXT_LABEL = {
   xcstrings: '.xcstrings',
   srt: 'SubRip subtitles (.srt)',
   resx: '.NET resources (.resx)',
+  png: 'PNG images',
+  jpeg: 'JPEG images',
+  webp: 'WebP images',
+  tiff: 'TIFF images',
+  bmp: 'BMP images',
+  avif: 'AVIF images',
+  heic: 'HEIC images',
+  gif: 'GIF images',
 };

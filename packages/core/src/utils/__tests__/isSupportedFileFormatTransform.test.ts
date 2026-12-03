@@ -23,6 +23,14 @@ describe('isSupportedFileFormatTransform', () => {
     'SRT',
     'RESX',
     'XCSTRINGS',
+    'PNG',
+    'JPEG',
+    'WEBP',
+    'TIFF',
+    'BMP',
+    'AVIF',
+    'HEIC',
+    'GIF',
   ];
 
   it('supports identity transforms by default', () => {

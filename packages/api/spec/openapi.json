@@ -109,7 +109,17 @@
           "DOT_STRINGSDICT",
           "ANDROID_STRINGS",
           "SRT",
-          "RESX"
+          "RESX",
+          "PNG",
+          "JPEG",
+          "MP4",
+          "WEBP",
+          "TIFF",
+          "BMP",
+          "AVIF",
+          "HEIC",
+          "GIF",
+          "MP3"
         ]
       },
       "JsonObject": {
@@ -8395,7 +8405,17 @@
                                 "DOT_STRINGSDICT",
                                 "ANDROID_STRINGS",
                                 "SRT",
-                                "RESX"
+                                "RESX",
+                                "PNG",
+                                "JPEG",
+                                "MP4",
+                                "WEBP",
+                                "TIFF",
+                                "BMP",
+                                "AVIF",
+                                "HEIC",
+                                "GIF",
+                                "MP3"
                               ]
                             },
                             "dataFormat": {
@@ -8740,7 +8760,17 @@
                             "DOT_STRINGSDICT",
                             "ANDROID_STRINGS",
                             "SRT",
-                            "RESX"
+                            "RESX",
+                            "PNG",
+                            "JPEG",
+                            "MP4",
+                            "WEBP",
+                            "TIFF",
+                            "BMP",
+                            "AVIF",
+                            "HEIC",
+                            "GIF",
+                            "MP3"
                           ]
                         }
                       },
@@ -9196,7 +9226,17 @@
                                 "DOT_STRINGSDICT",
                                 "ANDROID_STRINGS",
                                 "SRT",
-                                "RESX"
+                                "RESX",
+                                "PNG",
+                                "JPEG",
+                                "MP4",
+                                "WEBP",
+                                "TIFF",
+                                "BMP",
+                                "AVIF",
+                                "HEIC",
+                                "GIF",
+                                "MP3"
                               ]
                             },
                             "dataFormat": {
@@ -9282,7 +9322,17 @@
                                   "DOT_STRINGSDICT",
                                   "ANDROID_STRINGS",
                                   "SRT",
-                                  "RESX"
+                                  "RESX",
+                                  "PNG",
+                                  "JPEG",
+                                  "MP4",
+                                  "WEBP",
+                                  "TIFF",
+                                  "BMP",
+                                  "AVIF",
+                                  "HEIC",
+                                  "GIF",
+                                  "MP3"
                                 ]
                               },
                               "dataFormat": {
@@ -9314,7 +9364,17 @@
                                   "DOT_STRINGSDICT",
                                   "ANDROID_STRINGS",
                                   "SRT",
-                                  "RESX"
+                                  "RESX",
+                                  "PNG",
+                                  "JPEG",
+                                  "MP4",
+                                  "WEBP",
+                                  "TIFF",
+                                  "BMP",
+                                  "AVIF",
+                                  "HEIC",
+                                  "GIF",
+                                  "MP3"
                                 ]
                               }
                             },

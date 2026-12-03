@@ -44,6 +44,16 @@ export const FileFormat = {
   ANDROID_STRINGS: 'ANDROID_STRINGS',
   SRT: 'SRT',
   RESX: 'RESX',
+  PNG: 'PNG',
+  JPEG: 'JPEG',
+  MP4: 'MP4',
+  WEBP: 'WEBP',
+  TIFF: 'TIFF',
+  BMP: 'BMP',
+  AVIF: 'AVIF',
+  HEIC: 'HEIC',
+  GIF: 'GIF',
+  MP3: 'MP3',
 } as const;
 
 export type FileFormat = (typeof FileFormat)[keyof typeof FileFormat];
@@ -2659,7 +2669,17 @@ export type UploadSourceFilesData = {
           | 'DOT_STRINGSDICT'
           | 'ANDROID_STRINGS'
           | 'SRT'
-          | 'RESX';
+          | 'RESX'
+          | 'PNG'
+          | 'JPEG'
+          | 'MP4'
+          | 'WEBP'
+          | 'TIFF'
+          | 'BMP'
+          | 'AVIF'
+          | 'HEIC'
+          | 'GIF'
+          | 'MP3';
         dataFormat?: string;
         locale: string;
         fileId?: string;
@@ -2786,7 +2806,17 @@ export type EnqueueFileTranslationsData = {
         | 'DOT_STRINGSDICT'
         | 'ANDROID_STRINGS'
         | 'SRT'
-        | 'RESX';
+        | 'RESX'
+        | 'PNG'
+        | 'JPEG'
+        | 'MP4'
+        | 'WEBP'
+        | 'TIFF'
+        | 'BMP'
+        | 'AVIF'
+        | 'HEIC'
+        | 'GIF'
+        | 'MP3';
     }>;
     targetLocales?: Array<string>;
     sourceLocale?: string;
@@ -2942,7 +2972,17 @@ export type UploadTranslationsData = {
           | 'DOT_STRINGSDICT'
           | 'ANDROID_STRINGS'
           | 'SRT'
-          | 'RESX';
+          | 'RESX'
+          | 'PNG'
+          | 'JPEG'
+          | 'MP4'
+          | 'WEBP'
+          | 'TIFF'
+          | 'BMP'
+          | 'AVIF'
+          | 'HEIC'
+          | 'GIF'
+          | 'MP3';
         dataFormat?: string;
         locale: string;
         fileId?: string;
@@ -2983,7 +3023,17 @@ export type UploadTranslationsData = {
           | 'DOT_STRINGSDICT'
           | 'ANDROID_STRINGS'
           | 'SRT'
-          | 'RESX';
+          | 'RESX'
+          | 'PNG'
+          | 'JPEG'
+          | 'MP4'
+          | 'WEBP'
+          | 'TIFF'
+          | 'BMP'
+          | 'AVIF'
+          | 'HEIC'
+          | 'GIF'
+          | 'MP3';
         dataFormat?: string;
         locale: string;
         transformFormat?:
@@ -3006,7 +3056,17 @@ export type UploadTranslationsData = {
           | 'DOT_STRINGSDICT'
           | 'ANDROID_STRINGS'
           | 'SRT'
-          | 'RESX';
+          | 'RESX'
+          | 'PNG'
+          | 'JPEG'
+          | 'MP4'
+          | 'WEBP'
+          | 'TIFF'
+          | 'BMP'
+          | 'AVIF'
+          | 'HEIC'
+          | 'GIF'
+          | 'MP3';
       }>;
     }>;
     sourceLocale?: string;
