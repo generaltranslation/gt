@@ -54,14 +54,25 @@ type LocalizedUrls = {
 const urlMaps = new WeakMap<GTSpliceManifest, Map<string, LocalizedUrls>>();
 const reportedManifests = new WeakSet<GTSpliceManifest>();
 const reportedEncodingManifests = new WeakSet<GTSpliceManifest>();
+const reportedSriManifests = new WeakSet<GTSpliceManifest>();
 
 const QUOTE_CHARS = new Set([34, 39, 96]);
+const DOUBLE_QUOTE = 34;
+const SINGLE_QUOTE = 39;
+const EQUALS = 61;
 const LESS_THAN = 60;
 const GREATER_THAN = 62;
 const BACKSLASH = 92;
 const SLASH = 47;
 const QUESTION_MARK = 63;
 const NUMBER_SIGN = 35;
+const MAX_TAG_BUFFER = 16384;
+const UTF8_COMPATIBLE_CHARSETS = new Set([
+  'utf-8',
+  'utf8',
+  'us-ascii',
+  'ascii',
+]);
 
 function normalizeBase(base: string | undefined): string {
   const trimmed = stripSlashes(base ?? '');
@@ -227,9 +238,375 @@ class QuotedUrlRewriter {
   }
 }
 
-function rewrite(html: string, target: LocalizedUrls): string {
+type ParsedAssetStartTag = {
+  tagName: 'script' | 'link';
+  selfClosing: boolean;
+  hasIntegrity: boolean;
+  urlAttrValue: string | null;
+};
+
+function isTagBoundary(code: number): boolean {
+  return code === GREATER_THAN || code === SLASH || isWhitespace(code);
+}
+
+function isAttrNameEnd(code: number): boolean {
+  return (
+    isWhitespace(code) ||
+    code === EQUALS ||
+    code === GREATER_THAN ||
+    code === SLASH
+  );
+}
+
+function parseAssetStartTag(tag: string): ParsedAssetStartTag | null {
+  let index = 1;
+  while (index < tag.length && !isTagBoundary(tag.charCodeAt(index))) {
+    index++;
+  }
+  if (index >= tag.length) return null;
+  const tagName = tag.slice(1, index).toLowerCase() as 'script' | 'link';
+  const urlAttrName = tagName === 'script' ? 'src' : 'href';
+  let seenIntegrity = false;
+  let hasIntegrity = false;
+  let urlAttrValue: string | null = null;
+
+  while (index < tag.length) {
+    let sawSlash = false;
+    while (index < tag.length) {
+      const code = tag.charCodeAt(index);
+      if (isWhitespace(code)) {
+        index++;
+        continue;
+      }
+      if (code === SLASH) {
+        sawSlash = true;
+        index++;
+        continue;
+      }
+      break;
+    }
+    if (index >= tag.length) return null;
+    if (tag.charCodeAt(index) === GREATER_THAN) {
+      return {
+        tagName,
+        selfClosing: sawSlash,
+        hasIntegrity,
+        urlAttrValue,
+      };
+    }
+    const attrStart = index;
+    while (index < tag.length && !isAttrNameEnd(tag.charCodeAt(index))) {
+      index++;
+    }
+    if (index >= tag.length) return null;
+    const attrName = tag.slice(attrStart, index).toLowerCase();
+    while (index < tag.length && isWhitespace(tag.charCodeAt(index))) {
+      index++;
+    }
+    if (index >= tag.length) return null;
+    if (tag.charCodeAt(index) !== EQUALS) {
+      if (attrName === 'integrity' && !seenIntegrity) {
+        seenIntegrity = true;
+      }
+      continue;
+    }
+    index++;
+    while (index < tag.length && isWhitespace(tag.charCodeAt(index))) {
+      index++;
+    }
+    if (index >= tag.length) return null;
+    const quote = tag.charCodeAt(index);
+    let attrValue: string;
+    if (quote === DOUBLE_QUOTE || quote === SINGLE_QUOTE) {
+      index++;
+      const closeIndex = tag.indexOf(quote === DOUBLE_QUOTE ? '"' : "'", index);
+      if (closeIndex === -1) return null;
+      attrValue = tag.slice(index, closeIndex);
+      index = closeIndex + 1;
+    } else {
+      const valueStart = index;
+      while (
+        index < tag.length &&
+        !isWhitespace(tag.charCodeAt(index)) &&
+        tag.charCodeAt(index) !== GREATER_THAN
+      ) {
+        index++;
+      }
+      if (index >= tag.length) return null;
+      attrValue = tag.slice(valueStart, index);
+    }
+    if (attrName === 'integrity' && !seenIntegrity) {
+      seenIntegrity = true;
+      if (attrValue.trim().length > 0) {
+        hasIntegrity = true;
+      }
+    } else if (attrName === urlAttrName && urlAttrValue === null) {
+      urlAttrValue = attrValue;
+    }
+  }
+  return null;
+}
+
+type HtmlRewriterMode =
+  | 'html'
+  | 'comment'
+  | 'tag'
+  | 'script_body'
+  | 'script_end_tag';
+
+class HtmlUrlRewriter {
+  private readonly quoted: QuotedUrlRewriter;
+  private mode: HtmlRewriterMode = 'html';
+  private pending = '';
+  private tagBuffer = '';
+
+  constructor(
+    private readonly target: LocalizedUrls,
+    private readonly onSriSkipped?: (
+      tagName: 'script' | 'link',
+      assetUrl: string
+    ) => void
+  ) {
+    this.quoted = new QuotedUrlRewriter(target);
+  }
+
+  write(text: string): string {
+    if (text === '') return '';
+    const input = this.pending !== '' ? this.pending + text : text;
+    this.pending = '';
+    let output = '';
+    let index = 0;
+
+    while (index < input.length) {
+      if (this.mode === 'html') {
+        const lt = input.indexOf('<', index);
+        if (lt === -1) {
+          output += this.quoted.write(input.slice(index));
+          break;
+        }
+        if (lt > index) {
+          output += this.quoted.write(input.slice(index, lt));
+          index = lt;
+        }
+        const rem = input.slice(index, index + 8);
+        const lower = rem.toLowerCase();
+        if (rem.startsWith('<!--')) {
+          output += this.quoted.write('<!--');
+          index += 4;
+          this.mode = 'comment';
+          continue;
+        }
+        if (rem.length < 4 && '<!--'.startsWith(rem)) {
+          this.pending = input.slice(index);
+          break;
+        }
+        if (
+          rem.length >= 8 &&
+          lower.startsWith('<script') &&
+          isTagBoundary(rem.charCodeAt(7))
+        ) {
+          output += this.quoted.end();
+          this.tagBuffer = input.slice(index, index + 7);
+          index += 7;
+          this.mode = 'tag';
+          continue;
+        }
+        if (
+          rem.length < 8 &&
+          (rem.length <= 7
+            ? '<script'.startsWith(lower)
+            : lower.startsWith('<script'))
+        ) {
+          this.pending = input.slice(index);
+          break;
+        }
+        if (
+          rem.length >= 6 &&
+          lower.startsWith('<link') &&
+          isTagBoundary(rem.charCodeAt(5))
+        ) {
+          output += this.quoted.end();
+          this.tagBuffer = input.slice(index, index + 5);
+          index += 5;
+          this.mode = 'tag';
+          continue;
+        }
+        if (
+          rem.length < 6 &&
+          (rem.length <= 5
+            ? '<link'.startsWith(lower)
+            : lower.startsWith('<link'))
+        ) {
+          this.pending = input.slice(index);
+          break;
+        }
+        output += this.quoted.write('<');
+        index++;
+        continue;
+      }
+
+      if (this.mode === 'comment') {
+        const close = input.indexOf('-->', index);
+        if (close !== -1) {
+          output += this.quoted.write(input.slice(index, close + 3));
+          index = close + 3;
+          this.mode = 'html';
+          continue;
+        }
+        let hold = 0;
+        if (input.endsWith('--') && input.length - index >= 2) hold = 2;
+        else if (input.endsWith('-') && input.length - index >= 1) hold = 1;
+        const emitEnd = input.length - hold;
+        if (emitEnd > index) {
+          output += this.quoted.write(input.slice(index, emitEnd));
+        }
+        if (hold > 0) {
+          this.pending = input.slice(emitEnd);
+        }
+        break;
+      }
+
+      if (this.mode === 'tag') {
+        const gt = input.indexOf('>', index);
+        if (gt === -1) {
+          this.tagBuffer += input.slice(index);
+          if (this.tagBuffer.length >= MAX_TAG_BUFFER) {
+            output += this.quoted.write(this.tagBuffer);
+            this.tagBuffer = '';
+            this.mode = 'html';
+          }
+          break;
+        }
+        this.tagBuffer += input.slice(index, gt + 1);
+        index = gt + 1;
+        const parsed = parseAssetStartTag(this.tagBuffer);
+        if (parsed === null) {
+          if (this.tagBuffer.length >= MAX_TAG_BUFFER) {
+            output += this.quoted.write(this.tagBuffer);
+            this.tagBuffer = '';
+            this.mode = 'html';
+          }
+          continue;
+        }
+        const tag = this.tagBuffer;
+        this.tagBuffer = '';
+        if (parsed.hasIntegrity && parsed.urlAttrValue !== null) {
+          const suffixStart = parsed.urlAttrValue.search(/[?#]/);
+          const pathname =
+            suffixStart === -1
+              ? parsed.urlAttrValue
+              : parsed.urlAttrValue.slice(0, suffixStart);
+          if (this.target.urls.has(pathname)) {
+            this.onSriSkipped?.(parsed.tagName, parsed.urlAttrValue);
+            output += tag;
+          } else {
+            output += this.quoted.write(tag);
+          }
+        } else {
+          output += this.quoted.write(tag);
+        }
+        this.mode =
+          parsed.tagName === 'script' && !parsed.selfClosing
+            ? 'script_body'
+            : 'html';
+        continue;
+      }
+
+      if (this.mode === 'script_body') {
+        const lt = input.indexOf('<', index);
+        if (lt === -1) {
+          output += this.quoted.write(input.slice(index));
+          break;
+        }
+        if (lt > index) {
+          output += this.quoted.write(input.slice(index, lt));
+          index = lt;
+        }
+        const rem = input.slice(index, index + 9);
+        const lower = rem.toLowerCase();
+        if (
+          rem.length >= 9 &&
+          lower.startsWith('</script') &&
+          isTagBoundary(rem.charCodeAt(8))
+        ) {
+          output += this.quoted.write(rem);
+          index += 9;
+          this.mode =
+            rem.charCodeAt(8) === GREATER_THAN ? 'html' : 'script_end_tag';
+          continue;
+        }
+        if (rem.length < 9 && '</script'.startsWith(lower)) {
+          this.pending = input.slice(index);
+          break;
+        }
+        output += this.quoted.write('<');
+        index++;
+        continue;
+      }
+
+      const gt = input.indexOf('>', index);
+      if (gt === -1) {
+        output += this.quoted.write(input.slice(index));
+        break;
+      }
+      output += this.quoted.write(input.slice(index, gt + 1));
+      index = gt + 1;
+      this.mode = 'html';
+    }
+
+    return output;
+  }
+
+  end(): string {
+    let output = '';
+    if (this.pending !== '') {
+      output += this.quoted.write(this.pending);
+      this.pending = '';
+    }
+    if (this.tagBuffer !== '') {
+      output += this.quoted.write(this.tagBuffer);
+      this.tagBuffer = '';
+    }
+    this.mode = 'html';
+    output += this.quoted.end();
+    return output;
+  }
+}
+
+function createSriIntegrityError(
+  tagName: 'script' | 'link',
+  assetUrl: string
+): Error {
+  return new Error(
+    `gt-edge: left <${tagName}> "${assetUrl}" on the default-locale chunk because it carries an "integrity" attribute. Rewriting its URL without recomputing SRI hashes would fail Subresource Integrity verification; remove the "integrity" attribute or recompute hashes for localized chunks.`
+  );
+}
+
+function reportSriSkipped(
+  manifest: GTSpliceManifest,
+  onError: ((error: unknown) => void) | undefined,
+  tagName: 'script' | 'link',
+  assetUrl: string
+): void {
+  if (onError === undefined || reportedSriManifests.has(manifest)) return;
+  reportedSriManifests.add(manifest);
+  try {
+    onError(createSriIntegrityError(tagName, assetUrl));
+  } catch {
+    // An observational hook must never break the page.
+  }
+}
+
+function rewrite(
+  html: string,
+  manifest: GTSpliceManifest,
+  target: LocalizedUrls,
+  onError?: (error: unknown) => void
+): string {
   if (target.urls.size === 0) return html;
-  const rewriter = new QuotedUrlRewriter(target);
+  const rewriter = new HtmlUrlRewriter(target, (tagName, assetUrl) => {
+    reportSriSkipped(manifest, onError, tagName, assetUrl);
+  });
   return rewriter.write(html) + rewriter.end();
 }
 
@@ -269,10 +646,10 @@ export function rewriteSsrAssetTags(
   html: string,
   manifest: GTSpliceManifest,
   locale: string,
-  options: LocalizeHtmlOptions = {}
+  options: LocalizeHtmlOptions & { onError?: (error: unknown) => void } = {}
 ): string {
   const target = localizedUrls(manifest, locale, normalizeBase(options.base));
-  const rewritten = rewrite(html, target);
+  const rewritten = rewrite(html, manifest, target, options.onError);
   const injector = createLiveSwitchInjector(manifest, locale, target, options);
   if (injector === null) return rewritten;
   return injector.write(rewritten) + injector.end();
@@ -410,16 +787,40 @@ function getHtmlContentEncoding(
   return supportsDecompression(format) ? format : 'unsupported';
 }
 
+function isUtf8CompatibleCharset(contentType: string | null): boolean {
+  if (contentType === null) return true;
+  const semicolon = contentType.indexOf(';');
+  if (semicolon === -1) return true;
+  for (const param of contentType.slice(semicolon + 1).split(';')) {
+    const eq = param.indexOf('=');
+    if (eq === -1) continue;
+    if (param.slice(0, eq).trim().toLowerCase() !== 'charset') continue;
+    let value = param.slice(eq + 1).trim();
+    if (
+      value.length >= 2 &&
+      ((value.startsWith('"') && value.endsWith('"')) ||
+        (value.startsWith("'") && value.endsWith("'")))
+    ) {
+      value = value.slice(1, -1).trim();
+    }
+    if (value === '') continue;
+    return UTF8_COMPATIBLE_CHARSETS.has(value.toLowerCase());
+  }
+  return true;
+}
+
 function isRewritableHtml(
   response: Response,
   encoding: HtmlContentEncoding = getHtmlContentEncoding(response),
   allowEmptyBody = false
 ): boolean {
+  const contentType = response.headers.get('content-type');
   return (
     (allowEmptyBody || response.body !== null) &&
     response.status !== 204 &&
     response.status !== 304 &&
-    isHtmlContentType(response.headers.get('content-type')) &&
+    isHtmlContentType(contentType) &&
+    isUtf8CompatibleCharset(contentType) &&
     encoding !== 'unsupported'
   );
 }
@@ -501,6 +902,7 @@ export function wrapHtmlResponse(
   options: LocalizeHtmlOptions & {
     vary?: readonly string[];
     headOnly?: boolean;
+    onError?: (error: unknown) => void;
   } = {}
 ): Response {
   const target = localizedUrls(manifest, locale, normalizeBase(options.base));
@@ -517,7 +919,12 @@ export function wrapHtmlResponse(
     (target.urls.size === 0 && injector === null) ||
     !isRewritableHtml(response, encoding, allowEmptyBody)
   ) {
-    return response;
+    return encoding === 'decoded' &&
+      isHtmlContentType(response.headers.get('content-type')) &&
+      response.status !== 204 &&
+      response.status !== 304
+      ? withVary(response, [], true)
+      : response;
   }
   const headers = new Headers(response.headers);
   headers.delete('content-length');
@@ -537,7 +944,12 @@ export function wrapHtmlResponse(
   }
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
-  const rewriter = target.urls.size > 0 ? new QuotedUrlRewriter(target) : null;
+  const rewriter =
+    target.urls.size > 0
+      ? new HtmlUrlRewriter(target, (tagName, assetUrl) => {
+          reportSriSkipped(manifest, options.onError, tagName, assetUrl);
+        })
+      : null;
   let source: ReadableStream<Uint8Array> = response.body;
   if (encoding !== 'identity' && encoding !== 'decoded') {
     source = source.pipeThrough(
@@ -709,5 +1121,6 @@ export function localizeDocumentResponse(
     staticSlots,
     decodedBody: resolvedDecodedBody,
     headOnly: isHead,
+    onError,
   });
 }

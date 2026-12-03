@@ -1667,3 +1667,236 @@ describe('liveSwitch inline runtime behavior', () => {
     expect(ssrVm.win.__gtL).toBeUndefined();
   });
 });
+
+describe('non-UTF-8 HTML charsets', () => {
+  const request = (pathname: string, headers?: HeadersInit) =>
+    new Request(`${ORIGIN}${pathname}`, { headers });
+
+  it.each([
+    [
+      'text/html; charset=iso-8859-1',
+      // "Caf<0xe9>" in ISO-8859-1 around a chunk script tag
+      new Uint8Array([
+        ...new TextEncoder().encode('<head></head><p>Caf'),
+        0xe9,
+        ...new TextEncoder().encode(
+          `</p><script type="module" src="${APP}"></script>`
+        ),
+      ]),
+    ],
+    [
+      'text/html; charset=shift_jis',
+      // "<0x82><0xa0>" ("あ") in Shift-JIS around a chunk script tag
+      new Uint8Array([
+        ...new TextEncoder().encode('<head></head><p>'),
+        0x82,
+        0xa0,
+        ...new TextEncoder().encode(
+          `</p><script type="module" src="${APP}"></script>`
+        ),
+      ]),
+    ],
+    [
+      'text/html; foo=bar; charset="windows-1252"',
+      new Uint8Array([
+        ...new TextEncoder().encode('<head></head><p>'),
+        0x80,
+        ...new TextEncoder().encode(
+          `</p><script type="module" src="${APP}"></script>`
+        ),
+      ]),
+    ],
+  ])(
+    'leaves %s response bytes unmodified without UTF-8 corruption',
+    async (contentType, rawBytes) => {
+      const original = new Response(rawBytes, {
+        headers: { 'content-type': contentType },
+      });
+      const wrapped = wrapHtmlResponse(original, liveManifest, 'fr');
+      expect(wrapped).toBe(original);
+      expect(new Uint8Array(await wrapped.arrayBuffer())).toEqual(rawBytes);
+
+      const cookieManifest = defineManifest({
+        ...liveManifest,
+        enableI18nCookieName: 'gt-enable-i18n',
+      });
+      const docRes = localizeDocumentResponse(
+        request('/fr/about', { cookie: 'gt-enable-i18n=false' }),
+        new Response(rawBytes, {
+          headers: {
+            'content-type': contentType,
+            'cache-control': 'public, max-age=300',
+          },
+        }),
+        cookieManifest
+      );
+      expect(docRes.headers.get('vary')).toBe('Cookie');
+      expect(docRes.headers.get('cache-control')).toBe('private, no-store');
+      expect(new Uint8Array(await docRes.arrayBuffer())).toEqual(rawBytes);
+
+      // Already-decoded fetch() response still strips stale content-encoding while keeping raw non-UTF-8 bytes intact
+      const decodedDoc = localizeDocumentResponse(
+        request('/fr/about'),
+        new Response(rawBytes, {
+          headers: {
+            'content-type': contentType,
+            'content-encoding': 'gzip',
+            'content-length': '999',
+            etag: '"stale"',
+          },
+        }),
+        liveManifest,
+        { decodedBody: true }
+      );
+      expect(decodedDoc.headers.get('content-encoding')).toBeNull();
+      expect(decodedDoc.headers.get('content-length')).toBeNull();
+      expect(decodedDoc.headers.get('etag')).toBeNull();
+      expect(new Uint8Array(await decodedDoc.arrayBuffer())).toEqual(rawBytes);
+    }
+  );
+
+  it.each([
+    'text/html',
+    'text/html; charset=utf-8',
+    'text/html; charset="UTF-8"',
+    "text/html; foo=bar; charset='utf8'",
+    'text/html; charset=us-ascii',
+    'text/html; charset=ASCII',
+    'application/xhtml+xml; charset=utf-8',
+  ])('still rewrites UTF-8-compatible %s documents', async (contentType) => {
+    const res = localizeDocumentResponse(
+      request('/fr/about'),
+      new Response(SSR_DOCUMENT, {
+        headers: { 'content-type': contentType },
+      }),
+      validated
+    );
+    expect(await res.text()).toBe(LOCALIZED_DOCUMENT);
+  });
+});
+
+describe('SRI integrity attribute handling', () => {
+  const request = (pathname: string) => new Request(`${ORIGIN}${pathname}`);
+
+  it('preserves original URL and integrity for <script> and <link> in either attribute order and reports once per manifest', async () => {
+    const html = [
+      '<!doctype html><html><head>',
+      `<link rel="modulepreload" href="${APP}" integrity="sha384-linkA">`,
+      `<link integrity="sha384-linkB" rel="modulepreload" href="${LAZY}?v=2">`,
+      `<link rel="modulepreload" href="${VENDOR}">`,
+      `<script type="importmap">{"imports":{"app":"${APP}"}}</script>`,
+      `<script type="module" src="${APP}" integrity="sha384-scriptA"></script>`,
+      `<script integrity="sha384-scriptB" type="module" src="${LAZY}?v=1"></script>`,
+      `<script type="module" src="${VENDOR}"></script>`,
+      '</head><body>',
+      `<script>window.__S__={"entry":"${APP}"}</script>`,
+      '</body></html>',
+    ].join('');
+
+    const expected = [
+      '<!doctype html><html><head>',
+      `<link rel="modulepreload" href="${APP}" integrity="sha384-linkA">`,
+      `<link integrity="sha384-linkB" rel="modulepreload" href="${LAZY}?v=2">`,
+      `<link rel="modulepreload" href="${localized(VENDOR)}">`,
+      `<script type="importmap">{"imports":{"app":"${localized(APP)}"}}</script>`,
+      `<script type="module" src="${APP}" integrity="sha384-scriptA"></script>`,
+      `<script integrity="sha384-scriptB" type="module" src="${LAZY}?v=1"></script>`,
+      `<script type="module" src="${localized(VENDOR)}"></script>`,
+      '</head><body>',
+      `<script>window.__S__={"entry":"${localized(APP)}"}</script>`,
+      '</body></html>',
+    ].join('');
+
+    const isolatedManifest = defineManifest(manifest);
+    const onError = vi.fn();
+
+    expect(rewriteSsrAssetTags(html, isolatedManifest, 'fr', { onError })).toBe(
+      expected
+    );
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(String(onError.mock.calls[0]?.[0])).toContain('integrity');
+
+    // Second call with the same manifest does not re-report
+    const streamedManifest = defineManifest(manifest);
+    const streamOnError = vi.fn();
+    const byteByByte = localizeDocumentResponse(
+      request('/fr/about'),
+      new Response(byteStream(html), {
+        headers: { 'content-type': 'text/html; charset=utf-8' },
+      }),
+      streamedManifest,
+      { onError: streamOnError }
+    );
+    expect(await byteByByte.text()).toBe(expected);
+    expect(streamOnError).toHaveBeenCalledTimes(1);
+
+    // Split mid-tag across attribute boundaries
+    const splitPieces = [
+      html.slice(0, html.indexOf('integrity="sha384-linkA"') + 5),
+      html.slice(
+        html.indexOf('integrity="sha384-linkA"') + 5,
+        html.indexOf('src="' + APP + '"') + 12
+      ),
+      html.slice(
+        html.indexOf('src="' + APP + '"') + 12,
+        html.indexOf('sha384-scriptB') + 6
+      ),
+      html.slice(html.indexOf('sha384-scriptB') + 6),
+    ];
+    const splitRes = localizeDocumentResponse(
+      request('/fr/about'),
+      new Response(piecesStream(splitPieces), {
+        headers: { 'content-type': 'text/html; charset=utf-8' },
+      }),
+      streamedManifest,
+      { onError: streamOnError }
+    );
+    expect(await splitRes.text()).toBe(expected);
+    expect(streamOnError).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores external CDN SRI tags, comments, empty integrity, and throwing onError hooks while rewriting local tags', async () => {
+    const cleanManifest = defineManifest(manifest);
+    const onError = vi.fn();
+    const safeHtml = [
+      '<!doctype html><html><head>',
+      `<!-- <script src="${APP}" integrity="sha384-commented"></script> -->`,
+      '<script src="https://cdn.example.com/lib.js" integrity="sha384-cdn"></script>',
+      '<link rel="stylesheet" href="/assets/app.css" integrity="sha384-css">',
+      `<script src="${APP}" integrity="" data-integrity="sha384-data"></script>`,
+      `<script>const sample = '<script src="${APP}" integrity="sha384-inline">'; const u = "${LAZY}";</script>`,
+      '</head><body></body></html>',
+    ].join('');
+
+    const rewritten = rewriteSsrAssetTags(safeHtml, cleanManifest, 'fr', {
+      onError,
+    });
+    expect(onError).not.toHaveBeenCalled();
+    expect(rewritten).toContain(
+      '<script src="https://cdn.example.com/lib.js" integrity="sha384-cdn"></script>'
+    );
+    expect(rewritten).toContain(
+      `<script src="${localized(APP)}" integrity="" data-integrity="sha384-data"></script>`
+    );
+    expect(rewritten).toContain(`const u = "${localized(LAZY)}";`);
+
+    // A throwing onError hook must never break streaming HTML
+    const throwingManifest = defineManifest(manifest);
+    const sriHtml = `<head><script integrity="sha384-x" src="${APP}"></script><script src="${LAZY}"></script></head>`;
+    const res = wrapHtmlResponse(
+      new Response(byteStream(sriHtml), {
+        headers: { 'content-type': 'text/html' },
+      }),
+      throwingManifest,
+      'fr',
+      {
+        onError() {
+          throw new Error('hook boom');
+        },
+      }
+    );
+    expect(await res.text()).toBe(
+      `<head><script integrity="sha384-x" src="${APP}"></script><script src="${localized(LAZY)}"></script></head>`
+    );
+  });
+});
