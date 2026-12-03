@@ -1,6 +1,7 @@
 // React hook entrypoint. This is context-capable and intentionally not
 // RSC-safe.
 
+export { getGTContext } from './context/context';
 export {
   useLocale,
   useRegion,

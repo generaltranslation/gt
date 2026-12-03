@@ -24,7 +24,7 @@ export type ChunkTranslationsFile = { imports: Set<ChunkTranslationsImport> };
 // The function gt-react starts a single-page app with
 const INITIALIZE_SPA = 'initializeGTSPA';
 // The option an app gives it the loader of its catalogs in
-const LOAD_TRANSLATIONS = 'loadTranslations';
+export const LOAD_TRANSLATIONS = 'loadTranslations';
 const INITIALIZE_SPA_LOCAL = `${CHUNK_TRANSLATIONS_LOCAL_PREFIX}initialize_spa`;
 
 // The hashes the compiler computes, which the build finds again in its chunks
@@ -222,7 +222,9 @@ function dropCatalogLoader(ast: t.File, local: string): void {
   });
 }
 
-function isCatalogLoader(property: t.ObjectExpression['properties'][number]) {
+export function isCatalogLoader(
+  property: t.ObjectExpression['properties'][number]
+) {
   if (t.isSpreadElement(property) || property.computed) return false;
   const named =
     t.isIdentifier(property.key, { name: LOAD_TRANSLATIONS }) ||

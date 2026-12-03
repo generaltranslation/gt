@@ -11,6 +11,10 @@ import {
   recordRuntimeReader,
   recordWrittenHash,
 } from '../chunk-translations/chunkTranslationsModule';
+import {
+  recordSpliceSlot,
+  recordUnsplicedSite,
+} from '../splice-translations/spliceModuleTransform';
 
 /**
  * Inject parameters into a T component
@@ -33,6 +37,7 @@ export function injectTComponentParameters(
   // injected empty hash would break the lookup
   if (!translationJsx.hash) {
     recordRuntimeReader(undefined, state);
+    recordUnsplicedSite(state, '<T> with derived content');
     return;
   }
 
@@ -50,6 +55,26 @@ export function injectTComponentParameters(
         createErrorLocation(callExpr)
     );
     return;
+  }
+
+  const props = callExpr.arguments[1];
+  if (state.settings.spliceTranslations) {
+    const placeholder =
+      getObjectPropertyFromObjectExpression(props, '_hash') ||
+      getObjectPropertyFromObjectExpression(props, '$_hash') ||
+      hasComputedKey(props)
+        ? undefined
+        : recordSpliceSlot(state, translationJsx.hash, 'jsx', null);
+    if (placeholder !== undefined) {
+      props.properties.push(
+        t.objectProperty(
+          t.identifier('_spliced'),
+          t.arrowFunctionExpression([], t.stringLiteral(placeholder))
+        )
+      );
+      return;
+    }
+    recordUnsplicedSite(state, '<T> with a written hash or computed prop');
   }
 
   const hash = state.settings.chunkTranslations
@@ -82,14 +107,7 @@ function recordTHash(
   if (getObjectPropertyFromObjectExpression(props, '$_hash')) {
     return computedHash;
   }
-  if (
-    props.properties.some(
-      (prop) =>
-        !t.isSpreadElement(prop) &&
-        prop.computed &&
-        !t.isStringLiteral(prop.key)
-    )
-  ) {
+  if (hasComputedKey(props)) {
     keepUnsplit(computedHash, state);
     return computedHash;
   }
@@ -106,4 +124,11 @@ function recordTHash(
     recordWrittenHash(hashProp.value.value, state);
   }
   return computedHash;
+}
+
+function hasComputedKey(props: t.ObjectExpression): boolean {
+  return props.properties.some(
+    (prop) =>
+      !t.isSpreadElement(prop) && prop.computed && !t.isStringLiteral(prop.key)
+  );
 }

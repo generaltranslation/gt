@@ -1042,4 +1042,52 @@ describe('gt-i18n precomputed messages', () => {
       vi.useRealTimers();
     }
   });
+
+  describe('spliced precomputed messages', () => {
+    it('renders spliced target trees without catalog lookup and formats $f fallbacks in defaultLocale', async () => {
+      const gt = await setup({ locale: 'fr' });
+      const lookup = vi.spyOn(getI18nCache(), 'lookupTranslation');
+      const splicedSite = {
+        $_hash: '0123456789abcdef',
+        $_tree: ['Bonjour, ', ['name'], '!'],
+        $_spliced: true as const,
+      };
+      expect(call(gt, splicedSite, { name: 'Ada' })).toBe('Bonjour, Ada!');
+      expect(lookup).not.toHaveBeenCalled();
+
+      const fallbackPlural = {
+        $_hash: 'fedcba9876543210',
+        $_tree: {
+          $f: [['count', 'plural', { one: '1 item', other: [0, ' items'] }]],
+        },
+        $_spliced: true as const,
+      };
+      const zhGt = await setup({ locale: 'zh', locales: ['en', 'fr', 'zh'] });
+      expect(call(zhGt, fallbackPlural, { count: 1 })).toBe('1 item');
+    });
+
+    it('falls back to catalog lookup when globalThis.__gtLive slot locale mismatches nested provider locale', async () => {
+      const hash = '1122334455667788';
+      const gt = await setup({
+        locale: 'fr',
+        fr: { [hash]: 'Bonjour catalogue' },
+      });
+      const g = globalThis as { __gtLive?: { c?: () => string } };
+      g.__gtLive = { c: () => 'en' };
+      try {
+        expect(
+          call(gt, { $_hash: hash, $_tree: 'Hello slot', $_spliced: true })
+        ).toBe('Bonjour catalogue');
+        expect(
+          call(gt, {
+            $_hash: 'missinghash00000',
+            $_tree: 'Hello slot',
+            $_spliced: true,
+          })
+        ).toBe('Hello slot');
+      } finally {
+        delete g.__gtLive;
+      }
+    });
+  });
 });

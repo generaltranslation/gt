@@ -18,6 +18,7 @@ import {
   saveConditions,
   type ConditionStorage,
 } from '../condition-store/conditionStorage';
+import { getLiveSwitch } from '../hooks/condition-store';
 import { getReactI18nCache } from '../i18n-cache/singleton-operations';
 import {
   LoadedI18nStore,
@@ -63,6 +64,19 @@ type Translations = InternalGTProviderProps['translations'];
 const subscribeToNothing = () => () => undefined;
 // One object, so the provider below does not see new translations on every render.
 const NO_TRANSLATIONS: Translations = {};
+// Tracks mounted outermost providers so sibling root providers never clobber page-wide splice slots.
+const outermostProviders = new Set<object>();
+const outermostListeners = new Set<() => void>();
+const subscribeOutermost = (listener: () => void) => {
+  outermostListeners.add(listener);
+  return () => {
+    outermostListeners.delete(listener);
+  };
+};
+const getHasMultipleOutermost = () => outermostProviders.size > 1;
+const notifyOutermost = () => {
+  outermostListeners.forEach((listener) => listener());
+};
 
 /**
  * A provider that loads each locale's translations itself and changes locale
@@ -92,6 +106,28 @@ export function SelfLoadingGTProvider({
     () => true,
     () => false
   );
+  const hasMultipleOutermost = useSyncExternalStore(
+    subscribeOutermost,
+    getHasMultipleOutermost,
+    () => false
+  );
+  const tokenRef = useRef<object | null>(null);
+  useInsertionEffect(() => {
+    if (nested) return;
+    const token = (tokenRef.current ??= {});
+    outermostProviders.add(token);
+    return () => {
+      outermostProviders.delete(token);
+    };
+  }, [nested]);
+  useEffect(() => {
+    if (nested) return;
+    notifyOutermost();
+    return () => {
+      notifyOutermost();
+    };
+  }, [nested]);
+
   // What the visitor chose, here or on an earlier visit. A prop takes the
   // place of the matching condition, and then its setter changes nothing here.
   const [chosen, setChosen] = useState(() => ({
@@ -102,6 +138,7 @@ export function SelfLoadingGTProvider({
   const targetLocale = i18nConfig.resolveSupportedLocale(
     typeof locale === 'object' ? [...locale] : (locale ?? visitor?.locale)
   );
+  const currentEnableI18n = enableI18n ?? visitor?.enableI18n ?? true;
   // The translations this provider has loaded, by locale. It keeps them itself, as a provider that is given them does, and takes each from the shared cache once: every provider on a page writes to that cache, and another can hold a different translation of the same message.
   const [catalogs, setCatalogs] = useState(
     () => new Map<string, Translations>()
@@ -114,6 +151,11 @@ export function SelfLoadingGTProvider({
   const request = `${attempt} ${targetLocale}`;
   const [asked, setAsked] = useState<string>();
   let catalog = catalogs.get(targetLocale);
+  const live = !nested && !hasMultipleOutermost ? getLiveSwitch() : undefined;
+  const soloLive =
+    live?.s !== undefined &&
+    live.c?.() !==
+      (currentEnableI18n ? targetLocale : i18nConfig.getDefaultLocale());
   // A locale that needs no load is on screen in the commit that asks for it, the first one included: React renders again with state set during a render before it commits anything.
   if (hydrated) {
     if (asked !== request) {
@@ -125,35 +167,39 @@ export function SelfLoadingGTProvider({
         setCatalogs(new Map(catalogs).set(targetLocale, catalog));
       }
     }
-    if (catalog && shownLocale !== targetLocale) setShownLocale(targetLocale);
+    if (catalog && !soloLive && shownLocale !== targetLocale)
+      setShownLocale(targetLocale);
   }
   const held = catalog !== undefined;
   // Saved once it has loaded, so that storage never names a locale the visitor has not seen.
   const saveLocale = locale === undefined && chosen.localeChosenHere;
 
   // A setter can be kept from an earlier render, so each reads what the latest one had. An insertion effect runs before any effect of the components below, which can call a setter.
-  const latestRender = useRef({
+  const renderState = {
     locale,
     region,
     enableI18n,
     onLocaleRequest,
     targetLocale,
-  });
+  };
+  const latestRender = useRef(renderState);
   useInsertionEffect(() => {
-    latestRender.current = {
-      locale,
-      region,
-      enableI18n,
-      onLocaleRequest,
-      targetLocale,
-    };
+    latestRender.current = renderState;
   });
 
   // A setter calls this once it has chosen past the load in flight, which is before React renders that choice.
   const dropLoad = useRef<(() => void) | undefined>(undefined);
+  const lastLiveSync = useRef<
+    { locale: string; attempt: number; promise: Promise<void> } | undefined
+  >(undefined);
   useEffect(() => {
     if (!hydrated) return;
-    if (held) {
+    const solo = !nested && outermostProviders.size === 1;
+    const liveRuntime = solo ? getLiveSwitch() : undefined;
+    if (!solo) {
+      lastLiveSync.current = undefined;
+    }
+    if (held && !liveRuntime?.s) {
       if (saveLocale) saveConditions(storage, { locale: targetLocale });
       return;
     }
@@ -161,31 +207,86 @@ export function SelfLoadingGTProvider({
     dropLoad.current = () => {
       latest = false;
     };
+    let livePromise: Promise<void> | undefined;
+    if (liveRuntime?.s) {
+      if (
+        lastLiveSync.current?.locale === targetLocale &&
+        lastLiveSync.current.attempt === attempt
+      ) {
+        livePromise = lastLiveSync.current.promise;
+      } else {
+        livePromise = liveRuntime.s(targetLocale);
+        lastLiveSync.current = {
+          locale: targetLocale,
+          attempt,
+          promise: livePromise,
+        };
+      }
+    }
     const i18nCache = getReactI18nCache();
-    i18nCache
-      .ensureTranslations(targetLocale)
-      .then(() => i18nCache.loadTranslations(targetLocale))
-      .then(
-        (translations) => {
-          if (!latest) return;
+    const load = held
+      ? livePromise!
+      : Promise.all([
+          i18nCache
+            .ensureTranslations(targetLocale)
+            .then(() => i18nCache.loadTranslations(targetLocale)),
+          livePromise,
+        ]);
+    load.then(
+      (result) => {
+        if (!latest) return;
+        if (Array.isArray(result)) {
           // The render this causes shows the locale, and this effect then saves it.
           setCatalogs((previous) =>
             new Map(previous).set(targetLocale, {
-              [targetLocale]: translations,
+              [targetLocale]: result[0],
             })
           );
-        },
-        (error: unknown) => {
-          if (!latest) return;
-          console.warn(createLoadWarning(targetLocale, error));
-          // With nothing loaded yet, render the source. No translations are named for the locale, so the cache keeps none and a later load can fill it.
-          setShownLocale((previous) => previous ?? targetLocale);
+          if (livePromise) setShownLocale(targetLocale);
+        } else {
+          setShownLocale(targetLocale);
+          if (saveLocale) saveConditions(storage, { locale: targetLocale });
         }
-      );
+      },
+      (error: unknown) => {
+        if (!latest) return;
+        console.warn(createLoadWarning(targetLocale, error));
+        // With nothing loaded yet, render the source. No translations are named for the locale, so the cache keeps none and a later load can fill it.
+        setShownLocale((previous) => previous ?? targetLocale);
+      }
+    );
     return () => {
       latest = false;
     };
-  }, [hydrated, held, storage, targetLocale, saveLocale, attempt]);
+  }, [
+    hydrated,
+    held,
+    storage,
+    targetLocale,
+    saveLocale,
+    attempt,
+    nested,
+    hasMultipleOutermost,
+  ]);
+
+  const prevEnableI18n = useRef<boolean | undefined>(undefined);
+  const prevSoloOutermost = useRef<boolean | undefined>(undefined);
+  useEffect(() => {
+    if (!hydrated) return;
+    const changed =
+      prevEnableI18n.current !== undefined &&
+      prevEnableI18n.current !== currentEnableI18n;
+    prevEnableI18n.current = currentEnableI18n;
+    const solo = !nested && outermostProviders.size === 1;
+    const becameSolo = prevSoloOutermost.current === false && solo;
+    prevSoloOutermost.current = solo;
+    if (
+      solo &&
+      (changed || becameSolo || enableI18n !== undefined || !currentEnableI18n)
+    ) {
+      void getLiveSwitch()?.e?.(currentEnableI18n);
+    }
+  }, [hydrated, nested, enableI18n, currentEnableI18n, hasMultipleOutermost]);
 
   const setLocale = useCallback(
     (nextLocale: string) => {
@@ -227,9 +328,7 @@ export function SelfLoadingGTProvider({
   );
 
   const i18nStoreRef = useRef<I18nStore | null>(null);
-  if (i18nStoreRef.current == null) {
-    i18nStoreRef.current = new LoadedI18nStore();
-  }
+  const i18nStore = (i18nStoreRef.current ??= new LoadedI18nStore());
 
   const loaded = shownLocale !== undefined;
   return (
@@ -238,12 +337,12 @@ export function SelfLoadingGTProvider({
       translations={(loaded && catalogs.get(shownLocale)) || NO_TRANSLATIONS}
       // An empty region is no region, as it is when read back from storage.
       region={(region ?? visitor?.region) || undefined}
-      enableI18n={enableI18n ?? visitor?.enableI18n ?? true}
+      enableI18n={currentEnableI18n}
       setLocale={setLocale}
       setRegion={setRegion}
       setEnableI18n={setEnableI18n}
       // The fallback renders source text on the server and in the browser alike.
-      i18nStore={loaded ? i18nStoreRef.current : sourceOnlyI18nStore}
+      i18nStore={loaded ? i18nStore : sourceOnlyI18nStore}
     >
       {!nested && whenOutermost}
       {loaded ? children : fallback}

@@ -109,16 +109,19 @@ export function renderMessage(
   );
 }
 
+type SplicedFallbackTree = { $f: MessageTree };
+
 /**
  * A call site whose message a compiler built ahead of time: its hash, source
  * tree and literal options, written at the call and passed to the GT with the
  * values in place of the template.
  */
 export type PrecomputedMessage = MessageTreeHashMetadata & {
-  $_hash: string;
-  $_tree: MessageTree;
+  $_hash?: string;
+  $_tree: MessageTree | SplicedFallbackTree;
   /** The formatting context of the tree's variables, when it is static. */
   $_formats?: MessageFormats;
+  $_spliced?: true;
 };
 
 const NO_VALUES: Record<string, unknown> = {};
@@ -133,7 +136,8 @@ export function isPrecomputedMessage(
 /**
  * Renders a precomputed message like renderMessage renders its template:
  * the same lookup, validation, formatting, fallback and cutoff, and the
- * source without `lookupTranslation`.
+ * source without `lookupTranslation`. A spliced message is already in
+ * `locale`, so it is formatted there without a lookup.
  */
 export function renderPrecomputedMessage(
   site: PrecomputedMessage,
@@ -142,10 +146,28 @@ export function renderPrecomputedMessage(
   locale: string,
   lookupTranslation: LookupTreeTranslation | undefined
 ): string {
-  const tree = site.$_tree;
-  const hash = site.$_hash;
+  const fallback = (site.$_tree as SplicedFallbackTree)?.$f;
+  const tree = fallback ?? (site.$_tree as MessageTree);
+  const hash = site.$_hash ?? '';
+  const live = (
+    globalThis as {
+      __gtLive?: {
+        c?: () => string;
+        l?: () => string | undefined;
+      };
+    }
+  ).__gtLive;
+  const slotLocale = live?.c?.() ?? live?.l?.();
+  const slotMismatch =
+    site.$_spliced === true &&
+    slotLocale !== undefined &&
+    slotLocale !== locale;
   let translation: MessageTree | undefined;
-  if (lookupTranslation) {
+  if (site.$_spliced && !slotMismatch) {
+    translation = tree;
+    if (fallback) locale = getI18nConfig().getDefaultLocale();
+    lookupTranslation = undefined;
+  } else if (lookupTranslation) {
     const entry = lookupTranslation(
       tree,
       createMessageTreeLookupOptions(tree, locale, site)
@@ -153,10 +175,18 @@ export function renderPrecomputedMessage(
     // The compiler built the site's own tree, the default locale's entry.
     translation =
       entry === tree ? tree : lookupTreeTranslation(entry, locale, hash);
+    if (slotMismatch && translation === undefined) {
+      translation = tree;
+      locale = fallback ? getI18nConfig().getDefaultLocale() : slotLocale;
+      lookupTranslation = undefined;
+    }
+  } else if (slotMismatch) {
+    translation = tree;
+    locale = fallback ? getI18nConfig().getDefaultLocale() : slotLocale;
   }
 
   return formatTranslationOrSource(
-    tree,
+    site.$_spliced ? '' : tree,
     translation,
     values,
     formats,

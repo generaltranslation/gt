@@ -7,6 +7,7 @@ import type {
   ChunkTranslationsNaming,
   ChunkTranslationsSplit,
 } from '../transform/chunk-translations/resolveChunkTranslations';
+import type { SpliceTranslationsState } from '../transform/splice-translations/resolveSpliceConfig';
 import type {
   GTCompilerOptions,
   GTConfig as SharedGTConfig,
@@ -113,6 +114,40 @@ export type SplitTranslationsOptions = {
   previous?: string;
 };
 
+/** `delivery: { mode: 'inline' }`: every locale's catalog loads at runtime, the default. */
+export type GTInlineDeliveryOptions = { mode: 'inline' };
+
+/** `delivery: { mode: 'split' }`: the options of `experimentalSplitTranslations`. */
+export type GTSplitDeliveryOptions = {
+  mode: 'split';
+} & Omit<SplitTranslationsOptions, 'enabled'>;
+
+/**
+ * `delivery: 'splice'` or `{ mode: 'splice', ... }`, for production Vite SPA builds:
+ * splices `<T>` and static `t` templates into zero-lookup chunk headers with live
+ * locale switching, localized documents, per-locale header JSON files, and a `gt-edge` manifest.
+ */
+export type GTSpliceDeliveryOptions = {
+  mode: 'splice';
+  /** Where localized chunks are served from. Defaults to `/_gt`. */
+  chunkPrefix?: string;
+  /** Where headers, localized documents, and the manifest are written. Defaults to `/_gt/headers`. */
+  headersPrefix?: string;
+  /** The cookie that holds the locale. Defaults to gt-react's locale cookie. */
+  cookieName?: string;
+  /** The cookie that turns translation off when `false`. Defaults to gt-react's enable-i18n cookie. */
+  enableI18nCookieName?: string;
+  /** Optional CSP nonce attribute for injected importmap and bootstrap script tags. */
+  cspNonce?: string;
+};
+
+/** How translations reach the page in a production build. */
+export type GTDeliveryConfig =
+  | 'splice'
+  | GTInlineDeliveryOptions
+  | GTSplitDeliveryOptions
+  | GTSpliceDeliveryOptions;
+
 /**
  * Plugin configuration options (from babel config). The parsing flags override
  * the same flags in gt.config.json.
@@ -169,6 +204,12 @@ export interface PluginConfig
    */
   experimentalSplitTranslations?: SplitTranslationsOptions;
   /**
+   * How translations reach the page in a production build: `inline` (the
+   * default), `split` (the same as `experimentalSplitTranslations`, which
+   * cannot be set with it) or `'splice'` / `{ mode: 'splice', ... }`.
+   */
+  delivery?: GTDeliveryConfig;
+  /**
    * Replaces each static `t` template with a call
    * that passes its message, built at compile time and written at the call,
    * so the call site builds no message tree when it renders. An older
@@ -199,6 +240,8 @@ export interface PluginSettings {
   devHotReload: { jsx: boolean };
   /** Set when a build writes translations per chunk, which the build then splits */
   chunkTranslations?: ChunkTranslations;
+  /** Set when a production build splices translations into chunk headers */
+  spliceTranslations?: SpliceTranslationsState;
   /** Replace static t templates with calls that read a precomputed message */
   precomputeMessages: boolean;
 }
