@@ -151,8 +151,11 @@ export function SelfLoadingGTProvider({
   const request = `${attempt} ${targetLocale}`;
   const [asked, setAsked] = useState<string>();
   let catalog = catalogs.get(targetLocale);
+  const live = !nested && !hasMultipleOutermost ? getLiveSwitch() : undefined;
   const soloLive =
-    !nested && !hasMultipleOutermost && getLiveSwitch()?.s !== undefined;
+    live?.s !== undefined &&
+    live.c?.() !==
+      (currentEnableI18n ? targetLocale : i18nConfig.getDefaultLocale());
   // A locale that needs no load is on screen in the commit that asks for it, the first one included: React renders again with state set during a render before it commits anything.
   if (hydrated) {
     if (asked !== request) {

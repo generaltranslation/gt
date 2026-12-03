@@ -154,17 +154,14 @@ export function renderPrecomputedMessage(
   const fallback = (site.$_tree as SplicedFallbackTree)?.$f;
   const tree = fallback ?? (site.$_tree as MessageTree);
   const hash = site.$_hash ?? '';
-  const live =
-    typeof window !== 'undefined'
-      ? (
-          window as {
-            __gtLive?: {
-              c?: () => string;
-              l?: () => string | undefined;
-            };
-          }
-        ).__gtLive
-      : undefined;
+  const live = (
+    globalThis as {
+      __gtLive?: {
+        c?: () => string;
+        l?: () => string | undefined;
+      };
+    }
+  ).__gtLive;
   const slotLocale = live?.c?.() ?? live?.l?.();
   const slotMismatch =
     site.$_spliced === true &&

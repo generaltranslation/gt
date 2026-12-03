@@ -1,5 +1,6 @@
 import { TraverseOptions } from '@babel/traverse';
 import * as t from '@babel/types';
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { isGTMessageImportSource } from 'generaltranslation/internal';
 import { TransformState } from '../state/types';
 import { injectTaggedTemplateHash } from '../transform/injection/injectTaggedTemplateHash';
@@ -13,6 +14,19 @@ import {
   recordSpliceSlot,
   recordUnsplicedSite,
 } from '../transform/splice-translations/spliceModuleTransform';
+import { createErrorLocation } from '../utils/errors';
+import { InvalidLibraryUsageError } from './handleErrors';
+
+const createModuleLevelLiveSwitchError = (location: string) =>
+  createDiagnosticMessage({
+    source: '@generaltranslation/compiler',
+    severity: 'Error',
+    whatHappened:
+      'A module-level t`...` call cannot update during live locale switching',
+    why: 'liveSwitch updates chunk slot arrays in place without reloading the page, so a string evaluated once at module load keeps its initial language',
+    fix: "Move the t call inside a component or function, use msg`...` with useMessages(), or set delivery: { mode: 'splice', liveSwitch: false } to reload on locale switches",
+    details: location,
+  });
 
 /**
  * Tagged template hash injection pass — injects `$_hash` into statically
@@ -49,6 +63,18 @@ export function taggedTemplateHashInjectionPass(
   const onUnspliced = splices
     ? (reason: string) => recordUnsplicedSite(state, reason)
     : undefined;
+  const onModuleLevelCall =
+    state.settings.spliceTranslations?.liveSwitchCallee != null
+      ? (node: t.TaggedTemplateExpression) => {
+          const filename = state.settings.filename ?? '<unknown>';
+          const location = createErrorLocation(node)
+            .replace('{filename}', filename)
+            .trim();
+          throw new InvalidLibraryUsageError(
+            createModuleLevelLiveSwitchError(location)
+          );
+        }
+      : undefined;
   let found: boolean | undefined;
   const precompute = splices
     ? () => true
@@ -64,7 +90,8 @@ export function taggedTemplateHashInjectionPass(
           precompute,
           onRuntimeTree,
           onSpliceSlot,
-          onUnspliced
+          onUnspliced,
+          onModuleLevelCall
         )
       ) {
         state.statistics.taggedTemplateHashInjectionsCount += 1;

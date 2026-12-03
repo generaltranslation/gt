@@ -295,6 +295,53 @@ export const App = () => <T _hash="written">Hello</T>;`
 
   it.each([
     [
+      'a module-level const',
+      `import { t } from 'gt-react';\nexport const label = t\`Save\`;`,
+    ],
+    [
+      'a namespace module-level assignment',
+      `import * as gt from 'gt-react';\nglobalThis.saved = gt.t\`Save\`;`,
+    ],
+    [
+      'a module-level IIFE',
+      `import { t } from 'gt-react';\nexport const label = (() => t\`Save\`)();`,
+    ],
+    [
+      'a static class field',
+      `import { t } from 'gt-react';\nexport class Box { static label = t\`Save\`; }`,
+    ],
+  ])(
+    'rejects %s calling t when liveSwitch is enabled, and allows it when liveSwitch is false',
+    async (_label, source) => {
+      await expect(
+        transform({ ...SPLICE, gtConfig: gtConfig() }, source)
+      ).rejects.toThrow('cannot update during live locale switching');
+
+      const reloadCode = await transform(
+        {
+          delivery: { mode: 'splice', liveSwitch: false },
+          gtConfig: gtConfig(),
+        },
+        source
+      );
+      expect(reloadCode).toMatch(SLOT);
+    }
+  );
+
+  it('allows instance fields and getters calling t when liveSwitch is enabled', async () => {
+    const code = await transform(
+      { ...SPLICE, gtConfig: gtConfig() },
+      `import { t } from 'gt-react';
+export class Box {
+  label = t\`Save\`;
+  get title() { return t\`Title\`; }
+}`
+    );
+    expect([...code.matchAll(SLOT)]).toHaveLength(2);
+  });
+
+  it.each([
+    [
       'initializeGTSPA({ ...gtConfig, loadTranslations })',
       `${RELOAD}...gtConfig, ${DOCUMENT_LOCALE}loadTranslations: undefined, `,
     ],
@@ -2380,5 +2427,33 @@ console.log(loadMid, afterImportMarker);
     expect(staticUrls).toEqual([`/_gt/slots/fr/${entryId}.json`]);
     expect(staticSlots).toContain('Bonjour le monde');
     expect(staticPage.navigations).toEqual([]);
+
+    // 7. M.i rejects without executing load() when slot fetch fails for the active locale
+    let failedLazyCalled = false;
+    const failedLazyPage = openLiveSwitchDocument(runtimeFiles['index.html'], {
+      fetchImpl: async (url) => {
+        if (url.includes(lazyId)) {
+          return { ok: false, status: 500, json: async () => null };
+        }
+        const res = await edgeHandler.handle(
+          new Request(`https://app.test${url}`)
+        );
+        const text = await res!.text();
+        return {
+          ok: res!.ok,
+          status: res!.status,
+          json: async () => JSON.parse(text),
+        };
+      },
+    });
+    failedLazyPage.window.__gtM!(entryId, 'en', [null, 'Save', ['You have ']]);
+    await failedLazyPage.window.__gtLive!.s('fr');
+    await expect(
+      failedLazyPage.window.__gtM!.i(async () => {
+        failedLazyCalled = true;
+        return { ok: true };
+      }, [lazyId])
+    ).rejects.toThrow();
+    expect(failedLazyCalled).toBe(false);
   });
 });

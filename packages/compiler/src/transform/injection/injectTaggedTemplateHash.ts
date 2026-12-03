@@ -70,12 +70,16 @@ export function injectTaggedTemplateHash(
   precompute: () => boolean = () => false,
   onRuntimeTree?: (tree: MessageTree | undefined) => void,
   onSpliceSlot?: (hash: string, tree: MessageTree) => string | undefined,
-  onUnspliced?: (reason: string) => void
+  onUnspliced?: (reason: string) => void,
+  onModuleLevelCall?: (node: t.TaggedTemplateExpression) => void
 ): boolean {
   const { tag, quasi } = path.node;
   const callee = t.isCallExpression(tag) ? tag.callee : tag;
   const kind = getMessageTagKind(callee, path.scope);
   if (!kind) return false;
+  if (kind === 'gt' && onModuleLevelCall && isEvaluatedAtModuleLoad(path)) {
+    onModuleLevelCall(path.node);
+  }
   let hash: string;
   let metadata: MessageTreeHashMetadata;
   let template: StaticTemplate;
@@ -161,6 +165,30 @@ function getLikelyRuntimeTree(
   } finally {
     assumesPrimitives = false;
   }
+}
+
+function isEvaluatedAtModuleLoad(path: NodePath): boolean {
+  let current: NodePath | null = path.parentPath;
+  while (current) {
+    if (current.isFunction()) {
+      let outer: NodePath | null = current.parentPath;
+      let inner: t.Node = current.node;
+      while (outer?.isParenthesizedExpression()) {
+        inner = outer.node;
+        outer = outer.parentPath;
+      }
+      const isIife = outer?.isCallExpression() && outer.node.callee === inner;
+      if (!isIife) return false;
+    }
+    if (
+      (current.isClassProperty() || current.isClassPrivateProperty()) &&
+      !current.node.static
+    ) {
+      return false;
+    }
+    current = current.parentPath;
+  }
+  return true;
 }
 
 /**

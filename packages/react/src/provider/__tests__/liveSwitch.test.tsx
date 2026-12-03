@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { StrictMode, act, memo } from 'react';
+import {
+  StrictMode,
+  act,
+  memo,
+  useLayoutEffect,
+  type ComponentProps,
+} from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { T, Var } from '@generaltranslation/react-core/components';
@@ -1143,7 +1149,7 @@ describe('liveSwitch React integration', () => {
     const renderInputTree = (
       key: string,
       locale: string,
-      translations: Record<string, Record<string, unknown>>
+      translations: ComponentProps<typeof GTProvider>['translations']
     ) => (
       <GTProvider
         key={key}
@@ -1385,5 +1391,98 @@ describe('liveSwitch React integration', () => {
     expect(
       container.querySelector('[data-testid="child-t"]')?.textContent
     ).toBe('Hello');
+  });
+
+  it('commits children on first mount without flashing fallback when __gtLive.c() already matches the requested locale, while still waiting on slot mismatch', async () => {
+    await initializeGTSPA({
+      defaultLocale: 'en',
+      locales: ['en', 'fr'],
+      cacheUrl: null,
+      loadTranslations: () => Promise.resolve({}),
+    });
+    const slots: unknown[] = [null];
+    let appliedLocale = 'en';
+    let releaseFr!: () => void;
+    const frGate = new Promise<void>((resolve) => {
+      releaseFr = resolve;
+    });
+    const subs = new Set<() => void>();
+    let ver = 0;
+    const runtime: LiveRuntime = {
+      s: async (locale: string) => {
+        if (locale === 'fr') await frGate;
+        appliedLocale = locale;
+        slots[0] = locale === 'fr' ? 'Bonjour' : null;
+        ver++;
+        subs.forEach((fn) => fn());
+      },
+      e: async () => {},
+      r: async () => {},
+      u: (fn) => {
+        subs.add(fn);
+        return () => subs.delete(fn);
+      },
+      v: () => ver,
+      l: () => undefined,
+      g: () => undefined,
+      c: () => appliedLocale,
+    };
+    (window as unknown as { __gtLive: LiveRuntime }).__gtLive = runtime;
+
+    const mounted: string[] = [];
+    function Fallback() {
+      useLayoutEffect(() => {
+        mounted.push('fallback');
+      }, []);
+      return <span data-testid='fallback'>Loading</span>;
+    }
+    function Child() {
+      useLayoutEffect(() => {
+        mounted.push('child');
+      }, []);
+      return (
+        <span data-testid='child'>
+          <T _spliced={() => slots[0] as string | null}>Hello</T>
+        </span>
+      );
+    }
+
+    // Slot locale, requested locale, and default locale are all 'en': only child mounts, never fallback.
+    act(() => {
+      root.render(
+        <GTProvider locale='en' fallback={<Fallback />}>
+          <Child />
+        </GTProvider>
+      );
+    });
+    expect(mounted).toEqual(['child']);
+    expect(container.querySelector('[data-testid="child"]')?.textContent).toBe(
+      'Hello'
+    );
+    expect(container.querySelector('[data-testid="fallback"]')).toBeNull();
+
+    // When slots are still 'en' and a new provider mounts requesting 'fr' (even with catalog ready),
+    // fallback mounts until __gtLive.s('fr') resolves.
+    mounted.length = 0;
+    await act(async () => {
+      root.render(
+        <GTProvider key='fr-mount' locale='fr' fallback={<Fallback />}>
+          <Child />
+        </GTProvider>
+      );
+    });
+    expect(mounted).toEqual(['fallback']);
+    expect(
+      container.querySelector('[data-testid="fallback"]')?.textContent
+    ).toBe('Loading');
+
+    await act(async () => {
+      releaseFr();
+      await frGate;
+    });
+    expect(mounted).toEqual(['fallback', 'child']);
+    expect(container.querySelector('[data-testid="child"]')?.textContent).toBe(
+      'Bonjour'
+    );
   });
 });
