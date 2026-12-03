@@ -29,6 +29,22 @@ async function runValidation(
   pkg: InlineLibrary,
   files?: string[]
 ): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
+  // Files the scan could not read: their content was never validated.
+  const skippedFiles: string[] = [];
+  const result = await scanForValidation(settings, pkg, skippedFiles, files);
+  const skippedErrors = [...new Set(skippedFiles)].map(
+    (file) =>
+      `${file}: File could not be parsed, so its content was not validated`
+  );
+  return { ...result, errors: [...result.errors, ...skippedErrors] };
+}
+
+async function scanForValidation(
+  settings: Options & Settings,
+  pkg: InlineLibrary,
+  skippedFiles: string[],
+  files?: string[]
+): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
   if (files && files.length > 0) {
     const extractPrimary: PrimaryInlineExtractor | undefined =
       pkg === Libraries.GT_VUE
@@ -40,8 +56,7 @@ async function runValidation(
               primaryFiles,
               settings.files.gtJson.parsingFlags,
               settings.parsingOptions,
-              // Validation reports errors and warnings; it prunes nothing.
-              []
+              skippedFiles
             );
     return extractInlineFromProject(
       pkg,
@@ -73,7 +88,8 @@ async function runValidation(
     pkg,
     true,
     settings.files.gtJson.parsingFlags,
-    settings.parsingOptions
+    settings.parsingOptions,
+    skippedFiles
   );
 }
 
