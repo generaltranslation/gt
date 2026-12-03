@@ -29,14 +29,20 @@ export type ConstructorType<K extends keyof CustomIntlConstructors> = new (
 ) => InstanceType<CustomIntlConstructors[K]>;
 
 /**
- * Type for the cache object structure - each constructor gets its own Map
- * mapping cache keys to instances of that specific constructor type
+ * One constructor's cached instances, with its keys in insertion order for
+ * first-in, first-out eviction
+ */
+export type ConstructorCache<K extends keyof CustomIntlConstructors> = {
+  instances: Map<string, InstanceType<ConstructorType<K>>>;
+  keys: string[];
+  oldest: number;
+};
+
+/**
+ * Type for the cache object structure - each constructor gets its own cache
  */
 export type IntlCacheObject = {
-  [K in keyof CustomIntlConstructors]?: Map<
-    string,
-    InstanceType<ConstructorType<K>>
-  >;
+  [K in keyof CustomIntlConstructors]?: ConstructorCache<K>;
 };
 
 /**

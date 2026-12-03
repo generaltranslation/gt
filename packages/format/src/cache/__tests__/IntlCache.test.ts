@@ -18,4 +18,18 @@ describe('intlCache', () => {
     expect(intlCache.get('Locale', 'en-x-1')).toBe(second);
     expect(intlCache.get('Locale', 'en-x-0')).not.toBe(first);
   });
+
+  it('keeps evicting the oldest instance after wrapping around', () => {
+    const instances = Array.from(
+      { length: 2 * maxIntlCacheSize + 1 },
+      (_, index) => intlCache.get('Locale', `fr-x-${index}`)
+    );
+
+    expect(intlCache.get('Locale', `fr-x-${maxIntlCacheSize + 1}`)).toBe(
+      instances[maxIntlCacheSize + 1]
+    );
+    expect(intlCache.get('Locale', `fr-x-${maxIntlCacheSize}`)).not.toBe(
+      instances[maxIntlCacheSize]
+    );
+  });
 });

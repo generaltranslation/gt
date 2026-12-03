@@ -67,17 +67,21 @@ class IntlCache {
     const key = this.generateKey(locales, options);
     let cache = this.cache[constructor];
     if (cache === undefined) {
-      cache = new Map();
+      cache = { instances: new Map(), keys: [], oldest: 0 };
       this.cache[constructor] = cache;
     }
-    let intlObject = cache.get(key);
+    let intlObject = cache.instances.get(key);
 
     if (intlObject === undefined) {
       intlObject = new CustomIntl[constructor](...args);
-      if (cache.size >= maxIntlCacheSize) {
-        cache.delete(cache.keys().next().value!);
+      if (cache.keys.length < maxIntlCacheSize) {
+        cache.keys.push(key);
+      } else {
+        cache.instances.delete(cache.keys[cache.oldest]);
+        cache.keys[cache.oldest] = key;
+        cache.oldest = (cache.oldest + 1) % maxIntlCacheSize;
       }
-      cache.set(key, intlObject);
+      cache.instances.set(key, intlObject);
     }
 
     return intlObject;
