@@ -1,5 +1,89 @@
 # locadex
 
+## 1.0.265
+
+### Patch Changes
+
+- Updated dependencies [[`ced9ba5`](https://github.com/generaltranslation/gt/commit/ced9ba5584abbc578377862b8dce9cc157339cef), [`ced9ba5`](https://github.com/generaltranslation/gt/commit/ced9ba5584abbc578377862b8dce9cc157339cef), [`4efec79`](https://github.com/generaltranslation/gt/commit/4efec7904694cdb7fa985d4d89c1a4ba2d55b328)]:
+  - gt@2.28.6
+
+## 1.0.264
+
+### Patch Changes
+
+- Updated dependencies [[`5cc2d0e`](https://github.com/generaltranslation/gt/commit/5cc2d0e20aeae715c460edafdfa2514ae1ce4ec0)]:
+  - gt@2.28.5
+
+## 1.0.263
+
+### Patch Changes
+
+- Updated dependencies []:
+  - gt@2.28.4
+
+## 1.0.262
+
+### Patch Changes
+
+- Updated dependencies [[`903fb03`](https://github.com/generaltranslation/gt/commit/903fb0384f1a13778e769cd9b5bd60142b7c398f)]:
+  - gt@2.28.3
+
+## 1.0.261
+
+### Patch Changes
+
+- Updated dependencies []:
+  - gt@2.28.2
+
+## 1.0.260
+
+### Patch Changes
+
+- Updated dependencies [[`691493b`](https://github.com/generaltranslation/gt/commit/691493b9f75b10bcafc2fe50e0361a68b76ebd45)]:
+  - gt@2.28.1
+
+## 1.0.259
+
+### Patch Changes
+
+- Updated dependencies [[`2d4868c`](https://github.com/generaltranslation/gt/commit/2d4868c0ca2b2d61931446256b993999cab0284a), [`caea70d`](https://github.com/generaltranslation/gt/commit/caea70d11ba6f7a23d1cc8c14a9e1bec3704c493), [`a3a9b6a`](https://github.com/generaltranslation/gt/commit/a3a9b6a2705cf155d315bc94dfd29aaf44ae71bb), [`69738aa`](https://github.com/generaltranslation/gt/commit/69738aa6f8a67aca67a10e3717d942db9f7410ac)]:
+  - gt@2.28.0
+
+## 1.0.258
+
+### Patch Changes
+
+- Updated dependencies [[`b3c3647`](https://github.com/generaltranslation/gt/commit/b3c3647239a6c44c3549e722b7001b83624865f8)]:
+  - gt@2.27.3
+
+## 1.0.257
+
+### Patch Changes
+
+- Updated dependencies [[`bc88c3f`](https://github.com/generaltranslation/gt/commit/bc88c3f850e75d38e1459ae6ad612c1da0917813)]:
+  - gt@2.27.2
+
+## 1.0.256
+
+### Patch Changes
+
+- Updated dependencies [[`c18b328`](https://github.com/generaltranslation/gt/commit/c18b3284c1a7cd9d6e3884a9ed35abfe6ee36b30), [`f3c2c34`](https://github.com/generaltranslation/gt/commit/f3c2c343edb5a2e11cc8120513564095fc491979), [`b90cb80`](https://github.com/generaltranslation/gt/commit/b90cb8012c05262ce6669d31d67cf62c6a1bcf43), [`7fbf1fa`](https://github.com/generaltranslation/gt/commit/7fbf1fa6955150868eec6bcf085005d4cbe0c78e), [`69e313d`](https://github.com/generaltranslation/gt/commit/69e313d1f508a850012f6163327f2a139fd4c86e)]:
+  - gt@2.27.1
+
+## 1.0.255
+
+### Patch Changes
+
+- Updated dependencies [[`c460193`](https://github.com/generaltranslation/gt/commit/c46019337dda8440a7174d783ad94a0f9b15f79a)]:
+  - gt@2.27.0
+
+## 1.0.254
+
+### Patch Changes
+
+- Updated dependencies [[`ae3fac1`](https://github.com/generaltranslation/gt/commit/ae3fac17d59ff74c5a0c5886fcdd1f671e59746a)]:
+  - gt@2.26.12
+
 ## 1.0.253
 
 ### Patch Changes

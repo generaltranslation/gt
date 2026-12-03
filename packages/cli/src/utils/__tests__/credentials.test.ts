@@ -2,12 +2,46 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { devNull, tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import {
   areCredentialsSet,
   getDevelopmentEnvNames,
   setCredentials,
 } from '../credentials.js';
+
+// Git is only spawned by the "in a Git repository" tests (which also cover
+// running the real binary outside a repository). Everywhere else it is
+// answered in-process, the way Git answers outside a repository.
+const realGit = vi.hoisted(() => ({ enabled: false }));
+vi.mock('node:child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:child_process')>();
+  const { promisify } = await import('node:util');
+  const spawn = promisify(actual.execFile);
+  const execFile = Object.assign(
+    (...args: Parameters<typeof actual.execFile>) => actual.execFile(...args),
+    {
+      [promisify.custom]: (...args: Parameters<typeof spawn>) =>
+        realGit.enabled
+          ? spawn(...args)
+          : Promise.reject(
+              Object.assign(new Error('Command failed: git'), {
+                code: 128,
+                stderr:
+                  'fatal: not a git repository (or any of the parent directories): .git\n',
+              })
+            ),
+    }
+  );
+  return { ...actual, execFile };
+});
 
 describe('setCredentials', () => {
   let appDirectory: string;
@@ -16,6 +50,7 @@ describe('setCredentials', () => {
 
   beforeEach(() => {
     appDirectory = fs.mkdtempSync(path.join(tmpdir(), 'gt-credentials-'));
+    realGit.enabled = false;
   });
 
   afterEach(() => {
@@ -38,11 +73,9 @@ describe('setCredentials', () => {
   });
 
   it.each([
-    ['next-pages', 'NEXT_PUBLIC_'],
     ['gatsby', 'GATSBY_'],
     ['react', 'REACT_APP_'],
     ['redwood', 'REDWOOD_ENV_'],
-    ['next-app', 'NEXT_PUBLIC_'],
     [undefined, ''],
   ] as const)(
     'prefixes variables for %s with "%s"',
@@ -59,19 +92,40 @@ describe('setCredentials', () => {
     }
   );
 
+  it.each(['next-app', 'next-pages'] as const)(
+    'writes GT_PROJECT_ID and GT_API_KEY for %s',
+    async (framework) => {
+      fs.writeFileSync(
+        envPath(),
+        'GT_API_KEY=gtx-old-key\nNEXT_PUBLIC_GT_PROJECT_ID=old-project\n'
+      );
+
+      await setCredentials(
+        { projectId: 'project-id', apiKey: 'gtx-api-key' },
+        framework,
+        appDirectory
+      );
+
+      // gt-next prefers these over the legacy NEXT_PUBLIC_ names.
+      expect(readEnv()).toBe(
+        'GT_API_KEY=gtx-api-key\nNEXT_PUBLIC_GT_PROJECT_ID=old-project\nGT_PROJECT_ID=project-id\n'
+      );
+    }
+  );
+
   it('preserves unrelated lines, comments, and the production key byte for byte', async () => {
     const existing =
-      '# app settings\n\n\nDATABASE_URL=postgres://localhost/app\nexport GT_API_KEY=gtx-production-key\nNEXT_PUBLIC_GT_PROJECT_ID=old-project\nOTHER="quoted value" # trailing comment';
+      '# app settings\n\n\nDATABASE_URL=postgres://localhost/app\nexport GT_API_KEY=gtx-production-key\nGATSBY_GT_PROJECT_ID=old-project\nOTHER="quoted value" # trailing comment';
     fs.writeFileSync(envPath(), existing);
 
     await setCredentials(
       { projectId: 'new-project', apiKey: 'gtx-dev-key' },
-      'next-app',
+      'gatsby',
       appDirectory
     );
 
     expect(readEnv()).toBe(
-      '# app settings\n\n\nDATABASE_URL=postgres://localhost/app\nexport GT_API_KEY=gtx-production-key\nNEXT_PUBLIC_GT_PROJECT_ID=new-project\nOTHER="quoted value" # trailing comment\nNEXT_PUBLIC_GT_DEV_API_KEY=gtx-dev-key\n'
+      '# app settings\n\n\nDATABASE_URL=postgres://localhost/app\nexport GT_API_KEY=gtx-production-key\nGATSBY_GT_PROJECT_ID=new-project\nOTHER="quoted value" # trailing comment\nGATSBY_GT_DEV_API_KEY=gtx-dev-key\n'
     );
     // Outside a repository the existing file is seeded into .gitignore too.
     expect(fs.readFileSync(path.join(appDirectory, '.gitignore'), 'utf8')).toBe(
@@ -109,12 +163,12 @@ describe('setCredentials', () => {
 
     await setCredentials(
       { projectId: 'project-id', apiKey: 'gtx-api-key' },
-      'next-pages',
+      'gatsby',
       appDirectory
     );
 
     expect(readEnv()).toBe(
-      'VITE_GT_PROJECT_ID=vite-project\nMY_GT_DEV_API_KEY=not-ours\nNEXT_PUBLIC_GT_PROJECT_ID=project-id\nNEXT_PUBLIC_GT_DEV_API_KEY=gtx-api-key\n'
+      'VITE_GT_PROJECT_ID=vite-project\nMY_GT_DEV_API_KEY=not-ours\nGATSBY_GT_PROJECT_ID=project-id\nGATSBY_GT_DEV_API_KEY=gtx-api-key\n'
     );
   });
 
@@ -291,11 +345,33 @@ describe('setCredentials', () => {
         undefined,
         appDirectory
       );
+    // The user's global excludes or hooks must not affect these repositories.
+    const isolatedConfig = {
+      GIT_CONFIG_GLOBAL: devNull,
+      GIT_CONFIG_SYSTEM: devNull,
+    };
     const git = (cwd: string, ...args: string[]) =>
       execFileSync(
         'git',
-        ['-c', 'user.name=test', '-c', 'user.email=test@example.com', ...args],
-        { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
+        [
+          '-c',
+          'user.name=test',
+          '-c',
+          'user.email=test@example.com',
+          // A commit can start detached maintenance that is still rewriting
+          // `.git/objects` while the repository is copied.
+          '-c',
+          'maintenance.auto=false',
+          '-c',
+          'gc.auto=0',
+          ...args,
+        ],
+        {
+          cwd,
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+          env: { ...process.env, ...isolatedConfig },
+        }
       ).trim();
     const gitExitCode = (cwd: string, ...args: string[]) => {
       try {
@@ -307,20 +383,43 @@ describe('setCredentials', () => {
     };
     const isIgnored = (file: string) =>
       gitExitCode(path.dirname(file), 'check-ignore', '-q', '--', file) === 0;
-    const commit = (cwd: string, ...files: string[]) => {
-      git(cwd, 'add', '--', ...files);
-      git(cwd, 'commit', '-q', '-m', 'add');
+
+    // Repositories are built once per shape and copied into each test, which
+    // is far cheaper than running `git init` and `git commit` every time.
+    const templates = fs.mkdtempSync(
+      path.join(tmpdir(), 'gt-credentials-git-')
+    );
+    const template = (trackedFile = '') => {
+      const repository = path.join(templates, trackedFile || 'empty');
+      if (!fs.existsSync(repository)) {
+        fs.mkdirSync(repository);
+        git(repository, 'init', '-q');
+        if (trackedFile) {
+          fs.writeFileSync(path.join(repository, trackedFile), existing);
+          git(repository, 'add', '--', trackedFile);
+          git(repository, 'commit', '-q', '-m', 'add');
+        }
+      }
+      return repository;
     };
+    /** Makes `directory` a repository whose only commit tracks `trackedFile`. */
+    const initRepository = (directory: string, trackedFile?: string) =>
+      fs.cpSync(template(trackedFile), directory, { recursive: true });
 
     beforeEach(() => {
-      // The user's global excludes or hooks must not affect these repositories.
-      vi.stubEnv('GIT_CONFIG_GLOBAL', devNull);
-      vi.stubEnv('GIT_CONFIG_SYSTEM', devNull);
-      git(appDirectory, 'init', '-q');
+      realGit.enabled = true;
+      for (const [name, value] of Object.entries(isolatedConfig)) {
+        vi.stubEnv(name, value);
+      }
+      initRepository(appDirectory);
     });
 
     afterEach(() => {
       vi.unstubAllEnvs();
+    });
+
+    afterAll(() => {
+      fs.rmSync(templates, { recursive: true, force: true });
     });
 
     it('ignores a new .env.local and verifies the rule with Git', async () => {
@@ -357,8 +456,7 @@ describe('setCredentials', () => {
     });
 
     it('refuses a tracked .env.local without changing anything', async () => {
-      fs.writeFileSync(envPath(), existing);
-      commit(appDirectory, '.env.local');
+      initRepository(appDirectory, '.env.local');
 
       await expect(write()).rejects.toThrow('.env.local is tracked by Git');
       expect(readEnv()).toBe(existing);
@@ -366,8 +464,7 @@ describe('setCredentials', () => {
     });
 
     it('checks the actual tracked file when cwd is relative', async () => {
-      fs.writeFileSync(envPath(), existing);
-      commit(appDirectory, '.env.local');
+      initRepository(appDirectory, '.env.local');
       const previousCwd = process.cwd();
       process.chdir(path.dirname(appDirectory));
       try {
@@ -387,8 +484,7 @@ describe('setCredentials', () => {
 
     it('refuses a symlink to a tracked referent', async () => {
       const referent = path.join(appDirectory, 'shared.env');
-      fs.writeFileSync(referent, existing);
-      commit(appDirectory, 'shared.env');
+      initRepository(appDirectory, 'shared.env');
       fs.symlinkSync(referent, envPath());
 
       await expect(write()).rejects.toThrow('shared.env is tracked by Git');
@@ -413,10 +509,8 @@ describe('setCredentials', () => {
         path.join(tmpdir(), 'gt-credentials-other-')
       );
       try {
-        git(otherRepository, 'init', '-q');
+        initRepository(otherRepository, '.env');
         const referent = path.join(otherRepository, '.env');
-        fs.writeFileSync(referent, existing);
-        commit(otherRepository, '.env');
         fs.writeFileSync(gitignorePath(), '.env.local\n');
         fs.symlinkSync(referent, envPath());
 
@@ -473,8 +567,7 @@ describe('setCredentials', () => {
     ])(
       'fails closed on an inherited %s override instead of trusting its view of a tracked file',
       async (name, relativeValue) => {
-        fs.writeFileSync(envPath(), existing);
-        commit(appDirectory, '.env.local');
+        initRepository(appDirectory, '.env.local');
         vi.stubEnv(name, path.join(appDirectory, relativeValue));
 
         await expect(write()).rejects.toThrow(name);
@@ -496,7 +589,7 @@ describe('setCredentials', () => {
         expect(fs.readFileSync(gitignorePath(), 'utf8')).toBe(
           `${initialRules}\n.env.local\n`
         );
-        git(appDirectory, 'init', '-q');
+        initRepository(appDirectory);
         expect(isIgnored(envPath())).toBe(true);
       }
     );
@@ -536,6 +629,18 @@ describe('areCredentialsSet', () => {
   });
 
   it.each(['next-app', 'next-pages'] as const)(
+    'recognizes GT_API_KEY as the development key for %s',
+    (framework) => {
+      vi.stubEnv('GT_API_KEY', 'gtx-api-key');
+      vi.stubEnv('NEXT_PUBLIC_GT_DEV_API_KEY', undefined);
+      expect(areCredentialsSet({ projectId: 'project-id' }, framework)).toBe(
+        true
+      );
+    }
+  );
+
+  // Next.js still accepts the public key earlier versions of init wrote.
+  it.each(['next-app', 'next-pages'] as const)(
     'recognizes the public development key without a tooling key for %s',
     (framework) => {
       vi.stubEnv('NEXT_PUBLIC_GT_DEV_API_KEY', 'gtx-dev');
@@ -553,10 +658,9 @@ describe('areCredentialsSet', () => {
     ).toBe(true);
   });
 
+  // Not Next.js: there GT_API_KEY is also the development key.
   it.each([
     'vite',
-    'next-app',
-    'next-pages',
     'gatsby',
     'react',
     'redwood',

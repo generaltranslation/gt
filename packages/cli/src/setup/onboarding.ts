@@ -242,6 +242,8 @@ export type OnboardingEvent =
       url?: string;
       /** Manual steps setup could not do, for needs_human_action. */
       actions?: string[];
+      /** What to do next once setup succeeded, e.g. marking content for translation. */
+      nextSteps?: string[];
       missingOptions?: string[];
       error?: string;
     };
@@ -274,6 +276,8 @@ export class OnboardingSession {
   readonly humanActions: string[] = [];
   private readonly missing = new Set<string>();
   private readonly invalid: string[] = [];
+  /** Accepted values for missing options, printed with the failure. */
+  private readonly hints: string[] = [];
   private reported = false;
 
   constructor(
@@ -297,12 +301,15 @@ export class OnboardingSession {
       configured,
       recommended,
       fallback,
+      hint,
       ask,
     }: {
       explicit?: T;
       configured?: T;
       recommended?: T;
       fallback?: T;
+      /** The values the option accepts, when they are not discoverable. */
+      hint?: string;
       ask: () => Promise<T>;
     }
   ): Promise<T | undefined> {
@@ -311,12 +318,13 @@ export class OnboardingSession {
     if (this.defaults && recommended !== undefined) return recommended;
     if (this.interactive) return ask();
     if (fallback !== undefined) return fallback;
-    this.require(option);
+    this.require(option, hint);
     return undefined;
   }
 
-  require(option: string): void {
+  require(option: string, hint?: string): void {
     this.missing.add(option);
+    if (hint) this.hints.push(hint);
   }
 
   reject(problem: string): void {
@@ -336,7 +344,7 @@ export class OnboardingSession {
             ? `Setup needs these options: ${missingOptions.join(', ')}`
             : 'Setup received invalid options',
         reassurance: 'No project files were changed',
-        details: this.invalid,
+        details: [...this.invalid, ...this.hints],
         fix: this.defaults
           ? 'Pass the options (see --help), or rerun in an interactive terminal'
           : 'Pass the options (see --help), add --defaults to accept the recommended local choices, or rerun in an interactive terminal',
@@ -372,7 +380,7 @@ export class OnboardingSession {
 }
 
 export type OnboardingOutcome =
-  | { outcome: 'success' }
+  | { outcome: 'success'; nextSteps?: string[] }
   | { outcome: 'needs_human_action'; url: string };
 
 function partialSetupWarning(session: OnboardingSession): string {
@@ -416,6 +424,9 @@ export async function runOnboarding(
       ...(session.humanActions.length > 0 && {
         actions: session.humanActions,
       }),
+      ...(result.outcome === 'success' &&
+        result.nextSteps !== undefined &&
+        result.nextSteps.length > 0 && { nextSteps: result.nextSteps }),
     });
   } catch (error) {
     const message =
@@ -512,6 +523,10 @@ export function describeDefaults(
     buildTool?.defaultTranslationsDir ?? DEFAULT_TRANSLATIONS_DIR;
   if (framework?.type !== 'react') {
     return `Files saved locally in ${translationsDir}`;
+  }
+  // The wizard leaves Pages Router apps to the quickstart (resolveReactSetup).
+  if (framework.name === 'next-pages') {
+    return `${getFrameworkDisplayName(framework)}, no app changes (follow the Pages Router quickstart)`;
   }
   const library = getReactFrameworkLibrary(framework);
   const setup = buildTool?.initializer ?? 'GTProvider';

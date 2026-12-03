@@ -1,5 +1,80 @@
 # gt-tanstack-start
 
+## 11.4.24
+
+### Patch Changes
+
+- Updated dependencies []:
+  - generaltranslation@9.5.13
+  - gt-i18n@1.0.45
+  - @generaltranslation/react-core@11.4.24
+  - gt-react@11.4.24
+
+## 11.4.23
+
+### Patch Changes
+
+- Updated dependencies [[`25a88c9`](https://github.com/generaltranslation/gt/commit/25a88c9ffd6c8b6c68adc871e8b572ce590c0d9c)]:
+  - gt-i18n@1.0.44
+  - gt-react@11.4.23
+  - @generaltranslation/react-core@11.4.23
+
+## 11.4.22
+
+### Patch Changes
+
+- Updated dependencies []:
+  - generaltranslation@9.5.12
+  - gt-i18n@1.0.43
+  - @generaltranslation/react-core@11.4.22
+  - gt-react@11.4.22
+
+## 11.4.21
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @generaltranslation/react-core@11.4.21
+  - gt-react@11.4.21
+
+## 11.4.20
+
+### Patch Changes
+
+- Updated dependencies [[`b3c3647`](https://github.com/generaltranslation/gt/commit/b3c3647239a6c44c3549e722b7001b83624865f8)]:
+  - generaltranslation@9.5.11
+  - gt-i18n@1.0.42
+  - gt-react@11.4.20
+  - @generaltranslation/react-core@11.4.20
+
+## 11.4.19
+
+### Patch Changes
+
+- Updated dependencies [[`e1c64a3`](https://github.com/generaltranslation/gt/commit/e1c64a3c27c7a05ffeb81eb2d04ace795d0c3ab5)]:
+  - generaltranslation@9.5.10
+  - gt-i18n@1.0.41
+  - gt-react@11.4.19
+  - @generaltranslation/react-core@11.4.19
+
+## 11.4.18
+
+### Patch Changes
+
+- Updated dependencies [[`c460193`](https://github.com/generaltranslation/gt/commit/c46019337dda8440a7174d783ad94a0f9b15f79a)]:
+  - generaltranslation@9.5.9
+  - gt-i18n@1.0.40
+  - gt-react@11.4.18
+  - @generaltranslation/react-core@11.4.18
+
+## 11.4.17
+
+### Patch Changes
+
+- Updated dependencies [[`a9c1e61`](https://github.com/generaltranslation/gt/commit/a9c1e61c523951637ef0e480e0f6200fd2426643)]:
+  - @generaltranslation/react-core@11.4.17
+  - gt-react@11.4.17
+
 ## 11.4.16
 
 ### Patch Changes

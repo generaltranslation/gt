@@ -6,7 +6,7 @@ import { SUPPORTED_FILE_EXTENSIONS } from '../formats/files/supportedFiles.js';
 import {
   ParsingConfigOptions,
   GTParsingFlags,
-  BaseParsingFlags,
+  ParsingFlagsFor,
   ParseFlagsByFileType,
 } from './parsing.js';
 import { Libraries, InlineLibrary } from './libraries.js';
@@ -145,6 +145,11 @@ export type FrameworkObject =
       type: 'react';
     };
 export type ReactFrameworkObject = Extract<FrameworkObject, { type: 'react' }>;
+/** Detected so setup can stop; the wizard cannot set React Native up yet. */
+export type ReactNativeFrameworkObject = {
+  name: 'react-native';
+  type: 'react-native';
+};
 
 export type FrameworkType = FrameworkObject['type'];
 
@@ -222,7 +227,7 @@ export type FilesOptions = {
     exclude?: string[];
     transform?: string | TransformOption | TransformOption[];
     transformationFormat?: FileFormat;
-    parsingFlags?: BaseParsingFlags; // Flags for parsing inline content
+    parsingFlags?: ParsingFlagsFor<K>; // Flags for parsing inline content
     requiresReview?: RequiresReviewConfig; // Whether translated versions of matched files require approval before use
   };
 } & {
@@ -254,6 +259,7 @@ export type Settings = {
   projectId?: string;
   defaultLocale: string;
   locales: string[];
+  dictionary?: string; // path to the source dictionary file (gt.config.json `dictionary` key)
   customMapping?: CustomMapping;
   files: {
     resolvedPaths: ResolvedFiles; // Absolute resolved paths for the default locale
