@@ -5,6 +5,7 @@ import { createInlineUpdates } from '../createInlineUpdates.js';
 import {
   getPathsAndAliases,
   hasTranslationEntryPoints,
+  mayHaveTranslationEntryPoints,
 } from '../../jsx/utils/getPathsAndAliases.js';
 import { parse } from '@babel/parser';
 import { matchFiles } from '../../../fs/matchFiles.js';
@@ -20,6 +21,10 @@ import {
 } from '../../../types/libraries.js';
 
 vi.mock('../../../fs/matchFiles.js', () => ({ matchFiles: vi.fn() }));
+vi.mock('@babel/parser', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@babel/parser')>();
+  return { ...actual, parse: vi.fn(actual.parse) };
+});
 vi.mock('../../jsx/utils/getPathsAndAliases.js', async (importOriginal) => {
   const actual =
     await importOriginal<
@@ -265,6 +270,20 @@ describe('skipping files with no translation entry points', () => {
     expect(hasTranslationEntryPoints(parseCode(code), pkgs)).toBe(expected);
   });
 
+  test.each([
+    ["import { T } from 'gt-next';", true],
+    ["const { useGT } = require('gt-react');", true],
+    ['// see the gt-next docs', true],
+    ['const a = t`Hello`;', true],
+    ['const a = t /* note */ <string>`Hello`;', true],
+    ['const t = 1;', true],
+    ["import { useState } from 'react';", false],
+    ['const a = format`Hello`;', false],
+    ['const $t = 1; const at = 2;', false],
+  ])('text check: %s -> %s', (code, expected) => {
+    expect(mayHaveTranslationEntryPoints(code, pkgs)).toBe(expected);
+  });
+
   test('accepts every seed and fixture file where the scanner finds something', () => {
     const upstream = GT_LIBRARIES_UPSTREAM[Libraries.GT_NEXT];
     const sourceFiles = (dir: string): string[] =>
@@ -291,6 +310,7 @@ describe('skipping files with no translation entry points', () => {
         continue;
       }
       filesWithContent++;
+      expect(mayHaveTranslationEntryPoints(code, upstream), file).toBe(true);
       expect(hasTranslationEntryPoints(ast, upstream), file).toBe(true);
     }
     expect(filesWithContent).toBeGreaterThan(50);
@@ -323,12 +343,23 @@ describe('skipping files with no translation entry points', () => {
     ]);
   });
 
-  test('a file with no entry points is not traversed', async () => {
-    vi.mocked(getPathsAndAliases).mockClear();
+  test('a file with no GT reference in its text is not parsed', async () => {
+    vi.mocked(parse).mockClear();
 
     const result = await scan(Libraries.GT_NEXT, [fixture('plain.tsx')]);
 
     expect(result.updates).toEqual([]);
+    expect(parse).not.toHaveBeenCalled();
+  });
+
+  test('a file that only mentions GT is parsed but not traversed', async () => {
+    vi.mocked(parse).mockClear();
+    vi.mocked(getPathsAndAliases).mockClear();
+
+    const result = await scan(Libraries.GT_NEXT, [fixture('mentions-only.ts')]);
+
+    expect(result.updates).toEqual([]);
+    expect(parse).toHaveBeenCalledTimes(1);
     expect(getPathsAndAliases).not.toHaveBeenCalled();
   });
 

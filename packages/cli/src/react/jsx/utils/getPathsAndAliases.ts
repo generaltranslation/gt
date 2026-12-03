@@ -56,6 +56,21 @@ function isGlobalTagCandidate(
   );
 }
 
+const GLOBAL_TAG_NAME = new RegExp(
+  `(?<![\\w$])${T_GLOBAL_REGISTRATION_FUNCTION}(?![\\w$])`
+);
+
+/**
+ * Text check before parsing: false only for a file that names no GT package
+ * and never uses the global tag's name, where hasTranslationEntryPoints is false too.
+ */
+export function mayHaveTranslationEntryPoints(
+  code: string,
+  pkgs: GTLibrary[]
+): boolean {
+  return pkgs.some((pkg) => code.includes(pkg)) || GLOBAL_TAG_NAME.test(code);
+}
+
 function someNode(node: t.Node, test: (node: t.Node) => boolean): boolean {
   if (test(node)) return true;
   const children = node as unknown as Record<

@@ -15,6 +15,7 @@ import { resolveAutoderive } from '../../types/parsing.js';
 import {
   getPathsAndAliases,
   hasTranslationEntryPoints,
+  mayHaveTranslationEntryPoints,
 } from '../jsx/utils/getPathsAndAliases.js';
 import {
   GTLibrary,
@@ -62,6 +63,9 @@ export async function createInlineUpdates(
 
   for (const file of files) {
     const code = await fs.promises.readFile(file, 'utf8');
+    if (skipUnrelatedFiles && !mayHaveTranslationEntryPoints(code, pkgs)) {
+      continue;
+    }
     let ast;
     try {
       ast = parse(code, {
