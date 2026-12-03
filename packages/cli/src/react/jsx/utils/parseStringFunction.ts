@@ -39,7 +39,7 @@ const resolveImportPathCache = new Map<string, string | null>();
 
 /**
  * Cache for processed functions to avoid re-parsing the same files.
- * Key: `${filePath}::${functionName}::${argIndex}`
+ * Key: `${filePath}::${functionName}::${argIndex}::${settingsKey(config)}`
  * Value: boolean indicating whether the function was found and processed
  */
 const processFunctionCache = new Map<string, boolean>();
@@ -304,6 +304,21 @@ function findFunctionParameterUsage(
 }
 
 /**
+ * The settings that change what a function's translation callback yields, so
+ * callers with different ones, e.g. useGT and useMessages, are each processed.
+ */
+function settingsKey(config: ParsingConfig): string {
+  return [
+    config.ignoreInlineMetadata,
+    config.ignoreDynamicContent,
+    config.ignoreInvalidIcu,
+    config.ignoreInlineListContent,
+    config.ignoreTaggedTemplates,
+    config.autoderiveMethod,
+  ].join(',');
+}
+
+/**
  * Searches for a specific user-defined function in a file and analyzes how a translation callback
  * parameter (at argIndex position) is used within that function.
  *
@@ -323,7 +338,7 @@ function processFunctionInFile(
   output: ParsingOutput
 ): void {
   // Check cache first to avoid redundant parsing
-  const cacheKey = `${filePath}::${functionName}::${argIndex}`;
+  const cacheKey = `${filePath}::${functionName}::${argIndex}::${settingsKey(config)}`;
   if (processFunctionCache.has(cacheKey)) {
     return;
   }

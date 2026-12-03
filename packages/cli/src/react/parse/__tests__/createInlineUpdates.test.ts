@@ -8,6 +8,8 @@ import {
   mayHaveTranslationEntryPoints,
 } from '../../jsx/utils/getPathsAndAliases.js';
 import { parse } from '@babel/parser';
+import { scanFilesInThreads, scanThreads } from '../scanPool.js';
+import { clearParsingCaches } from '../../jsx/utils/parseStringFunction.js';
 import { matchFiles } from '../../../fs/matchFiles.js';
 import { hashSource } from 'generaltranslation/id';
 import type {
@@ -21,6 +23,14 @@ import {
 } from '../../../types/libraries.js';
 
 vi.mock('../../../fs/matchFiles.js', () => ({ matchFiles: vi.fn() }));
+vi.mock('../scanPool.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../scanPool.js')>();
+  return {
+    ...actual,
+    scanThreads: vi.fn(actual.scanThreads),
+    scanFilesInThreads: vi.fn(actual.scanFilesInThreads),
+  };
+});
 vi.mock('@babel/parser', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@babel/parser')>();
   return { ...actual, parse: vi.fn(actual.parse) };
@@ -385,5 +395,61 @@ describe('skipping files with no translation entry points', () => {
     expect(result.updates.map((update) => update.source)).toEqual([
       'Plain text with no GT reference',
     ]);
+  });
+});
+
+describe('a helper given translation functions of different hooks', () => {
+  const FIXTURES = path.join(__dirname, '__fixtures__/mixed-callbacks');
+  const entries = async (...files: string[]) => {
+    clearParsingCaches();
+    const result = await scan(
+      Libraries.GT_NEXT,
+      files.map((file) => path.join(FIXTURES, file))
+    );
+    return result.updates
+      .map((update) => [update.source, update.metadata.context ?? null])
+      .sort((a, b) => String(a[1]).localeCompare(String(b[1])));
+  };
+
+  // useGT reads the inline context and useMessages ignores it, whichever file is scanned first.
+  test.each([
+    [['withGT.tsx', 'withMessages.tsx']],
+    [['withMessages.tsx', 'withGT.tsx']],
+  ])('is extracted once per hook, scanning %j', async (files) => {
+    expect(await entries(...files)).toEqual([
+      ['Book', 'noun'],
+      ['Book', null],
+    ]);
+  });
+});
+
+describe('choosing threads', () => {
+  const scanWith = (parsingFlags: Partial<GTParsingFlags>) => {
+    vi.mocked(scanThreads).mockReturnValueOnce(2);
+    vi.mocked(scanFilesInThreads).mockClear();
+    vi.mocked(matchFiles).mockReturnValue([
+      path.join(__dirname, '__fixtures__/entry-points/page.tsx'),
+    ]);
+    return createInlineUpdates(
+      Libraries.GT_NEXT,
+      false,
+      undefined,
+      parsingFlags as GTParsingFlags,
+      parsingOptions
+    );
+  };
+
+  test('scans in threads when the pool offers them', async () => {
+    await scanWith({});
+    expect(scanFilesInThreads).toHaveBeenCalledTimes(1);
+  });
+
+  // What a file reached through an import yields depends on the first caller in these modes.
+  test.each([
+    [{ enableAutoJsxInjection: true }],
+    [{ includeSourceCodeContext: true }],
+  ])('scans in one thread with %o', async (parsingFlags) => {
+    await scanWith(parsingFlags);
+    expect(scanFilesInThreads).not.toHaveBeenCalled();
   });
 });
