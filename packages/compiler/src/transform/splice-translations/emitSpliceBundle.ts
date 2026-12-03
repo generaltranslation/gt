@@ -162,6 +162,7 @@ export async function emitSpliceBundle(
     : new Set<string>();
 
   let bootstrapModuleFile: string | undefined;
+  let bootstrapModuleSource: string | undefined;
   if (liveSwitch && htmlDocuments.length === 0 && files.length > 0) {
     const bootstrapBody = renderLiveSwitchScript({
       locale: state.defaultLocale,
@@ -176,9 +177,9 @@ export async function emitSpliceBundle(
       staticDocument: false,
       sharedEntry: true,
     });
-    const bootstrapSource = `if(typeof window!=="undefined"&&!window.__gtLive)${bootstrapBody}\n`;
+    bootstrapModuleSource = `if(typeof window!=="undefined"&&!window.__gtLive)${bootstrapBody}\n`;
     const firstDir = path.posix.dirname(files[0]);
-    const bootstrapHash = hashContent(bootstrapSource);
+    const bootstrapHash = hashContent(bootstrapModuleSource);
     bootstrapModuleFile =
       firstDir === '.'
         ? `gt-live-switch-${bootstrapHash}.js`
@@ -186,7 +187,7 @@ export async function emitSpliceBundle(
     context.emitFile({
       type: 'asset',
       fileName: bootstrapModuleFile,
-      source: bootstrapSource,
+      source: bootstrapModuleSource,
     });
     for (const wrappedFile of dynamicImportWrapped) {
       if (translated.has(wrappedFile)) continue;
@@ -231,22 +232,29 @@ export async function emitSpliceBundle(
   // With one hash per locale, every untranslated chunk and JavaScript asset, such as a worker, is served under each locale's prefix too, so relative URLs between localized chunks resolve
   const passthroughFiles =
     state.hashStrategy === 'locale' && files.length
-      ? Object.entries(bundle)
-          .filter(
-            ([file, output]) =>
-              !translated.has(file) &&
-              (isChunk(output) ||
-                (output.type === 'asset' && JS_FILE.test(file)))
-          )
-          .map(([file]) => file)
-          .sort(compareStrings)
+      ? [
+          ...new Set([
+            ...Object.entries(bundle)
+              .filter(
+                ([file, output]) =>
+                  !translated.has(file) &&
+                  (isChunk(output) ||
+                    (output.type === 'asset' && JS_FILE.test(file)))
+              )
+              .map(([file]) => file),
+            ...(bootstrapModuleFile !== undefined ? [bootstrapModuleFile] : []),
+          ]),
+        ].sort(compareStrings)
       : [];
   // A passthrough asset, such as `assets/worker.js`, keeps its name across builds, so its bytes go into the locale hash
   const passthroughHashes = passthroughFiles.map((file) => {
     const output = bundle[file];
-    const content = isChunk(output)
-      ? output.code
-      : (output as SpliceAsset).source;
+    const content =
+      output === undefined
+        ? (bootstrapModuleSource ?? '')
+        : isChunk(output)
+          ? output.code
+          : (output as SpliceAsset).source;
     return `/${file}\n${hashContent(content)}`;
   });
   if (liveSwitch) {

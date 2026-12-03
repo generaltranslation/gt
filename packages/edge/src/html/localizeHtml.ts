@@ -47,6 +47,10 @@ export type LocalizeDocumentOptions = LocalizeHtmlOptions & {
 
 type LocalizedUrls = {
   urls: ReadonlyMap<string, string>;
+  /** URLs whose bytes differ per locale (translated chunks); passthrough chunks keep identical bytes and SRI hashes. */
+  translatedUrls: ReadonlySet<string>;
+  /** All URL spellings (`file` and `${base}${file}`) referring to the same chunk. */
+  aliases: ReadonlyMap<string, readonly string[]>;
   /** The length of the longest URL in `urls`, past which a quoted string cannot be one. */
   longest: number;
 };
@@ -67,6 +71,7 @@ const SLASH = 47;
 const QUESTION_MARK = 63;
 const NUMBER_SIGN = 35;
 const MAX_TAG_BUFFER = 16384;
+const INTEGRITY_HINT = /integrity/i;
 const UTF8_COMPATIBLE_CHARSETS = new Set([
   'utf-8',
   'utf8',
@@ -94,29 +99,37 @@ function localizedUrls(
   const cached = byKey.get(key);
   if (cached !== undefined) return cached;
   const urls = new Map<string, string>();
+  const translatedUrls = new Set<string>();
+  const aliases = new Map<string, readonly string[]>();
   let longest = 0;
   const set = (url: string, localized: string) => {
     urls.set(url, localized);
     longest = Math.max(longest, url.length);
   };
-  const add = (file: string, hash: string) => {
+  const add = (file: string, hash: string, translated: boolean) => {
     const localized = `${manifest.chunkPrefix}/${locale}/${hash}${file}`;
-    set(file, localized);
-    if (base !== '/') set(`${base}${file.slice(1)}`, localized);
+    const spellings = base !== '/' ? [file, `${base}${file.slice(1)}`] : [file];
+    for (const spelling of spellings) {
+      set(spelling, localized);
+      aliases.set(spelling, spellings);
+      if (translated) translatedUrls.add(spelling);
+    }
   };
   if (locale !== manifest.defaultLocale) {
     for (const [file, chunk] of Object.entries(manifest.chunks)) {
       const entry = Object.hasOwn(chunk.locales, locale)
         ? chunk.locales[locale]
         : undefined;
-      if (entry !== undefined) add(file, entry.hash);
+      if (entry !== undefined) add(file, entry.hash, true);
     }
     const localeHash = getLocaleHash(manifest, locale);
     if (localeHash !== undefined) {
-      for (const file of manifest.passthroughChunks) add(file, localeHash);
+      for (const file of manifest.passthroughChunks) {
+        add(file, localeHash, false);
+      }
     }
   }
-  const result = { urls, longest };
+  const result = { urls, translatedUrls, aliases, longest };
   byKey.set(key, result);
   return result;
 }
@@ -164,7 +177,10 @@ class QuotedUrlRewriter {
   private held = '';
   private pathEnd = -1;
 
-  constructor(private readonly target: LocalizedUrls) {}
+  constructor(
+    private readonly target: LocalizedUrls,
+    private readonly skippedUrls?: ReadonlySet<string>
+  ) {}
 
   write(text: string): string {
     let output = '';
@@ -227,7 +243,9 @@ class QuotedUrlRewriter {
     const quote = String.fromCharCode(this.quote);
     const pathname =
       this.pathEnd === -1 ? this.held : this.held.slice(0, this.pathEnd);
-    const localized = this.target.urls.get(pathname);
+    const localized = this.skippedUrls?.has(pathname)
+      ? undefined
+      : this.target.urls.get(pathname);
     const contents =
       localized === undefined
         ? this.held
@@ -356,6 +374,7 @@ type HtmlRewriterMode =
 
 class HtmlUrlRewriter {
   private readonly quoted: QuotedUrlRewriter;
+  private readonly skippedUrls = new Set<string>();
   private mode: HtmlRewriterMode = 'html';
   private pending = '';
   private tagBuffer = '';
@@ -367,13 +386,105 @@ class HtmlUrlRewriter {
       assetUrl: string
     ) => void
   ) {
-    this.quoted = new QuotedUrlRewriter(target);
+    this.quoted = new QuotedUrlRewriter(target, this.skippedUrls);
+  }
+
+  private markSriSkipped(
+    tagName: 'script' | 'link',
+    assetUrl: string,
+    pathname: string
+  ): void {
+    const spellings = this.target.aliases.get(pathname);
+    if (spellings !== undefined) {
+      for (const spelling of spellings) this.skippedUrls.add(spelling);
+    } else {
+      this.skippedUrls.add(pathname);
+    }
+    this.onSriSkipped?.(tagName, assetUrl);
+  }
+
+  private prescanSriTags(html: string): void {
+    let index = 0;
+    while (index < html.length) {
+      const lt = html.indexOf('<', index);
+      if (lt === -1) break;
+      if (html.startsWith('<!--', lt)) {
+        const close = html.indexOf('-->', lt + 4);
+        if (close === -1) break;
+        index = close + 3;
+        continue;
+      }
+      const rem = html.slice(lt, lt + 8).toLowerCase();
+      const isScript =
+        rem.length >= 8 &&
+        rem.startsWith('<script') &&
+        isTagBoundary(rem.charCodeAt(7));
+      const isLink =
+        !isScript &&
+        rem.length >= 6 &&
+        rem.startsWith('<link') &&
+        isTagBoundary(rem.charCodeAt(5));
+      if (!isScript && !isLink) {
+        index = lt + 1;
+        continue;
+      }
+      let gt = html.indexOf('>', lt + (isScript ? 7 : 5));
+      let parsed: ParsedAssetStartTag | null = null;
+      while (gt !== -1 && gt - lt < MAX_TAG_BUFFER) {
+        parsed = parseAssetStartTag(html.slice(lt, gt + 1));
+        if (parsed !== null) break;
+        gt = html.indexOf('>', gt + 1);
+      }
+      if (parsed === null || gt === -1) {
+        index = lt + 1;
+        continue;
+      }
+      if (parsed.hasIntegrity && parsed.urlAttrValue !== null) {
+        const suffixStart = parsed.urlAttrValue.search(/[?#]/);
+        const pathname =
+          suffixStart === -1
+            ? parsed.urlAttrValue
+            : parsed.urlAttrValue.slice(0, suffixStart);
+        if (this.target.translatedUrls.has(pathname)) {
+          this.markSriSkipped(parsed.tagName, parsed.urlAttrValue, pathname);
+        }
+      }
+      index = gt + 1;
+      if (parsed.tagName === 'script' && !parsed.selfClosing) {
+        const lower = html.toLowerCase();
+        let search = index;
+        let closed = false;
+        while (search < lower.length) {
+          const endIdx = lower.indexOf('</script', search);
+          if (endIdx === -1) break;
+          const boundaryPos = endIdx + 8;
+          if (
+            boundaryPos < html.length &&
+            isTagBoundary(html.charCodeAt(boundaryPos))
+          ) {
+            const endGt = html.indexOf('>', boundaryPos);
+            index = endGt === -1 ? html.length : endGt + 1;
+            closed = true;
+            break;
+          }
+          search = endIdx + 8;
+        }
+        if (!closed) break;
+      }
+    }
   }
 
   write(text: string): string {
     if (text === '') return '';
     const input = this.pending !== '' ? this.pending + text : text;
     this.pending = '';
+    if (
+      this.mode === 'html' &&
+      this.target.translatedUrls.size > 0 &&
+      INTEGRITY_HINT.test(input)
+    ) {
+      this.prescanSriTags(input);
+    }
     let output = '';
     let index = 0;
 
@@ -496,8 +607,8 @@ class HtmlUrlRewriter {
             suffixStart === -1
               ? parsed.urlAttrValue
               : parsed.urlAttrValue.slice(0, suffixStart);
-          if (this.target.urls.has(pathname)) {
-            this.onSriSkipped?.(parsed.tagName, parsed.urlAttrValue);
+          if (this.target.translatedUrls.has(pathname)) {
+            this.markSriSkipped(parsed.tagName, parsed.urlAttrValue, pathname);
             output += tag;
           } else {
             output += this.quoted.write(tag);
@@ -840,26 +951,30 @@ function mergeVary(headers: Headers, vary: readonly string[]): void {
   headers.set('vary', names.join(', '));
 }
 
-/** `response` with the headers the enable-i18n cookie needs, its body left as it is. */
+/** `response` with the headers the enable-i18n cookie and locale resolver need, its body left as it is. */
 function withCookieHeaders(
   request: Request,
   response: Response,
   manifest: GTSpliceManifest,
-  stripDecoded = false
+  stripDecoded = false,
+  extraVary: readonly string[] = []
 ): Response {
   const needsCookieHeaders = manifest.enableI18nCookieName !== null;
-  if (!needsCookieHeaders && !stripDecoded) return response;
+  if (!needsCookieHeaders && !stripDecoded && extraVary.length === 0) {
+    return response;
+  }
   const headers = new Headers(response.headers);
   if (stripDecoded) {
     headers.delete('content-encoding');
     headers.delete('content-length');
     headers.delete('etag');
   }
-  if (needsCookieHeaders) {
-    mergeVary(headers, ['Cookie']);
-    if (isI18nDisabled(request, manifest)) {
-      headers.set('cache-control', PRIVATE_DOCUMENT_CACHE_CONTROL);
-    }
+  const vary = needsCookieHeaders ? [...extraVary, 'Cookie'] : extraVary;
+  if (vary.length > 0) {
+    mergeVary(headers, vary);
+  }
+  if (needsCookieHeaders && isI18nDisabled(request, manifest)) {
+    headers.set('cache-control', PRIVATE_DOCUMENT_CACHE_CONTROL);
   }
   return new Response(response.body, {
     status: response.status,
@@ -1033,6 +1148,11 @@ export function localizeDocumentResponse(
   const encoding = getHtmlContentEncoding(response, decodedBody);
   const stripDecoded = encoding === 'decoded';
   const resolvedDecodedBody = stripDecoded;
+  const normalizedBase = normalizeBase(base);
+  const resolution = normalizeLocaleResolution(
+    (resolveLocale ?? pathLocaleResolver(normalizedBase))(request, manifest)
+  );
+  const resolverVary = resolution.vary ?? [];
   if (!isRewritableHtml(response, encoding, isHead)) {
     if (
       manifest.liveSwitch !== null &&
@@ -1050,11 +1170,23 @@ export function localizeDocumentResponse(
         // An observational hook must never break the page.
       }
     }
-    return withCookieHeaders(request, response, manifest, stripDecoded);
+    return withCookieHeaders(
+      request,
+      response,
+      manifest,
+      stripDecoded,
+      resolverVary
+    );
   }
   if (isI18nDisabled(request, manifest)) {
     if (manifest.liveSwitch === null) {
-      return withCookieHeaders(request, response, manifest, stripDecoded);
+      return withCookieHeaders(
+        request,
+        response,
+        manifest,
+        stripDecoded,
+        resolverVary
+      );
     }
     return withCookieHeaders(
       request,
@@ -1065,15 +1197,13 @@ export function localizeDocumentResponse(
         decodedBody: resolvedDecodedBody,
         headOnly: isHead,
       }),
-      manifest
+      manifest,
+      false,
+      resolverVary
     );
   }
   const cookieVary = manifest.enableI18nCookieName === null ? [] : ['Cookie'];
-  const normalizedBase = normalizeBase(base);
-  const resolution = normalizeLocaleResolution(
-    (resolveLocale ?? pathLocaleResolver(normalizedBase))(request, manifest)
-  );
-  const vary = [...(resolution.vary ?? []), ...cookieVary];
+  const vary = [...resolverVary, ...cookieVary];
   const locale = resolution.locale;
   if (
     locale === undefined ||

@@ -16,7 +16,7 @@ import {
   manifest,
 } from '../../adapters/__tests__/spliceFixture';
 import { DEFAULT_COOKIE_NAME } from '../../core/constants';
-import { fromCookie } from '../../locale/resolveLocale';
+import { fromAcceptLanguage, fromCookie } from '../../locale/resolveLocale';
 import { defineManifest } from '../../manifest/manifest';
 import {
   localizeAssetUrl,
@@ -1773,23 +1773,73 @@ describe('non-UTF-8 HTML charsets', () => {
     );
     expect(await res.text()).toBe(LOCALIZED_DOCUMENT);
   });
+
+  it('merges locale resolver Vary headers on non-UTF-8 charset pass-through', async () => {
+    const rawBytes = new Uint8Array([
+      ...new TextEncoder().encode('<head></head><p>Bonjour '),
+      0x80,
+      ...new TextEncoder().encode(
+        `</p><script type="module" src="${APP}"></script>`
+      ),
+    ]);
+    const res = localizeDocumentResponse(
+      request('/about', { 'accept-language': 'fr,en;q=0.5' }),
+      new Response(rawBytes, {
+        headers: {
+          'content-type': 'text/html; charset=windows-1252',
+          'cache-control': 'public, max-age=300',
+          vary: 'Accept-Encoding',
+        },
+      }),
+      validated,
+      { resolveLocale: fromAcceptLanguage }
+    );
+    expect(res.headers.get('vary')).toBe('Accept-Encoding, Accept-Language');
+    expect(res.headers.get('cache-control')).toBe('public, max-age=300');
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(rawBytes);
+
+    const cookieManifest = defineManifest({
+      ...validated,
+      enableI18nCookieName: 'gt-enable-i18n',
+    });
+    const disabledRes = localizeDocumentResponse(
+      request('/about', {
+        'accept-language': 'fr',
+        cookie: 'gt-enable-i18n=false',
+      }),
+      new Response(rawBytes, {
+        headers: {
+          'content-type': 'text/html; charset=windows-1252',
+          'cache-control': 'public, max-age=300',
+          vary: 'Accept-Encoding',
+        },
+      }),
+      cookieManifest,
+      { resolveLocale: fromAcceptLanguage }
+    );
+    expect(disabledRes.headers.get('vary')).toBe(
+      'Accept-Encoding, Accept-Language, Cookie'
+    );
+    expect(disabledRes.headers.get('cache-control')).toBe('private, no-store');
+    expect(new Uint8Array(await disabledRes.arrayBuffer())).toEqual(rawBytes);
+  });
 });
 
 describe('SRI integrity attribute handling', () => {
   const request = (pathname: string) => new Request(`${ORIGIN}${pathname}`);
 
-  it('preserves original URL and integrity for <script> and <link> in either attribute order and reports once per manifest', async () => {
+  it('rewrites byte-identical passthrough chunks with integrity, keeps translated SRI assets on one consistent URL, and reports once per manifest', async () => {
     const html = [
       '<!doctype html><html><head>',
       `<link rel="modulepreload" href="${APP}" integrity="sha384-linkA">`,
       `<link integrity="sha384-linkB" rel="modulepreload" href="${LAZY}?v=2">`,
-      `<link rel="modulepreload" href="${VENDOR}">`,
-      `<script type="importmap">{"imports":{"app":"${APP}"}}</script>`,
+      `<link rel="modulepreload" href="${VENDOR}" integrity="sha384-vendorPass">`,
+      `<script type="importmap">{"imports":{"app":"${APP}","vendor":"${VENDOR}"}}</script>`,
       `<script type="module" src="${APP}" integrity="sha384-scriptA"></script>`,
       `<script integrity="sha384-scriptB" type="module" src="${LAZY}?v=1"></script>`,
-      `<script type="module" src="${VENDOR}"></script>`,
+      `<script type="module" src="${VENDOR}" integrity="sha384-vendorScript"></script>`,
       '</head><body>',
-      `<script>window.__S__={"entry":"${APP}"}</script>`,
+      `<script>import("${APP}");window.__S__={"entry":"${APP}","lazy":"${LAZY}","vendor":"${VENDOR}"}</script>`,
       '</body></html>',
     ].join('');
 
@@ -1797,13 +1847,13 @@ describe('SRI integrity attribute handling', () => {
       '<!doctype html><html><head>',
       `<link rel="modulepreload" href="${APP}" integrity="sha384-linkA">`,
       `<link integrity="sha384-linkB" rel="modulepreload" href="${LAZY}?v=2">`,
-      `<link rel="modulepreload" href="${localized(VENDOR)}">`,
-      `<script type="importmap">{"imports":{"app":"${localized(APP)}"}}</script>`,
+      `<link rel="modulepreload" href="${localized(VENDOR)}" integrity="sha384-vendorPass">`,
+      `<script type="importmap">{"imports":{"app":"${APP}","vendor":"${localized(VENDOR)}"}}</script>`,
       `<script type="module" src="${APP}" integrity="sha384-scriptA"></script>`,
       `<script integrity="sha384-scriptB" type="module" src="${LAZY}?v=1"></script>`,
-      `<script type="module" src="${localized(VENDOR)}"></script>`,
+      `<script type="module" src="${localized(VENDOR)}" integrity="sha384-vendorScript"></script>`,
       '</head><body>',
-      `<script>window.__S__={"entry":"${localized(APP)}"}</script>`,
+      `<script>import("${APP}");window.__S__={"entry":"${APP}","lazy":"${LAZY}","vendor":"${localized(VENDOR)}"}</script>`,
       '</body></html>',
     ].join('');
 
@@ -1815,6 +1865,46 @@ describe('SRI integrity attribute handling', () => {
     );
     expect(onError).toHaveBeenCalledTimes(1);
     expect(String(onError.mock.calls[0]?.[0])).toContain('integrity');
+
+    // Ordinary reference appearing BEFORE a protected translated tag also stays on one URL
+    const preloadBeforeSri = [
+      '<!doctype html><html><head>',
+      `<link rel="modulepreload" href="${APP}">`,
+      `<script type="module" src="${APP}" integrity="sha384-scriptA"></script>`,
+      `<script type="module" src="${LAZY}"></script>`,
+      '</head><body></body></html>',
+    ].join('');
+    const expectedPreloadBeforeSri = [
+      '<!doctype html><html><head>',
+      `<link rel="modulepreload" href="${APP}">`,
+      `<script type="module" src="${APP}" integrity="sha384-scriptA"></script>`,
+      `<script type="module" src="${localized(LAZY)}"></script>`,
+      '</head><body></body></html>',
+    ].join('');
+    expect(
+      rewriteSsrAssetTags(preloadBeforeSri, defineManifest(manifest), 'fr')
+    ).toBe(expectedPreloadBeforeSri);
+    const singleChunkRes = localizeDocumentResponse(
+      request('/fr/about'),
+      new Response(preloadBeforeSri, {
+        headers: { 'content-type': 'text/html; charset=utf-8' },
+      }),
+      defineManifest(manifest)
+    );
+    expect(await singleChunkRes.text()).toBe(expectedPreloadBeforeSri);
+
+    // Passthrough-only SRI page localizes cleanly without calling onError
+    const passthroughOnlyManifest = defineManifest(manifest);
+    const passthroughOnError = vi.fn();
+    const passthroughHtml = `<head><script type="module" src="${VENDOR}" integrity="sha384-vendor"></script></head>`;
+    expect(
+      rewriteSsrAssetTags(passthroughHtml, passthroughOnlyManifest, 'fr', {
+        onError: passthroughOnError,
+      })
+    ).toBe(
+      `<head><script type="module" src="${localized(VENDOR)}" integrity="sha384-vendor"></script></head>`
+    );
+    expect(passthroughOnError).not.toHaveBeenCalled();
 
     // Second call with the same manifest does not re-report
     const streamedManifest = defineManifest(manifest);
