@@ -104,22 +104,82 @@ function unwrapParent(fnPath: NodePath<t.Function>): {
   return { node: child.node, parent };
 }
 
+function isReactObjectIdentifier(
+  ident: t.Identifier,
+  scope: NodePath['scope']
+): boolean {
+  const objBinding = scope.getBinding(ident.name);
+  if (!objBinding) return ident.name === 'React';
+  return (
+    (objBinding.path.isImportDefaultSpecifier() ||
+      objBinding.path.isImportNamespaceSpecifier()) &&
+    objBinding.path.parentPath.isImportDeclaration() &&
+    objBinding.path.parentPath.node.source.value === 'react'
+  );
+}
+
+function isReactWrapperBinding(
+  name: string,
+  scope: NodePath['scope'],
+  visited = new Set<string>()
+): boolean {
+  if (visited.has(name)) return false;
+  visited.add(name);
+  const binding = scope.getBinding(name);
+  if (!binding) return false;
+  if (
+    binding.path.isImportSpecifier() &&
+    binding.path.parentPath.isImportDeclaration() &&
+    binding.path.parentPath.node.source.value === 'react'
+  ) {
+    const imported = binding.path.node.imported;
+    const importedName = t.isIdentifier(imported)
+      ? imported.name
+      : imported.value;
+    return REACT_COMPONENT_WRAPPERS.has(importedName);
+  }
+  if (
+    binding.constant &&
+    binding.path.isVariableDeclarator() &&
+    binding.path.node.init
+  ) {
+    const init = binding.path.node.init;
+    const id = binding.path.node.id;
+    if (t.isIdentifier(id)) {
+      if (t.isIdentifier(init)) {
+        return isReactWrapperBinding(init.name, binding.scope, visited);
+      }
+      if (
+        t.isMemberExpression(init) &&
+        !init.computed &&
+        t.isIdentifier(init.property) &&
+        REACT_COMPONENT_WRAPPERS.has(init.property.name) &&
+        t.isIdentifier(init.object)
+      ) {
+        return isReactObjectIdentifier(init.object, binding.scope);
+      }
+    } else if (t.isObjectPattern(id) && t.isIdentifier(init)) {
+      if (!isReactObjectIdentifier(init, binding.scope)) return false;
+      for (const prop of id.properties) {
+        if (!t.isObjectProperty(prop)) continue;
+        const propKey = getStaticPropertyKey(prop.key, prop.computed);
+        if (!propKey || !REACT_COMPONENT_WRAPPERS.has(propKey)) continue;
+        const local = t.isAssignmentPattern(prop.value)
+          ? prop.value.left
+          : prop.value;
+        if (t.isIdentifier(local) && local.name === name) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
 function isReactComponentWrapperCall(calleePath: NodePath): boolean {
   const callee = calleePath.node;
   if (t.isIdentifier(callee)) {
-    const binding = calleePath.scope.getBinding(callee.name);
-    if (
-      binding?.path.isImportSpecifier() &&
-      binding.path.parentPath.isImportDeclaration() &&
-      binding.path.parentPath.node.source.value === 'react'
-    ) {
-      const imported = binding.path.node.imported;
-      const importedName = t.isIdentifier(imported)
-        ? imported.name
-        : imported.value;
-      return REACT_COMPONENT_WRAPPERS.has(importedName);
-    }
-    return false;
+    return isReactWrapperBinding(callee.name, calleePath.scope);
   }
   if (
     t.isMemberExpression(callee) &&
@@ -128,14 +188,7 @@ function isReactComponentWrapperCall(calleePath: NodePath): boolean {
     REACT_COMPONENT_WRAPPERS.has(callee.property.name) &&
     t.isIdentifier(callee.object)
   ) {
-    const objBinding = calleePath.scope.getBinding(callee.object.name);
-    if (!objBinding) return callee.object.name === 'React';
-    return (
-      (objBinding.path.isImportDefaultSpecifier() ||
-        objBinding.path.isImportNamespaceSpecifier()) &&
-      objBinding.path.parentPath.isImportDeclaration() &&
-      objBinding.path.parentPath.node.source.value === 'react'
-    );
+    return isReactObjectIdentifier(callee.object, calleePath.scope);
   }
   return false;
 }

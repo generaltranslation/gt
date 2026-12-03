@@ -401,21 +401,34 @@ describe('splice module transform', () => {
     expect(getterMatch![1]).not.toMatch(/_gtUseLocale|_gtUseEnableI18n/);
   });
 
-  it('ignores non-React memo/forwardRef helpers while supporting React namespace and global wrappers', () => {
+  it('ignores non-React memo/forwardRef helpers while supporting React namespace, destructured, and global wrappers', () => {
     const res = runTransform(`
-      import React from 'react';
+      import * as React from 'react';
+      import * as Lodash from 'lodash-es';
       import { memo } from 'lodash-es';
       import { t } from 'gt-react';
+      const { memo: reactMemo } = React;
+      const { memo: lodashMemo } = Lodash;
       const cache = { memo: (fn: () => string) => fn };
       export const cachedLabel = memo(() => t\`Save\`);
+      export const lodashDestructured = lodashMemo(() => t\`Save\`);
       export const cacheMethodLabel = cache.memo(() => t\`Save\`);
       export const ReactMemoLabel = React.memo(() => <p>{t\`Save\`}</p>);
+      export const DestructuredMemoLabel = reactMemo(() => <p>{t\`Save\`}</p>);
     `);
     const code = res!.code;
 
     const cachedMatch = code.match(/cachedLabel = memo\(([\s\S]*?)\);/);
     expect(cachedMatch).not.toBeNull();
     expect(cachedMatch![1]).not.toMatch(/_gtUseLocale|_gtUseEnableI18n/);
+
+    const lodashDestructuredMatch = code.match(
+      /lodashDestructured = lodashMemo\(([\s\S]*?)\);/
+    );
+    expect(lodashDestructuredMatch).not.toBeNull();
+    expect(lodashDestructuredMatch![1]).not.toMatch(
+      /_gtUseLocale|_gtUseEnableI18n/
+    );
 
     const cacheMethodMatch = code.match(
       /cacheMethodLabel = cache\.memo\(([\s\S]*?)\);/
@@ -429,6 +442,13 @@ describe('splice module transform', () => {
     expect(reactMemoMatch).not.toBeNull();
     expect(reactMemoMatch![1]).toMatch(/_gtUseLocale\d*\(\)/);
     expect(reactMemoMatch![1]).toMatch(/\$_l:\s*_gtLocale\d*/);
+
+    const destructuredMemoMatch = code.match(
+      /DestructuredMemoLabel = reactMemo\(\(\) => \{([\s\S]*?)\}\);/
+    );
+    expect(destructuredMemoMatch).not.toBeNull();
+    expect(destructuredMemoMatch![1]).toMatch(/_gtUseLocale\d*\(\)/);
+    expect(destructuredMemoMatch![1]).toMatch(/\$_l:\s*_gtLocale\d*/);
   });
 
   it('does not inject hooks into named lowercase default exports while subscribing anonymous default exports', () => {
