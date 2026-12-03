@@ -85,3 +85,20 @@ Also allowed: `getLocale()` from `gt-react-native` with a store key, or with opt
 Options:
 
 - `libs`: the packages whose functions are checked. Each also covers its `/compat` entry, and `gt-next` its `/server` entry.
+
+## oxlint
+
+The plugin also runs in [oxlint](https://oxc.rs/docs/guide/usage/linter/js-plugins), as a JS plugin. The rules and their options are the same:
+
+```json
+{
+  "jsPlugins": ["@generaltranslation/react-core-linter"],
+  "rules": {
+    "@generaltranslation/react-core-linter/no-data-attrs-on-select": "error",
+    "@generaltranslation/react-core-linter/static-branch": "error",
+    "@generaltranslation/react-core-linter/static-jsx": "error",
+    "@generaltranslation/react-core-linter/static-string": "error",
+    "@generaltranslation/react-core-linter/translation-function-placement": "error"
+  }
+}
+```
