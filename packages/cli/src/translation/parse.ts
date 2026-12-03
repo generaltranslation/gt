@@ -21,6 +21,28 @@ import {
 import { extractInlineFromProject } from './extractInline.js';
 import type { PrimaryInlineExtractor } from '@generaltranslation/vue-extractor/integration';
 
+export function createPrimaryExtractor(
+  pkg: InlineLibrary,
+  validate: boolean,
+  parsingFlags: ResolvedGTParsingFlags,
+  parsingOptions: ParsingConfigOptions,
+  skippedFiles: string[]
+): PrimaryInlineExtractor | undefined {
+  return pkg === Libraries.GT_VUE
+    ? undefined
+    : (primaryPatterns) =>
+        isPythonLibrary(pkg)
+          ? createPythonInlineUpdates(primaryPatterns, skippedFiles)
+          : createInlineUpdates(
+              pkg,
+              validate,
+              primaryPatterns,
+              parsingFlags,
+              parsingOptions,
+              skippedFiles
+            );
+}
+
 /**
  * Searches for gt-react or gt-next dictionary files and creates updates for them,
  * as well as inline updates for <T> tags and useGT()/getGT() calls
@@ -89,20 +111,6 @@ export async function createUpdates(
     }
   }
   // Scan through project for translatable content
-  const extractPrimary: PrimaryInlineExtractor | undefined =
-    pkg === Libraries.GT_VUE
-      ? undefined
-      : (primaryPatterns) =>
-          isPythonLibrary(pkg)
-            ? createPythonInlineUpdates(primaryPatterns, skippedFiles)
-            : createInlineUpdates(
-                pkg,
-                validate,
-                primaryPatterns,
-                parsingFlags,
-                parsingOptions,
-                skippedFiles
-              );
   const {
     updates: newUpdates,
     errors: newErrors,
@@ -112,7 +120,13 @@ export async function createUpdates(
     src,
     parsingFlags,
     parsingOptions,
-    extractPrimary,
+    createPrimaryExtractor(
+      pkg,
+      validate,
+      parsingFlags,
+      parsingOptions,
+      skippedFiles
+    ),
     options.tsconfig || undefined
   );
 

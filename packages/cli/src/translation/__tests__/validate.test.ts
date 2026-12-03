@@ -1,12 +1,13 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { getValidateJson, validateProject } from '../validate.js';
-import { createUpdates } from '../parse.js';
 import { createInlineUpdates } from '../../react/parse/createInlineUpdates.js';
 import { logErrorAndExit } from '../../console/logging.js';
 import { Libraries } from '../../types/libraries.js';
 import type { Options, Settings } from '../../types/index.js';
 
-vi.mock('../parse.js', () => ({ createUpdates: vi.fn() }));
 vi.mock('../../react/parse/createInlineUpdates.js', () => ({
   createInlineUpdates: vi.fn(),
 }));
@@ -41,12 +42,6 @@ const scanResult = {
 describe('validation of files the scan skipped', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(createUpdates).mockImplementation(
-      async (...args: Parameters<typeof createUpdates>) => {
-        args[7]?.push('src/decorated.tsx');
-        return scanResult;
-      }
-    );
     vi.mocked(createInlineUpdates).mockImplementation(
       async (...args: Parameters<typeof createInlineUpdates>) => {
         args[5].push('src/decorated.tsx');
@@ -74,5 +69,24 @@ describe('validation of files the scan skipped', () => {
         message: 'File could not be parsed, so its content was not validated',
       },
     ]);
+  });
+
+  it('reads a Python file given by name as Python', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gt-validate-python-'));
+    const valid = path.join(dir, 'app.py');
+    const malformed = path.join(dir, 'malformed.py');
+    fs.writeFileSync(valid, 'from gt_fastapi import t\n\nmsg = t("Hello")\n');
+    fs.writeFileSync(
+      malformed,
+      'from gt_fastapi import t\n\nmsg = t("Hello"\n'
+    );
+
+    await validateProject(settings, Libraries.GT_FASTAPI, [valid]);
+    expect(logErrorAndExit).not.toHaveBeenCalled();
+
+    await validateProject(settings, Libraries.GT_FASTAPI, [malformed]);
+    expect(logErrorAndExit).toHaveBeenCalledWith(
+      expect.stringContaining(malformed)
+    );
   });
 });

@@ -5,11 +5,9 @@ import { Options, Settings } from '../types/index.js';
 import { Updates } from 'generaltranslation';
 import { logger } from '../console/logger.js';
 
-import { createUpdates } from './parse.js';
-import { createInlineUpdates } from '../react/parse/createInlineUpdates.js';
+import { createPrimaryExtractor, createUpdates } from './parse.js';
 import { InlineLibrary, Libraries } from '../types/libraries.js';
 import { extractInlineFromProject } from './extractInline.js';
-import type { PrimaryInlineExtractor } from '@generaltranslation/vue-extractor/integration';
 
 // Types for programmatic validation API
 export type ValidationLevel = 'error' | 'warning';
@@ -22,7 +20,7 @@ export type ValidationMessage = {
 export type ValidationResult = Record<string, ValidationMessage[]>;
 
 /**
- * Shared validation logic - returns raw results from createUpdates/createInlineUpdates
+ * Shared validation logic - returns raw results from the scan
  */
 async function runValidation(
   settings: Options & Settings,
@@ -46,24 +44,18 @@ async function scanForValidation(
   files?: string[]
 ): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
   if (files && files.length > 0) {
-    const extractPrimary: PrimaryInlineExtractor | undefined =
-      pkg === Libraries.GT_VUE
-        ? undefined
-        : (primaryFiles) =>
-            createInlineUpdates(
-              pkg,
-              true,
-              primaryFiles,
-              settings.files.gtJson.parsingFlags,
-              settings.parsingOptions,
-              skippedFiles
-            );
     return extractInlineFromProject(
       pkg,
       files,
       settings.files.gtJson.parsingFlags,
       settings.parsingOptions,
-      extractPrimary,
+      createPrimaryExtractor(
+        pkg,
+        true,
+        settings.files.gtJson.parsingFlags,
+        settings.parsingOptions,
+        skippedFiles
+      ),
       settings.tsconfig || undefined
     );
   }
