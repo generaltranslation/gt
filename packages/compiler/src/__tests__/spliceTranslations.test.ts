@@ -552,6 +552,10 @@ describe('emitSpliceBundle + gt-edge integration', () => {
         code: entryCode,
         imports: [],
         dynamicImports: ['assets/lazy.js'],
+        referencedFiles: ['assets/logo.svg'],
+        viteMetadata: {
+          importedCss: new Set(['assets/app.css']),
+        },
       } as unknown as SpliceBundle[string],
       'assets/twin.js': {
         type: 'chunk',
@@ -571,6 +575,21 @@ describe('emitSpliceBundle + gt-edge integration', () => {
         type: 'asset',
         fileName: 'assets/logo.svg',
         source: '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+      },
+      'assets/app.css': {
+        type: 'asset',
+        fileName: 'assets/app.css',
+        source: 'body{}',
+      },
+      '.vite/manifest.json': {
+        type: 'asset',
+        fileName: '.vite/manifest.json',
+        source: '{"index.html":{"file":"assets/entry.js"}}',
+      },
+      '.vite/ssr-manifest.json': {
+        type: 'asset',
+        fileName: '.vite/ssr-manifest.json',
+        source: '{"src/App.tsx":["/assets/entry.js"]}',
       },
       'assets/entry.js.map': {
         type: 'asset',
@@ -636,6 +655,14 @@ describe('emitSpliceBundle + gt-edge integration', () => {
       ).code,
       '/assets/logo.svg': (bundle['assets/logo.svg'] as { source: string })
         .source,
+      '/assets/app.css': (bundle['assets/app.css'] as { source: string })
+        .source,
+      '/.vite/manifest.json': (
+        bundle['.vite/manifest.json'] as { source: string }
+      ).source,
+      '/.vite/ssr-manifest.json': (
+        bundle['.vite/ssr-manifest.json'] as { source: string }
+      ).source,
       '/assets/entry.js.map': (
         bundle['assets/entry.js.map'] as { source: string }
       ).source,
@@ -647,7 +674,10 @@ describe('emitSpliceBundle + gt-edge integration', () => {
     }
     const store = new MemoryAssetStore(assets);
     const manifest = await manifestFromStore(store);
-    expect(manifest.publicAssets).toEqual(['/assets/logo.svg']);
+    expect(manifest.publicAssets).toEqual([
+      '/assets/app.css',
+      '/assets/logo.svg',
+    ]);
     const edge = createGTEdgeHandler({ manifest, store });
 
     // Private headers blocked with 404
@@ -690,6 +720,24 @@ describe('emitSpliceBundle + gt-edge integration', () => {
         await edge.handle(
           new Request(
             `https://app.example/_gt/fr/${frHash}/assets/entry.js.map`
+          )
+        )
+      )?.status
+    ).toBe(404);
+    expect(
+      (
+        await edge.handle(
+          new Request(
+            `https://app.example/_gt/fr/${frHash}/.vite/manifest.json`
+          )
+        )
+      )?.status
+    ).toBe(404);
+    expect(
+      (
+        await edge.handle(
+          new Request(
+            `https://app.example/_gt/fr/${frHash}/.vite/ssr-manifest.json`
           )
         )
       )?.status
@@ -746,6 +794,10 @@ describe('emitSpliceBundle + gt-edge integration', () => {
         code: entryCode,
         imports: [],
         dynamicImports: ['assets/lazy.js'],
+        referencedFiles: ['assets/logo.svg'],
+        viteMetadata: {
+          importedCss: new Set(['assets/app.css']),
+        },
       } as unknown as SpliceBundle[string],
       'assets/twin.js': {
         type: 'chunk',

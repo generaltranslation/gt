@@ -41,6 +41,11 @@ type SpliceChunk = BundledChunk & {
   preliminaryFileName?: string;
   imports?: readonly string[];
   dynamicImports?: readonly string[];
+  referencedFiles?: readonly string[];
+  viteMetadata?: {
+    importedAssets?: Iterable<string>;
+    importedCss?: Iterable<string>;
+  };
 };
 
 type SpliceAsset = {
@@ -279,15 +284,37 @@ export async function emitSpliceBundle(
     }
   }
 
-  const publicAssets = Object.values(bundle)
+  const emittedAssets = new Set<string>();
+  for (const entry of Object.values(bundle)) {
+    if (
+      entry.type === 'asset' &&
+      typeof (entry as SpliceAsset).fileName === 'string'
+    ) {
+      emittedAssets.add((entry as SpliceAsset).fileName.replace(/^\/+/, ''));
+    }
+  }
+  const referencedAssets = new Set<string>();
+  for (const chunk of chunks) {
+    for (const group of [
+      chunk.referencedFiles,
+      chunk.viteMetadata?.importedAssets,
+      chunk.viteMetadata?.importedCss,
+    ]) {
+      if (!group) continue;
+      for (const file of group) {
+        referencedAssets.add(file.replace(/^\/+/, ''));
+      }
+    }
+  }
+  const publicAssets = [...referencedAssets]
     .filter(
-      (f): f is SpliceAsset =>
-        f.type === 'asset' &&
-        typeof (f as SpliceAsset).fileName === 'string' &&
-        !(f as SpliceAsset).fileName.endsWith('.html') &&
-        !(f as SpliceAsset).fileName.endsWith('.map')
+      (rel) =>
+        emittedAssets.has(rel) &&
+        !rel.endsWith('.html') &&
+        !rel.endsWith('.map') &&
+        !rel.split('/').some((seg) => seg.startsWith('.'))
     )
-    .map((asset) => `/${asset.fileName.replace(/^\/+/, '')}`)
+    .map((rel) => `/${rel}`)
     .filter(
       (asset) =>
         asset !== edge.switchPath &&
