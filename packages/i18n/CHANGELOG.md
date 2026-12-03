@@ -1,5 +1,14 @@
 # gt-i18n
 
+## 2.0.0-samsara.16
+
+### Patch Changes
+
+- cfc18b7: Speed up unhashed `<T>` rendering and production `<T>` re-renders:
+  - `<T>` skips translation lookups, store subscriptions, and JSX serialization when translation is not needed (`!shouldTranslate`), while still computing the tag hash when `_tagIds` is enabled.
+  - `useTranslate` reads snapshots directly in production (`NODE_ENV === 'production'`) without mounting `useSyncExternalStore` listeners or dev hot-reload refs.
+  - `hashContent()` caches canonical serialized payload hashes in a bounded cache (5,000 entries, 2,048-char key cap), eliminating repeated SHA-256 hashing on unhashed `<T>` re-renders without colliding nested `<Var>`, `<Plural>`, `<Select>`, or element trees.
+
 ## 2.0.0-samsara.15
 
 ### Patch Changes

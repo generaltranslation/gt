@@ -1,5 +1,16 @@
 # @generaltranslation/compiler
 
+## 2.0.0-samsara.15
+
+### Minor Changes
+
+- cfc18b7: `precomputeMessages` in `@generaltranslation/compiler/babel` now also injects build-time `_hash` props on static `<T>` components (including `gt-react-native`), matching the bundler plugin and CLI extractor while leaving dynamic, `<Derive>`, spread, or pre-hashed `<T>` components for runtime.
+
+### Patch Changes
+
+- Updated dependencies [cfc18b7]
+  - gt-i18n@2.0.0-samsara.16
+
 ## 2.0.0-samsara.14
 
 ### Major Changes

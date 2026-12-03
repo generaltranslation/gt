@@ -1,5 +1,13 @@
 # gt-svelte
 
+## 1.0.0-samsara.17
+
+### Patch Changes
+
+- Updated dependencies [cfc18b7]
+  - gt-i18n@2.0.0-samsara.16
+  - @generaltranslation/svelte-extractor@1.0.0-samsara.15
+
 ## 1.0.0-samsara.16
 
 ### Patch Changes

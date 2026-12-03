@@ -1,5 +1,17 @@
 # gt-next
 
+## 12.0.0-samsara.16
+
+### Patch Changes
+
+- Updated dependencies [cfc18b7]
+- Updated dependencies [cfc18b7]
+- Updated dependencies [2b28468]
+  - @generaltranslation/compiler@2.0.0-samsara.15
+  - gt-i18n@2.0.0-samsara.16
+  - @generaltranslation/react-core@12.0.0-samsara.16
+  - gt-react@12.0.0-samsara.16
+
 ## 12.0.0-samsara.15
 
 ### Patch Changes
