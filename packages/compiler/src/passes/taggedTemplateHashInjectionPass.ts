@@ -125,6 +125,7 @@ function unwrapTsExpression(node: t.Expression): t.Expression {
     t.isTSAsExpression(current) ||
     t.isTSSatisfiesExpression(current) ||
     t.isTSTypeAssertion(current) ||
+    t.isTSInstantiationExpression(current) ||
     t.isTSNonNullExpression(current)
   ) {
     current = current.expression;
