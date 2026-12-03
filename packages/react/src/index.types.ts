@@ -76,8 +76,6 @@ export {
 } from 'gt-i18n';
 export {
   getTranslationsSnapshot,
-  getCurrentMessages,
-  onCurrentMessagesChange,
   getGT,
   getMessages,
   t,

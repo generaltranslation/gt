@@ -4,7 +4,8 @@ import { getI18nConfig } from '../../setup/i18nConfig';
 
 // Only an app set up with initializeGTSPA() knows its locale and has its
 // catalog loaded wherever t and m run, module level included. Elsewhere the
-// locale belongs to a request or to a provider, which the hooks and getters read.
+// locale belongs to a request, which the getters read, or to a provider, which
+// only the hooks read.
 export const isSpa = () => getI18nConfig().getRenderStrategy() === 'SPA';
 
 export function reportServerRenderedUse({

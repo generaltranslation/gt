@@ -1,7 +1,4 @@
-import {
-  getCurrentMessagesForTesting as getCurrentMessages,
-  initializeGTForTesting as initializeGT,
-} from '@generaltranslation/react-core/pure';
+import { initializeGTForTesting as initializeGT } from '@generaltranslation/react-core/pure';
 import { createElement, Fragment } from 'react';
 import type { GTProviderProps } from './provider/GTProviderProps';
 import type { InitializeGTSPAParams } from './setup/initializeGTSPA';
@@ -33,7 +30,7 @@ export type {
   RenderVariable,
 } from '@generaltranslation/react-core/pure';
 
-export { getCurrentMessages, initializeGT };
+export { initializeGT };
 
 /** Like `initializeGT()` here without a catalog: it loads nothing. */
 export async function initializeGTSPA({

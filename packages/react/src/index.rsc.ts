@@ -99,15 +99,7 @@ export {
 } from '@generaltranslation/react-core/components-rsc';
 
 // ===== Translation Helpers ===== //
-export {
-  // A server component is under no mounted provider, so this returns undefined there: a module shared with client components can import it.
-  getCurrentMessages,
-  getTranslationsSnapshot,
-} from '@generaltranslation/react-core/pure';
-// No provider mounts on a server, so nothing would ever call the listener: it is not kept.
-export function onCurrentMessagesChange(_listener: () => void): () => void {
-  return () => {};
-}
+export { getTranslationsSnapshot } from '@generaltranslation/react-core/pure';
 
 // ===== Functions ===== //
 export {
