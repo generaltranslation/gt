@@ -1,5 +1,12 @@
 # gt-vue
 
+## 1.0.0-samsara.9
+
+### Patch Changes
+
+- Updated dependencies [cfc18b7]
+  - gt-i18n@2.0.0-samsara.16
+
 ## 1.0.0-samsara.8
 
 ### Patch Changes
