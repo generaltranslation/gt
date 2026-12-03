@@ -278,8 +278,8 @@ export async function emitSpliceBundle(
 
   const allLocales = [state.defaultLocale, ...state.targetLocales];
   const documents: Record<string, string> = {};
-  const html = state.documents === 'spa' ? findDocument(bundle) : undefined;
-  if (html) {
+  const html = findDocument(bundle);
+  if (html && (state.documents === 'spa' || liveSwitch !== null)) {
     const source =
       typeof html.source === 'string'
         ? html.source
@@ -315,29 +315,31 @@ export async function emitSpliceBundle(
       bootstrapScript: makeBootstrapScript(state.defaultLocale),
       cspNonce,
     });
-    documents[state.defaultLocale] = `/${html.fileName}`;
-    for (const locale of state.targetLocales) {
-      const localizedUrls = new Map(
-        [...urlHashes.get(locale)!].map(([file, hash]) => [
-          file,
-          `${edge.chunkPrefix}/${locale}/${hash}/${file}`,
-        ])
-      );
-      const localized = localizeDocument(source, {
-        base,
-        localizedUrls,
-        imports: createImportMap(chunks, localizedUrls, {
-          chunkPrefix: edge.chunkPrefix,
-          locale,
-          urlHashes: urlHashes.get(locale)!,
-          mapsEveryChunk: state.hashStrategy === 'chunk',
-        }),
-        bootstrapScript: makeBootstrapScript(locale),
-        cspNonce,
-      });
-      const fileName = `${headersDir}/${locale}/${html.fileName}`;
-      context.emitFile({ type: 'asset', fileName, source: localized });
-      documents[locale] = `/${fileName}`;
+    if (state.documents === 'spa') {
+      documents[state.defaultLocale] = `/${html.fileName}`;
+      for (const locale of state.targetLocales) {
+        const localizedUrls = new Map(
+          [...urlHashes.get(locale)!].map(([file, hash]) => [
+            file,
+            `${edge.chunkPrefix}/${locale}/${hash}/${file}`,
+          ])
+        );
+        const localized = localizeDocument(source, {
+          base,
+          localizedUrls,
+          imports: createImportMap(chunks, localizedUrls, {
+            chunkPrefix: edge.chunkPrefix,
+            locale,
+            urlHashes: urlHashes.get(locale)!,
+            mapsEveryChunk: state.hashStrategy === 'chunk',
+          }),
+          bootstrapScript: makeBootstrapScript(locale),
+          cspNonce,
+        });
+        const fileName = `${headersDir}/${locale}/${html.fileName}`;
+        context.emitFile({ type: 'asset', fileName, source: localized });
+        documents[locale] = `/${fileName}`;
+      }
     }
   }
 

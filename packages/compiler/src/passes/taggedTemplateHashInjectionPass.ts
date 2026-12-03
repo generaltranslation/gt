@@ -24,7 +24,7 @@ const createModuleLevelLiveSwitchError = (location: string) =>
     whatHappened:
       'A module-level t`...` call cannot update during live locale switching',
     why: 'liveSwitch updates chunk slot arrays in place without reloading the page, so a string evaluated once at module load keeps its initial language',
-    fix: "Move the t call inside a component or function, use msg`...` with useMessages(), or set delivery: { mode: 'splice', liveSwitch: false } to reload on locale switches",
+    fix: "Evaluate the static t`...` tag during render or inside a function called at render time, or set delivery: { mode: 'splice', liveSwitch: false } to reload on locale switches",
     details: location,
   });
 

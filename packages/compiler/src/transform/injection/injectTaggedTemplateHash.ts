@@ -167,7 +167,45 @@ function getLikelyRuntimeTree(
   }
 }
 
-function isEvaluatedAtModuleLoad(path: NodePath): boolean {
+function getEnclosingFunctionBinding(
+  fnPath: NodePath<t.Function>
+): ScopeBinding | undefined {
+  if (fnPath.isFunctionDeclaration() && fnPath.node.id) {
+    return fnPath.parentPath?.scope.getBinding(fnPath.node.id.name);
+  }
+  let outer: NodePath | null = fnPath.parentPath;
+  let inner: t.Node = fnPath.node;
+  while (outer?.isParenthesizedExpression()) {
+    inner = outer.node;
+    outer = outer.parentPath;
+  }
+  if (
+    outer?.isVariableDeclarator() &&
+    outer.node.init === inner &&
+    t.isIdentifier(outer.node.id)
+  ) {
+    return outer.scope.getBinding(outer.node.id.name);
+  }
+  return undefined;
+}
+
+function isCalledAtReference(refPath: NodePath): NodePath | undefined {
+  let outer: NodePath | null = refPath.parentPath;
+  let inner: t.Node = refPath.node;
+  while (outer?.isParenthesizedExpression()) {
+    inner = outer.node;
+    outer = outer.parentPath;
+  }
+  if (outer?.isCallExpression() && outer.node.callee === inner) {
+    return outer;
+  }
+  return undefined;
+}
+
+function isEvaluatedAtModuleLoad(
+  path: NodePath,
+  visited: Set<NodePath> = new Set()
+): boolean {
   let current: NodePath | null = path.parentPath;
   while (current) {
     if (current.isFunction()) {
@@ -178,7 +216,18 @@ function isEvaluatedAtModuleLoad(path: NodePath): boolean {
         outer = outer.parentPath;
       }
       const isIife = outer?.isCallExpression() && outer.node.callee === inner;
-      if (!isIife) return false;
+      if (!isIife) {
+        if (visited.has(current)) return false;
+        visited.add(current);
+        const binding = getEnclosingFunctionBinding(current);
+        if (!binding) return false;
+        return binding.referencePaths.some((refPath) => {
+          const callPath = isCalledAtReference(refPath);
+          return (
+            callPath !== undefined && isEvaluatedAtModuleLoad(callPath, visited)
+          );
+        });
+      }
     }
     if (
       (current.isClassProperty() || current.isClassPrivateProperty()) &&

@@ -310,12 +310,26 @@ export const App = () => <T _hash="written">Hello</T>;`
       'a static class field',
       `import { t } from 'gt-react';\nexport class Box { static label = t\`Save\`; }`,
     ],
+    [
+      'a locally bound function declaration called at module load',
+      `import { t } from 'gt-react';\nfunction makeLabel() { return t\`Save\`; }\nexport const label = makeLabel();`,
+    ],
+    [
+      'a locally bound arrow helper called at module load',
+      `import { t } from 'gt-react';\nconst makeLabel = () => t\`Save\`;\nexport const label = makeLabel();`,
+    ],
+    [
+      'a chained helper called at module load',
+      `import { t } from 'gt-react';\nfunction inner() { return t\`Save\`; }\nfunction outer() { return inner(); }\nexport const label = outer();`,
+    ],
   ])(
     'rejects %s calling t when liveSwitch is enabled, and allows it when liveSwitch is false',
     async (_label, source) => {
-      await expect(
-        transform({ ...SPLICE, gtConfig: gtConfig() }, source)
-      ).rejects.toThrow('cannot update during live locale switching');
+      const rejected = transform({ ...SPLICE, gtConfig: gtConfig() }, source);
+      await expect(rejected).rejects.toThrow(
+        'cannot update during live locale switching'
+      );
+      await expect(rejected).rejects.not.toThrow('useMessages');
 
       const reloadCode = await transform(
         {
@@ -328,16 +342,18 @@ export const App = () => <T _hash="written">Hello</T>;`
     }
   );
 
-  it('allows instance fields and getters calling t when liveSwitch is enabled', async () => {
+  it('allows render-time helper calls, instance fields, and getters calling t when liveSwitch is enabled', async () => {
     const code = await transform(
       { ...SPLICE, gtConfig: gtConfig() },
       `import { t } from 'gt-react';
+function makeLabel() { return t\`Save\`; }
+export function App() { return makeLabel(); }
 export class Box {
   label = t\`Save\`;
   get title() { return t\`Title\`; }
 }`
     );
-    expect([...code.matchAll(SLOT)]).toHaveLength(2);
+    expect([...code.matchAll(SLOT)]).toHaveLength(3);
   });
 
   it.each([
@@ -2455,5 +2471,18 @@ console.log(loadMid, afterImportMarker);
       }, [lazyId])
     ).rejects.toThrow();
     expect(failedLazyCalled).toBe(false);
+  });
+
+  it('still injects the live-switch bootstrap into index.html when documents is false so startup defines __gtM', async () => {
+    const { build } = await setUp();
+    const files = await buildApp(build, {
+      mode: 'splice',
+      documents: false,
+    });
+    const manifest = JSON.parse(files['_gt-headers/manifest.json']) as Manifest;
+    expect(manifest.documents).toEqual({});
+    expect(files['_gt-headers/fr/index.html']).toBeUndefined();
+    expect(files['index.html']).toContain('window.__gtM=');
+    expect(files['index.html']).toContain('window.__gtLive={');
   });
 });
