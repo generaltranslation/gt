@@ -281,9 +281,15 @@ describe('splice module transform', () => {
   it('lowers parameter defaults after hooks and handles component detection boundaries accurately', () => {
     const res = runTransform(`
       import { memo as remember } from 'react';
-      import { t } from 'gt-react';
-      export function Button({ label = t\`Save\` }: { label?: string } = {}) {
-        return label;
+      import { t, useGT } from 'gt-react';
+      const suffix = '!';
+      export function Button({ label = t\`Save\`, ending = suffix } = {}) {
+        const suffix = '?';
+        const t = useGT();
+        var label;
+        void suffix;
+        void t;
+        return label + ending;
       }
       export const Satisfied = (() => <p>{t\`Save\`}</p>) satisfies React.FC;
       export const Holder = { Component: () => <p>{t\`Save\`}</p> };
@@ -308,9 +314,10 @@ describe('splice module transform', () => {
     `);
     const code = res!.code;
 
-    // Button lowers its default param into the body AFTER hooks and passes $_l / $_e for React Compiler
+    // Button preserves parameter scope (outer suffix & t, body var label) AFTER hooks
+    // and passes $_l / $_e for React Compiler
     const buttonMatch = code.match(
-      /export function Button\(([\s\S]*?)\)\s*\{([\s\S]*?)\n\}/
+      /export function Button\(([\s\S]*?)\)\s*\{([\s\S]*?)\}(?=\s*export const Satisfied)/
     );
     expect(buttonMatch).not.toBeNull();
     expect(buttonMatch![1]).not.toContain('$_spliced');
@@ -323,17 +330,18 @@ describe('splice module transform', () => {
       buttonMatch![2].indexOf('$_spliced')
     );
 
-    // Execute the emitted Button with omitted/supplied props and verify reactive deps are passed
+    // Execute the emitted Button with shadowed body `t`, `suffix`, and `var label`
     const buttonFnSrc = code
-      .match(/function Button\([\s\S]*?\n\}/)![0]
-      .replace(/"@gt\/slot:[0-9a-f]+"/, '__gt[0]')
-      .replace(/\?:\s*\{\s*label\?:\s*string\s*;?\s*\}/, '');
+      .match(/function Button\([\s\S]*?\}(?=\s*export const Satisfied)/)![0]
+      .replace(/"@gt\/slot:[0-9a-f]+"/, '__gt[0]');
     const seenDeps: Array<{ l: string; e: boolean }> = [];
     const sandbox = {
       __gt: ['Save'],
       locale: 'en',
+      suffix: '!',
       _gtUseLocale: () => sandbox.locale,
       _gtUseEnableI18n: () => true,
+      useGT: () => () => 'shadowed-body-t',
       t: (site: { $_spliced: string; $_l: string; $_e: boolean }) => {
         seenDeps.push({ l: site.$_l, e: site.$_e });
         return site.$_spliced;
@@ -342,16 +350,16 @@ describe('splice module transform', () => {
     const renderButton = vm.runInNewContext(
       `(${buttonFnSrc})`,
       sandbox
-    ) as (props?: { label?: string }) => string;
-    expect(renderButton()).toBe('Save');
+    ) as (props?: { label?: string; ending?: string }) => string;
+    expect(renderButton()).toBe('Save!');
     sandbox.locale = 'fr';
     sandbox.__gt[0] = 'Enregistrer';
-    expect(renderButton()).toBe('Enregistrer');
+    expect(renderButton()).toBe('Enregistrer!');
     expect(seenDeps).toEqual([
       { l: 'en', e: true },
       { l: 'fr', e: true },
     ]);
-    expect(renderButton({ label: 'Custom' })).toBe('Custom');
+    expect(renderButton({ label: 'Custom', ending: '.' })).toBe('Custom.');
 
     // satisfies React.FC, object-held Component, lowercase prop with PascalCase FunctionExpression,
     // and aliased memo arg 0 all subscribe
@@ -421,6 +429,25 @@ describe('splice module transform', () => {
     expect(reactMemoMatch).not.toBeNull();
     expect(reactMemoMatch![1]).toMatch(/_gtUseLocale\d*\(\)/);
     expect(reactMemoMatch![1]).toMatch(/\$_l:\s*_gtLocale\d*/);
+  });
+
+  it('does not inject hooks into named lowercase default exports while subscribing anonymous default exports', () => {
+    const namedLower = runTransform(`
+      import { t } from 'gt-react';
+      export default function renderLabel() {
+        return <span>{t\`Save\`}</span>;
+      }
+    `);
+    expect(namedLower!.code).not.toMatch(/_gtUseLocale|_gtUseEnableI18n/);
+
+    const anonymous = runTransform(`
+      import { t } from 'gt-react';
+      export default function () {
+        return <span>{t\`Save\`}</span>;
+      }
+    `);
+    expect(anonymous!.code).toMatch(/_gtUseLocale\d*\(\)/);
+    expect(anonymous!.code).toMatch(/\$_l:\s*_gtLocale\d*/);
   });
 
   it('strips loadTranslations, forwards custom delivery cookies, preserves explicit locale, and renames __gt / __gtM collisions', () => {

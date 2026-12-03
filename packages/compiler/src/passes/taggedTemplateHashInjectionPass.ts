@@ -59,7 +59,7 @@ type ComponentSubscription = {
   importSource: string;
   localeId: t.Identifier;
   enableI18nId: t.Identifier;
-  lowerParamsFrom?: number;
+  hasParamTemplate?: boolean;
 };
 
 function getCalleeName(callee: t.Node): string | undefined {
@@ -207,11 +207,10 @@ function isReactFunctionComponent(fnPath: NodePath<t.Function>): boolean {
   ) {
     return true;
   }
-  if (
+  const hasExplicitName =
     (fnPath.isFunctionDeclaration() || fnPath.isFunctionExpression()) &&
-    fnPath.node.id &&
-    COMPONENT_OR_HOOK_NAME.test(fnPath.node.id.name)
-  ) {
+    fnPath.node.id != null;
+  if (hasExplicitName && COMPONENT_OR_HOOK_NAME.test(fnPath.node.id!.name)) {
     return true;
   }
   if (
@@ -229,14 +228,14 @@ function isReactFunctionComponent(fnPath: NodePath<t.Function>): boolean {
     if (propName !== undefined) return COMPONENT_OR_HOOK_NAME.test(propName);
   }
   if (parent?.isExportDefaultDeclaration()) {
-    return containsJsxReturn(fnPath.node.body);
+    return !hasExplicitName && containsJsxReturn(fnPath.node.body);
   }
   return false;
 }
 
 function findEnclosingReactComponent(
   path: NodePath<t.TaggedTemplateExpression>
-): { component: NodePath<t.Function>; paramIndex?: number } | undefined {
+): { component: NodePath<t.Function>; inParams: boolean } | undefined {
   let prev: NodePath = path;
   let insideJsx = false;
   for (let cur: NodePath | null = path.parentPath; cur; cur = cur.parentPath) {
@@ -271,10 +270,7 @@ function findEnclosingReactComponent(
       if (isReactFunctionComponent(cur)) {
         return {
           component: cur,
-          paramIndex:
-            prev.listKey === 'params' && typeof prev.key === 'number'
-              ? prev.key
-              : undefined,
+          inParams: prev.listKey === 'params',
         };
       }
       if (cur.node.async || cur.node.generator) return undefined;
@@ -309,7 +305,7 @@ function recordComponentSubscription(
   if (!REACT_HOOK_SOURCES.has(importSource)) return undefined;
   const enclosing = findEnclosingReactComponent(path);
   if (!enclosing) return undefined;
-  const { component, paramIndex } = enclosing;
+  const { component, inParams } = enclosing;
   let sub = subscriptions.get(component.node);
   if (!sub) {
     sub = {
@@ -320,70 +316,82 @@ function recordComponentSubscription(
     };
     subscriptions.set(component.node, sub);
   }
-  if (paramIndex !== undefined) {
-    sub.lowerParamsFrom =
-      sub.lowerParamsFrom === undefined
-        ? paramIndex
-        : Math.min(sub.lowerParamsFrom, paramIndex);
-  }
+  if (inParams) sub.hasParamTemplate = true;
   return {
     localeId: sub.localeId,
     enableI18nId: sub.enableI18nId,
   };
 }
 
-function lowerDefaultParams(
+function wrapComponentForParamDefaults(
   component: NodePath<t.Function>,
-  fromIndex: number
-): t.Statement[] {
-  const lowered: t.Statement[] = [];
-  const params = component.node.params;
-  for (let i = fromIndex; i < params.length; i++) {
-    const param = params[i];
-    if (t.isRestElement(param) || t.isTSParameterProperty(param)) break;
-    const tempId = component.scope.generateUidIdentifier('gtParam');
-    if (t.isAssignmentPattern(param)) {
-      const left = param.left;
-      if (
-        'typeAnnotation' in left &&
-        (t.isTSTypeAnnotation(left.typeAnnotation) ||
-          t.isTypeAnnotation(left.typeAnnotation))
-      ) {
-        tempId.typeAnnotation = left.typeAnnotation;
-        left.typeAnnotation = null;
-        tempId.optional = true;
-      }
-      params[i] = tempId;
-      lowered.push(
-        t.variableDeclaration('let', [
-          t.variableDeclarator(
-            left,
-            t.conditionalExpression(
-              t.binaryExpression(
-                '===',
-                t.identifier(tempId.name),
-                t.identifier('undefined')
-              ),
-              param.right,
-              t.identifier(tempId.name)
-            )
-          ),
-        ])
-      );
-    } else {
-      if ('typeAnnotation' in param && param.typeAnnotation) {
-        tempId.typeAnnotation = param.typeAnnotation;
-        param.typeAnnotation = null;
-      }
-      params[i] = tempId;
-      lowered.push(
-        t.variableDeclaration('let', [
-          t.variableDeclarator(param, t.identifier(tempId.name)),
-        ])
-      );
+  hookDecl: t.VariableDeclaration
+): void {
+  const originalParams = component.node.params;
+  const outerParams: Array<t.Identifier | t.RestElement> = [];
+  const innerParams: t.ArrowFunctionExpression['params'] = [];
+  const callArgs: Array<t.Identifier | t.SpreadElement> = [];
+  const hasRequiredAfter = new Array<boolean>(originalParams.length).fill(
+    false
+  );
+  let requiredSeen = false;
+  for (let i = originalParams.length - 1; i >= 0; i--) {
+    hasRequiredAfter[i] = requiredSeen;
+    const param = originalParams[i];
+    if (
+      !(i === 0 && t.isIdentifier(param) && param.name === 'this') &&
+      !t.isAssignmentPattern(param) &&
+      !t.isRestElement(param) &&
+      !('optional' in param && param.optional)
+    ) {
+      requiredSeen = true;
     }
   }
-  return lowered;
+  for (let i = 0; i < originalParams.length; i++) {
+    const param = originalParams[i];
+    if (t.isTSParameterProperty(param)) return;
+    if (i === 0 && t.isIdentifier(param) && param.name === 'this') {
+      outerParams.push(param);
+      continue;
+    }
+    innerParams.push(param);
+    const outerId = component.scope.generateUidIdentifier('gtParam');
+    if (t.isRestElement(param)) {
+      const rest = t.restElement(outerId);
+      if (param.typeAnnotation) {
+        rest.typeAnnotation = t.cloneNode(param.typeAnnotation, true);
+      }
+      outerParams.push(rest);
+      callArgs.push(t.spreadElement(t.identifier(outerId.name)));
+      continue;
+    }
+    const annotated = t.isAssignmentPattern(param) ? param.left : param;
+    if (
+      'typeAnnotation' in annotated &&
+      (t.isTSTypeAnnotation(annotated.typeAnnotation) ||
+        t.isTypeAnnotation(annotated.typeAnnotation))
+    ) {
+      outerId.typeAnnotation = t.cloneNode(annotated.typeAnnotation, true);
+      if (
+        (t.isAssignmentPattern(param) ||
+          ('optional' in param && param.optional)) &&
+        !hasRequiredAfter[i]
+      ) {
+        outerId.optional = true;
+      }
+    }
+    outerParams.push(outerId);
+    callArgs.push(t.identifier(outerId.name));
+  }
+  const innerArrow = t.arrowFunctionExpression(
+    innerParams,
+    component.node.body
+  );
+  component.node.params = outerParams;
+  component.node.body = t.blockStatement([
+    hookDecl,
+    t.returnStatement(t.callExpression(innerArrow, callArgs)),
+  ]);
 }
 
 function applyComponentSubscriptions(
@@ -400,7 +408,7 @@ function applyComponentSubscriptions(
     importSource,
     localeId,
     enableI18nId,
-    lowerParamsFrom,
+    hasParamTemplate,
   } of subscriptions.values()) {
     let hooks = hookImports.get(importSource);
     if (!hooks) {
@@ -433,16 +441,13 @@ function applyComponentSubscriptions(
         t.callExpression(t.identifier(hooks.useEnableI18nId.name), [])
       ),
     ]);
-    const paramDecls =
-      lowerParamsFrom !== undefined
-        ? lowerDefaultParams(component, lowerParamsFrom)
-        : [];
-    const prologue: t.Statement[] = [decl, ...paramDecls];
-    if (t.isBlockStatement(component.node.body)) {
-      component.node.body.body.unshift(...prologue);
+    if (hasParamTemplate) {
+      wrapComponentForParamDefaults(component, decl);
+    } else if (t.isBlockStatement(component.node.body)) {
+      component.node.body.body.unshift(decl);
     } else {
       component.node.body = t.blockStatement([
-        ...prologue,
+        decl,
         t.returnStatement(component.node.body),
       ]);
     }
