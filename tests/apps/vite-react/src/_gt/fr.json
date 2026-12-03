@@ -10,5 +10,21 @@
     "i": 1,
     "t": "p"
   },
-  "975bc044a76e20d2": "Une chaîne traduite à l’aide de useGT."
+  "975bc044a76e20d2": "Une chaîne traduite à l’aide de useGT.",
+  "debf0d6f77a872b9": {
+    "c": "Cette note se charge dans son propre chunk.",
+    "i": 1,
+    "t": "p"
+  },
+  "960d6e361078655f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [0, " élément"],
+        "many": [0, " d’éléments"],
+        "other": [0, " éléments"]
+      }
+    ]
+  ]
 }

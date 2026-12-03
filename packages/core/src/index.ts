@@ -73,9 +73,13 @@ export type { PluralType } from './settings/plurals';
 export type {
   GTCompilerOptions,
   GTConfig,
+  GTDeliveryConfig,
   GTFilesConfig,
+  GTInlineDeliveryOptions,
   GTOutputFileConfig,
   GTParsingFlags,
+  GTSpliceDeliveryOptions,
+  GTSplitDeliveryOptions,
 } from './types-dir/config';
 export type { Updates } from './types-dir/api/enqueueFiles';
 export {

@@ -25,7 +25,11 @@ type StripDollarPrefix<T> = {
 type JsxTranslationOptions = Omit<
   StripDollarPrefix<JsxLookupOptions>,
   'context'
-> & { context?: DerivableText };
+> & {
+  context?: DerivableText;
+  /** The target locale's children, spliced in by the compiler; `null` renders the source. */
+  _spliced?: JsxChildren | null | (() => JsxChildren | null);
+};
 
 type TargetOptions = JsxLookupOptions & {
   $format: 'JSX';

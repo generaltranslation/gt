@@ -2,9 +2,28 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createServer, resolveConfig } from 'vite';
+import { createServer, resolveConfig, type Plugin } from 'vite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { gtReact } from '../vite';
+
+const compiler = vi.hoisted(() => ({
+  vite: undefined as ((options: object) => unknown) | undefined,
+}));
+
+vi.mock('node:module', async (importOriginal) => {
+  const original = await importOriginal<typeof import('node:module')>();
+  return {
+    ...original,
+    createRequire: (base: string | URL) => {
+      const require = original.createRequire(base);
+      return Object.assign((id: string) => {
+        if (id !== '@generaltranslation/compiler') return require(id);
+        if (!compiler.vite) throw new Error(`Cannot find module '${id}'`);
+        return { vite: compiler.vite };
+      }, require);
+    },
+  };
+});
 
 const tempDirs: string[] = [];
 
@@ -143,5 +162,22 @@ describe('gtReact', () => {
     } finally {
       await server.close();
     }
+  });
+
+  it('loads @generaltranslation/compiler when given options including delivery: splice', () => {
+    const compilerPlugin: Plugin = { name: '@generaltranslation/GT_PLUGIN' };
+    compiler.vite = vi.fn(() => compilerPlugin);
+    const options = { delivery: 'splice' as const };
+    const plugins = gtReact(options);
+    expect(plugins.map((plugin) => plugin.name)).toEqual([
+      'gt-react',
+      '@generaltranslation/GT_PLUGIN',
+    ]);
+    expect(compiler.vite).toHaveBeenCalledWith(options);
+
+    compiler.vite = undefined;
+    expect(() => gtReact(options)).toThrow(
+      /Install @generaltranslation\/compiler/
+    );
   });
 });

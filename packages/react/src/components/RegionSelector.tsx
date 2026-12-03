@@ -22,7 +22,7 @@ import { useRegionSelector } from './useRegionSelector';
  * />
  * ```
  */
-export const RegionSelector = forwardRef<
+export const RegionSelector = /* @__PURE__ */ forwardRef<
   HTMLSelectElement,
   RegionSelectorProps
 >(function RegionSelector(

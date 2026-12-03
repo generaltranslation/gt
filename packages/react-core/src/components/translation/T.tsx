@@ -5,18 +5,31 @@ import { renderPreparedT } from '../../utils/rendering/renderPipeline.rsc';
 import type { TProps } from '../../utils/translation/prepareT.shared';
 import { usePrepareT } from '../../utils/translation/usePrepareT';
 import type { GTMarker } from '../../utils/marker';
+import { SplicedT } from './SplicedT';
 
 // ===== Component ===== //
+
+function LookupT(props: TProps): ReactNode {
+  return useComputeT(props);
+}
 
 /**
  * External-store version of the `<T>` component.
  */
 function T(props: TProps): ReactNode {
-  return useComputeT(props);
+  return props._spliced !== undefined ? (
+    <SplicedT {...props} />
+  ) : (
+    <LookupT {...props} />
+  );
 }
 
 function GtInternalTranslateJsx(props: TProps): ReactNode {
-  return useComputeT(props);
+  return props._spliced !== undefined ? (
+    <SplicedT {...props} />
+  ) : (
+    <LookupT {...props} />
+  );
 }
 
 /** @internal _gtt - The GT transformation for the component. */

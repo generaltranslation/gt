@@ -1042,4 +1042,80 @@ describe('gt-i18n precomputed messages', () => {
       vi.useRealTimers();
     }
   });
+
+  describe('spliced precomputed messages', () => {
+    it('renders spliced target trees without catalog lookup and formats $f fallbacks in defaultLocale', async () => {
+      const gt = await setup({ locale: 'fr' });
+      const lookup = vi.spyOn(getI18nCache(), 'lookupTranslation');
+      const splicedSite = {
+        $_hash: '0123456789abcdef',
+        $_tree: ['Hello, ', ['name'], '!'],
+        $_spliced: ['Bonjour, ', ['name'], '!'],
+      };
+      expect(call(gt, splicedSite, { name: 'Ada' })).toBe('Bonjour, Ada!');
+      expect(lookup).not.toHaveBeenCalled();
+
+      const fallbackPlural = {
+        $_hash: 'fedcba9876543210',
+        $_tree: [['count', 'plural', { one: '1 item', other: [0, ' items'] }]],
+        $_spliced: {
+          $f: [['count', 'plural', { one: '1 item', other: [0, ' items'] }]],
+        },
+      };
+      initializeI18nConfig({
+        defaultLocale: 'en',
+        locales: ['en', 'fr', 'zh'],
+      });
+      setI18nCache(new I18nCache({ loadTranslations: async () => ({}) }));
+      const zhGt = await getGT({ locale: 'zh', enableI18n: true });
+      expect(call(zhGt, fallbackPlural, { count: 1 })).toBe('1 item');
+    });
+
+    it('renders source $_tree when i18n is disabled or locale is defaultLocale even if $_spliced is translated', async () => {
+      const splicedSite = {
+        $_hash: '0123456789abcdef',
+        $_tree: 'Hello source',
+        $_spliced: 'Bonjour slot',
+      };
+      const g = globalThis as { __gtLive?: { c?: () => string } };
+      g.__gtLive = { c: () => 'fr' };
+      try {
+        const disabled = await setup({ locale: 'fr', enableI18n: false });
+        expect(call(disabled, splicedSite)).toBe('Hello source');
+
+        const defaultLoc = await setup({ locale: 'en', enableI18n: true });
+        expect(call(defaultLoc, splicedSite)).toBe('Hello source');
+      } finally {
+        delete g.__gtLive;
+      }
+    });
+
+    it('falls back to catalog lookup or source $_tree when globalThis.__gtLive slot locale mismatches nested provider locale', async () => {
+      const hash = '1122334455667788';
+      const gt = await setup({
+        locale: 'fr',
+        fr: { [hash]: 'Bonjour catalogue' },
+      });
+      const g = globalThis as { __gtLive?: { c?: () => string } };
+      g.__gtLive = { c: () => 'en' };
+      try {
+        expect(
+          call(gt, {
+            $_hash: hash,
+            $_tree: 'Hello source',
+            $_spliced: 'Hello slot',
+          })
+        ).toBe('Bonjour catalogue');
+        expect(
+          call(gt, {
+            $_hash: 'missinghash00000',
+            $_tree: 'Hello source',
+            $_spliced: 'Hola slot',
+          })
+        ).toBe('Hello source');
+      } finally {
+        delete g.__gtLive;
+      }
+    });
+  });
 });

@@ -7,6 +7,7 @@ import { TRANSLATION_OPTION_KEYS } from '../../utils/constants/gt/constants';
 // (packages/i18n/src/translation-functions/renderMessage.ts, PrecomputedMessage).
 const TREE_KEY = '$_tree';
 const FORMATS_KEY = '$_formats';
+const SPLICED_KEY = '$_spliced';
 
 /** A value a template binds at runtime: one variable of its tree. */
 export type Binding = {
@@ -33,12 +34,14 @@ export function buildPrecomputedCall({
   metadata,
   tree,
   bindings,
+  splicedSlot,
 }: {
-  callee: t.Identifier;
+  callee: t.Expression;
   hash: string;
   metadata: MessageTreeHashMetadata;
   tree: MessageTree;
   bindings: Binding[];
+  splicedSlot?: string;
 }): t.CallExpression | undefined {
   const variables = toVariables(bindings);
   if (!variables) return undefined;
@@ -85,6 +88,14 @@ export function buildPrecomputedCall({
       t.stringLiteral(hash)
     ),
     t.objectProperty(t.identifier(TREE_KEY), t.valueToNode(tree)),
+    ...(splicedSlot !== undefined
+      ? [
+          t.objectProperty(
+            t.identifier(SPLICED_KEY),
+            t.stringLiteral(splicedSlot)
+          ),
+        ]
+      : []),
     ...Object.entries(metadata)
       .filter(([, value]) => value !== undefined)
       .map(([key, value]) =>

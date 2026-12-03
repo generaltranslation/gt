@@ -9,6 +9,7 @@ import {
 import type { I18nConfigParams } from '@generaltranslation/react-core/pure';
 import { BrowserI18nCache } from '../i18n-cache/BrowserI18nCache';
 import type { BrowserI18nCacheParams } from '../i18n-cache/BrowserI18nCache';
+import { syncLiveSwitch } from '../condition-store/BrowserConditionStore';
 import {
   createOrUpdateBrowserConditionStore,
   CreateBrowserConditionStoreParams,
@@ -45,6 +46,16 @@ export async function initializeGTSPA(config: InitializeGTSPAParams) {
   const i18nStore = new I18nStore();
   setI18nStore(i18nStore);
 
-  // Block until translations are loaded
-  await preloadTranslations(getReadonlyConditionStore().getLocale());
+  // Block until translations and any spliced slots match the resolved state
+  const conditionStore = getReadonlyConditionStore();
+  const initialLocale = conditionStore.getLocale();
+  const liveSync = syncLiveSwitch({
+    locale: initialLocale,
+    region: conditionStore.getRegion(),
+    enableI18n: conditionStore.getEnableI18n(),
+  });
+  await Promise.all([
+    preloadTranslations(initialLocale),
+    liveSync && typeof liveSync === 'object' ? liveSync : undefined,
+  ]);
 }

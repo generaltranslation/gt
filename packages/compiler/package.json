@@ -56,8 +56,10 @@
     "@generaltranslation/icu": "workspace:*",
     "@jridgewell/sourcemap-codec": "^1.5.5",
     "generaltranslation": "workspace:*",
+    "gt-edge": "workspace:*",
     "gt-i18n": "workspace:*",
     "magic-string": "^0.30.21",
+    "parse5": "^7.3.0",
     "unplugin": "^2.3.11"
   },
   "devDependencies": {
@@ -79,6 +81,6 @@
     "dist"
   ],
   "engines": {
-    "node": ">=16.0.0"
+    "node": ">=20.19.0"
   }
 }

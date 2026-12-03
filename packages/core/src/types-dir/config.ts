@@ -49,6 +49,45 @@ export type GTCompilerOptions = {
   enableAutoJsxInjection?: boolean;
 };
 
+/** `delivery: { mode: 'inline' }`: every locale's catalog loads at runtime, the default. */
+export type GTInlineDeliveryOptions = { mode: 'inline' };
+
+/** `delivery: { mode: 'split' }`: options for chunk/module-split translation files. */
+export type GTSplitDeliveryOptions = {
+  mode: 'split';
+  by?: 'chunk' | 'module';
+  minifyHashes?: boolean;
+  naming?: 'token' | 'map';
+  requestCost?: number;
+  previous?: string;
+};
+
+/**
+ * `delivery: 'splice'` or `{ mode: 'splice', ... }`, for production Vite SPA builds:
+ * splices `<T>` and static `t` templates into zero-lookup chunk headers with live
+ * locale switching, localized documents, per-locale header JSON files, and a `gt-edge` manifest.
+ */
+export type GTSpliceDeliveryOptions = {
+  mode: 'splice';
+  /** Where localized chunks are served from. Defaults to `/_gt`. */
+  chunkPrefix?: string;
+  /** Where headers, localized documents, and the manifest are written. Defaults to `/_gt/headers`. */
+  headersPrefix?: string;
+  /** The cookie that holds the locale. Defaults to gt-react's locale cookie. */
+  cookieName?: string;
+  /** The cookie that turns translation off when `false`. Defaults to gt-react's enable-i18n cookie. */
+  enableI18nCookieName?: string;
+  /** Optional CSP nonce attribute for injected importmap and bootstrap script tags. */
+  cspNonce?: string;
+};
+
+/** How translations reach the page in a production build. */
+export type GTDeliveryConfig =
+  | 'splice'
+  | GTInlineDeliveryOptions
+  | GTSplitDeliveryOptions
+  | GTSpliceDeliveryOptions;
+
 /** Configuration for generated GT translation files. */
 export type GTOutputFileConfig = InferInput<typeof GTOutputFileConfigSchema>;
 

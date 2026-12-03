@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import type { GT } from 'gt-i18n';
 import { createGT } from 'gt-i18n/internal';
 import { useEnableI18n } from './condition-store';
+import { useLiveSwitchVersion } from './liveSwitch';
 import { useTrackedTranslationResolver } from './external-store/useTrackedTranslationResolver';
 import { lookupUnderProvider } from '../i18n-store/utils/translations';
 import { useTranslationsSnapshot } from '../i18n-store/useI18nStore';
@@ -20,6 +21,7 @@ import { useTranslationConditions } from './utils';
 export function useGT(): GT {
   const { locale, shouldTranslate } = useTranslationConditions();
   const enableI18n = useEnableI18n();
+  const slotVersion = useLiveSwitchVersion();
   const resolveTranslation = useTrackedTranslationResolver(shouldTranslate);
   const translationsSnapshot = useTranslationsSnapshot();
   return useMemo(
@@ -38,6 +40,6 @@ export function useGT(): GT {
             })
         ),
       }),
-    [locale, enableI18n, resolveTranslation, translationsSnapshot]
+    [locale, enableI18n, slotVersion, resolveTranslation, translationsSnapshot]
   );
 }

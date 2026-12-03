@@ -7,9 +7,11 @@ import type {
   ChunkTranslationsNaming,
   ChunkTranslationsSplit,
 } from '../transform/chunk-translations/resolveChunkTranslations';
+import type { SpliceTranslationsState } from '../transform/splice-translations/resolveSpliceConfig';
 import type {
   GTCompilerOptions,
   GTConfig as SharedGTConfig,
+  GTDeliveryConfig,
   GTParsingFlags,
 } from 'generaltranslation';
 
@@ -169,6 +171,12 @@ export interface PluginConfig
    */
   experimentalSplitTranslations?: SplitTranslationsOptions;
   /**
+   * How translations reach the page in a production build: `inline` (the
+   * default), `split` (the same as `experimentalSplitTranslations`, which
+   * cannot be set with it) or `'splice'` / `{ mode: 'splice', ... }`.
+   */
+  delivery?: GTDeliveryConfig;
+  /**
    * Replaces each static `t` template with a call
    * that passes its message, built at compile time and written at the call,
    * so the call site builds no message tree when it renders. An older
@@ -199,6 +207,8 @@ export interface PluginSettings {
   devHotReload: { jsx: boolean };
   /** Set when a build writes translations per chunk, which the build then splits */
   chunkTranslations?: ChunkTranslations;
+  /** Set when a production build splices translations into chunk headers */
+  spliceTranslations?: SpliceTranslationsState;
   /** Replace static t templates with calls that read a precomputed message */
   precomputeMessages: boolean;
 }

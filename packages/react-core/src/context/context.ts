@@ -54,6 +54,10 @@ export function getGTContext(): Context<GTContextType | undefined> {
   return gtContextSingleton.get();
 }
 
+export function useIsNestedGTProvider(): boolean {
+  return useContext(getGTContext()) !== undefined;
+}
+
 export function useGTContext(): GTContextType | undefined {
   const context = useContext(getGTContext());
   if (context || getI18nConfig().getRenderStrategy() === 'SPA') {
