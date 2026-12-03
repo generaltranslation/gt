@@ -98,15 +98,33 @@ describe('scanning in threads', () => {
   );
 
   test('the main thread yields to the event loop between chunks', async () => {
-    let hasRun = false;
+    let chunksScannedAtFirstYield = -1;
     setImmediate(() => {
-      hasRun = true;
+      chunksScannedAtFirstYield = vi.mocked(scanFiles).mock.calls.length;
     });
 
     const results = await scanFilesInMainThread(files, context);
 
-    expect(hasRun).toBe(true);
+    expect(results.length).toBeGreaterThan(1);
+    expect(chunksScannedAtFirstYield).toBe(1);
     expect(await collectScanResults(results)).toEqual(await serialScan());
+  });
+
+  test('what several results report is kept once, at its first place', async () => {
+    const result = (errors: string[], warnings: string[]) => ({
+      updates: [],
+      errors,
+      warnings,
+      sugarPropLocations: [],
+      parseErrors: [],
+    });
+
+    expect(
+      await collectScanResults([
+        result(['b', 'a', 'b'], ['w']),
+        result(['a', 'c'], ['w', 'v']),
+      ])
+    ).toEqual({ updates: [], errors: ['b', 'a', 'c'], warnings: ['w', 'v'] });
   });
 
   test.skipIf(!fs.existsSync(BUILT_WORKER))(

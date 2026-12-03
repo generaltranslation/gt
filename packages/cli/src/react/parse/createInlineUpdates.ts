@@ -48,33 +48,33 @@ export async function createInlineUpdates(
 /**
  * Joins the results of a scan, given in file order, into what one pass over
  * every file gives.
+ *
+ * A thread remembers the functions it resolved in other files, so it reports
+ * what such a function yields once, at its first caller. Several threads each
+ * report it. Everything is therefore kept once, at its first place in file
+ * order: errors, warnings and locations here, updates by hash below.
  */
 export async function collectScanResults(
   results: readonly ScanResult[]
 ): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
   const updates: Updates = [];
-  const errors: string[] = [];
+  const errors: Set<string> = new Set();
   const warnings: Set<string> = new Set();
-  const sugarPropLocations: string[] = [];
-  // Each thread reports a problem in a file several of them resolved into.
-  const earlierErrors = new Set<string>();
+  const sugarPropLocations: Set<string> = new Set();
 
   for (const result of results) {
     for (const message of result.parseErrors) logger.error(message);
     for (const update of result.updates) updates.push(update);
-    for (const error of result.errors) {
-      if (!earlierErrors.has(error)) errors.push(error);
-    }
-    for (const error of result.errors) earlierErrors.add(error);
+    for (const error of result.errors) errors.add(error);
     for (const warning of result.warnings) warnings.add(warning);
     for (const location of result.sugarPropLocations) {
-      sugarPropLocations.push(location);
+      sugarPropLocations.add(location);
     }
   }
 
   // Warn once per scan about deprecated $-prefixed <T> props
-  if (sugarPropLocations.length > 0) {
-    warnings.add(warnDeprecatedTSugarPropsSync(sugarPropLocations));
+  if (sugarPropLocations.size > 0) {
+    warnings.add(warnDeprecatedTSugarPropsSync([...sugarPropLocations]));
   }
 
   // Post processing steps:
@@ -82,7 +82,7 @@ export async function collectScanResults(
   dedupeUpdates(updates);
   linkDeriveUpdates(updates);
 
-  return { updates, errors, warnings: [...warnings] };
+  return { updates, errors: [...errors], warnings: [...warnings] };
 }
 
 export { dedupeUpdates as _test_dedupeUpdates };
