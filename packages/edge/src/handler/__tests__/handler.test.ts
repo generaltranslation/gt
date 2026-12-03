@@ -39,7 +39,7 @@ function createFixture(enableI18nCookieName: string | null = 'gt_enable_i18n') {
         },
       },
     },
-    publicAssets: ['/assets/logo.svg'],
+    publicAssets: ['/assets/logo.svg', '/assets/raw%20key.svg'],
   });
 
   const store = new MemoryAssetStore({
@@ -174,6 +174,14 @@ describe('createGTEdgeHandler', () => {
     expect(publicSvg?.status).toBe(302);
     expect(publicSvg?.headers.get('location')).toBe('/assets/logo.svg');
     expect(publicSvg?.headers.get('cache-control')).toBe(SWITCH_CACHE_CONTROL);
+
+    const rawPercentSvg = await handler.handle(
+      new Request('https://example.com/_gt/es/es222222/assets/raw%20key.svg')
+    );
+    expect(rawPercentSvg?.status).toBe(302);
+    expect(rawPercentSvg?.headers.get('location')).toBe(
+      '/assets/raw%2520key.svg'
+    );
 
     const unlistedFile = await handler.handle(
       new Request('https://example.com/_gt/es/es222222/assets/vendor.js')

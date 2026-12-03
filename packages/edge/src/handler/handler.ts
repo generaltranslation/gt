@@ -203,7 +203,7 @@ export function createGTEdgeHandler(
       return new Response(null, {
         status: 302,
         headers: {
-          Location: match.urlFile,
+          Location: encodePathSegments(match.file),
           'Cache-Control': SWITCH_CACHE_CONTROL,
           'X-Content-Type-Options': 'nosniff',
         },
