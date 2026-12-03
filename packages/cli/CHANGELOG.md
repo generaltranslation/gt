@@ -1,5 +1,15 @@
 # gtx-cli
 
+## 2.28.6
+
+### Patch Changes
+
+- [#3112](https://github.com/generaltranslation/gt/pull/3112) [`ced9ba5`](https://github.com/generaltranslation/gt/commit/ced9ba5584abbc578377862b8dce9cc157339cef) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - perf(cli): the inline content scan behind `gt validate` and `gt translate` is faster on large projects. It no longer parses files whose text names no General Translation package and never uses the global `t` tag, nor runs its full traversal on files that turn out to import none, and projects of 2,000 files or more are scanned in up to 4 worker threads unless `enableAutoJsxInjection` or `includeSourceCodeContext` is on. On a 28,000-file Next.js app the scan went from about 30 s to about 6 s with identical output. Set `GT_SCAN_THREADS=0` to scan in the main thread, or to a number to choose the thread count. A skipped file that fails to parse no longer logs a parse error. An error found more than once in a scan is reported once.
+
+- [#3112](https://github.com/generaltranslation/gt/pull/3112) [`ced9ba5`](https://github.com/generaltranslation/gt/commit/ced9ba5584abbc578377862b8dce9cc157339cef) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - fix(cli): a helper function that receives a translation function is now scanned once per kind of hook that calls it. Previously, when the same helper was called with the functions of both `useGT` and `useMessages`, only the first caller scanned was extracted, so the result depended on file order.
+
+- [#2814](https://github.com/generaltranslation/gt/pull/2814) [`4efec79`](https://github.com/generaltranslation/gt/commit/4efec7904694cdb7fa985d4d89c1a4ba2d55b328) Thanks [@Goldloli](https://github.com/Goldloli)! - fix(cli): `gt translate` honors the `dictionary` key from gt.config.json. The translate aggregation previously used only the `--dictionary` flag and otherwise auto-detected `dictionary.{js,json,ts}` in `./` and `./src`, while `gt validate` already read the configured path, so the two commands disagreed. The resolution order is now flag > config > auto-detect, matching `gt validate`.
+
 ## 2.28.5
 
 ### Patch Changes
