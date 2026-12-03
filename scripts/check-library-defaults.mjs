@@ -150,7 +150,15 @@ export const defaultGroups = [
   {
     name: 'defaultLocaleCookieName',
     declarations: ['packages/i18n/src/utils/cookieNames.ts'],
-    exceptions: [],
+    exceptions: [
+      {
+        path: 'packages/edge/src/core/constants.ts',
+        reason:
+          'gt-edge is a zero-dependency edge runtime and cannot import gt-i18n; it mirrors defaultLocaleCookieName so edge cookie negotiation matches the browser runtime.',
+        matches: isWithinVariableDeclaration('DEFAULT_COOKIE_NAME'),
+        expectedMatches: 1,
+      },
+    ],
   },
   {
     name: 'defaultRegionCookieName',
