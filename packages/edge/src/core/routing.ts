@@ -187,6 +187,19 @@ export function matchChunkRequest(
       canonicalUrl: `${manifest.chunkPrefix}/${locale}/${entry.hash}${c.urlFile}`,
     };
   }
+  if (manifest.locales.includes(locale) && manifest.publicAssets.length > 0) {
+    for (const c of candidates) {
+      if (manifest.publicAssets.includes(c.file)) {
+        return {
+          kind: 'asset',
+          locale,
+          hash,
+          file: c.file,
+          urlFile: c.urlFile,
+        };
+      }
+    }
+  }
   return { kind: 'invalid', status: 404, reason: 'unknown-chunk' };
 }
 

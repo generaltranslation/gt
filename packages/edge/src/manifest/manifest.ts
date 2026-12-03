@@ -202,6 +202,36 @@ export function defineManifest(input: GTSpliceManifestInput): GTSpliceManifest {
     }
   }
 
+  const chunks = parseChunks(input.chunks, localeSet);
+  const headerFiles = new Set<string>();
+  for (const chunk of Object.values(chunks)) {
+    for (const entry of Object.values(chunk.locales)) {
+      headerFiles.add(entry.headerFile.toLowerCase());
+    }
+  }
+  const publicAssets: string[] = [];
+  if (input.publicAssets !== undefined) {
+    if (!Array.isArray(input.publicAssets)) {
+      fail('Invalid manifest publicAssets.');
+    }
+    const seenAssets = new Set<string>();
+    for (const rawAsset of input.publicAssets) {
+      const asset = safePath(rawAsset, 'publicAssets');
+      if (
+        isUnderPrefix(asset, headersPrefix) ||
+        isUnderPrefix(asset, chunkPrefix) ||
+        asset === switchPath ||
+        headerFiles.has(asset.toLowerCase())
+      ) {
+        fail(`Public asset "${asset}" overlaps protected route.`);
+      }
+      if (!seenAssets.has(asset)) {
+        seenAssets.add(asset);
+        publicAssets.push(asset);
+      }
+    }
+  }
+
   return {
     version: 1,
     defaultLocale,
@@ -213,7 +243,8 @@ export function defineManifest(input: GTSpliceManifestInput): GTSpliceManifest {
     enableI18nCookieName,
     liveSwitch: { callee, switchPath, maxBatch },
     documents,
-    chunks: parseChunks(input.chunks, localeSet),
+    chunks,
+    publicAssets,
   };
 }
 

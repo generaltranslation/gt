@@ -29,4 +29,4 @@ Cloudflare Workers Static Assets defaults to asset-first routing, which would se
 
 If you customize `chunkPrefix`, `headersPrefix`, `liveSwitch.switchPath`, or serve additional static HTML files directly, include those paths in `run_worker_first` as well (or set `"run_worker_first": true` to route every request through the Worker first).
 
-Under `chunkPrefix`, `gt-edge` serves only chunks explicitly listed in the manifest so unlisted store files remain private; localized HTML documents should include an `<script type="importmap">` mapping relative imports from translated chunks to their canonical URLs so shared untranslated modules load once.
+Under `chunkPrefix`, `gt-edge` serves only chunks declared in `manifest.chunks` and non-chunk assets explicitly allowlisted in `manifest.publicAssets` (for `new URL(..., import.meta.url)` asset lookups), keeping unlisted store files private; localized HTML documents should include an `<script type="importmap">` mapping relative ES module imports from translated chunks to their canonical URLs so shared untranslated modules load once.

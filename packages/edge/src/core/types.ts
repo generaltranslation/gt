@@ -21,6 +21,7 @@ export type GTSpliceManifest = {
   liveSwitch: GTLiveSwitchConfig;
   documents: Record<string, string>;
   chunks: Record<string, GTChunkEntry>;
+  publicAssets: readonly string[];
 };
 export type GTSpliceManifestInput = Pick<
   GTSpliceManifest,
@@ -100,6 +101,13 @@ export type ChunkRouteMatch =
       currentHash: string;
       file: string;
       canonicalUrl: string;
+    }
+  | {
+      kind: 'asset';
+      locale: string;
+      hash: string;
+      file: string;
+      urlFile: string;
     };
 export type SwitchRouteMatch =
   | { kind: 'pass' }

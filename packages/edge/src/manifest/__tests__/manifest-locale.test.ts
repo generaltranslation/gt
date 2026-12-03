@@ -42,7 +42,16 @@ describe('defineManifest & manifestFromStore', () => {
       },
       documents: {},
       chunks: {},
+      publicAssets: [],
     });
+
+    const withAssets = defineManifest({
+      defaultLocale: 'en',
+      locales: ['en', 'es'],
+      chunks: {},
+      publicAssets: ['/assets/logo.svg', '/assets/logo.svg'],
+    });
+    expect(withAssets.publicAssets).toEqual(['/assets/logo.svg']);
   });
 
   it('rejects invalid paths, identifiers, collisions, duplicates, and prototype keys', () => {
@@ -98,6 +107,33 @@ describe('defineManifest & manifestFromStore', () => {
       defineManifest({
         ...base,
         documents: { de: '/index.de.html' },
+      })
+    ).toThrow();
+    expect(() =>
+      defineManifest({
+        ...base,
+        publicAssets: ['../secret.svg'],
+      })
+    ).toThrow();
+    expect(() =>
+      defineManifest({
+        ...base,
+        publicAssets: ['/_gt/headers/manifest.json'],
+      })
+    ).toThrow();
+    expect(() =>
+      defineManifest({
+        ...base,
+        chunks: {
+          '/a.js': {
+            id: 'a',
+            slots: 1,
+            locales: {
+              es: { hash: 'es111111', headerFile: '/private/es/a.json' },
+            },
+          },
+        },
+        publicAssets: ['/private/es/a.json'],
       })
     ).toThrow();
     expect(() =>

@@ -39,6 +39,7 @@ function createFixture(enableI18nCookieName: string | null = 'gt_enable_i18n') {
         },
       },
     },
+    publicAssets: ['/assets/logo.svg'],
   });
 
   const store = new MemoryAssetStore({
@@ -47,6 +48,11 @@ function createFixture(enableI18nCookieName: string | null = 'gt_enable_i18n') {
     '/assets/app.js':
       'import { helper } from "./vendor.js";\nconst __gt=__gtM("app",["Hello","World"]);\nexport default [helper, __gt];',
     '/assets/vendor.js': 'export const helper = "ok";',
+    '/assets/logo.svg': {
+      body: '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+      etag: '"logo-v1"',
+    },
+    '/assets/secret.txt': 'internal-only',
     '/assets/my chunk.js': 'const __gt=["Hi"];\nexport const x=__gt[0];',
     '/_gt/headers/en/app.json': '["Hello","World"]',
     '/_gt/headers/es/app.json': '["Hola","Mundo"]',
@@ -162,10 +168,33 @@ describe('createGTEdgeHandler', () => {
     expect(badMethod?.status).toBe(405);
     expect(badMethod?.headers.get('allow')).toBe('GET, HEAD');
 
+    const publicSvg = await handler.handle(
+      new Request('https://example.com/_gt/es/es222222/assets/logo.svg')
+    );
+    expect(publicSvg?.status).toBe(200);
+    expect(publicSvg?.headers.get('content-type')).toBe('image/svg+xml');
+    expect(publicSvg?.headers.get('cache-control')).toBe(SWITCH_CACHE_CONTROL);
+    expect(publicSvg?.headers.get('etag')).toBe('"logo-v1"');
+    expect(await publicSvg?.text()).toBe(
+      '<svg xmlns="http://www.w3.org/2000/svg"></svg>'
+    );
+
+    const publicSvg304 = await handler.handle(
+      new Request('https://example.com/_gt/es/es222222/assets/logo.svg', {
+        headers: { 'if-none-match': '"logo-v1"' },
+      })
+    );
+    expect(publicSvg304?.status).toBe(304);
+
     const unlistedFile = await handler.handle(
       new Request('https://example.com/_gt/es/es222222/assets/vendor.js')
     );
     expect(unlistedFile?.status).toBe(404);
+
+    const secretFile = await handler.handle(
+      new Request('https://example.com/_gt/es/es222222/assets/secret.txt')
+    );
+    expect(secretFile?.status).toBe(404);
 
     const blockedNestedHeader = await handler.handle(
       new Request(
