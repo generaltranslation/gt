@@ -45,44 +45,30 @@ const textRes = (
     },
   });
 
-const notMod = (etag: string, cacheControl: string = IMMUTABLE_CACHE_CONTROL) =>
-  new Response(null, {
-    status: 304,
-    headers: {
-      ETag: etag,
-      'Cache-Control': cacheControl,
-      'X-Content-Type-Options': 'nosniff',
-    },
+const notMod = (
+  etag: string | undefined,
+  cacheControl: string = IMMUTABLE_CACHE_CONTROL,
+  vary?: string
+) => {
+  const headers = new Headers({
+    'Cache-Control': cacheControl,
+    'X-Content-Type-Options': 'nosniff',
   });
-
-const ASSET_MIME: Record<string, string> = {
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.wasm': 'application/wasm',
-  '.woff2': 'font/woff2',
-  '.js': 'application/javascript; charset=utf-8',
-  '.mjs': 'application/javascript; charset=utf-8',
+  if (etag) headers.set('ETag', etag);
+  if (vary) headers.set('Vary', vary);
+  return new Response(null, { status: 304, headers });
 };
 
-function guessAssetContentType(file: string): string {
-  const dot = file.lastIndexOf('.');
-  return (
-    (dot === -1 ? undefined : ASSET_MIME[file.slice(dot).toLowerCase()]) ??
-    'application/octet-stream'
-  );
-}
+const stripWeak = (tag: string) => (tag.startsWith('W/') ? tag.slice(2) : tag);
 
-const etagMatches = (header: string | null, etag: string): boolean =>
-  header !== null &&
-  header.split(',').some((item) => {
+const etagMatches = (header: string | null, etag?: string): boolean => {
+  if (header === null) return false;
+  const target = etag === undefined ? undefined : stripWeak(etag.trim());
+  return header.split(',').some((item) => {
     const v = item.trim();
-    return v === '*' || (v.startsWith('W/') ? v.slice(2) : v) === etag;
+    return v === '*' || (target !== undefined && stripWeak(v) === target);
   });
+};
 
 function hashTag(input: string): string {
   let h1 = 0x811c9dc5;
@@ -214,26 +200,14 @@ export function createGTEdgeHandler(
       });
     }
     if (match.kind === 'asset') {
-      const asset = await options.store.get(match.file, req);
-      if (!asset) return textRes(404, 'Not Found');
-      if (
-        asset.etag &&
-        etagMatches(req.headers.get('if-none-match'), asset.etag)
-      ) {
-        cancelBody(asset.body);
-        return notMod(asset.etag, SWITCH_CACHE_CONTROL);
-      }
-      if (req.method === 'HEAD') cancelBody(asset.body);
-      const headers = new Headers({
-        'Content-Type': asset.contentType ?? guessAssetContentType(match.file),
-        'Cache-Control': SWITCH_CACHE_CONTROL,
-        'X-Content-Type-Options': 'nosniff',
+      return new Response(null, {
+        status: 302,
+        headers: {
+          Location: match.urlFile,
+          'Cache-Control': SWITCH_CACHE_CONTROL,
+          'X-Content-Type-Options': 'nosniff',
+        },
       });
-      if (asset.etag) headers.set('ETag', asset.etag);
-      return new Response(
-        req.method === 'HEAD' ? null : (asset.body as BodyInit),
-        { status: 200, headers }
-      );
     }
 
     const etag = `"gt-${match.locale}-${match.hash}"`;
@@ -310,18 +284,26 @@ export function createGTEdgeHandler(
     const docPath = m.documents[locale] ?? m.documents[m.defaultLocale];
     const asset = docPath ? await options.store.get(docPath, req) : null;
     if (!asset) return null;
+    const cacheControl = disabled
+      ? PRIVATE_DOCUMENT_CACHE_CONTROL
+      : DOCUMENT_CACHE_CONTROL;
+    const vary = disabled
+      ? 'Cookie'
+      : mergeVary(res?.vary, m.enableI18nCookieName !== null);
+    if (
+      !disabled &&
+      etagMatches(req.headers.get('if-none-match'), asset.etag)
+    ) {
+      cancelBody(asset.body);
+      return notMod(asset.etag, cacheControl, vary);
+    }
     if (req.method === 'HEAD') cancelBody(asset.body);
 
     const headers = new Headers({
       'Content-Type': asset.contentType ?? 'text/html; charset=utf-8',
-      'Cache-Control': disabled
-        ? PRIVATE_DOCUMENT_CACHE_CONTROL
-        : DOCUMENT_CACHE_CONTROL,
+      'Cache-Control': cacheControl,
       'X-Content-Type-Options': 'nosniff',
     });
-    const vary = disabled
-      ? 'Cookie'
-      : mergeVary(res?.vary, m.enableI18nCookieName !== null);
     if (vary) headers.set('Vary', vary);
     if (!disabled && asset.etag) headers.set('ETag', asset.etag);
     return new Response(

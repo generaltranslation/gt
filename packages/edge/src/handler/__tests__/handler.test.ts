@@ -171,20 +171,9 @@ describe('createGTEdgeHandler', () => {
     const publicSvg = await handler.handle(
       new Request('https://example.com/_gt/es/es222222/assets/logo.svg')
     );
-    expect(publicSvg?.status).toBe(200);
-    expect(publicSvg?.headers.get('content-type')).toBe('image/svg+xml');
+    expect(publicSvg?.status).toBe(302);
+    expect(publicSvg?.headers.get('location')).toBe('/assets/logo.svg');
     expect(publicSvg?.headers.get('cache-control')).toBe(SWITCH_CACHE_CONTROL);
-    expect(publicSvg?.headers.get('etag')).toBe('"logo-v1"');
-    expect(await publicSvg?.text()).toBe(
-      '<svg xmlns="http://www.w3.org/2000/svg"></svg>'
-    );
-
-    const publicSvg304 = await handler.handle(
-      new Request('https://example.com/_gt/es/es222222/assets/logo.svg', {
-        headers: { 'if-none-match': '"logo-v1"' },
-      })
-    );
-    expect(publicSvg304?.status).toBe(304);
 
     const unlistedFile = await handler.handle(
       new Request('https://example.com/_gt/es/es222222/assets/vendor.js')
@@ -300,6 +289,58 @@ describe('createGTEdgeHandler', () => {
       })
     );
     expect(apiReq).toBeNull();
+  });
+
+  it('honors weak ETag revalidation and If-None-Match: * for existing documents', async () => {
+    const manifest = defineManifest({
+      defaultLocale: 'en',
+      locales: ['en', 'es'],
+      documents: { en: '/index.html', es: '/_gt/docs/es/index.html' },
+      chunks: {},
+    });
+    const store = new MemoryAssetStore({
+      '/index.html': {
+        body: '<html lang="en">EN</html>',
+        etag: 'W/"doc-en-1"',
+      },
+      '/_gt/docs/es/index.html': '<html lang="es">ES</html>',
+    });
+    const handler = createGTEdgeHandler({ manifest, store });
+
+    const first = await handler.handle(
+      new Request('https://example.com/', {
+        headers: { accept: 'text/html' },
+      })
+    );
+    expect(first?.status).toBe(200);
+    expect(first?.headers.get('etag')).toBe('W/"doc-en-1"');
+
+    const weakMatch = await handler.handle(
+      new Request('https://example.com/', {
+        headers: { accept: 'text/html', 'if-none-match': 'W/"doc-en-1"' },
+      })
+    );
+    expect(weakMatch?.status).toBe(304);
+    expect(weakMatch?.headers.get('etag')).toBe('W/"doc-en-1"');
+
+    const strongToWeakMatch = await handler.handle(
+      new Request('https://example.com/', {
+        headers: { accept: 'text/html', 'if-none-match': '"doc-en-1"' },
+      })
+    );
+    expect(strongToWeakMatch?.status).toBe(304);
+
+    const wildcardUntagged = await handler.handle(
+      new Request('https://example.com/', {
+        headers: {
+          accept: 'text/html',
+          'accept-language': 'es',
+          'if-none-match': '*',
+        },
+      })
+    );
+    expect(wildcardUntagged?.status).toBe(304);
+    expect(wildcardUntagged?.headers.get('etag')).toBeNull();
   });
 
   it('MemoryAssetStore replays ReadableStream bodies across HEAD and multiple GET reads', async () => {
