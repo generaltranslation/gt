@@ -8,6 +8,7 @@ import {
   STALE_REDIRECT_CACHE_CONTROL,
 } from '../core/constants.js';
 import {
+  encodePathSegments,
   isPrivateHeadersPath,
   matchChunkRequest,
   matchSlotsRequest,
@@ -489,7 +490,7 @@ export function createInternalGTEdgeHandler(
   ): Promise<Response> => {
     const { request, manifest } = requestEvent;
     const chunkManifest = route.manifest;
-    const cacheKey = `/${encodeURIComponent(resolveCacheNamespace())}${manifest.chunkPrefix}/${route.locale}/${route.hash}${route.file}`;
+    const cacheKey = `/${encodeURIComponent(resolveCacheNamespace())}${manifest.chunkPrefix}/${route.locale}/${route.hash}${encodePathSegments(route.file)}`;
     const etag = `"gt-${route.locale}-${route.hash}"`;
 
     if (etagMatches(request.headers.get('if-none-match'), etag)) {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { MemoryLruCache } from '../../caches/caches.js';
+import { MemoryLruCache, WebCacheAdapter } from '../../caches/caches.js';
 import {
   IMMUTABLE_CACHE_CONTROL,
   INTERNAL_FETCH_HEADER,
@@ -1409,4 +1409,169 @@ describe('createGTEdgeHandler corrupt slot headers', () => {
       );
     }
   );
+});
+
+describe('createGTEdgeHandler percent-encoded and special chunk filenames', () => {
+  it('serves URL-encoded manifest keys through FetchAssetStore and preserves redirects', async () => {
+    const encodedSpace = '/assets/my%20app.js';
+    const encodedHash = '/assets/report%231.js';
+    const manifest = createManifest({
+      chunks: {
+        [encodedSpace]: {
+          locales: {
+            fr: { hash: FR_HASH, headerFile: '/_gt-headers/fr/space.json' },
+          },
+        },
+        [encodedHash]: {
+          locales: {
+            fr: { hash: FR_HASH, headerFile: '/_gt-headers/fr/report.json' },
+          },
+        },
+      },
+    });
+    const originFiles: Record<string, string> = {
+      [encodedSpace]: 'const __gt=["Space"];\nconsole.log("space", __gt[0]);\n',
+      [encodedHash]:
+        'const __gt=["Report"];\nconsole.log("report", __gt[0]);\n',
+      '/_gt-headers/fr/space.json': '["Espace"]',
+      '/_gt-headers/fr/report.json': '["Rapport"]',
+    };
+    const requestedPaths: string[] = [];
+    const originFetch: typeof fetch = async (input) => {
+      const target = typeof input === 'string' ? input : (input as Request).url;
+      const pathname = new URL(target).pathname;
+      requestedPaths.push(pathname);
+      const body = originFiles[pathname];
+      return body !== undefined
+        ? new Response(body, { status: 200 })
+        : new Response('Not Found', { status: 404 });
+    };
+    const handler = createGTEdgeHandler({
+      manifest,
+      store: new FetchAssetStore({ origin: ORIGIN, fetch: originFetch }),
+    });
+
+    const spaceRes = await handle(handler, `/_gt/fr/${FR_HASH}${encodedSpace}`);
+    expect(spaceRes?.status).toBe(200);
+    expect(await spaceRes?.text()).toBe(
+      'const __gt=["Espace"];\nconsole.log("space", __gt[0]);\n'
+    );
+
+    const reportRes = await handle(handler, `/_gt/fr/${FR_HASH}${encodedHash}`);
+    expect(reportRes?.status).toBe(200);
+    expect(await reportRes?.text()).toBe(
+      'const __gt=["Rapport"];\nconsole.log("report", __gt[0]);\n'
+    );
+    expect(requestedPaths).toContain(encodedSpace);
+    expect(requestedPaths).toContain(encodedHash);
+
+    const stale = await handle(handler, `/_gt/fr/oldhash01${encodedSpace}`);
+    expect(stale?.status).toBe(302);
+    expect(stale?.headers.get('location')).toBe(
+      `/_gt/fr/${FR_HASH}${encodedSpace}`
+    );
+
+    const map = await handle(handler, `/_gt/fr/${FR_HASH}${encodedHash}.map`);
+    expect(map?.status).toBe(302);
+    expect(map?.headers.get('location')).toBe(`${encodedHash}.map`);
+  });
+
+  it('keeps literal space and percent-encoded sibling chunks isolated in WebCacheAdapter', async () => {
+    const literalSpace = '/assets/my app.js';
+    const encodedSpace = '/assets/my%20app.js';
+    const manifest = createManifest({
+      chunks: {
+        [literalSpace]: {
+          locales: {
+            fr: { hash: FR_HASH, headerFile: '/_gt-headers/fr/lit.json' },
+          },
+        },
+        [encodedSpace]: {
+          locales: {
+            fr: { hash: FR_HASH, headerFile: '/_gt-headers/fr/enc.json' },
+          },
+        },
+      },
+    });
+    const store = new MemoryAssetStore({
+      chunks: {
+        [literalSpace]: 'const __gt=["A"];\nconsole.log("literal", __gt[0]);\n',
+        [encodedSpace]: 'const __gt=["B"];\nconsole.log("encoded", __gt[0]);\n',
+      },
+      headers: {
+        '/_gt-headers/fr/lit.json': '["Alpha"]',
+        '/_gt-headers/fr/enc.json': '["Beta"]',
+      },
+    });
+    const webStore = new Map<string, { body: string; headers: Headers }>();
+    const cache = new WebCacheAdapter({
+      async match(req) {
+        const hit = webStore.get(req.url);
+        return hit
+          ? new Response(hit.body, {
+              status: 200,
+              headers: new Headers(hit.headers),
+            })
+          : undefined;
+      },
+      async put(req, res) {
+        webStore.set(req.url, {
+          body: await res.text(),
+          headers: new Headers(res.headers),
+        });
+      },
+    });
+    const pending: Promise<unknown>[] = [];
+    const ctx = {
+      waitUntil: (promise: Promise<unknown>) => pending.push(promise),
+    };
+    const handler = createGTEdgeHandler({
+      manifest,
+      store,
+      cache,
+      cacheNamespace: 'ns',
+    });
+
+    const literalFirst = await handle(
+      handler,
+      `/_gt/fr/${FR_HASH}/assets/my%20app.js`,
+      {},
+      ctx
+    );
+    expect(await literalFirst?.text()).toBe(
+      'const __gt=["Alpha"];\nconsole.log("literal", __gt[0]);\n'
+    );
+    await Promise.all(pending);
+
+    const encodedFirst = await handle(
+      handler,
+      `/_gt/fr/${FR_HASH}/assets/my%2520app.js`,
+      {},
+      ctx
+    );
+    expect(await encodedFirst?.text()).toBe(
+      'const __gt=["Beta"];\nconsole.log("encoded", __gt[0]);\n'
+    );
+    await Promise.all(pending);
+
+    expect(webStore.size).toBe(2);
+    const literalCached = await handle(
+      handler,
+      `/_gt/fr/${FR_HASH}/assets/my%20app.js`,
+      {},
+      ctx
+    );
+    const encodedCached = await handle(
+      handler,
+      `/_gt/fr/${FR_HASH}/assets/my%2520app.js`,
+      {},
+      ctx
+    );
+    expect(await literalCached?.text()).toBe(
+      'const __gt=["Alpha"];\nconsole.log("literal", __gt[0]);\n'
+    );
+    expect(await encodedCached?.text()).toBe(
+      'const __gt=["Beta"];\nconsole.log("encoded", __gt[0]);\n'
+    );
+  });
 });

@@ -121,7 +121,7 @@ function isUnder(pathname: string, prefix: string): boolean {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
 }
 
-function encodePathSegments(pathname: string): string {
+export function encodePathSegments(pathname: string): string {
   return pathname
     .split('/')
     .map((segment) => encodeURIComponent(segment))
@@ -160,9 +160,9 @@ function chunkUrl(
   manifest: GTSpliceManifest,
   locale: string,
   hash: string,
-  file: string
+  urlFile: string
 ): string {
-  return `${manifest.chunkPrefix}/${locale}/${hash}${encodePathSegments(file)}`;
+  return `${manifest.chunkPrefix}/${locale}/${hash}${urlFile}`;
 }
 
 type ChunkHit = {
@@ -231,57 +231,80 @@ export function matchChunkRequest(
   if (hash === null) {
     return { kind: 'invalid', status: 400, reason: 'invalid-hash' };
   }
-  const file = decodeChunkPath(rest.slice(hashEnd));
-  if (file === null) {
+  const rawFile = rest.slice(hashEnd);
+  const decodedFile = decodeChunkPath(rawFile);
+  if (decodedFile === null) {
     return {
       kind: 'invalid',
       status: 400,
       reason: 'malformed-percent-encoding',
     };
   }
+  const candidates: Array<{ file: string; urlFile: string }> = [
+    { file: decodedFile, urlFile: encodePathSegments(decodedFile) },
+  ];
+  if (rawFile !== decodedFile) {
+    candidates.push({ file: rawFile, urlFile: rawFile });
+  }
   const manifests = [manifest, ...previousManifests];
 
-  const hit = findChunk(manifests, file, locale, hash);
-  if (hit !== undefined) {
-    return {
-      kind: 'chunk',
-      locale,
-      hash,
-      file,
-      headerFile: hit.headerFile,
-      chunk: hit.chunk,
-      manifest: hit.manifest,
-      isPrevious: hit.isPrevious,
-    };
+  for (const candidate of candidates) {
+    const hit = findChunk(manifests, candidate.file, locale, hash);
+    if (hit !== undefined) {
+      return {
+        kind: 'chunk',
+        locale,
+        hash,
+        file: candidate.file,
+        headerFile: hit.headerFile,
+        chunk: hit.chunk,
+        manifest: hit.manifest,
+        isPrevious: hit.isPrevious,
+      };
+    }
   }
 
-  const sourceFile = file.endsWith('.map') ? file.slice(0, -4) : undefined;
-  if (
-    sourceFile !== undefined &&
-    findChunk(manifests, sourceFile, locale, hash) !== undefined
-  ) {
-    return {
-      kind: 'sourcemap',
-      locale,
-      hash,
-      englishMapPath: encodePathSegments(file),
-    };
+  for (const candidate of candidates) {
+    const sourceFile = candidate.file.endsWith('.map')
+      ? candidate.file.slice(0, -4)
+      : undefined;
+    if (
+      sourceFile !== undefined &&
+      findChunk(manifests, sourceFile, locale, hash) !== undefined
+    ) {
+      return {
+        kind: 'sourcemap',
+        locale,
+        hash,
+        englishMapPath: candidate.urlFile,
+      };
+    }
   }
 
-  const currentFile = sourceFile ?? file;
-  if (
-    Object.hasOwn(manifest.chunks, currentFile) &&
-    Object.hasOwn(manifest.chunks[currentFile].locales, locale)
-  ) {
-    const currentHash = manifest.chunks[currentFile].locales[locale].hash;
-    return {
-      kind: 'stale-hash',
-      locale,
-      requestedHash: hash,
-      currentHash,
-      file,
-      canonicalUrl: chunkUrl(manifest, locale, currentHash, file),
-    };
+  for (const candidate of candidates) {
+    const sourceFile = candidate.file.endsWith('.map')
+      ? candidate.file.slice(0, -4)
+      : undefined;
+    const currentFile = sourceFile ?? candidate.file;
+    if (
+      Object.hasOwn(manifest.chunks, currentFile) &&
+      Object.hasOwn(manifest.chunks[currentFile].locales, locale)
+    ) {
+      const currentHash = manifest.chunks[currentFile].locales[locale].hash;
+      return {
+        kind: 'stale-hash',
+        locale,
+        requestedHash: hash,
+        currentHash,
+        file: candidate.file,
+        canonicalUrl: chunkUrl(
+          manifest,
+          locale,
+          currentHash,
+          candidate.urlFile
+        ),
+      };
+    }
   }
   return { kind: 'invalid', status: 404, reason: 'unknown-chunk' };
 }
