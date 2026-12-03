@@ -69,7 +69,7 @@ export function injectTaggedTemplateHash(
   onImportedTSpliced?: (
     path: NodePath<t.TaggedTemplateExpression>,
     importSource: string
-  ) => void
+  ) => { localeId: t.Identifier; enableI18nId: t.Identifier } | undefined
 ): boolean {
   const { tag, quasi } = path.node;
   const callee = t.isCallExpression(tag) ? tag.callee : tag;
@@ -118,7 +118,19 @@ export function injectTaggedTemplateHash(
       const splicedSlot = onSpliceSlot?.(hash, template.tree);
       if (splicedSlot !== undefined || !onSpliceSlot) {
         if (splicedSlot !== undefined && importedTSource) {
-          onImportedTSpliced?.(path, importedTSource);
+          const deps = onImportedTSpliced?.(path, importedTSource);
+          if (deps && t.isObjectExpression(call.arguments[0])) {
+            call.arguments[0].properties.push(
+              t.objectProperty(
+                t.identifier('$_l'),
+                t.identifier(deps.localeId.name)
+              ),
+              t.objectProperty(
+                t.identifier('$_e'),
+                t.identifier(deps.enableI18nId.name)
+              )
+            );
+          }
         }
         path.replaceWith(call);
         return true;

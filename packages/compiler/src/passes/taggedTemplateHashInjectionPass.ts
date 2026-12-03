@@ -38,8 +38,28 @@ const DEFERRED_CALLBACK_CALLEES = new Set([
   'finally',
 ]);
 const REACT_COMPONENT_WRAPPERS = new Set(['memo', 'forwardRef']);
+const SYNC_CALLBACK_METHODS = new Set([
+  'map',
+  'flatMap',
+  'filter',
+  'reduce',
+  'reduceRight',
+  'find',
+  'findIndex',
+  'some',
+  'every',
+  'forEach',
+  'from',
+]);
 const EVENT_HANDLER_PROP = /^on[A-Z]/;
-const COMPONENT_NAME = /^[A-Z]/;
+const COMPONENT_OR_HOOK_NAME = /^(?:[A-Z]|use[A-Z])/;
+
+type ComponentSubscription = {
+  component: NodePath<t.Function>;
+  importSource: string;
+  localeId: t.Identifier;
+  enableI18nId: t.Identifier;
+};
 
 function getCalleeName(callee: t.Node): string | undefined {
   if (t.isIdentifier(callee)) return callee.name;
@@ -73,19 +93,33 @@ function getFunctionComponentName(
   return undefined;
 }
 
-function containsJsxReturn(body: t.BlockStatement | t.Expression): boolean {
-  if (!t.isBlockStatement(body)) {
-    return t.isJSXElement(body) || t.isJSXFragment(body);
+function containsJsx(node: t.Node | null | undefined): boolean {
+  if (!node) return false;
+  if (t.isJSXElement(node) || t.isJSXFragment(node)) return true;
+  if (t.isFunction(node) || t.isClass(node)) return false;
+  for (const key of t.VISITOR_KEYS[node.type] ?? []) {
+    const child = (node as unknown as Record<string, unknown>)[key];
+    if (Array.isArray(child)) {
+      for (const item of child) {
+        if (item && typeof item === 'object' && 'type' in item) {
+          if (containsJsx(item as t.Node)) return true;
+        }
+      }
+    } else if (child && typeof child === 'object' && 'type' in child) {
+      if (containsJsx(child as t.Node)) return true;
+    }
   }
+  return false;
+}
+
+function containsJsxReturn(body: t.BlockStatement | t.Expression): boolean {
+  if (!t.isBlockStatement(body)) return containsJsx(body);
   let found = false;
   const walk = (node: t.Node | null | undefined) => {
     if (!node || found) return;
     if (t.isFunction(node) || t.isClass(node)) return;
     if (t.isReturnStatement(node)) {
-      const arg = node.argument;
-      if (arg && (t.isJSXElement(arg) || t.isJSXFragment(arg))) {
-        found = true;
-      }
+      if (containsJsx(node.argument)) found = true;
       return;
     }
     for (const key of t.VISITOR_KEYS[node.type] ?? []) {
@@ -115,13 +149,25 @@ function isReactFunctionComponent(fnPath: NodePath<t.Function>): boolean {
     return false;
   }
   const name = getFunctionComponentName(fnPath);
-  if (name && COMPONENT_NAME.test(name)) return true;
-  const parent = fnPath.parentPath;
+  if (name) return COMPONENT_OR_HOOK_NAME.test(name);
+  let parent = fnPath.parentPath;
+  while (
+    parent &&
+    (parent.isParenthesizedExpression() ||
+      parent.isTSAsExpression() ||
+      parent.isTSSatisfiesExpression() ||
+      parent.isTSNonNullExpression())
+  ) {
+    parent = parent.parentPath;
+  }
   if (parent?.isCallExpression()) {
     const wrapper = getCalleeName(parent.node.callee);
     if (wrapper && REACT_COMPONENT_WRAPPERS.has(wrapper)) return true;
   }
-  return containsJsxReturn(fnPath.node.body);
+  if (parent?.isExportDefaultDeclaration()) {
+    return containsJsxReturn(fnPath.node.body);
+  }
+  return false;
 }
 
 function findEnclosingReactComponent(
@@ -159,9 +205,14 @@ function findEnclosingReactComponent(
     }
     if (cur.isFunction()) {
       if (isReactFunctionComponent(cur)) return cur;
-      if (!insideJsx && cur.node.async) return undefined;
+      if (cur.node.async || cur.node.generator) return undefined;
       if (!insideJsx) {
         const parent = cur.parentPath;
+        const calleeName = parent?.isCallExpression()
+          ? getCalleeName(parent.node.callee)
+          : undefined;
+        const isSyncCallback =
+          calleeName !== undefined && SYNC_CALLBACK_METHODS.has(calleeName);
         const inInlineJsx =
           parent?.isCallExpression() &&
           parent.findParent(
@@ -170,7 +221,7 @@ function findEnclosingReactComponent(
               p.isJSXElement() ||
               p.isJSXFragment()
           ) !== null;
-        if (!inInlineJsx) return undefined;
+        if (!isSyncCallback && !inInlineJsx) return undefined;
       }
     }
     prev = cur;
@@ -178,40 +229,86 @@ function findEnclosingReactComponent(
   return undefined;
 }
 
-function subscribeComponentToLiveSwitch(
+function recordComponentSubscription(
   path: NodePath<t.TaggedTemplateExpression>,
   importSource: string,
-  subscribed: WeakSet<t.Function>,
-  hookIds: Map<string, t.Identifier>
-): void {
-  if (!REACT_HOOK_SOURCES.has(importSource)) return;
+  subscriptions: Map<t.Function, ComponentSubscription>
+): { localeId: t.Identifier; enableI18nId: t.Identifier } | undefined {
+  if (!REACT_HOOK_SOURCES.has(importSource)) return undefined;
   const component = findEnclosingReactComponent(path);
-  if (!component || subscribed.has(component.node)) return;
-  const program = component.findParent((p) =>
-    p.isProgram()
-  ) as NodePath<t.Program> | null;
-  if (!program) return;
-  subscribed.add(component.node);
-  let hookId = hookIds.get(importSource);
-  if (!hookId) {
-    hookId = program.scope.generateUidIdentifier('gtUseLocale');
-    hookIds.set(importSource, hookId);
-    program.unshiftContainer(
-      'body',
-      t.importDeclaration(
-        [t.importSpecifier(hookId, t.identifier('useLocale'))],
-        t.stringLiteral(importSource)
-      )
-    );
+  if (!component) return undefined;
+  const existing = subscriptions.get(component.node);
+  if (existing) {
+    return {
+      localeId: existing.localeId,
+      enableI18nId: existing.enableI18nId,
+    };
   }
-  const hookCall = t.expressionStatement(t.callExpression(hookId, []));
-  if (t.isBlockStatement(component.node.body)) {
-    component.node.body.body.unshift(hookCall);
-  } else {
-    component.node.body = t.blockStatement([
-      hookCall,
-      t.returnStatement(component.node.body),
+  const localeId = component.scope.generateUidIdentifier('gtLocale');
+  const enableI18nId = component.scope.generateUidIdentifier('gtEnableI18n');
+  subscriptions.set(component.node, {
+    component,
+    importSource,
+    localeId,
+    enableI18nId,
+  });
+  return { localeId, enableI18nId };
+}
+
+function applyComponentSubscriptions(
+  program: NodePath<t.Program>,
+  subscriptions: Map<t.Function, ComponentSubscription>
+): void {
+  if (subscriptions.size === 0) return;
+  const hookImports = new Map<
+    string,
+    { useLocaleId: t.Identifier; useEnableI18nId: t.Identifier }
+  >();
+  for (const {
+    component,
+    importSource,
+    localeId,
+    enableI18nId,
+  } of subscriptions.values()) {
+    let hooks = hookImports.get(importSource);
+    if (!hooks) {
+      hooks = {
+        useLocaleId: program.scope.generateUidIdentifier('gtUseLocale'),
+        useEnableI18nId: program.scope.generateUidIdentifier('gtUseEnableI18n'),
+      };
+      hookImports.set(importSource, hooks);
+      program.unshiftContainer(
+        'body',
+        t.importDeclaration(
+          [
+            t.importSpecifier(hooks.useLocaleId, t.identifier('useLocale')),
+            t.importSpecifier(
+              hooks.useEnableI18nId,
+              t.identifier('useEnableI18n')
+            ),
+          ],
+          t.stringLiteral(importSource)
+        )
+      );
+    }
+    const decl = t.variableDeclaration('const', [
+      t.variableDeclarator(
+        localeId,
+        t.callExpression(t.identifier(hooks.useLocaleId.name), [])
+      ),
+      t.variableDeclarator(
+        enableI18nId,
+        t.callExpression(t.identifier(hooks.useEnableI18nId.name), [])
+      ),
     ]);
+    if (t.isBlockStatement(component.node.body)) {
+      component.node.body.body.unshift(decl);
+    } else {
+      component.node.body = t.blockStatement([
+        decl,
+        t.returnStatement(component.node.body),
+      ]);
+    }
   }
 }
 
@@ -271,17 +368,10 @@ export function taggedTemplateHashInjectionPass(
         );
       }
     : undefined;
-  const subscribedComponents = new WeakSet<t.Function>();
-  const localeHookIds = new Map<string, t.Identifier>();
+  const subscriptions = new Map<t.Function, ComponentSubscription>();
   const onImportedTSpliced = splices
-    ? (path: NodePath<t.TaggedTemplateExpression>, importSource: string) => {
-        subscribeComponentToLiveSwitch(
-          path,
-          importSource,
-          subscribedComponents,
-          localeHookIds
-        );
-      }
+    ? (path: NodePath<t.TaggedTemplateExpression>, importSource: string) =>
+        recordComponentSubscription(path, importSource, subscriptions)
     : undefined;
   let found: boolean | undefined;
   const precompute = splices
@@ -290,6 +380,11 @@ export function taggedTemplateHashInjectionPass(
       ? () => (found ??= findPrecompute())
       : () => state.settings.precomputeMessages;
   return {
+    Program: {
+      exit(programPath) {
+        applyComponentSubscriptions(programPath, subscriptions);
+      },
+    },
     TaggedTemplateExpression(path) {
       if (
         injectTaggedTemplateHash(

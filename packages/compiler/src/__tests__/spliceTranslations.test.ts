@@ -209,18 +209,73 @@ describe('splice module transform', () => {
     expect(res?.code).toContain('$_spliced: "@gt/slot:');
     expect(res?.code).toContain('$_hash:');
     expect(res?.code).toMatch(/import\s*\{[^}]*useLocale/);
+    expect(res?.code).toMatch(/import\s*\{[^}]*useEnableI18n/);
     const onlyTMatch = res?.code.match(
       /export function OnlyT\(\)\s*\{([\s\S]*?)\n\}/
     );
-    expect(onlyTMatch?.[1]).toMatch(/_gtUseLocale\d*\(\)/);
+    expect(onlyTMatch?.[1]).toMatch(
+      /const (_gtLocale\d*) = _gtUseLocale\d*\(\),\s*(_gtEnableI18n\d*) = _gtUseEnableI18n\d*\(\);/
+    );
+    expect(onlyTMatch?.[1]).toMatch(/\$_l:\s*_gtLocale\d*/);
+    expect(onlyTMatch?.[1]).toMatch(/\$_e:\s*_gtEnableI18n\d*/);
     const clickOnlyMatch = res?.code.match(
       /export function ClickOnly\(\)\s*\{([\s\S]*?)\n\}/
     );
-    expect(clickOnlyMatch?.[1]).not.toMatch(/useLocale/);
+    expect(clickOnlyMatch?.[1]).not.toMatch(/gtUseLocale/);
     const helperMatch = res?.code.match(
       /function plainHelper\(\)\s*\{([\s\S]*?)\n\}/
     );
-    expect(helperMatch?.[1]).not.toMatch(/useLocale/);
+    expect(helperMatch?.[1]).not.toMatch(/gtUseLocale/);
+  });
+
+  it('subscribes owning component once for JSX list callbacks and preserves concise arrow component rewrites', () => {
+    const res = runTransform(`
+      import { memo } from 'react';
+      import { t } from 'gt-react';
+      export function List({ items }: { items: string[] }) {
+        return <ul>{items.map((item) => <li key={item}>{t\`Save\`}</li>)}</ul>;
+      }
+      export const Label = () => t\`Save\`;
+      export const MemoLabel = memo(() => t\`Cancel\`);
+    `);
+    const code = res!.code;
+
+    // List subscribes once at component scope, never inside items.map(...)
+    const listMatch = code.match(
+      /export function List\([^)]*\)\s*\{([\s\S]*?)\n\}/
+    );
+    expect(listMatch).not.toBeNull();
+    expect(listMatch![1].match(/_gtUseLocale\d*\(\)/g)).toHaveLength(1);
+    expect(listMatch![1].match(/_gtUseEnableI18n\d*\(\)/g)).toHaveLength(1);
+    const mapIdx = listMatch![1].indexOf('items.map');
+    const hookIdx = listMatch![1].indexOf('_gtUseLocale');
+    expect(hookIdx).toBeGreaterThan(-1);
+    expect(hookIdx).toBeLessThan(mapIdx);
+    const afterMap = listMatch![1].slice(mapIdx);
+    expect(afterMap).not.toMatch(/_gtUseLocale/);
+    expect(afterMap).toMatch(/\$_spliced:\s*"@gt\/slot:/);
+    expect(afterMap).toMatch(/\$_l:\s*_gtLocale\d*/);
+    expect(afterMap).toMatch(/\$_e:\s*_gtEnableI18n\d*/);
+
+    // Concise arrow components get BOTH the hooks and the precomputed spliced slot call
+    const labelMatch = code.match(
+      /export const Label = \(\) => \{([\s\S]*?)\};/
+    );
+    expect(labelMatch).not.toBeNull();
+    expect(labelMatch![1]).toMatch(/_gtUseLocale\d*\(\)/);
+    expect(labelMatch![1]).toMatch(/_gtUseEnableI18n\d*\(\)/);
+    expect(labelMatch![1]).toMatch(/\$_spliced:\s*"@gt\/slot:/);
+    expect(labelMatch![1]).toMatch(/\$_l:\s*_gtLocale\d*/);
+    expect(labelMatch![1]).toMatch(/\$_e:\s*_gtEnableI18n\d*/);
+    expect(code).not.toContain('t`Save`');
+    expect(code).not.toContain('t`Cancel`');
+
+    const memoMatch = code.match(
+      /export const MemoLabel = memo\(\(\) => \{([\s\S]*?)\}\);/
+    );
+    expect(memoMatch).not.toBeNull();
+    expect(memoMatch![1]).toMatch(/_gtUseLocale\d*\(\)/);
+    expect(memoMatch![1]).toMatch(/\$_spliced:\s*"@gt\/slot:/);
   });
 
   it('strips loadTranslations, forwards custom delivery cookies, preserves explicit locale, and renames __gt / __gtM collisions', () => {
