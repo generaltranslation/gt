@@ -118,6 +118,20 @@ function isReactObjectIdentifier(
   );
 }
 
+function unwrapTsExpression(node: t.Expression): t.Expression {
+  let current = node;
+  while (
+    t.isParenthesizedExpression(current) ||
+    t.isTSAsExpression(current) ||
+    t.isTSSatisfiesExpression(current) ||
+    t.isTSTypeAssertion(current) ||
+    t.isTSNonNullExpression(current)
+  ) {
+    current = current.expression;
+  }
+  return current;
+}
+
 function isReactWrapperBinding(
   name: string,
   scope: NodePath['scope'],
@@ -143,7 +157,7 @@ function isReactWrapperBinding(
     binding.path.isVariableDeclarator() &&
     binding.path.node.init
   ) {
-    const init = binding.path.node.init;
+    const init = unwrapTsExpression(binding.path.node.init);
     const id = binding.path.node.id;
     if (t.isIdentifier(id)) {
       if (t.isIdentifier(init)) {
@@ -177,7 +191,10 @@ function isReactWrapperBinding(
 }
 
 function isReactComponentWrapperCall(calleePath: NodePath): boolean {
-  const callee = calleePath.node;
+  const rawCallee = calleePath.node;
+  const callee = t.isExpression(rawCallee)
+    ? unwrapTsExpression(rawCallee)
+    : rawCallee;
   if (t.isIdentifier(callee)) {
     return isReactWrapperBinding(callee.name, calleePath.scope);
   }

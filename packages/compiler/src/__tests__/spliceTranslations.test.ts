@@ -408,6 +408,7 @@ describe('splice module transform', () => {
       import { memo } from 'lodash-es';
       import { t } from 'gt-react';
       const { memo: reactMemo } = React;
+      const genericMemo = reactMemo as <C>(component: C) => C;
       const { memo: lodashMemo } = Lodash;
       const cache = { memo: (fn: () => string) => fn };
       export const cachedLabel = memo(() => t\`Save\`);
@@ -415,6 +416,7 @@ describe('splice module transform', () => {
       export const cacheMethodLabel = cache.memo(() => t\`Save\`);
       export const ReactMemoLabel = React.memo(() => <p>{t\`Save\`}</p>);
       export const DestructuredMemoLabel = reactMemo(() => <p>{t\`Save\`}</p>);
+      export const GenericMemoLabel = genericMemo(() => <p>{t\`Save\`}</p>);
     `);
     const code = res!.code;
 
@@ -449,6 +451,13 @@ describe('splice module transform', () => {
     expect(destructuredMemoMatch).not.toBeNull();
     expect(destructuredMemoMatch![1]).toMatch(/_gtUseLocale\d*\(\)/);
     expect(destructuredMemoMatch![1]).toMatch(/\$_l:\s*_gtLocale\d*/);
+
+    const genericMemoMatch = code.match(
+      /GenericMemoLabel = genericMemo\(\(\) => \{([\s\S]*?)\}\);/
+    );
+    expect(genericMemoMatch).not.toBeNull();
+    expect(genericMemoMatch![1]).toMatch(/_gtUseLocale\d*\(\)/);
+    expect(genericMemoMatch![1]).toMatch(/\$_l:\s*_gtLocale\d*/);
   });
 
   it('does not inject hooks into named lowercase default exports while subscribing anonymous default exports', () => {
