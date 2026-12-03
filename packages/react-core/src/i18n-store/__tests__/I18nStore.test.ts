@@ -4,7 +4,7 @@ import { setReactI18nCache } from '../../i18n-cache/singleton-operations';
 import { I18nStore } from '../I18nStore';
 import type { ReactI18nCache } from '../../i18n-cache/ReactI18nCache';
 import type { TranslateLookup } from '../storeTypes';
-import { lookupUnderProvider } from '../utils/translations';
+import { lookupTranslation, lookupUnderProvider } from '../utils/translations';
 
 type TestGlobal = typeof globalThis & {
   __generaltranslation?: unknown;
@@ -155,5 +155,22 @@ describe('lookupUnderProvider', () => {
     }
 
     expect(counted).toBe(1);
+  });
+});
+
+describe('lookupTranslation', () => {
+  it('returns undefined without hashing when the snapshot has no catalog for the requested locale', () => {
+    const throwingLookup = {
+      locale: 'fr',
+      get content(): string {
+        throw new Error(
+          'should not read or hash content when locale is missing'
+        );
+      },
+      options: { $format: 'JSX' as const },
+    };
+
+    expect(lookupTranslation({}, throwingLookup)).toBeUndefined();
+    expect(lookupTranslation(undefined, throwingLookup)).toBeUndefined();
   });
 });

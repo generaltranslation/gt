@@ -3,12 +3,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { transformSync } from '@babel/core';
+import reactJsx from '@babel/plugin-transform-react-jsx';
 import reactCompiler from 'babel-plugin-react-compiler';
 import * as gtI18n from 'gt-i18n';
 import { hashSource } from 'generaltranslation/id';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { lowerTaggedTemplates, precomputeMessages } from '../babel';
 import { evaluateModule } from './gtReactHarness';
+import { transformWithPlugin } from './transformWithPlugin';
 
 // Counts the hashes, which are a SHA-256 each, without changing them.
 vi.mock('generaltranslation/id', async (importOriginal) => {
@@ -326,4 +328,185 @@ export const render = (name, count, branches) => [
       fs.rmSync(root, { recursive: true });
     }
   );
+});
+
+describe('precomputeMessages with <T> components', () => {
+  it('injects _hash on static <T> from gt-react-native matching the bundler plugin', async () => {
+    const source = `import { T, Var, Num, Plural, Select } from 'gt-react-native';
+import * as gt from 'gt-react-native';
+import { T as Translate } from 'gt-react';
+
+export function Screen({ name, count, role }: { name: string; count: number; role: string }) {
+  return (
+    <>
+      <T>Save changes</T>
+      <T context="button" maxChars={20} requiresReview>
+        Hello <Var name="user">{name}</Var>!
+      </T>
+      <T>
+        <Plural n={count as number} one={<><Num>{count}</Num> file</>}>
+          <Num>{count}</Num> files
+        </Plural>
+      </T>
+      <T>
+        <Select value={role} admin="Admin">Member</Select>
+      </T>
+      <gt.T>Namespace text</gt.T>
+      <Translate>Aliased text</Translate>
+    </>
+  );
+}`;
+
+    const babelCode = transform(source, [precomputeMessages]);
+    const pluginCode = await transformWithPlugin(
+      { compileTimeHash: true },
+      source
+    );
+
+    const extractHashes = (code: string) =>
+      Array.from(code.matchAll(/_hash="([0-9a-f]{16})"/g), (m) => m[1]);
+
+    const babelHashes = extractHashes(babelCode);
+    const pluginHashes = extractHashes(pluginCode ?? '');
+
+    expect(babelHashes).toHaveLength(6);
+    expect(babelHashes).toEqual(pluginHashes);
+    expect(babelHashes[0]).toBe(
+      hashSource({ source: 'Save changes', dataFormat: 'JSX' })
+    );
+    expect(babelHashes[4]).toBe(
+      hashSource({ source: 'Namespace text', dataFormat: 'JSX' })
+    );
+    expect(babelHashes[5]).toBe(
+      hashSource({ source: 'Aliased text', dataFormat: 'JSX' })
+    );
+  });
+
+  it('compiles <T> and tagged templates together with React Compiler and JSX transform', () => {
+    const source = `import { T, Var, useGT } from 'gt-react-native';
+export function Row({ name }: { name: string }) {
+  const t = useGT();
+  return (
+    <p title={t\`Open \${{ name }}\`}>
+      <T>Hello <Var name="name">{name}</Var>!</T>
+    </p>
+  );
+}`;
+    const events: CompilerEvent[] = [];
+    const code = transform(source, [
+      precomputeMessages,
+      lowerTaggedTemplates,
+      [
+        reactCompiler,
+        {
+          logger: {
+            logEvent: (_: string, event: CompilerEvent) => events.push(event),
+          },
+        },
+      ],
+      [reactJsx, { runtime: 'automatic' }],
+    ]);
+
+    const expectedTHash = hashSource({
+      source: ['Hello ', { i: 1, k: 'name', v: 'v' }, '!'],
+      dataFormat: 'JSX',
+    });
+    const expectedTemplateHash = hashSource({
+      source: ['Open ', ['name']],
+      dataFormat: 'MESSAGE_TREE',
+    });
+
+    expect(events.map((event) => event.kind)).toEqual(['CompileSuccess']);
+    expect(code).toContain('react/compiler-runtime');
+    expect(code).toMatch(new RegExp(`[^$]_hash:\\s*"${expectedTHash}"`));
+    expect(code).toMatch(new RegExp(`\\$_hash:\\s*"${expectedTemplateHash}"`));
+  });
+
+  it('leaves dynamic, undefined, Derive, spread, interpolated-name, and pre-hashed <T> untouched while hashing valid siblings', () => {
+    const source = `import { T, Var, Derive, derive } from 'gt-react-native';
+export function Mixed({ text, tone, kind, extra, contentProps, varProps }: {
+  text: string;
+  tone: 'a' | 'b';
+  kind: string;
+  extra: Record<string, unknown>;
+  contentProps: Record<string, unknown>;
+  varProps: Record<string, unknown>;
+}) {
+  return (
+    <>
+      <T>{text}</T>
+      <T>{undefined}</T>
+      <T children={undefined} />
+      <T>Static valid</T>
+      <T><Derive>{text}</Derive></T>
+      <T context={derive(tone)}>Derived ctx</T>
+      <T {...extra}>Spread</T>
+      <T><Var name={\`user-\${kind}\`}>{text}</Var></T>
+      <T><b {...contentProps} /></T>
+      <T><b children="Save" {...contentProps} /></T>
+      <T><Var {...varProps}>{text}</Var></T>
+      <T><Var name="user" {...varProps}>{text}</Var></T>
+      <T><b {...contentProps}>Shadowed spread</b></T>
+      <T><Var {...varProps} name="user">{text}</Var></T>
+      <T _hash="custom-hash">Already hashed</T>
+      <T>Second valid</T>
+    </>
+  );
+}`;
+
+    const code = transform(source, [precomputeMessages]);
+    const staticHash = hashSource({
+      source: 'Static valid',
+      dataFormat: 'JSX',
+    });
+    const secondHash = hashSource({
+      source: 'Second valid',
+      dataFormat: 'JSX',
+    });
+    const shadowedChildHash = hashSource({
+      source: { t: 'b', i: 1, c: 'Shadowed spread' },
+      dataFormat: 'JSX',
+    });
+    const shadowedVarHash = hashSource({
+      source: { i: 1, k: 'user', v: 'v' },
+      dataFormat: 'JSX',
+    });
+
+    expect(code).toContain(`<T _hash="${staticHash}">Static valid</T>`);
+    expect(code).toContain(`<T _hash="${secondHash}">Second valid</T>`);
+    expect(code).toContain(
+      `<T _hash="${shadowedChildHash}"><b {...contentProps}>Shadowed spread</b></T>`
+    );
+    expect(code).toContain(
+      `<T _hash="${shadowedVarHash}"><Var {...varProps} name="user">{text}</Var></T>`
+    );
+    expect(code).toContain('<T>{text}</T>');
+    expect(code).toContain('<T><Derive>{text}</Derive></T>');
+    expect(code).toContain('<T context={derive(tone)}>Derived ctx</T>');
+    expect(code).toContain('<T {...extra}>Spread</T>');
+    expect(code).toContain('<T><Var name={`user-${kind}`}>{text}</Var></T>');
+    expect(code).toContain('<T><b {...contentProps} /></T>');
+    expect(code).toContain('<T><b children="Save" {...contentProps} /></T>');
+    expect(code).toContain('<T><Var {...varProps}>{text}</Var></T>');
+    expect(code).toContain(
+      '<T><Var name="user" {...varProps}>{text}</Var></T>'
+    );
+    expect(code).toContain('<T _hash="custom-hash">Already hashed</T>');
+  });
+
+  it('injects _hash on already-compiled jsx(T, ...) calls and skips non-GT <T>', () => {
+    const compiled = `import { jsx as _jsx } from 'react/jsx-runtime';
+import { T } from 'gt-react-native';
+export const el = _jsx(T, { children: 'Compiled text' });`;
+    const out = transform(compiled, [precomputeMessages]);
+    const expectedHash = hashSource({
+      source: 'Compiled text',
+      dataFormat: 'JSX',
+    });
+    expect(out).toContain(`_hash: "${expectedHash}"`);
+
+    const nonGt = `import { T } from 'other-ui';
+export const el = <T>Untouched</T>;`;
+    expect(transform(nonGt, [precomputeMessages])).not.toContain('_hash');
+  });
 });

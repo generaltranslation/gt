@@ -11,6 +11,7 @@ import { formatDiagnosticErrorDetails } from 'generaltranslation/diagnostics';
 import { getI18nConfig } from '../i18n-config/singleton-operations';
 import { createGtI18nDiagnostic } from '../logs/diagnostics';
 import logger from '../logs/logger';
+import { createBoundedHashCache } from '../utils/boundedHashCache';
 import type { LookupOptions } from './types/options';
 
 export type MessageTreeMetadata = MessageTreeHashMetadata & {
@@ -38,22 +39,10 @@ export type LookupTreeTranslation = (
 
 // Plain text is a string wherever it is written, so it has no call site to
 // keep its hash, as a template has, and m() would hash it on every render.
-const textHashes = new Map<string, string>();
-// Text made at runtime is not a fixed set, so both what is kept and how much of it are bounded.
-const MAX_TEXT_HASHES = 5000;
-const MAX_TEXT_LENGTH = 256;
-
-function hashText(text: string): string {
-  let hash = textHashes.get(text);
-  if (hash === undefined) {
-    hash = hashSource({ source: text, dataFormat: 'MESSAGE_TREE' });
-    if (text.length > MAX_TEXT_LENGTH) return hash;
-    if (textHashes.size >= MAX_TEXT_HASHES) textHashes.clear();
-    // A copy as the key: a short text sliced from a long one would keep the long one alive.
-    textHashes.set(text.split('').join(''), hash);
-  }
-  return hash;
-}
+const hashText = /* @__PURE__ */ createBoundedHashCache(
+  (text) => hashSource({ source: text, dataFormat: 'MESSAGE_TREE' }),
+  256
+);
 
 /** A tree's catalog key: the precomputed `$_hash`, or the hash of the tree. */
 export function hashMessageTree(

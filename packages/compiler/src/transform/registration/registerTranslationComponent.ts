@@ -12,6 +12,7 @@ export function registerTranslationComponent(
     id?: string;
     context?: string;
     requiresReview?: boolean;
+    skipRuntimeTranslate?: boolean;
   }
 ): void {
   // Increment counter
@@ -23,5 +24,6 @@ export function registerTranslationComponent(
     id: options?.id,
     context: options?.context,
     requiresReview: options?.requiresReview,
+    skipRuntimeTranslate: options?.skipRuntimeTranslate,
   });
 }

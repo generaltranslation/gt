@@ -184,6 +184,34 @@ describe('<T> (RSC) id-tagging wiring', () => {
     const arg = spy.mock.calls[0][0];
     expect(arg.hash).toBeUndefined();
   });
+
+  it('reuses a precomputed _hash on !shouldTranslate when enabled and drops it when disabled', async () => {
+    const { RscT } = await import('../../../components/translation/T.rsc');
+
+    cfg.tagIds = true;
+    const enabledSpy = vi.fn((_p: Record<string, unknown>) => null);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await (RscT as any)({
+      children: React.createElement('b', null, 'Hello'),
+      _hash: 'precomputed-rsc',
+      _locale: 'en',
+      _enableI18n: true,
+      _renderPreparedT: enabledSpy,
+    });
+    expect(enabledSpy.mock.calls[0][0].hash).toBe('precomputed-rsc');
+
+    cfg.tagIds = false;
+    const disabledSpy = vi.fn((_p: Record<string, unknown>) => null);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await (RscT as any)({
+      children: React.createElement('b', null, 'Hello'),
+      _hash: 'precomputed-rsc',
+      _locale: 'en',
+      _enableI18n: true,
+      _renderPreparedT: disabledSpy,
+    });
+    expect(disabledSpy.mock.calls[0][0].hash).toBeUndefined();
+  });
 });
 
 // resolveTagHash must produce a SINGLE hash shared with the translation lookup:

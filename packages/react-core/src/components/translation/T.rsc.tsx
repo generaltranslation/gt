@@ -30,17 +30,18 @@ async function RscT({
     sourceChildren,
     params,
     locale,
+    shouldTranslate,
   });
 
-  if (!shouldTranslate) {
+  if (!prepared.lookup) {
     return _renderPreparedT({
-      ...prepared,
+      taggedSourceChildren: prepared.taggedSourceChildren,
       targetJsxChildren: undefined,
       locale,
       defaultLocale,
       enableI18n,
       shouldTranslate,
-      hash: prepared.targetOptions.$_hash,
+      hash: prepared.hash,
     });
   }
 
@@ -64,13 +65,13 @@ async function RscT({
   }
 
   return _renderPreparedT({
-    ...prepared,
+    taggedSourceChildren: prepared.taggedSourceChildren,
     targetJsxChildren,
     locale,
     defaultLocale,
     enableI18n,
     shouldTranslate,
-    hash: prepared.targetOptions.$_hash,
+    hash: prepared.hash,
   });
 }
 

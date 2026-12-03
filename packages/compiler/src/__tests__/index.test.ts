@@ -47,6 +47,14 @@ const T_COMPONENT_CODE = `
   export const el = jsx(T, { children: "Hello world" });
 `;
 
+const T_NATIVE_COMPONENT_CODE = `
+  import { jsx } from 'react/jsx-runtime';
+  import { T } from 'gt-react-native';
+  import { msg } from 'gt-i18n';
+  export const label = msg('Title');
+  export const el = jsx(T, { children: "Save" });
+`;
+
 const USEGT_CODE = `
   import { useGT } from 'gt-react';
   const t = useGT();
@@ -255,6 +263,7 @@ describe('gtUnplugin config loading', () => {
 describe('pass gating by plugin options', () => {
   const CODE = {
     '<T>': T_COMPONENT_CODE,
+    '<T> (gt-react-native)': T_NATIVE_COMPONENT_CODE,
     'useGT()': USEGT_CODE,
     'unbound t``': UNBOUND_TAG_CODE,
   };
@@ -286,6 +295,14 @@ describe('pass gating by plugin options', () => {
       '<T>',
       { devHotReload: { jsx: true } },
       { has: ['GtInternalRuntimeTranslateJsx', '_hash: "'] },
+    ],
+    [
+      '<T> (gt-react-native)',
+      { devHotReload: { jsx: true } },
+      {
+        has: ['_hash: "'],
+        lacks: ['GtInternalRuntimeTranslateJsx', "'gt-react'", '"gt-react"'],
+      },
     ],
     [
       'useGT()',

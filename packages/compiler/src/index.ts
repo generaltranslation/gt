@@ -2,7 +2,6 @@ import { createUnplugin, type UnpluginOptions } from 'unplugin';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as parser from '@babel/parser';
-import type { File } from '@babel/types';
 import generate from '@babel/generator';
 import traverse from '@babel/traverse';
 import {
@@ -94,10 +93,11 @@ import {
   GT_COMPONENT_TYPES,
   GT_IMPORT_SOURCES,
 } from './utils/constants/gt/constants';
+import { isTranslationComponent } from './utils/constants/gt/helpers';
 import {
-  isGTImportSource,
-  isTranslationComponent,
-} from './utils/constants/gt/helpers';
+  importsComponent,
+  isCompiledByReactCompiler,
+} from './utils/parsing/importsComponent';
 import { importsValue } from './utils/parsing/importsValue';
 import { writeBack } from './transform/jsx-source/writeBack';
 import type { JsxInsertion } from './processing/jsx-insertion/processCallExpression';
@@ -168,12 +168,6 @@ const inlineGTConfigKeys = [
 export interface GTUnpluginOptions
   extends PluginConfig, Pick<GTConfig, (typeof inlineGTConfigKeys)[number]> {}
 
-// What a file React Compiler has compiled imports: the first for React 19, the second for React 17 and 18
-const REACT_COMPILER_RUNTIMES = [
-  'react/compiler-runtime',
-  'react-compiler-runtime',
-];
-
 const GT_SOURCES = Object.values(GT_IMPORT_SOURCES);
 // Every package a pass follows an import from
 const FOLLOWED_SOURCES = Array.from(
@@ -185,26 +179,6 @@ const ESCAPED_SPECIFIER =
 const TRANSLATION_COMPONENTS = Object.values(GT_COMPONENT_TYPES).filter(
   isTranslationComponent
 );
-
-/** Whether a file imports a value that may be a translation component, by name or through a namespace that may hold one. */
-function importsComponent(ast: File): boolean {
-  return ast.program.body.some(
-    (statement) =>
-      statement.type === 'ImportDeclaration' &&
-      statement.importKind !== 'type' &&
-      isGTImportSource(statement.source.value) &&
-      statement.specifiers.some(
-        (specifier) =>
-          specifier.type !== 'ImportSpecifier' ||
-          (specifier.importKind !== 'type' &&
-            isTranslationComponent(
-              specifier.imported.type === 'Identifier'
-                ? specifier.imported.name
-                : specifier.imported.value
-            ))
-      )
-  );
-}
 
 export const createAfterReactCompilerWarning = (file: string) =>
   createDiagnosticMessage({
@@ -471,7 +445,8 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
           });
           // Without automatic injection the JSX passes act only on translation components, so a file that imports none has nothing for them
           const readsJsx =
-            state.settings.enableAutoJsxInjection || importsComponent(ast);
+            state.settings.enableAutoJsxInjection ||
+            importsComponent(ast.program);
           // A file no JSX transform has run on yet: the passes read a lowered copy, and what they write is written back onto its JSX
           const lowered =
             readsJsx && holdsSourceJsx(ast) ? lowerJsx(ast) : undefined;
@@ -485,12 +460,7 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
           }
 
           // React Compiler moves the children of an element into variables, which read as values the app computes
-          const readsCompiledByReact = importsValue(
-            ast,
-            REACT_COMPILER_RUNTIMES,
-            // The memo cache, which every component React Compiler compiles calls
-            ['c']
-          );
+          const readsCompiledByReact = isCompiledByReactCompiler(ast);
           if (readsCompiledByReact) {
             // Its <T> are hashed when the app runs, which a build with hash minification has to say
             if (importsValue(ast, GT_SOURCES, TRANSLATION_COMPONENTS, true)) {

@@ -1,7 +1,15 @@
-import { describe, it, expect } from 'vitest';
-import { hashSource } from 'generaltranslation/id';
+import { describe, it, expect, vi } from 'vitest';
+import { hashSource, hashString } from 'generaltranslation/id';
 import { hashContent } from '../hashContent';
 import { hashStringMessage } from '../../string/hashStringMessage';
+
+vi.mock('generaltranslation/id', async (importOriginal) => {
+  const id = await importOriginal<typeof import('generaltranslation/id')>();
+  return {
+    ...id,
+    hashString: vi.fn(id.hashString),
+  };
+});
 
 describe('hashContent', () => {
   // ===== REGRESSION ===== //
@@ -78,6 +86,137 @@ describe('hashContent', () => {
     });
 
     expect(hash1).toBe(hash2);
+  });
+
+  it('caches repeated plain string and JSX tree hashes without calling hashString again', () => {
+    const jsxTree = ['Hello ', { i: 1, k: 'name', v: 'v' as const }, '!'];
+    vi.mocked(hashString).mockClear();
+
+    const s1 = hashContent('Cached label text', { $format: 'JSX' });
+    const s2 = hashContent('Cached label text', { $format: 'JSX' });
+    const j1 = hashContent(jsxTree, { $format: 'JSX' });
+    // Fresh object/array instance with identical structure (as React creates on re-render)
+    const j2 = hashContent(['Hello ', { i: 99, k: 'name', v: 'v' }, '!'], {
+      $format: 'JSX',
+    });
+
+    expect(s1).toBe(s2);
+    expect(j1).toBe(j2);
+    expect(hashString).toHaveBeenCalledTimes(2);
+  });
+
+  it('never collides distinct nested <Var>, <Plural>, <Select>, or element trees', () => {
+    const cases = [
+      ['Hello ', { i: 1, v: 'v' as const }],
+      ['Hello ', { i: 1, k: 'first', v: 'v' as const }],
+      ['Hello ', { i: 1, k: 'second', v: 'v' as const }],
+      ['Hello ', { i: 1, v: 'n' as const }],
+      [{ t: 'b', i: 1, c: 'Alpha' }],
+      [{ t: 'b', i: 1, c: 'Beta' }],
+      [
+        {
+          t: 'Plural',
+          i: 1,
+          d: {
+            b: { one: ['1 cat'], other: ['cats'] },
+            t: 'p' as const,
+          },
+        },
+      ],
+      [
+        {
+          t: 'Plural',
+          i: 1,
+          d: {
+            b: { one: ['1 dog'], other: ['dogs'] },
+            t: 'p' as const,
+          },
+        },
+      ],
+      [
+        {
+          t: 'Select',
+          i: 1,
+          d: {
+            b: { a: 'Option A', other: 'Other' },
+            t: 's' as const,
+          },
+        },
+      ],
+      [
+        {
+          t: 'Select',
+          i: 1,
+          d: {
+            b: { a: 'Option B', other: 'Other' },
+            t: 's' as const,
+          },
+        },
+      ],
+    ];
+
+    const hashes = cases.map((source) => {
+      const actual = hashContent(source, { $format: 'JSX' });
+      const expected = hashSource({ source, dataFormat: 'JSX' });
+      expect(actual).toBe(expected);
+      return actual;
+    });
+
+    expect(new Set(hashes).size).toBe(cases.length);
+  });
+
+  it('normalizes branch key order and metadata options identically to hashSource', () => {
+    const first = {
+      t: 'Select',
+      i: 1,
+      d: { b: { a: 'Alpha', b: 'Beta', other: 'Other' }, t: 's' as const },
+    };
+    const reordered = {
+      t: 'Select',
+      i: 2,
+      d: { b: { other: 'Other', b: 'Beta', a: 'Alpha' }, t: 's' as const },
+    };
+
+    const h1 = hashContent(first, { $format: 'JSX' });
+    vi.mocked(hashString).mockClear();
+    const h2 = hashContent(reordered, { $format: 'JSX' });
+    expect(h2).toBe(h1);
+    expect(hashString).not.toHaveBeenCalled();
+
+    // Distinct formats/contexts/options must not collide
+    const jsx = hashContent('CollisionCheck:a:b', { $format: 'JSX' });
+    const icu = hashContent('CollisionCheck:a:b', { $format: 'ICU' });
+    const withCtx = hashContent('CollisionCheck:a:b', {
+      $format: 'JSX',
+      $context: 'nav',
+    });
+    const withReview = hashContent('CollisionCheck:a:b', {
+      $format: 'JSX',
+      $requiresReview: true,
+    });
+    const withMax = hashContent('CollisionCheck:a:b', {
+      $format: 'JSX',
+      $maxChars: 12,
+    });
+    expect(new Set([jsx, icu, withCtx, withReview, withMax]).size).toBe(5);
+  });
+
+  it('bounds the cache size and skips caching overly long keys', () => {
+    const longText = 'x'.repeat(2500);
+    hashContent(longText, { $format: 'JSX' });
+    vi.mocked(hashString).mockClear();
+    hashContent(longText, { $format: 'JSX' });
+    expect(hashString).toHaveBeenCalledOnce();
+
+    // Fill past MAX_HASH_CACHE_SIZE (5000) so the cache clears and resets.
+    for (let i = 0; i <= 5000; i++) {
+      hashContent(`bounded-cache-entry-${i}`, { $format: 'JSX' });
+    }
+    vi.mocked(hashString).mockClear();
+
+    // Entry 0 was cleared and must re-hash
+    hashContent('bounded-cache-entry-0', { $format: 'JSX' });
+    expect(hashString).toHaveBeenCalledOnce();
   });
 });
 
