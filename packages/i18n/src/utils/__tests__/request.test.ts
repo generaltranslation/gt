@@ -43,6 +43,17 @@ describe('parseAcceptLanguage', () => {
       locales.slice(0, maxAcceptLanguageEntries)
     );
   });
+
+  it('counts entries across header values toward the cap', () => {
+    const locales = Array.from(
+      { length: maxAcceptLanguageEntries },
+      (_, index) => `en-x-${index}`
+    );
+
+    expect(
+      parseAcceptLanguage([locales.slice(0, 2).join(','), locales.join(',')])
+    ).toEqual([...locales.slice(0, 2), ...locales.slice(0, -2)]);
+  });
 });
 
 describe('getCookieValue', () => {

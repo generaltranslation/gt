@@ -8,10 +8,16 @@ export const maxAcceptLanguageEntries = 32;
  */
 export function parseAcceptLanguage(header: HeaderValue): string[] {
   const headerValues = Array.isArray(header) ? header : [header];
+  const entries: string[] = [];
+  for (const value of headerValues) {
+    if (!value) continue;
+    entries.push(
+      ...value.split(',', maxAcceptLanguageEntries - entries.length)
+    );
+    if (entries.length >= maxAcceptLanguageEntries) break;
+  }
 
-  return headerValues
-    .flatMap((value) => value?.split(',') ?? [])
-    .slice(0, maxAcceptLanguageEntries)
+  return entries
     .map((entry, index) => {
       const [locale = '', ...parameters] = entry
         .split(';')
