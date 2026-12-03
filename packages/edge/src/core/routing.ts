@@ -312,7 +312,12 @@ export function matchChunkRequest(
   }
 
   for (const candidate of candidates) {
-    const passthrough = findPassthrough(manifests, candidate.file, locale, hash);
+    const passthrough = findPassthrough(
+      manifests,
+      candidate.file,
+      locale,
+      hash
+    );
     if (passthrough !== undefined) {
       return {
         kind: 'passthrough',
