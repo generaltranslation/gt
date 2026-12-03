@@ -409,14 +409,18 @@ describe('splice module transform', () => {
       import { t } from 'gt-react';
       const { memo: reactMemo } = React;
       const genericMemo = reactMemo as <C>(component: C) => C;
+      const instantiatedMemo = reactMemo<() => JSX.Element>;
       const { memo: lodashMemo } = Lodash;
+      const instantiatedLodash = lodashMemo<() => string>;
       const cache = { memo: (fn: () => string) => fn };
       export const cachedLabel = memo(() => t\`Save\`);
       export const lodashDestructured = lodashMemo(() => t\`Save\`);
+      export const lodashInstantiated = instantiatedLodash(() => t\`Save\`);
       export const cacheMethodLabel = cache.memo(() => t\`Save\`);
       export const ReactMemoLabel = React.memo(() => <p>{t\`Save\`}</p>);
       export const DestructuredMemoLabel = reactMemo(() => <p>{t\`Save\`}</p>);
       export const GenericMemoLabel = genericMemo(() => <p>{t\`Save\`}</p>);
+      export const InstantiatedMemoLabel = instantiatedMemo(() => <p>{t\`Save\`}</p>);
     `);
     const code = res!.code;
 
@@ -429,6 +433,14 @@ describe('splice module transform', () => {
     );
     expect(lodashDestructuredMatch).not.toBeNull();
     expect(lodashDestructuredMatch![1]).not.toMatch(
+      /_gtUseLocale|_gtUseEnableI18n/
+    );
+
+    const lodashInstantiatedMatch = code.match(
+      /lodashInstantiated = instantiatedLodash\(([\s\S]*?)\);/
+    );
+    expect(lodashInstantiatedMatch).not.toBeNull();
+    expect(lodashInstantiatedMatch![1]).not.toMatch(
       /_gtUseLocale|_gtUseEnableI18n/
     );
 
@@ -458,6 +470,13 @@ describe('splice module transform', () => {
     expect(genericMemoMatch).not.toBeNull();
     expect(genericMemoMatch![1]).toMatch(/_gtUseLocale\d*\(\)/);
     expect(genericMemoMatch![1]).toMatch(/\$_l:\s*_gtLocale\d*/);
+
+    const instantiatedMemoMatch = code.match(
+      /InstantiatedMemoLabel = instantiatedMemo\(\(\) => \{([\s\S]*?)\}\);/
+    );
+    expect(instantiatedMemoMatch).not.toBeNull();
+    expect(instantiatedMemoMatch![1]).toMatch(/_gtUseLocale\d*\(\)/);
+    expect(instantiatedMemoMatch![1]).toMatch(/\$_l:\s*_gtLocale\d*/);
   });
 
   it('does not inject hooks into named lowercase default exports while subscribing anonymous default exports', () => {
