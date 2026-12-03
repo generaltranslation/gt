@@ -59,6 +59,7 @@ type ComponentSubscription = {
   importSource: string;
   localeId: t.Identifier;
   enableI18nId: t.Identifier;
+  lowerParamsFrom?: number;
 };
 
 function getCalleeName(callee: t.Node): string | undefined {
@@ -183,6 +184,7 @@ function isReactFunctionComponent(fnPath: NodePath<t.Function>): boolean {
     return false;
   }
   if (fnPath.isObjectMethod()) {
+    if (fnPath.node.kind !== 'method') return false;
     const propName = getStaticPropertyKey(
       fnPath.node.key,
       fnPath.node.computed
@@ -192,8 +194,15 @@ function isReactFunctionComponent(fnPath: NodePath<t.Function>): boolean {
   const { node, parent } = unwrapParent(fnPath);
   if (
     parent?.isCallExpression() &&
-    parent.node.callee !== node &&
+    parent.node.arguments[0] === node &&
     isReactComponentWrapperCall(parent.get('callee') as NodePath)
+  ) {
+    return true;
+  }
+  if (
+    (fnPath.isFunctionDeclaration() || fnPath.isFunctionExpression()) &&
+    fnPath.node.id &&
+    COMPONENT_OR_HOOK_NAME.test(fnPath.node.id.name)
   ) {
     return true;
   }
@@ -211,12 +220,6 @@ function isReactFunctionComponent(fnPath: NodePath<t.Function>): boolean {
     );
     if (propName !== undefined) return COMPONENT_OR_HOOK_NAME.test(propName);
   }
-  if (
-    (fnPath.isFunctionDeclaration() || fnPath.isFunctionExpression()) &&
-    fnPath.node.id
-  ) {
-    return COMPONENT_OR_HOOK_NAME.test(fnPath.node.id.name);
-  }
   if (parent?.isExportDefaultDeclaration()) {
     return containsJsxReturn(fnPath.node.body);
   }
@@ -225,7 +228,7 @@ function isReactFunctionComponent(fnPath: NodePath<t.Function>): boolean {
 
 function findEnclosingReactComponent(
   path: NodePath<t.TaggedTemplateExpression>
-): { component: NodePath<t.Function>; inParams: boolean } | undefined {
+): { component: NodePath<t.Function>; paramIndex?: number } | undefined {
   let prev: NodePath = path;
   let insideJsx = false;
   for (let cur: NodePath | null = path.parentPath; cur; cur = cur.parentPath) {
@@ -258,7 +261,13 @@ function findEnclosingReactComponent(
     }
     if (cur.isFunction()) {
       if (isReactFunctionComponent(cur)) {
-        return { component: cur, inParams: prev.listKey === 'params' };
+        return {
+          component: cur,
+          paramIndex:
+            prev.listKey === 'params' && typeof prev.key === 'number'
+              ? prev.key
+              : undefined,
+        };
       }
       if (cur.node.async || cur.node.generator) return undefined;
       if (!insideJsx) {
@@ -292,7 +301,7 @@ function recordComponentSubscription(
   if (!REACT_HOOK_SOURCES.has(importSource)) return undefined;
   const enclosing = findEnclosingReactComponent(path);
   if (!enclosing) return undefined;
-  const { component, inParams } = enclosing;
+  const { component, paramIndex } = enclosing;
   let sub = subscriptions.get(component.node);
   if (!sub) {
     sub = {
@@ -303,12 +312,70 @@ function recordComponentSubscription(
     };
     subscriptions.set(component.node, sub);
   }
-  // Parameter default initializers execute before body-local bindings exist.
-  if (inParams) return undefined;
+  if (paramIndex !== undefined) {
+    sub.lowerParamsFrom =
+      sub.lowerParamsFrom === undefined
+        ? paramIndex
+        : Math.min(sub.lowerParamsFrom, paramIndex);
+  }
   return {
     localeId: sub.localeId,
     enableI18nId: sub.enableI18nId,
   };
+}
+
+function lowerDefaultParams(
+  component: NodePath<t.Function>,
+  fromIndex: number
+): t.Statement[] {
+  const lowered: t.Statement[] = [];
+  const params = component.node.params;
+  for (let i = fromIndex; i < params.length; i++) {
+    const param = params[i];
+    if (t.isRestElement(param) || t.isTSParameterProperty(param)) break;
+    const tempId = component.scope.generateUidIdentifier('gtParam');
+    if (t.isAssignmentPattern(param)) {
+      const left = param.left;
+      if (
+        'typeAnnotation' in left &&
+        (t.isTSTypeAnnotation(left.typeAnnotation) ||
+          t.isTypeAnnotation(left.typeAnnotation))
+      ) {
+        tempId.typeAnnotation = left.typeAnnotation;
+        left.typeAnnotation = null;
+        tempId.optional = true;
+      }
+      params[i] = tempId;
+      lowered.push(
+        t.variableDeclaration('let', [
+          t.variableDeclarator(
+            left,
+            t.conditionalExpression(
+              t.binaryExpression(
+                '===',
+                t.identifier(tempId.name),
+                t.identifier('undefined')
+              ),
+              param.right,
+              t.identifier(tempId.name)
+            )
+          ),
+        ])
+      );
+    } else {
+      if ('typeAnnotation' in param && param.typeAnnotation) {
+        tempId.typeAnnotation = param.typeAnnotation;
+        param.typeAnnotation = null;
+      }
+      params[i] = tempId;
+      lowered.push(
+        t.variableDeclaration('let', [
+          t.variableDeclarator(param, t.identifier(tempId.name)),
+        ])
+      );
+    }
+  }
+  return lowered;
 }
 
 function applyComponentSubscriptions(
@@ -325,6 +392,7 @@ function applyComponentSubscriptions(
     importSource,
     localeId,
     enableI18nId,
+    lowerParamsFrom,
   } of subscriptions.values()) {
     let hooks = hookImports.get(importSource);
     if (!hooks) {
@@ -357,11 +425,16 @@ function applyComponentSubscriptions(
         t.callExpression(t.identifier(hooks.useEnableI18nId.name), [])
       ),
     ]);
+    const paramDecls =
+      lowerParamsFrom !== undefined
+        ? lowerDefaultParams(component, lowerParamsFrom)
+        : [];
+    const prologue: t.Statement[] = [decl, ...paramDecls];
     if (t.isBlockStatement(component.node.body)) {
-      component.node.body.body.unshift(decl);
+      component.node.body.body.unshift(...prologue);
     } else {
       component.node.body = t.blockStatement([
-        decl,
+        ...prologue,
         t.returnStatement(component.node.body),
       ]);
     }

@@ -278,7 +278,7 @@ describe('splice module transform', () => {
     expect(memoMatch![1]).toMatch(/\$_spliced:\s*"@gt\/slot:/);
   });
 
-  it('handles parameter default initializers without TDZ ReferenceError and recognizes satisfies, object-held, and aliased-memo components', () => {
+  it('lowers parameter defaults after hooks and handles component detection boundaries accurately', () => {
     const res = runTransform(`
       import { memo as remember } from 'react';
       import { t } from 'gt-react';
@@ -287,43 +287,74 @@ describe('splice module transform', () => {
       }
       export const Satisfied = (() => <p>{t\`Save\`}</p>) satisfies React.FC;
       export const Holder = { Component: () => <p>{t\`Save\`}</p> };
-      export const AliasedMemo = remember(function render() {
-        return <p>{t\`Save\`}</p>;
-      });
+      export const Route = {
+        component: function RoutePage() {
+          return <p>{t\`Save\`}</p>;
+        },
+      };
+      export const AliasedMemo = remember(
+        function render() {
+          return <p>{t\`Save\`}</p>;
+        },
+        function areEqual(a: { label?: string }, b: { label?: string }) {
+          return (a.label ?? t\`Save\`) === (b.label ?? t\`Save\`);
+        }
+      );
+      export const LazyLabels = {
+        get Save() {
+          return t\`Save\`;
+        },
+      };
     `);
     const code = res!.code;
 
-    // Button subscribes in its body, while its default parameter initializer omits body-local $_l / $_e
+    // Button lowers its default param into the body AFTER hooks and passes $_l / $_e for React Compiler
     const buttonMatch = code.match(
       /export function Button\(([\s\S]*?)\)\s*\{([\s\S]*?)\n\}/
     );
     expect(buttonMatch).not.toBeNull();
-    expect(buttonMatch![1]).toMatch(/\$_spliced:\s*"@gt\/slot:/);
-    expect(buttonMatch![1]).not.toMatch(/\$_l:|\$_e:|_gtLocale|_gtEnableI18n/);
+    expect(buttonMatch![1]).not.toContain('$_spliced');
     expect(buttonMatch![2]).toMatch(/_gtUseLocale\d*\(\)/);
     expect(buttonMatch![2]).toMatch(/_gtUseEnableI18n\d*\(\)/);
+    expect(buttonMatch![2]).toMatch(/\$_spliced:\s*"@gt\/slot:/);
+    expect(buttonMatch![2]).toMatch(/\$_l:\s*_gtLocale\d*/);
+    expect(buttonMatch![2]).toMatch(/\$_e:\s*_gtEnableI18n\d*/);
+    expect(buttonMatch![2].indexOf('_gtUseLocale')).toBeLessThan(
+      buttonMatch![2].indexOf('$_spliced')
+    );
 
-    // Execute the emitted Button with omitted prop and switch slot to prove no ReferenceError
+    // Execute the emitted Button with omitted/supplied props and verify reactive deps are passed
     const buttonFnSrc = code
       .match(/function Button\([\s\S]*?\n\}/)![0]
       .replace(/"@gt\/slot:[0-9a-f]+"/, '__gt[0]')
-      .replace(/:\s*\{\s*label\?:\s*string\s*;?\s*\}/, '');
+      .replace(/\?:\s*\{\s*label\?:\s*string\s*;?\s*\}/, '');
+    const seenDeps: Array<{ l: string; e: boolean }> = [];
     const sandbox = {
       __gt: ['Save'],
-      _gtUseLocale: () => 'en',
+      locale: 'en',
+      _gtUseLocale: () => sandbox.locale,
       _gtUseEnableI18n: () => true,
-      t: (site: { $_spliced: string }) => site.$_spliced,
+      t: (site: { $_spliced: string; $_l: string; $_e: boolean }) => {
+        seenDeps.push({ l: site.$_l, e: site.$_e });
+        return site.$_spliced;
+      },
     };
     const renderButton = vm.runInNewContext(
       `(${buttonFnSrc})`,
       sandbox
     ) as (props?: { label?: string }) => string;
     expect(renderButton()).toBe('Save');
+    sandbox.locale = 'fr';
     sandbox.__gt[0] = 'Enregistrer';
     expect(renderButton()).toBe('Enregistrer');
+    expect(seenDeps).toEqual([
+      { l: 'en', e: true },
+      { l: 'fr', e: true },
+    ]);
     expect(renderButton({ label: 'Custom' })).toBe('Custom');
 
-    // satisfies React.FC, object-held Component, and aliased memo(function render() {}) all subscribe
+    // satisfies React.FC, object-held Component, lowercase prop with PascalCase FunctionExpression,
+    // and aliased memo arg 0 all subscribe
     const satisfiedMatch = code.match(
       /export const Satisfied = \(\(\) => \{([\s\S]*?)\}\) satisfies/
     );
@@ -336,12 +367,30 @@ describe('splice module transform', () => {
     expect(holderMatch![1]).toMatch(/_gtUseLocale\d*\(\)/);
     expect(holderMatch![1]).toMatch(/\$_l:\s*_gtLocale\d*/);
 
-    const aliasedMatch = code.match(
-      /remember\(function render\(\)\s*\{([\s\S]*?)\n\s*\}\)/
+    const routeMatch = code.match(
+      /component:\s*function RoutePage\(\)\s*\{([\s\S]*?)\n\s*\}/
     );
-    expect(aliasedMatch).not.toBeNull();
-    expect(aliasedMatch![1]).toMatch(/_gtUseLocale\d*\(\)/);
-    expect(aliasedMatch![1]).toMatch(/\$_l:\s*_gtLocale\d*/);
+    expect(routeMatch).not.toBeNull();
+    expect(routeMatch![1]).toMatch(/_gtUseLocale\d*\(\)/);
+    expect(routeMatch![1]).toMatch(/\$_l:\s*_gtLocale\d*/);
+
+    const renderMatch = code.match(
+      /function render\(\)\s*\{([\s\S]*?)\n\s*\},/
+    );
+    expect(renderMatch).not.toBeNull();
+    expect(renderMatch![1]).toMatch(/_gtUseLocale\d*\(\)/);
+    expect(renderMatch![1]).toMatch(/\$_l:\s*_gtLocale\d*/);
+
+    // memo arg 1 (areEqual comparator) and object getters must NEVER receive hooks
+    const areEqualMatch = code.match(
+      /function areEqual\([^)]*\)\s*\{([\s\S]*?)\n\s*\}/
+    );
+    expect(areEqualMatch).not.toBeNull();
+    expect(areEqualMatch![1]).not.toMatch(/_gtUseLocale|_gtUseEnableI18n/);
+
+    const getterMatch = code.match(/get Save\(\)\s*\{([\s\S]*?)\n\s*\}/);
+    expect(getterMatch).not.toBeNull();
+    expect(getterMatch![1]).not.toMatch(/_gtUseLocale|_gtUseEnableI18n/);
   });
 
   it('strips loadTranslations, forwards custom delivery cookies, preserves explicit locale, and renames __gt / __gtM collisions', () => {
