@@ -322,6 +322,22 @@ export const App = () => <T _hash="written">Hello</T>;`
       'a chained helper called at module load',
       `import { t } from 'gt-react';\nfunction inner() { return t\`Save\`; }\nfunction outer() { return inner(); }\nexport const label = outer();`,
     ],
+    [
+      'a helper passed to Array.prototype.map at module load',
+      `import { t } from 'gt-react';\nfunction makeAction() { return { label: t\`Save\` }; }\nexport const actions = [1].map(makeAction);`,
+    ],
+    [
+      'an inline callback passed to Array.prototype.map at module load',
+      `import { t } from 'gt-react';\nexport const actions = [1].map(() => ({ label: t\`Save\` }));`,
+    ],
+    [
+      'a helper passed to Array.from at module load',
+      `import { t } from 'gt-react';\nfunction makeAction() { return t\`Save\`; }\nexport const actions = Array.from([1], makeAction);`,
+    ],
+    [
+      'a helper called inside a flatMap callback at module load',
+      `import { t } from 'gt-react';\nfunction makeAction(x) { return t\`Save\`; }\nexport const actions = [1].flatMap((x) => [makeAction(x)]);`,
+    ],
   ])(
     'rejects %s calling t when liveSwitch is enabled, and allows it when liveSwitch is false',
     async (_label, source) => {
@@ -342,12 +358,17 @@ export const App = () => <T _hash="written">Hello</T>;`
     }
   );
 
-  it('allows render-time helper calls, instance fields, and getters calling t when liveSwitch is enabled', async () => {
+  it('allows render-time helper calls, render-time maps, deferred callbacks, instance fields, and getters calling t when liveSwitch is enabled', async () => {
     const code = await transform(
       { ...SPLICE, gtConfig: gtConfig() },
       `import { t } from 'gt-react';
 function makeLabel() { return t\`Save\`; }
-export function App() { return makeLabel(); }
+setTimeout(makeLabel, 0);
+Promise.resolve().then(makeLabel);
+globalThis.addEventListener?.('click', makeLabel);
+export function App() {
+  return [[1].map(makeLabel), Array.from([1], makeLabel), makeLabel()];
+}
 export class Box {
   label = t\`Save\`;
   get title() { return t\`Title\`; }
@@ -2473,16 +2494,176 @@ console.log(loadMid, afterImportMarker);
     expect(failedLazyCalled).toBe(false);
   });
 
-  it('still injects the live-switch bootstrap into index.html when documents is false so startup defines __gtM', async () => {
+  it('injects the live-switch bootstrap into every HTML entry when documents is false and emits a guarded bootstrap module for JS-only builds', async () => {
     const { build } = await setUp();
-    const files = await buildApp(build, {
+    fs.writeFileSync(
+      path.join(root, 'admin.html'),
+      `<!doctype html><html><head><title>Admin</title></head><body><script type="module" src="/src/main.jsx"></script></body></html>`
+    );
+    const multiFiles = await buildApp(
+      build,
+      { mode: 'splice', documents: false },
+      {
+        build: {
+          minify: false,
+          modulePreload: { polyfill: false },
+          rollupOptions: {
+            input: {
+              main: path.join(root, 'index.html'),
+              admin: path.join(root, 'admin.html'),
+            },
+          },
+        },
+      }
+    );
+    const multiManifest = JSON.parse(
+      multiFiles['_gt-headers/manifest.json']
+    ) as Manifest;
+    expect(multiManifest.documents).toEqual({});
+    expect(multiFiles['_gt-headers/fr/index.html']).toBeUndefined();
+    expect(multiFiles['index.html']).toContain('window.__gtM=');
+    expect(multiFiles['index.html']).toContain('window.__gtLive={');
+    expect(multiFiles['admin.html']).toContain('window.__gtM=');
+    expect(multiFiles['admin.html']).toContain('window.__gtLive={');
+
+    // JS-only build (no .html assets in bundle) emits a guarded bootstrap module imported by translated chunks
+    const jsOnlyFiles = await buildApp(
+      build,
+      { mode: 'splice', documents: false },
+      {
+        build: {
+          minify: false,
+          modulePreload: { polyfill: false },
+          rollupOptions: {
+            input: path.join(root, 'src/main.jsx'),
+          },
+        },
+      }
+    );
+    const jsOnlyManifest = JSON.parse(
+      jsOnlyFiles['_gt-headers/manifest.json']
+    ) as Manifest;
+    expect(jsOnlyManifest.documents).toEqual({});
+    const bootstrapAsset = Object.keys(jsOnlyFiles).find((file) =>
+      /(?:^|\/)gt-live-switch-[A-Za-z0-9_-]+\.js$/.test(file)
+    );
+    expect(bootstrapAsset).toBeDefined();
+    const bootstrapCode = jsOnlyFiles[bootstrapAsset!];
+    expect(bootstrapCode).toContain(
+      'if(typeof window!=="undefined"&&!window.__gtLive)'
+    );
+    for (const chunkPath of Object.keys(jsOnlyManifest.chunks)) {
+      const chunkCode = jsOnlyFiles[chunkPath.slice(1)];
+      const [line1, line2] = chunkCode.split('\n');
+      expect(line1).toMatch(/^const __gt=__gtM\(/);
+      expect(line2).toMatch(/^import"\.\/gt-live-switch-[A-Za-z0-9_-]+\.js";$/);
+    }
+
+    // Running the guarded bootstrap defines __gtM/__gtLive on an external HTML shell,
+    // and is a no-op when SSR already installed window.__gtLive.
+    const externalWindow: { __gtM?: RegisterFn; __gtLive?: LiveRuntimeHandle } =
+      {};
+    const externalDoc = { documentElement: { lang: 'en' }, cookie: '' };
+    new Function('window', 'document', 'location', 'fetch', bootstrapCode)(
+      externalWindow,
+      externalDoc,
+      {
+        pathname: '/',
+        search: '',
+        hash: '',
+        assign: () => {},
+        reload: () => {},
+      },
+      async () => ({ ok: false, status: 404, json: async () => [] })
+    );
+    expect(typeof externalWindow.__gtM).toBe('function');
+    expect(typeof externalWindow.__gtLive?.s).toBe('function');
+
+    const existingLive = { sentinel: true };
+    const ssrWindow: { __gtM?: unknown; __gtLive: unknown } = {
+      __gtLive: existingLive,
+    };
+    new Function('window', 'document', 'location', 'fetch', bootstrapCode)(
+      ssrWindow,
+      externalDoc,
+      {
+        pathname: '/',
+        search: '',
+        hash: '',
+        assign: () => {},
+        reload: () => {},
+      },
+      async () => ({ ok: false, status: 404, json: async () => [] })
+    );
+    expect(ssrWindow.__gtLive).toBe(existingLive);
+    expect(ssrWindow.__gtM).toBeUndefined();
+  });
+
+  it('preserves a saved locale cookie and loads static slots on startup for emit: static with documents: false, while keeping per-locale static HTML authoritative', async () => {
+    const { build } = await setUp();
+    const sharedStaticFiles = await buildApp(build, {
       mode: 'splice',
+      emit: 'static',
       documents: false,
     });
-    const manifest = JSON.parse(files['_gt-headers/manifest.json']) as Manifest;
-    expect(manifest.documents).toEqual({});
-    expect(files['_gt-headers/fr/index.html']).toBeUndefined();
-    expect(files['index.html']).toContain('window.__gtM=');
-    expect(files['index.html']).toContain('window.__gtLive={');
+    const slotsFiles = Object.keys(sharedStaticFiles).filter((file) =>
+      file.startsWith('_gt/slots/fr/')
+    );
+    expect(slotsFiles.length).toBeGreaterThan(0);
+
+    const cookies = new Map<string, string>([[defaultLocaleCookieName, 'fr']]);
+    const fetched: string[] = [];
+    const page = openLiveSwitchDocument(sharedStaticFiles['index.html'], {
+      pathname: '/',
+      cookies,
+      fetchImpl: async (url) => {
+        fetched.push(url);
+        const rel = url.replace(/^\//, '');
+        const body = sharedStaticFiles[rel];
+        if (!body) return { ok: false, status: 404, json: async () => [] };
+        return { ok: true, status: 200, json: async () => JSON.parse(body) };
+      },
+    });
+    expect(cookies.get(defaultLocaleCookieName)).toBe('fr');
+    expect(page.window.__gtL).toBeUndefined();
+    expect(page.document.documentElement.lang).toBe('fr');
+
+    const entryChunkFile = Object.keys(sharedStaticFiles).find(
+      (file) =>
+        file.startsWith('assets/index-') &&
+        file.endsWith('.js') &&
+        sharedStaticFiles[file].includes('__gtM(')
+    );
+    expect(entryChunkFile).toBeDefined();
+    const idMatch = sharedStaticFiles[entryChunkFile!].match(
+      /^const __gt=__gtM\("([^"]+)","en",(\[[^\n]*\])\);/
+    );
+    expect(idMatch).not.toBeNull();
+    const entryId = idMatch![1];
+    const initialSlots = JSON.parse(idMatch![2]) as unknown[];
+    const notified = vi.fn();
+    page.window.__gtLive!.u(notified);
+    const liveSlots = page.window.__gtM!(entryId, 'en', initialSlots);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(fetched).toContain(`/_gt/slots/fr/${entryId}.json`);
+    expect(liveSlots).toContain('Enregistrer');
+    expect(notified).toHaveBeenCalledTimes(1);
+
+    // Per-locale static HTML (documents: 'spa') keeps the document's explicit locale authoritative
+    const spaStaticFiles = await buildApp(build, {
+      mode: 'splice',
+      emit: 'static',
+      documents: 'spa',
+    });
+    const spaCookies = new Map<string, string>([
+      [defaultLocaleCookieName, 'fr'],
+    ]);
+    const englishSpa = openLiveSwitchDocument(spaStaticFiles['index.html'], {
+      pathname: '/',
+      cookies: spaCookies,
+      fetchImpl: async () => ({ ok: false, status: 404, json: async () => [] }),
+    });
+    expect(spaCookies.get(defaultLocaleCookieName)).toBe('en');
+    expect(englishSpa.window.__gtL).toBe('en');
   });
 });

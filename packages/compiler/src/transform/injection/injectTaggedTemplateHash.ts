@@ -167,6 +167,35 @@ function getLikelyRuntimeTree(
   }
 }
 
+const SYNC_ARRAY_CALLBACK_METHODS = new Set([
+  'map',
+  'flatMap',
+  'forEach',
+  'filter',
+  'find',
+  'findIndex',
+  'findLast',
+  'findLastIndex',
+  'some',
+  'every',
+  'reduce',
+  'reduceRight',
+  'sort',
+  'toSorted',
+]);
+
+function getStaticPropertyName(
+  member: t.MemberExpression | t.OptionalMemberExpression
+): string | undefined {
+  if (!member.computed && t.isIdentifier(member.property)) {
+    return member.property.name;
+  }
+  if (member.computed && t.isStringLiteral(member.property)) {
+    return member.property.value;
+  }
+  return undefined;
+}
+
 function getEnclosingFunctionBinding(
   fnPath: NodePath<t.Function>
 ): ScopeBinding | undefined {
@@ -189,14 +218,49 @@ function getEnclosingFunctionBinding(
   return undefined;
 }
 
-function isCalledAtReference(refPath: NodePath): NodePath | undefined {
-  let outer: NodePath | null = refPath.parentPath;
-  let inner: t.Node = refPath.node;
-  while (outer?.isParenthesizedExpression()) {
+function getSynchronousInvocationCall(
+  exprPath: NodePath
+): NodePath<t.CallExpression | t.OptionalCallExpression> | undefined {
+  let outer: NodePath | null = exprPath.parentPath;
+  let inner: t.Node = exprPath.node;
+  while (
+    outer &&
+    (outer.isParenthesizedExpression() ||
+      outer.isTSAsExpression() ||
+      outer.isTSSatisfiesExpression() ||
+      outer.isTSNonNullExpression())
+  ) {
     inner = outer.node;
     outer = outer.parentPath;
   }
-  if (outer?.isCallExpression() && outer.node.callee === inner) {
+  if (
+    !outer ||
+    (!outer.isCallExpression() && !outer.isOptionalCallExpression())
+  )
+    return undefined;
+  if (outer.node.callee === inner) {
+    return outer;
+  }
+  const callee = unwrapTypeScript(outer.node.callee);
+  if (
+    outer.node.arguments[0] === inner &&
+    (t.isMemberExpression(callee) || t.isOptionalMemberExpression(callee))
+  ) {
+    const methodName = getStaticPropertyName(callee);
+    if (
+      methodName !== undefined &&
+      SYNC_ARRAY_CALLBACK_METHODS.has(methodName)
+    ) {
+      return outer;
+    }
+  }
+  if (
+    outer.node.arguments[1] === inner &&
+    (t.isMemberExpression(callee) || t.isOptionalMemberExpression(callee)) &&
+    t.isIdentifier(callee.object, { name: 'Array' }) &&
+    outer.scope.getBinding('Array') === undefined &&
+    getStaticPropertyName(callee) === 'from'
+  ) {
     return outer;
   }
   return undefined;
@@ -209,25 +273,21 @@ function isEvaluatedAtModuleLoad(
   let current: NodePath | null = path.parentPath;
   while (current) {
     if (current.isFunction()) {
-      let outer: NodePath | null = current.parentPath;
-      let inner: t.Node = current.node;
-      while (outer?.isParenthesizedExpression()) {
-        inner = outer.node;
-        outer = outer.parentPath;
+      const directCall = getSynchronousInvocationCall(current);
+      if (directCall !== undefined) {
+        current = directCall.parentPath;
+        continue;
       }
-      const isIife = outer?.isCallExpression() && outer.node.callee === inner;
-      if (!isIife) {
-        if (visited.has(current)) return false;
-        visited.add(current);
-        const binding = getEnclosingFunctionBinding(current);
-        if (!binding) return false;
-        return binding.referencePaths.some((refPath) => {
-          const callPath = isCalledAtReference(refPath);
-          return (
-            callPath !== undefined && isEvaluatedAtModuleLoad(callPath, visited)
-          );
-        });
-      }
+      if (visited.has(current)) return false;
+      visited.add(current);
+      const binding = getEnclosingFunctionBinding(current);
+      if (!binding) return false;
+      return binding.referencePaths.some((refPath) => {
+        const callPath = getSynchronousInvocationCall(refPath);
+        return (
+          callPath !== undefined && isEvaluatedAtModuleLoad(callPath, visited)
+        );
+      });
     }
     if (
       (current.isClassProperty() || current.isClassPrivateProperty()) &&
