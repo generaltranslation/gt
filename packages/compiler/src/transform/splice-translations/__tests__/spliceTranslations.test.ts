@@ -8,7 +8,10 @@ import {
   DEFAULT_CHUNK_PREFIX,
   DEFAULT_HEADER_DECLARATION,
   DEFAULT_HEADERS_PREFIX,
+  DEFAULT_LIVE_SWITCH_CALLEE,
+  DEFAULT_LIVE_SWITCH_MAX_BATCH,
   DEFAULT_LOCALE_HEADER,
+  DEFAULT_SLOTS_CACHE_CONTROL,
 } from 'gt-edge';
 import type { GTSpliceDeliveryOptions } from '../../../config/pluginConfig';
 import {
@@ -17,6 +20,7 @@ import {
   type SpliceTranslationsState,
 } from '../resolveSpliceConfig';
 import {
+  computeChunkId,
   formatSpliceHeader,
   replaceSlotPlaceholders,
   rewriteSpliceChunk,
@@ -57,11 +61,19 @@ describe('resolveSpliceConfig', () => {
       documents: 'spa',
       cookieName: defaultLocaleCookieName,
       enableI18nCookieName: defaultEnableI18nCookieName,
+      liveSwitchCallee: DEFAULT_LIVE_SWITCH_CALLEE,
       edge: {
         chunkPrefix: DEFAULT_CHUNK_PREFIX,
         headersPrefix: DEFAULT_HEADERS_PREFIX,
         localeHeader: DEFAULT_LOCALE_HEADER,
         headerDeclaration: DEFAULT_HEADER_DECLARATION,
+        liveSwitch: {
+          callee: DEFAULT_LIVE_SWITCH_CALLEE,
+          slotsPrefix: `${DEFAULT_CHUNK_PREFIX}/slots`,
+          switchPath: `${DEFAULT_CHUNK_PREFIX}/switch`,
+          maxBatch: DEFAULT_LIVE_SWITCH_MAX_BATCH,
+          slotsCacheControl: DEFAULT_SLOTS_CACHE_CONTROL,
+        },
       },
     });
   });
@@ -80,6 +92,13 @@ describe('resolveSpliceConfig', () => {
         cookieName: 'lang',
         enableI18nCookieName: 'app.i18n',
         localeHeader: 'x-lang',
+        liveSwitch: {
+          callee: '__customSlots',
+          slotsPrefix: '/custom-slots',
+          switchPath: '/custom-switch',
+          maxBatch: 40,
+          slotsCacheControl: 'no-cache',
+        },
       }
     );
     expect(state).toMatchObject({
@@ -91,13 +110,31 @@ describe('resolveSpliceConfig', () => {
       documents: false,
       cookieName: 'lang',
       enableI18nCookieName: 'app.i18n',
+      liveSwitchCallee: '__customSlots',
       edge: {
         chunkPrefix: '/l',
         headersPrefix: '/h',
         localeHeader: 'x-lang',
         headerDeclaration: DEFAULT_HEADER_DECLARATION,
+        liveSwitch: {
+          callee: '__customSlots',
+          slotsPrefix: '/custom-slots',
+          switchPath: '/custom-switch',
+          maxBatch: 40,
+          slotsCacheControl: 'no-cache',
+        },
       },
     });
+  });
+
+  it('disables live switching when liveSwitch is false', async () => {
+    const state = await createState(GT_CONFIG, {
+      mode: 'splice',
+      liveSwitch: false,
+    });
+    expect(state.liveSwitchOptions).toBe(null);
+    expect(state.liveSwitchCallee).toBe(null);
+    expect(state.edge?.liveSwitch).toBe(null);
   });
 
   it.each([
@@ -120,13 +157,28 @@ describe('resolveSpliceConfig', () => {
     ).rejects.toThrow('"fr_FR" cannot be part of a URL');
   });
 
-  it('fails for live switching, which is not supported yet', () => {
+  it.each([
+    [{ callee: '123bad' }, 'valid JavaScript identifier'],
+    [{ callee: '' }, 'valid JavaScript identifier'],
+    [{ callee: 'foo-bar' }, 'valid JavaScript identifier'],
+    [{ callee: 'class' }, 'reserved JavaScript keyword'],
+    [{ callee: 'default' }, 'reserved JavaScript keyword'],
+    [{ callee: 'await' }, 'reserved JavaScript keyword'],
+    [{ callee: 'eval' }, 'reserved JavaScript keyword'],
+    [{ callee: '__gt' }, 'reserved splice runtime identifier'],
+    [{ callee: '__gtLive' }, 'reserved splice runtime identifier'],
+    [{ callee: '__gtR' }, 'reserved splice runtime identifier'],
+    [{ callee: '__gtL' }, 'reserved splice runtime identifier'],
+    [{ maxBatch: 0 }, 'positive integer'],
+    [{ maxBatch: -5 }, 'positive integer'],
+    [{ maxBatch: 1.5 }, 'positive integer'],
+  ])('fails for invalid liveSwitch option %o', (liveSwitch, reason) => {
     const state = resolveSpliceConfig(
       GT_CONFIG,
-      { mode: 'splice', liveSwitch: true },
+      { mode: 'splice', liveSwitch },
       VITE
     );
-    expect(state).toEqual({ error: expect.stringContaining('liveSwitch') });
+    expect(state).toEqual({ error: expect.stringContaining(reason) });
   });
 });
 
@@ -165,12 +217,16 @@ describe('rewriteSpliceChunk', () => {
     }
   }
 
-  it('writes the header and keeps every column', async () => {
+  it('writes the live-switch header by default and keeps every column', async () => {
     const state = await createState();
     record(state, [HASH_A, HASH_B, HASH_C]);
     const rewritten = rewriteSpliceChunk(CODE, 'assets/a.js', state)!;
     const [header, ...lines] = rewritten.split('\n');
-    expect(header).toBe('const __gt=[["Save"],null,"Hello"];');
+    const id = computeChunkId([HASH_A, HASH_B, HASH_C]);
+    expect(id).toMatch(/^[A-Za-z0-9_-]{16}$/);
+    expect(header).toBe(
+      `const __gt=__gtM("${id}","en",[["Save"],null,"Hello"]);`
+    );
     expect(lines.map((line) => line.length)).toEqual(
       CODE.split('\n').map((line) => line.length)
     );
@@ -188,6 +244,17 @@ describe('rewriteSpliceChunk', () => {
     ]);
   });
 
+  it('writes a plain array header when liveSwitch is false', async () => {
+    const state = await createState(GT_CONFIG, {
+      mode: 'splice',
+      liveSwitch: false,
+    });
+    record(state, [HASH_A, HASH_B, HASH_C]);
+    const rewritten = rewriteSpliceChunk(CODE, 'assets/a.js', state)!;
+    const [header] = rewritten.split('\n');
+    expect(header).toBe('const __gt=[["Save"],null,"Hello"];');
+  });
+
   it('numbers the slots by hash, whatever order they were recorded in', async () => {
     const first = await createState();
     record(first, [HASH_C, HASH_B, HASH_A]);
@@ -201,9 +268,10 @@ describe('rewriteSpliceChunk', () => {
 
   it('ignores unrecorded placeholders and defaults missing slots in formatSpliceHeader to null', async () => {
     const state = await createState();
+    const id = computeChunkId([HASH_A, HASH_B, HASH_C]);
     expect(replaceSlotPlaceholders(CODE, 'a.js', state)).toBe(null);
     expect(formatSpliceHeader(state, [HASH_A, HASH_B, HASH_C])).toBe(
-      'const __gt=[null,null,null];\n'
+      `const __gt=__gtM("${id}","en",[null,null,null]);\n`
     );
   });
 
@@ -242,6 +310,7 @@ describe('rewriteSpliceChunk', () => {
 
   it('escapes line separators, which would end the header line', async () => {
     const state = await createState();
+    const id = computeChunkId([HASH_A]);
     state.slots.set(HASH_A, {
       hash: HASH_A,
       kind: 'tree',
@@ -249,7 +318,7 @@ describe('rewriteSpliceChunk', () => {
     });
     expect(
       replaceSlotPlaceholders(placeholder(HASH_A), 'a.js', state)?.headerLine
-    ).toBe('const __gt=["a\\u2028b\\u2029c\\nd"];\n');
+    ).toBe(`const __gt=__gtM("${id}","en",["a\\u2028b\\u2029c\\nd"]);\n`);
   });
 
   it('leaves a chunk without placeholders', async () => {

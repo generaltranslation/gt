@@ -9,7 +9,13 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UnpluginOptions } from 'unplugin';
-import { createGTEdgeHandler } from 'gt-edge';
+import { TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
+import {
+  DEFAULT_LIVE_SWITCH_CALLEE,
+  DEFAULT_LIVE_SWITCH_MAX_BATCH,
+  DEFAULT_SLOTS_CACHE_CONTROL,
+  createGTEdgeHandler,
+} from 'gt-edge';
 import { createFsAssetStore } from 'gt-edge/node';
 import { verifyBuildOutput } from 'gt-edge/static';
 import {
@@ -18,6 +24,7 @@ import {
 } from 'gt-i18n/internal/cookies';
 import gtUnplugin from '../index';
 import type { GTDeliveryConfig, GTUnpluginOptions } from '../index';
+import { computeChunkId } from '../transform/splice-translations/rewriteSpliceChunk';
 import { transformOf } from './transformWithPlugin';
 
 const GT_REACT_PACKAGE = fileURLToPath(
@@ -244,17 +251,34 @@ export function App({ name }) {
     const slots = [...code.matchAll(SLOT)].map((match) => match[1]);
     expect(slots).toHaveLength(3);
     expect(code).toContain(
-      `t({ $_tree: "@gt/slot:${slots[0]}", $_spliced: true })`
+      `t({ $_hash: "${slots[0]}", $_tree: "@gt/slot:${slots[0]}", $_spliced: true })`
     );
     expect(code).toContain(
-      `<T _spliced="@gt/slot:${slots[1]}">Hello world</T>`
+      `<T _spliced={() => "@gt/slot:${slots[1]}"}>Hello world</T>`
     );
     expect(code).toContain(
-      `t({ $_tree: "@gt/slot:${slots[2]}", $_spliced: true }, { name })`
+      `t({ $_hash: "${slots[2]}", $_tree: "@gt/slot:${slots[2]}", $_spliced: true }, { name })`
     );
-    expect(code).not.toContain('$_hash');
     expect(code).not.toContain('_hash=');
     expect(code).not.toContain('loadTranslations');
+  });
+
+  it('passes direct _spliced strings when liveSwitch is false', async () => {
+    const code = await transform(
+      {
+        delivery: { mode: 'splice', liveSwitch: false },
+        gtConfig: gtConfig(),
+      },
+      `import { T } from 'gt-react';
+export function App() {
+  return <T>Hello world</T>;
+}`
+    );
+    const slots = [...code.matchAll(SLOT)].map((match) => match[1]);
+    expect(slots).toHaveLength(1);
+    expect(code).toContain(
+      `<T _spliced="@gt/slot:${slots[0]}">Hello world</T>`
+    );
   });
 
   it('keeps a hash the file wrote, and the msg form', async () => {
@@ -343,16 +367,15 @@ export function local(gt) { return gt.t\`Save\`; }`
     const slots = [...code.matchAll(SLOT)].map((match) => match[1]);
     expect(new Set(slots).size).toBe(3);
     expect(code).toContain(
-      `gt.t({ $_tree: "@gt/slot:${slots[0]}", $_spliced: true })`
+      `gt.t({ $_hash: "${slots[0]}", $_tree: "@gt/slot:${slots[0]}", $_spliced: true })`
     );
     expect(code).toContain(
-      `gt['t']({ $_tree: "@gt/slot:${slots[1]}", $_spliced: true, context: "btn" })`
+      `gt['t']({ $_hash: "${slots[1]}", $_tree: "@gt/slot:${slots[1]}", $_spliced: true, context: "btn" })`
     );
     expect(code).toContain(
-      `t({ $_tree: "@gt/slot:${slots[2]}", $_spliced: true }, { count })`
+      `t({ $_hash: "${slots[2]}", $_tree: "@gt/slot:${slots[2]}", $_spliced: true }, { count })`
     );
     expect(code).toContain('return gt.t`Save`;}');
-    expect(code).not.toContain('$_hash');
   });
 
   it('takes the loader out of a const object literal that only the call reads', async () => {
@@ -561,9 +584,21 @@ function readTree(directory: string): Record<string, string> {
 
 type Manifest = {
   headerLocation: string;
+  buildId: string | null;
+  liveSwitch: {
+    callee: string;
+    slotsPrefix: string;
+    switchPath: string;
+    maxBatch: number;
+    slotsCacheControl: string;
+  } | null;
   chunks: Record<
     string,
-    { locales: Record<string, { hash: string; headerFile: string }> }
+    {
+      id?: string;
+      slots?: number;
+      locales: Record<string, { hash: string; headerFile: string }>;
+    }
   >;
   documents: Record<string, string>;
 };
@@ -642,10 +677,22 @@ describe('a production Vite build that splices translations', () => {
         files['_gt-headers/manifest.json']
       ) as Manifest;
       expect(manifest.headerLocation).toBe('first-line');
+      expect(manifest.liveSwitch).toEqual({
+        callee: DEFAULT_LIVE_SWITCH_CALLEE,
+        slotsPrefix: '/_gt/slots',
+        switchPath: '/_gt/switch',
+        maxBatch: DEFAULT_LIVE_SWITCH_MAX_BATCH,
+        slotsCacheControl: DEFAULT_SLOTS_CACHE_CONTROL,
+      });
       const chunks = Object.keys(manifest.chunks);
       expect(chunks).toHaveLength(2);
       for (const chunk of chunks) {
-        expect(files[chunk.slice(1)]).toMatch(/^const __gt=\[[^\n]*\];\n/);
+        expect(manifest.chunks[chunk].id).toMatch(/^[A-Za-z0-9_-]{16}$/);
+        expect(manifest.chunks[chunk].slots).toBeGreaterThan(0);
+        expect(manifest.chunks[chunk].locales.en).toBeDefined();
+        expect(files[chunk.slice(1)]).toMatch(
+          /^const __gt=__gtM\("[A-Za-z0-9_-]{16}","en",\[[^\n]*\]\);\n/
+        );
         // The header line maps to nothing
         expect(JSON.parse(files[`${chunk.slice(1)}.map`]).mappings).toMatch(
           /^;/
@@ -660,13 +707,26 @@ describe('a production Vite build that splices translations', () => {
         'You have ',
         ['count', 'plural', { one: 'one item', other: '# items' }],
       ];
+      const entryId = manifest.chunks[entry].id!;
+      const lazyId = manifest.chunks[lazy].id!;
+      expect(manifest.chunks[entry].slots).toBe(3);
+      expect(manifest.chunks[lazy].slots).toBe(2);
       expect(files[entry.slice(1)].split('\n')[0]).toBe(
-        `const __gt=${slotsJson([
+        `const __gt=__gtM("${entryId}","en",${slotsJson([
           [slots.hello, null],
           [slots.save, 'Save'],
           [slots.items, englishItems],
-        ])};`
+        ])});`
       );
+      expect(headerOf(entry, 'en')).toBe(
+        slotsJson([
+          [slots.hello, null],
+          [slots.save, 'Save'],
+          [slots.items, englishItems],
+        ])
+      );
+      expect(files[entry.slice(1)]).toContain(`__gtM.i(()=>import(`);
+      expect(files[entry.slice(1)]).toContain(JSON.stringify([lazyId]));
       expect(headerOf(entry, 'fr')).toBe(
         slotsJson([
           [slots.hello, 'Bonjour le monde'],
@@ -709,8 +769,14 @@ describe('a production Vite build that splices translations', () => {
       ).not.toContain('Bonjour');
 
       const fr = (chunk: string) => manifest.chunks[chunk].locales.fr.hash;
-      if (hashStrategy === 'locale') expect(fr(entry)).toBe(fr(lazy));
-      else expect(fr(entry)).not.toBe(fr(lazy));
+      const en = (chunk: string) => manifest.chunks[chunk].locales.en.hash;
+      if (hashStrategy === 'locale') {
+        expect(fr(entry)).toBe(fr(lazy));
+        expect(en(entry)).toBe(en(lazy));
+      } else {
+        expect(fr(entry)).not.toBe(fr(lazy));
+        expect(en(entry)).not.toBe(en(lazy));
+      }
       expect(manifest.documents).toEqual({
         en: '/index.html',
         fr: '/_gt-headers/fr/index.html',
@@ -720,11 +786,17 @@ describe('a production Vite build that splices translations', () => {
       expect(document).toContain(
         `<script type="module" crossorigin src="/_gt/fr/${fr(entry)}${entry}">`
       );
-      const importMap = /<head><script type="importmap">(.*?)<\/script>/.exec(
-        document
+      expect(files['index.html']).toContain('window.__gtM=');
+      expect(document).toContain('window.__gtM=');
+      const importMapStart = document.indexOf(
+        '<head><script type="importmap">'
       );
       if (hashStrategy === 'chunk') {
-        expect(JSON.parse(importMap![1])).toEqual({
+        expect(importMapStart).toBeGreaterThan(-1);
+        const jsonStart =
+          importMapStart + '<head><script type="importmap">'.length;
+        const jsonEnd = document.indexOf('</script>', jsonStart);
+        expect(JSON.parse(document.slice(jsonStart, jsonEnd))).toEqual({
           imports: {
             [`/_gt/fr/${fr(entry)}${lazy}`]: `/_gt/fr/${fr(lazy)}${lazy}`,
             // Lazy imports the entry, which stays one module
@@ -734,7 +806,7 @@ describe('a production Vite build that splices translations', () => {
           },
         });
       } else {
-        expect(importMap).toBe(null);
+        expect(importMapStart).toBe(-1);
       }
 
       const verified = await verifyBuildOutput({
@@ -797,16 +869,36 @@ describe('a production Vite build that splices translations', () => {
       expect(
         Object.keys(files).some((file) => file.startsWith('_gt-headers/'))
       ).toBe(false);
-      expect(files._headers).toContain('/_gt/*');
+      expect(files._headers).toContain('/_gt/fr/*');
+      expect(files._headers).toContain('/_gt/slots/*');
       expect(files['index.html']).toContain('window.__gtR=');
+      expect(files['index.html']).toContain('window.__gtM=');
       expect(files['index.html']).toContain('generaltranslation.locale=en');
       expect(files['fr/index.html']).toContain('src="/_gt/fr/');
       expect(files['fr/index.html']).toContain('window.__gtR=');
+      expect(files['fr/index.html']).toContain('window.__gtM=');
       expect(files['fr/index.html']).toContain('generaltranslation.locale=fr');
       const localized = Object.keys(files).filter(
         (file) => file.startsWith('_gt/fr/') && file.endsWith('.js')
       );
       expect(localized).toHaveLength(2);
+      const slotFiles = Object.keys(files).filter((file) =>
+        file.startsWith('_gt/slots/')
+      );
+      expect(slotFiles).toHaveLength(6);
+      const lazyId = computeChunkId([slots.lazyPage, slots.lazySave].sort());
+      expect(files[`_gt/slots/en/${lazyId}.json`]).toBe(
+        slotsJson([
+          [slots.lazyPage, null],
+          [slots.lazySave, 'Lazy save'],
+        ])
+      );
+      expect(files[`_gt/slots/fr/${lazyId}.json`]).toBe(
+        slotsJson([
+          [slots.lazyPage, 'Page différée'],
+          [slots.lazySave, 'Enregistrer différé'],
+        ])
+      );
       const english = (file: string) => file.split('/').slice(3).join('/');
       for (const file of localized) {
         const [header, ...code] = files[file].split('\n');
@@ -818,10 +910,10 @@ describe('a production Vite build that splices translations', () => {
       expect(
         files[localized.find((file) => file.includes('/Lazy-'))!].split('\n')[0]
       ).toBe(
-        `const __gt=${slotsJson([
+        `const __gt=__gtM("${lazyId}","fr",${slotsJson([
           [slots.lazyPage, 'Page différée'],
           [slots.lazySave, 'Enregistrer différé'],
-        ])};`
+        ])});`
       );
     }
   );
@@ -1102,7 +1194,9 @@ console.log(<T>Hello world</T>, new Greeter(), data);
     const manifest = JSON.parse(files['_gt-headers/manifest.json']) as Manifest;
     const [entry] = Object.keys(manifest.chunks);
     const code = files[entry.slice(1)];
-    expect(code).toMatch(/^const __gt=\[null\];\n/);
+    expect(code).toMatch(
+      /^const __gt=__gtM\("[A-Za-z0-9_-]{16}","en",\[null\]\);\n/
+    );
     expect(code).toContain('@sealed');
     expect(code).toContain(`assert { type: "json" }`);
     expect(code).toContain('__gt[0]');
@@ -1142,7 +1236,9 @@ console.log(<T>Hello world</T>);
     const manifest = JSON.parse(files['_gt-headers/manifest.json']) as Manifest;
     const [entry] = Object.keys(manifest.chunks);
     const code = files[entry.slice(1)];
-    expect(code).toMatch(/^const __gt=\[null\];\n/);
+    expect(code).toMatch(
+      /^const __gt=__gtM\("[A-Za-z0-9_-]{16}","en",\[null\]\);\n/
+    );
     expect(code).toContain('__gt[0]');
     expect(code).toContain(accessor);
     expect(code).not.toContain('@gt/slot:');
@@ -1174,6 +1270,7 @@ console.log(<T>Hello world</T>);
     };
     delete global.config;
     delete global.loaded;
+    vi.stubGlobal('__gtM', (_id: string, _loc: string, arr: unknown[]) => arr);
     await import(pathToFileURL(path.join(root, 'dist', entry)).href);
     expect(global.loaded).toBe('loaded fr');
     expect(global.config).toEqual({
@@ -1210,6 +1307,7 @@ console.log(<T>Hello world</T>);
     };
     delete global.config;
     delete global.debugFlag;
+    vi.stubGlobal('__gtM', (_id: string, _loc: string, arr: unknown[]) => arr);
     await import(pathToFileURL(path.join(root, 'dist', entry)).href);
     expect(global.debugFlag).toBe(true);
     expect(global.config).toEqual({
@@ -1230,6 +1328,10 @@ console.log(<T>Hello world</T>);
       const [entry] = Object.keys(manifest.chunks);
       const config = globalThis as { config?: Record<string, unknown> };
       delete config.config;
+      vi.stubGlobal(
+        '__gtM',
+        (_id: string, _loc: string, arr: unknown[]) => arr
+      );
       await import(pathToFileURL(path.join(root, 'dist', entry)).href);
       return config.config!;
     };
@@ -1302,27 +1404,33 @@ console.log(<T>Hello world</T>, settings);
       );
       expect(document).not.toContain('<script>');
       expect(document).not.toContain('<script type="importmap">');
-      if (emit === 'static') {
-        expect(document).toContain('<script nonce="CSP_NONCE_TOKEN">if(!');
-        expect(files['index.html']).toContain(
-          '<script nonce="CSP_NONCE_TOKEN">if(!'
-        );
-      }
+      expect(document).toContain(
+        '<script nonce="CSP_NONCE_TOKEN">(function(){'
+      );
+      expect(files['index.html']).toContain(
+        '<script nonce="CSP_NONCE_TOKEN">(function(){'
+      );
     }
   );
 
   type ReloadState = { locale: string; enableI18n: boolean };
 
-  /** Runs a static document's bootstrap script in a page at `pathname` that shares `cookies`. */
+  /** Extracts an inline bootstrap script that begins with `prefix`. */
+  function extractInlineScript(html: string, prefix: string): string {
+    const startTag = `<script>${prefix}`;
+    const start = html.indexOf(startTag);
+    expect(start).toBeGreaterThan(-1);
+    const end = html.indexOf('</script>', start);
+    return html.slice(start + '<script>'.length, end);
+  }
+
+  /** Runs a static document's reload-on-switch bootstrap script in a page at `pathname` that shares `cookies`. */
   function openStaticDocument(
     html: string,
     pathname: string,
     cookies: Map<string, string>
   ) {
-    const startTag = '<script>if(!';
-    const start = html.indexOf(startTag);
-    const end = html.indexOf('</script>', start);
-    const script = html.slice(start + '<script>'.length, end);
+    const script = extractInlineScript(html, 'if(!');
     const navigations: string[] = [];
     const window: { __gtR?: (state: ReloadState) => void; __gtL?: string } = {};
     const document = {
@@ -1361,9 +1469,13 @@ console.log(<T>Hello world</T>, settings);
     };
   }
 
-  it('keeps the locale while i18n is disabled with emit static, and restores it', async () => {
+  it('keeps the locale while i18n is disabled with emit static and liveSwitch false, and restores it', async () => {
     const { build } = await setUp();
-    const files = await buildApp(build, { mode: 'splice', emit: 'static' });
+    const files = await buildApp(build, {
+      mode: 'splice',
+      emit: 'static',
+      liveSwitch: false,
+    });
     const cookies = new Map<string, string>();
 
     const french = openStaticDocument(
@@ -1416,11 +1528,12 @@ console.log(<T>Hello world</T>, settings);
     expect(french2.navigations).toEqual(['/about']);
   });
 
-  it('reads the enable-i18n cookie the build names with emit static', async () => {
+  it('reads the enable-i18n cookie the build names with emit static and liveSwitch false', async () => {
     const { build } = await setUp();
     const files = await buildApp(build, {
       mode: 'splice',
       emit: 'static',
+      liveSwitch: false,
       enableI18nCookieName: 'app.i18n',
     });
     const cookies = new Map([[defaultEnableI18nCookieName, 'false']]);
@@ -1499,7 +1612,7 @@ console.log(<T>Hello world</T>);
       writeNamespaceApp(options);
       const files = await buildApp(
         build,
-        { mode: 'splice', emit: 'static' },
+        { mode: 'splice', emit: 'static', liveSwitch: false },
         noPolyfill
       );
       const scripts = Object.keys(files).filter((file) => file.endsWith('.js'));
@@ -1544,7 +1657,7 @@ globalThis.saved = gt.t\`Save\`;
     );
     const files = await buildApp(
       build,
-      { mode: 'splice', emit: 'static' },
+      { mode: 'splice', emit: 'static', liveSwitch: false },
       noPolyfill
     );
     const scripts = Object.entries(files).filter(([file]) =>
@@ -1569,12 +1682,12 @@ globalThis.saved = gt.t\`Save\`;
     expect(global.saved).toBe('Enregistrer');
   });
 
-  it("keeps the saved locale over the app's own while i18n is disabled with emit static", async () => {
+  it("keeps the saved locale over the app's own while i18n is disabled with emit static and liveSwitch false", async () => {
     const { build } = await setUp();
     writeNamespaceApp("locale: 'en'");
     const files = await buildApp(
       build,
-      { mode: 'splice', emit: 'static' },
+      { mode: 'splice', emit: 'static', liveSwitch: false },
       noPolyfill
     );
     const cookies = new Map<string, string>();
@@ -1662,7 +1775,7 @@ globalThis.saved = gt.t\`Save\`;
       for (const file of Object.keys(files).filter((name) =>
         name.endsWith('.html')
       )) {
-        expect(files[file]).not.toContain('__gtR=');
+        expect(files[file]).toContain('window.__gtR=');
       }
       const handler = createGTEdgeHandler({
         store: createFsAssetStore({ root: path.join(root, 'dist') }),
@@ -1706,4 +1819,566 @@ globalThis.saved = gt.t\`Save\`;
       ).toBe(french);
     }
   );
+
+  it('opts out to reload-on-switch when liveSwitch is false', async () => {
+    const { build, slots } = await setUp();
+    const files = await buildApp(build, {
+      mode: 'splice',
+      liveSwitch: false,
+    });
+    const manifest = JSON.parse(files['_gt-headers/manifest.json']) as Manifest;
+    expect(manifest.liveSwitch).toBe(null);
+    const chunks = Object.keys(manifest.chunks);
+    expect(chunks).toHaveLength(2);
+    for (const chunk of chunks) {
+      expect(manifest.chunks[chunk].id).toBeUndefined();
+      expect(manifest.chunks[chunk].slots).toBeUndefined();
+      expect(manifest.chunks[chunk].locales.en).toBeUndefined();
+      expect(files[chunk.slice(1)]).toMatch(/^const __gt=\[[^\n]*\];\n/);
+      expect(files[chunk.slice(1)]).not.toContain('__gtM');
+    }
+    expect(files['index.html']).not.toContain('__gtM');
+    expect(files['index.html']).not.toContain('__gtR=');
+    expect(files['_gt-headers/fr/index.html']).not.toContain('__gtM');
+    expect(files['_gt-headers/fr/index.html']).not.toContain('__gtR=');
+    const [lazy] = chunks.filter((chunk) => chunk.includes('/Lazy-'));
+    expect(files[manifest.chunks[lazy].locales.fr.headerFile.slice(1)]).toBe(
+      slotsJson([
+        [slots.lazyPage, 'Page différée'],
+        [slots.lazySave, 'Enregistrer différé'],
+      ])
+    );
+    const verified = await verifyBuildOutput({
+      distDir: path.join(root, 'dist'),
+    });
+    expect(verified.issues).toEqual([]);
+  });
+
+  it('supports a custom liveSwitch callee and renames local collisions', async () => {
+    const { build } = await setUp();
+    fs.writeFileSync(
+      path.join(root, 'src/helper.js'),
+      'const __customSlots = 7;\nexport const getValue = () => __customSlots;\n'
+    );
+    fs.writeFileSync(
+      path.join(root, 'src/main.jsx'),
+      `import { T, initializeGTSPA } from 'gt-react';
+import { getValue } from './helper.js';
+initializeGTSPA({});
+const __customSlots = 99;
+export function App() {
+  return [<T>Hello world</T>, getValue(), __customSlots];
+}
+import('./Lazy.jsx').then((m) => console.log(m.Lazy, App));
+`
+    );
+    const files = await buildApp(
+      build,
+      { mode: 'splice', liveSwitch: { callee: '__customSlots' } },
+      { build: { minify: false } }
+    );
+    const manifest = JSON.parse(files['_gt-headers/manifest.json']) as Manifest;
+    expect(manifest.liveSwitch?.callee).toBe('__customSlots');
+    const chunks = Object.keys(manifest.chunks);
+    const [entry] = chunks.filter((chunk) => chunk.includes('/index-'));
+    const code = files[entry.slice(1)];
+    const [header, ...rest] = code.split('\n');
+    expect(header).toMatch(
+      /^const __gt=__customSlots\("[A-Za-z0-9_-]{16}","en",\[null\]\);$/
+    );
+    expect(rest.join('\n')).not.toMatch(/\bconst\s+__customSlots\b/);
+    expect(rest.join('\n')).toContain('__customSlots.i(()=>import(');
+    expect(files['index.html']).toContain('window.__customSlots=');
+    const verified = await verifyBuildOutput({
+      distDir: path.join(root, 'dist'),
+    });
+    expect(verified.issues).toEqual([]);
+  });
+
+  it('wraps dynamic imports with transitive static chunk IDs and preserves source maps', async () => {
+    const { build } = await setUp();
+    fs.writeFileSync(
+      path.join(root, 'src/deep.jsx'),
+      `import { T } from 'gt-react';
+export function Deep() {
+  return <T>Lazy page</T>;
+}
+`
+    );
+    fs.writeFileSync(
+      path.join(root, 'src/mid.jsx'),
+      `import { Deep } from './deep.jsx';
+export function Mid() {
+  return Deep();
+}
+`
+    );
+    fs.writeFileSync(
+      path.join(root, 'src/main.jsx'),
+      `import { T, initializeGTSPA } from 'gt-react';
+initializeGTSPA({});
+export const loadMid = () => import('./mid.jsx');
+export function afterImportMarker() {
+  return <T>Hello world</T>;
+}
+console.log(loadMid, afterImportMarker);
+`
+    );
+    const files = await buildApp(
+      build,
+      { mode: 'splice' },
+      {
+        build: {
+          minify: false,
+          sourcemap: true,
+          modulePreload: { polyfill: false },
+          rollupOptions: {
+            output: {
+              manualChunks: (id: string) =>
+                id.includes('/stubs/')
+                  ? 'vendor'
+                  : id.endsWith('/src/deep.jsx')
+                    ? 'deep'
+                    : id.endsWith('/src/mid.jsx')
+                      ? 'mid'
+                      : undefined,
+            },
+          },
+        },
+      }
+    );
+    const manifest = JSON.parse(files['_gt-headers/manifest.json']) as Manifest;
+    const chunks = Object.keys(manifest.chunks);
+    const [entry] = chunks.filter((chunk) => chunk.includes('/index-'));
+    const [deep] = chunks.filter((chunk) => chunk.includes('/deep-'));
+    expect(entry).toBeDefined();
+    expect(deep).toBeDefined();
+    const deepId = manifest.chunks[deep].id!;
+    const entryCode = files[entry.slice(1)];
+    expect(entryCode).toContain(`__gtM.i(()=>import(`);
+    expect(entryCode).toContain(JSON.stringify([deepId]));
+
+    // Verify source map accuracy after the wrapped dynamic import
+    const map = new TraceMap(files[`${entry.slice(1)}.map`]);
+    const lines = entryCode.split('\n');
+    const markerLineIdx = lines.findIndex((line) =>
+      line.includes('function afterImportMarker')
+    );
+    expect(markerLineIdx).toBeGreaterThan(0);
+    const markerCol = lines[markerLineIdx].indexOf('afterImportMarker');
+    const mapped = originalPositionFor(map, {
+      line: markerLineIdx + 1,
+      column: markerCol,
+    });
+    expect(mapped.source).toContain('main.jsx');
+    expect(mapped.line).toBe(4);
+  });
+
+  type LiveRuntimeHandle = {
+    s(locale: string): Promise<void>;
+    e(enabled: boolean): Promise<void>;
+    r(state: ReloadState): Promise<void>;
+    u(listener: () => void): () => void;
+    v(): number;
+    l(): string | undefined;
+    g(): boolean | undefined;
+  };
+
+  type RegisterFn = ((
+    id: string,
+    locale: string,
+    slots: unknown[]
+  ) => unknown[]) & {
+    i<T>(load: () => Promise<T>, ids: string[]): Promise<T>;
+  };
+
+  function openLiveSwitchDocument(
+    html: string,
+    {
+      pathname = '/',
+      cookies = new Map<string, string>(),
+      fetchImpl,
+    }: {
+      pathname?: string;
+      cookies?: Map<string, string>;
+      fetchImpl: (url: string) => Promise<{
+        ok: boolean;
+        status: number;
+        json(): Promise<unknown>;
+      }>;
+    }
+  ) {
+    const script = extractInlineScript(html, '(function(){');
+    const navigations: string[] = [];
+    const windowObj: {
+      __gtM?: RegisterFn;
+      __gtLive?: LiveRuntimeHandle;
+      __gtR?: (state: ReloadState) => Promise<void>;
+      __gtL?: string;
+    } = {};
+    const documentObj = {
+      documentElement: { lang: 'en' },
+      get cookie() {
+        return [...cookies]
+          .map(([name, value]) => `${name}=${value}`)
+          .join('; ');
+      },
+      set cookie(value: string) {
+        const [pair] = value.split(';');
+        const at = pair.indexOf('=');
+        cookies.set(pair.slice(0, at), decodeURIComponent(pair.slice(at + 1)));
+      },
+    };
+    const locationObj = {
+      pathname,
+      search: '',
+      hash: '',
+      assign: (url: string) => navigations.push(url),
+      reload: () => navigations.push('reload'),
+    };
+    new Function('window', 'document', 'location', 'fetch', script)(
+      windowObj,
+      documentObj,
+      locationObj,
+      fetchImpl
+    );
+    return {
+      window: windowObj,
+      document: documentObj,
+      navigations,
+    };
+  }
+
+  it('executes the emitted inline live-switch runtime across all lifecycle edge cases', async () => {
+    const { build } = await setUp();
+    const runtimeFiles = await buildApp(build, { mode: 'splice' });
+    const manifest = JSON.parse(
+      runtimeFiles['_gt-headers/manifest.json']
+    ) as Manifest;
+    const [entryChunk] = Object.keys(manifest.chunks).filter((c) =>
+      c.includes('/index-')
+    );
+    const [lazyChunk] = Object.keys(manifest.chunks).filter((c) =>
+      c.includes('/Lazy-')
+    );
+    const entryId = manifest.chunks[entryChunk].id!;
+    const lazyId = manifest.chunks[lazyChunk].id!;
+
+    const edgeHandler = createGTEdgeHandler({
+      store: createFsAssetStore({ root: path.join(root, 'dist') }),
+      documents: 'spa',
+    });
+
+    // 1. Initial registration, en -> fr -> en cache hit, and enableI18n toggle
+    const requestedUrls: string[] = [];
+    const page = openLiveSwitchDocument(runtimeFiles['index.html'], {
+      fetchImpl: async (url) => {
+        requestedUrls.push(url);
+        const res = await edgeHandler.handle(
+          new Request(`https://app.test${url}`)
+        );
+        if (!res) return { ok: false, status: 404, json: async () => null };
+        const text = await res.text();
+        return {
+          ok: res.ok,
+          status: res.status,
+          json: async () => JSON.parse(text),
+        };
+      },
+    });
+    const __gtM = page.window.__gtM!;
+    const live = page.window.__gtLive!;
+    expect(live.l()).toBeUndefined();
+    expect(live.g()).toBeUndefined();
+    expect(live.v()).toBe(0);
+
+    const entrySlots = __gtM(entryId, 'en', [null, 'Save', ['You have ']]);
+    let notifications = 0;
+    const unsub = live.u(() => {
+      notifications++;
+    });
+
+    // Fast-path dynamic import on initial locale makes zero slot fetches
+    const fastMod = await __gtM.i(async () => ({ ok: true }), [lazyId]);
+    expect(fastMod).toEqual({ ok: true });
+    expect(requestedUrls).toEqual([]);
+
+    // Switch en -> fr via /_gt/switch
+    await live.s('fr');
+    expect(requestedUrls).toEqual([`/_gt/switch?locale=fr&chunks=${entryId}`]);
+    expect(entrySlots).toContain('Bonjour le monde');
+    expect(entrySlots).toContain('Enregistrer');
+    expect(page.document.documentElement.lang).toBe('fr');
+    expect(live.l()).toBe('fr');
+    expect(live.v()).toBe(1);
+    expect(notifications).toBe(1);
+    expect(page.navigations).toEqual([]);
+
+    // Post-switch lazy import() awaits target slots BEFORE evaluating the module so module-level t reads French immediately
+    let resolveDelayedLazy!: () => void;
+    const delayedLazyGate = new Promise<void>((r) => {
+      resolveDelayedLazy = r;
+    });
+    let delayedLazyEvaluated = false;
+    const delayedPage = openLiveSwitchDocument(runtimeFiles['index.html'], {
+      fetchImpl: async (url) => {
+        if (url.includes(lazyId) && url.includes('locale=fr')) {
+          await delayedLazyGate;
+        }
+        const res = await edgeHandler.handle(
+          new Request(`https://app.test${url}`)
+        );
+        const text = await res!.text();
+        return {
+          ok: res!.ok,
+          status: res!.status,
+          json: async () => JSON.parse(text),
+        };
+      },
+    });
+    delayedPage.window.__gtM!(entryId, 'en', [null, 'Save', ['You have ']]);
+    await delayedPage.window.__gtLive!.s('fr');
+    const pendingLazy = delayedPage.window.__gtM!.i(async () => {
+      delayedLazyEvaluated = true;
+      const lazySlots = delayedPage.window.__gtM!(lazyId, 'en', [
+        null,
+        'Lazy save',
+      ]);
+      // Simulate module-level const LABEL = t({ $_tree: __gt[1], $_spliced: true })
+      const moduleLevelLabel = lazySlots.find((v) => typeof v === 'string');
+      return { moduleLevelLabel, slots: lazySlots };
+    }, [lazyId]);
+    await Promise.resolve();
+    expect(delayedLazyEvaluated).toBe(false);
+    resolveDelayedLazy();
+    const delayedMod = await pendingLazy;
+    expect(delayedLazyEvaluated).toBe(true);
+    expect(delayedMod.slots).toContain('Page différée');
+    expect(delayedMod.slots).toContain('Enregistrer différé');
+    expect(
+      delayedMod.moduleLevelLabel === 'Page différée' ||
+        delayedMod.moduleLevelLabel === 'Enregistrer différé'
+    ).toBe(true);
+
+    // Rapid locale switch while M.i is awaiting slots re-checks and loads the latest locale before evaluating the module
+    let resolveZhLazy!: () => void;
+    const zhLazyGate = new Promise<void>((r) => {
+      resolveZhLazy = r;
+    });
+    const rapidLazyPage = openLiveSwitchDocument(runtimeFiles['index.html'], {
+      fetchImpl: async (url) => {
+        if (url.includes(lazyId) && url.includes('locale=zh')) {
+          await zhLazyGate;
+        }
+        const res = await edgeHandler.handle(
+          new Request(`https://app.test${url}`)
+        );
+        const text = await res!.text();
+        return {
+          ok: res!.ok,
+          status: res!.status,
+          json: async () => JSON.parse(text),
+        };
+      },
+    });
+    rapidLazyPage.window.__gtM!(entryId, 'en', [null, 'Save', ['You have ']]);
+    await rapidLazyPage.window.__gtLive!.s('zh');
+    const rapidLazyPromise = rapidLazyPage.window.__gtM!.i(async () => {
+      const lazySlots = rapidLazyPage.window.__gtM!(lazyId, 'en', [
+        null,
+        'Lazy save',
+      ]);
+      return { snapshot: [...lazySlots] };
+    }, [lazyId]);
+    await rapidLazyPage.window.__gtLive!.s('fr');
+    resolveZhLazy();
+    const rapidLazyMod = await rapidLazyPromise;
+    expect(rapidLazyMod.snapshot).toContain('Page différée');
+    expect(rapidLazyMod.snapshot).toContain('Enregistrer différé');
+
+    // Post-switch lazy import() pre-fetches lazyId -> zero flash
+    requestedUrls.length = 0;
+    const lazyMod = await __gtM.i(async () => {
+      const lazySlots = __gtM(lazyId, 'en', [null, 'Lazy save']);
+      return { slots: lazySlots };
+    }, [lazyId]);
+    const observedBeforeResolve = [...lazyMod.slots];
+    expect(observedBeforeResolve).toContain('Page différée');
+    expect(observedBeforeResolve).toContain('Enregistrer différé');
+    expect(requestedUrls).toEqual([`/_gt/switch?locale=fr&chunks=${lazyId}`]);
+
+    // Switch back fr -> en: zero network requests (both cached!)
+    requestedUrls.length = 0;
+    await live.s('en');
+    expect(requestedUrls).toEqual([]);
+    expect(entrySlots).toContain('Save');
+    expect(lazyMod.slots).toContain('Lazy save');
+    expect(page.document.documentElement.lang).toBe('en');
+    expect(live.l()).toBe('en');
+
+    // Toggle enableI18n off on fr without reload -> slots revert to defaultLocale
+    await live.s('fr');
+    expect(entrySlots).toContain('Enregistrer');
+    await live.e(false);
+    expect(live.g()).toBe(false);
+    expect(live.l()).toBe('fr');
+    expect(entrySlots).toContain('Save');
+    expect(page.navigations).toEqual([]);
+    await live.e(true);
+    expect(live.g()).toBe(true);
+    expect(entrySlots).toContain('Enregistrer');
+    unsub();
+
+    // 2. Rapid out-of-order switch cancellation (fr slow, zh fast -> zh wins)
+    let resolveFr!: () => void;
+    const frGate = new Promise<void>((r) => {
+      resolveFr = r;
+    });
+    const racePage = openLiveSwitchDocument(runtimeFiles['index.html'], {
+      fetchImpl: async (url) => {
+        if (url.includes('locale=fr')) await frGate;
+        const res = await edgeHandler.handle(
+          new Request(`https://app.test${url}`)
+        );
+        const text = await res!.text();
+        return {
+          ok: res!.ok,
+          status: res!.status,
+          json: async () => JSON.parse(text),
+        };
+      },
+    });
+    const raceSlots = racePage.window.__gtM!(entryId, 'en', [
+      null,
+      'Save',
+      ['You have '],
+    ]);
+    const slowFr = racePage.window.__gtLive!.s('fr');
+    const fastZh = racePage.window.__gtLive!.s('zh');
+    await fastZh;
+    expect(raceSlots).toContain('你好世界');
+    expect(racePage.window.__gtLive!.l()).toBe('zh');
+    resolveFr();
+    await slowFr;
+    expect(raceSlots).toContain('你好世界');
+    expect(racePage.window.__gtLive!.l()).toBe('zh');
+
+    // 3. In-flight lazy chunk race: chunk registers in 'en' after user already switched to 'fr'
+    let lazyNotified = 0;
+    const inflightPage = openLiveSwitchDocument(runtimeFiles['index.html'], {
+      fetchImpl: async (url) => {
+        const res = await edgeHandler.handle(
+          new Request(`https://app.test${url}`)
+        );
+        const text = await res!.text();
+        return {
+          ok: res!.ok,
+          status: res!.status,
+          json: async () => JSON.parse(text),
+        };
+      },
+    });
+    inflightPage.window.__gtM!(entryId, 'en', [null, 'Save', ['You have ']]);
+    await inflightPage.window.__gtLive!.s('fr');
+    inflightPage.window.__gtLive!.u(() => {
+      lazyNotified++;
+    });
+    const lateLazySlots = inflightPage.window.__gtM!(lazyId, 'en', [
+      null,
+      'Lazy save',
+    ]);
+    await vi.waitFor(() => {
+      expect(lateLazySlots).toContain('Page différée');
+    });
+    expect(lazyNotified).toBe(1);
+
+    // 4. 404 deploy-skew fallback reloads cleanly; length mismatch reloads cleanly
+    const skewPage = openLiveSwitchDocument(runtimeFiles['index.html'], {
+      fetchImpl: async () => ({
+        ok: false,
+        status: 404,
+        json: async () => null,
+      }),
+    });
+    skewPage.window.__gtM!(entryId, 'en', [null, 'Save', ['You have ']]);
+    await skewPage.window.__gtLive!.s('fr');
+    expect(skewPage.navigations).toEqual(['reload']);
+
+    const mismatchPage = openLiveSwitchDocument(runtimeFiles['index.html'], {
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({ locale: 'fr', slots: { [entryId]: ['wrong'] } }),
+      }),
+    });
+    const mismatchSlots = mismatchPage.window.__gtM!(entryId, 'en', [
+      null,
+      'Save',
+      ['You have '],
+    ]);
+    await mismatchPage.window.__gtLive!.s('fr');
+    expect(mismatchPage.navigations).toEqual(['reload']);
+    expect(mismatchSlots).toEqual([null, 'Save', ['You have ']]);
+
+    // 5. /_gt/switch 404 falls back to /_gt/slots/<locale>/<id>.json
+    const fallbackUrls: string[] = [];
+    const slotFallbackPage = openLiveSwitchDocument(
+      runtimeFiles['index.html'],
+      {
+        fetchImpl: async (url) => {
+          fallbackUrls.push(url);
+          if (url.startsWith('/_gt/switch')) {
+            return { ok: false, status: 404, json: async () => null };
+          }
+          const res = await edgeHandler.handle(
+            new Request(`https://app.test${url}`)
+          );
+          const text = await res!.text();
+          return {
+            ok: res!.ok,
+            status: res!.status,
+            json: async () => JSON.parse(text),
+          };
+        },
+      }
+    );
+    const fbSlots = slotFallbackPage.window.__gtM!(entryId, 'en', [
+      null,
+      'Save',
+      ['You have '],
+    ]);
+    await slotFallbackPage.window.__gtLive!.s('fr');
+    expect(fallbackUrls).toEqual([
+      `/_gt/switch?locale=fr&chunks=${entryId}`,
+      `/_gt/slots/fr/${entryId}.json`,
+    ]);
+    expect(fbSlots).toContain('Bonjour le monde');
+    expect(slotFallbackPage.navigations).toEqual([]);
+
+    // 6. Static emit mode fetches /_gt/slots/<locale>/<id>.json directly without /_gt/switch or reload
+    const staticFiles = await buildApp(build, {
+      mode: 'splice',
+      emit: 'static',
+    });
+    const staticUrls: string[] = [];
+    const staticPage = openLiveSwitchDocument(staticFiles['index.html'], {
+      pathname: '/index.html',
+      fetchImpl: async (url) => {
+        staticUrls.push(url);
+        const rel = url.slice(1);
+        const text = staticFiles[rel];
+        if (!text) return { ok: false, status: 404, json: async () => null };
+        return { ok: true, status: 200, json: async () => JSON.parse(text) };
+      },
+    });
+    const staticSlots = staticPage.window.__gtM!(entryId, 'en', [
+      null,
+      'Save',
+      ['You have '],
+    ]);
+    await staticPage.window.__gtR!({ locale: 'fr', enableI18n: true });
+    expect(staticUrls).toEqual([`/_gt/slots/fr/${entryId}.json`]);
+    expect(staticSlots).toContain('Bonjour le monde');
+    expect(staticPage.navigations).toEqual([]);
+  });
 });

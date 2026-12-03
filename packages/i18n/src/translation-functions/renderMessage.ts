@@ -154,8 +154,24 @@ export function renderPrecomputedMessage(
   const fallback = (site.$_tree as SplicedFallbackTree)?.$f;
   const tree = fallback ?? (site.$_tree as MessageTree);
   const hash = site.$_hash ?? '';
+  const live =
+    typeof window !== 'undefined'
+      ? (
+          window as {
+            __gtLive?: {
+              c?: () => string;
+              l?: () => string | undefined;
+            };
+          }
+        ).__gtLive
+      : undefined;
+  const slotLocale = live?.c?.() ?? live?.l?.();
+  const slotMismatch =
+    site.$_spliced === true &&
+    slotLocale !== undefined &&
+    slotLocale !== locale;
   let translation: MessageTree | undefined;
-  if (site.$_spliced) {
+  if (site.$_spliced && !slotMismatch) {
     translation = tree;
     if (fallback) locale = getI18nConfig().getDefaultLocale();
     lookupTranslation = undefined;
@@ -167,6 +183,14 @@ export function renderPrecomputedMessage(
     // The compiler built the site's own tree, the default locale's entry.
     translation =
       entry === tree ? tree : lookupTreeTranslation(entry, locale, hash);
+    if (slotMismatch && translation === undefined) {
+      translation = tree;
+      locale = fallback ? getI18nConfig().getDefaultLocale() : slotLocale;
+      lookupTranslation = undefined;
+    }
+  } else if (slotMismatch) {
+    translation = tree;
+    locale = fallback ? getI18nConfig().getDefaultLocale() : slotLocale;
   }
 
   return formatTranslationOrSource(

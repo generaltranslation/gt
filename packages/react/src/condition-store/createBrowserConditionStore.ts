@@ -34,10 +34,22 @@ export type CreateBrowserConditionStoreParams = Omit<
 export function createOrUpdateBrowserConditionStore(
   config: CreateBrowserConditionStoreParams
 ) {
+  const i18nConfig = getI18nConfig();
   // updateLocale() and the constructor resolve these candidates once.
-  const locale = getLocaleCandidates(config);
-  const region = determineRegion(config);
-  const enableI18n = determineEnableI18n(config);
+  const locale = getLocaleCandidates(config, i18nConfig.getLocaleCookieName());
+  const region =
+    getCookieValue({ cookieName: i18nConfig.getRegionCookieName() }) ||
+    config._getRegion?.() ||
+    config.region;
+  const cookieEnableI18n =
+    config.enableI18n === undefined
+      ? getCookieValue({ cookieName: i18nConfig.getEnableI18nCookieName() })
+      : undefined;
+  const enableI18n =
+    config.enableI18n ??
+    (cookieEnableI18n === undefined
+      ? (config._getEnableI18n?.() ?? true)
+      : cookieEnableI18n === 'true');
 
   // The slot can hold another kind of store, as gt-react/testing's, which this replaces.
   if (
@@ -62,40 +74,15 @@ export function createOrUpdateBrowserConditionStore(
   return conditionStore;
 }
 
-function getLocaleCandidates({
-  _getLocale: getLocale,
-  locale,
-}: CreateBrowserConditionStoreParams): string[] {
+function getLocaleCandidates(
+  { _getLocale: getLocale, locale }: CreateBrowserConditionStoreParams,
+  localeCookieName: string
+): string[] {
   const candidates = [];
   if (locale) {
     candidates.push(...(Array.isArray(locale) ? locale : [locale]));
   }
   if (getLocale) candidates.push(getLocale());
-  candidates.push(...readBrowserLocale(getI18nConfig().getLocaleCookieName()));
+  candidates.push(...readBrowserLocale(localeCookieName));
   return candidates;
-}
-
-function determineRegion({
-  _getRegion: getRegion,
-  region,
-}: CreateBrowserConditionStoreParams): string | undefined {
-  const cookieRegion = getCookieValue({
-    cookieName: getI18nConfig().getRegionCookieName(),
-  });
-  return cookieRegion || getRegion?.() || region;
-}
-
-function determineEnableI18n({
-  enableI18n,
-  _getEnableI18n: getEnableI18n,
-}: CreateBrowserConditionStoreParams): boolean {
-  if (enableI18n !== undefined) return enableI18n;
-
-  const cookieEnableI18n = getCookieValue({
-    cookieName: getI18nConfig().getEnableI18nCookieName(),
-  });
-  if (cookieEnableI18n === undefined) {
-    return getEnableI18n?.() ?? true;
-  }
-  return cookieEnableI18n === 'true';
 }

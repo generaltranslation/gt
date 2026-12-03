@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { parse, type ParserPlugin } from '@babel/parser';
 import {
   getSpliceEdgeSettings,
@@ -124,31 +125,42 @@ function findSlotPlaceholderMatches(
 }
 
 /** A rendered chunk keeps syntax Rollup does not lower, such as decorators and `assert` import attributes. */
-function tokenizeChunk(code: string): BabelToken[] {
-  const tokenize = (decorators: ParserPlugin) =>
-    (parse(code, {
+export function parseChunkAst(code: string, tokens = false) {
+  const parseWith = (decorators: ParserPlugin) =>
+    parse(code, {
       sourceType: 'module',
-      tokens: true,
+      tokens,
       allowImportExportEverywhere: true,
       allowReturnOutsideFunction: true,
       plugins: [decorators, 'decoratorAutoAccessors', ...CHUNK_SYNTAX_PLUGINS],
-    }).tokens ?? []) as BabelToken[];
+    });
   try {
-    return tokenize('decorators');
+    return parseWith('decorators');
   } catch (error) {
     try {
-      return tokenize('decorators-legacy');
+      return parseWith('decorators-legacy');
     } catch {
       throw error;
     }
   }
 }
 
+function tokenizeChunk(code: string): BabelToken[] {
+  return (parseChunkAst(code, true).tokens ?? []) as BabelToken[];
+}
+
+/** 96-bit SHA-256 base64url layout signature of a chunk's sorted slot hashes. */
+export function computeChunkId(slotHashes: readonly string[]): string {
+  return createHash('sha256')
+    .update(slotHashes.join('\n'))
+    .digest('base64url')
+    .slice(0, 16);
+}
+
 /**
- * A chunk with its header, `const __gt=[...];`, on a line of its own before
- * its code, and its placeholders replaced (see replaceSlotPlaceholders). The
- * header holds the default locale's messages. Null when the chunk has no
- * placeholder.
+ * A chunk with its header on a line of its own before its code, and its
+ * placeholders replaced (see replaceSlotPlaceholders). The header holds the
+ * default locale's messages. Null when the chunk has no placeholder.
  */
 export function rewriteSpliceChunk(
   code: string,
@@ -164,10 +176,16 @@ export function formatSpliceHeader(
   state: SpliceTranslationsState,
   slotHashes: readonly string[]
 ): string {
+  const edge = getSpliceEdgeSettings(state);
   const defaultSlots = slotHashes.map(
     (hash) => state.slots.get(hash)?.defaultValue ?? null
   );
-  return `${getSpliceEdgeSettings(state).headerDeclaration}${stringifySlots(defaultSlots)};\n`;
+  const json = stringifySlots(defaultSlots);
+  if (edge.liveSwitch) {
+    const id = computeChunkId(slotHashes);
+    return `${edge.headerDeclaration}${edge.liveSwitch.callee}(${JSON.stringify(id)},${JSON.stringify(state.defaultLocale)},${json});\n`;
+  }
+  return `${edge.headerDeclaration}${json};\n`;
 }
 
 const LINE_SEPARATORS = /[\u2028\u2029]/g;

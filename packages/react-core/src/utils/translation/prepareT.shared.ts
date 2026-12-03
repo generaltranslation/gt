@@ -28,7 +28,7 @@ type JsxTranslationOptions = Omit<
 > & {
   context?: DerivableText;
   /** The target locale's children, spliced in by the compiler; `null` renders the source. */
-  _spliced?: JsxChildren | null;
+  _spliced?: JsxChildren | null | (() => JsxChildren | null);
 };
 
 type TargetOptions = JsxLookupOptions & {

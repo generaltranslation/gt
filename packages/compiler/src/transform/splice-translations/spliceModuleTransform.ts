@@ -272,19 +272,28 @@ function isReloadOption(property: t.ObjectExpression['properties'][number]) {
 }
 
 /**
- * Renames any user binding named `__gt` in the module so it cannot collide
- * with the chunk's `const __gt=[...];` header or shadow slot references.
+ * Renames any user binding named `__gt` or a live-switch callee in the module
+ * so it cannot collide with the chunk's header or shadow slot/helper references.
  */
-export function renameSpliceHeaderCollisions(ast: t.File): boolean {
+export function renameSpliceHeaderCollisions(
+  ast: t.File,
+  extraIdentifiers: readonly string[] = []
+): boolean {
+  const reserved = new Set<string>([
+    SPLICE_HEADER_IDENTIFIER,
+    ...extraIdentifiers,
+  ]);
   let changed = false;
   traverse(ast, {
     Scope(scopePath) {
-      if (scopePath.scope.hasOwnBinding(SPLICE_HEADER_IDENTIFIER)) {
-        scopePath.scope.rename(
-          SPLICE_HEADER_IDENTIFIER,
-          scopePath.scope.generateUid('gt')
-        );
-        changed = true;
+      for (const name of reserved) {
+        if (scopePath.scope.hasOwnBinding(name)) {
+          scopePath.scope.rename(
+            name,
+            scopePath.scope.generateUid(name.replace(/^_+/, '') || 'gt')
+          );
+          changed = true;
+        }
       }
     },
   });

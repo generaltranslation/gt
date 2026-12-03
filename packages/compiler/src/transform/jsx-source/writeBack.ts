@@ -31,7 +31,9 @@ export function writeBack(
     }
     const spliced = injectedSpliced(call);
     if (spliced !== undefined) {
-      element.openingElement.attributes.push(splicedAttribute(spliced));
+      element.openingElement.attributes.push(
+        splicedAttribute(spliced.placeholder, spliced.lazy)
+      );
     }
   }
   if (insertions.length === 0) return;
@@ -54,7 +56,9 @@ export function writeBack(
     const spliced = injectedSpliced(wrapper);
     return wrap(GT_COMPONENT_TYPES.GtInternalTranslateJsx, children, [
       ...(hash === undefined ? [] : [hashAttribute(hash)]),
-      ...(spliced === undefined ? [] : [splicedAttribute(spliced)]),
+      ...(spliced === undefined
+        ? []
+        : [splicedAttribute(spliced.placeholder, spliced.lazy)]),
     ]);
   };
   const wrapElement = (path: NodePath<t.JSXElement | t.JSXFragment>) => {
@@ -149,10 +153,14 @@ function hashAttribute(hash: string): t.JSXAttribute {
   return t.jsxAttribute(t.jsxIdentifier('_hash'), t.stringLiteral(hash));
 }
 
-function splicedAttribute(placeholder: string): t.JSXAttribute {
+function splicedAttribute(placeholder: string, lazy: boolean): t.JSXAttribute {
   return t.jsxAttribute(
     t.jsxIdentifier('_spliced'),
-    t.stringLiteral(placeholder)
+    lazy
+      ? t.jsxExpressionContainer(
+          t.arrowFunctionExpression([], t.stringLiteral(placeholder))
+        )
+      : t.stringLiteral(placeholder)
   );
 }
 
@@ -162,8 +170,28 @@ function injectedHash(call: t.CallExpression): string | undefined {
 }
 
 /** The `_spliced` slot placeholder the injection pass added to a call. */
-function injectedSpliced(call: t.CallExpression): string | undefined {
-  return injectedString(call, '_spliced');
+function injectedSpliced(
+  call: t.CallExpression
+): { placeholder: string; lazy: boolean } | undefined {
+  const props = call.arguments[1];
+  if (!t.isObjectExpression(props)) return undefined;
+  const injected = props.properties.find(
+    (prop): prop is t.ObjectProperty =>
+      t.isObjectProperty(prop) &&
+      !prop.loc &&
+      objectPropertyMatchesName(prop, '_spliced')
+  );
+  if (!injected) return undefined;
+  if (t.isStringLiteral(injected.value)) {
+    return { placeholder: injected.value.value, lazy: false };
+  }
+  if (
+    t.isArrowFunctionExpression(injected.value) &&
+    t.isStringLiteral(injected.value.body)
+  ) {
+    return { placeholder: injected.value.body.value, lazy: true };
+  }
+  return undefined;
 }
 
 function injectedString(

@@ -67,9 +67,10 @@ export function injectTComponentParameters(
         ? undefined
         : recordSpliceSlot(state, translationJsx.hash, 'jsx', null);
     if (placeholder !== undefined) {
-      props.properties.push(
-        t.objectProperty(t.identifier('_spliced'), t.stringLiteral(placeholder))
-      );
+      const value = state.settings.spliceTranslations.liveSwitchCallee
+        ? t.arrowFunctionExpression([], t.stringLiteral(placeholder))
+        : t.stringLiteral(placeholder);
+      props.properties.push(t.objectProperty(t.identifier('_spliced'), value));
       return;
     }
     recordUnsplicedSite(state, '<T> with a written hash or computed prop');

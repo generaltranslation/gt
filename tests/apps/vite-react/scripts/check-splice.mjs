@@ -26,7 +26,7 @@ const MIME_TYPES = {
   '.map': 'application/json; charset=utf-8',
 };
 
-function runBuild(outDir, emit, hashStrategy = 'chunk') {
+function runBuild(outDir, emit, hashStrategy = 'chunk', liveSwitch = true) {
   const result = spawnSync(
     process.execPath,
     [path.join(appRoot, 'node_modules/vite/bin/vite.js'), 'build'],
@@ -38,6 +38,7 @@ function runBuild(outDir, emit, hashStrategy = 'chunk') {
         GT_DELIVERY: 'splice',
         GT_SPLICE_EMIT: emit,
         GT_SPLICE_HASH_STRATEGY: hashStrategy,
+        ...(liveSwitch === false ? { GT_SPLICE_LIVE_SWITCH: 'false' } : {}),
         GT_OUT_DIR: outDir,
         GT_PROJECT_ID: DUMMY_PROJECT_ID,
       },
@@ -46,7 +47,7 @@ function runBuild(outDir, emit, hashStrategy = 'chunk') {
   );
   if (result.status !== 0) {
     throw new Error(
-      `Vite build (${emit}, ${hashStrategy} -> ${outDir}) failed:\n${result.stdout}\n${result.stderr}`
+      `Vite build (${emit}, ${hashStrategy}, liveSwitch=${liveSwitch} -> ${outDir}) failed:\n${result.stdout}\n${result.stderr}`
     );
   }
 }
@@ -121,13 +122,13 @@ const EXPECTED = {
   },
 };
 
-async function verifyPageRender(page, locale) {
+async function verifyPageRender(page, locale, { expectLazy = true } = {}) {
   const expected = EXPECTED[locale];
   await page.waitForFunction(
-    ([useGT, lazyNote]) =>
+    ([useGT, lazyNote, checkLazy]) =>
       document.body.innerText.includes(useGT) &&
-      document.body.innerText.includes(lazyNote),
-    [expected.useGT, expected.lazyNote]
+      (!checkLazy || document.body.innerText.includes(lazyNote)),
+    [expected.useGT, expected.lazyNote, expectLazy]
   );
   const bodyText = await page.evaluate(() => document.body.innerText);
   assert(
@@ -138,11 +139,13 @@ async function verifyPageRender(page, locale) {
     bodyText.includes(expected.useGT),
     `Expected ${locale} t\`\` string in body:\n${bodyText}`
   );
-  const lines = bodyText.split('\n').map((line) => line.trim());
-  assert(
-    lines.includes(expected.lazyPlural),
-    `Expected ${locale} lazy plural "${expected.lazyPlural}" on a line of its own in body:\n${bodyText}`
-  );
+  if (expectLazy) {
+    const lines = bodyText.split('\n').map((line) => line.trim());
+    assert(
+      lines.includes(expected.lazyPlural),
+      `Expected ${locale} lazy plural "${expected.lazyPlural}" on a line of its own in body:\n${bodyText}`
+    );
+  }
 }
 
 /** The requests a page makes, from now on. */
@@ -219,8 +222,10 @@ function inspectBuild(distDir) {
 const distA = path.join(appRoot, 'dist-splice-a');
 const distB = path.join(appRoot, 'dist-splice-b');
 const distStatic = path.join(appRoot, 'dist-splice-static');
+const distReload = path.join(appRoot, 'dist-splice-reload');
+const distStaticReload = path.join(appRoot, 'dist-splice-static-reload');
 
-for (const dir of [distA, distB, distStatic]) {
+for (const dir of [distA, distB, distStatic, distReload, distStaticReload]) {
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
@@ -328,29 +333,134 @@ try {
     );
     verifyRequests(requests, runtimeRequests('en'));
 
-    // Switch to fr via <LocaleSelector /> (sets generaltranslation.locale=fr and reloads)
+    // Plant sentinel to prove live switch performs ZERO page reloads
+    await page.evaluate(() => {
+      window.__gtSentinel = 'alive';
+    });
+
+    // Live-switch en -> fr via <LocaleSelector /> (no page reload, no chunk re-download)
     responses.length = 0;
     requests.length = 0;
-    await Promise.all([
-      page.waitForNavigation({ waitUntil: 'networkidle' }),
-      page.locator('select').selectOption('fr'),
-    ]);
+    await page.locator('select').selectOption('fr');
     await verifyPageRender(page, 'fr');
+    assert.equal(
+      await page.evaluate(() => window.__gtSentinel),
+      'alive',
+      'Expected en -> fr live switch without page reload'
+    );
     assert.equal(
       errors.length,
       0,
-      `Console/page errors on fr: ${errors.join('; ')}`
+      `Console/page errors on live switch fr: ${errors.join('; ')}`
     );
+    assert(
+      responses.some((r) => r.url.includes('/_gt/switch?locale=fr')),
+      'Expected /_gt/switch request on en -> fr live switch'
+    );
+    assert.deepEqual(
+      requests.filter((u) => new URL(u).pathname.endsWith('.js')),
+      [],
+      'Expected 0 JS chunk re-downloads on live switch en -> fr'
+    );
+
+    // Live-switch fr -> zh via <LocaleSelector />
+    responses.length = 0;
+    requests.length = 0;
+    await page.locator('select').selectOption('zh');
+    await verifyPageRender(page, 'zh');
     assert.equal(
-      responses.filter((r) => r.url.endsWith('.json')).length,
-      0,
-      'Expected 0 catalog .json requests on fr load'
+      await page.evaluate(() => window.__gtSentinel),
+      'alive',
+      'Expected fr -> zh live switch without page reload'
     );
-    verifyRequests(requests, runtimeRequests('fr'));
-    const frSplicedChunks = responses.filter((r) => r.url.includes('/_gt/fr/'));
+    assert(
+      responses.some((r) => r.url.includes('/_gt/switch?locale=zh')),
+      'Expected /_gt/switch request on fr -> zh live switch'
+    );
+    assert.deepEqual(
+      requests.filter((u) => new URL(u).pathname.endsWith('.js')),
+      [],
+      'Expected 0 JS chunk re-downloads on live switch fr -> zh'
+    );
+
+    // Live-switch zh -> en (already cached from initial load: 0 network requests!)
+    responses.length = 0;
+    requests.length = 0;
+    await page.locator('select').selectOption('en');
+    await verifyPageRender(page, 'en');
+    assert.equal(
+      await page.evaluate(() => window.__gtSentinel),
+      'alive',
+      'Expected zh -> en live switch without page reload'
+    );
+    assert.deepEqual(
+      requests,
+      [],
+      `Expected 0 network requests on cached zh -> en live switch, got ${requests.join(', ')}`
+    );
+
+    // Post-switch lazy chunk load: switch en -> fr first, then load LazyNote -> zero flash of English!
+    const deferredPage = await context.newPage();
+    deferredPage.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(msg.text());
+    });
+    deferredPage.on('pageerror', (err) => errors.push(err.message));
+    await deferredPage.goto(`${runtimeServer.origin}/?deferLazy=1`, {
+      waitUntil: 'networkidle',
+    });
+    await verifyPageRender(deferredPage, 'en', { expectLazy: false });
+    await deferredPage.locator('select').selectOption('fr');
+    await verifyPageRender(deferredPage, 'fr', { expectLazy: false });
+    await deferredPage.evaluate((englishLazy) => {
+      window.__gtSawEnglishLazy = false;
+      new window.MutationObserver(() => {
+        if (document.body.innerText.includes(englishLazy)) {
+          window.__gtSawEnglishLazy = true;
+        }
+      }).observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
+    }, EXPECTED.en.lazyNote);
+    await deferredPage.locator('[data-testid="load-lazy"]').click();
+    await verifyPageRender(deferredPage, 'fr', { expectLazy: true });
+    assert.equal(
+      await deferredPage.evaluate(() => window.__gtSawEnglishLazy),
+      false,
+      'Expected post-switch lazy chunk to render in fr with zero flash of en'
+    );
+    await deferredPage.close();
+
+    // Fresh visit with fr cookie still serves immutable /_gt/fr/ spliced chunks directly
+    const frContext = await browser.newContext();
+    await frContext.addCookies([
+      {
+        name: 'generaltranslation.locale',
+        value: 'fr',
+        url: runtimeServer.origin,
+      },
+    ]);
+    const frPage = await frContext.newPage();
+    const frResponses = [];
+    const frRequests = trackRequests(frPage);
+    frPage.on('response', (res) => {
+      frResponses.push({
+        url: res.url(),
+        status: res.status(),
+        cacheControl: res.headers()['cache-control'] ?? '',
+        cdnCacheControl: res.headers()['cdn-cache-control'] ?? '',
+      });
+    });
+    await frPage.goto(runtimeServer.origin, { waitUntil: 'networkidle' });
+    await verifyPageRender(frPage, 'fr');
+    verifyRequests(frRequests, runtimeRequests('fr'));
+    const frSplicedChunks = frResponses.filter((r) =>
+      r.url.includes('/_gt/fr/')
+    );
     assert(
       frSplicedChunks.length > 0,
-      'Expected at least one /_gt/fr/ spliced chunk'
+      'Expected at least one /_gt/fr/ spliced chunk on initial fr visit'
     );
     for (const chunk of frSplicedChunks) {
       assert.equal(chunk.status, 200);
@@ -360,41 +470,17 @@ try {
         'public, max-age=31536000, immutable'
       );
     }
-
-    // Switch to zh via <LocaleSelector />
-    responses.length = 0;
-    requests.length = 0;
-    await Promise.all([
-      page.waitForNavigation({ waitUntil: 'networkidle' }),
-      page.locator('select').selectOption('zh'),
-    ]);
-    await verifyPageRender(page, 'zh');
-    assert.equal(
-      errors.length,
-      0,
-      `Console/page errors on zh: ${errors.join('; ')}`
-    );
-    assert.equal(
-      responses.filter((r) => r.url.endsWith('.json')).length,
-      0,
-      'Expected 0 catalog .json requests on zh load'
-    );
-    verifyRequests(requests, runtimeRequests('zh'));
-    const zhSplicedChunks = responses.filter((r) => r.url.includes('/_gt/zh/'));
-    assert(
-      zhSplicedChunks.length > 0,
-      'Expected at least one /_gt/zh/ spliced chunk'
-    );
+    await frContext.close();
 
     await context.close();
     process.stdout.write(
-      'PASS: Runtime splice E2E (en -> fr -> zh via LocaleSelector, lazy chunk, 0 catalog or CDN fetches with GT_PROJECT_ID, no default-locale lazy chunk in fr/zh, immutable headers, 404 private headers)\n'
+      'PASS: Runtime splice liveSwitch E2E (en -> fr -> zh -> en zero reload & zero chunk re-download, /_gt/switch, cached en return, post-switch lazy chunk zero flash, fresh fr immutable chunks, 404 private headers)\n'
     );
   } finally {
     await runtimeServer.close();
   }
 
-  // 4. Static emit E2E via dumb static file server (zero gt-edge runtime!) + headless Chromium.
+  // 4. Static emit E2E with liveSwitch (default) via dumb static file server + headless Chromium.
   // hashStrategy 'locale' leaves a lazy chunk's own path out of the import map, where a module preload would fetch its default-locale copy
   runBuild('dist-splice-static', 'static', 'locale');
   assert(
@@ -404,6 +490,10 @@ try {
   assert(
     fs.existsSync(path.join(distStatic, '_headers')),
     'Static emit must write _headers'
+  );
+  assert(
+    listFilesRecursive(distStatic).some((f) => f.startsWith('_gt/slots/')),
+    'Static emit with liveSwitch must materialize _gt/slots/<locale>/<id>.json'
   );
 
   const staticLazyChunk = inspectBuild(distStatic);
@@ -442,7 +532,7 @@ try {
       assert.equal(
         jsonRequests.length,
         0,
-        `Expected 0 .json requests on static ${locale}`
+        `Expected 0 .json requests on initial static ${locale}`
       );
       verifyRequests(requests, {
         origin: staticServer.origin,
@@ -450,29 +540,134 @@ try {
         lazyChunk: staticLazyChunk,
       });
 
-      // Verify switching via <LocaleSelector /> navigates to the matching static document
+      // Live-switch fr -> zh -> fr on dumb static server using /_gt/slots/ with ZERO page reload!
       if (locale === 'fr') {
-        await Promise.all([
-          page.waitForNavigation({ waitUntil: 'networkidle' }),
-          page.locator('select').selectOption('zh'),
-        ]);
-        assert(
-          page.url().endsWith('/zh/index.html'),
-          `Expected static locale switch fr -> zh to navigate to /zh/index.html, got ${page.url()}`
-        );
+        await page.evaluate(() => {
+          window.__gtSentinel = 'static-alive';
+        });
+        requests.length = 0;
+        jsonRequests.length = 0;
+        await page.locator('select').selectOption('zh');
         await verifyPageRender(page, 'zh');
+        assert.equal(
+          await page.evaluate(() => window.__gtSentinel),
+          'static-alive',
+          'Expected static fr -> zh live switch without page reload'
+        );
+        assert(
+          jsonRequests.length > 0 &&
+            jsonRequests.every((u) => u.includes('/_gt/slots/zh/')),
+          `Expected static live switch to fetch /_gt/slots/zh/*.json, got ${jsonRequests.join(', ')}`
+        );
+        assert.deepEqual(
+          requests.filter((u) => new URL(u).pathname.endsWith('.js')),
+          [],
+          'Expected 0 JS chunk re-downloads on static live switch'
+        );
+
+        // Return zh -> fr: cached from initial fr document, 0 requests!
+        requests.length = 0;
+        await page.locator('select').selectOption('fr');
+        await verifyPageRender(page, 'fr');
+        assert.deepEqual(
+          requests,
+          [],
+          `Expected 0 requests returning to cached fr on static site, got ${requests.join(', ')}`
+        );
       }
       await context.close();
     }
+
+    // Post-switch deferred lazy chunk on dumb static server -> fetches /_gt/slots/fr/<id>.json in parallel, zero flash
+    const staticDeferredContext = await browser.newContext();
+    const staticDeferredPage = await staticDeferredContext.newPage();
+    await staticDeferredPage.goto(
+      `${staticServer.origin}/index.html?deferLazy=1`,
+      { waitUntil: 'networkidle' }
+    );
+    await verifyPageRender(staticDeferredPage, 'en', { expectLazy: false });
+    await staticDeferredPage.locator('select').selectOption('fr');
+    await verifyPageRender(staticDeferredPage, 'fr', { expectLazy: false });
+    await staticDeferredPage.evaluate((englishLazy) => {
+      window.__gtSawEnglishLazy = false;
+      new window.MutationObserver(() => {
+        if (document.body.innerText.includes(englishLazy)) {
+          window.__gtSawEnglishLazy = true;
+        }
+      }).observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
+    }, EXPECTED.en.lazyNote);
+    await staticDeferredPage.locator('[data-testid="load-lazy"]').click();
+    await verifyPageRender(staticDeferredPage, 'fr', { expectLazy: true });
+    assert.equal(
+      await staticDeferredPage.evaluate(() => window.__gtSawEnglishLazy),
+      false,
+      'Expected static post-switch lazy chunk to render in fr with zero flash'
+    );
+    await staticDeferredContext.close();
+
     process.stdout.write(
-      'PASS: Static emit E2E (hashStrategy locale; fresh en/fr/zh visits + LocaleSelector navigation on dumb static server, lazy chunk, 0 runtime proxy, 0 catalog or CDN fetches, no default-locale lazy chunk in fr/zh)\n'
+      'PASS: Static emit liveSwitch E2E (hashStrategy locale; fresh en/fr/zh visits + zero-reload /_gt/slots/ live switch + cached return + post-switch lazy chunk zero flash)\n'
     );
   } finally {
     await staticServer.close();
   }
+
+  // 5. Opt-out liveSwitch: false E2E (reload-on-switch for runtime & static)
+  runBuild('dist-splice-reload', 'runtime', 'chunk', false);
+  const reloadServer = await startServer(
+    createNodeListener({ root: distReload, documents: 'spa' }, (req, res) =>
+      serveStaticFile(distReload, req, res)
+    )
+  );
+  try {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.goto(reloadServer.origin, { waitUntil: 'networkidle' });
+    await verifyPageRender(page, 'en');
+    await Promise.all([
+      page.waitForNavigation({ waitUntil: 'networkidle' }),
+      page.locator('select').selectOption('fr'),
+    ]);
+    await verifyPageRender(page, 'fr');
+    await context.close();
+  } finally {
+    await reloadServer.close();
+  }
+
+  runBuild('dist-splice-static-reload', 'static', 'locale', false);
+  const staticReloadServer = await startServer((req, res) =>
+    serveStaticFile(distStaticReload, req, res)
+  );
+  try {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.goto(`${staticReloadServer.origin}/fr/index.html`, {
+      waitUntil: 'networkidle',
+    });
+    await verifyPageRender(page, 'fr');
+    await Promise.all([
+      page.waitForNavigation({ waitUntil: 'networkidle' }),
+      page.locator('select').selectOption('zh'),
+    ]);
+    assert(
+      page.url().endsWith('/zh/index.html'),
+      `Expected liveSwitch:false static switch fr -> zh to navigate to /zh/index.html, got ${page.url()}`
+    );
+    await verifyPageRender(page, 'zh');
+    await context.close();
+    process.stdout.write(
+      'PASS: liveSwitch: false opt-out E2E (runtime reload + static document navigation)\n'
+    );
+  } finally {
+    await staticReloadServer.close();
+  }
 } finally {
   if (browser) await browser.close();
-  for (const dir of [distA, distB, distStatic]) {
+  for (const dir of [distA, distB, distStatic, distReload, distStaticReload]) {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }

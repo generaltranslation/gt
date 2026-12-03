@@ -7,9 +7,68 @@ import {
 import type {
   GTConfig,
   GTSpliceDeliveryOptions,
+  GTSpliceLiveSwitchOptions,
 } from '../../config/pluginConfig';
 
 const SUPPORTED_FRAMEWORKS = new Set(['vite']);
+const JS_IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+const JS_RESERVED_WORDS = new Set([
+  'arguments',
+  'await',
+  'break',
+  'case',
+  'catch',
+  'class',
+  'const',
+  'continue',
+  'debugger',
+  'default',
+  'delete',
+  'do',
+  'else',
+  'enum',
+  'eval',
+  'export',
+  'extends',
+  'false',
+  'finally',
+  'for',
+  'function',
+  'if',
+  'implements',
+  'import',
+  'in',
+  'instanceof',
+  'interface',
+  'let',
+  'new',
+  'null',
+  'package',
+  'private',
+  'protected',
+  'public',
+  'return',
+  'static',
+  'super',
+  'switch',
+  'this',
+  'throw',
+  'true',
+  'try',
+  'typeof',
+  'var',
+  'void',
+  'while',
+  'with',
+  'yield',
+]);
+const RESERVED_SPLICE_IDENTIFIERS = new Set([
+  '__gt',
+  '__gtLive',
+  '__gtR',
+  '__gtL',
+]);
+const DEFAULT_LIVE_SWITCH_CALLEE = '__gtM';
 
 export type SpliceSlotKind = 'jsx' | 'tree';
 
@@ -21,12 +80,22 @@ export type SpliceSlotRecord = {
   defaultValue: unknown;
 };
 
+/** Resolved live-switch settings matching gt-edge's manifest contract. */
+export type SpliceLiveSwitchSettings = {
+  callee: string;
+  slotsPrefix: string;
+  switchPath: string;
+  maxBatch: number;
+  slotsCacheControl: string;
+};
+
 /** Where gt-edge serves a build's chunks and headers from, and how it reads them. */
 export type SpliceEdgeSettings = {
   chunkPrefix: string;
   headersPrefix: string;
   localeHeader: string;
   headerDeclaration: string;
+  liveSwitch: SpliceLiveSwitchSettings | null;
 };
 
 /** What a build that splices translations shares between its hooks. */
@@ -42,6 +111,10 @@ export type SpliceTranslationsState = {
   documents: 'spa' | false;
   cookieName: string;
   enableI18nCookieName: string;
+  /** Raw liveSwitch options given by the user, or null when liveSwitch is disabled. */
+  liveSwitchOptions: GTSpliceLiveSwitchOptions | null;
+  /** Live-switch helper identifier available during module transforms, or null when disabled. */
+  liveSwitchCallee: string | null;
   /** The edge settings the build was given, which hydrateSpliceDefaults completes */
   edgeOptions: Partial<
     Pick<SpliceEdgeSettings, 'chunkPrefix' | 'headersPrefix' | 'localeHeader'>
@@ -93,13 +166,50 @@ export function resolveSpliceConfig(
       ),
     };
   }
-  if (options.liveSwitch) {
-    return {
-      error: createSpliceConfigError(
-        'live locale switching is not supported yet',
-        'Remove liveSwitch; a locale change reloads the page'
-      ),
-    };
+  let liveSwitchOptions: GTSpliceLiveSwitchOptions | null = null;
+  if (options.liveSwitch !== false) {
+    const raw =
+      typeof options.liveSwitch === 'object' && options.liveSwitch !== null
+        ? options.liveSwitch
+        : {};
+    if (raw.callee !== undefined) {
+      if (!JS_IDENTIFIER.test(raw.callee)) {
+        return {
+          error: createSpliceConfigError(
+            `liveSwitch.callee "${raw.callee}" is not a valid JavaScript identifier`,
+            'Set liveSwitch.callee to a valid JavaScript identifier such as "__gtM"'
+          ),
+        };
+      }
+      if (JS_RESERVED_WORDS.has(raw.callee)) {
+        return {
+          error: createSpliceConfigError(
+            `liveSwitch.callee "${raw.callee}" is a reserved JavaScript keyword`,
+            'Set liveSwitch.callee to a non-reserved JavaScript identifier such as "__gtM"'
+          ),
+        };
+      }
+      if (RESERVED_SPLICE_IDENTIFIERS.has(raw.callee)) {
+        return {
+          error: createSpliceConfigError(
+            `liveSwitch.callee "${raw.callee}" collides with a reserved splice runtime identifier`,
+            'Choose a different identifier for liveSwitch.callee such as "__gtM"'
+          ),
+        };
+      }
+    }
+    if (
+      raw.maxBatch !== undefined &&
+      (!Number.isSafeInteger(raw.maxBatch) || raw.maxBatch <= 0)
+    ) {
+      return {
+        error: createSpliceConfigError(
+          `liveSwitch.maxBatch must be a positive integer`,
+          'Set liveSwitch.maxBatch to a positive integer'
+        ),
+      };
+    }
+    liveSwitchOptions = { ...raw };
   }
   const output = gtConfig?.files?.gt?.output;
   if (!output?.includes('[locale]')) {
@@ -133,6 +243,11 @@ export function resolveSpliceConfig(
     cookieName: options.cookieName ?? defaultLocaleCookieName,
     enableI18nCookieName:
       options.enableI18nCookieName ?? defaultEnableI18nCookieName,
+    liveSwitchOptions,
+    liveSwitchCallee:
+      liveSwitchOptions === null
+        ? null
+        : (liveSwitchOptions.callee ?? DEFAULT_LIVE_SWITCH_CALLEE),
     edgeOptions: {
       chunkPrefix: options.chunkPrefix,
       headersPrefix: options.headersPrefix,
@@ -164,12 +279,28 @@ export async function hydrateSpliceDefaults(
       )
     );
   }
-  const { edgeOptions } = state;
+  const { edgeOptions, liveSwitchOptions } = state;
+  const chunkPrefix = edgeOptions.chunkPrefix ?? edge.DEFAULT_CHUNK_PREFIX;
+  const liveSwitch: SpliceLiveSwitchSettings | null =
+    liveSwitchOptions === null
+      ? null
+      : {
+          callee: liveSwitchOptions.callee ?? edge.DEFAULT_LIVE_SWITCH_CALLEE,
+          slotsPrefix: liveSwitchOptions.slotsPrefix ?? `${chunkPrefix}/slots`,
+          switchPath: liveSwitchOptions.switchPath ?? `${chunkPrefix}/switch`,
+          maxBatch:
+            liveSwitchOptions.maxBatch ?? edge.DEFAULT_LIVE_SWITCH_MAX_BATCH,
+          slotsCacheControl:
+            liveSwitchOptions.slotsCacheControl ??
+            edge.DEFAULT_SLOTS_CACHE_CONTROL,
+        };
+  state.liveSwitchCallee = liveSwitch?.callee ?? null;
   state.edge = {
-    chunkPrefix: edgeOptions.chunkPrefix ?? edge.DEFAULT_CHUNK_PREFIX,
+    chunkPrefix,
     headersPrefix: edgeOptions.headersPrefix ?? edge.DEFAULT_HEADERS_PREFIX,
     localeHeader: edgeOptions.localeHeader ?? edge.DEFAULT_LOCALE_HEADER,
     headerDeclaration: edge.DEFAULT_HEADER_DECLARATION,
+    liveSwitch,
   };
   return state.edge;
 }

@@ -122,10 +122,24 @@ export type GTSplitDeliveryOptions = {
   mode: 'split';
 } & Omit<SplitTranslationsOptions, 'enabled'>;
 
+/** Options for mutable chunk slots (`liveSwitch`) in `delivery: { mode: 'splice' }`. */
+export type GTSpliceLiveSwitchOptions = {
+  /** Global helper wrapping chunk slot arrays. Defaults to `'__gtM'`. */
+  callee?: string;
+  /** URL prefix for per-chunk slot JSON files. Defaults to `${chunkPrefix}/slots`. */
+  slotsPrefix?: string;
+  /** URL path for batched slot fetches in runtime mode. Defaults to `${chunkPrefix}/switch`. */
+  switchPath?: string;
+  /** Maximum chunk IDs per batch request. Defaults to `100`. */
+  maxBatch?: number;
+  /** Cache-Control header value for slot responses. Defaults to gt-edge's default. */
+  slotsCacheControl?: string;
+};
+
 /**
  * `delivery: { mode: 'splice' }`, for production builds of single-page apps
  * on `gt-react` with Vite: each `<T>` and static `t` template reads its
- * message from a slot of a one-line header, `const __gt=[...];`, which the
+ * message from a slot of a one-line header, `const __gt=...;`, which the
  * build writes at the top of each JavaScript chunk in the default locale and
  * as a JSON file per locale under `headersPrefix`, with a `gt-edge` manifest.
  * `gt-edge` swaps the header for a locale's when it serves the chunk, or, with
@@ -147,8 +161,11 @@ export type GTSpliceDeliveryOptions = {
    * localized chunks resolve without an import map entry.
    */
   hashStrategy?: 'chunk' | 'locale';
-  /** Live locale switching, which the build does not support yet. */
-  liveSwitch?: boolean | { callee?: string };
+  /**
+   * Live locale switching via mutable chunk slots (default: `true`).
+   * Set to `false` to opt out and reload the page on locale switch.
+   */
+  liveSwitch?: boolean | GTSpliceLiveSwitchOptions;
   /** Where localized chunks are served from. Defaults to `/_gt`. */
   chunkPrefix?: string;
   /** Where headers, documents and the manifest are written. Defaults to `/_gt-headers`. */

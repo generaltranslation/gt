@@ -8,7 +8,7 @@ import { useLocaleSelector } from './useLocaleSelector';
  * @param {CustomMapping} [customMapping] - An optional object to map locales to custom display names, emojis, or other properties.
  * @returns {React.ReactElement | null} The rendered locale dropdown component or null to prevent rendering.
  */
-export const LocaleSelector = forwardRef<
+export const LocaleSelector = /* @__PURE__ */ forwardRef<
   HTMLSelectElement,
   LocaleSelectorProps
 >(function LocaleSelector({ locales: _locales, ...props }, ref) {

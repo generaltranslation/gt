@@ -140,6 +140,7 @@ export type {
   GTDeliveryConfig,
   GTInlineDeliveryOptions,
   GTSpliceDeliveryOptions,
+  GTSpliceLiveSwitchOptions,
   GTSplitDeliveryOptions,
 } from './config/pluginConfig';
 import {
@@ -519,11 +520,17 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
           }
 
           // The passes start from an import of a GT package, so a file that names none is not parsed
+          const spliceCallee =
+            state.settings.spliceTranslations?.liveSwitchCallee;
           if (
             !state.settings.enableAutoJsxInjection &&
             !FOLLOWED_SOURCES.some((source) => code.includes(source)) &&
             !ESCAPED_SPECIFIER.test(code) &&
-            !(state.settings.spliceTranslations && code.includes('__gt'))
+            !(
+              state.settings.spliceTranslations &&
+              (code.includes('__gt') ||
+                (spliceCallee != null && code.includes(spliceCallee)))
+            )
           ) {
             return null;
           }
@@ -634,7 +641,12 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
           let spliceChanged = false;
           if (state.settings.spliceTranslations !== undefined) {
             const droppedLoader = dropSpliceCatalogLoader(ast);
-            const renamedCollisions = renameSpliceHeaderCollisions(ast);
+            const renamedCollisions = renameSpliceHeaderCollisions(
+              ast,
+              state.settings.spliceTranslations.liveSwitchCallee
+                ? [state.settings.spliceTranslations.liveSwitchCallee]
+                : []
+            );
             spliceChanged = droppedLoader || renamedCollisions;
           }
 

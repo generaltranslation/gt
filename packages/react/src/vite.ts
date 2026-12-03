@@ -45,7 +45,15 @@ export type GTReactDeliveryConfig =
       mode: 'splice';
       emit?: 'runtime' | 'static';
       hashStrategy?: 'chunk' | 'locale';
-      liveSwitch?: boolean | { callee?: string };
+      liveSwitch?:
+        | boolean
+        | {
+            callee?: string;
+            slotsPrefix?: string;
+            switchPath?: string;
+            maxBatch?: number;
+            slotsCacheControl?: string;
+          };
       chunkPrefix?: string;
       headersPrefix?: string;
       routing?: 'cookie' | 'path' | 'header' | 'custom';

@@ -43,7 +43,8 @@ export function buildPrecomputedCall({
   bindings: Binding[];
   /**
    * The slot placeholder of a build that splices translations: the call then
-   * passes it as its tree, with `$_spliced` and without its hash.
+   * passes it as its tree with `$_spliced` and keeps `$_hash` for nested-provider
+   * catalog fallback when a provider locale differs from the page's slot locale.
    */
   splicedSlot?: string;
 }): t.CallExpression | undefined {
@@ -87,14 +88,12 @@ export function buildPrecomputedCall({
     : undefined;
 
   const message = t.objectExpression([
+    t.objectProperty(
+      t.identifier(TRANSLATION_OPTION_KEYS.$_hash),
+      t.stringLiteral(hash)
+    ),
     ...(splicedSlot === undefined
-      ? [
-          t.objectProperty(
-            t.identifier(TRANSLATION_OPTION_KEYS.$_hash),
-            t.stringLiteral(hash)
-          ),
-          t.objectProperty(t.identifier(TREE_KEY), t.valueToNode(tree)),
-        ]
+      ? [t.objectProperty(t.identifier(TREE_KEY), t.valueToNode(tree))]
       : [
           t.objectProperty(
             t.identifier(TREE_KEY),

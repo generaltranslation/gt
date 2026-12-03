@@ -8,6 +8,8 @@ const spliceEmit =
   process.env.GT_SPLICE_EMIT === 'static' ? 'static' : 'runtime';
 const hashStrategy =
   process.env.GT_SPLICE_HASH_STRATEGY === 'locale' ? 'locale' : 'chunk';
+const liveSwitch =
+  process.env.GT_SPLICE_LIVE_SWITCH === 'false' ? false : undefined;
 
 export default defineConfig({
   plugins: [
@@ -18,6 +20,7 @@ export default defineConfig({
               mode: 'splice',
               emit: spliceEmit,
               hashStrategy,
+              ...(liveSwitch !== undefined ? { liveSwitch } : {}),
             },
           }
         : undefined

@@ -20,6 +20,7 @@ vi.mock('react', async (importOriginal) => ({
 }));
 
 vi.mock('../../../hooks/condition-store', () => ({
+  getLiveSwitch: () => undefined,
   useLocale: () => conditions.locale,
   useEnableI18n: () => conditions.enableI18n,
 }));
@@ -30,6 +31,11 @@ vi.mock('../../../hooks/i18n-config', () => ({
 
 vi.mock('../../../hooks/external-store', () => ({
   useTranslate: vi.fn(),
+}));
+
+vi.mock('../../../i18n-store/useI18nStore', () => ({
+  useI18nStore: () => ({ getTranslateSnapshot: vi.fn() }),
+  useTranslationsSnapshot: () => ({}),
 }));
 
 type TestGlobal = typeof globalThis & {

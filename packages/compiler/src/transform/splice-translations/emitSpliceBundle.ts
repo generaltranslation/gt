@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import path from 'node:path';
+import traverse from '@babel/traverse';
 import { validateMessageTree, type MessageTree } from '@generaltranslation/icu';
 import { checkTranslation } from '@generaltranslation/icu/convert';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
@@ -14,15 +16,19 @@ import type { MaterializeStaticResult } from 'gt-edge/static' with {
 import {
   moveChunkMap,
   type BundledChunk,
+  type Replacement,
 } from '../chunk-translations/chunkSourceMap';
 import { loadTranslationFiles } from '../chunk-translations/loadTranslationFiles';
 import {
   hydrateSpliceDefaults,
+  type SpliceLiveSwitchSettings,
   type SpliceTranslationsState,
 } from './resolveSpliceConfig';
 import {
   compareStrings,
+  computeChunkId,
   formatSpliceHeader,
+  parseChunkAst,
   replaceSlotPlaceholders,
   stringifySlots,
 } from './rewriteSpliceChunk';
@@ -62,6 +68,14 @@ type SpliceBootstrapConfig = {
   defaultLocale: string;
   cookieName: string;
   enableI18nCookieName: string;
+};
+
+type LiveSwitchBootstrapConfig = SpliceBootstrapConfig & {
+  callee: string;
+  slotsPrefix: string;
+  switchPath: string | null;
+  maxBatch: number;
+  isStatic: boolean;
 };
 
 const CONTENT_HASH_LENGTH = 12;
@@ -110,9 +124,10 @@ export async function emitSpliceBundle(
   { base, cspNonce }: { base: string; cspNonce?: string }
 ): Promise<SpliceBundleResult> {
   const edge = await hydrateSpliceDefaults(state);
+  const liveSwitch = edge.liveSwitch;
   const chunks = Object.values(bundle).filter(isChunk);
   const translated = new Map<string, readonly string[]>();
-  const bodyHashes = new Map<string, string>();
+  const chunkIds = new Map<string, string>();
   for (const chunk of chunks) {
     if (
       chunk.code.includes(SLOT_PLACEHOLDER_PREFIX) &&
@@ -129,16 +144,29 @@ export async function emitSpliceBundle(
       state.chunkSlots.set(chunk.fileName, slotHashes);
     }
     translated.set(chunk.fileName, slotHashes);
-    const header = formatSpliceHeader(state, slotHashes);
-    const body = chunk.code.startsWith(header)
-      ? chunk.code.slice(header.length)
-      : chunk.code;
-    bodyHashes.set(chunk.fileName, hashContent(body));
-    writeHeader(bundle, chunk, header);
+    if (liveSwitch) {
+      chunkIds.set(chunk.fileName, computeChunkId(slotHashes));
+    }
   }
   const files = [...translated.keys()].sort(compareStrings);
   const cycle = findImportCycle(chunks, files);
   if (cycle) throw new Error(createImportCycleError(cycle));
+
+  if (liveSwitch) {
+    wrapDynamicImportsForLiveSwitch(bundle, chunks, chunkIds, liveSwitch);
+  }
+
+  const bodyHashes = new Map<string, string>();
+  for (const file of files) {
+    const chunk = bundle[file] as SpliceChunk;
+    const slotHashes = translated.get(file)!;
+    const header = formatSpliceHeader(state, slotHashes);
+    const body = chunk.code.startsWith(header)
+      ? chunk.code.slice(header.length)
+      : chunk.code;
+    bodyHashes.set(file, hashContent(body));
+    writeHeader(bundle, chunk, header);
+  }
   const headerLocation = findHeaderLocation(
     files.map((file) => bundle[file] as SpliceChunk),
     edge.headerDeclaration
@@ -150,7 +178,51 @@ export async function emitSpliceBundle(
   const headersDir = stripLeadingSlash(edge.headersPrefix);
   const emitted = new Set<string>();
   const chunkEntries: Record<string, GTChunkEntry> = {};
-  for (const file of files) chunkEntries[`/${file}`] = { locales: {} };
+  for (const file of files) {
+    chunkEntries[`/${file}`] = liveSwitch
+      ? {
+          id: chunkIds.get(file)!,
+          slots: translated.get(file)!.length,
+          locales: {},
+        }
+      : { locales: {} };
+  }
+  if (liveSwitch) {
+    const defaultHeaders = files.map((file) => {
+      const slots = translated
+        .get(file)!
+        .map((hash) => state.slots.get(hash)?.defaultValue ?? null);
+      const json = stringifySlots(slots);
+      const bodyHash = bodyHashes.get(file) ?? '';
+      return {
+        file,
+        json,
+        headerHash: hashContent(json),
+        chunkHash: hashContent(`${bodyHash}\n${json}`),
+      };
+    });
+    const defaultLocaleHash =
+      state.hashStrategy === 'locale'
+        ? hashContent(
+            defaultHeaders
+              .map(
+                ({ file, chunkHash, json }) => `/${file}\n${chunkHash}\n${json}`
+              )
+              .join('\n')
+          )
+        : undefined;
+    for (const { file, json, headerHash, chunkHash } of defaultHeaders) {
+      const headerFile = `${headersDir}/${state.defaultLocale}/${headerHash}.json`;
+      if (!emitted.has(headerFile)) {
+        emitted.add(headerFile);
+        context.emitFile({ type: 'asset', fileName: headerFile, source: json });
+      }
+      chunkEntries[`/${file}`].locales[state.defaultLocale] = {
+        hash: defaultLocaleHash ?? chunkHash,
+        headerFile: `/${headerFile}`,
+      };
+    }
+  }
   // The hash in the URL of each translated chunk, by locale
   const urlHashes = new Map<string, Map<string, string>>();
   for (const locale of state.targetLocales) {
@@ -212,21 +284,35 @@ export async function emitSpliceBundle(
       typeof html.source === 'string'
         ? html.source
         : new TextDecoder().decode(html.source);
-    // gt-edge reads the enable-i18n cookie itself, so only static documents navigate between locales
-    const makeBootstrap = (locale: string): SpliceBootstrapConfig | undefined =>
-      state.emit === 'static'
-        ? {
+    const makeBootstrapScript = (locale: string): string | undefined => {
+      if (liveSwitch) {
+        return renderLiveSwitchScript({
+          locale,
+          defaultLocale: state.defaultLocale,
+          cookieName: state.cookieName,
+          enableI18nCookieName: state.enableI18nCookieName,
+          callee: liveSwitch.callee,
+          slotsPrefix: liveSwitch.slotsPrefix,
+          switchPath: state.emit === 'static' ? null : liveSwitch.switchPath,
+          maxBatch: liveSwitch.maxBatch,
+          isStatic: state.emit === 'static',
+        });
+      }
+      // gt-edge reads the enable-i18n cookie itself, so without liveSwitch only static documents navigate between locales
+      return state.emit === 'static'
+        ? renderSpliceBootstrapScript({
             locale,
             defaultLocale: state.defaultLocale,
             cookieName: state.cookieName,
             enableI18nCookieName: state.enableI18nCookieName,
-          }
+          })
         : undefined;
+    };
     html.source = localizeDocument(source, {
       base,
       localizedUrls: new Map(),
       imports: {},
-      spliceBootstrap: makeBootstrap(state.defaultLocale),
+      bootstrapScript: makeBootstrapScript(state.defaultLocale),
       cspNonce,
     });
     documents[state.defaultLocale] = `/${html.fileName}`;
@@ -246,7 +332,7 @@ export async function emitSpliceBundle(
           urlHashes: urlHashes.get(locale)!,
           mapsEveryChunk: state.hashStrategy === 'chunk',
         }),
-        spliceBootstrap: makeBootstrap(locale),
+        bootstrapScript: makeBootstrapScript(locale),
         cspNonce,
       });
       const fileName = `${headersDir}/${locale}/${html.fileName}`;
@@ -274,7 +360,7 @@ export async function emitSpliceBundle(
     localeHeader: edge.localeHeader,
     chunks: chunkEntries,
     documents,
-    liveSwitch: null,
+    liveSwitch,
     buildId,
   };
   const manifest = defineManifest(input);
@@ -339,6 +425,122 @@ function writeHeader(bundle: SpliceBundle, chunk: SpliceChunk, header: string) {
   const code = chunk.code;
   chunk.code = header + code;
   moveChunkMap(bundle, chunk, code, [{ start: 0, end: 0, content: header }]);
+}
+
+function resolveChunkImport(
+  importerFileName: string,
+  specifier: string
+): string | undefined {
+  if (specifier.startsWith('./') || specifier.startsWith('../')) {
+    return path.posix.join(path.posix.dirname(importerFileName), specifier);
+  }
+  if (specifier.startsWith('/')) {
+    return path.posix.normalize(specifier.slice(1));
+  }
+  return undefined;
+}
+
+/**
+ * Wraps static-specifier `import(...)` expressions targeting chunks that reach
+ * at least one translated chunk so post-switch lazy loads pre-fetch slots in
+ * parallel with the JS chunk.
+ */
+function wrapDynamicImportsForLiveSwitch(
+  bundle: SpliceBundle,
+  chunks: readonly SpliceChunk[],
+  chunkIds: ReadonlyMap<string, string>,
+  liveSwitch: SpliceLiveSwitchSettings
+): void {
+  const staticGraph = new Map<string, readonly string[]>(
+    chunks.map((chunk) => [chunk.fileName, chunk.imports ?? []])
+  );
+  const reachableFilesByChunk = new Map<string, ReadonlySet<string>>();
+  const getReachableFiles = (startFile: string): ReadonlySet<string> => {
+    const cached = reachableFilesByChunk.get(startFile);
+    if (cached !== undefined) return cached;
+    const visited = new Set<string>();
+    const stack = [startFile];
+    while (stack.length) {
+      const file = stack.pop()!;
+      if (visited.has(file)) continue;
+      visited.add(file);
+      const imports = staticGraph.get(file);
+      if (imports) {
+        for (const dep of imports) {
+          if (!visited.has(dep)) stack.push(dep);
+        }
+      }
+    }
+    reachableFilesByChunk.set(startFile, visited);
+    return visited;
+  };
+  const getNewTranslatedIds = (
+    importerFile: string,
+    targetFile: string
+  ): string[] => {
+    const loaded = getReachableFiles(importerFile);
+    const ids = new Set<string>();
+    for (const file of getReachableFiles(targetFile)) {
+      if (loaded.has(file)) continue;
+      const id = chunkIds.get(file);
+      if (id !== undefined) ids.add(id);
+    }
+    return [...ids].sort(compareStrings);
+  };
+
+  const callee = liveSwitch.callee;
+  for (const chunk of chunks) {
+    const dynamicTargets = chunk.dynamicImports;
+    if (!dynamicTargets?.length) continue;
+    if (
+      !dynamicTargets.some(
+        (target) => getNewTranslatedIds(chunk.fileName, target).length > 0
+      )
+    ) {
+      continue;
+    }
+    const ast = parseChunkAst(chunk.code);
+    const spans: Array<{ start: number; end: number; ids: string[] }> = [];
+    traverse(ast, {
+      CallExpression(callPath) {
+        const { node } = callPath;
+        if (node.callee.type !== 'Import') return;
+        const firstArg = node.arguments[0];
+        if (!firstArg || firstArg.type !== 'StringLiteral') return;
+        if (node.start == null || node.end == null) return;
+        const resolved = resolveChunkImport(chunk.fileName, firstArg.value);
+        if (!resolved || !staticGraph.has(resolved)) return;
+        const ids = getNewTranslatedIds(chunk.fileName, resolved);
+        if (!ids.length) return;
+        spans.push({ start: node.start, end: node.end, ids });
+      },
+    });
+    if (!spans.length) continue;
+    spans.sort((a, b) => a.start - b.start);
+    const replacements: Replacement[] = [];
+    let rewritten = '';
+    let cursor = 0;
+    for (const { start, end, ids } of spans) {
+      if (start < cursor) continue;
+      const open = `${callee}.i(()=>`;
+      const close = `,${JSON.stringify(ids)})`;
+      rewritten +=
+        chunk.code.slice(cursor, start) +
+        open +
+        chunk.code.slice(start, end) +
+        close;
+      replacements.push(
+        { start, end: start, content: open },
+        { start: end, end: end, content: close }
+      );
+      cursor = end;
+    }
+    if (!replacements.length) continue;
+    rewritten += chunk.code.slice(cursor);
+    const original = chunk.code;
+    chunk.code = rewritten;
+    moveChunkMap(bundle, chunk, original, replacements);
+  }
 }
 
 /**
@@ -517,13 +719,13 @@ function localizeDocument(
     base,
     localizedUrls,
     imports,
-    spliceBootstrap,
+    bootstrapScript,
     cspNonce,
   }: {
     base: string;
     localizedUrls: ReadonlyMap<string, string>;
     imports: Record<string, string>;
-    spliceBootstrap?: SpliceBootstrapConfig;
+    bootstrapScript?: string;
     cspNonce?: string;
   }
 ): string {
@@ -639,8 +841,8 @@ function localizeDocument(
   if (Object.keys(imports).length) {
     injected += `<script type="importmap"${nonceAttr}>${escapeInlineJson({ imports })}</script>`;
   }
-  if (spliceBootstrap) {
-    injected += `<script${nonceAttr}>${renderSpliceBootstrapScript(spliceBootstrap)}</script>`;
+  if (bootstrapScript) {
+    injected += `<script${nonceAttr}>${bootstrapScript}</script>`;
   }
   if (injected) {
     const insertAt =
@@ -680,6 +882,57 @@ function renderSpliceBootstrapScript(config: SpliceBootstrapConfig): string {
     `var n=(t===${def}?p:"/"+t+p)+l.search+l.hash;` +
     `if(n!==l.pathname+l.search+l.hash)l.assign(n);else l.reload();` +
     `};`
+  );
+}
+
+export function renderLiveSwitchScript(
+  config: LiveSwitchBootstrapConfig
+): string {
+  const def = escapeInlineJson(config.defaultLocale);
+  const init = escapeInlineJson(config.locale);
+  const slotsPrefix = escapeInlineJson(config.slotsPrefix);
+  const switchPath =
+    config.switchPath === null ? 'null' : escapeInlineJson(config.switchPath);
+  const maxBatch = String(config.maxBatch);
+  const isStatic = config.isStatic ? '1' : '0';
+  const cookie = escapeInlineJson(
+    `${config.cookieName}=${encodeURIComponent(config.locale)};path=/;SameSite=Lax`
+  );
+  const disabled = `/(?:^|;\\s*)${escapeRegExp(config.enableI18nCookieName)}=false(?:;|$)/`;
+  const saved = `/(?:^|;\\s*)${escapeRegExp(config.cookieName)}=([^;]*)/`;
+  return (
+    `(function(){` +
+    `var D=${def},I=${init},S=${isStatic},P=${slotsPrefix},W=${switchPath},B=${maxBatch};` +
+    `var C=typeof document!=="undefined"?document.cookie:"",E=!${disabled}.test(C),A=I;` +
+    `if(S){if(E){document.cookie=${cookie};window.__gtL=I;}else{var m=${saved}.exec(C);if(m)try{window.__gtL=decodeURIComponent(m[1]);}catch(e){}A=window.__gtL||I;}}` +
+    `var cur=E?I:D,al=cur,cl=A,ce=E,ca=Object.create(null),rg=Object.create(null),inf=Object.create(null),sb=new Set(),vr=0,sq=0,sl,eo;` +
+    `function nt(){vr++;sb.forEach(function(f){f();});}` +
+    `function fb(tl,en){if(!S){location.reload();return;}var t=en?tl:D,l=location,p=l.pathname;` +
+    `if(I!==D){var pre="/"+I;if(p===pre)p="/";else if(p.indexOf(pre+"/")===0)p=p.slice(pre.length);}` +
+    `if(p[0]!=="/")p="/"+p;var n=(t===D?p:"/"+t+p)+l.search+l.hash;if(n!==l.pathname+l.search+l.hash)l.assign(n);else l.reload();}` +
+    `function pt(e,nx,lc){if(!Array.isArray(nx)||nx.length!==e.s.length)return false;for(var i=0;i<nx.length;i++)e.s[i]=nx[i];e.l=lc;return true;}` +
+    `function ap(lc,ids){var mp=ca[lc];if(!mp)return false;for(var i=0;i<ids.length;i++){var id=ids[i],ls=rg[id];if(!ls)continue;var nx=mp[id];for(var j=0;j<ls.length;j++){if(ls[j].l===lc)continue;if(!pt(ls[j],nx,lc))return false;}}return true;}` +
+    `function f1(lc,id){return fetch(P+"/"+encodeURIComponent(lc)+"/"+encodeURIComponent(id)+".json").then(function(r){if(!r.ok)throw new Error("slot "+r.status);return r.json();}).then(function(a){if(!Array.isArray(a))throw new Error("slot format");(ca[lc]||(ca[lc]=Object.create(null)))[id]=a;});}` +
+    `function fB(lc,bt){return fetch(W+"?locale="+encodeURIComponent(lc)+"&chunks="+bt.map(encodeURIComponent).join(",")).then(function(r){if(r.status===404||r.status===405)return Promise.all(bt.map(function(id){return f1(lc,id);}));if(!r.ok)throw new Error("switch "+r.status);return r.json().then(function(d){var slt=d&&d.slots;if(!slt||typeof slt!=="object")throw new Error("switch format");var mp=ca[lc]||(ca[lc]=Object.create(null));for(var i=0;i<bt.length;i++){var id=bt[i],a=slt[id];if(!Array.isArray(a))throw new Error("missing slot "+id);mp[id]=a;}});});}` +
+    `function en(lc,ids){var mp=ca[lc],wt=[],ms=[],sn=Object.create(null);for(var i=0;i<ids.length;i++){var id=ids[i];if(sn[id]||(mp&&mp[id]))continue;sn[id]=1;var k=lc+"\\0"+id;if(inf[k])wt.push(inf[k]);else ms.push(id);}if(ms.length){ms.sort();for(var b=0;b<ms.length;b+=B){var slc=ms.slice(b,b+B),p=W?fB(lc,slc):Promise.all(slc.map(function(id){return f1(lc,id);}));wt.push(p);for(var j=0;j<slc.length;j++){(function(id,pr){var k=lc+"\\0"+id;inf[k]=pr;pr.then(function(){if(inf[k]===pr)delete inf[k];},function(){if(inf[k]===pr)delete inf[k];});})(slc[j],p);}}}return wt.length?Promise.all(wt).then(function(){}):Promise.resolve();}` +
+    `function M(id,lc,ar){var mp=ca[lc]||(ca[lc]=Object.create(null));if(!mp[id])mp[id]=ar.slice();var e={s:ar,l:lc};(rg[id]||(rg[id]=[])).push(e);if(cur!==lc){var tg=cur,cd=ca[tg]&&ca[tg][id];if(cd){if(!pt(e,cd,tg))fb(A,eo!==false);}else{en(tg,[id]).then(function(){if(cur!==tg)return;var nx=ca[tg]&&ca[tg][id];if(pt(e,nx,tg))nt();else fb(A,eo!==false);},function(){if(cur===tg)fb(A,eo!==false);});}}return ar;}` +
+    `M.i=function(ld,ids){function go(n){if(cur===I)return ld();var tg=cur;return en(tg,ids).catch(function(){}).then(function(){return cur===tg||n>4?ld():go(n+1);});}return go(0);};` +
+    `function sw(slc,ll,eb){var ms=++sq,ids=[];for(var id in rg){var ls=rg[id];for(var j=0;j<ls.length;j++){if(ls[j].l!==slc){ids.push(id);break;}}}if(!ids.length&&slc===cur&&ll===cl&&eb===ce)return Promise.resolve();if(sl===undefined)sl=cl;if(eo===undefined&&eb!==ce)eo=ce;cur=slc;A=ll;` +
+    `var dn=function(){if(sq!==ms)return;if(ids.length&&!ap(slc,ids)){fb(ll,eb);return;}al=slc;cl=ll;ce=eb;sl=ll;if(eo!==undefined||eb!==true)eo=eb;if(typeof document!=="undefined"&&document.documentElement)document.documentElement.lang=eb?ll:D;nt();};` +
+    `var ac=true,mp=ca[slc];for(var i=0;i<ids.length;i++){if(!mp||!mp[ids[i]]){ac=false;break;}}if(ac){dn();return Promise.resolve();}return en(slc,ids).then(dn,function(){if(sq===ms)fb(ll,eb);});}` +
+    `window.${config.callee}=M;` +
+    `window.__gtLive={` +
+    `s:function(l){var eb=eo===undefined?ce:eo;return sw(eb?l:D,l,eb);},` +
+    `e:function(b){var eb=Boolean(b);return sw(eb?A:D,A,eb);},` +
+    `r:function(s){var eb=s.enableI18n!==false,l=s.locale||A;return sw(eb?l:D,l,eb);},` +
+    `u:function(f){sb.add(f);return function(){sb.delete(f);};},` +
+    `v:function(){return vr;},` +
+    `l:function(){return sl;},` +
+    `g:function(){return eo;},` +
+    `c:function(){return al;}` +
+    `};` +
+    `window.__gtR=function(s){return window.__gtLive.r(s);};` +
+    `})();`
   );
 }
 

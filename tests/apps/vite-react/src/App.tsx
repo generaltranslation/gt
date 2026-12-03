@@ -1,4 +1,4 @@
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { LocaleSelector, T, Var, t, useLocale } from 'gt-react';
 
 const LazyNote = lazy(() =>
@@ -7,6 +7,11 @@ const LazyNote = lazy(() =>
 
 function Demo() {
   const locale = useLocale();
+  const [showLazy, setShowLazy] = useState(
+    () =>
+      typeof window === 'undefined' ||
+      !new URLSearchParams(window.location.search).has('deferLazy')
+  );
 
   return (
     <main className='page'>
@@ -30,9 +35,19 @@ function Demo() {
         <p>{t`A string translated with useGT.`}</p>
       </section>
 
-      <Suspense fallback={null}>
-        <LazyNote />
-      </Suspense>
+      {showLazy ? (
+        <Suspense fallback={null}>
+          <LazyNote />
+        </Suspense>
+      ) : (
+        <button
+          type='button'
+          data-testid='load-lazy'
+          onClick={() => setShowLazy(true)}
+        >
+          Load lazy
+        </button>
+      )}
     </main>
   );
 }
