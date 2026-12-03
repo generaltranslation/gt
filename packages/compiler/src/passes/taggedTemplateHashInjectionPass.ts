@@ -437,15 +437,19 @@ function wrapComponentForParamDefaults(
     outerParams.push(outerId);
     callArgs.push(t.identifier(outerId.name));
   }
-  const innerArrow = t.arrowFunctionExpression(
-    innerParams,
-    component.node.body
-  );
+  const originalBody = component.node.body;
+  const outerDirectives = t.isBlockStatement(originalBody)
+    ? originalBody.directives
+    : [];
+  const innerBody = t.isBlockStatement(originalBody)
+    ? t.blockStatement(originalBody.body, [])
+    : originalBody;
+  const innerArrow = t.arrowFunctionExpression(innerParams, innerBody);
   component.node.params = outerParams;
-  component.node.body = t.blockStatement([
-    hookDecl,
-    t.returnStatement(t.callExpression(innerArrow, callArgs)),
-  ]);
+  component.node.body = t.blockStatement(
+    [hookDecl, t.returnStatement(t.callExpression(innerArrow, callArgs))],
+    outerDirectives
+  );
 }
 
 function applyComponentSubscriptions(

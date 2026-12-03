@@ -470,6 +470,38 @@ describe('splice module transform', () => {
     expect(anonymous!.code).toMatch(/\$_l:\s*_gtLocale\d*/);
   });
 
+  it('keeps React Compiler directives on the outer component when wrapping translated default params', () => {
+    const res = runTransform(`
+      import { t } from 'gt-react';
+      export function MemoButton({ label = t\`Save\` } = {}) {
+        "use memo";
+        return <span>{label}</span>;
+      }
+      export function NoMemoButton({ label = t\`Save\` } = {}) {
+        "use no memo";
+        return <span>{label}</span>;
+      }
+    `);
+    const code = res!.code;
+
+    const memoMatch = code.match(
+      /export function MemoButton\([^)]*\)\s*\{\s*("use memo";[\s\S]*?)\}(?=\s*export function NoMemoButton)/
+    );
+    expect(memoMatch).not.toBeNull();
+    expect(memoMatch![1].indexOf('"use memo"')).toBe(0);
+    expect(memoMatch![1].match(/"use memo"/g)).toHaveLength(1);
+    expect(memoMatch![1]).toMatch(/_gtUseLocale\d*\(\)/);
+    expect(memoMatch![1]).toMatch(/\$_l:\s*_gtLocale\d*/);
+
+    const noMemoMatch = code.match(
+      /export function NoMemoButton\([^)]*\)\s*\{\s*("use no memo";[\s\S]*?)\}\s*$/
+    );
+    expect(noMemoMatch).not.toBeNull();
+    expect(noMemoMatch![1].indexOf('"use no memo"')).toBe(0);
+    expect(noMemoMatch![1].match(/"use no memo"/g)).toHaveLength(1);
+    expect(noMemoMatch![1]).toMatch(/_gtUseLocale\d*\(\)/);
+  });
+
   it('strips loadTranslations, forwards custom delivery cookies, preserves explicit locale, and renames __gt / __gtM collisions', () => {
     const res = runTransform(
       `
