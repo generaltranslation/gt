@@ -331,8 +331,9 @@ function wrapComponentForParamDefaults(
   const outerParams: Array<t.Identifier | t.RestElement> = [];
   const innerParams: t.ArrowFunctionExpression['params'] = [];
   const callArgs: Array<t.Identifier | t.SpreadElement> = [];
-  const hasRequiredAfter = new Array<boolean>(originalParams.length).fill(
-    false
+  const hasRequiredAfter = Array.from(
+    { length: originalParams.length },
+    () => false
   );
   let requiredSeen = false;
   for (let i = originalParams.length - 1; i >= 0; i--) {
