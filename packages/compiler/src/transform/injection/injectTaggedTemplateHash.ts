@@ -1,4 +1,4 @@
-import type { NodePath, Scope } from '@babel/traverse';
+import type { Binding as ScopeBinding, NodePath, Scope } from '@babel/traverse';
 import * as t from '@babel/types';
 import type { MessageTree } from '@generaltranslation/icu';
 import {
@@ -20,12 +20,16 @@ import {
 } from 'generaltranslation/internal';
 import { TRANSLATION_OPTION_KEYS } from '../../utils/constants/gt/constants';
 import { buildPrecomputedCall, type Binding } from './precomputeMessage';
+import { createSlotPlaceholder } from '../splice-translations/slotPlaceholders';
 
 type OptionKey = keyof MessageTreeHashMetadata;
 
 // Derive-free mirror of the CLI walker in
 // packages/cli/src/react/jsx/utils/stringParsing/extractMessageTrees/templateVariants.ts;
 // test-fixtures/message-tree-wire-format.json keeps both on the same hashes.
+
+const MSG_TEMPLATE = 'msg template';
+const NON_STATIC_TEMPLATE = 't template that is not static';
 
 /** Thrown when a template is not plainly static; the runtime hashes it. */
 function nonStatic(): never {
@@ -48,6 +52,12 @@ function nonStatic(): never {
  * in either form, and whether it is a `msg`, which `m()` renders away from
  * its call site. It returns what the call site passes as its `$_hash`.
  *
+ * `onSpliceSlot`, in a build that splices translations, is called with the
+ * hash and tree of each `t` template that becomes a precomputed call, and
+ * returns the slot placeholder the call passes in place of its tree.
+ * `onUnspliced`, in that build, is called with why each other template reads
+ * its translation by hash.
+ *
  * `onRuntimeTree` is called for each template that is left to the runtime to
  * hash, with the tree it builds there when each value the compiler cannot be
  * sure of is a primitive, or with undefined when nothing says what it
@@ -58,14 +68,18 @@ export function injectTaggedTemplateHash(
   path: NodePath<t.TaggedTemplateExpression>,
   onHash?: (hash: string, isMsg: boolean, tree: MessageTree) => string,
   precompute: () => boolean = () => false,
-  onRuntimeTree?: (tree: MessageTree | undefined) => void
+  onRuntimeTree?: (tree: MessageTree | undefined) => void,
+  onSpliceSlot?: (hash: string, tree: MessageTree) => string | undefined,
+  onUnspliced?: (reason: string) => void,
+  onModuleLevelCall?: (node: t.TaggedTemplateExpression) => void
 ): boolean {
   const { tag, quasi } = path.node;
   const callee = t.isCallExpression(tag) ? tag.callee : tag;
-  const kind = t.isIdentifier(callee)
-    ? getMessageTagKind(callee.name, path.scope)
-    : undefined;
+  const kind = getMessageTagKind(callee, path.scope);
   if (!kind) return false;
+  if (kind === 'gt' && onModuleLevelCall && isEvaluatedAtModuleLoad(path)) {
+    onModuleLevelCall(path.node);
+  }
   let hash: string;
   let metadata: MessageTreeHashMetadata;
   let template: StaticTemplate;
@@ -81,23 +95,45 @@ export function injectTaggedTemplateHash(
     // Non-static or invalid (e.g. a reserved `_gt_` name): skip only this
     // template; the runtime hashes it and reports any error.
     onRuntimeTree?.(getLikelyRuntimeTree(path));
+    onUnspliced?.(kind === 'msg' ? MSG_TEMPLATE : NON_STATIC_TEMPLATE);
     return false;
   }
   const passed = onHash?.(hash, kind === 'msg', template.tree) ?? hash;
   // msg templates are rendered by m() away from their call site.
   if (kind === 'gt' && precompute()) {
+    const candidateSlot = onSpliceSlot
+      ? createSlotPlaceholder(hash)
+      : undefined;
     const call = buildPrecomputedCall({
-      callee: callee as t.Identifier,
+      callee: callee as t.Expression,
       hash: passed,
       metadata,
       tree: template.tree,
       bindings: template.bindings,
+      splicedSlot: candidateSlot,
     });
     if (call) {
-      path.replaceWith(call);
-      return true;
+      const splicedSlot = onSpliceSlot?.(hash, template.tree);
+      if (splicedSlot !== undefined) {
+        path.replaceWith(call);
+        return true;
+      }
+      // Fall back to standard precomputed call if hash wasn't recordable
+      const unsplicedCall = buildPrecomputedCall({
+        callee: callee as t.Expression,
+        hash: passed,
+        metadata,
+        tree: template.tree,
+        bindings: template.bindings,
+      });
+      if (unsplicedCall) {
+        path.replaceWith(unsplicedCall);
+        onUnspliced?.(NON_STATIC_TEMPLATE);
+        return true;
+      }
     }
   }
+  onUnspliced?.(kind === 'msg' ? MSG_TEMPLATE : NON_STATIC_TEMPLATE);
   const hashProperty = t.objectProperty(
     t.identifier(TRANSLATION_OPTION_KEYS.$_hash),
     t.stringLiteral(passed)
@@ -131,18 +167,241 @@ function getLikelyRuntimeTree(
   }
 }
 
+const SYNC_ARRAY_CALLBACK_METHODS = new Set([
+  'map',
+  'flatMap',
+  'forEach',
+  'filter',
+  'find',
+  'findIndex',
+  'findLast',
+  'findLastIndex',
+  'some',
+  'every',
+  'reduce',
+  'reduceRight',
+  'sort',
+  'toSorted',
+]);
+
+const EAGER_ARRAY_RETURNING_METHODS = new Set([
+  'map',
+  'flatMap',
+  'filter',
+  'slice',
+  'concat',
+  'flat',
+  'reverse',
+  'toReversed',
+  'sort',
+  'toSorted',
+  'toSpliced',
+  'with',
+  'splice',
+  'fill',
+]);
+
+const STATIC_ARRAY_FACTORIES = new Map<string, ReadonlySet<string>>([
+  ['Array', new Set(['from', 'of'])],
+  ['Object', new Set(['keys', 'values', 'entries'])],
+]);
+
+function getStaticPropertyName(
+  member: t.MemberExpression | t.OptionalMemberExpression
+): string | undefined {
+  if (!member.computed && t.isIdentifier(member.property)) {
+    return member.property.name;
+  }
+  if (member.computed && t.isStringLiteral(member.property)) {
+    return member.property.value;
+  }
+  return undefined;
+}
+
+function isStaticallyIdentifiableArray(
+  node: t.Node,
+  scope: Scope,
+  visited: Set<t.Node> = new Set()
+): boolean {
+  const unwrapped = unwrapTypeScript(node);
+  if (visited.has(unwrapped)) return false;
+  visited.add(unwrapped);
+
+  if (t.isArrayExpression(unwrapped)) return true;
+
+  if (
+    t.isNewExpression(unwrapped) &&
+    t.isIdentifier(unwrapped.callee, { name: 'Array' }) &&
+    scope.getBinding('Array') === undefined
+  ) {
+    return true;
+  }
+
+  if (t.isCallExpression(unwrapped) || t.isOptionalCallExpression(unwrapped)) {
+    const callee = unwrapTypeScript(unwrapped.callee);
+    if (
+      t.isIdentifier(callee, { name: 'Array' }) &&
+      scope.getBinding('Array') === undefined
+    ) {
+      return true;
+    }
+    if (t.isMemberExpression(callee) || t.isOptionalMemberExpression(callee)) {
+      const methodName = getStaticPropertyName(callee);
+      if (methodName !== undefined) {
+        if (
+          t.isIdentifier(callee.object) &&
+          scope.getBinding(callee.object.name) === undefined &&
+          STATIC_ARRAY_FACTORIES.get(callee.object.name)?.has(methodName)
+        ) {
+          return true;
+        }
+        if (
+          EAGER_ARRAY_RETURNING_METHODS.has(methodName) &&
+          isStaticallyIdentifiableArray(callee.object, scope, visited)
+        ) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  if (t.isIdentifier(unwrapped)) {
+    const binding = scope.getBinding(unwrapped.name);
+    if (
+      binding?.constant &&
+      binding.path.isVariableDeclarator() &&
+      binding.path.node.init
+    ) {
+      return isStaticallyIdentifiableArray(
+        binding.path.node.init,
+        binding.path.scope,
+        visited
+      );
+    }
+  }
+
+  return false;
+}
+
+function getEnclosingFunctionBinding(
+  fnPath: NodePath<t.Function>
+): ScopeBinding | undefined {
+  if (fnPath.isFunctionDeclaration() && fnPath.node.id) {
+    return fnPath.parentPath?.scope.getBinding(fnPath.node.id.name);
+  }
+  let outer: NodePath | null = fnPath.parentPath;
+  let inner: t.Node = fnPath.node;
+  while (outer?.isParenthesizedExpression()) {
+    inner = outer.node;
+    outer = outer.parentPath;
+  }
+  if (
+    outer?.isVariableDeclarator() &&
+    outer.node.init === inner &&
+    t.isIdentifier(outer.node.id)
+  ) {
+    return outer.scope.getBinding(outer.node.id.name);
+  }
+  return undefined;
+}
+
+function getSynchronousInvocationCall(
+  exprPath: NodePath
+): NodePath<t.CallExpression | t.OptionalCallExpression> | undefined {
+  let outer: NodePath | null = exprPath.parentPath;
+  let inner: t.Node = exprPath.node;
+  while (
+    outer &&
+    (outer.isParenthesizedExpression() ||
+      outer.isTSAsExpression() ||
+      outer.isTSSatisfiesExpression() ||
+      outer.isTSNonNullExpression())
+  ) {
+    inner = outer.node;
+    outer = outer.parentPath;
+  }
+  if (
+    !outer ||
+    (!outer.isCallExpression() && !outer.isOptionalCallExpression())
+  )
+    return undefined;
+  if (outer.node.callee === inner) {
+    return outer;
+  }
+  const callee = unwrapTypeScript(outer.node.callee);
+  if (
+    outer.node.arguments[0] === inner &&
+    (t.isMemberExpression(callee) || t.isOptionalMemberExpression(callee))
+  ) {
+    const methodName = getStaticPropertyName(callee);
+    if (
+      methodName !== undefined &&
+      SYNC_ARRAY_CALLBACK_METHODS.has(methodName) &&
+      isStaticallyIdentifiableArray(callee.object, outer.scope)
+    ) {
+      return outer;
+    }
+  }
+  if (
+    outer.node.arguments[1] === inner &&
+    (t.isMemberExpression(callee) || t.isOptionalMemberExpression(callee)) &&
+    t.isIdentifier(callee.object, { name: 'Array' }) &&
+    outer.scope.getBinding('Array') === undefined &&
+    getStaticPropertyName(callee) === 'from'
+  ) {
+    return outer;
+  }
+  return undefined;
+}
+
+function isEvaluatedAtModuleLoad(
+  path: NodePath,
+  visited: Set<NodePath> = new Set()
+): boolean {
+  let current: NodePath | null = path.parentPath;
+  while (current) {
+    if (current.isFunction()) {
+      const directCall = getSynchronousInvocationCall(current);
+      if (directCall !== undefined) {
+        current = directCall.parentPath;
+        continue;
+      }
+      if (visited.has(current)) return false;
+      visited.add(current);
+      const binding = getEnclosingFunctionBinding(current);
+      if (!binding) return false;
+      return binding.referencePaths.some((refPath) => {
+        const callPath = getSynchronousInvocationCall(refPath);
+        return (
+          callPath !== undefined && isEvaluatedAtModuleLoad(callPath, visited)
+        );
+      });
+    }
+    if (
+      (current.isClassProperty() || current.isClassPrivateProperty()) &&
+      !current.node.static
+    ) {
+      return false;
+    }
+    current = current.parentPath;
+  }
+  return true;
+}
+
 /**
  * `gt` for `t` imported from a GT message source or
  * `const t = [await] useGT/getGT()`, and `msg` for an imported `msg`.
  */
 function getMessageTagKind(
-  name: string,
+  tag: t.Node,
   scope: Scope
 ): 'gt' | 'msg' | undefined {
-  const helper = getHelperName(name, scope);
+  const helper = getHelperName(tag, scope);
   if (helper === 't') return 'gt';
   if (helper === 'msg') return 'msg';
-  const binding = scope.getBinding(name);
+  if (!t.isIdentifier(tag)) return;
+  const binding = scope.getBinding(tag.name);
   if (
     !binding?.constant ||
     !binding.path.isVariableDeclarator() ||
@@ -153,29 +412,55 @@ function getMessageTagKind(
   // A file read before TypeScript is compiled may assert the type of either: (await getGT()) as GT
   let init = binding.path.node.init && unwrapTypeScript(binding.path.node.init);
   if (t.isAwaitExpression(init)) init = unwrapTypeScript(init.argument);
-  if (!t.isCallExpression(init) || !t.isIdentifier(init.callee)) return;
-  const hook = getHelperName(init.callee.name, binding.path.scope);
+  if (!t.isCallExpression(init)) return;
+  const hook = getHelperName(init.callee, binding.path.scope);
   return hook === 'useGT' || hook === 'getGT' ? 'gt' : undefined;
 }
 
-/** Original name of a helper imported from a GT message source. */
+/**
+ * Original name of a helper imported from a GT message source, by name (`t`)
+ * or read off a namespace import of one (`gt.t`, `gt['t']`).
+ */
 function getHelperName(
-  name: string,
+  node: t.Node,
   scope: Scope
 ): GTMessageHelperName | undefined {
-  const binding = scope.getBinding(name);
-  if (
-    !binding?.path.isImportSpecifier() ||
-    !binding.path.parentPath.isImportDeclaration() ||
-    !isGTMessageImportSource(binding.path.parentPath.node.source.value)
-  ) {
+  let importedName: string;
+  if (t.isIdentifier(node)) {
+    const binding = scope.getBinding(node.name);
+    if (!binding?.path.isImportSpecifier() || !isFromMessageSource(binding)) {
+      return;
+    }
+    const { imported } = binding.path.node;
+    importedName = t.isIdentifier(imported) ? imported.name : imported.value;
+  } else if (t.isMemberExpression(node) && t.isIdentifier(node.object)) {
+    const binding = scope.getBinding(node.object.name);
+    if (
+      !binding?.path.isImportNamespaceSpecifier() ||
+      !isFromMessageSource(binding)
+    ) {
+      return;
+    }
+    const { property } = node;
+    if (!node.computed && t.isIdentifier(property)) {
+      importedName = property.name;
+    } else if (node.computed && t.isStringLiteral(property)) {
+      importedName = property.value;
+    } else {
+      return;
+    }
+  } else {
     return;
   }
-  const { imported } = binding.path.node;
-  const importedName = t.isIdentifier(imported)
-    ? imported.name
-    : imported.value;
   return isGTMessageHelperName(importedName) ? importedName : undefined;
+}
+
+function isFromMessageSource(binding: ScopeBinding): boolean {
+  const declaration = binding.path.parentPath;
+  return (
+    !!declaration?.isImportDeclaration() &&
+    isGTMessageImportSource(declaration.node.source.value)
+  );
 }
 
 function parseHashMetadata(
@@ -258,15 +543,12 @@ function getHole(
     bindings.push({ name, value: getVariableValue(expression) });
     return { kind: 'argument', name };
   }
-  if (
-    t.isIdentifier(expression) &&
-    getHelperName(expression.name, scope) === 'n'
-  ) {
+  if (getHelperName(expression, scope) === 'n') {
     return { kind: 'pound' };
   }
   const fragment = getFragment(expression, scope, bindings);
   if (fragment) return { kind: 'fragment', ...fragment };
-  if (!t.isCallExpression(expression) || !t.isIdentifier(expression.callee)) {
+  if (!t.isCallExpression(expression)) {
     if (!assumesPrimitives && !isPrimitive(expression, scope, newWalk())) {
       nonStatic();
     }
@@ -274,7 +556,7 @@ function getHole(
     bindings.push(binding);
     return { kind: 'anonymous', value: binding };
   }
-  const helper = getHelperName(expression.callee.name, scope);
+  const helper = getHelperName(expression.callee, scope);
   const args = expression.arguments;
   switch (helper) {
     case 'plural':
@@ -408,7 +690,7 @@ function isPrimitive(node: t.Node, scope: Scope, walk: Walk): boolean {
   if (!t.isIdentifier(value)) return false;
   if (value.name === 'undefined') return !scope.getBinding('undefined');
   // An alias of `n` would read as an unnamed value instead of `#`.
-  if (getHelperName(value.name, scope) !== undefined) return false;
+  if (getHelperName(value, scope) !== undefined) return false;
   return everyAssignedValue(value, scope, walk);
 }
 
@@ -477,8 +759,7 @@ function getFragment(
 ): TemplateFragment | undefined {
   if (
     !t.isTaggedTemplateExpression(node) ||
-    !t.isIdentifier(node.tag) ||
-    getHelperName(node.tag.name, scope) !== 'part'
+    getHelperName(node.tag, scope) !== 'part'
   ) {
     return;
   }

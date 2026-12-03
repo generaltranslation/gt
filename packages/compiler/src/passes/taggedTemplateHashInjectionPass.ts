@@ -1,5 +1,6 @@
 import { TraverseOptions } from '@babel/traverse';
 import * as t from '@babel/types';
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { isGTMessageImportSource } from 'generaltranslation/internal';
 import { TransformState } from '../state/types';
 import { injectTaggedTemplateHash } from '../transform/injection/injectTaggedTemplateHash';
@@ -9,6 +10,23 @@ import {
   recordChunkHash,
   recordRuntimeReader,
 } from '../transform/chunk-translations/chunkTranslationsModule';
+import {
+  recordSpliceSlot,
+  recordUnsplicedSite,
+} from '../transform/splice-translations/spliceModuleTransform';
+import { createErrorLocation } from '../utils/errors';
+import { InvalidLibraryUsageError } from './handleErrors';
+
+const createModuleLevelLiveSwitchError = (location: string) =>
+  createDiagnosticMessage({
+    source: '@generaltranslation/compiler',
+    severity: 'Error',
+    whatHappened:
+      'A module-level t`...` call cannot update during live locale switching',
+    why: 'liveSwitch updates chunk slot arrays in place without reloading the page, so a string evaluated once at module load keeps its initial language',
+    fix: "Evaluate the static t`...` tag during render or inside a function called at render time, or set delivery: { mode: 'splice', liveSwitch: false } to reload on locale switches",
+    details: location,
+  });
 
 /**
  * Tagged template hash injection pass — injects `$_hash` into statically
@@ -36,13 +54,46 @@ export function taggedTemplateHashInjectionPass(
   const onRuntimeTree = state.settings.chunkTranslations?.runtimeReaders
     ? (tree: MessageTree | undefined) => recordRuntimeReader(tree, state)
     : undefined;
+  // A build that splices translations precomputes each static t template, whose tree is then its slot's default
+  const splices = state.settings.spliceTranslations !== undefined;
+  const onSpliceSlot = splices
+    ? (hash: string, tree: MessageTree) =>
+        recordSpliceSlot(state, hash, 'tree', tree)
+    : undefined;
+  const onUnspliced = splices
+    ? (reason: string) => recordUnsplicedSite(state, reason)
+    : undefined;
+  const onModuleLevelCall =
+    state.settings.spliceTranslations?.liveSwitchCallee != null
+      ? (node: t.TaggedTemplateExpression) => {
+          const filename = state.settings.filename ?? '<unknown>';
+          const location = createErrorLocation(node)
+            .replace('{filename}', filename)
+            .trim();
+          throw new InvalidLibraryUsageError(
+            createModuleLevelLiveSwitchError(location)
+          );
+        }
+      : undefined;
   let found: boolean | undefined;
-  const precompute = findPrecompute
-    ? () => (found ??= findPrecompute())
-    : () => state.settings.precomputeMessages;
+  const precompute = splices
+    ? () => true
+    : findPrecompute
+      ? () => (found ??= findPrecompute())
+      : () => state.settings.precomputeMessages;
   return {
     TaggedTemplateExpression(path) {
-      if (injectTaggedTemplateHash(path, onHash, precompute, onRuntimeTree)) {
+      if (
+        injectTaggedTemplateHash(
+          path,
+          onHash,
+          precompute,
+          onRuntimeTree,
+          onSpliceSlot,
+          onUnspliced,
+          onModuleLevelCall
+        )
+      ) {
         state.statistics.taggedTemplateHashInjectionsCount += 1;
       }
     },

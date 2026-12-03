@@ -6,6 +6,8 @@ import { setReadonlyConditionStore } from '../../condition-store/singleton-opera
 
 vi.mock('react', () => ({
   useMemo: <T>(factory: () => T) => factory(),
+  useSyncExternalStore: <T>(_subscribe: unknown, getSnapshot: () => T) =>
+    getSnapshot(),
 }));
 vi.mock('../../context/context', () => ({
   useGTContext: () => undefined,
