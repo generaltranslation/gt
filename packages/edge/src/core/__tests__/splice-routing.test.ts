@@ -82,6 +82,22 @@ describe('spliceChunk & parseSlotArray', () => {
     expect(out).toContain('const a = "const __gt=[\\"fake3\\"];";');
   });
 
+  it('ignores fake declarations inside regex literals without misreading division', () => {
+    const src = [
+      'const r=/const __gt=[0]/;',
+      'const r2=/\\/const __gt=[1]\\//gi;',
+      'const r3=/[/]const __gt=[2]/;',
+      'const ratio = a / b; const other = c / d;',
+      'function f(x){ if (x) /const __gt=[3]/.test(x); return /const __gt=[4]/; }',
+      'const t = `${/const __gt=[5]/}`;',
+      'const __gt=["Hello"];',
+    ].join('\n');
+    const out = spliceChunk(src, '["Hola"]', { expectedSlots: 1 });
+    expect(out).toContain('const r=/const __gt=[0]/;');
+    expect(out).toContain('const r3=/[/]const __gt=[2]/;');
+    expect(out).toContain('const __gt=["Hola"];');
+  });
+
   it('handles Uint8Array input, nested slot objects, and escapes U+2028/U+2029', () => {
     const bytes = new TextEncoder().encode('const __gt=[{"a":[1]}];');
     const out = spliceChunk(bytes, '[{"a":"line\u2028sep\u2029end"}]', {
@@ -216,7 +232,27 @@ describe('routing helpers', () => {
       status: 400,
     });
     expect(
-      matchChunkRequest(manifest, '/_gt/es/es222222/assets/nope.js')
+      matchChunkRequest(manifest, '/_gt/es/es222222/assets/vendor.js')
+    ).toMatchObject({
+      kind: 'asset',
+      locale: 'es',
+      hash: 'es222222',
+      file: '/assets/vendor.js',
+    });
+    expect(
+      matchChunkRequest(manifest, '/_gt/de/es222222/assets/vendor.js')
+    ).toMatchObject({
+      kind: 'invalid',
+      status: 404,
+    });
+    expect(
+      matchChunkRequest(manifest, '/_gt/es/es222222/_gt/headers/manifest.json')
+    ).toMatchObject({
+      kind: 'invalid',
+      status: 404,
+    });
+    expect(
+      matchChunkRequest(manifest, '/_gt/es/ex555555/assets/extra.js')
     ).toMatchObject({
       kind: 'invalid',
       status: 404,

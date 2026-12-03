@@ -9,7 +9,7 @@ import {
   HASH_TOKEN_PATTERN,
   LOCALE_TOKEN_PATTERN,
 } from '../core/constants.js';
-import { hasControlCharacter } from '../core/routing.js';
+import { hasControlCharacter, isUnderPrefix } from '../core/routing.js';
 import type {
   AssetStore,
   GTChunkEntry,
@@ -138,7 +138,9 @@ export function defineManifest(input: GTSpliceManifestInput): GTSpliceManifest {
     input.headersPrefix ?? DEFAULT_HEADERS_PREFIX,
     'headersPrefix'
   );
-  if (headersPrefix === chunkPrefix) fail('headersPrefix equals chunkPrefix.');
+  if (isUnderPrefix(chunkPrefix, headersPrefix)) {
+    fail('chunkPrefix overlaps headersPrefix.');
+  }
 
   const headerDeclaration =
     input.headerDeclaration ?? DEFAULT_HEADER_DECLARATION;
@@ -173,8 +175,13 @@ export function defineManifest(input: GTSpliceManifestInput): GTSpliceManifest {
     ls.switchPath ?? DEFAULT_SWITCH_PATH,
     'switchPath'
   );
-  if (switchPath === chunkPrefix || switchPath === headersPrefix)
+  if (
+    switchPath === chunkPrefix ||
+    isUnderPrefix(switchPath, headersPrefix) ||
+    isUnderPrefix(headersPrefix, switchPath)
+  ) {
     fail('switchPath collision.');
+  }
   const maxBatch = ls.maxBatch ?? DEFAULT_LIVE_SWITCH_MAX_BATCH;
   if (
     typeof maxBatch !== 'number' ||

@@ -1,4 +1,3 @@
-import { INTERNAL_FETCH_HEADER } from '../core/constants.js';
 import { encodePathSegments } from '../core/routing.js';
 import type { AssetBody, AssetStore, CacheStore } from '../core/types.js';
 
@@ -13,12 +12,50 @@ export type WebCacheLike = {
 };
 export type WebCacheAdapterOptions = { origin?: string };
 
+const SYNTHETIC_ASSET_ORIGIN = 'https://assets.invalid';
+const SYNTHETIC_CACHE_ORIGIN = 'https://gt-edge-cache.invalid';
+
 const normalizePath = (p: string) => (p.startsWith('/') ? p : `/${p}`);
 const toAssetBody = (v: MemoryAssetInput): AssetBody =>
   typeof v === 'string' || v instanceof Uint8Array ? { body: v } : v;
+const stripSlashes = (value: string, leading: boolean) => {
+  if (leading) {
+    let i = 0;
+    while (i < value.length && value.charCodeAt(i) === 47) i++;
+    return i === 0 ? value : value.slice(i);
+  }
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) end--;
+  return end === value.length ? value : value.slice(0, end);
+};
+
+function parseOrigin(raw: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error(`Invalid origin "${raw}".`);
+  }
+  if (
+    (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') ||
+    parsed.username ||
+    parsed.password ||
+    parsed.search ||
+    parsed.hash ||
+    stripSlashes(parsed.pathname, false) !== ''
+  ) {
+    throw new Error(`Invalid origin "${raw}".`);
+  }
+  return parsed.origin;
+}
+
+type StoredMemoryAsset = {
+  asset: AssetBody;
+  buffered?: Promise<Uint8Array>;
+};
 
 export class MemoryAssetStore implements AssetStore {
-  private readonly assets = new Map<string, AssetBody>();
+  private readonly assets = new Map<string, StoredMemoryAsset>();
 
   constructor(
     initial?:
@@ -35,7 +72,12 @@ export class MemoryAssetStore implements AssetStore {
   }
 
   set(path: string, value: MemoryAssetInput): void {
-    this.assets.set(normalizePath(path), toAssetBody(value));
+    const asset = toAssetBody(value);
+    const stored =
+      asset.body instanceof Uint8Array
+        ? { ...asset, body: asset.body.slice() }
+        : { ...asset };
+    this.assets.set(normalizePath(path), { asset: stored });
   }
 
   delete(path: string): boolean {
@@ -49,33 +91,45 @@ export class MemoryAssetStore implements AssetStore {
   async get(path: string): Promise<AssetBody | null> {
     const entry = this.assets.get(normalizePath(path));
     if (entry === undefined) return null;
-    return entry.body instanceof Uint8Array
-      ? { ...entry, body: entry.body.slice() }
-      : { ...entry };
+    if (entry.asset.body instanceof ReadableStream) {
+      entry.buffered ??= new Response(entry.asset.body)
+        .arrayBuffer()
+        .then((buf) => new Uint8Array(buf));
+      const bytes = await entry.buffered;
+      entry.asset = { ...entry.asset, body: bytes };
+      return { ...entry.asset, body: bytes.slice() };
+    }
+    return entry.asset.body instanceof Uint8Array
+      ? { ...entry.asset, body: entry.asset.body.slice() }
+      : { ...entry.asset };
   }
 }
 
 export class FetchAssetStore implements AssetStore {
-  private readonly origin: string | undefined;
+  private readonly origin: string;
 
   constructor(
     private readonly fetcher: AssetFetcher,
     options: FetchAssetStoreOptions = {}
   ) {
-    this.origin = options.origin?.replace(/\/+$/, '');
+    if (options.origin !== undefined) {
+      this.origin = parseOrigin(options.origin);
+    } else if (typeof fetcher === 'function') {
+      throw new Error(
+        'FetchAssetStore requires an explicit options.origin when used with a function fetcher.'
+      );
+    } else {
+      this.origin = SYNTHETIC_ASSET_ORIGIN;
+    }
   }
 
-  async get(path: string, request?: Request): Promise<AssetBody | null> {
+  async get(path: string): Promise<AssetBody | null> {
     const normalized = normalizePath(path);
-    const origin =
-      this.origin ??
-      (request ? new URL(request.url).origin : 'https://assets.invalid');
-    const url = `${origin}${encodePathSegments(normalized)}`;
-    const init: RequestInit = { headers: { [INTERNAL_FETCH_HEADER]: '1' } };
+    const url = `${this.origin}${encodePathSegments(normalized)}`;
     const response =
       typeof this.fetcher === 'function'
-        ? await this.fetcher(url, init)
-        : await this.fetcher.fetch(url, init);
+        ? await this.fetcher(url)
+        : await this.fetcher.fetch(url);
     if (!response.ok) {
       response.body?.cancel().catch(() => undefined);
       if (response.status === 404) return null;
@@ -98,15 +152,15 @@ export class WebCacheAdapter implements CacheStore {
     private readonly cache: WebCacheLike,
     options: WebCacheAdapterOptions = {}
   ) {
-    this.origin = (options.origin ?? 'https://gt-edge-cache.invalid').replace(
-      /\/+$/,
-      ''
-    );
+    this.origin =
+      options.origin !== undefined
+        ? parseOrigin(options.origin)
+        : SYNTHETIC_CACHE_ORIGIN;
   }
 
   private cacheRequest(key: string): Request {
     return new Request(
-      `${this.origin}/${encodePathSegments(key.replace(/^\/+/, ''))}`
+      `${this.origin}/${encodePathSegments(stripSlashes(key, true))}`
     );
   }
 

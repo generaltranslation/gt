@@ -57,13 +57,23 @@ export function parseSlotArray(
   return { json, slots: parsed };
 }
 
-const isIdent = (c: number) =>
+const isIdentStart = (c: number) =>
   (c >= 65 && c <= 90) ||
   (c >= 97 && c <= 122) ||
-  (c >= 48 && c <= 57) ||
   c === 95 ||
-  c === 36;
+  c === 36 ||
+  c >= 0x80;
+const isDigit = (c: number) => c >= 48 && c <= 57;
+const isIdent = (c: number) => isIdentStart(c) || isDigit(c);
 const isWs = (c: number) => c === 32 || (c >= 9 && c <= 13) || c === 0xfeff;
+const isLineTerm = (c: number) =>
+  c === 10 || c === 13 || c === 0x2028 || c === 0x2029;
+const PAREN_EXPR_KW = new Set(['if', 'while', 'for', 'with']);
+const REGEX_AFTER_KW = new Set(
+  'return throw case delete void typeof yield await in instanceof of new else do'.split(
+    ' '
+  )
+);
 
 function skipString(s: string, start: number): number {
   const q = s.charCodeAt(start);
@@ -90,31 +100,155 @@ function skipComment(s: string, i: number): number {
   return i;
 }
 
-function skipTrivia(s: string, i: number): number {
-  const after = skipComment(s, i);
-  if (after !== i) return after;
-  const c = s.charCodeAt(i);
-  if (c === 34 || c === 39) return skipString(s, i);
-  if (c !== 96) return i;
-  for (let cur = i + 1; cur < s.length; ) {
+function skipRegex(s: string, start: number): number {
+  let inClass = false;
+  for (let i = start + 1; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c === 92) {
+      i++;
+      if (i >= s.length || isLineTerm(s.charCodeAt(i))) return -1;
+    } else if (isLineTerm(c)) {
+      return -1;
+    } else if (inClass) {
+      if (c === 93) inClass = false;
+    } else if (c === 91) {
+      inClass = true;
+    } else if (c === 47) {
+      let cur = i + 1;
+      while (cur < s.length && isIdent(s.charCodeAt(cur))) cur++;
+      return cur;
+    }
+  }
+  return -1;
+}
+
+type JsScanState = {
+  canStartRegex: boolean;
+  prevWasDot: boolean;
+  expectParenExpr: boolean;
+  parenStack: boolean[];
+};
+
+const createScanState = (): JsScanState => ({
+  canStartRegex: true,
+  prevWasDot: false,
+  expectParenExpr: false,
+  parenStack: [],
+});
+
+function skipTemplate(s: string, start: number): number {
+  for (let cur = start + 1; cur < s.length; ) {
     const ch = s.charCodeAt(cur);
     if (ch === 92) cur += 2;
     else if (ch === 96) return cur + 1;
     else if (ch === 36 && s.charCodeAt(cur + 1) === 123) {
-      cur += 2;
-      for (let d = 1; cur < s.length && d > 0; ) {
-        const next = skipTrivia(s, cur);
-        if (next === -1) return s.length;
-        if (next !== cur) cur = next;
-        else {
-          const b = s.charCodeAt(cur++);
-          if (b === 123) d++;
-          else if (b === 125) d--;
-        }
-      }
+      cur = skipTemplateExpr(s, cur + 2);
     } else cur++;
   }
   return s.length;
+}
+
+function setState(
+  st: JsScanState,
+  canStartRegex: boolean,
+  prevWasDot = false,
+  expectParenExpr = false
+) {
+  st.canStartRegex = canStartRegex;
+  st.prevWasDot = prevWasDot;
+  st.expectParenExpr = expectParenExpr;
+}
+
+function stepJsToken(s: string, i: number, st: JsScanState): number {
+  const c = s.charCodeAt(i);
+  if (isWs(c)) return i + 1;
+  const afterComment = skipComment(s, i);
+  if (afterComment === -1 || afterComment !== i) return afterComment;
+  if (c === 34 || c === 39) {
+    setState(st, false);
+    const next = skipString(s, i);
+    return next === -1 ? i + 1 : next;
+  }
+  if (c === 96) {
+    setState(st, false);
+    return skipTemplate(s, i);
+  }
+  if (c === 47) {
+    if (st.canStartRegex) {
+      const next = skipRegex(s, i);
+      if (next !== -1) {
+        setState(st, false);
+        return next;
+      }
+    }
+    setState(st, true);
+    return i + (s.charCodeAt(i + 1) === 61 ? 2 : 1);
+  }
+  if (isIdentStart(c)) {
+    let end = i + 1;
+    while (end < s.length && isIdent(s.charCodeAt(end))) end++;
+    const word = s.slice(i, end);
+    const isKw = !st.prevWasDot;
+    setState(
+      st,
+      isKw && REGEX_AFTER_KW.has(word),
+      false,
+      isKw && PAREN_EXPR_KW.has(word)
+    );
+    return end;
+  }
+  if (isDigit(c) || (c === 46 && isDigit(s.charCodeAt(i + 1)))) {
+    let end = i + 1;
+    while (
+      end < s.length &&
+      (isIdent(s.charCodeAt(end)) || s.charCodeAt(end) === 46)
+    ) {
+      end++;
+    }
+    setState(st, false);
+    return end;
+  }
+  if (c === 40) {
+    st.parenStack.push(st.expectParenExpr);
+    setState(st, true);
+    return i + 1;
+  }
+  if (c === 41) {
+    setState(st, st.parenStack.pop() ?? false);
+    return i + 1;
+  }
+  if (c === 93) {
+    setState(st, false);
+    return i + 1;
+  }
+  if (c === 46) {
+    if (s.charCodeAt(i + 1) === 46 && s.charCodeAt(i + 2) === 46) {
+      setState(st, true);
+      return i + 3;
+    }
+    setState(st, false, true);
+    return i + 1;
+  }
+  if ((c === 43 || c === 45) && s.charCodeAt(i + 1) === c) {
+    setState(st, st.canStartRegex);
+    return i + 2;
+  }
+  setState(st, true);
+  return i + 1;
+}
+
+function skipTemplateExpr(s: string, start: number): number {
+  const st = createScanState();
+  let cur = start;
+  for (let depth = 1; cur < s.length && depth > 0; ) {
+    const c = s.charCodeAt(cur);
+    if (c === 123) depth++;
+    else if (c === 125) depth--;
+    const next = stepJsToken(s, cur, st);
+    if (next === -1) return s.length;
+    cur = next;
+  }
+  return cur;
 }
 
 function skipWs(s: string, i: number): number {
@@ -188,57 +322,68 @@ function locateSlotArray(
   const m = DECL_RE.exec(decl.trim());
   const parts = m ? { kw: m[1], id: m[2] } : null;
   const limit = Math.min(s.length, maxBytes);
+  const st = createScanState();
 
   for (let i = 0; i < limit; ) {
-    const next = skipTrivia(s, i);
-    if (next === -1) {
-      if (s.charCodeAt(i) === 47) break;
-      i++;
-      continue;
-    }
-    if (next !== i) {
-      i = next;
-      continue;
-    }
-    const eq = matchDecl(s, i, decl, parts);
-    if (eq === -1) {
-      i++;
-      continue;
-    }
-    let cur = skipWs(s, eq);
-    if (cur === -1)
-      throw new GTSpliceError('malformed-header', 'Open comment.');
-    let start = -1;
-    let wrapped = false;
-    if (s.charCodeAt(cur) === 91) {
-      start = cur;
-    } else if (
-      s.startsWith(callee, cur) &&
-      !isIdent(s.charCodeAt(cur + callee.length))
+    const c = s.charCodeAt(i);
+    if (
+      !isWs(c) &&
+      c !== 34 &&
+      c !== 39 &&
+      c !== 96 &&
+      c !== 47 &&
+      !st.prevWasDot
     ) {
-      wrapped = true;
-      cur = skipWs(s, expect(s, cur + callee.length, 40));
-      const q = cur === -1 ? -1 : s.charCodeAt(cur);
-      if (q !== 34 && q !== 39)
-        throw new GTSpliceError('malformed-header', 'Expected chunk id.');
-      const afterId = skipString(s, cur);
-      if (afterId === -1)
-        throw new GTSpliceError('malformed-header', 'Open chunk id.');
-      start = skipWs(s, expect(s, afterId, 44));
-      if (start === -1 || s.charCodeAt(start) !== 91) {
-        throw new GTSpliceError('malformed-header', 'Expected slot array.');
+      const eq = matchDecl(s, i, decl, parts);
+      if (eq !== -1) {
+        let cur = skipWs(s, eq);
+        if (cur === -1)
+          throw new GTSpliceError('malformed-header', 'Open comment.');
+        let start = -1;
+        let wrapped = false;
+        if (s.charCodeAt(cur) === 91) {
+          start = cur;
+        } else if (
+          s.startsWith(callee, cur) &&
+          !isIdent(s.charCodeAt(cur + callee.length))
+        ) {
+          wrapped = true;
+          cur = skipWs(s, expect(s, cur + callee.length, 40));
+          const q = cur === -1 ? -1 : s.charCodeAt(cur);
+          if (q !== 34 && q !== 39)
+            throw new GTSpliceError('malformed-header', 'Expected chunk id.');
+          const afterId = skipString(s, cur);
+          if (afterId === -1)
+            throw new GTSpliceError('malformed-header', 'Open chunk id.');
+          start = skipWs(s, expect(s, afterId, 44));
+          if (start === -1 || s.charCodeAt(start) !== 91) {
+            throw new GTSpliceError('malformed-header', 'Expected slot array.');
+          }
+        } else {
+          throw new GTSpliceError(
+            'malformed-header',
+            'Header has no slot array.'
+          );
+        }
+        const end = scanArray(s, start);
+        if (end === -1)
+          throw new GTSpliceError(
+            'malformed-header',
+            'Unterminated slot array.'
+          );
+        const stmtEnd = wrapped ? expect(s, end, 41) : end;
+        if (encoder.encode(s.slice(0, stmtEnd)).byteLength > maxBytes) {
+          throw new GTSpliceError(
+            'header-too-large',
+            'Chunk header too large.'
+          );
+        }
+        return { start, end };
       }
-    } else {
-      throw new GTSpliceError('malformed-header', 'Header has no slot array.');
     }
-    const end = scanArray(s, start);
-    if (end === -1)
-      throw new GTSpliceError('malformed-header', 'Unterminated slot array.');
-    const stmtEnd = wrapped ? expect(s, end, 41) : end;
-    if (encoder.encode(s.slice(0, stmtEnd)).byteLength > maxBytes) {
-      throw new GTSpliceError('header-too-large', 'Chunk header too large.');
-    }
-    return { start, end };
+    const next = stepJsToken(s, i, st);
+    if (next === -1) break;
+    i = next;
   }
   throw new GTSpliceError('missing-header', `Missing "${decl}" header.`);
 }

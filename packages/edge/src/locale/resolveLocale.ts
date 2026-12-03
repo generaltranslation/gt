@@ -11,6 +11,80 @@ import type {
 const MAX_ACCEPT_LANGUAGE = 32;
 const QUALITY_RE = /^q=(0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/i;
 
+type ParsedLocale = {
+  locale: string;
+  lower: string;
+  language: string;
+  script: string;
+};
+
+const parsedLocaleCache = new WeakMap<GTSpliceManifest, ParsedLocale[]>();
+
+function parseLocaleTag(tag: string): ParsedLocale {
+  const lower = tag.toLowerCase();
+  try {
+    const max = new Intl.Locale(tag).maximize();
+    return {
+      locale: tag,
+      lower,
+      language: max.language.toLowerCase(),
+      script: (max.script ?? '').toLowerCase(),
+    };
+  } catch {
+    const parts = lower.split('-');
+    return {
+      locale: tag,
+      lower,
+      language: parts[0],
+      script: parts[1]?.length === 4 ? parts[1] : '',
+    };
+  }
+}
+
+function truncateTag(tag: string): string | undefined {
+  const parts = tag.split('-');
+  parts.pop();
+  if (parts.length > 1 && parts[parts.length - 1].length === 1) parts.pop();
+  return parts.length > 0 ? parts.join('-') : undefined;
+}
+
+function lookupLocale(
+  requested: readonly ParsedLocale[],
+  available: readonly ParsedLocale[],
+  sameScript: boolean
+): string | undefined {
+  for (const req of requested) {
+    for (let r: string | undefined = req.lower; r; r = truncateTag(r)) {
+      const hit = available.find(
+        (a) => a.lower === r && (!sameScript || a.script === req.script)
+      );
+      if (hit) return hit.locale;
+    }
+  }
+  return undefined;
+}
+
+function matchBestLocale(
+  requested: readonly ParsedLocale[],
+  available: readonly ParsedLocale[]
+): string | undefined {
+  for (const lang of new Set(requested.map((loc) => loc.language))) {
+    const availLang = available.filter((loc) => loc.language === lang);
+    if (availLang.length === 0) continue;
+    const reqLang = requested.filter((loc) => loc.language === lang);
+    for (const script of new Set(reqLang.map((loc) => loc.script))) {
+      const reqScript = reqLang.filter((loc) => loc.script === script);
+      const hit =
+        lookupLocale(reqScript, availLang, true) ??
+        availLang.find((loc) => loc.script === script)?.locale;
+      if (hit) return hit;
+    }
+    const truncated = lookupLocale(reqLang, availLang, false);
+    if (truncated) return truncated;
+  }
+  return undefined;
+}
+
 function canonicalLocale(
   m: GTSpliceManifest,
   value: string | null | undefined
@@ -105,16 +179,18 @@ export function fromAcceptLanguage(
       if (valid && q > 0) weighted.push({ tag, q });
     }
     weighted.sort((a, b) => b.q - a.q);
+    const requested: ParsedLocale[] = [];
     for (const { tag } of weighted) {
-      const exact = canonicalLocale(m, tag);
-      if (exact) return withLocale(exact, ['Accept-Language']);
-      if (LOCALE_TOKEN_PATTERN.test(tag)) {
-        const lang = tag.split('-')[0].toLowerCase();
-        const fallback = m.locales.find(
-          (loc) => loc.split('-')[0].toLowerCase() === lang
-        );
-        if (fallback) return withLocale(fallback, ['Accept-Language']);
+      if (LOCALE_TOKEN_PATTERN.test(tag)) requested.push(parseLocaleTag(tag));
+    }
+    if (requested.length > 0) {
+      let avail = parsedLocaleCache.get(m);
+      if (!avail) {
+        avail = m.locales.map(parseLocaleTag);
+        parsedLocaleCache.set(m, avail);
       }
+      const matched = matchBestLocale(requested, avail);
+      if (matched) return withLocale(matched, ['Accept-Language']);
     }
   }
   return withLocale(undefined, ['Accept-Language']);

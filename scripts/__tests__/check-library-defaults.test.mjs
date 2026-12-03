@@ -146,6 +146,8 @@ describe('validateRepository', () => {
     const repositoryRoot = await createRepository({
       'packages/i18n/src/utils/cookieNames.ts':
         "export const defaultLocaleCookieName = 'generaltranslation.locale';\n",
+      'packages/edge/src/core/constants.ts':
+        "export const DEFAULT_COOKIE_NAME = 'generaltranslation.locale';\n",
       'packages/consumer/src/index.ts':
         "export const cookieName = 'generaltranslation.locale';\n",
     });

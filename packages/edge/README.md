@@ -8,3 +8,22 @@ Zero-dependency edge runtime for General Translation: build once, splice per-loc
 - `gt-edge/vite` — Vite preview plugin (`gtEdgeVitePlugin`), preview middleware (`createVitePreviewMiddleware`), and disk asset store (`createFsAssetStore`).
 - `gt-edge/node` — Node `http` and Express/Connect middleware adapter (`createNodeHandler`).
 - `gt-edge/cloudflare` — Cloudflare Workers fetch handler (`createCloudflareHandler`) wired to `env.ASSETS`, `caches.default`, and `ctx.waitUntil`.
+
+## Cloudflare Workers Setup
+
+Cloudflare Workers Static Assets defaults to asset-first routing, which would serve `index.html` without locale negotiation and expose files under `/_gt/headers/*` directly. Configure `assets.run_worker_first` so the Worker intercepts negotiated documents and all `/_gt/*` routes (including protected headers, live switch, and spliced chunks) before static asset serving:
+
+```jsonc
+{
+  "name": "my-gt-app",
+  "main": "src/worker.ts",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "none",
+    "run_worker_first": ["/", "/index.html", "/_gt/*"],
+  },
+}
+```
+
+If you customize `chunkPrefix`, `headersPrefix`, `liveSwitch.switchPath`, or serve additional static HTML files directly, include those paths in `run_worker_first` as well (or set `"run_worker_first": true` to route every request through the Worker first).

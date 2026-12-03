@@ -71,8 +71,13 @@ function lenientSegments(rawTarget: string): string[] {
     if (!seg || seg === '.') continue;
     if (seg === '..') segs.pop();
     else {
-      const trimmed = seg.replace(/[. \t]+$/, '');
-      if (trimmed) segs.push(trimmed);
+      let end = seg.length;
+      while (end > 0) {
+        const ch = seg.charCodeAt(end - 1);
+        if (ch === 46 || ch === 32 || ch === 9) end--;
+        else break;
+      }
+      if (end > 0) segs.push(end === seg.length ? seg : seg.slice(0, end));
     }
   }
   return segs;
@@ -157,8 +162,10 @@ export function matchChunkRequest(
     { file: decoded, urlFile: encodePathSegments(decoded) },
     ...(rawFile !== decoded ? [{ file: rawFile, urlFile: rawFile }] : []),
   ];
+  let matchedChunk = false;
   for (const c of candidates) {
     if (!Object.hasOwn(manifest.chunks, c.file)) continue;
+    matchedChunk = true;
     const chunk = manifest.chunks[c.file];
     if (!Object.hasOwn(chunk.locales, locale)) continue;
     const entry = chunk.locales[locale];
@@ -180,6 +187,29 @@ export function matchChunkRequest(
       currentHash: entry.hash,
       file: c.file,
       canonicalUrl: `${manifest.chunkPrefix}/${locale}/${entry.hash}${c.urlFile}`,
+    };
+  }
+  const lowerDecoded = decoded.toLowerCase();
+  const isKnownChunkCaseInsensitive =
+    matchedChunk ||
+    Object.keys(manifest.chunks).some(
+      (key) => key.toLowerCase() === lowerDecoded
+    );
+  if (
+    !isKnownChunkCaseInsensitive &&
+    manifest.locales.includes(locale) &&
+    !isUnderPrefix(decoded, manifest.headersPrefix) &&
+    !isUnderPrefix(rawFile, manifest.headersPrefix) &&
+    !isUnderPrefix(decoded, manifest.chunkPrefix) &&
+    !isUnderPrefix(rawFile, manifest.chunkPrefix) &&
+    decoded !== manifest.liveSwitch.switchPath
+  ) {
+    return {
+      kind: 'asset',
+      locale,
+      hash,
+      file: decoded,
+      urlFile: encodePathSegments(decoded),
     };
   }
   return { kind: 'invalid', status: 404, reason: 'unknown-chunk' };

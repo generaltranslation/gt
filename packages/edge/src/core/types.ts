@@ -22,19 +22,18 @@ export type GTSpliceManifest = {
   documents: Record<string, string>;
   chunks: Record<string, GTChunkEntry>;
 };
-export type GTSpliceManifestInput = {
-  version?: 1;
-  defaultLocale: string;
-  locales: readonly string[];
-  chunkPrefix?: string;
-  headersPrefix?: string;
-  headerDeclaration?: string;
-  cookieName?: string;
-  enableI18nCookieName?: string | null;
-  liveSwitch?: Partial<GTLiveSwitchConfig>;
-  documents?: Record<string, string>;
-  chunks: Record<string, GTChunkEntry>;
-};
+export type GTSpliceManifestInput = Pick<
+  GTSpliceManifest,
+  'defaultLocale' | 'locales' | 'chunks'
+> &
+  Partial<
+    Omit<
+      GTSpliceManifest,
+      'defaultLocale' | 'locales' | 'chunks' | 'liveSwitch'
+    >
+  > & {
+    liveSwitch?: Partial<GTLiveSwitchConfig>;
+  };
 export type LocaleResolution = { locale?: string; vary?: readonly string[] };
 export type LocaleResolver = (
   request: Request,
@@ -101,6 +100,13 @@ export type ChunkRouteMatch =
       currentHash: string;
       file: string;
       canonicalUrl: string;
+    }
+  | {
+      kind: 'asset';
+      locale: string;
+      hash: string;
+      file: string;
+      urlFile: string;
     };
 export type SwitchRouteMatch =
   | { kind: 'pass' }

@@ -53,13 +53,19 @@ const inside = (root: string, target: string) => {
   return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
 };
 
+const stripLeadingSlashes = (value: string) => {
+  let start = 0;
+  while (start < value.length && value.charCodeAt(start) === 47) start++;
+  return start === 0 ? value : value.slice(start);
+};
+
 export function createFsAssetStore(rootDir: string): AssetStore {
   const root = path.resolve(rootDir);
   let realRoot: Promise<string> | undefined;
   return {
     async get(assetPath: string) {
       if (assetPath.includes('\0') || assetPath.includes('\\')) return null;
-      const stripped = assetPath.replace(/^\/+/, '');
+      const stripped = stripLeadingSlashes(assetPath);
       if (!stripped) return null;
       const candidate = path.resolve(root, stripped);
       if (!inside(root, candidate)) return null;

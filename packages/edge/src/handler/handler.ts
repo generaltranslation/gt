@@ -1,10 +1,10 @@
 import {
   DOCUMENT_CACHE_CONTROL,
   IMMUTABLE_CACHE_CONTROL,
-  INTERNAL_FETCH_HEADER,
   NO_STORE_CACHE_CONTROL,
   PRIVATE_DOCUMENT_CACHE_CONTROL,
   STALE_REDIRECT_CACHE_CONTROL,
+  SWITCH_CACHE_CONTROL,
 } from '../core/constants.js';
 import {
   encodePathSegments,
@@ -45,15 +45,32 @@ const textRes = (
     },
   });
 
-const notMod = (etag: string) =>
+const notMod = (etag: string, cacheControl: string = IMMUTABLE_CACHE_CONTROL) =>
   new Response(null, {
     status: 304,
     headers: {
       ETag: etag,
-      'Cache-Control': IMMUTABLE_CACHE_CONTROL,
+      'Cache-Control': cacheControl,
       'X-Content-Type-Options': 'nosniff',
     },
   });
+
+const ASSET_MIME: Record<string, string> = {
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.cjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.wasm': 'application/wasm',
+};
+
+function guessAssetContentType(file: string): string {
+  const dot = file.lastIndexOf('.');
+  return (
+    (dot === -1 ? undefined : ASSET_MIME[file.slice(dot).toLowerCase()]) ??
+    'application/octet-stream'
+  );
+}
 
 const etagMatches = (header: string | null, etag: string): boolean =>
   header !== null &&
@@ -129,7 +146,7 @@ export function createGTEdgeHandler(
 
     const etag = `"gt-sw-${match.locale}-${hashTag(targets.map((t) => `${t.chunk.id}:${t.entry!.hash}`).join('|'))}"`;
     if (etagMatches(req.headers.get('if-none-match'), etag))
-      return notMod(etag);
+      return notMod(etag, SWITCH_CACHE_CONTROL);
 
     const texts = await Promise.all(
       targets.map((t) =>
@@ -157,7 +174,7 @@ export function createGTEdgeHandler(
         status: 200,
         headers: {
           'Content-Type': 'application/json; charset=utf-8',
-          'Cache-Control': IMMUTABLE_CACHE_CONTROL,
+          'Cache-Control': SWITCH_CACHE_CONTROL,
           ETag: etag,
           'X-Content-Type-Options': 'nosniff',
         },
@@ -190,6 +207,28 @@ export function createGTEdgeHandler(
           'X-Content-Type-Options': 'nosniff',
         },
       });
+    }
+    if (match.kind === 'asset') {
+      const asset = await options.store.get(match.file, req);
+      if (!asset) return textRes(404, 'Not Found');
+      if (
+        asset.etag &&
+        etagMatches(req.headers.get('if-none-match'), asset.etag)
+      ) {
+        cancelBody(asset.body);
+        return notMod(asset.etag, SWITCH_CACHE_CONTROL);
+      }
+      if (req.method === 'HEAD') cancelBody(asset.body);
+      const headers = new Headers({
+        'Content-Type': asset.contentType ?? guessAssetContentType(match.file),
+        'Cache-Control': SWITCH_CACHE_CONTROL,
+        'X-Content-Type-Options': 'nosniff',
+      });
+      if (asset.etag) headers.set('ETag', asset.etag);
+      return new Response(
+        req.method === 'HEAD' ? null : (asset.body as BodyInit),
+        { status: 200, headers }
+      );
     }
 
     const etag = `"gt-${match.locale}-${match.hash}"`;
@@ -291,7 +330,6 @@ export function createGTEdgeHandler(
 
   return {
     async handle(request, ctx) {
-      if (request.headers.get(INTERNAL_FETCH_HEADER) !== null) return null;
       const m =
         typeof options.manifest === 'function'
           ? await options.manifest()

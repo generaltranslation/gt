@@ -57,7 +57,27 @@ describe('defineManifest & manifestFromStore', () => {
     expect(() => defineManifest({ ...base, chunkPrefix: '/../gt' })).toThrow();
     expect(() => defineManifest({ ...base, headersPrefix: '/_gt' })).toThrow();
     expect(() =>
+      defineManifest({
+        ...base,
+        headersPrefix: '/_gt',
+        chunkPrefix: '/_gt/chunks',
+      })
+    ).toThrow();
+    expect(() =>
       defineManifest({ ...base, liveSwitch: { switchPath: '/_gt/headers' } })
+    ).toThrow();
+    expect(() =>
+      defineManifest({
+        ...base,
+        liveSwitch: { switchPath: '/_gt/headers/switch' },
+      })
+    ).toThrow();
+    expect(() =>
+      defineManifest({
+        ...base,
+        headersPrefix: '/_gt/switch/headers',
+        liveSwitch: { switchPath: '/_gt/switch' },
+      })
     ).toThrow();
     expect(() =>
       defineManifest({ ...base, liveSwitch: { callee: 'return' } })
@@ -214,6 +234,62 @@ describe('locale resolvers', () => {
         manifest
       )
     ).toEqual({ locale: 'fr' });
+  });
+
+  it('uses generaltranslation.locale as the default cookie name and preserves script in Accept-Language', () => {
+    expect(DEFAULT_COOKIE_NAME).toBe('generaltranslation.locale');
+    const scriptManifest = defineManifest({
+      defaultLocale: 'en',
+      locales: ['en', 'zh-Hans', 'zh-Hant', 'en-GB'],
+      chunks: {},
+    });
+
+    const cookieReq = new Request('https://example.com/', {
+      headers: {
+        cookie: 'generaltranslation.locale=zh-Hant',
+        'accept-language': 'en-US,en;q=0.9',
+      },
+    });
+    expect(createDefaultLocaleResolver()(cookieReq, scriptManifest)).toEqual({
+      locale: 'zh-Hant',
+      vary: ['Cookie'],
+    });
+
+    expect(
+      fromAcceptLanguage(
+        new Request('https://example.com/', {
+          headers: { 'accept-language': 'zh-Hant-TW,en;q=0.8' },
+        }),
+        scriptManifest
+      )
+    ).toEqual({ locale: 'zh-Hant', vary: ['Accept-Language'] });
+
+    expect(
+      fromAcceptLanguage(
+        new Request('https://example.com/', {
+          headers: { 'accept-language': 'zh-TW,en;q=0.8' },
+        }),
+        scriptManifest
+      )
+    ).toEqual({ locale: 'zh-Hant', vary: ['Accept-Language'] });
+
+    expect(
+      fromAcceptLanguage(
+        new Request('https://example.com/', {
+          headers: { 'accept-language': 'zh-CN,en;q=0.8' },
+        }),
+        scriptManifest
+      )
+    ).toEqual({ locale: 'zh-Hans', vary: ['Accept-Language'] });
+
+    expect(
+      fromAcceptLanguage(
+        new Request('https://example.com/', {
+          headers: { 'accept-language': 'en-GB-oxendict' },
+        }),
+        scriptManifest
+      )
+    ).toEqual({ locale: 'en-GB', vary: ['Accept-Language'] });
   });
 
   it('detects enableI18nCookieName=false', () => {

@@ -5,10 +5,10 @@ import {
   FetchAssetStore,
   fromAcceptLanguage,
   IMMUTABLE_CACHE_CONTROL,
-  INTERNAL_FETCH_HEADER,
   MemoryAssetStore,
   NO_STORE_CACHE_CONTROL,
   PRIVATE_DOCUMENT_CACHE_CONTROL,
+  SWITCH_CACHE_CONTROL,
   WebCacheAdapter,
 } from '../../index.js';
 
@@ -45,7 +45,8 @@ function createFixture(enableI18nCookieName: string | null = 'gt_enable_i18n') {
     '/index.html': '<!doctype html><html lang="en">EN</html>',
     '/_gt/docs/es/index.html': '<!doctype html><html lang="es">ES</html>',
     '/assets/app.js':
-      'const __gt=__gtM("app",["Hello","World"]);\nexport default __gt;',
+      'import { helper } from "./vendor.js";\nconst __gt=__gtM("app",["Hello","World"]);\nexport default [helper, __gt];',
+    '/assets/vendor.js': 'export const helper = "ok";',
     '/assets/my chunk.js': 'const __gt=["Hi"];\nexport const x=__gt[0];',
     '/_gt/headers/en/app.json': '["Hello","World"]',
     '/_gt/headers/es/app.json': '["Hola","Mundo"]',
@@ -88,15 +89,16 @@ describe('createGTEdgeHandler', () => {
     }
   });
 
-  it('bypasses handling when INTERNAL_FETCH_HEADER is set', async () => {
+  it('does not allow spoofed internal headers to bypass headersPrefix protection', async () => {
     const { manifest, store } = createFixture();
     const handler = createGTEdgeHandler({ manifest, store });
     const res = await handler.handle(
       new Request('https://example.com/_gt/headers/manifest.json', {
-        headers: { [INTERNAL_FETCH_HEADER]: '1' },
+        headers: { 'x-gt-edge-internal': '1' },
       })
     );
-    expect(res).toBeNull();
+    expect(res?.status).toBe(404);
+    expect(res?.headers.get('cache-control')).toBe(NO_STORE_CACHE_CONTROL);
   });
 
   it('splices localized JS chunks, supports ETag 304, HEAD, stale redirects, and caching', async () => {
@@ -116,7 +118,7 @@ describe('createGTEdgeHandler', () => {
     );
     expect(first?.headers.get('cache-control')).toBe(IMMUTABLE_CACHE_CONTROL);
     expect(await first?.text()).toBe(
-      'const __gt=__gtM("app",["Hola","Mundo"]);\nexport default __gt;'
+      'import { helper } from "./vendor.js";\nconst __gt=__gtM("app",["Hola","Mundo"]);\nexport default [helper, __gt];'
     );
     await Promise.all(waitUntilPromises);
     expect(map.size).toBe(1);
@@ -159,9 +161,31 @@ describe('createGTEdgeHandler', () => {
     );
     expect(badMethod?.status).toBe(405);
     expect(badMethod?.headers.get('allow')).toBe('GET, HEAD');
+
+    const sibling = await handler.handle(
+      new Request('https://example.com/_gt/es/es222222/assets/vendor.js')
+    );
+    expect(sibling?.status).toBe(200);
+    expect(sibling?.headers.get('content-type')).toContain(
+      'application/javascript'
+    );
+    expect(sibling?.headers.get('cache-control')).toBe(SWITCH_CACHE_CONTROL);
+    expect(await sibling?.text()).toBe('export const helper = "ok";');
+
+    const missingSibling = await handler.handle(
+      new Request('https://example.com/_gt/es/es222222/assets/missing.js')
+    );
+    expect(missingSibling?.status).toBe(404);
+
+    const blockedNestedHeader = await handler.handle(
+      new Request(
+        'https://example.com/_gt/es/es222222/_gt/headers/manifest.json'
+      )
+    );
+    expect(blockedNestedHeader?.status).toBe(404);
   });
 
-  it('serves /_gt/switch payloads with default fallback, ETag 304, and validation', async () => {
+  it('serves /_gt/switch payloads with revalidating cache control, default fallback, ETag 304, and validation', async () => {
     const { manifest, store } = createFixture();
     const handler = createGTEdgeHandler({ manifest, store });
 
@@ -169,7 +193,7 @@ describe('createGTEdgeHandler', () => {
       new Request('https://example.com/_gt/switch?locale=es&chunks=app,spaced')
     );
     expect(res?.status).toBe(200);
-    expect(res?.headers.get('cache-control')).toBe(IMMUTABLE_CACHE_CONTROL);
+    expect(res?.headers.get('cache-control')).toBe(SWITCH_CACHE_CONTROL);
     expect(await res?.json()).toEqual({
       chunks: { app: ['Hola', 'Mundo'], spaced: ['Hola'] },
     });
@@ -192,6 +216,7 @@ describe('createGTEdgeHandler', () => {
       )
     );
     expect(notMod?.status).toBe(304);
+    expect(notMod?.headers.get('cache-control')).toBe(SWITCH_CACHE_CONTROL);
 
     const invalid = await handler.handle(
       new Request('https://example.com/_gt/switch?locale=de&chunks=app')
@@ -258,27 +283,92 @@ describe('createGTEdgeHandler', () => {
     expect(apiReq).toBeNull();
   });
 
-  it('FetchAssetStore sets INTERNAL_FETCH_HEADER, encodes segments, and handles 404/500', async () => {
-    const calls: Array<{ url: string; internal: string | null }> = [];
-    const store = new FetchAssetStore(async (input, init) => {
-      const url = typeof input === 'string' ? input : input.toString();
-      const headers = new Headers(init?.headers);
-      calls.push({ url, internal: headers.get(INTERNAL_FETCH_HEADER) });
-      if (url.endsWith('/ok%20file.js')) return new Response('ok');
-      if (url.endsWith('/err.js')) return new Response('boom', { status: 500 });
-      return new Response('nope', { status: 404 });
+  it('MemoryAssetStore replays ReadableStream bodies across HEAD and multiple GET reads', async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          new TextEncoder().encode('<html lang="en">OK</html>')
+        );
+        controller.close();
+      },
     });
+    const manifest = defineManifest({
+      defaultLocale: 'en',
+      locales: ['en'],
+      documents: { en: '/index.html' },
+      chunks: {},
+    });
+    const store = new MemoryAssetStore({
+      '/index.html': { body: stream, contentType: 'text/html; charset=utf-8' },
+    });
+    const handler = createGTEdgeHandler({ manifest, store });
+
+    const head = await handler.handle(
+      new Request('https://example.com/', {
+        method: 'HEAD',
+        headers: { accept: 'text/html' },
+      })
+    );
+    expect(head?.status).toBe(200);
+
+    const [first, second] = await Promise.all([
+      handler.handle(
+        new Request('https://example.com/', {
+          headers: { accept: 'text/html' },
+        })
+      ),
+      handler.handle(
+        new Request('https://example.com/', {
+          headers: { accept: 'text/html' },
+        })
+      ),
+    ]);
+    expect(await first?.text()).toBe('<html lang="en">OK</html>');
+    expect(await second?.text()).toBe('<html lang="en">OK</html>');
+  });
+
+  it('FetchAssetStore pins trusted origin, rejects unpinned function fetchers, and uses synthetic origin for bindings', async () => {
+    expect(() => new FetchAssetStore(async () => new Response('ok'))).toThrow();
+    expect(
+      () =>
+        new FetchAssetStore(async () => new Response('ok'), {
+          origin: 'https://assets.example.com/nested',
+        })
+    ).toThrow();
+
+    const calls: string[] = [];
+    const store = new FetchAssetStore(
+      async (input) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        calls.push(url);
+        if (url.endsWith('/ok%20file.js')) return new Response('ok');
+        if (url.endsWith('/err.js'))
+          return new Response('boom', { status: 500 });
+        return new Response('nope', { status: 404 });
+      },
+      { origin: 'https://trusted-assets.example.com///' }
+    );
 
     const ok = await store.get(
       '/ok file.js',
-      new Request('https://app.example.com/page')
+      new Request('https://evil.example.net/page')
     );
     expect(ok).not.toBeNull();
-    expect(calls[0]).toEqual({
-      url: 'https://app.example.com/ok%20file.js',
-      internal: '1',
-    });
+    expect(calls[0]).toBe('https://trusted-assets.example.com/ok%20file.js');
     expect(await store.get('/missing.js')).toBeNull();
     await expect(store.get('/err.js')).rejects.toThrow('HTTP 500');
+
+    const bindingCalls: string[] = [];
+    const bindingStore = new FetchAssetStore({
+      async fetch(input) {
+        bindingCalls.push(typeof input === 'string' ? input : input.toString());
+        return new Response('ok');
+      },
+    });
+    await bindingStore.get(
+      '/assets/app.js',
+      new Request('https://evil.example.net/page')
+    );
+    expect(bindingCalls[0]).toBe('https://assets.invalid/assets/app.js');
   });
 });
