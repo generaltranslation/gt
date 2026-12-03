@@ -26,12 +26,9 @@ vi.mock('react-native', () => {
 describe('gt-react-native/testing', () => {
   it('renders source text without loading react-native or any setup', async () => {
     const testing = await import('../testing');
-    const t = await testing.getGT();
+    const Greeting = () => testing.useGT()`Hello, ${{ name: 'Ada' }}!`;
 
-    expect(t`Hello, ${{ name: 'Ada' }}!`).toBe('Hello, Ada!');
-    expect(
-      testing.getCurrentMessages()(testing.msg`Hello, ${{ name: 'Ada' }}!`)
-    ).toBe('Hello, Ada!');
+    expect(renderToString(createElement(Greeting))).toBe('Hello, Ada!');
     expect(testing.getLocale()).toBe('en');
     expect(reactNative.loaded).toBe(false);
   });
@@ -81,17 +78,12 @@ describe('gt-react-native/testing', () => {
         messages(close),
       ].map((child, index) => createElement('p', { key: index }, child));
     }
-    const render = async () => {
-      const messages = await testing.getMessages();
-      return [
-        renderToString(
-          createElement(testing.GTProvider, null, createElement(Catalog))
-        ).replace(/<!-- -->/g, ''),
-        messages(tabs(22)),
-        testing.getCurrentMessages()(tabs(22)),
-        testing.getLocale(),
-      ];
-    };
+    const render = () => [
+      renderToString(
+        createElement(testing.GTProvider, null, createElement(Catalog))
+      ).replace(/<!-- -->/g, ''),
+      testing.getLocale(),
+    ];
 
     testing.initializeGT({
       defaultLocale: 'en',
@@ -99,39 +91,18 @@ describe('gt-react-native/testing', () => {
       translations: { ru },
       loadTranslations,
     });
-    expect(await render()).toEqual([
+    expect(render()).toEqual([
       '<p>Привет, Ada</p><p>1 вкладка, 21 вкладка, 22 вкладки</p><p>Закрыть Ada</p>',
-      '22 вкладки',
-      '22 вкладки',
       'ru',
     ]);
 
     testing.initializeGT({ defaultLocale: 'en', loadTranslations });
-    expect(await render()).toEqual([
+    expect(render()).toEqual([
       '<p>Hello, Ada</p><p>1 tab, 21 tabs, 22 tabs</p><p>Close Ada</p>',
-      '22 tabs',
-      '22 tabs',
       'en',
     ]);
     expect(loadTranslations).not.toHaveBeenCalled();
     expect(reactNative.loaded).toBe(false);
-
-    testing.initializeGT({
-      defaultLocale: 'en',
-      locale: 'ru',
-      translations: { ru },
-    });
-    const saved = testing.getCurrentMessages();
-    expect(testing.getCurrentMessages()).toBe(saved);
-    const heard = vi.fn();
-    const stop = testing.onCurrentMessagesChange(heard);
-    testing.initializeGT({ defaultLocale: 'en' });
-    stop();
-    expect(heard).toHaveBeenCalledTimes(1);
-    expect([saved(close), testing.getCurrentMessages()(close)]).toEqual([
-      'Закрыть Ada',
-      'Close Ada',
-    ]);
   });
 
   it('exports every name the main entry exports', async () => {
@@ -162,10 +133,11 @@ describe('gt-react-native package exports', () => {
 
   it('matches the gt-react client entry apart from platform-specific exports', async () => {
     const reactOnly = [
-      // Client-rendered (SPA) only: they read a global locale store, which
-      // React Native does not register.
+      // They read a condition store, which React Native does not register: its provider keeps the locale.
       't',
       'm',
+      'getGT',
+      'getMessages',
       'initializeGTSPA',
       'createOrUpdateBrowserConditionStore',
       // DOM UI and browser request parsing.

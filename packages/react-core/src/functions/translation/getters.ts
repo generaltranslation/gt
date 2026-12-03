@@ -1,121 +1,65 @@
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import type { GT, M } from 'gt-i18n';
 import {
   createGT,
   createMessages,
   loadCreateGTParams,
-  lookupSource,
   type CreateGTParams,
 } from 'gt-i18n/internal';
 import {
-  readPublishedConditions,
-  type Published,
-} from '../../condition-store/publishedConditions';
-import { getReadonlyConditionStore } from '../../condition-store/singleton-operations';
-import {
-  holdsEntries,
-  lookupTranslation,
-  lookupUnderProvider,
-} from '../../i18n-store/utils/translations';
+  getReadonlyConditionStore,
+  isReadonlyConditionStoreInitialized,
+} from '../../condition-store/singleton-operations';
 
-/** Binds to what a mounted provider renders with, else to the condition store, as in an app with no provider. */
-async function loadParams(): Promise<CreateGTParams> {
-  const provider = readPublishedConditions();
-  if (!provider) {
-    const conditionStore = getReadonlyConditionStore();
-    return loadCreateGTParams({
-      locale: conditionStore.getLocale(),
-      enableI18n: conditionStore.getEnableI18n(),
-    });
+const createNoConditionStoreError = (name: 'getGT' | 'getMessages') =>
+  createDiagnosticMessage({
+    source: '@generaltranslation/react-core',
+    severity: 'Error',
+    whatHappened: `${name}() has no locale to read`,
+    why: 'no condition store is set up: a request has one on a server, and initializeGTSPA() creates one in the browser',
+    fix: `Under a <GTProvider>, only components know the locale: use ${name === 'getGT' ? 'useGT()' : 'useMessages()'} in a component, and pass what it returns to code outside components`,
+  });
+
+/** Binds to the condition store: the locale of a request on a server, and of the whole app where no provider keeps it. */
+async function loadParams(
+  name: 'getGT' | 'getMessages'
+): Promise<CreateGTParams> {
+  if (!isReadonlyConditionStoreInitialized()) {
+    throw new Error(createNoConditionStoreError(name));
   }
-  const params = await loadCreateGTParams(provider);
-  const { translations } = provider;
-  const lookupInCache = params.lookupTranslation;
-  // With translation off nothing is read, and with none held for its locale the cache is all there is to read.
-  if (
-    !provider.enableI18n ||
-    !lookupInCache ||
-    !translations[provider.locale]
-  ) {
-    return params;
-  }
-  // Bound to the default locale when the getter was called, where a message is its own entry unless the provider was given one.
-  if (
-    lookupInCache === lookupSource &&
-    !holdsEntries(translations, provider.locale)
-  ) {
-    return params;
-  }
-  return {
-    ...params,
-    // As the provider's hooks do: the translations it holds come before the cache, which every provider on the page writes to.
-    lookupTranslation: (tree, options) =>
-      lookupTranslation(translations, {
-        locale: options.$locale,
-        content: tree,
-        options,
-      }) ?? lookupInCache(tree, options),
-  };
+  const conditionStore = getReadonlyConditionStore();
+  return loadCreateGTParams({
+    locale: conditionStore.getLocale(),
+    enableI18n: conditionStore.getEnableI18n(),
+  });
 }
 
 /**
- * Returns a tagged-template GT for the locale on screen once its translations
- * have loaded, for code that no component calls, such as a notification
- * handler. In components, use `useGT()`.
+ * Returns a tagged-template GT for the current locale once its translations
+ * have loaded, for code that no component calls: the locale of the request on
+ * a server, such as in a route loader or a server function, and the locale of
+ * the app where no provider keeps it. Under a provider that keeps the locale,
+ * only components know it: use `useGT()`.
  *
  * @example
  * const t = await getGT();
  * notify(t`Download finished`);
  */
 export async function getGT(): Promise<GT> {
-  return createGT(await loadParams());
+  return createGT(await loadParams('getGT'));
 }
 
 /**
- * Returns an m, which renders messages from `msg()`, for the locale on screen
- * once its translations have loaded, for code that no component calls. In
- * components, use `useMessages()`.
+ * Returns an m, which renders messages from `msg()`, for the current locale
+ * once its translations have loaded, for code that no component calls: the
+ * locale of the request on a server, and the locale of the app where no
+ * provider keeps it. Under a provider that keeps the locale, only components
+ * know it: use `useMessages()`.
  *
  * @example
  * const m = await getMessages();
  * notify(m(downloadFinished));
  */
 export async function getMessages(): Promise<M> {
-  return createMessages(await loadParams());
-}
-
-const currentMessages = new WeakMap<Published, M>();
-
-/**
- * Returns an m that renders messages from `msg()` as the mounted provider's
- * `useMessages()` does, in the locale on screen, or undefined when no provider
- * is mounted. It loads nothing. It keeps the locale and the translations the
- * provider held when it was returned, and reads anything else from the cache
- * as it renders, so call it where the message renders. In components, use
- * `useMessages()`.
- *
- * @example
- * notify((getCurrentMessages() ?? mFallback)(downloadFinished));
- */
-export function getCurrentMessages(): M | undefined {
-  const provider = readPublishedConditions();
-  if (!provider) return undefined;
-  let messages = currentMessages.get(provider);
-  if (!messages) {
-    const { locale, enableI18n, translations, i18nStore } = provider;
-    messages = createMessages({
-      getLocale: () => locale,
-      getEnableI18n: () => enableI18n,
-      lookupTranslation: lookupUnderProvider(
-        locale,
-        translations,
-        (tree, options) =>
-          i18nStore.getTranslateSnapshot(
-            { locale: options.$locale, content: tree, options },
-            translations
-          )
-      ),
-    });
-    currentMessages.set(provider, messages);
-  }
-  return messages;
+  return createMessages(await loadParams('getMessages'));
 }

@@ -3,9 +3,7 @@
 // Each name here takes whatever the real one takes and reads only what it uses.
 import {
   getReadonlyConditionStore,
-  getCurrentMessagesForTesting as getCurrentMessages,
   initializeGTForTesting as initializeGT,
-  onCurrentMessagesChange,
 } from '@generaltranslation/react-core/pure';
 import { createElement, Fragment } from 'react';
 import type { GTProviderProps } from './provider/GTProvider';
@@ -53,11 +51,7 @@ export {
 export { useLocaleSelector, useRegionSelector } from './hooks/selectors';
 
 // ===== Functions ===== //
-export {
-  getTranslationsSnapshot,
-  getGT,
-  getMessages,
-} from '@generaltranslation/react-core/pure';
+export { getTranslationsSnapshot } from '@generaltranslation/react-core/pure';
 export {
   msg,
   isMsg,
@@ -93,7 +87,7 @@ export function getNativeLocales(): string[] {
   return [];
 }
 
-export { getCurrentMessages, initializeGT, onCurrentMessagesChange };
+export { initializeGT };
 
 // ===== Types ===== //
 export type { GT, GTOptions, M, Msg, Part, Placeholder } from 'gt-i18n';

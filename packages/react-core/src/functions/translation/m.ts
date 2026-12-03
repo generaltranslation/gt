@@ -19,9 +19,8 @@ function sourceOf(message: string | Msg | null | undefined) {
 
 /**
  * Renders a message from msg() with the current locale. Only in an app set up
- * with initializeGTSPA(), where it also works at module level. A
- * server-rendered app and an app under a provider that loads its own
- * translations use useMessages() or getMessages().
+ * with initializeGTSPA(), where it also works at module level. Elsewhere,
+ * components use useMessages(), and a request on a server getMessages().
  *
  * @example
  * const greeting = msg`Hello, ${{ name }}!`;
@@ -35,7 +34,7 @@ export const m = ((
   if (!isSpa()) {
     reportServerRenderedUse({
       name: 'm',
-      fix: 'In components, use useMessages(); outside them, use getMessages()',
+      fix: 'In components, use useMessages(); in a request on a server, use getMessages()',
       message: sourceOf(message),
     });
   }
