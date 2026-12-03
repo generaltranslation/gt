@@ -11,6 +11,7 @@ import {
   useSetEnableI18n,
   useSetLocale,
   useSetRegion,
+  type LiveSwitchRuntime,
 } from '@generaltranslation/react-core/hooks';
 import { t } from 'gt-i18n';
 import {
@@ -27,20 +28,6 @@ import { GTProvider } from '../GTProvider.client';
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
-type LiveSwitchRuntime = {
-  s?: (locale: string) => Promise<void>;
-  e?: (enabled: boolean) => Promise<void>;
-  r?: (state: {
-    locale: string;
-    region?: string | undefined;
-    enableI18n: boolean;
-  }) => Promise<unknown> | void;
-  u?: (listener: () => void) => () => void;
-  v?: () => number;
-  l?: () => string | undefined;
-  g?: () => boolean | undefined;
-  c?: () => string;
-};
 type LiveWindow = typeof window & { __gtLive?: LiveSwitchRuntime };
 
 function createMockLiveSwitch(initialLocale = 'en') {

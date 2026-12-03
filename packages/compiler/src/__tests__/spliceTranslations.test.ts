@@ -278,6 +278,72 @@ describe('splice module transform', () => {
     expect(memoMatch![1]).toMatch(/\$_spliced:\s*"@gt\/slot:/);
   });
 
+  it('handles parameter default initializers without TDZ ReferenceError and recognizes satisfies, object-held, and aliased-memo components', () => {
+    const res = runTransform(`
+      import { memo as remember } from 'react';
+      import { t } from 'gt-react';
+      export function Button({ label = t\`Save\` }: { label?: string } = {}) {
+        return label;
+      }
+      export const Satisfied = (() => <p>{t\`Save\`}</p>) satisfies React.FC;
+      export const Holder = { Component: () => <p>{t\`Save\`}</p> };
+      export const AliasedMemo = remember(function render() {
+        return <p>{t\`Save\`}</p>;
+      });
+    `);
+    const code = res!.code;
+
+    // Button subscribes in its body, while its default parameter initializer omits body-local $_l / $_e
+    const buttonMatch = code.match(
+      /export function Button\(([\s\S]*?)\)\s*\{([\s\S]*?)\n\}/
+    );
+    expect(buttonMatch).not.toBeNull();
+    expect(buttonMatch![1]).toMatch(/\$_spliced:\s*"@gt\/slot:/);
+    expect(buttonMatch![1]).not.toMatch(/\$_l:|\$_e:|_gtLocale|_gtEnableI18n/);
+    expect(buttonMatch![2]).toMatch(/_gtUseLocale\d*\(\)/);
+    expect(buttonMatch![2]).toMatch(/_gtUseEnableI18n\d*\(\)/);
+
+    // Execute the emitted Button with omitted prop and switch slot to prove no ReferenceError
+    const buttonFnSrc = code
+      .match(/function Button\([\s\S]*?\n\}/)![0]
+      .replace(/"@gt\/slot:[0-9a-f]+"/, '__gt[0]')
+      .replace(/:\s*\{\s*label\?:\s*string\s*;?\s*\}/, '');
+    const sandbox = {
+      __gt: ['Save'],
+      _gtUseLocale: () => 'en',
+      _gtUseEnableI18n: () => true,
+      t: (site: { $_spliced: string }) => site.$_spliced,
+    };
+    const renderButton = vm.runInNewContext(
+      `(${buttonFnSrc})`,
+      sandbox
+    ) as (props?: { label?: string }) => string;
+    expect(renderButton()).toBe('Save');
+    sandbox.__gt[0] = 'Enregistrer';
+    expect(renderButton()).toBe('Enregistrer');
+    expect(renderButton({ label: 'Custom' })).toBe('Custom');
+
+    // satisfies React.FC, object-held Component, and aliased memo(function render() {}) all subscribe
+    const satisfiedMatch = code.match(
+      /export const Satisfied = \(\(\) => \{([\s\S]*?)\}\) satisfies/
+    );
+    expect(satisfiedMatch).not.toBeNull();
+    expect(satisfiedMatch![1]).toMatch(/_gtUseLocale\d*\(\)/);
+    expect(satisfiedMatch![1]).toMatch(/\$_l:\s*_gtLocale\d*/);
+
+    const holderMatch = code.match(/Component:\s*\(\) => \{([\s\S]*?)\n\s*\}/);
+    expect(holderMatch).not.toBeNull();
+    expect(holderMatch![1]).toMatch(/_gtUseLocale\d*\(\)/);
+    expect(holderMatch![1]).toMatch(/\$_l:\s*_gtLocale\d*/);
+
+    const aliasedMatch = code.match(
+      /remember\(function render\(\)\s*\{([\s\S]*?)\n\s*\}\)/
+    );
+    expect(aliasedMatch).not.toBeNull();
+    expect(aliasedMatch![1]).toMatch(/_gtUseLocale\d*\(\)/);
+    expect(aliasedMatch![1]).toMatch(/\$_l:\s*_gtLocale\d*/);
+  });
+
   it('strips loadTranslations, forwards custom delivery cookies, preserves explicit locale, and renames __gt / __gtM collisions', () => {
     const res = runTransform(
       `
@@ -611,16 +677,14 @@ describe('emitSpliceBundle + gt-edge integration', () => {
       `const __gt=__gtM("${entryId}",["Bonjour"]);`
     );
 
-    // Public Rollup-emitted asset resolved via new URL('./logo.svg', import.meta.url) succeeds,
-    // while sourcemaps and unlisted store files stay 404.
+    // Public Rollup-emitted asset resolved via new URL('./logo.svg', import.meta.url) redirects
+    // to its canonical static URL, while sourcemaps and unlisted store files stay 404.
     const frLogo = await edge.handle(
       new Request(`https://app.example/_gt/fr/${frHash}/assets/logo.svg`)
     );
-    expect(frLogo?.status).toBe(200);
-    expect(frLogo?.headers.get('content-type')).toBe('image/svg+xml');
-    expect(await frLogo?.text()).toBe(
-      '<svg xmlns="http://www.w3.org/2000/svg"></svg>'
-    );
+    expect(frLogo?.status).toBe(302);
+    expect(frLogo?.headers.get('location')).toBe('/assets/logo.svg');
+    expect(frLogo?.headers.get('cache-control')).toBe('public, no-cache');
     expect(
       (
         await edge.handle(

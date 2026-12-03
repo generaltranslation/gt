@@ -73,24 +73,62 @@ function getCalleeName(callee: t.Node): string | undefined {
   return undefined;
 }
 
-function getFunctionComponentName(
-  fnPath: NodePath<t.Function>
+function getStaticPropertyKey(
+  key: t.Expression | t.PrivateName,
+  computed: boolean
 ): string | undefined {
-  if (
-    (fnPath.isFunctionDeclaration() || fnPath.isFunctionExpression()) &&
-    fnPath.node.id
-  ) {
-    return fnPath.node.id.name;
-  }
-  const parent = fnPath.parentPath;
-  if (
-    parent?.isVariableDeclarator() &&
-    parent.node.init === fnPath.node &&
-    t.isIdentifier(parent.node.id)
-  ) {
-    return parent.node.id.name;
-  }
+  if (computed) return undefined;
+  if (t.isIdentifier(key)) return key.name;
+  if (t.isStringLiteral(key)) return key.value;
   return undefined;
+}
+
+function unwrapParent(fnPath: NodePath<t.Function>): {
+  node: t.Node;
+  parent: NodePath | null;
+} {
+  let child: NodePath = fnPath;
+  let parent = fnPath.parentPath;
+  while (
+    parent &&
+    (parent.isParenthesizedExpression() ||
+      parent.isTSAsExpression() ||
+      parent.isTSSatisfiesExpression() ||
+      parent.isTSTypeAssertion() ||
+      parent.isTSNonNullExpression())
+  ) {
+    child = parent;
+    parent = parent.parentPath;
+  }
+  return { node: child.node, parent };
+}
+
+function isReactComponentWrapperCall(calleePath: NodePath): boolean {
+  const callee = calleePath.node;
+  if (t.isIdentifier(callee)) {
+    if (REACT_COMPONENT_WRAPPERS.has(callee.name)) return true;
+    const binding = calleePath.scope.getBinding(callee.name);
+    if (
+      binding?.path.isImportSpecifier() &&
+      binding.path.parentPath.isImportDeclaration() &&
+      binding.path.parentPath.node.source.value === 'react'
+    ) {
+      const imported = binding.path.node.imported;
+      const importedName = t.isIdentifier(imported)
+        ? imported.name
+        : imported.value;
+      return REACT_COMPONENT_WRAPPERS.has(importedName);
+    }
+    return false;
+  }
+  if (
+    t.isMemberExpression(callee) &&
+    !callee.computed &&
+    t.isIdentifier(callee.property)
+  ) {
+    return REACT_COMPONENT_WRAPPERS.has(callee.property.name);
+  }
+  return false;
 }
 
 function containsJsx(node: t.Node | null | undefined): boolean {
@@ -141,28 +179,43 @@ function containsJsxReturn(body: t.BlockStatement | t.Expression): boolean {
 
 function isReactFunctionComponent(fnPath: NodePath<t.Function>): boolean {
   if (fnPath.node.async || fnPath.node.generator) return false;
-  if (
-    fnPath.isClassMethod() ||
-    fnPath.isClassPrivateMethod() ||
-    fnPath.isObjectMethod()
-  ) {
+  if (fnPath.isClassMethod() || fnPath.isClassPrivateMethod()) {
     return false;
   }
-  const name = getFunctionComponentName(fnPath);
-  if (name) return COMPONENT_OR_HOOK_NAME.test(name);
-  let parent = fnPath.parentPath;
-  while (
-    parent &&
-    (parent.isParenthesizedExpression() ||
-      parent.isTSAsExpression() ||
-      parent.isTSSatisfiesExpression() ||
-      parent.isTSNonNullExpression())
-  ) {
-    parent = parent.parentPath;
+  if (fnPath.isObjectMethod()) {
+    const propName = getStaticPropertyKey(
+      fnPath.node.key,
+      fnPath.node.computed
+    );
+    return propName !== undefined && COMPONENT_OR_HOOK_NAME.test(propName);
   }
-  if (parent?.isCallExpression()) {
-    const wrapper = getCalleeName(parent.node.callee);
-    if (wrapper && REACT_COMPONENT_WRAPPERS.has(wrapper)) return true;
+  const { node, parent } = unwrapParent(fnPath);
+  if (
+    parent?.isCallExpression() &&
+    parent.node.callee !== node &&
+    isReactComponentWrapperCall(parent.get('callee') as NodePath)
+  ) {
+    return true;
+  }
+  if (
+    parent?.isVariableDeclarator() &&
+    parent.node.init === node &&
+    t.isIdentifier(parent.node.id)
+  ) {
+    return COMPONENT_OR_HOOK_NAME.test(parent.node.id.name);
+  }
+  if (parent?.isObjectProperty() && parent.node.value === node) {
+    const propName = getStaticPropertyKey(
+      parent.node.key,
+      parent.node.computed
+    );
+    if (propName !== undefined) return COMPONENT_OR_HOOK_NAME.test(propName);
+  }
+  if (
+    (fnPath.isFunctionDeclaration() || fnPath.isFunctionExpression()) &&
+    fnPath.node.id
+  ) {
+    return COMPONENT_OR_HOOK_NAME.test(fnPath.node.id.name);
   }
   if (parent?.isExportDefaultDeclaration()) {
     return containsJsxReturn(fnPath.node.body);
@@ -172,7 +225,7 @@ function isReactFunctionComponent(fnPath: NodePath<t.Function>): boolean {
 
 function findEnclosingReactComponent(
   path: NodePath<t.TaggedTemplateExpression>
-): NodePath<t.Function> | undefined {
+): { component: NodePath<t.Function>; inParams: boolean } | undefined {
   let prev: NodePath = path;
   let insideJsx = false;
   for (let cur: NodePath | null = path.parentPath; cur; cur = cur.parentPath) {
@@ -204,7 +257,9 @@ function findEnclosingReactComponent(
       return undefined;
     }
     if (cur.isFunction()) {
-      if (isReactFunctionComponent(cur)) return cur;
+      if (isReactFunctionComponent(cur)) {
+        return { component: cur, inParams: prev.listKey === 'params' };
+      }
       if (cur.node.async || cur.node.generator) return undefined;
       if (!insideJsx) {
         const parent = cur.parentPath;
@@ -235,24 +290,25 @@ function recordComponentSubscription(
   subscriptions: Map<t.Function, ComponentSubscription>
 ): { localeId: t.Identifier; enableI18nId: t.Identifier } | undefined {
   if (!REACT_HOOK_SOURCES.has(importSource)) return undefined;
-  const component = findEnclosingReactComponent(path);
-  if (!component) return undefined;
-  const existing = subscriptions.get(component.node);
-  if (existing) {
-    return {
-      localeId: existing.localeId,
-      enableI18nId: existing.enableI18nId,
+  const enclosing = findEnclosingReactComponent(path);
+  if (!enclosing) return undefined;
+  const { component, inParams } = enclosing;
+  let sub = subscriptions.get(component.node);
+  if (!sub) {
+    sub = {
+      component,
+      importSource,
+      localeId: component.scope.generateUidIdentifier('gtLocale'),
+      enableI18nId: component.scope.generateUidIdentifier('gtEnableI18n'),
     };
+    subscriptions.set(component.node, sub);
   }
-  const localeId = component.scope.generateUidIdentifier('gtLocale');
-  const enableI18nId = component.scope.generateUidIdentifier('gtEnableI18n');
-  subscriptions.set(component.node, {
-    component,
-    importSource,
-    localeId,
-    enableI18nId,
-  });
-  return { localeId, enableI18nId };
+  // Parameter default initializers execute before body-local bindings exist.
+  if (inParams) return undefined;
+  return {
+    localeId: sub.localeId,
+    enableI18nId: sub.enableI18nId,
+  };
 }
 
 function applyComponentSubscriptions(
