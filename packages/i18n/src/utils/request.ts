@@ -10,7 +10,7 @@ export function parseAcceptLanguage(header: HeaderValue): string[] {
   const headerValues = Array.isArray(header) ? header : [header];
   const entries: string[] = [];
   for (const value of headerValues) {
-    if (!value) continue;
+    if (value == null) continue;
     entries.push(
       ...value.split(',', maxAcceptLanguageEntries - entries.length)
     );

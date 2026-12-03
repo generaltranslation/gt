@@ -44,6 +44,14 @@ describe('parseAcceptLanguage', () => {
     );
   });
 
+  it('caps header value arrays the same as the comma-joined header', () => {
+    const values = ['', 'en;q=0.5,'.repeat(maxAcceptLanguageEntries) + 'fr'];
+
+    expect(parseAcceptLanguage(values)).toEqual(
+      parseAcceptLanguage(values.join(','))
+    );
+  });
+
   it('counts entries across header values toward the cap', () => {
     const locales = Array.from(
       { length: maxAcceptLanguageEntries },
