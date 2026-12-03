@@ -1,10 +1,6 @@
 import path from 'node:path';
 import type { BabelFile, PluginObj, PluginPass } from '@babel/core';
-import traverse, {
-  type Binding,
-  type NodePath,
-  type Scope,
-} from '@babel/traverse';
+import traverse, { type NodePath } from '@babel/traverse';
 import * as BabelTypes from '@babel/types';
 import { isGTMessageImportSource } from 'generaltranslation/internal';
 import { collectionPass } from './passes/collectionPass';
@@ -15,6 +11,7 @@ import { injectTaggedTemplateHash } from './transform/injection/injectTaggedTemp
 import { createPrecomputedMessageSupport } from './transform/injection/precomputedMessageSupport';
 import { holdsSourceJsx, lowerJsx } from './transform/jsx-source/lowerJsx';
 import { writeBack } from './transform/jsx-source/writeBack';
+import { lowerGTTaggedTemplate } from './transform/lowering/lowerTaggedTemplates';
 import {
   importsComponent,
   isCompiledByReactCompiler,
@@ -128,61 +125,10 @@ export function precomputeMessages(): { name: string; visitor: object } {
  * memoizes a template without values, so a component whose locale changes in
  * place takes `t` from `useGT()`, which changes with the locale, not from an
  * import. It is for a build without GT's bundler plugin, such as Metro: that
- * plugin compiles tagged templates, not the calls this plugin writes.
+ * plugin compiles tagged templates, not the calls this plugin writes, and
+ * has a `lowerTaggedTemplates` option that does this after it has.
  */
-export function lowerTaggedTemplates({
-  types: t,
-}: {
-  types: typeof BabelTypes;
-}): { name: string; visitor: object } {
-  function isGTValue(
-    node: BabelTypes.Node,
-    scope: Scope,
-    seen: Set<Binding>
-  ): boolean {
-    if (t.isAwaitExpression(node)) return isGTValue(node.argument, scope, seen);
-    if (t.isCallExpression(node)) return isGTValue(node.callee, scope, seen);
-    if (!t.isIdentifier(node)) return false;
-    const binding = scope.getBinding(node.name);
-    if (!binding || seen.has(binding)) return false;
-    seen.add(binding);
-    const { path } = binding;
-    if (path.isImportSpecifier()) {
-      return isGTMessageImportSource(
-        (path.parent as BabelTypes.ImportDeclaration).source.value
-      );
-    }
-    if (path.isVariableDeclarator()) {
-      const { init } = path.node;
-      return binding.constant && !!init && isGTValue(init, path.scope, seen);
-    }
-    return binding.kind === 'param' && isPassedGTValue(binding, seen);
-  }
-
-  /** Whether a call in the file passes a GT tag to this parameter. */
-  function isPassedGTValue(param: Binding, seen: Set<Binding>): boolean {
-    const fn = param.path.parentPath;
-    if (!fn?.isFunction()) return false;
-    const index = fn.node.params.indexOf(
-      param.path.node as BabelTypes.Identifier
-    );
-    const id = fn.isFunctionDeclaration()
-      ? fn.node.id
-      : fn.parentPath.isVariableDeclarator()
-        ? fn.parentPath.node.id
-        : undefined;
-    if (index < 0 || !t.isIdentifier(id)) return false;
-    const callee = fn.parentPath.scope.getBinding(id.name);
-    return !!callee?.referencePaths.some((reference) => {
-      const call = reference.parentPath;
-      if (!call?.isCallExpression() || call.node.callee !== reference.node) {
-        return false;
-      }
-      const arg = call.node.arguments[index];
-      return !!arg && isGTValue(arg, call.scope, seen);
-    });
-  }
-
+export function lowerTaggedTemplates(): { name: string; visitor: object } {
   return {
     name: '@generaltranslation/compiler/babel',
     visitor: {
@@ -191,72 +137,17 @@ export function lowerTaggedTemplates({
         const { file } = state as PluginPass & {
           file: BabelFile & { addHelper(name: string): BabelTypes.Expression };
         };
-        const accessors: typeof program.node.body = [];
+        const accessors: BabelTypes.Statement[] = [];
         program.traverse({
           TaggedTemplateExpression: {
-            exit(path: NodePath<BabelTypes.TaggedTemplateExpression>) {
-              const { tag, quasi, typeParameters } = path.node;
-              if (
-                quasi.expressions.length === 0 ||
-                !isGTValue(tag, path.scope, new Set())
-              ) {
-                return;
-              }
-              const strings = quasi.quasis.map(({ value }) =>
-                value.cooked == null
-                  ? path.scope.buildUndefinedNode()
-                  : t.stringLiteral(value.cooked)
-              );
-              const raws = quasi.quasis.map(({ value }) =>
-                t.stringLiteral(value.raw)
-              );
-              const helperArgs = quasi.quasis.every(
-                ({ value }) => value.raw === value.cooked
-              )
-                ? [t.arrayExpression(strings)]
-                : [t.arrayExpression(strings), t.arrayExpression(raws)];
-              const id = program.scope.generateUidIdentifier('templateObject');
-              const data = t.identifier('data');
-              // A function declaration, unlike a variable, can be called before the module body runs.
-              accessors.push(
-                t.functionDeclaration(
-                  id,
-                  [],
-                  t.blockStatement([
-                    t.variableDeclaration('const', [
-                      t.variableDeclarator(
-                        data,
-                        t.callExpression(
-                          file.addHelper('taggedTemplateLiteral'),
-                          helperArgs
-                        )
-                      ),
-                    ]),
-                    t.expressionStatement(
-                      t.assignmentExpression(
-                        '=',
-                        t.cloneNode(id),
-                        t.functionExpression(
-                          null,
-                          [],
-                          t.blockStatement([
-                            t.returnStatement(t.cloneNode(data)),
-                          ])
-                        )
-                      )
-                    ),
-                    t.returnStatement(t.cloneNode(data)),
-                  ])
+            exit(template) {
+              const accessor = lowerGTTaggedTemplate(template, (strings) =>
+                BabelTypes.callExpression(
+                  file.addHelper('taggedTemplateLiteral'),
+                  strings
                 )
               );
-              const call = t.callExpression(tag, [
-                t.callExpression(t.cloneNode(id), []),
-                ...(quasi.expressions as BabelTypes.Expression[]),
-              ]);
-              if (t.isTSTypeParameterInstantiation(typeParameters)) {
-                call.typeParameters = typeParameters;
-              }
-              path.replaceWith(call);
+              if (accessor) accessors.push(accessor);
             },
           },
         });

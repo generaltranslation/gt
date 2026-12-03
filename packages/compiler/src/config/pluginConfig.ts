@@ -177,6 +177,16 @@ export interface PluginConfig
    * templates and only injects their hashes.
    */
   precomputeMessages?: boolean;
+  /**
+   * For a build that runs React Compiler's Babel plugin, which skips a
+   * component or hook that holds a tagged template with values. Rewrites each GT tagged
+   * template with values that is still a template once the plugin has read
+   * it, as a `msg` or `part` template and a `t` template that
+   * `precomputeMessages` leaves, into a call that passes the same strings:
+   * t`Open ${dir}` becomes t(_templateObject(), dir). Each such template adds
+   * a small function to its file, so the default is false.
+   */
+  lowerTaggedTemplates?: boolean;
 }
 
 /**
@@ -201,6 +211,8 @@ export interface PluginSettings {
   chunkTranslations?: ChunkTranslations;
   /** Replace static t templates with calls that read a precomputed message */
   precomputeMessages: boolean;
+  /** Rewrite the GT tagged templates with values that are left into calls */
+  lowerTaggedTemplates: boolean;
 }
 
 /**

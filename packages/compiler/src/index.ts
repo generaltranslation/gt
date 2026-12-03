@@ -508,8 +508,12 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
             writeBack(ast, lowered, insertions);
           }
 
-          // Pass 3b: $_hash injection for tagged templates
-          if (state.settings.compileTimeHash && importsMessageSource(ast)) {
+          // Pass 3b: $_hash injection for tagged templates, and lowering of those left with values
+          if (
+            (state.settings.compileTimeHash ||
+              state.settings.lowerTaggedTemplates) &&
+            importsMessageSource(ast)
+          ) {
             traverse(
               ast,
               taggedTemplateHashInjectionPass(
@@ -537,7 +541,8 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
             !injectionRan &&
             state.statistics.jsxInsertionsCount === 0 &&
             state.statistics.runtimeTranslateCount === 0 &&
-            state.statistics.taggedTemplateHashInjectionsCount === 0
+            state.statistics.taggedTemplateHashInjectionsCount === 0 &&
+            state.statistics.loweredTaggedTemplatesCount === 0
           ) {
             return null;
           }

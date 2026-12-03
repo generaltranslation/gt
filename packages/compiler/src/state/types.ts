@@ -21,6 +21,7 @@ export interface TransformState {
     jsxInsertionsCount: number;
     runtimeTranslateCount: number;
     taggedTemplateHashInjectionsCount: number;
+    loweredTaggedTemplatesCount: number;
   };
   /** What this file imports to read chunk translations; set when it can import it. */
   chunkTranslations?: ChunkTranslationsFile;

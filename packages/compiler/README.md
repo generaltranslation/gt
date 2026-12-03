@@ -38,7 +38,23 @@ The plugin reads each file before the other transforms of the build do, wherever
 
 ## React Compiler
 
-React Compiler skips a component or hook that contains a tagged template with values, such as `` t`Hello, ${{ name }}!` ``. The Babel plugin `lowerTaggedTemplates` rewrites each GT tagged template with values into a call that passes the same strings array, so React Compiler compiles it. List it in `plugins`, which run before presets, such as Expo's:
+React Compiler's Babel plugin, `babel-plugin-react-compiler`, skips a component or hook that contains a tagged template with values, such as `` t`Hello, ${{ name }}!` ``. GT rewrites each GT tagged template with values into a call that passes the same strings array, so React Compiler compiles it. oxc's port of React Compiler compiles such a component as it is written, so a build that runs it needs none of this.
+
+In a build that uses the bundler plugin, set its `lowerTaggedTemplates` option:
+
+```js
+// vite.config.js
+export default defineConfig({
+  plugins: [
+    gtCompiler({ lowerTaggedTemplates: true }),
+    react({ babel: { plugins: ['babel-plugin-react-compiler'] } }),
+  ],
+});
+```
+
+The plugin already replaces most `t` templates with a call that carries the message. The option rewrites the templates that stay templates: a `msg` or `part` template, and a `t` template the plugin cannot read as written. Each one adds a small function to its file, so the option is off unless you set it.
+
+In a build that Babel compiles and the bundler plugin does not, such as Metro, the Babel plugin `lowerTaggedTemplates` does the same. List it in `plugins`, which run before presets, such as Expo's:
 
 ```js
 // babel.config.js
@@ -57,7 +73,7 @@ It rewrites a tag imported from a GT package, a tag from `useGT()` or `getGT()`,
 
 React Compiler memoizes each rewritten call by its arguments, as it already memoizes a template without values, so a component whose locale changes in place takes `t` from `useGT()`, which changes with the locale, not from an import.
 
-`lowerTaggedTemplates` is for a build that Babel compiles and this package's bundler plugin does not, such as Metro. Do not run it in a build that uses the bundler plugin: that plugin compiles tagged templates, not the calls `lowerTaggedTemplates` writes, so a template rewritten before it is hashed when the app runs and, with `experimentalSplitTranslations`, can lose its translation.
+Do not run the Babel plugin in a build that uses the bundler plugin; set the option there. The bundler plugin compiles tagged templates, not the calls the Babel plugin writes, so a template rewritten before it is hashed when the app runs and, with `experimentalSplitTranslations`, can lose its translation.
 
 ## Hashing messages in a Babel build
 

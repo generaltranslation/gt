@@ -85,6 +85,7 @@ function createTest(dirPath: string) {
           jsxElementCount: 0,
           dynamicContentViolations: 0,
           taggedTemplateHashInjectionsCount: 0,
+          loweredTaggedTemplatesCount: 0,
         },
       };
 

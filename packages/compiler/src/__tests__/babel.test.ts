@@ -99,6 +99,58 @@ export function Files({ name, count, dir }) {
     );
     expect(code).not.toMatch(/\w`/);
   });
+
+  const compileAfterBundler = async (lower: boolean) => {
+    const built = await transformWithPlugin(
+      { precomputeMessages: true, lowerTaggedTemplates: lower },
+      component
+    );
+    const events: CompilerEvent[] = [];
+    const code = transform(built!, [
+      [
+        reactCompiler,
+        {
+          logger: {
+            logEvent: (_: string, event: CompilerEvent) => events.push(event),
+          },
+        },
+      ],
+    ]);
+    return { built: built!, code, kinds: events.map((event) => event.kind) };
+  };
+
+  it('skips the component after the bundler plugin, which leaves a template it cannot precompute', async () => {
+    const { built, kinds } = await compileAfterBundler(false);
+    expect(built).toMatch(
+      /t\(\{\s*\$_hash: "[0-9a-f]{16}",\s*\$_tree: \["Hello "/
+    );
+    expect(built).toContain('`Open ${dir}`');
+    expect(new Set(kinds)).toEqual(new Set(['CompileError']));
+  });
+
+  it('compiles the component after the bundler plugin lowers the templates it cannot precompute', async () => {
+    const { built, code, kinds } = await compileAfterBundler(true);
+    expect(kinds).toEqual(['CompileSuccess']);
+    expect(code).toContain('const $ = _c(');
+    // The precomputed call is kept, and the template the runtime hashes becomes a call with its strings.
+    expect(built).toMatch(
+      /t\(\{\s*\$_hash: "[0-9a-f]{16}",\s*\$_tree: \["Hello "/
+    );
+    expect(built).toMatch(
+      /context: 'tooltip'\s*\}\)\(_templateObject\d*\(\), dir\)/
+    );
+    expect(built).not.toMatch(/[\w)]`/);
+  });
+
+  it('lowers the templates of a bundler build that injects no hashes', async () => {
+    const built = await transformWithPlugin(
+      { compileTimeHash: false, lowerTaggedTemplates: true },
+      component
+    );
+    expect(built).toContain('t(_templateObject');
+    expect(built).not.toContain('$_hash');
+    expect(built).not.toMatch(/[\w)]`/);
+  });
 });
 
 describe('lowerTaggedTemplates', () => {
@@ -151,6 +203,17 @@ describe('lowered templates at runtime', () => {
       render: () => string;
     };
   };
+  // The bundler plugin, which hashes each template and then lowers it with its own helper, not Babel's.
+  const runBundled = async (body: string) => {
+    const code = await transformWithPlugin(
+      { precomputeMessages: false, lowerTaggedTemplates: true },
+      header + body
+    );
+    expect(code).toContain('_templateObject');
+    return evaluateModule(code!, { 'gt-i18n': gtI18n }) as {
+      render: () => string;
+    };
+  };
 
   it.each([
     [
@@ -197,28 +260,35 @@ describe('lowered templates at runtime', () => {
       'evaluation order',
       'const order = [];\nconst log = (value) => (order.push(value), value);\nexport const render = () => t({ context: log("options") })`${log("a")} then ${{ b: log("b") }}` + " " + order.join();',
     ],
-  ])('renders the %s as the template does', (_, body) => {
+  ])('renders the %s as the template does', async (_, body) => {
     const expected = run(body, false).render();
     expect(run(body, true).render()).toBe(expected);
+    expect((await runBundled(body)).render()).toBe(expected);
   });
 
-  it('passes the same strings array for a site on every call, as a template does', () => {
-    const body = `export const render = (x) => part\`a\\u{62} \${x} \\unicode\`;`;
-    const before = run(body, false).render as unknown as (x: number) => {
-      strings: TemplateStringsArray;
-    };
-    const after = run(body, true).render as unknown as typeof before;
-    const strings = after(1).strings;
-    expect(after(2).strings).toBe(strings);
-    expect(Object.isFrozen(strings)).toBe(true);
-    expect(Object.isFrozen(strings.raw)).toBe(true);
-    expect(Object.getOwnPropertyDescriptor(strings, 'raw')?.enumerable).toBe(
-      false
-    );
-    expect([...strings]).toEqual([...before(1).strings]);
-    expect([...strings.raw]).toEqual([...before(1).strings.raw]);
-    expect([...strings]).toEqual(['ab ', undefined]);
-  });
+  it.each([
+    ['Babel plugin', (body: string) => run(body, true)],
+    ['bundler plugin', runBundled],
+  ])(
+    'passes the same strings array for a site on every call, as a template does (%s)',
+    async (_, lower) => {
+      const body = `export const render = (x) => part\`a\\u{62} \${x} \\unicode\`;`;
+      const before = run(body, false).render as unknown as (x: number) => {
+        strings: TemplateStringsArray;
+      };
+      const after = (await lower(body)).render as unknown as typeof before;
+      const strings = after(1).strings;
+      expect(after(2).strings).toBe(strings);
+      expect(Object.isFrozen(strings)).toBe(true);
+      expect(Object.isFrozen(strings.raw)).toBe(true);
+      expect(Object.getOwnPropertyDescriptor(strings, 'raw')?.enumerable).toBe(
+        false
+      );
+      expect([...strings]).toEqual([...before(1).strings]);
+      expect([...strings.raw]).toEqual([...before(1).strings.raw]);
+      expect([...strings]).toEqual(['ab ', undefined]);
+    }
+  );
 });
 
 describe('precomputeMessages', () => {

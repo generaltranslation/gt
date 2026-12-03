@@ -22,6 +22,7 @@ const DEFAULT_SETTINGS: PluginSettings = {
   devHotReload: { jsx: false },
   // Left out, it is decided per file, by the runtime the file resolves
   precomputeMessages: false,
+  lowerTaggedTemplates: false,
 };
 
 /**
@@ -81,6 +82,7 @@ export function initializeState(
       jsxInsertionsCount: 0,
       runtimeTranslateCount: 0,
       taggedTemplateHashInjectionsCount: 0,
+      loweredTaggedTemplatesCount: 0,
     },
   };
 }
