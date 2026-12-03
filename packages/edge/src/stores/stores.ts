@@ -88,7 +88,7 @@ export class MemoryAssetStore implements AssetStore {
     return this.assets.has(normalizePath(path));
   }
 
-  async get(path: string): Promise<AssetBody | null> {
+  async get(path: string, _request?: Request): Promise<AssetBody | null> {
     const entry = this.assets.get(normalizePath(path));
     if (entry === undefined) return null;
     if (entry.asset.body instanceof ReadableStream) {
@@ -123,7 +123,7 @@ export class FetchAssetStore implements AssetStore {
     }
   }
 
-  async get(path: string): Promise<AssetBody | null> {
+  async get(path: string, _request?: Request): Promise<AssetBody | null> {
     const normalized = normalizePath(path);
     const url = `${this.origin}${encodePathSegments(normalized)}`;
     const response =

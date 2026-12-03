@@ -162,20 +162,10 @@ describe('createGTEdgeHandler', () => {
     expect(badMethod?.status).toBe(405);
     expect(badMethod?.headers.get('allow')).toBe('GET, HEAD');
 
-    const sibling = await handler.handle(
+    const unlistedFile = await handler.handle(
       new Request('https://example.com/_gt/es/es222222/assets/vendor.js')
     );
-    expect(sibling?.status).toBe(200);
-    expect(sibling?.headers.get('content-type')).toContain(
-      'application/javascript'
-    );
-    expect(sibling?.headers.get('cache-control')).toBe(SWITCH_CACHE_CONTROL);
-    expect(await sibling?.text()).toBe('export const helper = "ok";');
-
-    const missingSibling = await handler.handle(
-      new Request('https://example.com/_gt/es/es222222/assets/missing.js')
-    );
-    expect(missingSibling?.status).toBe(404);
+    expect(unlistedFile?.status).toBe(404);
 
     const blockedNestedHeader = await handler.handle(
       new Request(

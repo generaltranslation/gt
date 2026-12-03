@@ -162,10 +162,8 @@ export function matchChunkRequest(
     { file: decoded, urlFile: encodePathSegments(decoded) },
     ...(rawFile !== decoded ? [{ file: rawFile, urlFile: rawFile }] : []),
   ];
-  let matchedChunk = false;
   for (const c of candidates) {
     if (!Object.hasOwn(manifest.chunks, c.file)) continue;
-    matchedChunk = true;
     const chunk = manifest.chunks[c.file];
     if (!Object.hasOwn(chunk.locales, locale)) continue;
     const entry = chunk.locales[locale];
@@ -187,29 +185,6 @@ export function matchChunkRequest(
       currentHash: entry.hash,
       file: c.file,
       canonicalUrl: `${manifest.chunkPrefix}/${locale}/${entry.hash}${c.urlFile}`,
-    };
-  }
-  const lowerDecoded = decoded.toLowerCase();
-  const isKnownChunkCaseInsensitive =
-    matchedChunk ||
-    Object.keys(manifest.chunks).some(
-      (key) => key.toLowerCase() === lowerDecoded
-    );
-  if (
-    !isKnownChunkCaseInsensitive &&
-    manifest.locales.includes(locale) &&
-    !isUnderPrefix(decoded, manifest.headersPrefix) &&
-    !isUnderPrefix(rawFile, manifest.headersPrefix) &&
-    !isUnderPrefix(decoded, manifest.chunkPrefix) &&
-    !isUnderPrefix(rawFile, manifest.chunkPrefix) &&
-    decoded !== manifest.liveSwitch.switchPath
-  ) {
-    return {
-      kind: 'asset',
-      locale,
-      hash,
-      file: decoded,
-      urlFile: encodePathSegments(decoded),
     };
   }
   return { kind: 'invalid', status: 404, reason: 'unknown-chunk' };

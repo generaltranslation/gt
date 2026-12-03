@@ -69,6 +69,11 @@ const isWs = (c: number) => c === 32 || (c >= 9 && c <= 13) || c === 0xfeff;
 const isLineTerm = (c: number) =>
   c === 10 || c === 13 || c === 0x2028 || c === 0x2029;
 const PAREN_EXPR_KW = new Set(['if', 'while', 'for', 'with']);
+const BRACE_EXPR_KW = new Set(
+  'return throw case delete void typeof yield await in instanceof of new'.split(
+    ' '
+  )
+);
 const REGEX_AFTER_KW = new Set(
   'return throw case delete void typeof yield await in instanceof of new else do'.split(
     ' '
@@ -124,16 +129,20 @@ function skipRegex(s: string, start: number): number {
 
 type JsScanState = {
   canStartRegex: boolean;
+  braceOpensExpr: boolean;
   prevWasDot: boolean;
   expectParenExpr: boolean;
   parenStack: boolean[];
+  braceStack: boolean[];
 };
 
 const createScanState = (): JsScanState => ({
   canStartRegex: true,
+  braceOpensExpr: false,
   prevWasDot: false,
   expectParenExpr: false,
   parenStack: [],
+  braceStack: [],
 });
 
 function skipTemplate(s: string, start: number): number {
@@ -151,10 +160,12 @@ function skipTemplate(s: string, start: number): number {
 function setState(
   st: JsScanState,
   canStartRegex: boolean,
+  braceOpensExpr = false,
   prevWasDot = false,
   expectParenExpr = false
 ) {
   st.canStartRegex = canStartRegex;
+  st.braceOpensExpr = braceOpensExpr;
   st.prevWasDot = prevWasDot;
   st.expectParenExpr = expectParenExpr;
 }
@@ -181,7 +192,7 @@ function stepJsToken(s: string, i: number, st: JsScanState): number {
         return next;
       }
     }
-    setState(st, true);
+    setState(st, true, true);
     return i + (s.charCodeAt(i + 1) === 61 ? 2 : 1);
   }
   if (isIdentStart(c)) {
@@ -192,6 +203,7 @@ function stepJsToken(s: string, i: number, st: JsScanState): number {
     setState(
       st,
       isKw && REGEX_AFTER_KW.has(word),
+      isKw && BRACE_EXPR_KW.has(word),
       false,
       isKw && PAREN_EXPR_KW.has(word)
     );
@@ -210,30 +222,48 @@ function stepJsToken(s: string, i: number, st: JsScanState): number {
   }
   if (c === 40) {
     st.parenStack.push(st.expectParenExpr);
-    setState(st, true);
+    setState(st, true, true);
     return i + 1;
   }
   if (c === 41) {
     setState(st, st.parenStack.pop() ?? false);
     return i + 1;
   }
+  if (c === 123) {
+    st.braceStack.push(st.braceOpensExpr);
+    setState(st, true);
+    return i + 1;
+  }
+  if (c === 125) {
+    const isExpr = st.braceStack.pop() ?? false;
+    setState(st, !isExpr);
+    return i + 1;
+  }
   if (c === 93) {
     setState(st, false);
     return i + 1;
   }
+  if (c === 59) {
+    setState(st, true);
+    return i + 1;
+  }
+  if (c === 61 && s.charCodeAt(i + 1) === 62) {
+    setState(st, true);
+    return i + 2;
+  }
   if (c === 46) {
     if (s.charCodeAt(i + 1) === 46 && s.charCodeAt(i + 2) === 46) {
-      setState(st, true);
+      setState(st, true, true);
       return i + 3;
     }
-    setState(st, false, true);
+    setState(st, false, false, true);
     return i + 1;
   }
   if ((c === 43 || c === 45) && s.charCodeAt(i + 1) === c) {
     setState(st, st.canStartRegex);
     return i + 2;
   }
-  setState(st, true);
+  setState(st, true, true);
   return i + 1;
 }
 

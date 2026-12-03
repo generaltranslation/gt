@@ -100,13 +100,6 @@ export type ChunkRouteMatch =
       currentHash: string;
       file: string;
       canonicalUrl: string;
-    }
-  | {
-      kind: 'asset';
-      locale: string;
-      hash: string;
-      file: string;
-      urlFile: string;
     };
 export type SwitchRouteMatch =
   | { kind: 'pass' }

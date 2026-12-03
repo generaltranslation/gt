@@ -55,23 +55,6 @@ const notMod = (etag: string, cacheControl: string = IMMUTABLE_CACHE_CONTROL) =>
     },
   });
 
-const ASSET_MIME: Record<string, string> = {
-  '.js': 'application/javascript; charset=utf-8',
-  '.mjs': 'application/javascript; charset=utf-8',
-  '.cjs': 'application/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.wasm': 'application/wasm',
-};
-
-function guessAssetContentType(file: string): string {
-  const dot = file.lastIndexOf('.');
-  return (
-    (dot === -1 ? undefined : ASSET_MIME[file.slice(dot).toLowerCase()]) ??
-    'application/octet-stream'
-  );
-}
-
 const etagMatches = (header: string | null, etag: string): boolean =>
   header !== null &&
   header.split(',').some((item) => {
@@ -207,28 +190,6 @@ export function createGTEdgeHandler(
           'X-Content-Type-Options': 'nosniff',
         },
       });
-    }
-    if (match.kind === 'asset') {
-      const asset = await options.store.get(match.file, req);
-      if (!asset) return textRes(404, 'Not Found');
-      if (
-        asset.etag &&
-        etagMatches(req.headers.get('if-none-match'), asset.etag)
-      ) {
-        cancelBody(asset.body);
-        return notMod(asset.etag, SWITCH_CACHE_CONTROL);
-      }
-      if (req.method === 'HEAD') cancelBody(asset.body);
-      const headers = new Headers({
-        'Content-Type': asset.contentType ?? guessAssetContentType(match.file),
-        'Cache-Control': SWITCH_CACHE_CONTROL,
-        'X-Content-Type-Options': 'nosniff',
-      });
-      if (asset.etag) headers.set('ETag', asset.etag);
-      return new Response(
-        req.method === 'HEAD' ? null : (asset.body as BodyInit),
-        { status: 200, headers }
-      );
     }
 
     const etag = `"gt-${match.locale}-${match.hash}"`;

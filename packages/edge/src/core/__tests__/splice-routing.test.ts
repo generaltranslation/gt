@@ -88,14 +88,32 @@ describe('spliceChunk & parseSlotArray', () => {
       'const r2=/\\/const __gt=[1]\\//gi;',
       'const r3=/[/]const __gt=[2]/;',
       'const ratio = a / b; const other = c / d;',
+      'const n = {} / 2;',
       'function f(x){ if (x) /const __gt=[3]/.test(x); return /const __gt=[4]/; }',
       'const t = `${/const __gt=[5]/}`;',
       'const __gt=["Hello"];',
+      'const tail=/x/;',
     ].join('\n');
     const out = spliceChunk(src, '["Hola"]', { expectedSlots: 1 });
     expect(out).toContain('const r=/const __gt=[0]/;');
     expect(out).toContain('const r3=/[/]const __gt=[2]/;');
     expect(out).toContain('const __gt=["Hola"];');
+
+    expect(
+      spliceChunk(
+        'const n = {} / 2; const __gt=["Hello"]; const r=/x/;',
+        '["Hola"]',
+        { expectedSlots: 1 }
+      )
+    ).toBe('const n = {} / 2; const __gt=["Hola"]; const r=/x/;');
+
+    expect(
+      spliceChunk(
+        'if (a) { b(); } /const __gt=[9]/.test(a); const __gt=["Hello"];',
+        '["Hola"]',
+        { expectedSlots: 1 }
+      )
+    ).toBe('if (a) { b(); } /const __gt=[9]/.test(a); const __gt=["Hola"];');
   });
 
   it('handles Uint8Array input, nested slot objects, and escapes U+2028/U+2029', () => {
@@ -233,14 +251,6 @@ describe('routing helpers', () => {
     });
     expect(
       matchChunkRequest(manifest, '/_gt/es/es222222/assets/vendor.js')
-    ).toMatchObject({
-      kind: 'asset',
-      locale: 'es',
-      hash: 'es222222',
-      file: '/assets/vendor.js',
-    });
-    expect(
-      matchChunkRequest(manifest, '/_gt/de/es222222/assets/vendor.js')
     ).toMatchObject({
       kind: 'invalid',
       status: 404,
