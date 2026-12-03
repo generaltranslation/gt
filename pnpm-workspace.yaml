@@ -15,6 +15,7 @@ minimumReleaseAge: 10080
 
 minimumReleaseAgeExclude:
   - '@generaltranslation/*'
+  - gt-edge
   - gt-next
   - gt-react
   - gt-vue

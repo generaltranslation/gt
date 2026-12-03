@@ -1,0 +1,284 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  createGTEdgeHandler,
+  defineManifest,
+  FetchAssetStore,
+  fromAcceptLanguage,
+  IMMUTABLE_CACHE_CONTROL,
+  INTERNAL_FETCH_HEADER,
+  MemoryAssetStore,
+  NO_STORE_CACHE_CONTROL,
+  PRIVATE_DOCUMENT_CACHE_CONTROL,
+  WebCacheAdapter,
+} from '../../index.js';
+
+function createFixture(enableI18nCookieName: string | null = 'gt_enable_i18n') {
+  const manifest = defineManifest({
+    defaultLocale: 'en',
+    locales: ['en', 'es', 'fr'],
+    enableI18nCookieName,
+    documents: {
+      en: '/index.html',
+      es: '/_gt/docs/es/index.html',
+    },
+    chunks: {
+      '/assets/app.js': {
+        id: 'app',
+        slots: 2,
+        locales: {
+          en: { hash: 'en111111', headerFile: '/_gt/headers/en/app.json' },
+          es: { hash: 'es222222', headerFile: '/_gt/headers/es/app.json' },
+        },
+      },
+      '/assets/my chunk.js': {
+        id: 'spaced',
+        slots: 1,
+        locales: {
+          en: { hash: 'sp111111', headerFile: '/_gt/headers/en/spaced.json' },
+          es: { hash: 'sp222222', headerFile: '/_gt/headers/es/spaced.json' },
+        },
+      },
+    },
+  });
+
+  const store = new MemoryAssetStore({
+    '/index.html': '<!doctype html><html lang="en">EN</html>',
+    '/_gt/docs/es/index.html': '<!doctype html><html lang="es">ES</html>',
+    '/assets/app.js':
+      'const __gt=__gtM("app",["Hello","World"]);\nexport default __gt;',
+    '/assets/my chunk.js': 'const __gt=["Hi"];\nexport const x=__gt[0];',
+    '/_gt/headers/en/app.json': '["Hello","World"]',
+    '/_gt/headers/es/app.json': '["Hola","Mundo"]',
+    '/_gt/headers/en/spaced.json': '["Hi"]',
+    '/_gt/headers/es/spaced.json': '["Hola"]',
+    '/_gt/headers/manifest.json': JSON.stringify(manifest),
+  });
+
+  return { manifest, store };
+}
+
+function createFakeWebCache() {
+  const map = new Map<string, Response>();
+  const cache = {
+    async match(request: Request | string) {
+      const key = typeof request === 'string' ? request : request.url;
+      return map.get(key)?.clone();
+    },
+    async put(request: Request | string, response: Response) {
+      const key = typeof request === 'string' ? request : request.url;
+      map.set(key, response.clone());
+    },
+  };
+  return { map, adapter: new WebCacheAdapter(cache) };
+}
+
+describe('createGTEdgeHandler', () => {
+  it('blocks direct requests to headersPrefix including traversal variants', async () => {
+    const { manifest, store } = createFixture();
+    const handler = createGTEdgeHandler({ manifest, store });
+
+    for (const url of [
+      'https://example.com/_gt/headers/manifest.json',
+      'https://example.com/_gt/headers/es/app.json',
+      'https://example.com/_gt/%68eaders/manifest.json',
+    ]) {
+      const res = await handler.handle(new Request(url));
+      expect(res?.status).toBe(404);
+      expect(res?.headers.get('cache-control')).toBe(NO_STORE_CACHE_CONTROL);
+    }
+  });
+
+  it('bypasses handling when INTERNAL_FETCH_HEADER is set', async () => {
+    const { manifest, store } = createFixture();
+    const handler = createGTEdgeHandler({ manifest, store });
+    const res = await handler.handle(
+      new Request('https://example.com/_gt/headers/manifest.json', {
+        headers: { [INTERNAL_FETCH_HEADER]: '1' },
+      })
+    );
+    expect(res).toBeNull();
+  });
+
+  it('splices localized JS chunks, supports ETag 304, HEAD, stale redirects, and caching', async () => {
+    const { manifest, store } = createFixture();
+    const getSpy = vi.spyOn(store, 'get');
+    const { map, adapter } = createFakeWebCache();
+    const waitUntilPromises: Promise<unknown>[] = [];
+    const handler = createGTEdgeHandler({ manifest, store, cache: adapter });
+
+    const first = await handler.handle(
+      new Request('https://example.com/_gt/es/es222222/assets/app.js'),
+      { waitUntil: (p) => waitUntilPromises.push(p) }
+    );
+    expect(first?.status).toBe(200);
+    expect(first?.headers.get('content-type')).toContain(
+      'application/javascript'
+    );
+    expect(first?.headers.get('cache-control')).toBe(IMMUTABLE_CACHE_CONTROL);
+    expect(await first?.text()).toBe(
+      'const __gt=__gtM("app",["Hola","Mundo"]);\nexport default __gt;'
+    );
+    await Promise.all(waitUntilPromises);
+    expect(map.size).toBe(1);
+
+    const callsAfterFirst = getSpy.mock.calls.length;
+    const second = await handler.handle(
+      new Request('https://example.com/_gt/es/es222222/assets/app.js')
+    );
+    expect(second?.status).toBe(200);
+    expect(getSpy.mock.calls.length).toBe(callsAfterFirst);
+
+    const etag = first!.headers.get('etag')!;
+    const notMod = await handler.handle(
+      new Request('https://example.com/_gt/es/es222222/assets/app.js', {
+        headers: { 'if-none-match': `W/${etag}` },
+      })
+    );
+    expect(notMod?.status).toBe(304);
+
+    const head = await handler.handle(
+      new Request('https://example.com/_gt/es/sp222222/assets/my%20chunk.js', {
+        method: 'HEAD',
+      })
+    );
+    expect(head?.status).toBe(200);
+    expect(await head?.text()).toBe('');
+
+    const stale = await handler.handle(
+      new Request('https://example.com/_gt/es/old99999/assets/my%20chunk.js')
+    );
+    expect(stale?.status).toBe(302);
+    expect(stale?.headers.get('location')).toBe(
+      '/_gt/es/sp222222/assets/my%20chunk.js'
+    );
+
+    const badMethod = await handler.handle(
+      new Request('https://example.com/_gt/es/es222222/assets/app.js', {
+        method: 'POST',
+      })
+    );
+    expect(badMethod?.status).toBe(405);
+    expect(badMethod?.headers.get('allow')).toBe('GET, HEAD');
+  });
+
+  it('serves /_gt/switch payloads with default fallback, ETag 304, and validation', async () => {
+    const { manifest, store } = createFixture();
+    const handler = createGTEdgeHandler({ manifest, store });
+
+    const res = await handler.handle(
+      new Request('https://example.com/_gt/switch?locale=es&chunks=app,spaced')
+    );
+    expect(res?.status).toBe(200);
+    expect(res?.headers.get('cache-control')).toBe(IMMUTABLE_CACHE_CONTROL);
+    expect(await res?.json()).toEqual({
+      chunks: { app: ['Hola', 'Mundo'], spaced: ['Hola'] },
+    });
+
+    const fallback = await handler.handle(
+      new Request('https://example.com/_gt/switch?locale=fr&chunks=app')
+    );
+    expect(fallback?.status).toBe(200);
+    expect(await fallback?.json()).toEqual({
+      chunks: { app: ['Hello', 'World'] },
+    });
+
+    const etag = res!.headers.get('etag')!;
+    const notMod = await handler.handle(
+      new Request(
+        'https://example.com/_gt/switch?locale=es&chunks=app,spaced',
+        {
+          headers: { 'if-none-match': etag },
+        }
+      )
+    );
+    expect(notMod?.status).toBe(304);
+
+    const invalid = await handler.handle(
+      new Request('https://example.com/_gt/switch?locale=de&chunks=app')
+    );
+    expect(invalid?.status).toBe(400);
+
+    const missing = await handler.handle(
+      new Request('https://example.com/_gt/switch?locale=es&chunks=unknown')
+    );
+    expect(missing?.status).toBe(404);
+  });
+
+  it('serves localized SPA documents with proper Vary and i18n-disabled handling', async () => {
+    const { manifest, store } = createFixture('gt_enable_i18n');
+    const handler = createGTEdgeHandler({
+      manifest,
+      store,
+      resolveLocale: fromAcceptLanguage,
+    });
+
+    const esDoc = await handler.handle(
+      new Request('https://example.com/pricing', {
+        headers: { accept: 'text/html', 'accept-language': 'es-MX,es;q=0.9' },
+      })
+    );
+    expect(esDoc?.status).toBe(200);
+    expect(await esDoc?.text()).toContain('lang="es"');
+    expect(esDoc?.headers.get('vary')).toBe('Accept-Language, Cookie');
+
+    const disabledDoc = await handler.handle(
+      new Request('https://example.com/pricing', {
+        headers: {
+          accept: 'text/html',
+          'accept-language': 'es',
+          cookie: 'gt_enable_i18n=false',
+        },
+      })
+    );
+    expect(disabledDoc?.status).toBe(200);
+    expect(await disabledDoc?.text()).toContain('lang="en"');
+    expect(disabledDoc?.headers.get('cache-control')).toBe(
+      PRIVATE_DOCUMENT_CACHE_CONTROL
+    );
+    expect(disabledDoc?.headers.get('vary')).toBe('Cookie');
+
+    const withoutDisableCookie = createFixture(null);
+    const handlerNoCookie = createGTEdgeHandler({
+      manifest: withoutDisableCookie.manifest,
+      store: withoutDisableCookie.store,
+      resolveLocale: fromAcceptLanguage,
+    });
+    const cleanVary = await handlerNoCookie.handle(
+      new Request('https://example.com/', {
+        headers: { accept: 'text/html', 'accept-language': 'es' },
+      })
+    );
+    expect(cleanVary?.headers.get('vary')).toBe('Accept-Language');
+
+    const apiReq = await handler.handle(
+      new Request('https://example.com/api/items', {
+        headers: { accept: 'application/json' },
+      })
+    );
+    expect(apiReq).toBeNull();
+  });
+
+  it('FetchAssetStore sets INTERNAL_FETCH_HEADER, encodes segments, and handles 404/500', async () => {
+    const calls: Array<{ url: string; internal: string | null }> = [];
+    const store = new FetchAssetStore(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const headers = new Headers(init?.headers);
+      calls.push({ url, internal: headers.get(INTERNAL_FETCH_HEADER) });
+      if (url.endsWith('/ok%20file.js')) return new Response('ok');
+      if (url.endsWith('/err.js')) return new Response('boom', { status: 500 });
+      return new Response('nope', { status: 404 });
+    });
+
+    const ok = await store.get(
+      '/ok file.js',
+      new Request('https://app.example.com/page')
+    );
+    expect(ok).not.toBeNull();
+    expect(calls[0]).toEqual({
+      url: 'https://app.example.com/ok%20file.js',
+      internal: '1',
+    });
+    expect(await store.get('/missing.js')).toBeNull();
+    await expect(store.get('/err.js')).rejects.toThrow('HTTP 500');
+  });
+});
