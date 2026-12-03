@@ -21,13 +21,28 @@ import {
 import { api, overrideConfig, pluginConfig } from '../adapter/core';
 import { getTranslationStrategy } from '../translation/strategy';
 import { uploadFiles } from '../translation/uploadFiles';
+import { resolvePreviewUrls } from '../translation/previewUrls';
+import {
+  updateTranslationPreviewUrls,
+  type ImportedTranslation,
+} from '../translation/updatePreviewUrls';
 import { initProject } from '../translation/initProject';
 import { createJobs } from '../translation/createJobs';
 import { captureExistingTranslations } from '../translation/captureExistingTranslations';
 import { collectExistingTranslations } from '../translation/collectExistingTranslations';
 import { uploadTranslations } from '../translation/uploadTranslations';
 import { downloadTranslations } from '../translation/downloadTranslations';
-import { checkTranslationStatus } from '../translation/checkTranslationStatus';
+import {
+  checkTranslationStatus,
+  getCompletedResults,
+  isCompletedAfter,
+} from '../translation/checkTranslationStatus';
+import {
+  createForcedJobs,
+  fetchForcedJobStatuses,
+  settleForcedJobs,
+  trackEnqueuedJobs,
+} from '../translation/forcedJobs';
 import { importDocument } from '../translation/importDocument';
 import { commitResolvedRefs, resolveRefs } from '../sanity-api/resolveRefs';
 import { findTranslatedDocumentForLocale } from '../sanity-api/findDocuments';
@@ -190,16 +205,23 @@ interface TranslationsContextType {
   setAutoPatchReferences: (value: boolean) => void;
   setAutoPublish: (value: boolean) => void;
   setPreserveExistingTranslations: (value: boolean) => void;
-  handleTranslateAll: (options?: TranslateAllOptions) => Promise<void>;
+  /** Resolves to the status keys it enqueued, none when the run did not start. */
+  handleTranslateAll: (options?: TranslateAllOptions) => Promise<string[]>;
+  /** True while an action is writing to Sanity or General Translation, a single locale import included. */
+  isWriteRunning: boolean;
+  /** Saves the translations in Sanity over the finished translations General Translation holds. */
+  handleSaveLocalEdits: () => Promise<void>;
+  /** Uploads the current source and the translations in Sanity as a finished pair. */
   handleUploadExistingTranslations: () => Promise<void>;
   handleImportAll: () => Promise<void>;
   handleImportMissing: () => Promise<void>;
   handleRefreshAll: (options?: { silent?: boolean }) => Promise<void>;
+  /** Resolves `true` when the translation was imported; failures are reported, not thrown. */
   handleImportDocument: (
     documentId: string,
     versionId: string,
     localeId: string
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   handlePatchDocumentReferences: () => Promise<number>;
   handlePublishAllTranslations: (
     options?: PublishTranslationsOptions
@@ -335,6 +357,8 @@ const TranslationsProviderContent: React.FC<
   // Fixed for the Studio's lifetime; see TranslationsProvider.
   const allowNonDefault = allowsNonDefaultSourceLocales();
   const [isBusy, setIsBusy] = useState(false);
+  const [runningLocaleImports, setRunningLocaleImports] = useState(0);
+  const isWriteRunning = isBusy || runningLocaleImports > 0;
   const [documents, setDocuments] = useState<SanityDocument[]>([]);
   // Originals outside the source locale that Translate All leaves out; each is
   // translated from the Translate dialog on that document.
@@ -369,6 +393,10 @@ const TranslationsProviderContent: React.FC<
   >(new Set());
   const [isRefreshing, setIsRefreshing] = useState(false);
   const pendingTranslationsRef = useRef(pendingTranslations);
+  const [forcedJobs] = useState(createForcedJobs);
+  // When each result a forced run discards was completed, by status key. GT
+  // keeps reporting that result as completed until the new one replaces it.
+  const supersededResultsRef = useRef(new Map<string, string>());
   // Changing what a refresh asks for (locales, documents, their uploaded
   // versions, the branch) starts a new refresh while an older one may still be
   // in flight. The tracker drops responses whose scope is no longer current, so
@@ -597,25 +625,30 @@ const TranslationsProviderContent: React.FC<
     }
   }, [documents, locales, client, hasNonDefaultSource]);
 
+  // With `allowNonDefaultSourceLocales`, each original is in its own language.
+  // Field-level (internationalized-array) documents always use the source locale.
+  const getSourceLanguage = useCallback(
+    (doc: SanityDocument) =>
+      allowNonDefault && getTranslationStrategy(doc).level === 'document'
+        ? getDocumentLanguage(doc)
+        : pluginConfig.getSourceLocale(),
+    [allowNonDefault]
+  );
+
   const serializeSourceDocuments = useCallback(
-    (sourceDocuments: SanityDocument[] = documents) =>
+    (sourceDocuments: SanityDocument[], previewUrls: Map<string, string>) =>
       sourceDocuments
         .map((doc) => {
           const { [pluginConfig.getLanguageField()]: _, ...cleanDoc } = doc;
           try {
             const strategy = getTranslationStrategy(doc);
-            // With `allowNonDefaultSourceLocales`, each original is serialized
-            // in its own language. Field-level (internationalized-array)
-            // documents always use the source locale.
-            const baseLanguage =
-              allowNonDefault && strategy.level === 'document'
-                ? getDocumentLanguage(doc)
-                : pluginConfig.getSourceLocale();
+            const baseLanguage = getSourceLanguage(doc);
             return {
               info: {
                 documentId: getDocumentPublishedId(doc),
                 versionId: doc._rev,
                 fileName: getDocumentFileName(doc),
+                previewUrl: previewUrls.get(getDocumentPublishedId(doc)),
                 ...(isNonDefaultSourceLanguage(baseLanguage) && {
                   sourceLocale: baseLanguage,
                 }),
@@ -632,7 +665,7 @@ const TranslationsProviderContent: React.FC<
           return null;
         })
         .filter((doc) => doc !== null),
-    [allowNonDefault, documents, schema]
+    [getSourceLanguage, schema]
   );
 
   // Studio-side translations are only collected for groups whose original is
@@ -693,9 +726,100 @@ const TranslationsProviderContent: React.FC<
     [client, singleDocument, toast]
   );
 
+  // Preview URLs help reviewers but are not needed to translate, so a failure warns and uploads without them.
+  const resolveSourcePreviewUrls = useCallback(
+    async (sourceDocuments: SanityDocument[]) => {
+      const targets = sourceDocuments.flatMap((doc) => {
+        try {
+          return [
+            {
+              id: getDocumentPublishedId(doc),
+              type: doc._type,
+              language: getSourceLanguage(doc),
+            },
+          ];
+        } catch {
+          // A document without a strategy is not serialized, so it needs no URL.
+          return [];
+        }
+      });
+      const { urls: resolvedUrls, failures } = await resolvePreviewUrls(
+        targets,
+        client
+      );
+      const urls = new Map(
+        targets.flatMap(({ id }, index) => {
+          const url = resolvedUrls[index];
+          return url ? [[id, url] as const] : [];
+        })
+      );
+      if (failures.length > 0) {
+        console.error('Could not resolve preview URLs.', failures);
+        toast.push({
+          title:
+            'Some preview URLs could not be resolved. Translation is continuing without them.',
+          status: 'warning',
+          closable: true,
+        });
+      }
+      return urls;
+    },
+    [client, getSourceLanguage, toast]
+  );
+
+  // Like source preview URLs, a failure warns and leaves the translations as they are.
+  const warnTranslationPreviewUrlFailures = useCallback(
+    (failures: unknown[]) => {
+      if (failures.length === 0) return;
+      console.error('Could not store translation preview URLs.', failures);
+      toast.push({
+        title:
+          'Some preview URLs could not be stored. The translations were saved without them.',
+        status: 'warning',
+        closable: true,
+      });
+    },
+    [toast]
+  );
+
+  // Counts the saves and uploads of Sanity translations in progress. Imports
+  // read it so they never replace a translation that is being sent. A ref, so
+  // a callback created before the write started still sees it.
+  const localWritesRef = useRef(0);
+  const saveLocalEdits = useCallback(
+    async (sourceDocuments: SanityDocument[]) => {
+      if (!secrets) throw new Error('Secrets not loaded');
+      localWritesRef.current += 1;
+      try {
+        const result = await captureExistingTranslations({
+          documents: getDefaultSourceDocuments(sourceDocuments),
+          localeIds: getSelectedLocaleIds(locales),
+          secrets,
+          context: translationContext,
+          branchId,
+        });
+        warnTranslationPreviewUrlFailures(
+          await updateTranslationPreviewUrls(result.saved, client, secrets)
+        );
+        return result;
+      } finally {
+        localWritesRef.current -= 1;
+      }
+    },
+    [
+      secrets,
+      locales,
+      client,
+      schema,
+      branchId,
+      getDefaultSourceDocuments,
+      warnTranslationPreviewUrlFailures,
+    ]
+  );
+
   const handleTranslateAll = useCallback(
     async ({ force = false }: TranslateAllOptions = {}) => {
-      if (!secrets || documents.length === 0) return;
+      if (!secrets || documents.length === 0) return [];
 
       setIsBusy(true);
 
@@ -705,7 +829,7 @@ const TranslationsProviderContent: React.FC<
         const sourceDocuments = allowNonDefault
           ? await getUploadableSources(documents, 'Translation was not started')
           : documents;
-        if (!sourceDocuments) return;
+        if (!sourceDocuments) return [];
 
         const availableLocaleIds = locales
           .filter((locale) => locale.enabled !== false)
@@ -718,17 +842,20 @@ const TranslationsProviderContent: React.FC<
         // costs edit preservation, and must not block the translation itself.
         if (preserveExistingTranslations && !force) {
           try {
-            const captured = await captureExistingTranslations({
-              documents: getDefaultSourceDocuments(sourceDocuments),
-              localeIds: availableLocaleIds,
-              secrets,
-              context: translationContext,
-              branchId,
-            });
+            const captured = await saveLocalEdits(sourceDocuments);
             if (captured.capturedCount > 0) {
               toast.push({
                 title: `Preserved ${captured.capturedCount} existing translation(s) across ${captured.documentCount} document(s)`,
                 status: 'info',
+                closable: true,
+              });
+            }
+            if (captured.unconfirmedCount > 0) {
+              toast.push({
+                title: `${captured.unconfirmedCount} existing translation(s) could not be confirmed as preserved`,
+                description:
+                  'Translation is continuing, but edits made to those translated documents may be overwritten.',
+                status: 'warning',
                 closable: true,
               });
             }
@@ -746,7 +873,10 @@ const TranslationsProviderContent: React.FC<
           }
         }
 
-        const transformedDocuments = serializeSourceDocuments(sourceDocuments);
+        const transformedDocuments = serializeSourceDocuments(
+          sourceDocuments,
+          await resolveSourcePreviewUrls(sourceDocuments)
+        );
 
         // A document is never translated into its own language. Without
         // `allowNonDefaultSourceLocales`, every document is translated into
@@ -766,25 +896,9 @@ const TranslationsProviderContent: React.FC<
               )
             : availableLocaleIds;
 
-        const uploadResult = await uploadFiles(transformedDocuments, secrets);
-        await initProject(uploadResult, { timeout: 600 }, secrets);
-        await createJobs(uploadResult, enqueueLocaleIds, secrets, force);
-
-        // Pin the _rev each file was uploaded under. GT status queries need the
-        // exact uploaded versionId, and the live _rev moves on (in-place array
-        // imports bump it), so status lookups go through getVersionId instead.
-        // Persisted to sessionStorage so the pins survive a page refresh.
-        const nextUploadedVersions = new Map(uploadedVersions);
-        for (const { info } of transformedDocuments) {
-          if (info.versionId) {
-            nextUploadedVersions.set(info.documentId, info.versionId);
-          }
-        }
-        writeUploadedVersions(uploadedVersionsStorageKey, nextUploadedVersions);
-        setUploadedVersions(nextUploadedVersions);
-
         const enqueuedStatusKeys = new Set<string>();
         const enqueuedStableKeys = new Set<string>();
+        const enqueuedFiles: FileProperties[] = [];
         for (const { info } of transformedDocuments) {
           for (const localeId of targetLocaleIdsByDocument?.get(
             info.documentId
@@ -800,8 +914,64 @@ const TranslationsProviderContent: React.FC<
             enqueuedStableKeys.add(
               createStableTranslationKey(branchId, info.documentId, localeId)
             );
+            if (!branchId) continue;
+            enqueuedFiles.push({
+              branchId,
+              fileId: info.documentId,
+              versionId: info.versionId ?? '',
+              locale: localeId,
+            });
           }
         }
+
+        // Without the branch, the result a forced run discards cannot be told
+        // from the new one.
+        if (force && !branchId) throw new Error('Branch not loaded');
+
+        const uploadResult = await uploadFiles(transformedDocuments, secrets);
+        await initProject(uploadResult, { timeout: 600 }, secrets);
+
+        // Recorded before the jobs exist, so a refresh that answers while they
+        // are being created cannot report a discarded result as the new one.
+        // Nothing recorded earlier is dropped until this run is enqueued: a
+        // result an earlier forced run discarded stays discarded meanwhile.
+        const completed = force
+          ? await getCompletedResults(enqueuedFiles, secrets)
+          : new Map<string, string>();
+        const supersededBefore = new Map(supersededResultsRef.current);
+        for (const [key, completedAt] of completed) {
+          supersededResultsRef.current.set(key, completedAt);
+        }
+        let enqueueResult: Awaited<ReturnType<typeof createJobs>>;
+        try {
+          enqueueResult = await createJobs(
+            uploadResult,
+            enqueueLocaleIds,
+            secrets,
+            force
+          );
+        } catch (error) {
+          supersededResultsRef.current = supersededBefore;
+          throw error;
+        }
+        if (!force) {
+          for (const key of enqueuedStatusKeys) {
+            supersededResultsRef.current.delete(key);
+          }
+        }
+
+        // Pin the _rev each file was uploaded under. GT status queries need the
+        // exact uploaded versionId, and the live _rev moves on (in-place array
+        // imports bump it), so status lookups go through getVersionId instead.
+        // Persisted to sessionStorage so the pins survive a page refresh.
+        const nextUploadedVersions = new Map(uploadedVersions);
+        for (const { info } of transformedDocuments) {
+          if (info.versionId) {
+            nextUploadedVersions.set(info.documentId, info.versionId);
+          }
+        }
+        writeUploadedVersions(uploadedVersionsStorageKey, nextUploadedVersions);
+        setUploadedVersions(nextUploadedVersions);
 
         // A key already downloaded this session is skipped by the status
         // query, so re-translating one would leave it outstanding forever:
@@ -836,6 +1006,17 @@ const TranslationsProviderContent: React.FC<
           (prev) => new Set([...prev, ...enqueuedStatusKeys])
         );
 
+        // A forced run keeps the same version, so a status that was already
+        // ready describes the result being discarded and must not be imported.
+        trackEnqueuedJobs(forcedJobs, enqueuedStatusKeys, enqueueResult, force);
+        if (force) {
+          setTranslationStatuses((prev) => {
+            const next = new Map(prev);
+            for (const key of enqueuedStatusKeys) next.delete(key);
+            return next;
+          });
+        }
+
         toast.push({
           title: force
             ? `Retranslating ${sourceDocuments.length} documents from scratch`
@@ -852,6 +1033,7 @@ const TranslationsProviderContent: React.FC<
             closable: true,
           });
         }
+        return [...enqueuedStatusKeys];
       } catch {
         toast.push({
           title:
@@ -859,11 +1041,13 @@ const TranslationsProviderContent: React.FC<
           status: 'error',
           closable: true,
         });
+        return [];
       } finally {
         setIsBusy(false);
       }
     },
     [
+      saveLocalEdits,
       secrets,
       documents,
       locales,
@@ -872,6 +1056,7 @@ const TranslationsProviderContent: React.FC<
       branchId,
       preserveExistingTranslations,
       serializeSourceDocuments,
+      resolveSourcePreviewUrls,
       uploadedVersions,
       uploadedVersionsStorageKey,
       allowNonDefault,
@@ -883,10 +1068,70 @@ const TranslationsProviderContent: React.FC<
     ]
   );
 
-  const handleUploadExistingTranslations = useCallback(async () => {
-    if (!secrets || documents.length === 0) return;
+  const handleSaveLocalEdits = useCallback(async () => {
+    if (!secrets || documents.length === 0 || isWriteRunning) return;
 
     setIsBusy(true);
+    localWritesRef.current += 1;
+    try {
+      const sourceDocuments = allowNonDefault
+        ? await getUploadableSources(documents, 'Local edits were not saved')
+        : documents;
+      if (!sourceDocuments) return;
+
+      const saved = await saveLocalEdits(sourceDocuments);
+      const notes = [
+        saved.unconfirmedCount > 0 &&
+          `${saved.unconfirmedCount} could not be confirmed as saved. Try again.`,
+        saved.skippedCount > 0 &&
+          `${saved.skippedCount} skipped: not translated from the current source yet.`,
+      ].filter(Boolean);
+
+      toast.push(
+        saved.capturedCount > 0
+          ? {
+              title: `Saved ${saved.capturedCount} translation(s) across ${saved.documentCount} document(s)`,
+              description: notes.length > 0 ? notes.join(' ') : undefined,
+              status: saved.unconfirmedCount > 0 ? 'warning' : 'success',
+              closable: true,
+            }
+          : {
+              title: 'No local edits were saved',
+              description:
+                saved.unconfirmedCount > 0
+                  ? notes.join(' ')
+                  : 'Local edits are saved over a translation General Translation already holds for the current source. Translate first, or use Upload Existing for content translated elsewhere.',
+              status: 'warning',
+              closable: true,
+            }
+      );
+    } catch (error) {
+      console.error('Error saving local edits:', error);
+      toast.push({
+        title:
+          'Local edits could not all be saved. Some may already have been saved. Try again or check the console for details.',
+        status: 'error',
+        closable: true,
+      });
+    } finally {
+      localWritesRef.current -= 1;
+      setIsBusy(false);
+    }
+  }, [
+    secrets,
+    documents,
+    allowNonDefault,
+    saveLocalEdits,
+    getUploadableSources,
+    toast,
+    isWriteRunning,
+  ]);
+
+  const handleUploadExistingTranslations = useCallback(async () => {
+    if (!secrets || documents.length === 0 || isWriteRunning) return;
+
+    setIsBusy(true);
+    localWritesRef.current += 1;
     try {
       const availableLocaleIds = locales
         .filter((locale) => locale.enabled !== false)
@@ -899,7 +1144,7 @@ const TranslationsProviderContent: React.FC<
         const defaultSourceDocuments = getDefaultSourceDocuments();
         if (defaultSourceDocuments.length === 0) {
           toast.push({
-            title: `Local edits can only be saved for translations of ${pluginConfig.getSourceLocale()} documents`,
+            title: `Existing translations can only be uploaded for ${pluginConfig.getSourceLocale()} documents`,
             status: 'warning',
             closable: true,
           });
@@ -907,12 +1152,15 @@ const TranslationsProviderContent: React.FC<
         }
         const uploadable = await getUploadableSources(
           defaultSourceDocuments,
-          'Local edits were not saved'
+          'Existing translations were not uploaded'
         );
         if (!uploadable) return;
         sourceDocuments = uploadable;
       }
-      const transformedDocuments = serializeSourceDocuments(sourceDocuments);
+      const transformedDocuments = serializeSourceDocuments(
+        sourceDocuments,
+        await resolveSourcePreviewUrls(sourceDocuments)
+      );
 
       // Seed the source files first. uploadTranslations requires the source to
       // exist, and this action exists for projects whose translations predate
@@ -943,6 +1191,21 @@ const TranslationsProviderContent: React.FC<
         status: count > 0 ? 'success' : 'warning',
         closable: true,
       });
+      warnTranslationPreviewUrlFailures(
+        await updateTranslationPreviewUrls(
+          withTranslations.flatMap(({ info, translations }) =>
+            info.versionId
+              ? translations.map(({ locale, document }) => ({
+                  written: document,
+                  file: { fileId: info.documentId, versionId: info.versionId },
+                  language: locale,
+                }))
+              : []
+          ),
+          client,
+          secrets
+        )
+      );
     } catch (error) {
       console.error('Error uploading existing translations:', error);
       toast.push({
@@ -952,6 +1215,7 @@ const TranslationsProviderContent: React.FC<
         closable: true,
       });
     } finally {
+      localWritesRef.current -= 1;
       setIsBusy(false);
     }
   }, [
@@ -961,9 +1225,12 @@ const TranslationsProviderContent: React.FC<
     client,
     schema,
     serializeSourceDocuments,
+    resolveSourcePreviewUrls,
     allowNonDefault,
     getDefaultSourceDocuments,
     getUploadableSources,
+    warnTranslationPreviewUrlFailures,
+    isWriteRunning,
   ]);
 
   const handleImportAll = useCallback(async () => {
@@ -1032,6 +1299,7 @@ const TranslationsProviderContent: React.FC<
         status: result.successCount > 0 ? 'success' : 'error',
         closable: true,
       });
+      warnTranslationPreviewUrlFailures(result.previewUrlFailures);
     } catch (error) {
       console.error('Error importing translations:', error);
       toast.push({
@@ -1053,6 +1321,7 @@ const TranslationsProviderContent: React.FC<
     downloadStatus,
     translationContext,
     branchId,
+    warnTranslationPreviewUrlFailures,
   ]);
 
   const getExistingTranslations = useCallback(
@@ -1184,6 +1453,7 @@ const TranslationsProviderContent: React.FC<
         status: result.successCount > 0 ? 'success' : 'error',
         closable: true,
       });
+      warnTranslationPreviewUrlFailures(result.previewUrlFailures);
     } catch (error) {
       console.error('Error importing missing translations:', error);
       toast.push({
@@ -1206,6 +1476,7 @@ const TranslationsProviderContent: React.FC<
     translationContext,
     getExistingTranslations,
     branchId,
+    warnTranslationPreviewUrlFailures,
   ]);
 
   const handleGetBranchId = useCallback(
@@ -1271,7 +1542,19 @@ const TranslationsProviderContent: React.FC<
           secrets
         );
 
+        const forcedJobStatuses = await fetchForcedJobStatuses(
+          forcedJobs,
+          secrets
+        );
+
         if (!refresh.isCurrent()) return;
+
+        // Settled only by a refresh that goes on to apply it: a discarded one
+        // would take the failure with it and leave the key pending for good.
+        const failedForcedKeys = settleForcedJobs(
+          forcedJobs,
+          forcedJobStatuses
+        );
 
         // Built here rather than inside an updater: it derives from the
         // response, not from previous state, and a state updater has to stay
@@ -1300,6 +1583,13 @@ const TranslationsProviderContent: React.FC<
               translation.versionId,
               translation.locale
             );
+            const supersededAt = supersededResultsRef.current.get(key);
+            if (supersededAt) {
+              if (!isCompletedAfter(translation.completedAt, supersededAt)) {
+                continue;
+              }
+              supersededResultsRef.current.delete(key);
+            }
             newStatuses.set(key, {
               progress: 100,
               isReady: true,
@@ -1322,8 +1612,19 @@ const TranslationsProviderContent: React.FC<
           for (const [key, status] of newStatuses) {
             if (status.isReady) next.delete(key);
           }
+          for (const key of failedForcedKeys) next.delete(key);
           return next.size === prev.size ? prev : next;
         });
+
+        if (failedForcedKeys.length > 0) {
+          toast.push({
+            title: `${failedForcedKeys.length} retranslation(s) could not be completed`,
+            description:
+              'The translations they were replacing were left as they are. Retranslate again to retry.',
+            status: 'error',
+            closable: true,
+          });
+        }
 
         if (!silent) {
           toast.push({
@@ -1356,8 +1657,12 @@ const TranslationsProviderContent: React.FC<
   );
 
   const handleImportDocument = useCallback(
-    async (documentId: string, versionId: string, localeId: string) => {
-      if (!secrets) return;
+    async (
+      documentId: string,
+      versionId: string,
+      localeId: string
+    ): Promise<boolean> => {
+      if (!secrets) return false;
 
       const key = createTranslationStatusKey(
         branchId,
@@ -1373,7 +1678,7 @@ const TranslationsProviderContent: React.FC<
           status: 'warning',
           closable: true,
         });
-        return;
+        return false;
       }
 
       const document = documents.find(
@@ -1386,9 +1691,20 @@ const TranslationsProviderContent: React.FC<
           status: 'error',
           closable: true,
         });
-        return;
+        return false;
       }
 
+      if (localWritesRef.current > 0) {
+        toast.push({
+          title: 'Translations in Sanity are being sent to General Translation',
+          description: 'Import again once that finishes.',
+          status: 'warning',
+          closable: true,
+        });
+        return false;
+      }
+
+      setRunningLocaleImports((count) => count + 1);
       try {
         const downloadedFiles = await downloadTranslations(
           [
@@ -1409,13 +1725,32 @@ const TranslationsProviderContent: React.FC<
               versionId: document._rev,
             };
 
-            await importDocument(
+            const written = await importDocument(
               docInfo,
               localeId,
               downloadedFiles[0].data,
               translationContext,
               false
             );
+            if (written) {
+              warnTranslationPreviewUrlFailures(
+                await updateTranslationPreviewUrls(
+                  [
+                    {
+                      written,
+                      file: {
+                        branchId: status.fileData.branchId,
+                        fileId: status.fileData.fileId,
+                        versionId: status.fileData.versionId,
+                      },
+                      language: localeId,
+                    },
+                  ],
+                  translationContext.client,
+                  secrets
+                )
+              );
+            }
 
             setDownloadStatus((prev) => ({
               ...prev,
@@ -1435,6 +1770,7 @@ const TranslationsProviderContent: React.FC<
               status: 'success',
               closable: true,
             });
+            return true;
           } catch (importError) {
             console.error('Failed to import translation:', importError);
             toast.push({
@@ -1457,9 +1793,19 @@ const TranslationsProviderContent: React.FC<
           status: 'error',
           closable: true,
         });
+      } finally {
+        setRunningLocaleImports((count) => count - 1);
       }
+      return false;
     },
-    [secrets, documents, translationContext, translationStatuses, branchId]
+    [
+      secrets,
+      documents,
+      translationContext,
+      translationStatuses,
+      branchId,
+      warnTranslationPreviewUrlFailures,
+    ]
   );
 
   const handlePatchDocumentReferences = useCallback(async () => {
@@ -1520,7 +1866,7 @@ const TranslationsProviderContent: React.FC<
 
           if (resolvedDoc !== translatedDoc) {
             await commitResolvedRefs(translatedDoc, resolvedDoc, client);
-            return { patched: true, doc: translatedDoc, localeId };
+            return { patched: true, doc: translatedDoc, localeId, source: doc };
           }
           return { patched: false, doc: translatedDoc, localeId };
         },
@@ -1552,6 +1898,34 @@ const TranslationsProviderContent: React.FC<
         closable: true,
       });
 
+      // A page URL read through a reference changes once the reference points
+      // at the translated document. One request per source document, so a
+      // document edited since its upload fails only its own update.
+      const patchedBySource = new Map<string, ImportedTranslation[]>();
+      for (const item of result.successfulItems) {
+        const { source } = item;
+        if (!source) continue;
+        const fileId = getDocumentPublishedId(source);
+        patchedBySource.set(fileId, [
+          ...(patchedBySource.get(fileId) ?? []),
+          {
+            written: {
+              id: getDocumentPublishedId(item.doc),
+              type: item.doc._type,
+            },
+            file: { branchId, fileId, versionId: getVersionId(source) },
+            language: item.localeId,
+          },
+        ]);
+      }
+      const previewUrlFailures: unknown[] = [];
+      for (const translations of patchedBySource.values()) {
+        previewUrlFailures.push(
+          ...(await updateTranslationPreviewUrls(translations, client, secrets))
+        );
+      }
+      warnTranslationPreviewUrlFailures(previewUrlFailures);
+
       return patchedCount;
     } catch (error) {
       console.error('Error patching document references:', error);
@@ -1566,7 +1940,15 @@ const TranslationsProviderContent: React.FC<
       setIsBusy(false);
       setImportProgress({ current: 0, total: 0, isImporting: false });
     }
-  }, [secrets, documents, locales, client, branchId]);
+  }, [
+    secrets,
+    documents,
+    locales,
+    client,
+    branchId,
+    getVersionId,
+    warnTranslationPreviewUrlFailures,
+  ]);
 
   const handlePublishAllTranslations = useCallback(
     async ({ localeIds = null }: PublishTranslationsOptions = {}) => {
@@ -1747,6 +2129,8 @@ const TranslationsProviderContent: React.FC<
     setAutoPublish,
     setPreserveExistingTranslations,
     handleTranslateAll,
+    isWriteRunning,
+    handleSaveLocalEdits,
     handleUploadExistingTranslations,
     handleImportAll,
     handleImportMissing,

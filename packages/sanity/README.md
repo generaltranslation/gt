@@ -135,6 +135,10 @@ with it on, the translations currently in Sanity are uploaded to General
 Translation before a translation run, so content whose source text has not
 changed is reused from the Sanity version instead of being regenerated.
 
+A translation is only saved over a finished translation General Translation
+already holds for the same source. A locale that has not been translated from
+the current source yet is left alone and translated normally.
+
 This is **off by default**; turning it on shows an explanation of the trade-off
 first, and the choice is remembered for that project and dataset. Turning it on means local
 content overwrites whatever General Translation holds for that source version —
@@ -150,13 +154,19 @@ gtPlugin({
 });
 ```
 
-To upload the translations already in Sanity without starting a translation run
-— useful when adopting the plugin on a project that was translated elsewhere —
-use **Save Local Edits**. It uploads the source files it needs, but does not
-enqueue any translation.
+To do the same without starting a translation run, use **Save Local Edits**.
+
+When adopting the plugin on a project that was translated elsewhere, use
+**Upload Existing** instead. It uploads each document as it is now together
+with the translations in Sanity, and stores them as finished translations of
+that version, so they are not translated again. Only use it when the
+translations are up to date with their source.
 
 To regenerate translations and deliberately discard existing ones for a single
-run, use **Retranslate from scratch** in the Translate All dialog.
+run, use **Retranslate from scratch** in the Translate All dialog. To do the
+same for one document, use **Retranslate** in the Translate dialog on that
+document: it retranslates the selected locales even when the document has not
+changed, which is how to replace a stored translation that came back wrong.
 
 ## Translating From Other Locales
 
@@ -190,14 +200,62 @@ marked original that was deleted — cannot be translated.
 **Translate All** only covers originals in `sourceLocale`. It leaves out
 originals in other locales and their translations, and reports how many of
 those originals (already marked by an earlier translation) it skipped.
-**Save Local Edits** only applies to groups whose original is in
-`sourceLocale`, and field-level localization always translates from
+**Save Local Edits** and **Upload Existing** only apply to groups whose
+original is in `sourceLocale`, and field-level localization always translates from
 `sourceLocale`.
 
 Turning `allowNonDefaultSourceLocales` off again once groups have been marked is
 not supported. gt-sanity then ignores the marker, as it did before the option
 existed, so a `sourceLocale` translation of an original in another locale is
 treated as an original and can be translated from again.
+
+## Preview URLs
+
+To let reviewers in General Translation open a string on the page that shows
+it, give the plugin your site's origin and the page of each document type, in
+the same shape as `presentationTool`'s `resolve.locations` (the Presentation
+tool itself is not required). `resolve` also gets the Sanity language id of the
+page being linked, so it can build each locale's URL:
+
+```ts
+gtPlugin({
+  // ...
+  previewUrl: {
+    origin: 'https://staging.example.com',
+    locations: {
+      page: {
+        select: { slug: 'slug.current' },
+        resolve: (doc, { language }) => ({
+          locations: [
+            { title: 'Page', href: localizedPath(language, doc?.slug) },
+          ],
+        }),
+      },
+      // Shared content links to a page that shows it.
+      siteSettings: {
+        select: {},
+        resolve: (_doc, { language }) => ({
+          locations: [{ title: 'Home', href: localizedPath(language, '') }],
+        }),
+      },
+    },
+  },
+});
+```
+
+`localizedPath` stands for your own routing, such as `es-ES` to `/es/...`. Studios
+that use Presentation can pass the same `resolve.locations`; resolvers that
+ignore the language link every locale to the same page.
+
+Each uploaded source document is sent with its first location, resolved from
+its published version in its own language. When a translation is imported, its
+page is resolved from the document it was written to (the translated document
+for document-level types, the same document for field-level types), in the
+target language, and stored in General Translation as that translation's
+preview URL. That document is usually still a draft, so it is read with drafts
+included. A type with fixed locations always links them. Other unpublished
+source documents, and types with no location, get no URL. Failing to resolve or
+store a URL warns and never stops an upload or import.
 
 ## Automatic Actions
 

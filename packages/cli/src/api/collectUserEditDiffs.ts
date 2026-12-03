@@ -28,6 +28,135 @@ import { extractYaml } from '../formats/yaml/extractYaml.js';
 import { logger } from '../console/logger.js';
 import { recordWarning } from '../state/translateWarnings.js';
 import { getRelative } from '../fs/findFilepath.js';
+import {
+  resolveMintlifyRefs,
+  shouldResolveRefs,
+  type UnreadableRef,
+} from '../utils/resolveMintlifyRefs.js';
+import {
+  findMatchingItemArray,
+  findMatchingItemObject,
+  generateSourceObjectPointers,
+  validateJsonSchema,
+} from '../formats/json/utils.js';
+import type { JSONObject, JSONValue } from '../types/data/json.js';
+import { getJSONPathMatches } from '../formats/json/jsonPath.js';
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
+import { isDeepStrictEqual } from 'node:util';
+
+const unsavedJsonEditsWarning = (
+  relativePath: string,
+  locale: string,
+  reason: string
+) =>
+  createDiagnosticMessage({
+    source: 'gt',
+    severity: 'Warning',
+    whatHappened: `Local edits to ${relativePath} were not saved for ${locale}`,
+    why: reason,
+    reassurance: 'The stored translation was left unchanged',
+  });
+
+const resolveLocalRefs = (
+  content: string,
+  outputPath: string,
+  settings: Settings
+): { content: string; unreadableRefs: UnreadableRef[] } => {
+  if (!shouldResolveRefs(outputPath, settings.options)) {
+    return { content, unreadableRefs: [] };
+  }
+  try {
+    const { resolved, unreadableRefs } = resolveMintlifyRefs(
+      JSON.parse(content),
+      outputPath
+    );
+    return { content: JSON.stringify(resolved, null, 2), unreadableRefs };
+  } catch {
+    return { content, unreadableRefs: [] };
+  }
+};
+
+/**
+ * The unreadable refs that could hold values of the locale: all of them,
+ * except those inside an entry of a composite file known to belong to another
+ * locale.
+ */
+const unreadableRefsForLocale = (
+  unreadableRefs: UnreadableRef[],
+  resolvedContent: string,
+  fileName: string,
+  locale: string,
+  settings: Settings
+): UnreadableRef[] => {
+  if (unreadableRefs.length === 0) return [];
+  const composite = validateJsonSchema(
+    settings.options ?? {},
+    fileName
+  )?.composite;
+  const json = parseJson(resolvedContent) as JSONValue | undefined;
+  if (!composite || json === undefined) return unreadableRefs;
+
+  const localeKey = settings.options?.experimentalCanonicalLocaleKeys
+    ? api.resolveCanonicalLocale(locale)
+    : locale;
+  const otherLocalePointers: string[] = [];
+  for (const [
+    pointer,
+    { sourceObjectValue, sourceObjectOptions },
+  ] of Object.entries(generateSourceObjectPointers(composite, json))) {
+    if (sourceObjectOptions.type === 'array') {
+      if (!Array.isArray(sourceObjectValue)) continue;
+      const ownItems = findMatchingItemArray(
+        localeKey,
+        sourceObjectOptions,
+        pointer,
+        sourceObjectValue
+      );
+      sourceObjectValue.forEach((item, index) => {
+        // An entry whose locale key sat in the unreadable file has no key
+        // left, so it may be the locale's own.
+        const hasLocaleKey =
+          !!sourceObjectOptions.key &&
+          (getJSONPathMatches(item, sourceObjectOptions.key)?.length ?? 0) > 0;
+        if (hasLocaleKey && !(`/${index}` in ownItems)) {
+          otherLocalePointers.push(`${pointer}/${index}`);
+        }
+      });
+    } else if (sourceObjectValue && typeof sourceObjectValue === 'object') {
+      const { keyParentProperty } = findMatchingItemObject(
+        localeKey,
+        pointer,
+        sourceObjectOptions,
+        sourceObjectValue as JSONObject
+      );
+      for (const key of Object.keys(sourceObjectValue)) {
+        if (key !== keyParentProperty) {
+          otherLocalePointers.push(`${pointer}/${key}`);
+        }
+      }
+    }
+  }
+  return unreadableRefs.filter(
+    (ref) =>
+      !otherLocalePointers.some(
+        (pointer) =>
+          ref.pointer === pointer || ref.pointer.startsWith(`${pointer}/`)
+      )
+  );
+};
+
+const hasLeafValue = (value: unknown): boolean =>
+  value !== null && typeof value === 'object'
+    ? Object.values(value).some(hasLeafValue)
+    : value !== undefined;
+
+const parseJson = (content: string): unknown => {
+  try {
+    return JSON.parse(content);
+  } catch {
+    return undefined;
+  }
+};
 
 type LatestDownloadedVersion = {
   versionId: string;
@@ -43,6 +172,19 @@ const contentBytes = (content: string, fileFormat: FileFormat): Buffer =>
   isBinaryFileFormat(fileFormat)
     ? Buffer.from(content, 'base64')
     : Buffer.from(content, 'utf8');
+
+/**
+ * The branch these files were uploaded under. `readLockfile` needs it to pick
+ * the matching entries out of a v1 lockfile, which keeps every branch it has
+ * seen; without it the file's entries are read from whichever branch is listed
+ * first. The files carry the branch resolved for this invocation, while
+ * `settings._branchId` can still hold the value persisted by an earlier run.
+ */
+const lockfileBranchId = (
+  files: FileReference[],
+  settings: Settings
+): string | undefined =>
+  files.find((file) => file.branchId)?.branchId ?? settings._branchId;
 
 const findLatestDownloadedVersion = (
   entryMap: EntryMap,
@@ -83,7 +225,12 @@ export async function collectAndSendUserEditDiffs(
     settings.defaultLocale
   );
 
-  const { entryMap } = readLockfile(settings);
+  // readLockfile uses _branchId to select branch-specific entries. Keep it on a
+  // scoped copy so the caller's settings object is not mutated.
+  const branchId = lockfileBranchId(files, settings);
+  const { entryMap } = readLockfile(
+    branchId ? { ...settings, _branchId: branchId } : settings
+  );
 
   const tempDir = path.join(os.tmpdir(), randomUUID());
   if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir, { recursive: true });
@@ -97,6 +244,8 @@ export async function collectAndSendUserEditDiffs(
     locale: string; // resolved
     outputPath: string;
     fileFormat: FileFormat;
+    /** The recorded hash did not match, so this locale is known to be edited. */
+    knownEdited: boolean;
   };
   const candidates: DiffCandidate[] = [];
 
@@ -116,6 +265,7 @@ export async function collectAndSendUserEditDiffs(
       const downloadedVersion = latestDownloaded.entry;
 
       // Skip if the locale's local content matches the last recorded hash
+      let knownEdited = false;
       if (downloadedVersion.postProcessHash) {
         try {
           // Hashed from the locale's share of the pipeline content, which is
@@ -132,6 +282,7 @@ export async function collectAndSendUserEditDiffs(
           if (localHash === downloadedVersion.postProcessHash) {
             continue;
           }
+          knownEdited = true;
         } catch {
           // If hash check fails, fall through to diff
         }
@@ -145,6 +296,7 @@ export async function collectAndSendUserEditDiffs(
         locale: locale,
         outputPath,
         fileFormat: uploadedFile.fileFormat,
+        knownEdited,
       });
     }
   }
@@ -195,8 +347,19 @@ export async function collectAndSendUserEditDiffs(
       const payload = serverPayloadByKey.get(key);
       // Absent means the batch did not return this file, so there is no
       // baseline. An empty payload is a baseline of nothing, which the user
-      // may well have written against.
-      if (!payload) continue;
+      // may well have written against. When the recorded hash already showed
+      // an edit, say so rather than leaving the run looking clean. An empty
+      // map cannot tell a version the server does not have from a batch that
+      // failed to return it, so the message covers both.
+      if (!payload) {
+        if (c.knownEdited) {
+          const relativePath = getRelative(c.outputPath);
+          const reason = `the ${c.locale} baseline recorded in the lockfile could not be retrieved, so the edit could not be compared`;
+          logger.warn(unsavedJsonEditsWarning(relativePath, c.locale, reason));
+          recordWarning('skipped_file', relativePath, reason);
+        }
+        continue;
+      }
 
       // The locale's share of the payload, read on its own so a payload the
       // server sent malformed costs only its own locale. A catalog payload
@@ -281,14 +444,46 @@ export async function collectAndSendUserEditDiffs(
             settings.options?.jsonSchema &&
             c.locale !== settings.defaultLocale
           ) {
-            const extractedContent = extractJson(
+            const resolvedLocal = resolveLocalRefs(
               rawLocalContent,
+              c.outputPath,
+              settings
+            );
+            const extractedContent = extractJson(
+              resolvedLocal.content,
               c.fileName,
               settings.options,
               c.locale,
               settings.defaultLocale
             );
             if (extractedContent) {
+              const extracted = parseJson(extractedContent);
+              // The submitted content replaces the stored translation, so
+              // values missing from it would be erased.
+              const unreadableRefs = unreadableRefsForLocale(
+                resolvedLocal.unreadableRefs,
+                resolvedLocal.content,
+                c.fileName,
+                c.locale,
+                settings
+              );
+              const reason =
+                unreadableRefs.length > 0
+                  ? `these $ref files could not be read: ${unreadableRefs.map((ref) => ref.refPath).join(', ')}`
+                  : !hasLeafValue(extracted)
+                    ? 'no translated values for that locale could be read from the file'
+                    : undefined;
+              if (reason) {
+                const relativePath = getRelative(c.outputPath);
+                logger.warn(
+                  unsavedJsonEditsWarning(relativePath, c.locale, reason)
+                );
+                recordWarning('skipped_file', relativePath, reason);
+                continue;
+              }
+              if (isDeepStrictEqual(extracted, parseJson(serverContent))) {
+                continue;
+              }
               localContent = extractedContent;
             }
           } else if (

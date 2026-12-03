@@ -14,6 +14,9 @@ import type {
   CreateContextGroupData,
   CreateContextGroupErrors,
   CreateContextGroupResponses,
+  CreateOrgApiKeyData,
+  CreateOrgApiKeyErrors,
+  CreateOrgApiKeyResponses,
   CreateProjectApiKeyData,
   CreateProjectApiKeyErrors,
   CreateProjectApiKeyResponses,
@@ -158,6 +161,9 @@ import type {
   UpdateContextGroupData,
   UpdateContextGroupErrors,
   UpdateContextGroupResponses,
+  UpdateFilesData,
+  UpdateFilesErrors,
+  UpdateFilesResponses,
   UpdateProjectInfoData,
   UpdateProjectInfoErrors,
   UpdateProjectInfoResponses,
@@ -422,6 +428,27 @@ export const workspacePluginInfo = <ThrowOnError extends boolean = false>(
   >({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/v1/integrations/workspace-plugin/info',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
+
+/**
+ * Update files
+ *
+ * Update 1–100 source files or translations in one atomic batch. Requires `project:files:write`.
+ */
+export const updateFiles = <ThrowOnError extends boolean = false>(
+  options: Options<UpdateFilesData, ThrowOnError>
+) =>
+  options.client.patch<UpdateFilesResponses, UpdateFilesErrors, ThrowOnError>({
+    security: [
+      { scheme: 'bearer', type: 'http' },
+      { scheme: 'bearer', type: 'http' },
+    ],
+    url: '/v2/projects/{projectId}/files',
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -1581,3 +1608,25 @@ export const getCliWizardSession = <ThrowOnError extends boolean = false>(
     GetCliWizardSessionErrors,
     ThrowOnError
   >({ url: '/cli/wizard/{sessionId}', ...options });
+
+/**
+ * Create an Organization API key
+ *
+ * Create an Organization API key. Requires `org:api_keys:write`; API keys cannot create organization API keys.
+ */
+export const createOrgApiKey = <ThrowOnError extends boolean = false>(
+  options: Options<CreateOrgApiKeyData, ThrowOnError>
+) =>
+  options.client.post<
+    CreateOrgApiKeyResponses,
+    CreateOrgApiKeyErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/v2/orgs/{orgId}/api-keys',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });

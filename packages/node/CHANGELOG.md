@@ -1,5 +1,52 @@
 # gt-node
 
+## 1.0.46
+
+### Patch Changes
+
+- Updated dependencies []:
+  - generaltranslation@9.5.13
+  - gt-i18n@1.0.45
+
+## 1.0.45
+
+### Patch Changes
+
+- Updated dependencies [[`25a88c9`](https://github.com/generaltranslation/gt/commit/25a88c9ffd6c8b6c68adc871e8b572ce590c0d9c)]:
+  - gt-i18n@1.0.44
+
+## 1.0.44
+
+### Patch Changes
+
+- Updated dependencies []:
+  - generaltranslation@9.5.12
+  - gt-i18n@1.0.43
+
+## 1.0.43
+
+### Patch Changes
+
+- Updated dependencies [[`b3c3647`](https://github.com/generaltranslation/gt/commit/b3c3647239a6c44c3549e722b7001b83624865f8)]:
+  - generaltranslation@9.5.11
+  - gt-i18n@1.0.42
+
+## 1.0.42
+
+### Patch Changes
+
+- Updated dependencies [[`e1c64a3`](https://github.com/generaltranslation/gt/commit/e1c64a3c27c7a05ffeb81eb2d04ace795d0c3ab5)]:
+  - generaltranslation@9.5.10
+  - gt-i18n@1.0.41
+
+## 1.0.41
+
+### Patch Changes
+
+- Updated dependencies [[`c460193`](https://github.com/generaltranslation/gt/commit/c46019337dda8440a7174d783ad94a0f9b15f79a)]:
+  - generaltranslation@9.5.9
+  - gt-i18n@1.0.40
+
 ## 1.0.40
 
 ### Patch Changes

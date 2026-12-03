@@ -1,5 +1,132 @@
 # gtx-cli
 
+## 2.28.6
+
+### Patch Changes
+
+- [#3112](https://github.com/generaltranslation/gt/pull/3112) [`ced9ba5`](https://github.com/generaltranslation/gt/commit/ced9ba5584abbc578377862b8dce9cc157339cef) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - perf(cli): the inline content scan behind `gt validate` and `gt translate` is faster on large projects. It no longer parses files whose text names no General Translation package and never uses the global `t` tag, nor runs its full traversal on files that turn out to import none, and projects of 2,000 files or more are scanned in up to 4 worker threads unless `enableAutoJsxInjection` or `includeSourceCodeContext` is on. On a 28,000-file Next.js app the scan went from about 30 s to about 6 s with identical output. Set `GT_SCAN_THREADS=0` to scan in the main thread, or to a number to choose the thread count. A skipped file that fails to parse no longer logs a parse error. An error found more than once in a scan is reported once.
+
+- [#3112](https://github.com/generaltranslation/gt/pull/3112) [`ced9ba5`](https://github.com/generaltranslation/gt/commit/ced9ba5584abbc578377862b8dce9cc157339cef) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - fix(cli): a helper function that receives a translation function is now scanned once per kind of hook that calls it. Previously, when the same helper was called with the functions of both `useGT` and `useMessages`, only the first caller scanned was extracted, so the result depended on file order.
+
+- [#2814](https://github.com/generaltranslation/gt/pull/2814) [`4efec79`](https://github.com/generaltranslation/gt/commit/4efec7904694cdb7fa985d4d89c1a4ba2d55b328) Thanks [@Goldloli](https://github.com/Goldloli)! - fix(cli): `gt translate` honors the `dictionary` key from gt.config.json. The translate aggregation previously used only the `--dictionary` flag and otherwise auto-detected `dictionary.{js,json,ts}` in `./` and `./src`, while `gt validate` already read the configured path, so the two commands disagreed. The resolution order is now flag > config > auto-detect, matching `gt validate`.
+
+## 2.28.5
+
+### Patch Changes
+
+- [#2987](https://github.com/generaltranslation/gt/pull/2987) [`5cc2d0e`](https://github.com/generaltranslation/gt/commit/5cc2d0e20aeae715c460edafdfa2514ae1ce4ec0) Thanks [@Goldloli](https://github.com/Goldloli)! - Resolve the current branch before reading `gt-lock.json` in `gt save-local`, so the `files.gt` template is looked up and published under the branch the files belong to. Also warn, and avoid reporting a clean success, when a locale whose recorded hash already differs cannot be compared because the server has no copy of the version in the lockfile.
+
+## 2.28.4
+
+### Patch Changes
+
+- Updated dependencies [[`622199e`](https://github.com/generaltranslation/gt/commit/622199edeb5376a4667ef544f44dba1a7096ae0b)]:
+  - @generaltranslation/format@0.1.11
+  - generaltranslation@9.5.13
+  - @generaltranslation/vue-extractor@0.1.27
+  - @generaltranslation/python-extractor@0.2.68
+  - @generaltranslation/supported-locales@2.1.49
+
+## 2.28.3
+
+### Patch Changes
+
+- [#2824](https://github.com/generaltranslation/gt/pull/2824) [`903fb03`](https://github.com/generaltranslation/gt/commit/903fb0384f1a13778e769cd9b5bd60142b7c398f) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - fix(cli): scan only declared workspaces in the monorepo version check
+
+## 2.28.2
+
+### Patch Changes
+
+- Updated dependencies [[`7aae545`](https://github.com/generaltranslation/gt/commit/7aae545bd9e65148b8cbf98a4df3ce750ab1cdbf)]:
+  - @generaltranslation/format@0.1.10
+  - generaltranslation@9.5.12
+  - @generaltranslation/vue-extractor@0.1.26
+  - @generaltranslation/python-extractor@0.2.67
+  - @generaltranslation/supported-locales@2.1.48
+
+## 2.28.1
+
+### Patch Changes
+
+- [#2707](https://github.com/generaltranslation/gt/pull/2707) [`691493b`](https://github.com/generaltranslation/gt/commit/691493b9f75b10bcafc2fe50e0361a68b76ebd45) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - fix(cli): stop `--save-local` from replacing a Mintlify `docs.json` translation with an empty one when its languages are split into `$ref` files
+
+## 2.28.0
+
+### Minor Changes
+
+- [#2692](https://github.com/generaltranslation/gt/pull/2692) [`2d4868c`](https://github.com/generaltranslation/gt/commit/2d4868c0ca2b2d61931446256b993999cab0284a) Thanks [@JacksonO123](https://github.com/JacksonO123)! - `gt translate`, `gt stage`, `gt upload` and `gt setup` collect the source code context of Paraglide JS messages before reading the files to upload. Set `files.json.parsingFlags.includeSourceCodeContext` to `true` in `gt.config.json` in a project that has `@generaltranslation/paraglide-js` installed; running `paraglide-context` before the CLI is then no longer needed.
+
+### Patch Changes
+
+- [#2642](https://github.com/generaltranslation/gt/pull/2642) [`caea70d`](https://github.com/generaltranslation/gt/commit/caea70d11ba6f7a23d1cc8c14a9e1bec3704c493) Thanks [@eoinest](https://github.com/eoinest)! - `gt init --create-project` now lists the organizations you can use (name and ID) when a noninteractive run needs `--org-id` or gets one you can't access.
+
+- [#2644](https://github.com/generaltranslation/gt/pull/2644) [`a3a9b6a`](https://github.com/generaltranslation/gt/commit/a3a9b6a2705cf155d315bc94dfd29aaf44ae71bb) Thanks [@eoinest](https://github.com/eoinest)! - `gt init --locadex` now returns you to the dashboard after you connect GitHub, instead of a page that doesn't exist.
+
+- [#2645](https://github.com/generaltranslation/gt/pull/2645) [`69738aa`](https://github.com/generaltranslation/gt/commit/69738aa6f8a67aca67a10e3717d942db9f7410ac) Thanks [@eoinest](https://github.com/eoinest)! - `gt init` no longer installs gt-react or reports a finished setup on Next.js Pages Router apps. It leaves the app unchanged, links the Pages Router quickstart as a manual step, and adds `defaultLocale` to `locales` in `gt.config.json` so the quickstart's Next.js `i18n` config builds.
+
+## 2.27.3
+
+### Patch Changes
+
+- [#2661](https://github.com/generaltranslation/gt/pull/2661) [`b3c3647`](https://github.com/generaltranslation/gt/commit/b3c3647239a6c44c3549e722b7001b83624865f8) Thanks [@chenxin-yan](https://github.com/chenxin-yan)! - Source files over the upload route's inline limit (20MB, or more than a request can carry with their `formatMetadata`) are uploaded straight to storage, content and `formatMetadata` both, and sent by reference, so `gt stage` and `gt translate` no longer fail with 413 on large files or large source-code context. `@generaltranslation/api` adds `createFileUploads`, `putFileUpload`, and `uploadSourceFileReferences`.
+
+- Updated dependencies [[`b3c3647`](https://github.com/generaltranslation/gt/commit/b3c3647239a6c44c3549e722b7001b83624865f8)]:
+  - generaltranslation@9.5.11
+  - @generaltranslation/python-extractor@0.2.66
+  - @generaltranslation/supported-locales@2.1.47
+  - @generaltranslation/vue-extractor@0.1.25
+
+## 2.27.2
+
+### Patch Changes
+
+- [#2662](https://github.com/generaltranslation/gt/pull/2662) [`bc88c3f`](https://github.com/generaltranslation/gt/commit/bc88c3f850e75d38e1459ae6ad612c1da0917813) Thanks [@pie575](https://github.com/pie575)! - Show server-provided translation failure reasons, including insufficient credit details, in CLI errors and the translation summary. Display readable inline catalog names instead of the internal template filename.
+
+## 2.27.1
+
+### Patch Changes
+
+- [#2637](https://github.com/generaltranslation/gt/pull/2637) [`c18b328`](https://github.com/generaltranslation/gt/commit/c18b3284c1a7cd9d6e3884a9ed35abfe6ee36b30) Thanks [@eoinest](https://github.com/eoinest)! - `gt init` now detects Expo and React Native apps instead of setting them up as plain React. It stops before changing anything and links the React Native quickstart. Previously it installed `gt-react`, wrote a loader that Metro can't bundle, and saved `REACT_APP_` env names that Expo never loads.
+
+- [#2599](https://github.com/generaltranslation/gt/pull/2599) [`f3c2c34`](https://github.com/generaltranslation/gt/commit/f3c2c343edb5a2e11cc8120513564095fc491979) Thanks [@eoinest](https://github.com/eoinest)! - Fix `next build` failing right after `gt init`. For Next.js (App Router and Pages Router), `gt init` now saves `GT_PROJECT_ID` and `GT_API_KEY` to `.env.local` instead of `NEXT_PUBLIC_` variables, so one key works in development and production. gt-next no longer fails production builds when a development key is present, and no longer reads `GT_DEV_API_KEY`. `NEXT_PUBLIC_GT_PROJECT_ID` and `NEXT_PUBLIC_GT_DEV_API_KEY` still work, and the `GT_*` names take precedence.
+  - During `next dev`, `withGTConfig` exposes `GT_PROJECT_ID` and `GT_API_KEY` to client code for hot reload, so whatever key `GT_API_KEY` holds reaches the browser in development. Production builds never include it. To keep the key out of the browser in development, set `runtimeUrl: ''` in `withGTConfig`, which turns off runtime translation.
+  - With `GT_API_KEY` in `.env.local`, a local `next build` or `next start` now uses it for runtime translation, the same as a production deployment with `GT_API_KEY` set.
+  - The `gt` CLI prefers your login over a `GT_API_KEY` that comes from an env file, because that key is the app's runtime key. A `GT_API_KEY` set in the shell or CI still takes precedence.
+
+- [#2640](https://github.com/generaltranslation/gt/pull/2640) [`b90cb80`](https://github.com/generaltranslation/gt/commit/b90cb8012c05262ce6669d31d67cf62c6a1bcf43) Thanks [@eoinest](https://github.com/eoinest)! - Fix docs links that pointed to retired or missing pages. The `gt init` setup wizard now links to the quickstart for your framework (Next.js App Router, Next.js Pages Router, Vite, or React) instead of a retired tutorial that redirected to the React overview. The links in the generated AI instruction files no longer 404, and the gt-next "No locale could be determined" warning now links to the App Router static site generation guide.
+
+- [#2643](https://github.com/generaltranslation/gt/pull/2643) [`7fbf1fa`](https://github.com/generaltranslation/gt/commit/7fbf1fa6955150868eec6bcf085005d4cbe0c78e) Thanks [@eoinest](https://github.com/eoinest)! - Make `gt translate` failures easier to act on. The no-project-ID error now points to the dashboard to find or create a project, and sign-in failures lead with the `gt login` fix instead of a generic send error.
+
+- [#2639](https://github.com/generaltranslation/gt/pull/2639) [`69e313d`](https://github.com/generaltranslation/gt/commit/69e313d1f508a850012f6163327f2a139fd4c86e) Thanks [@eoinest](https://github.com/eoinest)! - `gt init` now ends with a single `Done!` followed by numbered next steps for your framework: wrap content in `<T>` or use `useGT()`, add `<LocaleSelector />`, run `npx gt translate`, and start the dev server. It states that setup did not mark any content for translation, and the `--json` result lists the same steps in a new `nextSteps` field. The Next.js App Router spinner and completed step now say they add `GTProvider` instead of claiming to wrap content in `<T>`.
+
+- Updated dependencies [[`e1c64a3`](https://github.com/generaltranslation/gt/commit/e1c64a3c27c7a05ffeb81eb2d04ace795d0c3ab5)]:
+  - generaltranslation@9.5.10
+  - @generaltranslation/python-extractor@0.2.65
+  - @generaltranslation/supported-locales@2.1.46
+  - @generaltranslation/vue-extractor@0.1.24
+
+## 2.27.0
+
+### Minor Changes
+
+- [#2604](https://github.com/generaltranslation/gt/pull/2604) [`c460193`](https://github.com/generaltranslation/gt/commit/c46019337dda8440a7174d783ad94a0f9b15f79a) Thanks [@chenxin-yan](https://github.com/chenxin-yan)! - Add `--org-id <orgId>` to `gt api-key create` to create an organization API key instead of a project key. It always uses your `gt login` session, even when an API key is configured, because API keys cannot create organization keys. `--permission` now also accepts organization permissions such as `org:context:read`, `org:projects:create`, and `project:api_keys:write`; passing one without `--org-id` fails before any request. Project keys are unchanged.
+
+  The SDK adds `createOrgApiKey` and the `OrgApiKeyPermission` enum, and the shared API adapter adds `createOrgApiKey`.
+
+### Patch Changes
+
+- Updated dependencies [[`c460193`](https://github.com/generaltranslation/gt/commit/c46019337dda8440a7174d783ad94a0f9b15f79a)]:
+  - generaltranslation@9.5.9
+  - @generaltranslation/python-extractor@0.2.64
+  - @generaltranslation/supported-locales@2.1.45
+  - @generaltranslation/vue-extractor@0.1.23
+
+## 2.26.12
+
+### Patch Changes
+
+- [#2600](https://github.com/generaltranslation/gt/pull/2600) [`ae3fac1`](https://github.com/generaltranslation/gt/commit/ae3fac17d59ff74c5a0c5886fcdd1f671e59746a) Thanks [@eoinest](https://github.com/eoinest)! - `gt --version`, `gt -V`, and `gt -v` now print the CLI version instead of failing with "unknown option".
+
 ## 2.26.11
 
 ### Patch Changes

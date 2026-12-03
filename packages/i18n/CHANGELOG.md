@@ -1,5 +1,48 @@
 # gt-i18n
 
+## 1.0.45
+
+### Patch Changes
+
+- Updated dependencies [[`622199e`](https://github.com/generaltranslation/gt/commit/622199edeb5376a4667ef544f44dba1a7096ae0b)]:
+  - @generaltranslation/format@0.1.11
+  - generaltranslation@9.5.13
+
+## 1.0.44
+
+### Patch Changes
+
+- [#2727](https://github.com/generaltranslation/gt/pull/2727) [`25a88c9`](https://github.com/generaltranslation/gt/commit/25a88c9ffd6c8b6c68adc871e8b572ce590c0d9c) Thanks [@eoinest](https://github.com/eoinest)! - perf(i18n): `I18nCache` uses the locale it is given as the translation and dictionary cache key, without negotiating, validating or aliasing it on every lookup. Pass the configured locale string. A canonical spelling of an aliased locale (for example `en-GB` when `en-gb` is configured), an unconfigured dialect (`fr-FR` when only `fr` is configured) and an invalid locale are no longer mapped to a configured locale or reported as errors; they read as cache misses and fall back to source content. Request locale detection (`Accept-Language`, cookies, browser preferences) is unchanged.
+
+## 1.0.43
+
+### Patch Changes
+
+- Updated dependencies [[`7aae545`](https://github.com/generaltranslation/gt/commit/7aae545bd9e65148b8cbf98a4df3ce750ab1cdbf)]:
+  - @generaltranslation/format@0.1.10
+  - generaltranslation@9.5.12
+
+## 1.0.42
+
+### Patch Changes
+
+- Updated dependencies [[`b3c3647`](https://github.com/generaltranslation/gt/commit/b3c3647239a6c44c3549e722b7001b83624865f8)]:
+  - generaltranslation@9.5.11
+
+## 1.0.41
+
+### Patch Changes
+
+- Updated dependencies [[`e1c64a3`](https://github.com/generaltranslation/gt/commit/e1c64a3c27c7a05ffeb81eb2d04ace795d0c3ab5)]:
+  - generaltranslation@9.5.10
+
+## 1.0.40
+
+### Patch Changes
+
+- Updated dependencies [[`c460193`](https://github.com/generaltranslation/gt/commit/c46019337dda8440a7174d783ad94a0f9b15f79a)]:
+  - generaltranslation@9.5.9
+
 ## 1.0.39
 
 ### Patch Changes

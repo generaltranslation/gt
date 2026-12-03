@@ -1,5 +1,71 @@
 # gt-sanity
 
+## 4.0.38
+
+### Patch Changes
+
+- [#3015](https://github.com/generaltranslation/gt/pull/3015) [`1ec94f1`](https://github.com/generaltranslation/gt/commit/1ec94f135bae60d9720362a14baadb2c673730f8) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - Saving local edits no longer marks changed content as already translated. **Save Local Edits** (the button and the toggle) now only replaces a finished translation General Translation already holds for the same source, and skips locales that have not been translated from the current source yet. Uploading documents together with translations made elsewhere is now a separate **Upload Existing** button.
+
+## 4.0.37
+
+### Patch Changes
+
+- Updated dependencies []:
+  - generaltranslation@9.5.13
+
+## 4.0.36
+
+### Patch Changes
+
+- [#2899](https://github.com/generaltranslation/gt/pull/2899) [`a2617e0`](https://github.com/generaltranslation/gt/commit/a2617e0d7665fa2bab7b437b66c8bcbe40618cee) Thanks [@ruymon](https://github.com/ruymon)! - The Translate dialog on a document has a **Retranslate** button that translates the selected locales again from scratch, even when the document has not changed. Use it to replace a stored translation that came back wrong without editing the source document.
+
+- [#2901](https://github.com/generaltranslation/gt/pull/2901) [`b976776`](https://github.com/generaltranslation/gt/commit/b976776a940ae1b1ec251d8c715c8a3cc0452618) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - Retranslating a document no longer risks importing the translation it replaces. Retrying after a failed retranslation, or starting one before the Translate dialog has finished loading, could let auto-import bring back the old translation.
+
+## 4.0.35
+
+### Patch Changes
+
+- Updated dependencies []:
+  - generaltranslation@9.5.12
+
+## 4.0.34
+
+### Patch Changes
+
+- Updated dependencies [[`b3c3647`](https://github.com/generaltranslation/gt/commit/b3c3647239a6c44c3549e722b7001b83624865f8)]:
+  - generaltranslation@9.5.11
+
+## 4.0.33
+
+### Patch Changes
+
+- [#2653](https://github.com/generaltranslation/gt/pull/2653) [`e1c64a3`](https://github.com/generaltranslation/gt/commit/e1c64a3c27c7a05ffeb81eb2d04ace795d0c3ab5) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - `previewUrl` resolvers now get the Sanity language id of the page as a second argument, `resolve(doc, { language })`, so each locale links to its own page. Imported translations send their page as their preview URL, resolved from the document they were written to. Adds `updateFiles` to the API client and adapter for updating source files and translations.
+
+- [#2627](https://github.com/generaltranslation/gt/pull/2627) [`9abfcf9`](https://github.com/generaltranslation/gt/commit/9abfcf9ae2fc0b16f79d4d054305f341129bf1a2) Thanks [@chenxin-yan](https://github.com/chenxin-yan)! - With `allowNonDefaultSourceLocales`, a document that stopped being its translation group's original no longer gets translations written over it or published from it:
+  - Importing never patches the original's own draft, even when its group records the original under the target locale too.
+  - Translate All leaves out an original whose language was changed to the source locale; its group still records it in its original language, so its translations could not be imported.
+  - Automatic import, and the reference patching and publishing after it, run only while the open document is verified as its group's original.
+
+- [#2605](https://github.com/generaltranslation/gt/pull/2605) [`e3a7269`](https://github.com/generaltranslation/gt/commit/e3a72690b797d2bc924d230dd2fe3e3c7f260fce) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - Add a `previewUrl` option that sends General Translation the page each source document is shown on, so reviewers can open a string where it appears. Set `origin` to your site and `locations` to each document type's page, in the shape of `presentationTool`'s `resolve.locations` (the Presentation tool itself is not required); each document links to its first location in its published version.
+
+- [#2656](https://github.com/generaltranslation/gt/pull/2656) [`7a04ae5`](https://github.com/generaltranslation/gt/commit/7a04ae500ec2f4c840cc1ccf5838cac0261527bb) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - Save Local Edits now sends each uploaded translation's page as its preview URL, so translations made before `previewUrl` was set get preview links without re-importing them.
+
+- Updated dependencies [[`e1c64a3`](https://github.com/generaltranslation/gt/commit/e1c64a3c27c7a05ffeb81eb2d04ace795d0c3ab5)]:
+  - generaltranslation@9.5.10
+
+## 4.0.32
+
+### Patch Changes
+
+- Updated dependencies [[`c460193`](https://github.com/generaltranslation/gt/commit/c46019337dda8440a7174d783ad94a0f9b15f79a)]:
+  - generaltranslation@9.5.9
+
+## 4.0.31
+
+### Patch Changes
+
+- [#2581](https://github.com/generaltranslation/gt/pull/2581) [`b2fbea2`](https://github.com/generaltranslation/gt/commit/b2fbea2d25d05ca318b1c38264aff5a78dd86fbd) Thanks [@eoinest](https://github.com/eoinest)! - Add the opt-in `allowNonDefaultSourceLocales` option (off by default) to translate documents written in a locale other than `sourceLocale` from the Translate dialog on that document. Each translation group has one original; gt-sanity records it on the group's metadata (`gtSourceLanguage`) when it is not in `sourceLocale`, and translations of a group cannot be translated from. Translate All still only covers originals in `sourceLocale`. With the option off, gt-sanity behaves as before.
+
 ## 4.0.30
 
 ### Patch Changes
