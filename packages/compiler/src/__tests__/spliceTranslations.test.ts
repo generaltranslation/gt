@@ -338,6 +338,10 @@ export const App = () => <T _hash="written">Hello</T>;`
       'a helper called inside a flatMap callback at module load',
       `import { t } from 'gt-react';\nfunction makeAction(x) { return t\`Save\`; }\nexport const actions = [1].flatMap((x) => [makeAction(x)]);`,
     ],
+    [
+      'a helper mapped over a const array binding at module load',
+      `import { t } from 'gt-react';\nfunction makeAction() { return t\`Save\`; }\nconst items = [1, 2];\nexport const actions = items.map(makeAction);`,
+    ],
   ])(
     'rejects %s calling t when liveSwitch is enabled, and allows it when liveSwitch is false',
     async (_label, source) => {
@@ -358,7 +362,7 @@ export const App = () => <T _hash="written">Hello</T>;`
     }
   );
 
-  it('allows render-time helper calls, render-time maps, deferred callbacks, instance fields, and getters calling t when liveSwitch is enabled', async () => {
+  it('allows render-time helper calls, render-time maps, lazy sequence maps, deferred callbacks, instance fields, and getters calling t when liveSwitch is enabled', async () => {
     const code = await transform(
       { ...SPLICE, gtConfig: gtConfig() },
       `import { t } from 'gt-react';
@@ -366,6 +370,8 @@ function makeLabel() { return t\`Save\`; }
 setTimeout(makeLabel, 0);
 Promise.resolve().then(makeLabel);
 globalThis.addEventListener?.('click', makeLabel);
+export const lazySeq = Seq([1]).map(() => t\`Lazy\`);
+export const lazyBound = Seq([1]).map(makeLabel);
 export function App() {
   return [[1].map(makeLabel), Array.from([1], makeLabel), makeLabel()];
 }
@@ -374,7 +380,7 @@ export class Box {
   get title() { return t\`Title\`; }
 }`
     );
-    expect([...code.matchAll(SLOT)]).toHaveLength(3);
+    expect([...code.matchAll(SLOT)]).toHaveLength(4);
   });
 
   it.each([
@@ -2556,7 +2562,18 @@ console.log(loadMid, afterImportMarker);
       const chunkCode = jsOnlyFiles[chunkPath.slice(1)];
       const [line1, line2] = chunkCode.split('\n');
       expect(line1).toMatch(/^const __gt=__gtM\(/);
-      expect(line2).toMatch(/^import"\.\/gt-live-switch-[A-Za-z0-9_-]+\.js";$/);
+      expect(line2).toBe(`import"/${bootstrapAsset!}";`);
+      const frHash = jsOnlyManifest.chunks[chunkPath].locales.fr.hash;
+      const edgeHandler = createGTEdgeHandler({
+        store: createFsAssetStore({ root: path.join(root, 'dist') }),
+        documents: false,
+      });
+      const localizedRes = await edgeHandler.handle(
+        new Request(`https://app.example/_gt/fr/${frHash}${chunkPath}`)
+      );
+      expect(localizedRes?.status).toBe(200);
+      const localizedCode = await localizedRes!.text();
+      expect(localizedCode.split('\n')[1]).toBe(`import"/${bootstrapAsset!}";`);
     }
 
     // Running the guarded bootstrap defines __gtM/__gtLive on an external HTML shell,
@@ -2625,8 +2642,16 @@ console.log(loadMid, afterImportMarker);
       },
     });
     expect(cookies.get(defaultLocaleCookieName)).toBe('fr');
-    expect(page.window.__gtL).toBeUndefined();
+    expect(page.window.__gtL).toBe('fr');
     expect(page.document.documentElement.lang).toBe('fr');
+
+    // Without a saved cookie, shared startup does not force window.__gtL
+    const freshPage = openLiveSwitchDocument(sharedStaticFiles['index.html'], {
+      pathname: '/',
+      cookies: new Map<string, string>(),
+      fetchImpl: async () => ({ ok: false, status: 404, json: async () => [] }),
+    });
+    expect(freshPage.window.__gtL).toBeUndefined();
 
     const entryChunkFile = Object.keys(sharedStaticFiles).find(
       (file) =>

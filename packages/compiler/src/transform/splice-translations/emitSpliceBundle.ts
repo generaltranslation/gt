@@ -191,7 +191,7 @@ export async function emitSpliceBundle(
     for (const wrappedFile of dynamicImportWrapped) {
       if (translated.has(wrappedFile)) continue;
       const chunk = bundle[wrappedFile] as SpliceChunk;
-      const importLine = `import${JSON.stringify(relativeModuleImport(wrappedFile, bootstrapModuleFile))};\n`;
+      const importLine = `import${JSON.stringify(bootstrapModuleSpecifier(wrappedFile, bootstrapModuleFile, base))};\n`;
       writePrefix(bundle, chunk, importLine);
     }
   }
@@ -203,7 +203,7 @@ export async function emitSpliceBundle(
     const header = formatSpliceHeader(state, slotHashes);
     const importLine =
       bootstrapModuleFile !== undefined
-        ? `import${JSON.stringify(relativeModuleImport(file, bootstrapModuleFile))};\n`
+        ? `import${JSON.stringify(bootstrapModuleSpecifier(file, bootstrapModuleFile, base))};\n`
         : '';
     writeHeader(bundle, chunk, header, importLine);
     bodyHashes.set(file, hashContent(chunk.code.slice(header.length)));
@@ -498,6 +498,18 @@ function findTranslationProblem(
 function relativeModuleImport(fromFile: string, toFile: string): string {
   const rel = path.posix.relative(path.posix.dirname(fromFile), toFile);
   return rel.startsWith('.') ? rel : `./${rel}`;
+}
+
+function bootstrapModuleSpecifier(
+  fromFile: string,
+  bootstrapFile: string,
+  base: string
+): string {
+  if (base.startsWith('/')) {
+    const prefix = base.endsWith('/') ? base : `${base}/`;
+    return `${prefix}${stripLeadingSlash(bootstrapFile)}`;
+  }
+  return relativeModuleImport(fromFile, bootstrapFile);
 }
 
 function writePrefix(bundle: SpliceBundle, chunk: SpliceChunk, prefix: string) {
@@ -1019,9 +1031,9 @@ export function renderLiveSwitchScript(
     `(function(){` +
     `var D=${def},I=${init},S=${staticDocument},R=${sharedEntry},L=${locales},P=${slotsPrefix},W=${switchPath},B=${maxBatch};` +
     `var C=typeof document!=="undefined"?document.cookie:"",E=!${disabled}.test(C),A=I;` +
-    `if(!E){var m=${saved}.exec(C);if(m)try{var d=decodeURIComponent(m[1]);if(d){A=d;if(S)window.__gtL=d;}}catch(e){}if(typeof document!=="undefined"&&document.documentElement)document.documentElement.lang=D;}` +
+    `if(!E){var m=${saved}.exec(C);if(m)try{var d=decodeURIComponent(m[1]);if(d&&(!R||L.indexOf(d)!==-1)){A=d;if(S||R)window.__gtL=d;}}catch(e){}if(typeof document!=="undefined"&&document.documentElement)document.documentElement.lang=D;}` +
     `else if(S){document.cookie=${cookie};window.__gtL=I;}` +
-    `else if(R){var m=${saved}.exec(C);if(m)try{var d=decodeURIComponent(m[1]);if(d&&L.indexOf(d)!==-1)A=d;}catch(e){}if(A!==I&&typeof document!=="undefined"&&document.documentElement)document.documentElement.lang=A;}` +
+    `else if(R){var m=${saved}.exec(C);if(m)try{var d=decodeURIComponent(m[1]);if(d&&L.indexOf(d)!==-1){A=d;window.__gtL=d;}}catch(e){}if(A!==I&&typeof document!=="undefined"&&document.documentElement)document.documentElement.lang=A;}` +
     `var cur=E?A:D,al=I,cl=A,ce=E,ca=Object.create(null),rg=Object.create(null),inf=Object.create(null),sb=new Set(),vr=0,sq=0,sl,eo;` +
     `function sy(){for(var id in rg){var ls=rg[id];for(var j=0;j<ls.length;j++)if(ls[j].l!==cur)return;}al=cur;}` +
     `function nt(){vr++;sb.forEach(function(f){f();});}` +

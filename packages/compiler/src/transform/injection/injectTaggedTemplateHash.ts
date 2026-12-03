@@ -184,6 +184,28 @@ const SYNC_ARRAY_CALLBACK_METHODS = new Set([
   'toSorted',
 ]);
 
+const EAGER_ARRAY_RETURNING_METHODS = new Set([
+  'map',
+  'flatMap',
+  'filter',
+  'slice',
+  'concat',
+  'flat',
+  'reverse',
+  'toReversed',
+  'sort',
+  'toSorted',
+  'toSpliced',
+  'with',
+  'splice',
+  'fill',
+]);
+
+const STATIC_ARRAY_FACTORIES = new Map<string, ReadonlySet<string>>([
+  ['Array', new Set(['from', 'of'])],
+  ['Object', new Set(['keys', 'values', 'entries'])],
+]);
+
 function getStaticPropertyName(
   member: t.MemberExpression | t.OptionalMemberExpression
 ): string | undefined {
@@ -194,6 +216,72 @@ function getStaticPropertyName(
     return member.property.value;
   }
   return undefined;
+}
+
+function isStaticallyIdentifiableArray(
+  node: t.Node,
+  scope: Scope,
+  visited: Set<t.Node> = new Set()
+): boolean {
+  const unwrapped = unwrapTypeScript(node);
+  if (visited.has(unwrapped)) return false;
+  visited.add(unwrapped);
+
+  if (t.isArrayExpression(unwrapped)) return true;
+
+  if (
+    t.isNewExpression(unwrapped) &&
+    t.isIdentifier(unwrapped.callee, { name: 'Array' }) &&
+    scope.getBinding('Array') === undefined
+  ) {
+    return true;
+  }
+
+  if (t.isCallExpression(unwrapped) || t.isOptionalCallExpression(unwrapped)) {
+    const callee = unwrapTypeScript(unwrapped.callee);
+    if (
+      t.isIdentifier(callee, { name: 'Array' }) &&
+      scope.getBinding('Array') === undefined
+    ) {
+      return true;
+    }
+    if (t.isMemberExpression(callee) || t.isOptionalMemberExpression(callee)) {
+      const methodName = getStaticPropertyName(callee);
+      if (methodName !== undefined) {
+        if (
+          t.isIdentifier(callee.object) &&
+          scope.getBinding(callee.object.name) === undefined &&
+          STATIC_ARRAY_FACTORIES.get(callee.object.name)?.has(methodName)
+        ) {
+          return true;
+        }
+        if (
+          EAGER_ARRAY_RETURNING_METHODS.has(methodName) &&
+          isStaticallyIdentifiableArray(callee.object, scope, visited)
+        ) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  if (t.isIdentifier(unwrapped)) {
+    const binding = scope.getBinding(unwrapped.name);
+    if (
+      binding?.constant &&
+      binding.path.isVariableDeclarator() &&
+      binding.path.node.init
+    ) {
+      return isStaticallyIdentifiableArray(
+        binding.path.node.init,
+        binding.path.scope,
+        visited
+      );
+    }
+  }
+
+  return false;
 }
 
 function getEnclosingFunctionBinding(
@@ -249,7 +337,8 @@ function getSynchronousInvocationCall(
     const methodName = getStaticPropertyName(callee);
     if (
       methodName !== undefined &&
-      SYNC_ARRAY_CALLBACK_METHODS.has(methodName)
+      SYNC_ARRAY_CALLBACK_METHODS.has(methodName) &&
+      isStaticallyIdentifiableArray(callee.object, outer.scope)
     ) {
       return outer;
     }
