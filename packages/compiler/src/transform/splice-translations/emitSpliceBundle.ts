@@ -446,9 +446,16 @@ function wrapDynamicImports(
       CallExpression({ node }) {
         if (node.callee.type !== 'Import') return;
         const firstArg = node.arguments[0];
-        if (!firstArg || firstArg.type !== 'StringLiteral') return;
+        const specifier =
+          firstArg?.type === 'StringLiteral'
+            ? firstArg.value
+            : firstArg?.type === 'TemplateLiteral' &&
+                firstArg.expressions.length === 0
+              ? firstArg.quasis[0]?.value.cooked
+              : undefined;
+        if (!specifier) return;
         if (node.start == null || node.end == null) return;
-        const resolved = resolveChunkImport(chunk.fileName, firstArg.value);
+        const resolved = resolveChunkImport(chunk.fileName, specifier);
         if (!resolved || !staticGraph.has(resolved)) return;
         const ids = getNewIds(chunk.fileName, resolved);
         if (ids.length) spans.push({ start: node.start, end: node.end, ids });

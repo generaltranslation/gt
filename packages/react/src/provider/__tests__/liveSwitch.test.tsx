@@ -11,13 +11,13 @@ import {
   useSetEnableI18n,
   useSetLocale,
   useSetRegion,
-  type LiveSwitchRuntime,
 } from '@generaltranslation/react-core/hooks';
 import { t } from 'gt-i18n';
 import {
   ReactI18nCache,
   initializeI18nConfig,
   setReactI18nCache,
+  type LiveSwitchRuntime,
 } from '@generaltranslation/react-core/pure';
 import { BrowserConditionStore } from '../../condition-store/BrowserConditionStore';
 import { initializeGTSPA } from '../../setup/initializeGTSPA';
@@ -240,12 +240,101 @@ describe('liveSwitch integration', () => {
         </StrictMode>
       );
     });
-    expect(live.s).not.toHaveBeenCalled();
+    expect(live.r).not.toHaveBeenCalled();
 
     await act(async () => {
       setShowSecond(false);
     });
-    expect(live.s).toHaveBeenCalledWith('fr');
+    expect(live.r).toHaveBeenCalledWith({ locale: 'fr', enableI18n: true });
+  });
+
+  it('syncs enableI18n toggles in SelfLoadingGTProvider through __gtLive.r without flashing stale slots', async () => {
+    const slots = ['Bonjour'];
+    const live = createMockLiveSwitch('fr');
+    live.r.mockImplementation(async (state) => {
+      slots[0] =
+        state.enableI18n && state.locale === 'fr' ? 'Bonjour' : 'Hello';
+      await live.s(state.enableI18n ? state.locale : 'en');
+    });
+    (window as LiveWindow).__gtLive = live.runtime;
+
+    let setEnableI18n!: (enabled: boolean) => void;
+    function Probe() {
+      setEnableI18n = useSetEnableI18n();
+      return (
+        <output>
+          <T _spliced={() => slots[0]}>Hello</T>
+        </output>
+      );
+    }
+
+    root = createRoot(container);
+    await act(async () => {
+      root!.render(
+        <GTProvider locale='fr'>
+          <Probe />
+        </GTProvider>
+      );
+    });
+    expect(container.textContent).toBe('Bonjour');
+
+    await act(async () => {
+      setEnableI18n(false);
+    });
+    expect(live.r).toHaveBeenLastCalledWith({
+      locale: 'fr',
+      enableI18n: false,
+    });
+    expect(container.textContent).toBe('Hello');
+
+    await act(async () => {
+      setEnableI18n(true);
+    });
+    expect(live.r).toHaveBeenLastCalledWith({
+      locale: 'fr',
+      enableI18n: true,
+    });
+    expect(container.textContent).toBe('Bonjour');
+  });
+
+  it('syncs controlled BrowserGTProvider prop updates for outermost providers only', async () => {
+    const live = createMockLiveSwitch('en');
+    (window as LiveWindow).__gtLive = live.runtime;
+
+    let setOuterLocale!: (locale: string) => void;
+    let setInnerLocale!: (locale: string) => void;
+    function App() {
+      const [outerLocale, _setOuterLocale] = useState('en');
+      const [innerLocale, _setInnerLocale] = useState('en');
+      setOuterLocale = _setOuterLocale;
+      setInnerLocale = _setInnerLocale;
+      return (
+        <BrowserGTProvider locale={outerLocale} translations={{}}>
+          <BrowserGTProvider locale={innerLocale} translations={{}} />
+        </BrowserGTProvider>
+      );
+    }
+
+    root = createRoot(container);
+    await act(async () => {
+      root!.render(<App />);
+    });
+    expect(live.r).not.toHaveBeenCalled();
+
+    await act(async () => {
+      setInnerLocale('es');
+    });
+    expect(live.r).not.toHaveBeenCalled();
+
+    await act(async () => {
+      setOuterLocale('fr');
+    });
+    expect(live.r).toHaveBeenCalledTimes(1);
+    expect(live.r).toHaveBeenCalledWith({
+      locale: 'fr',
+      region: undefined,
+      enableI18n: true,
+    });
   });
 
   it('preserves uncontrolled input DOM identity in SplicedT across catalog fallback hit/miss', async () => {

@@ -1,4 +1,7 @@
-import { getI18nConfig } from '@generaltranslation/react-core/pure';
+import {
+  getI18nConfig,
+  getLiveSwitch,
+} from '@generaltranslation/react-core/pure';
 import { defaultResetLocaleCookieName } from 'gt-i18n/internal/cookies';
 import {
   LocaleCandidates,
@@ -22,16 +25,7 @@ export type ReloadType = (state: SerializedBrowserConditionStoreState) => void;
 export const syncLiveSwitch = (
   state: SerializedBrowserConditionStoreState
 ): Promise<unknown> | boolean => {
-  if (typeof window === 'undefined') return false;
-  const live = (
-    window as {
-      __gtLive?: {
-        r?: (
-          state: SerializedBrowserConditionStoreState
-        ) => Promise<unknown> | void;
-      };
-    }
-  ).__gtLive;
+  const live = getLiveSwitch();
   if (!live?.r) return false;
   const res = live.r(state);
   return res && typeof (res as PromiseLike<unknown>).then === 'function'
@@ -117,6 +111,10 @@ export class BrowserConditionStore implements WritableConditionStoreInterface {
   setEnableI18n = (enableI18n: boolean): void => {
     this.updateEnableI18n(enableI18n);
     this.reload();
+  };
+
+  subscribe = (listener: () => void): (() => void) => {
+    return getLiveSwitch()?.u?.(listener) ?? (() => undefined);
   };
 
   /**

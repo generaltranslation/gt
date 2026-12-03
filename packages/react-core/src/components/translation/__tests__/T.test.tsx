@@ -25,12 +25,15 @@ vi.mock('react', async (importOriginal) => ({
 }));
 
 vi.mock('../../../hooks/condition-store', () => ({
+  useLocale: () => conditions.locale,
+  useEnableI18n: () => conditions.enableI18n,
+}));
+
+vi.mock('../../../utils/liveSwitch', () => ({
   getLiveSwitch: () =>
     conditions.slotLocale !== undefined
       ? { c: () => conditions.slotLocale! }
       : undefined,
-  useLocale: () => conditions.locale,
-  useEnableI18n: () => conditions.enableI18n,
 }));
 
 vi.mock('../../../hooks/i18n-config', () => ({

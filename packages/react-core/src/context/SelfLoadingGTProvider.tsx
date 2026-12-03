@@ -18,7 +18,7 @@ import {
   saveConditions,
   type ConditionStorage,
 } from '../condition-store/conditionStorage';
-import { getLiveSwitch } from '../hooks/condition-store';
+import { getLiveSwitch } from '../utils/liveSwitch';
 import { getReactI18nCache } from '../i18n-cache/singleton-operations';
 import {
   LoadedI18nStore,
@@ -145,6 +145,7 @@ export function SelfLoadingGTProvider({
   );
   // The locale on screen, which stays there while the target locale loads.
   const [shownLocale, setShownLocale] = useState<string>();
+  const [shownEnableI18n, setShownEnableI18n] = useState(currentEnableI18n);
   // Choosing the target locale again loads it again, which is how a failed load is tried again.
   const [attempt, loadAgain] = useReducer((count: number) => count + 1, 0);
   // The shared cache is asked once per request, as a load is started once: a render that comes before a later choice must not show a locale whose load that choice dropped.
@@ -153,8 +154,8 @@ export function SelfLoadingGTProvider({
   let catalog = catalogs.get(targetLocale);
   const live = !nested && !hasMultipleOutermost ? getLiveSwitch() : undefined;
   const soloLive =
-    live?.s !== undefined &&
-    live.c?.() !==
+    (live?.r !== undefined || live?.s !== undefined) &&
+    live?.c?.() !==
       (currentEnableI18n ? targetLocale : i18nConfig.getDefaultLocale());
   // A locale that needs no load is on screen in the commit that asks for it, the first one included: React renders again with state set during a render before it commits anything.
   if (hydrated) {
@@ -169,6 +170,8 @@ export function SelfLoadingGTProvider({
     }
     if (catalog && !soloLive && shownLocale !== targetLocale)
       setShownLocale(targetLocale);
+    if (!soloLive && shownEnableI18n !== currentEnableI18n)
+      setShownEnableI18n(currentEnableI18n);
   }
   const held = catalog !== undefined;
   // Saved once it has loaded, so that storage never names a locale the visitor has not seen.
@@ -190,7 +193,13 @@ export function SelfLoadingGTProvider({
   // A setter calls this once it has chosen past the load in flight, which is before React renders that choice.
   const dropLoad = useRef<(() => void) | undefined>(undefined);
   const lastLiveSync = useRef<
-    { locale: string; attempt: number; promise: Promise<void> } | undefined
+    | {
+        locale: string;
+        enableI18n: boolean;
+        attempt: number;
+        promise: Promise<unknown>;
+      }
+    | undefined
   >(undefined);
   useEffect(() => {
     if (!hydrated) return;
@@ -199,7 +208,9 @@ export function SelfLoadingGTProvider({
     if (!solo) {
       lastLiveSync.current = undefined;
     }
-    if (held && !liveRuntime?.s) {
+    const canSyncLive =
+      liveRuntime?.r !== undefined || liveRuntime?.s !== undefined;
+    if (held && !canSyncLive) {
       if (saveLocale) saveConditions(storage, { locale: targetLocale });
       return;
     }
@@ -207,17 +218,26 @@ export function SelfLoadingGTProvider({
     dropLoad.current = () => {
       latest = false;
     };
-    let livePromise: Promise<void> | undefined;
-    if (liveRuntime?.s) {
+    let livePromise: Promise<unknown> | undefined;
+    if (liveRuntime && canSyncLive) {
       if (
         lastLiveSync.current?.locale === targetLocale &&
+        lastLiveSync.current.enableI18n === currentEnableI18n &&
         lastLiveSync.current.attempt === attempt
       ) {
         livePromise = lastLiveSync.current.promise;
       } else {
-        livePromise = liveRuntime.s(targetLocale);
+        livePromise = Promise.resolve(
+          liveRuntime.r
+            ? liveRuntime.r({
+                locale: targetLocale,
+                enableI18n: currentEnableI18n,
+              })
+            : liveRuntime.s!(targetLocale)
+        );
         lastLiveSync.current = {
           locale: targetLocale,
+          enableI18n: currentEnableI18n,
           attempt,
           promise: livePromise,
         };
@@ -242,9 +262,13 @@ export function SelfLoadingGTProvider({
               [targetLocale]: result[0],
             })
           );
-          if (livePromise) setShownLocale(targetLocale);
+          if (livePromise) {
+            setShownLocale(targetLocale);
+            setShownEnableI18n(currentEnableI18n);
+          }
         } else {
           setShownLocale(targetLocale);
+          setShownEnableI18n(currentEnableI18n);
           if (saveLocale) saveConditions(storage, { locale: targetLocale });
         }
       },
@@ -253,6 +277,7 @@ export function SelfLoadingGTProvider({
         console.warn(createLoadWarning(targetLocale, error));
         // With nothing loaded yet, render the source. No translations are named for the locale, so the cache keeps none and a later load can fill it.
         setShownLocale((previous) => previous ?? targetLocale);
+        setShownEnableI18n(currentEnableI18n);
       }
     );
     return () => {
@@ -263,30 +288,12 @@ export function SelfLoadingGTProvider({
     held,
     storage,
     targetLocale,
+    currentEnableI18n,
     saveLocale,
     attempt,
     nested,
     hasMultipleOutermost,
   ]);
-
-  const prevEnableI18n = useRef<boolean | undefined>(undefined);
-  const prevSoloOutermost = useRef<boolean | undefined>(undefined);
-  useEffect(() => {
-    if (!hydrated) return;
-    const changed =
-      prevEnableI18n.current !== undefined &&
-      prevEnableI18n.current !== currentEnableI18n;
-    prevEnableI18n.current = currentEnableI18n;
-    const solo = !nested && outermostProviders.size === 1;
-    const becameSolo = prevSoloOutermost.current === false && solo;
-    prevSoloOutermost.current = solo;
-    if (
-      solo &&
-      (changed || becameSolo || enableI18n !== undefined || !currentEnableI18n)
-    ) {
-      void getLiveSwitch()?.e?.(currentEnableI18n);
-    }
-  }, [hydrated, nested, enableI18n, currentEnableI18n, hasMultipleOutermost]);
 
   const setLocale = useCallback(
     (nextLocale: string) => {
@@ -337,7 +344,7 @@ export function SelfLoadingGTProvider({
       translations={(loaded && catalogs.get(shownLocale)) || NO_TRANSLATIONS}
       // An empty region is no region, as it is when read back from storage.
       region={(region ?? visitor?.region) || undefined}
-      enableI18n={currentEnableI18n}
+      enableI18n={hydrated ? shownEnableI18n : currentEnableI18n}
       setLocale={setLocale}
       setRegion={setRegion}
       setEnableI18n={setEnableI18n}

@@ -9,7 +9,7 @@ export {
   useSetRegion,
   useSetEnableI18n,
 } from './hooks/condition-store';
-export type { LiveSwitchRuntime } from './hooks/condition-store';
+export { useIsNestedGTProvider } from './context/context';
 export {
   useCustomMapping,
   useDefaultLocale,

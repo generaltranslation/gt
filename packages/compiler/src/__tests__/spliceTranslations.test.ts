@@ -723,7 +723,8 @@ describe('emitSpliceBundle + gt-edge integration', () => {
       ],
     });
 
-    const entryCode = `export const title = __gt[0]; export const load = () => import("./lazy.js");`;
+    const entryCode =
+      'export const title = __gt[0]; export const load = () => import("./lazy.js"); export const loadTpl = () => import(`./lazy.js`);';
     const twinCode = `export const twin = __gt[0];`;
     const lazyCode = `export const note = [__gt[0], __gt[1], __gt[2]];`;
     state.chunkSlots.set('assets/entry.js', [hTitle]);
@@ -816,6 +817,9 @@ describe('emitSpliceBundle + gt-edge integration', () => {
     expect(entryOut).toContain(`const __gt=__gtM("${entryId}",["Hello"]);\n`);
     expect(entryOut).toContain(
       `__gtM.i(()=>import("./lazy.js"),["${lazyId}"])`
+    );
+    expect(entryOut).toContain(
+      `__gtM.i(()=>import(\`./lazy.js\`),["${lazyId}"])`
     );
 
     const frHtml = emitted['_gt/headers/fr/index.html'];

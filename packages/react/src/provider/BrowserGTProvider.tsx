@@ -1,5 +1,6 @@
 import { I18nStore, getI18nConfig } from '@generaltranslation/react-core/pure';
 import { InternalGTProvider } from '@generaltranslation/react-core/components';
+import { useIsNestedGTProvider } from '@generaltranslation/react-core/hooks';
 import { defaultResetLocaleCookieName } from 'gt-i18n/internal/cookies';
 import {
   useCallback,
@@ -9,7 +10,10 @@ import {
   useState,
 } from 'react';
 import type { SharedGTProviderProps } from './GTProviderProps';
-import { reloadPage } from '../condition-store/BrowserConditionStore';
+import {
+  reloadPage,
+  syncLiveSwitch,
+} from '../condition-store/BrowserConditionStore';
 import { setCookieValue } from '../condition-store/cookies';
 
 type Conditions = Parameters<NonNullable<SharedGTProviderProps['_reload']>>[0];
@@ -126,6 +130,9 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
     [i18nConfig, applyUpdate]
   );
 
+  const nested = useIsNestedGTProvider();
+  const livePropKey = !props._reload && syncConditions ? propKey : undefined;
+  const lastLivePropKeyRef = useRef(livePropKey);
   useEffect(() => {
     if (!syncConditions) return;
     setCookie(i18nConfig.getLocaleCookieName(), locale);
@@ -136,6 +143,15 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
       i18nConfig.getEnableI18nCookieName(),
       enableI18n ? 'true' : 'false'
     );
+    if (
+      livePropKey !== undefined &&
+      lastLivePropKeyRef.current !== livePropKey
+    ) {
+      lastLivePropKeyRef.current = livePropKey;
+      if (!nested) {
+        void syncLiveSwitch({ locale, region, enableI18n });
+      }
+    }
   }, [
     i18nConfig,
     locale,
@@ -143,6 +159,8 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
     enableI18n,
     props.translations,
     syncConditions,
+    livePropKey,
+    nested,
   ]);
 
   const i18nStoreRef = useRef<I18nStore | null>(null);
@@ -157,7 +175,6 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
       setRegion={setRegion}
       setEnableI18n={setEnableI18n}
       i18nStore={(i18nStoreRef.current ??= new I18nStore())}
-      syncLiveKey={!props._reload && syncConditions ? propKey : undefined}
     />
   );
 }

@@ -73,6 +73,7 @@ export interface ReadonlyConditionStoreInterface {
   setLocale(locale: string): void;
   setRegion(region: string | undefined): void;
   setEnableI18n(enabled: boolean): void;
+  subscribe?(listener: () => void): () => void;
 }
 
 /**
