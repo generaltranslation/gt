@@ -54,7 +54,9 @@ async function scanForValidation(
         true,
         settings.files.gtJson.parsingFlags,
         settings.parsingOptions,
-        skippedFiles
+        skippedFiles,
+        // A file given by name is read even where a project scan would leave it out.
+        []
       ),
       settings.tsconfig || undefined
     );

@@ -26,13 +26,19 @@ export function createPrimaryExtractor(
   validate: boolean,
   parsingFlags: ResolvedGTParsingFlags,
   parsingOptions: ParsingConfigOptions,
-  skippedFiles: string[]
+  skippedFiles: string[],
+  /** Globs a Python scan leaves out; omit for the defaults of a project scan. */
+  pythonExcludes?: string[]
 ): PrimaryInlineExtractor | undefined {
   return pkg === Libraries.GT_VUE
     ? undefined
     : (primaryPatterns) =>
         isPythonLibrary(pkg)
-          ? createPythonInlineUpdates(primaryPatterns, skippedFiles)
+          ? createPythonInlineUpdates(
+              primaryPatterns,
+              skippedFiles,
+              pythonExcludes
+            )
           : createInlineUpdates(
               pkg,
               validate,

@@ -71,22 +71,30 @@ describe('validation of files the scan skipped', () => {
     ]);
   });
 
-  it('reads a Python file given by name as Python', async () => {
+  it('reads a Python file given by name as Python, even one a project scan leaves out', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gt-validate-python-'));
-    const valid = path.join(dir, 'app.py');
-    const malformed = path.join(dir, 'malformed.py');
-    fs.writeFileSync(valid, 'from gt_fastapi import t\n\nmsg = t("Hello")\n');
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(dir);
+    const malformed = path.join('tests', 'test_app.py');
     fs.writeFileSync(
-      malformed,
+      path.join(dir, 'app.py'),
+      'from gt_fastapi import t\n\nmsg = t("Hello")\n'
+    );
+    fs.mkdirSync(path.join(dir, 'tests'));
+    fs.writeFileSync(
+      path.join(dir, malformed),
       'from gt_fastapi import t\n\nmsg = t("Hello"\n'
     );
 
-    await validateProject(settings, Libraries.GT_FASTAPI, [valid]);
+    await validateProject(settings, Libraries.GT_FASTAPI, ['app.py']);
     expect(logErrorAndExit).not.toHaveBeenCalled();
 
-    await validateProject(settings, Libraries.GT_FASTAPI, [malformed]);
+    await validateProject(settings, Libraries.GT_FASTAPI, [
+      'app.py',
+      malformed,
+    ]);
     expect(logErrorAndExit).toHaveBeenCalledWith(
       expect.stringContaining(malformed)
     );
+    cwd.mockRestore();
   });
 });
