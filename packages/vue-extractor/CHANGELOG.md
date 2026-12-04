@@ -1,5 +1,13 @@
 # @generaltranslation/vue-extractor
 
+## 0.1.29
+
+### Patch Changes
+
+- Updated dependencies [[`1629092`](https://github.com/generaltranslation/gt/commit/16290925bb73460be5c05cfb5a7ba79d9b6eb60f)]:
+  - @generaltranslation/format@0.1.13
+  - generaltranslation@9.5.15
+
 ## 0.1.28
 
 ### Patch Changes

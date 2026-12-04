@@ -1,5 +1,12 @@
 # gtx-cli
 
+## 2.28.8
+
+### Patch Changes
+
+- Updated dependencies []:
+  - gt@2.28.8
+
 ## 2.28.7
 
 ### Patch Changes

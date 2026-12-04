@@ -1,5 +1,14 @@
 # @generaltranslation/python-extractor
 
+## 0.2.70
+
+### Patch Changes
+
+- [#3142](https://github.com/generaltranslation/gt/pull/3142) [`1629092`](https://github.com/generaltranslation/gt/commit/16290925bb73460be5c05cfb5a7ba79d9b6eb60f) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - Republish packages whose previous versions failed to publish
+
+- Updated dependencies []:
+  - generaltranslation@9.5.15
+
 ## 0.2.69
 
 ### Patch Changes

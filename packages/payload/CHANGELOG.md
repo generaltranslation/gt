@@ -1,5 +1,12 @@
 # gt-payload
 
+## 0.1.9
+
+### Patch Changes
+
+- Updated dependencies []:
+  - generaltranslation@9.5.15
+
 ## 0.1.8
 
 ### Patch Changes

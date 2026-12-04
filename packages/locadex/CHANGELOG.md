@@ -1,5 +1,12 @@
 # locadex
 
+## 1.0.267
+
+### Patch Changes
+
+- Updated dependencies []:
+  - gt@2.28.8
+
 ## 1.0.266
 
 ### Patch Changes

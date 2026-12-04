@@ -1,5 +1,12 @@
 # @generaltranslation/supported-locales
 
+## 2.1.51
+
+### Patch Changes
+
+- Updated dependencies []:
+  - generaltranslation@9.5.15
+
 ## 2.1.50
 
 ### Patch Changes
