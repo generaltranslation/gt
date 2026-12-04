@@ -38,7 +38,7 @@ The plugin reads each file before the other transforms of the build do, wherever
 
 ## React Compiler
 
-React Compiler skips a component or hook that contains a tagged template with values, such as `` t`Hello, ${{ name }}!` ``. The Babel plugin `lowerTaggedTemplates` rewrites each GT tagged template with values into a call that passes the same strings array, so React Compiler compiles it. List it in `plugins`, which run before presets, such as Expo's:
+React Compiler's Babel plugin, `babel-plugin-react-compiler`, skips a component or hook that contains a tagged template with values, such as `` t`Hello, ${{ name }}!` ``. The Babel plugin `lowerTaggedTemplates` rewrites each GT tagged template with values into a call that passes the same strings array, so React Compiler compiles it. List it before React Compiler's plugin. In a config like Expo's, where a preset adds React Compiler, list it in `plugins`, which run before presets:
 
 ```js
 // babel.config.js
@@ -57,7 +57,17 @@ It rewrites a tag imported from a GT package, a tag from `useGT()` or `getGT()`,
 
 React Compiler memoizes each rewritten call by its arguments, as it already memoizes a template without values, so a component whose locale changes in place takes `t` from `useGT()`, which changes with the locale, not from an import.
 
-`lowerTaggedTemplates` is for a build that Babel compiles and this package's bundler plugin does not, such as Metro. Do not run it in a build that uses the bundler plugin: that plugin compiles tagged templates, not the calls `lowerTaggedTemplates` writes, so a template rewritten before it is hashed when the app runs and, with `experimentalSplitTranslations`, can lose its translation.
+A build that uses this package's bundler plugin and runs React Compiler through Babel needs `lowerTaggedTemplates` too. List it with the Babel plugins that run React Compiler:
+
+```js
+plugins: [lowerTaggedTemplates, 'babel-plugin-react-compiler'],
+```
+
+The order matters: the bundler plugin has to read each file before Babel does. It hashes the templates as they are written and replaces most `t` templates with a call, and `lowerTaggedTemplates` then rewrites the ones that are still templates: a `msg` or `part` template, and a `t` template the bundler plugin cannot read as written. Each keeps the hash it was given. Lowered first, a template is never hashed.
+
+In Vite the bundler plugin runs first wherever the two are listed. In another bundler, make sure it does: in Rollup, list it before a Babel plugin whose `transform` hook also asks to run first, and in esbuild, where one `onLoad` callback handles a file, have one callback run both.
+
+A build that runs oxc's port of React Compiler, as `react({ compiler: true })` of `@vitejs/plugin-react` does, needs none of this: that port compiles a component that holds such a template.
 
 ## Hashing messages in a Babel build
 
