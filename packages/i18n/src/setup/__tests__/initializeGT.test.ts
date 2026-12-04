@@ -1,8 +1,11 @@
 import { hashSource } from 'generaltranslation/id';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getLocale, t } from '../../index';
+import { getLocale, getRegion, t } from '../../index';
 import { initializeGT, onLocaleChange, setLocale } from '../../index';
+import { setEnableI18n, setRegion } from '../../internal';
 import { getI18nCache } from '../../i18n-cache/singleton-operations';
+import { ReadonlyConditionStore } from '../../condition-store/ReadonlyConditionStore';
+import { setWritableConditionStore } from '../../condition-store/singleton-operations';
 
 const key = hashSource({ source: 'Save', dataFormat: 'MESSAGE_TREE' });
 const closeKey = hashSource({ source: 'Close', dataFormat: 'MESSAGE_TREE' });
@@ -220,6 +223,81 @@ describe('initializeGT', () => {
     await setLocale('de');
     await setLocale('de');
     expect(rendered).toEqual(['Speichern']);
+  });
+
+  it('tells listeners once when the translations of a store that started in source come in, whoever loaded them', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    loader.loadTranslations.mockRejectedValueOnce(new Error('offline'));
+    await initializeGT({ ...config(), locale: 'de' });
+    warn.mockRestore();
+    const heard: string[] = [];
+    onLocaleChange((locale) => heard.push(`${locale}:${t`Save`}`));
+
+    // Not a setLocale(): anything that loads the locale, as a getter does.
+    await getI18nCache().ensureTranslations('de');
+    expect(heard).toEqual(['de:Speichern']);
+
+    await setLocale('de');
+    await getI18nCache().ensureTranslations('de');
+    expect(heard).toEqual(['de:Speichern']);
+  });
+
+  it('tells nobody of the translations of a locale that the store has left by the time they come in', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    loader.loadTranslations.mockRejectedValueOnce(new Error('offline'));
+    await initializeGT({ ...config(), locale: 'de' });
+    warn.mockRestore();
+    const heard: string[] = [];
+    onLocaleChange((locale) => heard.push(`${locale}:${t`Save`}`));
+
+    const change = setLocale('fr');
+    await loader.loading;
+    let finishGerman!: () => void;
+    loader.loadTranslations.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => (finishGerman = resolve));
+      return catalogs.de;
+    });
+    const load = getI18nCache().ensureTranslations('de');
+    loader.release();
+    await change;
+    finishGerman();
+    await load;
+
+    expect(getLocale()).toBe('fr');
+    expect(heard).toEqual(['fr:Enregistrer']);
+  });
+
+  it('tells nobody of a change that a store with one locale did not take', async () => {
+    await initializeGT(config());
+    setWritableConditionStore(new ReadonlyConditionStore({ locale: 'en' }));
+    const listener = vi.fn();
+    onLocaleChange(listener);
+
+    await setLocale('de');
+
+    expect(getLocale()).toBe('en');
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('tells listeners when translation is turned off or the region changes, as what t and m render may have changed', async () => {
+    await initializeGT({ ...config(), locale: 'de' });
+    const rendered: string[] = [];
+    onLocaleChange((locale) =>
+      rendered.push(`${locale}:${getRegion()}:${t`Save`}`)
+    );
+
+    // Setting what is already set changes nothing, so listeners hear nothing.
+    setEnableI18n(false);
+    setEnableI18n(false);
+    setEnableI18n(true);
+    setRegion('AT');
+    setRegion('AT');
+
+    expect(rendered).toEqual([
+      'de:undefined:Save',
+      'de:undefined:Speichern',
+      'de:AT:Speichern',
+    ]);
   });
 
   it('does not take a change for the starting locale loading at last, when that locale failed after the change', async () => {

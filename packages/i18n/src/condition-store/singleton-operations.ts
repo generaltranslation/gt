@@ -5,6 +5,7 @@ import { WritableConditionStore } from './WritableConditionStore';
 export const {
   getConditionStore: getWritableConditionStore,
   setConditionStore: setWritableConditionStore,
+  isConditionStoreInitialized: isWritableConditionStoreInitialized,
 } = createConditionStoreSingleton<WritableConditionStore>(
   createDiagnosticMessage({
     source: 'gt-i18n',

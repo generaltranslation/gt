@@ -21,6 +21,7 @@ import type {
 } from './translations-manager/TranslationsCache';
 import { guard, guardAsync, handleCacheError } from './utils/handleCacheError';
 import { getI18nConfig } from '../i18n-config/singleton-operations';
+import { tellOfLoadedLocale } from '../setup/localeChanges';
 import { getRuntimeEnvironment } from '../utils/getRuntimeEnvironment';
 
 /**
@@ -145,6 +146,8 @@ class I18nCache<TranslationValue extends Content = Content> {
         this.createTranslationsCache(locale, await loadTranslations(locale)),
       // What a snapshot supplied and the loader did not is kept.
       onReplace: (replaced, loaded) => loaded.addMissing(replaced),
+      // A store that rendered the source in this locale until now has listeners to tell.
+      onLoad: tellOfLoadedLocale,
     });
   }
 
