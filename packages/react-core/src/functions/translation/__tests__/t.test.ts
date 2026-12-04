@@ -129,11 +129,11 @@ describe('react-core t', () => {
 
     try {
       expect(() => t`Save`).toThrow(
-        /only available in an app set up with initializeGTSPA/
+        /only available where one condition store keeps the locale/
       );
       expect(() => t({ context: 'button' })`Save`).toThrow(/Message: "Save"/);
       expect(() => precomputed(greeting, { name: 'Ada' })).toThrow(
-        /only available in an app set up with initializeGTSPA[^]*Message: "Hello, !"/
+        /only available where one condition store keeps the locale[^]*Message: "Hello, !"/
       );
     } finally {
       vi.unstubAllEnvs();

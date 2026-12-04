@@ -67,7 +67,7 @@ describe('react-core m', () => {
 
     try {
       expect(() => m(msg('Save'))).toThrow(
-        /only available in an app set up with initializeGTSPA/
+        /only available where one condition store keeps the locale/
       );
       expect(() => m(msg`Hello, ${{ name }}!`)).toThrow(/Message: "Hello, !"/);
     } finally {

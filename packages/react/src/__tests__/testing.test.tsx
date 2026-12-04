@@ -138,6 +138,18 @@ describe('gt-react/testing', () => {
       expect(loadTranslations).not.toHaveBeenCalled();
     });
 
+    it('keeps the fixture locale when setLocale() asks for another, and tells no listener', async () => {
+      initializeGT({ defaultLocale: 'en', locale: 'ru', translations: { ru } });
+      const listener = vi.fn();
+      const stop = testing.onLocaleChange(listener);
+
+      await testing.setLocale('en');
+      stop();
+
+      expect(testing.getLocale()).toBe('ru');
+      expect(listener).not.toHaveBeenCalled();
+    });
+
     it('renders the source again when set up without a catalog', async () => {
       initializeGT({ defaultLocale: 'en', locale: 'ru', translations: { ru } });
       initializeGT({ defaultLocale: 'en', loadTranslations });

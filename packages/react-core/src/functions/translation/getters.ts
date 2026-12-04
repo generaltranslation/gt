@@ -16,11 +16,11 @@ const createNoConditionStoreError = (name: 'getGT' | 'getMessages') =>
     source: '@generaltranslation/react-core',
     severity: 'Error',
     whatHappened: `${name}() has no locale to read`,
-    why: 'no condition store is set up: a request has one on a server, and initializeGTSPA() creates one in the browser',
-    fix: `Under a <GTProvider>, only components know the locale: use ${name === 'getGT' ? 'useGT()' : 'useMessages()'} in a component, and pass what it returns to code outside components`,
+    why: 'no condition store is set up: initializeGT() creates one in the browser and in a native app, and a request has one on a server',
+    fix: `Call initializeGT() first. Where a server gives the provider its locale, only components know it: use ${name === 'getGT' ? 'useGT()' : 'useMessages()'} in a component, and pass what it returns to code outside components`,
   });
 
-/** Binds to the condition store: the locale of a request on a server, and of the whole app where no provider keeps it. */
+/** Binds to the condition store: the locale of a request on a server, and of the app in the browser and in a native app. */
 async function loadParams(
   name: 'getGT' | 'getMessages'
 ): Promise<CreateGTParams> {
@@ -38,8 +38,7 @@ async function loadParams(
  * Returns a tagged-template GT for the current locale once its translations
  * have loaded, for code that no component calls: the locale of the request on
  * a server, such as in a route loader or a server function, and the locale of
- * the app where no provider keeps it. Under a provider that keeps the locale,
- * only components know it: use `useGT()`.
+ * the app in the browser and in a native app.
  *
  * @example
  * const t = await getGT();
@@ -52,9 +51,8 @@ export async function getGT(): Promise<GT> {
 /**
  * Returns an m, which renders messages from `msg()`, for the current locale
  * once its translations have loaded, for code that no component calls: the
- * locale of the request on a server, and the locale of the app where no
- * provider keeps it. Under a provider that keeps the locale, only components
- * know it: use `useMessages()`.
+ * locale of the request on a server, and the locale of the app in the browser
+ * and in a native app.
  *
  * @example
  * const m = await getMessages();

@@ -13,11 +13,15 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
+import { onLocaleChange, setLocale as setStoreLocale } from 'gt-i18n';
 import {
-  readConditions,
-  saveConditions,
-  type ConditionStorage,
-} from '../condition-store/conditionStorage';
+  setEnableI18n as setStoreEnableI18n,
+  setRegion as setStoreRegion,
+} from 'gt-i18n/internal';
+import {
+  getReadonlyConditionStore,
+  isReadonlyConditionStoreInitialized,
+} from '../condition-store/singleton-operations';
 import { getReactI18nCache } from '../i18n-cache/singleton-operations';
 import {
   LoadedI18nStore,
@@ -40,8 +44,10 @@ export type SelfLoadingGTProviderProps = Partial<Omit<Conditions, 'locale'>> & {
   children?: ReactNode;
   /**
    * The locale to render, or locales in order of preference. Without it, the
-   * provider follows the locale the visitor last chose, then the platform's
-   * languages. With it, the app decides, and nothing is saved.
+   * provider follows the condition store that `initializeGT()` created, which
+   * starts from what the visitor last chose, then the platform's languages.
+   * With it, the app decides for the components below, and the store and the
+   * code outside components are left as they are.
    */
   locale?: string | readonly string[];
   /**
@@ -61,16 +67,25 @@ export type SelfLoadingGTProviderProps = Partial<Omit<Conditions, 'locale'>> & {
 type Translations = InternalGTProviderProps['translations'];
 
 const subscribeToNothing = () => () => undefined;
+const readNothing = () => undefined;
+// Undefined where no store was set up: the provider then renders the default locale unless it is given one.
+const readStore = () =>
+  isReadonlyConditionStoreInitialized()
+    ? getReadonlyConditionStore()
+    : undefined;
+const readLocale = () => readStore()?.getLocale();
+const readRegion = () => readStore()?.getRegion();
+const readEnableI18n = () => readStore()?.getEnableI18n();
 // One object, so the provider below does not see new translations on every render.
 const NO_TRANSLATIONS: Translations = {};
 
 /**
  * A provider that loads each locale's translations itself and changes locale
- * in place, for an app that is given none by a server. gt-react and
- * gt-react-native give it their storage.
+ * in place, for an app that is given none by a server. The condition store
+ * keeps the locale, the region and whether translation is on, and this
+ * follows it, so the code outside components reads what is on screen.
  */
 export function SelfLoadingGTProvider({
-  storage,
   locale,
   region,
   enableI18n,
@@ -79,7 +94,6 @@ export function SelfLoadingGTProvider({
   whenOutermost,
   children,
 }: SelfLoadingGTProviderProps & {
-  storage: ConditionStorage;
   /** Rendered beside the content unless this provider is inside another: what a platform keeps for the whole page. */
   whenOutermost?: ReactNode;
 }) {
@@ -92,15 +106,24 @@ export function SelfLoadingGTProvider({
     () => true,
     () => false
   );
-  // What the visitor chose, here or on an earlier visit. A prop takes the
-  // place of the matching condition, and then its setter changes nothing here.
-  const [chosen, setChosen] = useState(() => ({
-    ...readConditions(storage),
-    localeChosenHere: false,
-  }));
-  const visitor = hydrated ? chosen : undefined;
+  // What the condition store holds, which changes once a chosen locale has loaded, and nothing while a server's HTML hydrates. A prop takes the place of the matching condition, and then its setter changes nothing here.
+  const storeLocale = useSyncExternalStore(
+    onLocaleChange,
+    readLocale,
+    readNothing
+  );
+  const storeRegion = useSyncExternalStore(
+    onLocaleChange,
+    readRegion,
+    readNothing
+  );
+  const storeEnableI18n = useSyncExternalStore(
+    onLocaleChange,
+    readEnableI18n,
+    readNothing
+  );
   const targetLocale = i18nConfig.resolveSupportedLocale(
-    typeof locale === 'object' ? [...locale] : (locale ?? visitor?.locale)
+    typeof locale === 'object' ? [...locale] : (locale ?? storeLocale)
   );
   // The translations this provider has loaded, by locale. It keeps them itself, as a provider that is given them does, and takes each from the shared cache once: every provider on a page writes to that cache, and another can hold a different translation of the same message.
   const [catalogs, setCatalogs] = useState(
@@ -128,8 +151,6 @@ export function SelfLoadingGTProvider({
     if (catalog && shownLocale !== targetLocale) setShownLocale(targetLocale);
   }
   const held = catalog !== undefined;
-  // Saved once it has loaded, so that storage never names a locale the visitor has not seen.
-  const saveLocale = locale === undefined && chosen.localeChosenHere;
 
   // A setter can be kept from an earlier render, so each reads what the latest one had. An insertion effect runs before any effect of the components below, which can call a setter.
   const latestRender = useRef({
@@ -152,11 +173,7 @@ export function SelfLoadingGTProvider({
   // A setter calls this once it has chosen past the load in flight, which is before React renders that choice.
   const dropLoad = useRef<(() => void) | undefined>(undefined);
   useEffect(() => {
-    if (!hydrated) return;
-    if (held) {
-      if (saveLocale) saveConditions(storage, { locale: targetLocale });
-      return;
-    }
+    if (!hydrated || held) return;
     let latest = true;
     dropLoad.current = () => {
       latest = false;
@@ -168,7 +185,6 @@ export function SelfLoadingGTProvider({
       .then(
         (translations) => {
           if (!latest) return;
-          // The render this causes shows the locale, and this effect then saves it.
           setCatalogs((previous) =>
             new Map(previous).set(targetLocale, {
               [targetLocale]: translations,
@@ -185,46 +201,38 @@ export function SelfLoadingGTProvider({
     return () => {
       latest = false;
     };
-  }, [hydrated, held, storage, targetLocale, saveLocale, attempt]);
+  }, [hydrated, held, targetLocale, attempt]);
+  // While the target's translations are not here, the listeners being told can be them coming in, as when something outside components loads what failed to load here.
+  useEffect(() => (held ? undefined : onLocaleChange(loadAgain)), [held]);
 
   const setLocale = useCallback(
     (nextLocale: string) => {
       const resolvedLocale = i18nConfig.resolveSupportedLocale(nextLocale);
       const latest = latestRender.current;
-      const uncontrolled = latest.locale === undefined;
-      // Under a locale prop any other choice loads once the app makes it the target. Every other choice starts a load, for whatever the target is once the app has heard of it, so the one in flight is dropped first.
-      if (uncontrolled || resolvedLocale === latest.targetLocale) {
+      // Choosing the target again loads it again, here, for whatever the target is once the app has heard of the choice. Under a locale prop any other choice loads once the app makes it the target.
+      if (resolvedLocale === latest.targetLocale) {
         dropLoad.current?.();
         loadAgain();
       }
-      if (uncontrolled) {
-        setChosen((previous) => ({
-          ...previous,
-          locale: resolvedLocale,
-          localeChosenHere: true,
-        }));
+      if (latest.locale === undefined && readStore()) {
+        // The store changes once the locale has loaded, and saves it then, so neither it nor the screen names a locale the visitor has not seen.
+        setStoreLocale(resolvedLocale).catch((error: unknown) =>
+          console.warn(createLoadWarning(resolvedLocale, error))
+        );
       }
       // Last, so that an app that renders at once in it renders the choice above too.
       latest.onLocaleRequest?.(resolvedLocale);
     },
     [i18nConfig]
   );
-  const setRegion = useCallback(
-    (nextRegion: string | undefined) => {
-      if (latestRender.current.region !== undefined) return;
-      saveConditions(storage, { region: nextRegion });
-      setChosen((previous) => ({ ...previous, region: nextRegion }));
-    },
-    [storage]
-  );
-  const setEnableI18n = useCallback(
-    (nextEnableI18n: boolean) => {
-      if (latestRender.current.enableI18n !== undefined) return;
-      saveConditions(storage, { enableI18n: nextEnableI18n });
-      setChosen((previous) => ({ ...previous, enableI18n: nextEnableI18n }));
-    },
-    [storage]
-  );
+  const setRegion = useCallback((nextRegion: string | undefined) => {
+    if (latestRender.current.region !== undefined || !readStore()) return;
+    setStoreRegion(nextRegion);
+  }, []);
+  const setEnableI18n = useCallback((nextEnableI18n: boolean) => {
+    if (latestRender.current.enableI18n !== undefined || !readStore()) return;
+    setStoreEnableI18n(nextEnableI18n);
+  }, []);
 
   const i18nStoreRef = useRef<I18nStore | null>(null);
   if (i18nStoreRef.current == null) {
@@ -237,8 +245,8 @@ export function SelfLoadingGTProvider({
       locale={shownLocale ?? targetLocale}
       translations={(loaded && catalogs.get(shownLocale)) || NO_TRANSLATIONS}
       // An empty region is no region, as it is when read back from storage.
-      region={(region ?? visitor?.region) || undefined}
-      enableI18n={enableI18n ?? visitor?.enableI18n ?? true}
+      region={(region ?? storeRegion) || undefined}
+      enableI18n={enableI18n ?? storeEnableI18n ?? true}
       setLocale={setLocale}
       setRegion={setRegion}
       setEnableI18n={setEnableI18n}
