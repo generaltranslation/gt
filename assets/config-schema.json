@@ -810,7 +810,7 @@
   "additionalProperties": false,
   "examples": [
     {
-      "defaultLocale": "en",
+      "defaultLocale": "en-US",
       "locales": ["fr", "es"],
       "files": {
         "gt": {

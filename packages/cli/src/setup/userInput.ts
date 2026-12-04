@@ -1,4 +1,3 @@
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 import type { CustomMapping } from '@generaltranslation/format';
 import { promptLocale, promptLocaleList } from '../console/logging.js';
 import { validateLocale } from '../console/promptParsing.js';
@@ -6,8 +5,8 @@ import type { OnboardingSession } from './onboarding.js';
 
 /**
  * Resolves the default and target locales: explicit flags replace the
- * configured values, which are kept otherwise. Only the default locale has a
- * recommended value.
+ * configured values, which are kept otherwise. Neither has a recommended
+ * value: no language is assumed.
  */
 export async function getDesiredLocales(
   session: OnboardingSession,
@@ -50,11 +49,9 @@ export async function getDesiredLocales(
   const defaultLocale = await session.answer('--default-locale', {
     explicit: explicit.defaultLocale,
     configured: configuredDefaultLocale,
-    recommended: defaultDefaultLocale,
     ask: () =>
       promptLocale({
         message: 'What is the default locale for your project?',
-        defaultValue: defaultDefaultLocale,
         customMapping,
       }),
   });

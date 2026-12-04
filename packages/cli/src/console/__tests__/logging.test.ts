@@ -135,6 +135,10 @@ describe('logging prompts', () => {
       return value;
     });
 
+    // Nothing is typed yet and no default is offered, so Enter takes no locale.
+    await type('\r');
+    expect(submitted).toBe('pending');
+
     // No option matches, so Enter submits nothing.
     await type('not_a_locale');
     await type('\r');
