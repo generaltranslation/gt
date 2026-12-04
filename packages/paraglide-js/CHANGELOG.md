@@ -1,5 +1,12 @@
 # @generaltranslation/paraglide-js
 
+## 0.3.1
+
+### Patch Changes
+
+- Updated dependencies [[`b7547d9`](https://github.com/generaltranslation/gt/commit/b7547d9b175143c0431fa575022d390827cb46db)]:
+  - generaltranslation@9.5.14
+
 ## 0.3.0
 
 ### Minor Changes

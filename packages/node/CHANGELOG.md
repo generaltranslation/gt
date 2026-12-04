@@ -1,5 +1,13 @@
 # gt-node
 
+## 1.0.47
+
+### Patch Changes
+
+- Updated dependencies [[`a812817`](https://github.com/generaltranslation/gt/commit/a81281746b2624c95c685a40bfc0ec0297f2b0b7), [`b7547d9`](https://github.com/generaltranslation/gt/commit/b7547d9b175143c0431fa575022d390827cb46db)]:
+  - gt-i18n@1.0.46
+  - generaltranslation@9.5.14
+
 ## 1.0.46
 
 ### Patch Changes
