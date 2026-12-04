@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795063003331,
+  "lastUpdate": 1796412468401,
   "repoUrl": "https://github.com/generaltranslation/gt",
   "entries": {
     "Middleware Benchmarks": [
@@ -13456,6 +13456,122 @@ window.BENCHMARK_DATA = {
             "value": 104.29999999998836,
             "unit": "ms",
             "extra": "{\n  \"package\": \"gt-next\",\n  \"version\": \"11.4.24\"\n}"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "github-actions[bot]",
+            "username": "github-actions[bot]",
+            "email": "41898282+github-actions[bot]@users.noreply.github.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "f5a9ff438875b6b109f52a06fb49c310c8e7a77c",
+          "message": "[ci] release (#3143)\n\nThis PR was opened by the [Changesets\nrelease](https://github.com/changesets/action) GitHub action. When\nyou're ready to do a release, you can merge this and the packages will\nbe published to npm automatically. If you're not ready to do a release\nyet, that's fine, whenever you add more changesets to main, this PR will\nbe updated.\n\n\n# Releases\n## gt@2.28.8\n\n### Patch Changes\n\n- Updated dependencies\n[[`1629092`](https://github.com/generaltranslation/gt/commit/16290925bb73460be5c05cfb5a7ba79d9b6eb60f)]:\n  - @generaltranslation/format@0.1.13\n  - @generaltranslation/python-extractor@0.2.70\n  - generaltranslation@9.5.15\n  - @generaltranslation/vue-extractor@0.1.29\n  - @generaltranslation/supported-locales@2.1.51\n## @generaltranslation/compiler@1.3.72\n\n### Patch Changes\n\n- Updated dependencies\n[[`1629092`](https://github.com/generaltranslation/gt/commit/16290925bb73460be5c05cfb5a7ba79d9b6eb60f)]:\n  - @generaltranslation/format@0.1.13\n  - generaltranslation@9.5.15\n## generaltranslation@9.5.15\n\n### Patch Changes\n\n- Updated dependencies\n[[`1629092`](https://github.com/generaltranslation/gt/commit/16290925bb73460be5c05cfb5a7ba79d9b6eb60f)]:\n  - @generaltranslation/format@0.1.13\n## @generaltranslation/format@0.1.13\n\n### Patch Changes\n\n- [#3142](https://github.com/generaltranslation/gt/pull/3142)\n[`1629092`](https://github.com/generaltranslation/gt/commit/16290925bb73460be5c05cfb5a7ba79d9b6eb60f)\nThanks [@fernando-aviles](https://github.com/fernando-aviles)! -\nRepublish packages whose previous versions failed to publish\n## gtx-cli@2.28.8\n\n### Patch Changes\n\n- Updated dependencies []:\n  - gt@2.28.8\n## gt-i18n@1.0.47\n\n### Patch Changes\n\n- Updated dependencies\n[[`1629092`](https://github.com/generaltranslation/gt/commit/16290925bb73460be5c05cfb5a7ba79d9b6eb60f)]:\n  - @generaltranslation/format@0.1.13\n  - generaltranslation@9.5.15\n## locadex@1.0.267\n\n### Patch Changes\n\n- Updated dependencies []:\n  - gt@2.28.8\n## gt-next@11.4.26\n\n### Patch Changes\n\n- [#3142](https://github.com/generaltranslation/gt/pull/3142)\n[`1629092`](https://github.com/generaltranslation/gt/commit/16290925bb73460be5c05cfb5a7ba79d9b6eb60f)\nThanks [@fernando-aviles](https://github.com/fernando-aviles)! -\nRepublish packages whose previous versions failed to publish\n\n- Updated dependencies\n[[`1629092`](https://github.com/generaltranslation/gt/commit/16290925bb73460be5c05cfb5a7ba79d9b6eb60f)]:\n  - @generaltranslation/format@0.1.13\n  - gt-react@11.4.26\n  - @generaltranslation/compiler@1.3.72\n  - generaltranslation@9.5.15\n  - gt-i18n@1.0.47\n  - @generaltranslation/react-core@11.4.26\n## gt-node@1.0.48\n\n### Patch Changes\n\n- [#3142](https://github.com/generaltranslation/gt/pull/3142)\n[`1629092`](https://github.com/generaltranslation/gt/commit/16290925bb73460be5c05cfb5a7ba79d9b6eb60f)\nThanks [@fernando-aviles](https://github.com/fernando-aviles)! -\nRepublish packages whose previous versions failed to publish\n\n- Updated dependencies []:\n  - generaltranslation@9.5.15\n  - gt-i18n@1.0.47\n## @generaltranslation/paraglide-js@0.3.2\n\n### Patch Changes\n\n- Updated dependencies []:\n  - generaltranslation@9.5.15\n## gt-payload@0.1.9\n\n### Patch Changes\n\n- Updated dependencies []:\n  - generaltranslation@9.5.15\n## @generaltranslation/python-extractor@0.2.70\n\n### Patch Changes\n\n- [#3142](https://github.com/generaltranslation/gt/pull/3142)\n[`1629092`](https://github.com/generaltranslation/gt/commit/16290925bb73460be5c05cfb5a7ba79d9b6eb60f)\nThanks [@fernando-aviles](https://github.com/fernando-aviles)! -\nRepublish packages whose previous versions failed to publish\n\n- Updated dependencies []:\n  - generaltranslation@9.5.15\n## gt-react@11.4.26\n\n### Patch Changes\n\n- [#3142](https://github.com/generaltranslation/gt/pull/3142)\n[`1629092`](https://github.com/generaltranslation/gt/commit/16290925bb73460be5c05cfb5a7ba79d9b6eb60f)\nThanks [@fernando-aviles](https://github.com/fernando-aviles)! -\nRepublish packages whose previous versions failed to publish\n\n- Updated dependencies []:\n  - generaltranslation@9.5.15\n  - gt-i18n@1.0.47\n  - @generaltranslation/react-core@11.4.26\n## @generaltranslation/react-core@11.4.26\n\n### Patch Changes\n\n- Updated dependencies\n[[`1629092`](https://github.com/generaltranslation/gt/commit/16290925bb73460be5c05cfb5a7ba79d9b6eb60f)]:\n  - @generaltranslation/format@0.1.13\n  - generaltranslation@9.5.15\n  - gt-i18n@1.0.47\n## gt-react-native@11.4.26\n\n### Patch Changes\n\n- Updated dependencies\n[[`1629092`](https://github.com/generaltranslation/gt/commit/16290925bb73460be5c05cfb5a7ba79d9b6eb60f)]:\n  - @generaltranslation/format@0.1.13\n  - generaltranslation@9.5.15\n  - gt-i18n@1.0.47\n  - @generaltranslation/react-core@11.4.26\n  - @generaltranslation/supported-locales@2.1.51\n## gt-sanity@4.0.40\n\n### Patch Changes\n\n- Updated dependencies []:\n  - generaltranslation@9.5.15\n## @generaltranslation/supported-locales@2.1.51\n\n### Patch Changes\n\n- Updated dependencies []:\n  - generaltranslation@9.5.15\n## gt-tanstack-start@11.4.26\n\n### Patch Changes\n\n- Updated dependencies\n[[`1629092`](https://github.com/generaltranslation/gt/commit/16290925bb73460be5c05cfb5a7ba79d9b6eb60f)]:\n  - gt-react@11.4.26\n  - generaltranslation@9.5.15\n  - gt-i18n@1.0.47\n  - @generaltranslation/react-core@11.4.26\n## gt-vue@0.1.31\n\n### Patch Changes\n\n- Updated dependencies\n[[`1629092`](https://github.com/generaltranslation/gt/commit/16290925bb73460be5c05cfb5a7ba79d9b6eb60f)]:\n  - @generaltranslation/format@0.1.13\n  - generaltranslation@9.5.15\n  - gt-i18n@1.0.47\n## @generaltranslation/vue-extractor@0.1.29\n\n### Patch Changes\n\n- Updated dependencies\n[[`1629092`](https://github.com/generaltranslation/gt/commit/16290925bb73460be5c05cfb5a7ba79d9b6eb60f)]:\n  - @generaltranslation/format@0.1.13\n  - generaltranslation@9.5.15\n\nCo-authored-by: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-04T19:19:17Z",
+          "url": "https://github.com/generaltranslation/gt/commit/f5a9ff438875b6b109f52a06fb49c310c8e7a77c"
+        },
+        "date": 1796412467302,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "gt-next > unit > middleware: factory creation latency > createNextMiddleware() (mean)",
+            "value": 0.012252115951972788,
+            "range": "±0.0129",
+            "unit": "ms",
+            "extra": "{\n  \"package\": \"gt-next\",\n  \"version\": \"11.4.26\"\n}"
+          },
+          {
+            "name": "gt-next > unit > middleware: per-request execution latency > default locale request (/) (mean)",
+            "value": 0.04968898380204679,
+            "range": "±0.0518",
+            "unit": "ms",
+            "extra": "{\n  \"package\": \"gt-next\",\n  \"version\": \"11.4.26\"\n}"
+          },
+          {
+            "name": "gt-next > unit > middleware: per-request execution latency > non-default locale request (/fr) (mean)",
+            "value": 0.05234762332495855,
+            "range": "±0.1308",
+            "unit": "ms",
+            "extra": "{\n  \"package\": \"gt-next\",\n  \"version\": \"11.4.26\"\n}"
+          },
+          {
+            "name": "gt-next > unit > middleware: per-request execution latency > nested route (/fr/about) (mean)",
+            "value": 0.04343104351602398,
+            "range": "±0.0417",
+            "unit": "ms",
+            "extra": "{\n  \"package\": \"gt-next\",\n  \"version\": \"11.4.26\"\n}"
+          },
+          {
+            "name": "gt-next > e2e > middleware: cold-navigation-home > ttfb",
+            "value": 103.89999999999418,
+            "unit": "ms",
+            "extra": "{\n  \"package\": \"gt-next\",\n  \"version\": \"11.4.26\"\n}"
+          },
+          {
+            "name": "gt-next > e2e > middleware: cold-navigation-home > domContentLoaded",
+            "value": 120.10000000000582,
+            "unit": "ms",
+            "extra": "{\n  \"package\": \"gt-next\",\n  \"version\": \"11.4.26\"\n}"
+          },
+          {
+            "name": "gt-next > e2e > middleware: cold-navigation-home > load",
+            "value": 187.10000000000582,
+            "unit": "ms",
+            "extra": "{\n  \"package\": \"gt-next\",\n  \"version\": \"11.4.26\"\n}"
+          },
+          {
+            "name": "gt-next > e2e > middleware: redirect-chain-fr-about > elapsed",
+            "value": 102,
+            "unit": "ms",
+            "extra": "{\n  \"package\": \"gt-next\",\n  \"version\": \"11.4.26\"\n}"
+          },
+          {
+            "name": "gt-next > e2e > middleware: redirect-chain-fr-about > ttfb",
+            "value": 14.199999999982538,
+            "unit": "ms",
+            "extra": "{\n  \"package\": \"gt-next\",\n  \"version\": \"11.4.26\"\n}"
+          },
+          {
+            "name": "gt-next > e2e > middleware: redirect-chain-fr-about > domContentLoaded",
+            "value": 23.099999999976717,
+            "unit": "ms",
+            "extra": "{\n  \"package\": \"gt-next\",\n  \"version\": \"11.4.26\"\n}"
+          },
+          {
+            "name": "gt-next > e2e > middleware: redirect-chain-fr-about > load",
+            "value": 93.59999999997672,
+            "unit": "ms",
+            "extra": "{\n  \"package\": \"gt-next\",\n  \"version\": \"11.4.26\"\n}"
+          },
+          {
+            "name": "gt-next > e2e > middleware: locale-switch-en-to-fr > elapsed",
+            "value": 574,
+            "unit": "ms",
+            "extra": "{\n  \"package\": \"gt-next\",\n  \"version\": \"11.4.26\"\n}"
+          },
+          {
+            "name": "gt-next > e2e > middleware: cold-navigation-about > ttfb",
+            "value": 9,
+            "unit": "ms",
+            "extra": "{\n  \"package\": \"gt-next\",\n  \"version\": \"11.4.26\"\n}"
+          },
+          {
+            "name": "gt-next > e2e > middleware: cold-navigation-about > domContentLoaded",
+            "value": 17.10000000000582,
+            "unit": "ms",
+            "extra": "{\n  \"package\": \"gt-next\",\n  \"version\": \"11.4.26\"\n}"
+          },
+          {
+            "name": "gt-next > e2e > middleware: cold-navigation-about > load",
+            "value": 86.90000000002328,
+            "unit": "ms",
+            "extra": "{\n  \"package\": \"gt-next\",\n  \"version\": \"11.4.26\"\n}"
           }
         ]
       }
