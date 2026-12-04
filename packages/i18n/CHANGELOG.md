@@ -1,5 +1,13 @@
 # gt-i18n
 
+## 1.0.47
+
+### Patch Changes
+
+- Updated dependencies [[`1629092`](https://github.com/generaltranslation/gt/commit/16290925bb73460be5c05cfb5a7ba79d9b6eb60f)]:
+  - @generaltranslation/format@0.1.13
+  - generaltranslation@9.5.15
+
 ## 1.0.46
 
 ### Patch Changes

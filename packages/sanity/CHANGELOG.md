@@ -1,5 +1,12 @@
 # gt-sanity
 
+## 4.0.40
+
+### Patch Changes
+
+- Updated dependencies []:
+  - generaltranslation@9.5.15
+
 ## 4.0.39
 
 ### Patch Changes

@@ -1,5 +1,19 @@
 # gt-next
 
+## 11.4.26
+
+### Patch Changes
+
+- [#3142](https://github.com/generaltranslation/gt/pull/3142) [`1629092`](https://github.com/generaltranslation/gt/commit/16290925bb73460be5c05cfb5a7ba79d9b6eb60f) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - Republish packages whose previous versions failed to publish
+
+- Updated dependencies [[`1629092`](https://github.com/generaltranslation/gt/commit/16290925bb73460be5c05cfb5a7ba79d9b6eb60f)]:
+  - @generaltranslation/format@0.1.13
+  - gt-react@11.4.26
+  - @generaltranslation/compiler@1.3.72
+  - generaltranslation@9.5.15
+  - gt-i18n@1.0.47
+  - @generaltranslation/react-core@11.4.26
+
 ## 11.4.25
 
 ### Patch Changes

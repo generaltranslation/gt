@@ -1,5 +1,16 @@
 # gtx-cli
 
+## 2.28.8
+
+### Patch Changes
+
+- Updated dependencies [[`1629092`](https://github.com/generaltranslation/gt/commit/16290925bb73460be5c05cfb5a7ba79d9b6eb60f)]:
+  - @generaltranslation/format@0.1.13
+  - @generaltranslation/python-extractor@0.2.70
+  - generaltranslation@9.5.15
+  - @generaltranslation/vue-extractor@0.1.29
+  - @generaltranslation/supported-locales@2.1.51
+
 ## 2.28.7
 
 ### Patch Changes
