@@ -79,6 +79,8 @@ export interface ReadonlyConditionStoreInterface {
  * Condition store contract for runtimes that can persist locale changes.
  */
 export interface WritableConditionStoreInterface extends ReadonlyConditionStoreInterface {
+  /** True when a change loads the program again, as a page reload does: `setLocale()` then loads nothing and tells nobody. */
+  reloadsToChange?: boolean;
   setLocale(locale: string): void;
   setRegion(region: string | undefined): void;
   setEnableI18n(enabled: boolean): void;

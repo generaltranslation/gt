@@ -292,6 +292,28 @@ describe('initializeGT', () => {
     expect(heard).toEqual(['fr:Enregistrer']);
   });
 
+  it('hands the change to a store that loads the program again, loading nothing and telling nobody', async () => {
+    await initializeGT(config());
+    const requested = vi.fn();
+    setWritableConditionStore(
+      Object.assign(new ReadonlyConditionStore({ locale: 'en' }), {
+        reloadsToChange: true,
+        setLocale: requested,
+      }) as never
+    );
+    const listener = vi.fn();
+    onLocaleChange(listener);
+
+    await setLocale('fr');
+
+    // The locale it already has is no change to ask for.
+    await setLocale('en');
+
+    expect(requested).toHaveBeenCalledExactlyOnceWith('fr');
+    expect(loader.loadTranslations).not.toHaveBeenCalled();
+    expect(listener).not.toHaveBeenCalled();
+  });
+
   it('tells nobody of a change that a store with one locale did not take', async () => {
     await initializeGT(config());
     setWritableConditionStore(new ReadonlyConditionStore({ locale: 'en' }));

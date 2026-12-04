@@ -18,7 +18,11 @@ export { GtInternalVar, Var } from './components/variables/Var';
 export { InternalLocaleSelector } from './components/helpers/InternalLocaleSelector';
 export { InternalRegionSelector } from './components/helpers/InternalRegionSelector';
 export { InternalGTProvider } from './context/InternalGTProvider';
+export { useProvidedConditionStore } from './context/useProvidedConditionStore';
 export type { InternalGTProviderProps } from './context/InternalGTProvider';
 export { SelfLoadingGTProvider } from './context/SelfLoadingGTProvider';
 export type { SelfLoadingGTProviderProps } from './context/SelfLoadingGTProvider';
-export type { ConditionStorage } from './condition-store/conditionStorage';
+export {
+  createStoredConditionStore,
+  type ConditionStorage,
+} from './condition-store/conditionStorage';

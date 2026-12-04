@@ -1,5 +1,6 @@
 import { getWritableConditionStore } from '../condition-store/singleton-operations';
 import { getI18nCache } from '../i18n-cache/singleton-operations';
+import type { WritableConditionStoreInterface } from '../i18n-cache/types';
 import type { LocaleCandidates } from '../i18n-config/I18nConfig';
 import { getI18nConfig } from '../i18n-config/singleton-operations';
 import { getLocaleChanges, tellListeners } from './localeChanges';
@@ -20,7 +21,14 @@ export async function setLocale(
   locale: NonNullable<LocaleCandidates>
 ): Promise<void> {
   const nextLocale = getI18nConfig().resolveSupportedLocale(locale);
-  const conditionStore = getWritableConditionStore();
+  const conditionStore: WritableConditionStoreInterface =
+    getWritableConditionStore();
+  if (conditionStore.reloadsToChange) {
+    if (conditionStore.getLocale() !== nextLocale) {
+      conditionStore.setLocale(nextLocale);
+    }
+    return;
+  }
   const changes = getLocaleChanges();
   const change = ++changes.latest;
   await getI18nCache().ensureTranslations(nextLocale);

@@ -23,7 +23,7 @@ export { I18nCache } from './i18n-cache/I18nCache';
 export { ReadonlyConditionStore } from './condition-store/ReadonlyConditionStore';
 export { WritableConditionStore } from './condition-store/WritableConditionStore';
 export { setEnableI18n, setRegion } from './setup/setLocale';
-export { markStartedInSource } from './setup/localeChanges';
+export { markStartedInSource, tellListeners } from './setup/localeChanges';
 export type { WritableConditionStoreParams } from './condition-store/WritableConditionStore';
 export type { LocaleCandidates } from './i18n-config/I18nConfig';
 export { getI18nCache, setI18nCache } from './i18n-cache/singleton-operations';
