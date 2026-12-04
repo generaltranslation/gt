@@ -8,6 +8,8 @@ initializeGT();
 // The names below replace the ones this re-exports: local exports come first.
 // Each takes whatever the real one takes and reads only what it uses.
 export * from './index.client';
+// This entry stands in for gt-react/spa too, so a test runner maps both names to it.
+export { t, m } from '@generaltranslation/react-core/pure';
 export type {
   SelectProps,
   CurrencyProps,

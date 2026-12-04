@@ -194,6 +194,16 @@
         "default": "./dist/testing.mjs"
       }
     },
+    "./spa": {
+      "require": {
+        "types": "./dist/spa.d.cts",
+        "default": "./dist/spa.cjs"
+      },
+      "import": {
+        "types": "./dist/spa.d.mts",
+        "default": "./dist/spa.mjs"
+      }
+    },
     "./chunk-translations": {
       "require": {
         "types": "./dist/chunk-translations.d.cts",

@@ -2077,7 +2077,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
       it('preserves an app-owned GT bootstrap and reports the review action', async () => {
         const html = '<script type="module" src="/src/index.ts"></script>\n';
-        const bootstrap = `import { initializeGTSPA } from 'gt-react';
+        const bootstrap = `import { initializeGTSPA } from 'gt-react/spa';
 import config from '../gt.config.json';
 import loadTranslations from './loadTranslations';
 await initializeGTSPA({ ...config, loadTranslations });

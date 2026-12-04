@@ -2,10 +2,7 @@ import { getRuntimeEnvironment } from 'gt-i18n/internal';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { getI18nConfig } from '../../setup/i18nConfig';
 
-// Only an app set up with initializeGTSPA() knows its locale and has its
-// catalog loaded wherever t and m run, module level included. Elsewhere the
-// locale belongs to a request, which the getters read, or to a provider, which
-// only the hooks read.
+// An initializeGTSPA() app reloads to change locale, so what t and m rendered is never out of date. Elsewhere the locale changes in place or belongs to a request.
 export const isSpa = () => getI18nConfig().getRenderStrategy() === 'SPA';
 
 export function reportServerRenderedUse({

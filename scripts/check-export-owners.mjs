@@ -39,10 +39,10 @@ export const duplicateExceptions = [
   },
   {
     packageName: 'gt-react',
-    subpaths: ['.', './testing'],
+    subpaths: ['.', './spa', './testing'],
     names: '*',
     reason:
-      'The testing entry mirrors the main entry, so a test runner can map the package to it.',
+      'The testing entry mirrors the main entry and gt-react/spa, so a test runner can map both to it.',
   },
   {
     packageName: 'gt-react-native',

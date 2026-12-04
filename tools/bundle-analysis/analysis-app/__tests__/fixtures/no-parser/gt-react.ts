@@ -10,8 +10,7 @@ export {
   select,
   ordinal,
   time,
-  m,
-  t,
   useGT,
   useMessages,
 } from 'gt-react';
+export { m, t } from 'gt-react/spa';

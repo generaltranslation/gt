@@ -136,16 +136,24 @@ module.exports = [
   reactCore('@generaltranslation/react-core/compat', 'compat'),
 
   react('gt-react (client)', 'index.client', '55 kB'),
-  // A client-rendered app that only calls useGT(), with the API client its
-  // bundler splits out: sized close, so a runtime it never calls fails it.
-  react(
-    'gt-react { initializeGTSPA, GTProvider, useGT }',
-    'index.client',
-    '30.2 kB',
+  // Apps that only call useGT(), with the API client their bundler splits out:
+  // sized close, so a runtime they never call fails them. The first reloads to
+  // change locale, the second changes it in place under a provider.
+  entry(
+    'gt-react/spa { initializeGTSPA } + gt-react { useGT }',
+    ['packages/react/dist/spa.mjs', 'packages/react/dist/index.client.mjs'],
+    '29.2 kB',
     {
-      import: '{ initializeGTSPA, GTProvider, useGT }',
+      ignore: reactPeerIgnore,
+      import: {
+        'packages/react/dist/spa.mjs': '{ initializeGTSPA }',
+        'packages/react/dist/index.client.mjs': '{ useGT }',
+      },
     }
   ),
+  react('gt-react { GTProvider, useGT }', 'index.client', '26.5 kB', {
+    import: '{ GTProvider, useGT }',
+  }),
   reactNode('gt-react (rsc)', 'index.rsc'),
   reactNode('gt-react (server)', 'index.server', '55 kB'),
   react('gt-react/compat (client)', 'compat.client'),

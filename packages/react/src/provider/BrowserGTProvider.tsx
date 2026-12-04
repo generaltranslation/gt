@@ -1,5 +1,8 @@
 import { I18nStore, getI18nConfig } from '@generaltranslation/react-core/pure';
-import { InternalGTProvider } from '@generaltranslation/react-core/components';
+import {
+  InternalGTProvider,
+  useProvidedConditionStore,
+} from '@generaltranslation/react-core/components';
 import { defaultResetLocaleCookieName } from 'gt-i18n/internal/cookies';
 import { useCallback, useEffect, useRef } from 'react';
 import type { SharedGTProviderProps } from './GTProviderProps';
@@ -54,6 +57,11 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
       reload({ locale, region, enableI18n: nextEnableI18n });
     },
     [i18nConfig, locale, region, reload]
+  );
+
+  useProvidedConditionStore(
+    { locale, region, enableI18n, setLocale, setRegion, setEnableI18n },
+    syncConditions
   );
 
   useEffect(() => {

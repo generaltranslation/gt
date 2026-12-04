@@ -8,6 +8,7 @@ describe('isGTMessageImportSource', () => {
   it('matches whole specifiers only', () => {
     expect(isGTMessageImportSource('gt-react')).toBe(true);
     expect(isGTMessageImportSource('gt-next/server')).toBe(true);
+    expect(isGTMessageImportSource('gt-react/spa')).toBe(true);
     expect(isGTMessageImportSource('gt-react/compat')).toBe(false);
     expect(isGTMessageImportSource('gt-tanstack-start/server')).toBe(false);
     expect(isGTMessageImportSource('@generaltranslation/react-core')).toBe(

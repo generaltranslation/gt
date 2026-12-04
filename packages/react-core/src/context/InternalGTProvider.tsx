@@ -23,8 +23,8 @@ export type InternalGTProviderProps = {
 // ===== Component ===== //
 const GTContext = getGTContext();
 
-// A layout effect runs before the passive effects of the components below, so a child's effect that calls getGT() finds this provider's translations in the cache. On a server it would only warn, and nothing reads them there.
-const useEffectBeforeChildren =
+// A layout effect runs before the passive effects of the components below, so a child's effect that calls getGT() finds what this provider set up. On a server it would only warn, and nothing reads it there.
+export const useEffectBeforeChildren =
   typeof window === 'undefined' ? useEffect : useLayoutEffect;
 /**
  * - Shared provider logic btwn client and server providers

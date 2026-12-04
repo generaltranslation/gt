@@ -4,6 +4,7 @@ import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import * as client from '../index.client';
 import type * as main from '../index.types';
+import * as spa from '../spa';
 import * as testing from '../testing';
 import { n, part, plural } from '../testing';
 
@@ -138,6 +139,18 @@ describe('gt-react/testing', () => {
       expect(loadTranslations).not.toHaveBeenCalled();
     });
 
+    it('keeps the fixture locale when setLocale() asks for another, and tells no listener', async () => {
+      initializeGT({ defaultLocale: 'en', locale: 'ru', translations: { ru } });
+      const listener = vi.fn();
+      const stop = testing.onLocaleChange(listener);
+
+      await testing.setLocale('en');
+      stop();
+
+      expect(testing.getLocale()).toBe('ru');
+      expect(listener).not.toHaveBeenCalled();
+    });
+
     it('renders the source again when set up without a catalog', async () => {
       initializeGT({ defaultLocale: 'en', locale: 'ru', translations: { ru } });
       initializeGT({ defaultLocale: 'en', loadTranslations });
@@ -159,10 +172,25 @@ describe('gt-react/testing', () => {
     });
   });
 
-  it('exports every name the client entry exports, each taking what the main entry’s takes', () => {
-    // How a test replaces the package with this entry, so every call and its result type-check.
-    const mock: typeof main = testing;
-    expect(Object.keys(testing).sort()).toEqual(Object.keys(client).sort());
+  it('exports every name the client entry and gt-react/spa export, each taking what the real one takes', () => {
+    // How a test replaces both entries with this one, so every call and its result type-check.
+    const mock: typeof main & typeof spa = testing;
+    expect(Object.keys(testing).sort()).toEqual(
+      [...Object.keys(client), ...Object.keys(spa)].sort()
+    );
     expect(mock).toBe(testing);
+  });
+
+  it('starts an app that calls initializeGTSPA() without its loader', async () => {
+    const loadTranslations = vi.fn(async () => ({}));
+
+    await testing.initializeGTSPA({
+      defaultLocale: 'en',
+      locales: ['en', 'de'],
+      loadTranslations,
+    });
+
+    expect(loadTranslations).not.toHaveBeenCalled();
+    expect(t`Save`).toBe('Save');
   });
 });

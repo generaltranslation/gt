@@ -86,7 +86,7 @@ A tagged template is stored as a message tree, not as an ICU string, and its has
 **If you used a `samsara` prerelease,** the experimental `/unstable` entries are removed. Everything they exported is on the main entry:
 
 - `gt-i18n/unstable` → `gt-i18n`, and `gt-i18n/unstable/internal` → `gt-i18n/internal`, without its `tx`: build one with `createTx`.
-- `gt-react/unstable` → `gt-react`. `t` and `m` are exported only under the `browser` condition; `gt-react/unstable` also exported them to Node and worker builds.
+- `gt-react/unstable` → `gt-react`, and `t` and `m` → `gt-react/spa`.
 - `gt-react-native/unstable` → `gt-react-native`.
 - `gt-next/unstable` → `gt-next`, and `gt-next/unstable/server` → `gt-next/server`.
 - `gt-tanstack-start/unstable` → `gt-tanstack-start`.
