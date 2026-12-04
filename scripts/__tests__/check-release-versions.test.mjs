@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
+  isVersionCurrentForLatest,
   parseRemoteTagTargets,
   run,
   validateReleaseVersions,
@@ -72,6 +73,20 @@ function createMockFetch(packagesByName) {
     };
   };
 }
+
+describe('isVersionCurrentForLatest', () => {
+  test('returns true when version equals or exceeds npm latest', () => {
+    expect(isVersionCurrentForLatest('2.28.7', '2.28.7')).toBe(true);
+    expect(isVersionCurrentForLatest('2.28.7', '2.28.6')).toBe(true);
+  });
+
+  test('returns false when superseded, missing latest, or prerelease mismatch', () => {
+    expect(isVersionCurrentForLatest('2.28.6', '2.28.7')).toBe(false);
+    expect(isVersionCurrentForLatest('2.28.7', '')).toBe(false);
+    expect(isVersionCurrentForLatest('2.28.7', undefined)).toBe(false);
+    expect(isVersionCurrentForLatest('2.28.7-next.0', '2.28.6')).toBe(false);
+  });
+});
 
 describe('parseRemoteTagTargets', () => {
   test('prefers peeled annotated tag SHAs over tag object SHAs', () => {
@@ -155,6 +170,39 @@ describe('validateReleaseVersions', () => {
 
     expect(result.errors).toEqual([
       '@generaltranslation/a@1.0.1 is already published',
+    ]);
+  });
+
+  test('fails when an already published version tagged at HEAD is superseded by npm latest', async () => {
+    const repo = await createReleaseRepo(
+      {
+        'packages/a/package.json': JSON.stringify({
+          name: '@generaltranslation/a',
+          version: '1.0.0',
+        }),
+      },
+      {
+        'packages/a/package.json': JSON.stringify({
+          name: '@generaltranslation/a',
+          version: '1.0.1',
+        }),
+      }
+    );
+
+    git(['tag', '-a', '@generaltranslation/a@1.0.1', '-m', 'release'], repo);
+
+    const result = await validateReleaseVersions({
+      cwd: repo,
+      fetchImpl: createMockFetch({
+        '@generaltranslation/a': {
+          'dist-tags': { latest: '1.0.2' },
+          versions: { '1.0.0': {}, '1.0.1': {}, '1.0.2': {} },
+        },
+      }),
+    });
+
+    expect(result.errors).toEqual([
+      '@generaltranslation/a@1.0.1 is superseded by npm latest 1.0.2',
     ]);
   });
 
