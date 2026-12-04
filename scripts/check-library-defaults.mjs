@@ -47,9 +47,26 @@ export const defaultGroups = [
     exceptions: [],
   },
   {
-    name: 'defaultDefaultLocale',
-    declarations: ['packages/format/src/settings/settings.ts'],
+    // No language is assumed: there is no default locale to import, so the
+    // literal must not come back as a fallback.
+    name: 'an assumed locale',
+    value: 'en',
+    declarations: [],
     exceptions: [
+      {
+        path: 'packages/format/src/locales/isValidLocale.ts',
+        reason:
+          'The one locale whose display names cover every subtag, read to test whether a subtag is known.',
+        matches: isWithinVariableDeclaration('SUBTAG_NAMES_LOCALE'),
+        expectedMatches: 1,
+      },
+      {
+        path: 'packages/cli/src/utils/constants.ts',
+        reason:
+          'The language the CLI names locales in, for its English prompts and the name placeholders of file transforms.',
+        matches: isWithinVariableDeclaration('LOCALE_NAME_LANGUAGE'),
+        expectedMatches: 1,
+      },
       {
         path: 'packages/supported-locales/src/locales/supportedLocales.ts',
         reason: 'The locale is supported-locale data, not a fallback.',
@@ -310,9 +327,13 @@ export function validateRepository({
   groups = defaultGroups,
 } = {}) {
   const resolvedDefaults = groups.map((group) => {
-    const values = group.declarations.map((declaration) =>
-      readDefaultValue(repositoryRoot, declaration, group.name)
-    );
+    // A group with a value and no declaration forbids the literal everywhere.
+    const values =
+      group.value !== undefined
+        ? [group.value]
+        : group.declarations.map((declaration) =>
+            readDefaultValue(repositoryRoot, declaration, group.name)
+          );
     if (!values.every((value) => value === values[0])) {
       throw new Error(
         `${group.name} declarations disagree: ${group.declarations

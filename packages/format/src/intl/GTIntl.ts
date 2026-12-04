@@ -28,7 +28,6 @@ import { _getLocaleEmoji } from '../locales/getLocaleEmoji';
 import { _isValidLocale, _standardizeLocale } from '../locales/isValidLocale';
 import { _getLocaleName } from '../locales/getLocaleName';
 import { _getLocaleDirection } from '../locales/getLocaleDirection';
-import { defaultDefaultLocale } from '../settings/settings';
 import { _isSameDialect } from '../locales/isSameDialect';
 import { _isSupersetLocale } from '../locales/isSupersetLocale';
 import {
@@ -401,7 +400,7 @@ export class GTIntl {
     const targetLocale = this.getTargetLocale(options);
     return _getLocaleName(
       locale || targetLocale,
-      this.resolveCanonicalLocale(targetLocale) || defaultDefaultLocale,
+      this.resolveCanonicalLocale(targetLocale) || targetLocale,
       this.customMapping
     );
   }
@@ -422,7 +421,7 @@ export class GTIntl {
     const targetLocale = this.getTargetLocale(options);
     return _getLocaleProperties(
       locale || targetLocale,
-      this.resolveCanonicalLocale(targetLocale) || defaultDefaultLocale,
+      this.resolveCanonicalLocale(targetLocale) || targetLocale,
       this.customMapping
     );
   }

@@ -25,3 +25,11 @@ export const SURROUNDING_LINE_COUNT = 5;
 export const DEFAULT_TRANSLATIONS_DIR = './public/_gt';
 export const DEFAULT_VITE_TRANSLATIONS_DIR = './src/_gt';
 export const DEFAULT_REACT_ROUTER_TRANSLATIONS_DIR = './app/_gt';
+
+/**
+ * The language the CLI names locales in: in its own prompts, which are in
+ * English, and in `{localeName}` and the other name placeholders of file
+ * transforms, whose values users match against. It is not a fallback for the
+ * locale of a project.
+ */
+export const LOCALE_NAME_LANGUAGE = 'en';

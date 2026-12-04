@@ -1,5 +1,4 @@
 import { intlCache } from '../cache/IntlCache';
-import { defaultDefaultLocale } from '../settings/settings';
 import { getCustomLocaleCode, type CustomMapping } from './customLocaleMapping';
 
 const scriptExceptions = new Set([
@@ -45,6 +44,9 @@ export const _isValidLocale = (
   return isValid;
 };
 
+// Whether a language, region or script is known is read from the display names of one locale: a subtag without a name there is unknown. CLDR names every subtag in English, and in no other language, so a locale's own names would reject real tags such as jv-Java. The names are only tested for, never shown, and this is no fallback for a missing locale.
+const SUBTAG_NAMES_LOCALE = 'en';
+
 const validateLocaleCode = (locale: string): boolean => {
   try {
     const localeObject = intlCache.get('Locale', locale);
@@ -59,7 +61,7 @@ const validateLocaleCode = (locale: string): boolean => {
       return false;
     const displayLanguageNames = intlCache.get(
       'DisplayNames',
-      [defaultDefaultLocale],
+      [SUBTAG_NAMES_LOCALE],
       {
         type: 'language',
       }
@@ -72,7 +74,7 @@ const validateLocaleCode = (locale: string): boolean => {
     if (region) {
       const displayRegionNames = intlCache.get(
         'DisplayNames',
-        [defaultDefaultLocale],
+        [SUBTAG_NAMES_LOCALE],
         {
           type: 'region',
         }
@@ -82,7 +84,7 @@ const validateLocaleCode = (locale: string): boolean => {
     if (script) {
       const displayScriptNames = intlCache.get(
         'DisplayNames',
-        [defaultDefaultLocale],
+        [SUBTAG_NAMES_LOCALE],
         {
           type: 'script',
         }

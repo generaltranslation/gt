@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { logger } from '../console/logger.js';
+import { LOCALE_NAME_LANGUAGE } from './constants.js';
 import { stringifyJson } from '../fs/stringifyJson.js';
 import { Settings, JsonSchema, SourceObjectOptions } from '../types/index.js';
 import type { RefMap } from './resolveMintlifyRefs.js';
@@ -338,7 +339,10 @@ function getDefaultKeyValue(
   sourceObjectOptions: SourceObjectOptions
 ): string {
   const localeProperty = sourceObjectOptions.localeProperty || 'code';
-  const localeProperties = getLocaleProperties(defaultLocale);
+  const localeProperties = getLocaleProperties(
+    defaultLocale,
+    LOCALE_NAME_LANGUAGE
+  );
   return (
     (localeProperties as Record<string, string | undefined>)[localeProperty] ||
     localeProperties.code ||
