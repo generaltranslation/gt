@@ -220,12 +220,38 @@ function rewriteMdxContent(
   }
 }
 
-/** An image configured for translation gets its own file per locale, so it is not shared across them. */
-function translatedImagePaths(settings: Settings): Set<string> {
+/** An image configured for translation has its own file per locale, so neither its source nor those files are shared. */
+function translatedImagePaths(settings: Settings, cwd: string): Set<string> {
   const paths = new Set<string>();
-  for (const fileType of IMAGE_FILE_TYPES) {
-    for (const filePath of settings.files?.resolvedPaths?.[fileType] ?? []) {
-      paths.add(path.normalize(filePath));
+  const files = settings.files;
+  const sources = IMAGE_FILE_TYPES.flatMap(
+    (fileType) => files?.resolvedPaths?.[fileType] ?? []
+  );
+  if (!files || sources.length === 0) return paths;
+
+  for (const source of sources) paths.add(path.normalize(source));
+
+  const targetLocales = (settings.locales ?? []).filter(
+    (locale) => locale !== settings.defaultLocale
+  );
+  const fileMapping = createFileMapping(
+    files.resolvedPaths,
+    files.placeholderPaths,
+    files.transformPaths,
+    files.transformFormats,
+    targetLocales,
+    settings.defaultLocale
+  );
+  const sourceNames = new Set(
+    sources.map((source) => path.relative(cwd, source))
+  );
+  for (const locale of targetLocales) {
+    for (const [sourceName, targetName] of Object.entries(
+      fileMapping?.[locale] ?? {}
+    )) {
+      if (sourceNames.has(sourceName)) {
+        paths.add(path.normalize(path.resolve(cwd, targetName)));
+      }
     }
   }
   return paths;
@@ -236,7 +262,7 @@ function resolveAssetPaths(
   cwd: string,
   settings: Settings
 ): Set<string> {
-  const translated = translatedImagePaths(settings);
+  const translated = translatedImagePaths(settings, cwd);
   const assetPaths = new Set<string>();
   for (let pattern of include) {
     if (pattern.startsWith('/')) pattern = pattern.slice(1);
