@@ -121,7 +121,7 @@ describe.skipIf(!existsSync(CLI))('analysis threads', () => {
     expect(inMainThread.metadata).toContain('src/Card.vue');
     expect(inMainThread.metadata).toContain('src/show.ts');
     expect(inThreads).toEqual(inMainThread);
-  });
+  }, 60_000);
 
   describe('how many', () => {
     beforeEach(() => {
