@@ -11,7 +11,7 @@ import type {
 import { initializeI18nConfig } from '../i18n-config/singleton-operations';
 import { createGtI18nDiagnostic } from '../logs/diagnostics';
 import logger from '../logs/logger';
-import { markStartedInSource } from './setLocale';
+import { markStartedInSource } from './localeChanges';
 
 export type InitializeGTParams = I18nConfigParams &
   I18nCacheConstructorParams & {
