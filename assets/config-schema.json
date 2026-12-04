@@ -491,6 +491,412 @@
           },
           "required": ["include"],
           "additionalProperties": false
+        },
+        "png": {
+          "type": "object",
+          "description": "PNG image files configuration",
+          "properties": {
+            "include": {
+              "type": "array",
+              "description": "Array of glob patterns that match the PNG images you want to translate",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "examples": [["public/[locale]/**/*.png"]]
+            },
+            "exclude": {
+              "type": "array",
+              "description": "Array of glob patterns that match the PNG images you want to exclude from translation",
+              "items": {
+                "type": "string",
+                "pattern": ".*\\[locale\\].*"
+              }
+            },
+            "transform": {
+              "type": "string",
+              "description": "String defining a remapping of the file name. Should contain a wildcard * and [locale] placeholder",
+              "examples": ["*.[locale].png"]
+            },
+            "requiresReview": {
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "include": {
+                      "type": "array",
+                      "description": "Glob patterns for files that require review approval",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "exclude": {
+                      "type": "array",
+                      "description": "Glob patterns for files that never require review approval (wins over include)",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ],
+              "description": "Whether translated versions of matched files require approval before the CLI uses them. Files matching neither glob inherit the top-level requiresReview default."
+            }
+          },
+          "required": ["include"],
+          "additionalProperties": false
+        },
+        "jpeg": {
+          "type": "object",
+          "description": "JPEG image files configuration",
+          "properties": {
+            "include": {
+              "type": "array",
+              "description": "Array of glob patterns that match the JPEG images you want to translate",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "examples": [["public/[locale]/**/*.jpg"]]
+            },
+            "exclude": {
+              "type": "array",
+              "description": "Array of glob patterns that match the JPEG images you want to exclude from translation",
+              "items": {
+                "type": "string",
+                "pattern": ".*\\[locale\\].*"
+              }
+            },
+            "transform": {
+              "type": "string",
+              "description": "String defining a remapping of the file name. Should contain a wildcard * and [locale] placeholder",
+              "examples": ["*.[locale].jpg"]
+            },
+            "requiresReview": {
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "include": {
+                      "type": "array",
+                      "description": "Glob patterns for files that require review approval",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "exclude": {
+                      "type": "array",
+                      "description": "Glob patterns for files that never require review approval (wins over include)",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ],
+              "description": "Whether translated versions of matched files require approval before the CLI uses them. Files matching neither glob inherit the top-level requiresReview default."
+            }
+          },
+          "required": ["include"],
+          "additionalProperties": false
+        },
+        "webp": {
+          "type": "object",
+          "description": "WebP image files configuration",
+          "properties": {
+            "include": {
+              "type": "array",
+              "description": "Array of glob patterns that match the WebP images you want to translate",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "examples": [["public/[locale]/**/*.webp"]]
+            },
+            "exclude": {
+              "type": "array",
+              "description": "Array of glob patterns that match the WebP images you want to exclude from translation",
+              "items": {
+                "type": "string",
+                "pattern": ".*\\[locale\\].*"
+              }
+            },
+            "transform": {
+              "type": "string",
+              "description": "String defining a remapping of the file name. Should contain a wildcard * and [locale] placeholder",
+              "examples": ["*.[locale].webp"]
+            },
+            "requiresReview": {
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "include": {
+                      "type": "array",
+                      "description": "Glob patterns for files that require review approval",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "exclude": {
+                      "type": "array",
+                      "description": "Glob patterns for files that never require review approval (wins over include)",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ],
+              "description": "Whether translated versions of matched files require approval before the CLI uses them. Files matching neither glob inherit the top-level requiresReview default."
+            }
+          },
+          "required": ["include"],
+          "additionalProperties": false
+        },
+        "tiff": {
+          "type": "object",
+          "description": "TIFF image files configuration",
+          "properties": {
+            "include": {
+              "type": "array",
+              "description": "Array of glob patterns that match the TIFF images you want to translate",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "examples": [["public/[locale]/**/*.tif"]]
+            },
+            "exclude": {
+              "type": "array",
+              "description": "Array of glob patterns that match the TIFF images you want to exclude from translation",
+              "items": {
+                "type": "string",
+                "pattern": ".*\\[locale\\].*"
+              }
+            },
+            "transform": {
+              "type": "string",
+              "description": "String defining a remapping of the file name. Should contain a wildcard * and [locale] placeholder",
+              "examples": ["*.[locale].tif"]
+            },
+            "requiresReview": {
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "include": {
+                      "type": "array",
+                      "description": "Glob patterns for files that require review approval",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "exclude": {
+                      "type": "array",
+                      "description": "Glob patterns for files that never require review approval (wins over include)",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ],
+              "description": "Whether translated versions of matched files require approval before the CLI uses them. Files matching neither glob inherit the top-level requiresReview default."
+            }
+          },
+          "required": ["include"],
+          "additionalProperties": false
+        },
+        "bmp": {
+          "type": "object",
+          "description": "BMP image files configuration",
+          "properties": {
+            "include": {
+              "type": "array",
+              "description": "Array of glob patterns that match the BMP images you want to translate",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "examples": [["public/[locale]/**/*.bmp"]]
+            },
+            "exclude": {
+              "type": "array",
+              "description": "Array of glob patterns that match the BMP images you want to exclude from translation",
+              "items": {
+                "type": "string",
+                "pattern": ".*\\[locale\\].*"
+              }
+            },
+            "transform": {
+              "type": "string",
+              "description": "String defining a remapping of the file name. Should contain a wildcard * and [locale] placeholder",
+              "examples": ["*.[locale].bmp"]
+            },
+            "requiresReview": {
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "include": {
+                      "type": "array",
+                      "description": "Glob patterns for files that require review approval",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "exclude": {
+                      "type": "array",
+                      "description": "Glob patterns for files that never require review approval (wins over include)",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ],
+              "description": "Whether translated versions of matched files require approval before the CLI uses them. Files matching neither glob inherit the top-level requiresReview default."
+            }
+          },
+          "required": ["include"],
+          "additionalProperties": false
+        },
+        "avif": {
+          "type": "object",
+          "description": "AVIF image files configuration",
+          "properties": {
+            "include": {
+              "type": "array",
+              "description": "Array of glob patterns that match the AVIF images you want to translate",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "examples": [["public/[locale]/**/*.avif"]]
+            },
+            "exclude": {
+              "type": "array",
+              "description": "Array of glob patterns that match the AVIF images you want to exclude from translation",
+              "items": {
+                "type": "string",
+                "pattern": ".*\\[locale\\].*"
+              }
+            },
+            "transform": {
+              "type": "string",
+              "description": "String defining a remapping of the file name. Should contain a wildcard * and [locale] placeholder",
+              "examples": ["*.[locale].avif"]
+            },
+            "requiresReview": {
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "include": {
+                      "type": "array",
+                      "description": "Glob patterns for files that require review approval",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "exclude": {
+                      "type": "array",
+                      "description": "Glob patterns for files that never require review approval (wins over include)",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ],
+              "description": "Whether translated versions of matched files require approval before the CLI uses them. Files matching neither glob inherit the top-level requiresReview default."
+            }
+          },
+          "required": ["include"],
+          "additionalProperties": false
+        },
+        "heic": {
+          "type": "object",
+          "description": "HEIC image files configuration",
+          "properties": {
+            "include": {
+              "type": "array",
+              "description": "Array of glob patterns that match the HEIC images you want to translate",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "examples": [["public/[locale]/**/*.heic"]]
+            },
+            "exclude": {
+              "type": "array",
+              "description": "Array of glob patterns that match the HEIC images you want to exclude from translation",
+              "items": {
+                "type": "string",
+                "pattern": ".*\\[locale\\].*"
+              }
+            },
+            "transform": {
+              "type": "string",
+              "description": "String defining a remapping of the file name. Should contain a wildcard * and [locale] placeholder",
+              "examples": ["*.[locale].heic"]
+            },
+            "requiresReview": {
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "include": {
+                      "type": "array",
+                      "description": "Glob patterns for files that require review approval",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "exclude": {
+                      "type": "array",
+                      "description": "Glob patterns for files that never require review approval (wins over include)",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ],
+              "description": "Whether translated versions of matched files require approval before the CLI uses them. Files matching neither glob inherit the top-level requiresReview default."
+            }
+          },
+          "required": ["include"],
+          "additionalProperties": false
         }
       },
       "additionalProperties": false

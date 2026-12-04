@@ -401,7 +401,7 @@ export async function collectAndSendUserEditDiffs(
 
         // A unified diff and localContent are both UTF-8 text, and every text
         // format's content is UTF-8 by the time it reaches here. Only a binary
-        // format's bytes — a Lottie zip — have no text form at all. Say so:
+        // format's bytes — a Lottie zip, an image — have no text form at all. Say so:
         // the edit is real and will be lost on the next download.
         if (isBinaryFileFormat(c.fileFormat)) {
           const relativePath = getRelative(c.outputPath);

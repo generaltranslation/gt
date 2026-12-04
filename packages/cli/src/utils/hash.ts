@@ -26,3 +26,8 @@ export function hashVersionId(
     ? hashStringSync(content + '\u0000requiresReview:true')
     : hashStringSync(content);
 }
+
+/** Hashes raw bytes with SHA-256, as the API versions media files. */
+export function hashBytesSync(bytes: Uint8Array): string {
+  return crypto.createHash('sha256').update(bytes).digest('hex');
+}

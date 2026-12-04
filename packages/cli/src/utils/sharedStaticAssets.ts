@@ -11,6 +11,7 @@ import type { Literal, Root } from 'mdast';
 import { escapeHtmlInTextNodes, normalizeCJKCharacters } from 'gt-remark';
 import type { Settings } from '../types/index.js';
 import { createFileMapping } from '../formats/files/fileMapping.js';
+import { IMAGE_FILE_TYPES } from '../formats/files/supportedFiles.js';
 import { TEMPLATE_FILE_NAME } from './constants.js';
 import { batchProcess, FILE_IO_CONCURRENCY } from './batchProcess.js';
 
@@ -219,12 +220,57 @@ function rewriteMdxContent(
   }
 }
 
-function resolveAssetPaths(include: string[], cwd: string): Set<string> {
+/** An image configured for translation has its own file per locale, so neither its source nor those files are shared. */
+function translatedImagePaths(settings: Settings, cwd: string): Set<string> {
+  const paths = new Set<string>();
+  const files = settings.files;
+  const sources = IMAGE_FILE_TYPES.flatMap(
+    (fileType) => files?.resolvedPaths?.[fileType] ?? []
+  );
+  if (!files || sources.length === 0) return paths;
+
+  for (const source of sources) paths.add(path.normalize(source));
+
+  const targetLocales = (settings.locales ?? []).filter(
+    (locale) => locale !== settings.defaultLocale
+  );
+  const fileMapping = createFileMapping(
+    files.resolvedPaths,
+    files.placeholderPaths,
+    files.transformPaths,
+    files.transformFormats,
+    targetLocales,
+    settings.defaultLocale
+  );
+  const sourceNames = new Set(
+    sources.map((source) => path.relative(cwd, source))
+  );
+  for (const locale of targetLocales) {
+    for (const [sourceName, targetName] of Object.entries(
+      fileMapping?.[locale] ?? {}
+    )) {
+      if (sourceNames.has(sourceName)) {
+        paths.add(path.normalize(path.resolve(cwd, targetName)));
+      }
+    }
+  }
+  return paths;
+}
+
+function resolveAssetPaths(
+  include: string[],
+  cwd: string,
+  settings: Settings
+): Set<string> {
+  const translated = translatedImagePaths(settings, cwd);
   const assetPaths = new Set<string>();
   for (let pattern of include) {
     if (pattern.startsWith('/')) pattern = pattern.slice(1);
     const matches = fg.sync(path.resolve(cwd, pattern), { absolute: true });
-    for (const m of matches) assetPaths.add(path.normalize(m));
+    for (const m of matches) {
+      const assetPath = path.normalize(m);
+      if (!translated.has(assetPath)) assetPaths.add(assetPath);
+    }
   }
   return assetPaths;
 }
@@ -238,7 +284,7 @@ export async function mirrorAssetsToLocales(settings: Settings) {
   const include = toArray(cfg.include);
   if (include.length === 0) return;
 
-  const assetPaths = resolveAssetPaths(include, cwd);
+  const assetPaths = resolveAssetPaths(include, cwd, settings);
   if (assetPaths.size === 0) return;
 
   const { resolvedPaths, placeholderPaths, transformPaths, transformFormats } =
@@ -355,7 +401,7 @@ export default async function processSharedStaticAssets(settings: Settings) {
   if (include.length === 0) return;
 
   // Resolve assets
-  const assetPaths = resolveAssetPaths(include, cwd);
+  const assetPaths = resolveAssetPaths(include, cwd, settings);
   if (assetPaths.size === 0) return;
 
   if (!cfg.outDir) return;

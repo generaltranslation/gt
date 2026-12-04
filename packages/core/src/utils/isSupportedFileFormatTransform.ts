@@ -22,6 +22,13 @@ const SUPPORTED_TRANSFORMATIONS = {
   SRT: ['SRT'],
   RESX: ['RESX'],
   XCSTRINGS: ['XCSTRINGS'],
+  PNG: ['PNG'],
+  JPEG: ['JPEG'],
+  WEBP: ['WEBP'],
+  TIFF: ['TIFF'],
+  BMP: ['BMP'],
+  AVIF: ['AVIF'],
+  HEIC: ['HEIC'],
 } as const satisfies Record<FileFormat, FileFormat[]>;
 
 /**

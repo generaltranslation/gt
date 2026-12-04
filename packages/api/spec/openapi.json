@@ -109,7 +109,14 @@
           "DOT_STRINGSDICT",
           "ANDROID_STRINGS",
           "SRT",
-          "RESX"
+          "RESX",
+          "PNG",
+          "JPEG",
+          "WEBP",
+          "TIFF",
+          "BMP",
+          "AVIF",
+          "HEIC"
         ]
       },
       "JsonObject": {
@@ -8395,7 +8402,14 @@
                                 "DOT_STRINGSDICT",
                                 "ANDROID_STRINGS",
                                 "SRT",
-                                "RESX"
+                                "RESX",
+                                "PNG",
+                                "JPEG",
+                                "WEBP",
+                                "TIFF",
+                                "BMP",
+                                "AVIF",
+                                "HEIC"
                               ]
                             },
                             "dataFormat": {
@@ -8740,7 +8754,14 @@
                             "DOT_STRINGSDICT",
                             "ANDROID_STRINGS",
                             "SRT",
-                            "RESX"
+                            "RESX",
+                            "PNG",
+                            "JPEG",
+                            "WEBP",
+                            "TIFF",
+                            "BMP",
+                            "AVIF",
+                            "HEIC"
                           ]
                         }
                       },
@@ -9196,7 +9217,14 @@
                                 "DOT_STRINGSDICT",
                                 "ANDROID_STRINGS",
                                 "SRT",
-                                "RESX"
+                                "RESX",
+                                "PNG",
+                                "JPEG",
+                                "WEBP",
+                                "TIFF",
+                                "BMP",
+                                "AVIF",
+                                "HEIC"
                               ]
                             },
                             "dataFormat": {
@@ -9282,7 +9310,14 @@
                                   "DOT_STRINGSDICT",
                                   "ANDROID_STRINGS",
                                   "SRT",
-                                  "RESX"
+                                  "RESX",
+                                  "PNG",
+                                  "JPEG",
+                                  "WEBP",
+                                  "TIFF",
+                                  "BMP",
+                                  "AVIF",
+                                  "HEIC"
                                 ]
                               },
                               "dataFormat": {
@@ -9314,7 +9349,14 @@
                                   "DOT_STRINGSDICT",
                                   "ANDROID_STRINGS",
                                   "SRT",
-                                  "RESX"
+                                  "RESX",
+                                  "PNG",
+                                  "JPEG",
+                                  "WEBP",
+                                  "TIFF",
+                                  "BMP",
+                                  "AVIF",
+                                  "HEIC"
                                 ]
                               }
                             },

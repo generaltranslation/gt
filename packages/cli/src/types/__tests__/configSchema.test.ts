@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import Ajv from 'ajv';
 import { describe, expect, it } from 'vitest';
 import { SUPPORTED_REACT_FRAMEWORKS } from '../index.js';
+import { IMAGE_FILE_TYPES } from '../../formats/files/supportedFiles.js';
 
 type JsonSchema = {
   additionalItems?: boolean;
@@ -129,5 +130,18 @@ describe('GT config schema static url options', () => {
     expect(validate(['/docs/[locale]', '/ai/docs/[locale]'])).toBe(true);
     expect(validate([])).toBe(false);
     expect(validate([1])).toBe(false);
+  });
+});
+
+describe('GT config schema image file types', () => {
+  it.each(IMAGE_FILE_TYPES)('accepts files.%s', (fileType) => {
+    const validate = new Ajv({ strict: false }).compile(
+      schema.properties?.files ?? {}
+    );
+
+    expect(
+      validate({ [fileType]: { include: ['public/[locale]/**/*'] } })
+    ).toBe(true);
+    expect(validate({ [fileType]: { unknownOption: true } })).toBe(false);
   });
 });

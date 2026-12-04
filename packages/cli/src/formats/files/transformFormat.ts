@@ -35,6 +35,13 @@ export const CONFIG_FILE_TYPE_TO_FILE_FORMAT = {
   xcstrings: 'XCSTRINGS',
   srt: 'SRT',
   resx: 'RESX',
+  png: 'PNG',
+  jpeg: 'JPEG',
+  webp: 'WEBP',
+  tiff: 'TIFF',
+  bmp: 'BMP',
+  avif: 'AVIF',
+  heic: 'HEIC',
 } as const satisfies Record<SupportedFileExtension, FileFormat>;
 
 /**
@@ -58,6 +65,13 @@ export const FILE_FORMAT_TO_CONFIG_FILE_TYPE = {
   XCSTRINGS: 'xcstrings',
   SRT: 'srt',
   RESX: 'resx',
+  PNG: 'png',
+  JPEG: 'jpeg',
+  WEBP: 'webp',
+  TIFF: 'tiff',
+  BMP: 'bmp',
+  AVIF: 'avif',
+  HEIC: 'heic',
 } as const satisfies Partial<Record<FileFormat, SupportedFileExtension>>;
 
 /**
@@ -84,6 +98,13 @@ const FILE_FORMAT_EXTENSIONS = {
   XCSTRINGS: 'xcstrings',
   SRT: 'srt',
   RESX: 'resx',
+  PNG: 'png',
+  JPEG: 'jpg',
+  WEBP: 'webp',
+  TIFF: 'tif',
+  BMP: 'bmp',
+  AVIF: 'avif',
+  HEIC: 'heic',
 } as const satisfies Record<FileFormat, string>;
 
 /**
