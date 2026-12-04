@@ -684,7 +684,7 @@ title: "Introducción"
     );
   });
 
-  describe('translated images', () => {
+  describe('translated static assets', () => {
     const images = ['images/a.png', 'images/b.png', 'images/my file.png'];
     const mapping = {
       'images/a.png': 'images/ja/a.png',
