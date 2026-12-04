@@ -1,5 +1,4 @@
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 import { PACKAGE_NAME } from './constants';
 
 export const resolveLocalesFailedWarning = createDiagnosticMessage({
@@ -7,7 +6,7 @@ export const resolveLocalesFailedWarning = createDiagnosticMessage({
   severity: 'Warning',
   whatHappened: 'Locales for the polyfill could not be resolved',
   fix: 'Provide locales directly, pass your GT Config to the plugin, or provide the path to your GT Config file',
-  wayOut: `The library will fall back to ${defaultDefaultLocale}`,
+  wayOut: 'No Intl polyfill is added',
 });
 
 export const couldNotLocateConfigWarning = (filePath: string) =>

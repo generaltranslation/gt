@@ -148,6 +148,6 @@ export const links = [t`Home`, t`Pricing`];
 
 Components and hooks come from `gt-react` as in any other app. `gt-react/spa` is for this setup only: under a `<GTProvider>` its `t` and `m` throw in development and render the source text in production.
 
-In unit tests, map `gt-react` and `gt-react/spa` to `gt-react/testing`: it needs no setup and no provider, its `initializeGTSPA()` loads nothing, and its `initializeGT({ locale, translations })` renders a catalog.
+In unit tests, map `gt-react` and `gt-react/spa` to `gt-react/testing`. It needs no provider, and its `initializeGTSPA()` loads nothing. Call its `initializeGT({ defaultLocale })` once in the setup file of the tests, as GT assumes no language for the source text; `initializeGT({ defaultLocale, locale, translations })` renders a catalog.
 
 See the [full documentation](https://generaltranslation.com/docs/react) for guides and API reference.

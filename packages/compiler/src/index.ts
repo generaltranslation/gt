@@ -240,7 +240,10 @@ function loadGTConfigFromCwd(): GTConfigLoadResult {
       status: 'invalid',
     };
   }
-  const result = validateGTConfig(config, configPath);
+  // Plugin options can name the default locale in place of the file.
+  const result = validateGTConfig(config, configPath, {
+    defaultLocaleOptional: true,
+  });
   if (result.success) return { gtConfig: result.output, status: 'loaded' };
   return { diagnostic: result.diagnostic, status: 'invalid' };
 }

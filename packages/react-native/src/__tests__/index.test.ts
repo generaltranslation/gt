@@ -24,9 +24,10 @@ vi.mock('react-native', () => {
 
 // First, while react-native has not been loaded by another test.
 describe('gt-react-native/testing', () => {
-  it('renders source text without loading react-native or any setup', async () => {
+  it('renders source text without loading react-native, once a test has named the default locale', async () => {
     const testing = await import('../testing');
     const Greeting = () => testing.useGT()`Hello, ${{ name: 'Ada' }}!`;
+    testing.initializeGT({ defaultLocale: 'en' });
 
     expect(renderToString(createElement(Greeting))).toBe('Hello, Ada!');
     expect(testing.getLocale()).toBe('en');

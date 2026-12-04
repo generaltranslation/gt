@@ -64,6 +64,13 @@ export const unresolvedLoadTranslationsBuildError = (path: string) =>
     fix: 'Check the configured path and try again',
   });
 
+export const missingDefaultLocaleBuildError = createGtNextPluginDiagnostic({
+  severity: 'Error',
+  whatHappened: 'The config has no defaultLocale',
+  why: 'GT assumes no language for your source text',
+  fix: 'Add defaultLocale, the locale your source text is written in, to gt.config.json or to the options of withGTConfig()',
+});
+
 export const conflictingConfigurationBuildError = (conflicts: string[]) =>
   `gt-next Error: Conflicting configuration${
     conflicts.length > 1 ? 's' : ''

@@ -97,7 +97,10 @@ describe('validateGTConfig', () => {
       diagnostic: {
         whatHappened: 'gt.config.json is invalid',
         fix: 'Correct the listed keys',
-        details: ['locales: Invalid type: Expected Array but received "fr"'],
+        details: [
+          'defaultLocale: Required, but missing',
+          'locales: Invalid type: Expected Array but received "fr"',
+        ],
       },
     });
   });
