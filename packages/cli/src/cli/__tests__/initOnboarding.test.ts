@@ -110,7 +110,15 @@ function setTerminal(isTTY: boolean): void {
   process.stdout.isTTY = isTTY;
 }
 
+/** Runs a command. Setup has no default locale to recommend, so the tests name one unless they test its absence. */
 async function run(...args: string[]): Promise<void> {
+  await runAsGiven(
+    ...args,
+    ...(args.includes('--default-locale') ? [] : ['--default-locale', 'en'])
+  );
+}
+
+async function runAsGiven(...args: string[]): Promise<void> {
   const program = new Command().exitOverride();
   new BaseCLI(program, 'base');
   await program.parseAsync(args, { from: 'user' });
@@ -260,7 +268,7 @@ describe('init and configure onboarding', () => {
     async (_case, isTTY, args) => {
       setTerminal(isTTY);
 
-      await expect(run('init', ...args)).rejects.toThrow(
+      await expect(runAsGiven('init', ...args)).rejects.toThrow(
         /Setup needs these options: --default-locale, --locales, --storage, --file-formats\./
       );
 
@@ -1721,7 +1729,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         [['init', '--json', '--locales'], "'--locales <locales...>' argument"],
       ] as const) {
         stdoutEvents = [];
-        await expect(run(...args)).rejects.toThrow('exit 1');
+        await expect(runAsGiven(...args)).rejects.toThrow('exit 1');
         expect(events()).toEqual([
           {
             type: 'result',

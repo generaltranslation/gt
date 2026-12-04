@@ -92,7 +92,11 @@ import {
   type OnboardingSession,
 } from '../setup/onboarding.js';
 import { upload } from './commands/upload.js';
-import { attachSharedFlags, attachTranslateFlags } from './flags.js';
+import {
+  attachDefaultLocaleFlag,
+  attachSharedFlags,
+  attachTranslateFlags,
+} from './flags.js';
 import { handleStage } from './commands/stage.js';
 import { handleSetupProject } from './commands/setupProject.js';
 import { handleDownload } from './commands/download.js';
@@ -241,6 +245,7 @@ export type UploadOptions = {
 
 export type GitSetupOptions = {
   config?: string;
+  defaultLocale?: string;
   dryRun?: boolean;
   omitConfigIds?: boolean;
   driverCommand?: string;
@@ -429,12 +434,14 @@ export class BaseCLI {
   }
 
   protected setupSendDiffsCommand(): void {
-    attachSharedFlags(
-      this.program
-        .command('save-local')
-        .description(
-          'Save local edits for all configured files by sending diffs (no translation enqueued)'
-        )
+    attachDefaultLocaleFlag(
+      attachSharedFlags(
+        this.program
+          .command('save-local')
+          .description(
+            'Save local edits for all configured files by sending diffs (no translation enqueued)'
+          )
+      )
     )
       .option('--publish', 'Publish translations to the CDN', false)
       .action(async (initOptions: SharedFlags) => {
@@ -532,7 +539,9 @@ export class BaseCLI {
         .argument('<job-id>', 'Setup job ID')
     ).action(async (jobId, options) => {
       try {
-        const settings = await generateSettings(options);
+        const settings = await generateSettings(options, undefined, {
+          beforeSetup: true,
+        });
         if (!hasValidCredentials(settings)) return exitSync(1);
         const {
           results: [job],
@@ -597,7 +606,9 @@ export class BaseCLI {
           );
         }
         try {
-          const settings = await generateSettings(options);
+          const settings = await generateSettings(options, undefined, {
+            beforeSetup: true,
+          });
           let key: string;
           if (options.orgId) {
             // No API key can create organization keys, so always send the
@@ -638,9 +649,11 @@ export class BaseCLI {
       .command('git')
       .description('Configure Git integrations for General Translation');
 
-    gitCommand
-      .command('setup')
-      .description('Set up GT merge drivers for generated translation files')
+    attachDefaultLocaleFlag(
+      gitCommand
+        .command('setup')
+        .description('Set up GT merge drivers for generated translation files')
+    )
       .option(
         '-c, --config <path>',
         'Filepath to config file, by default gt.config.json',
@@ -1022,7 +1035,9 @@ export class BaseCLI {
         if (useLocadex) {
           session.assertResolved();
           const url = await setupLocadex(
-            await generateSettings({ config: options.config }),
+            await generateSettings({ config: options.config }, undefined, {
+              beforeSetup: true,
+            }),
             { openBrowser: session.interactive }
           );
           session.emit({ type: 'handoff', url, reason: 'locadex' });

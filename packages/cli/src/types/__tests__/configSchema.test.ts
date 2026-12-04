@@ -8,12 +8,23 @@ const compileSchema = (path: string | URL) =>
   new Ajv({ strict: false, validateFormats: false }).compile(
     JSON.parse(fs.readFileSync(path, 'utf8'))
   );
-const validate = compileSchema(configJsonSchemaPath);
+const validateFile = compileSchema(configJsonSchemaPath);
+/** Every config names its default locale, so each case here is checked with one. */
+const withDefaultLocale =
+  (check: (config: unknown) => boolean) => (config: object) =>
+    check({ defaultLocale: 'en', ...config });
+const validate = Object.assign(withDefaultLocale(validateFile), {
+  get errors() {
+    return validateFile.errors;
+  },
+});
 const validateFor = (packageDirectory: string) =>
-  compileSchema(
-    new URL(
-      `../../../../${packageDirectory}/config-schema.json`,
-      import.meta.url
+  withDefaultLocale(
+    compileSchema(
+      new URL(
+        `../../../../${packageDirectory}/config-schema.json`,
+        import.meta.url
+      )
     )
   );
 
@@ -25,7 +36,7 @@ describe('GT config JSON Schema', () => {
   });
 
   it.each([
-    ['an empty config', {}],
+    ['a config with only its default locale', {}],
     ['files.html', { files: { html: { include: ['[locale]/*.html'] } } }],
     ['an uppercase file type alias', { files: { POT: { include: ['a'] } } }],
     ['files.gt.publish', { files: { gt: { publish: true } } }],
@@ -72,6 +83,14 @@ describe('GT config JSON Schema', () => {
     ],
   ])('accepts %s', (_name, config) => {
     expect(validate(config), JSON.stringify(validate.errors)).toBe(true);
+  });
+
+  it('rejects a config that names no default locale', () => {
+    expect(validateFile({ locales: ['fr'] })).toBe(false);
+    expect(validateFile.errors?.[0]).toMatchObject({
+      keyword: 'required',
+      params: { missingProperty: 'defaultLocale' },
+    });
   });
 
   it.each([

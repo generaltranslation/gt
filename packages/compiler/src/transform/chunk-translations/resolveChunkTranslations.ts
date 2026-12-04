@@ -1,4 +1,3 @@
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import type { ChunkImportMapOptions } from './chunkImportMap';
 import type {
@@ -387,7 +386,15 @@ export function resolveChunkTranslations(
       ),
     };
   }
-  const defaultLocale = gtConfig?.defaultLocale ?? defaultDefaultLocale;
+  const defaultLocale = gtConfig?.defaultLocale;
+  if (!defaultLocale) {
+    return {
+      error: createChunkTranslationsError(
+        'defaultLocale does not say which locale the source text is written in',
+        'Set defaultLocale in gt.config.json'
+      ),
+    };
+  }
   const locales = [...new Set(gtConfig?.locales)].filter(
     (locale) => locale !== defaultLocale
   );
