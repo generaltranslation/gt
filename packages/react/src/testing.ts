@@ -3,8 +3,6 @@ import { createElement, Fragment } from 'react';
 import type { GTProviderProps } from './provider/GTProviderProps';
 import type { InitializeGTSPAParams } from './setup/initializeGTSPA';
 
-initializeGT();
-
 // The names below replace the ones this re-exports: local exports come first.
 // Each takes whatever the real one takes and reads only what it uses.
 export * from './index.client';
@@ -37,7 +35,7 @@ export async function initializeGTSPA({
   defaultLocale,
   customMapping,
   timeZone,
-}: InitializeGTSPAParams = {}): Promise<void> {
+}: InitializeGTSPAParams): Promise<void> {
   initializeGT({ defaultLocale, customMapping, timeZone });
 }
 

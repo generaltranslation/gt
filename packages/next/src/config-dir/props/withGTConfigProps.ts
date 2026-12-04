@@ -28,7 +28,9 @@ export const REQUEST_FUNCTION_TO_CONFIG_KEY = {
 // Every gt.config.json key gt-next reads is accepted; GTConfig and
 // GTNextOptions document them.
 export type BaseWithGTConfigProps = MiddlewareConfig &
-  Omit<GTConfig & GTNextOptions, keyof MiddlewareConfig> & {
+  Omit<GTConfig & GTNextOptions, keyof MiddlewareConfig | 'defaultLocale'> & {
+    /** Required, here or in gt.config.json. */
+    defaultLocale?: string;
     /** Path to gt.config.json. Defaults to the first standard location that exists. */
     config?: string;
     // GTConfig omits the file's dictionary path; see its definition.

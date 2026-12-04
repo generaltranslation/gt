@@ -59,7 +59,8 @@ export type GTOutputFileConfig = InferInput<typeof GTOutputFileConfigSchema>;
 export type GTFilesConfig = InferInput<typeof GTFilesConfigSchema>;
 
 /**
- * The configuration stored in gt.config.json. All settings are optional.
+ * The configuration stored in gt.config.json. Every setting but
+ * `defaultLocale` is optional.
  * `dictionary` is left out: the file holds a path, but runtime params hold the
  * loaded dictionary, and a GTConfig must still pass to initializeGT().
  */

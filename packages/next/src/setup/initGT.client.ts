@@ -20,6 +20,8 @@ export function initializeGTClient(
 ): void {
   // Every gt-next client entry module calls this on import, so only the first call may set up GT.
   if (isI18nConfigInitialized()) return;
+  // Outside a withGTConfig() build there is no config to set GT up with, as in initGT().
+  if (!i18nConfigParams.defaultLocale) return;
 
   internalInitializeGTSRA({
     ...i18nConfigParams,

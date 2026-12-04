@@ -38,7 +38,7 @@ export class ReactI18nConfig extends I18nConfig {
   private enableI18nCookieName: string;
 
   constructor(
-    params: ReactI18nConfigParams = {},
+    params: ReactI18nConfigParams,
     renderStrategy: RenderStrategy = defaultRenderStrategy
   ) {
     super(params);
@@ -97,7 +97,7 @@ export function setI18nConfig(nextI18nConfig: ReactI18nConfig): void {
 }
 
 export function initializeI18nConfig(
-  params: ReactI18nConfigParams = {},
+  params: ReactI18nConfigParams,
   renderStrategy: RenderStrategy = defaultRenderStrategy
 ): ReactI18nConfig {
   const nextI18nConfig = new ReactI18nConfig(params, renderStrategy);

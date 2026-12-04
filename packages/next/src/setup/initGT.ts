@@ -22,6 +22,8 @@ export function initializeGT(
 ): void {
   // Every gt-next entry module calls this on import, so only the first call may set up GT.
   if (isI18nConfigInitialized()) return;
+  // Outside a withGTConfig() build, as in a unit test, there is no config to set GT up with.
+  if (!i18nConfigParams.defaultLocale) return;
 
   initializeI18nConfig(i18nConfigParams);
 

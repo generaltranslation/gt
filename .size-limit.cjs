@@ -141,7 +141,7 @@ module.exports = [
   react(
     'gt-react { initializeGTSPA, GTProvider, useGT }',
     'index.client',
-    '30.4 kB',
+    '30.6 kB',
     {
       import: '{ initializeGTSPA, GTProvider, useGT }',
     }

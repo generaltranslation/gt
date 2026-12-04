@@ -124,6 +124,6 @@ await import('./app'); // the module that mounts React
 
 Set the lint rule's `spa` option for such an app.
 
-In unit tests, map `gt-react` to `gt-react/testing`: it needs no setup and no provider, and its `initializeGT({ locale, translations })` renders a catalog.
+In unit tests, map `gt-react` to `gt-react/testing`. It needs no provider. Call its `initializeGT({ defaultLocale })` once in the setup file of the tests, as GT assumes no language for the source text; `initializeGT({ defaultLocale, locale, translations })` renders a catalog.
 
 See the [full documentation](https://generaltranslation.com/docs/react) for guides and API reference.

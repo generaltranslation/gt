@@ -1,8 +1,14 @@
 import { vite as gtCompiler } from '@generaltranslation/compiler';
 import { initializeGTSPA } from 'gt-react';
+import { initializeGT as initializeGTForTests } from 'gt-react/testing';
 import gtConfig from './gt-config-with-optional-files.json';
 
+// @ts-expect-error A config names its default locale.
 initializeGTSPA({});
+
+// @ts-expect-error So does a test.
+initializeGTForTests();
+initializeGTForTests({ defaultLocale: 'en' });
 
 initializeGTSPA({
   defaultLocale: 'en',
