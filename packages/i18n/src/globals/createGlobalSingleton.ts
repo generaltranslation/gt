@@ -35,15 +35,69 @@ function getExistingNamespace(
 
 export type GlobalSingleton<T> = {
   get: () => T;
+  getScoped: () => T;
   set: (next: T) => void;
+  setDefault: (next: T) => void;
   isInitialized: () => boolean;
 };
+
+/**
+ * Supplies singleton values for code running in one of the provider's scopes,
+ * so that one integration can run beside another that owns the slots.
+ */
+export type SingletonProvider = {
+  getScoped: (namespace: string, key: string) => unknown;
+};
+
+type SingletonProviders = Record<string, SingletonProvider>;
+
+// Lists the slots of a namespace that hold a value from setDefault().
+const DEFAULT_SLOTS = 'defaultSlots';
+
+/**
+ * Registers `provider` under `id` for every singleton, including those of other
+ * copies of this package, which share the global registry. Registering an `id`
+ * again replaces its provider.
+ */
+export function registerSingletonProvider(
+  id: string,
+  provider: SingletonProvider
+): void {
+  const ns = getNamespace('i18n');
+  ns.singletonProviders ??= {};
+  (ns.singletonProviders as SingletonProviders)[id] = provider;
+}
+
+function readScoped(namespace: string, key: string): unknown {
+  const providers = Object.values(
+    (getExistingNamespace('i18n')?.singletonProviders as
+      | SingletonProviders
+      | undefined) ?? {}
+  );
+  for (const provider of providers) {
+    const value = provider.getScoped(namespace, key);
+    if (value !== undefined && value !== null) return value;
+  }
+  return undefined;
+}
+
+function readSlot(namespace: string, key: string): unknown {
+  const value = getExistingNamespace(namespace)?.[key];
+  return value === null ? undefined : value;
+}
+
+function holdsDefault(ns: Record<string, unknown>, key: string): boolean {
+  return (
+    (ns[DEFAULT_SLOTS] as Record<string, boolean> | undefined)?.[key] === true
+  );
+}
 
 /**
  * Creates a global singleton backed by `globalThis.__generaltranslation`.
  *
  * Centralizes the global-registry plumbing and overwrite warning shared by the
- * i18nConfig, i18nCache, i18nStore, and conditionStore singletons.
+ * i18nConfig, i18nCache, i18nStore, and conditionStore singletons. `set()`
+ * keeps the first value, except one stored with `setDefault()`.
  *
  * @param namespace - The package namespace bag (e.g. `i18n`, `reactCore`).
  * @param key - The slot within the namespace and the name used in the warning.
@@ -61,18 +115,26 @@ export function createGlobalSingleton<T>({
   source: string;
   notInitialized: () => string | Error;
 }): GlobalSingleton<T> {
-  function get(): T {
-    const value = getNamespace(namespace)[key];
-    if (value === undefined || value === null) {
+  function orThrow(value: unknown): T {
+    if (value === undefined) {
       const error = notInitialized();
       throw typeof error === 'string' ? new Error(error) : error;
     }
     return value as T;
   }
 
+  function get(): T {
+    return orThrow(readSlot(namespace, key));
+  }
+
+  /** Returns the value a registered provider supplies for the running code, else the slot's. */
+  function getScoped(): T {
+    return orThrow(readScoped(namespace, key) ?? readSlot(namespace, key));
+  }
+
   function set(next: T): void {
     const ns = getNamespace(namespace);
-    if (ns[key] !== undefined && ns[key] !== next) {
+    if (ns[key] !== undefined && ns[key] !== next && !holdsDefault(ns, key)) {
       if (shouldLogDebugWarnings()) {
         console.warn(
           createDiagnosticMessage({
@@ -85,18 +147,29 @@ export function createGlobalSingleton<T>({
       return;
     }
     ns[key] = next as unknown;
+    delete (ns[DEFAULT_SLOTS] as Record<string, boolean> | undefined)?.[key];
+  }
+
+  /** Fills the slot unless `set()` filled it, so that a later `set()` replaces the value. */
+  function setDefault(next: T): void {
+    const ns = getNamespace(namespace);
+    if (readSlot(namespace, key) !== undefined && !holdsDefault(ns, key)) {
+      return;
+    }
+    ns[key] = next as unknown;
+    ns[DEFAULT_SLOTS] ??= {};
+    (ns[DEFAULT_SLOTS] as Record<string, boolean>)[key] = true;
   }
 
   function isInitialized(): boolean {
-    const value = getNamespace(namespace)[key];
-    return value !== undefined && value !== null;
+    return readSlot(namespace, key) !== undefined;
   }
 
-  return { get, set, isInitialized };
+  return { get, getScoped, set, setDefault, isInitialized };
 }
 
 function shouldLogDebugWarnings(): boolean {
-  const config = getExistingNamespace('i18n')?.i18nConfig;
+  const config = readSlot('i18n', 'i18nConfig');
   if (hasDebugLoggingConfig(config)) {
     return config.isDebugLoggingEnabled();
   }
