@@ -52,7 +52,7 @@ describe('@generaltranslation/format package exports', () => {
         { locale: 'en-US' }
       ).formatNum(1234.5)
     ).toBe('1,234.5');
-    expect(format.getRegionProperties('US').name).toBe('United States');
+    expect(format.getRegionProperties('US', 'en').name).toBe('United States');
     expect(format.standardizeLocale('en-us')).toBe('en-US');
     expect(format.HTML_CONTENT_PROPS.pl).toBe('placeholder');
   });
@@ -93,7 +93,7 @@ describe('@generaltranslation/format package exports', () => {
             new GTIntl({ defaultLocale: 'en', timeZone: 'UTC', localeMatcher: 'best fit', customMapping: { en: 'English' } }).getLocaleName('en'),
             'English'
           );
-          assert.equal(getRegionProperties('419').emoji, '🌎');
+          assert.equal(getRegionProperties('419', 'en').emoji, '🌎');
           assert.equal(isValidLocale('en-US'), true);
           assert.equal(resolveCanonicalLocale('en-US'), 'en-US');
           assert.equal(HTML_CONTENT_PROPS.pl, 'placeholder');

@@ -27,10 +27,7 @@ import { _requiresTranslation } from '../locales/requiresTranslation';
 import { _resolveAliasLocale } from '../locales/resolveAliasLocale';
 import { _resolveCanonicalLocale } from '../locales/resolveCanonicalLocale';
 import type { CustomMapping } from '../locales/customLocaleMapping';
-import {
-  defaultLocaleMatcher,
-  defaultDefaultLocale,
-} from '../settings/settings';
+import { defaultLocaleMatcher } from '../settings/settings';
 
 // Every argument is passed in: these functions apply no defaults of their own
 // to them. `generaltranslation` resolves what a caller leaves out.
@@ -317,11 +314,7 @@ export function getLocaleName(
   defaultLocale?: string,
   customMapping?: CustomMapping
 ): string {
-  return _getLocaleName(
-    locale,
-    defaultLocale || defaultDefaultLocale,
-    customMapping
-  );
+  return _getLocaleName(locale, defaultLocale, customMapping);
 }
 
 /**
@@ -379,11 +372,7 @@ export function getLocaleProperties(
   defaultLocale?: string,
   customMapping?: CustomMapping
 ): LocaleProperties {
-  return _getLocaleProperties(
-    locale,
-    defaultLocale || defaultDefaultLocale,
-    customMapping
-  );
+  return _getLocaleProperties(locale, defaultLocale, customMapping);
 }
 
 /**
@@ -425,9 +414,9 @@ export function determineLocale(
   approvedLocales: string[] | undefined = [],
   customMapping: CustomMapping | undefined = undefined
 ): string | undefined {
-  // Matching reads neither the default locale nor the time zone.
+  // Matching reads neither the default locale nor the time zone, so any will do: `und` is the tag of no language.
   return new GTIntl({
-    defaultLocale: defaultDefaultLocale,
+    defaultLocale: 'und',
     timeZone: 'UTC',
     localeMatcher: defaultLocaleMatcher,
     locales: approvedLocales,
