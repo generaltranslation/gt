@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import ts from 'typescript';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 const packageRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
@@ -250,6 +251,55 @@ describe('gt-react package exports', () => {
           );
         `,
     ]);
+  });
+
+  it('declares for Node and workers what the server entry exports, which is not the functions of the browser', () => {
+    const declared = (file: string) => {
+      const path = join(packageRoot, 'dist', file);
+      const program = ts.createProgram([path], { skipLibCheck: true });
+      const checker = program.getTypeChecker();
+      const module = checker.getSymbolAtLocation(program.getSourceFile(path)!);
+      return checker.getExportsOfModule(module!).map((symbol) => symbol.name);
+    };
+    const browserOnly = ['t', 'm', 'getLocale', 'setLocale', 'onLocaleChange'];
+    const shared = declared('index.types.d.mts');
+    const server = declared('index.server.d.mts');
+
+    // What a bundler resolves, for a browser app.
+    expect(shared).toEqual(expect.arrayContaining(browserOnly));
+    expect(shared.filter((name) => !browserOnly.includes(name)).sort()).toEqual(
+      [...server].sort()
+    );
+    // What TypeScript resolves for each kind of project: the order of the conditions decides it.
+    const resolved = (options: ts.CompilerOptions) =>
+      ts.resolveModuleName(
+        'gt-react',
+        join(packageRoot, 'src', 'consumer.ts'),
+        options,
+        ts.sys,
+        undefined,
+        undefined,
+        ts.ModuleKind.ESNext
+      ).resolvedModule?.resolvedFileName;
+    const nodeNext = {
+      module: ts.ModuleKind.NodeNext,
+      moduleResolution: ts.ModuleResolutionKind.NodeNext,
+    };
+    const bundler = {
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+    };
+    for (const [options, file] of [
+      [nodeNext, 'index.server.d.mts'],
+      [{ ...bundler, customConditions: ['worker'] }, 'index.server.d.mts'],
+      [{ ...bundler, customConditions: ['workerd'] }, 'index.server.d.mts'],
+      [bundler, 'index.types.d.mts'],
+      [{ ...nodeNext, customConditions: ['browser'] }, 'index.types.d.mts'],
+    ] as const) {
+      expect(resolved(options), JSON.stringify(options)).toBe(
+        join(packageRoot, 'dist', file)
+      );
+    }
   });
 
   it('loads the dictionary API from built ESM compat entrypoints', () => {
