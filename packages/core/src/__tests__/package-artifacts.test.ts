@@ -21,7 +21,7 @@ const packageRoot = fileURLToPath(new URL('../..', import.meta.url));
 const adapterMarker =
   'Each branch, file, and version may appear once in a publish list';
 const projectPath = '/v2/projects/{projectId}/files/query';
-const config = `{ apiKey: 'key', baseUrl: 'https://example.test', projectId: 'project' }`;
+const config = `{ apiKey: 'key', baseUrl: 'https://example.test', projectId: 'project', localeConfig: { defaultLocale: 'en' } }`;
 const allowedPackages = [
   'generaltranslation',
   '@generaltranslation/api',

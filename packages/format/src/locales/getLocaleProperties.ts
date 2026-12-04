@@ -1,8 +1,8 @@
-import { defaultDefaultLocale } from '../settings/settings';
 import { defaultEmoji } from './getLocaleEmoji';
 import { _isValidLocale, _standardizeLocale } from './isValidLocale';
 import { _getLocaleEmoji } from './getLocaleEmoji';
 import { intlCache } from '../cache/IntlCache';
+import { displayNamesIn } from './displayNames';
 import { CustomMapping } from './customLocaleMapping';
 import { _resolveCanonicalLocale } from './resolveCanonicalLocale';
 
@@ -77,7 +77,7 @@ export function createCustomLocaleProperties(
  */
 export function _getLocaleProperties(
   locale: string,
-  defaultLocale: string,
+  defaultLocale: string | undefined,
   customMapping?: CustomMapping
 ): LocaleProperties {
   // Check for canonical locale
@@ -116,17 +116,11 @@ export function _getLocaleProperties(
 
     // Language names (default and native)
 
-    const defaultLanguageOrder = [defaultLocale, locale, defaultDefaultLocale];
-    const nativeLanguageOrder = [locale, defaultLocale, defaultDefaultLocale];
+    const defaultLanguageOrder = [defaultLocale, locale];
+    const nativeLanguageOrder = [locale, defaultLocale];
 
-    const languageNames = intlCache.get('DisplayNames', defaultLanguageOrder, {
-      type: 'language',
-    });
-    const nativeLanguageNames = intlCache.get(
-      'DisplayNames',
-      nativeLanguageOrder,
-      { type: 'language' }
-    );
+    const languageNames = displayNamesIn(defaultLanguageOrder, 'language');
+    const nativeLanguageNames = displayNamesIn(nativeLanguageOrder, 'language');
 
     const customName = customLocaleProperties?.name;
     const customNativeName =
@@ -179,14 +173,8 @@ export function _getLocaleProperties(
 
     // Region names (default and native)
 
-    const regionNames = intlCache.get('DisplayNames', defaultLanguageOrder, {
-      type: 'region',
-    });
-    const nativeRegionNames = intlCache.get(
-      'DisplayNames',
-      nativeLanguageOrder,
-      { type: 'region' }
-    );
+    const regionNames = displayNamesIn(defaultLanguageOrder, 'region');
+    const nativeRegionNames = displayNamesIn(nativeLanguageOrder, 'region');
 
     const regionName =
       customLocaleProperties?.regionName ||
@@ -199,14 +187,8 @@ export function _getLocaleProperties(
 
     // Script names (default and native)
 
-    const scriptNames = intlCache.get('DisplayNames', defaultLanguageOrder, {
-      type: 'script',
-    });
-    const nativeScriptNames = intlCache.get(
-      'DisplayNames',
-      nativeLanguageOrder,
-      { type: 'script' }
-    );
+    const scriptNames = displayNamesIn(defaultLanguageOrder, 'script');
+    const nativeScriptNames = displayNamesIn(nativeLanguageOrder, 'script');
 
     const scriptName =
       customLocaleProperties?.scriptName ||
