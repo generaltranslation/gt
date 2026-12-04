@@ -114,7 +114,7 @@ jobs:
         run: pnpm exec turbo test --filter="...[$CHANGE_BASE]" --filter='!gt-next-middleware-e2e' --filter='!./examples/*'
 
       - name: Run release script tests
-        run: pnpm exec vitest run scripts/__tests__/check-release-versions.test.mjs
+        run: pnpm exec vitest run scripts/__tests__/check-release-versions.test.mjs scripts/__tests__/release-publish.test.mjs
 
   knip:
     runs-on: ubuntu-latest
