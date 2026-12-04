@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import ts from 'typescript';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 const packageRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
@@ -250,6 +251,64 @@ describe('gt-react package exports', () => {
           );
         `,
     ]);
+  });
+
+  it('declares for Node and workers what the server entry exports, which is not the functions of the browser', () => {
+    const declared = (file: string) => {
+      const path = join(packageRoot, 'dist', file);
+      const program = ts.createProgram([path], { skipLibCheck: true });
+      const checker = program.getTypeChecker();
+      const module = checker.getSymbolAtLocation(program.getSourceFile(path)!);
+      return checker.getExportsOfModule(module!).map((symbol) => symbol.name);
+    };
+    const browserOnly = ['t', 'm', 'getLocale', 'setLocale', 'onLocaleChange'];
+    const shared = declared('index.types.d.mts');
+    const server = declared('index.server.d.mts');
+
+    // What a bundler resolves, for a browser app.
+    expect(shared).toEqual(expect.arrayContaining(browserOnly));
+    expect(shared.filter((name) => !browserOnly.includes(name)).sort()).toEqual(
+      [...server].sort()
+    );
+    // What TypeScript resolves for each kind of project: the order of the conditions decides it.
+    const resolved = (options: ts.CompilerOptions, mode: ts.ResolutionMode) =>
+      ts.resolveModuleName(
+        'gt-react',
+        join(packageRoot, 'src', 'consumer.ts'),
+        options,
+        ts.sys,
+        undefined,
+        undefined,
+        mode
+      ).resolvedModule?.resolvedFileName;
+    const nodeNext = {
+      module: ts.ModuleKind.NodeNext,
+      moduleResolution: ts.ModuleResolutionKind.NodeNext,
+    };
+    const bundler = {
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+    };
+    const cases: [ts.CompilerOptions, string][] = [
+      [nodeNext, 'index.server'],
+      [{ ...bundler, customConditions: ['worker'] }, 'index.server'],
+      [{ ...bundler, customConditions: ['workerd'] }, 'index.server'],
+      [bundler, 'index.types'],
+      [{ ...nodeNext, customConditions: ['browser'] }, 'index.types'],
+    ];
+    for (const [options, entry] of cases) {
+      // An import and a require() each have their own declarations.
+      for (const [mode, extension] of [
+        [ts.ModuleKind.ESNext, 'd.mts'],
+        [ts.ModuleKind.CommonJS, 'd.cts'],
+      ] as const) {
+        // TypeScript answers with forward slashes on every platform.
+        expect(
+          normalize(resolved(options, mode) ?? ''),
+          `${JSON.stringify(options)} ${extension}`
+        ).toBe(join(packageRoot, 'dist', `${entry}.${extension}`));
+      }
+    }
   });
 
   it('loads the dictionary API from built ESM compat entrypoints', () => {
