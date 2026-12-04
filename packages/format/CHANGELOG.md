@@ -1,5 +1,11 @@
 # @generaltranslation/format
 
+## 0.1.12
+
+### Patch Changes
+
+- [#3124](https://github.com/generaltranslation/gt/pull/3124) [`a812817`](https://github.com/generaltranslation/gt/commit/a81281746b2624c95c685a40bfc0ec0297f2b0b7) Thanks [@eoinest](https://github.com/eoinest)! - Cap the shared Intl instance cache and the number of Accept-Language entries read per request, so request-supplied locale strings can no longer grow server memory without bound.
+
 ## 0.1.11
 
 ### Patch Changes

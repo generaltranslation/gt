@@ -1,5 +1,12 @@
 # @generaltranslation/supported-locales
 
+## 2.1.50
+
+### Patch Changes
+
+- Updated dependencies [[`b7547d9`](https://github.com/generaltranslation/gt/commit/b7547d9b175143c0431fa575022d390827cb46db)]:
+  - generaltranslation@9.5.14
+
 ## 2.1.49
 
 ### Patch Changes
