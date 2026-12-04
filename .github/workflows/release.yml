@@ -165,6 +165,14 @@ jobs:
         run: |
           published_packages='${{ steps.changesets.outputs.publishedPackages }}'
           version=$(jq -r .version packages/cli/package.json)
+          latest_version=$(npm view gt dist-tags.latest 2>/dev/null || true)
+
+          is_current_latest() {
+            node --input-type=module -e '
+              import { isVersionCurrentForLatest } from "./scripts/check-release-versions.mjs";
+              process.exit(isVersionCurrentForLatest(process.argv[1], process.argv[2]) ? 0 : 1);
+            ' "$version" "$latest_version"
+          }
 
           etag() {
             curl --silent --fail --head --retry 3 "https://assets.gtx.dev/cli/$1" | tr -d '\r' | grep -i '^etag:' | cut -d' ' -f2
@@ -180,12 +188,19 @@ jobs:
 
           if [ -n "$published_packages" ] && echo "$published_packages" | jq -e 'any(.[]; .name == "gt")' > /dev/null; then
             echo "should_release_bin=true" >> $GITHUB_OUTPUT
-          elif npm view "gt@${version}" version > /dev/null 2>&1 && ! binaries_uploaded; then
+            if [ -z "$latest_version" ] || is_current_latest; then
+              echo "should_update_latest=true" >> $GITHUB_OUTPUT
+            else
+              echo "should_update_latest=false" >> $GITHUB_OUTPUT
+            fi
+          elif is_current_latest && npm view "gt@${version}" version > /dev/null 2>&1 && ! binaries_uploaded; then
             # A previous run published gt but failed before its binaries
             # reached R2; finish it on this run.
             echo "should_release_bin=true" >> $GITHUB_OUTPUT
+            echo "should_update_latest=true" >> $GITHUB_OUTPUT
           else
             echo "should_release_bin=false" >> $GITHUB_OUTPUT
+            echo "should_update_latest=false" >> $GITHUB_OUTPUT
           fi
 
       - name: Extract gt version
@@ -219,7 +234,7 @@ jobs:
           destination-dir: cli/v${{ steps.gt-version.outputs.version }}
 
       - name: Upload gt binaries to R2 (latest)
-        if: steps.check-gt.outputs.should_release_bin == 'true'
+        if: steps.check-gt.outputs.should_release_bin == 'true' && steps.check-gt.outputs.should_update_latest == 'true'
         uses: ryand56/r2-upload-action@b801a390acbdeb034c5e684ff5e1361c06639e7c # v1.4
         with:
           r2-account-id: ${{ secrets.R2_ACCOUNT_ID }}
@@ -278,6 +293,14 @@ jobs:
         run: |
           published_packages='${{ steps.changesets.outputs.publishedPackages }}'
           version=$(jq -r .version packages/gtx-cli/package.json)
+          latest_version=$(npm view gtx-cli dist-tags.latest 2>/dev/null || true)
+
+          is_current_latest() {
+            node --input-type=module -e '
+              import { isVersionCurrentForLatest } from "./scripts/check-release-versions.mjs";
+              process.exit(isVersionCurrentForLatest(process.argv[1], process.argv[2]) ? 0 : 1);
+            ' "$version" "$latest_version"
+          }
 
           etag() {
             curl --silent --fail --head --retry 3 "https://assets.gtx.dev/gtx-cli/$1" | tr -d '\r' | grep -i '^etag:' | cut -d' ' -f2
@@ -293,12 +316,19 @@ jobs:
 
           if [ -n "$published_packages" ] && echo "$published_packages" | jq -e 'any(.[]; .name == "gtx-cli")' > /dev/null; then
             echo "should_release_bin=true" >> $GITHUB_OUTPUT
-          elif npm view "gtx-cli@${version}" version > /dev/null 2>&1 && ! binaries_uploaded; then
+            if [ -z "$latest_version" ] || is_current_latest; then
+              echo "should_update_latest=true" >> $GITHUB_OUTPUT
+            else
+              echo "should_update_latest=false" >> $GITHUB_OUTPUT
+            fi
+          elif is_current_latest && npm view "gtx-cli@${version}" version > /dev/null 2>&1 && ! binaries_uploaded; then
             # A previous run published gtx-cli but failed before its binaries
             # reached R2; finish it on this run.
             echo "should_release_bin=true" >> $GITHUB_OUTPUT
+            echo "should_update_latest=true" >> $GITHUB_OUTPUT
           else
             echo "should_release_bin=false" >> $GITHUB_OUTPUT
+            echo "should_update_latest=false" >> $GITHUB_OUTPUT
           fi
 
       - name: Extract gtx-cli version
@@ -332,7 +362,7 @@ jobs:
           destination-dir: gtx-cli/v${{ steps.gtx-cli-version.outputs.version }}
 
       - name: Upload gtx-cli binaries to R2 (latest)
-        if: steps.check-gtx-cli.outputs.should_release_bin == 'true'
+        if: steps.check-gtx-cli.outputs.should_release_bin == 'true' && steps.check-gtx-cli.outputs.should_update_latest == 'true'
         uses: ryand56/r2-upload-action@b801a390acbdeb034c5e684ff5e1361c06639e7c # v1.4
         with:
           r2-account-id: ${{ secrets.R2_ACCOUNT_ID }}

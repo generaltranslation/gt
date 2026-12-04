@@ -27,6 +27,13 @@ export function compareVersions(left, right) {
   return 0;
 }
 
+export function isVersionCurrentForLatest(version, latest) {
+  if (!latest) return false;
+  const comparison = compareVersions(version, latest);
+  if (comparison !== undefined) return comparison >= 0;
+  return version === latest;
+}
+
 export function parseRemoteTagTargets(output) {
   const peeled = new Map();
   const direct = new Map();
@@ -163,15 +170,21 @@ export async function validateReleaseVersions({
 
     const metadata = await response.json();
     const latest = metadata['dist-tags']?.latest;
-
-    if (metadata.versions?.[manifest.version]) {
-      alreadyPublished.push(`${manifest.name}@${manifest.version}`);
-      continue;
-    }
-
     const versionComparison = latest
       ? compareVersions(manifest.version, latest)
       : undefined;
+
+    if (metadata.versions?.[manifest.version]) {
+      if (versionComparison !== undefined && versionComparison < 0) {
+        errors.push(
+          `${manifest.name}@${manifest.version} is superseded by npm latest ${latest}`
+        );
+      } else {
+        alreadyPublished.push(`${manifest.name}@${manifest.version}`);
+      }
+      continue;
+    }
+
     if (versionComparison !== undefined && versionComparison <= 0) {
       errors.push(
         `${manifest.name}@${manifest.version} does not advance npm latest ${latest}`
