@@ -27,7 +27,6 @@ import {
   defaultLocaleMatcher,
   localeMatchers,
 } from '@generaltranslation/format/internal';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 import { ModelProvider } from '@generaltranslation/api';
 import {
   type DiagnosticMessageInput,
@@ -129,16 +128,13 @@ export const GTFilesConfigSchema = pipe(
  * entries with their own.
  */
 export const GTConfigSchema = looseObject({
-  defaultLocale: optional(
-    pipe(
-      string(),
-      metadata({
-        description:
-          'The default locale for your project. This is the locale that your source content is written in and serves as the fallback locale.',
-        default: defaultDefaultLocale,
-        examples: [defaultDefaultLocale, 'en-US', 'fr', 'es'],
-      })
-    )
+  defaultLocale: pipe(
+    string(),
+    metadata({
+      description:
+        'The default locale for your project. This is the locale that your source content is written in and serves as the fallback locale. It is required: no language is assumed.',
+      examples: ['en-US', 'fr', 'es'],
+    })
   ),
   locales: optional(
     pipe(
@@ -290,14 +286,45 @@ type ConfigDiagnosticFields = Pick<
   'whatHappened' | 'fix' | 'details'
 >;
 
+/** `GTConfigSchema` for a reader that needs no default locale itself, as a build plugin does: the setup functions are what require it. */
+const GTConfigSchemaWithoutDefaultLocale = looseObject({
+  ...GTConfigSchema.entries,
+  defaultLocale: optional(GTConfigSchema.entries.defaultLocale),
+});
+
 /** Checks a gt.config.json value against `GTConfigSchema`. */
+export function validateGTConfig(
+  config: unknown,
+  configName: string,
+  options: { defaultLocaleOptional: true }
+):
+  | {
+      success: true;
+      output: InferOutput<typeof GTConfigSchemaWithoutDefaultLocale>;
+    }
+  | { success: false; diagnostic: ConfigDiagnosticFields };
 export function validateGTConfig(
   config: unknown,
   configName: string
 ):
   | { success: true; output: InferOutput<typeof GTConfigSchema> }
+  | { success: false; diagnostic: ConfigDiagnosticFields };
+export function validateGTConfig(
+  config: unknown,
+  configName: string,
+  options?: { defaultLocaleOptional: true }
+):
+  | {
+      success: true;
+      output: InferOutput<typeof GTConfigSchemaWithoutDefaultLocale>;
+    }
   | { success: false; diagnostic: ConfigDiagnosticFields } {
-  const result = safeParse(GTConfigSchema, config);
+  const result = safeParse(
+    options?.defaultLocaleOptional
+      ? GTConfigSchemaWithoutDefaultLocale
+      : GTConfigSchema,
+    config
+  );
   return result.success
     ? { success: true, output: result.output }
     : {
@@ -332,6 +359,8 @@ function describeIssue(
       )
     );
   }
+  // Valibot words an absent key as an invalid one.
+  if (issue.received === 'undefined') return [`${path}: Required, but missing`];
   const revealsSecret =
     issue.message.includes(issue.received) &&
     path?.split('.').some((key) => secretConfigKeys.has(key));

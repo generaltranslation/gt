@@ -20,6 +20,8 @@ export function initializeGTClient(
 ): void {
   // Every gt-next client entry module calls this on import, so only the first call may set up GT.
   if (isI18nConfigInitialized()) return;
+  // As in initializeGT(): without a build through withGTConfig() there is no default locale to set GT up with.
+  if (!i18nConfigParams.defaultLocale) return;
 
   internalInitializeGTSRA({
     ...i18nConfigParams,

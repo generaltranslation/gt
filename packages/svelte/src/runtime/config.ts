@@ -39,7 +39,7 @@ export type GTTranslationsData = {
  * });
  * ```
  */
-export function initializeGT(config: GTSvelteConfig = {}): void {
+export function initializeGT(config: GTSvelteConfig): void {
   initializeI18nConfig(config);
   setI18nCache(
     new I18nCache<Content>({

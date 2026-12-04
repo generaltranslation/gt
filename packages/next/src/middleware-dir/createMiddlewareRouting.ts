@@ -1,5 +1,4 @@
 import { GTIntl } from 'generaltranslation/internal';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 import {
   defaultLocaleCookieName,
   defaultResetLocaleCookieName,
@@ -48,8 +47,8 @@ export function createMiddlewareRouting({
   );
 
   // Configured spellings are the identity used by routes, cookies and caches.
-  const defaultLocale: string =
-    i18nConfig.defaultLocale || defaultDefaultLocale;
+  // withGTConfig() refuses a config without one.
+  const defaultLocale = i18nConfig.defaultLocale as string;
   const locales = Array.from(
     new Set([defaultLocale, ...(i18nConfig.locales || [])])
   );

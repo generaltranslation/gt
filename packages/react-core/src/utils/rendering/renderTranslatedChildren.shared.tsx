@@ -13,7 +13,6 @@ import {
 } from '../variables/_getVariableProps';
 import { createRenderDefaultChildren } from './renderDefaultChildren.shared';
 import { isVariable } from 'generaltranslation/internal';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 import {
   getBranch,
   getPluralBranch,
@@ -55,7 +54,7 @@ function createRenderTranslatedChildren({
   function renderTranslatedElement({
     sourceElement,
     targetElement,
-    locales = [defaultDefaultLocale],
+    locales,
     enableI18n,
     count,
   }: {
@@ -170,7 +169,7 @@ function createRenderTranslatedChildren({
   function renderTranslatedChildren({
     source,
     target,
-    locales = [defaultDefaultLocale],
+    locales,
     enableI18n,
     count,
   }: RenderTranslatedChildrenArgs): ReactNode {

@@ -229,8 +229,8 @@ describe('gt-vue package layout', () => {
               };
               globalThis.window = { location: { reload() {} } };
 
-              const esmPlugin = await esm.initializeGTSPA();
-              const commonjsPlugin = await commonjs.initializeGTSPA();
+              const esmPlugin = await esm.initializeGTSPA({ defaultLocale: 'en' });
+              const commonjsPlugin = await commonjs.initializeGTSPA({ defaultLocale: 'en' });
               if (commonjsPlugin !== esmPlugin) process.exit(1);
               if (commonjs.t('Shared source') !== 'Shared source') process.exit(1);
               const Root = {

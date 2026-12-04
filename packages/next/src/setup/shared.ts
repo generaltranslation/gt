@@ -22,7 +22,8 @@ export function getParams(): {
 
   // I18nConfigParams
   const i18nConfigParams: I18nConfigParams = {
-    defaultLocale: clientConfig.defaultLocale,
+    // withGTConfig() refuses a config without one, and I18nConfig checks again.
+    defaultLocale: clientConfig.defaultLocale as string,
     locales: clientConfig.locales,
     customMapping: clientConfig.customMapping,
     timeZone: clientConfig.timeZone,

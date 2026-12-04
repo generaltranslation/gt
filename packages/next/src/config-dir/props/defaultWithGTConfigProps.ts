@@ -2,7 +2,6 @@ import {
   defaultCacheUrl,
   defaultRuntimeApiUrl,
 } from 'generaltranslation/internal';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 import {
   defaultLocaleCookieName,
   defaultEnableI18nCookieName,
@@ -22,8 +21,6 @@ import type { CompilerOptions } from './withGTConfigProps';
 type DefaultGTConfigProps = {
   runtimeUrl: string;
   cacheUrl: string;
-  defaultLocale: string;
-  getLocale: () => Promise<string>;
   locales: string[];
   maxConcurrentRequests: number;
   maxBatchSize: number;
@@ -49,8 +46,6 @@ type DefaultGTConfigProps = {
 export const defaultWithGTConfigProps: DefaultGTConfigProps = {
   runtimeUrl: defaultRuntimeApiUrl,
   cacheUrl: defaultCacheUrl,
-  defaultLocale: defaultDefaultLocale,
-  getLocale: async () => defaultDefaultLocale,
   locales: [] as string[],
   maxConcurrentRequests: 100,
   maxBatchSize: 25,

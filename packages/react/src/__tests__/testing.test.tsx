@@ -22,7 +22,17 @@ function Probe() {
 }
 
 describe('gt-react/testing', () => {
-  it('renders source text with no setup and no provider', () => {
+  it('renders source text with no provider, once a test has named the default locale', () => {
+    expect(() => renderToString(<Probe />)).toThrow(
+      /before it has been initialized/
+    );
+
+    // Called as before, with nothing, it says what to pass.
+    expect(() => (initializeGT as () => void)()).toThrow(
+      'The config has no defaultLocale'
+    );
+    initializeGT({ defaultLocale: 'en' });
+
     expect(renderToString(<Probe />).replace(/<!-- -->/g, '')).toBe(
       'Save|Save|Save'
     );

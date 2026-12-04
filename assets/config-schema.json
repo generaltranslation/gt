@@ -7,9 +7,8 @@
   "properties": {
     "defaultLocale": {
       "type": "string",
-      "description": "The default locale for your project. This is the locale that your source content is written in and serves as the fallback locale.",
-      "examples": ["en", "en-US", "fr", "es"],
-      "default": "en"
+      "description": "The default locale for your project. This is the locale that your source content is written in and serves as the fallback locale. It is required: no language is assumed.",
+      "examples": ["en-US", "fr", "es"]
     },
     "locales": {
       "type": "array",
@@ -807,7 +806,7 @@
       "description": "Source parsing settings"
     }
   },
-  "required": [],
+  "required": ["defaultLocale"],
   "additionalProperties": false,
   "examples": [
     {

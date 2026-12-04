@@ -4,7 +4,7 @@
 'gt-react-native': minor
 ---
 
-Add `gt-react/testing` and `gt-react-native/testing`, for unit tests of code that uses GT. Each exports every name its package's main entry exports, needs no setup and no `<GTProvider>`, and renders source text in the default locale. Map the package to it in the test runner:
+Add `gt-react/testing` and `gt-react-native/testing`, for unit tests of code that uses GT. Each exports every name its package's main entry exports, needs no `<GTProvider>`, only its `initializeGT({ defaultLocale })` called once, and renders source text in the default locale. Map the package to it in the test runner:
 
 ```ts
 // vitest.config.ts

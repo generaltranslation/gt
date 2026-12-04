@@ -1,6 +1,4 @@
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
-
-export function testLocalePolyfill(locale = defaultDefaultLocale) {
+export function testLocalePolyfill(locale: string) {
   const problems = [];
 
   // 1. basic presence
