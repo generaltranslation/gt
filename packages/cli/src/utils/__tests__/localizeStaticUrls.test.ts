@@ -40,8 +40,11 @@ async function localize(
     locale = 'ja',
     existingFiles,
     mapping = {},
+    images = [],
   }: {
     locale?: string;
+    /** Source images configured for translation under `files.png`. */
+    images?: string[];
     /** Restricts the files on disk (paths relative to the working directory). */
     existingFiles?: string[];
     mapping?: Record<string, string>;
@@ -60,7 +63,7 @@ async function localize(
     {
       files: {
         placeholderPaths: { mdx: ['[locale]/test.mdx'] },
-        resolvedPaths: { mdx: [SOURCE] },
+        resolvedPaths: { mdx: [SOURCE], png: images },
         transformPaths: {},
       },
       defaultLocale: 'en',
@@ -679,6 +682,85 @@ title: "Introducción"
         ).toBe(expected);
       }
     );
+  });
+
+  describe('translated images', () => {
+    const images = ['images/a.png', 'images/b.png', 'images/my file.png'];
+    const mapping = {
+      'images/a.png': 'images/ja/a.png',
+      'images/b.png': 'images/ja/b.png',
+      'images/my file.png': 'images/ja/my file.png',
+    };
+    const onDisk = ['images/ja/a.png', 'images/ja/my file.png'];
+    const options: Options = {
+      ...ROOT_HIDDEN,
+      experimentalLocalizeStaticUrls: true,
+    };
+    const localizeImages = (content: string, opts: Options = options) =>
+      localize(content, opts, { images, mapping, existingFiles: onDisk });
+
+    it.each<[string, string, string | null]>([
+      [
+        'markdown images',
+        '![A](/images/a.png "Title")',
+        '![A](/images/ja/a.png "Title")',
+      ],
+      [
+        'reference-style images',
+        '![A][a]\n\n[a]: /images/a.png',
+        '![A][a]\n\n[a]: /images/ja/a.png',
+      ],
+      [
+        'image attributes on any element',
+        '<Frame>\n  <img src="/images/a.png" alt="A" />\n</Frame>\n\n<Card img="/images/a.png" href="/images/a.png" />',
+        '<Frame>\n  <img src="/images/ja/a.png" alt="A" />\n</Frame>\n\n<Card img="/images/ja/a.png" href="/images/ja/a.png" />',
+      ],
+      [
+        'images inside expressions',
+        '<img src={"/images/a.png"} />\n\n<Gallery images={[\'/images/a.png\']} icon={<img src="/images/a.png" />} />',
+        '<img src={"/images/ja/a.png"} />\n\n<Gallery images={[\'/images/ja/a.png\']} icon={<img src="/images/ja/a.png" />} />',
+      ],
+      [
+        'frontmatter images without reformatting the frontmatter',
+        '---\ntitle:   "Page"\n"og:image": "/images/a.png"\nthumbnail:\n  background: /images/a.png\n---\n\nText',
+        '---\ntitle:   "Page"\n"og:image": "/images/ja/a.png"\nthumbnail:\n  background: /images/ja/a.png\n---\n\nText',
+      ],
+      [
+        'query strings, fragments and encoded paths',
+        '![A](/images/a.png?v=2#top) ![F](/images/my%20file.png)',
+        '![A](/images/ja/a.png?v=2#top) ![F](/images/ja/my%20file.png)',
+      ],
+      [
+        'images whose translation is not on disk, which keep the source',
+        '![B](/images/b.png) <img src="/images/b.png" /> [B](/images/b.png)',
+        null,
+      ],
+      [
+        'images not configured for translation, which keep the source',
+        '![Logo](/images/logo.svg) <img src="/images/logo.svg" /> ![R](images/a.png)',
+        null,
+      ],
+    ])('handles %s', async (_name, content, expected) => {
+      expect(await localizeImages(content)).toBe(expected);
+    });
+
+    it('localizes images in pages no docsUrlPattern matches', async () => {
+      expect(
+        await localizeImages('![A](/images/a.png)', {
+          ...DOCS,
+          experimentalLocalizeStaticUrls: true,
+        })
+      ).toBe('![A](/images/ja/a.png)');
+    });
+
+    it('leaves the default-locale pass alone', async () => {
+      expect(
+        await localize('![A](/images/a.png)', options, {
+          locale: 'en',
+          images,
+        })
+      ).toBeNull();
+    });
   });
 
   describe('configured attributes', () => {

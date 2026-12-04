@@ -1,6 +1,9 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import type { StaticLocalizationSettings } from '../types/index.js';
+import type {
+  ResolvedFiles,
+  StaticLocalizationSettings,
+} from '../types/index.js';
 import { createFileMapping } from '../formats/files/fileMapping.js';
 import micromatch from 'micromatch';
 import { unified } from 'unified';
@@ -8,12 +11,14 @@ import remarkMdx from 'remark-mdx';
 import remarkFrontmatter from 'remark-frontmatter';
 import remarkStringify from 'remark-stringify';
 import { visit } from 'unist-util-visit';
-import type { Root, Link, Literal } from 'mdast';
+import type { Root, Link, Literal, Image, Definition, Yaml } from 'mdast';
+import YAML, { isScalar } from 'yaml';
 import type { MdxJsxFlowElement, MdxJsxTextElement } from 'mdast-util-mdx-jsx';
 import { escapeHtmlInTextNodes, normalizeCJKCharacters } from 'gt-remark';
 import { parse as parseBabel } from '@babel/parser';
 import { parseMdxForRoundTrip, restoreAnchorIds } from './mdxAnchorSyntax.js';
 import { batchProcess, FILE_IO_CONCURRENCY } from './batchProcess.js';
+import { IMAGE_FILE_TYPES } from '../formats/files/supportedFiles.js';
 
 const { isMatch } = micromatch;
 
@@ -61,6 +66,94 @@ export function translationMissing(
 }
 
 /**
+ * The localized URL of an image configured for translation, `null` when its
+ * translation is not on disk, or `undefined` when the URL is not such an image.
+ */
+type ImageLocalizer = (url: string) => string | null | undefined;
+
+function toRootRelativeUrl(filePath: string): string {
+  return '/' + path.relative(process.cwd(), filePath).split(path.sep).join('/');
+}
+
+function decodeUrlPath(urlPath: string): string {
+  try {
+    return decodeURI(urlPath);
+  } catch {
+    return urlPath;
+  }
+}
+
+/**
+ * Maps root-relative URLs of images configured for translation to the URL of
+ * the locale's translated file, wherever the file mapping puts it.
+ */
+function createImageLocalizer(
+  sourceFiles: ResolvedFiles,
+  filesMap: Record<string, string>
+): ImageLocalizer | undefined {
+  const translatedFiles = new Map<string, string>();
+  for (const fileType of IMAGE_FILE_TYPES) {
+    for (const source of sourceFiles[fileType] ?? []) {
+      const translatedFile =
+        filesMap[path.relative(process.cwd(), source)] ?? filesMap[source];
+      if (translatedFile) {
+        translatedFiles.set(toRootRelativeUrl(source), translatedFile);
+      }
+    }
+  }
+  if (translatedFiles.size === 0) return undefined;
+
+  return (url) => {
+    if (!url.startsWith('/')) return undefined;
+    const urlPath = url.split(/[?#]/)[0];
+    const decodedPath = decodeUrlPath(urlPath);
+    const translatedFile = translatedFiles.get(decodedPath);
+    if (translatedFile === undefined) return undefined;
+    if (!fs.existsSync(translatedFile)) return null;
+    const translatedUrl = toRootRelativeUrl(translatedFile);
+    if (translatedUrl === decodedPath) return null;
+    return (
+      (decodedPath === urlPath ? translatedUrl : encodeURI(translatedUrl)) +
+      url.slice(urlPath.length)
+    );
+  };
+}
+
+/**
+ * Localizes frontmatter values that are image URLs, such as `og:image`,
+ * replacing only the value's own characters so the YAML keeps its formatting.
+ */
+function localizeFrontmatterImageUrls(
+  frontmatter: string,
+  transformImageUrl: (url: string) => string | null
+): string {
+  const doc = YAML.parseDocument(frontmatter, { prettyErrors: false });
+  if (doc.errors.length) return frontmatter;
+
+  const replacements: Array<{ start: number; end: number; text: string }> = [];
+  YAML.visit(doc, {
+    Scalar(key, node) {
+      if (key === 'key' || !isScalar(node) || !node.range) return;
+      if (typeof node.value !== 'string') return;
+      const [start, end] = node.range;
+      const raw = frontmatter.slice(start, end);
+      if (!raw.includes(node.value)) return;
+      const newUrl = transformImageUrl(node.value);
+      if (!newUrl) return;
+      replacements.push({ start, end, text: raw.replace(node.value, newUrl) });
+    },
+  });
+
+  let result = frontmatter;
+  replacements
+    .sort((a, b) => b.start - a.start)
+    .forEach(({ start, end, text }) => {
+      result = result.slice(0, start) + text + result.slice(end);
+    });
+  return result;
+}
+
+/**
  * Localize URL string literals that live inside an MDX expression's raw source.
  *
  * URLs can be nested arbitrarily deep inside `{...}` expressions — e.g. an
@@ -78,12 +171,16 @@ export function translationMissing(
  * Only static string literals are localized; dynamically-computed URLs
  * (template literals, identifiers, concatenation) are left untouched — a
  * fundamental limit of static localization, not a parser shortcoming.
+ *
+ * `transformImageUrl` is tried on every other string literal, so an image URL
+ * is localized whichever attribute or data structure holds it.
  */
 function localizeUrlsInExpressionSource(
   source: string,
   transformUrl: (url: string, linkType: 'markdown' | 'href') => string | null,
   urlAttributes: string[],
-  rootStringIsUrl: boolean = false
+  rootStringIsUrl: boolean = false,
+  transformImageUrl?: (url: string) => string | null
 ): string {
   if (!source.trim()) return source;
 
@@ -101,9 +198,14 @@ function localizeUrlsInExpressionSource(
   }
 
   const replacements: Array<{ start: number; end: number; text: string }> = [];
+  const visitedLiterals = new Set<number>();
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const pushLiteralReplacement = (literal: any) => {
+  const pushLiteralReplacement = (
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    literal: any,
+    transform: (url: string) => string | null = (url) =>
+      transformUrl(url, 'href')
+  ) => {
     if (
       !literal ||
       // A bare string at statement position is parsed by Babel as a
@@ -116,7 +218,9 @@ function localizeUrlsInExpressionSource(
     ) {
       return;
     }
-    const newUrl = transformUrl(literal.value, 'href');
+    if (visitedLiterals.has(literal.start)) return;
+    visitedLiterals.add(literal.start);
+    const newUrl = transform(literal.value);
     if (!newUrl) return;
     // Preserve the original quote style; URLs never contain quote chars.
     const quote = source[literal.start] === "'" ? "'" : '"';
@@ -170,6 +274,8 @@ function localizeUrlsInExpressionSource(
         pushLiteralReplacement(node.value.expression);
       }
     }
+
+    if (transformImageUrl) pushLiteralReplacement(node, transformImageUrl);
 
     for (const key in node) {
       if (
@@ -311,6 +417,8 @@ export default async function localizeStaticUrls(
         (!includeFiles || includeFiles.has(p))
     );
 
+    const localizeImage = createImageLocalizer(sourceFiles, filesMap);
+
     // Replace the placeholder path with the target path
     await batchProcess(
       targetFiles,
@@ -331,7 +439,8 @@ export default async function localizeStaticUrls(
           settings.options?.excludeStaticUrls,
           settings.options?.baseDomain,
           skipUntranslatedPages ? filesMap : undefined,
-          urlAttributes
+          urlAttributes,
+          localizeImage
         );
         // Only write the file if there were changes
         if (result.hasChanges) {
@@ -349,7 +458,7 @@ interface UrlTransformResult {
   transformedUrls: Array<{
     originalPath: string;
     newPath: string;
-    type: 'markdown' | 'href';
+    type: 'markdown' | 'href' | 'image';
   }>;
 }
 
@@ -511,18 +620,16 @@ function transformMdxUrls(
   exclude: string[] = [],
   baseDomain: string | undefined,
   localizedFiles: Record<string, string> | undefined,
-  urlAttributes: string[]
+  urlAttributes: string[],
+  localizeImage?: ImageLocalizer
 ): UrlTransformResult {
-  const transformedUrls: Array<{
-    originalPath: string;
-    newPath: string;
-    type: 'markdown' | 'href';
-  }> = [];
+  const transformedUrls: UrlTransformResult['transformedUrls'] = [];
 
   const patternHeads = getPatternHeads(pattern);
 
   // Quick check: if the file doesn't contain any pattern, skip expensive AST parsing
   if (
+    !localizeImage &&
     !patternHeads.some((patternHead) =>
       mdxContent.includes(patternHead.replace(/\/$/, ''))
     )
@@ -549,11 +656,26 @@ function transformMdxUrls(
     };
   }
 
+  const transformImageUrl = (originalUrl: string): string | null => {
+    const newUrl = localizeImage?.(originalUrl);
+    if (!newUrl) return null;
+    transformedUrls.push({
+      originalPath: originalUrl,
+      newPath: newUrl,
+      type: 'image',
+    });
+    return newUrl;
+  };
+
   // Helper function to transform URL based on pattern
   const transformUrl = (
     originalUrl: string,
     linkType: 'markdown' | 'href'
   ): string | null => {
+    // A link to a translated image follows the image, not the page URL pattern.
+    if (localizeImage?.(originalUrl) !== undefined) {
+      return transformImageUrl(originalUrl);
+    }
     // For Markdown links [text](path), only process absolute-root paths starting with '/'
     // Relative markdown links should remain relative to the current page and not be localized.
     if (linkType === 'markdown') {
@@ -668,6 +790,23 @@ function transformMdxUrls(
     }
   });
 
+  if (localizeImage) {
+    // Markdown images and reference definitions: ![alt](url), [ref]: url
+    visit(processedAst, ['image', 'definition'], (node) => {
+      const imageNode = node as Image | Definition;
+      const newUrl = imageNode.url && transformImageUrl(imageNode.url);
+      if (newUrl) imageNode.url = newUrl;
+    });
+
+    visit(processedAst, 'yaml', (node) => {
+      const yamlNode = node as Yaml;
+      yamlNode.value = localizeFrontmatterImageUrls(
+        yamlNode.value,
+        transformImageUrl
+      );
+    });
+  }
+
   // Visit JSX/HTML elements for href attributes: <a href="url"> or <Card href="url">
   visit(processedAst, ['mdxJsxFlowElement', 'mdxJsxTextElement'], (node) => {
     const jsxNode = node as MdxJsxFlowElement | MdxJsxTextElement;
@@ -677,11 +816,11 @@ function transformMdxUrls(
 
       // Plain string attribute value, e.g. <a href="/docs/x">
       if (typeof attr.value === 'string') {
-        if (isMatch(attr.name, urlAttributes)) {
-          const newUrl = transformUrl(attr.value, 'href');
-          if (newUrl) {
-            attr.value = newUrl;
-          }
+        const newUrl = isMatch(attr.name, urlAttributes)
+          ? transformUrl(attr.value, 'href')
+          : transformImageUrl(attr.value);
+        if (newUrl) {
+          attr.value = newUrl;
         }
         continue;
       }
@@ -701,7 +840,8 @@ function transformMdxUrls(
           attr.value.value,
           transformUrl,
           urlAttributes,
-          isMatch(attr.name, urlAttributes)
+          isMatch(attr.name, urlAttributes),
+          localizeImage && transformImageUrl
         );
         if (newValue !== attr.value.value) {
           attr.value.value = newValue;
@@ -718,7 +858,9 @@ function transformMdxUrls(
       const newValue = localizeUrlsInExpressionSource(
         exprNode.value,
         transformUrl,
-        urlAttributes
+        urlAttributes,
+        false,
+        localizeImage && transformImageUrl
       );
       if (newValue !== exprNode.value) {
         exprNode.value = newValue;
@@ -843,7 +985,8 @@ function localizeStaticUrlsForFile(
   exclude: string[] = [],
   baseDomain: string | undefined,
   localizedFiles: Record<string, string> | undefined,
-  urlAttributes: string[]
+  urlAttributes: string[],
+  localizeImage?: ImageLocalizer
 ): UrlTransformResult {
   // Use AST-based transformation for MDX files
   return transformMdxUrls(
@@ -855,7 +998,8 @@ function localizeStaticUrlsForFile(
     exclude,
     baseDomain || '',
     localizedFiles,
-    urlAttributes
+    urlAttributes,
+    localizeImage
   );
 }
 
