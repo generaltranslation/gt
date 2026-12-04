@@ -216,7 +216,7 @@ describe('gt-react package exports', () => {
           assert.equal(client.t, pure.t);
           assert.equal(client.m, pure.m);
           assert.deepEqual(
-            Object.keys(client).filter((name) => name !== 't' && name !== 'm').sort(),
+            Object.keys(client).filter((name) => !['t', 'm', 'getLocale', 'setLocale', 'onLocaleChange'].includes(name)).sort(),
             Object.keys(server).sort()
           );
           assert.equal('t' in rsc, false);

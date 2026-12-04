@@ -40,9 +40,10 @@ function translate(
 }
 
 /**
- * Translates a message tree with the current locale. Only in an app set up
- * with initializeGTSPA(), where it also works at module level. Elsewhere,
- * components use useGT(), and a request on a server getGT().
+ * Translates a message tree with the current locale, for code outside
+ * components in the browser or in a native app, such as an event handler or
+ * a store. Components use useGT(), which renders again when the locale
+ * changes, and a request on a server uses getGT().
  *
  * @example
  * t`Hello, ${{ name }}!`;
@@ -56,7 +57,7 @@ export const t = ((
   if (isPrecomputedMessage(first)) {
     // Read once here, where a GT would read each through a function.
     const config = getI18nConfig();
-    const spa = config.getRenderStrategy() === 'SPA';
+    const spa = isSpa();
     if (!spa) {
       reportServerRenderedUse({
         name: 't',

@@ -1,12 +1,21 @@
 import { getRuntimeEnvironment } from 'gt-i18n/internal';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
+import { keepsOneUsersLocale } from '../../condition-store/conditionStorage';
+import {
+  getReadonlyConditionStore,
+  isReadonlyConditionStoreInitialized,
+} from '../../condition-store/singleton-operations';
 import { getI18nConfig } from '../../setup/i18nConfig';
 
-// Only an app set up with initializeGTSPA() knows its locale and has its
-// catalog loaded wherever t and m run, module level included. Elsewhere the
-// locale belongs to a request, which the getters read, or to a provider, which
-// only the hooks read.
-export const isSpa = () => getI18nConfig().getRenderStrategy() === 'SPA';
+// t and m read the locale when they are called, so they are for a setup whose
+// condition store holds the one locale of the program at any time: an app set
+// up with initializeGTSPA(), or a browser or native app whose initializeGT()
+// created its store. On a server the locale belongs to a request, which the
+// getters read.
+export const isSpa = () =>
+  getI18nConfig().getRenderStrategy() === 'SPA' ||
+  (isReadonlyConditionStoreInitialized() &&
+    keepsOneUsersLocale(getReadonlyConditionStore()));
 
 export function reportServerRenderedUse({
   name,
@@ -21,7 +30,7 @@ export function reportServerRenderedUse({
   const diagnostic = createDiagnosticMessage({
     source: '@generaltranslation/react-core',
     severity: 'Error',
-    whatHappened: `${name}() is only available in an app set up with initializeGTSPA()`,
+    whatHappened: `${name}() is only available where one condition store keeps the locale, as in the browser or in a native app`,
     fix,
     wayOut: development ? undefined : 'The source message was rendered',
     details: message === undefined ? undefined : `Message: "${message}"`,

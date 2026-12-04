@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { initializeI18nConfig } from '../../setup/i18nConfig';
 import {
+  createStoredConditionStore,
   readConditions,
   saveConditions,
   type ConditionStorage,
 } from '../conditionStorage';
+import { getReadonlyConditionStore } from '../singleton-operations';
 
 function resetConfig() {
   Reflect.deleteProperty(globalThis, '__generaltranslation');
@@ -68,5 +70,24 @@ describe('condition storage', () => {
 
     expect(Object.fromEntries(values)).toEqual({ 'app.region': '' });
     expect(readConditions(storage).region).toBeUndefined();
+  });
+
+  it('leaves a condition as it was when the storage fails to save it', () => {
+    const { storage } = createStorage({ 'app.locale': 'de' });
+    createStoredConditionStore({
+      ...storage,
+      set: () => {
+        throw new Error('full');
+      },
+    });
+    const conditionStore = getReadonlyConditionStore();
+
+    expect(() => conditionStore.setLocale('fr')).toThrow('full');
+    expect(() => conditionStore.setRegion('AT')).toThrow('full');
+    expect(() => conditionStore.setEnableI18n(false)).toThrow('full');
+
+    expect(conditionStore.getLocale()).toBe('de');
+    expect(conditionStore.getRegion()).toBeUndefined();
+    expect(conditionStore.getEnableI18n()).toBe(true);
   });
 });

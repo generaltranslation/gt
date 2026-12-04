@@ -73,6 +73,9 @@ export {
   getLocales,
   resolveCanonicalLocale,
   getVersionId,
+  getLocale,
+  setLocale,
+  onLocaleChange,
 } from 'gt-i18n';
 export {
   getTranslationsSnapshot,

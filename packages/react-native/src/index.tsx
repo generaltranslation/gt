@@ -34,8 +34,14 @@ export {
 export { useLocaleSelector, useRegionSelector } from './hooks/selectors';
 
 // ===== Functions ===== //
-// No t, m, getGT() or getMessages(): the provider keeps the locale here, so only components know it. Use useGT() and useMessages().
-export { getTranslationsSnapshot } from '@generaltranslation/react-core/pure';
+export {
+  getTranslationsSnapshot,
+  getGT,
+  getMessages,
+  t,
+  m,
+} from '@generaltranslation/react-core/pure';
+export { setLocale, onLocaleChange } from 'gt-i18n';
 export {
   msg,
   isMsg,

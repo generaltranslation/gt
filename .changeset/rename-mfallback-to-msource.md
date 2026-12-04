@@ -16,6 +16,6 @@ const title = msg('Keyboard shortcuts');
 const searchText = mSource(title).toLowerCase();
 ```
 
-It is not a stand-in for a translated `m`. To render the current locale, use `useMessages()` in a component, `const m = await getMessages()` in a request, which is also what `gt-node` has, and the exported `m` in a program with no provider.
+It is not a stand-in for a translated `m`. To render the current locale, use `useMessages()` in a component, `const m = await getMessages()` in a request, which is also what `gt-node` has, and the exported `m` outside components in the browser, in a native app and in a `gt-i18n` program.
 
 Migration: `mFallback` → `mSource`, from the same package.
