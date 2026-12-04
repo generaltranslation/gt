@@ -46,14 +46,11 @@ export const FileFormat = {
   RESX: 'RESX',
   PNG: 'PNG',
   JPEG: 'JPEG',
-  MP4: 'MP4',
   WEBP: 'WEBP',
   TIFF: 'TIFF',
   BMP: 'BMP',
   AVIF: 'AVIF',
   HEIC: 'HEIC',
-  GIF: 'GIF',
-  MP3: 'MP3',
 } as const;
 
 export type FileFormat = (typeof FileFormat)[keyof typeof FileFormat];
@@ -2672,14 +2669,11 @@ export type UploadSourceFilesData = {
           | 'RESX'
           | 'PNG'
           | 'JPEG'
-          | 'MP4'
           | 'WEBP'
           | 'TIFF'
           | 'BMP'
           | 'AVIF'
-          | 'HEIC'
-          | 'GIF'
-          | 'MP3';
+          | 'HEIC';
         dataFormat?: string;
         locale: string;
         fileId?: string;
@@ -2809,14 +2803,11 @@ export type EnqueueFileTranslationsData = {
         | 'RESX'
         | 'PNG'
         | 'JPEG'
-        | 'MP4'
         | 'WEBP'
         | 'TIFF'
         | 'BMP'
         | 'AVIF'
-        | 'HEIC'
-        | 'GIF'
-        | 'MP3';
+        | 'HEIC';
     }>;
     targetLocales?: Array<string>;
     sourceLocale?: string;
@@ -2975,14 +2966,11 @@ export type UploadTranslationsData = {
           | 'RESX'
           | 'PNG'
           | 'JPEG'
-          | 'MP4'
           | 'WEBP'
           | 'TIFF'
           | 'BMP'
           | 'AVIF'
-          | 'HEIC'
-          | 'GIF'
-          | 'MP3';
+          | 'HEIC';
         dataFormat?: string;
         locale: string;
         fileId?: string;
@@ -3026,14 +3014,11 @@ export type UploadTranslationsData = {
           | 'RESX'
           | 'PNG'
           | 'JPEG'
-          | 'MP4'
           | 'WEBP'
           | 'TIFF'
           | 'BMP'
           | 'AVIF'
-          | 'HEIC'
-          | 'GIF'
-          | 'MP3';
+          | 'HEIC';
         dataFormat?: string;
         locale: string;
         transformFormat?:
@@ -3059,14 +3044,11 @@ export type UploadTranslationsData = {
           | 'RESX'
           | 'PNG'
           | 'JPEG'
-          | 'MP4'
           | 'WEBP'
           | 'TIFF'
           | 'BMP'
           | 'AVIF'
-          | 'HEIC'
-          | 'GIF'
-          | 'MP3';
+          | 'HEIC';
       }>;
     }>;
     sourceLocale?: string;

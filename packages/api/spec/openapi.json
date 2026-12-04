@@ -112,14 +112,11 @@
           "RESX",
           "PNG",
           "JPEG",
-          "MP4",
           "WEBP",
           "TIFF",
           "BMP",
           "AVIF",
-          "HEIC",
-          "GIF",
-          "MP3"
+          "HEIC"
         ]
       },
       "JsonObject": {
@@ -8408,14 +8405,11 @@
                                 "RESX",
                                 "PNG",
                                 "JPEG",
-                                "MP4",
                                 "WEBP",
                                 "TIFF",
                                 "BMP",
                                 "AVIF",
-                                "HEIC",
-                                "GIF",
-                                "MP3"
+                                "HEIC"
                               ]
                             },
                             "dataFormat": {
@@ -8763,14 +8757,11 @@
                             "RESX",
                             "PNG",
                             "JPEG",
-                            "MP4",
                             "WEBP",
                             "TIFF",
                             "BMP",
                             "AVIF",
-                            "HEIC",
-                            "GIF",
-                            "MP3"
+                            "HEIC"
                           ]
                         }
                       },
@@ -9229,14 +9220,11 @@
                                 "RESX",
                                 "PNG",
                                 "JPEG",
-                                "MP4",
                                 "WEBP",
                                 "TIFF",
                                 "BMP",
                                 "AVIF",
-                                "HEIC",
-                                "GIF",
-                                "MP3"
+                                "HEIC"
                               ]
                             },
                             "dataFormat": {
@@ -9325,14 +9313,11 @@
                                   "RESX",
                                   "PNG",
                                   "JPEG",
-                                  "MP4",
                                   "WEBP",
                                   "TIFF",
                                   "BMP",
                                   "AVIF",
-                                  "HEIC",
-                                  "GIF",
-                                  "MP3"
+                                  "HEIC"
                                 ]
                               },
                               "dataFormat": {
@@ -9367,14 +9352,11 @@
                                   "RESX",
                                   "PNG",
                                   "JPEG",
-                                  "MP4",
                                   "WEBP",
                                   "TIFF",
                                   "BMP",
                                   "AVIF",
-                                  "HEIC",
-                                  "GIF",
-                                  "MP3"
+                                  "HEIC"
                                 ]
                               }
                             },

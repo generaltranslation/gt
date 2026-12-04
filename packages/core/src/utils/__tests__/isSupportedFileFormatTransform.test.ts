@@ -30,7 +30,6 @@ describe('isSupportedFileFormatTransform', () => {
     'BMP',
     'AVIF',
     'HEIC',
-    'GIF',
   ];
 
   it('supports identity transforms by default', () => {

@@ -42,7 +42,6 @@ export const CONFIG_FILE_TYPE_TO_FILE_FORMAT = {
   bmp: 'BMP',
   avif: 'AVIF',
   heic: 'HEIC',
-  gif: 'GIF',
 } as const satisfies Record<SupportedFileExtension, FileFormat>;
 
 /**
@@ -73,7 +72,6 @@ export const FILE_FORMAT_TO_CONFIG_FILE_TYPE = {
   BMP: 'bmp',
   AVIF: 'avif',
   HEIC: 'heic',
-  GIF: 'gif',
 } as const satisfies Partial<Record<FileFormat, SupportedFileExtension>>;
 
 /**
@@ -107,9 +105,6 @@ const FILE_FORMAT_EXTENSIONS = {
   BMP: 'bmp',
   AVIF: 'avif',
   HEIC: 'heic',
-  GIF: 'gif',
-  MP4: 'mp4',
-  MP3: 'mp3',
 } as const satisfies Record<FileFormat, string>;
 
 /**
