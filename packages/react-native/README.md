@@ -67,4 +67,27 @@ export default function App() {
 }
 ```
 
+## Translating outside components
+
+`initializeGT()` creates one condition store for the app. It keeps the locale, starts from what the user saved, then the device's languages, and saves each change. `<GTProvider>` follows it, and the exported `t`, `m` and `getLocale()` read it, so outside components they render what is on screen.
+
+```tsx
+import { Alert } from 'react-native';
+import { m, msg, onLocaleChange, setLocale } from 'gt-react-native';
+
+const saved = msg('Saved'); // defining: msg, anywhere
+
+export function notifySaved() {
+  Alert.alert(m(saved)); // reacting, outside components: the exported m
+}
+
+onLocaleChange(() => rebuildShortcuts()); // text that was already produced
+
+export async function chooseGerman() {
+  await setLocale('de'); // changes once the translations have loaded
+}
+```
+
+In components, use `<T>`, `useGT()` and `useMessages()`: the exported `t` and `m` do not render a component again when the locale changes. At module level, write the message with `msg()` and render it with `m()` where it is shown.
+
 See the [full documentation](https://generaltranslation.com/docs/react-native) for guides and API reference.

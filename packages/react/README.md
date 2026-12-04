@@ -42,4 +42,88 @@ export default function App() {
 }
 ```
 
+## Which function where
+
+Pick by what the code is doing:
+
+| What the code is doing                                             | Use                                             |
+| ------------------------------------------------------------------ | ----------------------------------------------- |
+| Rendering, in a component or a hook                                | `<T>`, `useGT()` and `useMessages()`            |
+| Reacting, outside components: an event handler, a store, a toast   | The exported `t` and `m`                        |
+| Writing text again that was already produced, such as a page title | `onLocaleChange(fn)`                            |
+| Defining a message at module level                                 | `msg()`. Render it with `m()` where it is shown |
+| Rendering source text on purpose, such as for a search index       | `mSource(message)`                              |
+
+```tsx
+import { m, msg, useMessages } from 'gt-react';
+
+export const title = msg('Settings'); // defining: msg, anywhere
+
+function Header() {
+  const m = useMessages(); // rendering: the hook
+  return <h1>{m(title)}</h1>;
+}
+
+export function notifySaved() {
+  toast(m(msg('Saved'))); // reacting: the exported m
+}
+```
+
+Text that was already produced is written again in a listener, set up in the entry module after `initializeGT()`:
+
+```ts
+import { initializeGT, m, onLocaleChange } from 'gt-react';
+import { title } from './Header';
+
+initializeGT({ ...gtConfig, loadTranslations });
+
+const writeTitle = () => {
+  document.title = m(title);
+};
+writeTitle();
+// Runs when the locale changes, and once when the first locale's translations have loaded.
+onLocaleChange(writeTitle);
+```
+
+### How it works
+
+`initializeGT()` creates one condition store for the page. It keeps the locale, the region and whether translation is on, starts from what the visitor saved in cookies, then the browser's languages, and saves each change.
+
+- **`<GTProvider>` follows the store** and renders its components again when it changes.
+- **The exported `t`, `m` and `getLocale()` read the store** when they are called, so outside components they render what is on screen.
+- **`setLocale()` and `useSetLocale()` change it** once the locale's translations have loaded, so nothing renders a locale that is still loading. The page is not reloaded.
+
+```ts
+import { setLocale } from 'gt-react';
+
+async function chooseGerman() {
+  await setLocale('de'); // components, t and m are German from here on
+}
+```
+
+The exported `t` and `m` are not for components or module level. In a component they render the locale of the store once, and do not render the component again when it changes. At module level they run once. The `translation-function-placement` rule of [`@generaltranslation/react-core-linter`](https://www.npmjs.com/package/@generaltranslation/react-core-linter) reports both.
+
+Until the first locale's translations have loaded, `t` and `m` render the source text. `onLocaleChange()` listeners run once when they are in, and `await setLocale(getLocale())` waits for them.
+
+A `locale` prop on `<GTProvider>` overrides the locale for the components below it, such as for a preview in another language. The store, and `t` and `m` outside components, are left as they are.
+
+The exported `t`, `m`, `getLocale()`, `setLocale()` and `onLocaleChange()` are for the browser, and the entries of `gt-react` that a server loads do not export them. On a server the locale belongs to a request, which the hooks read. In an app that also renders on a server, import the five only in modules that the browser alone loads, and share messages as `msg()`.
+
+### With `initializeGTSPA()`
+
+An app set up with `initializeGTSPA()` has no provider. It loads its translations before anything renders and reloads the page to change locale, so the exported `t` is valid everywhere, module level included. The entry module awaits `initializeGTSPA()` and only then imports the app:
+
+```ts
+// index.ts
+import { initializeGTSPA } from 'gt-react';
+
+await initializeGTSPA({ ...gtConfig, loadTranslations });
+// A static import would run the app's modules, and their module-level t, first.
+await import('./app'); // the module that mounts React
+```
+
+Set the lint rule's `spa` option for such an app.
+
+In unit tests, map `gt-react` to `gt-react/testing`: it needs no setup and no provider, and its `initializeGT({ locale, translations })` renders a catalog.
+
 See the [full documentation](https://generaltranslation.com/docs/react) for guides and API reference.

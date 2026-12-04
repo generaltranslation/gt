@@ -1,8 +1,8 @@
 import { LocaleSelector, T, Var, t, useLocale } from 'gt-react';
 
-// A module-level t`...` string. t() works only in client-rendered (SPA) apps
-// like this one. Switching locales reloads the page, so this line
-// re-evaluates with the new locale on every switch.
+// A module-level t`...` string, which is valid only in an app set up with
+// initializeGTSPA(), like this one. Switching locales reloads the page, so
+// this line re-evaluates with the new locale on every switch.
 const tagline = t`Internationalized at build time, translated in the browser.`;
 
 function Demo() {
