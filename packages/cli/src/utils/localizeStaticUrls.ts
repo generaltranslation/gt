@@ -82,10 +82,23 @@ function toRootRelativeUrl(filePath: string): string {
 
 function decodeUrlPath(urlPath: string): string {
   try {
-    return decodeURI(urlPath);
+    return urlPath.split('/').map(decodeURIComponent).join('/');
   } catch {
     return urlPath;
   }
+}
+
+function percentEncode(char: string): string {
+  return `%${char.charCodeAt(0).toString(16).toUpperCase()}`;
+}
+
+function encodeUrlPath(urlPath: string): string {
+  return urlPath
+    .split('/')
+    .map((segment) =>
+      encodeURIComponent(segment).replace(/['()]/g, percentEncode)
+    )
+    .join('/');
 }
 
 /**
@@ -97,12 +110,14 @@ function createAssetLocalizer(
   filesMap: Record<string, string>
 ): AssetLocalizer | undefined {
   const translatedFiles = new Map<string, string>();
+  const translatedUrls = new Set<string>();
   for (const fileType of STATIC_ASSET_FILE_TYPES) {
     for (const source of sourceFiles[fileType] ?? []) {
       const translatedFile =
         filesMap[path.relative(process.cwd(), source)] ?? filesMap[source];
       if (translatedFile) {
         translatedFiles.set(toRootRelativeUrl(source), translatedFile);
+        translatedUrls.add(toRootRelativeUrl(translatedFile));
       }
     }
   }
@@ -113,13 +128,18 @@ function createAssetLocalizer(
     const urlPath = url.split(/[?#]/)[0];
     const decodedPath = decodeUrlPath(urlPath);
     const translatedFile = translatedFiles.get(decodedPath);
-    if (translatedFile === undefined) return undefined;
+    if (translatedFile === undefined) {
+      // An already localized asset URL is not a page link.
+      return translatedUrls.has(decodedPath) ? null : undefined;
+    }
     if (!fs.existsSync(translatedFile)) return null;
     const translatedUrl = toRootRelativeUrl(translatedFile);
     if (translatedUrl === decodedPath) return null;
+    // Quotes stay encoded so the URL is safe inside any quoted value.
     return (
-      (decodedPath === urlPath ? translatedUrl : encodeURI(translatedUrl)) +
-      url.slice(urlPath.length)
+      (decodedPath === urlPath
+        ? translatedUrl.replace(/['"]/g, percentEncode)
+        : encodeUrlPath(translatedUrl)) + url.slice(urlPath.length)
     );
   };
 }
@@ -189,16 +209,30 @@ function localizeUrlsInExpressionSource(
   if (!source.trim()) return source;
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let ast: any;
-  try {
-    ast = parseBabel(source, {
+  const parse = (code: string): any =>
+    parseBabel(code, {
       sourceType: 'module',
       errorRecovery: true,
       plugins: ['jsx', 'typescript'],
     });
+
+  // Parenthesized, the source parses as an expression, so `{ src: "/a.png" }`
+  // is an object and not a block. Sources that are not one expression fall
+  // back to parsing as written.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let ast: any;
+  let offset = 1;
+  try {
+    ast = parse(`(${source}\n)`);
+    if (ast.errors?.length) throw new Error('Not a single expression');
   } catch {
-    // Dynamic / unparseable expression — leave it untouched.
-    return source;
+    offset = 0;
+    try {
+      ast = parse(source);
+    } catch {
+      // Dynamic / unparseable expression — leave it untouched.
+      return source;
+    }
   }
 
   const replacements: Array<{ start: number; end: number; text: string }> = [];
@@ -226,10 +260,10 @@ function localizeUrlsInExpressionSource(
     const newUrl = transformUrl(literal.value, position);
     if (!newUrl) return;
     // Preserve the original quote style; URLs never contain quote chars.
-    const quote = source[literal.start] === "'" ? "'" : '"';
+    const quote = source[literal.start - offset] === "'" ? "'" : '"';
     replacements.push({
-      start: literal.start,
-      end: literal.end,
+      start: literal.start - offset,
+      end: literal.end - offset,
       text: `${quote}${newUrl}${quote}`,
     });
   };

@@ -685,13 +685,23 @@ title: "Introducción"
   });
 
   describe('translated static assets', () => {
-    const images = ['images/a.png', 'images/b.png', 'images/my file.png'];
+    const images = [
+      'images/a.png',
+      'images/b.png',
+      'images/my file.png',
+      "images/what's#1.png",
+    ];
     const mapping = {
       'images/a.png': 'images/ja/a.png',
       'images/b.png': 'images/ja/b.png',
       'images/my file.png': 'images/ja/my file.png',
+      "images/what's#1.png": "images/ja/what's#1.png",
     };
-    const onDisk = ['images/ja/a.png', 'images/ja/my file.png'];
+    const onDisk = [
+      'images/ja/a.png',
+      'images/ja/my file.png',
+      "images/ja/what's#1.png",
+    ];
     const options: Options = {
       ...ROOT_HIDDEN,
       experimentalLocalizeStaticUrls: true,
@@ -731,6 +741,16 @@ title: "Introducción"
         '![A](/images/ja/a.png?v=2#top) ![F](/images/ja/my%20file.png)',
       ],
       [
+        'object-valued props',
+        '<Hero image={{ src: "/images/a.png", alt: "A" }} />',
+        '<Hero image={{ src: "/images/ja/a.png", alt: "A" }} />',
+      ],
+      [
+        'quotes and reserved characters in file names',
+        "<img src={'/images/what%27s%231.png'} />\n\n<img src=\"/images/what's%231.png\" />",
+        '<img src={\'/images/ja/what%27s%231.png\'} />\n\n<img src="/images/ja/what%27s%231.png" />',
+      ],
+      [
         'images whose translation is not on disk, which keep the source',
         '![B](/images/b.png) <img src="/images/b.png" /> [B](/images/b.png)',
         null,
@@ -742,6 +762,21 @@ title: "Introducción"
       ],
     ])('handles %s', async (_name, content, expected) => {
       expect(await localizeImages(content)).toBe(expected);
+    });
+
+    it('leaves its own output unchanged on a second pass', async () => {
+      const localized = [
+        '---',
+        '"og:image": "/images/ja/a.png"',
+        '---',
+        '',
+        '![A](/images/ja/a.png) [A](/images/ja/a.png)',
+        '',
+        '<Card img="/images/ja/a.png" href="/images/ja/a.png" />',
+        '',
+        '<Hero image={{ src: "/images/ja/a.png" }} link={<a href="/images/ja/a.png">A</a>} />',
+      ].join('\n');
+      expect(await localizeImages(localized)).toBeNull();
     });
 
     it('localizes images in pages no docsUrlPattern matches', async () => {
