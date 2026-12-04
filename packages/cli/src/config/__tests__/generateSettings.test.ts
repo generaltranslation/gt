@@ -232,9 +232,37 @@ describe('generateSettings - composite patterns', () => {
     );
   });
 
+  it('exits when neither the config nor --default-locale names a default locale, unless the command can run before setup', async () => {
+    mockResolveConfig.mockReturnValue({
+      config: { locales: ['fr'] },
+      path: '/test/gt.config.json',
+    });
+
+    await generateSettings({}, '/test/cwd');
+    expect(vi.mocked(logErrorAndExit)).toHaveBeenCalledWith(
+      expect.stringContaining('No default locale was found')
+    );
+
+    vi.mocked(logErrorAndExit).mockClear();
+    expect(
+      (await generateSettings({ defaultLocale: 'de' }, '/test/cwd'))
+        .defaultLocale
+    ).toBe('de');
+    const settings = await generateSettings({}, '/test/cwd', {
+      beforeSetup: true,
+    });
+    expect(settings.defaultLocale).toBeUndefined();
+    expect(vi.mocked(logErrorAndExit)).not.toHaveBeenCalled();
+  });
+
   it('reads tag and tagMessage from the config', async () => {
     mockResolveConfig.mockReturnValueOnce({
-      config: { locales: ['fr'], tag: 'release', tagMessage: 'Launch' },
+      config: {
+        defaultLocale: 'en',
+        locales: ['fr'],
+        tag: 'release',
+        tagMessage: 'Launch',
+      },
       path: '/test/gt.config.json',
     });
 
@@ -331,7 +359,7 @@ describe('generateSettings - composite patterns', () => {
 
   it('sends requests to GT_API_URL over the configured base URL', async () => {
     mockResolveConfig.mockReturnValue({
-      config: { baseUrl: 'https://configured.example' },
+      config: { defaultLocale: 'en', baseUrl: 'https://configured.example' },
       path: '/test/gt.config.json',
     });
     expect((await generateSettings({}, '/test/cwd')).baseUrl).toBe(
