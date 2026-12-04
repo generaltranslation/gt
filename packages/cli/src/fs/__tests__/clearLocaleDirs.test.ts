@@ -84,6 +84,22 @@ describe('clearLocaleDirs', () => {
     ).resolves.toBeUndefined();
   });
 
+  it('keeps locale directories that hold pending files', async () => {
+    const filePaths = await writeFiles(['docs/es/a.mdx', 'docs/fr/a.mdx']);
+    // docs/es/b.mdx is still processing, so docs/es keeps its files.
+    const pendingFiles = await writeFiles(['docs/es/b.mdx']);
+
+    await clearLocaleDirs(
+      filePaths,
+      ['es', 'fr'],
+      undefined,
+      testDir,
+      pendingFiles
+    );
+
+    expect(await remaining()).toEqual(['docs/es/a.mdx', 'docs/es/b.mdx']);
+  });
+
   describe('with exclude patterns', () => {
     it('keeps files matching [locale] patterns and removes emptied directories', async () => {
       const filePaths = await writeFiles([
