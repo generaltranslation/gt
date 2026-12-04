@@ -200,6 +200,19 @@ describe('processSharedStaticAssets', () => {
       expect(fs.promises.rename).toHaveBeenCalledWith(ASSET, destination);
     });
 
+    it('leaves an image configured for translation where it is', async () => {
+      const shared = '/project/docs/api/img/logo.png';
+      vi.mocked(fg.sync).mockReturnValue([ASSET, shared]);
+      const settings = settingsWith(sharedConfig());
+      settings.files.resolvedPaths.png = [ASSET];
+
+      await processSharedStaticAssets(settings);
+
+      expect(vi.mocked(fs.promises.rename).mock.calls).toEqual([
+        [shared, '/project/public/shared/docs/api/img/logo.png'],
+      ]);
+    });
+
     it('leaves an asset that is already in outDir where it is', async () => {
       vi.mocked(fg.sync).mockReturnValue([MOVED]);
       // Resolve the asset's destination back onto itself, as node:path would
@@ -390,6 +403,23 @@ describe('mirrorAssetsToLocales', () => {
     await mirrorAssetsToLocales(mirrorSettings(['docs/**/images/**/*']));
 
     expect(fs.promises.copyFile).not.toHaveBeenCalled();
+  });
+
+  it('leaves an image configured for translation to its downloaded translation', async () => {
+    const translated = '/project/docs/images/cover.png';
+    const shared = '/project/docs/images/logo.png';
+    vi.mocked(fg.sync).mockReturnValue([translated, shared]);
+    vi.mocked(createFileMapping).mockReturnValue({
+      fr: { 'docs/page.mdx': 'i18n/fr/docs/page.mdx' },
+    });
+    const settings = mirrorSettings(['docs/**/images/**/*']);
+    settings.files.resolvedPaths.png = [translated];
+
+    await mirrorAssetsToLocales(settings);
+
+    expect(vi.mocked(fs.promises.copyFile).mock.calls).toEqual([
+      [shared, '/project/i18n/fr/docs/images/logo.png'],
+    ]);
   });
 
   it('does nothing without a files config', async () => {

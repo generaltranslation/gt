@@ -11,6 +11,7 @@ import type { Literal, Root } from 'mdast';
 import { escapeHtmlInTextNodes, normalizeCJKCharacters } from 'gt-remark';
 import type { Settings } from '../types/index.js';
 import { createFileMapping } from '../formats/files/fileMapping.js';
+import { IMAGE_FILE_TYPES } from '../formats/files/supportedFiles.js';
 import { TEMPLATE_FILE_NAME } from './constants.js';
 import { batchProcess, FILE_IO_CONCURRENCY } from './batchProcess.js';
 
@@ -219,12 +220,31 @@ function rewriteMdxContent(
   }
 }
 
-function resolveAssetPaths(include: string[], cwd: string): Set<string> {
+/** An image configured for translation gets its own file per locale, so it is not shared across them. */
+function translatedImagePaths(settings: Settings): Set<string> {
+  const paths = new Set<string>();
+  for (const fileType of IMAGE_FILE_TYPES) {
+    for (const filePath of settings.files?.resolvedPaths?.[fileType] ?? []) {
+      paths.add(path.normalize(filePath));
+    }
+  }
+  return paths;
+}
+
+function resolveAssetPaths(
+  include: string[],
+  cwd: string,
+  settings: Settings
+): Set<string> {
+  const translated = translatedImagePaths(settings);
   const assetPaths = new Set<string>();
   for (let pattern of include) {
     if (pattern.startsWith('/')) pattern = pattern.slice(1);
     const matches = fg.sync(path.resolve(cwd, pattern), { absolute: true });
-    for (const m of matches) assetPaths.add(path.normalize(m));
+    for (const m of matches) {
+      const assetPath = path.normalize(m);
+      if (!translated.has(assetPath)) assetPaths.add(assetPath);
+    }
   }
   return assetPaths;
 }
@@ -238,7 +258,7 @@ export async function mirrorAssetsToLocales(settings: Settings) {
   const include = toArray(cfg.include);
   if (include.length === 0) return;
 
-  const assetPaths = resolveAssetPaths(include, cwd);
+  const assetPaths = resolveAssetPaths(include, cwd, settings);
   if (assetPaths.size === 0) return;
 
   const { resolvedPaths, placeholderPaths, transformPaths, transformFormats } =
@@ -355,7 +375,7 @@ export default async function processSharedStaticAssets(settings: Settings) {
   if (include.length === 0) return;
 
   // Resolve assets
-  const assetPaths = resolveAssetPaths(include, cwd);
+  const assetPaths = resolveAssetPaths(include, cwd, settings);
   if (assetPaths.size === 0) return;
 
   if (!cfg.outDir) return;
