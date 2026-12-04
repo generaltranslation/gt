@@ -11,6 +11,14 @@ const invalidTimeoutError = createDiagnosticMessage({
   whatHappened: 'Timeout must be a non-negative whole number of seconds',
 });
 
+/** The flag a command that reads locales takes in place of `defaultLocale` in gt.config.json, which its error for a missing one names. */
+export function attachDefaultLocaleFlag(command: Command) {
+  return command.option(
+    '--default-locale <locale>',
+    'Default locale (e.g., en)'
+  );
+}
+
 export function attachSharedFlags(command: Command) {
   command
     .option(
@@ -24,9 +32,12 @@ export function attachSharedFlags(command: Command) {
 }
 
 export function attachTranslateFlags(command: Command) {
-  attachSharedFlags(command)
-    .option('--version-id <id>', 'General Translation version ID')
-    .option('--default-locale <locale>', 'Default locale (e.g., en)')
+  attachDefaultLocaleFlag(
+    attachSharedFlags(command).option(
+      '--version-id <id>',
+      'General Translation version ID'
+    )
+  )
     .option(
       '--locales <locales...>',
       'Space-separated list of locales (e.g., en fr es)'
@@ -156,10 +167,12 @@ function attachInlineContentParsingFlags(
  */
 export function attachValidateFlags(command: Command, sourceHelp?: string) {
   return attachInlineContentParsingFlags(
-    command.option(
-      '-c, --config <path>',
-      'Filepath to config file, by default gt.config.json',
-      findFilepath(['gt.config.json'])
+    attachDefaultLocaleFlag(
+      command.option(
+        '-c, --config <path>',
+        'Filepath to config file, by default gt.config.json',
+        findFilepath(['gt.config.json'])
+      )
     ),
     sourceHelp
   );

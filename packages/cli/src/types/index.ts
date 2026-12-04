@@ -102,6 +102,11 @@ export type WrapOptions = {
   addGTProvider: boolean;
 };
 
+/** The settings of a command that can run before a project is set up: no default locale is required of it. */
+export type SettingsBeforeSetup = Omit<Settings, 'defaultLocale'> & {
+  defaultLocale?: string;
+};
+
 export type SetupOptions = {
   src?: string[];
   config: string;

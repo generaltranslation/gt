@@ -1,16 +1,21 @@
 import { displayProjectId, logErrorAndExit } from '../console/logging.js';
+import { noDefaultLocaleError } from '../console/index.js';
 import {
   type GTConfigFile,
   loadConfig,
   parseConfig,
   withJsonExtension,
 } from '../fs/config/loadConfig.js';
-import { FilesOptions, JsonSchema, Settings } from '../types/index.js';
+import {
+  FilesOptions,
+  JsonSchema,
+  Settings,
+  SettingsBeforeSetup,
+} from '../types/index.js';
 import {
   defaultDashboardUrl,
   resolveCredentials,
 } from 'generaltranslation/internal';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 import { resolveFiles } from '../fs/config/parseFilesConfig.js';
 import { validateSettings } from './validateSettings.js';
 import { DEFAULT_GIT_REMOTE_NAME } from '../utils/constants.js';
@@ -81,16 +86,31 @@ type GenerateSettingsInput = Partial<Omit<Settings, 'tag'>> & {
  * @param options - Additional options
  * @param options.requireConfig - If true, exit with an error when no config file is found
  * @param options.resolvedConfig - Config content to validate instead of the file, e.g. what setup is about to write
+ * @param options.beforeSetup - For a command that can run before a project is set up: no default locale is required of it
  * @returns The generated settings
  */
+export async function generateSettings(
+  flags: GenerateSettingsInput,
+  cwd: string | undefined,
+  options: { beforeSetup: true }
+): Promise<SettingsBeforeSetup>;
+export async function generateSettings(
+  flags: GenerateSettingsInput,
+  cwd?: string,
+  options?: {
+    requireConfig?: boolean;
+    resolvedConfig?: Record<string, unknown>;
+  }
+): Promise<Settings>;
 export async function generateSettings(
   flags: GenerateSettingsInput,
   cwd: string = process.cwd(),
   options?: {
     requireConfig?: boolean;
     resolvedConfig?: Record<string, unknown>;
+    beforeSetup?: boolean;
   }
-): Promise<Settings> {
+): Promise<Settings | SettingsBeforeSetup> {
   // Load config file
   let gtConfig: GTConfigFile = {};
 
@@ -191,9 +211,10 @@ export async function generateSettings(
     );
   }
 
-  // Add defaultLocale if not provided
-  mergedOptions.defaultLocale =
-    mergedOptions.defaultLocale || defaultDefaultLocale;
+  // No language is assumed for the source: a command that reads locales needs the config or --default-locale to name one.
+  if (!mergedOptions.defaultLocale && !options?.beforeSetup) {
+    return logErrorAndExit(noDefaultLocaleError);
+  }
 
   // merge locales
   mergedOptions.locales = Array.from(
