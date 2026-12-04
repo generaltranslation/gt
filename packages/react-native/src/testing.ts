@@ -9,8 +9,6 @@ import { createElement, Fragment } from 'react';
 import type { GTProviderProps } from './provider/GTProvider';
 import type { GetLocaleParams } from './utils/getLocale';
 
-initializeGT();
-
 // ===== Components ===== //
 export {
   Select,

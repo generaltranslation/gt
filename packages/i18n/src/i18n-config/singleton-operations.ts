@@ -19,9 +19,7 @@ export const getI18nConfig = i18nConfigSingleton.get;
 export const setI18nConfig = i18nConfigSingleton.set;
 export const isI18nConfigInitialized = i18nConfigSingleton.isInitialized;
 
-export function initializeI18nConfig(
-  params: I18nConfigParams = {}
-): I18nConfig {
+export function initializeI18nConfig(params: I18nConfigParams): I18nConfig {
   const nextI18nConfig = new I18nConfig(params);
   setI18nConfig(nextI18nConfig);
   return nextI18nConfig;

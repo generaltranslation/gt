@@ -4,7 +4,6 @@ import type { ResolvedNumProps } from '../../components/variables/Num.shared';
 import type { ResolvedRelativeTimeProps } from '../../components/variables/RelativeTime.shared';
 import type { RelativeTimeFormatOptions, RenderVariable } from '../types';
 import { COUNT_VARIABLE_TYPE } from '../variables/_getVariableProps';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 import { ReactNode } from 'react';
 
 // Factory shared by the hook-based and RSC variable renderers: the branching
@@ -58,7 +57,7 @@ function createRenderVariable({
     enableI18n,
     injectionType,
   }) {
-    const locale = locales[0] ?? defaultDefaultLocale;
+    const [locale] = locales;
     const internalProps = {
       _locale: locale,
       _enableI18n: enableI18n,

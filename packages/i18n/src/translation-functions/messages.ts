@@ -1,12 +1,7 @@
 import type { MessageTree, MessageFormats } from '@generaltranslation/icu';
 import { forEachPlaceholder } from '@generaltranslation/icu/internal';
-import { formatCutoff, formatMessageTree } from 'generaltranslation/internal';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 import { getWritableConditionStore } from '../condition-store/singleton-operations';
-import {
-  getI18nConfig,
-  isI18nConfigInitialized,
-} from '../i18n-config/singleton-operations';
+import { getI18nConfig } from '../i18n-config/singleton-operations';
 import { createGtI18nDiagnostic } from '../logs/diagnostics';
 import {
   type CreateGTParams,
@@ -76,28 +71,21 @@ const invalidMsgError = createGtI18nDiagnostic({
   fix: 'Pass a string, or the object msg() returned with its fields unchanged',
 });
 
-/**
- * Renders a tree in the default locale: the config's, or the library's in
- * code paths without i18n, which may never initialize a config.
- */
+/** Renders a tree in the default locale of the config, which GT has to be set up with first. */
 function formatSource(
   tree: MessageTree,
   values: Record<string, unknown>,
   formats: MessageFormats,
   maxChars: number | undefined
 ): string {
-  const config = isI18nConfigInitialized() ? getI18nConfig() : undefined;
-  const locale = config?.getDefaultLocale() ?? defaultDefaultLocale;
-  const formatted = config
-    ? config.formatMessageTree(tree, { locale, values, formats })
-    : formatMessageTree(tree, { locales: locale, values, formats });
+  const config = getI18nConfig();
+  const locale = config.getDefaultLocale();
+  const formatted = config.formatMessageTree(tree, { locale, values, formats });
   const output = Array.isArray(formatted)
     ? formatted.join('')
     : String(formatted);
   if (maxChars == null) return output;
-  return config
-    ? config.formatCutoff(output, { locale, maxChars })
-    : formatCutoff(output, { locales: locale, maxChars });
+  return config.formatCutoff(output, { locale, maxChars });
 }
 
 /** Creates an m that renders like the GT createGT returns for `params`. */
@@ -131,8 +119,8 @@ export async function getMessages(
 /**
  * Renders the source text of a message on purpose, whatever the current
  * locale, for text that must not follow it, such as a search index, a log
- * line or an analytics label. It formats in the default locale, which is the
- * library's where GT was never set up. To render the current locale, use an
+ * line or an analytics label. It formats in the default locale of the config,
+ * so GT has to be set up first. To render the current locale, use an
  * `m`: the one `useMessages()` or `getMessages()` returns, or the exported one
  * where the package has it.
  *

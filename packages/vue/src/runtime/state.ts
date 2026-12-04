@@ -4,7 +4,6 @@ import {
   createDiagnosticMessage,
   formatDiagnosticErrorDetails,
 } from 'generaltranslation/diagnostics';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 import type {
   CreateGTOptions,
   GTPlugin,
@@ -62,7 +61,7 @@ export type GTRuntime = {
  * createApp(App).use(gt).mount('#app');
  * ```
  */
-export function createGT(options: CreateGTOptions = {}): GTPlugin {
+export function createGT(options: CreateGTOptions): GTPlugin {
   return createGTRuntime(options).plugin;
 }
 
@@ -81,13 +80,26 @@ export function createGT(options: CreateGTOptions = {}): GTPlugin {
 export function createGTRuntime(
   {
     customMapping,
-    defaultLocale = defaultDefaultLocale,
+    defaultLocale,
     loadTranslations,
     locale: explicitLocale,
     localeCookieName = defaultLocaleCookieName,
-  }: CreateGTOptions = {},
+    // Options from JavaScript can be left out, whatever their type says: the check below then says what to pass.
+  }: CreateGTOptions = {} as CreateGTOptions,
   runtimeOptions: CreateGTRuntimeOptions = {}
 ): GTRuntime {
+  // Options from JavaScript can leave it out, whatever their type says.
+  if (!defaultLocale) {
+    throw new Error(
+      createDiagnosticMessage({
+        source: 'gt-vue',
+        severity: 'Error',
+        whatHappened: 'The options have no defaultLocale',
+        why: 'GT assumes no language for your source text',
+        fix: 'Pass defaultLocale, the locale your source text is written in, to createGT() or initializeGTSPA()',
+      })
+    );
+  }
   const localeAccessor = createCookieBackedLocale({
     defaultLocale,
     locale: explicitLocale,

@@ -1,4 +1,5 @@
 {
+  "defaultLocale": "en",
   "locales": ["zh", "fr", "es", "ja"],
   "files": {
     "gt": {

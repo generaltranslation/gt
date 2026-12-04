@@ -44,7 +44,7 @@ describe('parseEnableI18n', () => {
 
   beforeEach(() => {
     resetGTGlobals();
-    initializeI18nConfig();
+    initializeI18nConfig({ defaultLocale: 'en' });
   });
 
   it('defaults to true without a cookie', () => {
@@ -64,6 +64,7 @@ describe('parseEnableI18n', () => {
   it('uses the configured enableI18n cookie name', () => {
     resetGTGlobals();
     initializeI18nConfig({
+      defaultLocale: 'en',
       enableI18nCookieName: 'custom-enable-i18n',
     });
 

@@ -4,7 +4,10 @@ import type {
   RegisterableMessages,
 } from './types';
 import { formatIcu } from 'generaltranslation/internal';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
+import {
+  getI18nConfig,
+  isI18nConfigInitialized,
+} from '../i18n-config/singleton-operations';
 import { RESERVED_NAME_PREFIX } from '@generaltranslation/icu/internal';
 import { createInterpolationFailureMessage } from './messages';
 import logger from '../logs/logger';
@@ -78,7 +81,13 @@ export function msg(
   let interpolatedString: string;
   try {
     interpolatedString = formatIcu(message, {
-      locales: [defaultDefaultLocale], // TODO: use compiler to insert locales
+      // A message can be written before GT is set up, when there is no default locale to read yet: formatIcu() then formats in the host's.
+      // The default locale can be an alias of the custom mapping, which the formatter does not know.
+      locales: isI18nConfigInitialized()
+        ? getI18nConfig().resolveCanonicalLocale(
+            getI18nConfig().getDefaultLocale()
+          )
+        : undefined,
       values: {
         ...variables,
         [RESERVED_NAME_PREFIX]: 'other',

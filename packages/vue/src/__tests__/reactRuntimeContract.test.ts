@@ -351,6 +351,7 @@ describe('React-authoritative rich-content runtime contract', () => {
       c: 'Accéder à la documentation',
     };
     const plugin = createGT({
+      defaultLocale: 'en',
       locale: 'fr',
       loadTranslations: async () => ({ [reactHash]: target }),
     });
@@ -550,11 +551,14 @@ describe('React-authoritative rich runtime shape', () => {
       },
     });
 
-    expect(stripFragmentMarkers(await renderWithPlugin(Root, createGT()))).toBe(
-      '<span>One</span><span>One</span><span>Two</span>'
-    );
+    expect(
+      stripFragmentMarkers(
+        await renderWithPlugin(Root, createGT({ defaultLocale: 'en' }))
+      )
+    ).toBe('<span>One</span><span>One</span><span>Two</span>');
 
     const translated = createGT({
+      defaultLocale: 'en',
       loadTranslations: async () => ({
         bdb7cc7686d0e468: ['Translated empty'],
         db8f4cf2c0cbdeea: [{ t: 'span', i: 1, c: 'Un' }],
@@ -613,6 +617,7 @@ describe('React-authoritative rich runtime shape', () => {
   it('looks up scalar boolean and null T slots by their React hashes', async () => {
     const sources = [true, false, null] as const;
     const plugin = createGT({
+      defaultLocale: 'en',
       loadTranslations: async () =>
         Object.fromEntries(
           sources.map((source, index) => [
@@ -636,6 +641,7 @@ describe('React-authoritative rich runtime shape', () => {
 
   it('looks up missing and explicit-empty T slots with distinct hashes', async () => {
     const plugin = createGT({
+      defaultLocale: 'en',
       loadTranslations: async () => ({
         '309dc626c8db3d4c': 'Missing slot',
         bdb7cc7686d0e468: 'Empty array',
@@ -676,6 +682,7 @@ describe('React-authoritative rich runtime shape', () => {
     );
 
     const plugin = createGT({
+      defaultLocale: 'en',
       loadTranslations: async () => ({
         '05fe82bcca221d7f': 'Scalar',
         '18d8d88a83f23215': 'Array',
@@ -702,6 +709,7 @@ describe('React-authoritative rich runtime shape', () => {
 
   it('preserves programmatic non-slot array cardinality', async () => {
     const plugin = createGT({
+      defaultLocale: 'en',
       loadTranslations: async () => ({
         '05fe82bcca221d7f': 'Scalar',
         '18d8d88a83f23215': 'Array',
@@ -853,6 +861,7 @@ describe('React-authoritative rich runtime shape', () => {
     ).toBe(getReactLookupHash(documentedSource));
 
     const plugin = createGT({
+      defaultLocale: 'en',
       loadTranslations: async () => ({
         [aliasHash]: 'Alias runtime target',
         [documentedHash]: 'Documented runtime target',
@@ -915,6 +924,7 @@ describe('React-authoritative rich runtime shape', () => {
       $requiresReview: true,
     };
     const plugin = createGT({
+      defaultLocale: 'en',
       loadTranslations: async () => ({
         [getReactLookupHash(aliasSource, aliasParams)]: 'Alias SFC target',
         [getReactLookupHash(bareCamelReviewSource, {
@@ -999,6 +1009,7 @@ async function renderOrdinaryTarget(
   sourceChild = 'Source child'
 ): Promise<string> {
   const plugin = createGT({
+    defaultLocale: 'en',
     loadTranslations: async () => ({ truthiness: target }),
   });
   await plugin.setLocale('fr');
@@ -1223,6 +1234,7 @@ describe('React-canonical rich catalog interoperability', () => {
       expect(jsxHash(serialized)).toBe(fixture.hash);
 
       const gt = createGT({
+        defaultLocale: 'en',
         locale: 'fr',
         loadTranslations: async () => ({ [fixture.hash]: testCase.target }),
       });
