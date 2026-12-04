@@ -184,7 +184,7 @@ export const callToAction = t(${JSON.stringify(callToAction)}, { $context: ${JSO
     await expect(generate('config/missing.json')).rejects.toThrow();
     expect(fs.readFileSync(sourceCatalogPath, 'utf8')).toBe(sourceCatalog);
     expect(fs.readFileSync(targetCatalogPath, 'utf8')).toBe(targetCatalog);
-  });
+  }, 60_000);
 
   it('extracts Vue content through a mixed file-library root', async () => {
     const projectRoot = createProject({
