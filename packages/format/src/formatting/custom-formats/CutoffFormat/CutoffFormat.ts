@@ -1,5 +1,6 @@
 import { createInvalidCutoffStyleError } from '../../../errors/formattingErrors';
-import { defaultDefaultLocale } from '../../../settings/settings';
+// The tag of no language, whose terminators are the default ones.
+const NO_LANGUAGE = 'und';
 import {
   DEFAULT_CUTOFF_FORMAT_STYLE,
   DEFAULT_TERMINATOR_KEY,
@@ -21,14 +22,14 @@ export class CutoffFormatConstructor implements CutoffFormat {
     try {
       // Normalize locales to string
       const localesList = !locales
-        ? [defaultDefaultLocale]
+        ? [NO_LANGUAGE]
         : Array.isArray(locales)
           ? locales.map(String)
           : [String(locales)];
       const [canonicalLocale] = Intl.getCanonicalLocales(localesList);
-      return canonicalLocale ?? defaultDefaultLocale;
+      return canonicalLocale ?? NO_LANGUAGE;
     } catch {
-      return defaultDefaultLocale;
+      return NO_LANGUAGE;
     }
   }
 

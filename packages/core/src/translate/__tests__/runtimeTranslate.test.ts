@@ -14,7 +14,10 @@ const config = {
   projectId: 'test-project',
   apiKey: 'test-api-key',
 };
-const runtime = new GTRuntime(config);
+const runtime = new GTRuntime({
+  ...config,
+  localeConfig: { defaultLocale: 'en' },
+});
 const options = { targetLocale: 'es', sourceLocale: 'en' };
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -147,8 +150,11 @@ describe.sequential('runtime translation requests', () => {
     });
   });
 
-  it('accepts a target locale string and defaults the source locale', async () => {
+  it('accepts a target locale string, takes the source locale from defaultLocale, and assumes none', async () => {
     echoTranslations();
+    await expect(
+      new GTRuntime(config).translate('Hello', 'fr')
+    ).rejects.toThrow('Cannot translate without a source locale');
 
     const record = await runtime.translateMany(
       { first: 'Hello', second: 'Goodbye' },
@@ -202,7 +208,10 @@ describe.sequential('runtime translation requests', () => {
 
     const result = await new GTRuntime({
       ...config,
-      localeConfig: { customMapping: { british: { code: 'en-gb' } } },
+      localeConfig: {
+        defaultLocale: 'en',
+        customMapping: { british: { code: 'en-gb' } },
+      },
     }).translate('Hello', 'british');
 
     expect((await requestBody()).targetLocale).toBe('en-GB');

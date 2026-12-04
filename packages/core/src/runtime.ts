@@ -16,9 +16,9 @@ import { resolveServiceLocale } from './client/apiClient';
 import type { GTCredentials, GTProjectConfig } from './client/clientConfig';
 import {
   noScopeIdProvidedError,
+  noSourceLocaleProvidedError,
   noTargetLocaleProvidedError,
 } from './logging/errors';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 import { defaultRuntimeApiUrl } from './settings/settingsUrls';
 import {
   translateEntries,
@@ -148,6 +148,8 @@ export class GTRuntime {
       throw new Error(noTargetLocaleProvidedError);
     }
     const { customMapping, defaultLocale } = this.localeConfig;
+    const sourceLocale = callOptions.sourceLocale || defaultLocale;
+    if (!sourceLocale) throw new Error(noSourceLocaleProvidedError);
     return {
       ...this.credentials,
       projectId: this.projectId,
@@ -156,10 +158,7 @@ export class GTRuntime {
         callOptions.targetLocale,
         customMapping
       ),
-      sourceLocale: resolveServiceLocale(
-        callOptions.sourceLocale || defaultLocale || defaultDefaultLocale,
-        customMapping
-      ),
+      sourceLocale: resolveServiceLocale(sourceLocale, customMapping),
       modelProvider: callOptions.modelProvider,
       timeoutMs: timeout ?? DEFAULT_TIMEOUT_MS,
     };

@@ -2,16 +2,14 @@ import {
   GTIntl as ResolvedGTIntl,
   type LocaleConfig,
 } from '@generaltranslation/format';
-import {
-  defaultDefaultLocale,
-  defaultLocaleMatcher,
-} from '@generaltranslation/format/internal';
+import { defaultLocaleMatcher } from '@generaltranslation/format/internal';
 import type { WithOptional } from '../formatting/formatting';
 import {
   createDiagnosticMessage,
   formatDiagnosticErrorDetails,
 } from '../logging/diagnostics';
 import { selectPluralForm } from '../locales/getPluralForm';
+import { hostLocale } from '../utils/hostLocale';
 import { hostTimeZone } from '../utils/hostTimeZone';
 
 type LocaleOption = ConstructorParameters<typeof ResolvedGTIntl>[1];
@@ -57,7 +55,7 @@ export class GTIntl extends ResolvedGTIntl {
     super(
       {
         ...localeConfig,
-        defaultLocale: localeConfig.defaultLocale ?? defaultDefaultLocale,
+        defaultLocale: localeConfig.defaultLocale ?? hostLocale(),
         localeMatcher: localeConfig.localeMatcher ?? defaultLocaleMatcher,
         timeZone:
           localeConfig.timeZone === undefined

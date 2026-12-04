@@ -1,5 +1,4 @@
 import { intlCache } from '../cache/IntlCache';
-import { defaultDefaultLocale } from '../settings/settings';
 import { _getLocaleProperties } from './getLocaleProperties';
 
 /**
@@ -22,10 +21,8 @@ export function _getLocaleDirection(code: string): 'ltr' | 'rtl' {
   }
 
   // Fallback to simple heuristics
-  const { scriptCode, languageCode } = _getLocaleProperties(
-    code,
-    defaultDefaultLocale
-  );
+  // Only the codes are read, so the names need no display locale.
+  const { scriptCode, languageCode } = _getLocaleProperties(code, undefined);
 
   // Handle RTL script or language
   if (scriptCode) {

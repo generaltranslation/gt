@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { intlCache } from '../../cache/IntlCache';
 import { getLocaleName } from '../../formatting/core';
-import { defaultDefaultLocale } from '../../settings/settings';
 import type { CustomMapping } from '../customLocaleMapping';
 import { _determineLocale, type MatchLocale } from '../determineLocale';
 import { _getLocaleDirection } from '../getLocaleDirection';
@@ -43,6 +42,10 @@ describe('_isValidLocale', () => {
       // BCP 47 tags are case-insensitive
       'EN-us',
       'Fr-ca',
+      // locales whose own display names lack their script or language
+      'jv-Java',
+      'zgh-Tfng',
+      'nmg',
       // private-use language range (qaa-qtz)
       'qaa',
       'qbb',
@@ -324,8 +327,34 @@ describe('_getLocaleName', () => {
     expect(_getLocaleName(locale, displayLocale)).toBe(expected);
   });
 
-  it('names in the library default locale through the public helper', () => {
-    expect(getLocaleName('fr-FR')).toBe('French (France)');
+  it('names a locale in itself through the public helper, when no display locale is given', () => {
+    expect(getLocaleName('fr-FR')).toBe('français (France)');
+    expect(getLocaleName('fr-FR', 'en')).toBe('French (France)');
+    // An alias of the custom mapping is named as the locale it stands for.
+    expect(
+      getLocaleName('fr_CA', undefined, { fr_CA: { code: 'fr-CA' } })
+    ).toBe(getLocaleName('fr-CA'));
+  });
+
+  it('names a locale by its code when the runtime has names in no locale asked for, whatever the host', () => {
+    // No runtime has display names in Latin: Intl would answer in the language of the host.
+    expect(Intl.DisplayNames.supportedLocalesOf(['la'])).toEqual([]);
+    expect(getLocaleName('la')).toBe('la');
+    expect(getLocaleName('la', 'en')).toBe('Latin');
+    expect(getRegionProperties('FR', 'la').name).toBe('FR');
+    // Each name is its own code, so a selector reads "la (VA)".
+    expect(_getLocaleProperties('la-VA', undefined)).toMatchObject({
+      name: 'la-VA',
+      languageName: 'la',
+      nativeLanguageName: 'la',
+      regionName: 'VA',
+      nativeRegionName: 'VA',
+      scriptName: 'Latn',
+      nativeScriptName: 'Latn',
+      maximizedName: 'la-Latn-VA',
+      nameWithRegionCode: 'la (VA)',
+      nativeNameWithRegionCode: 'la (VA)',
+    });
   });
 
   it.each<[string, string, string]>([
@@ -344,9 +373,7 @@ describe('_getLocaleName', () => {
       'alias-locale': { code: 'en-US', name: 'Aliased American English' },
       'fr-TEST': { code: 'fr' },
     };
-    expect(_getLocaleName(locale, defaultDefaultLocale, customMapping)).toBe(
-      expected
-    );
+    expect(_getLocaleName(locale, 'en', customMapping)).toBe(expected);
   });
 });
 
@@ -480,7 +507,7 @@ describe('createCustomLocaleProperties', () => {
 
 describe('_getLocaleProperties', () => {
   it('returns every property for a locale with a region', () => {
-    expect(_getLocaleProperties('en-US', defaultDefaultLocale)).toEqual({
+    expect(_getLocaleProperties('en-US', 'en')).toEqual({
       code: 'en-US',
       name: 'American English',
       nativeName: 'American English',
@@ -506,7 +533,7 @@ describe('_getLocaleProperties', () => {
   });
 
   it('infers the region and script of a bare language', () => {
-    expect(_getLocaleProperties('en', defaultDefaultLocale)).toMatchObject({
+    expect(_getLocaleProperties('en', 'en')).toMatchObject({
       code: 'en',
       name: 'English',
       nameWithRegionCode: 'English',
@@ -519,9 +546,7 @@ describe('_getLocaleProperties', () => {
   });
 
   it('keeps an explicit script and region', () => {
-    expect(
-      _getLocaleProperties('zh-Hans-CN', defaultDefaultLocale)
-    ).toMatchObject({
+    expect(_getLocaleProperties('zh-Hans-CN', 'en')).toMatchObject({
       code: 'zh-Hans-CN',
       languageCode: 'zh',
       scriptCode: 'Hans',
@@ -624,9 +649,7 @@ describe('_getLocaleProperties', () => {
   });
 
   it('falls back to the locale code for an unparseable locale', () => {
-    expect(
-      _getLocaleProperties('invalid-locale-xyz', defaultDefaultLocale)
-    ).toEqual({
+    expect(_getLocaleProperties('invalid-locale-xyz', 'en')).toEqual({
       code: 'invalid-locale-xyz',
       name: 'invalid-locale-xyz',
       nativeName: 'invalid-locale-xyz',
@@ -655,9 +678,7 @@ describe('_getLocaleProperties', () => {
     ['x', { code: 'x', name: 'x', languageCode: 'x', regionCode: '' }],
     ['', { code: '', name: '', languageCode: '', regionCode: '' }],
   ])('falls back for the malformed locale %j', (locale, expected) => {
-    expect(_getLocaleProperties(locale, defaultDefaultLocale)).toMatchObject(
-      expected
-    );
+    expect(_getLocaleProperties(locale, 'en')).toMatchObject(expected);
   });
 
   it('applies custom properties on the fallback path', () => {
@@ -683,7 +704,7 @@ describe('getRegionProperties', () => {
   it.each([
     [
       'an ISO alpha-2 region',
-      ['US'],
+      ['US', 'en'],
       { code: 'US', name: 'United States', emoji: '🇺🇸' },
     ],
     [
@@ -693,12 +714,12 @@ describe('getRegionProperties', () => {
     ],
     [
       'a supported UN M.49 region',
-      ['419'],
+      ['419', 'en'],
       { code: '419', name: 'Latin America', emoji: '🌎' },
     ],
     [
       'an unknown region',
-      ['ZZ'],
+      ['ZZ', 'en'],
       { code: 'ZZ', name: 'Unknown Region', emoji: '🌍' },
     ],
     [

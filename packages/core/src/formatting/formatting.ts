@@ -20,7 +20,7 @@ import {
   DEFAULT_DATE_TIME_STYLE,
 } from '@generaltranslation/icu/internal';
 import { formatIcu as _formatIcu } from '@generaltranslation/icu/parser';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
+import { hostLocale } from '../utils/hostLocale';
 import { hostTimeZone } from '../utils/hostTimeZone';
 
 // `@generaltranslation/format` and `@generaltranslation/icu` take every
@@ -47,7 +47,7 @@ type MessageTreeOptions<Values> = Partial<FormatMessageTreeOptions> & {
 
 const withLocales = <Given extends { locales?: string | string[] }>(
   options: Given | undefined
-) => ({ ...options, locales: options?.locales ?? defaultDefaultLocale });
+) => ({ ...options, locales: options?.locales ?? hostLocale() });
 
 /**
  * Formats a number according to the specified locales and options.
@@ -240,7 +240,7 @@ export function formatIcu(
 ): string {
   return _formatIcu(
     icu,
-    options?.locales ?? defaultDefaultLocale,
+    options?.locales ?? hostLocale(),
     options?.values ?? {},
     { timeZone: options?.timeZone ?? hostTimeZone() }
   );
@@ -273,7 +273,7 @@ export function formatMessageTree(
 ): unknown {
   return _formatMessageTree<unknown>(
     tree,
-    options?.locales ?? defaultDefaultLocale,
+    options?.locales ?? hostLocale(),
     options?.values ?? {},
     {
       formats: options?.formats ?? {},

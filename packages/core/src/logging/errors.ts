@@ -9,6 +9,14 @@ export const noTargetLocaleProvidedError = createDiagnosticMessage({
   fix: 'Pass the target locale to `translate()` or `translateMany()`',
 });
 
+export const noSourceLocaleProvidedError = createDiagnosticMessage({
+  source: GT_SOURCE,
+  severity: 'Error',
+  whatHappened: 'Cannot translate without a source locale',
+  why: 'no language is assumed for the text',
+  fix: 'Set `localeConfig.defaultLocale` when you create the instance, or pass `sourceLocale` to `translate()` or `translateMany()`',
+});
+
 export const noScopeIdProvidedError = (scope: 'project' | 'org') =>
   createDiagnosticMessage({
     source: GT_SOURCE,
