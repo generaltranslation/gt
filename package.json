@@ -23,7 +23,6 @@
     "release:gtx-cli-bin": "pnpm --filter gtx-cli run release:bin",
     "build:clean": "turbo run build:clean --filter='./packages/*'",
     "build:release": "turbo run build:release --filter='./packages/*'",
-    "bench": "turbo run bench",
     "bench:runtime": "node benchmarks/runtime/run.ts",
     "size": "size-limit",
     "check:library-defaults": "node scripts/check-library-defaults.mjs && vitest run scripts/__tests__/check-library-defaults.test.mjs",
