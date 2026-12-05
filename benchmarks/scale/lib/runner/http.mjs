@@ -1,0 +1,51 @@
+import { Agent, request as httpRequest } from 'node:http';
+import { createServer } from 'node:net';
+
+export const NO_CACHE_HEADERS = {
+  'cache-control': 'no-cache, no-store',
+  pragma: 'no-cache',
+};
+
+export function createAgent() {
+  return new Agent({ keepAlive: true, maxSockets: 1 });
+}
+
+export function request(url, { agent, headers = {}, timeoutMs = 60000 } = {}) {
+  return new Promise((resolve, reject) => {
+    const start = process.hrtime.bigint();
+    const req = httpRequest(
+      url,
+      { method: 'GET', agent, headers: { ...NO_CACHE_HEADERS, ...headers } },
+      (res) => {
+        const chunks = [];
+        res.on('data', (chunk) => chunks.push(chunk));
+        res.on('end', () => {
+          resolve({
+            status: res.statusCode,
+            headers: res.headers,
+            body: Buffer.concat(chunks),
+            ms: Number(process.hrtime.bigint() - start) / 1e6,
+          });
+        });
+        res.on('error', reject);
+      }
+    );
+    req.setTimeout(timeoutMs, () => {
+      req.destroy(new Error(`Timed out after ${timeoutMs} ms: ${url}`));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+export function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.unref();
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      server.close(() => resolve(port));
+    });
+  });
+}
