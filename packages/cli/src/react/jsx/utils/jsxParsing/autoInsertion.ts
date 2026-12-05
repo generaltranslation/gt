@@ -481,6 +481,9 @@ function isControlProp(
 function getElementTypeName(element: t.JSXElement): string | null {
   const name = element.openingElement.name;
   if (t.isJSXIdentifier(name)) return name.name;
+  if (t.isJSXMemberExpression(name) && t.isJSXIdentifier(name.object)) {
+    return `${name.object.name}.${name.property.name}`;
+  }
   return null;
 }
 

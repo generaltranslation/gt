@@ -164,19 +164,28 @@ export function parseTranslationComponent({
   const importedFunctionsMap: Map<string, string> = buildImportMap(
     path.scope.getProgramParent().path
   );
-  const referencePaths = path.scope.bindings[localName]?.referencePaths || [];
+  const [bindingName, member] = localName.split('.');
+  const referencePaths = path.scope.bindings[bindingName]?.referencePaths || [];
   for (const refPath of referencePaths) {
+    const { parent } = refPath;
+    const tagPath = member ? refPath.parentPath : refPath;
     // Only start at opening tag
     if (
-      !t.isJSXOpeningElement(refPath.parent) ||
-      !refPath.parentPath?.parentPath
+      (member &&
+        !(
+          t.isJSXMemberExpression(parent) &&
+          parent.object === refPath.node &&
+          parent.property.name === member
+        )) ||
+      !t.isJSXOpeningElement(tagPath?.parent) ||
+      !tagPath?.parentPath?.parentPath
     ) {
       continue;
     }
 
     // Get the JSX element NodePath
-    const jsxElementPath = refPath.parentPath
-      ?.parentPath as NodePath<t.JSXElement>;
+    const jsxElementPath = tagPath.parentPath
+      .parentPath as NodePath<t.JSXElement>;
 
     // Parse <T> component
     parseJSXElement({
@@ -677,16 +686,12 @@ function parseJSXElement({
   output: OutputCollector;
 }) {
   const openingElement = node.openingElement;
-  const name = openingElement.name;
 
   // Only proceed if it's <T> ...
   // TODO: i don't think this condition is needed anymore
   if (
-    !(
-      name.type === 'JSXIdentifier' &&
-      (originalName === TRANSLATION_COMPONENT ||
-        originalName === INTERNAL_TRANSLATION_COMPONENT)
-    )
+    originalName !== TRANSLATION_COMPONENT &&
+    originalName !== INTERNAL_TRANSLATION_COMPONENT
   ) {
     return;
   }
