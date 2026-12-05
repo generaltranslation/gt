@@ -32,14 +32,47 @@ describe('extractPublishedTags', () => {
   });
 });
 
+const REKOR_409_LINE = (pkg) =>
+  `🦋  \u001b[31merror\u001b[39m an error occurred while publishing ${pkg}: TLOG_CREATE_ENTRY_ERROR error creating tlog entry - (409) an equivalent entry already exists in the transparency log with UUID 108e9186`;
+
 describe('isRetryablePublishFailure', () => {
-  test('matches Rekor transparency log conflict errors', () => {
+  test('returns true when every failed package hit the Rekor 409 conflict', () => {
+    const output = [
+      REKOR_409_LINE('gt-node'),
+      REKOR_409_LINE('@generaltranslation/format'),
+      '🦋  error packages failed to publish:',
+      '🦋  gt-node@1.0.47',
+      '🦋  @generaltranslation/format@0.1.12',
+    ].join('\n');
+
+    expect(isRetryablePublishFailure(output)).toBe(true);
+  });
+
+  test('returns false for mixed failures, non-409 tlog errors, or unlisted package errors', () => {
+    expect(isRetryablePublishFailure('npm error code E403')).toBe(false);
+
     expect(
       isRetryablePublishFailure(
-        '🦋  \u001b[31merror\u001b[39m npm error code TLOG_CREATE_ENTRY_ERROR'
+        '🦋  error an error occurred while publishing gt-node: TLOG_CREATE_ENTRY_ERROR error creating tlog entry - (500) internal error'
       )
-    ).toBe(true);
-    expect(isRetryablePublishFailure('npm error code E403')).toBe(false);
+    ).toBe(false);
+
+    const mixedOutput = [
+      REKOR_409_LINE('gt-node'),
+      '🦋  error an error occurred while publishing gt-react: E403 403 Forbidden',
+      '🦋  error packages failed to publish:',
+      '🦋  gt-node@1.0.47',
+      '🦋  gt-react@11.4.25',
+    ].join('\n');
+    expect(isRetryablePublishFailure(mixedOutput)).toBe(false);
+
+    const missingErrorDetail = [
+      REKOR_409_LINE('gt-node'),
+      '🦋  error packages failed to publish:',
+      '🦋  gt-node@1.0.47',
+      '🦋  gt-react@11.4.25',
+    ].join('\n');
+    expect(isRetryablePublishFailure(missingErrorDetail)).toBe(false);
   });
 });
 
@@ -144,7 +177,9 @@ describe('publishWithRetries', () => {
         code: 1,
         stdout: [
           '🦋  New tag:  gt@2.28.7',
-          '🦋  error npm error code TLOG_CREATE_ENTRY_ERROR',
+          REKOR_409_LINE('gt-next'),
+          '🦋  error packages failed to publish:',
+          '🦋  gt-next@11.4.25',
         ].join('\n'),
         stderr: '',
       })
@@ -179,10 +214,45 @@ describe('publishWithRetries', () => {
     expect(sleep).toHaveBeenCalledWith(500);
   });
 
+  test('aborts retry and honors visibilityTimeoutMs when published tags never appear in npm info', async () => {
+    let currentTime = 0;
+    const sleep = vi.fn(async (ms) => {
+      currentTime += ms;
+    });
+    const runPublish = vi.fn(async () => ({
+      code: 1,
+      stdout: [
+        '🦋  New tag:  gt@2.28.7',
+        REKOR_409_LINE('gt-next'),
+        '🦋  error packages failed to publish:',
+        '🦋  gt-next@11.4.25',
+      ].join('\n'),
+      stderr: '',
+    }));
+    const log = vi.fn();
+
+    const code = await publishWithRetries({
+      maxAttempts: 3,
+      retryDelayMs: 500,
+      pollIntervalMs: 2,
+      visibilityTimeoutMs: 5,
+      runPublish,
+      checkPackage: async () => false,
+      sleep,
+      now: () => currentTime,
+      log,
+    });
+
+    expect(code).toBe(1);
+    expect(runPublish).toHaveBeenCalledTimes(1);
+    expect(currentTime).toBe(5);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('gt@2.28.7'));
+  });
+
   test('stops after maxAttempts when TLOG_CREATE_ENTRY_ERROR persists', async () => {
     const runPublish = vi.fn(async () => ({
       code: 1,
-      stdout: 'npm error code TLOG_CREATE_ENTRY_ERROR',
+      stdout: REKOR_409_LINE('gt-next'),
       stderr: '',
     }));
 
