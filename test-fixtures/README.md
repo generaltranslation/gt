@@ -16,7 +16,9 @@ hash `options`, the canonical message `tree` (the compact `MessageTree` from
 placeholders as one string, such as `"Save"`, never `["Save"]`, `other` on
 every select/plural, branch keys and date/time fields sorted), and the
 persisted `hash`. Builders and extractors must produce the same tree for the
-same template.
+same template. A tree of plain text that ICU reads as itself, such as `"Save"`,
+hashes with `dataFormat: 'ICU'`, so it keeps the key it had before message
+trees.
 
 A tree holds only the message options of `num()`, `date()` and `time()`
 (a style or unit, a date or time style, or date and time fields). Formatting

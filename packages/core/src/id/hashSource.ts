@@ -64,7 +64,15 @@ export function hashSource(
     // Only mixed in when true: false/absent must hash identically to
     // pre-requiresReview versions so existing projects keep their hashes
     ...(requiresReview === true && { requiresReview: true }),
-    ...(dataFormat && { dataFormat }),
+    ...(dataFormat && {
+      // Plain text that ICU reads as itself keeps the key it had as an ICU message.
+      dataFormat:
+        dataFormat === 'MESSAGE_TREE' &&
+        typeof source === 'string' &&
+        !/[{}]|<[A-Za-z/]|'['<>]/.test(source)
+          ? 'ICU'
+          : dataFormat,
+    }),
     ...(fileFormat && { fileFormat }),
   };
   const stringifiedData = stringify(sanitizedData);
