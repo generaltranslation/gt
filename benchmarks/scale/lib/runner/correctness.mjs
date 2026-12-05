@@ -1,27 +1,10 @@
-const ENTITIES = {
-  '&amp;': '&',
-  '&lt;': '<',
-  '&gt;': '>',
-  '&quot;': '"',
-  '&#x27;': "'",
-  '&#39;': "'",
-};
-
-const SCRIPT = /<script\b[^>]*>[\s\S]*?<\/script\s*>/gi;
-const CANARY =
-  /<([a-z][\w-]*)\b[^>]*\bdata-bench-canary="([^"]*)"[^>]*>([\s\S]*?)<\/\1\s*>/gi;
-
-function textContent(html) {
-  return html
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<[^>]*>/g, '')
-    .replace(/&(?:amp|lt|gt|quot|#x27|#39);/g, (entity) => ENTITIES[entity]);
-}
+import { attribute, elements, textContent } from './html.mjs';
 
 function renderedCanaries(html) {
   const canaries = {};
-  for (const [, , kind, content] of html.replace(SCRIPT, '').matchAll(CANARY)) {
-    (canaries[kind] ??= []).push(textContent(content));
+  for (const element of elements(html)) {
+    const kind = attribute(element, 'data-bench-canary');
+    if (kind !== undefined) (canaries[kind] ??= []).push(textContent(element));
   }
   return canaries;
 }
@@ -50,8 +33,17 @@ export function isScenarioFailed(scenario, side) {
   return scenario[side].unexpectedCount > 0;
 }
 
+export function isOkStatus(status) {
+  return status >= 200 && status < 300;
+}
+
 export function sideFailures(results, side) {
   return [
+    ...Object.entries(results.html[side])
+      .filter(([, page]) => !isOkStatus(page.status))
+      .map(
+        ([name, page]) => `${name} document ${page.path}: status ${page.status}`
+      ),
     ...results.correctness[side].checks
       .filter((check) => !check.found)
       .map(

@@ -1,4 +1,4 @@
-import { isScenarioFailed, sideFailures } from './correctness.mjs';
+import { isOkStatus, isScenarioFailed, sideFailures } from './correctness.mjs';
 import { pctChange } from './stats.mjs';
 
 const formatters = {
@@ -21,6 +21,10 @@ function formatDelta(base, head) {
   const delta = pctChange(base, head);
   if (delta === undefined) return 'n/a';
   return `${delta > 0 ? '+' : ''}${delta.toFixed(1)}%`;
+}
+
+function served(page) {
+  return page && isOkStatus(page.status) ? page : undefined;
 }
 
 function sizeRows(label, base, head) {
@@ -77,8 +81,8 @@ export function reportRows(results) {
   for (const route of Object.keys(js.base.routes)) {
     for (const row of sizeRows(
       `First-load JS ${route}`,
-      js.base.routes[route],
-      js.head.routes[route]
+      served(js.base.routes[route]),
+      served(js.head.routes[route])
     )) {
       add(...row);
     }
@@ -88,8 +92,8 @@ export function reportRows(results) {
   for (const name of Object.keys(results.html.base)) {
     for (const row of sizeRows(
       `HTML ${name}`,
-      results.html.base[name],
-      results.html.head[name]
+      served(results.html.base[name]),
+      served(results.html.head[name])
     ).slice(0, 2)) {
       add(...row);
     }
@@ -142,13 +146,17 @@ export function reportRows(results) {
   return rows;
 }
 
-function swcPluginWarning(base, head) {
-  if (
-    base?.sourceTree &&
-    head?.sourceTree &&
-    base.sourceTree !== head.sourceTree &&
-    base.wasmSha256 === head.wasmSha256
-  ) {
+function swcPluginNote(base, head) {
+  if (!base?.sourceTree || !head?.sourceTree) return undefined;
+  if (base.sourceTree === head.sourceTree) return undefined;
+  const unbuilt = [
+    ...(base.wasmSha256 ? [] : ['base']),
+    ...(head.wasmSha256 ? [] : ['head']),
+  ];
+  if (unbuilt.length > 0) {
+    return `The SWC plugin was not built for ${unbuilt.join(' and ')}, so its builds were not compared.`;
+  }
+  if (base.wasmSha256 === head.wasmSha256) {
     return `Warning: base and head packed the same SWC plugin (sha256 ${base.wasmSha256.slice(0, 12)}) although \`packages/next/swc-plugin\` differs between them.`;
   }
   return undefined;
@@ -172,9 +180,9 @@ export function markdownReport(results) {
         (side) =>
           `${side === 'base' ? 'Base' : 'Head'} \`withGTConfig()\` options: \`${JSON.stringify(sources[side].gtConfig)}\`.`
       ),
-    ...[
-      swcPluginWarning(sources.base.swcPlugin, sources.head.swcPlugin),
-    ].filter(Boolean),
+    ...[swcPluginNote(sources.base.swcPlugin, sources.head.swcPlugin)].filter(
+      Boolean
+    ),
     '',
     `Correctness: base ${outcome('base')}, head ${outcome('head')}.`,
     '',

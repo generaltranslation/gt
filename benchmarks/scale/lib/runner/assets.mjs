@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
+import { attribute, elements } from './html.mjs';
 
 const sizeCache = new Map();
 
@@ -50,9 +51,11 @@ export function staticJsTotals(appDir) {
 
 export function scriptSources(html) {
   const sources = new Set();
-  for (const match of html.matchAll(/<script\b[^>]*?\bsrc="([^"]+)"/g)) {
-    const src = match[1].replace(/&amp;/g, '&').split(/[?#]/)[0];
-    if (src.startsWith('/_next/static/')) sources.add(decodeURI(src));
+  for (const element of elements(html)) {
+    if (element.nodeName !== 'script') continue;
+    if (attribute(element, 'nomodule') !== undefined) continue;
+    const src = attribute(element, 'src')?.split(/[?#]/)[0];
+    if (src?.startsWith('/_next/static/')) sources.add(decodeURI(src));
   }
   return [...sources];
 }

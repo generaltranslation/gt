@@ -25,7 +25,12 @@ import {
   isScenarioFailed,
   sideFailures,
 } from './lib/runner/correctness.mjs';
-import { createAgent, freePort, request } from './lib/runner/http.mjs';
+import {
+  createAgent,
+  followRedirect,
+  freePort,
+  request,
+} from './lib/runner/http.mjs';
 import { latencyScenarios, measureLatency } from './lib/runner/latency.mjs';
 import {
   capture,
@@ -217,14 +222,29 @@ async function main() {
     await new Promise((resolveDelay) => setTimeout(resolveDelay, 1000));
     const afterReady = await treeRss(SIDES.map((side) => servers[side].pid));
 
+    const resolved = bySide(() => new Map());
+    const pagePath = async (side, path, headers) => {
+      if (!resolved[side].has(path)) {
+        resolved[side].set(
+          path,
+          await followRedirect(servers[side].origin, path, { headers })
+        );
+      }
+      return resolved[side].get(path);
+    };
+
     const documents = await phase('Fetch documents and check canaries', () =>
       bySideAsync(async (side) => {
         const agent = createAgent();
-        const fetchDoc = (path, locale) =>
-          request(`${servers[side].origin}${path}`, {
-            agent,
-            headers: { 'accept-language': locale },
-          });
+        const fetchDoc = async (path, locale) => {
+          const headers = { 'accept-language': locale };
+          const finalPath = await pagePath(side, path, headers);
+          const response = await request(
+            `${servers[side].origin}${finalPath}`,
+            { agent, headers }
+          );
+          return { ...response, path: finalPath };
+        };
         const html = {};
         const routeJs = {};
         let assetPath;
@@ -237,35 +257,40 @@ async function main() {
             const response = await fetchDoc(path, locale);
             const text = response.body.toString('utf8');
             html[`${kind} ${locale}`] = {
-              path,
+              path: response.path,
               status: response.status,
               nextjsCache: response.headers['x-nextjs-cache'],
               prerender: response.headers['x-nextjs-prerender'],
               ...compressedSizes(response.body),
             };
             if (locale === defaultLocale) {
-              routeJs[kind] = { path, ...firstLoadJs(apps[side], text) };
+              routeJs[kind] = {
+                path: response.path,
+                status: response.status,
+                ...firstLoadJs(apps[side], text),
+              };
               if (kind === 'heavyStatic') assetPath = firstStaticChunk(text);
             }
           }
         }
 
         const checks = [];
-        const defaultDoc = await fetchDoc(routes.heavyDynamic, defaultLocale);
+        const canaryRoute = manifests[side].routes.heavyDynamic;
+        const defaultDoc = await fetchDoc(canaryRoute, defaultLocale);
         checks.push(
           {
-            label: `status ${routes.heavyDynamic}`,
+            label: `status ${defaultDoc.path}`,
             found: defaultDoc.status === 200,
           },
           ...checkCanaries({
             html: defaultDoc.body.toString('utf8'),
             expected: manifests[side].canaries,
-            label: `${defaultLocale} ${routes.heavyDynamic}`,
+            label: `${defaultLocale} ${defaultDoc.path}`,
           })
         );
         for (const locale of checkLocales) {
-          const path = localized(locale, routes.heavyDynamic);
-          const doc = await fetchDoc(path, locale);
+          const doc = await fetchDoc(localized(locale, canaryRoute), locale);
+          const path = doc.path;
           const expected = manifests[side].translations?.pseudo?.[locale];
           checks.push({ label: `status ${path}`, found: doc.status === 200 });
           if (!expected) {
@@ -323,6 +348,19 @@ async function main() {
         ? bySide((side) => documents[side].assetPath)
         : undefined,
     });
+    for (const scenario of scenarios) {
+      if (scenario.middleware || scenario.staticAsset) continue;
+      scenario.pathBySide = await bySideAsync((side) =>
+        pagePath(side, scenario.path, scenario.headers)
+      );
+    }
+    const pagePaths = bySide((side) => Object.fromEntries(resolved[side]));
+    for (const side of SIDES) {
+      for (const [path, finalPath] of Object.entries(pagePaths[side])) {
+        if (path !== finalPath)
+          log(`  ${side}: ${path} redirects to ${finalPath}`);
+      }
+    }
     const sampler = sampleRss(
       SIDES.map((side) => servers[side].pid),
       100
@@ -390,6 +428,7 @@ async function main() {
         env,
         routes,
         middlewareProbes: bySide((side) => documents[side].probes),
+        pagePaths,
       },
       sources: bySide((side) => ({
         ref: sources[side].ref,

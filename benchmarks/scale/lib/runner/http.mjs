@@ -23,11 +23,12 @@ export function request(
         const chunks = [];
         res.on('data', (chunk) => chunks.push(chunk));
         res.on('end', () => {
+          const ms = Number(process.hrtime.bigint() - start) / 1e6;
           resolve({
             status: res.statusCode,
             headers: res.headers,
             body: Buffer.concat(chunks),
-            ms: Number(process.hrtime.bigint() - start) / 1e6,
+            ms,
           });
         });
         res.on('error', reject);
@@ -46,6 +47,16 @@ export function request(
     });
     req.end();
   });
+}
+
+export async function followRedirect(origin, path, options) {
+  const response = await request(`${origin}${path}`, options);
+  const location = response.headers.location;
+  if (response.status < 300 || response.status >= 400 || !location) {
+    return path;
+  }
+  const target = new URL(location, origin);
+  return target.origin === origin ? `${target.pathname}${target.search}` : path;
 }
 
 export function freePort() {

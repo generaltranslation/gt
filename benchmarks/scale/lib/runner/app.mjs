@@ -43,7 +43,7 @@ export function setGTConfigOptions(appDir, options) {
     configPath,
     source.replace(
       call,
-      `withGTConfig(nextConfig, ${JSON.stringify(options, null, 2)})`
+      () => `withGTConfig(nextConfig, ${JSON.stringify(options, null, 2)})`
     )
   );
 }
