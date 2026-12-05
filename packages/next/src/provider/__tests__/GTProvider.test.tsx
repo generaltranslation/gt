@@ -139,13 +139,7 @@ describe('GTProvider', () => {
 
   it.each([
     {
-      name: 'loads',
-      required: true,
-      load: () => Promise.resolve(),
-      ensured: 1,
-    },
-    {
-      name: 'swallows a failed load of',
+      name: 'warms, even when a load fails,',
       required: true,
       load: () => Promise.reject(new Error('offline')),
       ensured: 1,

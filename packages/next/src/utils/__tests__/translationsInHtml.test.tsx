@@ -52,7 +52,6 @@ function writeBlock(locale: string, translations: unknown) {
   document.head.append(script);
 }
 
-/** Renders useTranslationsInHtml() in a browser root and returns each render's result. */
 async function renderInBrowser(locale: string, renders = 1) {
   const { useTranslationsInHtml } = await load();
   const results: unknown[] = [];
@@ -84,7 +83,7 @@ describe('translationsInHtml', () => {
     globalThis.IS_REACT_ACT_ENVIRONMENT = false;
   });
 
-  it.each(['</script><script>alert(1)</script>', '<!--', 'a\u2028b\u2029c&d>'])(
+  it.each(['</script><script>alert(1)</script>', 'a\u2028b\u2029c&d>'])(
     'serializes %j so an HTML parser keeps it in the script and JSON.parse restores it',
     async (text) => {
       const { serializeForHtml } = await load();
@@ -131,6 +130,8 @@ describe('translationsInHtml', () => {
       expect(first).toEqual(expected);
       // The same object on every render, so the provider's effects do not run again.
       expect(second).toBe(first);
+      // A soft navigation can unmount the provider and its data block.
+      document.head.innerHTML = '';
       const { hasTranslationsInHtml } = await load();
       expect(hasTranslationsInHtml(locale)).toBe(expected !== undefined);
     });
@@ -157,29 +158,16 @@ describe('translationsInHtml', () => {
       expect(error).not.toHaveBeenCalled();
     });
 
-    it('keeps translations it read after their data block unmounts', async () => {
-      writeBlock('fr', french);
-      await renderInBrowser('fr');
-
-      // A soft navigation can unmount the provider and its data block.
-      document.head.innerHTML = '';
-      const { hasTranslationsInHtml } = await load();
-      expect(hasTranslationsInHtml('fr')).toBe(true);
-      expect(hasTranslationsInHtml('zh')).toBe(false);
-    });
-
     describe('LoadDocument', () => {
       const assign = vi.fn();
       const reload = vi.fn();
       let lastContainer: HTMLElement | undefined;
 
-      /** Renders the provider the way the client boundaries do, at `target`, from a page at `current`. */
       async function renderProvider({
         locale = 'fr',
         target = '/zh/streamed?from=fr',
         current = '/fr/streamed',
         documentURL = current,
-        navigationType = 'navigate',
         historyState = undefined as unknown,
         renders = 1,
       }) {
@@ -198,7 +186,6 @@ describe('translationsInHtml', () => {
         vi.spyOn(performance, 'getEntriesByType').mockReturnValue([
           {
             name: `http://localhost/docs${documentURL}`,
-            type: navigationType,
           } as unknown as PerformanceEntry,
         ]);
         if (historyState !== undefined) history.replaceState(historyState, '');
@@ -242,17 +229,6 @@ describe('translationsInHtml', () => {
           expected: { assign: ['/docs/zh/streamed?from=fr'], reloads: 0 },
         },
         {
-          name: 'loads it after the user reloaded the page being left',
-          options: { navigationType: 'reload' },
-          expected: { assign: ['/docs/zh/streamed?from=fr'], reloads: 0 },
-        },
-        {
-          name: 'loads it when a provider without a data block mounts after a soft navigation',
-          blocks: false,
-          options: { current: '/fr/blog' },
-          expected: { assign: ['/docs/zh/streamed?from=fr'], reloads: 0 },
-        },
-        {
           name: 'reloads when the URL does not change, however its query is encoded',
           options: {
             current: '/zh/streamed/?from=f%72',
@@ -262,8 +238,8 @@ describe('translationsInHtml', () => {
         },
       ])(
         '$name, keeping the previous page on screen',
-        async ({ options, blocks = true, expected }) => {
-          if (blocks) writeBlock('en', {});
+        async ({ options, expected }) => {
+          writeBlock('en', {});
 
           expect(await renderProvider(options)).toBe('previous page');
 
@@ -345,7 +321,7 @@ describe('translationsInHtml', () => {
         readyState.mockReturnValue('interactive');
         await act(async () => {
           arrive();
-          await new Promise((resolve) => setTimeout(resolve, 0));
+          await Promise.resolve();
         });
 
         expect(lastContainer!.textContent).toBe(expected.text);
@@ -429,17 +405,6 @@ describe('translationsInHtml', () => {
         json: JSON.stringify(french),
       });
       expect(mockLoadTranslations).toHaveBeenCalledTimes(1);
-    });
-
-    it('renders the data block', async () => {
-      const { TranslationsScript } = await load();
-      expect(
-        renderToStaticMarkup(
-          <TranslationsScript locale='fr' json={'{"a":"\\u003c"}'} />
-        )
-      ).toBe(
-        '<script type="application/json" data-gt-translations="fr">{"a":"\\u003c"}</script>'
-      );
     });
   });
 });

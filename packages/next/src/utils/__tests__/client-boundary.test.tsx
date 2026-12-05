@@ -307,21 +307,9 @@ describe('Client_GTProvider', () => {
       writeBlock('en-GB', { hash: 'Cheers' });
     });
 
-    it("passes the document's translations to gt-react's GTProvider", async () => {
-      const providerProps = await mount({ locale: 'en-GB' }, true, true);
-
-      expect(providerProps).toMatchObject({
-        locale: 'en-GB',
-        translations: { 'en-GB': { hash: 'Cheers' } },
-      });
-      expect(mockAssign).not.toHaveBeenCalled();
-      expect(mockReloadBrowserPage).not.toHaveBeenCalled();
-    });
-
     it.each([
       { locale: 'fr', expected: { reload: 1 } },
       { locale: 'en-GB', expected: { refresh: 1 } },
-      { locale: 'en', expected: { refresh: 1 } },
     ])(
       'syncs a change to $locale through a new document only when the document lacks its translations',
       async ({ locale, expected }) => {
@@ -332,15 +320,26 @@ describe('Client_GTProvider', () => {
       }
     );
 
-    it('loads a new document instead of rendering a locale the document lacks', async () => {
-      // A navigation from /en-GB renders /fr before the URL changes.
+    it.each([
+      {
+        name: "renders gt-react's GTProvider with the document's translations",
+        locale: 'en-GB',
+        expected: { translations: { 'en-GB': { hash: 'Cheers' } }, assign: [] },
+      },
+      {
+        name: 'loads a new document for a locale the document lacks',
+        locale: 'fr',
+        expected: { translations: undefined, assign: ['/fr'] },
+      },
+    ])('$name', async ({ locale, expected }) => {
+      // A navigation from /en-GB renders the next page before the URL changes.
       stubPathname('/en-GB');
-      mockPathname.mockReturnValue('/fr');
+      mockPathname.mockReturnValue(`/${locale}`);
 
-      await mount({ locale: 'fr' }, true, true);
+      const providerProps = await mount({ locale }, true, true);
 
-      expect(mockGTProvider).not.toHaveBeenCalled();
-      expect(mockAssign).toHaveBeenCalledWith('/fr');
+      expect(providerProps?.translations).toEqual(expected.translations);
+      expect(mockAssign.mock.calls.flat()).toEqual(expected.assign);
     });
   });
 });

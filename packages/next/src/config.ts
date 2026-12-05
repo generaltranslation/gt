@@ -715,7 +715,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
       _GENERALTRANSLATION_TRANSLATIONS_IN_HTML: String(
         mergedConfig.experimentalTranslationsInHtml === true
       ),
-      // client-boundary.tsx builds document URLs, which include the base path.
+      // The browser builds document URLs, which include the base path.
       ...(internalNextConfig.basePath && {
         _GENERALTRANSLATION_BASE_PATH: internalNextConfig.basePath,
       }),

@@ -28,12 +28,7 @@ const pendingBlocks = new Map<string, Promise<void>>();
 const serverLoads = new WeakMap<object, Promise<LocaleTranslations>>();
 let warnedNotInHtml = false;
 
-/**
- * The provider's translations: on the server, loaded and serialized for the
- * data block; in a browser, read from the data block the server rendered.
- * `undefined` in a browser whose document does not have the locale's
- * translations: render {@link LoadDocument} instead.
- */
+/** `undefined` in a browser whose document lacks the locale's translations: render {@link LoadDocument} instead. */
 export function useTranslationsInHtml(
   locale: string,
   render: object
@@ -82,11 +77,7 @@ export function hasTranslationsInHtml(locale: string): boolean {
   );
 }
 
-/**
- * Loads the URL being rendered as a new document, whose server render writes
- * the locale's translations, and keeps the previous page on screen until then.
- * When this document is that URL's and still lacks them, it renders source text.
- */
+/** Keeps the previous page on screen while the rendered URL loads as a new document, or renders source text when this document is that URL's and still lacks the locale. */
 export function LoadDocument({
   locale,
   children,
@@ -189,7 +180,6 @@ function parseDataBlock(locale: string): LocaleTranslations | undefined {
   }
 }
 
-/** Resolves once the locale's data block has arrived or the HTML has ended. */
 function waitForDataBlock(locale: string): Promise<void> {
   let pending = pendingBlocks.get(locale);
   if (!pending) {
@@ -279,7 +269,6 @@ function currentHref(): string {
   return normalizeHref(`${pathname}${search}`);
 }
 
-/** The same URL however its query is encoded or whether it ends in a slash. */
 function normalizeHref(href: string): string {
   const queryStart = href.indexOf('?');
   const pathname = queryStart < 0 ? href : href.slice(0, queryStart);
