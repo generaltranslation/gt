@@ -960,6 +960,67 @@ describe('parseStrings through callbacks in the same file', () => {
        const field = <Field label={(t) => t('Email')} />;`,
       ['Email'],
     ],
+    [
+      'a label prop read from props',
+      `function Field(props) {
+         const t = useGT();
+         return <span>{props.label(t)}</span>;
+       }
+       const field = <Field label={(tr) => tr('Email')} />;`,
+      ['Email'],
+    ],
+    [
+      't passed as a prop to a component',
+      `function Field(props) {
+         return <span>{props.t('Prop')}</span>;
+       }
+       function Page() {
+         const t = useGT();
+         return <Field t={t} />;
+       }`,
+      ['Prop'],
+    ],
+    [
+      't returned in an object from a helper it is passed to',
+      `const wrap = (value) => ({ t: value });
+       function Page() {
+         const t = useGT();
+         const { t: translate } = wrap(t);
+         return translate('Hello');
+       }`,
+      ['Hello'],
+    ],
+    [
+      'a hook that returns { t } as const',
+      `function useForm() {
+         return { t: useGT() } as const;
+       }
+       function Form() {
+         const { t } = useForm();
+         return t('Save');
+       }`,
+      ['Save'],
+    ],
+    [
+      'sibling lookups into the same table',
+      `const labels = { a: (t) => t('First'), b: (t) => t('Second') };
+       const choices = { first: labels.a, second: labels.b };
+       function Status({ kind }) {
+         const t = useGT();
+         return choices[kind](t);
+       }`,
+      ['First', 'Second'],
+    ],
+    [
+      'a named callback passed to .map()',
+      `const columns = [{ label: (t) => t('Name') }];
+       function Table() {
+         const t = useGT();
+         const render = (column) => column.label(t);
+         return columns.map(render);
+       }`,
+      ['Name'],
+    ],
   ])('follows %s', (_name, code, expected) => {
     const result = run(`${HOOK}\n${code}`, 'useGT');
 
@@ -1009,6 +1070,34 @@ describe('parseStrings through callbacks in the same file', () => {
          const t = useGT();
          identity(t);
          identity(format)('Not translated');
+         return t('Translated');
+       }`,
+    ],
+    [
+      'a callback given to another call of the same helper',
+      `function apply(value, render) {
+         return render(value);
+       }
+       function Page({ format }) {
+         const t = useGT();
+         apply(format, (f) => f('Not translated'));
+         return apply(t, (tr) => tr('Translated'));
+       }`,
+    ],
+    [
+      'array elements a literal index does not select',
+      `const labels = [(format) => format('Not translated'), (t) => t('Translated')];
+       function Page() {
+         const t = useGT();
+         return labels[1](t);
+       }`,
+    ],
+    [
+      'array elements that an array method does not call',
+      `const labels = [(t) => t('Not translated')];
+       function Page() {
+         const t = useGT();
+         labels.includes(t);
          return t('Translated');
        }`,
     ],
