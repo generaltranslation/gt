@@ -12,6 +12,8 @@ const [PLACEHOLDER_NAME] = SERVER_ONLY_HASHES_PLACEHOLDER.split('[');
 // A bundler can leave a chunk of an earlier build in place, so an already
 // filled placeholder is filled again.
 const PLACEHOLDER = new RegExp(`${PLACEHOLDER_NAME}\\[[0-9a-f,]*\\]`, 'g');
+// A <T> left to hash at runtime, like one holding <Derive>, can match any server <T>.
+const RUNTIME_HASHED_T = /[{,]\s*["']?_hash["']?\s*:\s*(["'`])\1/;
 
 function findJsFiles(directory: string): string[] {
   if (!fs.existsSync(directory)) return [];
@@ -27,10 +29,10 @@ function findJsFiles(directory: string): string[] {
  * the placeholders of the compiled server files.
  */
 export function fillServerOnlyHashes(distDir: string): void {
-  const clientFiles = findJsFiles(path.join(distDir, 'static'));
-  const clientHashes = new Set(
-    clientFiles.flatMap((file) => findHashTokens(fs.readFileSync(file, 'utf8')))
+  const clientCode = findJsFiles(path.join(distDir, 'static')).map((file) =>
+    fs.readFileSync(file, 'utf8')
   );
+  const clientHashes = new Set(clientCode.flatMap(findHashTokens));
   const serverOnlyHashes = new Set<string>();
   const placeholderFiles: string[] = [];
   for (const file of findJsFiles(path.join(distDir, 'server'))) {
@@ -43,7 +45,10 @@ export function fillServerOnlyHashes(distDir: string): void {
     if (code.includes(PLACEHOLDER_NAME)) placeholderFiles.push(file);
   }
 
-  const hashes = clientFiles.length ? Array.from(serverOnlyHashes).sort() : [];
+  const hashes =
+    clientCode.length && !clientCode.some((code) => RUNTIME_HASHED_T.test(code))
+      ? Array.from(serverOnlyHashes).sort()
+      : [];
   const filled = `${PLACEHOLDER_NAME}[${hashes.join(',')}]`;
   for (const file of placeholderFiles) {
     fillCompiledFile(distDir, file, [[PLACEHOLDER, filled]]);
