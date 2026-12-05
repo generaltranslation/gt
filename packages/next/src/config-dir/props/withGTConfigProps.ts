@@ -59,8 +59,9 @@ export type BaseWithGTConfigProps = MiddlewareConfig &
      * it, they number fewer than `hoistThreshold`, and each page's wrapper is
      * found in the server files of every route that renders the page; every
      * other translation stays with the root layout, as do those of a page in
-     * a route where a `layout` or `page` file exports `dynamic` other than the
-     * literal `'auto'` or `'force-dynamic'`, which can make the page static.
+     * a route where a `layout`, `page` or parallel-route file exports
+     * `dynamic` other than the literal `'auto'` or `'force-dynamic'`, which
+     * can make the page static.
      * A component loaded with `next/dynamic` from a server component of one
      * page can be placed with that page, while chunks loaded lazily on the
      * client stay with the root layout. A webpack build, `next dev`, and a
