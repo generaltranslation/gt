@@ -90,6 +90,15 @@ export function isGTCompatSource(source: string): boolean {
   );
 }
 
+const QUOTED_COMPAT_SOURCE = new RegExp(
+  `(['"\`])(?:${Object.values(GT_IMPORT_SOURCES).join('|')})/compat(?:/[^'"\`]*)?\\1`
+);
+
+/** Whether code names a GT compat entry in quotes, as an import or `import()` does. */
+export function mentionsGTCompatSource(code: string): boolean {
+  return QUOTED_COMPAT_SOURCE.test(code);
+}
+
 /**
  * Records a hash that a call site passes as its author wrote it. A build
  * with hash minification finds only the ids it wrote in its chunks, so

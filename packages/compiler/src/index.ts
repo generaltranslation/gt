@@ -42,6 +42,7 @@ import {
   canImportChunkTranslations,
   finishChunkTranslationsFile,
   isGTCompatSource,
+  mentionsGTCompatSource,
   recordRuntimeReader,
   wrapDynamicImports,
 } from './transform/chunk-translations/chunkTranslationsModule';
@@ -420,6 +421,10 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
         // Initialize processing state
         const state = initializeState(resolvedOptions, id, chunkTranslations);
         if (debugManifest) state.debugManifest = debugManifest;
+        // The app's own imports, which a bundler that externalizes a package or resolves it first keeps from resolveId below
+        if (chunkTranslations && mentionsGTCompatSource(code)) {
+          chunkTranslations.dictionary = true;
+        }
         try {
           // Skip transformation if not needed
           if (

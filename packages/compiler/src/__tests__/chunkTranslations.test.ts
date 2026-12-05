@@ -2226,23 +2226,37 @@ export const hello = (name) => t\`Hello, \${{ name }}!\`;`,
         'found where the CLI looks for one',
         ON,
         { 'src/dictionary.json': '{}' },
-        '',
+        {},
       ],
       [
         'named in gt.config.json',
         { ...ON, gtConfig: { ...GT_CONFIG, dictionary: './i18n/strings.ts' } },
         {},
-        '',
+        {},
       ],
       [
-        'that imports a compat entry, however the import is written',
+        'whose import of a compat entry the bundler resolves, however it is written',
         ON,
         {},
-        'gt-react/compat',
+        { resolved: 'gt-react/compat' },
+      ],
+      [
+        'whose own code loads a compat entry that another resolver handles',
+        ON,
+        {},
+        {
+          module: `import { t } from 'gt-react';
+export const loadDictionaryApi = () => import('gt-react/compat');`,
+        },
       ],
     ])(
       'keeps the translation of a plain-text t template unsplit too in an app with a dictionary %s',
-      async (_name, options, files, resolved) => {
+      async (
+        _name,
+        options,
+        files,
+        { resolved, module }: { resolved?: string; module?: string }
+      ) => {
         const translations = {
           '762fcce45b65eea9': 'Enregistrer',
           b785eb9d5af50191: ['Bonjour, ', ['name'], ' !'],
@@ -2259,6 +2273,7 @@ export const hello = (name) => t\`Hello, \${{ name }}!\`;`,
           options,
           created
         );
+        if (module) await transform(module, options, created);
         // The bundler resolves every import of the app and its dependencies
         if (resolved) {
           (
