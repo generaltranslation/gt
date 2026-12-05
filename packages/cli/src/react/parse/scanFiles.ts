@@ -126,6 +126,10 @@ export function scanFiles(
         path,
         originalName,
       } of translationComponentPaths) {
+        // The compiler's insertion pass wraps the children of <GT.T> like any element's
+        if (parsingFlags.enableAutoJsxInjection && localName.includes('.')) {
+          continue;
+        }
         parseTranslationComponent({
           originalName,
           localName,

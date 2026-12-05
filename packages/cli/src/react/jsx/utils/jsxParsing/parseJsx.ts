@@ -490,9 +490,8 @@ function buildJSXTree({
 
       return {
         nodeType: 'element',
-        // if componentType is undefined, use typeName
-        // Basically, if componentType is not a GT component, use typeName such as <div>
-        type: componentType ?? typeName ?? '',
+        // Auto JSX injection tells a GT variable from a same-named component by its tag
+        type: (config.enableAutoJsxInjection && typeName) || componentType,
         props,
       };
     }
@@ -787,9 +786,9 @@ function parseJSXElement({
     // Only pass when enableAutoJsxInjection is on, to avoid breaking
     // existing behavior where importAliases may be incomplete.
     const gtVariableNames = config.enableAutoJsxInjection
-      ? new Set(
-          Object.values(config.importAliases).filter(
-            (name) =>
+      ? new Map(
+          Object.entries(config.importAliases).filter(
+            ([, name]) =>
               VARIABLE_COMPONENTS.includes(name) && name !== DERIVE_COMPONENT
           )
         )

@@ -101,7 +101,7 @@ function constructGTProp(
 export default function addGTIdentifierToSyntaxTree(
   tree: MultipliedTreeNode,
   startingIndex = 0,
-  gtVariableNames?: Set<string>
+  gtVariableNames?: Map<string, string>
 ): JsxChildren {
   // Edge case: boolean or null, just return the tree
   if (typeof tree === 'boolean' || tree === null) {
@@ -129,16 +129,16 @@ export default function addGTIdentifierToSyntaxTree(
       }
 
       // Variables — only treat as GT variable if confirmed as GT import
-      const isGTVariable = gtVariableNames
-        ? gtVariableNames.has(type)
-        : Object.keys(defaultVariableNames).includes(type);
-      if (isGTVariable) {
+      const gtVariable = gtVariableNames
+        ? gtVariableNames.get(type)
+        : Object.keys(defaultVariableNames).includes(type) && type;
+      if (gtVariable) {
         const variableType = minifyVariableType(
-          type as keyof typeof defaultVariableNames
+          gtVariable as keyof typeof defaultVariableNames
         );
         const variableName = getVariableName(
           props,
-          type as keyof typeof defaultVariableNames,
+          gtVariable as keyof typeof defaultVariableNames,
           indexObject.index
         );
         return {

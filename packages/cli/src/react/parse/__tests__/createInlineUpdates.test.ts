@@ -350,21 +350,27 @@ describe('<T> through a namespace import', () => {
     );
   });
 
-  test('auto JSX injection leaves <GT.T> to the author', async () => {
-    vi.mocked(matchFiles).mockReturnValue([fixture('namespace.tsx')]);
-    const injected = await createInlineUpdates(
-      Libraries.GT_NEXT,
+  // The compiler's jsxInsertionE2E test hashes the same components.
+  test('auto JSX injection extracts the messages the compiler inserts', async () => {
+    vi.mocked(matchFiles).mockReturnValue([fixture('auto-insertion.tsx')]);
+    const { updates, errors } = await createInlineUpdates(
+      Libraries.GT_REACT,
       false,
       undefined,
       { enableAutoJsxInjection: true } as GTParsingFlags,
       parsingOptions
     );
-    const plain = await scan(Libraries.GT_NEXT, [fixture('namespace.tsx')]);
 
-    expect(injected.errors).toEqual([]);
-    expect(injected.updates.map((u) => u.metadata.hash)).toEqual(
-      plain.updates.map((u) => u.metadata.hash)
-    );
+    expect(errors).toEqual([]);
+    expect(
+      Object.fromEntries(updates.map((u) => [u.metadata.hash, u.source]))
+    ).toEqual({
+      fe69531978ef4022: 'Hello',
+      '3318987ced27b5a4': 'Free',
+      '3cfa3a34eaf4cac5': ['Hello, ', { i: 1, k: '_gt_value_1', v: 'v' }, '!'],
+      '7edfa3eabf2869e2': ['Hello ', { t: 'Var', i: 1, c: 'editor' }],
+      '7b128caa8c479436': 'Welcome',
+    });
   });
 
   test('ignores a namespace from another package and other members of a GT namespace', async () => {

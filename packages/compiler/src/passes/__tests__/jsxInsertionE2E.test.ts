@@ -113,4 +113,25 @@ describe('JSX insertion -> collection E2E', () => {
     expect(errors).toEqual([]);
     expect(Object.values(manifest)).toEqual([children]);
   });
+
+  // The CLI's createInlineUpdates test extracts these hashes from the same
+  // components, in its __fixtures__/namespace-t/auto-insertion.tsx.
+  it('wraps the children of components written through a GT namespace', () => {
+    const { errors, manifest } = fullPipeline(`${REACT}
+import * as GT from 'gt-react';
+import { Var } from './ui';
+jsx(GT.T, { context: 'greeting', children: 'Hello' });
+jsx(GT.Branch, { branch: plan, pro: 'Paid', children: 'Free' });
+jsxs(GT.T, { children: ['Hello, ', jsx(GT.Var, { children: name }), '!'] });
+jsxs('p', { children: ['Hello ', jsx(Var, { children: 'editor' })] });
+function Shadowed({ GT }) { return jsx(GT.T, { children: 'Welcome' }); }`);
+    expect(errors).toEqual([]);
+    expect(manifest).toMatchObject({
+      fe69531978ef4022: 'Hello',
+      '3318987ced27b5a4': 'Free',
+      '3cfa3a34eaf4cac5': ['Hello, ', { i: 1, k: '_gt_value_1', v: 'v' }, '!'],
+      '7edfa3eabf2869e2': ['Hello ', { t: 'Var', i: 1, c: 'editor' }],
+      '7b128caa8c479436': 'Welcome',
+    });
+  });
 });
