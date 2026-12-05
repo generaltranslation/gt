@@ -1021,6 +1021,88 @@ describe('parseStrings through callbacks in the same file', () => {
        }`,
       ['Name'],
     ],
+    [
+      't returned through a recursive walker',
+      `function Page() {
+         const t = useGT();
+         function visit(node, f) {
+           if (node.child) return visit(node.child, t);
+           return f;
+         }
+         return visit({ child: {} }, String)('Save');
+       }`,
+      ['Save'],
+    ],
+    [
+      't returned through mutually recursive helpers',
+      `function Page() {
+         const t = useGT();
+         function visit(node, f) {
+           if (node) return visitChild(node.child, t);
+           return f;
+         }
+         function visitChild(node, f) {
+           return visit(node, f);
+         }
+         return visit({}, String)('Save');
+       }`,
+      ['Save'],
+    ],
+    [
+      't passed through the same helper twice',
+      `const wrap = (value) => ({ tr: value });
+       function Page() {
+         const t = useGT();
+         return wrap(wrap(t).tr).tr('Save');
+       }`,
+      ['Save'],
+    ],
+    [
+      't in variables that refer to each other',
+      `function Page() {
+         const t = useGT();
+         var a = { x: t, y: b };
+         var b = a;
+         return b.x('Save');
+       }`,
+      ['Save'],
+    ],
+    [
+      't forwarded through spread props',
+      `function Child({ t }) {
+         return t('Save');
+       }
+       function Parent(props) {
+         return <Child {...props} />;
+       }
+       function Page() {
+         const t = useGT();
+         return <Parent t={t} />;
+       }`,
+      ['Save'],
+    ],
+    [
+      't passed to a component read from an object',
+      `function Field({ t }) {
+         return t('Save');
+       }
+       const UI = { Field };
+       function Page() {
+         const t = useGT();
+         return <UI.Field t={t} />;
+       }`,
+      ['Save'],
+    ],
+    [
+      'array elements after a spread',
+      `const pair = [(t) => t('First'), (t) => t('Second')];
+       const labels = [...pair, (t) => t('Third')];
+       function Status() {
+         const t = useGT();
+         return labels.map((label) => label(t));
+       }`,
+      ['First', 'Second', 'Third'],
+    ],
   ])('follows %s', (_name, code, expected) => {
     const result = run(`${HOOK}\n${code}`, 'useGT');
 
@@ -1099,6 +1181,16 @@ describe('parseStrings through callbacks in the same file', () => {
          const t = useGT();
          labels.includes(t);
          return t('Translated');
+       }`,
+    ],
+    [
+      'a local function named like an intrinsic tag',
+      `function button({ t }) {
+         return t('Not translated');
+       }
+       function Page() {
+         const t = useGT();
+         return <button t={t}>{t('Translated')}</button>;
        }`,
     ],
   ])('does not follow %s', (_name, code) => {

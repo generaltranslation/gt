@@ -67,7 +67,9 @@ const ARRAY_CALLBACK_METHODS = [
 
 /** The static name of a property key, or undefined for a computed one. */
 function keyName(key: t.Node, computed: boolean): string | undefined {
-  if (!computed && t.isIdentifier(key)) return key.name;
+  if (!computed && (t.isIdentifier(key) || t.isJSXIdentifier(key))) {
+    return key.name;
+  }
   if (t.isStringLiteral(key)) return key.value;
   if (t.isNumericLiteral(key)) return String(key.value);
   return undefined;
@@ -99,7 +101,10 @@ function functionNameBinding(fn: NodePath): Binding | undefined {
   return undefined;
 }
 
-/** The functions being followed, each with the call or JSX element that passed `t` into it, if any. */
+/**
+ * The nodes on the current path: functions being followed, each with the call or
+ * JSX element that passed `t` into it, if any, and the declarators and calls followed.
+ */
 type Calls = Map<t.Node, NodePath | undefined>;
 
 /** What resolving a value needs: the active calls and the nodes on the current path. */
@@ -119,22 +124,39 @@ function propertyValues(
   key: string | undefined,
   trace: Trace
 ): NodePath[] {
+  const spread = (el: NodePath, k: string | undefined) =>
+    propertyValues(
+      resolveValues(el.get('argument') as NodePath, trace),
+      k,
+      trace
+    );
   return objects.flatMap((obj) => {
     if (obj.isArrayExpression()) {
       const elements = obj.get('elements');
-      return (key === undefined ? elements : [elements[Number(key)]])
-        .filter((el): el is NodePath<t.Expression> => !!el?.isExpression())
-        .flatMap((el) => resolveValues(el, trace));
+      const shifted = elements
+        .slice(0, Number(key))
+        .some((el) => el.isSpreadElement());
+      const items =
+        key === undefined || shifted ? elements : [elements[Number(key)]];
+      return items.flatMap((el) =>
+        el?.isSpreadElement()
+          ? spread(el, undefined)
+          : el?.isExpression()
+            ? resolveValues(el, trace)
+            : []
+      );
     }
     if (obj.isJSXOpeningElement()) {
       return obj
         .get('attributes')
         .flatMap((attr) =>
-          attr.isJSXAttribute() &&
-          (key === undefined || attr.node.name.name === key) &&
-          t.isJSXExpressionContainer(attr.node.value)
-            ? resolveValues(attr.get('value.expression') as NodePath, trace)
-            : []
+          attr.isJSXSpreadAttribute()
+            ? spread(attr, key)
+            : t.isJSXAttribute(attr.node) &&
+                (key === undefined || attr.node.name.name === key) &&
+                t.isJSXExpressionContainer(attr.node.value)
+              ? resolveValues(attr.get('value.expression') as NodePath, trace)
+              : []
         );
     }
     if (!obj.isObjectExpression()) return [];
@@ -222,14 +244,22 @@ function resolveValues(path: NodePath, trace: Trace): NodePath[] {
   ) {
     return [path];
   }
-  if (path.isMemberExpression() || path.isOptionalMemberExpression()) {
+  if (
+    path.isMemberExpression() ||
+    path.isOptionalMemberExpression() ||
+    path.isJSXMemberExpression()
+  ) {
     return propertyValues(
       resolveValues(path.get('object') as NodePath, trace),
-      keyName(path.node.property, path.node.computed),
+      keyName(
+        path.node.property,
+        'computed' in path.node && path.node.computed
+      ),
       trace
     );
   }
-  if (!path.isIdentifier() && !path.isJSXIdentifier()) return [];
+  // Intrinsic tags such as <button> do not refer to a binding
+  if (!path.isReferencedIdentifier()) return [];
   const binding = path.scope.getBinding(path.node.name);
   if (!binding) return [];
   if (binding.kind === 'param') return parameterValues(binding, trace);
@@ -272,15 +302,12 @@ function handleFunctionCall(
 ): void {
   const parent = tPath.parentPath;
   if (!parent) return;
-  const enter = (
-    site: NodePath,
-    callee: NodePath,
-    argIndex: number,
-    keys: string[]
-  ) => {
-    const functions = resolveValues(callee, { calls, seen: new Set() }).filter(
-      (fn): fn is NodePath<t.Function> => fn.isFunction()
-    );
+  const enter = (site: NodePath, argIndex: number, keys: string[]) => {
+    const callee = site.get(site.isJSXOpeningElement() ? 'name' : 'callee');
+    const functions = resolveValues(callee as NodePath, {
+      calls,
+      seen: new Set(),
+    }).filter((fn): fn is NodePath<t.Function> => fn.isFunction());
     for (const fn of functions) {
       processFunctionIfMatches(
         argIndex,
@@ -294,6 +321,12 @@ function handleFunctionCall(
       );
     }
     return functions.length;
+  };
+  const once = (node: t.Node, follow: () => void) => {
+    if (calls.has(node)) return;
+    calls.set(node, undefined);
+    follow();
+    calls.delete(node);
   };
   if (
     keys.length === 0 &&
@@ -318,12 +351,7 @@ function handleFunctionCall(
     // Passed to another function: getData(t), labels[kind](t)
     const argIndex = parent.node.arguments.indexOf(tPath.node);
     const callee = parent.node.callee;
-    const found = enter(
-      parent,
-      parent.get('callee') as NodePath,
-      argIndex,
-      keys
-    );
+    const found = enter(parent, argIndex, keys);
     // If not found locally, check if it's an imported function
     if (
       found === 0 &&
@@ -362,17 +390,15 @@ function handleFunctionCall(
       }
     }
   } else if (
-    parent.isJSXExpressionContainer() &&
-    parent.parentPath.isJSXAttribute() &&
-    t.isJSXIdentifier(parent.parentPath.node.name)
+    parent.isJSXSpreadAttribute() ||
+    parent.parentPath?.isJSXAttribute()
   ) {
-    // A prop of a component in this file: <Field t={t} />
-    const element = parent.parentPath
-      .parentPath as NodePath<t.JSXOpeningElement>;
-    enter(element, element.get('name'), 0, [
-      parent.parentPath.node.name.name,
-      ...keys,
-    ]);
+    // Props of a component in this file: <Field t={t} />, <Field {...props} />
+    const element = parent.findParent((p) => p.isJSXOpeningElement())!;
+    const name = t.isJSXAttribute(parent.parent)
+      ? keyName(parent.parent.name, false)
+      : undefined;
+    enter(element, 0, name === undefined ? keys : [name, ...keys]);
   } else if (
     parent.isAwaitExpression() ||
     WRAPPERS.includes(parent.type) ||
@@ -402,7 +428,9 @@ function handleFunctionCall(
     handleFunctionCall(parent, config, state, output, calls, keys.slice(1));
   } else if (parent.isVariableDeclarator() && parent.node.init === tPath.node) {
     // Stored in a variable: const a = t, const { t } = useForm()
-    followPattern(parent.get('id'), config, output, calls, keys);
+    once(parent.node, () =>
+      followPattern(parent.get('id'), config, output, calls, keys)
+    );
   } else if (
     parent.isReturnStatement() ||
     (parent.isArrowFunctionExpression() && parent.node.body === tPath.node)
@@ -411,17 +439,22 @@ function handleFunctionCall(
     // into it, or else every call of it
     const fn = tPath.getFunctionParent();
     const entered = fn && calls.get(fn.node);
-    if (entered) {
-      handleFunctionCall(entered, config, state, output, calls, keys);
-    } else if (fn && !calls.has(fn.node)) {
-      calls.set(fn.node, undefined);
-      for (const ref of functionNameBinding(fn)?.referencePaths ?? []) {
-        const call = ref.parentPath;
-        if (call?.isCallExpression() && call.node.callee === ref.node) {
-          handleFunctionCall(call, config, state, output, calls, keys);
-        }
-      }
+    if (fn && entered) {
+      // Back in the caller, where fn may be called again
       calls.delete(fn.node);
+      once(entered.node, () =>
+        handleFunctionCall(entered, config, state, output, calls, keys)
+      );
+      calls.set(fn.node, entered);
+    } else if (fn) {
+      once(fn.node, () => {
+        for (const ref of functionNameBinding(fn)?.referencePaths ?? []) {
+          const call = ref.parentPath;
+          if (call?.isCallExpression() && call.node.callee === ref.node) {
+            handleFunctionCall(call, config, state, output, calls, keys);
+          }
+        }
+      });
     }
   }
 }
