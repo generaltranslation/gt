@@ -121,9 +121,13 @@ export function scanFiles(
 
     // Parse <T> components — PASS 1: user-written T
     if (REACT_LIBRARIES.includes(pkg as ReactLibrary)) {
-      for (const { localName, path } of translationComponentPaths) {
+      for (const {
+        localName,
+        path,
+        originalName,
+      } of translationComponentPaths) {
         parseTranslationComponent({
-          originalName: localName,
+          originalName,
           localName,
           path,
           updates,

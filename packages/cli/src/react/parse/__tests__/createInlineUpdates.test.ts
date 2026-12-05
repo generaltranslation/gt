@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import * as os from 'os';
 import { describe, test, expect, vi } from 'vitest';
 import { createInlineUpdates } from '../createInlineUpdates.js';
 import {
@@ -254,6 +255,140 @@ describe('<T> props', () => {
         []
       );
     });
+  });
+});
+
+describe('<T> through a namespace import', () => {
+  const FIXTURES = path.join(__dirname, '__fixtures__/namespace-t');
+  const fixture = (file: string) => path.join(FIXTURES, file);
+
+  test.each([
+    [Libraries.GT_NEXT, 'gt-next'],
+    [Libraries.GT_NEXT, 'gt-next/client'],
+    [Libraries.GT_NEXT, 'gt-next/server'],
+    [Libraries.GT_REACT, 'gt-react'],
+    [Libraries.GT_REACT, 'gt-react/browser'],
+    [Libraries.GT_REACT_NATIVE, 'gt-react-native'],
+    [Libraries.GT_TANSTACK_START, 'gt-tanstack-start'],
+    [Libraries.GT_REACT_CORE, '@generaltranslation/react-core'],
+  ])('%s extracts <GT.T> imported from %s', async (pkg, source) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gt-namespace-t-'));
+    const copy = (name: string) => {
+      const file = path.join(dir, name);
+      fs.writeFileSync(
+        file,
+        fs
+          .readFileSync(fixture(name), 'utf8')
+          .replace("from 'gt-next'", `from '${source}'`)
+      );
+      return file;
+    };
+    try {
+      const namespaced = await scan(pkg, [copy('namespace.tsx')]);
+      const named = await scan(pkg, [copy('named.tsx')]);
+
+      expect(namespaced.errors).toEqual([]);
+      expect(namespaced.warnings).toEqual([]);
+      expect(namespaced.updates).toHaveLength(3);
+      expect(
+        namespaced.updates.map((u) => [u.source, u.metadata.hash])
+      ).toEqual(named.updates.map((u) => [u.source, u.metadata.hash]));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('reads nested variables, id and context with the hash the runtime computes', async () => {
+    const { updates, errors } = await scan(Libraries.GT_NEXT, [
+      fixture('namespace.tsx'),
+    ]);
+    expect(errors).toEqual([]);
+
+    const greeting = updates.find((u) => u.metadata.id === 'inbox-greeting');
+    const greetingSource = ['Hello, ', { i: 1, k: '_gt_value_1', v: 'v' }, '!'];
+    const context = 'A greeting at the top of the inbox';
+    expect(greeting?.source).toEqual(greetingSource);
+    expect(greeting?.metadata.context).toBe(context);
+    expect(greeting?.metadata.hash).toBe(
+      hashSource({ source: greetingSource, context, dataFormat: 'JSX' })
+    );
+
+    const count = updates.find((u) =>
+      JSON.stringify(u.source).includes('new messages')
+    );
+    const countSource = [
+      'You have ',
+      { i: 1, k: '_gt_n_1', v: 'n' },
+      ' new messages.',
+    ];
+    expect(count?.source).toEqual(countSource);
+    expect(count?.metadata.hash).toBe(
+      hashSource({ source: countSource, dataFormat: 'JSX' })
+    );
+
+    const plan = updates.find((u) =>
+      JSON.stringify(u.source).includes('Free plan')
+    );
+    expect(plan?.source).toMatchObject({
+      t: 'Branch',
+      d: { b: { pro: { c: 'Pro plan' } } },
+      c: 'Free plan',
+    });
+    expect(plan?.metadata.hash).toBe(
+      hashSource({ source: plan!.source, dataFormat: 'JSX' })
+    );
+  });
+
+  test('reads <T> imported under another name', async () => {
+    const aliased = await scan(Libraries.GT_NEXT, [fixture('aliased.tsx')]);
+    const named = await scan(Libraries.GT_NEXT, [fixture('named.tsx')]);
+
+    expect(aliased.errors).toEqual([]);
+    expect(aliased.updates).toHaveLength(3);
+    expect(aliased.updates.map((u) => u.metadata.hash)).toEqual(
+      named.updates.map((u) => u.metadata.hash)
+    );
+  });
+
+  // The compiler's jsxInsertionE2E test checks the same hashes on compiled.js.
+  test('auto JSX injection extracts the hashes the compiler and the runtime use', async () => {
+    const app = path.join(
+      __dirname,
+      '../../../../../../tests/apps/compiler-cli-parity'
+    );
+    const dir = path.join(app, 'fixtures/namespace-import');
+    vi.mocked(matchFiles).mockReturnValue([
+      path.join(app, 'src/cases/namespace-import/index.tsx'),
+      path.join(dir, 'shadowed.tsx'),
+    ]);
+    const { updates, errors } = await createInlineUpdates(
+      Libraries.GT_REACT,
+      false,
+      undefined,
+      { enableAutoJsxInjection: true } as GTParsingFlags,
+      parsingOptions
+    );
+
+    expect(errors).toEqual([]);
+    expect(
+      Object.fromEntries(updates.map((u) => [u.metadata.hash, u.source]))
+    ).toEqual(
+      JSON.parse(fs.readFileSync(path.join(dir, 'hashes.json'), 'utf8'))
+    );
+    for (const { source, metadata } of updates) {
+      const { context } = metadata;
+      expect(metadata.hash).toBe(
+        hashSource({ source, ...(context && { context }), dataFormat: 'JSX' })
+      );
+    }
+  });
+
+  test('ignores a namespace from another package and other members of a GT namespace', async () => {
+    const result = await scan(Libraries.GT_NEXT, [
+      fixture('other-namespace.tsx'),
+    ]);
+    expect(result.errors).toEqual([]);
+    expect(result.updates).toEqual([]);
   });
 });
 
