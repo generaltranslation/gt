@@ -47,6 +47,10 @@ vi.mock('@generaltranslation/react-core/pure', () => ({
   }),
 }));
 
+vi.mock('../../setup/initGT.server', () => ({
+  initializeGTServer: vi.fn(),
+}));
+
 vi.mock('../../utils/client-boundary', () => ({
   Client_GTProvider: mockClientGTProvider,
 }));
@@ -329,5 +333,16 @@ describe('split by page', () => {
       '5555555555555555': 'Commandes aussi',
       '6666666666666666': 'Panier',
     });
+  });
+});
+
+describe('gt-next/internal/_segment in server components', () => {
+  it('initializes GT for a page that renders before any other gt-next server entry loads', async () => {
+    vi.resetModules();
+    const { initializeGTServer } = await import('../../setup/initGT.server');
+
+    await import('../../internal/_segment.rsc');
+
+    expect(initializeGTServer).toHaveBeenCalledTimes(1);
   });
 });
