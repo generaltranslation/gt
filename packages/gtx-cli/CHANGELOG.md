@@ -1,5 +1,12 @@
 # gtx-cli
 
+## 2.29.0
+
+### Patch Changes
+
+- Updated dependencies [[`bca6cde`](https://github.com/generaltranslation/gt/commit/bca6cde376fd8b27df9f97d19c6c79a31548dcd0)]:
+  - gt@2.29.0
+
 ## 2.28.8
 
 ### Patch Changes
