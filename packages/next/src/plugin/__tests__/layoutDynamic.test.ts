@@ -168,6 +168,27 @@ describe('segmentsMayMakePageStatic', () => {
       true,
     ],
     [
+      'force-static in a parallel route beside the page',
+      { 'orders/@stats/page.tsx': FORCE_STATIC },
+      'app/orders/page',
+      EXTENSIONS,
+      true,
+    ],
+    [
+      'force-static in a default file of a parallel route above the page',
+      { '@modal/default.tsx': FORCE_STATIC },
+      'app/orders/page',
+      EXTENSIONS,
+      true,
+    ],
+    [
+      'force-static in a parallel route beside another page',
+      { 'cart/@stats/page.tsx': FORCE_STATIC },
+      'app/orders/page',
+      EXTENSIONS,
+      false,
+    ],
+    [
       'force-static in a page above the page',
       { 'page.tsx': FORCE_STATIC },
       'app/orders/page',
