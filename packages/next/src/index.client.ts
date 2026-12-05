@@ -23,9 +23,9 @@ export {
   Ordinal,
   Plural,
   RelativeTime,
+  T,
   Var,
 } from 'gt-react';
-export { T } from './components/T';
 
 // ===== Hooks ===== //
 export {
