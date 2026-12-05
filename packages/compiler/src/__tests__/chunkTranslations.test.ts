@@ -400,9 +400,9 @@ describe('experimentalSplitTranslations', () => {
         import { T } from 'gt-react';
         import { initializeGTSPA as __gt_chunk_initialize_spa, t } from 'gt-react/spa';
         export const ready = initializeGTSPA({ defaultLocale: 'en', locales: ['fr'] });
-        export const save = () => t({ $_hash: "ab72d114d0d156a9", $_tree: "Save" });
+        export const save = () => t({ $_hash: "762fcce45b65eea9", $_tree: "Save" });
         export const hello = (name) => t({ $_hash: "b785eb9d5af50191", $_tree: ["Hello, ", ["name"], "!"] }, { name });
-        export const short = () => t({ $_hash: "957bff241ed9ed44", $_tree: "Save", maxChars: 4 });
+        export const short = () => t({ $_hash: "2028c6e07d07e68c", $_tree: "Save", maxChars: 4 });
         export const Shared = () => jsx(T, { children: 'Shared by every route', _hash: "0a9725453707110e" });function initializeGTSPA(config) {return __gt_chunk_initialize(__gt_chunk_initialize_spa, config, "__GT_CHUNK_TRANSLATIONS_UNSPLIT__");}"
       `);
     });
@@ -414,9 +414,9 @@ describe('experimentalSplitTranslations', () => {
         import { T } from 'gt-react';
         import { initializeGTSPA as __gt_chunk_initialize_spa, t } from 'gt-react/spa';
         export const ready = initializeGTSPA({ defaultLocale: 'en', locales: ['fr'] });
-        export const save = () => t({ $_hash: "ab72d114d0d156a9" })\`Save\`;
+        export const save = () => t({ $_hash: "762fcce45b65eea9" })\`Save\`;
         export const hello = (name) => t({ $_hash: "b785eb9d5af50191" })\`Hello, \${{ name }}!\`;
-        export const short = () => t({ maxChars: 4, $_hash: "957bff241ed9ed44" })\`Save\`;
+        export const short = () => t({ maxChars: 4, $_hash: "2028c6e07d07e68c" })\`Save\`;
         export const Shared = () => jsx(T, { children: 'Shared by every route', _hash: "0a9725453707110e" });function initializeGTSPA(config) {return __gt_chunk_initialize(__gt_chunk_initialize_spa, config, "__GT_CHUNK_TRANSLATIONS_UNSPLIT__");}"
       `);
     });
@@ -1443,7 +1443,7 @@ export const { a } = await import(\`./a.js\`);`,
 
   describe('the imports of a build', () => {
     const P = IMPORTED_CHUNKS_PLACEHOLDER;
-    const SAVED = 'ab72d114d0d156a9';
+    const SAVED = '762fcce45b65eea9';
     type Bundle = Record<
       string,
       {
@@ -2171,7 +2171,7 @@ export const { a } = await import(\`./a.js\`);`,
       async (_name, precomputeMessages) => {
         const options = { ...ON, precomputeMessages };
         const translations = {
-          ab72d114d0d156a9: 'Enregistrer',
+          '762fcce45b65eea9': 'Enregistrer',
           b785eb9d5af50191: ['Bonjour, ', ['name'], ' !'],
         };
         const created = createPlugins(options, 'vite', {
@@ -2227,7 +2227,7 @@ export const hello = (name) => t\`Hello, \${{ name }}!\`;`,
     it('keeps the translation of a msg that a t template shares its text with, and of nothing unused', async () => {
       const created = createPlugins(ON, 'vite', {
         'translations/fr.json': JSON.stringify({
-          ab72d114d0d156a9: 'Enregistrer',
+          '762fcce45b65eea9': 'Enregistrer',
           b785eb9d5af50191: ['Bonjour, ', ['name'], ' !'],
           '0123456789abcdef': 'Seulement dans le catalogue',
         }),
@@ -2268,7 +2268,7 @@ export const unused = (name) => t\`Hello, \${{ name }}!\`;`,
           'assets/index.js': {
             type: 'chunk',
             fileName: 'assets/index.js',
-            code: 't({$_hash:"ab72d114d0d156a9"})`Save`',
+            code: 't({$_hash:"762fcce45b65eea9"})`Save`',
             imports: [],
             dynamicImports: [],
             isEntry: true,
@@ -2287,10 +2287,10 @@ export const unused = (name) => t\`Hello, \${{ name }}!\`;`,
       );
       expect(JSON.parse(emitted['assets/gt-unsplit.fr'])).toEqual({
         '0123456789abcdef': 'Seulement dans le catalogue',
-        ab72d114d0d156a9: 'Enregistrer',
+        '762fcce45b65eea9': 'Enregistrer',
       });
       expect(JSON.parse(emitted['assets/index.fr'])).toEqual({
-        t: { ab72d114d0d156a9: 'Enregistrer' },
+        t: { '762fcce45b65eea9': 'Enregistrer' },
       });
       expect(console.warn).toHaveBeenCalledWith(
         expect.stringContaining('2 for "fr" (0.1 kB)')
@@ -2954,8 +2954,8 @@ export const ready = initializeGTSPA({});`,
       experimentalSplitTranslations: { minifyHashes: true },
     };
     // t`Save` and t`Print`
-    const SAVE_TEXT = 'ab72d114d0d156a9';
-    const PRINT_TEXT = 'aae8cb2668d0cb74';
+    const SAVE_TEXT = '762fcce45b65eea9';
+    const PRINT_TEXT = 'f5de8dc1ef1bad35';
     const idsOf = (hashes: string[]) => [...minifyHashes(hashes).values()];
     const minifiedIds = (): MinifiedIds => ({ hashes: new Map() });
     const site = (hash: string) => `t({$_hash:"${createIdPlaceholder(hash)}"})`;
@@ -3163,11 +3163,11 @@ export const ready = initializeGTSPA({});`,
     );
 
     it("gives a message the name of the list of its chunk's messages, then its place in it", () => {
-      expect(getListName([SAVE_TEXT, HELLO])).toBe('2bFNA3qJ');
+      expect(getListName([SAVE_TEXT, HELLO])).toBe('68M0KO8i');
       expect(minifyHashes([SAVE_TEXT, HELLO])).toEqual(
         new Map([
-          [SAVE_TEXT, '2bFNA3qJ.0'],
-          [HELLO, '2bFNA3qJ.1'],
+          [SAVE_TEXT, '68M0KO8i.0'],
+          [HELLO, '68M0KO8i.1'],
         ])
       );
       // Wherever a chunk's code names them, and however often
@@ -3177,7 +3177,7 @@ export const ready = initializeGTSPA({});`,
     });
 
     it.each([
-      ['16 hexadecimal characters', [SAVE_TEXT, HELLO], '2bFNA3qJ'],
+      ['16 hexadecimal characters', [SAVE_TEXT, HELLO], '68M0KO8i'],
       ['11 base64url characters', ['q3LRFNDRVqk', 't4XrnVr1AZE'], 'Rze57V1q'],
     ])(
       'minifies the hashes of a chunk in the order of the hashes, whatever a hash is made of: %s',
@@ -3247,26 +3247,26 @@ export const ready = initializeGTSPA({});`,
       );
       minifyChunk(site(PRINT_TEXT), minified);
       expect([...minified.hashes]).toEqual([
-        ['2bFNA3qJ.0', SAVE_TEXT],
-        ['2bFNA3qJ.1', HELLO],
+        ['68M0KO8i.0', SAVE_TEXT],
+        ['68M0KO8i.1', HELLO],
         [`${getListName([PRINT_TEXT])}.0`, PRINT_TEXT],
       ]);
     });
 
     it('fails the build when two lists of messages share a name, and names both messages', () => {
       const minified: MinifiedIds = {
-        hashes: new Map([['2bFNA3qJ.0', PRINT_TEXT]]),
+        hashes: new Map([['68M0KO8i.0', PRINT_TEXT]]),
       };
       expect(() =>
         minifyChunk(`${site(SAVE_TEXT)};${site(HELLO)}`, minified)
       ).toThrow(
-        `Hash minification gives two messages the id "2bFNA3qJ.0" because the lists of messages of two chunks have the same digest, and a page would render the translation of one message for the other. Turn experimentalSplitTranslations.minifyHashes off. Details: ${PRINT_TEXT} and ${SAVE_TEXT}.`
+        `Hash minification gives two messages the id "68M0KO8i.0" because the lists of messages of two chunks have the same digest, and a page would render the translation of one message for the other. Turn experimentalSplitTranslations.minifyHashes off. Details: ${PRINT_TEXT} and ${SAVE_TEXT}.`
       );
     });
 
     it.each([
-      ['a key of the translation files', { fr: { '2bFNA3qJ.1': 'Autre' } }, []],
-      ['an id written by hand', {}, ['2bFNA3qJ.1']],
+      ['a key of the translation files', { fr: { '68M0KO8i.1': 'Autre' } }, []],
+      ['an id written by hand', {}, ['68M0KO8i.1']],
     ])('fails the build when an id is also %s', (_name, table, unsplit) => {
       const minified = minifiedIds();
       const code = minifyChunk(`${site(SAVE_TEXT)};${site(HELLO)}`, minified)!;
@@ -3274,7 +3274,7 @@ export const ready = initializeGTSPA({});`,
       expect(() =>
         readMinifiedIds(minified, { unsplit: new Set(unsplit) }, table, chunks)
       ).toThrow(
-        'Hash minification gives a message an id that the translations already hold because a key of the translation files, or an id written by hand, is the same string, and a page would render one message for the other. Turn experimentalSplitTranslations.minifyHashes off. Details: 2bFNA3qJ.1.'
+        'Hash minification gives a message an id that the translations already hold because a key of the translation files, or an id written by hand, is the same string, and a page would render one message for the other. Turn experimentalSplitTranslations.minifyHashes off. Details: 68M0KO8i.1.'
       );
       expect(
         readMinifiedIds(minified, { unsplit: new Set() }, {}, chunks).hashes
@@ -3285,7 +3285,7 @@ export const ready = initializeGTSPA({});`,
       expect(() =>
         readMinifiedIds(minifiedIds(), { unsplit: new Set() }, {}, [
           { fileName: 'assets/worker.js', code: site(SAVE_TEXT) },
-          { fileName: 'assets/index.js', code: 't({$_hash:"2bFNA3qJ.0"})' },
+          { fileName: 'assets/index.js', code: 't({$_hash:"68M0KO8i.0"})' },
         ])
       ).toThrow(
         'Hash minification did not reach the call sites of a chunk because the bundler wrote them without rendering them through this plugin, so their call sites still hold a placeholder and would render the source text. Turn experimentalSplitTranslations.minifyHashes off. Details: assets/worker.js.'
@@ -3347,11 +3347,11 @@ export const Written = () => jsx(T, { _hash: '0123456789abcdef', children: 'Writ
         const split = [
           SAVE_TEXT,
           HELLO,
-          '3638c6269a914b05',
+          '98c53370a6119642',
           '0a9725453707110e',
         ];
         // What reads the unsplit file: the first msg
-        const notice = 'd186602f8b37cd9e';
+        const notice = 'add691fde404fa7d';
 
         const options = { ...MINIFIED, precomputeMessages };
         const translations = Object.fromEntries(
@@ -3387,7 +3387,7 @@ export const Written = () => jsx(T, { _hash: '0123456789abcdef', children: 'Writ
         ).toEqual([
           `_hash: "${ids.get(SAVE_TEXT)}"`,
           `_hash: "${ids.get(HELLO)}"`,
-          `_hash: "${ids.get('3638c6269a914b05')}"`,
+          `_hash: "${ids.get('98c53370a6119642')}"`,
           `_hash: "${notice}"`,
           `_hash: "${SAVE_TEXT}"`,
           `_hash: "${ids.get('0a9725453707110e')}"`,
@@ -3439,7 +3439,7 @@ export const pair = (a, b) => t\`\${{ name: a }} and \${{ name: b }}\`;`;
       // t`Total: ${1 + 1}`, whose value is a primitive wherever it is written
       const TOTAL = '52008f74e891635c';
       // t({ context: 'button' })`Save`
-      const SAVE_BUTTON = '3638c6269a914b05';
+      const SAVE_BUTTON = '98c53370a6119642';
       const split = {
         [SAVE_TEXT]: 'Enregistrer',
         [SAVE_BUTTON]: 'Sauvegarder',
@@ -3584,7 +3584,7 @@ export function Locale({ children }) {
 
     describe('a translations file', () => {
       // t({ context: 'button' })`Save`, which is translated as t`Save` is
-      const SAVE_BUTTON = '3638c6269a914b05';
+      const SAVE_BUTTON = '98c53370a6119642';
       const GREETING = ['Bonjour, ', ['name'], ' !'];
       const CATALOG = {
         [SAVE_BUTTON]: 'Enregistrer',
@@ -3603,29 +3603,29 @@ export function Locale({ children }) {
       it('holds each translation once, and for the list of each chunk the runs of places that read it', () => {
         const minified = minify();
         expect([...minified.hashes]).toEqual([
-          ['pymb1UPk.0', SAVE_BUTTON],
-          ['pymb1UPk.1', PRINT_TEXT],
-          ['pymb1UPk.2', SAVE_TEXT],
-          ['pymb1UPk.3', HELLO],
-          ['2bFNA3qJ.0', SAVE_TEXT],
-          ['2bFNA3qJ.1', HELLO],
+          ['ngXd4n30.0', SAVE_TEXT],
+          ['ngXd4n30.1', SAVE_BUTTON],
+          ['ngXd4n30.2', HELLO],
+          ['ngXd4n30.3', PRINT_TEXT],
+          ['68M0KO8i.0', SAVE_TEXT],
+          ['68M0KO8i.1', HELLO],
         ]);
         const ids = [...minified.hashes.keys()];
         // A run is a place in the list, the place of its translation in the
         // file, and how many follow on from both: it ends where either stops
         expect(pickMinifiedTranslations(CATALOG, ids, minified)).toEqual([
           ['Enregistrer', GREETING, 'Imprimer'],
-          { '2bFNA3qJ': [0, 0, 2], pymb1UPk: [0, 0, 1, 1, 2, 1, 2, 0, 2] },
+          { '68M0KO8i': [0, 0, 2], ngXd4n30: [0, 0, 1, 1, 0, 3] },
         ]);
         expect(
           unpack(pickMinifiedTranslations(CATALOG, ids, minified))
         ).toEqual({
-          'pymb1UPk.0': 'Enregistrer',
-          'pymb1UPk.1': 'Imprimer',
-          'pymb1UPk.2': 'Enregistrer',
-          'pymb1UPk.3': GREETING,
-          '2bFNA3qJ.0': 'Enregistrer',
-          '2bFNA3qJ.1': GREETING,
+          'ngXd4n30.0': 'Enregistrer',
+          'ngXd4n30.1': 'Enregistrer',
+          'ngXd4n30.2': GREETING,
+          'ngXd4n30.3': 'Imprimer',
+          '68M0KO8i.0': 'Enregistrer',
+          '68M0KO8i.1': GREETING,
         });
       });
 
@@ -3635,18 +3635,15 @@ export function Locale({ children }) {
           pickMinifiedTranslations(
             { ...CATALOG, [PRINT_TEXT]: null, [SAVE_TEXT]: undefined },
             [
-              'pymb1UPk.3',
-              'pymb1UPk.0',
-              'pymb1UPk.1',
-              'pymb1UPk.2',
+              'ngXd4n30.3',
+              'ngXd4n30.0',
+              'ngXd4n30.1',
+              'ngXd4n30.2',
               'Zz9_none.0',
             ],
             minified
           )
-        ).toEqual([
-          ['Enregistrer', GREETING],
-          { pymb1UPk: [0, 0, 1, 3, 1, 1] },
-        ]);
+        ).toEqual([['Enregistrer', GREETING], { ngXd4n30: [1, 0, 2] }]);
         expect(pickMinifiedTranslations(CATALOG, [], minified)).toEqual([
           [],
           {},
@@ -3810,8 +3807,8 @@ export function Locale({ children }) {
     };
     const P = IMPORTED_CHUNKS_PLACEHOLDER;
     // t`Save` and t`Print`
-    const SAVE_TEXT = 'ab72d114d0d156a9';
-    const PRINT_TEXT = 'aae8cb2668d0cb74';
+    const SAVE_TEXT = '762fcce45b65eea9';
+    const PRINT_TEXT = 'f5de8dc1ef1bad35';
     // A chunk as a bundler renders it, with each rewrite of the build before
     // other code on its line: two call sites, a dynamic import that Vite
     // preloads, and the call that starts the app

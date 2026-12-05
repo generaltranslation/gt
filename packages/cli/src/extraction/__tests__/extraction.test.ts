@@ -61,20 +61,15 @@ describe('calculateHashes', () => {
     const updates: Updates = [
       { dataFormat: 'MESSAGE_TREE', source: 'Save', metadata: { ...metadata } },
       update('Save', { ...metadata }),
+      { dataFormat: 'MESSAGE_TREE', source: ['Hi ', ['name']], metadata: {} },
     ];
 
     await calculateHashes(updates);
 
-    // A plain-text tree is a string too; its format keeps its key apart.
-    expect(updates[0].metadata.hash).not.toBe(updates[1].metadata.hash);
-    expect(updates[0].metadata.hash).toBe(
-      hashSource({
-        source: 'Save',
-        dataFormat: 'MESSAGE_TREE',
-        context: 'button',
-        maxChars: 12,
-        requiresReview: true,
-      })
+    // Plain text keeps the key it had as an ICU message.
+    expect(updates[0].metadata.hash).toBe(updates[1].metadata.hash);
+    expect(updates[2].metadata.hash).toBe(
+      hashSource({ source: ['Hi ', ['name']], dataFormat: 'MESSAGE_TREE' })
     );
   });
 });
