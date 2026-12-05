@@ -19,4 +19,7 @@ export { InternalLocaleSelector } from './components/helpers/InternalLocaleSelec
 export { InternalGTProvider } from './context/InternalGTProvider';
 export { useProvidedConditionStore } from './context/useProvidedConditionStore';
 export type { InternalGTProviderProps } from './context/InternalGTProvider';
-export { InternalTranslationsSeed } from './context/InternalTranslationsSeed';
+export {
+  InternalTranslationsSeed,
+  useSeededTranslations,
+} from './context/InternalTranslationsSeed';

@@ -3,7 +3,7 @@ import type { Content } from '@generaltranslation/format';
 import { getReactI18nCache } from '@generaltranslation/react-core/pure';
 import { getI18nConfig, type Hash } from 'gt-i18n/internal';
 import { getLocale } from '../request/getLocale';
-import { Client_TranslationsSeed } from '../utils/client-boundary';
+import { Client_TranslationsSeed } from '../utils/client-seed-boundary';
 import { getPageHashes } from './splitTranslations';
 
 // The lookup of a catalog that failed to load returns the content it is given.

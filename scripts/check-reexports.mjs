@@ -54,6 +54,11 @@ export const entryExceptions = [
     reason:
       "'use client' shim so server entries can render gt-react client components.",
   },
+  {
+    path: 'packages/next/src/utils/client-seed-boundary.tsx',
+    reason:
+      "'use client' shim for GtSegment alone, so apps that wrap no page load no seed.",
+  },
 ];
 
 // Package directories the gate does not check.

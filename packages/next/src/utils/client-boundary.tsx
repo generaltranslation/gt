@@ -11,11 +11,11 @@
 
 export { LocaleSelector as Client_LocaleSelector } from 'gt-react';
 export { RegionSelector as Client_RegionSelector } from 'gt-react';
-export { InternalTranslationsSeed as Client_TranslationsSeed } from '@generaltranslation/react-core/components';
 
 import { getCookieValue } from 'gt-i18n/internal/cookies';
 import { getI18nConfig, I18nConfig } from 'gt-i18n/internal';
 import { GTProvider, type SharedGTProviderProps } from 'gt-react';
+import { useSeededTranslations } from '@generaltranslation/react-core/components';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect } from 'react';
 import { initializeGTClient } from '../setup/initGT.client';
@@ -54,6 +54,12 @@ export function Client_GTProvider({
   supportsLocaleRefresh: boolean;
 }) {
   const reload = useAppRouterReload(supportsLocaleRefresh, props.locale);
+  // A GTProvider that a page renders takes the translations of the page's
+  // seed; the condition is a build-time constant that drops this code without
+  // split translations.
+  if (process.env._GENERALTRANSLATION_SPLIT_TRANSLATIONS === 'true') {
+    props.translations = useSeededTranslations(props.translations);
+  }
   return <GTProvider {...props} _reload={reload} />;
 }
 

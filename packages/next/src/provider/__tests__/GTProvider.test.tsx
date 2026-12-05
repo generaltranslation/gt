@@ -49,6 +49,9 @@ vi.mock('@generaltranslation/react-core/pure', () => ({
 
 vi.mock('../../utils/client-boundary', () => ({
   Client_GTProvider: mockClientGTProvider,
+}));
+
+vi.mock('../../utils/client-seed-boundary', () => ({
   Client_TranslationsSeed: mockClientTranslationsSeed,
 }));
 
@@ -216,7 +219,11 @@ describe('split by page', () => {
     vi.resetModules();
   });
 
-  it('seeds a page with the translations the build placed with it', async () => {
+  it('seeds a page with the translations the build placed with it, in the one locale it renders', async () => {
+    mockGetI18nConfig.mockReturnValue({
+      getLocales: () => ['en', 'fr', 'zh'],
+      requiresTranslation: vi.fn().mockReturnValue(true),
+    });
     const { GtSegment } = await import('../GtSegment');
 
     const element = await GtSegment({
@@ -236,7 +243,8 @@ describe('split by page', () => {
         },
       },
     });
-    expect(mockGetLookupTranslation).toHaveBeenCalledWith('fr');
+    expect(Object.keys(element.props.translations)).toEqual(['fr']);
+    expect(mockGetLookupTranslation.mock.calls).toEqual([['fr']]);
     expect(mockLoadTranslations).not.toHaveBeenCalled();
   });
 
