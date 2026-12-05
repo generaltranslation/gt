@@ -71,18 +71,12 @@ impl Visit for Templates {
       .tag
       .as_call()
       .and_then(|call| {
-        call
-          .args
-          .first()?
-          .expr
-          .unwrap_parens()
-          .as_object()?
-          .props
-          .last()?
-          .as_prop()?
-          .as_key_value()
+        let props = &call.args.first()?.expr.unwrap_parens().as_object()?.props;
+        props.iter().find_map(|prop| {
+          let kv = prop.as_prop()?.as_key_value()?;
+          (kv.key.as_ident()?.sym == "$_hash").then_some(kv)
+        })
       })
-      .filter(|kv| kv.key.as_ident().is_some_and(|key| key.sym == "$_hash"))
       .and_then(|kv| Some(kv.value.as_lit()?.as_str()?.value.as_str()?.to_string()));
     self
       .0
@@ -132,7 +126,7 @@ fn assert_output(source: &str, expected: &str) {
 fn wraps_a_bare_tag_in_an_options_call() {
   assert_output(
     "import { useGT } from 'gt-next';\nconst t = useGT();\nt`Hello, world!`;",
-    "import { useGT } from 'gt-next';\nconst t = useGT();\nt({ $_hash: \"ff19a862f1879cc3\" })`Hello, world!`;",
+    "import { useGT } from 'gt-next';\nconst t = useGT();\nt({ $_hash: \"ff19a862f1879cc3\", $_t: 1 })`Hello, world!`;",
   );
 }
 
@@ -140,7 +134,16 @@ fn wraps_a_bare_tag_in_an_options_call() {
 fn appends_the_hash_as_the_last_option() {
   assert_output(
     "import { useGT } from 'gt-next';\nconst t = useGT();\nt({ context: 'button' })`Save`;",
-    "import { useGT } from 'gt-next';\nconst t = useGT();\nt({ context: 'button', $_hash: \"3638c6269a914b05\" })`Save`;",
+    "import { useGT } from 'gt-next';\nconst t = useGT();\nt({ context: 'button', $_hash: \"3638c6269a914b05\", $_t: 1 })`Save`;",
+  );
+}
+
+/// A msg, which m() renders away from its call, and a t whose part adds text to its head carry no `$_t`.
+#[test]
+fn marks_only_a_t_whose_head_starts_its_message() {
+  assert_output(
+    "import { msg, useGT, part } from 'gt-next';\nconst t = useGT();\nmsg`Hello`;\nt`a ${part`b ${{ c: x }} d`} e`;",
+    "import { msg, useGT, part } from 'gt-next';\nconst t = useGT();\nmsg({ $_hash: \"3621e454d7345edc\" })`Hello`;\nt({ $_hash: \"4f89eb58a365b5cf\" })`a ${part`b ${{ c: x }} d`} e`;",
   );
 }
 
@@ -161,7 +164,8 @@ fn wire_format_fixtures() {
        export function C() {{\n  const t = useGT();\n  return {template};\n}}\n"
     );
     let (_, after) = transform(&source);
-    let expected = (!template.contains("derive("))
+    let skipped = ["derive(", "num(", "date(", "time(", "${name}", "${first}"];
+    let expected = (!skipped.iter().any(|s| template.contains(s)))
       .then(|| fixture["hash"].as_str().unwrap_or_default().to_string());
     assert_eq!(templates(&after)[0].0, expected, "{}", fixture["name"]);
   }
@@ -496,7 +500,7 @@ const one = 5;
  t`${one} ${v} ${u}`;
 }
 "#,
-    &[Some("d87c89b11fce7331")],
+    &[None],
   );
 }
 
@@ -552,7 +556,7 @@ export function C(props, x, items, obj, flag, d, tz) {
 for (const k in obj) t`${k}`;
 }
 "#,
-    &[Some("ade5affcf707e9a1")],
+    &[None],
   );
 }
 
@@ -566,7 +570,7 @@ const a = 2;
  t`${flag ? 'a' : 'b'} ${a ?? 1} ${a || (a && 'b')}`;
 }
 "#,
-    &[Some("d87c89b11fce7331")],
+    &[None],
   );
 }
 
@@ -660,23 +664,7 @@ let z;
  t`${(0, 'a')} ${(z = 'q')} ${(z ||= 'r')}`;
 }
 "#,
-    &[Some("d87c89b11fce7331")],
-  );
-}
-
-#[test]
-fn cycle() {
-  check(
-    r#"import { useGT, plural, ordinal, select, num, date, time, part, n, derive } from 'gt-next';
-export function C(props, x, items, obj, flag, d, tz) {
-  const t = useGT();
-let p = 'a';
- let q = p;
- p = q;
- t`${p}`;
-}
-"#,
-    &[Some("ade5affcf707e9a1")],
+    &[None],
   );
 }
 
@@ -689,51 +677,6 @@ export function C(props, x, items, obj, flag, d, tz) {
 const k = 1;
  eval('');
  t`${k}`;
-}
-"#,
-    &[None],
-  );
-}
-
-#[test]
-fn budget_ok() {
-  check(
-    r#"import { useGT, plural, ordinal, select, num, date, time, part, n, derive } from 'gt-next';
-export function C(props, x, items, obj, flag, d, tz) {
-  const t = useGT();
-const v0 = 1;
-const v1 = flag ? v0 : v0;
-const v2 = flag ? v1 : v1;
-const v3 = flag ? v2 : v2;
-const v4 = flag ? v3 : v3;
-const v5 = flag ? v4 : v4;
-const v6 = flag ? v5 : v5;
-const v7 = flag ? v6 : v6;
-const v8 = flag ? v7 : v7;
- t`${v8}`;
-}
-"#,
-    &[Some("ade5affcf707e9a1")],
-  );
-}
-
-#[test]
-fn budget_exceeded() {
-  check(
-    r#"import { useGT, plural, ordinal, select, num, date, time, part, n, derive } from 'gt-next';
-export function C(props, x, items, obj, flag, d, tz) {
-  const t = useGT();
-const v0 = 1;
-const v1 = flag ? v0 : v0;
-const v2 = flag ? v1 : v1;
-const v3 = flag ? v2 : v2;
-const v4 = flag ? v3 : v3;
-const v5 = flag ? v4 : v4;
-const v6 = flag ? v5 : v5;
-const v7 = flag ? v6 : v6;
-const v8 = flag ? v7 : v7;
-const v9 = flag ? v8 : v8;
- t`${v9}`;
 }
 "#,
     &[None],
@@ -807,7 +750,7 @@ const tsv = 1;
  t`${tsv as number} ${(tsv satisfies number)!}`;
 }
 "#,
-    &[Some("00b5793964dc0b7a")],
+    &[None],
   );
 }
 
@@ -834,7 +777,7 @@ const count = 2;
  t`You have ${plural(count, { one: 'one item', '=0': 'no items', other: part`${n} items` })}.`;
 }
 "#,
-    &[Some("99082df2ad892e03"), None],
+    &[None, None],
   );
 }
 
@@ -1005,7 +948,7 @@ const price = 9.5;
  t`${num(price)} ${num({ price: x }, { style: 'currency', currency: 'USD' })} ${num(1, { style: 'unit', unit: 'kilometer-per-hour', unitDisplay: 'long' })} ${num(2, { style: 'percent', maximumFractionDigits: 2 })} ${num(3, { style: 'decimal' })} ${num(4, {})}`;
 }
 "#,
-    &[Some("e8fd36ea66b19a12")],
+    &[None],
   );
 }
 
@@ -1031,7 +974,7 @@ export function C(props, x, items, obj, flag, d, tz) {
 t`${date({ d })} ${date({ d }, { style: 'medium' })} ${date({ d }, { year: 'numeric', month: 'long', day: '2-digit', fractionalSecondDigits: 3, timeZone: tz, dayPeriod: 'short' })} ${time({ d }, { hour: 'numeric', minute: '2-digit' })} ${time({ d }, { style: 'short', hourCycle: 'h23' })} ${date(new Date(), { era: 'long' })}`;
 }
 "#,
-    &[Some("9299f0ffb9ef4fdb")],
+    &[None],
   );
 }
 
@@ -1044,7 +987,7 @@ export function C(props, x, items, obj, flag, d, tz) {
 t`${date({ d }, { style: 'medium', year: 'numeric' })}`; t`${time({ d }, { year: 'numeric' })}`; t`${date({ d }, { year: 'long' })}`; t`${date({ d }, { fractionalSecondDigits: 4 })}`; t`${date({ d }, { style: 'huge' })}`; t`${date({ d }, { timeZone })}`;
 }
 "#,
-    &[None, None, None, None, None, Some("c9db55b868d3505e")],
+    &[None, None, None, None, None, None],
   );
 }
 
@@ -1057,7 +1000,7 @@ export function C(props, x, items, obj, flag, d, tz) {
 t`${date({ d }, { timeZone, calendar: tz })}`;
 }
 "#,
-    &[Some("c9db55b868d3505e")],
+    &[None],
   );
 }
 
@@ -1186,7 +1129,6 @@ export async function C() {
 
 #[test]
 fn get_gt() {
-  // Rust leaves these to the runtime; Babel: ["53075730e9942979"]
   check(
     r#"import { useGT } from 'gt-next';
 import { getGT } from 'gt-next/server';
@@ -1195,26 +1137,25 @@ export async function C() {
   return t`Hi`;
 }
 "#,
-    &[None],
+    &[Some("53075730e9942979")],
   );
 }
 
 #[test]
 fn imported_t_and_msg() {
-  // Rust leaves these to the runtime; Babel: ["53075730e9942979", "3621e454d7345edc"]
+  // Rust leaves an imported t to the runtime; Babel: "53075730e9942979"
   check(
     r#"import { useGT } from 'gt-next';
 import { t, msg } from 'gt-i18n';
 t`Hi`;
 msg`Hello`;
 "#,
-    &[None, None],
+    &[None, Some("3621e454d7345edc")],
   );
 }
 
 #[test]
 fn let_t() {
-  // Rust leaves these to the runtime; Babel: ["53075730e9942979"]
   check(
     r#"import { useGT } from 'gt-next';
 export function C() {
@@ -1271,7 +1212,6 @@ t`\uD800`;
 
 #[test]
 fn no_gt_next_import() {
-  // Rust leaves these to the runtime; Babel: ["53075730e9942979"]
   check(
     r#"import { useGT } from 'gt-react';
 export function C() {
@@ -1348,7 +1288,7 @@ let empty;
  t`${empty}`;
 }
 "#,
-    &[Some("ade5affcf707e9a1")],
+    &[None],
   );
 }
 

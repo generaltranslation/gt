@@ -324,7 +324,9 @@ pub fn process_transform(program: Program, metadata: TransformPluginProgramMetad
     return program;
   }
 
-  tagged_template_hash::inject_tagged_template_hashes(&mut program, metadata.unresolved_mark);
+  if config.split_translations {
+    tagged_template_hash::inject_tagged_template_hashes(&mut program, metadata.unresolved_mark);
+  }
 
   let mut visitor = TransformVisitor::new(
     config.log_level.clone(),

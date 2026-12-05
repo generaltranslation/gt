@@ -48,6 +48,8 @@ pub struct PluginConfig {
   pub autoderive_jsx: bool,
   #[serde(default)]
   pub page_segments: Option<PageSegmentsConfig>,
+  #[serde(default)]
+  pub split_translations: bool,
 }
 
 impl Default for PluginConfig {
@@ -59,6 +61,7 @@ impl Default for PluginConfig {
       disable_build_checks: false,
       autoderive_jsx: false,
       page_segments: None,
+      split_translations: false,
     }
   }
 }

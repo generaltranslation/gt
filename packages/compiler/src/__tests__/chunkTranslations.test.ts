@@ -23,8 +23,9 @@ import gtUnplugin from '../index';
 import {
   findHashTokens,
   findJsxHashes,
+  findMessageReaders,
+  findPinnedHashes,
   findTemplateHashes,
-  findUnhashedTemplateHeads,
 } from '../internal';
 import type { GTUnpluginOptions } from '../index';
 import { locate, trace } from './sourcePositions';
@@ -570,24 +571,37 @@ export const { a } = await import(\`./a.js\`);`,
       ).toEqual([SAVE]);
     });
 
-    it('finds the hashes of t templates with the head of each template', () => {
+    it('finds the hashes of t templates with the head of each message', () => {
       expect(
         findTemplateHashes(
-          `t({$_hash:"${HELLO}"})\`Hello, \${{name:n}}!\`;t({context:"c",$_hash:'${SAVE}'})\`It\\\`s \\\${x} $\`;t({ $_hash: "${SAVE}" })\n\`\`;m({$_hash:"${HELLO}",$_tree:"Hello"});e(T,{_hash:"${SAVE}"})`
+          `t({$_hash:"${HELLO}",$_t:1})\`Hello, \${{name:n}}!\`;t({context:"c",$_hash:'${SAVE}',$_t:1})\`It\\\`s \\\${x} \\u0024\`;t({ $_hash: "${SAVE}", $_t: 1 })\n\`\`;m({$_hash:"${HELLO}",$_tree:"Hello"});m({$_hash:"${SAVE}",$_tree:["Hi ",["n"]]});m({$_hash:"${SAVE}",$_tree:[["n"]," Hi"]});o({$_hash:"${HELLO}"})\`Hi\`;e(T,{_hash:"${SAVE}"})`
         )
       ).toEqual([
-        [HELLO, '`Hello, ${'],
-        [SAVE, '`It\\`s \\${x} $`'],
-        [SAVE, '``'],
+        [HELLO, { text: 'Hello, ', open: true }],
+        [SAVE, { text: 'It`s ${x} $', open: false }],
+        [SAVE, { text: '', open: false }],
+        [HELLO, { text: 'Hello', open: false }],
+        [SAVE, { text: 'Hi ', open: true }],
+        [SAVE, { text: '', open: true }],
       ]);
     });
 
-    it('finds the head of every template but a t template with a hash', () => {
+    it('finds the hash of every other template and call with a $_hash', () => {
       expect(
-        findUnhashedTemplateHeads(
-          `t({$_hash:"${HELLO}"})\`Hello\`;a\`x\${b}y\`;msg\`Save\``
+        findPinnedHashes(
+          `o({$_hash:"${HELLO}"})\`Hi\`;o({context:"c",$_hash:"${SAVE}"});t({$_hash:"${SAVE}",$_t:1})\`x\`;m({$_hash:"${SAVE}",$_tree:"x"});e(T,{_hash:"${SAVE}"})`
         )
-      ).toEqual(new Set(['`x${', '`;msg`', '`Save`']));
+      ).toEqual([HELLO, SAVE]);
+    });
+
+    it('finds the text of strings and the heads of tagged templates, but not of t templates', () => {
+      const { texts, heads } = findMessageReaders(
+        `t({$_hash:"${HELLO}",$_t:1})\`Hello\`;a\`x\${b}y\`;return\`\${c}\`;m("S\\x61ve");p('it\\'s')`
+      );
+      expect(heads).toEqual(new Set(['x']));
+      expect(
+        ['Hello', 'Save', "it's"].filter((text) => texts.has(text))
+      ).toEqual(['Save', "it's"]);
     });
 
     it('finds every token as long as a hash, in any syntax, for the entry', () => {

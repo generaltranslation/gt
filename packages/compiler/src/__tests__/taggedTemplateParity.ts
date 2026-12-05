@@ -6,7 +6,11 @@ import { parse } from '@babel/parser';
 import traverse from '@babel/traverse';
 import generate from '@babel/generator';
 import { injectTaggedTemplateHash } from '../transform/injection/injectTaggedTemplateHash';
-import { findTemplateHashes } from '../transform/chunk-translations/findHashes';
+import {
+  findPinnedHashes,
+  findTemplateHashes,
+  type MessageHead,
+} from '../transform/chunk-translations/findHashes';
 
 /**
  * Why gt-next's SWC pass leaves a template unhashed that Babel may hash: its
@@ -14,16 +18,15 @@ import { findTemplateHashes } from '../transform/chunk-translations/findHashes';
  */
 export type Scope =
   | 'in'
-  | 'getGT'
   | 'imported-t'
-  | 'msg'
+  | 'msg-other-source'
   | 'let-or-var-t'
   | 'useGT-other-source'
-  | 'no-gt-next-import'
   | 'helper-other-gt-source'
   | 'duplicate-branch-key'
   | 'lone-surrogate'
-  | 'fn-expr-name';
+  | 'identifier-value'
+  | 'intl-options';
 
 export type Sample = {
   name: string;
@@ -32,9 +35,10 @@ export type Sample = {
   sites: { start: number; end: number; scope: Scope; message: boolean }[];
 };
 
-export type Template = { hash: string | null; head: string | null };
+/** A hashed template's message head: what the build reads from a `t` the SWC pass marks. */
+export type Template = { hash: string | null; head: MessageHead | null };
 
-/** Each tagged template's injected hash and found head, in source order, and the output. */
+/** Each tagged template's injected hash and message head, in source order, and the output. */
 export function runBabel(source: string): {
   templates: Template[];
   starts: number[];
@@ -47,7 +51,11 @@ export function runBabel(source: string): {
   const ends: number[] = [];
   traverse(ast, {
     TaggedTemplateExpression(path) {
-      const template: Template = { hash: null, head: null };
+      const { quasis, expressions } = path.node.quasi;
+      const template: Template = {
+        hash: null,
+        head: { text: quasis[0].value.cooked!, open: expressions.length > 0 },
+      };
       starts.push(path.node.start!);
       ends.push(path.node.end!);
       templates.push(template);
@@ -55,20 +63,32 @@ export function runBabel(source: string): {
     },
   });
   const { code } = generate(ast);
-  attachHeads(templates, code);
   return { templates, starts, ends, code };
 }
 
-/** Sets each hashed template's head from what findTemplateHashes finds in `code`, or throws. */
+/**
+ * Sets the head the build reads for each hashed template the SWC pass marks,
+ * and null for the others, once the build finds every hash it wrote, or throws.
+ */
 export function attachHeads(templates: Template[], code: string): void {
   const found = findTemplateHashes(code);
+  const all = [...found.map(([hash]) => hash), ...findPinnedHashes(code)];
   const hashed = templates.filter((template) => template.hash);
-  if (found.map(([hash]) => hash).join() !== hashed.map((t) => t.hash).join()) {
+  if (
+    all.sort().join() !==
+    hashed
+      .map((t) => t.hash)
+      .sort()
+      .join()
+  ) {
     throw new Error(
-      `findTemplateHashes found ${JSON.stringify(found)} for ${JSON.stringify(hashed)} in:\n${code}`
+      `the build found ${JSON.stringify(all)} for ${JSON.stringify(hashed)} in:\n${code}`
     );
   }
-  found.forEach(([, head], i) => (hashed[i].head = head));
+  const heads = new Map(found);
+  for (const template of templates) {
+    template.head = (template.hash && heads.get(template.hash)) || null;
+  }
 }
 
 /** A template's scope: its innermost message's own, else its site's. */
@@ -105,6 +125,26 @@ const HELPERS = [
 type Helper = (typeof HELPERS)[number];
 
 const RUST_SOURCES = ['gt-next', 'gt-next/server', 'gt-i18n'];
+
+/** The values the SWC pass proves primitives: those that read no binding. */
+const RUST_PRIMITIVES = [
+  "'a'",
+  '1',
+  'true',
+  'null',
+  'undefined',
+  '-1',
+  '10n',
+  '`tpl`',
+  'count + 1',
+  'typeof x',
+  '!x',
+  'k = 3',
+  'k += 1',
+  'new Date()',
+  'new Date(x)',
+  'void 0',
+];
 
 /** Module-level values that every sample ends with; the fixture stores them once. */
 export const MODULE_VALUES = `const first = 'Ada', count = 2, price = 9.5, flag = true, nothing = null, big = 10n;
@@ -369,7 +409,7 @@ const BOUNDARY_EDGES = (() => {
 type Imports = {
   /** Local name of each helper, with whether the SWC pass reads it. */
   helpers: Map<Helper, { local: string; rust: boolean }>;
-  hasGtNext: boolean;
+  msgScope: Scope;
 };
 
 class Generator {
@@ -502,6 +542,19 @@ class Generator {
     return this.chance(0.85) ? this.primitive() : this.other();
   }
 
+  /** A value the passes must prove a primitive; the SWC pass reads no binding. */
+  proven(): string {
+    const value = this.value();
+    if (!RUST_PRIMITIVES.includes(value)) this.scopes.add('identifier-value');
+    return value;
+  }
+
+  /** A template written as is, with its own scope. */
+  inline(code: string, scope: Scope): string {
+    this.generated.push({ code, scope });
+    return `\u0001${this.generated.length - 1}\u0001`;
+  }
+
   variable(): string {
     return this.weighted([
       [6, () => `{ ${this.pick(PRIMITIVE_NAMES)} }`],
@@ -520,7 +573,7 @@ class Generator {
       [1, () => '{ ...objv }'],
       [1, () => `{ a: 1, b: 2 }`],
       [1, () => '{}'],
-      [5, () => this.value()],
+      [5, () => this.proven()],
     ]);
   }
 
@@ -583,7 +636,7 @@ class Generator {
   hole(depth: number, inPlural: boolean): string {
     const roll = this.int(100);
     if (roll < 22) return this.variable();
-    if (roll < 42) return this.value();
+    if (roll < 42) return this.proven();
     if (roll < 60 && depth < 3) {
       const helper = this.pick(['plural', 'ordinal', 'select'] as const);
       const args = [this.variable(), this.branches(helper !== 'select', depth)];
@@ -605,11 +658,15 @@ class Generator {
             ])
           : this.pick(['due', '{ due }', '{ when: due }', 'x', 'new Date()']),
       ];
+      if (!args[0].startsWith('{') && !RUST_PRIMITIVES.includes(args[0])) {
+        this.scopes.add('identifier-value');
+      }
       if (this.chance(0.6)) {
         args.push(this.pick(helper === 'num' ? NUM_OPTIONS : DATE_OPTIONS));
       }
       if (this.chance(0.02)) args.push('{}');
       if (this.chance(0.02)) args.length = 0;
+      if (args.length > 1) this.scopes.add('intl-options');
       if (this.chance(0.01)) return `${this.helper(helper)}(...items)`;
       return `${this.helper(helper)}(${args.join(', ')})`;
     }
@@ -702,14 +759,16 @@ class Generator {
     add(hookSource, hook === 'useGT' ? 'useGT' : `useGT as ${hook}`);
     add('gt-react', 'useGT as useReactGT');
     add('gt-next/server', 'getGT');
-    add(this.pick(['gt-react', 'gt-i18n', 'gt-node']), 't as importedT, msg');
+    const msgSource = this.pick(['gt-react', 'gt-i18n', 'gt-node']);
+    add(msgSource, 't as importedT, msg');
     if (this.chance(0.5)) add('gt-next', 'T');
-    this.imports = { helpers, hasGtNext: bySource.has('gt-next') };
-    const hookScope: Scope = !RUST_SOURCES.includes(hookSource)
-      ? 'useGT-other-source'
-      : this.imports.hasGtNext
-        ? 'in'
-        : 'no-gt-next-import';
+    this.imports = {
+      helpers,
+      msgScope: RUST_SOURCES.includes(msgSource) ? 'in' : 'msg-other-source',
+    };
+    const hookScope: Scope = RUST_SOURCES.includes(hookSource)
+      ? 'in'
+      : 'useGT-other-source';
 
     let source = [...bySource]
       .map(
@@ -787,14 +846,14 @@ class Generator {
         5,
         () => [
           hookScope,
-          `${fn} {\n  const ${name} = ${call};\n  for (const item of items) return ${name}\`\${item}\`;\n  for (const key in obj) return ${name}\`\${key}\`;\n  return ${this.messages(name)};\n}`,
+          `${fn} {\n  const ${name} = ${call};\n  for (const item of items) return ${this.inline(`${name}\`\${item}\``, 'identifier-value')};\n  for (const key in obj) return ${this.inline(`${name}\`\${key}\``, 'identifier-value')};\n  return ${this.messages(name)};\n}`,
         ],
       ],
       [
         5,
         () => [
           hookScope,
-          `${fn} {\n  const ${name} = ${call};\n  const shadowed = x;\n  const local = 'l';\n  return [${name}\`\${shadowed}\`, ${name}\`\${local}\`, ${this.messages(name)}];\n}`,
+          `${fn} {\n  const ${name} = ${call};\n  const shadowed = x;\n  const local = 'l';\n  return [${this.inline(`${name}\`\${shadowed}\``, 'identifier-value')}, ${this.inline(`${name}\`\${local}\``, 'identifier-value')}, ${this.messages(name)}];\n}`,
         ],
       ],
       [
@@ -849,7 +908,7 @@ class Generator {
       [
         1,
         () => [
-          'getGT',
+          'in',
           `export async function S${i}(props, x, items) {\n  const ${name} = await getGT();\n  return ${this.messages(name)};\n}`,
         ],
       ],
@@ -877,7 +936,7 @@ class Generator {
       [
         1,
         () => [
-          'msg',
+          this.imports.msgScope,
           `export const S${i} = (x, items) => ${this.messages('msg')};`,
         ],
       ],
@@ -885,14 +944,14 @@ class Generator {
         1,
         () => [
           hookScope,
-          `export const S${i} = function shadowed(x, items) {\n  const ${name} = ${call};\n  const shadowed = 'y';\n  return ${name}\`\${shadowed}\`;\n};`,
+          `export const S${i} = function shadowed(x, items) {\n  const ${name} = ${call};\n  const shadowed = 'y';\n  return ${this.inline(`${name}\`\${shadowed}\``, 'identifier-value')};\n};`,
         ],
       ],
       [
         1,
         () => [
-          hookScope === 'in' ? 'fn-expr-name' : hookScope,
-          `export const S${i} = function shadowed(x, items) {\n  const ${name} = ${call};\n  {\n    const shadowed = 'y';\n    return ${name}\`\${shadowed}\`;\n  }\n};`,
+          hookScope,
+          `export const S${i} = function shadowed(x, items) {\n  const ${name} = ${call};\n  {\n    const shadowed = 'y';\n    return ${this.inline(`${name}\`\${shadowed}\``, 'identifier-value')};\n  }\n};`,
         ],
       ],
     ]);
@@ -918,16 +977,17 @@ export function curatedSamples(): Sample[] {
       'curated-boundary-keys',
       BOUNDARY_EDGES.filter((_, i) => i % 3 === 0)
         .map(
-          (p) => `  t\`\${select(first, { '${edge(p)}': 'x', other: 'y' })}\`;`
+          (p) =>
+            `  t\`\${select({ first }, { '${edge(p)}': 'x', other: 'y' })}\`;`
         )
         .join('\n'),
     ],
     [
       'curated-key-order',
-      "  t`${select(first, { 'ﬀ': 'a', '😀': 'b', 'z': 'c', 'é': 'd', '\\uFFFD': 'e', '\\u{10000}': 'f', other: 'g' })}`;\n" +
-        "  t`${plural(count, { '=10': 'a', '=2': 'b', '=-1': 'c', zero: 'd', other: 'e' })}`;\n" +
-        "  t`${plural(count, { '=0': 'a', other: 'b' })}`;\n  t`${plural(count, { '=00': 'a', other: 'b' })}`;\n" +
-        "  t`${select(first, { __proto__: 'a', other: 'b' })}`;\n  t`${select(first, { '__proto__': 'a', other: 'b' })}`;\n" +
+      "  t`${select({ first }, { 'ﬀ': 'a', '😀': 'b', 'z': 'c', 'é': 'd', '\\uFFFD': 'e', '\\u{10000}': 'f', other: 'g' })}`;\n" +
+        "  t`${plural({ count }, { '=10': 'a', '=2': 'b', '=-1': 'c', zero: 'd', other: 'e' })}`;\n" +
+        "  t`${plural({ count }, { '=0': 'a', other: 'b' })}`;\n  t`${plural({ count }, { '=00': 'a', other: 'b' })}`;\n" +
+        "  t`${select({ first }, { __proto__: 'a', other: 'b' })}`;\n  t`${select({ first }, { '__proto__': 'a', other: 'b' })}`;\n" +
         "  t`${{ __proto__: first }}`;\n  t`${{ '__proto__': first }}`;\n  t`${select({ __proto__: first }, { other: 'b' })}`;",
     ],
     [
@@ -1086,11 +1146,11 @@ export function compareWithRust(
         if (got.hash !== template.hash) {
           fail(`template ${j}: Babel ${template.hash}, Rust ${got.hash}`);
         } else if (
-          // SWC prints a template's raw text as written; Babel and engines read CR and CRLF in it as LF.
-          (got.head?.replace(/\r\n?/g, '\n') ?? null) !== template.head
+          got.head &&
+          JSON.stringify(got.head) !== JSON.stringify(template.head)
         ) {
           fail(
-            `template ${j}: Babel head ${template.head}, Rust head ${got.head}`
+            `template ${j}: build reads ${JSON.stringify(got.head)}, Babel ${JSON.stringify(template.head)}`
           );
         } else {
           report.inScope[template.hash ? 'bothHashed' : 'bothSkipped'] += 1;
