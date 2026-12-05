@@ -156,7 +156,32 @@ jobs:
         run: |
           published_packages='${{ steps.changesets.outputs.published-packages }}'
           version=$(jq -r .version packages/cli/package.json)
-          latest_version=$(npm view gt dist-tags.latest 2>/dev/null || true)
+
+          fetch_latest_version() {
+            local pkg="$1"
+            local out=""
+            local err_file
+            err_file=$(mktemp)
+            for attempt in 1 2 3; do
+              if out=$(npm view "$pkg" dist-tags.latest 2>"$err_file"); then
+                rm -f "$err_file"
+                printf '%s\n' "$out"
+                return 0
+              fi
+              if grep -q 'E404' "$err_file"; then
+                rm -f "$err_file"
+                return 0
+              fi
+              echo "Attempt ${attempt}/3 to read ${pkg} dist-tags.latest failed: $(cat "$err_file")" >&2
+              if [ "$attempt" -lt 3 ]; then
+                sleep 2
+              fi
+            done
+            rm -f "$err_file"
+            return 1
+          }
+
+          latest_version=$(fetch_latest_version gt)
 
           is_current_latest() {
             node --input-type=module -e '
@@ -184,7 +209,7 @@ jobs:
             else
               echo "should_update_latest=false" >> $GITHUB_OUTPUT
             fi
-          elif is_current_latest && npm view "gt@${version}" version > /dev/null 2>&1 && ! binaries_uploaded; then
+          elif [ -n "$latest_version" ] && [ "$version" = "$latest_version" ] && ! binaries_uploaded; then
             # A previous run published gt but failed before its binaries
             # reached R2; finish it on this run.
             echo "should_release_bin=true" >> $GITHUB_OUTPUT
@@ -284,7 +309,32 @@ jobs:
         run: |
           published_packages='${{ steps.changesets.outputs.published-packages }}'
           version=$(jq -r .version packages/gtx-cli/package.json)
-          latest_version=$(npm view gtx-cli dist-tags.latest 2>/dev/null || true)
+
+          fetch_latest_version() {
+            local pkg="$1"
+            local out=""
+            local err_file
+            err_file=$(mktemp)
+            for attempt in 1 2 3; do
+              if out=$(npm view "$pkg" dist-tags.latest 2>"$err_file"); then
+                rm -f "$err_file"
+                printf '%s\n' "$out"
+                return 0
+              fi
+              if grep -q 'E404' "$err_file"; then
+                rm -f "$err_file"
+                return 0
+              fi
+              echo "Attempt ${attempt}/3 to read ${pkg} dist-tags.latest failed: $(cat "$err_file")" >&2
+              if [ "$attempt" -lt 3 ]; then
+                sleep 2
+              fi
+            done
+            rm -f "$err_file"
+            return 1
+          }
+
+          latest_version=$(fetch_latest_version gtx-cli)
 
           is_current_latest() {
             node --input-type=module -e '
@@ -312,7 +362,7 @@ jobs:
             else
               echo "should_update_latest=false" >> $GITHUB_OUTPUT
             fi
-          elif is_current_latest && npm view "gtx-cli@${version}" version > /dev/null 2>&1 && ! binaries_uploaded; then
+          elif [ -n "$latest_version" ] && [ "$version" = "$latest_version" ] && ! binaries_uploaded; then
             # A previous run published gtx-cli but failed before its binaries
             # reached R2; finish it on this run.
             echo "should_release_bin=true" >> $GITHUB_OUTPUT

@@ -13,6 +13,10 @@ const require = createRequire(import.meta.url);
 // eslint-disable-next-line no-control-regex
 const ANSI_PATTERN = /\u001b\[[0-9;]*m/g;
 const NEW_TAG_PATTERN = /^\s*(?:🦋\s*)?New tag:\s+(\S+)\s*$/gm;
+const PACKAGE_ERROR_PATTERN =
+  /an error occurred while publishing (\S+?):\s*(.+)/g;
+const REKOR_CONFLICT_PATTERN =
+  /TLOG_CREATE_ENTRY_ERROR.*\(409\).*equivalent entry already exists in the transparency log/i;
 const DEFAULT_MAX_ATTEMPTS = 3;
 const DEFAULT_RETRY_DELAY_MS = 5000;
 const DEFAULT_POLL_INTERVAL_MS = 2000;
@@ -20,6 +24,16 @@ const DEFAULT_VISIBILITY_TIMEOUT_MS = 30000;
 
 export function stripAnsi(text) {
   return text.replace(ANSI_PATTERN, '');
+}
+
+function parsePackageTag(tag) {
+  const separatorIndex = tag.lastIndexOf('@');
+  if (separatorIndex <= 0 || separatorIndex === tag.length - 1) return null;
+  return {
+    tag,
+    name: tag.slice(0, separatorIndex),
+    version: tag.slice(separatorIndex + 1),
+  };
 }
 
 export function extractPublishedTags(stdout) {
@@ -31,22 +45,61 @@ export function extractPublishedTags(stdout) {
     const tag = match[1];
     if (!tag || seen.has(tag)) continue;
 
-    const separatorIndex = tag.lastIndexOf('@');
-    if (separatorIndex <= 0 || separatorIndex === tag.length - 1) continue;
+    const parsed = parsePackageTag(tag);
+    if (!parsed) continue;
 
     seen.add(tag);
-    tags.push({
-      tag,
-      name: tag.slice(0, separatorIndex),
-      version: tag.slice(separatorIndex + 1),
-    });
+    tags.push(parsed);
   }
 
   return tags;
 }
 
+export function extractFailedPackages(output) {
+  const clean = stripAnsi(output);
+  const lines = clean.split(/\r?\n/);
+  const failed = [];
+  let inFailedSection = false;
+
+  for (const line of lines) {
+    if (!inFailedSection) {
+      if (/packages failed to publish:\s*$/.test(line)) {
+        inFailedSection = true;
+      }
+      continue;
+    }
+
+    const match = /^\s*(?:🦋\s*)?(\S+@\S+)\s*$/.exec(line);
+    if (!match) break;
+
+    const parsed = parsePackageTag(match[1]);
+    if (parsed) failed.push(parsed.name);
+  }
+
+  return failed;
+}
+
 export function isRetryablePublishFailure(output) {
-  return stripAnsi(output).includes('TLOG_CREATE_ENTRY_ERROR');
+  const clean = stripAnsi(output);
+  const packageErrors = [...clean.matchAll(PACKAGE_ERROR_PATTERN)];
+  if (packageErrors.length === 0) return false;
+
+  const rekorConflictPackages = new Set();
+  for (const [, name, message] of packageErrors) {
+    if (!REKOR_CONFLICT_PATTERN.test(message)) {
+      return false;
+    }
+    rekorConflictPackages.add(name);
+  }
+
+  const failedPackages = extractFailedPackages(clean);
+  for (const name of failedPackages) {
+    if (!rekorConflictPackages.has(name)) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 export function isVersionInNpmInfo(rawStdout, version) {
@@ -180,13 +233,14 @@ export async function publishWithRetries({
         checkPackage,
         sleep,
         pollIntervalMs,
-        visibilityTimeoutMs,
+        timeoutMs: visibilityTimeoutMs,
         now,
       });
       if (stillPending.length > 0) {
         log(
-          `Timed out waiting for npm info to show: ${stillPending.map(({ tag }) => tag).join(', ')}`
+          `Timed out waiting for npm info to show: ${stillPending.map(({ tag }) => tag).join(', ')}; aborting retry.`
         );
+        return code;
       }
     }
 
