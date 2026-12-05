@@ -1317,6 +1317,13 @@ describe('withGTConfig', () => {
       expect(result.env?._GENERALTRANSLATION_SPLIT_TRANSLATIONS).toBe(
         String(expected)
       );
+      expect(result.experimental!.swcPlugins![0][1]).toEqual(
+        expected
+          ? expect.objectContaining({ splitTranslations: true })
+          : expect.not.objectContaining({
+              splitTranslations: expect.anything(),
+            })
+      );
       if (!expected) expect(result.compiler).toBe(compiler);
       expect(warnings()).toEqual([]);
     });

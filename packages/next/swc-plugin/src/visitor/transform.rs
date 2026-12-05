@@ -1765,6 +1765,10 @@ mod tests {
     }
 
     fn transform(body: Vec<ModuleItem>) -> Module {
+      transform_with(body, true)
+    }
+
+    fn transform_with(body: Vec<ModuleItem>, split_translations: bool) -> Module {
       let mut module = Module {
         span: DUMMY_SP,
         body,
@@ -1778,6 +1782,7 @@ mod tests {
         false,
         StringCollector::new(),
       );
+      observer.settings.split_translations = split_translations;
       module.visit_mut_with(&mut observer);
       let mut injector = TransformVisitor::new(
         LogLevel::Silent,
@@ -1787,7 +1792,104 @@ mod tests {
         false,
         observer.string_collector,
       );
+      injector.settings.split_translations = split_translations;
       module.fold_with(&mut injector)
+    }
+
+    fn module_of(body: Vec<ModuleItem>) -> Module {
+      Module {
+        span: DUMMY_SP,
+        body,
+        shebang: None,
+      }
+    }
+
+    fn gt_next_import() -> ModuleItem {
+      ModuleItem::ModuleDecl(ModuleDecl::Import(create_import_decl(
+        "gt-next",
+        vec![create_named_import("T", None)],
+      )))
+    }
+
+    /// <T context={derive("formal")}>Hello</T>, <T requiresReview>Hello</T> and <T>Hello</T>
+    fn hashed_at_runtime_cases() -> Vec<(&'static str, JSXElement)> {
+      let derive_context = JSXAttrOrSpread::JSXAttr(JSXAttr {
+        span: DUMMY_SP,
+        name: JSXAttrName::Ident(IdentName::new("context".into(), DUMMY_SP)),
+        value: Some(JSXAttrValue::JSXExprContainer(JSXExprContainer {
+          span: DUMMY_SP,
+          expr: JSXExpr::Expr(Box::new(Expr::Call(CallExpr {
+            span: DUMMY_SP,
+            ctxt: SyntaxContext::empty(),
+            callee: Callee::Expr(Box::new(Expr::Ident(Ident::new(
+              "derive".into(),
+              DUMMY_SP,
+              SyntaxContext::empty(),
+            )))),
+            args: vec![ExprOrSpread {
+              spread: None,
+              expr: Box::new(Expr::Lit(Lit::Str(Str {
+                span: DUMMY_SP,
+                value: Atom::new("formal").into(),
+                raw: None,
+              }))),
+            }],
+            type_args: None,
+          }))),
+        })),
+      });
+      let requires_review = JSXAttrOrSpread::JSXAttr(JSXAttr {
+        span: DUMMY_SP,
+        name: JSXAttrName::Ident(IdentName::new("requiresReview".into(), DUMMY_SP)),
+        value: None,
+      });
+      vec![
+        ("derived context", create_jsx_element("T", vec![derive_context])),
+        ("requiresReview", create_jsx_element("T", vec![requires_review])),
+        ("plain", create_jsx_element("T", vec![])),
+      ]
+    }
+
+    /// The base plugin tracked an import only once it reached it, so a <T>
+    /// above its import was left as written and hashed at runtime, which
+    /// counts `derive()` in its context and `requiresReview`
+    #[test]
+    fn leaves_t_rendered_above_its_import_as_written_with_split_translations_off() {
+      let mut changed = vec![];
+      for (kind, element) in hashed_at_runtime_cases() {
+        let body = vec![greeting(element), gt_next_import()];
+        if transform_with(body.clone(), false) != module_of(body) {
+          changed.push(kind);
+        }
+      }
+      assert!(changed.is_empty(), "changed a <T> above its import: {changed:?}");
+    }
+
+    /// With split translations on, a <T> above its import gets the output the
+    /// same <T> gets below it
+    #[test]
+    fn hashes_t_rendered_above_its_import_as_below_it_with_split_translations_on() {
+      let mut differ = vec![];
+      for (kind, element) in hashed_at_runtime_cases() {
+        let import_first = transform(vec![gt_next_import(), greeting(element.clone())]);
+        let import_last = transform(vec![greeting(element), gt_next_import()]);
+        if import_last.body[0] != import_first.body[1] {
+          differ.push(kind);
+        }
+      }
+      assert!(differ.is_empty(), "differs by import order: {differ:?}");
+    }
+
+    /// A <T> below its import gets the same output with split translations on and off
+    #[test]
+    fn hashes_t_rendered_below_its_import_alike_with_split_translations_on_and_off() {
+      for (kind, element) in hashed_at_runtime_cases() {
+        let body = vec![gt_next_import(), greeting(element)];
+        assert!(
+          transform_with(body.clone(), false) == transform_with(body, true),
+          "{kind}"
+        );
+      }
     }
 
     fn hash_attr(item: &ModuleItem) -> Option<JSXAttrOrSpread> {

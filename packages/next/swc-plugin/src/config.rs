@@ -14,6 +14,8 @@ pub struct PluginSettings {
   pub disable_build_checks: bool,
   /// When true, bare variables/calls in JSX expression containers are allowed
   pub autoderive_jsx: bool,
+  /// Track every gt-next import before hashing, so a `<T>` above its import is hashed too
+  pub split_translations: bool,
 }
 
 impl PluginSettings {
@@ -24,6 +26,7 @@ impl PluginSettings {
       filename,
       disable_build_checks,
       autoderive_jsx,
+      split_translations: false,
     }
   }
 }
@@ -42,6 +45,8 @@ pub struct PluginConfig {
   pub disable_build_checks: bool,
   #[serde(default)]
   pub autoderive_jsx: bool,
+  #[serde(default)]
+  pub split_translations: bool,
 }
 
 impl Default for PluginConfig {
@@ -52,6 +57,7 @@ impl Default for PluginConfig {
       filename: None,
       disable_build_checks: false,
       autoderive_jsx: false,
+      split_translations: false,
     }
   }
 }

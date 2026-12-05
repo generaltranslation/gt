@@ -693,9 +693,14 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
 
   // The SWC plugin reads autoderive only from gt.config.json parsingFlags.
 
+  const splitTranslations = splitsTranslations(
+    props.experimentalSplitTranslations,
+    mergedExperimentalCompilerOptions
+  );
   const swcPluginOptions: Record<string, unknown> = {
     ...compilerOptions,
     autoderiveJsx: loadedConfig.files?.gt?.parsingFlags?.autoderive ?? false,
+    ...(splitTranslations && { splitTranslations }),
   };
 
   const swcPluginEntry: [string, Record<string, unknown>] | null =
@@ -728,10 +733,6 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
       internalNextConfig.turbopack?.resolveAlias)
   );
 
-  const splitTranslations = splitsTranslations(
-    props.experimentalSplitTranslations,
-    mergedExperimentalCompilerOptions
-  );
   const userCompiler: NextCompilerConfig = internalNextConfig.compiler ?? {};
   const splitTranslationsCompiler: NextCompilerConfig = {
     ...userCompiler,
