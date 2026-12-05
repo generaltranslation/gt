@@ -94,9 +94,14 @@ export function pseudoTranslate(
 
 /** Counts translated messages in a page's rendered text, leaving out scripts, styles and templates, where a serialized catalog can sit. */
 export function countRenderedTranslations(html: string): number {
-  const rendered = html.replace(
-    /<(script|style|template)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
-    ''
-  );
+  let rendered = html;
+  let previous: string;
+  do {
+    previous = rendered;
+    rendered = rendered.replace(
+      /<(script|style|template)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
+      ''
+    );
+  } while (rendered !== previous);
   return rendered.split(translationMarker).length - 1;
 }

@@ -64,4 +64,9 @@ describe('countRenderedTranslations', () => {
     ].join('');
     expect(countRenderedTranslations(html)).toBe(1);
   });
+
+  it('leaves out a script that stripping a nested script reassembles', () => {
+    const html = `<scr<script></script>ipt>${mark}Goodbye</script><p>${mark}Hello</p>`;
+    expect(countRenderedTranslations(html)).toBe(1);
+  });
 });
