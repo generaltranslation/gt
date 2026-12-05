@@ -1,3 +1,9 @@
+import {
+  defaultTreeAdapter as tree,
+  parse,
+  type DefaultTreeAdapterMap,
+} from 'parse5';
+
 /** Text that starts each translated message, so output can be checked for translations. */
 export const translationMarker = '‹fr›';
 
@@ -92,16 +98,28 @@ export function pseudoTranslate(
   );
 }
 
+const hiddenElements = new Set(['script', 'style', 'template']);
+
+function countInChildren(node: DefaultTreeAdapterMap['parentNode']): number {
+  return tree.getChildNodes(node).reduce((count, child) => {
+    if (tree.isTextNode(child)) {
+      return (
+        count +
+        tree.getTextNodeContent(child).split(translationMarker).length -
+        1
+      );
+    }
+    if (
+      tree.isElementNode(child) &&
+      !hiddenElements.has(tree.getTagName(child))
+    ) {
+      return count + countInChildren(child);
+    }
+    return count;
+  }, 0);
+}
+
 /** Counts translated messages in a page's rendered text, leaving out scripts, styles and templates, where a serialized catalog can sit. */
 export function countRenderedTranslations(html: string): number {
-  let rendered = html;
-  let previous: string;
-  do {
-    previous = rendered;
-    rendered = rendered.replace(
-      /<(script|style|template)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
-      ''
-    );
-  } while (rendered !== previous);
-  return rendered.split(translationMarker).length - 1;
+  return countInChildren(parse(html));
 }

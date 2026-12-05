@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, type Hash } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
@@ -6,7 +6,7 @@ import {
   readdirSync,
   rmSync,
 } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import { log, run, section } from './exec.ts';
 import type { RefName } from './types.ts';
 
@@ -17,7 +17,6 @@ export type PreparedRef = {
   name: RefName;
   sha: string;
   label: string;
-  /** The packages and lockfile, committed and uncommitted, that the tarballs and CLI were built from. */
   fingerprint: string;
   root: string;
   tarballs: Record<string, string>;
@@ -42,18 +41,42 @@ export function describeRef(root: string): string {
   return dirty ? `${sha}+dirty` : sha;
 }
 
+function hashDirectory(hash: Hash, directory: string, root: string): void {
+  if (!existsSync(directory)) return;
+  const entries = readdirSync(directory, { withFileTypes: true }).sort(
+    (left, right) => left.name.localeCompare(right.name)
+  );
+  for (const entry of entries) {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) {
+      hashDirectory(hash, path, root);
+    } else {
+      hash.update(relative(root, path)).update(readFileSync(path));
+    }
+  }
+}
+
+/** Identifies the sources, lockfile and built output that a ref's tarballs and CLI come from. */
 export function fingerprintRef(root: string): string {
   const inputs = ['packages', 'pnpm-lock.yaml'];
-  const trees = run(
-    'git',
-    ['rev-parse', ...inputs.map((input) => `HEAD:${input}`)],
-    { cwd: root, quiet: true }
+  const hash = createHash('sha256');
+  hash.update(
+    run('git', ['rev-parse', ...inputs.map((input) => `HEAD:${input}`)], {
+      cwd: root,
+      quiet: true,
+    })
   );
-  const diff = run('git', ['diff', 'HEAD', '--binary', '--', ...inputs], {
-    cwd: root,
-    quiet: true,
-  });
-  return createHash('sha256').update(trees).update(diff).digest('hex');
+  hash.update(
+    run('git', ['diff', 'HEAD', '--binary', '--', ...inputs], {
+      cwd: root,
+      quiet: true,
+    })
+  );
+  const packages = readWorkspacePackages(root);
+  for (const name of workspaceClosure(packages, [...rootPackages, 'gt'])) {
+    hashDirectory(hash, join(packages.get(name)!, 'dist'), root);
+  }
+  return hash.digest('hex');
 }
 
 export function checkoutBase(
@@ -137,9 +160,12 @@ function readWorkspacePackages(root: string): Map<string, string> {
   return packages;
 }
 
-function workspaceClosure(packages: Map<string, string>): string[] {
+function workspaceClosure(
+  packages: Map<string, string>,
+  roots: string[]
+): string[] {
   const seen = new Set<string>();
-  const queue = [...rootPackages];
+  const queue = [...roots];
   while (queue.length > 0) {
     const name = queue.shift()!;
     if (seen.has(name)) continue;
@@ -166,7 +192,7 @@ export function packRef(
   mkdirSync(destination, { recursive: true });
   const packages = readWorkspacePackages(root);
   const tarballs: Record<string, string> = {};
-  for (const name of workspaceClosure(packages)) {
+  for (const name of workspaceClosure(packages, rootPackages)) {
     const output = run('pnpm', ['pack', '--pack-destination', destination], {
       cwd: packages.get(name)!,
       quiet: true,

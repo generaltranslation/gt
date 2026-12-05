@@ -128,9 +128,9 @@ function prepare(): Record<RefName, BuiltApp> {
         base: readStoredRef(resolve(refsFrom), 'base'),
       }
     : prepareRefs();
-  if (refsFrom && fingerprintRef(repoRoot) !== refs.head.fingerprint) {
+  if (refsFrom && fingerprintRef(refs.head.root) !== refs.head.fingerprint) {
     throw new Error(
-      `${refsFrom} holds no head build of this checkout's packages, whose CLI the head app would run; run without --refs-from`
+      `${refs.head.root} no longer matches the head build saved in ${refsFrom}, and its CLI would write the head catalog; run without --refs-from`
     );
   }
   // The base app runs the base's own CLI, so a reused base checkout that cleanup removed is restored from the saved build cache.

@@ -65,8 +65,16 @@ describe('countRenderedTranslations', () => {
     expect(countRenderedTranslations(html)).toBe(1);
   });
 
-  it('leaves out a script that stripping a nested script reassembles', () => {
-    const html = `<scr<script></script>ipt>${mark}Goodbye</script><p>${mark}Hello</p>`;
+  it.each([
+    [
+      'text inside a nested template',
+      `<template><template></template>${mark}Hidden</template><p>${mark}Hello</p>`,
+    ],
+    [
+      'a tag whose name only contains <script',
+      `<scr<script>ipt>${mark}Visible</script>`,
+    ],
+  ])('counts what a browser renders for %s', (_, html) => {
     expect(countRenderedTranslations(html)).toBe(1);
   });
 });
