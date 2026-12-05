@@ -10,7 +10,12 @@ import {
   SERVER_ONLY_HASHES_PLACEHOLDER,
 } from '../provider/splitTranslationsPlaceholders';
 import { fillCompiledFile } from './fillCompiledFile';
-import { appMayRenderStatically, type PageSegments } from './layoutDynamic';
+import { createGtNextPluginDiagnostic } from '../errors/diagnostics';
+import {
+  findStaticRoutes,
+  mayRenderStatically,
+  type PageSegments,
+} from './layoutDynamic';
 
 const [SERVER_ONLY_HASHES_NAME] = SERVER_ONLY_HASHES_PLACEHOLDER.split('[');
 const [PAGE_HASHES_NAME] = PAGE_HASHES_PLACEHOLDER.split('[');
@@ -75,6 +80,55 @@ function segmentPattern(encodedId: string, entry: string): RegExp | undefined {
     encodePageId(entry.slice(TURBOPACK_PROJECT.length))
   );
   return new RegExp(`\\bid:\\s*(["'])${id}\\1,\\s*file:\\s*(["'])${file}\\2`);
+}
+
+/** The id and file props of every GtSegment the SWC plugin wrote. */
+const SEGMENT = new RegExp(
+  `\\bid:\\s*(["'])${escapeRegExp(PAGE_ID_PREFIX)}([\\w%/.-]*)\\1,\\s*file:\\s*(["'])([\\w%/.-]*)\\3`,
+  'g'
+);
+
+type Segment = { compiledFile: string; id: string; file: string };
+
+const findSegments = (compiledFile: string, code: string): Segment[] =>
+  Array.from(code.matchAll(SEGMENT), (match) => ({
+    compiledFile,
+    id: match[2],
+    file: match[4],
+  }));
+
+/**
+ * Throws unless every GtSegment wraps the page entry of the route manifests
+ * that it names: otherwise the SWC plugin read a file name from a root other
+ * than the one withGTConfig() pinned, and may have wrapped a module that is
+ * no page.
+ */
+function checkSegments(
+  segments: Segment[],
+  routes: RouteManifest[],
+  pageIds: Map<string, string>
+): void {
+  const pages = new Set(
+    routes.flatMap(({ manifest }) =>
+      Object.keys(manifest.entryJSFiles ?? {})
+        .filter((key) => pageIds.has(key) && key.startsWith(TURBOPACK_PROJECT))
+        .map(
+          (key) =>
+            `${pageIds.get(key)}:${encodePageId(key.slice(TURBOPACK_PROJECT.length))}`
+        )
+    )
+  );
+  const segment = segments.find(({ id, file }) => !pages.has(`${id}:${file}`));
+  if (!segment) return;
+  throw new Error(
+    createGtNextPluginDiagnostic({
+      severity: 'Error',
+      whatHappened: `${segment.compiledFile} wraps ${decodeURIComponent(segment.file)} as a page, but it is no page of this build`,
+      why: 'Turbopack named the file from a root other than the turbopack.root and outputFileTracingRoot that withGTConfig() set',
+      fix: 'Set turbopack.root and outputFileTracingRoot in next.config to the same directory, and keep plugins and deployment adapters from changing them',
+      wayOut: 'turn off experimentalSplitTranslations',
+    })
+  );
 }
 
 const MANIFEST_ENTRY =
@@ -242,23 +296,30 @@ function findNamedFiles(clientCode: Map<string, string>): Set<string> {
 }
 
 /**
- * The <T> hashes to send with each wrapped page, in an app no file of which
- * may make a page static: those whose every client file only wrapped pages'
- * entries load, fewer of them than hoistThreshold.
+ * The <T> hashes to send with each wrapped page that no segment file may make
+ * static: those whose every client file only such pages' entries load, fewer
+ * of them than hoistThreshold.
  */
 function placePageHashes(
   distDir: string,
   pageSegments: PageSegments,
+  segments: Segment[],
   hoistThreshold: number,
   clientCode: Map<string, string>,
   filesByHash: Map<string, string[]>
 ): Map<string, string[]> {
   const routes = readRouteManifests(distDir);
+  const pageIds = routes ? findPageIds(routes) : new Map<string, string>();
+  checkSegments(segments, routes ?? [], pageIds);
+  if (!routes) return new Map();
   // A static page is rendered once, so its seed cannot follow the request's
   // locale.
-  if (!routes || appMayRenderStatically(pageSegments)) return new Map();
-  const pageIds = findPageIds(routes);
-  const wrappedPages = findWrappedPages(distDir, routes, pageIds);
+  const staticRoutes = findStaticRoutes(pageSegments);
+  const wrappedPages = new Set(
+    Array.from(findWrappedPages(distDir, routes, pageIds)).filter(
+      (id) => !mayRenderStatically(staticRoutes, decodeURIComponent(id))
+    )
+  );
 
   const entriesByFile = new Map<string, Set<string>>();
   for (const { manifest } of routes) {
@@ -317,7 +378,9 @@ export function fillSplitTranslations(
     ])
   );
   const filesByHash = new Map<string, string[]>();
+  const segments: Segment[] = [];
   clientCode.forEach((code, file) => {
+    segments.push(...findSegments(file, code));
     new Set(findHashTokens(code)).forEach((hash) => {
       filesByHash.set(hash, [...(filesByHash.get(hash) ?? []), file]);
     });
@@ -326,6 +389,7 @@ export function fillSplitTranslations(
   const placeholderFiles: string[] = [];
   for (const file of findJsFiles(path.join(distDir, 'server'))) {
     const code = fs.readFileSync(file, 'utf8');
+    segments.push(...findSegments(path.relative(distDir, file), code));
     // A msg() made in server code carries its $_hash to a client m(), so only
     // <T> hashes are listed.
     for (const hash of findJsxHashes(code)) {
@@ -345,6 +409,7 @@ export function fillSplitTranslations(
         placePageHashes(
           distDir,
           pageSegments,
+          segments,
           hoistThreshold,
           clientCode,
           filesByHash

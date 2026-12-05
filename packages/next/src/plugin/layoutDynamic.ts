@@ -43,25 +43,75 @@ export function layoutMayMakeStatic(code: string): boolean {
 
 const SEGMENT_FILE = /^(?:page|layout|default|template)\.(.+)$/;
 
+// Route groups and parallel slots render at their parent's URL.
+const routePath = (directory: string) =>
+  directory
+    .split(/[\\/]/)
+    .filter((part) => part && !/^\(.*\)$/.test(part) && !part.startsWith('@'));
+
+const CATCH_ALL = /^\[\[?\.\.\./;
+
 /**
- * Whether a page, layout, default or template file of the app directory may
- * make the pages it renders static. GtSegment reads the request, so a page it
- * wraps renders without one only when such a file says so.
+ * Whether a segment file at route path `file` may render with a page at
+ * route path `page`: when `file` is a prefix of `page`, where a dynamic
+ * segment of either matches any segment, a catch-all any rest, and an
+ * optional catch-all of `file` also no segment.
  */
-export function appMayRenderStatically({
+function rendersWith(file: string[], page: string[]): boolean {
+  const [fileSegment, ...fileRest] = file;
+  const [pageSegment, ...pageRest] = page;
+  if (fileSegment === undefined || fileSegment.startsWith('[[...')) return true;
+  if (pageSegment === undefined) return false;
+  if (CATCH_ALL.test(fileSegment) || CATCH_ALL.test(pageSegment)) return true;
+  return (
+    (fileSegment === pageSegment ||
+      fileSegment.startsWith('[') ||
+      pageSegment.startsWith('[')) &&
+    rendersWith(fileRest, pageRest)
+  );
+}
+
+/**
+ * The route paths of the page, layout, default and template files of the app
+ * directory that may make the pages they render static, symlinks followed.
+ * GtSegment reads the request, so a page it wraps renders without one only
+ * when such a file says so.
+ */
+export function findStaticRoutes({
   appDir,
   pageExtensions,
-}: PageSegments): boolean {
-  const read = (directory: string): boolean =>
-    fs.readdirSync(directory, { withFileTypes: true }).some((entry) => {
-      const file = path.join(directory, entry.name);
-      if (entry.isDirectory()) return !entry.name.startsWith('_') && read(file);
-      const extension = SEGMENT_FILE.exec(entry.name)?.[1];
-      return (
-        !!extension &&
+}: PageSegments): string[][] {
+  const read = (
+    directory: string,
+    route: string,
+    ancestors: Set<string>
+  ): string[][] => {
+    const real = fs.realpathSync(directory);
+    if (ancestors.has(real)) return [];
+    const visited = new Set(ancestors).add(real);
+    return fs.readdirSync(directory).flatMap((name) => {
+      const file = path.join(directory, name);
+      if (fs.statSync(file, { throwIfNoEntry: false })?.isDirectory()) {
+        return name.startsWith('_')
+          ? []
+          : read(file, `${route}/${name}`, visited);
+      }
+      const extension = SEGMENT_FILE.exec(name)?.[1];
+      return extension &&
         pageExtensions.includes(extension) &&
         layoutMayMakeStatic(fs.readFileSync(file, 'utf8'))
-      );
+        ? [routePath(route)]
+        : [];
     });
-  return fs.existsSync(appDir) && read(appDir);
+  };
+  return fs.existsSync(appDir) ? read(appDir, '', new Set()) : [];
+}
+
+/** Whether a static route may render the page whose Turbopack id is `id`. */
+export function mayRenderStatically(
+  staticRoutes: string[][],
+  id: string
+): boolean {
+  const page = routePath(path.posix.dirname(id)).slice(1);
+  return staticRoutes.some((route) => rendersWith(route, page));
 }

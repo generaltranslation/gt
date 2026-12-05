@@ -147,6 +147,29 @@ function getPageSegmentsAppDir(nextConfig: NextConfig): string | undefined {
   );
 }
 
+// The SWC plugin resolves the file names Turbopack gives it from this root,
+// which withGTConfig() pins: the user's, else the one Next.js would find.
+function getTurbopackRoot(nextConfig: NextConfig): string | undefined {
+  const roots = new Set(
+    [nextConfig.outputFileTracingRoot, nextConfig.turbopack?.root]
+      .filter((root): root is string => !!root)
+      .map((root) => path.resolve(root))
+  );
+  if (roots.size) return roots.size === 1 ? Array.from(roots)[0] : undefined;
+  if (process.env.NEXT_PRIVATE_OUTPUT_TRACE_ROOT) {
+    return process.env.NEXT_PRIVATE_OUTPUT_TRACE_ROOT;
+  }
+  const { findRootDirAndLockFiles, findRootDir } = nodeRequire(
+    'next/dist/lib/find-root'
+  ) as {
+    findRootDirAndLockFiles?: (dir: string) => { rootDir?: string };
+    findRootDir?: (dir: string) => string | undefined;
+  };
+  return findRootDirAndLockFiles
+    ? findRootDirAndLockFiles(process.cwd()).rootDir
+    : findRootDir?.(process.cwd());
+}
+
 // The SWC plugin wraps only these files: Turbopack names files from a root
 // that Next.js or a deployment adapter can still change after this runs.
 function findPageFiles({ appDir, pageExtensions }: PageSegments): string[] {
@@ -748,21 +771,35 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     typeof props.experimentalSplitTranslations === 'object'
       ? props.experimentalSplitTranslations
       : {};
-  const pageSegmentsAppDir = splitTranslations
-    ? getPageSegmentsAppDir(internalNextConfig)
+  // experimental.turbo is deprecated in next@15.3.0.
+  // Check for experimental.turbo. If we write to turbopack field, experimental fields will be ignored.
+  // Yet, if there are other resolveAlias fields, we don't want to be ignored either.
+  const experimentalTurbopack = !(
+    turboConfigStable &&
+    (!internalNextConfig.experimental?.turbo ||
+      internalNextConfig.turbopack?.resolveAlias)
+  );
+
+  const pageSegmentsAppDir =
+    splitTranslations && !experimentalTurbopack
+      ? getPageSegmentsAppDir(internalNextConfig)
+      : undefined;
+  const turbopackRoot = pageSegmentsAppDir
+    ? getTurbopackRoot(internalNextConfig)
     : undefined;
-  const pageSegments: PageSegments | undefined = pageSegmentsAppDir
-    ? {
-        appDir: pageSegmentsAppDir,
-        pageExtensions:
-          internalNextConfig.pageExtensions ??
-          (
-            nodeRequire(
-              'next/dist/server/config-shared'
-            ) as typeof import('next/dist/server/config-shared')
-          ).defaultConfig.pageExtensions!,
-      }
-    : undefined;
+  const pageSegments: PageSegments | undefined =
+    pageSegmentsAppDir && turbopackRoot
+      ? {
+          appDir: pageSegmentsAppDir,
+          pageExtensions:
+            internalNextConfig.pageExtensions ??
+            (
+              nodeRequire(
+                'next/dist/server/config-shared'
+              ) as typeof import('next/dist/server/config-shared')
+            ).defaultConfig.pageExtensions!,
+        }
+      : undefined;
 
   const swcPluginOptions: Record<string, unknown> = {
     ...compilerOptions,
@@ -770,6 +807,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     ...(pageSegments && {
       pageSegments: {
         ...pageSegments,
+        root: turbopackRoot,
         pages: findPageFiles(pageSegments),
         idPrefix: PAGE_ID_PREFIX,
       },
@@ -797,15 +835,6 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     ),
   };
 
-  // experimental.turbo is deprecated in next@15.3.0.
-  // Check for experimental.turbo. If we write to turbopack field, experimental fields will be ignored.
-  // Yet, if there are other resolveAlias fields, we don't want to be ignored either.
-  const experimentalTurbopack = !(
-    turboConfigStable &&
-    (!internalNextConfig.experimental?.turbo ||
-      internalNextConfig.turbopack?.resolveAlias)
-  );
-
   const userCompiler: NextCompilerConfig = internalNextConfig.compiler ?? {};
   const splitTranslationsCompiler: NextCompilerConfig = {
     ...userCompiler,
@@ -825,6 +854,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
   const config: NextConfig = {
     ...internalNextConfig,
     ...(splitTranslations && { compiler: splitTranslationsCompiler }),
+    ...(pageSegments && { outputFileTracingRoot: turbopackRoot }),
     transpilePackages: Array.from(
       new Set([...(internalNextConfig.transpilePackages || []), 'gt-next'])
     ),
@@ -880,6 +910,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
       !experimentalTurbopack && {
         turbopack: {
           ...internalNextConfig.turbopack,
+          ...(pageSegments && { root: turbopackRoot }),
           resolveAlias: {
             ...internalNextConfig.turbopack?.resolveAlias,
             ...turboAliases,
