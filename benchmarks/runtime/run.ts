@@ -1,14 +1,9 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import {
-  buildApp,
-  cliEntry,
-  nodeProgramPath,
-  type BuiltApp,
-} from './harness/app.ts';
+import { buildApp, nodeProgramPath, type BuiltApp } from './harness/app.ts';
 import { log, section } from './harness/exec.ts';
 import {
   checkPage,
@@ -22,15 +17,18 @@ import {
   type Server,
 } from './harness/measure.ts';
 import {
-  buildRef,
   checkoutBase,
-  fingerprintRef,
   prepareRef,
   removeBaseCheckout,
   resolveMergeBase,
   type PreparedRef,
 } from './harness/refs.ts';
 import { renderMarkdown, summarize } from './harness/report.ts';
+import {
+  forgetSavedBuild,
+  readSavedBuild,
+  saveBuild,
+} from './harness/savedBuild.ts';
 import { loadBenchmarks } from './harness/scenarios.ts';
 import type { MeasureResult, RefName } from './harness/types.ts';
 
@@ -47,7 +45,6 @@ const { values: options } = parseArgs({
     out: { type: 'string' },
     'install-head': { type: 'boolean', default: false },
     'skip-build': { type: 'boolean', default: false },
-    'refs-from': { type: 'string' },
     port: { type: 'string', default: '3901' },
     'keep-base': { type: 'boolean', default: false },
   },
@@ -67,16 +64,11 @@ const settings: MeasureSettings = {
   nodeSamples: Number(options['node-samples']),
 };
 const benchmarks = await loadBenchmarks(options.only?.split(','));
+const baseRoot = join(workDir, 'base-src');
 const ports: Record<RefName, number> = {
   base: Number(options.port),
   head: Number(options.port) + 1,
 };
-
-function readStoredRef(directory: string, name: RefName): PreparedRef {
-  return JSON.parse(
-    readFileSync(join(directory, name, 'ref.json'), 'utf8')
-  ) as PreparedRef;
-}
 
 function storedApp(ref: PreparedRef): BuiltApp {
   const dir = join(workDir, ref.name, 'app');
@@ -94,10 +86,9 @@ function storedApp(ref: PreparedRef): BuiltApp {
 function prepareRefs(): Record<RefName, PreparedRef> {
   const baseSha = resolveMergeBase(repoRoot, options.base);
   log(`Base: merge base of ${options.base} and HEAD, ${baseSha}`);
-  const baseRoot = join(workDir, 'base-src');
   checkoutBase(repoRoot, baseSha, baseRoot);
   const turboCacheDir = join(workDir, 'turbo-cache');
-  const refs = {
+  return {
     head: prepareRef({
       name: 'head',
       root: repoRoot,
@@ -113,43 +104,24 @@ function prepareRefs(): Record<RefName, PreparedRef> {
       install: true,
     }),
   };
-  for (const ref of Object.values(refs)) {
-    writeFileSync(join(workDir, ref.name, 'ref.json'), JSON.stringify(ref));
-  }
-  return refs;
 }
 
 function prepare(): Record<RefName, BuiltApp> {
   mkdirSync(workDir, { recursive: true });
-  const refsFrom = options['refs-from'];
-  const refs = refsFrom
-    ? {
-        head: readStoredRef(resolve(refsFrom), 'head'),
-        base: readStoredRef(resolve(refsFrom), 'base'),
-      }
-    : prepareRefs();
-  if (refsFrom && fingerprintRef(refs.head.root) !== refs.head.fingerprint) {
-    throw new Error(
-      `${refs.head.root} no longer matches the head build saved in ${refsFrom}, and its CLI would write the head catalog; run without --refs-from`
-    );
-  }
-  // The base app runs the base's own CLI, so a reused base checkout that cleanup removed is restored from the saved build cache.
-  const restored =
-    refsFrom !== undefined && !existsSync(cliEntry(refs.base.root));
+  forgetSavedBuild(workDir);
   try {
-    if (restored) {
-      section(`Restoring the base checkout (${refs.base.label})`);
-      checkoutBase(repoRoot, refs.base.sha, refs.base.root);
-      buildRef(refs.base.root, join(resolve(refsFrom), 'turbo-cache'), true);
-    }
-    return {
+    const refs = prepareRefs();
+    const apps = {
       head: buildApp(refs.head, benchmarks, workDir),
       base: buildApp(refs.base, benchmarks, workDir),
     };
+    saveBuild(workDir, {
+      refs,
+      benchmarks: benchmarks.map((benchmark) => benchmark.id),
+    });
+    return apps;
   } finally {
-    if ((!refsFrom || restored) && !options['keep-base']) {
-      removeBaseCheckout(repoRoot, refs.base.root);
-    }
+    if (!options['keep-base']) removeBaseCheckout(repoRoot, baseRoot);
   }
 }
 
@@ -226,15 +198,15 @@ async function measureAll(
 
 async function main(): Promise<void> {
   const started = Date.now();
-  const apps = options['skip-build']
-    ? {
-        base: storedApp(readStoredRef(options['refs-from'] ?? workDir, 'base')),
-        head: storedApp(readStoredRef(options['refs-from'] ?? workDir, 'head')),
-      }
+  const saved = options['skip-build']
+    ? readSavedBuild(
+        workDir,
+        benchmarks.map((benchmark) => benchmark.id)
+      )
+    : undefined;
+  const apps = saved
+    ? { base: storedApp(saved.refs.base), head: storedApp(saved.refs.head) }
     : prepare();
-  if (options['skip-build'] && !existsSync(apps.head.dir)) {
-    throw new Error(`No built apps in ${workDir}; run without --skip-build`);
-  }
   const results = await measureAll(apps);
   const summaries = summarize(benchmarks, results);
   const markdown = renderMarkdown(summaries, {

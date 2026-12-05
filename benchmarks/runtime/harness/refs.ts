@@ -1,4 +1,3 @@
-import { createHash, type Hash } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
@@ -6,7 +5,7 @@ import {
   readdirSync,
   rmSync,
 } from 'node:fs';
-import { basename, join, relative } from 'node:path';
+import { basename, join } from 'node:path';
 import { log, run, section } from './exec.ts';
 import type { RefName } from './types.ts';
 
@@ -15,9 +14,7 @@ const rootPackages = ['gt-next', 'gt-i18n', '@generaltranslation/compiler'];
 
 export type PreparedRef = {
   name: RefName;
-  sha: string;
   label: string;
-  fingerprint: string;
   root: string;
   tarballs: Record<string, string>;
 };
@@ -39,44 +36,6 @@ export function describeRef(root: string): string {
     quiet: true,
   }).trim();
   return dirty ? `${sha}+dirty` : sha;
-}
-
-function hashDirectory(hash: Hash, directory: string, root: string): void {
-  if (!existsSync(directory)) return;
-  const entries = readdirSync(directory, { withFileTypes: true }).sort(
-    (left, right) => left.name.localeCompare(right.name)
-  );
-  for (const entry of entries) {
-    const path = join(directory, entry.name);
-    if (entry.isDirectory()) {
-      hashDirectory(hash, path, root);
-    } else {
-      hash.update(relative(root, path)).update(readFileSync(path));
-    }
-  }
-}
-
-/** Identifies the sources, lockfile and built output that a ref's tarballs and CLI come from. */
-export function fingerprintRef(root: string): string {
-  const inputs = ['packages', 'pnpm-lock.yaml'];
-  const hash = createHash('sha256');
-  hash.update(
-    run('git', ['rev-parse', ...inputs.map((input) => `HEAD:${input}`)], {
-      cwd: root,
-      quiet: true,
-    })
-  );
-  hash.update(
-    run('git', ['diff', 'HEAD', '--binary', '--', ...inputs], {
-      cwd: root,
-      quiet: true,
-    })
-  );
-  const packages = readWorkspacePackages(root);
-  for (const name of workspaceClosure(packages, [...rootPackages, 'gt'])) {
-    hashDirectory(hash, join(packages.get(name)!, 'dist'), root);
-  }
-  return hash.digest('hex');
 }
 
 export function checkoutBase(
@@ -117,11 +76,7 @@ function buildEnv(turboCacheDir: string): NodeJS.ProcessEnv {
 }
 
 /** Builds the packages the benchmark app installs, and the CLI that generates its translations; gt-next skips its SWC plugin. */
-export function buildRef(
-  root: string,
-  turboCacheDir: string,
-  install: boolean
-): void {
+function buildRef(root: string, turboCacheDir: string, install: boolean): void {
   if (install) {
     run('pnpm', ['install', '--frozen-lockfile'], { cwd: root });
   }
@@ -160,12 +115,9 @@ function readWorkspacePackages(root: string): Map<string, string> {
   return packages;
 }
 
-function workspaceClosure(
-  packages: Map<string, string>,
-  roots: string[]
-): string[] {
+function workspaceClosure(packages: Map<string, string>): string[] {
   const seen = new Set<string>();
-  const queue = [...roots];
+  const queue = [...rootPackages];
   while (queue.length > 0) {
     const name = queue.shift()!;
     if (seen.has(name)) continue;
@@ -192,7 +144,7 @@ export function packRef(
   mkdirSync(destination, { recursive: true });
   const packages = readWorkspacePackages(root);
   const tarballs: Record<string, string> = {};
-  for (const name of workspaceClosure(packages, rootPackages)) {
+  for (const name of workspaceClosure(packages)) {
     const output = run('pnpm', ['pack', '--pack-destination', destination], {
       cwd: packages.get(name)!,
       quiet: true,
@@ -211,10 +163,6 @@ export function prepareRef(options: {
   turboCacheDir: string;
   install: boolean;
 }): PreparedRef {
-  const sha = run('git', ['rev-parse', 'HEAD'], {
-    cwd: options.root,
-    quiet: true,
-  }).trim();
   const label = describeRef(options.root);
   section(`Building ${options.name} (${label})`);
   buildRef(options.root, options.turboCacheDir, options.install);
@@ -222,12 +170,5 @@ export function prepareRef(options: {
     options.root,
     join(options.workDir, options.name, 'tarballs')
   );
-  return {
-    name: options.name,
-    sha,
-    label,
-    fingerprint: fingerprintRef(options.root),
-    root: options.root,
-    tarballs,
-  };
+  return { name: options.name, label, root: options.root, tarballs };
 }
