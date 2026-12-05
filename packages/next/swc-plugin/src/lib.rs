@@ -12,6 +12,13 @@ use swc_core::{
 };
 
 impl VisitMut for TransformVisitor {
+  fn visit_mut_module(&mut self, module: &mut Module) {
+    if self.settings.split_translations {
+      self.track_module_imports(module);
+    }
+    module.visit_mut_children_with(self);
+  }
+
   /// Process import declarations to track gt-next imports
   fn visit_mut_import_decl(&mut self, import_decl: &mut ImportDecl) {
     self.process_gt_import_declaration(import_decl);
@@ -164,6 +171,13 @@ impl VisitMut for TransformVisitor {
 }
 
 impl Fold for TransformVisitor {
+  fn fold_module(&mut self, module: Module) -> Module {
+    if self.settings.split_translations {
+      self.track_module_imports(&module);
+    }
+    module.fold_children_with(self)
+  }
+
   /// Process import declarations to track GT-Next imports
   fn fold_import_decl(&mut self, import_decl: ImportDecl) -> ImportDecl {
     self.process_gt_import_declaration(&import_decl);
@@ -318,6 +332,7 @@ pub fn process_transform(program: Program, metadata: TransformPluginProgramMetad
     config.autoderive_jsx,
     string_collector,
   );
+  visitor.settings.split_translations = config.split_translations;
   program.visit_mut_with(&mut visitor);
 
   if !config.disable_build_checks && visitor.statistics.dynamic_content_violations > 0 {
@@ -336,6 +351,7 @@ pub fn process_transform(program: Program, metadata: TransformPluginProgramMetad
     config.autoderive_jsx,
     collected_data,
   );
+  visitor.settings.split_translations = config.split_translations;
   program.fold_with(&mut visitor)
 }
 
