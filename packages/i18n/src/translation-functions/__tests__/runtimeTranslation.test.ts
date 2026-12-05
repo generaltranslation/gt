@@ -76,7 +76,8 @@ describe('runtime translation', () => {
           metadata: expect.objectContaining({
             hash,
             context: 'button',
-            dataFormat: 'MESSAGE_TREE',
+            // Text that ICU reads as itself is translated as that ICU string.
+            dataFormat: 'ICU',
           }),
         },
       });

@@ -5,7 +5,7 @@ import {
 } from '@generaltranslation/icu';
 import {
   hashSource,
-  isLiteralIcuString,
+  getMessageTreeDataFormat,
   type MessageTreeHashMetadata,
 } from 'generaltranslation/id';
 import { formatDiagnosticErrorDetails } from 'generaltranslation/diagnostics';
@@ -32,7 +32,9 @@ export type MessageTreeLookupOptions = Extract<
 
 /**
  * Reads a tree's catalog entry like I18nCache.lookupTranslation, with the
- * locale in `options.$locale`; the result is validated in development.
+ * locale in `options.$locale`; the result is validated in development. The
+ * entry of a tree whose data format is ICU (`getMessageTreeDataFormat` from
+ * `generaltranslation/id`) is an ICU string.
  */
 export type LookupTreeTranslation = (
   tree: MessageTree,
@@ -255,7 +257,7 @@ function lookupTreeTranslation(
 ): MessageTree | undefined {
   if (value == null) return undefined;
   if (typeof value === 'string') {
-    return typeof tree === 'string' && isLiteralIcuString(tree)
+    return getMessageTreeDataFormat(tree) === 'ICU'
       ? readIcuText(value)
       : value;
   }

@@ -1,6 +1,8 @@
 import { LookupOptions } from '../../translation-functions/types/options';
 import { copyJson } from '../../utils/copyJson';
 import { hashContent } from '../../utils/hashContent';
+import { getMessageTreeDataFormat } from 'generaltranslation/id';
+import type { MessageTree } from '@generaltranslation/icu';
 import { dedupePending } from './utils/dedupePending';
 import type { Content } from '@generaltranslation/format';
 import type {
@@ -271,7 +273,10 @@ export class TranslationsCache<TranslationValue extends Content> {
           ...(metadataOptions.$requiresReview === true && {
             requiresReview: true,
           }),
-          dataFormat: options.$format,
+          dataFormat:
+            options.$format === 'MESSAGE_TREE'
+              ? getMessageTreeDataFormat(key.content as MessageTree)
+              : options.$format,
         },
         resolve: (value) => resolve(value as TranslationValue),
         reject,
