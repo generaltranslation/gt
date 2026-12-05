@@ -1418,12 +1418,12 @@ describe('withGTConfig', () => {
         async (appDir, directories) => {
           mockExistingFiles(...directories);
 
-          const result = withGTConfig({ turbopack: { root: '/repo' } }, on);
+          const result = withGTConfig({}, on);
           await hookOf(result)!(metadata);
 
           expect(pageSegmentsOf(result)).toEqual({
             appDir,
-            roots: [path.resolve('/repo')],
+            pages: [],
             pageExtensions: ['tsx', 'ts', 'jsx', 'js'],
             idPrefix: PAGE_ID_PREFIX,
           });
@@ -1439,27 +1439,31 @@ describe('withGTConfig', () => {
         }
       );
 
-      it.each([
-        [
-          'turbopack.root',
-          { turbopack: { root: 'monorepo' } },
-          [path.resolve('monorepo')],
-        ],
-        [
-          'outputFileTracingRoot and turbopack.root',
-          { outputFileTracingRoot: '/srv', turbopack: { root: '/srv/web' } },
-          ['/srv', '/srv/web'].map((root) => path.resolve(root)),
-        ],
-      ])(
-        'passes the SWC plugin every Turbopack root of %s',
-        (_name, nextConfig, roots) => {
-          mockExistingFiles('app');
+      it('passes the SWC plugin the page files of the app directory, outside private folders', () => {
+        mockExistingFiles('app');
+        const entry = (name: string, directory = false) => ({
+          name,
+          isDirectory: () => directory,
+        });
+        const directories: Record<string, ReturnType<typeof entry>[]> = {
+          app: [
+            entry('page.tsx'),
+            entry('layout.tsx'),
+            entry('orders', true),
+            entry('_lib', true),
+          ],
+          'app/orders': [entry('page.mdx'), entry('page.jsx')],
+          'app/_lib': [entry('page.ts')],
+        };
+        vi.mocked(fs.readdirSync).mockImplementation(
+          ((directory: string) =>
+            directories[directory] ?? []) as unknown as typeof fs.readdirSync
+        );
 
-          expect(pageSegmentsOf(withGTConfig(nextConfig, on))).toMatchObject({
-            roots,
-          });
-        }
-      );
+        expect(pageSegmentsOf(withGTConfig({}, on))).toMatchObject({
+          pages: ['app/page.tsx', 'app/orders/page.jsx'],
+        });
+      });
 
       it('passes a hoistThreshold to the build step', async () => {
         mockExistingFiles('app');
@@ -1476,10 +1480,7 @@ describe('withGTConfig', () => {
       it('passes the pageExtensions of the Next.js config to the SWC plugin', () => {
         mockExistingFiles('app');
 
-        const result = withGTConfig(
-          { pageExtensions: ['page.tsx'], turbopack: { root: '/repo' } },
-          on
-        );
+        const result = withGTConfig({ pageExtensions: ['page.tsx'] }, on);
 
         expect(pageSegmentsOf(result)).toMatchObject({
           pageExtensions: ['page.tsx'],

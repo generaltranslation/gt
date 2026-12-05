@@ -139,31 +139,30 @@ function getPageSegmentsAppDir(nextConfig: NextConfig): string | undefined {
   if (nextConfig.cacheComponents || cacheComponents || useCache) {
     return undefined;
   }
+  // A static export renders every page without a request.
+  if (nextConfig.output === 'export') return undefined;
   // Next.js reads src/app only when there is no app directory.
   return ['app', 'src/app'].find((appDir) =>
     fs.existsSync(path.join(process.cwd(), appDir))
   );
 }
 
-// Turbopack names files from the root Next.js resolves after this config
-// runs, from these or, with neither set, its lockfile lookup; a deployment
-// adapter can still change it, so the SWC plugin needs every root to agree.
-function getTurbopackRoots(nextConfig: NextConfig): string[] {
-  const roots = [nextConfig.outputFileTracingRoot, nextConfig.turbopack?.root]
-    .filter((root): root is string => !!root)
-    .map((root) => path.resolve(root));
-  if (roots.length) return Array.from(new Set(roots));
-  try {
-    return [
-      (
-        nodeRequire('next/dist/lib/find-root') as {
-          findRootDirAndLockFiles: (cwd: string) => { rootDir: string };
-        }
-      ).findRootDirAndLockFiles(process.cwd()).rootDir,
-    ];
-  } catch {
-    return [];
-  }
+// The SWC plugin wraps only these files: Turbopack names files from a root
+// that Next.js or a deployment adapter can still change after this runs.
+function findPageFiles({ appDir, pageExtensions }: PageSegments): string[] {
+  const read = (directory: string): string[] =>
+    fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+      const file = path.posix.join(directory, entry.name);
+      if (entry.isDirectory()) {
+        return entry.name.startsWith('_') ? [] : read(file);
+      }
+      return pageExtensions.some(
+        (extension) => entry.name === `page.${extension}`
+      )
+        ? [file]
+        : [];
+    });
+  return read(appDir);
 }
 
 function isThenable(value: unknown): value is PromiseLike<NextConfig> {
@@ -752,22 +751,18 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
   const pageSegmentsAppDir = splitTranslations
     ? getPageSegmentsAppDir(internalNextConfig)
     : undefined;
-  const turbopackRoots = pageSegmentsAppDir
-    ? getTurbopackRoots(internalNextConfig)
-    : [];
-  const pageSegments: PageSegments | undefined =
-    pageSegmentsAppDir && turbopackRoots.length
-      ? {
-          appDir: pageSegmentsAppDir,
-          pageExtensions:
-            internalNextConfig.pageExtensions ??
-            (
-              nodeRequire(
-                'next/dist/server/config-shared'
-              ) as typeof import('next/dist/server/config-shared')
-            ).defaultConfig.pageExtensions!,
-        }
-      : undefined;
+  const pageSegments: PageSegments | undefined = pageSegmentsAppDir
+    ? {
+        appDir: pageSegmentsAppDir,
+        pageExtensions:
+          internalNextConfig.pageExtensions ??
+          (
+            nodeRequire(
+              'next/dist/server/config-shared'
+            ) as typeof import('next/dist/server/config-shared')
+          ).defaultConfig.pageExtensions!,
+      }
+    : undefined;
 
   const swcPluginOptions: Record<string, unknown> = {
     ...compilerOptions,
@@ -776,7 +771,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     ...(pageSegments && {
       pageSegments: {
         ...pageSegments,
-        roots: turbopackRoots,
+        pages: findPageFiles(pageSegments),
         idPrefix: PAGE_ID_PREFIX,
       },
     }),
