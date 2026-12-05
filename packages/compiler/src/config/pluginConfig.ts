@@ -149,7 +149,10 @@ export interface PluginConfig
    * many those are. In an app with a dictionary (an import of a `/compat`
    * entry, `dictionary` in gt.config.json, or a file where the CLI looks
    * for one), the translations of messages of plain text stay in that file
-   * too, since a dictionary entry with the same text reads them there.
+   * too, since a dictionary entry with the same text reads them there. An
+   * app that imports a `/compat` entry only from files this plugin does not
+   * read, such as `.mjs` files, while the bundler resolves that entry
+   * elsewhere or keeps it external, names its dictionary in gt.config.json.
    *
    * The JSON files are assets named by what they hold, as the chunks are:
    * deploy them with the chunks they sit next to and keep them as long. A
