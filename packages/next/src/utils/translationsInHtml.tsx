@@ -9,8 +9,11 @@ import { use } from './use';
 type Translations = SharedGTProviderProps['translations'];
 type LocaleTranslations = Translations[string];
 
-/** A provider's translations and the data block text that carries them. */
-export type TranslationsInHtml = { translations: Translations; json: string };
+/**
+ * A provider's translations, and on the server the data block text that
+ * carries them: a browser keeps the text the server wrote.
+ */
+export type TranslationsInHtml = { translations: Translations; json?: string };
 
 const translationsAttribute = 'data-gt-translations';
 const noTranslations: LocaleTranslations = {};
@@ -44,13 +47,16 @@ export function TranslationsScript({
   json,
 }: {
   locale: string;
-  json: string;
+  json: string | undefined;
 }) {
-  // A text child: React writes a script's text unescaped and the JSON has no `<`.
+  // React 18 escapes a script's text child, so the server writes HTML; hydration keeps it and a browser render writes none.
   return (
-    <script type='application/json' {...{ [translationsAttribute]: locale }}>
-      {json}
-    </script>
+    <script
+      type='application/json'
+      {...{ [translationsAttribute]: locale }}
+      dangerouslySetInnerHTML={{ __html: json ?? '' }}
+      suppressHydrationWarning
+    />
   );
 }
 
@@ -140,10 +146,12 @@ function readFromDocument(locale: string): TranslationsInHtml | undefined {
   if (cached) return cached;
   documentState ??= readDocumentState();
   if (!getI18nConfig().requiresTranslation({ locale })) {
-    return remember(locale, '{}');
+    return remember(locale, noTranslations);
   }
   const json = findInDocument(locale);
-  return json === undefined ? undefined : remember(locale, json);
+  return json === undefined
+    ? undefined
+    : remember(locale, JSON.parse(json) as LocaleTranslations);
 }
 
 function readDocumentState(): NonNullable<typeof documentState> {
@@ -164,14 +172,14 @@ function sourceText(locale: string): TranslationsInHtml {
     warnedNotInHtml = true;
     console.warn(translationsNotInHtmlWarning);
   }
-  return remember(locale, '{}');
+  return remember(locale, noTranslations);
 }
 
-function remember(locale: string, json: string): TranslationsInHtml {
-  const result = {
-    translations: { [locale]: JSON.parse(json) as LocaleTranslations },
-    json,
-  };
+function remember(
+  locale: string,
+  localeTranslations: LocaleTranslations
+): TranslationsInHtml {
+  const result = { translations: { [locale]: localeTranslations } };
   readTranslations.set(locale, result);
   return result;
 }
@@ -189,7 +197,8 @@ function findInDocument(locale: string): string | undefined {
   ).find(
     (candidate) => candidate.getAttribute(translationsAttribute) === locale
   );
-  return element?.textContent ?? undefined;
+  // A data block a browser render added has no text: it belongs to a locale already read.
+  return element?.textContent || undefined;
 }
 
 function currentHref(): string {

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import React, { act, Suspense } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { prerender } from 'react-dom/static.edge';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TranslationsInHtml } from '../translationsInHtml';
 
 const {
   mockGetLoadedTranslations,
@@ -106,16 +107,13 @@ describe('translationsInHtml', () => {
         name: "reads the locale's data block",
         blocks: { fr: french, zh: { a1: '你好' } },
         locale: 'fr',
-        expected: {
-          translations: { fr: french },
-          json: JSON.stringify(french),
-        },
+        expected: { translations: { fr: french } },
       },
       {
         name: 'needs no data block for a locale without translations',
         blocks: { fr: french },
         locale: 'en',
-        expected: { translations: { en: {} }, json: '{}' },
+        expected: { translations: { en: {} } },
       },
       {
         name: 'returns undefined when the document lacks the locale',
@@ -134,6 +132,28 @@ describe('translationsInHtml', () => {
       expect(second).toBe(first);
       const { hasTranslationsInHtml } = await load();
       expect(hasTranslationsInHtml(locale)).toBe(expected !== undefined);
+    });
+
+    it("hydrates the server's data block without replacing its text", async () => {
+      const { TranslationsScript } = await load();
+      const json = JSON.stringify(french);
+      const container = document.createElement('div');
+      container.innerHTML = renderToStaticMarkup(
+        <TranslationsScript locale='fr' json={json} />
+      );
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      await act(async () => {
+        roots.push(
+          hydrateRoot(
+            container,
+            <TranslationsScript locale='fr' json={undefined} />
+          )
+        );
+      });
+
+      expect(container.querySelector('script')!.textContent).toBe(json);
+      expect(error).not.toHaveBeenCalled();
     });
 
     it('keeps translations it read after their data block unmounts', async () => {
@@ -181,7 +201,8 @@ describe('translationsInHtml', () => {
         ]);
         history.replaceState(historyState, '');
         const { useTranslationsInHtml, LoadDocument } = await load();
-        const render = ({ json }: { json: string }) => `rendered ${json}`;
+        const render = ({ translations }: TranslationsInHtml) =>
+          `rendered ${JSON.stringify(translations[locale])}`;
         function Provider() {
           const inHtml = useTranslationsInHtml(locale);
           if (inHtml === undefined) {
