@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { templateToMessage } from '@generaltranslation/icu/internal';
-import { hashSource } from 'generaltranslation/id';
+import { hashSource, isLiteralIcuString } from 'generaltranslation/id';
 import { createInlineUpdates } from '../createInlineUpdates.js';
 import { Libraries, type GTLibrary } from '../../../types/libraries.js';
 import type { GTParsingFlags } from '../../../types/parsing.js';
@@ -108,8 +108,14 @@ async function extract(
   );
 }
 
+// Text that ICU reads as itself is uploaded as an ICU string.
+const messageFormat = (tree: unknown) =>
+  typeof tree === 'string' && isLiteralIcuString(tree) ? 'ICU' : 'MESSAGE_TREE';
+
 const treeUpdates = (result: Awaited<ReturnType<typeof extract>>) =>
-  result.updates.filter((update) => update.dataFormat === 'MESSAGE_TREE');
+  result.updates.filter(
+    (update) => update.dataFormat === messageFormat(update.source)
+  );
 
 describe('createInlineUpdates: tagged templates', () => {
   // `t` in each fixture template becomes the tag under test.
@@ -134,7 +140,7 @@ describe('createInlineUpdates: tagged templates', () => {
         expect(result.warnings).toEqual([]);
         expect(result.updates).toHaveLength(1);
         const [update] = result.updates;
-        expect(update.dataFormat).toBe('MESSAGE_TREE');
+        expect(update.dataFormat).toBe(messageFormat(testCase.tree));
         expect(update.source).toEqual(testCase.tree);
         expect(update.metadata.hash).toBe(testCase.hash);
       }
@@ -151,7 +157,7 @@ describe('createInlineUpdates: tagged templates', () => {
     expect(result.errors).toEqual([]);
     expect(result.warnings).toEqual([]);
     expect(result.updates.map((u) => [u.dataFormat, u.source])).toEqual([
-      ['MESSAGE_TREE', templateToMessage(['Hello'], []).tree],
+      ['ICU', templateToMessage(['Hello'], []).tree],
     ]);
   });
 

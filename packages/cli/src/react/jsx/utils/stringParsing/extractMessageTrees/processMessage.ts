@@ -6,6 +6,7 @@ import { formatDiagnosticErrorDetails } from 'generaltranslation/diagnostics';
 import { randomUUID } from 'node:crypto';
 import { warnNonStaticMessageTreeSync } from '../../../../../console/index.js';
 import { extractStringEntryMetadata } from './extractStringEntryMetadata.js';
+import { createMessageUpdate } from './messageUpdate.js';
 import type { ParsingConfig, ParsingOutput } from '../types.js';
 import { NonStaticMessageError, formatLocation } from './diagnostics.js';
 import { parseHashMetadata } from './parseHashMetadata.js';
@@ -51,12 +52,8 @@ export function processMessage(
       }
     });
     for (const tree of trees) {
-      output.updates.push({
-        dataFormat: 'MESSAGE_TREE',
-        source: tree,
-        // Each variant gets its own hash, so it needs its own metadata object.
-        metadata: { ...metadata },
-      });
+      // Each variant gets its own hash, so it needs its own metadata object.
+      output.updates.push(createMessageUpdate(tree, { ...metadata }));
     }
   } catch (error) {
     if (!(error instanceof NonStaticMessageError)) throw error;

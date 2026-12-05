@@ -84,6 +84,33 @@ describe('collectFiles GTJSON', () => {
     });
   });
 
+  it('keeps the metadata of a dictionary entry and a message that share a hash', async () => {
+    vi.mocked(aggregateInlineTranslations).mockResolvedValue([
+      {
+        dataFormat: 'ICU',
+        source: 'Save',
+        metadata: { id: 'saveButton', hash: 'shared-hash' },
+      },
+      {
+        dataFormat: 'ICU',
+        source: 'Save',
+        metadata: { hash: 'shared-hash', filePaths: ['src/App.tsx'] },
+      },
+    ]);
+
+    const gtFile = await getGtFile(makeSettings({ publish: true }));
+
+    expect(JSON.parse(gtFile!.content)).toEqual({ 'shared-hash': 'Save' });
+    expect(gtFile!.formatMetadata).toEqual({
+      'shared-hash': {
+        id: 'saveButton',
+        hash: 'shared-hash',
+        filePaths: ['src/App.tsx'],
+        dataFormat: 'ICU',
+      },
+    });
+  });
+
   it('uploads MESSAGE_TREE sources as GTJSON tree values', async () => {
     const tree = 'Save';
     vi.mocked(aggregateInlineTranslations).mockResolvedValue([

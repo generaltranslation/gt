@@ -285,6 +285,6 @@ export const close = msg('Close', { $context: 'button', $id: 'close' });
       (await scan(Libraries.GT_REACT, [reactFile])).updates.map(
         ({ dataFormat, source }) => ({ dataFormat, source })
       )
-    ).toEqual([{ dataFormat: 'MESSAGE_TREE', source: 'Save' }]);
+    ).toEqual([{ dataFormat: 'ICU', source: 'Save' }]);
   });
 });

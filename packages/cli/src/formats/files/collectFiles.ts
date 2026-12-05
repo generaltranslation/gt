@@ -88,7 +88,11 @@ export async function collectFiles(
         const { hash } = metadata;
         if (hash) {
           fileData[hash] = source;
-          fileMetadata[hash] = metadata;
+          // A dictionary entry and a message with the same text share a hash; keep the metadata of both.
+          fileMetadata[hash] = {
+            ...(fileMetadata[hash] as Record<string, unknown>),
+            ...metadata,
+          };
         }
       }
       reactComponents = updates.length;
