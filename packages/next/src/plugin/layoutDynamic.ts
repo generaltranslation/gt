@@ -41,51 +41,60 @@ export function layoutMayMakeStatic(code: string): boolean {
   );
 }
 
-const SEGMENT_FILE = /^(?:page|layout|default)\.(.+)$/;
+const SEGMENT_FILE = /^(page|layout|default)\.(.+)$/;
 
-/** The page, layout and default files in a directory and below it. */
-function segmentFiles(directory: string, pageExtensions: string[]): string[] {
-  return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-    const file = path.join(directory, entry.name);
-    if (entry.isDirectory()) return segmentFiles(file, pageExtensions);
-    const extension = SEGMENT_FILE.exec(entry.name)?.[1];
-    return extension && pageExtensions.includes(extension) ? [file] : [];
-  });
+// Route groups and parallel routes leave the URL path as it is.
+const isUrlSegment = (segment: string) =>
+  !/^\(.+\)$/.test(segment) && !segment.startsWith('@');
+
+type StaticSegmentFile = { name: string; urlPath: string[] };
+
+/**
+ * The page, layout and default files of the app directory that may make the
+ * pages they render static, with the URL path of their folder.
+ */
+export function findStaticSegmentFiles({
+  appDir,
+  pageExtensions,
+}: PageSegments): StaticSegmentFile[] {
+  const read = (directory: string, urlPath: string[]): StaticSegmentFile[] =>
+    fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+      const file = path.join(directory, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name.startsWith('_')) return [];
+        return read(
+          file,
+          isUrlSegment(entry.name) ? [...urlPath, entry.name] : urlPath
+        );
+      }
+      const [, name, extension] = SEGMENT_FILE.exec(entry.name) ?? [];
+      return name &&
+        pageExtensions.includes(extension) &&
+        layoutMayMakeStatic(fs.readFileSync(file, 'utf8'))
+        ? [{ name, urlPath }]
+        : [];
+    });
+  return fs.existsSync(appDir) ? read(appDir, []) : [];
 }
 
 /**
- * Whether a layout file in the directory of the page with this id
- * (`app/orders/page`) or in one above it up to the app directory, the page
- * file itself, or a file of a parallel route (`@slot`) beside one of those
- * directories, may make the page static.
+ * Whether one of these files may make the page with this id
+ * (`app/orders/page`) static: one at the page's URL path, in any parallel
+ * route, or a layout or default file at a URL path above it.
  */
-export function segmentsMayMakePageStatic(
-  { appDir, pageExtensions }: PageSegments,
+export function mayMakePageStatic(
+  files: StaticSegmentFile[],
   pageId: string
 ): boolean {
-  const directories = path.posix.dirname(pageId).split('/').slice(1);
-  return Array.from({ length: directories.length + 1 }).some((_, depth) => {
-    const directory = path.join(appDir, ...directories.slice(0, depth));
-    if (!fs.existsSync(directory)) return false;
-    const names =
-      depth === directories.length ? ['layout', 'page'] : ['layout'];
-    const files = [
-      ...names.flatMap((name) =>
-        pageExtensions.map((extension) =>
-          path.join(directory, `${name}.${extension}`)
-        )
-      ),
-      ...fs
-        .readdirSync(directory, { withFileTypes: true })
-        .filter((entry) => entry.isDirectory() && entry.name.startsWith('@'))
-        .flatMap((entry) =>
-          segmentFiles(path.join(directory, entry.name), pageExtensions)
-        ),
-    ];
-    return files.some(
-      (file) =>
-        fs.existsSync(file) &&
-        layoutMayMakeStatic(fs.readFileSync(file, 'utf8'))
-    );
-  });
+  const urlPath = path.posix
+    .dirname(pageId)
+    .split('/')
+    .slice(1)
+    .filter(isUrlSegment);
+  return files.some(
+    (file) =>
+      file.urlPath.length <= urlPath.length &&
+      file.urlPath.every((segment, index) => segment === urlPath[index]) &&
+      (file.name !== 'page' || file.urlPath.length === urlPath.length)
+  );
 }
