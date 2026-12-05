@@ -357,40 +357,13 @@ describe('fillSplitTranslations by page', () => {
     expect(read(`${MAPPED}.map`)).toBe(sourceMap('AAAA,6DAAU,0IAAU'));
   });
 
-  it('places nothing with a page that a layout above it may make static', () => {
+  it('places nothing in an app where a file may make a page static', () => {
     write(
-      'project/app/orders/layout.tsx',
+      'project/app/cart/@stats/[[...rest]]/default.tsx',
       "export const dynamic = 'force-static';"
     );
     fillSplitTranslations(distDir, pageSegments(), defaultHoistThreshold);
-    expect(read(PAGE_HASHES)).toBe(WITHOUT_ORDERS);
-  });
-
-  it('places nothing with a page in a route that another of its pages may make static', () => {
-    const PANEL_T = '9090909090909090';
-    write('static/chunks/panel.js', `e(T,{_hash:"${PANEL_T}"})`);
-    write('server/chunks/ssr/panel.js', segment('app/slot/%40panel/page'));
-    writeRoute(
-      '/slot/page',
-      { 'app/layout': [], 'app/slot/@panel/page': ['static/chunks/panel.js'] },
-      ['server/chunks/ssr/panel.js']
-    );
-    fillSplitTranslations(distDir, pageSegments(), defaultHoistThreshold);
-    expect(read(PAGE_HASHES)).toBe(
-      placed(
-        ['app/%28shop%29/cart/page', [CART_T]],
-        ['app/orders/page', [ORDERS_T]],
-        ['app/page', [HOME_T]],
-        ['app/slot/%40panel/page', [PANEL_T]]
-      )
-    );
-
-    write(
-      'project/app/slot/page.tsx',
-      "export const dynamic = 'force-static';"
-    );
-    fillSplitTranslations(distDir, pageSegments(), defaultHoistThreshold);
-    expect(read(PAGE_HASHES)).toBe(expected);
+    expect(read(PAGE_HASHES)).toBe(placed());
   });
 
   it.each([
