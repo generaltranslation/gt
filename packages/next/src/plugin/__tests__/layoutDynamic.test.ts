@@ -2,11 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import {
-  layoutMayMakeStatic,
-  findStaticSegmentFiles,
-  mayMakePageStatic,
-} from '../layoutDynamic';
+import { appMayRenderStatically, layoutMayMakeStatic } from '../layoutDynamic';
 
 const LAYOUT =
   'export default function Layout({ children }) { return children; }';
@@ -84,8 +80,7 @@ describe('layoutMayMakeStatic', () => {
     expect(performance.now() - start).toBeLessThan(1_000);
   });
 });
-
-describe('mayMakePageStatic', () => {
+describe('appMayRenderStatically', () => {
   let appDir: string;
   beforeEach(() => {
     appDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gt-next-layouts-'));
@@ -100,160 +95,99 @@ describe('mayMakePageStatic', () => {
   it.each<
     [
       name: string,
-      layouts: Record<string, string>,
-      pageId: string,
+      files: Record<string, string>,
       pageExtensions: string[],
       expected: boolean,
     ]
   >([
+    ['no segment file', {}, EXTENSIONS, false],
+    [
+      'pages and layouts that leave pages dynamic',
+      {
+        'layout.tsx': LAYOUT,
+        'orders/page.tsx': "export const dynamic = 'force-dynamic';",
+        'orders/@stats/default.jsx': LAYOUT,
+      },
+      EXTENSIONS,
+      false,
+    ],
     [
       'force-static in the root layout',
       { 'layout.tsx': FORCE_STATIC },
-      'app/orders/page',
       EXTENSIONS,
       true,
     ],
     [
-      'force-static in the layout of the page',
-      { 'orders/layout.js': FORCE_STATIC },
-      'app/orders/page',
+      'force-static in a page',
+      { 'cart/page.tsx': FORCE_STATIC },
       EXTENSIONS,
       true,
     ],
     [
-      'force-static in the layout of a route group',
-      { '(shop)/layout.tsx': FORCE_STATIC },
-      'app/(shop)/cart/page',
+      'force-static in a template',
+      { 'cart/template.tsx': FORCE_STATIC },
       EXTENSIONS,
       true,
     ],
     [
-      'force-static in the root layout of the root page',
-      { 'layout.tsx': FORCE_STATIC },
-      'app/page',
+      'force-static in a catch-all default of a parallel route',
+      { 'shop/@panel/[[...rest]]/default.jsx': FORCE_STATIC },
       EXTENSIONS,
       true,
     ],
     [
-      "'force-dynamic' and 'auto' in layouts",
-      {
-        'layout.tsx': "export const dynamic = 'force-dynamic';",
-        'orders/layout.tsx': "export const dynamic = 'auto';",
-      },
-      'app/orders/page',
-      EXTENSIONS,
-      false,
-    ],
-    [
-      'a template literal in a layout',
-      { 'orders/layout.tsx': 'export const dynamic = `force-dynamic`;' },
-      'app/orders/page',
-      EXTENSIONS,
-      true,
-    ],
-    [
-      'next/dynamic imported in a layout',
-      {
-        'layout.tsx': `import dynamic from 'next/dynamic';\nconst Nav = dynamic(() => import('./Nav'));\n${LAYOUT}`,
-      },
-      'app/orders/page',
-      EXTENSIONS,
-      false,
-    ],
-    ['no layout file', {}, 'app/orders/page', EXTENSIONS, false],
-    [
-      'force-static in the page file',
-      { 'orders/page.tsx': FORCE_STATIC },
-      'app/orders/page',
-      EXTENSIONS,
-      true,
-    ],
-    [
-      'force-static in a parallel route beside the page',
-      { 'orders/@stats/page.tsx': FORCE_STATIC },
-      'app/orders/page',
-      EXTENSIONS,
-      true,
-    ],
-    [
-      'force-static in a default file of a parallel route above the page',
-      { '@modal/default.tsx': FORCE_STATIC },
-      'app/orders/page',
-      EXTENSIONS,
-      true,
-    ],
-    [
-      'force-static in a default file of the children slot beside a named-slot page',
+      'force-static in a default of the children slot beside a named-slot page',
       {
         '@main/orders/page.jsx': '',
         'orders/@extra/default.jsx': FORCE_STATIC,
       },
-      'app/@main/orders/page',
       EXTENSIONS,
       true,
     ],
     [
-      'force-static in a layout of a route group above the page',
+      'force-static in a route group',
       { '(shop)/orders/layout.tsx': FORCE_STATIC },
-      'app/orders/page',
       EXTENSIONS,
       true,
     ],
     [
       'force-static in a private folder',
       { 'orders/_lib/page.tsx': FORCE_STATIC },
-      'app/orders/page',
       EXTENSIONS,
       false,
     ],
     [
-      'force-static in a parallel route beside another page',
-      { 'cart/@stats/page.tsx': FORCE_STATIC },
-      'app/orders/page',
+      'force-static in a file that is no segment',
+      { 'orders/config.ts': FORCE_STATIC },
       EXTENSIONS,
       false,
     ],
     [
-      'force-static in a page above the page',
-      { 'page.tsx': FORCE_STATIC },
-      'app/orders/page',
-      EXTENSIONS,
-      false,
-    ],
-    [
-      'force-static in layouts beside and below the page',
-      {
-        'cart/layout.tsx': FORCE_STATIC,
-        'orders/list/layout.tsx': FORCE_STATIC,
-      },
-      'app/orders/page',
-      EXTENSIONS,
-      false,
-    ],
-    [
-      'force-static in a layout with a configured page extension',
+      'force-static with a configured page extension',
       { 'layout.page.tsx': FORCE_STATIC },
-      'app/orders/page',
       ['page.tsx'],
       true,
     ],
     [
-      'force-static in a layout with an extension that is not configured',
+      'force-static with an extension that is not configured',
       { 'layout.tsx': FORCE_STATIC },
-      'app/orders/page',
       ['page.tsx'],
       false,
     ],
-  ])('reads %s', (_name, layouts, pageId, pageExtensions, expected) => {
-    for (const [file, code] of Object.entries(layouts)) {
+  ])('reads %s', (_name, files, pageExtensions, expected) => {
+    for (const [file, code] of Object.entries(files)) {
       fs.mkdirSync(path.dirname(path.join(appDir, file)), { recursive: true });
       fs.writeFileSync(path.join(appDir, file), code);
     }
+    expect(appMayRenderStatically({ appDir, pageExtensions })).toBe(expected);
+  });
+
+  it('reads no app directory as dynamic', () => {
     expect(
-      mayMakePageStatic(
-        findStaticSegmentFiles({ appDir, pageExtensions }),
-        pageId
-      )
-    ).toBe(expected);
+      appMayRenderStatically({
+        appDir: path.join(appDir, 'missing'),
+        pageExtensions: EXTENSIONS,
+      })
+    ).toBe(false);
   });
 });

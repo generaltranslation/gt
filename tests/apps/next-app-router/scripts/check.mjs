@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = join(root, '.next');
+// Copied into the app for one build: a page in it makes the build place nothing.
+const staticRoute = join(root, 'app/slot');
 const next = createRequire(import.meta.url).resolve('next/dist/bin/next');
 const catalog = JSON.parse(
   readFileSync(join(root, 'public/_gt/fr.json'), 'utf8')
@@ -17,7 +19,7 @@ const CLIENT_T = '99a780efcbb529ab';
 const ORDERS_SERVER_T = '6862956fa8dc0a94';
 const ORDERS_CLIENT_T = '229506742cacee12';
 const SHARED_T = '07f79b1e4ceebb32';
-// A client <T> of a parallel route beside a force-static page.
+// A client <T> of a parallel route beside the force-static page of static-route/.
 const PANEL_T = 'c673c3355f145c38';
 // useGT() hashes at runtime, so its translation is always the root's.
 const USE_GT = 'dcec2ca4a53c4f6c';
@@ -192,12 +194,17 @@ if (failed) process.exit(1);
 
 const summary = [];
 try {
-  for (const [bundler, split, hoistThreshold] of [
+  for (const [bundler, split, hoistThreshold, withStaticRoute] of [
     ['turbopack', false],
     ['turbopack', true],
     ['turbopack', true, 3],
+    ['turbopack', true, '', true],
     ['webpack', true],
   ]) {
+    rmSync(staticRoute, { recursive: true, force: true });
+    if (withStaticRoute) {
+      cpSync(join(root, 'static-route'), staticRoute, { recursive: true });
+    }
     build(bundler, split, hoistThreshold);
     const [home, orders, navigation, staticPage] = await withServer((request) =>
       Promise.all([
@@ -209,8 +216,8 @@ try {
     );
     const name = `${bundler}, split ${split ? 'on' : 'off'}${
       hoistThreshold ? `, hoistThreshold ${hoistThreshold}` : ''
-    }`;
-    const byPage = split && bundler === 'turbopack';
+    }${withStaticRoute ? ', with a force-static route' : ''}`;
+    const byPage = split && bundler === 'turbopack' && !withStaticRoute;
     // Placed with each page that uses it below the threshold.
     const shared = hoistThreshold > 2 ? [SHARED_T] : [];
 
@@ -220,11 +227,13 @@ try {
         ({ otherLocale }) => !otherLocale
       )
     );
-    check(
-      `${name}: / sends from the root the client <T> of a parallel route beside a force-static page, which /slot does not seed`,
-      home.rootSet.includes(PANEL_T) && !staticPage.seeds.length,
-      `root ${home.rootSet.join(', ')}; /slot seeds ${staticPage.seeds.join(' | ')}`
-    );
+    if (withStaticRoute) {
+      check(
+        `${name}: / sends from the root the client <T> of a parallel route beside a force-static page, which /slot does not seed`,
+        home.rootSet.includes(PANEL_T) && !staticPage.seeds.length,
+        `root ${home.rootSet.join(', ')}; /slot seeds ${staticPage.seeds.join(' | ')}`
+      );
+    }
 
     check(
       `${name}: renders every <T> of / in French`,
@@ -296,11 +305,14 @@ try {
       );
     }
     summary.push(
-      `${name}: catalog entries of ${Object.keys(catalog).length} in the RSC payload of / ${home.sent.length}, of /orders ${orders.sent.length}, of a navigation from / to /orders ${navigation.sent.length}, of /slot ${staticPage.sent.length}`
+      `${name}: catalog entries of ${Object.keys(catalog).length} in the RSC payload of / ${home.sent.length}, of /orders ${orders.sent.length}, of a navigation from / to /orders ${navigation.sent.length}${
+        withStaticRoute ? `, of /slot ${staticPage.sent.length}` : ''
+      }`
     );
   }
 } finally {
   rmSync(distDir, { recursive: true, force: true });
+  rmSync(staticRoute, { recursive: true, force: true });
 }
 
 console.log(`\n${summary.join('\n')}`);
