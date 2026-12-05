@@ -10,6 +10,7 @@ const {
   mockPathname,
   mockRefreshServerComponents,
   mockReloadBrowserPage,
+  mockAssign,
 } = vi.hoisted(() => ({
   mockGetI18nConfig: vi.fn(),
   mockGTProvider: vi.fn(
@@ -19,6 +20,7 @@ const {
   mockPathname: vi.fn(),
   mockRefreshServerComponents: vi.fn(),
   mockReloadBrowserPage: vi.fn(),
+  mockAssign: vi.fn(),
 }));
 
 vi.mock('gt-i18n/internal', async (importOriginal) => ({
@@ -35,6 +37,7 @@ vi.mock('gt-react', () => ({
 vi.mock('next/navigation', () => ({
   usePathname: mockPathname,
   useRouter: () => ({ refresh: mockRefreshServerComponents }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 vi.mock('../../setup/initGT.client', () => ({
@@ -50,7 +53,13 @@ type ProviderProps = Conditions & { _reload: (conditions: Conditions) => void };
 
 function stubPathname(pathname: string) {
   mockPathname.mockReturnValue(pathname);
-  vi.stubGlobal('location', { pathname, reload: mockReloadBrowserPage });
+  vi.stubGlobal('location', {
+    href: `http://localhost${pathname}`,
+    pathname,
+    search: '',
+    reload: mockReloadBrowserPage,
+    assign: mockAssign,
+  });
 }
 
 function stubI18nConfig(overrides: Record<string, unknown> = {}) {
@@ -59,6 +68,7 @@ function stubI18nConfig(overrides: Record<string, unknown> = {}) {
     getDefaultLocale: () => 'en',
     getLocales: () => ['en', 'en-GB', 'fr'],
     isGTServicesEnabled: () => false,
+    requiresTranslation: ({ locale }: { locale: string }) => locale !== 'en',
     resolveAliasLocale: (locale: string) => locale,
     standardizeLocale: (locale: string) => locale,
     ...overrides,
@@ -69,7 +79,11 @@ function stubI18nConfig(overrides: Record<string, unknown> = {}) {
  * Mounts the provider from a freshly loaded module (pathRegex is compiled
  * at module load) and returns the props it passed to gt-react's GTProvider.
  */
-async function mount(conditions: Conditions, supportsLocaleRefresh = true) {
+async function mount(
+  conditions: Conditions,
+  supportsLocaleRefresh = true,
+  translationsInHtml = false
+) {
   const { Client_GTProvider } = await import('../client-boundary');
   const root = createRoot(document.createElement('div'));
   roots.push(root);
@@ -78,13 +92,13 @@ async function mount(conditions: Conditions, supportsLocaleRefresh = true) {
       <Client_GTProvider
         supportsLocaleRefresh={supportsLocaleRefresh}
         {...conditions}
-        translations={{}}
+        {...(!translationsInHtml && { translations: {} })}
       >
         content
       </Client_GTProvider>
     )
   );
-  return mockGTProvider.mock.calls.at(-1)![0] as unknown as ProviderProps;
+  return mockGTProvider.mock.calls.at(-1)?.[0] as unknown as ProviderProps;
 }
 
 async function unmountAll() {
@@ -114,6 +128,7 @@ describe('Client_GTProvider', () => {
     await unmountAll();
     vi.unstubAllEnvs();
     document.cookie = `${ROUTING_COOKIE}=;max-age=0;path=/`;
+    document.head.innerHTML = '';
     vi.unstubAllGlobals();
     globalThis.IS_REACT_ACT_ENVIRONMENT = false;
   });
@@ -277,4 +292,55 @@ describe('Client_GTProvider', () => {
       expectSync(expected);
     }
   );
+
+  describe('with translations in the HTML', () => {
+    function writeBlock(locale: string, translations: unknown) {
+      const script = document.createElement('script');
+      script.type = 'application/json';
+      script.setAttribute('data-gt-translations', locale);
+      script.textContent = JSON.stringify(translations);
+      document.head.append(script);
+    }
+
+    beforeEach(() => {
+      document.cookie = `${ROUTING_COOKIE}=;max-age=0;path=/`;
+      writeBlock('en-GB', { hash: 'Cheers' });
+    });
+
+    it("passes the document's translations to gt-react's GTProvider", async () => {
+      const providerProps = await mount({ locale: 'en-GB' }, true, true);
+
+      expect(providerProps).toMatchObject({
+        locale: 'en-GB',
+        translations: { 'en-GB': { hash: 'Cheers' } },
+      });
+      expect(mockAssign).not.toHaveBeenCalled();
+      expect(mockReloadBrowserPage).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { locale: 'fr', expected: { reload: 1 } },
+      { locale: 'en-GB', expected: { refresh: 1 } },
+      { locale: 'en', expected: { refresh: 1 } },
+    ])(
+      'syncs a change to $locale through a new document only when the document lacks its translations',
+      async ({ locale, expected }) => {
+        const { _reload } = await mount({ locale: 'en-GB' }, true, true);
+        _reload({ locale, enableI18n: true, region: undefined });
+
+        expectSync(expected);
+      }
+    );
+
+    it('loads a new document instead of rendering a locale the document lacks', async () => {
+      // A navigation from /en-GB renders /fr before the URL changes.
+      stubPathname('/en-GB');
+      mockPathname.mockReturnValue('/fr');
+
+      await mount({ locale: 'fr' }, true, true);
+
+      expect(mockGTProvider).not.toHaveBeenCalled();
+      expect(mockAssign).toHaveBeenCalledWith('/fr');
+    });
+  });
 });

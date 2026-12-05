@@ -8,4 +8,7 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default withGTConfig(nextConfig, {});
+export default withGTConfig(nextConfig, {
+  experimentalTranslationsInHtml:
+    process.env.GT_TEST_TRANSLATIONS_IN_HTML === '1',
+});

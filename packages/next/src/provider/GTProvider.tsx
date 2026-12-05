@@ -13,17 +13,24 @@ export async function getGTProviderProps(locale: Locale) {
   const region = await getRegion();
   const enableI18n = await getEnableI18n();
   const translationRequired = i18nConfig.requiresTranslation({ locale });
-  const translations = translationRequired
-    ? await i18nCache.loadTranslations(locale)
-    : {};
-  return {
+  const conditions = {
     supportsLocaleRefresh:
       process.env._GENERALTRANSLATION_LOCALE_REFRESH_SUPPORTED === 'true',
     locale,
     region,
     enableI18n,
-    translations: { [locale]: translations },
   };
+  if (process.env._GENERALTRANSLATION_TRANSLATIONS_IN_HTML === 'true') {
+    // The server render of the client provider reads them from this cache. A failed load is reported when it loads them again.
+    if (translationRequired) {
+      await i18nCache.ensureTranslations(locale).catch(() => undefined);
+    }
+    return conditions;
+  }
+  const translations = translationRequired
+    ? await i18nCache.loadTranslations(locale)
+    : {};
+  return { ...conditions, translations: { [locale]: translations } };
 }
 
 export async function GTProvider({ children }: GTProviderProps) {

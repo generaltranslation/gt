@@ -7,6 +7,16 @@ export const apps = Object.freeze({
     command: 'pnpm --filter gt-test-next-app-router dev',
     readyPath: '/',
   },
+  'next-app-router-translations-in-html': {
+    packageName: 'gt-test-next-app-router',
+    entryPackage: 'gt-next',
+    kind: 'next',
+    baseURL: 'http://localhost:3000',
+    command:
+      'GT_TEST_TRANSLATIONS_IN_HTML=1 pnpm --filter gt-test-next-app-router dev',
+    readyPath: '/',
+    translationsInHtml: true,
+  },
   'next-app-router-dictionary': {
     packageName: 'gt-test-next-app-router-dictionary',
     entryPackage: 'gt-next',
@@ -22,6 +32,16 @@ export const apps = Object.freeze({
     baseURL: 'http://localhost:3000',
     command: 'pnpm --filter gt-test-next-app-router-locale-routing dev',
     readyPath: '/',
+  },
+  'next-app-router-locale-routing-translations-in-html': {
+    packageName: 'gt-test-next-app-router-locale-routing',
+    entryPackage: 'gt-next',
+    kind: 'next-routing',
+    baseURL: 'http://localhost:3000',
+    command:
+      'GT_TEST_TRANSLATIONS_IN_HTML=1 pnpm --filter gt-test-next-app-router-locale-routing dev',
+    readyPath: '/',
+    translationsInHtml: true,
   },
   'next-app-router-locale-routing-ssg': {
     packageName: 'gt-test-next-app-router-locale-routing-ssg',
