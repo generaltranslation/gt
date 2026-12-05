@@ -46,7 +46,7 @@ tree, uncommitted changes included. The report is printed and written to
    modes. The interval comes from a two-level bootstrap
    (rounds, then samples within each round; a page's base and head requests
    are drawn as the pairs they were measured in). A benchmark with several
-   measures reports their geometric mean as its headline. Changes under 2% are
+   measures reports their geometric mean as its headline. Changes under 3% are
    reported as noise; a row is flagged when the change is over the threshold
    and the interval excludes zero.
 

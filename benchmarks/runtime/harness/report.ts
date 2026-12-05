@@ -4,7 +4,7 @@ import type { Benchmark, MeasureResult, RoundSamples } from './types.ts';
 export const commentMarker = '<!-- gt-runtime-benchmarks -->';
 
 /** Changes smaller than this are reported as noise even when the interval excludes zero. */
-const noiseFloor = 0.02;
+const noiseFloor = 0.03;
 
 export type ReportContext = {
   base: string;
@@ -65,7 +65,7 @@ function percent(ratio: number): string {
   return `${sign}${Math.abs(value).toFixed(1)}%`;
 }
 
-function verdict(value: Estimate, threshold: number): string {
+export function verdict(value: Estimate, threshold: number): string {
   if (Math.abs(value.ratio - 1) < noiseFloor) return 'within noise';
   if (value.low > 1 && value.ratio - 1 > threshold / 100) {
     return `🔴 slower (over ${threshold}%)`;

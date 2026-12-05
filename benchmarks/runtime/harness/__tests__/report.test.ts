@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { renderMarkdown } from '../report.ts';
+import { renderMarkdown, verdict } from '../report.ts';
 import type { MeasureResult } from '../types.ts';
 
 it('reports a node measure per operation, not per timed iteration', () => {
@@ -19,4 +19,10 @@ it('reports a node measure per operation, not per timed iteration', () => {
     { base: 'base', head: 'head', rounds: 1, threshold: 10, durationMs: 0 }
   );
   expect(markdown).toContain('| 20.000 µs/request | 20.000 µs/request |');
+});
+
+it('reports a 2% offset between identical installs as noise', () => {
+  expect(verdict({ ratio: 0.979, low: 0.961, high: 0.995 }, 10)).toBe(
+    'within noise'
+  );
 });
