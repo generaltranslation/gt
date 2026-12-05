@@ -1103,6 +1103,49 @@ describe('parseStrings through callbacks in the same file', () => {
        }`,
       ['First', 'Second', 'Third'],
     ],
+    [
+      'an array element after an empty spread',
+      `const prefix = [];
+       const labels = [...prefix, (tr) => tr('Save')];
+       function Page() {
+         const t = useGT();
+         return labels[0](t);
+       }`,
+      ['Save'],
+    ],
+    [
+      't returned from the same helper twice through a variable',
+      `function wrap(value) {
+         const result = { tr: value };
+         return result;
+       }
+       function Page() {
+         const t = useGT();
+         return wrap(wrap(t).tr).tr('Save');
+       }`,
+      ['Save'],
+    ],
+    [
+      't returned from the same nested helpers twice',
+      `const identity = (x) => x;
+       const wrap = (x) => identity(x);
+       function Page() {
+         const t = useGT();
+         return wrap(wrap(t))('Save');
+       }`,
+      ['Save'],
+    ],
+    [
+      'a callback prop of a recursive component that forwards its props',
+      `function Tree(props) {
+         const t = useGT();
+         return <>{props.label(t)}{props.node.child && <Tree {...props} node={props.node.child} />}</>;
+       }
+       function Page({ root }) {
+         return <Tree node={root} label={(tr) => tr('Save')} />;
+       }`,
+      ['Save'],
+    ],
   ])('follows %s', (_name, code, expected) => {
     const result = run(`${HOOK}\n${code}`, 'useGT');
 
@@ -1197,6 +1240,56 @@ describe('parseStrings through callbacks in the same file', () => {
     const result = run(`${HOOK}\n${code}`, 'useGT');
 
     expect(extracted(result)).toEqual([['Translated', {}]]);
+  });
+
+  // Each shape defines `Self` in terms of `Other`; pairing every shape with
+  // every other one, and with itself, makes recursive and mutually recursive code.
+  const shapes = [
+    `function Self(props) {
+       const t = useGT();
+       return <>{props.label?.(t)}<Other {...props} t={t} node={props.node.child} /></>;
+     }`,
+    `function Self(v, f) { return f ? Other(f(v), v) : Other({ k: v }, Self); }`,
+    `const Self = (v) => (w) => Other(w)(v);`,
+    `const Self = { a: (v) => Other.a(v), b: (v) => Self[v](v), c: [...Other.c, (v) => v('Save')] };`,
+    `function Self(v) { const r = { tr: v, next: Other }; return r.next(r.tr); }`,
+    `function Self(v) { return Self({ k: v }).k; }`,
+    `function Self(items, v) {
+       for (const item of items) item.label(v);
+       return Other(items.map((x) => x.label), v);
+     }`,
+    `const Self = [...Other, (v) => Self[0](v), ...Self];`,
+  ];
+  const page = `function Page() {
+    const t = useGT();
+    return [Self(t, t), Other(t), <Self t={t} label={(tr) => tr('Save')} />, <Other {...{ t }} />, Self({ t })(t), Self[0]?.(t), Other.a(t)];
+  }`;
+  it.each(
+    shapes.flatMap((self, i) =>
+      shapes.map((other, j) => [
+        i,
+        j,
+        `${self}\n${other.replace(/Self|Other/g, (m) => (m === 'Self' ? 'Other' : 'Self'))}`,
+      ])
+    )
+  )('terminates on recursive shapes %i and %i', (_i, _j, code) => {
+    expect(() => run(`${HOOK}\n${code}\n${page}`, 'useGT')).not.toThrow();
+  });
+
+  it('stops following silently past its depth bound', () => {
+    const aliases = Array.from(
+      { length: 5000 },
+      (_, i) => `const a${i + 1} = a${i};`
+    );
+    const code = `${HOOK}
+      function Page() {
+        const a0 = useGT();
+        ${aliases.join('\n')}
+        a0('Near');
+        return a5000('Far');
+      }`;
+
+    expect(extracted(run(code, 'useGT'))).toEqual([['Near', {}]]);
   });
 });
 
