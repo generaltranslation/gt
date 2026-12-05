@@ -25,6 +25,11 @@ const ORDERS_SERVER_USE_GT = '3605bcd087c0fb6c';
 // Hashed in the orders page, and built at runtime by a t passed to a client
 // component of / in another file.
 const SHIPPED = 'b960bc8c3cab98b4';
+// Hashed in the orders page, and read at runtime by a derive() template and
+// by m(msg()) in a client component of /.
+const DELIVERED = '42f08c4b63450b6f';
+const RETURNED = 'c219a571e0c790f1';
+const GET_GT = '00c1c482fe12d84c';
 const SERVER_TEXT = 'Ce paragraphe est traduit dans un composant serveur React';
 const READY_MS = 30_000;
 // What next@16.2.9 sends when a <Link> on / navigates to /orders: the root
@@ -195,6 +200,9 @@ check(
     SHARED_USE_GT,
     ORDERS_SERVER_USE_GT,
     SHIPPED,
+    DELIVERED,
+    RETURNED,
+    GET_GT,
   ].every((hash) => hash in catalog)
 );
 if (failed) process.exit(1);
@@ -220,9 +228,16 @@ try {
     check(
       `${name}: renders every <T> and useGT() message of / in French`,
       home.markup.includes(SERVER_TEXT) &&
-        [CLIENT_T, SHARED_T, USE_GT, SHARED_USE_GT, SHIPPED].every((hash) =>
-          home.markup.includes(text(hash))
-        )
+        [
+          CLIENT_T,
+          SHARED_T,
+          USE_GT,
+          SHARED_USE_GT,
+          SHIPPED,
+          DELIVERED,
+          RETURNED,
+          GET_GT,
+        ].every((hash) => home.markup.includes(text(hash)))
     );
     check(
       `${name}: renders every <T> and useGT() message of /orders in French`,
@@ -235,11 +250,13 @@ try {
         SHARED_USE_GT,
         ORDERS_SERVER_USE_GT,
         SHIPPED,
+        DELIVERED,
+        RETURNED,
       ].every((hash) => orders.markup.includes(text(hash)))
     );
 
     const serverOnly = split
-      ? [SERVER_T, ORDERS_SERVER_T, ORDERS_SERVER_USE_GT]
+      ? [SERVER_T, ORDERS_SERVER_T, ORDERS_SERVER_USE_GT, GET_GT]
       : [];
     const ordersOwn = [ORDERS_CLIENT_T, ORDERS_USE_GT, ORDERS_SAVE];
     check(
@@ -285,7 +302,7 @@ try {
       check(
         `${name}: the root sends the translations both pages use, and no seed does`,
         [home, orders].every(({ rootSet, seeds }) =>
-          [SHARED_T, SHARED_USE_GT, SHIPPED].every(
+          [SHARED_T, SHARED_USE_GT, SHIPPED, DELIVERED, RETURNED].every(
             (hash) => rootSet.includes(hash) && !seeds.flat().includes(hash)
           )
         )

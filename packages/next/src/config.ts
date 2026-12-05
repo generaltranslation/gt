@@ -732,6 +732,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
   const swcPluginOptions: Record<string, unknown> = {
     ...compilerOptions,
     autoderiveJsx: loadedConfig.files?.gt?.parsingFlags?.autoderive ?? false,
+    ...(splitTranslations && { splitTranslations }),
     ...(pageSegments && {
       pageSegments: { ...pageSegments, idPrefix: PAGE_ID_PREFIX },
     }),

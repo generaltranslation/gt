@@ -1,45 +1,24 @@
+use crate::ast::js_number_to_string as js_number;
 use crate::hash::JsxHasher;
-use std::{
-  cell::Cell,
-  collections::{HashMap, HashSet},
-};
-use swc_core::atoms::Atom;
+use std::{cell::Cell, collections::HashMap};
 use swc_core::common::{util::take::Take, Mark, SyntaxContext, DUMMY_SP};
 use swc_core::ecma::ast::*;
 use swc_core::ecma::visit::{Visit, VisitMut, VisitMutWith, VisitWith};
 
-// Port of the compiler's injectTaggedTemplateHash for `const t = useGT()`; a
-// template it cannot hash exactly as Babel does is left to the runtime.
+// Port of the compiler's injectTaggedTemplateHash for `msg` and `const t =
+// useGT()` / `getGT()`; a template it cannot hash exactly as Babel does is left
+// to the runtime.
 
 const SOURCES: [&str; 3] = ["gt-next", "gt-next/server", "gt-i18n"];
-const HELPERS: [&str; 9] = [
-  "useGT", "plural", "ordinal", "select", "num", "date", "time", "part", "n",
+const HELPERS: [&str; 11] = [
+  "useGT", "getGT", "msg", "plural", "ordinal", "select", "num", "date", "time", "part", "n",
 ];
-const MAX_BINDING_LOOKUPS: i32 = 1000;
-
-#[derive(Default)]
-struct Binding {
-  decls: u32,
-  init: Option<Box<Expr>>,
-  for_of: bool,
-  other: bool,
-  assigns: Vec<(AssignOp, Box<Expr>)>,
-}
 
 struct Scan {
   unresolved: SyntaxContext,
   imports: HashMap<Id, &'static str>,
-  bindings: HashMap<Id, Binding>,
   hooks: Vec<(Id, Id)>,
-  tags: HashSet<Id>,
-  has_eval: bool,
-  fn_expr_names: Vec<Atom>,
   count: Cell<usize>,
-}
-
-struct Walk {
-  path: Vec<Id>,
-  left: i32,
 }
 
 enum Node {
@@ -47,48 +26,34 @@ enum Node {
   Json(String),
 }
 
-enum OptValue {
-  Num(f64),
-  Bool,
-  Str(String),
-}
-
-/// Adds `$_hash` to each `t` template of `const t = useGT()` that the compiler would hash; `program` must be resolved.
+/// Adds `$_hash` to each template of `msg` and of `const t = useGT()` that the
+/// compiler would hash, and `$_t: 1` to a `t` one whose leading text is its head;
+/// `program` must be resolved.
 pub fn inject_tagged_template_hashes(program: &mut Program, unresolved_mark: Mark) {
   let Program::Module(module) = &*program else {
     return;
   };
-  let imports_use_gt = module.body.iter().any(|item| {
+  let imports_gt = module.body.iter().any(|item| {
     matches!(item, ModuleItem::ModuleDecl(ModuleDecl::Import(import))
-      if import.src.value.as_str() == Some("gt-next"))
+      if import.src.value.as_str().is_some_and(|src| SOURCES.contains(&src)))
   });
-  if !imports_use_gt {
+  if !imports_gt {
     return;
   }
   let mut scan = Scan {
     unresolved: SyntaxContext::empty().apply_mark(unresolved_mark),
     imports: HashMap::new(),
-    bindings: HashMap::new(),
     hooks: Vec::new(),
-    tags: HashSet::new(),
-    has_eval: false,
-    fn_expr_names: Vec::new(),
     count: Cell::new(0),
   };
   program.visit_with(&mut scan);
-  for (tag, hook) in std::mem::take(&mut scan.hooks) {
-    let binding = &scan.bindings[&tag];
-    if scan.imports.get(&hook) == Some(&"useGT")
-      && binding.decls == 1
-      && !binding.other
-      && binding.assigns.is_empty()
-    {
-      scan.tags.insert(tag);
+  let hooks = std::mem::take(&mut scan.hooks);
+  for (tag, hook) in hooks {
+    if matches!(scan.imports.get(&hook), Some(&("useGT" | "getGT"))) {
+      scan.imports.insert(tag, "t");
     }
   }
-  if !scan.tags.is_empty() {
-    program.visit_mut_with(&mut scan);
-  }
+  program.visit_mut_with(&mut scan);
 }
 
 fn unwrap_ts(expr: &Expr) -> &Expr {
@@ -120,14 +85,6 @@ fn plain_args(args: &[ExprOrSpread]) -> Option<Vec<&Expr>> {
 
 fn json(text: &str) -> String {
   serde_json::to_string(text).unwrap_or_default()
-}
-
-fn js_number(value: f64) -> String {
-  if value.abs() < 1e21 {
-    format!("{value}")
-  } else {
-    format!("{value:e}").replace('e', "e+")
-  }
 }
 
 fn utf16_order(a: &str, b: &str) -> std::cmp::Ordering {
@@ -231,98 +188,27 @@ fn number(expr: &Expr) -> Option<f64> {
   }
 }
 
-const NUMBER_CONTEXT: &str = "currency currencyDisplay currencySign unitDisplay notation \
-  compactDisplay minimumIntegerDigits minimumFractionDigits maximumFractionDigits \
-  minimumSignificantDigits maximumSignificantDigits roundingMode roundingPriority roundingIncrement \
-  trailingZeroDisplay signDisplay useGrouping numberingSystem localeMatcher";
-const DATE_TIME_CONTEXT: &str =
-  "timeZone calendar numberingSystem hour12 hourCycle formatMatcher localeMatcher";
-
-fn field_values(key: &str) -> Option<&'static str> {
-  Some(match key {
-    "era" | "weekday" | "dayPeriod" => "short long narrow",
-    "year" | "day" | "hour" | "minute" | "second" => "numeric 2-digit",
-    "month" => "numeric 2-digit short long narrow",
-    "timeZoneName" => "short long shortOffset longOffset shortGeneric longGeneric",
-    _ => return None,
-  })
-}
-
-fn listed(list: &str, key: &str) -> bool {
-  list.split_whitespace().any(|item| item == key)
-}
-
-/// The style a tree holds for Intl options, as splitOptions and styleProblem read them; `Some(None)` is no style.
-fn style(kind: &str, options: &[(String, OptValue)]) -> Option<Option<String>> {
-  let get = |key: &str| options.iter().find(|(k, _)| k == key).map(|(_, v)| v);
-  let text = |key: &str| match get(key) {
-    Some(OptValue::Str(s)) => Some(s.as_str()),
-    _ => None,
-  };
-  if kind == "number" {
-    if options.iter().any(|(k, _)| k != "style" && k != "unit") {
-      return None;
-    }
-    return match (get("style"), text("style"), get("unit")) {
-      (_, Some("unit"), _) => {
-        let unit = text("unit")?;
-        let valid = unit
-          .split('-')
-          .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_lowercase()));
-        valid.then(|| Some(format!("{{\"style\":\"unit\",\"unit\":{}}}", json(unit))))
-      }
-      (_, _, Some(_)) => None,
-      (None, _, _) | (_, Some("decimal"), _) => Some(None),
-      (_, Some(name @ ("currency" | "percent")), _) => Some(Some(json(name))),
-      _ => None,
-    };
-  }
-  if let Some(value) = get("style") {
-    return match value {
-      OptValue::Str(name)
-        if options.len() == 1 && ["full", "long", "medium", "short"].contains(&name.as_str()) =>
-      {
-        Some(Some(json(name)))
-      }
-      _ => None,
-    };
-  }
-  let mut fields = Vec::new();
-  for (key, value) in options {
-    let time_field = "hour minute second fractionalSecondDigits dayPeriod timeZoneName";
-    if kind == "time" && !listed(time_field, key) {
-      return None;
-    }
-    let value = match value {
-      OptValue::Num(n) if key == "fractionalSecondDigits" && [1.0, 2.0, 3.0].contains(n) => {
-        js_number(*n)
-      }
-      OptValue::Str(s) if listed(field_values(key)?, s) => json(s),
-      _ => return None,
-    };
-    fields.push(format!("{}:{value}", json(key)));
-  }
-  fields.sort();
-  Some((!fields.is_empty()).then(|| format!("{{{}}}", fields.join(","))))
-}
-
 impl Scan {
-  fn binding(&mut self, id: &Ident) -> &mut Binding {
-    self.bindings.entry(id.to_id()).or_default()
-  }
-
   fn helper(&self, id: &Ident) -> Option<&'static str> {
     self.imports.get(&id.to_id()).copied()
   }
 
-  fn hash(&self, template: &TaggedTpl) -> Option<String> {
+  /// The hash of a template, and whether its tag is a `t` whose holes add no
+  /// text before the first value: a `part` hole could.
+  fn hash(&self, template: &TaggedTpl) -> Option<(String, bool)> {
     let (tag, args) = match template.tag.unwrap_parens() {
       Expr::Call(call) => (callee(call)?, Some(plain_args(&call.args)?)),
       tag => (tag.as_ident()?, None),
     };
-    if !self.tags.contains(&tag.to_id()) {
-      return None;
-    }
+    let is_t = match self.helper(tag)? {
+      "t" => !template
+        .tpl
+        .exprs
+        .iter()
+        .any(|e| self.part(unwrap_ts(e)).is_some()),
+      "msg" => false,
+      _ => return None,
+    };
     let (mut context, mut max_chars, mut review) = (String::new(), None, false);
     let props: &[PropOrSpread] = match args.as_deref() {
       None => &[],
@@ -352,10 +238,8 @@ impl Scan {
     let mut out = Vec::new();
     self.count.set(0);
     self.fragment(&template.tpl, &mut out, false)?;
-    Some(JsxHasher::hash_string(&format!(
-      "{{{metadata}\"source\":{}}}",
-      tree(&out)
-    )))
+    let hash = JsxHasher::hash_string(&format!("{{{metadata}\"source\":{}}}", tree(&out)));
+    Some((hash, is_t))
   }
 
   fn fragment(&self, tpl: &Tpl, out: &mut Vec<Node>, in_plural: bool) -> Option<()> {
@@ -458,118 +342,41 @@ impl Scan {
           built.join(",")
         )));
       }
-      "num" | "date" | "time" => {
-        if args.len() > 2 {
-          return None;
-        }
-        let name = name()?;
+      // Intl options in the tree are left to the runtime.
+      "num" | "date" | "time" if args.len() == 1 => {
         let kind = if helper == "num" { "number" } else { helper };
-        let context = if helper == "num" {
-          NUMBER_CONTEXT
-        } else {
-          DATE_TIME_CONTEXT
-        };
-        let mut options: Vec<(String, OptValue)> = Vec::new();
-        if let Some(object) = args.get(1) {
-          for prop in &object.unwrap_parens().as_object()?.props {
-            let (key, value) = property_key(prop)?;
-            if listed(context, &key) {
-              continue;
-            }
-            let value = value?;
-            let value = match (number(value), value.unwrap_parens()) {
-              (Some(n), _) => OptValue::Num(n),
-              (_, Expr::Lit(Lit::Bool(_))) => OptValue::Bool,
-              _ => OptValue::Str(static_text(value)?),
-            };
-            options.retain(|(k, _)| *k != key);
-            options.push((key, value));
-          }
-        }
-        out.push(Node::Json(match style(kind, &options)? {
-          Some(style) => format!("[{name},\"{kind}\",{style}]"),
-          None => format!("[{name},\"{kind}\"]"),
-        }));
+        out.push(Node::Json(format!("[{},\"{kind}\"]", name()?)));
       }
       _ => return None,
     }
     Some(())
   }
 
+  /// Whether a value is surely a primitive without reading a binding: the
+  /// runtime numbers it as an unnamed `_gt_N` variable.
   fn primitive(&self, expr: &Expr) -> bool {
-    let walk = &mut Walk {
-      path: Vec::new(),
-      left: MAX_BINDING_LOOKUPS,
-    };
-    self.is_primitive(expr, walk)
-  }
-
-  fn is_primitive(&self, expr: &Expr, walk: &mut Walk) -> bool {
     match unwrap_ts(expr) {
       Expr::Lit(lit) => !matches!(lit, Lit::Regex(_)),
       Expr::Tpl(_) | Expr::Unary(_) | Expr::Update(_) => true,
       Expr::Bin(bin) => match bin.op {
         BinaryOp::LogicalAnd | BinaryOp::LogicalOr | BinaryOp::NullishCoalescing => {
-          self.is_primitive(&bin.left, walk) && self.is_primitive(&bin.right, walk)
+          self.primitive(&bin.left) && self.primitive(&bin.right)
         }
         _ => true,
       },
       Expr::New(new) => {
         ident(&new.callee).is_some_and(|id| id.sym == "Date" && id.ctxt == self.unresolved)
       }
-      Expr::Cond(cond) => self.is_primitive(&cond.cons, walk) && self.is_primitive(&cond.alt, walk),
-      Expr::Seq(seq) => seq.exprs.last().is_some_and(|e| self.is_primitive(e, walk)),
+      Expr::Cond(cond) => self.primitive(&cond.cons) && self.primitive(&cond.alt),
+      Expr::Seq(seq) => seq.exprs.last().is_some_and(|e| self.primitive(e)),
       Expr::Assign(assign) => match assign.op {
-        AssignOp::AndAssign | AssignOp::OrAssign | AssignOp::NullishAssign => {
-          (match &assign.left {
-            AssignTarget::Simple(SimpleAssignTarget::Ident(id)) => {
-              self.is_primitive_ident(&id.to_id(), walk)
-            }
-            AssignTarget::Simple(SimpleAssignTarget::Paren(paren)) => {
-              self.is_primitive(&paren.expr, walk)
-            }
-            _ => false,
-          }) && self.is_primitive(&assign.right, walk)
-        }
-        AssignOp::Assign => self.is_primitive(&assign.right, walk),
+        AssignOp::AndAssign | AssignOp::OrAssign | AssignOp::NullishAssign => false,
+        AssignOp::Assign => self.primitive(&assign.right),
         _ => true,
       },
-      Expr::Ident(id) => self.is_primitive_ident(&id.to_id(), walk),
+      Expr::Ident(id) => id.sym == "undefined" && id.ctxt == self.unresolved,
       _ => false,
     }
-  }
-
-  fn is_primitive_ident(&self, id: &Id, walk: &mut Walk) -> bool {
-    if &*id.0 == "undefined" {
-      return id.1 == self.unresolved;
-    }
-    let Some(binding) = self.bindings.get(id) else {
-      return false;
-    };
-    if self.has_eval || binding.decls != 1 || binding.for_of || binding.other {
-      return false;
-    }
-    if walk.path.contains(id) {
-      return true;
-    }
-    walk.left -= 1;
-    if walk.left < 0 {
-      return false;
-    }
-    walk.path.push(id.clone());
-    let proven = binding
-      .init
-      .as_ref()
-      .is_none_or(|init| self.is_primitive(init, walk))
-      && binding.assigns.iter().all(|(op, right)| match op {
-        AssignOp::Assign => self.is_primitive(right, walk),
-        AssignOp::AndAssign | AssignOp::OrAssign | AssignOp::NullishAssign => {
-          self.is_primitive_ident(id, walk) && self.is_primitive(right, walk)
-        }
-        _ => true,
-      });
-    walk.path.pop();
-    proven
   }
 }
 
@@ -613,100 +420,34 @@ impl Visit for Scan {
     }
     decl.visit_children_with(self);
   }
+}
 
-  fn visit_var_declarator(&mut self, declarator: &VarDeclarator) {
-    if let Pat::Ident(id) = &declarator.name {
-      let init = declarator.init.clone();
-      let shadows_fn_expr = self.fn_expr_names.contains(&id.sym);
-      let binding = self.binding(id);
-      binding.decls += 1;
-      binding.init = init;
-      binding.other |= shadows_fn_expr;
-    } else {
-      declarator.name.visit_with(self);
-    }
-    declarator.init.visit_with(self);
-  }
-
-  fn visit_binding_ident(&mut self, id: &BindingIdent) {
-    self.binding(id).other = true;
-  }
-
-  fn visit_fn_decl(&mut self, decl: &FnDecl) {
-    self.binding(&decl.ident).other = true;
-    decl.function.visit_with(self);
-  }
-
-  fn visit_fn_expr(&mut self, expr: &FnExpr) {
-    let names = self.fn_expr_names.len();
-    self
-      .fn_expr_names
-      .extend(expr.ident.as_ref().map(|id| id.sym.clone()));
-    expr.function.visit_with(self);
-    self.fn_expr_names.truncate(names);
-  }
-
-  fn visit_class_decl(&mut self, decl: &ClassDecl) {
-    self.binding(&decl.ident).other = true;
-    decl.class.visit_with(self);
-  }
-
-  fn visit_assign_expr(&mut self, assign: &AssignExpr) {
-    if let AssignTarget::Simple(SimpleAssignTarget::Ident(id)) = &assign.left {
-      let right = assign.right.clone();
-      self.binding(id).assigns.push((assign.op, right));
-    } else {
-      assign.left.visit_with(self);
-    }
-    assign.right.visit_with(self);
-  }
-
-  fn visit_for_of_stmt(&mut self, stmt: &ForOfStmt) {
-    if let ForHead::VarDecl(decl) = &stmt.left {
-      for declarator in &decl.decls {
-        if let Pat::Ident(id) = &declarator.name {
-          self.binding(id).for_of = true;
-        }
-      }
-    }
-    stmt.visit_children_with(self);
-  }
-
-  fn visit_ident(&mut self, id: &Ident) {
-    self.has_eval |= id.sym == "eval" && id.ctxt == self.unresolved;
-  }
+fn option(key: &str, value: Lit) -> PropOrSpread {
+  PropOrSpread::Prop(Box::new(Prop::KeyValue(KeyValueProp {
+    key: PropName::Ident(IdentName::new(key.into(), DUMMY_SP)),
+    value: Box::new(Expr::Lit(value)),
+  })))
 }
 
 impl VisitMut for Scan {
   fn visit_mut_tagged_tpl(&mut self, template: &mut TaggedTpl) {
-    if let Some(hash) = self.hash(template) {
-      let property = PropOrSpread::Prop(Box::new(Prop::KeyValue(KeyValueProp {
-        key: PropName::Ident(IdentName::new("$_hash".into(), DUMMY_SP)),
-        value: Box::new(Expr::Lit(Lit::Str(Str {
-          span: DUMMY_SP,
-          value: hash.into(),
-          raw: None,
-        }))),
-      })));
-      match template.tag.unwrap_parens_mut() {
-        Expr::Call(call) => {
-          if let Expr::Object(options) = call.args[0].expr.unwrap_parens_mut() {
-            options.props.push(property);
-          }
-        }
-        _ => {
-          let args = vec![ExprOrSpread {
-            spread: None,
-            expr: Box::new(Expr::Object(ObjectLit {
-              span: DUMMY_SP,
-              props: vec![property],
-            })),
-          }];
-          *template.tag = Expr::Call(CallExpr {
-            callee: Callee::Expr(template.tag.take()),
-            args,
-            ..Default::default()
-          });
+    if let Some((hash, is_t)) = self.hash(template) {
+      if !template.tag.unwrap_parens().is_call() {
+        *template.tag = Expr::Call(CallExpr {
+          callee: Callee::Expr(template.tag.take()),
+          args: vec![Expr::Object(ObjectLit::dummy()).into()],
+          ..Default::default()
+        });
+      }
+      if let Some(Expr::Object(options)) = template
+        .tag
+        .unwrap_parens_mut()
+        .as_mut_call()
+        .map(|call| call.args[0].expr.unwrap_parens_mut())
+      {
+        options.props.push(option("$_hash", Lit::Str(hash.into())));
+        if is_t {
+          options.props.push(option("$_t", Lit::Num(1.0.into())));
         }
       }
     }

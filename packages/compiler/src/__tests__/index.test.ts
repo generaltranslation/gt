@@ -684,8 +684,9 @@ describe('package entries', () => {
       internal: [
         'findHashTokens',
         'findJsxHashes',
+        'findMessageReaders',
+        'findPinnedHashes',
         'findTemplateHashes',
-        'findUnhashedTemplateHeads',
         'moveSourceMapFile',
         'trackReplacements',
       ],

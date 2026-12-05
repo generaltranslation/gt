@@ -1,8 +1,9 @@
 export {
   findHashTokens,
   findJsxHashes,
+  findMessageReaders,
+  findPinnedHashes,
   findTemplateHashes,
-  findUnhashedTemplateHeads,
 } from './transform/chunk-translations/findHashes';
 export {
   moveSourceMapFile,

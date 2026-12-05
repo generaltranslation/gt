@@ -3,8 +3,9 @@ import path from 'node:path';
 import {
   findHashTokens,
   findJsxHashes,
+  findMessageReaders,
+  findPinnedHashes,
   findTemplateHashes,
-  findUnhashedTemplateHeads,
 } from '@generaltranslation/compiler/internal';
 import {
   PAGE_HASHES_PLACEHOLDER,
@@ -241,14 +242,15 @@ function findNamedFiles(clientCode: Map<string, string>): Set<string> {
 }
 
 /**
- * The <T> and t hashes to send with each wrapped page that no layout above it
- * may make static: those whose every file in `filesByHash` is a client file
- * only that page's entry loads.
+ * The client hashes to send with each wrapped page that no layout above it may
+ * make static: those whose every file in `filesByHash` is a client file only
+ * that page's entry loads.
  */
 function placePageHashes(
   distDir: string,
   pageSegments: PageSegments,
   clientCode: Map<string, string>,
+  clientHashes: Set<string>,
   filesByHash: Map<string, string[]>
 ): Map<string, string[]> {
   const routes = readRouteManifests(distDir);
@@ -285,12 +287,6 @@ function placePageHashes(
     Array.from(clientCode.keys(), (file) => [file, pageOf(file)])
   );
 
-  const clientHashes = new Set(
-    Array.from(clientCode.values()).flatMap((code) => [
-      ...findJsxHashes(code),
-      ...findTemplateHashes(code).map(([hash]) => hash),
-    ])
-  );
   const hashesByPage = new Map<string, string[]>();
   clientHashes.forEach((hash) => {
     const [first, ...others] = filesByHash.get(hash) ?? [];
@@ -316,21 +312,25 @@ export function fillSplitTranslations(
       fs.readFileSync(file, 'utf8'),
     ])
   );
-  const serverJsxHashes = new Set<string>();
-  const headsByHash = new Map<string, Set<string>>();
-  const unhashedHeads = new Map<string, Set<string>>();
-  const readTemplates = (file: string, code: string) => {
+  const serverHashes = new Set<string>();
+  const clientHashes = new Set<string>();
+  const heads = new Map<string, { text: string; open: boolean }>();
+  const pinned = new Set<string>();
+  const readers = new Map<string, ReturnType<typeof findMessageReaders>>();
+  const read = (file: string, code: string, hashes: Set<string>) => {
+    findJsxHashes(code).forEach((hash) => hashes.add(hash));
     for (const [hash, head] of findTemplateHashes(code)) {
-      headsByHash.set(hash, (headsByHash.get(hash) ?? new Set()).add(head));
+      heads.set(hash, head);
+      hashes.add(hash);
     }
-    unhashedHeads.set(file, findUnhashedTemplateHeads(code));
+    findPinnedHashes(code).forEach((hash) => pinned.add(hash));
+    readers.set(file, findMessageReaders(code));
   };
-  clientCode.forEach((code, file) => readTemplates(file, code));
+  clientCode.forEach((code, file) => read(file, code, clientHashes));
   const placeholderFiles: string[] = [];
   for (const file of findJsFiles(path.join(distDir, 'server'))) {
     const code = fs.readFileSync(file, 'utf8');
-    findJsxHashes(code).forEach((hash) => serverJsxHashes.add(hash));
-    readTemplates(file, code);
+    read(file, code, serverHashes);
     if (
       code.includes(SERVER_ONLY_HASHES_NAME) ||
       code.includes(PAGE_HASHES_NAME)
@@ -338,31 +338,59 @@ export function fillSplitTranslations(
       placeholderFiles.push(file);
     }
   }
+  pinned.forEach((hash) => {
+    serverHashes.delete(hash);
+    clientHashes.delete(hash);
+  });
 
   const filesByHash = new Map<string, string[]>();
-  const hold = (hash: string, file: string) =>
-    filesByHash.set(hash, [...(filesByHash.get(hash) ?? []), file]);
+  const hold = (hash: string, file: string) => {
+    const files = filesByHash.get(hash);
+    if (files) files.push(file);
+    else filesByHash.set(hash, [file]);
+  };
   clientCode.forEach((code, file) => {
     new Set(findHashTokens(code)).forEach((hash) => hold(hash, file));
   });
-  // A template left unhashed, such as a t the plugin cannot see or a msg()
-  // that a client m() renders, reads the translation of the message it builds
-  // from the same text by its hash, on whichever page renders it.
-  unhashedHeads.forEach((heads, file) => {
-    headsByHash.forEach((hashHeads, hash) => {
-      if (Array.from(hashHeads).some((head) => heads.has(head))) {
-        hold(hash, file);
+  // A call site that hashes its message at runtime, in any file since a
+  // server msg() can be rendered by a client m(), may read each t translation
+  // its text can build: the same text, or text that starts with its head.
+  const byText = new Map<string, string[]>();
+  heads.forEach(({ text, open }, hash) => {
+    if (!open) byText.set(text, [...(byText.get(text) ?? []), hash]);
+  });
+  const sorted = Array.from(heads, ([hash, { text }]) => [text, hash]).sort(
+    ([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)
+  );
+  readers.forEach(({ texts, heads: readerHeads }, file) => {
+    texts.forEach((text) =>
+      byText.get(text)?.forEach((hash) => hold(hash, file))
+    );
+    readerHeads.forEach((head) => {
+      let low = 0;
+      for (let high = sorted.length; low < high; ) {
+        const middle = (low + high) >>> 1;
+        if (sorted[middle][0] < head) low = middle + 1;
+        else high = middle;
       }
+      for (; sorted[low]?.[0].startsWith(head); low++)
+        hold(sorted[low][1], file);
     });
   });
-  const serverOnlyHashes = Array.from(serverJsxHashes)
-    .concat(Array.from(headsByHash.keys()))
-    .filter((hash) => !filesByHash.has(hash));
+  const serverOnlyHashes = Array.from(serverHashes).filter(
+    (hash) => !filesByHash.has(hash)
+  );
 
   const hashes = clientCode.size ? serverOnlyHashes.sort() : [];
   const pages = pageSegments
     ? Array.from(
-        placePageHashes(distDir, pageSegments, clientCode, filesByHash)
+        placePageHashes(
+          distDir,
+          pageSegments,
+          clientCode,
+          clientHashes,
+          filesByHash
+        )
       )
     : [];
   const fills: [pattern: RegExp, filled: string][] = [
