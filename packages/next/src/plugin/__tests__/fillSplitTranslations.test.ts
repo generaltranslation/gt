@@ -247,7 +247,27 @@ describe('fillSplitTranslations', () => {
         'static/chunks/x.js',
         'r.t`${d(s)}ave`',
       ],
+      [
+        'a client template with a tag in any script can derive its text',
+        'static/chunks/x.js',
+        'p.译`Sa${d(s)}`',
+      ],
+      [
+        'a client template after a comment can derive its text',
+        'static/chunks/x.js',
+        'r.t/*! c */`Sa${d(s)}`',
+      ],
+      [
+        'a client string has its text after a template whose escapes leave it no text',
+        'static/chunks/x.js',
+        'String.raw`\\u{110000}`;m(o("Save"))',
+      ],
       ['a client string has its text', 'static/chunks/x.js', 'm(o("Save"))'],
+      [
+        'a server msg call has its text',
+        'server/chunks/msg.js',
+        'p(msg("Save"))',
+      ],
       [
         'a client string spells its text with escapes',
         'static/chunks/x.js',
@@ -267,7 +287,10 @@ describe('fillSplitTranslations', () => {
 
     it('lists a hash when a client template with values is not tagged', () => {
       serverTemplate('`Save`');
-      write('static/chunks/x.js', 'function f(e){return`${e}`;a=`${e}`}');
+      write(
+        'static/chunks/x.js',
+        'function f(e){return`${e}`;a=`${e}`;b=`\\`${e}`}'
+      );
       fillSplitTranslations(distDir, undefined);
       expect(read(PROVIDER)).toBe(filled(SERVER, SAVE));
     });
