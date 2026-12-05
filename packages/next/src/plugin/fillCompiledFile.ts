@@ -5,7 +5,8 @@ import {
   trackReplacements,
 } from '@generaltranslation/compiler/internal';
 
-const SOURCE_MAPPING_URL = /^\/\/[#@] sourceMappingURL=(\S+)[ \t]*$/gm;
+const SOURCE_MAPPING_URL =
+  /(?<=^|\n)\/\/[#@] sourceMappingURL=(\S+)[ \t]*(?:\r?\n\/\/[#@] (?!sourceMappingURL=)[^\r\n]*)*\s*$/;
 const INLINE_MAP = /^data:application\/json;(?:[\w=-]+;)*base64,/;
 
 /** The map file a sourceMappingURL names, when it is a path in `distDir`. */
@@ -14,10 +15,12 @@ function findMapFile(
   file: string,
   url: string
 ): string | undefined {
-  if (/^[a-z][\w+.-]*:/i.test(url)) return undefined;
+  if (/^data:/i.test(url)) return undefined;
+  // webpack writes a map it publishes elsewhere beside the file
+  if (/^[a-z][\w+.-]*:/i.test(url)) return `${file}.map`;
   let decoded: string;
   try {
-    decoded = decodeURIComponent(url);
+    decoded = decodeURIComponent(url.replace(/[?#].*/s, ''));
   } catch {
     return undefined;
   }
@@ -30,8 +33,8 @@ function findMapFile(
 
 /**
  * Writes each `filled` over what its pattern finds in the compiled file
- * `file`, and moves the source map that the file's last sourceMappingURL
- * comment names, inline or in a file in `distDir`, or else `${file}.map`.
+ * `file`, and moves the source map that the sourceMappingURL comment ending
+ * the file names, inline or in a file in `distDir`, or else `${file}.map`.
  */
 export function fillCompiledFile(
   distDir: string,
@@ -47,7 +50,7 @@ export function fillCompiledFile(
   );
   if (rewritten === code) return;
   const { replacements } = tracked;
-  const comment = Array.from(rewritten.matchAll(SOURCE_MAPPING_URL)).pop();
+  const comment = rewritten.match(SOURCE_MAPPING_URL);
   const url = comment?.[1];
   const inline = url?.match(INLINE_MAP)?.[0];
   if (replacements && comment && url && inline) {

@@ -98,6 +98,12 @@ describe('fillServerOnlyHashes', () => {
     ['a custom file name', 'mapped.js.symbols.map', 'mapped.js.symbols.map'],
     ['a percent-encoded name', '%5Bmapped%5D.js.map', '[mapped].js.map'],
     ['another directory', '../maps/mapped.js.map', 'server/maps/mapped.js.map'],
+    ['a query', 'mapped.js.symbols.map?v=0a1b', 'mapped.js.symbols.map'],
+    [
+      'an http URL',
+      'https://example.com/mapped.js.symbols.map',
+      'mapped.js.map',
+    ],
   ])(
     'moves the source map the last sourceMappingURL comment names, in %s',
     (_name, url, mapFile) => {
@@ -109,12 +115,30 @@ describe('fillServerOnlyHashes', () => {
         `a("${SERVER_ONLY_HASHES_PLACEHOLDER}");b()\n//# sourceMappingURL=other.js.map\n//# sourceMappingURL=${url}`
       );
       write(mapPath, sourceMap('AAAA,6CAAU'));
-      write(`${MAPPED}.map`, sourceMap('AAAA,6CAAU'));
+      write('server/chunks/other.js.map', sourceMap('AAAA,6CAAU'));
       fillServerOnlyHashes(distDir);
       expect(read(mapPath)).toBe(sourceMap('AAAA,6DAAU'));
-      expect(read(`${MAPPED}.map`)).toBe(sourceMap('AAAA,6CAAU'));
+      expect(read('server/chunks/other.js.map')).toBe(sourceMap('AAAA,6CAAU'));
     }
   );
+
+  it('leaves alone a sourceMappingURL comment that code after it holds', () => {
+    const code = `a("${SERVER_ONLY_HASHES_PLACEHOLDER}");b(String.raw\`\n//# sourceMappingURL=data:application/json;base64,e30=\n//# sourceMappingURL=mapped.js.symbols.map\n\`)`;
+    write(MAPPED, code);
+    write('server/chunks/mapped.js.symbols.map', sourceMap('AAAA,6CAAU'));
+    write(`${MAPPED}.map`, sourceMap('AAAA,6CAAU'));
+    fillServerOnlyHashes(distDir);
+    expect(read(MAPPED)).toBe(
+      code.replace(
+        SERVER_ONLY_HASHES_PLACEHOLDER,
+        `__gt_next_server_only_hashes_q7Zk2W__[${SERVER}]`
+      )
+    );
+    expect(read('server/chunks/mapped.js.symbols.map')).toBe(
+      sourceMap('AAAA,6CAAU')
+    );
+    expect(read(`${MAPPED}.map`)).toBe(sourceMap('AAAA,6DAAU'));
+  });
 
   it('moves an inline source map, and writes it back into its comment', () => {
     const inline = (map: string) =>
@@ -131,7 +155,7 @@ describe('fillServerOnlyHashes', () => {
 
   it.each([
     ['outside the build', '../../../outside.js.map'],
-    ['at an http URL', 'https://example.com/mapped.js.map'],
+    ['at a data URL that is not base64', 'data:application/json,%7B%7D'],
   ])('leaves alone a source map a comment names %s', (_name, url) => {
     write(
       MAPPED,
