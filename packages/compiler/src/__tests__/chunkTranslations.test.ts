@@ -611,6 +611,10 @@ export const { a } = await import(\`./a.js\`);`,
       ['a minified name `of`', 'const of=r();of`Hi ${x}`'],
       ['a minified name `await`', 'var await=r();await`Hi ${x}`'],
       ['a minified name `yield`', 'var yield=r();yield`Hi ${x}`'],
+      [
+        'a name written with an escape',
+        'var \\u{20BB7}=r();\\u{20BB7}`Hi ${x}`',
+      ],
     ])('finds the head of a template that %s tags', (_name, code) => {
       expect(findMessageReaders(code).heads).toEqual(new Set(['Hi ']));
     });
