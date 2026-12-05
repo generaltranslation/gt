@@ -111,6 +111,38 @@ describe('collectFiles GTJSON', () => {
     });
   });
 
+  it('changes the versionId when a dictionary entry starts sharing the hash of a message', async () => {
+    const message = {
+      dataFormat: 'ICU' as const,
+      source: 'Save',
+      metadata: { hash: 'shared-hash', filePaths: ['src/App.tsx'] },
+    };
+    const dictionaryEntry = (id: string) => ({
+      dataFormat: 'ICU' as const,
+      source: 'Save',
+      metadata: { id, hash: 'shared-hash' },
+    });
+    const stage = async (updates: Updates) => {
+      vi.mocked(aggregateInlineTranslations).mockResolvedValue(
+        structuredClone(updates)
+      );
+      return getGtFile(makeSettings());
+    };
+
+    const messageOnly = await stage([message]);
+    const shared = await stage([dictionaryEntry('saveButton'), message]);
+    const renamed = await stage([dictionaryEntry('save'), message]);
+
+    expect(messageOnly?.versionId).toBe(
+      hashStringSync(JSON.stringify(['shared-hash']))
+    );
+    expect(shared?.versionId).not.toBe(messageOnly?.versionId);
+    expect(renamed?.versionId).not.toBe(shared?.versionId);
+    expect(shared?.formatMetadata).toEqual({
+      'shared-hash': expect.objectContaining({ id: 'saveButton' }),
+    });
+  });
+
   it('uploads MESSAGE_TREE sources as GTJSON tree values', async () => {
     const tree = 'Save';
     vi.mocked(aggregateInlineTranslations).mockResolvedValue([
