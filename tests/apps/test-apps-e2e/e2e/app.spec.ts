@@ -309,6 +309,49 @@ async function testRoutingApp(page: Page, cacheComponents = false) {
   await expectNextLocale(page, 'en');
 }
 
+test(`${appName} navigates between pages and locales`, async ({ page }) => {
+  test.skip(app.packageName !== 'gt-test-next-app-router-locale-routing');
+  const frenchClient = 'Une chaîne traduite côté client avec useGT.';
+  const chineseClient = '来自 useGT 的客户端译文。';
+  const translationsInHtml = 'translationsInHtml' in app;
+  const documents: string[] = [];
+  page.on('request', (request) => {
+    if (request.resourceType() === 'document') documents.push(request.url());
+  });
+
+  const html = await (await page.request.get('/fr/streamed')).text();
+  // The rendered paragraph, not the data block that also carries the text.
+  expect(html).toContain(`<p>${frenchClient}</p>`);
+  expect(html.includes('data-gt-translations="fr"')).toBe(translationsInHtml);
+
+  // The client component is only on the second page, inside a streamed Suspense boundary.
+  await page.goto('/fr/server-only');
+  await page.getByRole('link', { name: 'Streamed page', exact: true }).click();
+  await expect(page).toHaveURL(/\/fr\/streamed$/);
+  await expect(page.getByText(frenchClient)).toBeVisible();
+  expect(documents).toHaveLength(1);
+
+  await page.getByRole('link', { name: 'Streamed page (zh)' }).click();
+  await expect(page).toHaveURL(/\/zh\/streamed\?from=fr$/);
+  await expect(page.getByText(chineseClient)).toBeVisible();
+  // A document without Chinese translations loads one that has them.
+  expect(documents).toHaveLength(translationsInHtml ? 2 : 1);
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/fr\/streamed$/);
+  await expect(page.getByText(frenchClient)).toBeVisible();
+  await page.goForward();
+  await expect(page.getByText(chineseClient)).toBeVisible();
+
+  await page.getByRole('link', { name: 'Streamed page (en)' }).click();
+  await expect(page).toHaveURL(/\/streamed\?from=zh$/);
+  await expect(
+    page.getByText('A client-translated string from useGT.')
+  ).toBeVisible();
+  await page.getByRole('link', { name: 'Streamed page (fr)' }).click();
+  await expect(page.getByText(frenchClient)).toBeVisible();
+});
+
 async function testPagesApp(page: Page) {
   await page.goto('/');
   await expect(page).toHaveURL(/\/$/);

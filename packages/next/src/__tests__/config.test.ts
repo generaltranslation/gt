@@ -229,7 +229,9 @@ describe('withGTConfig', () => {
         _GENERALTRANSLATION_CUSTOM_GET_LOCALE_ENABLED: expect.any(String),
         _GENERALTRANSLATION_CUSTOM_GET_REGION_ENABLED: expect.any(String),
         _GENERALTRANSLATION_DISABLE_INVALID_LOCALE_WARNING: 'false',
+        _GENERALTRANSLATION_TRANSLATIONS_IN_HTML: 'false',
       });
+      expect(env).not.toHaveProperty('_GENERALTRANSLATION_BASE_PATH');
       // No dictionary was found, so no dictionary file type is exposed.
       expect(env._GENERALTRANSLATION_DICTIONARY_FILE_TYPE).toBeUndefined();
       for (const [key, value] of Object.entries(env)) {
@@ -958,6 +960,16 @@ describe('withGTConfig', () => {
       expect(buildEnv({ pathRegex })._GENERALTRANSLATION_PATH_REGEX).toBe(
         pathRegex
       );
+    });
+
+    it('exposes experimentalTranslationsInHtml and the base path to client code', () => {
+      const env = buildEnv(
+        { experimentalTranslationsInHtml: true },
+        { basePath: '/docs' }
+      );
+
+      expect(env._GENERALTRANSLATION_TRANSLATIONS_IN_HTML).toBe('true');
+      expect(env._GENERALTRANSLATION_BASE_PATH).toBe('/docs');
     });
 
     it('throws a descriptive error for an invalid pathRegex', () => {

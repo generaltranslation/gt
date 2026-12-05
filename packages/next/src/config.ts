@@ -712,6 +712,13 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
         requestFunctionPaths.getRegion ? 'true' : 'false',
       _GENERALTRANSLATION_DISABLE_INVALID_LOCALE_WARNING:
         mergedConfig.disableInvalidLocaleWarning?.toString() || 'false',
+      _GENERALTRANSLATION_TRANSLATIONS_IN_HTML: String(
+        mergedConfig.experimentalTranslationsInHtml === true
+      ),
+      // The browser builds document URLs, which include the base path.
+      ...(internalNextConfig.basePath && {
+        _GENERALTRANSLATION_BASE_PATH: internalNextConfig.basePath,
+      }),
       // Development only: exposes GT_PROJECT_ID and GT_API_KEY to client code
       // for hot reload. `next build` never sets these, so production bundles
       // get no key.

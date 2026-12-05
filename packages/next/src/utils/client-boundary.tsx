@@ -23,6 +23,13 @@ import {
   defaultReferrerLocaleCookieName,
 } from './cookies';
 import { compilePathRegex, pathnameMatchesRegex } from './pathRegex';
+import {
+  hasTranslationsInHtml,
+  LoadDocument,
+  TranslationsScript,
+  useTranslationsInHtml,
+  type TranslationsInHtml,
+} from './translationsInHtml';
 
 // withGTConfig exposes this build-time value to both middleware and client code.
 const pathRegex = compilePathRegex(process.env._GENERALTRANSLATION_PATH_REGEX);
@@ -42,11 +49,40 @@ if (typeof window !== 'undefined') {
 export function Client_GTProvider({
   supportsLocaleRefresh,
   ...props
-}: SharedGTProviderProps & {
-  supportsLocaleRefresh: boolean;
-}) {
-  const reload = useAppRouterReload(supportsLocaleRefresh, props.locale);
+}: ClientGTProviderProps<SharedGTProviderProps>) {
+  const reload = useAppRouterReload(
+    supportsLocaleRefresh,
+    props.locale,
+    props.translations === undefined
+  );
+  if (props.translations === undefined) {
+    return <GTProviderWithTranslationsInHtml {...props} _reload={reload} />;
+  }
   return <GTProvider {...props} _reload={reload} />;
+}
+
+/** The RSC provider leaves out `translations` when it writes them into the HTML. */
+export type ClientGTProviderProps<Props extends SharedGTProviderProps> =
+  | (Props & { supportsLocaleRefresh: boolean })
+  | (Omit<Props, 'translations'> & {
+      supportsLocaleRefresh: boolean;
+      translations?: undefined;
+    });
+
+function GTProviderWithTranslationsInHtml(
+  props: Omit<SharedGTProviderProps, 'translations'>
+) {
+  const render = ({ translations, json }: TranslationsInHtml) => (
+    <>
+      <GTProvider {...props} translations={translations} />
+      <TranslationsScript locale={props.locale} json={json} />
+    </>
+  );
+  const inHtml = useTranslationsInHtml(props.locale, props);
+  if (inHtml === undefined) {
+    return <LoadDocument locale={props.locale}>{render}</LoadDocument>;
+  }
+  return render(inHtml);
 }
 
 /**
@@ -55,7 +91,8 @@ export function Client_GTProvider({
  */
 export function useAppRouterReload(
   supportsLocaleRefresh: boolean,
-  locale: string
+  locale: string,
+  translationsInHtml: boolean
 ): NonNullable<SharedGTProviderProps['_reload']> {
   const router = useRouter();
   const refreshServerComponents = useCallback(() => {
@@ -73,6 +110,11 @@ export function useAppRouterReload(
     NonNullable<SharedGTProviderProps['_reload']>
   >(
     ({ locale }) => {
+      // Only a new document brings translations that this one does not have.
+      if (translationsInHtml && !hasTranslationsInHtml(locale)) {
+        reloadBrowserPage();
+        return;
+      }
       const i18nConfig = getI18nConfig();
       const localeRoutingEnabled =
         getCookieValue(
@@ -98,7 +140,7 @@ export function useAppRouterReload(
 
       refreshServerComponents();
     },
-    [refreshServerComponents, reloadBrowserPage]
+    [refreshServerComponents, reloadBrowserPage, translationsInHtml]
   );
   usePathCheck({
     reloadBrowserPage,

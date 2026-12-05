@@ -7,6 +7,8 @@ const {
   mockGetLocale,
   mockGetRegion,
   mockLoadTranslations,
+  mockEnsureTranslations,
+  mockGetCacheExpiryTime,
   mockClientGTProvider,
 } = vi.hoisted(() => ({
   mockGetI18nConfig: vi.fn(),
@@ -14,6 +16,8 @@ const {
   mockGetLocale: vi.fn(),
   mockGetRegion: vi.fn(),
   mockLoadTranslations: vi.fn(),
+  mockEnsureTranslations: vi.fn(),
+  mockGetCacheExpiryTime: vi.fn(),
   mockClientGTProvider: vi.fn(),
 }));
 
@@ -36,6 +40,8 @@ vi.mock('../../request/getRegion', () => ({
 vi.mock('@generaltranslation/react-core/pure', () => ({
   getReactI18nCache: () => ({
     loadTranslations: mockLoadTranslations,
+    ensureTranslations: mockEnsureTranslations,
+    getCacheExpiryTime: mockGetCacheExpiryTime,
   }),
 }));
 
@@ -130,4 +136,50 @@ describe('GTProvider', () => {
       },
     });
   });
+
+  it.each([
+    {
+      name: 'warms, even when a load fails,',
+      required: true,
+      load: () => Promise.reject(new Error('offline')),
+      ensured: 1,
+    },
+    {
+      name: 'skips',
+      required: false,
+      load: () => Promise.resolve(),
+      ensured: 0,
+    },
+    {
+      name: 'does not warm',
+      required: true,
+      load: () => Promise.resolve(),
+      ensured: 0,
+      // Cache Components keeps nothing, so a warmed catalog would be loaded again.
+      expiry: 0,
+    },
+  ])(
+    '$name the cache without passing translations when they go in the HTML',
+    async ({ required, load, ensured, expiry = null }) => {
+      vi.stubEnv('_GENERALTRANSLATION_TRANSLATIONS_IN_HTML', 'true');
+      mockGetCacheExpiryTime.mockReturnValue(expiry);
+      mockGetI18nConfig.mockReturnValue({
+        requiresTranslation: vi.fn().mockReturnValue(required),
+      });
+      mockEnsureTranslations.mockImplementation(load);
+      const { GTProvider } = await import('../GTProvider');
+
+      const element = await GTProvider({ children: 'content' });
+
+      expect(mockEnsureTranslations).toHaveBeenCalledTimes(ensured);
+      expect(mockLoadTranslations).not.toHaveBeenCalled();
+      expect(element.props).toEqual({
+        children: 'content',
+        supportsLocaleRefresh: false,
+        locale: 'fr',
+        region: undefined,
+        enableI18n: true,
+      });
+    }
+  );
 });
