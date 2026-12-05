@@ -36,6 +36,11 @@ export const IMAGE_FILE_TYPES = [
   'heic',
 ] as const satisfies readonly (typeof SUPPORTED_FILE_EXTENSIONS)[number][];
 
+/** The file types served at their own path, so a root-relative URL to one is its file path. */
+export const STATIC_ASSET_FILE_TYPES = [
+  ...IMAGE_FILE_TYPES,
+] as const satisfies readonly (typeof SUPPORTED_FILE_EXTENSIONS)[number][];
+
 /** The formats setup offers: an intentional subset of the supported ones. */
 export const SETUP_FILE_FORMATS = [
   'json',
