@@ -41,7 +41,7 @@ export type BaseWithGTConfigProps = MiddlewareConfig &
      * components the translations of `<T>` that only server components render.
      * Needs `experimentalCompilerOptions.type` `'swc'` (next@16.1.0+) with
      * `compileTimeHash` on; any other compiler warns and sends every
-     * translation. Only `true` turns it on. A `<T>` in a client component must
+     * translation. `true` or an object turns it on. A `<T>` in a client component must
      * be one the GT compiler hashes, `T` imported directly from `gt-next` and
      * written as JSX; otherwise its translation can be left out when a server
      * component renders the same content.
@@ -54,14 +54,13 @@ export type BaseWithGTConfigProps = MiddlewareConfig &
      * `function`, `const` or `let`) and it exports no `dynamic` other than the
      * literal `'auto'` or `'force-dynamic'`; `'use client'` pages and `page`
      * files in private folders (`_lib`) are not wrapped. The build then places
-     * the translation of a compiled client `<T>` with a page only when that
-     * page's entry alone loads every client chunk holding it and the page's
-     * wrapper is found in the server files of every route that renders the
-     * page; every other translation stays with the root layout, as do those
-     * of a page under a `layout` that exports `dynamic` other than the literal
-     * `'auto'` or `'force-dynamic'`, which can make the page static. A page
-     * that Next.js renders statically some other way sends its translations
-     * in the locale its server components render in there.
+     * the translation of a compiled client `<T>` with each page that uses it
+     * only when those pages' entries alone load every client chunk holding
+     * it, they number fewer than `hoistThreshold`, and each page's wrapper is
+     * found in the server files of every route that renders the page; every
+     * other translation stays with the root layout, as do those of a page in
+     * a route where a `layout` or `page` file exports `dynamic` other than the
+     * literal `'auto'` or `'force-dynamic'`, which can make the page static.
      * A component loaded with `next/dynamic` from a server component of one
      * page can be placed with that page, while chunks loaded lazily on the
      * client stay with the root layout. A webpack build, `next dev`, and a

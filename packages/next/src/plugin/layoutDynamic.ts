@@ -8,7 +8,7 @@ export type PageSegments = {
 };
 
 const DYNAMIC = /(?<![\w$])dynamic(?![\w$])/g;
-const EXPORT_ALL = /\bexport\s*\*/;
+const EXPORT_ALL = /\bexport\s*(?:\/\*[\s\S]*?\*\/\s*)*\*|\bmodule\.exports\b/;
 
 // Each use of the name `dynamic` that exports nothing, or exports a value that
 // leaves the page dynamic: anything else may export it.
@@ -42,22 +42,26 @@ export function layoutMayMakeStatic(code: string): boolean {
 
 /**
  * Whether a layout file in the directory of the page with this id
- * (`app/orders/page`), or in one above it up to the app directory, may make
- * the page static.
+ * (`app/orders/page`), or in one above it up to the app directory, or the
+ * page file itself, may make the page static.
  */
-export function layoutsMayMakePageStatic(
+export function segmentsMayMakePageStatic(
   { appDir, pageExtensions }: PageSegments,
   pageId: string
 ): boolean {
   const directories = path.posix.dirname(pageId).split('/').slice(1);
   return Array.from({ length: directories.length + 1 }).some((_, depth) => {
     const directory = path.join(appDir, ...directories.slice(0, depth));
-    return pageExtensions.some((extension) => {
-      const layout = path.join(directory, `layout.${extension}`);
-      return (
-        fs.existsSync(layout) &&
-        layoutMayMakeStatic(fs.readFileSync(layout, 'utf8'))
-      );
-    });
+    const names =
+      depth === directories.length ? ['layout', 'page'] : ['layout'];
+    return names.some((name) =>
+      pageExtensions.some((extension) => {
+        const file = path.join(directory, `${name}.${extension}`);
+        return (
+          fs.existsSync(file) &&
+          layoutMayMakeStatic(fs.readFileSync(file, 'utf8'))
+        );
+      })
+    );
   });
 }

@@ -2,7 +2,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { encodePageId, fillSplitTranslations } from '../fillSplitTranslations';
+import {
+  defaultHoistThreshold,
+  encodePageId,
+  fillSplitTranslations,
+} from '../fillSplitTranslations';
 import pageIdEncodings from './pageIdEncodings.json';
 import {
   PAGE_HASHES_PLACEHOLDER,
@@ -61,32 +65,32 @@ describe('fillSplitTranslations', () => {
   });
 
   it('writes the <T> hashes that only server files hold into every placeholder', () => {
-    fillSplitTranslations(distDir, undefined);
+    fillSplitTranslations(distDir, undefined, defaultHoistThreshold);
     expect(read(PROVIDER)).toBe(filled(SERVER));
   });
 
   it('reads .mjs and .cjs server files', () => {
     write('server/chunks/x.mjs', `e(T,{_hash:"${OTHER_SERVER}"})`);
     write('server/chunks/x.cjs', `e(T,{_hash:"${MESSAGE}"})`);
-    fillSplitTranslations(distDir, undefined);
+    fillSplitTranslations(distDir, undefined, defaultHoistThreshold);
     expect(read(PROVIDER)).toBe(filled(OTHER_SERVER, SERVER, MESSAGE));
   });
 
   it('fills a placeholder an earlier build filled, and writes no file whose content stays', () => {
-    fillSplitTranslations(distDir, undefined);
+    fillSplitTranslations(distDir, undefined, defaultHoistThreshold);
     const page = path.join(distDir, 'server/app/page.js');
     const untouched = new Date(0);
     fs.utimesSync(page, untouched, untouched);
     fs.utimesSync(path.join(distDir, PROVIDER), untouched, untouched);
 
-    fillSplitTranslations(distDir, undefined);
+    fillSplitTranslations(distDir, undefined, defaultHoistThreshold);
     expect(read(PROVIDER)).toBe(filled(SERVER));
     expect(fs.statSync(page).mtime).toEqual(untouched);
     expect(fs.statSync(path.join(distDir, PROVIDER)).mtime).toEqual(untouched);
 
     write('server/app/other/page.js', `e(T,{_hash:"${OTHER_SERVER}"})`);
     write('static/chunks/1.js', `e(T,{_hash:"${SERVER}"})`);
-    fillSplitTranslations(distDir, undefined);
+    fillSplitTranslations(distDir, undefined, defaultHoistThreshold);
     expect(read(PROVIDER)).toBe(filled(OTHER_SERVER));
   });
 
@@ -94,12 +98,12 @@ describe('fillSplitTranslations', () => {
     write(MAPPED, `a("${SERVER_ONLY_HASHES_PLACEHOLDER}");b()`);
     // a() at column 0 and b() at column 45, from columns 0 and 10 of line 1
     write(`${MAPPED}.map`, sourceMap('AAAA,6CAAU'));
-    fillSplitTranslations(distDir, undefined);
+    fillSplitTranslations(distDir, undefined, defaultHoistThreshold);
     // b() 16 columns later
     expect(read(`${MAPPED}.map`)).toBe(sourceMap('AAAA,6DAAU'));
 
     write('server/app/other/page.js', `e(T,{_hash:"${OTHER_SERVER}"})`);
-    fillSplitTranslations(distDir, undefined);
+    fillSplitTranslations(distDir, undefined, defaultHoistThreshold);
     // b() 33 columns later
     expect(read(`${MAPPED}.map`)).toBe(sourceMap('AAAA,8EAAU'));
   });
@@ -120,7 +124,7 @@ describe('fillSplitTranslations', () => {
       );
       write(mapPath, sourceMap('AAAA,6CAAU'));
       write(`${MAPPED}.map`, sourceMap('AAAA,6CAAU'));
-      fillSplitTranslations(distDir, undefined);
+      fillSplitTranslations(distDir, undefined, defaultHoistThreshold);
       expect(read(mapPath)).toBe(sourceMap('AAAA,6DAAU'));
       expect(read(`${MAPPED}.map`)).toBe(sourceMap('AAAA,6CAAU'));
     }
@@ -133,7 +137,7 @@ describe('fillSplitTranslations', () => {
       MAPPED,
       `a("${SERVER_ONLY_HASHES_PLACEHOLDER}");b()\n${inline(sourceMap('AAAA,6CAAU'))}`
     );
-    fillSplitTranslations(distDir, undefined);
+    fillSplitTranslations(distDir, undefined, defaultHoistThreshold);
     expect(read(MAPPED)).toBe(
       `a("__gt_next_server_only_hashes_q7Zk2W__[${SERVER}]");b()\n${inline(sourceMap('AAAA,6DAAU'))}`
     );
@@ -148,7 +152,7 @@ describe('fillSplitTranslations', () => {
       `a("${SERVER_ONLY_HASHES_PLACEHOLDER}");b()\n//# sourceMappingURL=${url}`
     );
     write(`${MAPPED}.map`, sourceMap('AAAA,6CAAU'));
-    fillSplitTranslations(distDir, undefined);
+    fillSplitTranslations(distDir, undefined, defaultHoistThreshold);
     expect(read(`${MAPPED}.map`)).toBe(sourceMap('AAAA,6CAAU'));
   });
 
@@ -166,7 +170,7 @@ describe('fillSplitTranslations', () => {
   ])('leaves a source map %s alone', (_name, map) => {
     write(MAPPED, `a("${SERVER_ONLY_HASHES_PLACEHOLDER}");b()`);
     write(`${MAPPED}.map`, JSON.stringify(map));
-    fillSplitTranslations(distDir, undefined);
+    fillSplitTranslations(distDir, undefined, defaultHoistThreshold);
     expect(read(MAPPED)).toBe(
       `a("__gt_next_server_only_hashes_q7Zk2W__[${SERVER}]");b()`
     );
@@ -186,7 +190,7 @@ describe('fillSplitTranslations', () => {
     'leaves out a hash a client file holds %s',
     (_name, clientFile, clientCode) => {
       write(clientFile, clientCode);
-      fillSplitTranslations(distDir, undefined);
+      fillSplitTranslations(distDir, undefined, defaultHoistThreshold);
       expect(read(PROVIDER)).toBe(filled());
     }
   );
@@ -194,13 +198,15 @@ describe('fillSplitTranslations', () => {
   it('lists no hash when the build wrote no client file', () => {
     write(PROVIDER, filled(SERVER));
     fs.rmSync(path.join(distDir, 'static'), { recursive: true });
-    fillSplitTranslations(distDir, undefined);
+    fillSplitTranslations(distDir, undefined, defaultHoistThreshold);
     expect(read(PROVIDER)).toBe(filled());
   });
 
   it('does nothing when there is no build', () => {
     fs.rmSync(distDir, { recursive: true });
-    expect(() => fillSplitTranslations(distDir, undefined)).not.toThrow();
+    expect(() =>
+      fillSplitTranslations(distDir, undefined, defaultHoistThreshold)
+    ).not.toThrow();
   });
 });
 
@@ -335,7 +341,7 @@ describe('fillSplitTranslations by page', () => {
   );
 
   it('places with a wrapped page the <T> hashes only its own entry loads', () => {
-    fillSplitTranslations(distDir, pageSegments());
+    fillSplitTranslations(distDir, pageSegments(), defaultHoistThreshold);
     expect(read(PAGE_HASHES)).toBe(expected);
   });
 
@@ -346,7 +352,7 @@ describe('fillSplitTranslations by page', () => {
     );
     // a(), b() and c() at columns 0, 45 and 83, from columns 0, 10 and 20 of line 1
     write(`${MAPPED}.map`, sourceMap('AAAA,6CAAU,sCAAU'));
-    fillSplitTranslations(distDir, pageSegments());
+    fillSplitTranslations(distDir, pageSegments(), defaultHoistThreshold);
     // b() 16 columns later, after one hash, and c() 116, after the pages too
     expect(read(`${MAPPED}.map`)).toBe(sourceMap('AAAA,6DAAU,0IAAU'));
   });
@@ -356,23 +362,68 @@ describe('fillSplitTranslations by page', () => {
       'project/app/orders/layout.tsx',
       "export const dynamic = 'force-static';"
     );
-    fillSplitTranslations(distDir, pageSegments());
+    fillSplitTranslations(distDir, pageSegments(), defaultHoistThreshold);
     expect(read(PAGE_HASHES)).toBe(WITHOUT_ORDERS);
   });
 
+  it('places nothing with a page in a route that another of its pages may make static', () => {
+    const PANEL_T = '9090909090909090';
+    write('static/chunks/panel.js', `e(T,{_hash:"${PANEL_T}"})`);
+    write('server/chunks/ssr/panel.js', segment('app/slot/%40panel/page'));
+    writeRoute(
+      '/slot/page',
+      { 'app/layout': [], 'app/slot/@panel/page': ['static/chunks/panel.js'] },
+      ['server/chunks/ssr/panel.js']
+    );
+    fillSplitTranslations(distDir, pageSegments(), defaultHoistThreshold);
+    expect(read(PAGE_HASHES)).toBe(
+      placed(
+        ['app/%28shop%29/cart/page', [CART_T]],
+        ['app/orders/page', [ORDERS_T]],
+        ['app/page', [HOME_T]],
+        ['app/slot/%40panel/page', [PANEL_T]]
+      )
+    );
+
+    write(
+      'project/app/slot/page.tsx',
+      "export const dynamic = 'force-static';"
+    );
+    fillSplitTranslations(distDir, pageSegments(), defaultHoistThreshold);
+    expect(read(PAGE_HASHES)).toBe(expected);
+  });
+
+  it.each([
+    [defaultHoistThreshold, expected],
+    [
+      3,
+      placed(
+        ['app/%28shop%29/cart/page', [CART_T, SHARED_T]],
+        ['app/orders/page', [ORDERS_T, SHARED_T]],
+        ['app/page', [HOME_T]]
+      ),
+    ],
+  ])(
+    'with a hoist threshold of %s, places a <T> hash two pages load with each of them only above 2',
+    (hoistThreshold, result) => {
+      fillSplitTranslations(distDir, pageSegments(), hoistThreshold);
+      expect(read(PAGE_HASHES)).toBe(result);
+    }
+  );
+
   it('places nothing when the build did not wrap pages', () => {
-    fillSplitTranslations(distDir, pageSegments());
-    fillSplitTranslations(distDir, undefined);
+    fillSplitTranslations(distDir, pageSegments(), defaultHoistThreshold);
+    fillSplitTranslations(distDir, undefined, defaultHoistThreshold);
     expect(read(PAGE_HASHES)).toBe(placed());
   });
 
   it('fills a placeholder an earlier build filled', () => {
-    fillSplitTranslations(distDir, pageSegments());
-    fillSplitTranslations(distDir, pageSegments());
+    fillSplitTranslations(distDir, pageSegments(), defaultHoistThreshold);
+    fillSplitTranslations(distDir, pageSegments(), defaultHoistThreshold);
     expect(read(PAGE_HASHES)).toBe(expected);
 
     write(ORDERS_SERVER, '');
-    fillSplitTranslations(distDir, pageSegments());
+    fillSplitTranslations(distDir, pageSegments(), defaultHoistThreshold);
     expect(read(PAGE_HASHES)).toBe(WITHOUT_ORDERS);
   });
 
@@ -392,7 +443,7 @@ describe('fillSplitTranslations by page', () => {
     'places nothing with a page whose route holds its id only %s',
     (_name, code) => {
       write(ORDERS_SERVER, code);
-      fillSplitTranslations(distDir, pageSegments());
+      fillSplitTranslations(distDir, pageSegments(), defaultHoistThreshold);
       expect(read(PAGE_HASHES)).toBe(WITHOUT_ORDERS);
     }
   );
@@ -447,7 +498,7 @@ describe('fillSplitTranslations by page', () => {
       segment('app/%28shop%29/cart/page', 'app/app/%28shop%29/cart/page')
     );
     write(ORDERS_SERVER, segment('app/orders/page', file));
-    fillSplitTranslations(distDir, pageSegments());
+    fillSplitTranslations(distDir, pageSegments(), defaultHoistThreshold);
     expect(read(PAGE_HASHES)).toBe(result);
   });
 
@@ -455,7 +506,7 @@ describe('fillSplitTranslations by page', () => {
     write(ORDERS_SERVER, '');
     write('server/chunks/ssr/stale.js', segment('app/orders/page'));
     write('server/app/page.js', segment('app/orders/page'));
-    fillSplitTranslations(distDir, pageSegments());
+    fillSplitTranslations(distDir, pageSegments(), defaultHoistThreshold);
     expect(read(PAGE_HASHES)).toBe(WITHOUT_ORDERS);
   });
 
@@ -466,19 +517,19 @@ describe('fillSplitTranslations by page', () => {
       ['server/chunks/ssr/photos.js']
     );
     write('server/chunks/ssr/photos.js', '');
-    fillSplitTranslations(distDir, pageSegments());
+    fillSplitTranslations(distDir, pageSegments(), defaultHoistThreshold);
     expect(read(PAGE_HASHES)).toBe(WITHOUT_ORDERS);
   });
 
   it('places nothing with a page whose route has no trace', () => {
     fs.rmSync(path.join(distDir, 'server/app/orders/page.js.nft.json'));
-    fillSplitTranslations(distDir, pageSegments());
+    fillSplitTranslations(distDir, pageSegments(), defaultHoistThreshold);
     expect(read(PAGE_HASHES)).toBe(WITHOUT_ORDERS);
   });
 
   it('places nothing from a chunk whose name a client chunk holds, its own included', () => {
     write(ORDERS, `${read(ORDERS)};load("orders.js")`);
-    fillSplitTranslations(distDir, pageSegments());
+    fillSplitTranslations(distDir, pageSegments(), defaultHoistThreshold);
     expect(read(PAGE_HASHES)).toBe(WITHOUT_ORDERS);
   });
 
@@ -489,7 +540,7 @@ describe('fillSplitTranslations by page', () => {
       { 'app/layout': [], 'app/orders/page': ['static/chunks/a.js', ORDERS] },
       [ORDERS_SERVER]
     );
-    fillSplitTranslations(distDir, pageSegments());
+    fillSplitTranslations(distDir, pageSegments(), defaultHoistThreshold);
     expect(read(PAGE_HASHES)).toBe(expected);
   });
 
@@ -498,7 +549,7 @@ describe('fillSplitTranslations by page', () => {
       'server/app/orders/page_client-reference-manifest.js',
       `globalThis.__RSC_MANIFEST = globalThis.__RSC_MANIFEST || {};\nglobalThis.__RSC_MANIFEST["/orders/page"] = {"clientModules":{}};`
     );
-    fillSplitTranslations(distDir, pageSegments());
+    fillSplitTranslations(distDir, pageSegments(), defaultHoistThreshold);
     expect(read(PAGE_HASHES)).toBe(placed());
   });
 
@@ -521,7 +572,7 @@ describe('fillSplitTranslations by page', () => {
     'reads a client reference manifest %s, without running it',
     (_name, edit) => {
       write(ORDERS_MANIFEST, edit(read(ORDERS_MANIFEST)));
-      fillSplitTranslations(distDir, pageSegments());
+      fillSplitTranslations(distDir, pageSegments(), defaultHoistThreshold);
       expect(read(PAGE_HASHES)).toBe(expected);
     }
   );
@@ -540,7 +591,7 @@ describe('fillSplitTranslations by page', () => {
     'places nothing with any page when one client reference manifest is %s',
     (_name, edit) => {
       write(ORDERS_MANIFEST, edit(read(ORDERS_MANIFEST)));
-      fillSplitTranslations(distDir, pageSegments());
+      fillSplitTranslations(distDir, pageSegments(), defaultHoistThreshold);
       expect(read(PAGE_HASHES)).toBe(placed());
     }
   );
@@ -557,7 +608,7 @@ describe('fillSplitTranslations by page', () => {
       ORDERS_SERVER,
       segment('app/orders/page') + segment('app/%28shop%29/cart/page')
     );
-    fillSplitTranslations(distDir, pageSegments());
+    fillSplitTranslations(distDir, pageSegments(), defaultHoistThreshold);
     expect(read(PAGE_HASHES)).toBe(expected);
   });
 

@@ -17,8 +17,14 @@ const CLIENT_T = '99a780efcbb529ab';
 const ORDERS_SERVER_T = '6862956fa8dc0a94';
 const ORDERS_CLIENT_T = '229506742cacee12';
 const SHARED_T = '07f79b1e4ceebb32';
+// A client <T> of a parallel route beside a force-static page.
+const PANEL_T = 'c673c3355f145c38';
 // useGT() hashes at runtime, so its translation is always the root's.
 const USE_GT = 'dcec2ca4a53c4f6c';
+// Text no French payload may hold: a payload carries one locale.
+const chineseTexts = Object.values(
+  JSON.parse(readFileSync(join(root, 'public/_gt/zh.json'), 'utf8'))
+).map((entry) => (typeof entry === 'string' ? entry : [entry.c].flat()[0]));
 const SERVER_TEXT = 'Ce paragraphe est traduit dans un composant serveur React';
 const READY_MS = 30_000;
 // What next@16.2.9 sends when a <Link> on / navigates to /orders: the root
@@ -45,7 +51,7 @@ const NAVIGATION_FROM_HOME = {
   'Next-Url': '/',
 };
 
-function build(bundler, split) {
+function build(bundler, split, hoistThreshold = '') {
   rmSync(distDir, { recursive: true, force: true });
   execFileSync(
     process.execPath,
@@ -57,6 +63,7 @@ function build(bundler, split) {
         ...process.env,
         CHECK_COMPILER: 'swc',
         CHECK_SPLIT: String(split),
+        CHECK_HOIST_THRESHOLD: String(hoistThreshold),
       },
     }
   );
@@ -140,6 +147,7 @@ function readPayload(payload) {
   return {
     ...readTranslations(payload),
     sent: Object.keys(catalog).filter((hash) => payload.includes(`"${hash}":`)),
+    otherLocale: chineseTexts.some((text) => payload.includes(text)),
   };
 }
 
@@ -184,21 +192,39 @@ if (failed) process.exit(1);
 
 const summary = [];
 try {
-  for (const [bundler, split] of [
+  for (const [bundler, split, hoistThreshold] of [
     ['turbopack', false],
     ['turbopack', true],
+    ['turbopack', true, 3],
     ['webpack', true],
   ]) {
-    build(bundler, split);
-    const [home, orders, navigation] = await withServer((request) =>
+    build(bundler, split, hoistThreshold);
+    const [home, orders, navigation, staticPage] = await withServer((request) =>
       Promise.all([
         request('/').then(readPage),
         request('/orders').then(readPage),
         request('/orders', NAVIGATION_FROM_HOME).then(readPayload),
+        request('/slot').then(readPage),
       ])
     );
-    const name = `${bundler}, split ${split ? 'on' : 'off'}`;
+    const name = `${bundler}, split ${split ? 'on' : 'off'}${
+      hoistThreshold ? `, hoistThreshold ${hoistThreshold}` : ''
+    }`;
     const byPage = split && bundler === 'turbopack';
+    // Placed with each page that uses it below the threshold.
+    const shared = hoistThreshold > 2 ? [SHARED_T] : [];
+
+    check(
+      `${name}: every payload carries one locale`,
+      [home, orders, navigation, staticPage].every(
+        ({ otherLocale }) => !otherLocale
+      )
+    );
+    check(
+      `${name}: / sends from the root the client <T> of a parallel route beside a force-static page, which /slot does not seed`,
+      home.rootSet.includes(PANEL_T) && !staticPage.seeds.length,
+      `root ${home.rootSet.join(', ')}; /slot seeds ${staticPage.seeds.join(' | ')}`
+    );
 
     check(
       `${name}: renders every <T> of / in French`,
@@ -242,21 +268,25 @@ try {
     if (byPage) {
       check(
         `${name}: / seeds the translation only its client component uses`,
-        !home.rootSet.includes(CLIENT_T) && same(home.seeds.flat(), [CLIENT_T]),
+        !home.rootSet.includes(CLIENT_T) &&
+          same(home.seeds.flat(), [CLIENT_T, ...shared]),
         `root ${home.rootSet.join(', ')}; seeds ${home.seeds.join(' | ')}`
       );
       check(
         `${name}: /orders and a navigation to it seed the translation only its client component uses`,
         !orders.rootSet.includes(ORDERS_CLIENT_T) &&
-          same(orders.seeds.flat(), [ORDERS_CLIENT_T]) &&
-          same(navigation.seeds.flat(), [ORDERS_CLIENT_T]),
+          same(orders.seeds.flat(), [ORDERS_CLIENT_T, ...shared]) &&
+          same(navigation.seeds.flat(), [ORDERS_CLIENT_T, ...shared]),
         `seeds ${orders.seeds.join(' | ')}; navigation seeds ${navigation.seeds.join(' | ')}`
       );
       check(
-        `${name}: the root sends the translation both pages use, and no seed does`,
+        shared.length
+          ? `${name}: both pages seed the translation they both use, and the root does not send it`
+          : `${name}: the root sends the translation both pages use, and no seed does`,
         [home, orders].every(
           ({ rootSet, seeds }) =>
-            rootSet.includes(SHARED_T) && !seeds.flat().includes(SHARED_T)
+            rootSet.includes(SHARED_T) === !shared.length &&
+            seeds.flat().includes(SHARED_T) === !!shared.length
         )
       );
     } else {
@@ -266,7 +296,7 @@ try {
       );
     }
     summary.push(
-      `${name}: catalog entries of ${Object.keys(catalog).length} in the RSC payload of / ${home.sent.length}, of /orders ${orders.sent.length}, of a navigation from / to /orders ${navigation.sent.length}`
+      `${name}: catalog entries of ${Object.keys(catalog).length} in the RSC payload of / ${home.sent.length}, of /orders ${orders.sent.length}, of a navigation from / to /orders ${navigation.sent.length}, of /slot ${staticPage.sent.length}`
     );
   }
 } finally {

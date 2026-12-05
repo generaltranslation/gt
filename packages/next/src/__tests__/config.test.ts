@@ -39,6 +39,7 @@ vi.mock('../plugin/getStableNextVersionInfo', () => mockVersionInfo);
 const mockFillSplitTranslations = vi.hoisted(() => vi.fn());
 
 vi.mock('../plugin/fillSplitTranslations', () => ({
+  defaultHoistThreshold: 2,
   fillSplitTranslations: mockFillSplitTranslations,
 }));
 
@@ -508,10 +509,20 @@ describe('withGTConfig', () => {
       ['string locales', { locales: 'fr' }, 'locales: Invalid type'],
       ['a null pathRegex', { pathRegex: null }, 'pathRegex: Invalid type'],
       [
-        'a non-boolean experimentalSplitTranslations',
-        { experimentalSplitTranslations: { enabled: true } },
+        'a string experimentalSplitTranslations',
+        { experimentalSplitTranslations: 'true' },
         'experimentalSplitTranslations: Invalid type',
       ],
+      [
+        'an unknown experimentalSplitTranslations key',
+        { experimentalSplitTranslations: { enabled: true } },
+        'experimentalSplitTranslations.enabled: Invalid key',
+      ],
+      ...[1, 2.5, '3'].map((hoistThreshold) => [
+        `a hoistThreshold of ${JSON.stringify(hoistThreshold)}`,
+        { experimentalSplitTranslations: { hoistThreshold } },
+        'experimentalSplitTranslations',
+      ]),
     ])('rejects %s in withGTConfig() props', (_case, props, issue) => {
       expect(() => withGTConfig({}, props as never)).toThrow(
         'gt-next (plugin) Error: The withGTConfig() configuration is invalid'
@@ -1137,13 +1148,15 @@ describe('withGTConfig', () => {
       expect(appHook).toHaveBeenCalledWith(metadata);
       expect(mockFillSplitTranslations).toHaveBeenCalledWith(
         '/app/.next',
-        undefined
+        undefined,
+        2
       );
       expect(ran).toEqual(['app', 'gt-next']);
     });
 
     it.each([
       ['on with true', true, undefined, true],
+      ['on with an object', { hoistThreshold: 3 }, undefined, true],
       ['off with false', false, undefined, false],
       ['off when left out', undefined, undefined, false],
       ['off with GT_SPLIT_TRANSLATIONS=true alone', undefined, 'true', false],
@@ -1252,13 +1265,29 @@ describe('withGTConfig', () => {
             pageExtensions: ['tsx', 'ts', 'jsx', 'js'],
             idPrefix: PAGE_ID_PREFIX,
           });
-          expect(mockFillSplitTranslations).toHaveBeenCalledWith('/app/.next', {
-            appDir: path.resolve('/app', appDir),
-            pageExtensions: ['tsx', 'ts', 'jsx', 'js'],
-          });
+          expect(mockFillSplitTranslations).toHaveBeenCalledWith(
+            '/app/.next',
+            {
+              appDir: path.resolve('/app', appDir),
+              pageExtensions: ['tsx', 'ts', 'jsx', 'js'],
+            },
+            2
+          );
           expect(warnings()).toEqual([]);
         }
       );
+
+      it('passes a hoistThreshold to the build step', async () => {
+        mockExistingFiles('app');
+
+        const result = withGTConfig(
+          {},
+          { ...swc, experimentalSplitTranslations: { hoistThreshold: 5 } }
+        );
+        await hookOf(result)!(metadata);
+
+        expect(mockFillSplitTranslations.mock.calls[0][2]).toBe(5);
+      });
 
       it('passes the pageExtensions of the Next.js config to the SWC plugin', () => {
         mockExistingFiles('app');
@@ -1286,7 +1315,8 @@ describe('withGTConfig', () => {
           expect(pageSegmentsOf(result)).toBeUndefined();
           expect(mockFillSplitTranslations).toHaveBeenCalledWith(
             '/app/.next',
-            undefined
+            undefined,
+            2
           );
           expect(warnings()).toEqual([]);
         }
@@ -1313,7 +1343,8 @@ describe('withGTConfig', () => {
           expect(pageSegmentsOf(result)).toBeUndefined();
           expect(mockFillSplitTranslations).toHaveBeenCalledWith(
             '/app/.next',
-            undefined
+            undefined,
+            2
           );
           expect(warnings()).toEqual([]);
         }

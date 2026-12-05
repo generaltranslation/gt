@@ -41,7 +41,10 @@ import {
   turboConfigStable,
 } from './plugin/getStableNextVersionInfo';
 import { distDir, nodeRequire } from './plugin/nodeCompat';
-import { fillSplitTranslations } from './plugin/fillSplitTranslations';
+import {
+  defaultHoistThreshold,
+  fillSplitTranslations,
+} from './plugin/fillSplitTranslations';
 import type { PageSegments } from './plugin/layoutDynamic';
 import { PAGE_ID_PREFIX } from './provider/splitTranslationsPlaceholders';
 import { validateCompiler } from './config-dir/utils/validateCompiler';
@@ -104,7 +107,7 @@ function splitsTranslations(
   option: BaseWithGTConfigProps['experimentalSplitTranslations'],
   compilerOptions: CompilerOptions
 ): boolean {
-  if (option !== true) return false;
+  if (!option) return false;
   // The Babel compiler leaves a <T> whose hash depends on a runtime value
   // unhashed, and that hash can equal one only server components render.
   if (compilerOptions.type !== 'swc' || !compilerOptions.compileTimeHash) {
@@ -713,6 +716,10 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     props.experimentalSplitTranslations,
     mergedExperimentalCompilerOptions
   );
+  const { hoistThreshold = defaultHoistThreshold } =
+    typeof props.experimentalSplitTranslations === 'object'
+      ? props.experimentalSplitTranslations
+      : {};
   const pageSegmentsAppDir = splitTranslations
     ? getPageSegmentsAppDir(internalNextConfig)
     : undefined;
@@ -777,7 +784,8 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
         pageSegments && {
           ...pageSegments,
           appDir: path.resolve(metadata.projectDir, pageSegments.appDir),
-        }
+        },
+        hoistThreshold
       );
     },
   };
