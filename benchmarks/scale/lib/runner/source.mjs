@@ -8,11 +8,14 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { basename, join } from 'node:path';
 import { capture, log, run } from './proc.mjs';
 
 const CURRENT_CHECKOUT_REFS = new Set(['.', 'WORKTREE']);
-const SWC_TARGET = join('packages', 'next', 'swc-plugin', 'target');
+const SWC_PLUGIN = join('packages', 'next', 'swc-plugin');
+const SWC_TARGET = join(SWC_PLUGIN, 'target');
+const SWC_WASM = join('packages', 'next', 'dist', 'gt_swc_plugin.wasm');
 
 export async function resolveSource(repoRoot, ref) {
   if (CURRENT_CHECKOUT_REFS.has(ref)) {
@@ -60,7 +63,7 @@ async function ensureWorktree(repoRoot, dir, sha, logFile) {
   return true;
 }
 
-function seedCargoTarget(dir, seedDirs) {
+async function seedCargoTarget(dir, seedDirs, logFile) {
   const target = join(dir, SWC_TARGET);
   if (existsSync(target)) return undefined;
   const seed = seedDirs
@@ -68,6 +71,19 @@ function seedCargoTarget(dir, seedDirs) {
     .find((candidate) => existsSync(candidate));
   if (!seed) return undefined;
   cpSync(seed, target, { recursive: true, mode: constants.COPYFILE_FICLONE });
+  // Copied fingerprints track the seed's sources, so Cargo would reuse its plugin.
+  await run(
+    'cargo',
+    [
+      'clean',
+      '--release',
+      '--target',
+      'wasm32-wasip1',
+      '--package',
+      'gt-swc-plugin',
+    ],
+    { cwd: join(dir, SWC_PLUGIN), logFile }
+  );
   return seed;
 }
 
@@ -156,6 +172,19 @@ function readPackedClosure(tarballDir) {
   return packed.every((pkg) => existsSync(pkg.tarball)) ? packed : undefined;
 }
 
+export function checkSwcPlugins(base, head) {
+  if (
+    base.sourceTree &&
+    head.sourceTree &&
+    base.sourceTree !== head.sourceTree &&
+    base.wasmSha256 === head.wasmSha256
+  ) {
+    throw new Error(
+      `Base and head built the same SWC plugin (sha256 ${base.wasmSha256}) although packages/next/swc-plugin differs between them.`
+    );
+  }
+}
+
 export async function prepareSource({
   repoRoot,
   workDir,
@@ -175,7 +204,7 @@ export async function prepareSource({
   if (!source.currentCheckout) {
     const created = await ensureWorktree(repoRoot, dir, source.sha, logFile);
     log(`  worktree ${created ? 'created' : 'reused'}: ${dir}`);
-    const seed = seedCargoTarget(dir, seedDirs);
+    const seed = await seedCargoTarget(dir, seedDirs, logFile);
     if (seed) log(`  seeded SWC plugin cargo target from ${seed}`);
     timings.worktreeMs = performance.now() - start;
     start = performance.now();
@@ -215,7 +244,20 @@ export async function prepareSource({
   if (!existsSync(cliPath)) {
     throw new Error(`gt CLI is not built at ${cliPath}`);
   }
-  return { ...source, dir, cliPath, packed, timings, logFile };
+  const wasmPath = join(dir, SWC_WASM);
+  const swcPlugin = {
+    sourceTree: source.dirty
+      ? undefined
+      : await capture(
+          'git',
+          ['rev-parse', `${source.sha}:${SWC_PLUGIN}`],
+          repoRoot
+        ),
+    wasmSha256: existsSync(wasmPath)
+      ? createHash('sha256').update(readFileSync(wasmPath)).digest('hex')
+      : undefined,
+  };
+  return { ...source, dir, cliPath, packed, swcPlugin, timings, logFile };
 }
 
 export async function removeWorktree(repoRoot, dir) {

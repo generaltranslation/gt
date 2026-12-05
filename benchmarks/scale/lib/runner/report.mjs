@@ -1,3 +1,4 @@
+import { isScenarioFailed, sideFailures } from './correctness.mjs';
 import { pctChange } from './stats.mjs';
 
 const formatters = {
@@ -98,9 +99,16 @@ export function reportRows(results) {
     `Server latency (${results.meta.requests} requests, ${results.meta.warmup} warm-up)`
   );
   for (const scenario of results.latency) {
-    add(`${scenario.name} p50`, scenario.base.p50, scenario.head.p50, 'ms');
-    add(`${scenario.name} p95`, scenario.base.p95, scenario.head.p95, 'ms');
-    add(`${scenario.name} mean`, scenario.base.mean, scenario.head.mean, 'ms');
+    const timing = (side, stat) =>
+      isScenarioFailed(scenario, side) ? undefined : scenario[side][stat];
+    for (const stat of ['p50', 'p95', 'mean']) {
+      add(
+        `${scenario.name} ${stat}`,
+        timing('base', stat),
+        timing('head', stat),
+        'ms'
+      );
+    }
   }
   if (results.middleware) {
     add(
@@ -135,7 +143,11 @@ export function reportRows(results) {
 }
 
 export function markdownReport(results) {
-  const { meta, sources, manifests, correctness } = results;
+  const { meta, sources, manifests } = results;
+  const outcome = (side) => {
+    const failures = sideFailures(results, side);
+    return failures.length ? `FAILED (${failures.join('; ')})` : 'passed';
+  };
   const lines = [
     `## Scale benchmark: ${meta.profile}`,
     '',
@@ -149,7 +161,7 @@ export function markdownReport(results) {
           `${side === 'base' ? 'Base' : 'Head'} \`withGTConfig()\` options: \`${JSON.stringify(sources[side].gtConfig)}\`.`
       ),
     '',
-    `Correctness: base ${correctness.base.ok ? 'passed' : 'FAILED'}, head ${correctness.head.ok ? 'passed' : 'FAILED'}.`,
+    `Correctness: base ${outcome('base')}, head ${outcome('head')}.`,
     '',
     '| Metric | Base | Head | Δ% |',
     '| --- | ---: | ---: | ---: |',

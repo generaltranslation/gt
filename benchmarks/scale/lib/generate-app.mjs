@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { profileLocales } from './profiles.mjs';
+import { leafRouteCounts, profileLocales } from './profiles.mjs';
 import { createRng } from './rng.mjs';
 import {
   capitalize,
@@ -620,7 +620,7 @@ export async function generateApp({
   });
   const layout = planLayout({ rng, copy, profile, sections, catalogs });
 
-  const leafCount = Math.max(0, profile.routes - sections.length - 1);
+  const { leaves: leafCount, dynamic } = leafRouteCounts(profile);
   const extraSections = new Set(
     rng.sample(sections, leafCount % Math.max(1, sections.length))
   );
@@ -634,10 +634,7 @@ export async function generateApp({
         (extraSections.has(section) ? 1 : 0),
     })
   );
-  for (const page of rng.sample(
-    leaves,
-    Math.round(leaves.length * profile.dynamicRouteRatio)
-  )) {
+  for (const page of rng.sample(leaves, dynamic)) {
     page.dynamic = true;
   }
   for (const page of leaves) {

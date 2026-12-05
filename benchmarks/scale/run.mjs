@@ -20,7 +20,11 @@ import {
   staticJsTotals,
 } from './lib/runner/assets.mjs';
 import { measureBuild } from './lib/runner/build.mjs';
-import { checkCanaries } from './lib/runner/correctness.mjs';
+import {
+  checkCanaries,
+  isScenarioFailed,
+  sideFailures,
+} from './lib/runner/correctness.mjs';
 import { createAgent, freePort, request } from './lib/runner/http.mjs';
 import { latencyScenarios, measureLatency } from './lib/runner/latency.mjs';
 import {
@@ -34,6 +38,7 @@ import {
 import { markdownReport } from './lib/runner/report.mjs';
 import { startServer } from './lib/runner/server.mjs';
 import {
+  checkSwcPlugins,
   prepareSource,
   removeWorktree,
   resolveSource,
@@ -117,6 +122,7 @@ async function main() {
     ...prepared.get(refs[side].id),
     ref: refs[side].ref,
   }));
+  checkSwcPlugins(sources.base.swcPlugin, sources.head.swcPlugin);
 
   const appsDir = join(workDir, 'apps');
   const templateDir = join(appsDir, `${profile.name}-template`);
@@ -307,7 +313,7 @@ async function main() {
           routeJs,
           assetPath,
           probes,
-          correctness: { ok: checks.every((check) => check.found), checks },
+          correctness: { checks },
         };
       })
     );
@@ -356,7 +362,10 @@ async function main() {
     const asset = latency.find((s) => s.name.startsWith('static asset'));
     const middleware = asset
       ? bySide((side) => ({
-          staticPageMinusAssetP50: staticPage[side].p50 - asset[side].p50,
+          staticPageMinusAssetP50:
+            isScenarioFailed(staticPage, side) || isScenarioFailed(asset, side)
+              ? undefined
+              : staticPage[side].p50 - asset[side].p50,
         }))
       : undefined;
 
@@ -395,6 +404,7 @@ async function main() {
         })),
         timings: sources[side].timings,
         gtNextInstalled: installedVersion(apps[side], 'gt-next'),
+        swcPlugin: sources[side].swcPlugin,
         gtConfig: args.gtConfig[side],
       })),
       manifests: bySide((side) => ({
@@ -435,7 +445,8 @@ let exitCode = 0;
 try {
   const results = await main();
   results.timings = timings;
-  const ok = SIDES.every((side) => results.correctness[side].ok);
+  const failures = bySide((side) => sideFailures(results, side));
+  const ok = SIDES.every((side) => failures[side].length === 0);
   results.ok = ok;
   mkdirSync(outDir, { recursive: true });
   const base = join(outDir, `${profile.name}-${stamp}`);
@@ -451,7 +462,10 @@ try {
   );
   log(`Results: ${base}.json\n         ${base}.md`);
   if (!ok) {
-    log('Correctness gate FAILED: translated canaries missing (see above).');
+    for (const side of SIDES) {
+      for (const failure of failures[side]) log(`  ${side}: ${failure}`);
+    }
+    log('Correctness gate FAILED.');
     exitCode = 1;
   }
 } catch (error) {

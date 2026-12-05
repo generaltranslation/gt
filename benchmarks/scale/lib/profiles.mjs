@@ -77,6 +77,43 @@ export const profiles = {
 
 export const profileNames = Object.keys(profiles);
 
+const MINIMUMS = { locales: 2, sections: 1, components: 1, catalogSize: 1 };
+
+function toNumber(text) {
+  return text.trim() === '' ? NaN : Number(text);
+}
+
+export function leafRouteCounts(profile) {
+  const leaves = Math.max(0, profile.routes - profile.sections - 1);
+  return { leaves, dynamic: Math.round(leaves * profile.dynamicRouteRatio) };
+}
+
+function parseOverride(key, raw, current) {
+  const fail = (expected) => {
+    throw new Error(`--set ${key}=${raw}: expected ${expected}.`);
+  };
+  const isCount = (value, min) => Number.isInteger(value) && value >= min;
+  if (Array.isArray(current)) {
+    const range = String(raw).split(',').map(toNumber);
+    if (
+      range.length !== 2 ||
+      !range.every((value) => isCount(value, 0)) ||
+      range[0] > range[1]
+    ) {
+      fail('two whole numbers "min,max" with 0 <= min <= max');
+    }
+    return range;
+  }
+  const value = toNumber(String(raw));
+  if (key.endsWith('Ratio')) {
+    if (!(value >= 0 && value <= 1)) fail('a number from 0 to 1');
+    return value;
+  }
+  const min = MINIMUMS[key] ?? 0;
+  if (!isCount(value, min)) fail(`a whole number of at least ${min}`);
+  return value;
+}
+
 export function resolveProfile(name, overrides = {}) {
   const base = profiles[name];
   if (!base) {
@@ -91,13 +128,17 @@ export function resolveProfile(name, overrides = {}) {
         `Unknown profile parameter "${key}". Expected one of: ${Object.keys(base).join(', ')}.`
       );
     }
-    profile[key] = Array.isArray(base[key])
-      ? String(raw).split(',').map(Number)
-      : Number(raw);
+    profile[key] = parseOverride(key, raw, base[key]);
   }
   if (profile.locales - 1 > LOCALE_POOL.length) {
     throw new Error(
       `locales must be at most ${LOCALE_POOL.length + 1} (including the default locale).`
+    );
+  }
+  const { leaves, dynamic } = leafRouteCounts(profile);
+  if (dynamic < 1 || dynamic >= leaves) {
+    throw new Error(
+      `routes=${profile.routes}, sections=${profile.sections} and dynamicRouteRatio=${profile.dynamicRouteRatio} give ${leaves} leaf pages, ${dynamic} of them dynamic; the benchmark needs at least one dynamic and one static leaf page.`
     );
   }
   return profile;

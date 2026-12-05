@@ -4,7 +4,8 @@ import { nextBin } from './app.mjs';
 import { sampleRss, spawnTracked } from './proc.mjs';
 
 const PHASE_PATTERNS = {
-  compileMs: /Compiled successfully in ([\d.]+\s*(?:ms|s|min))/,
+  compileMs:
+    /Compiled (?:successfully|with warnings) in ([\d.]+\s*(?:ms|s|min))/,
   typescriptMs: /Finished TypeScript in ([\d.]+\s*(?:ms|s|min))/,
   collectPageDataMs: /Collecting page data[^\n]*? in ([\d.]+\s*(?:ms|s|min))/,
   staticPagesMs: /Generating static pages[^\n]*? in ([\d.]+\s*(?:ms|s|min))/,
