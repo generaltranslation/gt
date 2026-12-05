@@ -4,6 +4,7 @@ import chalk from 'chalk';
 import findFilepath from '../fs/findFilepath.js';
 import { Settings, TranslateFlags } from '../types/index.js';
 import { Updates } from 'generaltranslation';
+import { defaultDictionaryPaths } from 'generaltranslation/internal';
 import { logger } from '../console/logger.js';
 
 import { createUpdates } from './parse.js';
@@ -17,14 +18,7 @@ export async function aggregateInlineTranslations(
   skippedFiles?: string[]
 ): Promise<Updates> {
   if (!options.dictionary) {
-    options.dictionary = findFilepath([
-      './dictionary.js',
-      './src/dictionary.js',
-      './dictionary.json',
-      './src/dictionary.json',
-      './dictionary.ts',
-      './src/dictionary.ts',
-    ]);
+    options.dictionary = findFilepath([...defaultDictionaryPaths]);
   }
 
   // ---- CREATING UPDATES ---- //

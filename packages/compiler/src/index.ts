@@ -10,7 +10,10 @@ import {
   validateGTConfig,
 } from 'generaltranslation/config-schema';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
-import { GT_MESSAGE_IMPORT_SOURCES } from 'generaltranslation/internal';
+import {
+  defaultDictionaryPaths,
+  GT_MESSAGE_IMPORT_SOURCES,
+} from 'generaltranslation/internal';
 
 // Core modules
 import { GTConfig, PluginConfig } from './config/pluginConfig';
@@ -316,6 +319,12 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
           previous: splitTranslations?.previous,
         }),
         minifyHashes: getMinifyHashes(splitTranslations?.minifyHashes),
+        dictionary:
+          // GTConfig types leave out `dictionary`, which the file holds as a path.
+          (loadedGTConfig !== undefined && 'dictionary' in loadedGTConfig) ||
+          defaultDictionaryPaths.some((file) =>
+            fs.existsSync(path.join(process.cwd(), file))
+          ),
       });
     };
     const chunkTranslationsResolution = getChunkTranslations(splitTranslations)

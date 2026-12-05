@@ -16,6 +16,7 @@ import {
   type ChunkTranslationsImport,
 } from './resolveChunkTranslations';
 import type { MessageTree } from '@generaltranslation/icu';
+import { getMessageTreeDataFormat } from 'generaltranslation/id';
 import { createIdPlaceholder, getMessageTreeShape } from './hashMinification';
 
 /** What a file imports from the entry; set on files that can import it. */
@@ -50,7 +51,8 @@ export function canImportChunkTranslations(
  *
  * `tree` is the message of a `t` template. A build with hash minification
  * also keeps it in the unsplit file under its hash when a call site that
- * hashes its message at runtime can read it (see recordRuntimeReader).
+ * hashes its message at runtime can read it (see recordRuntimeReader), and
+ * a build of an app with a dictionary keeps a message of plain text there.
  */
 export function recordChunkHash(
   hash: string,
@@ -64,6 +66,13 @@ export function recordChunkHash(
     return hash;
   }
   build.hashes.add(hash);
+  if (
+    build.dictionary &&
+    tree !== undefined &&
+    getMessageTreeDataFormat(tree) === 'ICU'
+  ) {
+    build.unsplit.add(hash);
+  }
   if (!build.minifiedIds) return hash;
   const readers = build.runtimeReaders;
   if (readers && tree !== undefined) {

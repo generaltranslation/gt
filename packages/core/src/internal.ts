@@ -28,6 +28,7 @@ export {
   type CredentialsEnv,
   type ResolvedCredentials,
 } from './config/credentials';
+export { defaultDictionaryPaths } from './settings/dictionaryPaths';
 export { getPluralBranchKey, isAcceptedPluralForm } from './settings/plurals';
 export {
   isGTMessageHelperName,

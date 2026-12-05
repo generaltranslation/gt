@@ -107,6 +107,12 @@ export type ChunkTranslations = {
    * message when they run can read, which stays under its hash.
    */
   runtimeReaders?: RuntimeReaders;
+  /**
+   * Set when the app has a dictionary, whose entries are read from the
+   * unsplit file: a message of plain text shares its hash with an entry of
+   * the same text, so its translation stays there too.
+   */
+  dictionary?: true;
 };
 
 /** What a build that splits by module is given. */
@@ -354,12 +360,14 @@ export function resolveChunkTranslations(
     naming = defaultChunkTranslationsNaming,
     regions,
     minifyHashes = false,
+    dictionary = false,
   }: {
     framework: string;
     compileTimeHash: boolean;
     naming?: ChunkTranslationsNaming;
     regions?: RegionSplit;
     minifyHashes?: boolean;
+    dictionary?: boolean;
   }
 ): ChunkTranslations | { error: string } {
   if (!SUPPORTED_FRAMEWORKS.has(framework)) {
@@ -419,6 +427,7 @@ export function resolveChunkTranslations(
     unsplit: new Set(),
     naming,
     ...(regions && { regions }),
+    ...(dictionary && { dictionary: true }),
     ...(minifyHashes && {
       minifiedIds: { hashes: new Map() },
       runtimeReaders: {

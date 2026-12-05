@@ -2221,6 +2221,77 @@ export const hello = (name) => t\`Hello, \${{ name }}!\`;`,
       }
     );
 
+    it.each([
+      [
+        'found where the CLI looks for one',
+        ON,
+        { 'src/dictionary.json': '{}' },
+      ],
+      [
+        'named in gt.config.json',
+        { ...ON, gtConfig: { ...GT_CONFIG, dictionary: './i18n/strings.ts' } },
+        {},
+      ],
+    ])(
+      'keeps the translation of a plain-text t template unsplit too in an app with a dictionary %s',
+      async (_name, options, files) => {
+        const translations = {
+          '762fcce45b65eea9': 'Enregistrer',
+          b785eb9d5af50191: ['Bonjour, ', ['name'], ' !'],
+        };
+        const created = createPlugins(options, 'vite', {
+          'translations/fr.json': JSON.stringify(translations),
+          ...files,
+        });
+        const compiled = await transform(
+          `import { initializeGTSPA, t } from 'gt-react';
+export const ready = initializeGTSPA({});
+export const save = () => t\`Save\`;
+export const hello = (name) => t\`Hello, \${{ name }}!\`;`,
+          options,
+          created
+        );
+        const vite = created.plugins[0].vite as {
+          configResolved: (config: object) => void;
+          renderChunk: (code: string) => string | null;
+          generateBundle: (
+            this: object,
+            options: object,
+            bundle: object
+          ) => void;
+        };
+        vite.configResolved({ base: '/', build: { assetsDir: 'assets' } });
+
+        const emitted: Record<string, string> = {};
+        vite.generateBundle.call(
+          {
+            emitFile: (file: { fileName: string; source: string }) =>
+              (emitted[file.fileName.replace(/\.[0-9a-f]{8}\.json$/, '')] =
+                file.source),
+          },
+          {},
+          {
+            'assets/index.js': {
+              type: 'chunk',
+              fileName: 'assets/index.js',
+              code: vite.renderChunk(compiled!),
+              imports: [],
+              dynamicImports: [],
+              isEntry: true,
+              moduleIds: [path.join(created.cwd, 'App.jsx')],
+            },
+          }
+        );
+        // A dictionary entry "Save" has the hash of t`Save`.
+        expect(JSON.parse(emitted['assets/gt-unsplit.fr'])).toEqual({
+          '762fcce45b65eea9': 'Enregistrer',
+        });
+        expect(JSON.parse(emitted['assets/index.fr'])).toEqual({
+          t: translations,
+        });
+      }
+    );
+
     it('keeps the translation of a msg that a t template shares its text with, and of nothing unused', async () => {
       const created = createPlugins(ON, 'vite', {
         'translations/fr.json': JSON.stringify({
