@@ -125,7 +125,7 @@ pub fn jsx_attr_contains_derive_call(element: &JSXElement, attr_name: &str) -> b
   })
 }
 
-/// Whether `attr_name` is bare or `{true}`, in any parentheses: the forms the CLI hashes as true
+/// Whether `attr_name` is written bare or as `{true}`, the only forms the CLI hashes as true
 pub fn jsx_attr_is_true(element: &JSXElement, attr_name: &str) -> bool {
   element.opening.attrs.iter().any(|attr| match attr {
     JSXAttrOrSpread::JSXAttr(JSXAttr { name: JSXAttrName::Ident(ident), value, .. })
@@ -134,7 +134,7 @@ pub fn jsx_attr_is_true(element: &JSXElement, attr_name: &str) -> bool {
       match value {
         None => true,
         Some(JSXAttrValue::JSXExprContainer(JSXExprContainer { expr: JSXExpr::Expr(expr), .. })) => {
-          matches!(expr.unwrap_parens(), Expr::Lit(Lit::Bool(Bool { value: true, .. })))
+          matches!(expr.as_ref(), Expr::Lit(Lit::Bool(Bool { value: true, .. })))
         }
         _ => false,
       }

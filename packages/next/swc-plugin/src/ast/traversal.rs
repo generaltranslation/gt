@@ -67,7 +67,7 @@ impl<'a> JsxTraversal<'a> {
       };
       let mut hash_input =
         serde_json::to_value(&sanitized_data).expect("Failed to serialize sanitized data");
-      if jsx_attr_is_true(element, "requiresReview") {
+      if self.visitor.settings.split_translations && jsx_attr_is_true(element, "requiresReview") {
         hash_input["requiresReview"] = true.into();
       }
       // Calculate hash using stable stringify (like TypeScript fast-json-stable-stringify)
