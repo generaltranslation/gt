@@ -46,12 +46,11 @@ export function TranslationsScript({
   locale: string;
   json: string;
 }) {
+  // A text child: React writes a script's text unescaped and the JSON has no `<`.
   return (
-    <script
-      type='application/json'
-      {...{ [translationsAttribute]: locale }}
-      dangerouslySetInnerHTML={{ __html: json }}
-    />
+    <script type='application/json' {...{ [translationsAttribute]: locale }}>
+      {json}
+    </script>
   );
 }
 
@@ -90,6 +89,13 @@ export function LoadDocument({
     requestedDocument = href;
     // A page restored from the back/forward cache keeps this module's state.
     globalThis.addEventListener('pageshow', forgetRestoredRequest);
+    // A canceled navigation leaves this page in place, and the visitor's next input may try again.
+    for (const type of ['pointerdown', 'keydown']) {
+      globalThis.addEventListener(type, forgetRequest, {
+        capture: true,
+        once: true,
+      });
+    }
     if (target === currentHref()) {
       // Read by the reloaded document's first render, before Next.js replaces the history state.
       history.replaceState({ ...history.state, [reloadKey]: target }, '');
@@ -112,7 +118,11 @@ export function serializeForHtml(value: unknown): string {
 }
 
 function forgetRestoredRequest(event: PageTransitionEvent) {
-  if (event.persisted) requestedDocument = undefined;
+  if (event.persisted) forgetRequest();
+}
+
+function forgetRequest() {
+  requestedDocument = undefined;
 }
 
 function loadOnServer(locale: string): LocaleTranslations {

@@ -290,12 +290,28 @@ describe('translationsInHtml', () => {
         }
       );
 
-      it('can load the document again after the page is restored from the back/forward cache', async () => {
+      it.each([
+        {
+          name: 'the page is restored from the back/forward cache',
+          event: () =>
+            Object.assign(new Event('pageshow'), { persisted: true }),
+        },
+        {
+          name: 'a canceled navigation is tried again',
+          event: () => new Event('pointerdown'),
+        },
+        {
+          name: 'a canceled navigation is tried again from the keyboard',
+          event: () => new Event('keydown'),
+        },
+      ])('can load the document again after $name', async ({ event }) => {
         writeBlock('en', {});
         await renderProvider({ renders: 2 });
-        window.dispatchEvent(
-          Object.assign(new Event('pageshow'), { persisted: true })
-        );
+        // Renders without new input belong to the same attempt.
+        await renderProvider({});
+        expect(assign).toHaveBeenCalledTimes(1);
+
+        window.dispatchEvent(event());
         await renderProvider({});
 
         expect(assign).toHaveBeenCalledTimes(2);
