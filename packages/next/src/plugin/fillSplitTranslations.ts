@@ -13,11 +13,7 @@ import {
   SERVER_ONLY_HASHES_PLACEHOLDER,
 } from '../provider/splitTranslationsPlaceholders';
 import { fillCompiledFile } from './fillCompiledFile';
-import {
-  findStaticSegmentFiles,
-  mayMakePageStatic,
-  type PageSegments,
-} from './layoutDynamic';
+import { appMayRenderStatically, type PageSegments } from './layoutDynamic';
 
 const [SERVER_ONLY_HASHES_NAME] = SERVER_ONLY_HASHES_PLACEHOLDER.split('[');
 const [PAGE_HASHES_NAME] = PAGE_HASHES_PLACEHOLDER.split('[');
@@ -249,9 +245,9 @@ function findNamedFiles(clientCode: Map<string, string>): Set<string> {
 }
 
 /**
- * The <T> hashes to send with each wrapped page that no route rendering it
- * may make static: those whose every client file only wrapped pages' entries
- * load, fewer of them than hoistThreshold.
+ * The <T> hashes to send with each wrapped page, in an app no file of which
+ * may make a page static: those whose every client file only wrapped pages'
+ * entries load, fewer of them than hoistThreshold.
  */
 function placePageHashes(
   distDir: string,
@@ -262,25 +258,11 @@ function placePageHashes(
   filesByHash: Map<string, string[]>
 ): Map<string, string[]> {
   const routes = readRouteManifests(distDir);
-  if (!routes) return new Map();
+  // A static page is rendered once, so its seed cannot follow the request's
+  // locale.
+  if (!routes || appMayRenderStatically(pageSegments)) return new Map();
   const pageIds = findPageIds(routes);
   const wrappedPages = findWrappedPages(distDir, routes, pageIds);
-  // A static page is rendered once, so its seed cannot follow the request's
-  // locale, and Next.js renders every page of a route statically when one
-  // segment of it asks to.
-  const staticSegmentFiles = findStaticSegmentFiles(pageSegments);
-  for (const { route, manifest } of routes) {
-    const ids = Object.keys(manifest.entryJSFiles ?? {}).flatMap(
-      (key) => pageIds.get(key) ?? []
-    );
-    if (
-      [`app${route}`, ...ids.map(decodeURIComponent)].some((id) =>
-        mayMakePageStatic(staticSegmentFiles, id)
-      )
-    ) {
-      ids.forEach((id) => wrappedPages.delete(id));
-    }
-  }
 
   const entriesByFile = new Map<string, Set<string>>();
   for (const { manifest } of routes) {
