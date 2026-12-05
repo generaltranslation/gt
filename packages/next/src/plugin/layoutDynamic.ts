@@ -41,10 +41,23 @@ export function layoutMayMakeStatic(code: string): boolean {
   );
 }
 
+const SEGMENT_FILE = /^(?:page|layout|default)\.(.+)$/;
+
+/** The page, layout and default files in a directory and below it. */
+function segmentFiles(directory: string, pageExtensions: string[]): string[] {
+  return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const file = path.join(directory, entry.name);
+    if (entry.isDirectory()) return segmentFiles(file, pageExtensions);
+    const extension = SEGMENT_FILE.exec(entry.name)?.[1];
+    return extension && pageExtensions.includes(extension) ? [file] : [];
+  });
+}
+
 /**
  * Whether a layout file in the directory of the page with this id
- * (`app/orders/page`), or in one above it up to the app directory, or the
- * page file itself, may make the page static.
+ * (`app/orders/page`) or in one above it up to the app directory, the page
+ * file itself, or a file of a parallel route (`@slot`) beside one of those
+ * directories, may make the page static.
  */
 export function segmentsMayMakePageStatic(
   { appDir, pageExtensions }: PageSegments,
@@ -53,16 +66,26 @@ export function segmentsMayMakePageStatic(
   const directories = path.posix.dirname(pageId).split('/').slice(1);
   return Array.from({ length: directories.length + 1 }).some((_, depth) => {
     const directory = path.join(appDir, ...directories.slice(0, depth));
+    if (!fs.existsSync(directory)) return false;
     const names =
       depth === directories.length ? ['layout', 'page'] : ['layout'];
-    return names.some((name) =>
-      pageExtensions.some((extension) => {
-        const file = path.join(directory, `${name}.${extension}`);
-        return (
-          fs.existsSync(file) &&
-          layoutMayMakeStatic(fs.readFileSync(file, 'utf8'))
-        );
-      })
+    const files = [
+      ...names.flatMap((name) =>
+        pageExtensions.map((extension) =>
+          path.join(directory, `${name}.${extension}`)
+        )
+      ),
+      ...fs
+        .readdirSync(directory, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory() && entry.name.startsWith('@'))
+        .flatMap((entry) =>
+          segmentFiles(path.join(directory, entry.name), pageExtensions)
+        ),
+    ];
+    return files.some(
+      (file) =>
+        fs.existsSync(file) &&
+        layoutMayMakeStatic(fs.readFileSync(file, 'utf8'))
     );
   });
 }
