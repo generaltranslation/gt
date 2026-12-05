@@ -4,7 +4,10 @@ import { describe, expect, it, vi } from 'vitest';
 import type { I18nStore } from '../../i18n-store/I18nStore';
 import { getGTContext, type TranslationsSnapshot } from '../context';
 import { InternalGTProvider } from '../InternalGTProvider';
-import { InternalTranslationsSeed } from '../InternalTranslationsSeed';
+import {
+  InternalTranslationsSeed,
+  useSeededTranslations,
+} from '../InternalTranslationsSeed';
 
 function Provider({
   translations,
@@ -15,7 +18,7 @@ function Provider({
 }) {
   return (
     <InternalGTProvider
-      translations={translations}
+      translations={useSeededTranslations(translations)}
       locale='fr'
       region={undefined}
       enableI18n
@@ -43,7 +46,7 @@ const root = { fr: { root: 'Racine', shared: 'Fournisseur' } };
 const page = { fr: { page: 'Page', shared: 'Graine' } };
 
 describe('InternalTranslationsSeed', () => {
-  it('leaves the snapshot of a provider with no seed above it as it is', () => {
+  it('leaves the translations of a provider with no seed above it as they are', () => {
     const [snapshot] = snapshotsOf((probe) => (
       <Provider translations={root}>{probe}</Provider>
     ));
