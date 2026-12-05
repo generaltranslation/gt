@@ -35,6 +35,7 @@ swc_core = { version = "49.0.0", features = [
   "ecma_plugin_transform",
   "ecma_parser_typescript",
   "ecma_codegen",
+  "ecma_transforms",
 ] }
 
 # .cargo/config.toml defines few alias to build plugin.
