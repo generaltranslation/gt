@@ -13,4 +13,4 @@ export default withGTConfig(nextConfig, {
 });
 ```
 
-Only `true` turns it on. Translations of `t` and `msg` templates are all still sent.
+Only `true` turns it on. Translations of `msg` templates are all still sent.
