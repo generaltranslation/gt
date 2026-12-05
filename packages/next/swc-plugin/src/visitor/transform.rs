@@ -84,7 +84,7 @@ impl TransformVisitor {
         let mut hash_attr = TransformVisitor::create_attr(&element, &hash_value, "_hash");
         // `null` leaves the hash to the runtime, and fillServerOnlyHashes looks for it
         if let JSXAttrOrSpread::JSXAttr(attr) = &mut hash_attr {
-          if hash_value.is_empty() && self.settings.split_translations {
+          if hash_value.is_empty() {
             let span = element.opening.span;
             attr.value = Some(JSXAttrValue::JSXExprContainer(JSXExprContainer {
               span,
@@ -1841,7 +1841,7 @@ mod tests {
     }
 
     /// <T context={derive("formal")}>Hello</T>, <T><Derive>formal</Derive></T>,
-    /// <T requiresReview>Hello</T> with each value, and <T>Hello</T>
+    /// <T requiresReview>Hello</T> with each value, parenthesized `true`, and <T>Hello</T>
     fn hashed_at_runtime_cases() -> Vec<(&'static str, JSXElement)> {
       let derive_context = JSXAttrOrSpread::JSXAttr(JSXAttr {
         span: DUMMY_SP,
@@ -1872,12 +1872,22 @@ mod tests {
       derive.children = vec![text_child("formal")];
       let mut derive_child = create_jsx_element("T", vec![]);
       derive_child.children = vec![JSXElementChild::JSXElement(Box::new(derive))];
+      let mut parenthesized_true = requires_review(Some(true));
+      if let JSXAttrOrSpread::JSXAttr(JSXAttr {
+        value:
+          Some(JSXAttrValue::JSXExprContainer(JSXExprContainer { expr: JSXExpr::Expr(expr), .. })),
+        ..
+      }) = &mut parenthesized_true
+      {
+        *expr = Box::new(Expr::Paren(ParenExpr { span: DUMMY_SP, expr: expr.clone() }));
+      }
       vec![
         ("derived context", create_jsx_element("T", vec![derive_context])),
         ("<Derive>", derive_child),
         ("requiresReview", create_jsx_element("T", vec![requires_review(None)])),
         ("requiresReview={true}", create_jsx_element("T", vec![requires_review(Some(true))])),
         ("requiresReview={false}", create_jsx_element("T", vec![requires_review(Some(false))])),
+        ("requiresReview={(true)}", create_jsx_element("T", vec![parenthesized_true])),
         ("plain", create_jsx_element("T", vec![])),
       ]
     }
@@ -1942,50 +1952,45 @@ mod tests {
         .collect()
     }
 
-    /// Split translations off writes what samsara writes: nothing above the
-    /// import, and below it `""` for a runtime-derived <T> and a hash without
-    /// `requiresReview`
-    #[test]
-    fn writes_samsara_hashes_with_split_translations_off() {
-      // hashSource({ source: 'Hello', dataFormat: 'JSX' }) from generaltranslation/id
-      let plain = "fe69531978ef4022";
-      let expected = [
-        ("derived context", ""),
-        ("<Derive>", ""),
-        ("requiresReview", plain),
-        ("requiresReview={true}", plain),
-        ("requiresReview={false}", plain),
-        ("plain", plain),
-      ];
-      let written = written_hashes(false);
-      for ((kind, below, above), (expected_kind, expected_below)) in written.iter().zip(expected) {
-        assert_eq!(*kind, expected_kind);
-        assert_eq!(below, expected_below, "{kind} below its import");
-        assert_eq!(above, "absent", "{kind} above its import");
-      }
-    }
-
-    /// Split translations on writes the CLI's hash above and below the import,
-    /// and `null` for a <T> only the runtime can hash
-    #[test]
-    fn writes_cli_hashes_with_split_translations_on() {
+    /// The CLI's hash, or `null` for a <T> only the runtime can hash, for each case
+    fn cli_hashes() -> [(&'static str, &'static str); 7] {
       // hashSource({ source: 'Hello', dataFormat: 'JSX' }) from generaltranslation/id
       let plain = "fe69531978ef4022";
       // hashSource({ source: 'Hello', requiresReview: true, dataFormat: 'JSX' })
       let reviewed = "997814ac100eef51";
-      let expected = [
+      [
         ("derived context", "null"),
         ("<Derive>", "null"),
         ("requiresReview", reviewed),
         ("requiresReview={true}", reviewed),
         ("requiresReview={false}", plain),
+        ("requiresReview={(true)}", reviewed),
         ("plain", plain),
-      ];
-      let written = written_hashes(true);
-      for ((kind, below, above), (expected_kind, expected_hash)) in written.iter().zip(expected) {
+      ]
+    }
+
+    /// Split translations off writes the CLI's hash below the import, and
+    /// leaves a <T> above it to the runtime
+    #[test]
+    fn writes_cli_hashes_below_the_import_with_split_translations_off() {
+      let written = written_hashes(false);
+      assert_eq!(written.len(), 7);
+      for ((kind, below, above), (expected_kind, hash)) in written.iter().zip(cli_hashes()) {
         assert_eq!(*kind, expected_kind);
-        assert_eq!(below, expected_hash, "{kind} below its import");
-        assert_eq!(above, expected_hash, "{kind} above its import");
+        assert_eq!(below, hash, "{kind} below its import");
+        assert_eq!(above, "absent", "{kind} above its import");
+      }
+    }
+
+    /// Split translations on writes the CLI's hash above and below the import
+    #[test]
+    fn writes_cli_hashes_with_split_translations_on() {
+      let written = written_hashes(true);
+      assert_eq!(written.len(), 7);
+      for ((kind, below, above), (expected_kind, hash)) in written.iter().zip(cli_hashes()) {
+        assert_eq!(*kind, expected_kind);
+        assert_eq!(below, hash, "{kind} below its import");
+        assert_eq!(above, hash, "{kind} above its import");
       }
     }
 
