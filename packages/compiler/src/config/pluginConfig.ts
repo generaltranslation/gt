@@ -146,8 +146,9 @@ export interface PluginConfig
    * templates from `gt-react` by chunk; the translations of other
    * messages, such as `msg` and dictionaries, stay in one file per
    * locale that the page loads when the app starts, and the build says how
-   * many those are. In an app with a dictionary (`dictionary` in
-   * gt.config.json, or a file where the CLI looks for one), the
+   * many those are. In an app with a dictionary (a module that imports a
+   * `/compat` entry, `dictionary` in gt.config.json, or a file where the CLI
+   * looks for one), the
    * translations of messages of plain text stay in that file too, since a
    * dictionary entry with the same text reads them there.
    *

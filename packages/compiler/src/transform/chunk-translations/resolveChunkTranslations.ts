@@ -110,9 +110,11 @@ export type ChunkTranslations = {
   /**
    * Set when the app has a dictionary, whose entries are read from the
    * unsplit file: a message of plain text shares its hash with an entry of
-   * the same text, so its translation stays there too.
+   * the same text, so the translations of `plainText` stay there too.
    */
   dictionary?: true;
+  /** The hashes the build's call sites read whose messages are plain text */
+  plainText?: Set<string>;
 };
 
 /** What a build that splits by module is given. */

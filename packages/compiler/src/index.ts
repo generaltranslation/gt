@@ -41,6 +41,7 @@ import {
 import {
   canImportChunkTranslations,
   finishChunkTranslationsFile,
+  recordDictionaryImports,
   recordRuntimeReader,
   wrapDynamicImports,
 } from './transform/chunk-translations/chunkTranslationsModule';
@@ -461,6 +462,12 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
             readsJsx && holdsSourceJsx(ast) ? lowerJsx(ast) : undefined;
           const jsxAst = lowered?.ast ?? ast;
 
+          if (state.settings.chunkTranslations) {
+            recordDictionaryImports(
+              ast.program,
+              state.settings.chunkTranslations
+            );
+          }
           if (
             state.settings.chunkTranslations &&
             canImportChunkTranslations(ast.program, code)

@@ -41,12 +41,16 @@ type UnsplitState = {
  * The translations of each locale that go into its unsplit file, for the
  * locales that have any: every entry of the locale's translations file whose
  * hash no call site reads from a chunk's file, or that some call site reads
- * from the catalog. A message of code the bundler dropped is in neither set
- * of files, since its call site was compiled to read from a chunk's.
+ * from the catalog, or that a dictionary entry can share. A message of code
+ * the bundler dropped is in neither set of files, since its call site was
+ * compiled to read from a chunk's.
  */
 export function getUnsplitTranslations(
   table: TranslationsTable,
-  build: Pick<ChunkTranslations, 'locales' | 'hashes' | 'unsplit'>
+  build: Pick<
+    ChunkTranslations,
+    'locales' | 'hashes' | 'unsplit' | 'dictionary' | 'plainText'
+  >
 ): Record<string, Record<string, unknown>> {
   const unsplit: Record<string, Record<string, unknown>> = {};
   for (const locale of build.locales) {
@@ -54,7 +58,9 @@ export function getUnsplitTranslations(
       .filter(
         ([hash, translation]) =>
           translation != null &&
-          (!build.hashes.has(hash) || build.unsplit.has(hash))
+          (!build.hashes.has(hash) ||
+            build.unsplit.has(hash) ||
+            (build.dictionary && build.plainText?.has(hash)))
       )
       .sort(([a], [b]) => (a < b ? -1 : 1));
     if (entries.length) unsplit[locale] = Object.fromEntries(entries);
