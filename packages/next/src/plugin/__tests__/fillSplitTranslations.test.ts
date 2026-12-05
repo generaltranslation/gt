@@ -528,13 +528,17 @@ describe('fillSplitTranslations by page', () => {
     expect(read(`${MAPPED}.map`)).toBe(sourceMap('AAAA,6DAAU,0IAAU'));
   });
 
-  it('places nothing in an app where a file may make a page static', () => {
-    write(
+  it.each([
+    [
+      'the pages a static segment file may render with',
       'project/app/cart/@stats/[[...rest]]/default.tsx',
-      "export const dynamic = 'force-static';"
-    );
+      placed(['app/orders/page', [ORDERS_T]], ['app/page', [HOME_T]]),
+    ],
+    ['any page under a static root layout', 'project/app/layout.tsx', placed()],
+  ])('places nothing with %s', (_name, file, result) => {
+    write(file, "export const dynamic = 'force-static';");
     fillSplitTranslations(distDir, pageSegments(), defaultHoistThreshold);
-    expect(read(PAGE_HASHES)).toBe(placed());
+    expect(read(PAGE_HASHES)).toBe(result);
   });
 
   it.each([
@@ -573,15 +577,10 @@ describe('fillSplitTranslations by page', () => {
 
   it.each([
     ['in a comment', `/* ${PAGE_ID_PREFIX}app/orders/page */`],
-    ['as a longer id', segment('app/orders/page/x')],
     ['in another prop', `e(X,{title:"${PAGE_ID_PREFIX}app/orders/page"})`],
     [
       'without its file',
       `e(GtSegment,{id:"${PAGE_ID_PREFIX}app/orders/page"});`,
-    ],
-    [
-      "with another file's name",
-      segment('app/orders/page', 'apps/web/app/other/page'),
     ],
   ])(
     'places nothing with a page whose route holds its id only %s',
@@ -592,21 +591,33 @@ describe('fillSplitTranslations by page', () => {
     }
   );
 
-  // In a project directory named app under the Turbopack root, the plugin
-  // declines the ambiguous app/app/orders/page.tsx and reads the helper
-  // app/orders/page.tsx that page imports as the /orders page.
+  const fill = () =>
+    fillSplitTranslations(distDir, pageSegments(), defaultHoistThreshold);
+
+  // A plugin that read file names from another root than Turbopack's could
+  // wrap the workspace helper app/orders/page.tsx as the /orders page.
   it.each([
-    [
-      'places nothing by the GtSegment of a helper file read as a page',
-      'app/orders/page',
-      WITHOUT_ORDERS,
-    ],
-    [
-      'places by the GtSegment of the page itself',
-      'app/app/orders/page',
-      expected,
-    ],
-  ])('in a project directory named app, %s', (_name, file, result) => {
+    ['a workspace helper named as the page', 'app/orders/page'],
+    ['a longer id', segment('app/orders/page/x')],
+    ["another file's name", 'apps/web/app/other/page'],
+  ])('fails the build on a GtSegment of %s', (_name, file) => {
+    write(
+      'server/chunks/ssr/helper.js',
+      file.startsWith('e(') ? file : segment('app/orders/page', file)
+    );
+    expect(fill).toThrow(
+      /server\/chunks\/ssr\/helper\.js wraps .* as a page, but it is no page of this build.*experimentalSplitTranslations/s
+    );
+  });
+
+  it('fails the build on a GtSegment in a client file', () => {
+    write('static/chunks/helper.js', segment('app/helper/page'));
+    expect(fill).toThrow(
+      /static\/chunks\/helper\.js wraps apps\/web\/app\/helper\/page as a page/
+    );
+  });
+
+  it('places by the GtSegments of a project in a directory named app', () => {
     const project = '[project]/app/';
     writeRoute(
       '/page',
@@ -641,9 +652,9 @@ describe('fillSplitTranslations by page', () => {
       'server/chunks/ssr/cart.js',
       segment('app/%28shop%29/cart/page', 'app/app/%28shop%29/cart/page')
     );
-    write(ORDERS_SERVER, segment('app/orders/page', file));
+    write(ORDERS_SERVER, segment('app/orders/page', 'app/app/orders/page'));
     fillSplitTranslations(distDir, pageSegments(), defaultHoistThreshold);
-    expect(read(PAGE_HASHES)).toBe(result);
+    expect(read(PAGE_HASHES)).toBe(expected);
   });
 
   it("places nothing with a page whose GtSegment is outside its route's files", () => {
@@ -688,15 +699,6 @@ describe('fillSplitTranslations by page', () => {
     expect(read(PAGE_HASHES)).toBe(expected);
   });
 
-  it('places nothing when the manifests list no entries, as under webpack', () => {
-    write(
-      'server/app/orders/page_client-reference-manifest.js',
-      `globalThis.__RSC_MANIFEST = globalThis.__RSC_MANIFEST || {};\nglobalThis.__RSC_MANIFEST["/orders/page"] = {"clientModules":{}};`
-    );
-    fillSplitTranslations(distDir, pageSegments(), defaultHoistThreshold);
-    expect(read(PAGE_HASHES)).toBe(placed());
-  });
-
   const ORDERS_MANIFEST = 'server/app/orders/page_client-reference-manifest.js';
 
   it.each([
@@ -731,11 +733,24 @@ describe('fillSplitTranslations by page', () => {
       (code: string) => code.replace(/\};$/, ''),
     ],
     ['that assigns no manifest', () => ''],
+    [
+      'without entries, as under webpack',
+      () =>
+        `globalThis.__RSC_MANIFEST = globalThis.__RSC_MANIFEST || {};\nglobalThis.__RSC_MANIFEST["/orders/page"] = {"clientModules":{}};`,
+    ],
   ])(
-    'places nothing with any page when one client reference manifest is %s',
+    'when one client reference manifest is %s, fails the build on its GtSegments and places nothing without them',
     (_name, edit) => {
       write(ORDERS_MANIFEST, edit(read(ORDERS_MANIFEST)));
-      fillSplitTranslations(distDir, pageSegments(), defaultHoistThreshold);
+      expect(fill).toThrow(/no page of this build/);
+      for (const file of [
+        'server/chunks/ssr/home.js',
+        ORDERS_SERVER,
+        'server/chunks/ssr/cart.js',
+      ]) {
+        write(file, '');
+      }
+      fill();
       expect(read(PAGE_HASHES)).toBe(placed());
     }
   );

@@ -1408,6 +1408,7 @@ describe('withGTConfig', () => {
       beforeEach(() => {
         vi.stubEnv('TURBOPACK', '1');
         vi.stubEnv('NODE_ENV', 'production');
+        vi.stubEnv('NEXT_PRIVATE_OUTPUT_TRACE_ROOT', '/repo');
       });
 
       it.each([
@@ -1423,6 +1424,7 @@ describe('withGTConfig', () => {
 
           expect(pageSegmentsOf(result)).toEqual({
             appDir,
+            root: '/repo',
             pages: [],
             pageExtensions: ['tsx', 'ts', 'jsx', 'js'],
             idPrefix: PAGE_ID_PREFIX,
@@ -1463,6 +1465,59 @@ describe('withGTConfig', () => {
         expect(pageSegmentsOf(withGTConfig({}, on))).toMatchObject({
           pages: ['app/page.tsx', 'app/orders/page.jsx'],
         });
+      });
+
+      it.each<[name: string, nextConfig: NextConfig, root: string]>([
+        ['the root Next.js would find', {}, '/repo'],
+        ['a turbopack.root alone', { turbopack: { root: '/ws' } }, '/ws'],
+        [
+          'a relative outputFileTracingRoot alone',
+          { outputFileTracingRoot: 'ws' },
+          path.resolve('ws'),
+        ],
+        [
+          'both roots set to one directory',
+          { outputFileTracingRoot: '/ws', turbopack: { root: '/ws/' } },
+          '/ws',
+        ],
+      ])(
+        'pins turbopack.root and outputFileTracingRoot to %s, and passes it to the SWC plugin',
+        (_name, nextConfig, root) => {
+          mockExistingFiles('app');
+
+          const result = withGTConfig(nextConfig, on);
+
+          expect(pageSegmentsOf(result)).toMatchObject({ root });
+          expect(result.outputFileTracingRoot).toBe(root);
+          expect(result.turbopack?.root).toBe(root);
+        }
+      );
+
+      it('pins the root Next.js finds without NEXT_PRIVATE_OUTPUT_TRACE_ROOT: the directory of the lockfile', () => {
+        mockExistingFiles('app');
+        vi.stubEnv('NEXT_PRIVATE_OUTPUT_TRACE_ROOT', '');
+
+        const result = withGTConfig({}, on);
+
+        const root = path.resolve(
+          fileURLToPath(import.meta.url),
+          '../../../../..'
+        );
+        expect(result.outputFileTracingRoot).toBe(root);
+        expect(pageSegmentsOf(result)).toMatchObject({ root });
+      });
+
+      it('wraps no page and keeps both roots when they differ', () => {
+        mockExistingFiles('app');
+
+        const result = withGTConfig(
+          { outputFileTracingRoot: '/a', turbopack: { root: '/b' } },
+          on
+        );
+
+        expect(pageSegmentsOf(result)).toBeUndefined();
+        expect(result.outputFileTracingRoot).toBe('/a');
+        expect(result.turbopack?.root).toBe('/b');
       });
 
       it('passes a hoistThreshold to the build step', async () => {
@@ -1538,14 +1593,17 @@ describe('withGTConfig', () => {
         }
       );
 
-      it('wraps no page when the option is off', () => {
+      it('wraps no page and pins no root when the option is off', () => {
         mockExistingFiles('app');
 
-        expect(
-          pageSegmentsOf(
-            withGTConfig({}, { ...swc, experimentalSplitTranslations: false })
-          )
-        ).toBeUndefined();
+        const result = withGTConfig(
+          {},
+          { ...swc, experimentalSplitTranslations: false }
+        );
+
+        expect(pageSegmentsOf(result)).toBeUndefined();
+        expect(result).not.toHaveProperty('outputFileTracingRoot');
+        expect(result.turbopack).not.toHaveProperty('root');
       });
     });
   });
