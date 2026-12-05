@@ -1,0 +1,161 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import { performance } from 'node:perf_hooks';
+import { setTimeout as delay } from 'node:timers/promises';
+import { benchmarkLocale, type BuiltApp } from './app.ts';
+import { resultPrefix } from './bench-kit/node.ts';
+import { capture, log } from './exec.ts';
+import { translationMarker } from './pseudoTranslate.ts';
+import type { HttpMeasure, NodeMeasure, RefName } from './types.ts';
+
+export type MeasureSettings = {
+  /** Paired requests per page per round. */
+  httpPairs: number;
+  /** Unmeasured requests per page per server before each round. */
+  httpWarmup: number;
+  /** Timed batches per node process. */
+  nodeSamples: number;
+};
+
+export type Server = {
+  ref: RefName;
+  origin: string;
+  child: ChildProcess;
+  stderr: string[];
+};
+
+const requestHeaders = { 'accept-language': benchmarkLocale };
+
+export async function startServer(
+  app: BuiltApp,
+  port: number,
+  readyPath: string
+): Promise<Server> {
+  const child = spawn(
+    'node',
+    ['node_modules/next/dist/bin/next', 'start', '-p', String(port)],
+    {
+      cwd: app.dir,
+      env: {
+        ...process.env,
+        NODE_ENV: 'production',
+        NEXT_TELEMETRY_DISABLED: '1',
+      },
+      stdio: ['ignore', 'ignore', 'pipe'],
+    }
+  );
+  const stderr: string[] = [];
+  child.stderr?.on('data', (chunk: Buffer) => {
+    stderr.push(chunk.toString());
+    process.stderr.write(chunk);
+  });
+  const origin = `http://127.0.0.1:${port}`;
+  const deadline = Date.now() + 60_000;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null) break;
+    try {
+      const response = await fetch(`${origin}${readyPath}`, {
+        headers: requestHeaders,
+      });
+      await response.arrayBuffer();
+      return { ref: app.ref.name, origin, child, stderr };
+    } catch {
+      await delay(200);
+    }
+  }
+  child.kill('SIGKILL');
+  throw new Error(`The ${app.ref.name} server on port ${port} did not start`);
+}
+
+export async function stopServer(server: Server): Promise<void> {
+  if (server.child.exitCode !== null) return;
+  const exited = new Promise((resolve) => server.child.once('exit', resolve));
+  server.child.kill('SIGTERM');
+  await Promise.race([exited, delay(5000)]);
+  if (server.child.exitCode === null) server.child.kill('SIGKILL');
+}
+
+async function request(server: Server, path: string): Promise<number> {
+  const start = performance.now();
+  const response = await fetch(`${server.origin}${path}`, {
+    headers: requestHeaders,
+  });
+  await response.text();
+  const elapsed = performance.now() - start;
+  if (response.status !== 200) {
+    throw new Error(`${path} answered ${response.status} on ${server.ref}`);
+  }
+  return elapsed;
+}
+
+/** Throws unless the page renders, shows translated text and logs no GT diagnostic. */
+export async function checkPage(server: Server, path: string): Promise<void> {
+  const logged = server.stderr.length;
+  const response = await fetch(`${server.origin}${path}`, {
+    headers: requestHeaders,
+  });
+  const body = await response.text();
+  if (response.status !== 200) {
+    throw new Error(`${path} answered ${response.status} on ${server.ref}`);
+  }
+  if (!body.includes(translationMarker)) {
+    throw new Error(`${path} rendered no translated text on ${server.ref}`);
+  }
+  await delay(100);
+  if (server.stderr.slice(logged).some((chunk) => /\bgt-[a-z]/.test(chunk))) {
+    throw new Error(`${path} logged a GT diagnostic on ${server.ref}`);
+  }
+}
+
+export async function warmUp(
+  servers: Server[],
+  measure: HttpMeasure,
+  settings: MeasureSettings
+): Promise<void> {
+  for (let index = 0; index < settings.httpWarmup; index++) {
+    for (const server of servers) await request(server, measure.path);
+  }
+}
+
+/** Requests the page from both servers in pairs, in a random order within each pair. */
+export async function measureHttp(
+  servers: Record<RefName, Server>,
+  measure: HttpMeasure,
+  settings: MeasureSettings
+): Promise<Record<RefName, number[]>> {
+  const samples: Record<RefName, number[]> = { base: [], head: [] };
+  for (let index = 0; index < settings.httpPairs; index++) {
+    const order: RefName[] =
+      Math.random() < 0.5 ? ['base', 'head'] : ['head', 'base'];
+    for (const ref of order) {
+      samples[ref].push(await request(servers[ref], measure.path));
+    }
+  }
+  return samples;
+}
+
+/** Runs the measure's program in a fresh process. */
+export async function measureNode(
+  app: BuiltApp,
+  measure: NodeMeasure,
+  settings: MeasureSettings
+): Promise<number[]> {
+  const result = await capture('node', [app.nodePrograms[measure.entry]], {
+    cwd: app.dir,
+    env: {
+      NODE_ENV: 'production',
+      BENCH_SAMPLES: String(settings.nodeSamples),
+      ...measure.env,
+    },
+  });
+  const line = result.stdout
+    .split('\n')
+    .find((candidate) => candidate.startsWith(resultPrefix));
+  if (result.code !== 0 || !line) {
+    log(result.stdout);
+    log(result.stderr);
+    throw new Error(
+      `${measure.entry} exited with ${result.code} on ${app.ref.name}`
+    );
+  }
+  return JSON.parse(line.slice(resultPrefix.length)) as number[];
+}
