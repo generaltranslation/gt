@@ -729,8 +729,8 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
   const splitTranslationsCompiler: NextCompilerConfig = {
     ...userCompiler,
     runAfterProductionCompile: async (metadata) => {
-      await userCompiler.runAfterProductionCompile?.(metadata);
       fillServerOnlyHashes(metadata.distDir);
+      await userCompiler.runAfterProductionCompile?.(metadata);
     },
   };
 
