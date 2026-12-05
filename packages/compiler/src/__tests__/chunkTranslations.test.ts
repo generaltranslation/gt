@@ -608,6 +608,9 @@ export const { a } = await import(\`./a.js\`);`,
       ['a name in any script', 'props.译`Hi ${x}`'],
       ['a property named like a keyword', 'a.return`Hi ${x}`'],
       ['a comment', 'r.t/*! c */`Hi ${x}`'],
+      ['a minified name `of`', 'const of=r();of`Hi ${x}`'],
+      ['a minified name `await`', 'var await=r();await`Hi ${x}`'],
+      ['a minified name `yield`', 'var yield=r();yield`Hi ${x}`'],
     ])('finds the head of a template that %s tags', (_name, code) => {
       expect(findMessageReaders(code).heads).toEqual(new Set(['Hi ']));
     });

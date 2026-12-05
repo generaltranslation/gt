@@ -25,9 +25,10 @@ const PINNED = new RegExp(
 );
 const LITERALS = new RegExp(`(?=(${STRING}|${TEMPLATE_HEAD}))`, 'g');
 // What can precede a template only when no message reader tags it: punctuation,
-// a block, a string, an escape, or a keyword such as `return`
+// a block, a string, an escape, or a reserved word such as `return` (never
+// `of`, `await` or `yield`, which a minifier may use as a tag's name)
 const UNTAGGED =
-  /(?:[([{}"',;:?=+\-*%!~&|^<>\\]|(?<=[^\p{ID_Continue}$.#])(?:await|case|delete|do|else|in|instanceof|of|return|throw|typeof|void|yield))\s*$/u;
+  /(?:[([{}"',;:?=+\-*%!~&|^<>\\]|(?<=[^\p{ID_Continue}$.#])(?:case|delete|do|else|in|instanceof|return|throw|typeof|void))\s*$/u;
 const ESCAPE =
   /\\(?:u\{([0-9a-fA-F]+)\}|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|(\r\n|[\s\S]))|\r\n?/g;
 const ESCAPED: Record<string, string> = {
