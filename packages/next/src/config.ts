@@ -145,6 +145,22 @@ function getPageSegmentsAppDir(nextConfig: NextConfig): string | undefined {
   );
 }
 
+// Turbopack names files from the root Next.js resolves after this config
+// runs, in the same order; a Next.js without that lookup wraps no page.
+function getTurbopackRoot(nextConfig: NextConfig): string | undefined {
+  const root = nextConfig.outputFileTracingRoot || nextConfig.turbopack?.root;
+  if (root) return path.resolve(root);
+  try {
+    return (
+      nodeRequire('next/dist/lib/find-root') as {
+        findRootDirAndLockFiles: (cwd: string) => { rootDir: string };
+      }
+    ).findRootDirAndLockFiles(process.cwd()).rootDir;
+  } catch {
+    return undefined;
+  }
+}
+
 function isThenable(value: unknown): value is PromiseLike<NextConfig> {
   return (
     typeof value === 'object' &&
@@ -731,25 +747,32 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
   const pageSegmentsAppDir = splitTranslations
     ? getPageSegmentsAppDir(internalNextConfig)
     : undefined;
-  const pageSegments: PageSegments | undefined = pageSegmentsAppDir
-    ? {
-        appDir: pageSegmentsAppDir,
-        pageExtensions:
-          internalNextConfig.pageExtensions ??
-          (
-            nodeRequire(
-              'next/dist/server/config-shared'
-            ) as typeof import('next/dist/server/config-shared')
-          ).defaultConfig.pageExtensions!,
-      }
-    : undefined;
+  const turbopackRoot =
+    pageSegmentsAppDir && getTurbopackRoot(internalNextConfig);
+  const pageSegments: PageSegments | undefined =
+    pageSegmentsAppDir && turbopackRoot
+      ? {
+          appDir: pageSegmentsAppDir,
+          pageExtensions:
+            internalNextConfig.pageExtensions ??
+            (
+              nodeRequire(
+                'next/dist/server/config-shared'
+              ) as typeof import('next/dist/server/config-shared')
+            ).defaultConfig.pageExtensions!,
+        }
+      : undefined;
 
   const swcPluginOptions: Record<string, unknown> = {
     ...compilerOptions,
     autoderiveJsx: loadedConfig.files?.gt?.parsingFlags?.autoderive ?? false,
     ...(splitTranslations && { splitTranslations }),
     ...(pageSegments && {
-      pageSegments: { ...pageSegments, idPrefix: PAGE_ID_PREFIX },
+      pageSegments: {
+        ...pageSegments,
+        root: turbopackRoot,
+        idPrefix: PAGE_ID_PREFIX,
+      },
     }),
   };
 
