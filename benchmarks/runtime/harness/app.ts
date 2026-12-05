@@ -24,6 +24,11 @@ export type BuiltApp = {
   nodePrograms: Record<string, string>;
 };
 
+/** The built CLI of a ref's checkout, which writes the app's source catalog. */
+export function cliEntry(root: string): string {
+  return join(root, 'packages', 'cli', 'dist', 'main.js');
+}
+
 export function nodeProgramPath(measure: NodeMeasure): string {
   return join('node-dist', measure.entry.replace(/\.[jt]sx?$/, '.mjs'));
 }
@@ -90,7 +95,7 @@ export function buildApp(
     cwd: dir,
     env,
   });
-  run('node', [join(ref.root, 'packages/cli/bin/main.js'), 'generate'], {
+  run('node', [cliEntry(ref.root), 'generate'], {
     cwd: dir,
     env,
   });

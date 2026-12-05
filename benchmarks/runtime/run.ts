@@ -3,12 +3,18 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { buildApp, nodeProgramPath, type BuiltApp } from './harness/app.ts';
+import {
+  buildApp,
+  cliEntry,
+  nodeProgramPath,
+  type BuiltApp,
+} from './harness/app.ts';
 import { log, section } from './harness/exec.ts';
 import {
   checkPage,
   measureHttp,
   measureNode,
+  startAll,
   startServer,
   stopServer,
   warmUp,
@@ -16,6 +22,7 @@ import {
   type Server,
 } from './harness/measure.ts';
 import {
+  buildRef,
   checkoutBase,
   describeRef,
   prepareRef,
@@ -121,14 +128,24 @@ function prepare(): Record<RefName, BuiltApp> {
         base: readStoredRef(resolve(refsFrom), 'base'),
       }
     : prepareRefs();
-  const apps = {
-    head: buildApp(refs.head, benchmarks, workDir),
-    base: buildApp(refs.base, benchmarks, workDir),
-  };
-  if (!refsFrom && !options['keep-base']) {
-    removeBaseCheckout(repoRoot, refs.base.root);
+  // The base app runs the base's own CLI, so a reused base checkout that cleanup removed is restored from the saved build cache.
+  const restored =
+    refsFrom !== undefined && !existsSync(cliEntry(refs.base.root));
+  try {
+    if (restored) {
+      section(`Restoring the base checkout (${refs.base.label})`);
+      checkoutBase(repoRoot, refs.base.sha, refs.base.root);
+      buildRef(refs.base.root, join(resolve(refsFrom), 'turbo-cache'), true);
+    }
+    return {
+      head: buildApp(refs.head, benchmarks, workDir),
+      base: buildApp(refs.base, benchmarks, workDir),
+    };
+  } finally {
+    if ((!refsFrom || restored) && !options['keep-base']) {
+      removeBaseCheckout(repoRoot, refs.base.root);
+    }
   }
-  return apps;
 }
 
 async function measureAll(
@@ -151,18 +168,22 @@ async function measureAll(
         httpResults[0].measure.kind === 'http'
           ? httpResults[0].measure.path
           : '/';
-      const servers: Record<RefName, Server> = {
-        base: await startServer(apps.base, ports.base, readyPath),
-        head: await startServer(apps.head, ports.head, readyPath),
-      };
+      const [base, head] = await startAll(
+        [
+          () => startServer(apps.base, ports.base, readyPath),
+          () => startServer(apps.head, ports.head, readyPath),
+        ],
+        stopServer
+      );
+      const servers: Record<RefName, Server> = { base, head };
       try {
         for (const result of httpResults) {
           if (result.error || result.measure.kind !== 'http') continue;
           const measure = result.measure;
           try {
             if (round === 0) {
-              await checkPage(servers.base, measure.path);
-              await checkPage(servers.head, measure.path);
+              await checkPage(servers.base, measure);
+              await checkPage(servers.head, measure);
             }
             await warmUp(Object.values(servers), measure, settings);
             result.rounds.push(await measureHttp(servers, measure, settings));

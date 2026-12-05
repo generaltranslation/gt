@@ -32,5 +32,7 @@ ${paragraphs()}
 }
 `,
   }),
-  measures: [{ kind: 'http', label: 'RSC page', path: '/t-rsc' }],
+  measures: [
+    { kind: 'http', label: 'RSC page', path: '/t-rsc', messages: count },
+  ],
 };

@@ -3,6 +3,8 @@ export type HttpMeasure = {
   kind: 'http';
   label: string;
   path: string;
+  /** Translated messages the page renders, each showing the marker once in its rendered text. */
+  messages: number;
 };
 
 /**

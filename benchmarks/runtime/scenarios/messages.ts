@@ -131,7 +131,17 @@ ${renders()}
 `,
   }),
   measures: [
-    { kind: 'http', label: 'getMessages() (server)', path: '/messages/server' },
-    { kind: 'http', label: 'useMessages() (client)', path: '/messages/client' },
+    {
+      kind: 'http',
+      label: 'getMessages() (server)',
+      path: '/messages/server',
+      messages: sections * entries.length * rowCount,
+    },
+    {
+      kind: 'http',
+      label: 'useMessages() (client)',
+      path: '/messages/client',
+      messages: sections * entries.length * rowCount,
+    },
   ],
 };

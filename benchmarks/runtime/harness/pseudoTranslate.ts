@@ -1,27 +1,50 @@
-/** Text that every translated string starts with, so output can be checked for translations. */
+/** Text that starts each translated message, so output can be checked for translations. */
 export const translationMarker = '‹fr›';
 
-type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | Json[]
+  | { [key: string]: Json };
+
+type Marked = { value: Json; marked: boolean };
 
 const branchKinds = new Set(['select', 'plural', 'selectordinal']);
 
-function prefix(text: string): string {
-  return `${translationMarker}${text}`;
+/**
+ * Marks the first text of message content: text, a `<T>` element (children
+ * under `c`), or a list of text, elements and placeholders (arrays).
+ */
+function markContent(content: Json): Marked {
+  if (typeof content === 'string') {
+    return { value: `${translationMarker}${content}`, marked: true };
+  }
+  if (Array.isArray(content)) {
+    let marked = false;
+    const value = content.map((child) => {
+      if (marked) return child;
+      const result = Array.isArray(child)
+        ? markPlaceholder(child)
+        : markContent(child);
+      marked = result.marked;
+      return result.value;
+    });
+    return { value, marked };
+  }
+  if (content && typeof content === 'object' && 'c' in content) {
+    const children = markContent(content.c);
+    return {
+      value: { ...content, c: children.value },
+      marked: children.marked,
+    };
+  }
+  return { value: content, marked: false };
 }
 
-/** A message's content: text, or a list of text, placeholder nodes (arrays) and `<T>` elements (objects). */
-function translateTree(content: Json): Json {
-  if (typeof content === 'string') return prefix(content);
-  if (!Array.isArray(content)) return content;
-  return content.map((child) => {
-    if (typeof child === 'string') return prefix(child);
-    if (Array.isArray(child)) return translateNode(child);
-    return translateJsx(child);
-  });
-}
-
-/** A placeholder: `[name]`, `[name, format, style?]`, `[name, branchKind, branches]` or `[name, 'tag', content]`. */
-function translateNode(node: Json[]): Json {
+/** `[name]`, `[name, format, style?]`, `[name, branchKind, branches]` or `[name, 'tag', content]`; each branch is marked, since only one renders. */
+function markPlaceholder(node: Json[]): Marked {
   const [name, kind, argument, ...rest] = node;
   if (
     typeof kind === 'string' &&
@@ -30,37 +53,33 @@ function translateNode(node: Json[]): Json {
     typeof argument === 'object' &&
     !Array.isArray(argument)
   ) {
-    const branches = Object.fromEntries(
-      Object.entries(argument).map(([key, value]) => [
-        key,
-        translateTree(value),
-      ])
+    const branches = Object.entries(argument).map(
+      ([key, branch]) => [key, markContent(branch)] as const
     );
-    return [name, kind, branches, ...rest];
+    return {
+      value: [
+        name,
+        kind,
+        Object.fromEntries(branches.map(([key, { value }]) => [key, value])),
+        ...rest,
+      ],
+      marked: branches.some(([, { marked }]) => marked),
+    };
   }
-  if (kind === 'tag') return [name, kind, translateTree(argument), ...rest];
-  return node;
-}
-
-/** `<T>` content: text, elements, or a list of both; an element's children sit under `c`. */
-function translateJsx(content: Json): Json {
-  if (typeof content === 'string') return prefix(content);
-  if (Array.isArray(content)) return content.map(translateJsx);
-  if (content && typeof content === 'object') {
-    return Object.fromEntries(
-      Object.entries(content).map(([key, value]) => [
-        key,
-        key === 'c' ? translateJsx(value) : value,
-      ])
-    );
+  if (kind === 'tag') {
+    const content = markContent(argument);
+    return {
+      value: [name, kind, content.value, ...rest],
+      marked: content.marked,
+    };
   }
-  return content;
+  return { value: node, marked: false };
 }
 
 /**
- * Prefixes the text of each message in a source catalog that `gt generate`
- * wrote, keeping placeholders intact: a string or array entry is a message
- * tree, an object entry is `<T>` content.
+ * Marks the first text of each message in a source catalog that `gt generate`
+ * wrote, keeping placeholders intact, so a rendered message shows the marker
+ * once.
  */
 export function pseudoTranslate(
   catalog: Record<string, Json>
@@ -68,9 +87,16 @@ export function pseudoTranslate(
   return Object.fromEntries(
     Object.entries(catalog).map(([hash, entry]) => [
       hash,
-      typeof entry === 'object' && entry !== null && !Array.isArray(entry)
-        ? translateJsx(entry)
-        : translateTree(entry),
+      markContent(entry).value,
     ])
   );
+}
+
+/** Counts translated messages in a page's rendered text, leaving out scripts, styles and templates, where a serialized catalog can sit. */
+export function countRenderedTranslations(html: string): number {
+  const rendered = html.replace(
+    /<(script|style|template)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
+    ''
+  );
+  return rendered.split(translationMarker).length - 1;
 }

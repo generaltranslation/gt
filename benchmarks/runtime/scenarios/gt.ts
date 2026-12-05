@@ -90,7 +90,17 @@ ${messages('Client notice')}
 `,
   }),
   measures: [
-    { kind: 'http', label: 'getGT() (server)', path: '/gt/server' },
-    { kind: 'http', label: 'useGT() (client)', path: '/gt/client' },
+    {
+      kind: 'http',
+      label: 'getGT() (server)',
+      path: '/gt/server',
+      messages: messageCount * rowCount,
+    },
+    {
+      kind: 'http',
+      label: 'useGT() (client)',
+      path: '/gt/client',
+      messages: messageCount * rowCount,
+    },
   ],
 };

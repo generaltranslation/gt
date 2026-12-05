@@ -25,13 +25,16 @@ tree, uncommitted changes included. The report is printed and written to
 2. **One app per ref.** Each ref gets a copy of `app-template/` with every
    scenario's files, its own tarballs (pnpm overrides pin the whole workspace
    closure) and the same pinned third-party versions. The ref's own CLI runs
-   `gt generate`, the `fr` catalog is pseudo-translated (`‹fr›` prefix), and
+   `gt generate`, the `fr` catalog is pseudo-translated (`‹fr›` before each
+   message's first text), and
    `next build --webpack` compiles the app through the ref's Babel compiler
    (`experimentalCompilerOptions: { type: 'babel' }`), so `<T>` hashes and
    `t` messages are precomputed as each ref would ship them. Node programs
    are bundled with esbuild and the ref's compiler plugin.
 3. **Interleaved rounds.** Each round starts fresh `next start` servers for both
-   refs, checks each page renders translated text, warms up, then requests
+   refs, checks that each page's rendered text (scripts left out, since they
+   can carry the catalog) shows the marker exactly once per expected message,
+   warms up, then requests
    every page from base and head in pairs (random order within a pair) with
    `Accept-Language: fr`. A page that logs a GT diagnostic (for example a
    translation that fails to format and falls back to the source) fails its
@@ -48,22 +51,22 @@ tree, uncommitted changes included. The report is printed and written to
 
 ## Options
 
-| Flag                    | Default                    | Meaning                                                        |
-| ----------------------- | -------------------------- | -------------------------------------------------------------- |
-| `--base <ref>`          | `origin/samsara`           | Compare against the merge base of this ref and `HEAD`          |
-| `--rounds <n>`          | `5`                        | Rounds of fresh processes                                      |
-| `--pairs <n>`           | `30`                       | Base/head request pairs per page per round                     |
-| `--warmup <n>`          | `20`                       | Unmeasured requests per page per server per round              |
-| `--node-samples <n>`    | `25`                       | Timed batches per node process                                 |
-| `--threshold <percent>` | `10`                       | Flag slowdowns above this                                      |
-| `--only <id,...>`       | all                        | Run only these benchmarks                                      |
-| `--work-dir <dir>`      | `$TMPDIR/gt-runtime-bench` | Where worktrees, tarballs, apps and results go                 |
-| `--out <dir>`           | `<work dir>/results`       | Where the report goes                                          |
-| `--install-head`        | off                        | Run `pnpm install` in the head checkout first                  |
-| `--keep-base`           | off                        | Keep the base worktree for the next run                        |
-| `--refs-from <dir>`     | none                       | Reuse the packed refs of an earlier run; rebuild only the apps |
-| `--skip-build`          | off                        | Measure the apps an earlier run built                          |
-| `--port <n>`            | `3901`                     | Base server port; the head uses the next one                   |
+| Flag                    | Default                    | Meaning                                                                                            |
+| ----------------------- | -------------------------- | -------------------------------------------------------------------------------------------------- |
+| `--base <ref>`          | `origin/samsara`           | Compare against the merge base of this ref and `HEAD`                                              |
+| `--rounds <n>`          | `5`                        | Rounds of fresh processes                                                                          |
+| `--pairs <n>`           | `30`                       | Base/head request pairs per page per round                                                         |
+| `--warmup <n>`          | `20`                       | Unmeasured requests per page per server per round                                                  |
+| `--node-samples <n>`    | `25`                       | Timed batches per node process                                                                     |
+| `--threshold <percent>` | `10`                       | Flag slowdowns above this                                                                          |
+| `--only <id,...>`       | all                        | Run only these benchmarks                                                                          |
+| `--work-dir <dir>`      | `$TMPDIR/gt-runtime-bench` | Where worktrees, tarballs, apps and results go                                                     |
+| `--out <dir>`           | `<work dir>/results`       | Where the report goes                                                                              |
+| `--install-head`        | off                        | Run `pnpm install` in the head checkout first                                                      |
+| `--keep-base`           | off                        | Keep the base worktree for the next run                                                            |
+| `--refs-from <dir>`     | none                       | Reuse the packed refs of an earlier run (restoring a removed base checkout); rebuild only the apps |
+| `--skip-build`          | off                        | Measure the apps an earlier run built                                                              |
+| `--port <n>`            | `3901`                     | Base server port; the head uses the next one                                                       |
 
 ## Benchmarks
 
@@ -85,8 +88,10 @@ A benchmark is a `Benchmark` (`harness/types.ts`) exported as `benchmark` from
   Pages go under `app/<id>/`, node programs under `node/<id>/`. `gt generate`
   scans only `app/`, `components/`, `pages/` and `src/`, so messages a node
   program uses go under `components/<id>/`.
-- `measures` lists what to time. An `http` measure names a page path; the page
-  must render some translated text, or the run reports the row as failed. A
+- `measures` lists what to time. An `http` measure names a page path and the
+  number of translated messages the page renders (`messages`); any other count
+  of rendered markers fails the row, which catches messages that fall back to
+  source text. A
   `node` measure names an entry that calls `runNodeBench(operation)` from
   `bench-kit/node` once; `env` sets environment variables for its process.
   The program is bundled with external packages, so it imports

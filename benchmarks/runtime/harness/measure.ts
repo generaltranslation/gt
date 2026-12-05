@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { benchmarkLocale, type BuiltApp } from './app.ts';
 import { resultPrefix } from './bench-kit/node.ts';
 import { capture, log } from './exec.ts';
-import { translationMarker } from './pseudoTranslate.ts';
+import { countRenderedTranslations } from './pseudoTranslate.ts';
 import type { HttpMeasure, NodeMeasure, RefName } from './types.ts';
 
 export type MeasureSettings = {
@@ -66,6 +66,20 @@ export async function startServer(
   throw new Error(`The ${app.ref.name} server on port ${port} did not start`);
 }
 
+export async function startAll<T>(
+  starters: (() => Promise<T>)[],
+  stop: (started: T) => Promise<void>
+): Promise<T[]> {
+  const started: T[] = [];
+  try {
+    for (const start of starters) started.push(await start());
+  } catch (error) {
+    await Promise.all(started.map(stop));
+    throw error;
+  }
+  return started;
+}
+
 export async function stopServer(server: Server): Promise<void> {
   if (server.child.exitCode !== null) return;
   const exited = new Promise((resolve) => server.child.once('exit', resolve));
@@ -87,8 +101,11 @@ async function request(server: Server, path: string): Promise<number> {
   return elapsed;
 }
 
-/** Throws unless the page renders, shows translated text and logs no GT diagnostic. */
-export async function checkPage(server: Server, path: string): Promise<void> {
+/** Throws unless the page renders every message translated and logs no GT diagnostic. */
+export async function checkPage(
+  server: Server,
+  { path, messages }: HttpMeasure
+): Promise<void> {
   const logged = server.stderr.length;
   const response = await fetch(`${server.origin}${path}`, {
     headers: requestHeaders,
@@ -97,8 +114,11 @@ export async function checkPage(server: Server, path: string): Promise<void> {
   if (response.status !== 200) {
     throw new Error(`${path} answered ${response.status} on ${server.ref}`);
   }
-  if (!body.includes(translationMarker)) {
-    throw new Error(`${path} rendered no translated text on ${server.ref}`);
+  const translated = countRenderedTranslations(body);
+  if (translated !== messages) {
+    throw new Error(
+      `${path} rendered ${translated} of ${messages} messages translated on ${server.ref}`
+    );
   }
   await delay(100);
   if (server.stderr.slice(logged).some((chunk) => /\bgt-[a-z]/.test(chunk))) {

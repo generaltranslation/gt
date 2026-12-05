@@ -14,6 +14,7 @@ const rootPackages = ['gt-next', 'gt-i18n', '@generaltranslation/compiler'];
 
 export type PreparedRef = {
   name: RefName;
+  sha: string;
   label: string;
   root: string;
   tarballs: Record<string, string>;
@@ -167,6 +168,10 @@ export function prepareRef(options: {
   turboCacheDir: string;
   install: boolean;
 }): PreparedRef {
+  const sha = run('git', ['rev-parse', 'HEAD'], {
+    cwd: options.root,
+    quiet: true,
+  }).trim();
   const label = describeRef(options.root);
   section(`Building ${options.name} (${label})`);
   buildRef(options.root, options.turboCacheDir, options.install);
@@ -174,5 +179,5 @@ export function prepareRef(options: {
     options.root,
     join(options.workDir, options.name, 'tarballs')
   );
-  return { name: options.name, label, root: options.root, tarballs };
+  return { name: options.name, sha, label, root: options.root, tarballs };
 }

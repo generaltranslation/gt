@@ -41,6 +41,11 @@ ${paragraphs()}
 `,
   }),
   measures: [
-    { kind: 'http', label: 'client component (SSR)', path: '/t-client' },
+    {
+      kind: 'http',
+      label: 'client component (SSR)',
+      path: '/t-client',
+      messages: count,
+    },
   ],
 };
