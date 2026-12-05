@@ -25,6 +25,7 @@ import {
   isScenarioFailed,
   sideFailures,
 } from './lib/runner/correctness.mjs';
+import { documentLang } from './lib/runner/html.mjs';
 import {
   createAgent,
   followRedirect,
@@ -223,12 +224,15 @@ async function main() {
     const afterReady = await treeRss(SIDES.map((side) => servers[side].pid));
 
     const resolved = bySide(() => new Map());
-    const pagePath = async (side, path, headers) => {
+    const servedPage = async (side, path, headers) => {
       if (!resolved[side].has(path)) {
-        resolved[side].set(
-          path,
-          await followRedirect(servers[side].origin, path, { headers })
-        );
+        const page = await followRedirect(servers[side].origin, path, {
+          headers,
+        });
+        resolved[side].set(path, {
+          path: page.path,
+          lang: documentLang(page.response.body.toString('utf8')),
+        });
       }
       return resolved[side].get(path);
     };
@@ -238,12 +242,16 @@ async function main() {
         const agent = createAgent();
         const fetchDoc = async (path, locale) => {
           const headers = { 'accept-language': locale };
-          const finalPath = await pagePath(side, path, headers);
+          const { path: finalPath } = await servedPage(side, path, headers);
           const response = await request(
             `${servers[side].origin}${finalPath}`,
             { agent, headers }
           );
-          return { ...response, path: finalPath };
+          return {
+            ...response,
+            path: finalPath,
+            lang: documentLang(response.body.toString('utf8')),
+          };
         };
         const html = {};
         const routeJs = {};
@@ -256,9 +264,20 @@ async function main() {
                 : localized(locale, routes[kind]);
             const response = await fetchDoc(path, locale);
             const text = response.body.toString('utf8');
+            const canary =
+              locale === defaultLocale
+                ? manifests[side].canaries.server
+                : manifests[side].translations?.pseudo?.[locale]?.server;
             html[`${kind} ${locale}`] = {
               path: response.path,
               status: response.status,
+              locale,
+              lang: response.lang,
+              translated: checkCanaries({
+                html: text,
+                expected: { server: canary },
+                label: locale,
+              })[0].found,
               nextjsCache: response.headers['x-nextjs-cache'],
               prerender: response.headers['x-nextjs-prerender'],
               ...compressedSizes(response.body),
@@ -267,6 +286,9 @@ async function main() {
               routeJs[kind] = {
                 path: response.path,
                 status: response.status,
+                locale,
+                lang: response.lang,
+                translated: html[`${kind} ${locale}`].translated,
                 ...firstLoadJs(apps[side], text),
               };
               if (kind === 'heavyStatic') assetPath = firstStaticChunk(text);
@@ -350,15 +372,20 @@ async function main() {
     });
     for (const scenario of scenarios) {
       if (scenario.middleware || scenario.staticAsset) continue;
-      scenario.pathBySide = await bySideAsync((side) =>
-        pagePath(side, scenario.path, scenario.headers)
+      const pages = await bySideAsync((side) =>
+        servedPage(side, scenario.path, scenario.headers)
       );
+      scenario.pathBySide = bySide((side) => pages[side].path);
+      scenario.servedLang = bySide((side) => pages[side].lang);
     }
     const pagePaths = bySide((side) => Object.fromEntries(resolved[side]));
     for (const side of SIDES) {
-      for (const [path, finalPath] of Object.entries(pagePaths[side])) {
-        if (path !== finalPath)
-          log(`  ${side}: ${path} redirects to ${finalPath}`);
+      for (const [path, page] of Object.entries(pagePaths[side])) {
+        if (path !== page.path) {
+          log(
+            `  ${side}: ${path} redirects to ${page.path} (lang ${page.lang})`
+          );
+        }
       }
     }
     const sampler = sampleRss(
@@ -387,6 +414,8 @@ async function main() {
         path: scenario.path,
         pathBySide: scenario.pathBySide,
         headers: scenario.headers,
+        locale: scenario.locale,
+        servedLang: scenario.servedLang,
         expectStatus: scenario.expectStatus,
         ...result,
       });

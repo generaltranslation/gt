@@ -1,4 +1,4 @@
-import { isOkStatus, isScenarioFailed, sideFailures } from './correctness.mjs';
+import { isScenarioFailed, pageProblem, sideFailures } from './correctness.mjs';
 import { pctChange } from './stats.mjs';
 
 const formatters = {
@@ -24,7 +24,7 @@ function formatDelta(base, head) {
 }
 
 function served(page) {
-  return page && isOkStatus(page.status) ? page : undefined;
+  return page && !pageProblem(page) ? page : undefined;
 }
 
 function sizeRows(label, base, head) {

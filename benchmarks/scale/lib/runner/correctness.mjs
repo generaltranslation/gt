@@ -19,7 +19,22 @@ export function checkCanaries({ html, expected, label }) {
   }));
 }
 
+function localeProblem(lang, locale) {
+  if (locale === undefined || lang?.toLowerCase() === locale.toLowerCase()) {
+    return undefined;
+  }
+  return `served lang "${lang}", expected ${locale}`;
+}
+
 function scenarioFailure(scenario, side) {
+  const wrongLocale = localeProblem(
+    scenario.servedLang?.[side],
+    scenario.locale
+  );
+  if (wrongLocale) {
+    const path = scenario.pathBySide?.[side] ?? scenario.path;
+    return `${scenario.name}: ${path} ${wrongLocale}`;
+  }
   const { statuses, unexpectedCount } = scenario[side];
   if (!unexpectedCount) return undefined;
   const total = Object.values(statuses).reduce((sum, count) => sum + count, 0);
@@ -30,20 +45,27 @@ function scenarioFailure(scenario, side) {
 }
 
 export function isScenarioFailed(scenario, side) {
-  return scenario[side].unexpectedCount > 0;
+  return scenarioFailure(scenario, side) !== undefined;
 }
 
-export function isOkStatus(status) {
-  return status >= 200 && status < 300;
+export function pageProblem(page) {
+  if (page.status < 200 || page.status >= 300) {
+    return `${page.path}: status ${page.status}`;
+  }
+  const wrongLocale = localeProblem(page.lang, page.locale);
+  if (wrongLocale) return `${page.path}: ${wrongLocale}`;
+  if (page.translated === false) {
+    return `${page.path}: layout canary is not in ${page.locale}`;
+  }
+  return undefined;
 }
 
 export function sideFailures(results, side) {
   return [
     ...Object.entries(results.html[side])
-      .filter(([, page]) => !isOkStatus(page.status))
-      .map(
-        ([name, page]) => `${name} document ${page.path}: status ${page.status}`
-      ),
+      .map(([name, page]) => [name, pageProblem(page)])
+      .filter(([, problem]) => problem)
+      .map(([name, problem]) => `${name} document ${problem}`),
     ...results.correctness[side].checks
       .filter((check) => !check.found)
       .map(

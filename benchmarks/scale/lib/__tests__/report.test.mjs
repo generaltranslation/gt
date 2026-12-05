@@ -23,15 +23,30 @@ function results({
   };
 }
 
-it('reports a scenario with unexpected statuses as failed, not as timings', () => {
+it.each([
+  [
+    'light fr: 10 of 10 responses had status 500, expected 200',
+    {
+      servedLang: { base: 'fr', head: 'fr' },
+      head: { statuses: { 500: 10 }, unexpectedCount: 10 },
+    },
+  ],
+  [
+    'light fr: /a served lang "en", expected fr',
+    { servedLang: { base: 'fr', head: 'en' } },
+  ],
+])('reports a failed scenario without its timings: %s', (message, failure) => {
   const timing = { p50: 2 };
   const failed = results({
     latency: [
       {
         name: 'light fr',
+        locale: 'fr',
         expectStatus: 200,
+        pathBySide: { head: '/a' },
         base: timing,
-        head: { ...timing, statuses: { 500: 10 }, unexpectedCount: 10 },
+        servedLang: failure.servedLang,
+        head: { ...timing, ...failure.head },
       },
     ],
   });
@@ -40,7 +55,7 @@ it('reports a scenario with unexpected statuses as failed, not as timings', () =
   );
   expect([row.base, row.head]).toEqual([2, undefined]);
   expect(markdownReport(failed)).toContain(
-    'Correctness: base passed, head FAILED (light fr: 10 of 10 responses had status 500, expected 200).'
+    `Correctness: base passed, head FAILED (${message}).`
   );
 });
 
@@ -54,19 +69,33 @@ it('notes an SWC plugin that was not built instead of comparing hashes', () => {
   );
 });
 
-it('reports a document with an error status as failed, not as its size', () => {
-  const page = { path: '/fr/a', status: 200, raw: 4096 };
+it.each([
+  ['heavyStatic fr document /fr/a: status 500', { status: 500 }],
+  [
+    'heavyStatic fr document /fr/a: served lang "en", expected fr',
+    { lang: 'en' },
+  ],
+  [
+    'heavyStatic fr document /fr/a: layout canary is not in fr',
+    { translated: false },
+  ],
+])('reports a failed document without its size: %s', (message, failure) => {
+  const page = {
+    path: '/fr/a',
+    status: 200,
+    raw: 4096,
+    locale: 'fr',
+    lang: 'fr',
+  };
   const failed = results({
     html: {
       base: { 'heavyStatic fr': page },
-      head: { 'heavyStatic fr': { ...page, status: 500 } },
+      head: { 'heavyStatic fr': { ...page, ...failure } },
     },
   });
   const row = reportRows(failed).find(
     (candidate) => candidate.metric === 'HTML heavyStatic fr (raw)'
   );
   expect([row.base, row.head]).toEqual([4096, undefined]);
-  expect(markdownReport(failed)).toContain(
-    'head FAILED (heavyStatic fr document /fr/a: status 500)'
-  );
+  expect(markdownReport(failed)).toContain(`head FAILED (${message})`);
 });

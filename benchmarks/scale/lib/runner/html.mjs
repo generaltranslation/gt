@@ -10,6 +10,11 @@ export function elements(html) {
   return found;
 }
 
+export function documentLang(html) {
+  const root = elements(html).find((element) => element.nodeName === 'html');
+  return root && attribute(root, 'lang');
+}
+
 export function attribute(element, name) {
   return element.attrs.find((attr) => attr.name === name)?.value;
 }

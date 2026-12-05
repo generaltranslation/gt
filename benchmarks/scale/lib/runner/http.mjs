@@ -53,10 +53,15 @@ export async function followRedirect(origin, path, options) {
   const response = await request(`${origin}${path}`, options);
   const location = response.headers.location;
   if (response.status < 300 || response.status >= 400 || !location) {
-    return path;
+    return { path, response };
   }
   const target = new URL(location, origin);
-  return target.origin === origin ? `${target.pathname}${target.search}` : path;
+  if (target.origin !== origin) return { path, response };
+  const finalPath = `${target.pathname}${target.search}`;
+  return {
+    path: finalPath,
+    response: await request(`${origin}${finalPath}`, options),
+  };
 }
 
 export function freePort() {
