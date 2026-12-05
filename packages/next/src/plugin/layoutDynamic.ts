@@ -8,7 +8,8 @@ export type PageSegments = {
 };
 
 const DYNAMIC = /(?<![\w$])dynamic(?![\w$])/g;
-const EXPORT_ALL = /\bexport\s*(?:\/\*[\s\S]*?\*\/\s*)*\*|\bmodule\.exports\b/;
+const EXPORT_ALL =
+  /\bexport\s*(?:\/\*(?:[^*]|\*(?!\/))*\*\/\s*)*\*|\bmodule\.exports\b/;
 
 // Each use of the name `dynamic` that exports nothing, or exports a value that
 // leaves the page dynamic: anything else may export it.

@@ -75,6 +75,13 @@ describe('layoutMayMakeStatic', () => {
   ])('is true with %s', (_name, code) => {
     expect(layoutMayMakeStatic(`${code}\n${LAYOUT}`)).toBe(true);
   });
+
+  it('reads a long run of comment markers after export in linear time', () => {
+    const code = `export /*${'*//*'.repeat(100_000)}`;
+    const start = performance.now();
+    expect(layoutMayMakeStatic(code)).toBe(false);
+    expect(performance.now() - start).toBeLessThan(1_000);
+  });
 });
 
 describe('segmentsMayMakePageStatic', () => {
