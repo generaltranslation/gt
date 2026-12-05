@@ -161,10 +161,15 @@ describe('gt-next package exports', () => {
     ) as { exports: Record<string, Record<string, unknown>> };
     const rootConditions = Object.keys(packageJson.exports['.']);
     const compatExport = packageJson.exports['./compat'];
+    // Only the root exports T, whose development entry warns
+    const rootExport = JSON.stringify(packageJson.exports['.']).replace(
+      /\{"development":"[^"]+","default":("[^"]+")\}/,
+      '$1'
+    );
 
     expect(Object.keys(compatExport)).toEqual(rootConditions);
     expect(JSON.stringify(compatExport).replaceAll('compat.', 'index.')).toBe(
-      JSON.stringify(packageJson.exports['.'])
+      rootExport
     );
     expect(packageJson.exports['./compat/server']).toEqual(
       JSON.parse(

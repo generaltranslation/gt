@@ -96,7 +96,10 @@
         "default": "./dist/index.server.js"
       },
       "browser": {
-        "import": "./dist/index.client.mjs",
+        "import": {
+          "development": "./dist/index.client.development.mjs",
+          "default": "./dist/index.client.mjs"
+        },
         "default": "./dist/index.client.js"
       },
       "import": {
