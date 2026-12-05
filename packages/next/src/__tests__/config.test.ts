@@ -314,6 +314,18 @@ describe('withGTConfig', () => {
   });
 
   describe('Next.js i18n configuration', () => {
+    it.each([
+      [{ i18n: { locales: ['en', 'fr'], defaultLocale: 'en' } }, 'true'],
+      [{}, 'false'],
+    ] satisfies [NextConfig, string][])(
+      'tells client code whether Next.js i18n routing is on (%j)',
+      (nextConfig, expected) => {
+        expect(
+          buildEnv(undefined, nextConfig)._GENERALTRANSLATION_NEXT_I18N_ROUTING
+        ).toBe(expected);
+      }
+    );
+
     it('preserves the user-owned Next.js i18n configuration unchanged', () => {
       const i18n = {
         locales: ['en', 'fr'],

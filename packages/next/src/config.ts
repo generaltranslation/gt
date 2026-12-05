@@ -737,6 +737,9 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
       _GENERALTRANSLATION_LOCALE_REFRESH_SUPPORTED:
         localeRefreshSupported.toString(),
       _GENERALTRANSLATION_I18N_CONFIG_PARAMS: I18NConfigParams,
+      _GENERALTRANSLATION_NEXT_I18N_ROUTING: Boolean(
+        internalNextConfig.i18n
+      ).toString(),
       _GENERALTRANSLATION_MIDDLEWARE_CONFIG: JSON.stringify(middlewareConfig),
       NEXT_PUBLIC_GENERALTRANSLATION_I18N_CONFIG_PARAMS: JSON.stringify(
         clientI18NConfigParams
