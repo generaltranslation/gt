@@ -10,7 +10,7 @@ import {
   SERVER_ONLY_HASHES_PLACEHOLDER,
 } from '../provider/splitTranslationsPlaceholders';
 import { fillCompiledFile } from './fillCompiledFile';
-import { layoutsMayMakePageStatic, type PageSegments } from './layoutDynamic';
+import { segmentsMayMakePageStatic, type PageSegments } from './layoutDynamic';
 
 const [SERVER_ONLY_HASHES_NAME] = SERVER_ONLY_HASHES_PLACEHOLDER.split('[');
 const [PAGE_HASHES_NAME] = PAGE_HASHES_PLACEHOLDER.split('[');
@@ -53,6 +53,9 @@ export function encodePageId(id: string): string {
       : `%${byte.toString(16).toUpperCase().padStart(2, '0')}`;
   }).join('');
 }
+
+/** Pages a client <T> translation must reach to be sent from the root. */
+export const defaultHoistThreshold = 2;
 
 const TURBOPACK_PROJECT = '[project]/';
 
@@ -239,12 +242,14 @@ function findNamedFiles(clientCode: Map<string, string>): Set<string> {
 }
 
 /**
- * The <T> hashes to send with each wrapped page that no layout above it may
- * make static: those whose every client file only that page's entry loads.
+ * The <T> hashes to send with each wrapped page that no route rendering it
+ * may make static: those whose every client file only wrapped pages' entries
+ * load, fewer of them than hoistThreshold.
  */
 function placePageHashes(
   distDir: string,
   pageSegments: PageSegments,
+  hoistThreshold: number,
   clientCode: Map<string, string>,
   filesByHash: Map<string, string[]>
 ): Map<string, string[]> {
@@ -252,12 +257,21 @@ function placePageHashes(
   if (!routes) return new Map();
   const pageIds = findPageIds(routes);
   const wrappedPages = findWrappedPages(distDir, routes, pageIds);
-  // A static page is rendered once, so its seed cannot follow the request's locale.
-  wrappedPages.forEach((id) => {
-    if (layoutsMayMakePageStatic(pageSegments, decodeURIComponent(id))) {
-      wrappedPages.delete(id);
+  // A static page is rendered once, so its seed cannot follow the request's
+  // locale, and Next.js renders every page of a route statically when one
+  // segment of it asks to.
+  for (const { route, manifest } of routes) {
+    const ids = Object.keys(manifest.entryJSFiles ?? {}).flatMap(
+      (key) => pageIds.get(key) ?? []
+    );
+    if (
+      [`app${route}`, ...ids.map(decodeURIComponent)].some((id) =>
+        segmentsMayMakePageStatic(pageSegments, id)
+      )
+    ) {
+      ids.forEach((id) => wrappedPages.delete(id));
     }
-  });
+  }
 
   const entriesByFile = new Map<string, Set<string>>();
   for (const { manifest } of routes) {
@@ -269,17 +283,18 @@ function placePageHashes(
     }
   }
   const namedFiles = findNamedFiles(clientCode);
-  const pageOf = (file: string) => {
-    const entries = entriesByFile.get(file);
-    if (entries?.size !== 1) return undefined;
-    const [entry] = Array.from(entries);
-    const id = pageIds.get(entry);
-    if (!id || !wrappedPages.has(id)) return undefined;
+  const pagesOf = (file: string) => {
     // A chunk another chunk names can be loaded lazily, by any page.
-    return namedFiles.has(path.posix.basename(file)) ? undefined : id;
+    if (namedFiles.has(path.posix.basename(file))) return undefined;
+    const ids = Array.from(entriesByFile.get(file) ?? [], (entry) =>
+      pageIds.get(entry)
+    );
+    return ids.length && ids.every((id) => id && wrappedPages.has(id))
+      ? (ids as string[])
+      : undefined;
   };
-  const pageByFile = new Map(
-    Array.from(clientCode.keys(), (file) => [file, pageOf(file)])
+  const pagesByFile = new Map(
+    Array.from(clientCode.keys(), (file) => [file, pagesOf(file)])
   );
 
   const jsxHashes = new Set(
@@ -287,10 +302,13 @@ function placePageHashes(
   );
   const hashesByPage = new Map<string, string[]>();
   jsxHashes.forEach((hash) => {
-    const [first, ...others] = filesByHash.get(hash) ?? [];
-    const page = first && pageByFile.get(first);
-    if (!page || others.some((file) => pageByFile.get(file) !== page)) return;
-    hashesByPage.set(page, [...(hashesByPage.get(page) ?? []), hash]);
+    const files = filesByHash.get(hash) ?? [];
+    if (files.some((file) => !pagesByFile.get(file))) return;
+    const pages = new Set(files.flatMap((file) => pagesByFile.get(file)!));
+    if (!pages.size || pages.size >= hoistThreshold) return;
+    pages.forEach((page) => {
+      hashesByPage.set(page, [...(hashesByPage.get(page) ?? []), hash]);
+    });
   });
   return hashesByPage;
 }
@@ -302,7 +320,8 @@ function placePageHashes(
  */
 export function fillSplitTranslations(
   distDir: string,
-  pageSegments: PageSegments | undefined
+  pageSegments: PageSegments | undefined,
+  hoistThreshold: number
 ): void {
   const clientCode = new Map(
     findJsFiles(path.join(distDir, 'static')).map((file) => [
@@ -336,7 +355,13 @@ export function fillSplitTranslations(
   const hashes = clientCode.size ? Array.from(serverOnlyHashes).sort() : [];
   const pages = pageSegments
     ? Array.from(
-        placePageHashes(distDir, pageSegments, clientCode, filesByHash)
+        placePageHashes(
+          distDir,
+          pageSegments,
+          hoistThreshold,
+          clientCode,
+          filesByHash
+        )
       )
     : [];
   const fills: [pattern: RegExp, filled: string][] = [

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   layoutMayMakeStatic,
-  layoutsMayMakePageStatic,
+  segmentsMayMakePageStatic,
 } from '../layoutDynamic';
 
 const LAYOUT =
@@ -62,6 +62,11 @@ describe('layoutMayMakeStatic', () => {
     ],
     ['a re-export', "export { dynamic } from './config';"],
     ['export *', "export * from './config';"],
+    [
+      'export * after a comment',
+      "export /* shared config */ * from './config';",
+    ],
+    ['module.exports', "module.exports = require('./config.cjs');"],
     ['a function', 'export function dynamic() {}'],
     [
       'an export of next/dynamic',
@@ -72,7 +77,7 @@ describe('layoutMayMakeStatic', () => {
   });
 });
 
-describe('layoutsMayMakePageStatic', () => {
+describe('segmentsMayMakePageStatic', () => {
   let appDir: string;
   beforeEach(() => {
     appDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gt-next-layouts-'));
@@ -149,6 +154,20 @@ describe('layoutsMayMakePageStatic', () => {
     ],
     ['no layout file', {}, 'app/orders/page', EXTENSIONS, false],
     [
+      'force-static in the page file',
+      { 'orders/page.tsx': FORCE_STATIC },
+      'app/orders/page',
+      EXTENSIONS,
+      true,
+    ],
+    [
+      'force-static in a page above the page',
+      { 'page.tsx': FORCE_STATIC },
+      'app/orders/page',
+      EXTENSIONS,
+      false,
+    ],
+    [
       'force-static in layouts beside and below the page',
       {
         'cart/layout.tsx': FORCE_STATIC,
@@ -177,7 +196,7 @@ describe('layoutsMayMakePageStatic', () => {
       fs.mkdirSync(path.dirname(path.join(appDir, file)), { recursive: true });
       fs.writeFileSync(path.join(appDir, file), code);
     }
-    expect(layoutsMayMakePageStatic({ appDir, pageExtensions }, pageId)).toBe(
+    expect(segmentsMayMakePageStatic({ appDir, pageExtensions }, pageId)).toBe(
       expected
     );
   });

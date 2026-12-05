@@ -31,5 +31,10 @@
     "c": "Ce paragraphe est traduit sur le serveur dans la page des commandes.",
     "i": 1,
     "t": "p"
+  },
+  "c673c3355f145c38": {
+    "c": "Ce paragraphe est traduit dans une route parallèle à côté d’une page statique.",
+    "i": 1,
+    "t": "p"
   }
 }
