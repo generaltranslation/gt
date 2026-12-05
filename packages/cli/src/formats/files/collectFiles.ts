@@ -62,7 +62,6 @@ export async function collectFiles(
       // Convert updates to a file object
       const fileData: Record<string, Updates[number]['source']> = {};
       const fileMetadata: Record<string, unknown> = {};
-      const sharedKeys = new Set<string>();
       // Convert updates to the proper data format
       for (const update of updates) {
         const { source, metadata, dataFormat } = update;
@@ -90,7 +89,6 @@ export async function collectFiles(
         if (hash) {
           fileData[hash] = source;
           // A dictionary entry and a message with the same text share a hash; keep the metadata of both.
-          if (fileMetadata[hash]) sharedKeys.add(hash);
           fileMetadata[hash] = {
             ...(fileMetadata[hash] as Record<string, unknown>),
             ...metadata,
@@ -100,26 +98,27 @@ export async function collectFiles(
       reactComponents = updates.length;
       // Version identity includes which components effectively require
       // review, so config-only review changes produce a new source version,
-      // and the id of each entry that several updates share, so adding a
-      // dictionary entry with the text of a message uploads its id. Without
-      // either this reduces to the legacy key-only hash, keeping existing
-      // projects' version IDs stable.
+      // and the id of each entry that has one, so a change to a dictionary
+      // id is uploaded even when its entry shares the hash of a message.
+      // Without either this reduces to the legacy key-only hash, keeping
+      // existing projects' version IDs stable.
       const sortedKeys = Object.keys(fileData).sort();
       const reviewRequiredKeys = sortedKeys.filter(
         (key) =>
           (fileMetadata[key] as { requires_review?: boolean })
             ?.requires_review === true
       );
-      const sharedIds = sortedKeys
-        .filter((key) => sharedKeys.has(key))
-        .map((key) => [key, (fileMetadata[key] as { id?: string }).id ?? null]);
+      const ids = sortedKeys.flatMap((key) => {
+        const { id } = fileMetadata[key] as { id?: string };
+        return id === undefined ? [] : [[key, id]];
+      });
       let versionSource = JSON.stringify(sortedKeys);
       if (reviewRequiredKeys.length) {
         versionSource +=
           '\u0000requiresReview\u0000' + JSON.stringify(reviewRequiredKeys);
       }
-      if (sharedIds.length) {
-        versionSource += '\u0000shared\u0000' + JSON.stringify(sharedIds);
+      if (ids.length) {
+        versionSource += '\u0000ids\u0000' + JSON.stringify(ids);
       }
       const versionId = hashStringSync(versionSource);
       files.push({

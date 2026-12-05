@@ -111,7 +111,7 @@ describe('collectFiles GTJSON', () => {
     });
   });
 
-  it('changes the versionId when a dictionary entry starts sharing the hash of a message', async () => {
+  it('changes the versionId when an id changes, also on an entry a message shares', async () => {
     const message = {
       dataFormat: 'ICU' as const,
       source: 'Save',
@@ -126,21 +126,20 @@ describe('collectFiles GTJSON', () => {
       vi.mocked(aggregateInlineTranslations).mockResolvedValue(
         structuredClone(updates)
       );
-      return getGtFile(makeSettings());
+      return (await getGtFile(makeSettings()))!;
     };
 
-    const messageOnly = await stage([message]);
-    const shared = await stage([dictionaryEntry('saveButton'), message]);
-    const renamed = await stage([dictionaryEntry('save'), message]);
+    const versions = [
+      await stage([message]),
+      await stage([dictionaryEntry('saveButton'), message]),
+      await stage([dictionaryEntry('saveButton')]),
+      await stage([dictionaryEntry('save'), message]),
+    ].map((file) => file.versionId);
 
-    expect(messageOnly?.versionId).toBe(
-      hashStringSync(JSON.stringify(['shared-hash']))
-    );
-    expect(shared?.versionId).not.toBe(messageOnly?.versionId);
-    expect(renamed?.versionId).not.toBe(shared?.versionId);
-    expect(shared?.formatMetadata).toEqual({
-      'shared-hash': expect.objectContaining({ id: 'saveButton' }),
-    });
+    expect(versions[0]).toBe(hashStringSync(JSON.stringify(['shared-hash'])));
+    // Removing the message keeps the id the version is identified by
+    expect(versions[2]).toBe(versions[1]);
+    expect(new Set([versions[0], versions[1], versions[3]]).size).toBe(3);
   });
 
   it('uploads MESSAGE_TREE sources as GTJSON tree values', async () => {
