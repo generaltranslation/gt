@@ -18,6 +18,10 @@ const traverse = traverseModule.default || traverseModule;
 /** A parameter of a function that receives a useGT() or getGT() tag. */
 export type FollowedParameter = {
   binding: Binding;
+  /** The property path to the tag in the parameter's value, empty for the tag itself. */
+  keys: string[];
+  /** The function, whose returns are not followed back to all of its calls. */
+  fn: t.Function;
   options: TagOptions | undefined;
   /** The file the options are written in. */
   optionsFile: string;
@@ -42,7 +46,7 @@ export type HelperFollower = {
    * The parameter an imported function receives an argument in, by resolved
    * export and argument position, so a followed one is not traversed again.
    */
-  importedParameters: Map<string, { paramKey: string; followable: boolean }>;
+  importedParameters: Map<string, { paramKeys: string[]; followable: boolean }>;
   /** Parameters whose uses are extracted once their file's types load. */
   pending: FollowedParameter[];
   /** Receives each file a function could not be followed into, more than once when it is read again: its messages are missing from the updates. */
@@ -87,12 +91,13 @@ export function getConfiguredTagKey(metadata: MessageTreeHashMetadata): string {
 }
 
 /**
- * Queues the parameter of the function that `call` passes `arg`, a tag, to.
- * Returns false when that parameter cannot be found statically.
+ * Queues the parameter of each function that `call` passes `arg`, which holds
+ * a tag at `keys`, to. Returns false when one cannot be found statically.
  */
 export function followTagArgument(
   call: NodePath,
   arg: t.Node,
+  keys: string[],
   options: TagOptions | undefined,
   optionsFile: string,
   file: string,
@@ -100,48 +105,63 @@ export function followTagArgument(
   /** Parses `options` into a key, or reports them and returns undefined. */
   getOptionsKey: () => string | undefined
 ): boolean {
-  if (!call.isCallExpression() || !t.isIdentifier(call.node.callee)) {
+  if (!call.isCallExpression() && !call.isOptionalCallExpression()) {
     return false;
   }
   const index = getArgumentIndex(call.node.arguments, arg);
   if (index === undefined) return false;
-  const binding = call.scope.getBinding(call.node.callee.name);
+  const callee = call.get('callee') as NodePath;
+  const binding = callee.isIdentifier()
+    ? call.scope.getBinding(callee.node.name)
+    : undefined;
   const importKey = getImportKey(binding, file, follower);
-  const imported =
-    importKey && follower.importedParameters.get(`${importKey}\0${index}`);
+  const importedKey =
+    importKey && `${importKey}\0${index}\0${JSON.stringify(keys)}`;
+  const imported = importedKey && follower.importedParameters.get(importedKey);
+  let optionsKey: string | undefined | null = null;
+  const getKey = () => (optionsKey ??= getOptionsKey());
   if (imported) {
-    const key = getOptionsKey();
+    const key = getKey();
     if (key === undefined) return true;
-    if (follower.followed.get(imported.paramKey)?.has(key)) {
+    if (imported.paramKeys.every((p) => follower.followed.get(p)?.has(key))) {
       return imported.followable;
     }
   }
   const found = findBindingFunction(binding, file, follower, new Set());
-  if (!found) return false;
-  const param = getParameter(found.fn, index);
-  if (param === undefined) return false;
-  // A function can also read the tag through `arguments`, which is not followed.
-  const followable = !found.reassigned && !readsArguments(found.fn);
-  if (param === null) return followable;
-  const key = getOptionsKey();
-  if (key === undefined) return true;
-  const paramKey = `${toPathKey(found.file)}\0${param.identifier.start}`;
-  if (importKey) {
-    follower.importedParameters.set(`${importKey}\0${index}`, {
-      paramKey,
-      followable,
-    });
+  const functions: FoundFunction[] = found
+    ? [found]
+    : resolveLocalValues(callee, [], new Set())
+        .filter((value) => value.isFunction())
+        .map((fn) => ({ fn: fn as NodePath<t.Function>, file }));
+  if (!functions.length) return false;
+  let followable = true;
+  const paramKeys: string[] = [];
+  for (const { fn, file: fnFile, reassigned } of functions) {
+    const param = getParameter(fn, index);
+    const bound = param === null ? [] : param && bindPattern(param, keys);
+    // A function can also read the tag through `arguments`, which is not followed.
+    followable &&= !!bound && !reassigned && !readsArguments(fn);
+    for (const [paramBinding, rest] of bound ?? []) {
+      const key = getKey();
+      if (key === undefined) return true;
+      const paramKey = `${toPathKey(fnFile)}\0${paramBinding.identifier.start}\0${JSON.stringify(rest)}`;
+      paramKeys.push(paramKey);
+      const followedOptions = follower.followed.get(paramKey) ?? new Set();
+      if (followedOptions.has(key)) continue;
+      followedOptions.add(key);
+      follower.followed.set(paramKey, followedOptions);
+      follower.pending.push({
+        binding: paramBinding,
+        keys: rest,
+        fn: fn.node,
+        options,
+        optionsFile,
+        file: fnFile,
+      });
+    }
   }
-  const followedOptions = follower.followed.get(paramKey) ?? new Set();
-  if (!followedOptions.has(key)) {
-    followedOptions.add(key);
-    follower.followed.set(paramKey, followedOptions);
-    follower.pending.push({
-      binding: param,
-      options,
-      optionsFile,
-      file: found.file,
-    });
+  if (importedKey) {
+    follower.importedParameters.set(importedKey, { paramKeys, followable });
   }
   return followable;
 }
@@ -173,24 +193,228 @@ function getArgumentIndex(
 }
 
 /**
- * Binding of the parameter that receives the argument at `index`, null when
- * the function declares none there, or undefined when it cannot be followed.
+ * The parameter that receives the argument at `index`, null when the function
+ * declares none there, or undefined when a rest parameter hides it.
  */
 function getParameter(
   fn: NodePath<t.Function>,
   index: number
-): Binding | null | undefined {
-  const params = fn.node.params.filter(
-    (param) => !t.isIdentifier(param, { name: 'this' })
-  );
+): NodePath | null | undefined {
+  const params = fn
+    .get('params')
+    .filter((param) => !param.isIdentifier({ name: 'this' }));
   for (const param of params.slice(0, index + 1)) {
-    if (t.isRestElement(param)) return;
+    if (param.isRestElement()) return;
   }
-  const param = params[index];
-  if (!param) return null;
-  const id = t.isAssignmentPattern(param) ? param.left : param;
-  if (!t.isIdentifier(id)) return;
-  return fn.scope.getOwnBinding(id.name);
+  return params[index] ?? null;
+}
+
+/** The static name of a property key, or undefined when it is computed. */
+export function getKeyName(key: t.Node, computed: boolean): string | undefined {
+  if (!computed && t.isIdentifier(key)) return key.name;
+  if (t.isStringLiteral(key)) return key.value;
+  if (t.isNumericLiteral(key)) return String(key.value);
+}
+
+/** The property path from the root of `pattern` to the binding `name`. */
+function getPatternKeys(pattern: t.Node, name: string): string[] | undefined {
+  if (t.isAssignmentPattern(pattern)) return getPatternKeys(pattern.left, name);
+  if (t.isRestElement(pattern)) return getPatternKeys(pattern.argument, name);
+  if (t.isIdentifier(pattern)) return pattern.name === name ? [] : undefined;
+  if (!t.isObjectPattern(pattern)) return;
+  for (const property of pattern.properties) {
+    const value = t.isObjectProperty(property) ? property.value : property;
+    const keys = getPatternKeys(value, name);
+    if (!keys) continue;
+    if (t.isRestElement(property)) return keys;
+    const key = getKeyName(property.key, property.computed);
+    return key === undefined ? undefined : [key, ...keys];
+  }
+}
+
+/**
+ * The bindings `pattern` gives the value that holds a tag at `keys`, each with
+ * the path to the tag that remains, or undefined when it destructures the tag.
+ */
+export function bindPattern(
+  pattern: NodePath,
+  keys: string[]
+): [Binding, string[]][] | undefined {
+  const bound: [Binding, string[]][] = [];
+  for (const name of Object.keys(t.getBindingIdentifiers(pattern.node))) {
+    const path = getPatternKeys(pattern.node, name);
+    const binding = pattern.scope.getBinding(name);
+    if (!path || !binding) return;
+    if (path.every((key, i) => key === keys[i])) {
+      if (path.length > keys.length) return;
+      bound.push([binding, keys.slice(path.length)]);
+    }
+  }
+  return bound;
+}
+
+/** The binding of a function's name, which its calls reference. */
+export function getFunctionBinding(fn: NodePath): Binding | undefined {
+  if (fn.isFunctionDeclaration() && fn.node.id) {
+    return fn.parentPath.scope.getBinding(fn.node.id.name);
+  }
+  const declarator = fn.parentPath;
+  if (
+    declarator?.isVariableDeclarator() &&
+    t.isIdentifier(declarator.node.id)
+  ) {
+    return declarator.scope.getBinding(declarator.node.id.name);
+  }
+}
+
+const arrayCallbackMethods = new Set([
+  'map',
+  'flatMap',
+  'forEach',
+  'filter',
+  'find',
+  'findLast',
+  'some',
+  'every',
+]);
+
+/**
+ * The values at `keys` (undefined matches any key) of what `path` can be,
+ * read from this file: functions, objects and arrays written here, through
+ * variables, property reads, `for...of`, array callbacks, and the arguments
+ * and JSX props a parameter receives. `seen` stops at a recursive value.
+ */
+function resolveLocalValues(
+  path: NodePath,
+  keys: (string | undefined)[],
+  seen: Set<t.Node>
+): NodePath[] {
+  if (seen.has(path.node)) return [];
+  seen.add(path.node);
+  const [key, ...rest] = keys;
+  const resolve = (value: NodePath, valueKeys = keys) =>
+    resolveLocalValues(value, valueKeys, seen);
+  if (
+    path.isTSAsExpression() ||
+    path.isTSSatisfiesExpression() ||
+    path.isTSNonNullExpression() ||
+    path.isTSTypeAssertion() ||
+    path.isParenthesizedExpression()
+  ) {
+    return resolve(path.get('expression') as NodePath);
+  }
+  if (path.isMemberExpression() || path.isOptionalMemberExpression()) {
+    const name = getKeyName(path.node.property, path.node.computed);
+    return resolve(path.get('object') as NodePath, [name, ...keys]);
+  }
+  if (path.isIdentifier()) {
+    const binding = path.scope.getBinding(path.node.name);
+    const declaration = binding?.path;
+    if (binding?.kind === 'param') {
+      return resolveParameterValues(binding, keys, seen);
+    }
+    if (declaration?.isFunctionDeclaration()) {
+      return keys.length ? [] : [declaration];
+    }
+    if (!declaration?.isVariableDeclarator()) return [];
+    const patternKeys = getPatternKeys(declaration.node.id, path.node.name);
+    if (!patternKeys) return [];
+    if (declaration.node.init) {
+      return resolve(declaration.get('init') as NodePath, [
+        ...patternKeys,
+        ...keys,
+      ]);
+    }
+    // for (const { label } of columns)
+    const loop = declaration.parentPath.parentPath;
+    return loop?.isForOfStatement() && loop.node.left === declaration.parent
+      ? resolve(loop.get('right'), [undefined, ...patternKeys, ...keys])
+      : [];
+  }
+  if (!keys.length) return path.isFunction() ? [path] : [];
+  if (path.isArrayExpression()) {
+    return path
+      .get('elements')
+      .flatMap((element) =>
+        element.isSpreadElement()
+          ? resolve(element.get('argument'))
+          : element.node
+            ? resolve(element as NodePath, rest)
+            : []
+      );
+  }
+  if (!path.isObjectExpression()) return [];
+  return path.get('properties').flatMap((property) => {
+    if (property.isSpreadElement()) return resolve(property.get('argument'));
+    if (!property.isObjectProperty() && !property.isObjectMethod()) return [];
+    const name = getKeyName(property.node.key, property.node.computed);
+    if (key !== undefined && name !== key) return [];
+    if (property.isObjectMethod()) return rest.length ? [] : [property];
+    return resolve(property.get('value') as NodePath, rest);
+  });
+}
+
+/**
+ * The values at `keys` of what a parameter receives in this file: the
+ * arguments of its function's calls and JSX elements, or the items of the
+ * array whose callback it is, as in `items.map((item) => ...)`.
+ */
+function resolveParameterValues(
+  binding: Binding,
+  keys: (string | undefined)[],
+  seen: Set<t.Node>
+): NodePath[] {
+  const fn = binding.path.parentPath;
+  if (!fn?.isFunction()) return [];
+  const index = fn.node.params
+    .filter((param) => !t.isIdentifier(param, { name: 'this' }))
+    .indexOf(binding.path.node as t.Function['params'][number]);
+  const patternKeys = getPatternKeys(
+    binding.path.node,
+    binding.identifier.name
+  );
+  if (index < 0 || !patternKeys) return [];
+  const valueKeys = [...patternKeys, ...keys];
+  const resolve = (value: NodePath, valueKeys: (string | undefined)[]) =>
+    resolveLocalValues(value, valueKeys, seen);
+  const call = fn.parentPath;
+  const method = call.isCallExpression() ? call.get('callee') : undefined;
+  if (
+    index === 0 &&
+    call.isCallExpression() &&
+    call.node.arguments[0] === fn.node &&
+    method?.isMemberExpression() &&
+    arrayCallbackMethods.has(
+      getKeyName(method.node.property, method.node.computed) ?? ''
+    )
+  ) {
+    return resolve(method.get('object'), [undefined, ...valueKeys]);
+  }
+  return (getFunctionBinding(fn)?.referencePaths ?? []).flatMap((ref) => {
+    const site = ref.parentPath;
+    if (
+      (site?.isCallExpression() || site?.isOptionalCallExpression()) &&
+      site.node.callee === ref.node
+    ) {
+      const arg = (site.get('arguments') as NodePath[])[index];
+      return arg ? resolve(arg, valueKeys) : [];
+    }
+    // <Field label={(t) => ...} />
+    const [prop, ...propKeys] = valueKeys;
+    if (!site?.isJSXOpeningElement() || index !== 0 || prop === undefined) {
+      return [];
+    }
+    return site.get('attributes').flatMap((attribute) => {
+      const value =
+        attribute.isJSXAttribute() &&
+        t.isJSXIdentifier(attribute.node.name, { name: prop })
+          ? attribute.get('value')
+          : undefined;
+      return value?.isJSXExpressionContainer()
+        ? resolve(value.get('expression') as NodePath, propKeys)
+        : [];
+    });
+  });
 }
 
 const argumentReads = new WeakMap<t.Function, boolean>();

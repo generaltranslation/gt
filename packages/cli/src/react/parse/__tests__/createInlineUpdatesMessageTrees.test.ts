@@ -1482,6 +1482,131 @@ ${
         't`Signed in as ${derive(role)}`',
       ],
     },
+    'closures in a lookup table, chosen by a dynamic key': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return labels[kind](t);',
+          "declare const kind: 'shipped' | 'pending';\nconst labels = {\n  shipped: (t: GT) => t`Shipped`,\n  pending: (t: GT) => t({ context: 'status' })`Pending`,\n};"
+        ),
+      }),
+      inline: ['t`Shipped`', "t({ context: 'status' })`Pending`"],
+    },
+    'only the closure a static key chooses': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return labels.shipped(t);',
+          'const labels = {\n  shipped: (t: GT) => t`Shipped`,\n  pending: (t: GT) => t`Pending`,\n};'
+        ),
+      }),
+      inline: ['t`Shipped`'],
+    },
+    'a closure called optionally': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return labels[kind]?.(t);',
+          'declare const kind: string;\nconst labels: Partial<Record<string, (t: GT) => string>> = {\n  shipped: (t) => t`Shipped`,\n};'
+        ),
+      }),
+      inline: ['t`Shipped`'],
+    },
+    'closures that pass t to another lookup table': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return outer[kind](t);',
+          "declare const kind: 'a';\nconst inner = { a: (t: GT) => t`Inner` };\nconst outer = { a: (t: GT) => inner.a(t) };"
+        ),
+      }),
+      inline: ['t`Inner`'],
+    },
+    'label fields called through .map()': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return columns.map((column) => column.label(t));',
+          "const columns = [\n  { key: 'name', label: (t: GT) => t`Name` },\n  { key: 'email', label: (t: GT) => t`Email` },\n];"
+        ),
+      }),
+      inline: ['t`Name`', 't`Email`'],
+    },
+    'label fields destructured in a for...of loop': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'const labels: string[] = [];\n  for (const { label } of columns) labels.push(label(t));\n  return labels;',
+          'const columns = [{ label: (t: GT) => t`Name` }];'
+        ),
+      }),
+      inline: ['t`Name`'],
+    },
+    'a destructured object argument': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "return renderHeader({ t, title: 'x' });",
+          'function renderHeader({ t, title }: { t: GT; title: string }) {\n  return [title, t`Header`];\n}'
+        ),
+      }),
+      inline: ['t`Header`'],
+    },
+    'a field of an object argument, also holding a configured tag': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "return [renderHeader({ t }), renderHeader({ t: t({ context: 'page' }) })];",
+          'function renderHeader(options: { t: GT }) {\n  return options.t`Header`;\n}'
+        ),
+      }),
+      inline: ['t`Header`', "t({ context: 'page' })`Header`"],
+    },
+    'a callback that a helper calls with t': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nfunction useLabel(render: (t: GT) => string) {\n  const t = useGT();\n  return render(t);\n}\nexport function Component() {\n  return useLabel((t) => t`Rendered`);\n}\n",
+      }),
+      inline: ['t`Rendered`'],
+    },
+    'a callback passed down a recursive helper': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return pick((tr: GT) => tr`Picked`, t);',
+          'declare const deeper: boolean;\nfunction pick(render: (t: GT) => string, t: GT): string {\n  return deeper ? pick(render, t) : render(t);\n}'
+        ),
+      }),
+      inline: ['t`Picked`'],
+    },
+    'a label prop that a component calls with t': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nfunction Field({ label }: { label: (t: GT) => string }) {\n  const t = useGT();\n  return <span>{label(t)}</span>;\n}\nexport const field = <Field label={(t) => t`Email`} />;\n",
+      }),
+      inline: ['t`Email`'],
+    },
+    'a hook that returns { t } from a variable': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT } from 'gt-next';\nfunction useCreateForm() {\n  const t = useGT();\n  return { t, fields: [] };\n}\nexport function Form() {\n  const { t } = useCreateForm();\n  return t`Create`;\n}\n",
+      }),
+      inline: ['t`Create`'],
+    },
+    'a hook that returns { t: useGT() }, renamed and read as a field': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT } from 'gt-next';\nconst useCreateForm = () => ({ t: useGT() });\nexport function Form() {\n  const { t: translate } = useCreateForm();\n  const form = useCreateForm();\n  return [translate`Renamed`, form.t({ context: 'form' })`Field`];\n}\n",
+      }),
+      inline: ['t`Renamed`', "t({ context: 'form' })`Field`"],
+    },
+    'an awaited getGT() returned from a helper': {
+      files: () => ({
+        'page.tsx':
+          "import { getGT } from 'gt-next/server';\nasync function loadPage() {\n  return { t: await getGT() };\n}\nexport async function Page() {\n  const { t } = await loadPage();\n  return t({ context: 'page' })`Server`;\n}\n",
+      }),
+      inline: ["t({ context: 'page' })`Server`"],
+    },
   };
 
   async function expectInlineEntries(host: Host, testCase: Case) {
@@ -1515,9 +1640,79 @@ ${
       'a function declaration',
       'a named import',
       'message helpers and derive() in another file',
+      'closures in a lookup table, chosen by a dynamic key',
     ])('extracts %s like inline messages', (name) =>
       expectInlineEntries(host, cases[name])
     );
+  });
+
+  it('hashes a message reached through a lookup table with its options', async () => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () =>
+      cases['closures in a lookup table, chosen by a dynamic key'].files(
+        nextHost,
+        ''
+      )
+    );
+
+    expect(treeUpdates(result).map((u) => u.metadata.hash)).toEqual([
+      hashSource({ source: 'Shipped', dataFormat: 'MESSAGE_TREE' }),
+      hashSource({
+        source: 'Pending',
+        dataFormat: 'MESSAGE_TREE',
+        context: 'status',
+      }),
+    ]);
+  });
+
+  it.each([
+    [
+      'a local function named t',
+      "import { useGT } from 'gt-next';\nfunction t(strings: TemplateStringsArray) {\n  return strings.join('');\n}\nt`Not translated`;\nexport function Page() {\n  const translate = useGT();\n  return translate`Translated`;\n}\n",
+    ],
+    [
+      'a callback parameter named t that receives something else',
+      "import { useGT, type GT } from 'gt-next';\ndeclare const format: GT;\nconst labels = { a: (t: GT) => t`Not translated` };\nexport function Page() {\n  const t = useGT();\n  labels.a(format);\n  return t`Translated`;\n}\n",
+    ],
+    [
+      'the result of a helper that only returns what it is given',
+      "import { useGT, type GT } from 'gt-next';\ndeclare const format: GT;\nconst identity = <T,>(value: T) => value;\nexport function Page() {\n  const t = useGT();\n  identity(t);\n  identity(format)`Not translated`;\n  return t`Translated`;\n}\n",
+    ],
+    [
+      'another field of what a hook returns',
+      "import { useGT, type GT } from 'gt-next';\ndeclare const format: GT;\nconst useForm = () => ({ t: useGT(), label: format });\nexport function Page() {\n  const form = useForm();\n  form.label`Not translated`;\n  return form.t`Translated`;\n}\n",
+    ],
+  ])('does not follow %s', async (_name, code) => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': code,
+    }));
+
+    expect(treeUpdates(result).map((u) => u.source)).toEqual(['Translated']);
+  });
+
+  it('warns about a tag returned from a function whose calls it cannot follow', async () => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': [
+        "import { useGT } from 'gt-next';",
+        'export function useExported() {',
+        '  const t = useGT();',
+        '  return { t };',
+        '}',
+        'function useLocal() {',
+        '  return useGT();',
+        '}',
+        'register(useLocal);',
+        'declare function register(hook: unknown): void;',
+      ].join('\n'),
+    }));
+
+    expect(treeUpdates(result)).toEqual([]);
+    const untracked = result.warnings.filter((w) =>
+      w.includes('Could not follow this use')
+    );
+    expect(untracked.map((w) => w.match(/\((\d+):\d+\)/)?.[1])).toEqual([
+      '4',
+      '7',
+    ]);
   });
 
   it("records the helper's file as the file of its messages", async () => {
@@ -2582,7 +2777,6 @@ ${
           '(Math.random() ? helpers.label : helpers.label)(t);',
           'getNavLabels(...args, t);',
           'rest(t);',
-          'destructured({ t });',
           'notAFunction(t);',
           'Translate(t);',
           'return getNavLabels(t);',
@@ -2595,7 +2789,6 @@ ${
           'declare const helpers: { label(t: GT): string };',
           'declare const args: GT[];',
           'function rest(...all: GT[]) {\n  return all[0]`Rest`;\n}',
-          'function destructured({ t }: { t: GT }) {\n  return t`Destructured`;\n}',
         ].join('\n')
       ),
       'nav.ts': nav(
@@ -2615,16 +2808,15 @@ ${
       w.includes('Could not follow this use')
     );
     expect(untracked.map((w) => w.match(/\((\d+):\d+\)/)?.[1])).toEqual([
+      '13',
+      '14',
+      '15',
       '16',
       '17',
       '18',
       '19',
       '20',
       '21',
-      '22',
-      '23',
-      '24',
-      '25',
     ]);
   });
 });
