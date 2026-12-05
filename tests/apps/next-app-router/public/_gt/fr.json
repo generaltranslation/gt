@@ -32,11 +32,9 @@
     "i": 1,
     "t": "p"
   },
-  "93b72f7a2f8eaa28": "Une chaîne de useGT dans un composant client d’une seule page.",
-  "3638c6269a914b05": "Enregistrer",
-  "1b4b6064dabee028": "Une chaîne de useGT dans un composant client que les deux pages utilisent.",
-  "3605bcd087c0fb6c": "Une chaîne de useGT dans la page des commandes sur le serveur.",
-  "b960bc8c3cab98b4": "Commandes expédiées",
-  "42f08c4b63450b6f": "Commandes livrées",
-  "c219a571e0c790f1": "Commandes retournées"
+  "c673c3355f145c38": {
+    "c": "Ce paragraphe est traduit dans une route parallèle à côté d’une page statique.",
+    "i": 1,
+    "t": "p"
+  }
 }
