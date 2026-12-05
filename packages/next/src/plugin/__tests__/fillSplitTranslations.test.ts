@@ -52,7 +52,7 @@ describe('fillSplitTranslations', () => {
     write(PROVIDER, provider(SERVER_ONLY_HASHES_PLACEHOLDER));
     write(
       'server/app/page.js',
-      `e(T,{children:"Server",_hash:"${SERVER}"});e(T,{_hash:"${SHARED}"});msg({$_hash:"${MESSAGE}"})\`Sent to a client\``
+      `e(T,{children:"Server",_hash:"${SERVER}"});e(T,{_hash:"${SHARED}"});t({$_hash:"${MESSAGE}",$_tree:"Sent to a client"},{})`
     );
     write('static/chunks/app/page-0a1b.js', `e(T,{_hash:"${SHARED}"})`);
   });
@@ -190,6 +190,70 @@ describe('fillSplitTranslations', () => {
       expect(read(PROVIDER)).toBe(filled());
     }
   );
+
+  describe('t templates', () => {
+    const SAVE = '4444444444444444';
+    const serverTemplate = (template: string) =>
+      write('server/chunks/t.js', `n(i({$_hash:"${SAVE}"})${template})`);
+
+    it.each([
+      ['a template', '`Save`'],
+      ['a template with holes', '`Hello ${a}, ${b}`'],
+      ['escapes', '`It\\`s \\${x}`'],
+    ])(
+      'lists the hash of %s that only server files hold',
+      (_name, template) => {
+        serverTemplate(template);
+        fillSplitTranslations(distDir, undefined);
+        expect(read(PROVIDER)).toBe(filled(SERVER, SAVE));
+      }
+    );
+
+    it('lists a hash whose text a client file holds only in a template hashed differently', () => {
+      serverTemplate('`Save`');
+      write(
+        'static/chunks/x.js',
+        'e({context:"menu",$_hash:"5555555555555555"})`Save`'
+      );
+      fillSplitTranslations(distDir, undefined);
+      expect(read(PROVIDER)).toBe(filled(SERVER, SAVE));
+    });
+
+    it.each([
+      [
+        'a client file holds its hash',
+        'static/chunks/x.js',
+        `e({$_hash:"${SAVE}"})\`Save\``,
+      ],
+      [
+        'a client template without a hash has its text',
+        'static/chunks/x.js',
+        'r.t`Save`',
+      ],
+      [
+        'a server template without a hash has its text',
+        'server/chunks/msg.js',
+        'p(msg`Save`)',
+      ],
+      [
+        'an unhashed template follows another template',
+        'static/chunks/x.js',
+        'a`x${b}y`;r.t`Save`',
+      ],
+    ])('leaves out a t hash when %s', (_name, file, code) => {
+      serverTemplate('`Save`');
+      write(file, code);
+      fillSplitTranslations(distDir, undefined);
+      expect(read(PROVIDER)).toBe(filled(SERVER));
+    });
+
+    it('leaves out the hash of a template with holes whose head a client template has', () => {
+      serverTemplate('`Save ${a}`');
+      write('static/chunks/x.js', 'r.t`Save ${n}!`');
+      fillSplitTranslations(distDir, undefined);
+      expect(read(PROVIDER)).toBe(filled(SERVER));
+    });
+  });
 
   it('lists no hash when the build wrote no client file', () => {
     write(PROVIDER, filled(SERVER));
@@ -337,6 +401,41 @@ describe('fillSplitTranslations by page', () => {
   it('places with a wrapped page the <T> hashes only its own entry loads', () => {
     fillSplitTranslations(distDir, pageSegments());
     expect(read(PAGE_HASHES)).toBe(expected);
+  });
+
+  describe('t templates', () => {
+    const SAVE = '4444444444444444';
+    const withOrdersSave = placed(
+      ['app/%28shop%29/cart/page', [CART_T]],
+      ['app/orders/page', [SAVE, ORDERS_T].sort()],
+      ['app/page', [HOME_T]]
+    );
+    beforeEach(() => {
+      write(
+        ORDERS,
+        `${read(ORDERS)};e({context:"x",$_hash:"${SAVE}"})\`Save \${n}\``
+      );
+    });
+
+    it('places with a wrapped page the t hashes only its own entry loads', () => {
+      fillSplitTranslations(distDir, pageSegments());
+      expect(read(PAGE_HASHES)).toBe(withOrdersSave);
+    });
+
+    it.each([
+      ['another page', HOME, 'r.t`Save ${n}`'],
+      ['a server file', 'server/chunks/ssr/msg.js', 'p(msg`Save ${n}`)'],
+    ])(
+      'places no t hash whose text a template without a hash in %s has',
+      (_name, file, code) => {
+        write(
+          file,
+          `${fs.existsSync(path.join(distDir, file)) ? read(file) : ''};${code}`
+        );
+        fillSplitTranslations(distDir, pageSegments());
+        expect(read(PAGE_HASHES)).toBe(expected);
+      }
+    );
   });
 
   it('moves the source map of a file with both placeholders on one line', () => {

@@ -1,6 +1,7 @@
 'use client';
 
 import { LocaleSelector, T, useGT, useLocale } from 'gt-next';
+import { Shipped } from './shipped';
 
 export function ClientDemo() {
   const t = useGT();
@@ -17,6 +18,7 @@ export function ClientDemo() {
         <p>This paragraph is translated in a client component.</p>
       </T>
       <p>{t`A client-translated string from useGT.`}</p>
+      <Shipped t={t} />
     </section>
   );
 }

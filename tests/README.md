@@ -72,12 +72,14 @@ option with its own script (`scripts/check.mjs`), which needs no browser: it
 builds the app with the SWC compiler without the option under Turbopack, and
 with it under Turbopack and under webpack, starts each build and requests `/`
 and `/orders` in French, and `/orders` as a `<Link>` on `/` navigates to it. It
-checks that every `<T>` of both pages renders in French, that the RSC payload
-carries every translation without the option and every one but those of server
-`<T>` with it, and that the navigation leaves the root layout's translations
-out. Under Turbopack with the option, it checks that the translation only one
-page's client component uses travels with that page, in its render and in the
-navigation, while the one both pages use stays with the root layout:
+checks that every `<T>` and `useGT()` message of both pages renders in French,
+that the RSC payload carries every translation without the option and every one
+but those only server components render with it, and that the navigation leaves
+the root layout's translations out. Under Turbopack with the option, it checks
+that the translations only one page's client component uses travel with that
+page, in its render and in the navigation, while those both pages use stay with
+the root layout, as does a message the orders page renders on the server that a
+`t` passed to a client component in another file also builds:
 
 ```bash
 pnpm --filter gt-test-next-app-router check
