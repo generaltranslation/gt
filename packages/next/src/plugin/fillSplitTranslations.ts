@@ -10,7 +10,11 @@ import {
   SERVER_ONLY_HASHES_PLACEHOLDER,
 } from '../provider/splitTranslationsPlaceholders';
 import { fillCompiledFile } from './fillCompiledFile';
-import { segmentsMayMakePageStatic, type PageSegments } from './layoutDynamic';
+import {
+  findStaticSegmentFiles,
+  mayMakePageStatic,
+  type PageSegments,
+} from './layoutDynamic';
 
 const [SERVER_ONLY_HASHES_NAME] = SERVER_ONLY_HASHES_PLACEHOLDER.split('[');
 const [PAGE_HASHES_NAME] = PAGE_HASHES_PLACEHOLDER.split('[');
@@ -260,13 +264,14 @@ function placePageHashes(
   // A static page is rendered once, so its seed cannot follow the request's
   // locale, and Next.js renders every page of a route statically when one
   // segment of it asks to.
+  const staticSegmentFiles = findStaticSegmentFiles(pageSegments);
   for (const { route, manifest } of routes) {
     const ids = Object.keys(manifest.entryJSFiles ?? {}).flatMap(
       (key) => pageIds.get(key) ?? []
     );
     if (
       [`app${route}`, ...ids.map(decodeURIComponent)].some((id) =>
-        segmentsMayMakePageStatic(pageSegments, id)
+        mayMakePageStatic(staticSegmentFiles, id)
       )
     ) {
       ids.forEach((id) => wrappedPages.delete(id));
