@@ -9,8 +9,8 @@ use swc_core::ecma::{ast::*, atoms::Atom};
 pub struct PageSegmentsConfig {
   /// The App Router directory from the project directory: `app` or `src/app`.
   pub app_dir: String,
-  /// The absolute directory Turbopack names files from.
-  pub root: String,
+  /// The absolute directories Turbopack may name files from.
+  pub roots: Vec<String>,
   /// The `pageExtensions` of the Next.js config.
   pub page_extensions: Vec<String>,
   /// Starts the `id` of every `GtSegment`, so the build step finds the pages
@@ -69,9 +69,15 @@ fn page_id_from_project(relative: &str, config: &PageSegmentsConfig) -> Option<S
 }
 
 /// The id of a page file of the App Router, as Turbopack names its entry:
-/// `app/` and its path in the app directory, without the extension.
+/// `app/` and its path in the app directory, without the extension. None
+/// unless the file names that page from every root.
 pub fn page_id(filename: &str, cwd: &str, config: &PageSegmentsConfig) -> Option<String> {
-  page_id_from_project(&project_relative_path(filename, cwd, &config.root)?, config)
+  let mut ids = config
+    .roots
+    .iter()
+    .map(|root| page_id_from_project(&project_relative_path(filename, cwd, root)?, config));
+  let id = ids.next()??;
+  ids.all(|other| other.as_ref() == Some(&id)).then_some(id)
 }
 
 /// The file name as the plugin receives it, with `/` separators and without
@@ -380,7 +386,7 @@ mod tests {
   fn config(app_dir: &str, page_extensions: &[&str]) -> PageSegmentsConfig {
     PageSegmentsConfig {
       app_dir: app_dir.to_string(),
-      root: "/repo".to_string(),
+      roots: vec!["/repo".to_string()],
       page_extensions: page_extensions
         .iter()
         .map(|extension| extension.to_string())
@@ -774,8 +780,12 @@ mod tests {
   fn names_pages_as_turbopack_names_their_entries() {
     let src_app = config("src/app", &["tsx", "ts", "jsx", "js"]);
     let rooted = |root: &str, config: PageSegmentsConfig| PageSegmentsConfig {
-      root: root.to_string(),
+      roots: vec![root.to_string()],
       ..config
+    };
+    let roots = |roots: &[&str]| PageSegmentsConfig {
+      roots: roots.iter().map(|root| root.to_string()).collect(),
+      ..app()
     };
     for (filename, cwd, config, id) in [
       (PAGE, CWD, app(), Some("app/orders/page")),
@@ -800,6 +810,16 @@ mod tests {
       ),
       // A file of the root's own app directory, outside the project.
       ("app/orders/page.tsx", CWD, app(), None),
+      // Roots that name different files, as Next.js may resolve either.
+      ("app/orders/page.tsx", CWD, roots(&["/repo", CWD]), None),
+      (
+        "apps/web/app/orders/page.tsx",
+        CWD,
+        roots(&["/repo", CWD]),
+        None,
+      ),
+      (PAGE, CWD, roots(&["/repo", CWD]), Some("app/orders/page")),
+      ("app/orders/page.tsx", CWD, roots(&[]), None),
       ("app/web/page.tsx", "/repo/web", app(), None),
       (
         "app/web/page.tsx",
@@ -930,13 +950,13 @@ mod tests {
     assert_eq!(page_segments("{}"), Some(None));
     assert_eq!(
       page_segments(
-        r#"{"pageSegments":{"appDir":"src/app","root":"/repo","pageExtensions":["tsx","mdx"],"idPrefix":"gt-next-page:"}}"#
+        r#"{"pageSegments":{"appDir":"src/app","roots":["/repo"],"pageExtensions":["tsx","mdx"],"idPrefix":"gt-next-page:"}}"#
       ),
       Some(Some(format!(
         "{:?}",
         PageSegmentsConfig {
           app_dir: "src/app".to_string(),
-          root: "/repo".to_string(),
+          roots: vec!["/repo".to_string()],
           page_extensions: vec!["tsx".to_string(), "mdx".to_string()],
           id_prefix: "gt-next-page:".to_string(),
         }
