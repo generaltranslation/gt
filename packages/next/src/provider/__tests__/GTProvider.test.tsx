@@ -337,3 +337,14 @@ describe('split by page', () => {
     });
   });
 });
+
+describe('gt-next/internal/_segment in server components', () => {
+  it('initializes GT for a page that renders before any other gt-next server entry loads', async () => {
+    vi.resetModules();
+    const { initializeGTServer } = await import('../../setup/initGT.server');
+
+    await import('../../internal/_segment.rsc');
+
+    expect(initializeGTServer).toHaveBeenCalledTimes(1);
+  });
+});
