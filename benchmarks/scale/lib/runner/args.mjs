@@ -19,6 +19,9 @@ export const USAGE = `Usage: node benchmarks/scale/run.mjs [options]
   --build-runs <n>                next build runs per side (default: 1)
   --routes <k=path,...>           Override manifest routes (heavyDynamic,
                                   heavyStatic, light)
+  --base-gt-config <json>         withGTConfig() options for the base app,
+                                  as a JSON object
+  --head-gt-config <json>         withGTConfig() options for the head app
   --skip-build-packages           Pack existing dist/ without turbo build
   --cleanup                       Remove the git worktrees afterwards
 `;
@@ -51,6 +54,20 @@ function parseRoutes(value) {
   return routes;
 }
 
+function parseGTConfig(name, value) {
+  if (value === undefined) return undefined;
+  let options;
+  try {
+    options = JSON.parse(value);
+  } catch (error) {
+    throw new Error(`--${name} must be JSON: ${error.message}`);
+  }
+  if (!options || typeof options !== 'object' || Array.isArray(options)) {
+    throw new Error(`--${name} must be a JSON object, got "${value}".`);
+  }
+  return options;
+}
+
 export function parseRunnerArgs(argv) {
   const { values } = parseArgs({
     args: argv,
@@ -67,6 +84,8 @@ export function parseRunnerArgs(argv) {
       warmup: { type: 'string', default: '30' },
       'build-runs': { type: 'string', default: '1' },
       routes: { type: 'string' },
+      'base-gt-config': { type: 'string' },
+      'head-gt-config': { type: 'string' },
       'skip-build-packages': { type: 'boolean', default: false },
       cleanup: { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h', default: false },
@@ -85,6 +104,10 @@ export function parseRunnerArgs(argv) {
     warmup: positiveInt('warmup', values.warmup, 0),
     buildRuns: positiveInt('build-runs', values['build-runs'], 1),
     routes: parseRoutes(values.routes),
+    gtConfig: {
+      base: parseGTConfig('base-gt-config', values['base-gt-config']),
+      head: parseGTConfig('head-gt-config', values['head-gt-config']),
+    },
     skipBuildPackages: values['skip-build-packages'],
     cleanup: values.cleanup,
   };

@@ -10,6 +10,7 @@ import {
   installedVersion,
   pinPackedClosure,
   readManifest,
+  setGTConfigOptions,
 } from './lib/runner/app.mjs';
 import { USAGE, parseRunnerArgs } from './lib/runner/args.mjs';
 import {
@@ -136,6 +137,9 @@ async function main() {
     await phase(`Install ${side} app`, async () => {
       copyTemplate(templateDir, apps[side]);
       pinPackedClosure(apps[side], sources[side].packed);
+      if (args.gtConfig[side]) {
+        setGTConfigOptions(apps[side], args.gtConfig[side]);
+      }
       const lockfile = await installApp(apps[side], {
         lockfileFrom: baseLockfile,
         logFile: join(logDir, `install-${side}.log`),
@@ -391,6 +395,7 @@ async function main() {
         })),
         timings: sources[side].timings,
         gtNextInstalled: installedVersion(apps[side], 'gt-next'),
+        gtConfig: args.gtConfig[side],
       })),
       manifests: bySide((side) => ({
         defaultLocale: manifests[side].defaultLocale,

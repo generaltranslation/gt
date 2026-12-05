@@ -32,6 +32,22 @@ export function pinPackedClosure(appDir, packed) {
   writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
 }
 
+export function setGTConfigOptions(appDir, options) {
+  const configPath = join(appDir, 'next.config.ts');
+  const source = readFileSync(configPath, 'utf8');
+  const call = 'withGTConfig(nextConfig)';
+  if (!source.includes(call)) {
+    throw new Error(`${configPath} does not call ${call}.`);
+  }
+  writeFileSync(
+    configPath,
+    source.replace(
+      call,
+      `withGTConfig(nextConfig, ${JSON.stringify(options, null, 2)})`
+    )
+  );
+}
+
 export async function installApp(appDir, { lockfileFrom, logFile }) {
   const lockfile = join(appDir, 'pnpm-lock.yaml');
   if (lockfileFrom && existsSync(lockfileFrom) && !existsSync(lockfile)) {

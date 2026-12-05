@@ -142,6 +142,12 @@ export function markdownReport(results) {
     `Base \`${sources.base.ref}\` (${sources.base.sha.slice(0, 12)}${sources.base.dirty ? ', dirty' : ''}) vs head \`${sources.head.ref}\` (${sources.head.sha.slice(0, 12)}${sources.head.dirty ? ', dirty' : ''}). ` +
       `${manifests.base.counts.routes} routes, ${manifests.base.counts.components} components, ${manifests.base.locales.length + 1} locales, ` +
       `${manifests.base.translations?.entries ?? '?'} / ${manifests.head.translations?.entries ?? '?'} translation entries (base / head).`,
+    ...['base', 'head']
+      .filter((side) => sources[side].gtConfig)
+      .map(
+        (side) =>
+          `${side === 'base' ? 'Base' : 'Head'} \`withGTConfig()\` options: \`${JSON.stringify(sources[side].gtConfig)}\`.`
+      ),
     '',
     `Correctness: base ${correctness.base.ok ? 'passed' : 'FAILED'}, head ${correctness.head.ok ? 'passed' : 'FAILED'}.`,
     '',

@@ -48,19 +48,20 @@ node benchmarks/scale/run.mjs --profile small --base origin/samsara --head HEAD
 node benchmarks/scale/run.mjs --profile medium --head .   # current checkout as-is
 ```
 
-| Flag                     | Default                    | Meaning                                                                                                           |
-| ------------------------ | -------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `--profile`              | `medium`                   | `small`, `medium` or `large` (`lib/profiles.mjs`)                                                                 |
-| `--base`, `--head`       | `origin/samsara`, `HEAD`   | Any git ref. `.` or `WORKTREE` means the current checkout as-is (no worktree, no install; still built and packed) |
-| `--seed`                 | `1`                        | Generator seed                                                                                                    |
-| `--set k=v`              |                            | Profile override, repeatable                                                                                      |
-| `--work-dir`             | `benchmarks/scale/.work`   | Worktrees, tarballs, apps and logs                                                                                |
-| `--out`                  | `benchmarks/scale/results` | Result files                                                                                                      |
-| `--requests`, `--warmup` | `200`, `30`                | Requests per latency scenario and side                                                                            |
-| `--build-runs`           | `1`                        | `next build` runs per side; the median is reported                                                                |
-| `--routes`               | from the manifest          | `heavyDynamic=/a/b,heavyStatic=/a/c,light=/a`                                                                     |
-| `--skip-build-packages`  | off                        | Pack the existing `dist/` without running turbo                                                                   |
-| `--cleanup`              | off                        | Remove the git worktrees afterwards                                                                               |
+| Flag                                   | Default                    | Meaning                                                                                                           |
+| -------------------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `--profile`                            | `medium`                   | `small`, `medium` or `large` (`lib/profiles.mjs`)                                                                 |
+| `--base`, `--head`                     | `origin/samsara`, `HEAD`   | Any git ref. `.` or `WORKTREE` means the current checkout as-is (no worktree, no install; still built and packed) |
+| `--seed`                               | `1`                        | Generator seed                                                                                                    |
+| `--set k=v`                            |                            | Profile override, repeatable                                                                                      |
+| `--work-dir`                           | `benchmarks/scale/.work`   | Worktrees, tarballs, apps and logs                                                                                |
+| `--out`                                | `benchmarks/scale/results` | Result files                                                                                                      |
+| `--requests`, `--warmup`               | `200`, `30`                | Requests per latency scenario and side                                                                            |
+| `--build-runs`                         | `1`                        | `next build` runs per side; the median is reported                                                                |
+| `--routes`                             | from the manifest          | `heavyDynamic=/a/b,heavyStatic=/a/c,light=/a`                                                                     |
+| `--base-gt-config`, `--head-gt-config` |                            | `withGTConfig()` options for that side's app, as a JSON object (e.g. `'{"experimentalTranslationsInHtml":true}'`) |
+| `--skip-build-packages`                | off                        | Pack the existing `dist/` without running turbo                                                                   |
+| `--cleanup`                            | off                        | Remove the git worktrees afterwards                                                                               |
 
 ### What it does
 
