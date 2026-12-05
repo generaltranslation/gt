@@ -182,7 +182,7 @@ describe('localizeStaticUrls', () => {
       [
         'escaped quotes in expression strings',
         `<Card href={'/docs/en/what\\'s-new'} />`,
-        `<Card href={'/docs/ja/what\\'s-new'} />`,
+        `<Card href={"/docs/ja/what's-new"} />`,
       ],
       [
         'html anchors, keeping queries and fragments',
@@ -733,7 +733,7 @@ title: "Introducción"
       [
         'images inside expressions',
         '<img src={"/images/a.png"} />\n\n<Gallery images={[\'/images/a.png\']} icon={<img src="/images/a.png" />} />',
-        '<img src={"/images/ja/a.png"} />\n\n<Gallery images={[\'/images/ja/a.png\']} icon={<img src="/images/ja/a.png" />} />',
+        '<img src={"/images/ja/a.png"} />\n\n<Gallery images={["/images/ja/a.png"]} icon={<img src="/images/ja/a.png" />} />',
       ],
       [
         'frontmatter images without reformatting the frontmatter',
@@ -753,7 +753,7 @@ title: "Introducción"
       [
         'quotes and reserved characters in file names',
         "<img src={'/images/what%27s%231.png'} />\n\n<img src=\"/images/what's%231.png\" />",
-        '<img src={\'/images/ja/what%27s%231.png\'} />\n\n<img src="/images/ja/what%27s%231.png" />',
+        '<img src={"/images/ja/what%27s%231.png"} />\n\n<img src="/images/ja/what%27s%231.png" />',
       ],
       [
         'images whose translation is not on disk, which keep the source',

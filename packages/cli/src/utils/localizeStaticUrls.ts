@@ -265,13 +265,10 @@ function localizeUrlsInExpressionSource(
     // and a JSX attribute string's as written.
     const isUnescaped =
       literal.type === 'StringLiteral' && !jsxAttributeStrings.has(literal);
-    const text = isUnescaped
-      ? newUrl.replace(/\\/g, '\\\\').replaceAll(quote, `\\${quote}`)
-      : newUrl;
     replacements.push({
       start: literal.start - offset,
       end: literal.end - offset,
-      text: `${quote}${text}${quote}`,
+      text: isUnescaped ? JSON.stringify(newUrl) : `${quote}${newUrl}${quote}`,
     });
   };
 
