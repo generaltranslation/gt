@@ -10,7 +10,10 @@ export function createAgent() {
   return new Agent({ keepAlive: true, maxSockets: 1 });
 }
 
-export function request(url, { agent, headers = {}, timeoutMs = 60000 } = {}) {
+export function request(
+  url,
+  { agent, headers = {}, timeoutMs = 60000, retried = false } = {}
+) {
   return new Promise((resolve, reject) => {
     const start = process.hrtime.bigint();
     const req = httpRequest(
@@ -33,7 +36,14 @@ export function request(url, { agent, headers = {}, timeoutMs = 60000 } = {}) {
     req.setTimeout(timeoutMs, () => {
       req.destroy(new Error(`Timed out after ${timeoutMs} ms: ${url}`));
     });
-    req.on('error', reject);
+    req.on('error', (error) => {
+      // A server may close an idle keep-alive socket just as the agent reuses it.
+      if (req.reusedSocket && error.code === 'ECONNRESET' && !retried) {
+        resolve(request(url, { agent, headers, timeoutMs, retried: true }));
+      } else {
+        reject(error);
+      }
+    });
     req.end();
   });
 }
