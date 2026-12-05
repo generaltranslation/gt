@@ -44,6 +44,9 @@ const resolveImportPathCache = new Map<string, string | null>();
  */
 const processFunctionCache = new Map<string, boolean>();
 
+/** Import maps by program node, built once per parse. */
+const importMaps = new WeakMap<t.Node, Map<string, string>>();
+
 /**
  * Clears all caches. Useful for testing or when file system changes.
  */
@@ -469,8 +472,10 @@ function followPattern(
     followPattern(pattern.get('left'), config, output, calls, keys);
   } else if (pattern.isIdentifier()) {
     const binding = pattern.scope.getBinding(pattern.node.name);
-    // Build import map for this binding's file to handle cross-file calls
-    const importMap = buildImportMap(pattern.scope.getProgramParent().path);
+    // Import map of this binding's file, to handle cross-file calls
+    const program: NodePath = pattern.scope.getProgramParent().path;
+    const importMap = importMaps.get(program.node) ?? buildImportMap(program);
+    importMaps.set(program.node, importMap);
     for (const refPath of binding?.referencePaths ?? []) {
       handleFunctionCall(
         refPath,
