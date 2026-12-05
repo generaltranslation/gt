@@ -28,7 +28,7 @@ const LITERALS = new RegExp(`(?=(${STRING}|${TEMPLATE_HEAD}))`, 'g');
 // a block, a string, an escape, or a reserved word such as `return` (never
 // `of`, `await` or `yield`, which a minifier may use as a tag's name)
 const UNTAGGED =
-  /(?:[([{}"',;:?=+\-*%!~&|^<>\\]|(?<=[^\p{ID_Continue}$.#])(?:case|delete|do|else|in|instanceof|return|throw|typeof|void))\s*$/u;
+  /(?:[([{"',;:?=+\-*%!~&|^<>\\]|(?<!\\u\{[\da-fA-F]+)\}|(?<=[^\p{ID_Continue}$.#])(?:case|delete|do|else|in|instanceof|return|throw|typeof|void))\s*$/u;
 const ESCAPE =
   /\\(?:u\{([0-9a-fA-F]+)\}|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|(\r\n|[\s\S]))|\r\n?/g;
 const ESCAPED: Record<string, string> = {
