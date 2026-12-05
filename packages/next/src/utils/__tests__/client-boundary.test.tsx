@@ -44,6 +44,14 @@ vi.mock('gt-react/compat', () => ({
   GTProvider: mockGTProvider,
 }));
 
+vi.mock('@generaltranslation/react-core/components', () => ({
+  useSeededTranslations: mockUseSeededTranslations,
+}));
+
+vi.mock('gt-react/compat', () => ({
+  GTProvider: mockGTProvider,
+}));
+
 vi.mock('next/navigation', () => ({
   usePathname: mockPathname,
   useRouter: () => ({ refresh: mockRefreshServerComponents }),
