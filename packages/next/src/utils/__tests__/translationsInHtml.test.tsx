@@ -180,7 +180,7 @@ describe('translationsInHtml', () => {
         current = '/fr/streamed',
         documentURL = current,
         navigationType = 'navigate',
-        historyState = null as unknown,
+        historyState = undefined as unknown,
         renders = 1,
       }) {
         vi.stubEnv('_GENERALTRANSLATION_BASE_PATH', '/docs');
@@ -201,7 +201,7 @@ describe('translationsInHtml', () => {
             type: navigationType,
           } as unknown as PerformanceEntry,
         ]);
-        history.replaceState(historyState, '');
+        if (historyState !== undefined) history.replaceState(historyState, '');
         const { useTranslationsInHtml, LoadDocument } = await load();
         const render = ({ translations }: TranslationsInHtml) =>
           `rendered ${JSON.stringify(translations[locale])}`;
@@ -231,6 +231,7 @@ describe('translationsInHtml', () => {
       beforeEach(() => {
         assign.mockReset();
         reload.mockReset();
+        history.replaceState(null, '');
         vi.spyOn(console, 'warn').mockImplementation(() => {});
       });
 
@@ -268,77 +269,58 @@ describe('translationsInHtml', () => {
 
           expect(assign.mock.calls.flat()).toEqual(expected.assign);
           expect(reload).toHaveBeenCalledTimes(expected.reloads);
-          expect(
-            (history.state as Record<string, unknown> | null)?.[
-              '__generaltranslationReloadedFor'
-            ]
-          ).toEqual(
-            expected.reloads
-              ? { href: '/docs/zh/streamed?from=fr', locale: 'fr' }
-              : undefined
-          );
         }
       );
+
+      it('renders source text, with a warning, on the URL of a document whose provider was not server rendered', async () => {
+        expect(await renderProvider({ current: '/zh/streamed?from=fr' })).toBe(
+          'rendered {}'
+        );
+
+        expect(assign).not.toHaveBeenCalled();
+        expect(reload).not.toHaveBeenCalled();
+        expect(console.warn).toHaveBeenCalledTimes(1);
+      });
 
       it.each([
         {
-          name: 'whose provider was not server rendered',
-          blocks: false,
-          options: {},
+          name: 'renders source text, with a warning, when the reload did not bring the locale',
+          reloadedBlocks: { en: {} },
+          next: 'fr',
+          expected: { text: 'rendered {}', reloads: 1, warnings: 1 },
         },
         {
-          name: 'that it already reloaded for these translations',
-          blocks: true,
-          options: {
-            historyState: {
-              __generaltranslationReloadedFor: {
-                href: '/docs/zh/streamed?from=fr',
-                locale: 'fr',
-              },
-            },
-          },
+          name: 'reloads for another locale after the reload brought the first',
+          reloadedBlocks: { en: {}, fr: french },
+          next: 'zh',
+          expected: { text: 'previous page', reloads: 2, warnings: 0 },
         },
       ])(
-        'renders source text, with a warning, on the URL of a document $name',
-        async ({ blocks, options }) => {
-          if (blocks) writeBlock('en', {});
+        '$name at the same URL',
+        async ({ reloadedBlocks, next, expected }) => {
+          const current = '/zh/streamed?from=fr';
+          writeBlock('en', {});
+          // A refresh renders French at the same URL, so the page reloads.
+          await renderProvider({ locale: 'fr', current });
+          expect(reload).toHaveBeenCalledTimes(1);
 
-          expect(
-            await renderProvider({
-              current: '/zh/streamed?from=fr',
-              ...options,
-            })
-          ).toBe('rendered {}');
+          // The reloaded document keeps the history entry's state.
+          vi.resetModules();
+          document.head.innerHTML = '';
+          for (const [locale, translations] of Object.entries(reloadedBlocks)) {
+            writeBlock(locale, translations);
+          }
+          if ('fr' in reloadedBlocks) {
+            await renderProvider({ locale: 'fr', current });
+          }
 
-          expect(assign).not.toHaveBeenCalled();
-          expect(reload).not.toHaveBeenCalled();
-          expect(console.warn).toHaveBeenCalledTimes(1);
-          // The marker applies to the reloaded document only.
-          expect(history.state ?? {}).not.toHaveProperty(
-            '__generaltranslationReloadedFor'
+          expect(await renderProvider({ locale: next, current })).toBe(
+            expected.text
           );
+          expect(reload).toHaveBeenCalledTimes(expected.reloads);
+          expect(console.warn).toHaveBeenCalledTimes(expected.warnings);
         }
       );
-
-      it('reloads again for another locale after a reload brought the first one', async () => {
-        writeBlock('fr', french);
-
-        expect(
-          await renderProvider({
-            locale: 'zh',
-            current: '/zh/streamed?from=fr',
-            historyState: {
-              __generaltranslationReloadedFor: {
-                href: '/docs/zh/streamed?from=fr',
-                locale: 'fr',
-              },
-            },
-          })
-        ).toBe('previous page');
-
-        expect(reload).toHaveBeenCalledTimes(1);
-        expect(console.warn).not.toHaveBeenCalled();
-      });
 
       it.each([
         {
