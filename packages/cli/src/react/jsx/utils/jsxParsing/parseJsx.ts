@@ -20,7 +20,7 @@ import {
   warnDataAttrOnBranch,
   warnBranchOtherPropSync,
   warnInvalidExactPluralPropSync,
-  warnSpreadOnBranchSync,
+  warnSpreadAttributeSync,
   warnNestedInternalTComponent,
   warnDeriveNonConstVariableSync,
   warnDeriveDestructuringSync,
@@ -61,10 +61,20 @@ import {
 } from './autoInsertion.js';
 import { GTLibrary } from '../../../../types/libraries.js';
 import path from 'node:path';
-import { extractSourceCode } from '../extractSourceCode.js';
+import {
+  extractSourceCode,
+  resetSourceCodeCache,
+} from '../extractSourceCode.js';
 import { SURROUNDING_LINE_COUNT } from '../../../../utils/constants.js';
-import { handleDerivation } from '../stringParsing/derivation/handleDerivation.js';
-import { parseStringExpression, nodeToStrings } from '../parseString.js';
+import {
+  handleDerivation,
+  resetDerivationCaches,
+} from '../stringParsing/derivation/handleDerivation.js';
+import {
+  parseStringExpression,
+  nodeToStrings,
+  resetStringCaches,
+} from '../parseString.js';
 
 // Handle CommonJS/ESM interop
 const traverse = traverseModule.default || traverseModule;
@@ -130,6 +140,8 @@ type OutputCollector = {
   errors: string[];
   warnings: Set<string>;
   unwrappedExpressions: string[];
+  /** Receives each file a function could not be read from: what it returns is missing from the updates. */
+  skippedFiles: string[];
 };
 
 // TODO: currently we cover VariableDeclaration and FunctionDeclaration nodes, but are there others we should cover as well?
@@ -147,6 +159,15 @@ const resolveImportPathCache = new Map<string, string | null>();
  * Value: boolean indicating whether the function was found and processed
  */
 const processFunctionCache = new Map<string, MultiplicationNode | null>();
+
+/** Forgets what an earlier scan in this process read from other files: a file may have changed or moved, and a scan reports each file it could not read itself. */
+export function resetScanCaches(): void {
+  resolveImportPathCache.clear();
+  processFunctionCache.clear();
+  resetDerivationCaches();
+  resetStringCaches();
+  resetSourceCodeCache();
+}
 
 /**
  * Entry point for JSX parsing
@@ -482,9 +503,8 @@ function buildJSXTree({
         }
         props[attrName] = attrValue;
       } else if (elementIsPlural || elementIsSelect) {
-        // The runtime reads the props a spread carries, which the source does not show.
         output.errors.push(
-          warnSpreadOnBranchSync(
+          warnSpreadAttributeSync(
             config.file,
             componentType,
             `${attr.loc?.start?.line}:${attr.loc?.start?.column}`
@@ -821,6 +841,7 @@ function parseJSXElement({
       unwrappedExpressions,
       errors: componentErrors,
       warnings: componentWarnings,
+      skippedFiles: output.skippedFiles,
     },
   }) as JsxTree;
 
@@ -1247,9 +1268,9 @@ function processFunctionInFile({
     // Mark this function search as processed in the cache
     processFunctionCache.set(cacheKey, result !== undefined ? result : null);
   } catch {
-    // Silently skip files that can't be parsed or accessed
     // Still mark as processed to avoid retrying failed parses
     processFunctionCache.set(cacheKey, null);
+    output.skippedFiles.push(filePath);
   }
   return result !== undefined ? result : null;
 }

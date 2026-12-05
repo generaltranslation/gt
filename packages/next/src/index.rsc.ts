@@ -102,6 +102,7 @@ export {
   getLocales,
   resolveCanonicalLocale,
   getVersionId,
+  isMsg,
   mFallback,
   msg,
   n,

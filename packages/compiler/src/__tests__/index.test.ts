@@ -2,7 +2,15 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 import generate from '@babel/generator';
 import * as parser from '@babel/parser';
 import { build } from 'esbuild';
@@ -20,7 +28,9 @@ import gtUnplugin, {
   webpack,
 } from '../index';
 import type { GTUnpluginOptions } from '../index';
+import { hashSource } from 'generaltranslation/id';
 import { locate, trace } from './sourcePositions';
+import { transformOf } from './transformWithPlugin';
 
 // These tests drive the real unplugin transform, because config loading and
 // the gating between passes live in index.ts.
@@ -36,6 +46,14 @@ const T_COMPONENT_CODE = `
   import { jsx } from 'react/jsx-runtime';
   import { T } from 'gt-react';
   export const el = jsx(T, { children: "Hello world" });
+`;
+
+const T_NATIVE_COMPONENT_CODE = `
+  import { jsx } from 'react/jsx-runtime';
+  import { T } from 'gt-react-native';
+  import { msg } from 'gt-i18n';
+  export const label = msg('Title');
+  export const el = jsx(T, { children: "Save" });
 `;
 
 const USEGT_CODE = `
@@ -100,10 +118,9 @@ async function runPlugin(
   const cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(cwd);
   const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
   try {
-    const { transform } = gtUnplugin.raw(options, { framework: 'vite' });
-    if (typeof transform !== 'function') {
-      throw new Error('Expected transform hook to be a function');
-    }
+    const transform = transformOf(
+      gtUnplugin.raw(options, { framework: 'vite' })
+    );
     const outputs: (string | null)[] = [];
     for (const file of files) {
       const result: TransformResult = await transform.call(
@@ -247,6 +264,7 @@ describe('gtUnplugin config loading', () => {
 describe('pass gating by plugin options', () => {
   const CODE = {
     '<T>': T_COMPONENT_CODE,
+    '<T> (gt-react-native)': T_NATIVE_COMPONENT_CODE,
     'useGT()': USEGT_CODE,
     'unbound t``': UNBOUND_TAG_CODE,
   };
@@ -280,6 +298,14 @@ describe('pass gating by plugin options', () => {
       { has: ['GtInternalRuntimeTranslateJsx', '_hash: "'] },
     ],
     [
+      '<T> (gt-react-native)',
+      { devHotReload: { jsx: true } },
+      {
+        has: ['_hash: "'],
+        lacks: ['GtInternalRuntimeTranslateJsx', "'gt-react'", '"gt-react"'],
+      },
+    ],
+    [
       'useGT()',
       { devHotReload: { jsx: true } },
       { has: ['t({ $_hash: "'], lacks: ['GtInternalRuntimeTranslate'] },
@@ -294,6 +320,548 @@ describe('pass gating by plugin options', () => {
     for (const text of expected.lacks ?? []) {
       expect(outputs[0]).not.toContain(text);
     }
+  });
+});
+
+describe('source JSX', () => {
+  // The same component as its JSX transform writes it and as it is written.
+  const COMPILED = `
+    import { jsx, jsxs } from 'react/jsx-runtime';
+    import { T, Var } from 'gt-react';
+    export function Journey({ from, to }) {
+      return jsx(T, { context: "route", children: jsxs("p", { children: ["From ", jsx(Var, { children: from }), " to ", jsx(Var, { children: to }), "."] }) });
+    }
+  `;
+  const SOURCE = `
+    import { T, Var } from 'gt-react';
+    export function Journey({ from, to }: { from: string; to: string }) {
+      return (
+        <T context="route">
+          <p>
+            From <Var>{from}</Var> to <Var>{to}</Var>.
+          </p>
+        </T>
+      );
+    }
+  `;
+  const hashOf = (output: string | null) =>
+    /_hash(?:: |=)"([0-9a-f]+)"/.exec(output ?? '')?.[1];
+
+  it('writes the hash of a <T> onto its JSX, and leaves the JSX and the types as they were', async () => {
+    const compiled = await runPlugin(undefined, COMPILED);
+    const source = await runPlugin(undefined, SOURCE);
+
+    expect(hashOf(source.outputs[0])).toBe(hashOf(compiled.outputs[0]));
+    expect(hashOf(source.outputs[0])).toMatch(/^[0-9a-f]{16}$/);
+    expect(source.outputs[0]).toContain('<T context="route" _hash="');
+    expect(source.outputs[0]).toContain(
+      'From <Var>{from}</Var> to <Var>{to}</Var>.'
+    );
+    expect(source.outputs[0]).toMatch(/from: string;\s*to: string/);
+    expect(source.outputs[0]).not.toContain('react/jsx-runtime');
+  });
+
+  it.each([
+    ['a fragment', `<T><>Hello <b>world</b></></T>`],
+    [
+      'an entity and a line break',
+      `<T>Fish &amp; chips{" "}\n        today</T>`,
+    ],
+    [
+      'a branch component',
+      `<T><Plural n={count} one={<>one file</>}>many files</Plural></T>`,
+    ],
+    ['a self-closing child and an attribute', `<T><img alt="logo" /> Home</T>`],
+    ['a member of a lowercase name', `<gt.T>in a <ui.Box>box</ui.Box></gt.T>`],
+    [
+      'a member name, a spread and a key',
+      `<T><UI.Box key="k" {...rest} hidden data-id="1">in a box</UI.Box> and <a title="one\n          two">a link</a></T>`,
+    ],
+  ])(
+    'hashes %s as the JSX transform of Babel would have it hashed',
+    async (_, jsx) => {
+      const code = `
+      import { T, Plural } from 'gt-react';
+      import * as gt from 'gt-react';
+      export const App = ({ count, rest }) => ${jsx};
+    `;
+      const lowered = (await import('@babel/core')).transformSync(code, {
+        babelrc: false,
+        configFile: false,
+        plugins: [
+          ['@babel/plugin-transform-react-jsx', { runtime: 'automatic' }],
+        ],
+      })!.code!;
+
+      const source = await runPlugin(undefined, code, { files: ['App.jsx'] });
+      const compiled = await runPlugin(undefined, lowered, {
+        files: ['App.jsx'],
+      });
+
+      expect(hashOf(compiled.outputs[0])).toMatch(/^[0-9a-f]{16}$/);
+      expect(hashOf(source.outputs[0])).toBe(hashOf(compiled.outputs[0]));
+    }
+  );
+
+  it('reports a value outside <Var> at its place in the source', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const line = 'export const App = ({ name }) => <T>Hello, {name}!</T>;';
+    const code = `import { T } from 'gt-react';\n\n${line}`;
+
+    await expect(runPlugin(undefined, code)).rejects.toThrow(
+      'Encountered invalid library usage'
+    );
+    const reported = error.mock.calls.flat().join('\n');
+    error.mockRestore();
+    expect(reported).toContain(
+      'Wrap the "name" variable in a <Var> component.'
+    );
+    expect(reported).toContain(`App.tsx:3:${line.indexOf('{name}') + 1}`);
+  });
+
+  it('reports a spread on <T> at its place in the source', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const line = 'export const App = (props) => <T {...props}>Save</T>;';
+    const code = `import { T } from 'gt-react';\n\n${line}`;
+
+    await expect(runPlugin(undefined, code)).rejects.toThrow(
+      'Encountered invalid library usage'
+    );
+    const reported = error.mock.calls.flat().join('\n');
+    error.mockRestore();
+    expect(reported).toContain(
+      '<T> cannot take a spread attribute because its props are read from the source. Write each prop out on the component.'
+    );
+    expect(reported).toContain(`App.tsx:3:${line.indexOf('{...props}')}`);
+  });
+
+  it('adds the dev hot reload call of a <T> beside its JSX', async () => {
+    const { outputs } = await runPlugin(
+      { devHotReload: { jsx: true } },
+      SOURCE
+    );
+
+    expect(outputs[0]).toContain('<T context="route" _hash="');
+    expect(outputs[0]).toMatch(
+      /await Promise\.all\(\[GtInternalRuntimeTranslateJsx\(/
+    );
+  });
+
+  it.each([
+    ['a type', `import type { JSX } from 'react/jsx-runtime';`],
+    ['a type among the names', `import { type JSX } from 'react/jsx-runtime';`],
+    ['only Fragment', `import { Fragment } from 'react/jsx-runtime';`],
+    ['its namespace', `import * as runtime from 'react/jsx-runtime';`],
+  ])(
+    'reads a file that imports %s from the JSX runtime as source JSX',
+    async (_, runtime) => {
+      const { outputs } = await runPlugin(
+        undefined,
+        `${runtime}\nimport { T } from 'gt-react';\nexport const App = () => <T>Save</T>;`
+      );
+
+      expect(outputs[0]).toContain(`<T _hash="${hashOf(outputs[0])}">Save</T>`);
+      expect(hashOf(outputs[0])).toMatch(/^[0-9a-f]{16}$/);
+    }
+  );
+
+  it('still hashes a call the file already makes of the JSX runtime, beside its JSX', async () => {
+    const code = `
+      import { jsx } from 'react/jsx-runtime';
+      import { T } from 'gt-react';
+      export const greeting = jsx(T, { children: "Hello world" });
+      export const rule = <hr />;
+    `;
+    const { outputs } = await runPlugin(undefined, code);
+
+    expect(outputs[0]).toMatch(
+      /jsx\(T, \{ children: "Hello world", _hash: "[0-9a-f]{16}" \}\)/
+    );
+    expect(outputs[0]).toContain('<hr />');
+  });
+
+  it.each([
+    [
+      "<T>{'Hello' as const}</T>",
+      /<T _hash="[0-9a-f]{16}">\{'Hello' as const\}<\/T>/,
+    ],
+    [
+      "<T context={'x' as const} id={('greeting' satisfies string)!}>Hello</T>",
+      /_hash="[0-9a-f]{16}">Hello<\/T>/,
+    ],
+    [
+      "<T><Plural n={count as number} one={'one' as const}>many</Plural></T>",
+      /<T _hash="[0-9a-f]{16}"><Plural/,
+    ],
+  ])(
+    'reads %s as the JavaScript that TypeScript leaves of it',
+    async (jsx, expected) => {
+      const { outputs } = await runPlugin(
+        undefined,
+        `import { T, Plural } from 'gt-react';\nexport const App = ({ count }: { count: unknown }) => ${jsx};`
+      );
+      expect(outputs[0]).toMatch(expected);
+    }
+  );
+
+  it('hashes a quoted attribute as it is written, line break and all, as the CLI does', async () => {
+    const hash = (context: string) =>
+      runPlugin(
+        undefined,
+        `import { T } from 'gt-react';\nexport const App = () => <T context="${context}">Save</T>;`
+      ).then(({ outputs }) => hashOf(outputs[0]));
+
+    expect(await hash('first\n    second')).toBe(
+      hashSource({
+        source: 'Save',
+        context: 'first\n    second',
+        dataFormat: 'JSX',
+      })
+    );
+    expect(await hash('first\n    second')).not.toBe(
+      await hash('first second')
+    );
+  });
+
+  it('reads an element given as an attribute without braces', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { outputs } = await runPlugin(
+      undefined,
+      `import { T } from 'gt-react';\nexport const App = () => <Button icon=<Icon /> label=<>Send</>><T>Save</T></Button>;`
+    );
+    const reported = error.mock.calls.flat();
+    error.mockRestore();
+
+    expect(reported).toEqual([]);
+    expect(outputs[0]).toContain('<Button icon=<Icon /> label=<>Send</>>');
+    expect(outputs[0]).toMatch(/<T _hash="[0-9a-f]{16}">Save<\/T>/);
+  });
+
+  it('keeps a hash the source already gives', async () => {
+    const code = `
+      import { T } from 'gt-react';
+      export const el = <T _hash="abc">Hello world</T>;
+    `;
+    const { outputs } = await runPlugin(undefined, code);
+    expect(outputs[0] ?? code).not.toMatch(/_hash="[0-9a-f]{16}"/);
+  });
+
+  it('hashes a <T> in an esbuild build, which hands the plugin its JSX', async () => {
+    const cwd = createProject();
+    fs.writeFileSync(path.join(cwd, 'App.tsx'), SOURCE);
+    const cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(cwd);
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const { outputFiles } = await build({
+        absWorkingDir: cwd,
+        entryPoints: ['App.tsx'],
+        bundle: true,
+        format: 'esm',
+        jsx: 'automatic',
+        write: false,
+        external: ['gt-react', 'react/jsx-runtime'],
+        plugins: [esbuild()],
+        logLevel: 'silent',
+      });
+      expect(outputFiles[0].text).toMatch(
+        /jsx\(T, \{ context: "route", _hash: "[0-9a-f]{16}"/
+      );
+    } finally {
+      cwdSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('maps what follows a hashed <T> back to its line and column', async () => {
+    const code = [
+      "import { T } from 'gt-react';",
+      'export const App = () => [<T>Hello</T>, report(1)];',
+    ].join('\n');
+    const file = path.join(createProject(), 'App.tsx');
+    const transform = transformOf(
+      gtUnplugin.raw(undefined, { framework: 'rollup' })
+    );
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const result: TransformResult = await transform.call(
+      { ...testContext, getNativeBuildContext: () => undefined as never },
+      code,
+      file
+    );
+    warnSpy.mockRestore();
+    if (!result || typeof result === 'string') {
+      throw new Error('Expected the transform to return code and a map');
+    }
+
+    expect(result.code).toContain('<T _hash="');
+    expect(locate(result.code, 'report').column).toBeGreaterThan(
+      locate(code, 'report').column
+    );
+    expect(trace(result.map, result.code, 'report')).toEqual({
+      source: file,
+      ...locate(code, 'report'),
+    });
+  });
+
+  it('reads a .ts file as TypeScript, where <string>value is a type assertion', async () => {
+    const code = `
+      import { useGT } from 'gt-react';
+      const t = useGT();
+      export const label = <string>t\`Save\`;
+    `;
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { outputs } = await runPlugin(undefined, code, {
+      files: ['label.ts'],
+    });
+    const reported = error.mock.calls.flat();
+    error.mockRestore();
+
+    expect(reported).toEqual([]);
+    expect(outputs[0]).toMatch(/<string>\s*t\(\{ \$_hash: "/);
+  });
+});
+
+describe('automatic JSX translation of source JSX', () => {
+  const lowerWithBabel = async (code: string) =>
+    (await import('@babel/core')).transformSync(code, {
+      babelrc: false,
+      configFile: false,
+      plugins: [
+        ['@babel/plugin-transform-react-jsx', { runtime: 'automatic' }],
+      ],
+    })!.code!;
+  // What a file does, whatever order its props and imports were written in.
+  const shape = (code: string) => {
+    const ast = parser.parse(code, { sourceType: 'module' });
+    ast.program.body = ast.program.body.filter(
+      (statement) =>
+        statement.type !== 'ImportDeclaration' ||
+        statement.source.value !== 'react/jsx-runtime'
+    );
+    const sortProps = (node: unknown): void => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) return node.forEach(sortProps);
+      const record = node as Record<string, unknown>;
+      if (record.type === 'ObjectExpression') {
+        (record.properties as { key?: { name?: string } }[]).sort((a, b) =>
+          (a.key?.name ?? '').localeCompare(b.key?.name ?? '')
+        );
+      }
+      for (const key of Object.keys(record)) {
+        if (key !== 'loc') sortProps(record[key]);
+      }
+    };
+    sortProps(ast.program);
+    // The compiled form keeps jsxs() around children that became one wrapper
+    return generate(ast, { compact: true, comments: false })
+      .code.replace(/\b_?jsxs?\b/g, 'jsx')
+      .replace(/\b_Fragment\b/g, 'Fragment');
+  };
+  const options = { gtConfig: parsingFlags({ enableAutoJsxInjection: true }) };
+
+  it.each([
+    '<div>Hello {name}</div>',
+    '<div>\n        Hello {firstName},\n        welcome to {city}!\n      </div>',
+    '<div><Select value={x}>Fallback {name}</Select></div>',
+    '<div><Plural n={count} one={count}>You have {count} items</Plural></div>',
+    '<div>Status: {isActive ? <span>Active</span> : <span>Inactive</span>}</div>',
+    '<div>Hello <Derive>{getX()}</Derive> and {z}</div>',
+    '<Card header={<h1>Title {count}</h1>}>Body</Card>',
+    '<Plural n={count} one="one file">{count} files</Plural>',
+    '<section><h1>Title</h1><p>{body}</p><>More <b>{bold}</b> text</></section>',
+    '<div><T>Hello <Var>{name}</Var></T> and {name}</div>',
+    '<div><Num>{count}</Num>{count}</div>',
+    '<p children="Hello"></p>',
+    '<div>{["Hello ", name]}</div>',
+    '<Card children={["Hello ", name, <b>{count}</b>]} />',
+    '<div>Total: {[count, " of ", total]}</div>',
+    '<ul>{items.map((i) => <Plural key={i.id} n={i.count}>Many</Plural>)}</ul>',
+    '<ul>{items.map((i) => <li key={i.id}>Item {i.name}</li>)}</ul>',
+  ])('writes onto %s what it writes onto its compiled form', async (jsx) => {
+    const code = `
+        import { Select, Plural, Derive, T, Var, Num } from 'gt-react';
+        export const App = () => ${jsx};
+      `;
+    const source = await runPlugin(options, code, { files: ['App.jsx'] });
+    const compiled = await runPlugin(options, await lowerWithBabel(code), {
+      files: ['App.jsx'],
+    });
+
+    expect(source.outputs[0] ?? code).not.toContain('jsx-runtime');
+    expect(shape(await lowerWithBabel(source.outputs[0] ?? code))).toBe(
+      shape(compiled.outputs[0] ?? (await lowerWithBabel(code)))
+    );
+  });
+
+  it('wraps the children between the tags, which replace a children attribute', async () => {
+    const { outputs } = await runPlugin(
+      options,
+      `export const App = () => <p children="Unused">Hello</p>;`
+    );
+
+    expect(outputs[0]).toMatch(
+      /<p children="Unused"><GtInternalTranslateJsx _hash="[0-9a-f]{16}">Hello<\/GtInternalTranslateJsx><\/p>/
+    );
+  });
+
+  it('writes a children attribute back as an attribute', async () => {
+    const { outputs } = await runPlugin(
+      options,
+      `export const App = () => <p children="Hello" />;`
+    );
+
+    expect(outputs[0]).toMatch(
+      /<p children=\{<GtInternalTranslateJsx _hash="[0-9a-f]{16}">\{"Hello"\}<\/GtInternalTranslateJsx>\} \/>/
+    );
+  });
+
+  it('wraps inside an element given as an attribute without braces', async () => {
+    const { outputs } = await runPlugin(
+      options,
+      `export const App = ({ name }) => <Card icon=<b>Bold {name}</b> />;`
+    );
+
+    expect(outputs[0]).toMatch(
+      /<Card icon=<b><GtInternalTranslateJsx _hash="[0-9a-f]{16}">Bold <GtInternalVar>\{name\}<\/GtInternalVar><\/GtInternalTranslateJsx><\/b> \/>/
+    );
+  });
+
+  it('wraps a value with its type assertion', async () => {
+    const { outputs } = await runPlugin(
+      options,
+      `export const App = ({ name }: { name: unknown }) => <div>Hello {name as string}</div>;`
+    );
+
+    expect(outputs[0]).toContain(
+      'Hello <GtInternalVar>{name as string}</GtInternalVar>'
+    );
+  });
+
+  it('moves the key of an element it wraps whole onto the wrapper', async () => {
+    const { outputs } = await runPlugin(
+      options,
+      `import { Plural } from 'gt-react';\nexport const App = ({ items }) => items.map((i) => <Plural key={i.id} n={i.count}>Many</Plural>);`,
+      { files: ['App.jsx'] }
+    );
+
+    expect(outputs[0]).toMatch(
+      /<GtInternalTranslateJsx key=\{i\.id\} _hash="[0-9a-f]{16}"><Plural n=\{i\.count\}>Many<\/Plural><\/GtInternalTranslateJsx>/
+    );
+  });
+
+  it('moves every key of an element given two, so React still takes the last', async () => {
+    const { outputs } = await runPlugin(
+      options,
+      `import { Plural } from 'gt-react';\nexport const App = ({ items }) => items.map((i) => <Plural key="default" key={i.id} n={i.count}>Many</Plural>);`,
+      { files: ['App.jsx'] }
+    );
+
+    expect(outputs[0]).toMatch(
+      /<GtInternalTranslateJsx key="default" key=\{i\.id\} _hash="[0-9a-f]{16}"><Plural n=\{i\.count\}>Many<\/Plural><\/GtInternalTranslateJsx>/
+    );
+  });
+
+  it('leaves the key where it is beside a spread, which may carry the key React takes', async () => {
+    const { outputs } = await runPlugin(
+      options,
+      `import { Derive } from 'gt-react';\nexport const App = ({ rows }) => rows.map((row) => <Derive key="fallback" {...row}>Hello</Derive>);`,
+      { files: ['App.jsx'] }
+    );
+
+    expect(outputs[0]).toMatch(
+      /<GtInternalTranslateJsx( _hash="[0-9a-f]{16}")?><Derive key="fallback" \{\.\.\.row\}>Hello<\/Derive><\/GtInternalTranslateJsx>/
+    );
+  });
+
+  it('wraps without a hash when hashes are left to the browser', async () => {
+    const { outputs } = await runPlugin(
+      { ...options, compileTimeHash: false },
+      `export const App = ({ name }) => <div>Hello {name}</div>;`
+    );
+
+    expect(outputs[0]).toContain(
+      '<div><GtInternalTranslateJsx>Hello <GtInternalVar>{name}</GtInternalVar></GtInternalTranslateJsx></div>'
+    );
+  });
+
+  it('hashes children written as a list in a file with no other JSX', async () => {
+    const { outputs } = await runPlugin(
+      options,
+      `export const App = ({ name }) => <p>{["Hello ", name]}</p>;`,
+      { files: ['App.jsx'] }
+    );
+
+    expect(outputs[0]).toMatch(
+      /<p><GtInternalTranslateJsx _hash="[0-9a-f]{16}">\{\["Hello ", <GtInternalVar>\{name\}<\/GtInternalVar>\]\}<\/GtInternalTranslateJsx><\/p>/
+    );
+  });
+
+  it('wraps the text and the value in the source, and imports what it wraps them in', async () => {
+    const { outputs } = await runPlugin(
+      options,
+      `export const App = ({ name }: { name: string }) => <div>Hello {name}</div>;`
+    );
+
+    expect(outputs[0]).toMatch(
+      /^import \{ GtInternalTranslateJsx, GtInternalVar \} from ['"]gt-react['"];/
+    );
+    expect(outputs[0]).toMatch(
+      /<div><GtInternalTranslateJsx _hash="[0-9a-f]{16}">Hello <GtInternalVar>\{name\}<\/GtInternalVar><\/GtInternalTranslateJsx><\/div>/
+    );
+  });
+});
+
+describe('an element whose type is not a name', () => {
+  // As @tanstack/react-router ships it: the element type is chosen as the call runs.
+  const CODE = `
+    import { jsx, jsxs } from 'react/jsx-runtime';
+    import { T } from 'gt-react';
+    export function Matches({ route, router, isServer }) {
+      const error = jsx((route.options.errorComponent ?? router.options.defaultErrorComponent) || ErrorComponent, { error: route.error });
+      return jsxs(isServer ? SafeFragment : React.Suspense, { children: [error, jsx(T, { children: "Loading" })] });
+    }
+  `;
+
+  it('is never read in a dependency, which gt generate does not read either', () => {
+    const { transformInclude } = gtUnplugin.raw(undefined, {
+      framework: 'vite',
+    });
+    const file = path.join(tempRoot, 'node_modules/router/dist/Matches.js');
+
+    expect(transformInclude?.(file)).toBe(false);
+    expect(transformInclude?.(file.replace('node_modules', 'src'))).toBe(true);
+  });
+
+  it('is read in a workspace package that the bundler leaves under node_modules, where it is a link', () => {
+    const cwd = createProject();
+    fs.mkdirSync(path.join(cwd, 'packages/ui'), { recursive: true });
+    fs.mkdirSync(path.join(cwd, 'app/node_modules'), { recursive: true });
+    fs.writeFileSync(path.join(cwd, 'packages/ui/index.jsx'), '');
+    fs.symlinkSync(
+      path.join(cwd, 'packages/ui'),
+      path.join(cwd, 'app/node_modules/ui'),
+      'dir'
+    );
+    const { transformInclude } = gtUnplugin.raw(undefined, {
+      framework: 'vite',
+    });
+
+    expect(
+      transformInclude?.(path.join(cwd, 'app/node_modules/ui/index.jsx'))
+    ).toBe(true);
+  });
+
+  it('is not a use of GT, so the build goes on and the <T> beside it is hashed', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { outputs } = await runPlugin(undefined, CODE, {
+      files: ['Matches.js'],
+    });
+    const reported = error.mock.calls.flat();
+    error.mockRestore();
+
+    expect(reported).toEqual([]);
+    expect(outputs[0]).toMatch(
+      /jsx\(T, \{ children: "Loading", _hash: "[0-9a-f]{16}" \}\)/
+    );
   });
 });
 
@@ -339,14 +907,11 @@ describe('source map of the transform', () => {
       const plugin = gtUnplugin.raw({ precomputeMessages: false }, {
         framework,
       } as Parameters<typeof gtUnplugin.raw>[1]);
-      if (typeof plugin.transform !== 'function') {
-        throw new Error('Expected transform hook to be a function');
-      }
       const { configResolved } = plugin.vite ?? {};
       if (viteConfig && typeof configResolved === 'function') {
         await configResolved.call({} as never, viteConfig as never);
       }
-      const result: TransformResult = await plugin.transform.call(
+      const result: TransformResult = await transformOf(plugin).call(
         {
           ...testContext,
           getNativeBuildContext: () => native as never,
@@ -645,6 +1210,178 @@ describe('source map of the transform', () => {
   );
 });
 
+describe('a file that names no GT package', () => {
+  // A parse fails on this, so an error says the file was read
+  const BROKEN = 'export const App = () => <p>Hello</p;';
+
+  it('is not read', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    onTestFinished(() => error.mockRestore());
+
+    const { outputs } = await runPlugin(undefined, BROKEN);
+
+    expect(outputs[0]).toBeNull();
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['names one', undefined, `import 'gt-react';\n${BROKEN}`],
+    [
+      'names one with an escape',
+      undefined,
+      `import { T } from 'gt\\x2dreact';\n${BROKEN}`,
+    ],
+    [
+      'names one with an escape after comments',
+      undefined,
+      `import { T } from /* generated */ // by a tool\n 'gt\\x2dreact';\n${BROKEN}`,
+    ],
+    ...['\r', '\u2028', '\u2029'].map((end) => [
+      `names one with an escape after a comment ended by ${JSON.stringify(end)}`,
+      undefined,
+      `import { T } from // by a tool${end} 'gt\\x2dreact';\n${BROKEN}`,
+    ]),
+    [
+      'gets its JSX translated automatically',
+      { enableAutoJsxInjection: true },
+      BROKEN,
+    ],
+  ])('is read when it %s', async (_, options, code) => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    onTestFinished(() => error.mockRestore());
+
+    await runPlugin(options, code);
+
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining('Error processing')
+    );
+  });
+});
+
+describe('running before the other transforms', () => {
+  it.each(['vite', 'rollup', 'esbuild'] as const)(
+    'asks %s to run its transform first',
+    (framework) => {
+      const plugin = gtUnplugin.raw(PROJECT_SETTINGS, { framework });
+      expect(plugin.transform).toMatchObject({ order: 'pre' });
+      expect(plugin.enforce).toBeUndefined();
+    }
+  );
+
+  it.each(['webpack', 'rspack'] as const)(
+    'asks %s to run its loader before the others',
+    (framework) => {
+      const plugin = gtUnplugin.raw(PROJECT_SETTINGS, {
+        framework,
+      } as Parameters<typeof gtUnplugin.raw>[1]);
+      expect(plugin.enforce).toBe('pre');
+    }
+  );
+
+  it('reads the syntax a TypeScript file holds before it is compiled', async () => {
+    const code = `
+      import config from './config.json' with { type: 'json' };
+      import { T } from 'gt-react';
+      class Store { accessor open = false; }
+      export async function App() {
+        await using lock = acquire(config);
+        return <T>Hello world</T> satisfies unknown;
+      }
+    `;
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { outputs } = await runPlugin(undefined, code);
+    const reported = error.mock.calls.flat();
+    error.mockRestore();
+
+    expect(reported).toEqual([]);
+    expect(outputs[0]).toContain('<T _hash="');
+    expect(outputs[0]).toContain('await using lock = acquire(config);');
+  });
+
+  it.each([
+    'const t = useGT() as GT;',
+    'const t = useGT()!;',
+    'const t = <GT>(await getGT());',
+  ])('hashes a template whose tag comes from %s', async (declaration) => {
+    const { outputs } = await runPlugin(
+      undefined,
+      `import { useGT, getGT, type GT } from 'gt-react';\n${declaration}\nexport const label = t\`Save\`;`,
+      { files: ['label.ts'] }
+    );
+    expect(outputs[0]).toContain('t({ $_hash: "');
+  });
+
+  // What React Compiler makes of <T><p>From <Var>{from}</Var> to <Var>{to}</Var>.</p></T>
+  const COMPILED_BY_REACT = `
+    import { c as _c } from 'react/compiler-runtime';
+    import { T, Var, useGT } from 'gt-react';
+    export function Journey({ from, to }) {
+      const $ = _c(4);
+      const t = useGT();
+      let t0;
+      if ($[0] !== from) { t0 = <Var>{from}</Var>; $[0] = from; $[1] = t0; } else { t0 = $[1]; }
+      let t1;
+      if ($[2] !== to) { t1 = <Var>{to}</Var>; $[2] = to; $[3] = t1; } else { t1 = $[3]; }
+      return <T><p title={t\`Route\`}>From {t0} to {t1}.</p></T>;
+    }
+  `;
+
+  it.each([
+    ['a type', `import type { c } from 'react-compiler-runtime';`],
+    [
+      'another helper',
+      `import { clearRenderCounterRegistry } from 'react-compiler-runtime';`,
+    ],
+    ['its namespace', `import * as runtime from 'react-compiler-runtime';`],
+  ])(
+    'reads a file that imports %s from the runtime of React Compiler, which it has not compiled',
+    async (_, runtime) => {
+      const { outputs, warnings } = await runPlugin(
+        undefined,
+        `${runtime}\nimport { T } from 'gt-react';\nexport const App = () => <T>Save</T>;`
+      );
+
+      expect(outputs[0]).toContain('<T _hash="');
+      expect(
+        warnings.filter((warning) => String(warning).includes('React Compiler'))
+      ).toEqual([]);
+    }
+  );
+
+  it.each([
+    ['react/compiler-runtime', 'React 19'],
+    ['react-compiler-runtime', 'React 17 and 18'],
+  ])(
+    'leaves the <T> of a file React Compiler compiled first (%s, for %s) to the browser, and says so once',
+    async (runtime) => {
+      const { outputs, warnings } = await runPlugin(
+        { gtConfig: parsingFlags({ enableAutoJsxInjection: true }) },
+        COMPILED_BY_REACT.replace('react/compiler-runtime', runtime),
+        {
+          files: ['Journey.tsx', 'Other.tsx'],
+        }
+      );
+
+      for (const output of outputs) {
+        expect(output).toContain('t({ $_hash: "');
+        expect(output).not.toContain('_hash=');
+      }
+      const said = warnings.filter((warning) =>
+        String(warning).includes('React Compiler')
+      );
+      expect(said).toHaveLength(1);
+      expect(said[0]).toContain(
+        'List the General Translation plugin before the plugin that runs React Compiler'
+      );
+      expect(said[0]).toContain('Journey.tsx');
+      // With automatic JSX translation on, its text is not wrapped, which the warning has to say
+      expect(said[0]).toContain(
+        'text that enableAutoJsxInjection would wrap is left untranslated'
+      );
+    }
+  );
+});
+
 describe('bundler adapters', () => {
   it('exposes a factory for every supported bundler, including rspack', () => {
     for (const adapter of [webpack, vite, rollup, rspack, esbuild]) {
@@ -654,7 +1391,7 @@ describe('bundler adapters', () => {
 
   it('builds a raw rspack plugin that exposes a transform hook', () => {
     const plugin = gtUnplugin.raw(PROJECT_SETTINGS, { framework: 'rspack' });
-    expect(typeof plugin.transform).toBe('function');
+    expect(typeof transformOf(plugin)).toBe('function');
   });
 });
 

@@ -1,4 +1,7 @@
 import { Command } from 'commander';
+import fs from 'node:fs';
+import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { BaseCLI } from './base.js';
 import { SupportedLibraries, TranslateFlags, Options } from '../types/index.js';
 import {
@@ -9,13 +12,25 @@ import {
 import { displayHeader, exitSync } from '../console/logging.js';
 import { logger } from '../console/logger.js';
 import { resolveLocaleFiles } from '../fs/config/parseFilesConfig.js';
-import { noFilesError } from '../console/index.js';
+import {
+  noFilesError,
+  outdatedTranslationFilesError,
+  skippedSourceFilesCheckError,
+  skippedSourceFilesWarning,
+  unreadableTranslationFileError,
+} from '../console/index.js';
 import { saveJSON } from '../fs/saveJSON.js';
 import { loadJSON } from '../fs/loadJSON.js';
 import { generateSettings } from '../config/generateSettings.js';
 import { aggregateInlineTranslations } from '../translation/stage.js';
 import { validateProject } from '../translation/validate.js';
-import { Libraries, InlineLibrary } from '../types/libraries.js';
+import {
+  Libraries,
+  InlineLibrary,
+  isInlineLibrary,
+} from '../types/libraries.js';
+
+type GenerateFlags = TranslateFlags & { check?: boolean };
 
 /**
  * Stand in for a CLI tool that does any sort of inline content translations
@@ -44,7 +59,7 @@ export class InlineCLI extends BaseCLI {
 
   /** Returns the inline parser used by generate and targeted validation. */
   protected getInlineLibrary(): InlineLibrary {
-    return fallbackToGtReact(this.library);
+    return isInlineLibrary(this.library) ? this.library : Libraries.GT_REACT;
   }
 
   protected setupStageCommand(): void {
@@ -108,9 +123,14 @@ export class InlineCLI extends BaseCLI {
           .description(
             'Generate a translation file for the source locale. This command should be used if you are handling your own translations.'
           )
+          .option(
+            '--check',
+            'Write nothing, and exit with code 1 if a translation file is out of date or a source file could not be parsed (with --ignore-errors, check against the messages the scan returned)',
+            false
+          )
       ),
       this.getInlineSourceHelp()
-    ).action(async (initOptions: TranslateFlags) => {
+    ).action(async (initOptions: GenerateFlags) => {
       displayHeader('Generating source templates...');
       await this.handleGenerateSourceCommand(initOptions);
       logger.endCommand('Done!');
@@ -118,17 +138,32 @@ export class InlineCLI extends BaseCLI {
   }
 
   protected async handleGenerateSourceCommand(
-    initOptions: TranslateFlags
+    initOptions: GenerateFlags
   ): Promise<void> {
     const settings = await generateSettings(initOptions, undefined, {
       requireConfig: true,
     });
 
+    const skippedFiles: string[] = [];
     const updates = await aggregateInlineTranslations(
       initOptions,
       settings,
-      this.getInlineLibrary()
+      this.getInlineLibrary(),
+      skippedFiles
     );
+    // A file that could not be parsed may hold the messages this run did not find, so nothing saved is removed.
+    const keepSaved = skippedFiles.length > 0 && !initOptions.ignoreErrors;
+    if (keepSaved) {
+      // A set: a file is named by each part of the scan that could not parse it.
+      const skippedPaths = Array.from(new Set(skippedFiles), (file) =>
+        path.relative(process.cwd(), file)
+      );
+      if (initOptions.check) {
+        logger.error(skippedSourceFilesCheckError(skippedPaths));
+        exitSync(1);
+      }
+      logger.warn(skippedSourceFilesWarning(skippedPaths));
+    }
 
     // Convert updates to the proper data format
     const newData: Record<string, unknown> = {};
@@ -150,30 +185,77 @@ export class InlineCLI extends BaseCLI {
         logger.error(noFilesError);
         exitSync(1);
       }
-      await saveJSON(translationFiles.gt, newData);
-      logger.step('Source file saved successfully!');
-      // Also save translations (after merging with existing translations)
-      for (const locale of settings.locales) {
-        const translationsFile = resolveLocaleFiles(
-          settings.files.placeholderPaths,
-          locale
-        );
-
-        if (!translationsFile.gt) {
-          continue;
+      const sourceFile = translationFiles.gt;
+      // A set, since without [locale] in the output path every locale resolves to the source's file.
+      const files = new Set([
+        sourceFile,
+        ...settings.locales.map(
+          (locale) =>
+            resolveLocaleFiles(settings.files.placeholderPaths, locale).gt
+        ),
+      ]);
+      const savedSource = loadJSON(sourceFile);
+      // The messages each file holds after this run: those found, and with them, when a file was skipped, those the source file had.
+      const source = { ...(keepSaved && savedSource), ...newData };
+      const outdated: [string, Record<string, unknown>][] = [];
+      for (const file of files) {
+        if (!file) continue;
+        const saved = file === sourceFile ? savedSource : loadJSON(file);
+        if (
+          (keepSaved || file !== sourceFile) &&
+          saved === null &&
+          fs.existsSync(file)
+        ) {
+          // Generating over it would replace what cannot be read: a locale's translations, or the messages this run keeps.
+          logger.error(
+            unreadableTranslationFileError(path.relative(process.cwd(), file))
+          );
+          exitSync(1);
         }
-        const existingTranslations = loadJSON(translationsFile.gt);
-        const mergedTranslations = {
-          ...newData,
-          ...existingTranslations,
-        };
-        // Filter out keys that don't exist in newData
-        const filteredTranslations = Object.fromEntries(
-          Object.entries(mergedTranslations).filter(([key]) => newData[key])
-        );
-        await saveJSON(translationsFile.gt, filteredTranslations);
+        // A locale file keeps its translations of the messages still in the source.
+        const data =
+          file === sourceFile
+            ? source
+            : {
+                ...(keepSaved && saved),
+                ...Object.fromEntries(
+                  Object.keys(source).map((key) => [
+                    key,
+                    saved && Object.hasOwn(saved, key)
+                      ? saved[key]
+                      : source[key],
+                  ])
+                ),
+              };
+        // Compared as the JSON that would be saved: an extractor's objects can differ from a parsed file in ways saving removes.
+        if (!isDeepStrictEqual(saved, JSON.parse(JSON.stringify(data)))) {
+          outdated.push([file, data]);
+        }
       }
-      logger.step('Merged translations successfully!');
+      const outdatedPaths = outdated.map(([file]) =>
+        path.relative(process.cwd(), file)
+      );
+      if (outdated.length === 0) {
+        logger.step('Translation files are up to date.');
+        return;
+      }
+      if (initOptions.check) {
+        logger.error(outdatedTranslationFilesError(outdatedPaths));
+        exitSync(1);
+      }
+      if (initOptions.dryRun) {
+        logger.step(`Dry run. Would write: ${outdatedPaths.join(', ')}`);
+        return;
+      }
+
+      for (const [file, data] of outdated) {
+        await saveJSON(file, data);
+      }
+      logger.step(`Saved: ${outdatedPaths.join(', ')}`);
+    } else if (initOptions.check) {
+      // Passing would report files that were never compared as up to date.
+      logger.error(noFilesError);
+      exitSync(1);
     }
   }
 
@@ -199,27 +281,4 @@ export class InlineCLI extends BaseCLI {
       await validateProject(options, pkg);
     }
   }
-}
-
-function fallbackToGtReact(library: SupportedLibraries): InlineLibrary {
-  return [
-    Libraries.GT_NEXT,
-    Libraries.GT_NODE,
-    Libraries.GT_REACT_NATIVE,
-    Libraries.GT_TANSTACK_START,
-    Libraries.GT_FLASK,
-    Libraries.GT_FASTAPI,
-    Libraries.GT_VUE,
-    Libraries.GT_SVELTE,
-  ].includes(library as Libraries)
-    ? (library as
-        | typeof Libraries.GT_NEXT
-        | typeof Libraries.GT_NODE
-        | typeof Libraries.GT_REACT_NATIVE
-        | typeof Libraries.GT_TANSTACK_START
-        | typeof Libraries.GT_FLASK
-        | typeof Libraries.GT_FASTAPI
-        | typeof Libraries.GT_VUE
-        | typeof Libraries.GT_SVELTE)
-    : Libraries.GT_REACT;
 }

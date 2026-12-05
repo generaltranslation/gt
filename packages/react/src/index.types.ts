@@ -13,7 +13,7 @@ export { useRegionSelector } from './components/useRegionSelector';
 // ===== Components ===== //
 export { LocaleSelector } from './components/LocaleSelector';
 export { RegionSelector } from './components/RegionSelector';
-export { BrowserGTProvider as GTProvider } from './provider/BrowserGTProvider';
+export { GTProvider } from './provider/GTProvider.client';
 
 // ===== Components ===== //
 export {
@@ -57,6 +57,7 @@ export {
 // ===== Functions ===== //
 export {
   msg,
+  isMsg,
   mFallback,
   derive,
   plural,
@@ -75,6 +76,10 @@ export {
 } from 'gt-i18n';
 export {
   getTranslationsSnapshot,
+  getCurrentMessages,
+  onCurrentMessagesChange,
+  getGT,
+  getMessages,
   t,
   m,
 } from '@generaltranslation/react-core/pure';
@@ -102,6 +107,9 @@ export type {
   RenderVariable,
 } from '@generaltranslation/react-core/pure';
 
-export type { SharedGTProviderProps } from './provider/GTProviderProps';
+export type {
+  GTProviderProps,
+  SharedGTProviderProps,
+} from './provider/GTProviderProps';
 export { GtInternalRuntimeTranslateJsx } from 'gt-i18n/internal';
 export type { GT, GTOptions, M, Msg, Part, Placeholder } from 'gt-i18n';

@@ -93,6 +93,16 @@ export function isStaticExpression(
     return isStaticExpression(expr.expression, jsxStatic);
   }
 
+  // What TypeScript compiles away: 'Hello' as const is the string
+  if (
+    t.isTSAsExpression(expr) ||
+    t.isTSSatisfiesExpression(expr) ||
+    t.isTSNonNullExpression(expr) ||
+    t.isTSTypeAssertion(expr)
+  ) {
+    return isStaticExpression(expr.expression, jsxStatic);
+  }
+
   // Handle numeric literals by converting them to strings
   if (t.isNumericLiteral(expr)) {
     return { isStatic: true, value: String(expr.value) };

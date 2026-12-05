@@ -41,7 +41,10 @@ export class BrowserI18nCache extends I18nCache<Content> {
     const localStorageCaches: LocalStorageCachePromises = {};
     const i18nConfig = getI18nConfig();
     const devHotReloadEnabled =
-      !!config.loadTranslations && i18nConfig.isDevHotReloadEnabled();
+      // The same static gate as the validation of catalog trees, so a build reads localStorage only where it validates what it reads.
+      process.env.NODE_ENV !== 'production' &&
+      !!config.loadTranslations &&
+      i18nConfig.isDevHotReloadEnabled();
     const projectId = i18nConfig.getProjectId()!;
     const loadTranslations = devHotReloadEnabled
       ? wrapLoaderWithLocalStorage(

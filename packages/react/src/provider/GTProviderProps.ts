@@ -1,4 +1,7 @@
-import type { InternalGTProviderProps } from '@generaltranslation/react-core/components';
+import type {
+  InternalGTProviderProps,
+  SelfLoadingGTProviderProps,
+} from '@generaltranslation/react-core/components';
 import { BrowserConditionStoreParams } from '../condition-store/BrowserConditionStore';
 
 /**
@@ -26,3 +29,13 @@ export type SharedGTProviderProps = Omit<
      */
     _syncConditions?: boolean;
   };
+
+/**
+ * A provider that is given `translations` renders them. One that is given
+ * none loads each locale's translations itself. The providers on a page share
+ * one catalog for each locale, so giving two of them different translations
+ * of the same message in one locale is not supported.
+ */
+export type GTProviderProps =
+  | SharedGTProviderProps
+  | (SelfLoadingGTProviderProps & { translations?: undefined });

@@ -14,6 +14,10 @@ vi.mock('../external-store/useTrackedTranslationResolver', () => ({
   useTrackedTranslationResolver: vi.fn(),
 }));
 
+vi.mock('../../i18n-store/useI18nStore', () => ({
+  useTranslationsSnapshot: () => ({}),
+}));
+
 vi.mock('../condition-store', () => ({
   useEnableI18n: vi.fn(),
 }));

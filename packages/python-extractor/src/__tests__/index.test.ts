@@ -2,8 +2,12 @@ import { afterAll, describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { disposeParser } from '../parser.js';
-import { extractFromPythonSource } from '../index.js';
+import { disposeParser } from '../parser/parser.js';
+import {
+  extractFromPythonSource,
+  getIncompleteFiles,
+  startExtraction,
+} from '../index.js';
 import {
   PYTHON_GT_PACKAGES,
   PYTHON_GT_DEPENDENCIES,
@@ -12,7 +16,7 @@ import {
   PYTHON_DECLARE_VAR,
   PYTHON_METADATA_KWARGS,
 } from '../constants.js';
-import { nodeToStrings } from '../stringNode.js';
+import { nodeToStrings } from '../parser/stringNode.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const fixture = (name: string) =>
@@ -103,6 +107,43 @@ describe('python-extractor', () => {
       expect(errors).toEqual([]);
       expect(results).toHaveLength(1);
       expect(results[0].source).toBe('Hello from FastAPI');
+    });
+
+    it('names the files with a syntax error since the extraction started, until the next one starts', async () => {
+      startExtraction();
+      const broken = await extractFromPythonSource(
+        'from gt_flask import t\nt("Save")\nt("Cancel\n',
+        'app.py'
+      );
+      await extractFromPythonSource(fixture('simple.py'), 'simple.py');
+      expect(broken.results.map((result) => result.source)).toEqual(['Save']);
+      expect(getIncompleteFiles()).toEqual(['app.py']);
+
+      // As when the file has been repaired and the project is scanned again in the same process.
+      startExtraction();
+      await extractFromPythonSource(
+        'from gt_flask import t\nt("Save")\n',
+        'app.py'
+      );
+      expect(getIncompleteFiles()).toEqual([]);
+    });
+
+    it('names a module with a syntax error that derive() reads a function from, for each extraction that reads it', async () => {
+      const file = (name: string) => path.join(__dirname, 'fixtures', name);
+      const extract = () =>
+        extractFromPythonSource(
+          'from gt_flask import t, derive\nfrom derive_broken_helper import get_label\nt(f"Press {derive(get_label())}")',
+          file('derive_crossfile.py')
+        );
+
+      startExtraction();
+      const { results } = await extract();
+      expect(results.map((result) => result.source)).toEqual(['Press Save']);
+      expect(getIncompleteFiles()).toEqual([file('derive_broken_helper.py')]);
+
+      startExtraction();
+      await extract();
+      expect(getIncompleteFiles()).toEqual([file('derive_broken_helper.py')]);
     });
 
     it('reports errors for f-strings and non-static content', async () => {

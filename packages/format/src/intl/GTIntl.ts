@@ -6,14 +6,15 @@ import {
   _formatNum,
   _formatRelativeTime,
   _selectRelativeTimeUnit,
+  type CurrencyFormatOptions,
 } from '../formatting/format';
 import {
   formatMessageTree,
   type FormatMessageTreeOptions,
+  type MessagePlainValue,
   type MessageTree,
   type MessageValues,
 } from '@generaltranslation/icu';
-import { formatIcu } from '@generaltranslation/icu/parser';
 import { intlCache } from '../cache/IntlCache';
 import {
   _prepareApprovedLocales,
@@ -30,7 +31,6 @@ import { _getLocaleDirection } from '../locales/getLocaleDirection';
 import { defaultDefaultLocale } from '../settings/settings';
 import { _isSameDialect } from '../locales/isSameDialect';
 import { _isSupersetLocale } from '../locales/isSupersetLocale';
-import type { FormatVariables } from '../types';
 import {
   snapshotLocaleConfig,
   type LocaleConfig,
@@ -44,7 +44,6 @@ import {
 import { _resolveAliasLocale } from '../locales/resolveAliasLocale';
 import { _resolveCanonicalLocale } from '../locales/resolveCanonicalLocale';
 import type { CutoffFormatOptions } from '../formatting/custom-formats/CutoffFormat/types';
-import type { StringFormat } from '../types-dir/jsx/content';
 
 /** `locale` overrides the instance locale for one call. */
 type LocaleOption = {
@@ -56,6 +55,12 @@ type WithLocales<T = object> = T &
   LocaleOption & {
     locales?: string | string[];
   };
+
+type MessageTreeOptions<Values> = WithLocales<{
+  values: Values;
+  formats: FormatMessageTreeOptions['formats'];
+  timeZone?: string;
+}>;
 
 function getCustomRegionMapping(
   customMapping: NonNullable<LocaleConfig['customMapping']>
@@ -233,6 +238,19 @@ export class GTIntl {
       : locales.map((code) => this.resolveCanonicalLocale(code));
   }
 
+  /**
+   * The plural rules of the target locale, which pick a plural or, with
+   * `type: 'ordinal'`, an ordinal branch.
+   */
+  getPluralRules(options: WithLocales<Intl.PluralRulesOptions> = {}) {
+    const { locale, locales, ...intlOptions } = options;
+    return intlCache.get(
+      'PluralRules',
+      this.getFormattingLocales(locale, locales),
+      intlOptions
+    );
+  }
+
   formatNum(
     value: number | bigint,
     options: WithLocales<Intl.NumberFormatOptions> = {}
@@ -263,7 +281,7 @@ export class GTIntl {
   formatCurrency(
     value: number | bigint,
     currency: string,
-    options: WithLocales<Intl.NumberFormatOptions> = {}
+    options: WithLocales<CurrencyFormatOptions> = {}
   ) {
     const { locale, locales, ...intlOptions } = options;
     return _formatCurrency({
@@ -318,34 +336,26 @@ export class GTIntl {
       .format(value);
   }
 
-  formatMessage(
-    message: string,
-    options: WithLocales<{
-      variables?: FormatVariables;
-      dataFormat?: StringFormat;
-    }> = {}
-  ) {
-    const { locale, locales, variables, dataFormat } = options;
-    if (dataFormat === 'STRING') return message;
-    return formatIcu(
-      message,
-      this.getFormattingLocales(locale, locales),
-      variables ?? {},
-      { timeZone: this.timeZone }
-    );
-  }
-
   /**
    * Formats a message tree in this instance's locales and time zone, so a
-   * caller passes neither unless it overrides them.
+   * caller passes neither unless it overrides them. Plain values give a
+   * string.
    */
   formatMessageTree(
     tree: MessageTree,
-    options: WithLocales<{
-      values: MessageValues<unknown>;
-      formats: FormatMessageTreeOptions['formats'];
-      timeZone?: string;
-    }>
+    options: MessageTreeOptions<Readonly<Record<string, MessagePlainValue>>>
+  ): string;
+  /**
+   * With rich values or tag formatters, the result is a string, a rich value,
+   * a function given for a plain placeholder, or the parts around them.
+   */
+  formatMessageTree(
+    tree: MessageTree,
+    options: MessageTreeOptions<MessageValues<unknown>>
+  ): unknown;
+  formatMessageTree(
+    tree: MessageTree,
+    options: MessageTreeOptions<MessageValues<unknown>>
   ): unknown {
     const {
       locale,

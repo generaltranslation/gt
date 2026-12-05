@@ -1,8 +1,18 @@
-import { useEffect, useMemo, type ReactNode } from 'react';
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  type ReactNode,
+} from 'react';
 import { I18nStore } from '../i18n-store/I18nStore';
 import type { Locale, Hash } from 'gt-i18n/internal';
 import type { Content } from '@generaltranslation/format';
 import { getGTContext } from './context';
+import {
+  publishConditions,
+  type Published,
+} from '../condition-store/publishedConditions';
 import type { OnMissingTranslation } from '../hooks/utils/missing-translation';
 
 export type InternalGTProviderProps = {
@@ -22,6 +32,10 @@ export type InternalGTProviderProps = {
 
 // ===== Component ===== //
 const GTContext = getGTContext();
+
+// A layout effect runs before the passive effects of the components below, so a child's effect that calls getGT() finds this provider's translations in the cache. On a server it would only warn, and nothing reads them there.
+const useEffectBeforeChildren =
+  typeof window === 'undefined' ? useEffect : useLayoutEffect;
 /**
  * - Shared provider logic btwn client and server providers
  * - This is not userfacing, it should be wrapped in a userfacing provider with runtime-specific logic
@@ -68,9 +82,38 @@ export function InternalGTProvider({
   );
 
   // Update cache with data from server, do not emit events
-  useEffect(() => {
+  useEffectBeforeChildren(() => {
     i18nStore.updateTranslations(translations);
   }, [translations, i18nStore]);
 
-  return <GTContext.Provider value={value}>{children}</GTContext.Provider>;
+  // A provider inside another covers part of the app, so only the outer one answers for it.
+  const nested = useContext(GTContext) !== undefined;
+
+  return (
+    <GTContext.Provider value={value}>
+      {nested ? null : (
+        <PublishConditions
+          locale={locale}
+          enableI18n={enableI18n}
+          translations={translations}
+          i18nStore={i18nStore}
+        />
+      )}
+      {children}
+    </GTContext.Provider>
+  );
+}
+
+// Rendered before the children, so its layout effect runs before theirs, and a root made with createRoot or hydrateRoot releases it while Suspense hides the provider: getGT(), getMessages() and getCurrentMessages() run outside the component tree.
+function PublishConditions({
+  locale,
+  enableI18n,
+  translations,
+  i18nStore,
+}: Published) {
+  useEffectBeforeChildren(
+    () => publishConditions({ locale, enableI18n, translations, i18nStore }),
+    [locale, enableI18n, translations, i18nStore]
+  );
+  return null;
 }

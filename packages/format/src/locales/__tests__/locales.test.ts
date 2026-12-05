@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { intlCache } from '../../cache/IntlCache';
-import { getLocaleName } from '../../core';
+import { getLocaleName } from '../../formatting/core';
 import { defaultDefaultLocale } from '../../settings/settings';
 import type { CustomMapping } from '../customLocaleMapping';
 import { _determineLocale, type MatchLocale } from '../determineLocale';
@@ -716,10 +716,21 @@ describe('getRegionProperties', () => {
       ['US', 'en', { US: { name: 'United States of Tests' } }],
       { code: 'US', name: 'United States of Tests', emoji: '🇺🇸' },
     ],
+    [
+      'a custom mapping with undefined overrides',
+      ['US', 'en', { US: { name: undefined, emoji: undefined } }],
+      { code: 'US', name: 'United States', emoji: '🇺🇸' },
+    ],
   ] as [string, Parameters<typeof getRegionProperties>, object][])(
     'returns properties for %s',
     (_label, args, expected) => {
-      expect(getRegionProperties(...args)).toEqual(expected);
+      expect(getRegionProperties(...args)).toStrictEqual(expected);
     }
   );
+
+  it('reads only the regions a custom mapping names', () => {
+    expect(getRegionProperties('constructor', 'en', {})).toStrictEqual(
+      getRegionProperties('constructor', 'en')
+    );
+  });
 });

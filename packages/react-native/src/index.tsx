@@ -34,11 +34,19 @@ export {
 export { useLocaleSelector, useRegionSelector } from './hooks/selectors';
 
 // ===== Functions ===== //
-// No t or m: React Native registers no global locale store for them to read
-// (the provider keeps it in context). Use useGT() and useMessages().
-export { getTranslationsSnapshot } from '@generaltranslation/react-core/pure';
+// No t or m: they need the locale's translations loaded before any module
+// runs, and React Native loads them while the app starts. Use useGT() and
+// useMessages(), or getGT() and getMessages() where no component is in reach.
+export {
+  getTranslationsSnapshot,
+  getCurrentMessages,
+  onCurrentMessagesChange,
+  getGT,
+  getMessages,
+} from '@generaltranslation/react-core/pure';
 export {
   msg,
+  isMsg,
   mFallback,
   derive,
   plural,
@@ -57,10 +65,20 @@ export {
 } from 'gt-i18n';
 export { getLocaleFromNativeStore } from './utils/nativeStore';
 export { getLocale } from './utils/getLocale';
+export { getNativeLocales } from './utils/getNativeLocales';
 export { initializeGT } from './setup/initializeGT';
 
 // ===== Types ===== //
 export type { GT, GTOptions, M, Msg, Part, Placeholder } from 'gt-i18n';
+export type {
+  CurrencyProps,
+  DateTimeProps,
+  NProps,
+  NumProps,
+  PluralProps,
+  RelativeTimeProps,
+  SelectProps,
+} from '@generaltranslation/react-core/components-rsc';
 export type { GTProviderProps } from './provider/GTProvider';
 export type { GetLocaleParams } from './utils/getLocale';
 export type { ReactInitializeGTParams as InitializeGTParams } from '@generaltranslation/react-core/pure';

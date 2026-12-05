@@ -4,7 +4,10 @@ import { Updates } from 'generaltranslation';
 import { extractFromSvelteModule } from '@generaltranslation/svelte-extractor/integration';
 
 import { parse } from '@babel/parser';
-import { parseTranslationComponent } from '../jsx/utils/jsxParsing/parseJsx.js';
+import {
+  parseTranslationComponent,
+  resetScanCaches,
+} from '../jsx/utils/jsxParsing/parseJsx.js';
 import { logger } from '../../console/logger.js';
 import { matchFiles } from '../../fs/matchFiles.js';
 import { DEFAULT_SRC_PATTERNS } from '../../config/generateSettings.js';
@@ -43,16 +46,19 @@ export async function createInlineUpdates(
   validate: boolean,
   filePatterns: string[] | undefined,
   parsingFlags: ResolvedGTParsingFlags,
-  parsingOptions: ParsingConfigOptions
+  parsingOptions: ParsingConfigOptions,
+  /** Receives each file that could not be parsed: its messages are missing from the updates. */
+  skippedFiles: string[]
 ): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
   resetTypeCheckers();
+  resetScanCaches();
   const updates: Updates = [];
 
   const errors: string[] = [];
   const warnings: Set<string> = new Set();
 
   const pkgs = getUpstreamPackages(pkg);
-  const helperFollower = createHelperFollower(parsingOptions);
+  const helperFollower = createHelperFollower(parsingOptions, skippedFiles);
 
   // Use the provided app directory or default to the current directory
   const files = matchFiles(process.cwd(), filePatterns || DEFAULT_SRC_PATTERNS);
@@ -71,6 +77,7 @@ export async function createInlineUpdates(
       pathsAndAliases = getPathsAndAliases(ast, pkgs);
     } catch (error) {
       logger.error(`Error parsing file ${file}: ${error}`);
+      skippedFiles.push(file);
       continue;
     }
     const { importAliases, translationComponentPaths } = pathsAndAliases;
@@ -108,9 +115,13 @@ export async function createInlineUpdates(
 
     // Parse <T> components — PASS 1: user-written T
     if (REACT_LIBRARIES.includes(pkg as ReactLibrary)) {
-      for (const { localName, path } of translationComponentPaths) {
+      for (const {
+        localName,
+        originalName,
+        path,
+      } of translationComponentPaths) {
         parseTranslationComponent({
-          originalName: localName,
+          originalName,
           localName,
           path,
           updates,
@@ -126,6 +137,7 @@ export async function createInlineUpdates(
             errors,
             warnings,
             unwrappedExpressions: [],
+            skippedFiles,
           },
         });
       }
@@ -171,7 +183,7 @@ export async function createInlineUpdates(
         } of refreshed.translationComponentPaths) {
           if (originalName !== INTERNAL_TRANSLATION_COMPONENT) continue;
           parseTranslationComponent({
-            originalName: localName,
+            originalName,
             localName,
             path,
             updates,
@@ -188,6 +200,7 @@ export async function createInlineUpdates(
               errors,
               warnings,
               unwrappedExpressions: [],
+              skippedFiles,
             },
           });
         }

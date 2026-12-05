@@ -8,11 +8,10 @@ import {
   type MessageTreeHashMetadata,
 } from 'generaltranslation/id';
 import { formatDiagnosticErrorDetails } from 'generaltranslation/diagnostics';
-import { formatCutoff } from 'generaltranslation/internal';
-import { isI18nCacheInitialized } from '../i18n-cache/singleton-operations';
 import { getI18nConfig } from '../i18n-config/singleton-operations';
 import { createGtI18nDiagnostic } from '../logs/diagnostics';
 import logger from '../logs/logger';
+import { createBoundedHashCache } from '../utils/boundedHashCache';
 import type { LookupOptions } from './types/options';
 
 export type MessageTreeMetadata = MessageTreeHashMetadata & {
@@ -31,33 +30,47 @@ export type MessageTreeLookupOptions = Extract<
 
 /**
  * Reads a tree's catalog entry like I18nCache.lookupTranslation, with the
- * locale in `options.$locale`; the result is validated before use.
+ * locale in `options.$locale`; the result is validated in development.
  */
 export type LookupTreeTranslation = (
   tree: MessageTree,
   options: MessageTreeLookupOptions
 ) => unknown;
 
+// Plain text is a string wherever it is written, so it has no call site to
+// keep its hash, as a template has, and m() would hash it on every render.
+const hashText = /* @__PURE__ */ createBoundedHashCache(
+  (text) => hashSource({ source: text, dataFormat: 'MESSAGE_TREE' }),
+  256
+);
+
 /** A tree's catalog key: the precomputed `$_hash`, or the hash of the tree. */
 export function hashMessageTree(
   tree: MessageTree,
   { context, maxChars, requiresReview, $_hash }: MessageTreeMetadata
 ): string {
-  return (
-    $_hash ??
-    hashSource({
-      source: tree,
-      dataFormat: 'MESSAGE_TREE',
-      context,
-      maxChars,
-      requiresReview,
-    })
-  );
+  if ($_hash != null) return $_hash;
+  if (
+    typeof tree === 'string' &&
+    context === undefined &&
+    maxChars == null &&
+    requiresReview !== true
+  ) {
+    return hashText(tree);
+  }
+  return hashSource({
+    source: tree,
+    dataFormat: 'MESSAGE_TREE',
+    context,
+    maxChars,
+    requiresReview,
+  });
 }
 
 /**
  * Renders a source tree in `locale`, using a loaded translated tree when one
- * exists, and the source otherwise.
+ * exists, and the source otherwise. Without `lookupTranslation` it renders the
+ * source, and does not hash the tree.
  */
 export function renderMessage(
   tree: MessageTree,
@@ -65,40 +78,35 @@ export function renderMessage(
   formats: MessageFormats,
   locale: string,
   metadata: MessageTreeMetadata,
-  lookupTranslation: LookupTreeTranslation
+  lookupTranslation: LookupTreeTranslation | undefined
 ): string {
-  const { maxChars } = metadata;
-  const defaultLocale = getI18nConfig().getDefaultLocale();
-  const options = createMessageTreeLookupOptions(tree, locale, metadata);
-  const hash = options.$_hash;
-  const translation = lookupTreeTranslation(
-    lookupTranslation(tree, options),
-    locale,
-    hash
-  );
-
-  let outputLocale = defaultLocale;
-  let output: string | undefined;
-  // An empty translation is the text '', not a missing one.
-  if (translation !== undefined) {
-    try {
-      output = formatTree(translation, locale, values, formats);
-      outputLocale = locale;
-    } catch (error) {
-      warnOnce(
-        `format:${locale}:${hash}`,
-        createTranslationFormatWarning(locale, hash, error)
-      );
-    }
+  // Without a lookup the caller renders the source, in the locale it gives.
+  const sourceLocale = lookupTranslation
+    ? getI18nConfig().getDefaultLocale()
+    : locale;
+  // Read only where a translation fails to format.
+  let hash = '';
+  let translation: MessageTree | undefined;
+  if (lookupTranslation) {
+    const options = createMessageTreeLookupOptions(tree, locale, metadata);
+    hash = options.$_hash;
+    translation = lookupTreeTranslation(
+      lookupTranslation(tree, options),
+      locale,
+      hash
+    );
   }
-  output ??= formatTree(tree, defaultLocale, values, formats);
 
-  return maxChars == null
-    ? output
-    : formatCutoff(output, {
-        locales: getI18nConfig().resolveCanonicalLocale(outputLocale),
-        maxChars,
-      });
+  return formatTranslationOrSource(
+    tree,
+    translation,
+    values,
+    formats,
+    locale,
+    sourceLocale,
+    hash,
+    metadata.maxChars
+  );
 }
 
 /**
@@ -124,41 +132,52 @@ export function isPrecomputedMessage(
 
 /**
  * Renders a precomputed message like renderMessage renders its template:
- * the same lookup, validation, formatting, fallback and cutoff.
+ * the same lookup, validation, formatting, fallback and cutoff, and the
+ * source without `lookupTranslation`.
  */
 export function renderPrecomputedMessage(
   site: PrecomputedMessage,
   values: Record<string, unknown> = NO_VALUES,
   formats: MessageFormats = site.$_formats ?? NO_FORMATS,
   locale: string,
-  enabled: boolean,
-  lookupTranslation: LookupTreeTranslation,
-  readsCache: boolean
+  lookupTranslation: LookupTreeTranslation | undefined
 ): string {
   const tree = site.$_tree;
   const hash = site.$_hash;
-  const config = getI18nConfig();
-  const defaultLocale = config.getDefaultLocale();
   let translation: MessageTree | undefined;
-  // Disabled skips every lookup, including custom ones with default-locale entries.
-  if (enabled) {
-    // A cache that was never set up goes to its lookup, which throws.
-    if (readsCache && locale === defaultLocale && isI18nCacheInitialized()) {
-      // The I18nCache gives a message in the default locale back as its own
-      // entry, so there is nothing to look up.
-      translation = tree;
-    } else {
-      const entry = lookupTranslation(
-        tree,
-        createMessageTreeLookupOptions(tree, locale, site)
-      );
-      // The compiler built the site's own tree, the default locale's entry.
-      translation =
-        entry === tree ? tree : lookupTreeTranslation(entry, locale, hash);
-    }
+  if (lookupTranslation) {
+    const entry = lookupTranslation(
+      tree,
+      createMessageTreeLookupOptions(tree, locale, site)
+    );
+    // The compiler built the site's own tree, the default locale's entry.
+    translation =
+      entry === tree ? tree : lookupTreeTranslation(entry, locale, hash);
   }
 
-  const { maxChars } = site;
+  return formatTranslationOrSource(
+    tree,
+    translation,
+    values,
+    formats,
+    locale,
+    // Without a lookup the caller renders the source, in the locale it gives.
+    lookupTranslation ? getI18nConfig().getDefaultLocale() : locale,
+    hash,
+    site.maxChars
+  );
+}
+
+function formatTranslationOrSource(
+  tree: MessageTree,
+  translation: MessageTree | undefined,
+  values: Record<string, unknown>,
+  formats: MessageFormats,
+  locale: string,
+  defaultLocale: string,
+  hash: string,
+  maxChars: number | undefined
+): string {
   let outputLocale = defaultLocale;
   let output: string | undefined;
   // An empty translation is the text '', not a missing one.
@@ -176,10 +195,7 @@ export function renderPrecomputedMessage(
   output ??= formatTree(tree, defaultLocale, values, formats);
   return maxChars == null
     ? output
-    : formatCutoff(output, {
-        locales: config.resolveCanonicalLocale(outputLocale),
-        maxChars,
-      });
+    : getI18nConfig().formatCutoff(output, { locale: outputLocale, maxChars });
 }
 
 /** The lookup options of a tree in `locale`, hashing it unless `$_hash` is set. */
@@ -235,18 +251,23 @@ function lookupTreeTranslation(
 ): MessageTree | undefined {
   if (value == null) return undefined;
   if (typeof value === 'string') return value;
-  if (typeof value === 'object' && validTrees.has(value)) {
-    return value as MessageTree;
+  // Statically gated so bundlers drop the validator from production builds,
+  // where a tree that does not format renders the source.
+  if (process.env.NODE_ENV !== 'production') {
+    if (typeof value === 'object' && validTrees.has(value)) {
+      return value as MessageTree;
+    }
+    if (isMessageTree(value)) {
+      validTrees.add(value as object);
+      return value;
+    }
+    warnOnce(
+      `invalid:${locale}:${hash}`,
+      createInvalidTreeTranslationWarning(locale, hash)
+    );
+    return undefined;
   }
-  if (isMessageTree(value)) {
-    validTrees.add(value as object);
-    return value;
-  }
-  warnOnce(
-    `invalid:${locale}:${hash}`,
-    createInvalidTreeTranslationWarning(locale, hash)
-  );
-  return undefined;
+  return value as MessageTree;
 }
 
 function formatTree(

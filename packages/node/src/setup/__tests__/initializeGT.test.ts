@@ -18,7 +18,7 @@ describe.sequential('initializeGT credentials', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     initializeGT({ projectId: 'explicit-project-id' });
-    const runtime = getI18nConfig().getTranslationRuntime();
+    const runtime = await getI18nConfig().getTranslationRuntime();
     await runtime.translateMany([], 'es');
 
     expect(runtime.projectId).toBe('explicit-project-id');
@@ -27,12 +27,12 @@ describe.sequential('initializeGT credentials', () => {
     ).toBe('Bearer env-api-key');
   });
 
-  it('does not use a variable set after initialization', () => {
+  it('does not use a variable set after initialization', async () => {
     vi.stubEnv('GT_API_KEY', undefined);
     initializeGT({ projectId: 'project-id' });
     vi.stubEnv('GT_API_KEY', 'late-api-key');
 
-    expect(() => getI18nConfig().getTranslationRuntime()).toThrow(
+    await expect(getI18nConfig().getTranslationRuntime()).rejects.toThrow(
       'Runtime translation needs an API key'
     );
   });

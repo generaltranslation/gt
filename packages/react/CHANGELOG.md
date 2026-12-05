@@ -1,5 +1,340 @@
 # gt-react
 
+## 12.0.0-samsara.15
+
+### Minor Changes
+
+- 8d97d58: Add `onCurrentMessagesChange()` to `gt-react` and `gt-react-native`, for text produced outside components that has to be produced again when the language changes, such as a document title or a native menu:
+
+  ```ts
+  import {
+    getCurrentMessages,
+    mFallback,
+    onCurrentMessagesChange,
+  } from 'gt-react';
+
+  const stop = onCurrentMessagesChange(() => {
+    document.title = (getCurrentMessages() ?? mFallback)(title); // a message from msg()
+  });
+  ```
+
+  It runs the function after what `getCurrentMessages()` returns changes: when a provider mounts or unmounts, shows another locale, publishes the translations it has loaded, or is hidden or shown again by Suspense. A change of locale runs it once, with the new locale already answering. It runs in a microtask after the commit, before the browser paints, with the latest answer in place: commits made before that microtask runs are told of once, so a change one of them undoes may not run it. A translation that only reaches the cache, such as one a nested provider holds or a split translations file that arrives late, does not run it. A function that throws is logged with `console.error` and the rest still run, one that an earlier function stopped is not called, one that starts listening again while it runs is called once, and stopping one registration of a function leaves its others. It returns a function that stops the calls.
+
+  Together they are an external store, so a component outside the provider can follow the language on screen: `useSyncExternalStore(onCurrentMessagesChange, getCurrentMessages, () => undefined)`. The third argument is what a server render and hydration read, where no provider has mounted yet. A component that follows it and renders the provider itself has to give the provider the same `translations` object each time: a new one publishes a new answer, which renders the component again, without end.
+
+  `gt-react/testing` and `gt-react-native/testing` export it as well. No provider mounts there, so their `initializeGT()` runs the function, which is what changes what their `getCurrentMessages()` returns. A change made through the condition store, such as `createOrUpdateBrowserConditionStore({ locale })`, changes that answer too and does not run the function: call `initializeGT()` with the new locale instead. gt-react's `react-server` entry exports it too, where it keeps no function and calls none. `@generaltranslation/react-core/pure` exports `onCurrentMessagesChange`.
+
+### Patch Changes
+
+- Updated dependencies [8954422]
+- Updated dependencies [d0e7543]
+- Updated dependencies [8d97d58]
+  - generaltranslation@10.0.0-samsara.14
+  - gt-i18n@2.0.0-samsara.15
+  - @generaltranslation/react-core@12.0.0-samsara.15
+
+## 12.0.0-samsara.14
+
+### Minor Changes
+
+- 1c1fd0a: `isMsg` is exported from `gt-i18n`, `gt-react`, `gt-react-native`, `gt-next`, `gt-tanstack-start` and `gt-node`, and from the `/testing` entries of `gt-react` and `gt-react-native`. It is the check `m()` uses to accept a `Msg`, so a `Msg` that arrives as JSON, from storage or across a schema can be validated before rendering: `isMsg(JSON.parse(body))`. It checks structure only, not that the value came from `msg()` or that `m()` can render its values with its formats. It checks the name and type of each formatting option, not its value: `{ hourCycle: 'h13' }` passes, and Intl rejects it with a `RangeError` when `m()` renders the message. The `Msg` type says the same: each option in `formats` is typed as a string, number or boolean, not as one of the values Intl allows. `msg('Save')` returns a string, which is not a `Msg`; to accept anything `msg()` returns, check `typeof value === 'string' || isMsg(value)`. `isMsg` and `m()` now also reject a message whose `values` or `formats` is an array, whose `maxChars` is `null`, or whose `formats` holds an entry that is not a formatting context: an option of the wrong type, like `{ currency: 123 }`, or an option that belongs to the message, like `style`.
+- b07ee20: Add `getCurrentMessages()` to `gt-react` and `gt-react-native`, for code outside components that needs to render a message synchronously, such as a store selector, a toast or a native menu:
+
+  ```ts
+  import { getCurrentMessages, mFallback } from 'gt-react';
+
+  showToast((getCurrentMessages() ?? mFallback)(downloadFinished)); // a message from msg()
+  ```
+
+  It returns an `m` that renders as the mounted `<GTProvider>`'s `useMessages()` does: in the locale on screen, with the translations that provider holds, source text in the default locale, while translation is off and while the provider shows its fallback. While the next locale loads it still renders the one on screen, and it renders the new one from the commit that shows it, including in the `useLayoutEffect`s of components inside the provider in that commit; a component outside the provider reads it after the commit. With providers nested, the outer one answers. With no provider on screen (before it mounts, while Suspense hides it, after it unmounts, and on a server) it returns `undefined` and loads nothing. A legacy root (`ReactDOM.render` in React 18) does not release a provider that Suspense hides, so there the getters keep answering for it; use `createRoot` or `hydrateRoot`. The `m` keeps the locale, translation setting and translations of the provider it was returned for; like the one from `useMessages()`, it reads what that provider does not hold from the shared cache as it renders. So call it where the message renders. In components, keep using `useMessages()`.
+
+  In `gt-react/testing` and `gt-react-native/testing` it always returns an `m`, the same one while the locale, the translation setting (`enableI18n`) and the translations set up are unchanged, which renders as the hooks there do.
+
+  gt-react's `react-server` entry exports it as well, where it returns `undefined`, so a module shared with server components can import it. `@generaltranslation/react-core/pure` exports `getCurrentMessages`.
+
+- 8110541: `initializeGT()` from `gt-react/testing` and `gt-react-native/testing` takes a catalog, so a test can check how a translation renders:
+
+  ```ts
+  import { initializeGT } from 'gt-react-native/testing';
+  import ru from '../i18n/translations/ru.json';
+
+  initializeGT({ defaultLocale: 'en', locale: 'ru', translations: { ru } });
+  ```
+
+  - Every component, hook and getter of the testing entry then renders `locale` from `translations`, with no `<GTProvider>`, no loader call, no network and, on React Native, no native module. `translations` holds each locale's translations as the app's loader returns them.
+  - Without `locale`, the entry renders source text as before. Each call replaces the previous setup, so `initializeGT()` without a catalog goes back to source text.
+  - Import `initializeGT` from the testing entry to pass a catalog: the main entry's `initializeGT()` does not take one. Both testing entries now have their own type declarations, which take everything the main entry's take.
+  - In `gt-react-native/testing`, `getLocale()` returns `locale`.
+  - `getCurrentMessages()` in both testing entries renders the catalog too, and returns the same renderer while the locale, the translation setting (`enableI18n`) and the translations set up are unchanged, so it can be a `useSyncExternalStore` snapshot. That renderer keeps the locale and translations it was set up with, as the main entries' getter keeps the provider's, but reads the default locale and the time zone from the current setup, so a test reads it again after `initializeGT()`.
+  - In `gt-react-native/testing`, `InitializeGTParams` is the type of the testing entry's `initializeGT()` parameters, so a fixture declared with `satisfies InitializeGTParams` can hold a catalog.
+
+  `@generaltranslation/react-core/pure` exports `InitializeGTForTestingParams`, the parameters of `initializeGTForTesting()`, and `getCurrentMessagesForTesting()`, the testing entries' `getCurrentMessages()`.
+
+### Patch Changes
+
+- c5273e3: `t` from `useGT()`, `m` from `useMessages()` and the `m` from `getCurrentMessages()` no longer hash a message in the default locale. Under a `<GTProvider>` they hashed every message, a SHA-256 for each new string on its first render, to look it up where the source is what renders. They now ask nothing there, as `getGT()` already did, unless the provider was given an entry for the default locale, which is still found. In a production build the hooks also no longer build a listener key on every lookup, which only dev hot reload uses.
+- acb0627: A `<GTProvider>` that loads its own translations now renders its children in its first commit when nothing has to load: the locale is the default locale, or its translations were already loaded, for example with `getTranslationsSnapshot()` or by an earlier mount. Before, it always rendered `fallback` first, which left an empty frame at startup and flashed the fallback on a remount. A locale that still has to load shows `fallback` first as before, and hydrating server-rendered HTML still renders the fallback, as the server did.
+- Updated dependencies [1c1fd0a]
+- Updated dependencies [c5273e3]
+- Updated dependencies [22a0875]
+- Updated dependencies [12b611f]
+- Updated dependencies [acb0627]
+- Updated dependencies [b07ee20]
+- Updated dependencies [8110541]
+- Updated dependencies [8e0bda7]
+  - gt-i18n@2.0.0-samsara.14
+  - @generaltranslation/react-core@12.0.0-samsara.14
+  - generaltranslation@10.0.0-samsara.13
+  - @generaltranslation/format@1.0.0-samsara.13
+
+## 12.0.0-samsara.13
+
+### Minor Changes
+
+- 0f56da8: Add `getGT()` and `getMessages()` to `gt-react` and `gt-react-native`, for code that no component calls, such as a notification handler:
+
+  ```ts
+  const t = await getGT();
+  notify(t`Download finished`);
+
+  const m = await getMessages();
+  notify(m(downloadFinished)); // a message from msg()
+  ```
+
+  Each resolves once the translations of the locale on screen have loaded; when they fail to load, what it returns renders source text. They read that locale from the mounted `<GTProvider>`, the outer one when providers are nested, along with the translations that provider holds, which they read before the cache as its hooks do. They can be called from the first `useEffect` of the components below it; a `useLayoutEffect` there runs before the provider is ready. With no provider mounted, they read the locale an app set up with `initializeGTSPA()` has, and otherwise reject. In components, keep using `useGT()` and `useMessages()`; text that is defined outside a component is still best registered with `msg()` and rendered by a component.
+
+  `getLocale()` from `gt-react-native` now returns the locale on screen while a `<GTProvider>` is mounted. It used to return the saved locale, then the device's, whatever the provider rendered, so under a `locale` prop the two disagreed. With no provider mounted it returns what it did, and `getLocale({ localeStoreKey })` and `getLocaleFromNativeStore()` still read what was saved.
+
+  `@generaltranslation/react-core/pure` exports `getGT`, `getMessages` and `readPublishedConditions`, and `gt-i18n/internal` exports `loadCreateGTParams`.
+
+  The error of `t()` and `m()` outside an `initializeGTSPA()` app now points code outside components to these getters, where it named only the server.
+
+- 7fdcbe4: `<GTProvider>` can now load translations itself, for an app that renders only in the browser and wants to change locale without reloading the page. Leave out `translations`, as `gt-react-native`'s provider already allows:
+
+  ```tsx
+  initializeGT({ ...gtConfig, loadTranslations });
+
+  <GTProvider fallback={<Spinner />}>
+    <App />
+  </GTProvider>;
+  ```
+
+  - It renders `fallback` until the first locale's translations have loaded. The fallback is inside GT, so it can use `<T>` and the hooks; it renders source text.
+  - `useSetLocale()` and `<LocaleSelector>` change locale in place: the current locale stays on screen until the next one has loaded, and the choice is saved to the locale cookie once it has.
+  - When a locale's translations fail to load, the locale on screen stays as it was, and choosing the locale again loads it again.
+  - The `GTProvider` from `gt-react/compat` still needs `translations`. The dictionary API does not yet load a locale's dictionary when the locale changes in place.
+  - `locale` is optional and takes one locale or a list in order of preference. Without it, the provider follows the locale the visitor last chose, then the browser's languages. With it, the app decides: `useSetLocale()` changes nothing and nothing is saved. `region` and `enableI18n` work the same way.
+  - `onLocaleRequest` is called when a locale is chosen through `useSetLocale()` or `<LocaleSelector>`, with the supported locale it resolves to: `fr` for `fr-FR` in an app that lists `fr`. It is called before that locale has loaded. With a `locale` prop, that is how the app learns of the choice, and the locale changes only if the app then changes the prop. It is not `onLocaleChange` from `gt-i18n`, which is called after the locale has changed.
+  - It sets `lang` and `dir` on `<html>` for the locale on screen. A provider inside another leaves them to the outer one.
+  - On a server it renders `fallback`, in the `locale` prop or else the default locale. The browser hydrates the same thing, and only then turns to what the visitor saved.
+
+  A `<GTProvider>` that is given `translations`, as server-rendered apps and gt-next and gt-tanstack-start give it, works as before.
+
+  The providers on a page share one catalog for each locale. A provider keeps the translations it holds, so it is not changed by what another writes, but two providers that hold different translations of the same message in the same locale are not supported: the shared catalog keeps the one written last, and a provider reads it for any message its own translations lack. The new `GTProviderProps` type covers both forms.
+
+  The provider itself is `SelfLoadingGTProvider` in `@generaltranslation/react-core/components`. It takes the platform's storage as a `ConditionStorage`, which reads and writes values by name; gt-react gives it the cookies. The fallback renders under `sourceOnlyI18nStore` from `@generaltranslation/react-core/pure`, a store that finds no translation and asks for none.
+
+  The error for `t()` and `m()` outside an `initializeGTSPA()` app now says so: a client-rendered app under a provider that loads its own translations is not one, and uses `useGT()` and `useMessages()`.
+
+- c7ed91b: Add `gt-react/testing` and `gt-react-native/testing`, for unit tests of code that uses GT. Each exports every name its package's main entry exports, needs no setup and no `<GTProvider>`, and renders source text in the default locale. Map the package to it in the test runner:
+
+  ```ts
+  // vitest.config.ts
+  export default defineConfig({
+    test: {
+      // A pattern, so that gt-react-native/plugin and the other subpaths are left alone.
+      alias: [
+        { find: /^gt-react-native$/, replacement: 'gt-react-native/testing' },
+      ],
+    },
+  });
+  ```
+
+  - `gt-react-native/testing` loads nothing from `react-native`, so it runs in Node, where the main entry cannot be loaded.
+  - Each has the main entry's type declarations, so code that type-checks against the package type-checks against its testing entry.
+  - `initializeGT()` keeps the app's `defaultLocale`, `customMapping` and `timeZone`, so source text is formatted as the app formats it, and loads nothing. So does `initializeGTSPA()` in `gt-react/testing`. `<GTProvider>` renders its children.
+  - In `gt-react-native/testing`, `getLocale()` returns the default locale, `getNativeLocales()` an empty list and `getLocaleFromNativeStore()` `null`.
+
+  `@generaltranslation/react-core/pure` exports `initializeGTForTesting()`, which is both entries' `initializeGT()`.
+
+### Patch Changes
+
+- Updated dependencies [99eb3e9]
+- Updated dependencies [d170ec4]
+- Updated dependencies [0f56da8]
+- Updated dependencies [7fdcbe4]
+- Updated dependencies [c7ed91b]
+  - gt-i18n@2.0.0-samsara.13
+  - @generaltranslation/react-core@12.0.0-samsara.13
+
+## 12.0.0-samsara.12
+
+### Major Changes
+
+- a43f5a2: `CustomMapping` is read-only, and `LocaleConfig.customMapping` is a `CustomMapping`, so the frozen mapping a `GTIntl` keeps type-checks where a `CustomMapping` is expected.
+
+  **Breaking:** code that writes to a value typed `CustomMapping` no longer compiles. That includes what `useCustomMapping()` returns. Build the mapping first, or copy one to change it:
+
+  ```diff
+  - const mapping: CustomMapping = {};
+  - mapping.portal_fr = { code: 'fr' };
+  + const mapping: CustomMapping = { portal_fr: { code: 'fr' } };
+
+  - const mapping = useCustomMapping();
+  - mapping.fr = 'French';
+  + const mapping = { ...useCustomMapping(), fr: 'French' };
+  ```
+
+- b05e6d7: **Breaking:** the `number()` helper is now `num()`, the name of the `<Num>` component. It takes the same arguments and builds the same message, so hashes and translations do not change.
+
+  ```ts
+  // Before
+  import { number } from 'gt-react';
+  t`Total: ${number({ price }, { style: 'currency', currency: 'USD' })}`;
+
+  // After
+  import { num } from 'gt-react';
+  t`Total: ${num({ price }, { style: 'currency', currency: 'USD' })}`;
+  ```
+
+  `gt-i18n`, `gt-react`, `gt-react-native`, `gt-next`, `gt-tanstack-start` and `gt-node` export it under the new name, and `number` is no longer exported. `gt` and the compiler recognize `num`, and `GTMessageHelperName` from `generaltranslation/internal` lists it in place of `number`. The ICU keyword in a message string and the `number` node of a message tree keep their name.
+
+- 5b1c74c: **Breaking:** the `selectordinal()` helper is now `ordinal()`, the name of the `<Ordinal>` component. It takes the same arguments and builds the same message, so hashes and translations do not change.
+
+  ```ts
+  // Before
+  import { selectordinal } from 'gt-react';
+  t`You finished ${selectordinal(
+    { place },
+    {
+      one: part`${n}st`,
+      two: part`${n}nd`,
+      few: part`${n}rd`,
+      other: part`${n}th`,
+    }
+  )}!`;
+
+  // After
+  import { ordinal } from 'gt-react';
+  t`You finished ${ordinal(
+    { place },
+    {
+      one: part`${n}st`,
+      two: part`${n}nd`,
+      few: part`${n}rd`,
+      other: part`${n}th`,
+    }
+  )}!`;
+  ```
+
+  `gt-i18n`, `gt-react`, `gt-react-native`, `gt-next`, `gt-tanstack-start` and `gt-node` export it under the new name, and `selectordinal` is no longer exported. `gt`, the compiler and the `static-branch` lint rule recognize `ordinal`, and `GTMessageHelperName` from `generaltranslation/internal` lists it in place of `selectordinal`. The ICU keyword in a message string and the `selectordinal` node of a message tree keep their name. The error for a plural count outside a branch now says "a cardinal or ordinal plural branch", which names no helper.
+
+- b658ee8: `LocaleSelector` and `RegionSelector` type their props, and a passed prop no longer replaces the locale or region they resolved.
+
+  **Breaking:** they took any prop. They now take the `<select>` element's props, and forward a `ref` to it on React 18 as on React 19, except the props they control: `value`, `defaultValue`, `onChange`, `children`, `multiple` and `dangerouslySetInnerHTML`. A prop such as `setLocale={42}`, or a misspelled one, no longer type-checks; remove it.
+
+- 1a8e58d: **Breaking:** the `<Branch>` component is now `<Select>`, the name of the `select()` helper, and its `branch` prop is now `value`. It renders as before.
+
+  ```diff
+  -import { Branch } from 'gt-react';
+  -<Branch branch={role} admin="Administrator">Member</Branch>
+  +import { Select } from 'gt-react';
+  +<Select value={role} admin="Administrator">Member</Select>
+  ```
+
+  - In Vue, `<Branch :branch="role">` is `<Select :value="role">`; in Svelte, `<Branch branch={role}>` is `<Select value={role}>`.
+  - `value` is no longer a branch name, and `branch` is one like any other.
+  - The `BranchProps` type is `SelectProps`.
+  - The lint rule `no-data-attrs-on-branch` is `no-data-attrs-on-select`.
+  - The `static-jsx` fix imports a component as `GT<name>`, as in `Select as GTSelect`, when the file already has something of that name, such as a UI library's `Select`.
+  - The compiler inserts `GtInternalSelect` where it inserted `GtInternalBranch`, so the compiler and the runtime packages must be upgraded together.
+  - Stored content marks a select with `t: 's'` where it marked a branch with `t: 'b'`, so `GTProp['t']` from `@generaltranslation/format` is `'s' | 'p' | 'o'`. A `<T>` that holds a `<Select>` has a new hash and is translated again.
+
+### Minor Changes
+
+- 5b1c74c: `<Ordinal>` is `<Plural>` for ordinals such as 1st, 2nd and 3rd: it picks among the locale's ordinal categories, where `<Plural>` picks among its plural categories.
+
+  ```jsx
+  <Ordinal
+    n={place}
+    one={
+      <>
+        <Num>{place}</Num>st
+      </>
+    }
+    two={
+      <>
+        <Num>{place}</Num>nd
+      </>
+    }
+    few={
+      <>
+        <Num>{place}</Num>rd
+      </>
+    }
+  >
+    <Num>{place}</Num>th
+  </Ordinal>
+  ```
+
+  In English this renders 1st, 2nd, 3rd, 4th, 11th, 21st and so on. Everything else is as in `<Plural>`: the category branches `zero`, `one`, `two`, `few` and `many`, exact branches such as `_1`, the children as the fallback, `<N />` for its count in React, and the same errors and warnings. A translation picks among its own branches with the target locale's ordinal rules: French has `one` and the fallback, and Welsh has all six categories.
+
+  `gt-react`, `gt-react-native`, `gt-next` and `gt-tanstack-start` export it wherever they export `<Plural>`. `gt-vue` and `gt-svelte` have the same component: `<Ordinal :n="place" one="1st" two="2nd">nth</Ordinal>` in Vue, and `<Ordinal {n} one="first" two="second">later</Ordinal>` in Svelte, with slots and snippets for the branches as in `<Plural>`.
+
+  `gt`, the compiler, the gt-next SWC plugin and the Vue and Svelte extractors read `<Ordinal>` as they read `<Plural>`: an `other` prop, slot or snippet and a spread attribute in translated content are errors. The `static-jsx` lint rule checks its branches as it checks those of `<Plural>`.
+
+  Stored content marks an ordinal plural with `t: 'o'` in an element's GT data, beside `'p'` for a plural and `'s'` for a select, so `GTProp['t']` from `@generaltranslation/format` is now `'s' | 'p' | 'o'`. An `<Ordinal>` hashes differently from a `<Plural>` with the same branches.
+
+### Patch Changes
+
+- 8335dab: The API client for runtime translation is loaded by the first runtime translation request instead of with the app. A production browser never holds an API key, so it never sends one, and its app did not need the client, about 18 kB minified. A bundler that splits code, such as Vite, webpack or Turbopack, now writes the client to a chunk of its own, which an app on gt-react, gt-next or gt-tanstack-start no longer loads up front. Metro keeps it in the one bundle and runs it on first use. A server loads it on the first request that translates at runtime.
+
+  `I18nConfig.getTranslationRuntime()` in `gt-i18n/internal` returns a promise: `getI18nConfig().getTranslationRuntime()` → `await getI18nConfig().getTranslationRuntime()`. Without a projectId or an API key it rejects where it used to throw.
+
+- 25de010: A translated message tree read from a catalog is checked against the `MessageTree` type in development only. A production build no longer ships the validator for `t`, `useGT()` and `getGT()`, about 3 kB minified; a catalog comes from `gt translate` or the GT CDN, which write valid trees. A tree that does not format still renders the source, with the warning that formatting it failed in place of the one that it is not a message tree. `m()` still checks the shape of a `Msg`, which can arrive from props or storage.
+
+  `formatMessageTree` throws for three things it rendered without complaint, in a tree that was not validated: an array without a placeholder, such as `[]` or `['Save']`, as the message, a selected branch or a tag's children; a node of a kind it does not know; and a plural count outside a plural or selectordinal branch. A production catalog entry with any of them now renders the source. Text without placeholders is a string, as `validateMessageTree` requires. `formatIcu` is unchanged: the tree it builds from an ICU string keeps such arrays.
+
+  gt-react keeps its `localStorage` cache of runtime translations to the builds that validate what they read from it. A production build that Vite runs with `--mode development` no longer reads it.
+
+- 85454c2: `<Plural>` and `<Ordinal>` in gt-react and gt-svelte select by the code of a `customMapping` alias. An alias that `Intl` cannot read, like `portal_fr` for `fr`, threw a `RangeError`, and one it can read, like `pirate`, selected by the rules of the host's locale.
+
+  `GTIntl` gains `getPluralRules()`, the plural rules of its target locale, and the `GTIntl` of `generaltranslation` gains `getPluralForm(n, forms)`, which picks a branch by them. Both read a locale alias as its code, like the formatters.
+
+- Updated dependencies [8f82244]
+- Updated dependencies [da7213c]
+- Updated dependencies [fa6bee9]
+- Updated dependencies [fcf06f1]
+- Updated dependencies [e43db74]
+- Updated dependencies [3a8cb11]
+- Updated dependencies [a43f5a2]
+- Updated dependencies [a43f5a2]
+- Updated dependencies [90042b1]
+- Updated dependencies [da7213c]
+- Updated dependencies [90042b1]
+- Updated dependencies [8936615]
+- Updated dependencies [a8c5d19]
+- Updated dependencies [8335dab]
+- Updated dependencies [8936615]
+- Updated dependencies [da7213c]
+- Updated dependencies [8936615]
+- Updated dependencies [25de010]
+- Updated dependencies [5b1c74c]
+- Updated dependencies [fe4122c]
+- Updated dependencies [b05e6d7]
+- Updated dependencies [5b1c74c]
+- Updated dependencies [a43f5a2]
+- Updated dependencies [85454c2]
+- Updated dependencies [b658ee8]
+- Updated dependencies [b658ee8]
+- Updated dependencies [464490d]
+- Updated dependencies [1a8e58d]
+- Updated dependencies [5b1c74c]
+  - generaltranslation@10.0.0-samsara.12
+  - @generaltranslation/format@1.0.0-samsara.12
+  - @generaltranslation/react-core@12.0.0-samsara.12
+  - gt-i18n@2.0.0-samsara.12
+
 ## 12.0.0-samsara.11
 
 ### Major Changes

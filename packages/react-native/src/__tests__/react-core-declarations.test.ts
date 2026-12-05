@@ -41,6 +41,17 @@ import type { InitializeGTParams } from 'gt-react-native';
 export function init(config: InitializeGTParams): void {
   internalInitializeGTSRA(config);
 }
+
+// The testing entry takes what the main entry takes, a catalog too, and has its types.
+import {
+  getLocale,
+  initializeGT,
+  type GTProviderProps,
+} from 'gt-react-native/testing';
+initializeGT({ defaultLocale: 'fr', locales: ['fr'] });
+initializeGT({ defaultLocale: 'fr', locale: 'de', translations: { de: {} } });
+getLocale({ localeStoreKey: 'app:locale' });
+export const props: GTProviderProps = { locale: 'fr' };
 `;
 
 let fixture: string;

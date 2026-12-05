@@ -110,6 +110,7 @@ const rootExportNames = [
   'getGT',
   'getLocale',
   'getMessages',
+  'isMsg',
   'mFallback',
   'msg',
   'n',

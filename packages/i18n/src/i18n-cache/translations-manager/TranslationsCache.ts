@@ -1,4 +1,5 @@
 import { LookupOptions } from '../../translation-functions/types/options';
+import { copyJson } from '../../utils/copyJson';
 import { hashContent } from '../../utils/hashContent';
 import { dedupePending } from './utils/dedupePending';
 import type { Content } from '@generaltranslation/format';
@@ -137,8 +138,9 @@ export class TranslationsCache<TranslationValue extends Content> {
     onMiss?: TranslationsCacheMissCallback<TranslationValue>;
   }) {
     // update() merges into this table, so it is a copy no caller holds, and
-    // gt-svelte tells a reloaded locale by its values being new objects.
-    this.cache = structuredClone(init);
+    // gt-svelte tells a reloaded locale by its values being new objects. A
+    // loader can resolve nothing, whatever its type says.
+    this.cache = copyJson(init ?? {});
     this.translateMany = translateMany;
     this.batchConfig = normalizeBatchConfig(batchConfig);
     this.onMiss = onMiss;
@@ -165,17 +167,22 @@ export class TranslationsCache<TranslationValue extends Content> {
     key: TranslationKey<T>
   ): Promise<T> {
     const cacheKey = this.getCacheKey(key);
-    const value = await dedupePending(this.pendingTranslations, cacheKey, () =>
-      this.translate(key)
+    const value = await dedupePending(
+      this.pendingTranslations,
+      cacheKey,
+      async () => {
+        const translation = await this.translate(key);
+        if (translation != null) {
+          this.onMiss?.(cacheKey, translation);
+        }
+        return translation;
+      }
     );
-    if (value != null) {
-      this.onMiss?.(cacheKey, value);
-    }
     return value as T;
   }
 
   public getInternalCache(): Record<Hash, TranslationValue> {
-    return structuredClone(this.cache);
+    return copyJson(this.cache);
   }
 
   private getCacheKey(key: TranslationKey<TranslationValue>): Hash {
@@ -196,9 +203,13 @@ export class TranslationsCache<TranslationValue extends Content> {
     return translationPromise;
   }
 
+  /** Adds the entries of another cache that this one lacks. */
+  public addMissing(other: TranslationsCache<TranslationValue>): void {
+    this.cache = Object.assign({}, other.cache, this.cache);
+  }
+
   public update(translations: Record<Hash, TranslationValue>): void {
-    // A loader that resolved nothing leaves no table, whatever its type says.
-    this.cache = Object.assign(this.cache ?? {}, translations);
+    this.cache = Object.assign(this.cache, translations);
   }
 
   private flushNow(): void {

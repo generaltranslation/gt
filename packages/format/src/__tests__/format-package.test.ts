@@ -28,19 +28,9 @@ describe('@generaltranslation/format package exports', () => {
   it('loads and formats from the built CJS entrypoints', () => {
     const require = createRequire(import.meta.url);
     const format = require('@generaltranslation/format');
-    const {
-      getCachedPluralRules,
-    } = require('@generaltranslation/format/internal');
 
     const locales = 'en';
     const now = Date.now();
-    expect(
-      format.formatMessage('Hi {name}', {
-        locales,
-        variables: { name: 'Ada' },
-        timeZone: 'UTC',
-      })
-    ).toBe('Hi Ada');
     expect(format.formatCutoff('Hello, world!', { locales, maxChars: 8 })).toBe(
       'Hello, …'
     );
@@ -65,7 +55,6 @@ describe('@generaltranslation/format package exports', () => {
     expect(format.getRegionProperties('US').name).toBe('United States');
     expect(format.standardizeLocale('en-us')).toBe('en-US');
     expect(format.HTML_CONTENT_PROPS.pl).toBe('placeholder');
-    expect(getCachedPluralRules(['en'])).toBe(getCachedPluralRules(['en']));
   });
 
   it('loads and formats from the built ESM entrypoints', () => {
@@ -82,7 +71,6 @@ describe('@generaltranslation/format package exports', () => {
             formatCurrency,
             formatCutoff,
             formatList,
-            formatMessage,
             formatNum,
             formatRelativeTime,
             formatRelativeTimeFromDate,
@@ -90,13 +78,8 @@ describe('@generaltranslation/format package exports', () => {
             isValidLocale,
             resolveCanonicalLocale,
           } from '@generaltranslation/format';
-          import { getCachedPluralRules } from '@generaltranslation/format/internal';
 
           const now = Date.now();
-          assert.equal(
-            formatMessage('Hi {name}', { locales: 'en', variables: { name: 'Ada' }, timeZone: 'UTC' }),
-            'Hi Ada'
-          );
           assert.equal(formatCutoff('Hello, world!', { locales: 'en', maxChars: 8 }), 'Hello, …');
           assert.equal(formatNum(1234.5, { locales: 'en' }), '1,234.5');
           assert.equal(formatCurrency(1234.5, 'USD', { locales: 'en' }), '$1,234.50');
@@ -114,10 +97,6 @@ describe('@generaltranslation/format package exports', () => {
           assert.equal(isValidLocale('en-US'), true);
           assert.equal(resolveCanonicalLocale('en-US'), 'en-US');
           assert.equal(HTML_CONTENT_PROPS.pl, 'placeholder');
-
-          const pluralRules = getCachedPluralRules(['en']);
-          assert.equal(pluralRules, getCachedPluralRules(['en']));
-          assert.equal(pluralRules.select(1), 'one');
         `,
       ],
       { cwd: packageRoot, stdio: 'pipe' }

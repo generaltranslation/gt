@@ -1,5 +1,123 @@
 # gt-node
 
+## 2.0.0-samsara.15
+
+### Patch Changes
+
+- Updated dependencies [8954422]
+- Updated dependencies [d0e7543]
+  - generaltranslation@10.0.0-samsara.14
+  - gt-i18n@2.0.0-samsara.15
+
+## 2.0.0-samsara.14
+
+### Minor Changes
+
+- 1c1fd0a: `isMsg` is exported from `gt-i18n`, `gt-react`, `gt-react-native`, `gt-next`, `gt-tanstack-start` and `gt-node`, and from the `/testing` entries of `gt-react` and `gt-react-native`. It is the check `m()` uses to accept a `Msg`, so a `Msg` that arrives as JSON, from storage or across a schema can be validated before rendering: `isMsg(JSON.parse(body))`. It checks structure only, not that the value came from `msg()` or that `m()` can render its values with its formats. It checks the name and type of each formatting option, not its value: `{ hourCycle: 'h13' }` passes, and Intl rejects it with a `RangeError` when `m()` renders the message. The `Msg` type says the same: each option in `formats` is typed as a string, number or boolean, not as one of the values Intl allows. `msg('Save')` returns a string, which is not a `Msg`; to accept anything `msg()` returns, check `typeof value === 'string' || isMsg(value)`. `isMsg` and `m()` now also reject a message whose `values` or `formats` is an array, whose `maxChars` is `null`, or whose `formats` holds an entry that is not a formatting context: an option of the wrong type, like `{ currency: 123 }`, or an option that belongs to the message, like `style`.
+
+### Patch Changes
+
+- Updated dependencies [1c1fd0a]
+- Updated dependencies [c5273e3]
+- Updated dependencies [22a0875]
+- Updated dependencies [12b611f]
+- Updated dependencies [acb0627]
+- Updated dependencies [8e0bda7]
+  - gt-i18n@2.0.0-samsara.14
+  - generaltranslation@10.0.0-samsara.13
+
+## 2.0.0-samsara.13
+
+### Patch Changes
+
+- Updated dependencies [99eb3e9]
+- Updated dependencies [d170ec4]
+- Updated dependencies [0f56da8]
+  - gt-i18n@2.0.0-samsara.13
+
+## 2.0.0-samsara.12
+
+### Major Changes
+
+- b05e6d7: **Breaking:** the `number()` helper is now `num()`, the name of the `<Num>` component. It takes the same arguments and builds the same message, so hashes and translations do not change.
+
+  ```ts
+  // Before
+  import { number } from 'gt-react';
+  t`Total: ${number({ price }, { style: 'currency', currency: 'USD' })}`;
+
+  // After
+  import { num } from 'gt-react';
+  t`Total: ${num({ price }, { style: 'currency', currency: 'USD' })}`;
+  ```
+
+  `gt-i18n`, `gt-react`, `gt-react-native`, `gt-next`, `gt-tanstack-start` and `gt-node` export it under the new name, and `number` is no longer exported. `gt` and the compiler recognize `num`, and `GTMessageHelperName` from `generaltranslation/internal` lists it in place of `number`. The ICU keyword in a message string and the `number` node of a message tree keep their name.
+
+- 5b1c74c: **Breaking:** the `selectordinal()` helper is now `ordinal()`, the name of the `<Ordinal>` component. It takes the same arguments and builds the same message, so hashes and translations do not change.
+
+  ```ts
+  // Before
+  import { selectordinal } from 'gt-react';
+  t`You finished ${selectordinal(
+    { place },
+    {
+      one: part`${n}st`,
+      two: part`${n}nd`,
+      few: part`${n}rd`,
+      other: part`${n}th`,
+    }
+  )}!`;
+
+  // After
+  import { ordinal } from 'gt-react';
+  t`You finished ${ordinal(
+    { place },
+    {
+      one: part`${n}st`,
+      two: part`${n}nd`,
+      few: part`${n}rd`,
+      other: part`${n}th`,
+    }
+  )}!`;
+  ```
+
+  `gt-i18n`, `gt-react`, `gt-react-native`, `gt-next`, `gt-tanstack-start` and `gt-node` export it under the new name, and `selectordinal` is no longer exported. `gt`, the compiler and the `static-branch` lint rule recognize `ordinal`, and `GTMessageHelperName` from `generaltranslation/internal` lists it in place of `selectordinal`. The ICU keyword in a message string and the `selectordinal` node of a message tree keep their name. The error for a plural count outside a branch now says "a cardinal or ordinal plural branch", which names no helper.
+
+### Patch Changes
+
+- 8936615: `setI18nCache()` and `getI18nCache()` from `gt-i18n/internal` take and return an `I18nCache<Content>`, without a type parameter, since one cache holds content of every data format. gt-node's `initializeGT()` registers an `I18nCache<Content>` instead of an `I18nCache<string>`.
+- 8335dab: The API client for runtime translation is loaded by the first runtime translation request instead of with the app. A production browser never holds an API key, so it never sends one, and its app did not need the client, about 18 kB minified. A bundler that splits code, such as Vite, webpack or Turbopack, now writes the client to a chunk of its own, which an app on gt-react, gt-next or gt-tanstack-start no longer loads up front. Metro keeps it in the one bundle and runs it on first use. A server loads it on the first request that translates at runtime.
+
+  `I18nConfig.getTranslationRuntime()` in `gt-i18n/internal` returns a promise: `getI18nConfig().getTranslationRuntime()` → `await getI18nConfig().getTranslationRuntime()`. Without a projectId or an API key it rejects where it used to throw.
+
+- Updated dependencies [8f82244]
+- Updated dependencies [da7213c]
+- Updated dependencies [fa6bee9]
+- Updated dependencies [fcf06f1]
+- Updated dependencies [e43db74]
+- Updated dependencies [3a8cb11]
+- Updated dependencies [a43f5a2]
+- Updated dependencies [90042b1]
+- Updated dependencies [da7213c]
+- Updated dependencies [8936615]
+- Updated dependencies [a8c5d19]
+- Updated dependencies [8335dab]
+- Updated dependencies [8936615]
+- Updated dependencies [da7213c]
+- Updated dependencies [8936615]
+- Updated dependencies [25de010]
+- Updated dependencies [5b1c74c]
+- Updated dependencies [fe4122c]
+- Updated dependencies [b05e6d7]
+- Updated dependencies [5b1c74c]
+- Updated dependencies [a43f5a2]
+- Updated dependencies [85454c2]
+- Updated dependencies [464490d]
+- Updated dependencies [1a8e58d]
+- Updated dependencies [5b1c74c]
+  - generaltranslation@10.0.0-samsara.12
+  - gt-i18n@2.0.0-samsara.12
+
 ## 2.0.0-samsara.11
 
 ### Major Changes

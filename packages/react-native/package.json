@@ -1,6 +1,6 @@
 {
   "name": "gt-react-native",
-  "version": "12.0.0-samsara.11",
+  "version": "12.0.0-samsara.15",
   "description": "An i18n package for React Native",
   "main": "./dist/commonjs/index.js",
   "module": "./dist/module/index.js",
@@ -28,6 +28,11 @@
       "types": "./dist/module/internal.d.ts",
       "default": "./dist/module/internal.js"
     },
+    "./testing": {
+      "types": "./dist/module/testing.d.ts",
+      "source": "./src/testing.ts",
+      "default": "./dist/commonjs/testing.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -49,9 +54,12 @@
     "!**/.*"
   ],
   "sideEffects": [
-    "./dist/commonjs/NativeGtReactNative.*",
-    "./dist/module/NativeGtReactNative.*",
-    "./src/NativeGtReactNative.*"
+    "./dist/commonjs/specs/NativeGtReactNative.*",
+    "./dist/module/specs/NativeGtReactNative.*",
+    "./src/specs/NativeGtReactNative.*",
+    "./dist/commonjs/testing.*",
+    "./dist/module/testing.*",
+    "./src/testing.*"
   ],
   "scripts": {
     "patch": "pnpm version patch",
@@ -114,8 +122,11 @@
     "@types/babel__core": "^7.20.5",
     "@types/node": "catalog:",
     "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
     "del-cli": "^6.0.0",
+    "jsdom": "^26.1.0",
     "react": "19.1.0",
+    "react-dom": "19.1.0",
     "react-native": "0.81.1",
     "tsdown": "catalog:",
     "typescript": "catalog:"
@@ -123,7 +134,7 @@
   "codegenConfig": {
     "name": "GtReactNativeSpec",
     "type": "modules",
-    "jsSrcsDir": "./src",
+    "jsSrcsDir": "./src/specs",
     "android": {
       "javaPackageName": "com.gtreactnative"
     }

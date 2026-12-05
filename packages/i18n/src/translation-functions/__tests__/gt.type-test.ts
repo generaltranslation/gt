@@ -51,8 +51,29 @@ const optionalBranches: { admin: 'Admin'; member?: 'Member' } = {
   admin: 'Admin',
 };
 const optionalOther: { other?: 'Someone' } = {};
+const exhaustiveOptionalOther: {
+  admin: 'Admin';
+  member: 'Member';
+  other?: 'Guest';
+} = { admin: 'Admin', member: 'Member', other: 'Guest' };
+const exhaustiveOptionalOtherWithValues: {
+  admin: 'Admin';
+  member: 'Member';
+  other?: string;
+} = { admin: 'Admin', member: 'Member' };
 const counted = part`${n} items`;
 const plain = part`plain`;
+const exhaustiveOptionalOtherLiteralOrPart: {
+  admin: 'Admin';
+  member: 'Member';
+  other?: 'Guest' | typeof plain;
+} = { admin: 'Admin', member: 'Member' };
+const exhaustiveOptionalOtherStringOrPart: {
+  admin: 'Admin';
+  member: 'Member';
+  other?: string | typeof plain;
+} = { admin: 'Admin', member: 'Member' };
+declare const stringOrPart: string | typeof plain;
 
 export function validUsage(): string[] {
   return [
@@ -107,6 +128,13 @@ export function validUsage(): string[] {
     gt`${select(category, { admin: 'Admin', other: 'Other' })}`,
     gt`${select({ category }, { admin: 'Admin', other: 'Other' })}`,
     gt`${select('other', { other: 'Other' })}`,
+    // An exhaustive select may keep other for a value outside its type.
+    gt`${select({ role }, { admin: 'Admin', member: 'Member', other: 'Someone' })}`,
+    gt`${select(role, { admin: 'Admin', member: 'Member', other: 'Someone' })}`,
+    gt`${select(plan, { free: 'Free', pro: 'Pro', other: 'Paid' })}`,
+    gt`${select(role, exhaustiveOptionalOther)}`,
+    gt`${select({ role }, exhaustiveOptionalOther)}`,
+    gt`${select(role, exhaustiveOptionalOtherLiteralOrPart)}`,
     // An index-signature map with a required other covers any value.
     gt`${select(who, indexedBranches)}`,
     // A part that may use `n` is fine in a plural branch.
@@ -178,12 +206,6 @@ export function mistakes(): unknown[] {
 
     // @ts-expect-error select over a plain string needs `other`
     gt`${select({ who }, { admin: 'Admin' })}`,
-
-    // @ts-expect-error other is never used once every value has a branch
-    gt`${select({ role }, { admin: 'Admin', member: 'Member', other: 'Someone' })}`,
-
-    // @ts-expect-error unnamed select with an other that is never used
-    gt`${select(role, { admin: 'Admin', member: 'Member', other: 'Someone' })}`,
 
     // @ts-expect-error select with no branches
     gt`${select(role, {})}`,
@@ -314,6 +336,15 @@ export function mistakes(): unknown[] {
 
     // @ts-expect-error a typed map whose other branch may be missing
     gt`${select(who, optionalOther)}`,
+
+    // @ts-expect-error an exhaustive typed map whose optional other may hold values
+    gt`${select(role, exhaustiveOptionalOtherWithValues)}`,
+
+    // @ts-expect-error an optional other that may be a string with values or a part
+    gt`${select(role, exhaustiveOptionalOtherStringOrPart)}`,
+
+    // @ts-expect-error a plural branch that may be a string with values or a part
+    gt`${plural({ count }, { other: stringOrPart })}`,
 
     // @ts-expect-error `n` in a select inside a plural, where ICU resets it
     gt`${plural({ count }, { other: part`${select({ role }, { admin: part`${n} admins`, other: 'People' })}` })}`,

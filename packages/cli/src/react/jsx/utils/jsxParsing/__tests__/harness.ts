@@ -158,6 +158,7 @@ export function extractUserT(
           errors: result.errors,
           warnings: result.warnings,
           unwrappedExpressions: [],
+          skippedFiles: [],
         },
       });
     },
@@ -214,6 +215,7 @@ export function extractWithAutoInjection(
     errors: result.errors,
     warnings: result.warnings,
     unwrappedExpressions: [],
+    skippedFiles: [],
   };
   const config = {
     parsingOptions,

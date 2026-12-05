@@ -14,17 +14,21 @@ import { ImportAnchor } from './processImportDeclaration';
 export function processProgram({
   state,
   isAlreadyImported,
+  shouldSkip,
   importAnchor,
 }: {
   state: TransformState;
   isAlreadyImported: () => boolean;
+  shouldSkip?: () => boolean;
   importAnchor: ImportAnchor;
 }): VisitNode<t.Node, t.Program> {
   return {
     exit(path) {
+      if (shouldSkip?.()) return;
+
       const allJsx = state.stringCollector
         .getAllTranslationJsx()
-        .filter((entry) => entry.hash !== '');
+        .filter((entry) => entry.hash !== '' && !entry.skipRuntimeTranslate);
 
       // Nothing to inject
       if (allJsx.length === 0) return;

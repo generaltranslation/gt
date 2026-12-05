@@ -65,10 +65,9 @@ export function useTrackedTranslationResolver(
    */
   return useCallback(
     <T extends Content>(lookup: TranslateLookup<T>): TranslateSnapshot<T> => {
-      // Track the lookup for dev hot reload
-      const lookupKey = getTranslateListenerKey(lookup);
+      // Track the lookup for dev hot reload; the key reads the lookup's hash
       if (devHotReloadEnabled) {
-        trackedKeysRef.current!.add(lookupKey);
+        trackedKeysRef.current!.add(getTranslateListenerKey(lookup));
       }
 
       // Resolve the translation from the store

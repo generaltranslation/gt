@@ -17,7 +17,18 @@ import {
   isGTBranchComponent,
   isGTDeriveComponent,
 } from '../../utils/constants/resolveIdentifier/isGTComponent';
+import { objectPropertyMatchesName } from '../../utils/parsing/getObjectPropertyFromObjectExpression';
 import { JsxCalleeInfo } from './processImportDeclaration';
+
+/**
+ * One wrapper the pass put in: around the children of an element, around a
+ * whole element, or around a value.
+ */
+export type JsxInsertion = { wrapper: t.CallExpression } & (
+  | { around: 'children'; of: t.CallExpression }
+  | { around: 'element'; of: t.CallExpression }
+  | { around: 'value'; of: t.Expression }
+);
 
 /**
  * Extended state for the JSX insertion pass.
@@ -26,6 +37,7 @@ import { JsxCalleeInfo } from './processImportDeclaration';
 interface JsxInsertionState extends TransformState {
   processedNodes: WeakSet<t.Node>;
   calleeInfo: JsxCalleeInfo;
+  record: (insertion: JsxInsertion) => void;
   /** Depth counter: when > 0, we are inside a user Var/Num/Currency/DateTime — skip all transforms */
   insideUserVarDepth: number;
 }
@@ -39,12 +51,14 @@ interface JsxInsertionState extends TransformState {
  */
 export function processCallExpression(
   state: TransformState,
-  calleeInfo: JsxCalleeInfo
+  calleeInfo: JsxCalleeInfo,
+  record: (insertion: JsxInsertion) => void = () => {}
 ): VisitNode<t.Node, t.CallExpression> {
   const jsxState: JsxInsertionState = {
     ...state,
     processedNodes: new WeakSet<t.Node>(),
     calleeInfo,
+    record,
     insideUserVarDepth: 0,
   };
 
@@ -149,6 +163,8 @@ function processJsxNode({
         t.identifier(callee),
         state.calleeInfo
       );
+      moveKey(path.node, tWrapped);
+      state.record({ around: 'element', of: path.node, wrapper: tWrapped });
       state.processedNodes.add(tWrapped);
       path.replaceWith(tWrapped);
       state.statistics.jsxInsertionsCount++;
@@ -171,14 +187,17 @@ function processJsxNode({
   if (shouldClaimT) {
     processChildren({ childrenPath, insideAutoT: true, state });
     const currentChildren = childrenPropPath.get('value').node;
-    const tCallee = t.isArrayExpression(currentChildren)
-      ? state.calleeInfo.multiCallee
-      : state.calleeInfo.singleCallee;
+    // A file that imports only jsx can still hold a list of children, written in braces
+    const tCallee =
+      (t.isArrayExpression(currentChildren)
+        ? state.calleeInfo.multiCallee
+        : undefined) ?? state.calleeInfo.singleCallee;
     const tWrapped = wrapInT(
       currentChildren as t.Expression,
       t.identifier(tCallee ?? 'jsx'),
       state.calleeInfo
     );
+    state.record({ around: 'children', of: path.node, wrapper: tWrapped });
     state.processedNodes.add(tWrapped);
     childrenPropPath.get('value').replaceWith(tWrapped);
     updateCalleeToSingle({ jsxCallPath: path, state });
@@ -234,6 +253,7 @@ function processSingleChild({
       t.identifier(callee),
       state.calleeInfo
     );
+    state.record({ around: 'value', of: childPath.node, wrapper: wrapped });
     state.processedNodes.add(wrapped);
     childPath.replaceWith(wrapped);
   }
@@ -416,6 +436,44 @@ function wrapInT(
   return t.callExpression(t.cloneNode(callee), args);
 }
 
+/**
+ * A list that held an element holds its wrapper once the element is wrapped
+ * whole, so the wrapper takes the key: the third argument of jsx() and of
+ * jsxDEV(), which has others after it.
+ */
+function moveKey(element: t.CallExpression, wrapper: t.CallExpression): void {
+  const [, props, key] = element.arguments;
+  if (!hasKey(element)) return;
+  // React takes a key among the props over this one, and a spread, a computed name or a helper call does not show whether it holds one
+  if (
+    !t.isObjectExpression(props) ||
+    props.properties.some(
+      (prop) =>
+        t.isSpreadElement(prop) ||
+        prop.computed ||
+        objectPropertyMatchesName(prop, 'key')
+    )
+  ) {
+    return;
+  }
+  wrapper.arguments[2] = key;
+  if (element.arguments.length > 3) {
+    element.arguments[2] = t.unaryExpression('void', t.numericLiteral(0));
+  } else {
+    element.arguments.length = 2;
+  }
+}
+
+/** Whether a jsx() or jsxDEV() call gives its element a key. */
+export function hasKey(call: t.CallExpression): boolean {
+  const key = call.arguments[2];
+  return (
+    key !== undefined &&
+    !t.isUnaryExpression(key, { operator: 'void' }) &&
+    !t.isIdentifier(key, { name: 'undefined' })
+  );
+}
+
 function isDevMode(calleeInfo: JsxCalleeInfo): boolean {
   return (
     calleeInfo.singleCallee != null &&
@@ -506,6 +564,7 @@ function processOpaqueComponentProps({
         t.identifier(callee),
         state.calleeInfo
       );
+      state.record({ around: 'value', of: valuePath.node, wrapper: wrapped });
       state.processedNodes.add(wrapped);
       valuePath.replaceWith(wrapped);
     }

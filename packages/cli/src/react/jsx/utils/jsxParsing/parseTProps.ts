@@ -4,12 +4,13 @@ import generateModule from '@babel/generator';
 // Handle CommonJS/ESM interop
 const generate = generateModule.default || generateModule;
 
-import { GT_ATTRIBUTES } from '../constants.js';
+import { GT_ATTRIBUTES, TRANSLATION_COMPONENT } from '../constants.js';
 import { isStaticExpression } from '../../evaluateJsx.js';
 import {
   warnDeriveContextNotWholeSync,
   warnInvalidMaxCharsSync,
   warnInvalidRequiresReviewSync,
+  warnSpreadAttributeSync,
   warnVariablePropSync,
 } from '../../../../console/index.js';
 import { isNumberLiteral } from '../isNumberLiteral.js';
@@ -28,6 +29,16 @@ export function parseTProps({
   file: string;
 }) {
   openingElement.attributes.forEach((attr) => {
+    if (t.isJSXSpreadAttribute(attr)) {
+      componentErrors.push(
+        warnSpreadAttributeSync(
+          file,
+          TRANSLATION_COMPONENT,
+          `${attr.loc?.start?.line}:${attr.loc?.start?.column}`
+        )
+      );
+      return;
+    }
     if (!t.isJSXAttribute(attr)) return;
     const attrName = attr.name.name;
     if (typeof attrName !== 'string') return;

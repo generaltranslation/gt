@@ -66,7 +66,9 @@ describe('react-core m', () => {
     setConditions('fr');
 
     try {
-      expect(() => m(msg('Save'))).toThrow(/only available in client-rendered/);
+      expect(() => m(msg('Save'))).toThrow(
+        /only available in an app set up with initializeGTSPA/
+      );
       expect(() => m(msg`Hello, ${{ name }}!`)).toThrow(/Message: "Hello, !"/);
     } finally {
       vi.unstubAllEnvs();

@@ -4,7 +4,6 @@ import {
   formatDateTime as _formatDateTime,
   formatList as _formatList,
   formatListToParts as _formatListToParts,
-  formatMessage as _formatMessage,
   formatNum as _formatNum,
   formatRelativeTime as _formatRelativeTime,
   formatRelativeTimeFromDate as _formatRelativeTimeFromDate,
@@ -12,6 +11,7 @@ import {
 import {
   formatMessageTree as _formatMessageTree,
   type FormatMessageTreeOptions,
+  type MessagePlainValue,
   type MessageTree,
   type MessageValues,
 } from '@generaltranslation/icu';
@@ -19,6 +19,7 @@ import {
   DATE_FIELD_OPTIONS,
   DEFAULT_DATE_TIME_STYLE,
 } from '@generaltranslation/icu/internal';
+import { formatIcu as _formatIcu } from '@generaltranslation/icu/parser';
 import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 import { hostTimeZone } from '../utils/hostTimeZone';
 
@@ -38,6 +39,11 @@ type Options<
   Index extends number,
   Keys extends keyof Parameters<Formatter>[Index] = never,
 > = WithOptional<Parameters<Formatter>[Index], Keys | 'locales'>;
+
+type MessageTreeOptions<Values> = Partial<FormatMessageTreeOptions> & {
+  locales?: string | string[];
+  values?: Values;
+};
 
 const withLocales = <Given extends { locales?: string | string[] }>(
   options: Given | undefined
@@ -216,47 +222,62 @@ export function formatCutoff(
 }
 
 /**
- * Formats an ICU message according to the specified locales and options.
- *
- * @param {string} message - The message to format.
- * @param {Object} [options] - `locales`, `variables` and `dataFormat`; when
- * `dataFormat` is `STRING` the message is returned as is. The `timeZone` of
- * its dates and times defaults to the host's.
- * @returns {string} The formatted message.
+ * Formats an ICU string for the string API, which is all that still renders
+ * one. Exported from the internal entry only: a caller with an ICU string
+ * imports `formatIcu` from `@generaltranslation/icu/parser`.
  *
  * @example
- * formatMessage('Hello {name}', { variables: { name: 'John' } });
+ * formatIcu('Hello {name}', { values: { name: 'John' } });
  * // Returns: "Hello John"
  */
-export function formatMessage(
-  message: string,
-  options?: Options<typeof _formatMessage, 1, 'variables' | 'timeZone'>
+export function formatIcu(
+  icu: string,
+  options?: {
+    locales?: string | string[];
+    values?: Readonly<Record<string, MessagePlainValue>>;
+    timeZone?: string;
+  }
 ): string {
-  return _formatMessage(message, {
-    ...withLocales(options),
-    variables: options?.variables ?? {},
-    timeZone: options?.timeZone ?? hostTimeZone(),
-  });
+  return _formatIcu(
+    icu,
+    options?.locales ?? defaultDefaultLocale,
+    options?.values ?? {},
+    { timeZone: options?.timeZone ?? hostTimeZone() }
+  );
 }
 
 /**
  * Formats a message tree according to the specified locales and options.
  *
  * @param {MessageTree} tree - The message tree to format.
- * @param {string | string[]} [locales] - The locales to use for formatting.
- * @param {Object} [values] - The values of the tree's variables.
- * @param {Object} [options] - What the tree is formatted with. The
- * `timeZone` of its dates and times defaults to the host's.
- * @returns The formatted message: a string, or the parts around rich values.
+ * @param {Object} [options] - `locales`, the `values` of the tree's
+ * variables and its `formats`. The `timeZone` of its dates and times
+ * defaults to the host's.
+ * @returns The formatted message: a string from plain values.
  */
 export function formatMessageTree(
   tree: MessageTree,
-  locales: string | string[] = defaultDefaultLocale,
-  values: MessageValues<unknown> = {},
-  options?: Partial<FormatMessageTreeOptions>
+  options?: MessageTreeOptions<Readonly<Record<string, MessagePlainValue>>>
+): string;
+/**
+ * With rich values or tag formatters, the result is a string, a rich value,
+ * a function given for a plain placeholder, or the parts around them.
+ */
+export function formatMessageTree(
+  tree: MessageTree,
+  options: MessageTreeOptions<MessageValues<unknown>>
+): unknown;
+export function formatMessageTree(
+  tree: MessageTree,
+  options?: MessageTreeOptions<MessageValues<unknown>>
 ): unknown {
-  return _formatMessageTree<unknown>(tree, locales, values, {
-    formats: options?.formats ?? {},
-    timeZone: options?.timeZone ?? hostTimeZone(),
-  });
+  return _formatMessageTree<unknown>(
+    tree,
+    options?.locales ?? defaultDefaultLocale,
+    options?.values ?? {},
+    {
+      formats: options?.formats ?? {},
+      timeZone: options?.timeZone ?? hostTimeZone(),
+    }
+  );
 }

@@ -34,4 +34,51 @@ export default {
 };
 ```
 
+The plugin reads each file before the other transforms of the build do, wherever it is listed in the `plugins` of a Vite or Rollup config, and as a pre-loader in webpack and rspack. It writes the hash of each `<T>` onto your JSX and leaves the JSX for the plugins that follow, so it works with React Compiler, whichever plugin runs it.
+
+## React Compiler
+
+React Compiler skips a component or hook that contains a tagged template with values, such as `` t`Hello, ${{ name }}!` ``. The Babel plugin `lowerTaggedTemplates` rewrites each GT tagged template with values into a call that passes the same strings array, so React Compiler compiles it. List it in `plugins`, which run before presets, such as Expo's:
+
+```js
+// babel.config.js
+module.exports = function (api) {
+  api.cache(true);
+  return {
+    presets: ['babel-preset-expo'],
+    plugins: [
+      require('@generaltranslation/compiler/babel').lowerTaggedTemplates,
+    ],
+  };
+};
+```
+
+It rewrites a tag imported from a GT package, a tag from `useGT()` or `getGT()`, and a function parameter that a call in the same file passes one of those. A tag passed in from another file, such as a prop, keeps its template. The CLI reads your source files, so the messages it extracts do not change.
+
+React Compiler memoizes each rewritten call by its arguments, as it already memoizes a template without values, so a component whose locale changes in place takes `t` from `useGT()`, which changes with the locale, not from an import.
+
+`lowerTaggedTemplates` is for a build that Babel compiles and this package's bundler plugin does not, such as Metro. Do not run it in a build that uses the bundler plugin: that plugin compiles tagged templates, not the calls `lowerTaggedTemplates` writes, so a template rewritten before it is hashed when the app runs and, with `experimentalSplitTranslations`, can lose its translation.
+
+## Hashing messages in a Babel build
+
+GT finds a message's translation by a hash of the message. The bundler plugin works that hash out when the app is built; in a build that Babel compiles and no bundler plugin does, such as Metro for React Native, the app hashes each message the first time it renders. The Babel plugin `precomputeMessages` does it at build time there too. List it before `lowerTaggedTemplates`:
+
+```js
+// babel.config.js
+const {
+  precomputeMessages,
+  lowerTaggedTemplates,
+} = require('@generaltranslation/compiler/babel');
+
+module.exports = function (api) {
+  api.cache(true);
+  return {
+    presets: ['babel-preset-expo'],
+    plugins: [precomputeMessages, lowerTaggedTemplates],
+  };
+};
+```
+
+It rewrites `` t`Hello, ${{ name }}!` `` into a call that passes the message and its hash, and gives a `msg` template its hash. The call form needs a GT runtime that reads it: where the runtime a file resolves is older, or none is found, the template keeps its tagged form with the hash. Metro keeps each file's compiled output, so clear its cache after you change the installed GT version (`npx expo start --clear`): a file compiled for a newer runtime would otherwise be served to an older one. The app still hashes a template the plugin cannot read as written, such as one whose plural branches are passed in as a variable, and plain text given to `msg`, as `msg('Save')` or `` msg`Save` ``, which is a string with nowhere to keep a hash.
+
 See the [full documentation](https://generaltranslation.com/docs) for guides and API reference.

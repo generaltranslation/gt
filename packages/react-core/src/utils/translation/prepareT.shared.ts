@@ -2,15 +2,17 @@ import { addGTIdentifier } from '../internal/addGTIdentifier';
 import { removeInjectedT } from '../internal/removeInjectedT';
 import { writeChildrenAsObjects } from '../internal/writeChildrenAsObjects';
 import {
+  hashContent,
   resolveDerivableText,
   type DerivableText,
-  type JsxTranslationOptions as JsxLookupOptions,
+  type JsxLookupOptions,
 } from 'gt-i18n/internal';
 import type { JsxChildren } from '@generaltranslation/format';
 import type { ReactNode } from 'react';
+import type { TranslateLookup } from '../../i18n-store/storeTypes';
 import type { RenderPreparedTParams } from '../rendering/renderPreparedT.shared';
 import type { TaggedChildren } from '../types';
-import { resolveTagHash } from './resolveTagHash';
+import { idTaggingEnabled, resolveTagHash } from './resolveTagHash';
 
 // Pure preparation logic shared by the hook wrapper (usePrepareT) and the RSC
 // code path. This module must stay free of hook/context imports so it can be
@@ -25,13 +27,29 @@ type JsxTranslationOptions = Omit<
   'context'
 > & { context?: DerivableText };
 
+type TargetOptions = JsxLookupOptions & {
+  $format: 'JSX';
+  $locale: string;
+};
+
 type PreparedT = {
   taggedSourceChildren: TaggedChildren;
   sourceJsxChildren: JsxChildren;
-  targetOptions: JsxLookupOptions & {
-    $format: 'JSX';
-    $locale: string;
-  };
+  targetOptions: TargetOptions;
+  lookup: TranslateLookup<JsxChildren>;
+  hash: string | undefined;
+};
+
+type PreparedSourceT = {
+  taggedSourceChildren: TaggedChildren;
+  lookup: undefined;
+  hash: string | undefined;
+};
+
+type PrepareTArgs = {
+  sourceChildren: ReactNode;
+  params: JsxTranslationOptions;
+  locale: string;
 };
 
 type RenderPreparedT = (params: RenderPreparedTParams) => ReactNode;
@@ -46,16 +64,41 @@ type ResolvedTProps = TProps & {
   _renderPreparedT?: RenderPreparedT;
 };
 
+function prepareT(args: PrepareTArgs & { shouldTranslate?: true }): PreparedT;
+function prepareT(
+  args: PrepareTArgs & { shouldTranslate: false }
+): PreparedSourceT;
+function prepareT(
+  args: PrepareTArgs & { shouldTranslate?: boolean }
+): PreparedT | PreparedSourceT;
 function prepareT({
   sourceChildren,
   params,
   locale,
-}: {
-  sourceChildren: ReactNode;
-  params: JsxTranslationOptions;
-  locale: string;
-}): PreparedT {
+  shouldTranslate = true,
+}: PrepareTArgs & { shouldTranslate?: boolean }): PreparedT | PreparedSourceT {
   const taggedSourceChildren = prepareTaggedSourceChildren(sourceChildren);
+  if (!shouldTranslate) {
+    let hash: string | undefined;
+    if (idTaggingEnabled()) {
+      hash =
+        params._hash ??
+        hashContent(
+          prepareSourceJsxChildren(taggedSourceChildren),
+          prepareTargetOptions({
+            options: normalizeParameters(params),
+            locale,
+          })
+        );
+    }
+
+    return {
+      taggedSourceChildren,
+      lookup: undefined,
+      hash,
+    };
+  }
+
   const sourceJsxChildren = prepareSourceJsxChildren(taggedSourceChildren);
   const options = normalizeParameters(params);
   const targetOptions = prepareTargetOptions({ options, locale });
@@ -67,18 +110,26 @@ function prepareT({
     taggedSourceChildren,
     sourceJsxChildren,
     targetOptions,
+    lookup: {
+      locale,
+      content: sourceJsxChildren,
+      options: targetOptions,
+    },
+    hash: targetOptions.$_hash,
   };
 }
 
 function prepareTaggedSourceChildren(
   sourceChildren: ReactNode
 ): TaggedChildren {
+  if (typeof sourceChildren === 'string') return sourceChildren;
   return addGTIdentifier(removeInjectedT(sourceChildren));
 }
 
 function prepareSourceJsxChildren(
   taggedSourceChildren: TaggedChildren
 ): JsxChildren {
+  if (typeof taggedSourceChildren === 'string') return taggedSourceChildren;
   return writeChildrenAsObjects(taggedSourceChildren);
 }
 
@@ -112,6 +163,7 @@ function normalizeParameters(
 export { prepareT };
 export type {
   JsxTranslationOptions,
+  PreparedSourceT,
   PreparedT,
   RenderPreparedT,
   ResolvedTProps,

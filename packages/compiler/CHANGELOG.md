@@ -1,5 +1,241 @@
 # @generaltranslation/compiler
 
+## 2.0.0-samsara.14
+
+### Major Changes
+
+- 5a90ce8: **Breaking:** a spread attribute on `<T>` is now an error in `gt generate` and in the bundler plugin: `<T> cannot take a spread attribute because its props are read from the source. Write each prop out on the component.` Every prop `<T>` takes (`id`, `context`, `maxChars`, `requiresReview`) is read from the source to write the catalog and the hash, and a spread shows none of them. Both tools passed over it, so `<T {...{ context: 'menu' }}>Close</T>` was saved and looked up as "Close" with no context, and rendered whatever translation that entry had. `<Plural>`, `<Select>` and `<Ordinal>` already had this rule, and so did `<T>` in Vue and Svelte.
+
+  Migration: write the props out, as in `<T context="menu">Close</T>`. For a context chosen as the app runs, use `derive()`: `<T context={derive(kind === 'menu' ? 'menu' : 'dialog')}>Close</T>`.
+
+### Minor Changes
+
+- 02b39df: The bundler plugin now runs before the other transforms of a build, so it reads each file as it was written. This fixes builds that use React Compiler, where a valid `<T>` failed with `The <T> component cannot contain any dynamic content. Wrap the "t1" variable in a <Var> component`: React Compiler had moved the children of the `<T>` into variables before the plugin read them.
+  - In Vite and Rollup the plugin's transform is first wherever the plugin is listed in `plugins`. In webpack and rspack it is a pre-loader. An esbuild build already gave it source files.
+  - A file now reaches the plugin as TypeScript and JSX, and leaves it as TypeScript and JSX with a `_hash` on each `<T>`. The hashes do not change.
+  - When another plugin does run React Compiler first, as an earlier plugin of a Rollup build can, the build no longer fails. In such a file each `<T>` is hashed in the browser and not checked, and text that `enableAutoJsxInjection` would wrap is left untranslated. The plugin says so once, and a build with `experimentalSplitTranslations.minifyHashes` names the file among those whose messages it cannot tell.
+  - A tag whose declaration asserts a type, as in `const t = useGT() as GT`, still gets its templates hashed, here and in the Babel plugin `precomputeMessages`.
+  - `gt-tanstack-start` keeps that order for the compiler plugin it adds with `experimentalCompilerOptions: { type: 'babel' }`.
+
+### Patch Changes
+
+- a28e658: The bundler plugin no longer fails a build over the compiled JSX of a dependency. It read every `.js` file under `node_modules`, and reported a call whose element type is chosen as it renders, such as `jsx(isServer ? Shell : Suspense, …)`, as invalid GT usage (`React invocation first argument must be a function`), so an app that depends on `@tanstack/react-router` could not be built with the plugin.
+  - The plugin now reads the app's own source and leaves `node_modules` alone, as `gt generate` does: it never follows an import into a dependency, so a dependency's text is in no catalog, and `enableAutoJsxInjection` wrapped it for nothing. React Compiler and `@vitejs/plugin-react` leave dependencies alone by default too. A GT component or `t` call inside a dependency is hashed in the browser, as it is without the plugin; with `experimentalSplitTranslations` it reads the unsplit file.
+  - A workspace package is always read, also where the bundler leaves it under `node_modules` as a link (`preserveSymlinks`).
+  - In the app's own compiled files, a call whose element type is not a name is passed over: a GT component is always used by name.
+
+- aeae782: Automatic JSX translation (`enableAutoJsxInjection`) now applies to a file that still holds JSX, as every file does in an esbuild build. The plugin works out what to wrap on a lowered copy of the file, as it does for a compiled one, and writes the wrappers onto the file's own JSX: `<div>Hello {name}</div>` becomes `<div><GtInternalTranslateJsx _hash="…">Hello <GtInternalVar>{name}</GtInternalVar></GtInternalTranslateJsx></div>`, with the import of both components. The hashes are the ones the compiled form of the same file gets.
+- 9bb72bc: The bundler plugin now hashes and checks a `<T>` in a file that still holds JSX. Its passes read the calls a JSX transform makes, so a file that reached the plugin before any JSX transform, as every file does in an esbuild build, had its `<T>` hashed in the browser and never checked. The plugin now reads a lowered copy of such a file and writes each `_hash` onto the file's own `<T>`, so the transforms that run after it still get JSX, and a misuse is reported at its line and column in the source. A `.ts` file is read as TypeScript, where `<T>value` is a type assertion. A `<T>` is read as the JavaScript that TypeScript leaves of it, so `<T>{'Hello' as const}</T>` is static text. A file that holds JSX and also calls the JSX runtime itself is read as a compiled file, as before. Automatic JSX translation (`enableAutoJsxInjection`) still applies only to a file a JSX transform has compiled.
+- 8954422: The bundler plugin reads less of an app that it has nothing to do in.
+  - A file that names no GT package is no longer parsed. Every pass starts from an import of one, so such a file had nothing for them. A file whose import names its package through an escape, as in `'gt\x2dreact'`, is still parsed.
+  - A file that imports no `<T>`, only helpers such as `useGT` or `msg`, components such as `<Var>`, or types, skips the passes that compile `<T>` and the copy of the file they read.
+
+  What the plugin writes is unchanged. With `enableAutoJsxInjection`, every file is still read in full, since its JSX is translated without an import.
+
+- abe044d: Automatic JSX translation (`enableAutoJsxInjection`) now moves the `key` of an element it wraps whole onto the wrapper. A `<Plural>`, `<Select>` or `<Derive>` rendered straight from a list, as in `items.map((i) => <Plural key={i.id} n={i.count}>Many</Plural>)`, is wrapped in the component that translates it, so the list held wrappers without keys: React warned about them and lost each item's identity when the list was reordered. An element with a spread attribute keeps its key, since the spread may carry the key React takes.
+- Updated dependencies [8954422]
+- Updated dependencies [d0e7543]
+  - generaltranslation@10.0.0-samsara.14
+  - gt-i18n@2.0.0-samsara.15
+
+## 2.0.0-samsara.13
+
+### Major Changes
+
+- ad3aa42: Add `lowerTaggedTemplates`, a Babel plugin exported from `@generaltranslation/compiler/babel`, so React Compiler compiles components and hooks that use GT tagged templates with values. React Compiler skips any function containing one, such as `` t`Hello, ${{ name }}!` ``, `` msg`…${…}` `` or `` part`…${…}` ``. The plugin rewrites each into a call that passes the same frozen strings array on every render, as the template does, so messages render and hash as before and the CLI extracts the same messages. List it in `plugins`, which Babel runs before presets such as `babel-preset-expo`:
+
+  ```js
+  plugins: [require('@generaltranslation/compiler/babel').lowerTaggedTemplates],
+  ```
+
+  The package now declares `exports`, so only `@generaltranslation/compiler` and `@generaltranslation/compiler/babel` can be imported, not files under `dist/`:
+  - `require('@generaltranslation/compiler/dist/index.js')` → `require('@generaltranslation/compiler')`
+
+### Minor Changes
+
+- a782150: Add `precomputeMessages`, a Babel plugin exported from `@generaltranslation/compiler/babel`, which hashes GT tagged templates when the app is built. In a build that Babel compiles and no bundler plugin does, such as Metro for React Native, the app hashed every message the first time it rendered in a locale other than the default. List it before `lowerTaggedTemplates`:
+
+  ```js
+  const {
+    precomputeMessages,
+    lowerTaggedTemplates,
+  } = require('@generaltranslation/compiler/babel');
+
+  plugins: [precomputeMessages, lowerTaggedTemplates],
+  ```
+
+  `` t`Hello, ${{ name }}!` `` becomes a call that passes the message and its hash, and a `msg` template is given its hash, as the bundler plugin does with `precomputeMessages`. A `t` template becomes a call only where the GT runtime its file resolves reads such calls; with an older runtime it keeps its tagged form, with the hash. Clear Metro's cache (`npx expo start --clear`) after changing the installed GT version. A template that cannot be read as written, and plain text given to `msg`, as `msg('Save')` or `` msg`Save` ``, are still hashed by the app.
+
+### Patch Changes
+
+- Updated dependencies [1c1fd0a]
+- Updated dependencies [c5273e3]
+- Updated dependencies [22a0875]
+- Updated dependencies [12b611f]
+- Updated dependencies [acb0627]
+- Updated dependencies [8e0bda7]
+  - gt-i18n@2.0.0-samsara.14
+  - @generaltranslation/icu@1.0.0-samsara.11
+  - generaltranslation@10.0.0-samsara.13
+  - @generaltranslation/format@1.0.0-samsara.13
+
+## 2.0.0-samsara.12
+
+### Patch Changes
+
+- Updated dependencies [99eb3e9]
+- Updated dependencies [d170ec4]
+- Updated dependencies [0f56da8]
+  - gt-i18n@2.0.0-samsara.13
+
+## 2.0.0-samsara.11
+
+### Major Changes
+
+- a240288: The compiler reads `_tagIds` given as a top-level option, as it reads `defaultLocale`, `locales`, `projectId`, `_versionId` and `files`. It dropped `_tagIds`, so a build given `_tagIds: true` and `experimentalSplitTranslations.minifyHashes: true` as options was not rejected.
+
+  **Breaking:** the options type lists only those six `gt.config.json` keys, the ones the compiler reads from its options. It accepted every key and ignored the rest, so `vite({ defaultLocale: 'en', timeZone: 'UTC' })` type-checked and the `timeZone` did nothing. Remove the keys it ignored:
+
+  ```diff
+  - vite({ defaultLocale: 'en', timeZone: 'UTC' })
+  + vite({ defaultLocale: 'en' })
+  ```
+
+  These options still merge over `gt.config.json`. `gtConfig` takes a whole config and replaces the file, so move there only when the options hold the complete config.
+
+- b05e6d7: **Breaking:** the `number()` helper is now `num()`, the name of the `<Num>` component. It takes the same arguments and builds the same message, so hashes and translations do not change.
+
+  ```ts
+  // Before
+  import { number } from 'gt-react';
+  t`Total: ${number({ price }, { style: 'currency', currency: 'USD' })}`;
+
+  // After
+  import { num } from 'gt-react';
+  t`Total: ${num({ price }, { style: 'currency', currency: 'USD' })}`;
+  ```
+
+  `gt-i18n`, `gt-react`, `gt-react-native`, `gt-next`, `gt-tanstack-start` and `gt-node` export it under the new name, and `number` is no longer exported. `gt` and the compiler recognize `num`, and `GTMessageHelperName` from `generaltranslation/internal` lists it in place of `number`. The ICU keyword in a message string and the `number` node of a message tree keep their name.
+
+- 5b1c74c: **Breaking:** the `selectordinal()` helper is now `ordinal()`, the name of the `<Ordinal>` component. It takes the same arguments and builds the same message, so hashes and translations do not change.
+
+  ```ts
+  // Before
+  import { selectordinal } from 'gt-react';
+  t`You finished ${selectordinal(
+    { place },
+    {
+      one: part`${n}st`,
+      two: part`${n}nd`,
+      few: part`${n}rd`,
+      other: part`${n}th`,
+    }
+  )}!`;
+
+  // After
+  import { ordinal } from 'gt-react';
+  t`You finished ${ordinal(
+    { place },
+    {
+      one: part`${n}st`,
+      two: part`${n}nd`,
+      few: part`${n}rd`,
+      other: part`${n}th`,
+    }
+  )}!`;
+  ```
+
+  `gt-i18n`, `gt-react`, `gt-react-native`, `gt-next`, `gt-tanstack-start` and `gt-node` export it under the new name, and `selectordinal` is no longer exported. `gt`, the compiler and the `static-branch` lint rule recognize `ordinal`, and `GTMessageHelperName` from `generaltranslation/internal` lists it in place of `selectordinal`. The ICU keyword in a message string and the `selectordinal` node of a message tree keep their name. The error for a plural count outside a branch now says "a cardinal or ordinal plural branch", which names no helper.
+
+- 1a8e58d: **Breaking:** the `<Branch>` component is now `<Select>`, the name of the `select()` helper, and its `branch` prop is now `value`. It renders as before.
+
+  ```diff
+  -import { Branch } from 'gt-react';
+  -<Branch branch={role} admin="Administrator">Member</Branch>
+  +import { Select } from 'gt-react';
+  +<Select value={role} admin="Administrator">Member</Select>
+  ```
+
+  - In Vue, `<Branch :branch="role">` is `<Select :value="role">`; in Svelte, `<Branch branch={role}>` is `<Select value={role}>`.
+  - `value` is no longer a branch name, and `branch` is one like any other.
+  - The `BranchProps` type is `SelectProps`.
+  - The lint rule `no-data-attrs-on-branch` is `no-data-attrs-on-select`.
+  - The `static-jsx` fix imports a component as `GT<name>`, as in `Select as GTSelect`, when the file already has something of that name, such as a UI library's `Select`.
+  - The compiler inserts `GtInternalSelect` where it inserted `GtInternalBranch`, so the compiler and the runtime packages must be upgraded together.
+  - Stored content marks a select with `t: 's'` where it marked a branch with `t: 'b'`, so `GTProp['t']` from `@generaltranslation/format` is `'s' | 'p' | 'o'`. A `<T>` that holds a `<Select>` has a new hash and is translated again.
+
+### Minor Changes
+
+- 5b1c74c: `<Ordinal>` is `<Plural>` for ordinals such as 1st, 2nd and 3rd: it picks among the locale's ordinal categories, where `<Plural>` picks among its plural categories.
+
+  ```jsx
+  <Ordinal
+    n={place}
+    one={
+      <>
+        <Num>{place}</Num>st
+      </>
+    }
+    two={
+      <>
+        <Num>{place}</Num>nd
+      </>
+    }
+    few={
+      <>
+        <Num>{place}</Num>rd
+      </>
+    }
+  >
+    <Num>{place}</Num>th
+  </Ordinal>
+  ```
+
+  In English this renders 1st, 2nd, 3rd, 4th, 11th, 21st and so on. Everything else is as in `<Plural>`: the category branches `zero`, `one`, `two`, `few` and `many`, exact branches such as `_1`, the children as the fallback, `<N />` for its count in React, and the same errors and warnings. A translation picks among its own branches with the target locale's ordinal rules: French has `one` and the fallback, and Welsh has all six categories.
+
+  `gt-react`, `gt-react-native`, `gt-next` and `gt-tanstack-start` export it wherever they export `<Plural>`. `gt-vue` and `gt-svelte` have the same component: `<Ordinal :n="place" one="1st" two="2nd">nth</Ordinal>` in Vue, and `<Ordinal {n} one="first" two="second">later</Ordinal>` in Svelte, with slots and snippets for the branches as in `<Plural>`.
+
+  `gt`, the compiler, the gt-next SWC plugin and the Vue and Svelte extractors read `<Ordinal>` as they read `<Plural>`: an `other` prop, slot or snippet and a spread attribute in translated content are errors. The `static-jsx` lint rule checks its branches as it checks those of `<Plural>`.
+
+  Stored content marks an ordinal plural with `t: 'o'` in an element's GT data, beside `'p'` for a plural and `'s'` for a select, so `GTProp['t']` from `@generaltranslation/format` is now `'s' | 'p' | 'o'`. An `<Ordinal>` hashes differently from a `<Plural>` with the same branches.
+
+### Patch Changes
+
+- 70e3b41: A build with the experimental `experimentalSplitTranslations` option keeps its source maps accurate. The build rewrites chunks after the bundler has rendered them (the call that starts the app, each dynamic import, and with `minifyHashes` every call site), and returned no source map for those rewrites: a position in such a chunk mapped to another line of its file, and Rolldown warned of a broken source map once per chunk. Each rewrite now carries its map, in builds with `sourcemap` set to `true`, `'hidden'` or `'inline'`. What the build emits is unchanged.
+- d289fc7: The compiler's transform returns a source map. It returned none, so the bundler kept the map of the code the compiler received: a stack trace or a debugger showed the right file and line with the wrong column, in every file the compiler changed. On webpack and Rspack the map is traced through the one the earlier loaders passed on, which needs `unplugin` 2.3.11 (the compiler now requires it), and without such a map nothing changes there. In an esbuild build it is traced through the map a file names in its `sourceMappingURL` comment. A Vite or esbuild build without source maps writes no map, so it takes no longer than before.
+- Updated dependencies [8f82244]
+- Updated dependencies [da7213c]
+- Updated dependencies [fa6bee9]
+- Updated dependencies [fcf06f1]
+- Updated dependencies [e43db74]
+- Updated dependencies [3a8cb11]
+- Updated dependencies [a43f5a2]
+- Updated dependencies [a43f5a2]
+- Updated dependencies [90042b1]
+- Updated dependencies [da7213c]
+- Updated dependencies [90042b1]
+- Updated dependencies [f7b407b]
+- Updated dependencies [8936615]
+- Updated dependencies [a8c5d19]
+- Updated dependencies [8335dab]
+- Updated dependencies [8936615]
+- Updated dependencies [da7213c]
+- Updated dependencies [8936615]
+- Updated dependencies [25de010]
+- Updated dependencies [5b1c74c]
+- Updated dependencies [fe4122c]
+- Updated dependencies [b05e6d7]
+- Updated dependencies [5b1c74c]
+- Updated dependencies [a43f5a2]
+- Updated dependencies [85454c2]
+- Updated dependencies [464490d]
+- Updated dependencies [1a8e58d]
+- Updated dependencies [5b1c74c]
+  - generaltranslation@10.0.0-samsara.12
+  - @generaltranslation/format@1.0.0-samsara.12
+  - @generaltranslation/icu@1.0.0-samsara.10
+  - gt-i18n@2.0.0-samsara.12
+
 ## 2.0.0-samsara.10
 
 ### Major Changes

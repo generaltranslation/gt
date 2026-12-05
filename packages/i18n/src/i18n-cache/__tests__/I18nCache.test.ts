@@ -544,12 +544,43 @@ describe('I18nCache', () => {
         loadTranslations: vi.fn().mockResolvedValue(undefined),
       });
       await cache.loadTranslations('fr');
+      expect(cache.getLoadedTranslations('fr')).toEqual({});
 
       cache.updateTranslations({ fr: { [expectedHash]: translatedString } });
 
       expect(cache.lookupTranslation('fr', message, lookupOptions)).toBe(
         translatedString
       );
+    });
+
+    it('getLoadedTranslations() answers with a copy only for a locale the loader loaded', async () => {
+      const cache = createCache({ locales: ['en', 'fr', 'es', 'de'] });
+      cache.updateTranslations({ es: { [expectedHash]: 'Hola {name}!' } });
+      await cache.loadTranslations('fr');
+
+      expect(cache.getLoadedTranslations('en')).toEqual({});
+      expect(cache.getLoadedTranslations('de')).toBeUndefined();
+      expect(cache.getLoadedTranslations('es')).toBeUndefined();
+      const french = cache.getLoadedTranslations('fr');
+      expect(french).toEqual({ [expectedHash]: translatedString });
+      french![expectedHash] = 'Changed';
+      expect(cache.lookupTranslation('fr', message, lookupOptions)).toBe(
+        translatedString
+      );
+
+      vi.advanceTimersByTime(DEFAULT_TTL + 1);
+      expect(cache.getLoadedTranslations('fr')).toBeUndefined();
+    });
+
+    it('getLoadedTranslations() tells a locale the loader loaded as empty from one it has not loaded', async () => {
+      const cache = createCache({
+        loadTranslations: vi.fn().mockResolvedValue({}),
+      });
+      expect(cache.getLoadedTranslations('fr')).toBeUndefined();
+
+      await cache.loadTranslations('fr');
+
+      expect(cache.getLoadedTranslations('fr')).toEqual({});
     });
 
     it('updateTranslations() does not fire onTranslationsCacheMiss', async () => {
@@ -812,6 +843,8 @@ describe('I18nCache', () => {
       const cache = createCache({
         loadTranslations: vi.fn().mockResolvedValue({}),
       });
+      const onTranslationsCacheMiss = vi.fn();
+      cache.setTranslationsCacheMissListener(onTranslationsCacheMiss);
 
       await expect(
         settle(
@@ -826,6 +859,38 @@ describe('I18nCache', () => {
       expect(Object.keys(translateMany.mock.calls[0][0])).toEqual([
         unknownHash,
       ]);
+      expect(onTranslationsCacheMiss).toHaveBeenCalledOnce();
+    });
+
+    it('notifies no miss for a failed request, and one for its retry', async () => {
+      const unknownMessage = 'Unknown message';
+      vi.stubEnv('NODE_ENV', 'development');
+      translateMany
+        .mockRejectedValueOnce(new Error('API down'))
+        .mockResolvedValue(
+          translated({ [icuHash(unknownMessage)]: 'Message inconnu' })
+        );
+      const cache = createCache({
+        loadTranslations: vi.fn().mockResolvedValue({}),
+      });
+      const onTranslationsCacheMiss = vi.fn();
+      cache.setTranslationsCacheMissListener(onTranslationsCacheMiss);
+      const lookups = () =>
+        settle(
+          Promise.all([
+            cache.lookupTranslationWithFallback('fr', unknownMessage, icu),
+            cache.lookupTranslationWithFallback('fr', unknownMessage, icu),
+          ])
+        );
+
+      await expect(lookups()).rejects.toThrow('API down');
+      expect(onTranslationsCacheMiss).not.toHaveBeenCalled();
+
+      await expect(lookups()).resolves.toEqual([
+        'Message inconnu',
+        'Message inconnu',
+      ]);
+      expect(onTranslationsCacheMiss).toHaveBeenCalledOnce();
     });
 
     it.each([
@@ -1007,6 +1072,28 @@ describe('I18nCache', () => {
       ).resolves.toBeUndefined();
       expect(errorSpy).toHaveBeenCalledWith(
         expect.stringContaining('Load failed')
+      );
+    });
+
+    it('production: a locale that failed to load misses its own lookups and still honors options.$locale', async () => {
+      const cache = createCache({
+        loadTranslations: vi.fn(async (locale: string) => {
+          if (locale === 'fr') throw new Error('Load failed');
+          return { [expectedHash]: 'Hola {name}!' };
+        }),
+      });
+      await cache.loadTranslations('es');
+
+      const resolver = await cache.getLookupTranslation('fr');
+
+      // The source is not its own translation
+      expect(resolver(message, lookupOptions)).toBeUndefined();
+      // As with a catalog that loaded empty
+      expect(resolver(message, { ...lookupOptions, $locale: 'en' })).toBe(
+        message
+      );
+      expect(resolver(message, { ...lookupOptions, $locale: 'es' })).toBe(
+        'Hola {name}!'
       );
     });
 

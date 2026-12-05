@@ -45,7 +45,7 @@ export const createOrUpdateBrowserConditionStore: CreateOrUpdateBrowserCondition
   };
 
 // ===== Components ===== //
-export { ServerGTProvider as GTProvider } from './provider/ServerGTProvider';
+export { GTProvider } from './provider/GTProvider.server';
 export { LocaleSelector } from './components/LocaleSelector';
 export { RegionSelector } from './components/RegionSelector';
 
@@ -91,6 +91,7 @@ export {
 // ===== Functions ===== //
 export {
   msg,
+  isMsg,
   mFallback,
   derive,
   plural,
@@ -107,8 +108,17 @@ export {
   resolveCanonicalLocale,
   getVersionId,
 } from 'gt-i18n';
-export { getTranslationsSnapshot } from '@generaltranslation/react-core/pure';
+export {
+  getTranslationsSnapshot,
+  getCurrentMessages,
+  onCurrentMessagesChange,
+  getGT,
+  getMessages,
+} from '@generaltranslation/react-core/pure';
 
-export type { SharedGTProviderProps } from './provider/GTProviderProps';
+export type {
+  GTProviderProps,
+  SharedGTProviderProps,
+} from './provider/GTProviderProps';
 export { GtInternalRuntimeTranslateJsx } from 'gt-i18n/internal';
 export type { GT, GTOptions, M, Msg, Part, Placeholder } from 'gt-i18n';

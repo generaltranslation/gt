@@ -225,21 +225,25 @@ type HasValues<T> = {} extends Record<T & string, 1> ? true : false;
 /**
  * Replaces each invalid branch with an explanation, so the error lands on that
  * branch. Inferring through this mapped type also skips TypeScript's excess
- * property check, so unknown keys are checked here.
+ * property check, so unknown keys are checked here. An optional key's value is
+ * checked without the undefined it may hold.
  */
 type CheckBranches<B, Key, ExactKey = never> = {
   [K in keyof B]: KeyString<K> extends ExactKey
     ? KeyString<K> extends NonDecimalPluralKey
       ? 'an exact plural key is = and a decimal integer, like =0 or =-1'
-      : CheckBranch<B[K], true>
+      : CheckBranch<Exclude<B[K], undefined>, true>
     : KeyString<K> extends InvalidKey
       ? 'ICU cannot write this key, which is empty or has whitespace or a character like - or .: map the value to a key without them, or use other'
       : KeyString<K> extends Key
         ? // Only plurals have exact keys, and only plural branches have a count.
-          CheckBranch<B[K], [ExactKey] extends [never] ? false : true>
+          CheckBranch<
+            Exclude<B[K], undefined>,
+            [ExactKey] extends [never] ? false : true
+          >
         : 'not a branch of this plural or select';
 };
-type CheckBranch<T, AllowsPluralCount extends boolean> = [T] extends [string]
+type CheckBranch<T, AllowsPluralCount extends boolean> = T extends string
   ? HasValues<T> extends true
     ? 'this branch has values: write it as part`...`'
     : T
@@ -272,14 +276,10 @@ type SelectBranches<B, V extends string> = string extends keyof B
       ? CheckBranches<B, V | Other>
       : SelectOtherMissing<B, V>
     : HasOther<B> extends true
-      ? // other is unused only when the other keys cover every value, so a
-        // select of 'admin' | 'other' keeps it.
-        [Exclude<V, Exclude<RequiredKeys<B>, Other>>] extends [never]
-        ? UnusedOther<B, V>
-        : CheckBranches<B, V | Other> &
-            Partial<Record<Exclude<V, RequiredKeys<B>>, BranchInput>>
+      ? CheckBranches<B, V | Other> &
+          Partial<Record<Exclude<V, RequiredKeys<B>>, BranchInput>>
       : [Exclude<V, RequiredKeys<B>>] extends [never]
-        ? CheckBranches<B, V>
+        ? CheckBranches<B, V | Other>
         : SelectBranchMissing<B, V, Exclude<V, RequiredKeys<B>>>;
 // Before any branch is typed, editors suggest every value and an optional other.
 type SelectBranchesNeeded<V extends string> = string extends V
@@ -302,12 +302,6 @@ type SelectBranchMissing<B, V extends string, M extends string> = Omit<
   [K in M]: `select needs a branch for '${K}', or an other branch`;
 } & {
   [FALLBACK_BRANCH_KEY]?: BranchInput;
-};
-// Once every value of a finite union has a branch, `other` can never be chosen.
-type UnusedOther<B, V extends string> = {
-  [K in keyof B]: KeyString<K> extends Other
-    ? 'other is never used: every value of the select has a branch, so remove other'
-    : CheckBranches<B, V>[K];
 };
 type PluralBranches = { [FALLBACK_BRANCH_KEY]: BranchInput } & Partial<
   Record<PluralCategory, BranchInput>
@@ -343,7 +337,10 @@ export function ordinal<
 
 // `${...}` turns a string enum's members into their values, which are the keys.
 type SelectValue<A> = A extends string ? `${A}` : `${A[keyof A] & string}`;
-/** Cover every value of a finite union, or add `other`. */
+/**
+ * Cover every value of a finite union, or add `other`; an exhaustive select may
+ * also add `other`, for a value outside its type such as data from a server.
+ */
 export function select<
   const A extends string | Record<string, string>,
   const B extends Record<string, BranchInput>,

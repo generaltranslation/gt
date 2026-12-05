@@ -1,6 +1,6 @@
 {
   "name": "@generaltranslation/compiler",
-  "version": "2.0.0-samsara.10",
+  "version": "2.0.0-samsara.14",
   "description": "Universal plugin for compile-time optimization of GT translation components",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -8,6 +8,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./babel": {
+      "types": "./dist/babel.d.ts",
+      "default": "./dist/babel.js"
     },
     "./internal": {
       "types": "./dist/internal.d.ts",
@@ -61,11 +65,14 @@
     "unplugin": "^2.3.11"
   },
   "devDependencies": {
+    "@babel/core": "catalog:",
+    "@babel/plugin-transform-react-jsx": "^7.25.9",
     "@jridgewell/trace-mapping": "^0.3.31",
     "@types/babel__core": "^7.20.0",
     "@types/babel__generator": "^7.6.0",
     "@types/babel__traverse": "^7.20.0",
     "@types/node": "catalog:",
+    "babel-plugin-react-compiler": "1.0.0",
     "esbuild": "^0.28.1",
     "gt-react": "workspace:*",
     "tsdown": "catalog:",

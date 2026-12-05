@@ -831,6 +831,64 @@ describe('a component of the author named like a branching component', () => {
   });
 });
 
+describe('a TypeScript assertion on static content', () => {
+  // TypeScript compiles these away, so the app renders the value they hold
+  it.each([
+    ['as const on a child', '<T>{"Hello" as const}</T>', '<T>{"Hello"}</T>'],
+    [
+      'satisfies on a child',
+      '<T>{"Hello" satisfies string}</T>',
+      '<T>{"Hello"}</T>',
+    ],
+    [
+      'a non-null assertion on a child',
+      '<T>{"Hello"!}</T>',
+      '<T>{"Hello"}</T>',
+    ],
+    [
+      'as const on a children prop',
+      '<T>Click <b children={"Open" as const} /></T>',
+      '<T>Click <b children={"Open"} /></T>',
+    ],
+    [
+      'as const on context and id',
+      '<T context={"menu" as const} id={"close" as const}>Close</T>',
+      '<T context={"menu"} id={"close"}>Close</T>',
+    ],
+    [
+      'as const on a branch of a Plural',
+      '<T><Plural n={count as number} one={"file" as const}>files</Plural></T>',
+      '<T><Plural n={count} one={"file"}>files</Plural></T>',
+    ],
+  ])('reads %s as the value it holds', (_, asserted, plain) => {
+    const { updates, errors } = extractUserT(page(asserted));
+
+    expect(errors).toEqual([]);
+    expect(updates).toHaveLength(1);
+    const written = extractUserT(page(plain));
+    expect(updates.map((update) => [update.source, update.metadata])).toEqual(
+      written.updates.map((update) => [update.source, update.metadata])
+    );
+  });
+});
+
+describe('a spread attribute on <T>', () => {
+  it.each([
+    '<T {...props}>Save</T>',
+    '<T context="menu" {...rest}>Save</T>',
+    '<T {...{ context: "menu" }}>Save</T>',
+  ])('is rejected: %s', (jsx) => {
+    const { updates, errors } = extractUserT(page(jsx));
+
+    expect(updates).toEqual([]);
+    expect(errors).toEqual([
+      expect.stringContaining(
+        '<T> cannot take a spread attribute because its props are read from the source. Write each prop out on the component.'
+      ),
+    ]);
+  });
+});
+
 describe('a spread attribute on Select/Plural', () => {
   it.each([
     ['Plural', '<Plural n={count} {...forms} />'],

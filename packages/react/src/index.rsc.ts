@@ -99,11 +99,20 @@ export {
 } from '@generaltranslation/react-core/components-rsc';
 
 // ===== Translation Helpers ===== //
-export { getTranslationsSnapshot } from '@generaltranslation/react-core/pure';
+export {
+  // A server component is under no mounted provider, so this returns undefined there: a module shared with client components can import it.
+  getCurrentMessages,
+  getTranslationsSnapshot,
+} from '@generaltranslation/react-core/pure';
+// No provider mounts on a server, so nothing would ever call the listener: it is not kept.
+export function onCurrentMessagesChange(_listener: () => void): () => void {
+  return () => {};
+}
 
 // ===== Functions ===== //
 export {
   msg,
+  isMsg,
   mFallback,
   derive,
   plural,
@@ -147,6 +156,9 @@ export type {
   RenderVariable,
 } from '@generaltranslation/react-core/pure';
 
-export type { SharedGTProviderProps } from './provider/GTProviderProps';
+export type {
+  GTProviderProps,
+  SharedGTProviderProps,
+} from './provider/GTProviderProps';
 export { GtInternalRuntimeTranslateJsx } from 'gt-i18n/internal';
 export type { GT, GTOptions, M, Msg, Part, Placeholder } from 'gt-i18n';

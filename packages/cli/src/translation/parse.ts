@@ -37,7 +37,9 @@ export async function createUpdates(
   pkg: InlineLibrary,
   validate: boolean,
   parsingFlags: ResolvedGTParsingFlags,
-  parsingOptions: ParsingConfigOptions
+  parsingOptions: ParsingConfigOptions,
+  /** Receives each file the scan could not fully read. */
+  skippedFiles: string[] = []
 ): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
   let updates: Updates = [];
   let errors: string[] = [];
@@ -52,7 +54,13 @@ export async function createUpdates(
     if (sourceDictionary.endsWith('.json')) {
       updates = [
         ...updates,
-        ...(await createDictionaryUpdates(sourceDictionary, errors, warnings)),
+        ...(await createDictionaryUpdates(
+          sourceDictionary,
+          errors,
+          warnings,
+          undefined,
+          skippedFiles
+        )),
       ];
     } else {
       let esbuildConfig;
@@ -74,7 +82,8 @@ export async function createUpdates(
           sourceDictionary,
           errors,
           warnings,
-          esbuildConfig
+          esbuildConfig,
+          skippedFiles
         )),
       ];
     }
@@ -85,13 +94,14 @@ export async function createUpdates(
       ? undefined
       : (primaryPatterns) =>
           isPythonLibrary(pkg)
-            ? createPythonInlineUpdates(primaryPatterns)
+            ? createPythonInlineUpdates(primaryPatterns, skippedFiles)
             : createInlineUpdates(
                 pkg,
                 validate,
                 primaryPatterns,
                 parsingFlags,
-                parsingOptions
+                parsingOptions,
+                skippedFiles
               );
   const {
     updates: newUpdates,

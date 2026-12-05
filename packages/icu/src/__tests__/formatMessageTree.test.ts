@@ -67,10 +67,102 @@ describe('formatMessageTree', () => {
     expect(formatMessageTree(tree, 'en', { n: 4 })).toBe('3 others');
   });
 
+  it('asks a locale’s plural rules once for a count that renders again', () => {
+    const select = vi.spyOn(Intl.PluralRules.prototype, 'select');
+    const files: MessageTree = [
+      ['count', 'plural', { one: [0, ' Datei'], other: [0, ' Dateien'] }],
+    ];
+    const place: MessageTree = [
+      ['count', 'selectordinal', { one: [0, 'st'], other: [0, 'th'] }],
+    ];
+    const render = (tree: MessageTree, locale: string, count: number) =>
+      formatMessageTree(tree, locale, { count });
+
+    // Locales and counts no other test here formats, so nothing is kept yet.
+    expect([1, 7, 7, 1, 7].map((count) => render(files, 'nb', count))).toEqual([
+      '1 Datei',
+      '7 Dateien',
+      '7 Dateien',
+      '1 Datei',
+      '7 Dateien',
+    ]);
+    expect(select).toHaveBeenCalledTimes(2);
+    // Other rules have their own answers: another locale, and the ordinals.
+    expect(render(files, 'da', 7)).toBe('7 Dateien');
+    expect(render(place, 'nb', 7)).toBe('7th');
+    expect(render(place, 'nb', 7)).toBe('7th');
+    expect(select).toHaveBeenCalledTimes(4);
+    select.mockRestore();
+  });
+
+  it('keeps the categories of 256 counts for a locale’s rules, then starts again', () => {
+    const select = vi.spyOn(Intl.PluralRules.prototype, 'select');
+    const files: MessageTree = [
+      ['count', 'plural', { one: [0, ' fil'], other: [0, ' filer'] }],
+    ];
+    // A locale no other test here formats, and 256 counts from 1000 up.
+    const render = (count: number) =>
+      formatMessageTree(files, 'sv', { count: 1000 + count });
+    for (let count = 0; count < 256; count++) render(count);
+    select.mockClear();
+
+    render(0);
+    expect(select).not.toHaveBeenCalled();
+    // One more count than it keeps.
+    render(256);
+    render(0);
+    expect(select).toHaveBeenCalledTimes(2);
+    select.mockRestore();
+  });
+
   it('reports a value no branch matches', () => {
     expect(() =>
       formatMessageTree([['s', 'select', { a: 'A' }]], 'en', { s: 'b' })
     ).toThrow('did not match any of: a');
+  });
+
+  it.each([
+    ['an empty array', []],
+    ['text alone in an array', ['Save']],
+    ['an empty array as a selected branch', [['x', 'plural', { other: [] }]]],
+    ["an empty array as a tag's children", [['b', 'tag', []]]],
+  ])('reports %s, in a tree that was not validated', (_, tree) => {
+    expect(() =>
+      formatMessageTree(tree as unknown as MessageTree, 'en', {
+        x: 1,
+        b: () => 'bold',
+      })
+    ).toThrow('An array without a placeholder is not a message tree');
+    // Only a branch that is selected is read.
+    expect(
+      formatMessageTree(
+        [['x', 'plural', { one: [] as unknown as string, other: '' }]],
+        'en',
+        { x: 2 }
+      )
+    ).toBe('');
+  });
+
+  it.each([
+    [
+      'a node of a kind it does not know',
+      [['x', 'later-kind', {}]],
+      'has the kind "later-kind", which is not a kind of message tree node',
+    ],
+    [
+      'a plural count outside a plural',
+      [0, ' items'],
+      'The plural count is outside a plural or selectordinal branch',
+    ],
+    [
+      'a plural count in a select inside a plural',
+      [['x', 'plural', { other: [['s', 'select', { other: [0] }]] }]],
+      'The plural count is outside a plural or selectordinal branch',
+    ],
+  ])('reports %s, in a tree that was not validated', (_, tree, message) => {
+    expect(() =>
+      formatMessageTree(tree as unknown as MessageTree, 'en', { x: 1, s: 'a' })
+    ).toThrow(message);
   });
 
   it('gives its locales to Intl, which checks them when it formats', () => {
@@ -237,7 +329,7 @@ describe('formatting context', () => {
     expect(() =>
       formatMessageTree([['t', 'number', 'currency']], 'en', { t: 5 })
     ).toThrow(
-      'The ICU variable "t" is formatted as currency, but no currency was given.'
+      'The variable "t" is formatted as currency, but no currency was given.'
     );
     expect(
       formatMessageTree(
@@ -346,7 +438,7 @@ describe('values', () => {
     ['{n, number, ::scale/10}', 10n ** 400n],
   ])('throws for %s with %s, which Intl prints as ∞', (message, n) => {
     expect(() => formatIcu(message, 'en', { n })).toThrow(
-      new RangeError('The ICU variable "n" is too large for Intl to format.')
+      new RangeError('The variable "n" is too large for Intl to format.')
     );
   });
 
@@ -369,7 +461,7 @@ describe('values', () => {
         formatIcu(`{n, number, ${skeleton}}`, 'ar-EG', { n: 1 })
       ).toThrow(
         new RangeError(
-          `The ICU variable "n" has the numbering system "${name}", which Intl does not have.`
+          `The variable "n" has the numbering system "${name}", which Intl does not have.`
         )
       );
       expect(() =>
@@ -397,7 +489,7 @@ describe('values', () => {
   ];
   it.each(NOT_NUMBERS)('takes no %j for a number or a plural', (n) => {
     const error = new TypeError(
-      'The ICU variable "n" must be a number, a bigint or a numeric string.'
+      'The variable "n" must be a number, a bigint or a numeric string.'
     );
     expect(() => formatMessageTree([['n', 'number']], 'en', { n })).toThrow(
       error
@@ -424,7 +516,7 @@ describe('values', () => {
     (d) => {
       for (const kind of ['date', 'time'] as const) {
         expect(() => formatMessageTree([['d', kind]], 'en', { d })).toThrow(
-          new TypeError('The ICU variable "d" must be a Date or a number.')
+          new TypeError('The variable "d" must be a Date or a number.')
         );
       }
     }
@@ -435,7 +527,7 @@ describe('values', () => {
     (s) => {
       expect(() =>
         formatMessageTree([['s', 'select', { other: 'x' }]], 'en', { s })
-      ).toThrow(new TypeError('The ICU variable "s" must be a string.'));
+      ).toThrow(new TypeError('The variable "s" must be a string.'));
     }
   );
 

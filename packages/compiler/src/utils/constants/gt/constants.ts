@@ -44,6 +44,7 @@ export enum GT_IMPORT_SOURCES {
   GT_NEXT = 'gt-next',
   GT_NEXT_SERVER = 'gt-next/server',
   GT_REACT = 'gt-react',
+  GT_REACT_NATIVE = 'gt-react-native',
   GT_I18N = 'gt-i18n',
   GT_TANSTACK_START = 'gt-tanstack-start',
 }

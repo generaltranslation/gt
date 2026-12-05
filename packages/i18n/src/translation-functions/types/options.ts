@@ -16,8 +16,6 @@ export type TranslationMetadata = {
   $_hash?: string;
   /** Whether the translated message requires approval before use. Must be a boolean literal. */
   $requiresReview?: boolean;
-  /** @internal Used to carry the original source when rendering a translation */
-  $_fallback?: string;
   $maxChars?: number;
 };
 
@@ -28,9 +26,8 @@ export type TranslationOptions = TranslationVariables & TranslationMetadata;
 
 /**
  * Options for JSX translation
- * Used by the resolveJsx() function
  */
-export type JsxTranslationOptions = Pick<
+export type JsxLookupOptions = Pick<
   TranslationMetadata,
   '$context' | '$id' | '$_hash'
 > & {
@@ -48,7 +45,7 @@ export type LookupOptions =
   | (TranslationOptions & {
       $format: StringFormat;
     })
-  | (JsxTranslationOptions & {
+  | (JsxLookupOptions & {
       $format: 'JSX';
       $locale?: string;
     })
@@ -60,7 +57,7 @@ export type LookupOptions =
     });
 
 export type LookupOptionsFor<T extends DataFormat> = T extends 'JSX'
-  ? JsxTranslationOptions & {
+  ? JsxLookupOptions & {
       /**
        * The locale to use for formatting looking up and formatting the message.
        */

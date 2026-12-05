@@ -66,6 +66,13 @@ describe('injection pass', () => {
     ['a static template literal', '<div>Text {`Hello`}</div>', 1, 0],
     ['a string concatenation', '<div>Total: {"$" + amount}</div>', 1, 1],
     ['a negative number', '<div>Temperature: {-5}</div>', 1, 0],
+    ['another operator on a number', '<div>Type: {typeof 42}</div>', 1, 1],
+    [
+      'another operator on a number with an assertion',
+      '<div>Type: {typeof (42 as const)}</div>',
+      1,
+      1,
+    ],
     ['a null literal', '<div>Text {null}</div>', 1, 0],
     ['optional chaining', '<div>Name: {user?.name}</div>', 1, 1],
     ['nullish coalescing', '<div>Name: {name ?? "Anonymous"}</div>', 1, 1],
@@ -81,6 +88,51 @@ describe('injection pass', () => {
       "<div>{left}{' · '}{right}</div>",
       1,
       2,
+    ],
+
+    // A list in braces is the children it lists
+    ['a list as the only child', '<div>{["Hello ", name]}</div>', 1, 1],
+    [
+      'a list as the children prop',
+      '<Card children={["Hello ", name]} />',
+      1,
+      1,
+    ],
+    [
+      'a list beside text, which is one value',
+      '<div>Total: {[count, " of ", total]}</div>',
+      1,
+      1,
+    ],
+    // React renders nothing for false, null and undefined, and a list left with one item stays a list when compiled
+    ['a list of one item', '<div>{["Hello"]}</div>', 0, 0],
+    ['a list left with one item', '<div>{["Hello", false]}</div>', 0, 0],
+    [
+      'a list with an item React drops',
+      '<div>{["Hello ", false, null, undefined, name]}</div>',
+      1,
+      1,
+    ],
+
+    // What TypeScript compiles away
+    ['a string with an assertion', "<div>{'Hello' as const}</div>", 1, 0],
+    [
+      'a list with an assertion',
+      '<div>{["Hello ", name] as const}</div>',
+      1,
+      1,
+    ],
+    [
+      'a list item with an assertion',
+      '<div>{["Hello " as const, name]}</div>',
+      1,
+      1,
+    ],
+    [
+      'an assertion inside a list item',
+      '<div>{["Change ", -(2 as const)] as const}</div>',
+      1,
+      0,
     ],
 
     // A children prop that holds text is the element's text
@@ -474,6 +526,22 @@ describe('injection and extraction', () => {
       ['Hello World'],
     ],
     ['a file without GT imports', page('<h1>Welcome</h1>'), ['Welcome']],
+    [
+      'a list in braces as the children it lists',
+      page('<div>{["Hello ", name]}</div>'),
+      [['Hello ', variable(1)]],
+    ],
+    [
+      'a list in the children prop as the children it lists',
+      page('<Card children={["Hello ", name]} />'),
+      [['Hello ', variable(1)]],
+    ],
+    [
+      'a list with a TypeScript assertion as the children it lists',
+      page('<div>{["Hello " as const, name] as const}</div>'),
+      [['Hello ', variable(1)]],
+    ],
+    ['a list of one item as nothing', page('<div>{["Hello"]}</div>'), []],
     [
       'a file that imports T without using it',
       'import { T } from "gt-next";\nexport default function Page() { return <h1>Welcome</h1>; }',

@@ -20,7 +20,10 @@ import type { MessageTreeMetadata } from './renderMessage';
 /**
  * Renders a message from msg(): a Msg with its captured values, which
  * `values` override, or a string as literal text. null and undefined are
- * returned unchanged.
+ * returned unchanged. A plural or select picks its branch from the overridden
+ * value. Since `plural()` types its count as `number | bigint` and `select()`
+ * its value as a string, a message whose value arrives later comes from a
+ * function that takes it, as in `m(files(count))`.
  */
 export type M = <T extends string | Msg | null | undefined>(
   message: T,
@@ -61,7 +64,8 @@ function toRenderable(
   return {
     tree,
     values: Object.assign(merged, values, overrides),
-    formats,
+    // Intl checks each option's value when it formats.
+    formats: formats as MessageFormats,
     metadata: { context, maxChars, requiresReview, $_hash },
   };
 }
@@ -72,27 +76,28 @@ const invalidMsgError = createGtI18nDiagnostic({
   fix: 'Pass a string, or the object msg() returned with its fields unchanged',
 });
 
-/** Renders a tree in the library default locale. */
+/**
+ * Renders a tree in the default locale: the config's, or the library's in
+ * code paths without i18n, which may never initialize a config.
+ */
 function formatSource(
   tree: MessageTree,
   values: Record<string, unknown>,
   formats: MessageFormats,
   maxChars: number | undefined
 ): string {
-  // Code paths without i18n may never initialize the config.
-  const formatted = isI18nConfigInitialized()
-    ? getI18nConfig().formatMessageTree(tree, {
-        locales: defaultDefaultLocale,
-        values,
-        formats,
-      })
-    : formatMessageTree(tree, defaultDefaultLocale, values, { formats });
+  const config = isI18nConfigInitialized() ? getI18nConfig() : undefined;
+  const locale = config?.getDefaultLocale() ?? defaultDefaultLocale;
+  const formatted = config
+    ? config.formatMessageTree(tree, { locale, values, formats })
+    : formatMessageTree(tree, { locales: locale, values, formats });
   const output = Array.isArray(formatted)
     ? formatted.join('')
     : String(formatted);
-  return maxChars == null
-    ? output
-    : formatCutoff(output, { locales: defaultDefaultLocale, maxChars });
+  if (maxChars == null) return output;
+  return config
+    ? config.formatCutoff(output, { locale, maxChars })
+    : formatCutoff(output, { locales: locale, maxChars });
 }
 
 /** Creates an m that renders like the GT createGT returns for `params`. */
@@ -124,8 +129,8 @@ export async function getMessages(
 }
 
 /**
- * An m that never translates: it renders the source in the library default
- * locale, for code paths without i18n.
+ * An m that never translates: it renders the source in the default locale,
+ * which is the library's in code paths without i18n.
  *
  * @example
  * function label(m: M = mFallback) {

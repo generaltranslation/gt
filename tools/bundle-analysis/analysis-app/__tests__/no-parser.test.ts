@@ -5,6 +5,8 @@ import { packagesDir } from '../server/workspace.ts';
 
 // Only the ICU string parser contains this error code.
 const PARSER_MARKER = 'UNMATCHED_CLOSING_TAG';
+// A header only the API client sends.
+const API_CLIENT_MARKER = 'gt-api-version';
 
 // Framework peers stay external; GT packages and their dependencies are inlined.
 const PEER =
@@ -12,8 +14,14 @@ const PEER =
 
 const fixturesDir = join(import.meta.dirname, 'fixtures/no-parser');
 
-/** Bundles an entry with every non-peer dependency inlined and returns the code. */
-async function bundle(entry: string, conditions?: string[]): Promise<string> {
+/**
+ * Bundles an entry with every non-peer dependency inlined. `all` is the code
+ * of every chunk; `initial` leaves out what only a dynamic import loads.
+ */
+async function bundle(
+  entry: string,
+  conditions?: string[]
+): Promise<{ all: string; initial: string }> {
   const result = await build({
     configFile: false,
     logLevel: 'silent',
@@ -29,79 +37,80 @@ async function bundle(entry: string, conditions?: string[]): Promise<string> {
   const outputs = (
     Array.isArray(result) ? result : [result]
   ) as Rollup.RollupOutput[];
-  return outputs
+  const chunks = outputs
     .flatMap((output) => output.output)
-    .map((chunk) => ('code' in chunk ? chunk.code : ''))
-    .join('\n');
-}
-
-async function expectParser(
-  fixture: string,
-  conditions: string[],
-  included: boolean
-) {
-  const code = await bundle(join(fixturesDir, fixture), conditions);
-  expect(code).toContain('gt-i18n.placeholder');
-  expect(code.includes(PARSER_MARKER)).toBe(included);
+    .filter((chunk) => chunk.type === 'chunk');
+  const byName = new Map(chunks.map((chunk) => [chunk.fileName, chunk]));
+  const initial = new Set<Rollup.OutputChunk>();
+  const visit = (chunk: Rollup.OutputChunk | undefined) => {
+    if (!chunk || initial.has(chunk)) return;
+    initial.add(chunk);
+    for (const name of chunk.imports) visit(byName.get(name));
+  };
+  for (const chunk of chunks) if (chunk.isEntry) visit(chunk);
+  const codeOf = (list: Iterable<Rollup.OutputChunk>) =>
+    Array.from(list, (chunk) => chunk.code).join('\n');
+  return { all: codeOf(chunks), initial: codeOf(initial) };
 }
 
 describe('gt-i18n bundle', () => {
   it('does not include the ICU string parser', async () => {
     const parser = await bundle(join(packagesDir, 'icu/dist/parser.mjs'));
-    expect(parser).toContain(PARSER_MARKER);
-    const code = await bundle(join(packagesDir, 'i18n/dist/index.mjs'));
-    expect(code).toContain('gt-i18n.placeholder');
-    expect(code).not.toContain(PARSER_MARKER);
+    expect(parser.all).toContain(PARSER_MARKER);
+    const { all } = await bundle(join(packagesDir, 'i18n/dist/index.mjs'));
+    expect(all).toContain('gt-i18n.placeholder');
+    expect(all).not.toContain(PARSER_MARKER);
   });
 });
 
 describe('gt-i18n/internal/string bundle', () => {
   it('does not include the ICU string parser in what gt-vue imports', async () => {
-    const code = await bundle(join(fixturesDir, 'gt-vue-strings.ts'));
-    expect(code).toContain('hashStringMessage');
-    expect(code).not.toContain(PARSER_MARKER);
+    const { all } = await bundle(join(fixturesDir, 'gt-vue-strings.ts'));
+    expect(all).toContain('hashStringMessage');
+    expect(all).not.toContain(PARSER_MARKER);
   });
 });
 
-// Each fixture names the entry's message API: `export *` would also bundle
-// setup functions such as initializeGT, which reach the parser through chain A.
 describe('framework message API bundles', () => {
   it.each([
     ['gt-react (react-server)', 'gt-react-rsc.ts', ['react-server']],
     ['gt-node', 'gt-node.ts', ['node']],
-  ])('%s does not include the ICU string parser', (_, fixture, conditions) =>
-    expectParser(fixture, conditions, false)
+    ['gt-next (ssr)', 'gt-next.ts', ['node']],
+    ['gt-next (react-server)', 'gt-next.ts', ['react-server']],
+    ['gt-next/server', 'gt-next-server.ts', ['react-server']],
+    ['gt-tanstack-start (server)', 'gt-tanstack-start.ts', ['node']],
+  ])(
+    '%s does not include the ICU string parser',
+    async (_, fixture, conditions) => {
+      const { all } = await bundle(join(fixturesDir, fixture), conditions);
+      expect(all).toContain('gt-i18n.placeholder');
+      expect(all).not.toContain(PARSER_MARKER);
+    }
   );
 
-  // Known leak, a static chain into @generaltranslation/icu/parser:
-  // A: I18nConfig extends GTIntl, whose formatMessage method calls formatIcu;
-  //    class methods are never tree-shaken.
-  // These assert the parser IS bundled, so a broken build still fails and a
-  // fix flips them; once the chain is cut, move them to the list above.
+  // A production browser never holds an API key, so it never translates at
+  // runtime: the client is loaded by the first runtime translation request.
   it.each([
-    // A
     [
       '@generaltranslation/react-core/pure and /hooks',
       'react-core.ts',
       ['browser'],
     ],
-    // A
     ['gt-react (client)', 'gt-react.ts', ['browser']],
-    // A
     ['gt-next (client)', 'gt-next.ts', ['browser']],
-    // A
-    ['gt-next (ssr)', 'gt-next.ts', ['node']],
-    // A
-    ['gt-next (react-server)', 'gt-next.ts', ['react-server']],
-    // A
-    ['gt-next/server', 'gt-next-server.ts', ['react-server']],
-    // A
     ['gt-react-native', 'gt-react-native.ts', ['react-native']],
-    // A
     ['gt-tanstack-start (client)', 'gt-tanstack-start.ts', ['browser']],
-    // A
-    ['gt-tanstack-start (server)', 'gt-tanstack-start.ts', ['node']],
-  ])('%s still includes the ICU string parser', (_, fixture, conditions) =>
-    expectParser(fixture, conditions, true)
+  ])(
+    '%s does not include the ICU string parser, and loads the API client on demand',
+    async (_, fixture, conditions) => {
+      const { all, initial } = await bundle(
+        join(fixturesDir, fixture),
+        conditions
+      );
+      expect(all).toContain('gt-i18n.placeholder');
+      expect(all).not.toContain(PARSER_MARKER);
+      expect(all).toContain(API_CLIENT_MARKER);
+      expect(initial).not.toContain(API_CLIENT_MARKER);
+    }
   );
 });

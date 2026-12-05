@@ -1,6 +1,6 @@
 {
   "name": "gt-react",
-  "version": "12.0.0-samsara.11",
+  "version": "12.0.0-samsara.15",
   "description": "A React library for automatic internationalization.",
   "main": "./dist/index.server.cjs",
   "module": "./dist/index.server.mjs",
@@ -10,7 +10,10 @@
     "dist",
     "CHANGELOG.md"
   ],
-  "sideEffects": false,
+  "sideEffects": [
+    "./dist/testing.cjs",
+    "./dist/testing.mjs"
+  ],
   "peerDependencies": {
     "react": ">=18.0.0",
     "react-dom": ">=18.0.0",
@@ -179,6 +182,16 @@
       "import": {
         "types": "./dist/vite.d.mts",
         "default": "./dist/vite.mjs"
+      }
+    },
+    "./testing": {
+      "require": {
+        "types": "./dist/testing.d.cts",
+        "default": "./dist/testing.cjs"
+      },
+      "import": {
+        "types": "./dist/testing.d.mts",
+        "default": "./dist/testing.mjs"
       }
     },
     "./chunk-translations": {

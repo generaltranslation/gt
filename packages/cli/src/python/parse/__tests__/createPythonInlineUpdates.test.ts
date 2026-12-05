@@ -3,6 +3,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // Mock dependencies before importing the module
 vi.mock('@generaltranslation/python-extractor', () => ({
   extractFromPythonSource: vi.fn(),
+  getIncompleteFiles: vi.fn(() => []),
+  startExtraction: vi.fn(),
 }));
 
 vi.mock('../../../fs/matchFiles.js', () => ({
@@ -17,7 +19,11 @@ vi.mock('node:fs', () => ({
   },
 }));
 
-import { extractFromPythonSource } from '@generaltranslation/python-extractor';
+import {
+  extractFromPythonSource,
+  getIncompleteFiles,
+  startExtraction,
+} from '@generaltranslation/python-extractor';
 import { matchFiles } from '../../../fs/matchFiles.js';
 import fs from 'node:fs';
 import { createPythonInlineUpdates } from '../createPythonInlineUpdates.js';
@@ -34,7 +40,7 @@ describe('createPythonInlineUpdates', () => {
   it('returns empty updates when no files match', async () => {
     mockMatchFiles.mockReturnValue([]);
 
-    const result = await createPythonInlineUpdates(undefined);
+    const result = await createPythonInlineUpdates(undefined, []);
 
     expect(result.updates).toEqual([]);
     expect(result.errors).toEqual([]);
@@ -50,7 +56,7 @@ describe('createPythonInlineUpdates', () => {
       warnings: [],
     });
 
-    await createPythonInlineUpdates(undefined);
+    await createPythonInlineUpdates(undefined, []);
 
     expect(mockExtract).toHaveBeenCalledTimes(2);
     expect(mockExtract).toHaveBeenCalledWith('# python code', '/app/routes.py');
@@ -72,7 +78,7 @@ describe('createPythonInlineUpdates', () => {
       warnings: [],
     });
 
-    const result = await createPythonInlineUpdates(undefined);
+    const result = await createPythonInlineUpdates(undefined, []);
 
     expect(result.updates).toHaveLength(1);
     expect(result.updates[0].source).toBe('Hello');
@@ -88,11 +94,16 @@ describe('createPythonInlineUpdates', () => {
       errors: ['Parse error in line 5'],
       warnings: ['Unused import'],
     });
+    vi.mocked(getIncompleteFiles).mockReturnValue(['/app/labels.py']);
+    const skippedFiles: string[] = [];
 
-    const result = await createPythonInlineUpdates(undefined);
+    const result = await createPythonInlineUpdates(undefined, skippedFiles);
 
     expect(result.errors).toContain('Parse error in line 5');
     expect(result.warnings).toContain('Unused import');
+    // Each scan starts the extractor afresh, then asks once for the files it could not fully parse.
+    expect(startExtraction).toHaveBeenCalledOnce();
+    expect(skippedFiles).toEqual(['/app/labels.py']);
   });
 
   it('handles extraction errors gracefully', async () => {
@@ -104,7 +115,7 @@ describe('createPythonInlineUpdates', () => {
       );
     });
 
-    const result = await createPythonInlineUpdates(undefined);
+    const result = await createPythonInlineUpdates(undefined, []);
 
     expect(result.errors).toHaveLength(1);
     expect(result.errors[0]).toContain('Error extracting from /app/routes.py');

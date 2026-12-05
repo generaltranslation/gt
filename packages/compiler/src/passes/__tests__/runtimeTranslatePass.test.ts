@@ -9,7 +9,7 @@ import {
   type PassName,
 } from './testHelpers';
 import { initializeState } from '../../state/utils/initializeState';
-import { resolveDevHotReload } from '../../config';
+import { resolveDevHotReload } from '../../config/pluginConfig';
 import hashSource from '../../utils/calculateHash';
 
 const JSX_FN = 'GtInternalRuntimeTranslateJsx';
@@ -115,6 +115,55 @@ describe('runtimeTranslatePass', () => {
     ]);
     expect(runtimeCalls).toEqual([[JSX_FN, 'Hello', {}]]);
     expect(output).toContain(`_hash: "${jsxHash('Hello')}"`);
+  });
+
+  it('skips runtime translate for explicit _hash <T> with a descendant spread', () => {
+    const { output, runtimeCalls } = transform(
+      `
+      import { jsx as _jsx } from 'react/jsx-runtime';
+      import { T } from 'gt-react';
+      const el = _jsx(T, { _hash: "explicit_hash", children: _jsx("b", { ...contentProps }) });
+    `,
+      {},
+      ['collection', 'injection', 'runtimeTranslate']
+    );
+    expect(runtimeCalls).toEqual([]);
+    expect(output).toContain('_hash: "explicit_hash"');
+  });
+
+  it('skips runtime translate when a descendant spread can override translatable HTML attributes while keeping static hash', () => {
+    const { output, runtimeCalls } = transform(
+      `
+      import { jsx as _jsx } from 'react/jsx-runtime';
+      import { T } from 'gt-react';
+      const el = _jsx(T, {
+        children: _jsx("a", { title: "Old", ...linkProps, children: "Open" }),
+      });
+    `,
+      {},
+      ['collection', 'injection', 'runtimeTranslate']
+    );
+    expect(runtimeCalls).toEqual([]);
+    expect(output).toContain('_hash: "');
+  });
+
+  it('skips injecting a gt-react import for gt-react-native modules while keeping static hash', () => {
+    const { ast, output, runtimeCalls } = transform(
+      `
+      import { jsx as _jsx } from 'react/jsx-runtime';
+      import { T } from 'gt-react-native';
+      import { msg } from 'gt-i18n';
+      import type { GTProviderProps } from 'gt-react';
+      const label = msg('Title');
+      const el = _jsx(T, { children: "Save" });
+    `,
+      {},
+      ['collection', 'injection', 'runtimeTranslate']
+    );
+    expect(runtimeCalls).toEqual([]);
+    expect(importedNames(ast, 'gt-react')).toEqual(['GTProviderProps']);
+    expect(output).not.toContain('GtInternalRuntimeTranslateJsx');
+    expect(output).toContain(`_hash: "${jsxHash('Save')}"`);
   });
 });
 

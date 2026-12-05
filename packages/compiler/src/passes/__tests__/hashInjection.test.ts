@@ -322,6 +322,28 @@ describe('<Ordinal>', () => {
   );
 });
 
+describe('a spread on <T>', () => {
+  it.each([
+    ['<T {...props}>Save</T>', '{ ...props, children: "Save" }'],
+    [
+      '<T context="menu" {...rest}>Save</T>',
+      '{ context: "menu", ...rest, children: "Save" }',
+    ],
+    [
+      '<T {...{ context: "menu" }}>Save</T>',
+      '{ ...{ context: "menu" }, children: "Save" }',
+    ],
+  ])('is rejected: %s', (_source, props) => {
+    const { errors, code } = transform(`${JSX_IMPORTS}jsx(T, ${props});`);
+    expect(errors).toEqual([
+      expect.stringContaining(
+        '<T> cannot take a spread attribute because its props are read from the source. Write each prop out on the component.'
+      ),
+    ]);
+    expect(code).not.toContain('_hash');
+  });
+});
+
 describe('a spread on Select/Plural', () => {
   it.each([
     ['Plural', '<Plural n={count} {...forms} />', '{ n: count, ...forms }'],
@@ -360,5 +382,16 @@ describe('a spread on Select/Plural', () => {
     );
     expect(errors).toEqual([]);
     expect(code).not.toContain('_hash');
+  });
+
+  it('preserves an explicit _hash on <T> when a descendant has a dynamic spread', () => {
+    const { errors, state, code } = transform(
+      `${JSX_IMPORTS}jsx(T, { _hash: "0123456789abcdef", children: jsx("b", { ...contentProps }) });`
+    );
+    expect(errors).toEqual([]);
+    expect(state.stringCollector.getAllTranslationJsx()[0]?.hash).toBe(
+      '0123456789abcdef'
+    );
+    expect(code).toContain('_hash: "0123456789abcdef"');
   });
 });

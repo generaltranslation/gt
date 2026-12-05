@@ -11,9 +11,9 @@ export {
   formatCurrency,
   formatCutoff,
   formatDateTime,
+  formatIcu,
   formatList,
   formatListToParts,
-  formatMessage,
   formatMessageTree,
   formatNum,
   formatRelativeTime,
@@ -32,6 +32,7 @@ export { getPluralBranchKey, isAcceptedPluralForm } from './settings/plurals';
 export {
   isGTMessageHelperName,
   isGTMessageImportSource,
+  GT_MESSAGE_IMPORT_SOURCES,
   GT_MESSAGE_HELPER_NAMES,
   type GTMessageHelperName,
 } from './settings/messageImportSources';

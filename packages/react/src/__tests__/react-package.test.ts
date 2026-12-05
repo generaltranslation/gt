@@ -21,6 +21,8 @@ const runtimeArtifactNames = [
   'compat.server.mjs',
   'chunk-translations.cjs',
   'chunk-translations.mjs',
+  'testing.cjs',
+  'testing.mjs',
 ].sort();
 const builtArtifacts = runtimeArtifactNames.map((artifact) =>
   join(packageRoot, 'dist', artifact)
@@ -50,7 +52,7 @@ function isAllowedExternalizedSubpath(
 ): boolean {
   // Entries keep shared React context and singletons external.
   return (
-    (/^(?:index|compat)\./.test(file) &&
+    (/^(?:index|compat|testing)\./.test(file) &&
       (specifier.startsWith('@generaltranslation/react-core/') ||
         specifier.startsWith('gt-i18n/'))) ||
     // chunk-translations shares gt-react's stores, and bundles nothing the
@@ -69,7 +71,7 @@ describe('gt-react package exports', () => {
 
   // One Node process per condition set: CJS is loaded with require() and ESM
   // with import() from the same script.
-  it('loads named exports and server-only guards from built CJS and ESM entrypoints', () => {
+  it('loads named exports and server-only guards, then gt-react/testing, from built CJS and ESM entrypoints', () => {
     node([
       '-e',
       `
@@ -104,6 +106,15 @@ describe('gt-react package exports', () => {
                 /server runtime entry point/,
                 format
               );
+            }
+            for (const [format, testing] of [
+              ['cjs', require('gt-react/testing')],
+              ['esm', await import('gt-react/testing')],
+            ]) {
+              testing.initializeGT({ defaultLocale: 'fr', locales: ['fr'] });
+              testing.createOrUpdateBrowserConditionStore({});
+              assert.equal(testing.getDefaultLocale(), 'fr', format);
+              assert.equal(testing.t\`Save\`, 'Save', format);
             }
           })().catch((error) => {
             console.error(error);
@@ -173,6 +184,27 @@ describe('gt-react package exports', () => {
     ]);
   });
 
+  it('gives a module shared with server components a getCurrentMessages() that finds no provider', () => {
+    node([
+      '--conditions=react-server',
+      '--input-type=module',
+      '-e',
+      `
+          import assert from 'node:assert/strict';
+          import { getCurrentMessages, mFallback, onCurrentMessagesChange } from 'gt-react';
+          import { initializeGTForTesting } from '@generaltranslation/react-core/pure';
+
+          assert.equal(getCurrentMessages(), undefined);
+          assert.equal((getCurrentMessages() ?? mFallback)('Save'), 'Save');
+          let heard = 0;
+          const stop = onCurrentMessagesChange(() => heard++);
+          initializeGTForTesting({ defaultLocale: 'en' });
+          stop();
+          assert.equal(heard, 0);
+        `,
+    ]);
+  });
+
   it('exposes the message API on the client, server and RSC entries', () => {
     node([
       '-e',
@@ -187,7 +219,7 @@ describe('gt-react package exports', () => {
 
           for (const [entryName, entry] of Object.entries({ client, server, rsc })) {
             for (const name of [
-              'msg', 'mFallback', 'derive', 'plural', 'ordinal', 'select',
+              'msg', 'isMsg', 'mFallback', 'derive', 'plural', 'ordinal', 'select',
               'num', 'date', 'time', 'part', 'n',
             ]) {
               assert.equal(entry[name], i18n[name], entryName + ' ' + name);

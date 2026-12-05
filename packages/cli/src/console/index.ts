@@ -191,9 +191,9 @@ export const warnUnfollowedMessageImportSync = (
   withLocation(
     file,
     createDiagnosticMessage({
-      whatHappened: `Could not extract tagged-template messages that use ${source} through require(), import(), a namespace import, or a re-export`,
+      whatHappened: `Could not extract messages that use ${source} through require(), import(), a namespace import, or a re-export`,
       why: 'only named imports are followed',
-      fix: `Import t, msg, useGT, or getGT by name from '${source}' in each file that translates`,
+      fix: `Import T, t, msg, useGT, or getGT by name from '${source}' in each file that translates`,
     }),
     location
   );
@@ -329,7 +329,7 @@ export const warnInvalidExactPluralPropSync = (
     location
   );
 
-export const warnSpreadOnBranchSync = (
+export const warnSpreadAttributeSync = (
   file: string,
   componentName: string,
   location?: string
@@ -469,6 +469,44 @@ export const warnDeriveOptionalChainingSync = (
 export const noLocalesError = `No target locales were found. Add locales to gt.config.json or pass them with the --locales flag.`;
 export const noDefaultLocaleError = `No default locale was found. Add defaultLocale to gt.config.json or pass it with --default-locale.`;
 export const noFilesError = `The files configuration is missing or invalid. Check the files section in gt.config.json and try again.`;
+export const outdatedTranslationFilesError = (files: string[]): string =>
+  createDiagnosticMessage({
+    source: 'gt',
+    severity: 'Error',
+    whatHappened: 'Translation files are out of date with the source code',
+    fix: 'Run `gt generate` and commit the changes',
+    details: files,
+  });
+export const skippedSourceFilesWarning = (files: string[]): string =>
+  createDiagnosticMessage({
+    source: 'gt',
+    severity: 'Warning',
+    whatHappened:
+      'Some source files could not be parsed, so their messages were not found',
+    reassurance: 'Every message and translation already saved is kept',
+    fix: 'Fix the files and run `gt generate` again',
+    wayOut: 'Pass `--ignore-errors` to remove what was not found in the source',
+    details: files,
+  });
+export const skippedSourceFilesCheckError = (files: string[]): string =>
+  createDiagnosticMessage({
+    source: 'gt',
+    severity: 'Error',
+    whatHappened:
+      'Some source files could not be parsed, so the translation files could not be checked against them',
+    fix: 'Fix the files and run `gt generate --check` again',
+    wayOut:
+      'Pass `--ignore-errors` to check against the messages the scan returned',
+    details: files,
+  });
+export const unreadableTranslationFileError = (file: string): string =>
+  createDiagnosticMessage({
+    source: 'gt',
+    severity: 'Error',
+    whatHappened: `${file} could not be read as JSON`,
+    reassurance: 'Nothing was written',
+    fix: 'Check that the file can be read and holds valid JSON, then run `gt generate` again',
+  });
 export const noSourceFileError = `No source translation file was found. Check your translations directory and default locale configuration.`;
 // TODO: add a CLI command that finds or creates a project for the signed-in
 // user and prints its ID (e.g. `gt project list`), and name it in this error.

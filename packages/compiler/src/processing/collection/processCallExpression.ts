@@ -8,7 +8,6 @@ import { isReactFunction } from '../../utils/constants/react/helpers';
 import { validateTranslationComponentArgs } from '../../transform/validation/validateTranslationComponentArgs';
 import { registerTranslationComponent } from '../../transform/registration/registerTranslationComponent';
 import { getCalleeNameFromJsxExpressionParam } from '../../transform/jsx-children/utils/getCalleeNameFromJsxExpressionParam';
-import { createErrorLocation } from '../../utils/errors';
 import hashSource from '../../utils/calculateHash';
 
 /**
@@ -62,33 +61,12 @@ function handleReactInvocation(
   state: TransformState
 ) {
   const callExpr = callExprPath.node;
-  // Check if it contains a GT component (first argument)
-  if (callExpr.arguments.length === 0) {
-    state.errorTracker.addError(
-      'React invocation must have at least one argument' +
-        createErrorLocation(callExpr)
-    );
-    return;
-  }
+  // A GT component is always an element type with a name: one chosen as the call runs, as in jsx(isServer ? Shell : Suspense), is none
   const firstArg = callExpr.arguments[0];
-  if (!t.isExpression(firstArg)) {
-    state.errorTracker.addError(
-      'React invocation first argument must be an expression' +
-        createErrorLocation(callExpr)
-    );
-    return;
-  }
-
-  // Get function name from callee
+  if (!t.isExpression(firstArg)) return;
   const { namespaceName, functionName } =
     getCalleeNameFromJsxExpressionParam(firstArg);
-  if (!functionName) {
-    state.errorTracker.addError(
-      'React invocation first argument must be a function' +
-        createErrorLocation(callExpr)
-    );
-    return;
-  }
+  if (!functionName) return;
   // Get the canonical function name
   const { canonicalName, type } = getTrackedVariable(
     state.scopeTracker,
@@ -105,6 +83,22 @@ function handleReactInvocation(
   }
 
   // Validate the arguments
+  let validation: ReturnType<typeof validateTranslationComponentArgs>;
+  try {
+    validation = validateTranslationComponentArgs(
+      callExprPath,
+      canonicalName,
+      state
+    );
+  } catch (error) {
+    if (!state.settings.disableBuildChecks) throw error;
+    state.errorTracker.addErrors([
+      error instanceof Error ? error.message : String(error),
+    ]);
+    state.stringCollector.incrementCounter();
+    return;
+  }
+
   const {
     errors,
     _hash,
@@ -115,27 +109,34 @@ function handleReactInvocation(
     requiresReview,
     hasDeriveContext,
     hasDeriveChildren,
-  } = validateTranslationComponentArgs(callExprPath, canonicalName, state);
+    hasDynamicSpread,
+    hasDynamicAttrSpread,
+  } = validation;
 
   if (errors.length > 0) {
     state.errorTracker.addErrors(errors);
+    // Keep the counter aligned with the injection pass when callers inject valid siblings despite an unhashable <T>.
+    state.stringCollector.incrementCounter();
     return;
   }
 
   // Calculate hash (skip when context contains derive or children contain a
-  // <Derive> element — one hash per resolved variant, so the runtime computes
-  // it; the CLI handles variant resolution)
+  // <Derive> element; for a descendant spread that can change children or a
+  // variable name, keep any explicit _hash so chunk-translation minification
+  // still records it, and otherwise leave hashing to the runtime)
   const hash =
     hasDeriveContext || hasDeriveChildren
       ? ''
       : _hash ||
-        hashSource({
-          source: children!,
-          ...(context && { context }),
-          ...(maxChars != null && { maxChars }),
-          ...(requiresReview === true && { requiresReview: true }),
-          dataFormat: 'JSX',
-        });
+        (hasDynamicSpread || children === undefined
+          ? ''
+          : hashSource({
+              source: children,
+              ...(context && { context }),
+              ...(maxChars != null && { maxChars }),
+              ...(requiresReview === true && { requiresReview: true }),
+              dataFormat: 'JSX',
+            }));
 
   // Debug: record hash → children mapping
   // Note: children may be undefined when autoderive filters all dynamic-content
@@ -151,5 +152,6 @@ function handleReactInvocation(
     id,
     context,
     requiresReview,
+    skipRuntimeTranslate: !!(hasDynamicSpread || hasDynamicAttrSpread),
   });
 }

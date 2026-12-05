@@ -1,3 +1,5 @@
+export { initializeGT, type InitializeGTParams } from './setup/initializeGT';
+export { setLocale, onLocaleChange } from './setup/setLocale';
 export { t, type GT, type GTOptions } from './translation-functions/gt';
 export {
   date,
@@ -12,7 +14,7 @@ export {
   type Part,
   type Placeholder,
 } from './translation-functions/placeholders';
-export { msg, type Msg } from './translation-functions/msg';
+export { isMsg, msg, type Msg } from './translation-functions/msg';
 export { m, mFallback, type M } from './translation-functions/messages';
 export {
   getLocale,

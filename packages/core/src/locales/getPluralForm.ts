@@ -1,7 +1,9 @@
-import { getCachedPluralRules } from '@generaltranslation/format/internal';
-import { toPluralRulesNumber } from '@generaltranslation/icu/internal';
+import {
+  intlCache,
+  PLURAL_CATEGORY_NAMES,
+  toPluralRulesNumber,
+} from '@generaltranslation/icu/internal';
 
-import { pluralForms } from '../settings/plurals';
 import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 
 /**
@@ -15,9 +17,24 @@ import { defaultDefaultLocale } from '@generaltranslation/format/internal';
  */
 export function getPluralForm(
   n: number | bigint,
-  forms: readonly string[] = pluralForms,
+  forms: readonly string[] = PLURAL_CATEGORY_NAMES,
   locales: string[] = [defaultDefaultLocale],
   type: Intl.PluralRuleType = 'cardinal'
+): string {
+  return selectPluralForm(n, forms, () =>
+    intlCache.get('PluralRules', locales, { type })
+  );
+}
+
+/**
+ * `getPluralForm` by the rules `getRules` gives, like those of a `GTIntl`,
+ * which reads a locale alias as its code. It asks for them only when a branch
+ * is a category.
+ */
+export function selectPluralForm(
+  n: number | bigint,
+  forms: readonly string[],
+  getRules: () => Intl.PluralRules
 ): string {
   const exact = `=${n}`;
   if (forms.includes(exact)) return exact;
@@ -27,9 +44,7 @@ export function getPluralForm(
     (form) => form !== 'other' && form[0] !== '='
   );
   if (categories.length) {
-    const category = getCachedPluralRules(locales, { type }).select(
-      toPluralRulesNumber(n)
-    );
+    const category = getRules().select(toPluralRulesNumber(n));
     if (categories.includes(category)) return category;
   }
   return forms.includes('other') ? 'other' : '';

@@ -100,6 +100,7 @@ type Part<R> = string | R;
 type MessageValue<R> = MessageValues<R>[string];
 
 type FormatContext<R> = FormatMessageTreeOptions & {
+  /** The ICU string the tree was built from; `''` for a message tree. */
   icu: string;
   locales: string | string[];
   values: MessageValues<R>;
@@ -162,7 +163,7 @@ export function formatMessageTree<R>(
   return formatParsedTree(tree, '', locales, values, options);
 }
 
-/** Formats a message tree or an ICU string's syntax tree; `icu` is reported on errors. */
+/** Formats a message tree or the tree built from an ICU string's syntax tree; `icu` is reported on errors. */
 export function formatParsedTree<R>(
   tree: ParsedTree,
   icu: string,
@@ -172,13 +173,8 @@ export function formatParsedTree<R>(
 ): Part<R> | Part<R>[] {
   // Most messages are plain text, which needs no formatter state.
   if (typeof tree === 'string') return tree;
-  const parts = formatNodes(tree, {
-    icu,
-    locales,
-    values,
-    formats,
-    timeZone,
-  });
+  const context = { icu, locales, values, formats, timeZone };
+  const parts = formatNodes(visitedNodes(tree, context), context);
   if (parts.length === 1) return parts[0];
   return parts.length ? parts : '';
 }
@@ -204,19 +200,22 @@ function formatNodes<R>(
       continue;
     }
     if (node === 0) {
-      if (currentPluralValue !== undefined) {
-        append(
-          intlCache
-            .get('NumberFormat', context.locales)
-            .format(currentPluralValue)
+      if (currentPluralValue === undefined) {
+        throw new TypeError(
+          'The plural count is outside a plural or selectordinal branch.'
         );
       }
+      append(
+        intlCache
+          .get('NumberFormat', context.locales)
+          .format(currentPluralValue)
+      );
       continue;
     }
     const name = node[0];
     switch (node[1]) {
       case undefined: {
-        const value = requireVariable(context.values, name);
+        const value = requireValue(context.values, name);
         append(
           isDateValue(value)
             ? intlCache
@@ -231,7 +230,7 @@ function formatNodes<R>(
         break;
       }
       case 'number': {
-        const value = numberValue(name, requireVariable(context.values, name));
+        const value = numberValue(name, requireValue(context.values, name));
         const style = node[2];
         // An ICU string's skeleton may also hold a scale.
         const { scale, ...intlOptions }: ExtendedNumberFormatOptions = {
@@ -243,7 +242,7 @@ function formatNodes<R>(
         };
         if (intlOptions.style === 'currency' && !intlOptions.currency) {
           throw new TypeError(
-            `The ICU variable "${name}" is formatted as currency, but no currency was given.`
+            `The variable "${name}" is formatted as currency, but no currency was given.`
           );
         }
         const scaledValue = applyScale(value, scale);
@@ -254,7 +253,7 @@ function formatNodes<R>(
           (typeof value !== 'number' || Number.isFinite(value))
         ) {
           throw new RangeError(
-            `The ICU variable "${name}" is too large for Intl to format.`
+            `The variable "${name}" is too large for Intl to format.`
           );
         }
         const formatter = intlCache.get(
@@ -269,7 +268,7 @@ function formatNodes<R>(
           formatter.resolvedOptions().numberingSystem !== numberingSystem
         ) {
           throw new RangeError(
-            `The ICU variable "${name}" has the numbering system "${numberingSystem}", which Intl does not have.`
+            `The variable "${name}" has the numbering system "${numberingSystem}", which Intl does not have.`
           );
         }
         append(formatter.format(scaledValue as number));
@@ -277,10 +276,10 @@ function formatNodes<R>(
       }
       case 'date':
       case 'time': {
-        const value = requireVariable(context.values, name);
+        const value = requireValue(context.values, name);
         if (typeof value !== 'number' && !isDateValue(value)) {
           throw new TypeError(
-            `The ICU variable "${name}" must be a Date or a number.`
+            `The variable "${name}" must be a Date or a number.`
           );
         }
         const isDate = node[1] === 'date';
@@ -308,7 +307,7 @@ function formatNodes<R>(
         );
         if (alone && fields.length > 1) {
           throw new RangeError(
-            `The ICU variable "${name}" needs a date or time field beside its era and time zone name.`
+            `The variable "${name}" needs a date or time field beside its era and time zone name.`
           );
         }
         append(
@@ -324,13 +323,13 @@ function formatNodes<R>(
       }
       case 'select': {
         const branches = node[2];
-        const value = requireVariable(context.values, name);
+        const value = requireValue(context.values, name);
         if (typeof value !== 'string') {
-          throw new TypeError(`The ICU variable "${name}" must be a string.`);
+          throw new TypeError(`The variable "${name}" must be a string.`);
         }
         const branch =
-          ownBranch(branches, value) ??
-          ownBranch(branches, FALLBACK_BRANCH_KEY);
+          ownBranch(branches, value, context) ??
+          ownBranch(branches, FALLBACK_BRANCH_KEY, context);
         if (!branch) throw invalidSelection(name, value, branches);
         formatNodes(branch, context).forEach(append);
         break;
@@ -338,37 +337,32 @@ function formatNodes<R>(
       case 'plural':
       case 'selectordinal': {
         const [, kind, branches, offset = 0] = node;
-        const rawValue = numberValue(
-          name,
-          requireVariable(context.values, name)
-        );
+        const rawValue = numberValue(name, requireValue(context.values, name));
         const value =
           typeof rawValue === 'bigint' ? rawValue : Number(rawValue);
         // ICU compares the number, so "01" matches `=1`.
-        let branch = ownBranch(branches, `=${value}`);
+        let branch = ownBranch(branches, `=${value}`, context);
         const adjustedValue =
           typeof value === 'bigint' ? value - BigInt(offset) : value - offset;
         if (!branch && hasPluralCategoryOption(branches)) {
-          const category = getPluralRules(
-            context,
-            kind === 'plural' ? 'cardinal' : 'ordinal'
-          ).select(toPluralRulesNumber(adjustedValue));
-          branch = ownBranch(branches, category);
+          const category = selectCategory(
+            getPluralRules(context, kind === 'plural' ? 'cardinal' : 'ordinal'),
+            toPluralRulesNumber(adjustedValue)
+          );
+          branch = ownBranch(branches, category, context);
         }
-        branch ??= ownBranch(branches, FALLBACK_BRANCH_KEY);
+        branch ??= ownBranch(branches, FALLBACK_BRANCH_KEY, context);
         if (!branch) throw invalidSelection(name, rawValue, branches);
         formatNodes(branch, context, adjustedValue).forEach(append);
         break;
       }
       case 'tag': {
-        const formatter = requireVariable(context.values, name);
+        const formatter = requireValue(context.values, name);
         if (typeof formatter !== 'function') {
-          throw new TypeError(
-            `The ICU tag variable "${name}" must be a function.`
-          );
+          throw new TypeError(`The tag variable "${name}" must be a function.`);
         }
         const children = formatNodes(
-          messageTreeNodes(node[2]),
+          visitedNodes(node[2], context),
           context,
           currentPluralValue
         );
@@ -377,6 +371,10 @@ function formatNodes<R>(
         else append(formatted);
         break;
       }
+      default:
+        throw new TypeError(
+          `The variable "${name}" has the kind "${String(node[1])}", which is not a kind of message tree node.`
+        );
     }
   }
 
@@ -410,10 +408,34 @@ function formatsOf<R>(
 
 function ownBranch(
   branches: MessageBranches<ParsedNode>,
-  key: string
+  key: string,
+  context: Pick<FormatContext<unknown>, 'icu'>
 ): MessageNode<ParsedNode>[] | undefined {
   const branch = ownOption(branches, key);
-  return branch === undefined ? undefined : messageTreeNodes(branch);
+  return branch === undefined ? undefined : visitedNodes(branch, context);
+}
+
+/**
+ * The nodes of a message, a selected branch or a tag's children. In a message
+ * tree, text without placeholders is a string, never an array, which a tree
+ * that was not validated can still hold: rendering it would hide that. The
+ * tree built from an ICU string's syntax tree keeps text alone in an array,
+ * and an empty array for an empty branch.
+ */
+function visitedNodes(
+  tree: ParsedTree,
+  { icu }: Pick<FormatContext<unknown>, 'icu'>
+): MessageNode<ParsedNode>[] {
+  if (
+    !icu &&
+    typeof tree !== 'string' &&
+    !tree.some((node) => typeof node !== 'string')
+  ) {
+    throw new TypeError(
+      'An array without a placeholder is not a message tree. Text without placeholders is a string.'
+    );
+  }
+  return messageTreeNodes(tree);
 }
 
 function plainValueText<R>(value: MessageValue<R>): Part<R> {
@@ -432,13 +454,13 @@ function isDateValue(value: unknown): value is Date {
   return Object.prototype.toString.call(value) === '[object Date]';
 }
 
-function requireVariable<R>(
+function requireValue<R>(
   values: MessageValues<R>,
   name: string
 ): MessageValue<R> {
   // Own values only, so a name like "toString" is not found on every object.
   if (!Object.prototype.hasOwnProperty.call(values, name)) {
-    throw new Error(`The ICU message variable "${name}" was not provided.`);
+    throw new Error(`No value was provided for the variable "${name}".`);
   }
   return values[name];
 }
@@ -459,7 +481,7 @@ function numberValue<R>(
     return value;
   }
   throw new TypeError(
-    `The ICU variable "${name}" must be a number, a bigint or a numeric string.`
+    `The variable "${name}" must be a number, a bigint or a numeric string.`
   );
 }
 
@@ -514,6 +536,29 @@ function getPluralRules<R>(
   return intlCache.get('PluralRules', context.locales, { type });
 }
 
+// The category of each number a set of rules was asked for. A count renders again and again, and a polyfilled Intl.PluralRules, which Hermes needs, works each answer out in JavaScript.
+const categories = new WeakMap<
+  Intl.PluralRules,
+  Map<number, Intl.LDMLPluralRule>
+>();
+// Counts are not a fixed set, so how many each set of rules keeps is bounded.
+const MAX_CATEGORIES = 256;
+
+function selectCategory(
+  rules: Intl.PluralRules,
+  value: number
+): Intl.LDMLPluralRule {
+  let known = categories.get(rules);
+  if (!known) categories.set(rules, (known = new Map()));
+  let category = known.get(value);
+  if (category === undefined) {
+    category = rules.select(value);
+    if (known.size >= MAX_CATEGORIES) known.clear();
+    known.set(value, category);
+  }
+  return category;
+}
+
 export function toPluralRulesNumber(value: PluralValue): number {
   const numberValue = Number(value);
   if (typeof value === 'bigint' && Math.abs(numberValue) > 0x1fffffffffffff) {
@@ -538,7 +583,7 @@ function ownOption<T>(options: Record<string, T>, key: string): T | undefined {
 // which Intl cannot format.
 function unknownStyle(name: string, style: string): never {
   throw new RangeError(
-    `The ICU variable "${name}" has the style "${style}", which is not an ICU style name. ICU patterns are not supported; write a skeleton, like ::.00 or ::yMMMd.`
+    `The variable "${name}" has the style "${style}", which is not an ICU style name. ICU patterns are not supported; write a skeleton, like ::.00 or ::yMMMd.`
   );
 }
 
@@ -548,6 +593,6 @@ function invalidSelection(
   options: Record<string, unknown>
 ): RangeError {
   return new RangeError(
-    `The ICU variable "${name}" value ${JSON.stringify(String(value))} did not match any of: ${Object.keys(options).join(', ')}.`
+    `The variable "${name}" value ${JSON.stringify(String(value))} did not match any of: ${Object.keys(options).join(', ')}.`
   );
 }

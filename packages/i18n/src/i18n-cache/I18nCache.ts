@@ -143,6 +143,8 @@ class I18nCache<TranslationValue extends Content = Content> {
       ttl: this.config.cacheExpiryTime,
       load: async (locale) =>
         this.createTranslationsCache(locale, await loadTranslations(locale)),
+      // What a snapshot supplied and the loader did not is kept.
+      onReplace: (replaced, loaded) => loaded.addMissing(replaced),
     });
   }
 
@@ -215,6 +217,31 @@ class I18nCache<TranslationValue extends Content = Content> {
   }
 
   /**
+   * Loads a locale's translations into the cache, and rejects when the load
+   * fails, whatever the environment: for a caller that must not change to a
+   * locale it could not load. A failed load is not kept, so a later call
+   * loads again. A locale that updateTranslations() put in the cache is
+   * loaded too, since a provider's snapshot can hold part of a locale; the
+   * loader's translations then replace the snapshot's, and the rest is kept.
+   */
+  async ensureTranslations(locale: string): Promise<void> {
+    if (locale === getI18nConfig().getDefaultLocale()) return;
+    await this.translations.getLoaded(locale);
+  }
+
+  /**
+   * A copy of a locale's translations, without loading: `{}` for the default
+   * locale, and `undefined` unless the loader has loaded the locale and it has
+   * not expired, since updateTranslations() can hold part of a locale.
+   */
+  getLoadedTranslations(
+    locale: string
+  ): Record<Hash, TranslationValue> | undefined {
+    if (locale === getI18nConfig().getDefaultLocale()) return {};
+    return this.translations.peekLoaded(locale)?.getInternalCache();
+  }
+
+  /**
    * Just lookup a translation
    */
   lookupTranslation<T extends TranslationValue = TranslationValue>(
@@ -259,7 +286,7 @@ class I18nCache<TranslationValue extends Content = Content> {
   > {
     return guardAsync<TranslationResolver<TranslationValue>>(
       this.handleError,
-      (content) => content,
+      () => undefined,
       async () => {
         const defaultLocale = getI18nConfig().getDefaultLocale();
 
@@ -268,7 +295,14 @@ class I18nCache<TranslationValue extends Content = Content> {
           return (content) => content;
         }
 
-        const asyncBoundaryTxCache = await this.translations.getOrLoad(locale);
+        // A locale that failed to load has no translations: its lookups are
+        // misses, so the source renders as source and not as its own
+        // translation. Lookups in another `$locale` still resolve.
+        const asyncBoundaryTxCache = await guardAsync(
+          this.handleError,
+          undefined,
+          () => this.translations.getOrLoad(locale)
+        );
 
         // Prefetch any entries during async block (dev hot reload only)
         const prefetchEntries = async (
@@ -290,6 +324,7 @@ class I18nCache<TranslationValue extends Content = Content> {
               );
             }
 
+            if (!asyncBoundaryTxCache) return;
             await Promise.allSettled(
               resolvedPrefetchEntries
                 .filter((entry) => asyncBoundaryTxCache.get(entry) == null)

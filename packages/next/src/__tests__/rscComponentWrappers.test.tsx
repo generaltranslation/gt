@@ -130,6 +130,7 @@ describe('rsc component wrappers', () => {
     expect(module.Derive).toBe(mockComponents.Derive);
     for (const name of [
       'msg',
+      'isMsg',
       'mFallback',
       'derive',
       'plural',

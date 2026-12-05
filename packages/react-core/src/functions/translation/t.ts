@@ -32,7 +32,7 @@ function translate(
   if (!isSpa()) {
     reportServerRenderedUse({
       name: 't',
-      fix: 'In components, use useGT(); on the server, use getGT()',
+      fix: 'In components, use useGT(); outside them, use getGT()',
       message: strings.join(''),
     });
   }
@@ -40,9 +40,10 @@ function translate(
 }
 
 /**
- * Translates a message tree with the current locale. Client-rendered (SPA)
- * apps only, where it also works at module level; server-rendered apps,
- * client-side code included, use useGT() or getGT().
+ * Translates a message tree with the current locale. Only in an app set up
+ * with initializeGTSPA(), where it also works at module level. A
+ * server-rendered app, client-side code included, and an app under a provider
+ * that loads its own translations use useGT() or getGT().
  *
  * @example
  * t`Hello, ${{ name }}!`;
@@ -60,7 +61,7 @@ export const t = ((
     if (!spa) {
       reportServerRenderedUse({
         name: 't',
-        fix: 'In components, use useGT(); on the server, use getGT()',
+        fix: 'In components, use useGT(); outside them, use getGT()',
         message: sourceText(first.$_tree),
       });
     }

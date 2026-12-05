@@ -23,7 +23,6 @@ export const duplicateExceptions = [
       'formatDateTime',
       'formatList',
       'formatListToParts',
-      'formatMessage',
       'formatNum',
       'formatRelativeTime',
       'formatRelativeTimeFromDate',
@@ -37,6 +36,20 @@ export const duplicateExceptions = [
     names: '*',
     reason:
       'Server-safe components are part of both the client and the RSC component entries.',
+  },
+  {
+    packageName: 'gt-react',
+    subpaths: ['.', './testing'],
+    names: '*',
+    reason:
+      'The testing entry mirrors the main entry, so a test runner can map the package to it.',
+  },
+  {
+    packageName: 'gt-react-native',
+    subpaths: ['.', './testing'],
+    names: '*',
+    reason:
+      'The testing entry mirrors the main entry, so a test runner can map the package to it.',
   },
   {
     packageName: 'gt-rrweb',

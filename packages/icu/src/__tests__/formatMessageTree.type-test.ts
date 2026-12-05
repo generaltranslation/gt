@@ -7,6 +7,7 @@ import {
 } from '../index';
 import { formatIcu } from '../parser';
 import type { ParsedTree } from '../formatter/formatIcu';
+import { PLURAL_CATEGORY_NAMES } from '../internal';
 
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2
@@ -230,8 +231,9 @@ formatMessageTree(tree, undefined, {}, options);
 // @ts-expect-error a message is formatted with the values it is given
 formatIcu('Hi', 'en', undefined, options);
 
-// An ICU string's syntax tree holds styles a message tree does not, so the
-// formatter reads both and nothing else takes one for a message tree.
+// The tree built from an ICU string's syntax tree holds styles a message tree
+// does not, so the formatter reads both and nothing else takes one for a
+// message tree.
 declare const parsedTree: ParsedTree;
 declare function readMessageTree(tree: MessageTree): void;
 declare function readParsedTree(tree: ParsedTree): void;
@@ -243,3 +245,8 @@ readMessageTree(parsedTree);
 readMessageTree([['name']]);
 // @ts-expect-error an argument has no second entry
 readMessageTree([['name', undefined]]);
+
+// The plural categories keep their names as types.
+expectType<
+  Equal<(typeof PLURAL_CATEGORY_NAMES)[number], Intl.LDMLPluralRule>
+>();

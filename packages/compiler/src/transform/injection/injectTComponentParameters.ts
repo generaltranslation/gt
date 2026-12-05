@@ -69,8 +69,8 @@ export function injectTComponentParameters(
 
 /**
  * Records the hash the runtime looks a <T> up by ($_hash, then _hash, then
- * the computed hash) for a build with chunk translations. A spread or computed
- * key could carry another, so then the translation stays unsplit. Returns
+ * the computed hash) for a build with chunk translations. A computed key
+ * could carry another, so then the translation stays unsplit. Returns
  * what the compiler writes as the `_hash` of a <T> without one: the computed
  * hash, or the placeholder of its id in a build with hash minification.
  */
@@ -85,8 +85,9 @@ function recordTHash(
   if (
     props.properties.some(
       (prop) =>
-        t.isSpreadElement(prop) ||
-        (prop.computed && !t.isStringLiteral(prop.key))
+        !t.isSpreadElement(prop) &&
+        prop.computed &&
+        !t.isStringLiteral(prop.key)
     )
   ) {
     keepUnsplit(computedHash, state);

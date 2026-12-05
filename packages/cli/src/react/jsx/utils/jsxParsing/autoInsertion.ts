@@ -109,6 +109,19 @@ export function autoInsertJsxComponents(
   const varLocalName = getLocalName(importAliases, INTERNAL_VAR_COMPONENT);
 
   traverse(ast, {
+    'JSXElement|JSXFragment'(path) {
+      unfoldListChild(path.node as t.JSXElement | t.JSXFragment);
+    },
+    // What TypeScript compiles away: {'Hello' as const} is the string
+    'TSAsExpression|TSSatisfiesExpression|TSNonNullExpression|TSTypeAssertion'(
+      path
+    ) {
+      if (path.findParent((parent) => parent.isJSXExpressionContainer())) {
+        path.replaceWith(withoutAssertion(path.node as t.Expression));
+      }
+    },
+  });
+  traverse(ast, {
     JSXElement(path) {
       if (processedNodes.has(path.node)) return;
       processJsxElement({
@@ -534,6 +547,14 @@ function needsVarWrapping(container: t.JSXExpressionContainer): boolean {
   const expr = container.expression;
   if (t.isJSXEmptyExpression(expr)) return false;
 
+  // The plugin reads only a negative number as text; typeof 42 is a value
+  if (
+    t.isUnaryExpression(expr) &&
+    !(expr.operator === '-' && t.isNumericLiteral(expr.argument))
+  ) {
+    return true;
+  }
+
   // Use isStaticExpression to check — if static, no wrapping needed
   const analysis = isStaticExpression(expr, true);
   if (analysis.isStatic) return false;
@@ -592,11 +613,8 @@ function wrapChildrenAttributeInT(
   processedNodes: WeakSet<t.Node>
 ): void {
   if (hasNestedChildren(elementPath.node.children)) return;
-  const attribute = elementPath.node.openingElement.attributes.find(
-    (attr): attr is t.JSXAttribute =>
-      t.isJSXAttribute(attr) &&
-      t.isJSXIdentifier(attr.name, { name: 'children' })
-  );
+  const attribute =
+    elementPath.node.openingElement.attributes.find(isChildrenAttribute);
   const text = t.isStringLiteral(attribute?.value)
     ? t.jsxExpressionContainer(t.stringLiteral(attribute.value.value))
     : attribute?.value;
@@ -614,15 +632,86 @@ function wrapChildrenAttributeInT(
 
 /** Whether the JSX transform emits children for the element, which replace a `children` attribute. */
 function hasNestedChildren(children: t.Node[]): boolean {
-  return children.some((child) => {
-    if (t.isJSXText(child)) {
-      return !(child.value.includes('\n') && /^[ \t\r\n]*$/.test(child.value));
+  return children.some(isEmittedChild);
+}
+
+/** Whether the JSX transform emits a child: it drops a line break with its indentation, and a comment. */
+function isEmittedChild(child: t.Node): boolean {
+  if (t.isJSXText(child)) {
+    return !(child.value.includes('\n') && /^[ \t\r\n]*$/.test(child.value));
+  }
+  return !(
+    t.isJSXExpressionContainer(child) &&
+    t.isJSXEmptyExpression(child.expression)
+  );
+}
+
+function withoutAssertion(expression: t.Expression): t.Expression {
+  return t.isTSAsExpression(expression) ||
+    t.isTSSatisfiesExpression(expression) ||
+    t.isTSNonNullExpression(expression) ||
+    t.isTSTypeAssertion(expression)
+    ? withoutAssertion(expression.expression)
+    : expression;
+}
+
+/**
+ * `<p>{["Hello ", name]}</p>` and `<p children={["Hello ", name]} />` compile
+ * to the same call as `<p>Hello {name}</p>`, so a list that is the only child
+ * becomes the children it lists, without the items React renders nothing
+ * for. A list that leaves fewer than two compiles to a list no written-out
+ * children compile to, and stays one value.
+ */
+function unfoldListChild(node: t.JSXElement | t.JSXFragment): void {
+  const emitted = node.children.filter(isEmittedChild);
+  const attributes = t.isJSXElement(node) ? node.openingElement.attributes : [];
+  const attribute =
+    emitted.length === 0 ? attributes.find(isChildrenAttribute) : undefined;
+  const only = attribute ? attribute.value : emitted[0];
+  if (
+    emitted.length > 1 ||
+    !t.isJSXExpressionContainer(only) ||
+    !t.isExpression(only.expression)
+  ) {
+    return;
+  }
+  const list = withoutAssertion(only.expression);
+  if (!t.isArrayExpression(list)) return;
+  const elements: t.Expression[] = [];
+  for (const element of list.elements) {
+    // A spread or a hole does not say how many children it stands for
+    if (!t.isExpression(element)) return;
+    const item = withoutAssertion(element);
+    if (
+      !t.isBooleanLiteral(item) &&
+      !t.isNullLiteral(item) &&
+      !t.isIdentifier(item, { name: 'undefined' })
+    ) {
+      elements.push(item);
     }
-    return !(
-      t.isJSXExpressionContainer(child) &&
-      t.isJSXEmptyExpression(child.expression)
+  }
+  if (elements.length < 2) return;
+  if (attribute && t.isJSXElement(node)) {
+    attributes.splice(attributes.indexOf(attribute), 1);
+    node.openingElement.selfClosing = false;
+    node.closingElement ??= t.jsxClosingElement(
+      t.cloneNode(node.openingElement.name)
     );
-  });
+  }
+  node.children = elements.map((element) =>
+    t.isJSXElement(element) || t.isJSXFragment(element)
+      ? element
+      : t.jsxExpressionContainer(element)
+  );
+}
+
+function isChildrenAttribute(
+  attribute: t.JSXAttribute | t.JSXSpreadAttribute
+): attribute is t.JSXAttribute {
+  return (
+    t.isJSXAttribute(attribute) &&
+    t.isJSXIdentifier(attribute.name, { name: 'children' })
+  );
 }
 
 function wrapFragmentChildrenInT(

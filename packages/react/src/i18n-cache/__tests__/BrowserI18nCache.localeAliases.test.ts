@@ -58,4 +58,27 @@ describe('BrowserI18nCache locale persistence', () => {
       expect(loadTranslations).toHaveBeenLastCalledWith(locale);
     }
   );
+
+  it('does not read localStorage in a build that does not validate catalog trees', async () => {
+    const config = initializeI18nConfig({
+      defaultLocale: 'en-US',
+      locales: ['en-US', 'en-GB'],
+      projectId: 'test-project',
+      apiKey: 'test-key',
+    });
+    const loadTranslations = vi.fn(async () => ({ existing: 'Built text' }));
+    const cache = new RuntimeTranslationCache({ loadTranslations });
+    await cache.loadTranslations('en-GB');
+    cache.receiveRuntimeTranslation('en-GB', 'runtime', 'Stored text');
+    await vi.advanceTimersByTimeAsync(600);
+
+    // `vite build --mode development`: NODE_ENV is production, and the mode still turns dev hot reload on.
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.spyOn(config, 'isDevHotReloadEnabled').mockReturnValue(true);
+    const built = new RuntimeTranslationCache({ loadTranslations });
+    expect(built.isDevHotReloadJsx()).toBe(false);
+    await expect(built.loadTranslations('en-GB')).resolves.toEqual({
+      existing: 'Built text',
+    });
+  });
 });

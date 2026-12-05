@@ -11,6 +11,10 @@ import { validateExpressionIsNumericLiteral } from '../../utils/validation/valid
 import { validateExpressionIsBooleanLiteral } from '../../utils/validation/validateExpressionIsBooleanLiteral';
 import { isDeriveCall } from './isDeriveCall';
 import { JsxValidationError } from '../jsx-children/errors';
+import {
+  createErrorLocation,
+  createSpreadAttributeError,
+} from '../../utils/errors';
 /**
  * Given a translation component, validate the arguments
  */
@@ -28,6 +32,8 @@ export function validateTranslationComponentArgs(
   children?: JsxChildren;
   hasDeriveContext?: boolean;
   hasDeriveChildren?: boolean;
+  hasDynamicSpread?: boolean;
+  hasDynamicAttrSpread?: boolean;
 } {
   const callExpr = callExprPath.node;
   // Check that there are at least 2 arguments (identifier, args)
@@ -87,9 +93,23 @@ function validateTComponentArgs(
   children?: JsxChildren;
   hasDeriveContext?: boolean;
   hasDeriveChildren?: boolean;
+  hasDynamicSpread?: boolean;
+  hasDynamicAttrSpread?: boolean;
 } {
   const errors: string[] = [];
   const args = argsPath.node;
+
+  const spread = args.properties.find((property) =>
+    t.isSpreadElement(property)
+  );
+  if (spread) {
+    return {
+      errors: [
+        createSpreadAttributeError(GT_COMPONENT_TYPES.T) +
+          createErrorLocation(spread),
+      ],
+    };
+  }
 
   // Validate id
   const idValidation = validateStringProperty(args, 'id');
@@ -136,6 +156,8 @@ function validateTComponentArgs(
     children,
     hasDeriveContext,
     hasDeriveChildren: childrenValidation.containsDerive,
+    hasDynamicSpread: childrenValidation.hasDynamicSpread,
+    hasDynamicAttrSpread: childrenValidation.hasDynamicAttrSpread,
   };
 }
 
@@ -150,6 +172,8 @@ export function validateChildrenProperty(
   value?: JsxChildren;
   hasAutoderive?: boolean;
   containsDerive?: boolean;
+  hasDynamicSpread?: boolean;
+  hasDynamicAttrSpread?: boolean;
 } {
   const errors: string[] = [];
 
@@ -188,6 +212,8 @@ export function validateChildrenProperty(
     value,
     hasAutoderive,
     containsDerive: validation.containsDerive,
+    hasDynamicSpread: validation.hasDynamicSpread,
+    hasDynamicAttrSpread: validation.hasDynamicAttrSpread,
   };
 }
 

@@ -23,6 +23,7 @@ import gtUnplugin from '../index';
 import { findHashTokens, findJsxHashes } from '../internal';
 import type { GTUnpluginOptions } from '../index';
 import { locate, trace } from './sourcePositions';
+import { transformOf } from './transformWithPlugin';
 import {
   assignTranslationsByChunk,
   findChunkHashes,
@@ -72,7 +73,7 @@ import {
   createIdPlaceholder,
   findChunkIds,
   getListName,
-  getMessageShape,
+  getMessageTreeShape,
   minifyChunk,
   minifyHashes,
   pickMinifiedTranslations,
@@ -143,7 +144,7 @@ async function transform(
   options: GTUnpluginOptions = ON,
   { plugins, cwd } = createPlugins(options)
 ): Promise<string | null> {
-  const hook = plugins[0].transform as (
+  const hook = transformOf(plugins[0]) as (
     this: unknown,
     code: string,
     id: string
@@ -3096,6 +3097,21 @@ export const ready = initializeGTSPA({});`,
       ).toMatchObject({ minifiedIds: { hashes: new Map() } });
     });
 
+    it('fails a build given _tagIds as a top-level option', () => {
+      const { plugins } = createPlugins({
+        ...GT_CONFIG,
+        _tagIds: true,
+        experimentalSplitTranslations: { minifyHashes: true },
+      });
+      const { buildStart } = plugins[0];
+      if (typeof buildStart !== 'function') {
+        throw new Error('Expected a buildStart hook');
+      }
+      expect(buildStart).toThrow(
+        'experimentalSplitTranslations.minifyHashes cannot be used with _tagIds'
+      );
+    });
+
     it.each([
       [
         'by chunk, named by token',
@@ -3333,7 +3349,6 @@ export const label = () => t({ context: 'button' })\`Save\`;
 export const notice = msg\`Maintenance tonight\`;
 export const again = msg\`Save\`;
 export const Shared = () => jsx(T, { children: 'Shared by every route' });
-export const Spread = (props) => jsx(T, { ...props, children: 'Spread over' });
 export const Written = () => jsx(T, { _hash: '0123456789abcdef', children: 'Written by hand' });`;
 
     it.each([
@@ -3350,16 +3365,15 @@ export const Written = () => jsx(T, { _hash: '0123456789abcdef', children: 'Writ
           '3638c6269a914b05',
           '0a9725453707110e',
         ];
-        // What reads the unsplit file: the first msg, and the <T> whose
-        // props could carry another hash
+        // What reads the unsplit file: the first msg
         const notice = 'd186602f8b37cd9e';
-        const spread = '8a745136bd12b483';
 
         const options = { ...MINIFIED, precomputeMessages };
         const translations = Object.fromEntries(
-          [...split, notice, spread, '0123456789abcdef', PRINT_TEXT].map(
-            (hash) => [hash, `fr ${hash}`]
-          )
+          [...split, notice, '0123456789abcdef', PRINT_TEXT].map((hash) => [
+            hash,
+            `fr ${hash}`,
+          ])
         );
         const created = createPlugins(options, 'vite', {
           'translations/fr.json': JSON.stringify(translations),
@@ -3392,7 +3406,6 @@ export const Written = () => jsx(T, { _hash: '0123456789abcdef', children: 'Writ
           `_hash: "${notice}"`,
           `_hash: "${SAVE_TEXT}"`,
           `_hash: "${ids.get('0a9725453707110e')}"`,
-          `_hash: "${spread}"`,
           "_hash: '0123456789abcdef'",
         ]);
         expect(unpack(JSON.parse(emitted['assets/index.fr']).t)).toEqual(
@@ -3401,9 +3414,10 @@ export const Written = () => jsx(T, { _hash: '0123456789abcdef', children: 'Writ
         // A message a t template and a msg share is in both files
         expect(JSON.parse(emitted['assets/gt-unsplit.fr'])).toEqual(
           Object.fromEntries(
-            [notice, spread, '0123456789abcdef', PRINT_TEXT, SAVE_TEXT].map(
-              (hash) => [hash, `fr ${hash}`]
-            )
+            [notice, '0123456789abcdef', PRINT_TEXT, SAVE_TEXT].map((hash) => [
+              hash,
+              `fr ${hash}`,
+            ])
           )
         );
       }
@@ -3499,6 +3513,68 @@ export const derived = () => t\`Hello, \${derive(getName())}\`;`,
       );
     });
 
+    it.each([
+      ['by name', `import { T } from 'gt-react';`, 'T'],
+      ['off the namespace', `import * as GT from 'gt-react';`, 'GT.T'],
+    ])(
+      'names a file React Compiler compiled first that renders a <T> imported %s',
+      async (_, imported, name) => {
+        const created = createPlugins(MINIFIED, 'vite', {
+          'translations/fr.json': JSON.stringify({}),
+        });
+        await transform(
+          `import { c as _c } from 'react/compiler-runtime';
+${imported}
+export function App() {
+  const $ = _c(1);
+  return <${name}>Hello</${name}>;
+}`,
+          MINIFIED,
+          created
+        );
+        writeBundle(created.plugins[0].vite as Vite, {
+          'assets/index.js': { code: '', isEntry: true },
+        });
+
+        expect(console.warn).toHaveBeenCalledWith(
+          expect.stringContaining(
+            'Hash minification cannot tell which messages a module reads by a hash computed when the app runs'
+          )
+        );
+      }
+    );
+
+    it.each([
+      ['another name', `import { useLocale } from 'gt-react';`],
+      ['only its type', `import type { T } from 'gt-react';`],
+      ['its type among the names', `import { type T } from 'gt-react';`],
+      ['the namespace', `import * as GT from 'gt-react';`],
+    ])(
+      'does not name a file React Compiler compiled first that imports %s, not <T>',
+      async (_, imported) => {
+        const created = createPlugins(MINIFIED, 'vite', {
+          'translations/fr.json': JSON.stringify({}),
+        });
+        await transform(
+          `import { c as _c } from 'react/compiler-runtime';
+${imported}
+export function Locale({ children }) {
+  const $ = _c(1);
+  return <p>{children}</p>;
+}`,
+          MINIFIED,
+          created
+        );
+        writeBundle(created.plugins[0].vite as Vite, {
+          'assets/index.js': { code: '', isEntry: true },
+        });
+
+        expect(console.warn).not.toHaveBeenCalledWith(
+          expect.stringContaining('Hash minification cannot tell')
+        );
+      }
+    );
+
     it('gives trees that differ only in the names of their values one shape', () => {
       const plural = (name: string) =>
         JSON.parse(
@@ -3508,15 +3584,15 @@ export const derived = () => t\`Hello, \${derive(getName())}\`;`,
             ['when', 'date', 'short'],
           ])
         );
-      expect(getMessageShape(plural('count'))).toBe(
-        getMessageShape(plural('_gt_1'))
+      expect(getMessageTreeShape(plural('count'))).toBe(
+        getMessageTreeShape(plural('_gt_1'))
       );
-      expect(getMessageShape(plural('count'))).toBe(
+      expect(getMessageTreeShape(plural('count'))).toBe(
         '["You have ",["","plural",{"one":[0," file of ",[""]],"other":"files"}],["","date","short"]]'
       );
-      expect(getMessageShape('Save')).toBe('"Save"');
-      expect(getMessageShape(['Save ', ['name']])).not.toBe(
-        getMessageShape(['Save ', ['name', 'number']])
+      expect(getMessageTreeShape('Save')).toBe('"Save"');
+      expect(getMessageTreeShape(['Save ', ['name']])).not.toBe(
+        getMessageTreeShape(['Save ', ['name', 'number']])
       );
     });
 
