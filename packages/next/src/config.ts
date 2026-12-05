@@ -767,52 +767,10 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     props.experimentalSplitTranslations,
     mergedExperimentalCompilerOptions
   );
-  const { hoistThreshold = defaultHoistThreshold } =
-    typeof props.experimentalSplitTranslations === 'object'
-      ? props.experimentalSplitTranslations
-      : {};
-  // experimental.turbo is deprecated in next@15.3.0.
-  // Check for experimental.turbo. If we write to turbopack field, experimental fields will be ignored.
-  // Yet, if there are other resolveAlias fields, we don't want to be ignored either.
-  const experimentalTurbopack = !(
-    turboConfigStable &&
-    (!internalNextConfig.experimental?.turbo ||
-      internalNextConfig.turbopack?.resolveAlias)
-  );
-
-  const pageSegmentsAppDir =
-    splitTranslations && !experimentalTurbopack
-      ? getPageSegmentsAppDir(internalNextConfig)
-      : undefined;
-  const turbopackRoot = pageSegmentsAppDir
-    ? getTurbopackRoot(internalNextConfig)
-    : undefined;
-  const pageSegments: PageSegments | undefined =
-    pageSegmentsAppDir && turbopackRoot
-      ? {
-          appDir: pageSegmentsAppDir,
-          pageExtensions:
-            internalNextConfig.pageExtensions ??
-            (
-              nodeRequire(
-                'next/dist/server/config-shared'
-              ) as typeof import('next/dist/server/config-shared')
-            ).defaultConfig.pageExtensions!,
-        }
-      : undefined;
-
   const swcPluginOptions: Record<string, unknown> = {
     ...compilerOptions,
     autoderiveJsx: loadedConfig.files?.gt?.parsingFlags?.autoderive ?? false,
     ...(splitTranslations && { splitTranslations }),
-    ...(pageSegments && {
-      pageSegments: {
-        ...pageSegments,
-        root: turbopackRoot,
-        pages: findPageFiles(pageSegments),
-        idPrefix: PAGE_ID_PREFIX,
-      },
-    }),
   };
 
   const swcPluginEntry: [string, Record<string, unknown>] | null =
@@ -835,6 +793,15 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
       })
     ),
   };
+
+  // experimental.turbo is deprecated in next@15.3.0.
+  // Check for experimental.turbo. If we write to turbopack field, experimental fields will be ignored.
+  // Yet, if there are other resolveAlias fields, we don't want to be ignored either.
+  const experimentalTurbopack = !(
+    turboConfigStable &&
+    (!internalNextConfig.experimental?.turbo ||
+      internalNextConfig.turbopack?.resolveAlias)
+  );
 
   const userCompiler: NextCompilerConfig = internalNextConfig.compiler ?? {};
   const splitTranslationsCompiler: NextCompilerConfig = {
