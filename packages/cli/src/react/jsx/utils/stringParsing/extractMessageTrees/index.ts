@@ -32,7 +32,7 @@ const traverse = traverseModule.default || traverseModule;
 /**
  * Extracts tagged-template messages written with the `t`, `msg`,
  * `useGT()`, and `getGT()` APIs as message tree updates
- * (`dataFormat: 'MESSAGE_TREE'`).
+ * (`dataFormat: 'MESSAGE_TREE'`, or `'ICU'` for text ICU reads as itself).
  *
  * Supports t`...`, t({ ...options })`...`, the same forms on `msg` plus
  * msg('literal'), and the same forms on a

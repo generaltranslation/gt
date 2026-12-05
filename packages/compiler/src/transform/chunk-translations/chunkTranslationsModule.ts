@@ -16,6 +16,7 @@ import {
   type ChunkTranslationsImport,
 } from './resolveChunkTranslations';
 import type { MessageTree } from '@generaltranslation/icu';
+import { getMessageTreeDataFormat } from 'generaltranslation/id';
 import { createIdPlaceholder, getMessageTreeShape } from './hashMinification';
 
 /** What a file imports from the entry; set on files that can import it. */
@@ -50,7 +51,8 @@ export function canImportChunkTranslations(
  *
  * `tree` is the message of a `t` template. A build with hash minification
  * also keeps it in the unsplit file under its hash when a call site that
- * hashes its message at runtime can read it (see recordRuntimeReader).
+ * hashes its message at runtime can read it (see recordRuntimeReader), and
+ * a build of an app with a dictionary keeps a message of plain text there.
  */
 export function recordChunkHash(
   hash: string,
@@ -64,6 +66,9 @@ export function recordChunkHash(
     return hash;
   }
   build.hashes.add(hash);
+  if (tree !== undefined && getMessageTreeDataFormat(tree) === 'ICU') {
+    (build.plainText ??= new Set()).add(hash);
+  }
   if (!build.minifiedIds) return hash;
   const readers = build.runtimeReaders;
   if (readers && tree !== undefined) {
@@ -74,6 +79,37 @@ export function recordChunkHash(
     if (readers.shapes.has(shape)) build.unsplit.add(hash);
   }
   return createIdPlaceholder(hash);
+}
+
+/** Whether an import names a GT compat entry, the home of the dictionary API. */
+export function isGTCompatSource(source: string): boolean {
+  return Object.values(GT_IMPORT_SOURCES).some(
+    (gtSource) =>
+      source === `${gtSource}/compat` ||
+      source.startsWith(`${gtSource}/compat/`)
+  );
+}
+
+/** Whether a file imports, re-exports or `import()`s a GT compat entry. */
+export function importsGTCompatSource(file: t.File): boolean {
+  let found = false;
+  t.traverseFast(file, (node) => {
+    const source =
+      t.isImportDeclaration(node) ||
+      t.isExportAllDeclaration(node) ||
+      t.isExportNamedDeclaration(node)
+        ? node.source
+        : t.isCallExpression(node) && t.isImport(node.callee)
+          ? node.arguments[0]
+          : undefined;
+    const specifier = t.isStringLiteral(source)
+      ? source.value
+      : t.isTemplateLiteral(source) && source.expressions.length === 0
+        ? source.quasis[0].value.cooked
+        : undefined;
+    if (specifier != null && isGTCompatSource(specifier)) found = true;
+  });
+  return found;
 }
 
 /**

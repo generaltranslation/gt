@@ -84,6 +84,64 @@ describe('collectFiles GTJSON', () => {
     });
   });
 
+  it('keeps the metadata of a dictionary entry and a message that share a hash', async () => {
+    vi.mocked(aggregateInlineTranslations).mockResolvedValue([
+      {
+        dataFormat: 'ICU',
+        source: 'Save',
+        metadata: { id: 'saveButton', hash: 'shared-hash' },
+      },
+      {
+        dataFormat: 'ICU',
+        source: 'Save',
+        metadata: { hash: 'shared-hash', filePaths: ['src/App.tsx'] },
+      },
+    ]);
+
+    const gtFile = await getGtFile(makeSettings({ publish: true }));
+
+    expect(JSON.parse(gtFile!.content)).toEqual({ 'shared-hash': 'Save' });
+    expect(gtFile!.formatMetadata).toEqual({
+      'shared-hash': {
+        id: 'saveButton',
+        hash: 'shared-hash',
+        filePaths: ['src/App.tsx'],
+        dataFormat: 'ICU',
+      },
+    });
+  });
+
+  it('changes the versionId when an id changes, also on an entry a message shares', async () => {
+    const message = {
+      dataFormat: 'ICU' as const,
+      source: 'Save',
+      metadata: { hash: 'shared-hash', filePaths: ['src/App.tsx'] },
+    };
+    const dictionaryEntry = (id: string) => ({
+      dataFormat: 'ICU' as const,
+      source: 'Save',
+      metadata: { id, hash: 'shared-hash' },
+    });
+    const stage = async (updates: Updates) => {
+      vi.mocked(aggregateInlineTranslations).mockResolvedValue(
+        structuredClone(updates)
+      );
+      return (await getGtFile(makeSettings()))!;
+    };
+
+    const versions = [
+      await stage([message]),
+      await stage([dictionaryEntry('saveButton'), message]),
+      await stage([dictionaryEntry('saveButton')]),
+      await stage([dictionaryEntry('save'), message]),
+    ].map((file) => file.versionId);
+
+    expect(versions[0]).toBe(hashStringSync(JSON.stringify(['shared-hash'])));
+    // Removing the message keeps the id the version is identified by
+    expect(versions[2]).toBe(versions[1]);
+    expect(new Set([versions[0], versions[1], versions[3]]).size).toBe(3);
+  });
+
   it('uploads MESSAGE_TREE sources as GTJSON tree values', async () => {
     const tree = 'Save';
     vi.mocked(aggregateInlineTranslations).mockResolvedValue([

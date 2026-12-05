@@ -3,6 +3,7 @@ import * as t from '@babel/types';
 import { templateToMessage } from '@generaltranslation/icu/internal';
 import { warnNonLiteralMsgCallSync } from '../../../../../console/index.js';
 import { extractStringEntryMetadata } from './extractStringEntryMetadata.js';
+import { createMessageUpdate } from './messageUpdate.js';
 import type { ParsingConfig, ParsingOutput } from '../types.js';
 import { formatLocation } from './diagnostics.js';
 
@@ -33,10 +34,11 @@ export function processMsgCall(
     return true;
   }
   if (text === '') return true;
-  output.updates.push({
-    dataFormat: 'MESSAGE_TREE',
-    source: templateToMessage([text], []).tree,
-    metadata: extractStringEntryMetadata({ config, nodeLoc: call.node.loc }),
-  });
+  output.updates.push(
+    createMessageUpdate(
+      templateToMessage([text], []).tree,
+      extractStringEntryMetadata({ config, nodeLoc: call.node.loc })
+    )
+  );
   return true;
 }

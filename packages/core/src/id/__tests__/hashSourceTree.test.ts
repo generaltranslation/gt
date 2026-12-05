@@ -1,5 +1,9 @@
 import { readFileSync } from 'node:fs';
 import type { MessageTree } from '@generaltranslation/icu';
+import {
+  icuToMessage,
+  messageTreeToIcu,
+} from '@generaltranslation/icu/convert';
 import { describe, expect, it } from 'vitest';
 import { hashSource } from '../hashSource';
 import type { MessageTreeHashMetadata } from '../types';
@@ -77,11 +81,59 @@ describe('hashSource with MESSAGE_TREE', () => {
     ).toBe(hashTree(tree));
   });
 
-  it('differs from other formats for the same data', () => {
-    const tree = fixtureTree('plain-literal');
-    expect(tree).toBe('Save');
-    expect(hashTree(tree)).not.toBe(
-      hashSource({ source: 'Save', dataFormat: 'ICU' })
+  it.each([
+    ['Save', {}],
+    ["Don't save", {}],
+    ['Save', { context: 'button' }],
+    ['Read more about pricing', { maxChars: 12 }],
+    ['Delete account', { requiresReview: true }],
+  ] satisfies [string, MessageTreeHashMetadata][])(
+    'hashes plain text %j with %j as the ICU string it reads as',
+    (text, metadata) => {
+      expect(hashTree(text, metadata)).toBe(
+        hashSource({ source: text, dataFormat: 'ICU', ...metadata })
+      );
+    }
+  );
+
+  it('keeps the pre-message-tree hash of plain text', () => {
+    expect(hashTree('Hello, world')).toBe('2aea9d3fbbe982b6');
+  });
+
+  it.each([
+    'Use {braces}',
+    'Close }',
+    'Hello <b>world</b>',
+    'Hi </b>',
+    "It''s",
+    "Arrow '<'",
+    "Arrow '>'",
+  ])('hashes text with ICU syntax %j as a tree', (text) => {
+    expect(hashTree(text)).not.toBe(
+      hashSource({ source: text, dataFormat: 'ICU' })
+    );
+    expect(hashTree(text, {}, (input) => input)).toBe(
+      JSON.stringify({ dataFormat: 'MESSAGE_TREE', source: text })
+    );
+  });
+
+  it('hashes only text that ICU reads as itself as ICU', () => {
+    const alphabet = ['a', "'", '{', '}', '<', '>', '/', '#', ' '];
+    let texts = [''];
+    for (let length = 1; length <= 4; length++) {
+      texts = texts.flatMap((text) => alphabet.map((char) => text + char));
+      for (const text of texts) {
+        if (hashTree(text) !== hashSource({ source: text, dataFormat: 'ICU' }))
+          continue;
+        expect(icuToMessage(text).tree).toBe(text);
+        expect(messageTreeToIcu(text)).toBe(text);
+      }
+    }
+  });
+
+  it('hashes a tree with placeholders as a tree', () => {
+    expect(hashTree(['Hi ', ['name']])).not.toBe(
+      hashSource({ source: 'Hi {name}', dataFormat: 'ICU' })
     );
   });
 

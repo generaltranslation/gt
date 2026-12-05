@@ -6,6 +6,7 @@ import type {
   JsxChildren,
   Variable,
 } from '@generaltranslation/format';
+import type { MessageTree } from '@generaltranslation/icu';
 import { stableStringify as stringify } from '../utils/stableStringify';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
@@ -64,11 +65,29 @@ export function hashSource(
     // Only mixed in when true: false/absent must hash identically to
     // pre-requiresReview versions so existing projects keep their hashes
     ...(requiresReview === true && { requiresReview: true }),
-    ...(dataFormat && { dataFormat }),
+    ...(dataFormat && {
+      dataFormat:
+        dataFormat === 'MESSAGE_TREE'
+          ? getMessageTreeDataFormat(source as MessageTree)
+          : dataFormat,
+    }),
     ...(fileFormat && { fileFormat }),
   };
   const stringifiedData = stringify(sanitizedData);
   return hashFunction(stringifiedData);
+}
+
+/**
+ * The data format a message tree is stored, hashed and translated in: text
+ * that ICU reads as itself, with no braces, tags or quoting apostrophes, is
+ * that ICU string, so it keeps the key and translations it had as one.
+ */
+export function getMessageTreeDataFormat(
+  tree: MessageTree
+): 'ICU' | 'MESSAGE_TREE' {
+  return typeof tree === 'string' && !/[{}]|<[A-Za-z/]|'['<>]/.test(tree)
+    ? 'ICU'
+    : 'MESSAGE_TREE';
 }
 
 type SanitizedVariable = Omit<Variable, 'i'>;

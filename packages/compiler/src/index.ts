@@ -10,7 +10,10 @@ import {
   validateGTConfig,
 } from 'generaltranslation/config-schema';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
-import { GT_MESSAGE_IMPORT_SOURCES } from 'generaltranslation/internal';
+import {
+  defaultDictionaryPaths,
+  GT_MESSAGE_IMPORT_SOURCES,
+} from 'generaltranslation/internal';
 
 // Core modules
 import { GTConfig, PluginConfig } from './config/pluginConfig';
@@ -38,6 +41,8 @@ import {
 import {
   canImportChunkTranslations,
   finishChunkTranslationsFile,
+  isGTCompatSource,
+  importsGTCompatSource,
   recordRuntimeReader,
   wrapDynamicImports,
 } from './transform/chunk-translations/chunkTranslationsModule';
@@ -316,6 +321,12 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
           previous: splitTranslations?.previous,
         }),
         minifyHashes: getMinifyHashes(splitTranslations?.minifyHashes),
+        dictionary:
+          // GTConfig types leave out `dictionary`, which the file holds as a path.
+          (loadedGTConfig !== undefined && 'dictionary' in loadedGTConfig) ||
+          defaultDictionaryPaths.some((file) =>
+            fs.existsSync(path.join(process.cwd(), file))
+          ),
       });
     };
     const chunkTranslationsResolution = getChunkTranslations(splitTranslations)
@@ -443,6 +454,14 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
             allowImportExportEverywhere: true,
             allowReturnOutsideFunction: true,
           });
+          // The app's own imports, which a bundler that externalizes a package or resolves it first keeps from resolveId below
+          if (
+            chunkTranslations &&
+            !chunkTranslations.dictionary &&
+            importsGTCompatSource(ast)
+          ) {
+            chunkTranslations.dictionary = true;
+          }
           // Without automatic injection the JSX passes act only on translation components, so a file that imports none has nothing for them
           const readsJsx =
             state.settings.enableAutoJsxInjection ||
@@ -600,6 +619,16 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
       plugin.enforce = 'pre';
     }
     if (!chunkTranslations || !gtFiles) return plugin;
+
+    // Every import the bundler resolves, a dynamic one or a dependency's too, reaches this first; one of a compat entry means the app has a dictionary
+    const build = chunkTranslations;
+    plugin.resolveId = {
+      order: 'pre',
+      handler(source: string) {
+        if (isGTCompatSource(source)) build.dictionary = true;
+        return null;
+      },
+    } as UnpluginOptions['resolveId'];
 
     // What writes the startup script of each entry chunk the last build wrote, by its file
     let startupScripts = new Map<string, (base: string) => string>();

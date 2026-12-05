@@ -88,27 +88,39 @@ export async function collectFiles(
         const { hash } = metadata;
         if (hash) {
           fileData[hash] = source;
-          fileMetadata[hash] = metadata;
+          // A dictionary entry and a message with the same text share a hash; keep the metadata of both.
+          fileMetadata[hash] = {
+            ...(fileMetadata[hash] as Record<string, unknown>),
+            ...metadata,
+          };
         }
       }
       reactComponents = updates.length;
       // Version identity includes which components effectively require
-      // review, so config-only review changes produce a new source version.
-      // When nothing requires review this reduces to the legacy key-only
-      // hash, keeping existing projects' version IDs stable.
+      // review, so config-only review changes produce a new source version,
+      // and the id of each entry that has one, so a change to a dictionary
+      // id is uploaded even when its entry shares the hash of a message.
+      // Without either this reduces to the legacy key-only hash, keeping
+      // existing projects' version IDs stable.
       const sortedKeys = Object.keys(fileData).sort();
       const reviewRequiredKeys = sortedKeys.filter(
         (key) =>
           (fileMetadata[key] as { requires_review?: boolean })
             ?.requires_review === true
       );
-      const versionId = reviewRequiredKeys.length
-        ? hashStringSync(
-            JSON.stringify(sortedKeys) +
-              '\u0000requiresReview\u0000' +
-              JSON.stringify(reviewRequiredKeys)
-          )
-        : hashStringSync(JSON.stringify(sortedKeys));
+      const ids = sortedKeys.flatMap((key) => {
+        const { id } = fileMetadata[key] as { id?: string };
+        return id === undefined ? [] : [[key, id]];
+      });
+      let versionSource = JSON.stringify(sortedKeys);
+      if (reviewRequiredKeys.length) {
+        versionSource +=
+          '\u0000requiresReview\u0000' + JSON.stringify(reviewRequiredKeys);
+      }
+      if (ids.length) {
+        versionSource += '\u0000ids\u0000' + JSON.stringify(ids);
+      }
+      const versionId = hashStringSync(versionSource);
       files.push({
         fileName: TEMPLATE_FILE_NAME,
         content: JSON.stringify(fileData),

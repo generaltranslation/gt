@@ -4,7 +4,7 @@
     "template": "t`Save`",
     "options": {},
     "tree": "Save",
-    "hash": "ab72d114d0d156a9"
+    "hash": "762fcce45b65eea9"
   },
   {
     "name": "context",
@@ -13,7 +13,7 @@
       "context": "button"
     },
     "tree": "Save",
-    "hash": "3638c6269a914b05"
+    "hash": "98c53370a6119642"
   },
   {
     "name": "one-argument",
@@ -29,7 +29,7 @@
       "maxChars": 12
     },
     "tree": "Read more about pricing",
-    "hash": "ebb62b7d36df296e"
+    "hash": "7e2394b8fce0e7e1"
   },
   {
     "name": "max-chars-negative",
@@ -38,7 +38,7 @@
       "maxChars": -12
     },
     "tree": "Read more about pricing",
-    "hash": "ebb62b7d36df296e"
+    "hash": "7e2394b8fce0e7e1"
   },
   {
     "name": "nested-plural-pound-select",
@@ -322,6 +322,6 @@
       "requiresReview": true
     },
     "tree": "Delete account",
-    "hash": "dedfcaa38764e985"
+    "hash": "e17c3ee00d07552d"
   }
 ]
