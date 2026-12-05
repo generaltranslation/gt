@@ -44,29 +44,30 @@ tree, uncommitted changes included. The report is printed and written to
    mean of the head's samples to the base's. Request times are bimodal (some
    requests pay for a garbage collection), which makes a median jump between
    modes. The interval comes from a two-level bootstrap
-   (rounds, then samples within each round). A benchmark with several
+   (rounds, then samples within each round; a page's base and head requests
+   are drawn as the pairs they were measured in). A benchmark with several
    measures reports their geometric mean as its headline. Changes under 2% are
    reported as noise; a row is flagged when the change is over the threshold
    and the interval excludes zero.
 
 ## Options
 
-| Flag                    | Default                    | Meaning                                                                                            |
-| ----------------------- | -------------------------- | -------------------------------------------------------------------------------------------------- |
-| `--base <ref>`          | `origin/samsara`           | Compare against the merge base of this ref and `HEAD`                                              |
-| `--rounds <n>`          | `5`                        | Rounds of fresh processes                                                                          |
-| `--pairs <n>`           | `30`                       | Base/head request pairs per page per round                                                         |
-| `--warmup <n>`          | `20`                       | Unmeasured requests per page per server per round                                                  |
-| `--node-samples <n>`    | `25`                       | Timed batches per node process                                                                     |
-| `--threshold <percent>` | `10`                       | Flag slowdowns above this                                                                          |
-| `--only <id,...>`       | all                        | Run only these benchmarks                                                                          |
-| `--work-dir <dir>`      | `$TMPDIR/gt-runtime-bench` | Where worktrees, tarballs, apps and results go                                                     |
-| `--out <dir>`           | `<work dir>/results`       | Where the report goes                                                                              |
-| `--install-head`        | off                        | Run `pnpm install` in the head checkout first                                                      |
-| `--keep-base`           | off                        | Keep the base worktree for the next run                                                            |
-| `--refs-from <dir>`     | none                       | Reuse the packed refs of an earlier run (restoring a removed base checkout); rebuild only the apps |
-| `--skip-build`          | off                        | Measure the apps an earlier run built                                                              |
-| `--port <n>`            | `3901`                     | Base server port; the head uses the next one                                                       |
+| Flag                    | Default                    | Meaning                                                                                                                                 |
+| ----------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `--base <ref>`          | `origin/samsara`           | Compare against the merge base of this ref and `HEAD`                                                                                   |
+| `--rounds <n>`          | `5`                        | Rounds of fresh processes                                                                                                               |
+| `--pairs <n>`           | `30`                       | Base/head request pairs per page per round                                                                                              |
+| `--warmup <n>`          | `20`                       | Unmeasured requests per page per server per round                                                                                       |
+| `--node-samples <n>`    | `25`                       | Timed batches per node process                                                                                                          |
+| `--threshold <percent>` | `10`                       | Flag slowdowns above this                                                                                                               |
+| `--only <id,...>`       | all                        | Run only these benchmarks                                                                                                               |
+| `--work-dir <dir>`      | `$TMPDIR/gt-runtime-bench` | Where worktrees, tarballs, apps and results go                                                                                          |
+| `--out <dir>`           | `<work dir>/results`       | Where the report goes                                                                                                                   |
+| `--install-head`        | off                        | Run `pnpm install` in the head checkout first                                                                                           |
+| `--keep-base`           | off                        | Keep the base worktree for the next run                                                                                                 |
+| `--refs-from <dir>`     | none                       | Reuse the packed refs of an earlier run (restoring a removed base checkout; the head checkout must be unchanged); rebuild only the apps |
+| `--skip-build`          | off                        | Measure the apps an earlier run built                                                                                                   |
+| `--port <n>`            | `3901`                     | Base server port; the head uses the next one                                                                                            |
 
 ## Benchmarks
 
@@ -93,7 +94,9 @@ A benchmark is a `Benchmark` (`harness/types.ts`) exported as `benchmark` from
   of rendered markers fails the row, which catches messages that fall back to
   source text. A
   `node` measure names an entry that calls `runNodeBench(operation)` from
-  `bench-kit/node` once; `env` sets environment variables for its process.
+  `bench-kit/node` once; `operations` and `operation` say how many of what one
+  call of `operation` performs (for example 8 requests), so the report shows
+  the cost of one, and `env` sets environment variables for its process.
   The program is bundled with external packages, so it imports
   `next/server.js` rather than `next/server`. It should check its output once
   (translated, or the expected response) and throw otherwise.

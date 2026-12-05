@@ -261,6 +261,8 @@ await benchMiddleware(
 );
 `;
 
+const requestCount = 8;
+
 export const benchmark: Benchmark = {
   id: 'middleware',
   title: '`createNextMiddleware()` per request',
@@ -274,13 +276,17 @@ export const benchmark: Benchmark = {
   measures: [
     {
       kind: 'node',
-      label: '8 requests, default routing',
+      label: `${requestCount} requests, default routing`,
       entry: 'node/middleware/default.ts',
+      operations: requestCount,
+      operation: 'request',
     },
     {
       kind: 'node',
-      label: '8 requests, `pathConfig` localized paths',
+      label: `${requestCount} requests, \`pathConfig\` localized paths`,
       entry: 'node/middleware/path-config.ts',
+      operations: requestCount,
+      operation: 'request',
     },
   ],
 };

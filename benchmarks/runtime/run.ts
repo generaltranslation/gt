@@ -24,7 +24,7 @@ import {
 import {
   buildRef,
   checkoutBase,
-  describeRef,
+  fingerprintRef,
   prepareRef,
   removeBaseCheckout,
   resolveMergeBase,
@@ -128,6 +128,11 @@ function prepare(): Record<RefName, BuiltApp> {
         base: readStoredRef(resolve(refsFrom), 'base'),
       }
     : prepareRefs();
+  if (refsFrom && fingerprintRef(repoRoot) !== refs.head.fingerprint) {
+    throw new Error(
+      `${refsFrom} holds no head build of this checkout's packages, whose CLI the head app would run; run without --refs-from`
+    );
+  }
   // The base app runs the base's own CLI, so a reused base checkout that cleanup removed is restored from the saved build cache.
   const restored =
     refsFrom !== undefined && !existsSync(cliEntry(refs.base.root));
@@ -234,7 +239,7 @@ async function main(): Promise<void> {
   const summaries = summarize(benchmarks, results);
   const markdown = renderMarkdown(summaries, {
     base: apps.base.ref.label,
-    head: options['skip-build'] ? apps.head.ref.label : describeRef(repoRoot),
+    head: apps.head.ref.label,
     rounds,
     threshold,
     durationMs: Date.now() - started,

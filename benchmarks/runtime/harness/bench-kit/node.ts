@@ -23,8 +23,8 @@ async function runBatch(
 
 /**
  * Times `operation` in batches sized to `BENCH_SAMPLE_MS` after a
- * `BENCH_WARMUP_MS` warmup, and prints each batch's milliseconds per 1000
- * operations for the runner.
+ * `BENCH_WARMUP_MS` warmup, and prints each batch's microseconds per
+ * call of `operation` for the runner.
  */
 export async function runNodeBench(operation: () => unknown): Promise<void> {
   const samples = readNumber('BENCH_SAMPLES', 25);

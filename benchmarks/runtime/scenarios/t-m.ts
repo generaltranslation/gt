@@ -118,7 +118,19 @@ import { messages } from '../../components/t-m/m-messages';`,
     ),
   }),
   measures: [
-    { kind: 'node', label: 't (gt-i18n)', entry: 'node/t-m/t.ts' },
-    { kind: 'node', label: 'm (gt-i18n)', entry: 'node/t-m/m.ts' },
+    {
+      kind: 'node',
+      label: 't (gt-i18n)',
+      entry: 'node/t-m/t.ts',
+      operations: count,
+      operation: 'message',
+    },
+    {
+      kind: 'node',
+      label: 'm (gt-i18n)',
+      entry: 'node/t-m/m.ts',
+      operations: count,
+      operation: 'message',
+    },
   ],
 };

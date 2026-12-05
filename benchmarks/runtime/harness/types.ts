@@ -16,6 +16,9 @@ export type NodeMeasure = {
   label: string;
   /** App-relative path of the entry file, one of the benchmark's `files`. */
   entry: string;
+  /** How many of `operation` one call of the timed function performs, so the report shows the cost of one. */
+  operations: number;
+  operation: string;
   env?: Record<string, string>;
 };
 

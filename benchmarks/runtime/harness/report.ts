@@ -40,7 +40,12 @@ export function summarize(
         })),
       };
     }
-    const estimates = estimate(own.map((result) => result.rounds));
+    const estimates = estimate(
+      own.map((result) => ({
+        rounds: result.rounds,
+        paired: result.measure.kind === 'http',
+      }))
+    );
     return {
       id: benchmark.id,
       title: benchmark.title,
@@ -128,10 +133,13 @@ export function renderMarkdown(
   for (const summary of summaries) {
     for (const { label, result } of summary.measures) {
       if (result.error) continue;
-      const unit =
-        result.measure.kind === 'http' ? 'ms/request' : 'ms/1000 calls';
+      const { measure } = result;
+      const cost = (ref: 'base' | 'head') =>
+        measure.kind === 'http'
+          ? `${pooledMean(result.rounds, ref).toFixed(3)} ms/request`
+          : `${(pooledMean(result.rounds, ref) / measure.operations).toFixed(3)} µs/${measure.operation}`;
       lines.push(
-        `| ${summary.title} › ${label} | ${result.measure.kind} | ${pooledMean(result.rounds, 'base').toFixed(3)} ${unit} | ${pooledMean(result.rounds, 'head').toFixed(3)} ${unit} |`
+        `| ${summary.title} › ${label} | ${measure.kind} | ${cost('base')} | ${cost('head')} |`
       );
     }
   }

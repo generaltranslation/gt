@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
@@ -16,6 +17,8 @@ export type PreparedRef = {
   name: RefName;
   sha: string;
   label: string;
+  /** The packages and lockfile, committed and uncommitted, that the tarballs and CLI were built from. */
+  fingerprint: string;
   root: string;
   tarballs: Record<string, string>;
 };
@@ -37,6 +40,20 @@ export function describeRef(root: string): string {
     quiet: true,
   }).trim();
   return dirty ? `${sha}+dirty` : sha;
+}
+
+export function fingerprintRef(root: string): string {
+  const inputs = ['packages', 'pnpm-lock.yaml'];
+  const trees = run(
+    'git',
+    ['rev-parse', ...inputs.map((input) => `HEAD:${input}`)],
+    { cwd: root, quiet: true }
+  );
+  const diff = run('git', ['diff', 'HEAD', '--binary', '--', ...inputs], {
+    cwd: root,
+    quiet: true,
+  });
+  return createHash('sha256').update(trees).update(diff).digest('hex');
 }
 
 export function checkoutBase(
@@ -179,5 +196,12 @@ export function prepareRef(options: {
     options.root,
     join(options.workDir, options.name, 'tarballs')
   );
-  return { name: options.name, sha, label, root: options.root, tarballs };
+  return {
+    name: options.name,
+    sha,
+    label,
+    fingerprint: fingerprintRef(options.root),
+    root: options.root,
+    tarballs,
+  };
 }
