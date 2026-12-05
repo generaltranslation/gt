@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react';
+import type { SharedGTProviderProps } from 'gt-react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { mockBrowserGTProvider, mockRouter } = vi.hoisted(() => ({
@@ -15,8 +16,7 @@ const { mockBrowserGTProvider, mockRouter } = vi.hoisted(() => ({
 vi.mock('gt-react', () => ({ GTProvider: mockBrowserGTProvider }));
 vi.mock('next/router', () => ({ default: mockRouter }));
 
-type Conditions = { locale: string; region?: string; enableI18n?: boolean };
-type ProviderProps = Conditions & { _reload: (conditions: Conditions) => void };
+type Reload = NonNullable<SharedGTProviderProps['_reload']>;
 
 async function loadGTProvider(nextI18nRouting: 'true' | 'false') {
   vi.stubEnv('_GENERALTRANSLATION_NEXT_I18N_ROUTING', nextI18nRouting);
@@ -25,8 +25,8 @@ async function loadGTProvider(nextI18nRouting: 'true' | 'false') {
 
 async function renderReload() {
   const GTProvider = (await loadGTProvider('true')) as unknown as (
-    props: Conditions
-  ) => ReactElement<ProviderProps>;
+    props: Pick<SharedGTProviderProps, 'locale'>
+  ) => ReactElement<{ _reload: Reload }>;
   const element = GTProvider({ locale: 'fr' });
   expect(element.type).toBe(mockBrowserGTProvider);
   return element.props._reload;
