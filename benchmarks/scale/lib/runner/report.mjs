@@ -142,6 +142,18 @@ export function reportRows(results) {
   return rows;
 }
 
+function swcPluginWarning(base, head) {
+  if (
+    base?.sourceTree &&
+    head?.sourceTree &&
+    base.sourceTree !== head.sourceTree &&
+    base.wasmSha256 === head.wasmSha256
+  ) {
+    return `Warning: base and head packed the same SWC plugin (sha256 ${base.wasmSha256.slice(0, 12)}) although \`packages/next/swc-plugin\` differs between them.`;
+  }
+  return undefined;
+}
+
 export function markdownReport(results) {
   const { meta, sources, manifests } = results;
   const outcome = (side) => {
@@ -160,6 +172,9 @@ export function markdownReport(results) {
         (side) =>
           `${side === 'base' ? 'Base' : 'Head'} \`withGTConfig()\` options: \`${JSON.stringify(sources[side].gtConfig)}\`.`
       ),
+    ...[
+      swcPluginWarning(sources.base.swcPlugin, sources.head.swcPlugin),
+    ].filter(Boolean),
     '',
     `Correctness: base ${outcome('base')}, head ${outcome('head')}.`,
     '',

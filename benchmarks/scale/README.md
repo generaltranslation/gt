@@ -22,7 +22,7 @@ Everything here is generated: copy, component names and translations are invente
 | `layoutEntries`        | 12    | 40     | 120    | Entries in the shared root layout (header, sidebar, footer) |
 | **Entries (seed 1)**   | 148   | 2,400  | 15,971 | Keys in the CLI's `en.json`                                 |
 
-Override any parameter with `--set key=value` (ranges as `--set entriesPerComponent=4,8`).
+Override any parameter with `--set key=value` (ranges as `--set entriesPerComponent=4,8`). Values are validated, and a profile must leave at least one dynamic and one static leaf page.
 
 Each prerendered page in a non-default locale stores that locale's whole catalog in its HTML, its `.rsc` file and its segment files, about 14 MB per page in `large`. So `large` makes 95% of leaf pages dynamic: 27 of its 220 routes prerender (home, 16 section pages, 10 leaf pages), which is 11 GB of `.next` per side. At the earlier ratio of 0.3 it was 62 GB per side.
 
@@ -65,7 +65,7 @@ node benchmarks/scale/run.mjs --profile medium --head .   # current checkout as-
 
 ### What it does
 
-1. **Sources.** Each ref resolves to a SHA. Each distinct SHA gets a detached worktree at `<work-dir>/src/<sha12>` (reused when it is already at that SHA), `pnpm install --frozen-lockfile`, and `turbo run build --filter=gt-next... --filter=gt...`. The SWC plugin's cargo `target/` is seeded from the current checkout or the previous worktree, so `swc_core` compiles once. gt-next and its `workspace:` dependency closure, read from that worktree's `packages/*/package.json`, are packed into `<work-dir>/tarballs/<sha12>/` (reused per SHA). When both refs are the same SHA, both sides use the same tarballs.
+1. **Sources.** Each ref resolves to a SHA. Each distinct SHA gets a detached worktree at `<work-dir>/src/<sha12>` (reused when it is already at that SHA), `pnpm install --frozen-lockfile`, and `turbo run build --filter=gt-next... --filter=gt...`. The SWC plugin's cargo `target/` is seeded from the current checkout or the previous worktree, so `swc_core` compiles once. The plugin package itself is then cleaned so it rebuilds from that worktree's sources, and the report warns when base and head pack the same plugin `.wasm` although their `packages/next/swc-plugin` sources differ (a change outside the compiled code, such as tests or Cargo metadata, also does that). gt-next and its `workspace:` dependency closure, read from that worktree's `packages/*/package.json`, are packed into `<work-dir>/tarballs/<sha12>/` (reused per SHA). When both refs are the same SHA, both sides use the same tarballs.
 2. **Apps.** `generateApp()` writes `<work-dir>/apps/<profile>-template`, which is copied to `-base` and `-head`. Each copy pins `gt-next` and every closure package (via `pnpm.overrides`) to its side's tarballs and installs with `pnpm install --ignore-workspace --config.enable-global-virtual-store=false --no-frozen-lockfile`. The head install starts from the base lockfile, so third-party versions match unless the gt packages' own dependencies differ. `generateTranslations()` then runs each side's own gt CLI, so translation keys come from that ref's hashing.
 3. **Measurements**, below.
 4. **Output.** `<out>/<profile>-<timestamp>.json` (raw samples, summaries, environment, refs, manifests) and `.md` (the table, also printed and appended to `$GITHUB_STEP_SUMMARY`). Subprocess logs go to `<work-dir>/logs/<timestamp>/`.

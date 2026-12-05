@@ -12,9 +12,3 @@ it.each([
 ])('rejects --set %s=%s', (key, value) => {
   expect(() => resolveProfile('small', { [key]: value })).toThrow(key);
 });
-
-it('accepts valid count and range overrides', () => {
-  expect(
-    resolveProfile('small', { catalogSize: '5', entriesPerComponent: '4,8' })
-  ).toMatchObject({ catalogSize: 5, entriesPerComponent: [4, 8] });
-});

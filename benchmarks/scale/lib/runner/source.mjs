@@ -172,19 +172,6 @@ function readPackedClosure(tarballDir) {
   return packed.every((pkg) => existsSync(pkg.tarball)) ? packed : undefined;
 }
 
-export function checkSwcPlugins(base, head) {
-  if (
-    base.sourceTree &&
-    head.sourceTree &&
-    base.sourceTree !== head.sourceTree &&
-    base.wasmSha256 === head.wasmSha256
-  ) {
-    throw new Error(
-      `Base and head built the same SWC plugin (sha256 ${base.wasmSha256}) although packages/next/swc-plugin differs between them.`
-    );
-  }
-}
-
 export async function prepareSource({
   repoRoot,
   workDir,

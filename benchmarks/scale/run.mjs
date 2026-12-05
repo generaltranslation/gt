@@ -38,7 +38,6 @@ import {
 import { markdownReport } from './lib/runner/report.mjs';
 import { startServer } from './lib/runner/server.mjs';
 import {
-  checkSwcPlugins,
   prepareSource,
   removeWorktree,
   resolveSource,
@@ -122,7 +121,6 @@ async function main() {
     ...prepared.get(refs[side].id),
     ref: refs[side].ref,
   }));
-  checkSwcPlugins(sources.base.swcPlugin, sources.head.swcPlugin);
 
   const appsDir = join(workDir, 'apps');
   const templateDir = join(appsDir, `${profile.name}-template`);
