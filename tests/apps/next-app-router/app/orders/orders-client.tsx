@@ -1,14 +1,26 @@
 'use client';
 
-import { T } from 'gt-next';
+import { useState } from 'react';
+import { LocaleSelector, T, useGT } from 'gt-next';
 
 export function OrdersClient() {
+  const t = useGT();
+  const [draft, setDraft] = useState('');
+
   return (
     <section className='panel'>
       <p className='label'>Client component of the orders page</p>
+      <LocaleSelector />
       <T>
         <p>This paragraph is translated in a client component of one page.</p>
       </T>
+      <p>{t`A string from useGT in a client component of one page.`}</p>
+      <input
+        id='draft'
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+      />
+      <button type='button'>{t({ context: 'button' })`Save`}</button>
     </section>
   );
 }

@@ -1458,6 +1458,8 @@ describe('package entries', () => {
       internal: [
         'findHashTokens',
         'findJsxHashes',
+        'findTemplateHashes',
+        'findUnhashedTemplateHeads',
         'moveSourceMapFile',
         'trackReplacements',
       ],

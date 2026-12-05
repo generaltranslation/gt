@@ -17,8 +17,14 @@ const CLIENT_T = '99a780efcbb529ab';
 const ORDERS_SERVER_T = '6862956fa8dc0a94';
 const ORDERS_CLIENT_T = '229506742cacee12';
 const SHARED_T = '07f79b1e4ceebb32';
-// useGT() hashes at runtime, so its translation is always the root's.
 const USE_GT = 'dcec2ca4a53c4f6c';
+const ORDERS_USE_GT = '93b72f7a2f8eaa28';
+const ORDERS_SAVE = '3638c6269a914b05';
+const SHARED_USE_GT = '1b4b6064dabee028';
+const ORDERS_SERVER_USE_GT = '3605bcd087c0fb6c';
+// Hashed in the orders page, and built at runtime by a t passed to a client
+// component of / in another file.
+const SHIPPED = 'b960bc8c3cab98b4';
 const SERVER_TEXT = 'Ce paragraphe est traduit dans un composant serveur React';
 const READY_MS = 30_000;
 // What next@16.2.9 sends when a <Link> on / navigates to /orders: the root
@@ -129,7 +135,7 @@ function readTranslations(payload) {
       }
     }
   }
-  const rootIndex = found.findIndex((hashes) => hashes.includes(USE_GT));
+  const rootIndex = found.findIndex((hashes) => hashes.includes(SHARED_T));
   return {
     rootSet: found[rootIndex] ?? [],
     seeds: found.filter((_, index) => index !== rootIndex),
@@ -163,7 +169,8 @@ function check(name, passed, detail = '') {
 }
 
 const same = (a, b) => [...a].sort().join() === [...b].sort().join();
-const text = (hash) => catalog[hash]?.c;
+const text = (hash) =>
+  typeof catalog[hash] === 'string' ? catalog[hash] : catalog[hash]?.c;
 const catalogWithout = (...hashes) =>
   Object.keys(catalog).filter((hash) => !hashes.includes(hash));
 
@@ -175,10 +182,20 @@ if (existsSync(distDir)) {
 }
 
 check(
-  'the catalog holds every <T> of both pages',
-  [SERVER_T, CLIENT_T, ORDERS_SERVER_T, ORDERS_CLIENT_T, SHARED_T].every(
-    (hash) => hash in catalog
-  )
+  'the catalog holds every <T> and useGT() message of both pages',
+  [
+    SERVER_T,
+    CLIENT_T,
+    ORDERS_SERVER_T,
+    ORDERS_CLIENT_T,
+    SHARED_T,
+    USE_GT,
+    ORDERS_USE_GT,
+    ORDERS_SAVE,
+    SHARED_USE_GT,
+    ORDERS_SERVER_USE_GT,
+    SHIPPED,
+  ].every((hash) => hash in catalog)
 );
 if (failed) process.exit(1);
 
@@ -201,29 +218,41 @@ try {
     const byPage = split && bundler === 'turbopack';
 
     check(
-      `${name}: renders every <T> of / in French`,
+      `${name}: renders every <T> and useGT() message of / in French`,
       home.markup.includes(SERVER_TEXT) &&
-        [CLIENT_T, SHARED_T].every((hash) => home.markup.includes(text(hash)))
+        [CLIENT_T, SHARED_T, USE_GT, SHARED_USE_GT, SHIPPED].every((hash) =>
+          home.markup.includes(text(hash))
+        )
     );
     check(
-      `${name}: renders every <T> of /orders in French`,
-      [ORDERS_SERVER_T, ORDERS_CLIENT_T, SHARED_T].every((hash) =>
-        orders.markup.includes(text(hash))
-      )
+      `${name}: renders every <T> and useGT() message of /orders in French`,
+      [
+        ORDERS_SERVER_T,
+        ORDERS_CLIENT_T,
+        SHARED_T,
+        ORDERS_USE_GT,
+        ORDERS_SAVE,
+        SHARED_USE_GT,
+        ORDERS_SERVER_USE_GT,
+        SHIPPED,
+      ].every((hash) => orders.markup.includes(text(hash)))
     );
 
-    const serverOnly = split ? [SERVER_T, ORDERS_SERVER_T] : [];
+    const serverOnly = split
+      ? [SERVER_T, ORDERS_SERVER_T, ORDERS_SERVER_USE_GT]
+      : [];
+    const ordersOwn = [ORDERS_CLIENT_T, ORDERS_USE_GT, ORDERS_SAVE];
     check(
       `${name}: / sends ${
         !split
           ? 'every translation'
           : byPage
-            ? 'every translation but those of server <T> and of the client <T> of /orders'
-            : 'every translation but those of server <T>'
+            ? 'every translation but those only servers render and those only the client components of /orders render'
+            : 'every translation but those only servers render'
       }`,
       same(
         home.sent,
-        catalogWithout(...serverOnly, ...(byPage ? [ORDERS_CLIENT_T] : []))
+        catalogWithout(...serverOnly, ...(byPage ? ordersOwn : []))
       ),
       `sent ${home.sent.join(', ')}`
     );
@@ -233,30 +262,32 @@ try {
       `root ${navigation.rootSet.join(', ')}`
     );
     check(
-      `${name}: / and a navigation from it to /orders send every client <T> of /orders`,
-      [ORDERS_CLIENT_T, SHARED_T].every(
+      `${name}: / and a navigation from it to /orders send every client message of /orders`,
+      [...ordersOwn, SHARED_T, SHARED_USE_GT, SHIPPED].every(
         (hash) =>
           home.rootSet.includes(hash) || navigation.seeds.flat().includes(hash)
       )
     );
     if (byPage) {
       check(
-        `${name}: / seeds the translation only its client component uses`,
-        !home.rootSet.includes(CLIENT_T) && same(home.seeds.flat(), [CLIENT_T]),
+        `${name}: / seeds the translations only its client component uses`,
+        !home.rootSet.includes(CLIENT_T) &&
+          same(home.seeds.flat(), [CLIENT_T, USE_GT]),
         `root ${home.rootSet.join(', ')}; seeds ${home.seeds.join(' | ')}`
       );
       check(
-        `${name}: /orders and a navigation to it seed the translation only its client component uses`,
+        `${name}: /orders and a navigation to it seed the translations only its client component uses`,
         !orders.rootSet.includes(ORDERS_CLIENT_T) &&
-          same(orders.seeds.flat(), [ORDERS_CLIENT_T]) &&
-          same(navigation.seeds.flat(), [ORDERS_CLIENT_T]),
+          same(orders.seeds.flat(), ordersOwn) &&
+          same(navigation.seeds.flat(), ordersOwn),
         `seeds ${orders.seeds.join(' | ')}; navigation seeds ${navigation.seeds.join(' | ')}`
       );
       check(
-        `${name}: the root sends the translation both pages use, and no seed does`,
-        [home, orders].every(
-          ({ rootSet, seeds }) =>
-            rootSet.includes(SHARED_T) && !seeds.flat().includes(SHARED_T)
+        `${name}: the root sends the translations both pages use, and no seed does`,
+        [home, orders].every(({ rootSet, seeds }) =>
+          [SHARED_T, SHARED_USE_GT, SHIPPED].every(
+            (hash) => rootSet.includes(hash) && !seeds.flat().includes(hash)
+          )
         )
       );
     } else {

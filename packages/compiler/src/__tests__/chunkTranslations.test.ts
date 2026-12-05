@@ -20,7 +20,12 @@ import { decode, encode } from '@jridgewell/sourcemap-codec';
 import MagicString from 'magic-string';
 import type { UnpluginContextMeta, UnpluginOptions } from 'unplugin';
 import gtUnplugin from '../index';
-import { findHashTokens, findJsxHashes } from '../internal';
+import {
+  findHashTokens,
+  findJsxHashes,
+  findTemplateHashes,
+  findUnhashedTemplateHeads,
+} from '../internal';
 import type { GTUnpluginOptions } from '../index';
 import { locate, trace } from './sourcePositions';
 import { transformOf } from './transformWithPlugin';
@@ -563,6 +568,26 @@ export const { a } = await import(\`./a.js\`);`,
           `t({$_hash:"${HELLO}"})\`Hello\`;m({$_hash:'${HELLO}',$_tree:"Hello"});e(T,{children:"Save",_hash:"${SAVE}"});e(T,{_hash:'${SAVE}'})`
         )
       ).toEqual([SAVE]);
+    });
+
+    it('finds the hashes of t templates with the head of each template', () => {
+      expect(
+        findTemplateHashes(
+          `t({$_hash:"${HELLO}"})\`Hello, \${{name:n}}!\`;t({context:"c",$_hash:'${SAVE}'})\`It\\\`s \\\${x} $\`;t({ $_hash: "${SAVE}" })\n\`\`;m({$_hash:"${HELLO}",$_tree:"Hello"});e(T,{_hash:"${SAVE}"})`
+        )
+      ).toEqual([
+        [HELLO, '`Hello, ${'],
+        [SAVE, '`It\\`s \\${x} $`'],
+        [SAVE, '``'],
+      ]);
+    });
+
+    it('finds the head of every template but a t template with a hash', () => {
+      expect(
+        findUnhashedTemplateHeads(
+          `t({$_hash:"${HELLO}"})\`Hello\`;a\`x\${b}y\`;msg\`Save\``
+        )
+      ).toEqual(new Set(['`x${', '`;msg`', '`Save`']));
     });
 
     it('finds every token as long as a hash, in any syntax, for the entry', () => {
