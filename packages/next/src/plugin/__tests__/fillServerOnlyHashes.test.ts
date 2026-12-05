@@ -199,7 +199,7 @@ describe('fillServerOnlyHashes', () => {
     [
       'when a client <T> hashes at runtime',
       'static/chunks/derive.js',
-      `e(T,{children:e(Derive,{children:f()}),_hash:""})`,
+      `e(T,{children:e(Derive,{children:f()}),_hash:null})`,
     ],
   ])(
     'leaves out a hash a client file holds %s',

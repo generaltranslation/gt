@@ -125,6 +125,24 @@ pub fn jsx_attr_contains_derive_call(element: &JSXElement, attr_name: &str) -> b
   })
 }
 
+/// Whether `attr_name` is written bare or as `{true}`, the only forms the CLI hashes as true
+pub fn jsx_attr_is_true(element: &JSXElement, attr_name: &str) -> bool {
+  element.opening.attrs.iter().any(|attr| match attr {
+    JSXAttrOrSpread::JSXAttr(JSXAttr { name: JSXAttrName::Ident(ident), value, .. })
+      if ident.sym.as_ref() == attr_name =>
+    {
+      match value {
+        None => true,
+        Some(JSXAttrValue::JSXExprContainer(JSXExprContainer { expr: JSXExpr::Expr(expr), .. })) => {
+          matches!(expr.as_ref(), Expr::Lit(Lit::Bool(Bool { value: true, .. })))
+        }
+        _ => false,
+      }
+    }
+    _ => false,
+  })
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
