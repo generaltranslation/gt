@@ -16,13 +16,13 @@ export type MeasureSettings = {
   nodeSamples: number;
 };
 
-/** Whether `log` holds an error or warning that a GT package formatted with `createDiagnosticMessage()`, as `<source> Error:` or `<source> (detail) Warning:`. */
+/** Whether `log` holds a diagnostic that a GT package formatted with `createDiagnosticMessage()`: `<source> <Severity>:` or, without a severity, `<source>:`. */
 export function logsGTDiagnostic(log: string, sources: string[]): boolean {
   const names = sources
     .map((source) => source.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&'))
     .join('|');
   return new RegExp(
-    `(?:^|\\s)(?:${names})(?: \\([^)]*\\))? (?:Error|Warning):`
+    `(?:^|\\s)(?:${names})(?: \\([^)]*\\))?(?: (?:Error|Warning))?:`
   ).test(log);
 }
 

@@ -20,6 +20,7 @@ it('stops the servers that started when a later one fails to start', async () =>
 
 it.each([
   ['@generaltranslation/react-core Error: <N> has no count to show', true],
+  ['gt-next: No locale could be determined for this request.', true],
   ['GET /gt-next/docs 200 in 12ms', false],
 ])('finds a GT diagnostic in %j: %s', (log, expected) => {
   expect(
