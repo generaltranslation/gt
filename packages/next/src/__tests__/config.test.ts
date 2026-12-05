@@ -1423,7 +1423,7 @@ describe('withGTConfig', () => {
 
           expect(pageSegmentsOf(result)).toEqual({
             appDir,
-            root: path.resolve('/repo'),
+            roots: [path.resolve('/repo')],
             pageExtensions: ['tsx', 'ts', 'jsx', 'js'],
             idPrefix: PAGE_ID_PREFIX,
           });
@@ -1440,22 +1440,23 @@ describe('withGTConfig', () => {
       );
 
       it.each([
-        ['turbopack.root', { turbopack: { root: 'monorepo' } }, 'monorepo'],
         [
-          'outputFileTracingRoot over turbopack.root',
-          {
-            outputFileTracingRoot: '/srv',
-            turbopack: { root: '/elsewhere' },
-          },
-          '/srv',
+          'turbopack.root',
+          { turbopack: { root: 'monorepo' } },
+          [path.resolve('monorepo')],
+        ],
+        [
+          'outputFileTracingRoot and turbopack.root',
+          { outputFileTracingRoot: '/srv', turbopack: { root: '/srv/web' } },
+          ['/srv', '/srv/web'].map((root) => path.resolve(root)),
         ],
       ])(
-        'passes the SWC plugin the Turbopack root from %s',
-        (_name, nextConfig, root) => {
+        'passes the SWC plugin every Turbopack root of %s',
+        (_name, nextConfig, roots) => {
           mockExistingFiles('app');
 
           expect(pageSegmentsOf(withGTConfig(nextConfig, on))).toMatchObject({
-            root: path.resolve(root),
+            roots,
           });
         }
       );

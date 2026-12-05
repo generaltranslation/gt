@@ -146,18 +146,23 @@ function getPageSegmentsAppDir(nextConfig: NextConfig): string | undefined {
 }
 
 // Turbopack names files from the root Next.js resolves after this config
-// runs, in the same order; a Next.js without that lookup wraps no page.
-function getTurbopackRoot(nextConfig: NextConfig): string | undefined {
-  const root = nextConfig.outputFileTracingRoot || nextConfig.turbopack?.root;
-  if (root) return path.resolve(root);
+// runs, from these or, with neither set, its lockfile lookup; a deployment
+// adapter can still change it, so the SWC plugin needs every root to agree.
+function getTurbopackRoots(nextConfig: NextConfig): string[] {
+  const roots = [nextConfig.outputFileTracingRoot, nextConfig.turbopack?.root]
+    .filter((root): root is string => !!root)
+    .map((root) => path.resolve(root));
+  if (roots.length) return Array.from(new Set(roots));
   try {
-    return (
-      nodeRequire('next/dist/lib/find-root') as {
-        findRootDirAndLockFiles: (cwd: string) => { rootDir: string };
-      }
-    ).findRootDirAndLockFiles(process.cwd()).rootDir;
+    return [
+      (
+        nodeRequire('next/dist/lib/find-root') as {
+          findRootDirAndLockFiles: (cwd: string) => { rootDir: string };
+        }
+      ).findRootDirAndLockFiles(process.cwd()).rootDir,
+    ];
   } catch {
-    return undefined;
+    return [];
   }
 }
 
@@ -747,10 +752,11 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
   const pageSegmentsAppDir = splitTranslations
     ? getPageSegmentsAppDir(internalNextConfig)
     : undefined;
-  const turbopackRoot =
-    pageSegmentsAppDir && getTurbopackRoot(internalNextConfig);
+  const turbopackRoots = pageSegmentsAppDir
+    ? getTurbopackRoots(internalNextConfig)
+    : [];
   const pageSegments: PageSegments | undefined =
-    pageSegmentsAppDir && turbopackRoot
+    pageSegmentsAppDir && turbopackRoots.length
       ? {
           appDir: pageSegmentsAppDir,
           pageExtensions:
@@ -770,7 +776,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     ...(pageSegments && {
       pageSegments: {
         ...pageSegments,
-        root: turbopackRoot,
+        roots: turbopackRoots,
         idPrefix: PAGE_ID_PREFIX,
       },
     }),
