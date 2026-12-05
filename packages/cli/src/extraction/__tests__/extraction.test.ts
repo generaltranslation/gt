@@ -66,7 +66,7 @@ describe('calculateHashes', () => {
 
     await calculateHashes(updates);
 
-    // Plain text keeps the key it had as an ICU message.
+    // Plain text keeps the key it had as an ICU string.
     expect(updates[0].metadata.hash).toBe(updates[1].metadata.hash);
     expect(updates[2].metadata.hash).toBe(
       hashSource({ source: ['Hi ', ['name']], dataFormat: 'MESSAGE_TREE' })

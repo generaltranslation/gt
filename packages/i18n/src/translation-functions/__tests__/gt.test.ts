@@ -222,6 +222,19 @@ describe('rendering', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it('reads the translation of plain text as the ICU string whose key it shares', async () => {
+    const gt = await setup({
+      fr: {
+        [keyOf()`Save`]: "L''enregistrement '{'brouillon'}'",
+        [keyOf()`Don't save`]: "N'enregistrez pas",
+        [keyOf()`Save {now}`]: "L''enregistrement '{'maintenant'}'",
+      },
+    });
+    expect(gt`Save`).toBe("L'enregistrement {brouillon}");
+    expect(gt`Don't save`).toBe("N'enregistrez pas");
+    expect(gt`Save {now}`).toBe("L''enregistrement '{'maintenant'}'");
+  });
+
   it('renders the source when Intl rejects the locale of a translation it formats', async () => {
     await setup();
     // Text reaches no formatter, so its locale is not checked.
@@ -791,6 +804,11 @@ describe('gt-i18n precomputed messages', () => {
   ][] = [
     ['text', (tag) => tag()`Save`, 'Enregistrer'],
     ['text without a translation', (tag) => tag()`Cancel`],
+    [
+      'text translated as an ICU string',
+      (tag) => tag()`Print`,
+      "L''impression",
+    ],
     ['empty text', (tag) => tag()``, ''],
     ['context', (tag) => tag({ context: 'button' })`Save`, 'Sauvegarder'],
     [

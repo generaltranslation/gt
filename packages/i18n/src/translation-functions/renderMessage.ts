@@ -5,6 +5,7 @@ import {
 } from '@generaltranslation/icu';
 import {
   hashSource,
+  isLiteralIcuString,
   type MessageTreeHashMetadata,
 } from 'generaltranslation/id';
 import { formatDiagnosticErrorDetails } from 'generaltranslation/diagnostics';
@@ -12,6 +13,7 @@ import { getI18nConfig } from '../i18n-config/singleton-operations';
 import { createGtI18nDiagnostic } from '../logs/diagnostics';
 import logger from '../logs/logger';
 import { createBoundedHashCache } from '../utils/boundedHashCache';
+import { readIcuText } from '../utils/readIcuText';
 import type { LookupOptions } from './types/options';
 
 export type MessageTreeMetadata = MessageTreeHashMetadata & {
@@ -92,6 +94,7 @@ export function renderMessage(
     hash = options.$_hash;
     translation = lookupTreeTranslation(
       lookupTranslation(tree, options),
+      tree,
       locale,
       hash
     );
@@ -152,7 +155,7 @@ export function renderPrecomputedMessage(
     );
     // The compiler built the site's own tree, the default locale's entry.
     translation =
-      entry === tree ? tree : lookupTreeTranslation(entry, locale, hash);
+      entry === tree ? tree : lookupTreeTranslation(entry, tree, locale, hash);
   }
 
   return formatTranslationOrSource(
@@ -246,11 +249,16 @@ const validTrees = new WeakSet<object>();
 
 function lookupTreeTranslation(
   value: unknown,
+  tree: MessageTree,
   locale: string,
   hash: string
 ): MessageTree | undefined {
   if (value == null) return undefined;
-  if (typeof value === 'string') return value;
+  if (typeof value === 'string') {
+    return typeof tree === 'string' && isLiteralIcuString(tree)
+      ? readIcuText(value)
+      : value;
+  }
   // Statically gated so bundlers drop the validator from production builds,
   // where a tree that does not format renders the source.
   if (process.env.NODE_ENV !== 'production') {

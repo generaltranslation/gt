@@ -88,7 +88,7 @@ describe('hashSource with MESSAGE_TREE', () => {
     ['Read more about pricing', { maxChars: 12 }],
     ['Delete account', { requiresReview: true }],
   ] satisfies [string, MessageTreeHashMetadata][])(
-    'hashes plain text %j with %j as the ICU message it reads as',
+    'hashes plain text %j with %j as the ICU string it reads as',
     (text, metadata) => {
       expect(hashTree(text, metadata)).toBe(
         hashSource({ source: text, dataFormat: 'ICU', ...metadata })

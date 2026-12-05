@@ -1,2 +1,2 @@
-export { hashSource, hashString } from './id/hashSource';
+export { hashSource, hashString, isLiteralIcuString } from './id/hashSource';
 export type { MessageTreeHashMetadata } from './id/types';

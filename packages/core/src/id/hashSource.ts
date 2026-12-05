@@ -65,11 +65,11 @@ export function hashSource(
     // pre-requiresReview versions so existing projects keep their hashes
     ...(requiresReview === true && { requiresReview: true }),
     ...(dataFormat && {
-      // Plain text that ICU reads as itself keeps the key it had as an ICU message.
+      // Plain text keeps the key it had as an ICU string.
       dataFormat:
         dataFormat === 'MESSAGE_TREE' &&
         typeof source === 'string' &&
-        !/[{}]|<[A-Za-z/]|'['<>]/.test(source)
+        isLiteralIcuString(source)
           ? 'ICU'
           : dataFormat,
     }),
@@ -77,6 +77,15 @@ export function hashSource(
   };
   const stringifiedData = stringify(sanitizedData);
   return hashFunction(stringifiedData);
+}
+
+/**
+ * Whether ICU reads `text` as itself: it has no braces, tags or quoting
+ * apostrophes. A message tree of such text hashes as that ICU string, so it
+ * can hold that string's translation.
+ */
+export function isLiteralIcuString(text: string): boolean {
+  return !/[{}]|<[A-Za-z/]|'['<>]/.test(text);
 }
 
 type SanitizedVariable = Omit<Variable, 'i'>;
