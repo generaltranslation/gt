@@ -20,7 +20,7 @@ function findMapFile(
   if (/^[a-z][\w+.-]*:/i.test(url)) return `${file}.map`;
   let decoded: string;
   try {
-    decoded = decodeURIComponent(url.replace(/[?#].*/s, ''));
+    decoded = decodeURIComponent(url.split(/[?#]/)[0]);
   } catch {
     return undefined;
   }
@@ -50,7 +50,7 @@ export function fillCompiledFile(
   );
   if (rewritten === code) return;
   const { replacements } = tracked;
-  const comment = rewritten.match(SOURCE_MAPPING_URL);
+  const comment = SOURCE_MAPPING_URL.exec(rewritten);
   const url = comment?.[1];
   const inline = url?.match(INLINE_MAP)?.[0];
   if (replacements && comment && url && inline) {
