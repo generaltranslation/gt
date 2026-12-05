@@ -1,4 +1,4 @@
-import { NodePath, Scope, Binding } from '@babel/traverse';
+import { NodePath, Binding } from '@babel/traverse';
 import * as t from '@babel/types';
 import {
   INLINE_TRANSLATION_HOOK,
@@ -52,89 +52,299 @@ export function clearParsingCaches(): void {
   processFunctionCache.clear();
 }
 
+/** Array methods that call their first argument with each element. */
+const ARRAY_CALLBACK = /^(map|flatMap|forEach|filter|find|some|every)$/;
+
+/** Expressions that evaluate to their `expression`, such as `x as const`. */
+const WRAPPER = /^(TSAs|TSSatisfies|TSNonNull|Parenthesized)Expression$/;
+
+/** Bounds that stop following a pathological file silently instead of overflowing the stack. */
+const MAX_DEPTH = 200;
+const MAX_STATES = 10_000;
+
+/** A function being followed, the call or JSX element that passed `t` into it, and its caller's frame. */
+type Frame = { fn: t.Node; site?: NodePath; parent?: Frame; key: string };
+
+/** One `t` followed through one file, with the states already followed. */
+class Flow {
+  seen = new Set<string>();
+  depth = 0;
+  constructor(
+    readonly config: ParsingConfig,
+    readonly output: ParsingOutput,
+    readonly importMap: Map<string, string>
+  ) {}
+}
+
+/** What resolving a value needs: the current frame and the values already resolved. */
+type Trace = { frame?: Frame; flow: Flow; values: Map<string, NodePath[]> };
+
+const nodeIds = new WeakMap<t.Node, number>();
+let nodeCount = 0;
+const nodeId = (node?: t.Node): number =>
+  !node
+    ? 0
+    : (nodeIds.get(node) ?? (nodeIds.set(node, ++nodeCount), nodeCount));
+
 /**
- * Extracts the parameter name from a function parameter node, handling TypeScript annotations and default values.
+ * The values under `key`, computed once per trace. A key met again while it is
+ * computed contributes nothing, so every cycle of lookups ends.
  */
-function extractParameterName(param: t.Node): string | null {
-  if (t.isIdentifier(param)) {
-    return param.name;
+function memo(trace: Trace, key: string, compute: () => NodePath[]) {
+  const { values, flow } = trace;
+  if (values.has(key) || flow.depth > MAX_DEPTH) return values.get(key) ?? [];
+  values.set(key, []);
+  flow.depth++;
+  values.set(key, compute());
+  flow.depth--;
+  return values.get(key)!;
+}
+
+/** The frame of `fn` on the current path, if `t` was passed into it. */
+function frameOf(frame: Frame | undefined, fn: t.Node): Frame | undefined {
+  while (frame && frame.fn !== fn) frame = frame.parent;
+  return frame;
+}
+
+/** The static name of a property key, or undefined for a computed one. */
+function keyName(key: t.Node, computed: boolean): string | undefined {
+  if (!computed && (t.isIdentifier(key) || t.isJSXIdentifier(key))) {
+    return key.name;
   }
-  // Handle parameters with default values: (gt = () => {})
-  if (t.isAssignmentPattern(param) && t.isIdentifier(param.left)) {
-    return param.left.name;
+  if (t.isStringLiteral(key)) return key.value;
+  if (t.isNumericLiteral(key)) return String(key.value);
+  return undefined;
+}
+
+/** The property keys from the root of `pattern` down to the identifier `name`. */
+function keysTo(pattern: t.Node, name: string): string[] | undefined {
+  if (t.isAssignmentPattern(pattern)) return keysTo(pattern.left, name);
+  if (t.isIdentifier(pattern)) return pattern.name === name ? [] : undefined;
+  if (!t.isObjectPattern(pattern)) return undefined;
+  for (const prop of pattern.properties) {
+    if (!t.isObjectProperty(prop)) continue;
+    const key = keyName(prop.key, prop.computed);
+    const rest = keysTo(prop.value, name);
+    if (key !== undefined && rest) return [key, ...rest];
   }
-  return null;
+  return undefined;
+}
+
+/** The binding of a function's name, so its calls can be found. */
+function functionNameBinding(fn: NodePath): Binding | undefined {
+  const id = fn.isFunctionDeclaration()
+    ? fn.node.id
+    : t.isVariableDeclarator(fn.parent)
+      ? fn.parent.id
+      : null;
+  return t.isIdentifier(id)
+    ? fn.parentPath!.scope.getBinding(id.name)
+    : undefined;
 }
 
 /**
- * Recursively resolves variable assignments to find all aliases of a translation callback parameter.
- * Handles cases like: const t = translate; const a = translate; const b = a; const c = b;
- *
- * @param scope The scope to search within
- * @param variableName The variable name to resolve
- * @param visited Set to track already visited variables to prevent infinite loops
- * @returns Array of all variable names that reference the original translation callback
+ * The values at property path `keys` of the given objects, arrays and JSX props,
+ * where an undefined key stands for every property.
  */
-export function resolveVariableAliases(
-  scope: Scope,
-  variableName: string,
-  visited: Set<string> = new Set()
-): string[] {
-  if (visited.has(variableName)) {
-    return []; // Prevent infinite loops
+function propertyValues(
+  objects: NodePath[],
+  keys: (string | undefined)[],
+  trace: Trace
+): NodePath[] {
+  if (keys.length !== 1) {
+    return keys.reduce<NodePath[]>(
+      (values, key) => propertyValues(values, [key], trace),
+      objects
+    );
   }
-  visited.add(variableName);
-
-  const aliases = [variableName];
-  const binding = scope.bindings[variableName];
-
-  if (binding) {
-    // Look for variable declarations that assign this variable to another name
-    // Example: const t = translate; or const a = t;
-    for (const [otherVarName, otherBinding] of Object.entries(scope.bindings)) {
-      if (otherVarName === variableName || visited.has(otherVarName)) continue;
-
-      const otherBindingTyped = otherBinding as Binding;
-      if (
-        otherBindingTyped.path &&
-        otherBindingTyped.path.isVariableDeclarator() &&
-        otherBindingTyped.path.node.init &&
-        t.isIdentifier(otherBindingTyped.path.node.init) &&
-        otherBindingTyped.path.node.init.name === variableName
-      ) {
-        // Found an alias: const otherVarName = variableName;
-        const nestedAliases = resolveVariableAliases(
-          scope,
-          otherVarName,
-          visited
-        );
-        aliases.push(...nestedAliases);
-      }
+  const [key] = keys;
+  const spread = (el: NodePath, k: string | undefined) =>
+    memo(trace, `${nodeId(el.node)}.${k ?? '\0'}`, () =>
+      propertyValues(
+        resolveValues(el.get('argument') as NodePath, trace),
+        [k],
+        trace
+      )
+    );
+  return objects.flatMap((obj) => {
+    if (obj.isArrayExpression()) {
+      const elements = obj.get('elements');
+      // A spread up to the index may shift it, by any number of elements
+      const shifted = elements
+        .slice(0, Number(key) + 1)
+        .some((el) => el.isSpreadElement());
+      const items =
+        key === undefined || shifted ? elements : [elements[Number(key)]];
+      return items.flatMap((el) =>
+        el?.isSpreadElement()
+          ? spread(el, undefined)
+          : el?.isExpression()
+            ? resolveValues(el, trace)
+            : []
+      );
     }
-  }
+    if (obj.isJSXOpeningElement()) {
+      return obj
+        .get('attributes')
+        .flatMap((attr) =>
+          attr.isJSXSpreadAttribute()
+            ? spread(attr, key)
+            : t.isJSXAttribute(attr.node) &&
+                (key === undefined || attr.node.name.name === key) &&
+                t.isJSXExpressionContainer(attr.node.value)
+              ? resolveValues(attr.get('value.expression') as NodePath, trace)
+              : []
+        );
+    }
+    if (!obj.isObjectExpression()) return [];
+    return obj.get('properties').flatMap((prop) => {
+      if (!prop.isObjectProperty() && !prop.isObjectMethod()) return [];
+      const name = keyName(prop.node.key, prop.node.computed);
+      if (key !== undefined && name !== key) return [];
+      return prop.isObjectProperty()
+        ? resolveValues(prop.get('value') as NodePath, trace)
+        : [prop];
+    });
+  });
+}
 
-  return aliases;
+/**
+ * The values a parameter receives: at the call that passed `t` into its
+ * function, or else at every call of the function in this file.
+ */
+function parameterValues(binding: Binding, trace: Trace): NodePath[] {
+  const fn = binding.path.parentPath;
+  if (!fn?.isFunction()) return [];
+  const index = (fn.node.params as t.Node[]).indexOf(binding.path.node);
+  const keys = keysTo(binding.path.node, binding.identifier.name);
+  if (index < 0 || !keys) return [];
+  const argumentValues = (site: NodePath): NodePath[] => {
+    if (site.isJSXOpeningElement()) {
+      return index === 0 ? propertyValues([site], keys, trace) : [];
+    }
+    const arg = (site as NodePath<t.CallExpression>).get('arguments')[index];
+    return arg ? propertyValues(resolveValues(arg, trace), keys, trace) : [];
+  };
+  const entered = frameOf(trace.frame, fn.node)?.site;
+  if (entered) return argumentValues(entered);
+  const uses = [fn, ...(functionNameBinding(fn)?.referencePaths ?? [])];
+  return uses.flatMap((use) => {
+    const site = use.parentPath!;
+    const callee = site.get('callee') as NodePath;
+    if (site.isJSXOpeningElement() || callee.node === use.node) {
+      return argumentValues(site);
+    }
+    // An array callback: items.map(render)
+    return index === 0 &&
+      callee.isMemberExpression() &&
+      (site.node as t.CallExpression).arguments[0] === use.node &&
+      ARRAY_CALLBACK.test(
+        keyName(callee.node.property, callee.node.computed) ?? ''
+      )
+      ? propertyValues(
+          resolveValues(callee.get('object'), trace),
+          [undefined, ...keys],
+          trace
+        )
+      : [];
+  });
+}
+
+/** The functions, objects, arrays and JSX props an expression can evaluate to, found in this file. */
+function resolveValues(path: NodePath, trace: Trace): NodePath[] {
+  return memo(trace, String(nodeId(path.node)), () => valuesOf(path, trace));
+}
+
+/** Follows variables, property access, array callbacks, for-of loops and parameters. */
+function valuesOf(path: NodePath, trace: Trace): NodePath[] {
+  if (WRAPPER.test(path.type)) {
+    return resolveValues(path.get('expression') as NodePath, trace);
+  }
+  if (
+    path.isFunction() ||
+    path.isObjectExpression() ||
+    path.isArrayExpression()
+  ) {
+    return [path];
+  }
+  if (
+    path.isMemberExpression() ||
+    path.isOptionalMemberExpression() ||
+    path.isJSXMemberExpression()
+  ) {
+    const key = keyName(
+      path.node.property,
+      'computed' in path.node && path.node.computed
+    );
+    const object = resolveValues(path.get('object') as NodePath, trace);
+    return propertyValues(object, [key], trace);
+  }
+  // Intrinsic tags such as <button> do not refer to a binding
+  if (!path.isReferencedIdentifier()) return [];
+  const binding = path.scope.getBinding(path.node.name);
+  if (!binding) return [];
+  if (binding.kind === 'param') return parameterValues(binding, trace);
+  const declarator = binding.path;
+  if (declarator.isFunctionDeclaration()) return [declarator];
+  if (!declarator.isVariableDeclarator()) return [];
+  const keys = keysTo(declarator.node.id, binding.identifier.name);
+  const init = declarator.get('init');
+  const loop = declarator.parentPath.parentPath;
+  if (!keys) return [];
+  if (init.node) {
+    return propertyValues(resolveValues(init as NodePath, trace), keys, trace);
+  }
+  const items =
+    loop?.isForOfStatement() && resolveValues(loop.get('right'), trace);
+  return items ? propertyValues(items, [undefined, ...keys], trace) : [];
 }
 
 /**
  * Handles how translation callbacks are used within code.
  * This covers both direct translation calls (gt('hello')) and prop drilling
  * where the translation callback is passed to other functions (getData(gt)).
+ * Follows the value that holds it, at property `keys` (the callback itself when
+ * empty), through this file; each (node, keys, frames) state is followed once.
  */
 function handleFunctionCall(
   tPath: NodePath,
-  config: ParsingConfig,
-  state: ParsingState,
-  output: ParsingOutput,
-  visitedFunctions: Set<t.Node>
+  keys: string[],
+  frame: Frame | undefined,
+  flow: Flow
 ): void {
+  const { config, output, seen } = flow;
+  const parent = tPath.parentPath;
+  const visit = `${nodeId(tPath.node)}:${keys.join('\0')}:${frame?.key ?? ''}`;
+  const bounded = seen.size > MAX_STATES || flow.depth > MAX_DEPTH;
+  if (!parent || bounded || seen.has(visit)) return;
+  seen.add(visit);
+  flow.depth++;
+  const enter = (site: NodePath, argIndex: number, keys: string[]) => {
+    const callee = site.get(site.isJSXOpeningElement() ? 'name' : 'callee');
+    const functions = resolveValues(callee as NodePath, {
+      frame,
+      flow,
+      values: new Map(),
+    }).filter((fn): fn is NodePath<t.Function> => fn.isFunction());
+    for (const fn of functions) {
+      // A function already on the current path is not entered again
+      const param = fn.get('params')[argIndex];
+      if (!param || frameOf(frame, fn.node)) continue;
+      const key = `${frame?.key ?? ''},${nodeId(site.node)}`;
+      const entered = { fn: fn.node, site, parent: frame, key };
+      followPattern(param, keys, entered, flow);
+    }
+    return functions.length;
+  };
   if (
+    keys.length === 0 &&
     tPath.parent.type === 'CallExpression' &&
     tPath.parent.callee === tPath.node
   ) {
     // Direct translation call: t('hello')
     processTranslationCall(tPath, config, output);
   } else if (
+    keys.length === 0 &&
     !config.ignoreTaggedTemplates &&
     tPath.parent.type === 'TaggedTemplateExpression' &&
     tPath.parent.tag === tPath.node
@@ -142,50 +352,19 @@ function handleFunctionCall(
     // Tagged template: t`hello ${name}`
     processTaggedTemplateCall(tPath, config, output);
   } else if (
-    tPath.parent.type === 'CallExpression' &&
+    (tPath.parent.type === 'CallExpression' ||
+      tPath.parent.type === 'OptionalCallExpression') &&
     t.isExpression(tPath.node) &&
     tPath.parent.arguments.includes(tPath.node)
   ) {
-    // Parameter passed to another function: getData(t)
+    // Parameter passed to another function: getData(t), labels[kind](t)
     const argIndex = tPath.parent.arguments.indexOf(tPath.node);
     const callee = tPath.parent.callee;
-
-    if (t.isIdentifier(callee)) {
-      const calleeBinding = tPath.scope.getBinding(callee.name);
-
-      if (calleeBinding && calleeBinding.path.isFunction()) {
-        const functionPath = calleeBinding.path;
-        processFunctionIfMatches(
-          callee.name,
-          argIndex,
-          functionPath.node,
-          functionPath,
-          config,
-          output,
-          visitedFunctions
-        );
-      }
-      // Handle arrow functions assigned to variables: const getData = (t) => {...}
-      else if (
-        calleeBinding &&
-        calleeBinding.path.isVariableDeclarator() &&
-        calleeBinding.path.node.init &&
-        (t.isArrowFunctionExpression(calleeBinding.path.node.init) ||
-          t.isFunctionExpression(calleeBinding.path.node.init))
-      ) {
-        const initPath = calleeBinding.path.get('init') as NodePath;
-        processFunctionIfMatches(
-          callee.name,
-          argIndex,
-          calleeBinding.path.node.init,
-          initPath,
-          config,
-          output,
-          visitedFunctions
-        );
-      }
+    const found = enter(parent, argIndex, keys);
+    if (t.isIdentifier(callee) && found === 0 && keys.length === 0) {
+      const state = { visited: new Set<string>(), importMap: flow.importMap };
       // If not found locally, check if it's an imported function
-      else if (state.importMap.has(callee.name)) {
+      if (state.importMap.has(callee.name)) {
         const importPath = state.importMap.get(callee.name)!;
         const resolvedPath = resolveImportPath(
           config.file,
@@ -217,89 +396,74 @@ function handleFunctionCall(
         }
       }
     }
-  }
-}
-
-/**
- * Processes a user-defined function that receives a translation callback as a parameter.
- * Validates the function has enough parameters and traces how the translation callback
- * is used within that function's body.
- */
-function processFunctionIfMatches(
-  _functionName: string,
-  argIndex: number,
-  functionNode: t.Function,
-  functionPath: NodePath,
-  config: ParsingConfig,
-  output: ParsingOutput,
-  visitedFunctions: Set<t.Node>
-): void {
-  if (visitedFunctions.has(functionNode)) return;
-  visitedFunctions.add(functionNode);
-
-  if (functionNode.params.length > argIndex) {
-    const param = functionNode.params[argIndex];
-    const paramName = extractParameterName(param);
-
-    if (paramName) {
-      findFunctionParameterUsage(
-        functionPath,
-        paramName,
-        config,
-        output,
-        visitedFunctions
-      );
+  } else if (
+    parent.isJSXSpreadAttribute() ||
+    parent.parentPath?.isJSXAttribute()
+  ) {
+    // Props of a component in this file: <Field t={t} />, <Field {...props} />
+    const element = parent.findParent((p) => p.isJSXOpeningElement())!;
+    const name = t.isJSXAttribute(parent.parent)
+      ? keyName(parent.parent.name, false)
+      : undefined;
+    enter(element, 0, name === undefined ? keys : [name, ...keys]);
+  } else if (parent.isAwaitExpression() || WRAPPER.test(parent.type)) {
+    // Awaited getGT() or x as const
+    handleFunctionCall(parent, keys, frame, flow);
+  } else if (parent.isObjectProperty() && parent.node.value === tPath.node) {
+    // A field of an object: { t } or { t: useGT() }
+    const key = keyName(parent.node.key, parent.node.computed);
+    if (key !== undefined) {
+      handleFunctionCall(parent.parentPath, [key, ...keys], frame, flow);
+    }
+  } else if (
+    keys.length > 0 &&
+    (parent.isMemberExpression() || parent.isOptionalMemberExpression()) &&
+    parent.node.object === tPath.node &&
+    keyName(parent.node.property, parent.node.computed) === keys[0]
+  ) {
+    // A field read from an object that carries it: form.t
+    handleFunctionCall(parent, keys.slice(1), frame, flow);
+  } else if (parent.isVariableDeclarator() && parent.node.init === tPath.node) {
+    // Stored in a variable: const a = t, const { t } = useForm()
+    followPattern(parent.get('id'), keys, frame, flow);
+  } else if (
+    parent.isReturnStatement() ||
+    (parent.isArrowFunctionExpression() && parent.node.body === tPath.node)
+  ) {
+    // Returned from a function in this file: back to the call that passed t
+    // into it, or else to every call of it
+    const fn = tPath.getFunctionParent();
+    const entered = fn && frameOf(frame, fn.node);
+    if (entered?.site) {
+      handleFunctionCall(entered.site, keys, entered.parent, flow);
+    } else if (fn) {
+      for (const ref of functionNameBinding(fn)?.referencePaths ?? []) {
+        const call = ref.parentPath;
+        if (call?.isCallExpression() && call.node.callee === ref.node) {
+          handleFunctionCall(call, keys, frame, flow);
+        }
+      }
     }
   }
-
-  visitedFunctions.delete(functionNode);
+  flow.depth--;
 }
 
 /**
- * Finds all usages of a translation callback parameter within a user-defined function's scope.
- * Processes both direct translation calls and cases where the translation callback is passed
- * to other functions (prop drilling).
- *
- * Example: In function getInfo(t) { return t('hello'); }, this finds the t('hello') call.
- * Example: In function getData(t) { return getFooter(t); }, this finds and traces into getFooter.
+ * Follows the binding that a parameter or declaration pattern gives to the value at
+ * `keys`, e.g. t in (t) => ..., ({ t }) => ... or const { t: translate } = useForm().
  */
-function findFunctionParameterUsage(
-  functionPath: NodePath,
-  parameterName: string,
-  config: ParsingConfig,
-  output: ParsingOutput,
-  visitedFunctions: Set<t.Node>
+function followPattern(
+  pattern: NodePath,
+  keys: string[],
+  frame: Frame | undefined,
+  flow: Flow
 ): void {
-  // Look for the function body and find all usages of the parameter
-  if (functionPath.isFunction()) {
-    const functionScope = functionPath.scope;
-
-    // Resolve all aliases of the translation callback parameter
-    // Example: translate -> [translate, t, a, b] for const t = translate; const a = t; const b = a;
-    const allParameterNames = resolveVariableAliases(
-      functionScope,
-      parameterName
-    );
-
-    // Build import map for this function's scope to handle cross-file calls
-    const programPath = functionPath.scope.getProgramParent().path;
-    const importMap = buildImportMap(programPath);
-
-    // Process references for all parameter names and their aliases
-    allParameterNames.forEach((name) => {
-      const binding = functionScope.bindings[name];
-      if (binding) {
-        binding.referencePaths.forEach((refPath) => {
-          handleFunctionCall(
-            refPath,
-            config,
-            { visited: new Set(), importMap },
-            output,
-            visitedFunctions
-          );
-        });
-      }
-    });
+  for (const name of Object.keys(pattern.getBindingIdentifiers())) {
+    const path = keysTo(pattern.node, name);
+    if (!path?.every((key, i) => key === keys[i])) continue;
+    for (const ref of pattern.scope.getBinding(name)?.referencePaths ?? []) {
+      handleFunctionCall(ref, keys.slice(path.length), frame, flow);
+    }
   }
 }
 
@@ -358,27 +522,21 @@ function processFunctionInFile(
 
     let found = false;
     const reExports: string[] = [];
-    // Fresh set per cross-file parse — node identity is only stable within a single parse.
+    // Fresh flow per cross-file parse — node identity is only stable within a single parse.
     // Cross-file cycles are already guarded by processFunctionCache above.
-    const visitedFunctions = new Set<t.Node>();
-    // Update config.file so relative imports in the target file resolve correctly
-    const crossFileConfig: ParsingConfig = { ...config, file: filePath };
+    const enter = (fn: NodePath<t.Function>) => {
+      found = true;
+      // Update config.file so relative imports in the target file resolve correctly
+      const importMap = buildImportMap(fn.scope.getProgramParent().path);
+      const flow = new Flow({ ...config, file: filePath }, output, importMap);
+      const param = fn.get('params')[argIndex];
+      if (param) followPattern(param, [], { fn: fn.node, key: '' }, flow);
+    };
 
     traverse(ast, {
       // Handle function declarations: function getInfo(t) { ... }
       FunctionDeclaration(path) {
-        if (path.node.id?.name === functionName) {
-          found = true;
-          processFunctionIfMatches(
-            functionName,
-            argIndex,
-            path.node,
-            path,
-            crossFileConfig,
-            output,
-            visitedFunctions
-          );
-        }
+        if (path.node.id?.name === functionName) enter(path);
       },
       // Handle variable declarations: const getInfo = (t) => { ... }
       VariableDeclarator(path) {
@@ -389,17 +547,7 @@ function processFunctionInFile(
           (t.isArrowFunctionExpression(path.node.init) ||
             t.isFunctionExpression(path.node.init))
         ) {
-          found = true;
-          const initPath = path.get('init') as NodePath;
-          processFunctionIfMatches(
-            functionName,
-            argIndex,
-            path.node.init,
-            initPath,
-            crossFileConfig,
-            output,
-            visitedFunctions
-          );
+          enter(path.get('init') as NodePath<t.Function>);
         }
       },
       // Collect re-exports: export * from './other'
@@ -571,9 +719,6 @@ export function parseStrings(
     // Handle useGT(), getGT(), useMessages(), and getMessages() calls that need variable assignment
     const callExpr = refPath.findParent((p) => p.isCallExpression());
     if (callExpr) {
-      // Get the parent, handling both await and non-await cases
-      const parentPath = callExpr.parentPath;
-
       const parentFunction = refPath.getFunctionParent();
       const asyncScope = parentFunction?.node.async;
       if (
@@ -628,42 +773,9 @@ export function parseStrings(
             : config.autoderiveMethod,
       };
 
-      const effectiveParent =
-        parentPath?.node.type === 'AwaitExpression'
-          ? parentPath.parentPath
-          : parentPath;
-      if (
-        effectiveParent &&
-        effectiveParent.node.type === 'VariableDeclarator' &&
-        effectiveParent.node.id.type === 'Identifier'
-      ) {
-        const tFuncName = effectiveParent.node.id.name;
-        // Get the scope from the variable declaration
-        const variableScope = effectiveParent.scope;
-
-        // Resolve all aliases of the translation function
-        // Example: translate -> [translate, t, a, b] for const t = translate; const a = t; const b = a;
-        const allTranslationNames = resolveVariableAliases(
-          variableScope,
-          tFuncName
-        );
-
-        // Process references for all translation function names and their aliases
-        const visitedFunctions = new Set<t.Node>();
-        allTranslationNames.forEach((name) => {
-          const tReferencePaths =
-            variableScope.bindings[name]?.referencePaths || [];
-
-          for (const tPath of tReferencePaths) {
-            handleFunctionCall(
-              tPath,
-              hookConfig,
-              { visited: new Set(), importMap },
-              output,
-              visitedFunctions
-            );
-          }
-        });
+      if (t.isCallExpression(callExpr.node, { callee: refPath.node })) {
+        const flow = new Flow(hookConfig, output, importMap);
+        handleFunctionCall(callExpr, [], undefined, flow);
       }
     }
   }
