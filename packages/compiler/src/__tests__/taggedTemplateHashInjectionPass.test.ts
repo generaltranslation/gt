@@ -5,6 +5,8 @@ import wireFormatCases from '../../../../test-fixtures/message-tree-wire-format.
 import parityCases from '../../../../test-fixtures/tagged-template-hashes.json';
 import fs from 'node:fs';
 import {
+  CALLBACK_CASES,
+  CALLBACK_HEADER,
   compareWithRust,
   curatedSamples,
   FIXTURE,
@@ -343,6 +345,16 @@ describe('taggedTemplateHashInjectionPass', () => {
       hashSource({ source: 'Save', dataFormat: 'MESSAGE_TREE' }),
     ]);
   });
+
+  it.each(CALLBACK_CASES)(
+    'follows a t passed to a function of its file only where every call passes one: %s',
+    (_, body, hashed) => {
+      const { templates } = runBabel(`${CALLBACK_HEADER}${body}\n`);
+      expect(templates.map((template) => template.hash !== null)).toEqual(
+        hashed
+      );
+    }
+  );
 
   it('skips templates when compileTimeHash is false', async () => {
     expect(await compile('t`Save`;', { compileTimeHash: false })).toBeNull();
