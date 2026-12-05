@@ -16,7 +16,7 @@ const HASH_KEY = `["']?\\$_hash["']?\\s*:\\s*(["'])(${HASH})\\1`;
 // `$_t: 1`, which gt-next's SWC plugin writes on a t template, or the
 // `$_tree` of a precomputed t
 const T_SITE = new RegExp(
-  `${HASH_KEY}\\s*,\\s*(?:["']?\\$_t["']?\\s*:\\s*1\\s*\\}\\s*\\)\\s*(${TEMPLATE_HEAD})|["']?\\$_tree["']?\\s*:\\s*(\\[\\s*)?(${STRING}|${TEXT_TEMPLATE})?)`,
+  `${HASH_KEY}\\s*,\\s*(?:["']?\\$_t["']?\\s*:\\s*1\\s*\\}\\s*\\)\\s*(${TEMPLATE_HEAD})|["']?\\$_tree["']?\\s*:\\s*(\\[\\s*)?(${STRING}|${TEXT_TEMPLATE}|\\[)?)`,
   'g'
 );
 const PINNED = new RegExp(
@@ -24,14 +24,10 @@ const PINNED = new RegExp(
   'g'
 );
 const LITERALS = new RegExp(`(?=(${STRING}|${TEMPLATE_HEAD}))`, 'g');
-// What ends the tag of a tagged template, before its backtick: a closing
-// bracket, or a name that is not a keyword such as `return`
-const TAG_END = /(?:[)\]]|(?<![\w$])([\w$]+))\s*$/;
-const KEYWORDS = new Set(
-  'await case delete do else in instanceof of return throw typeof void yield'.split(
-    ' '
-  )
-);
+// What can precede a template only when no message reader tags it: punctuation,
+// a block, a string, an escape, or a keyword such as `return`
+const UNTAGGED =
+  /(?:[([{}"',;:?=+\-*%!~&|^<>\\]|(?<=[^\p{ID_Continue}$.#])(?:await|case|delete|do|else|in|instanceof|of|return|throw|typeof|void|yield))\s*$/u;
 const ESCAPE =
   /\\(?:u\{([0-9a-fA-F]+)\}|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|(\r\n|[\s\S]))|\r\n?/g;
 const ESCAPED: Record<string, string> = {
@@ -47,19 +43,24 @@ const ESCAPED: Record<string, string> = {
 /** A message's text before its first value, and whether it has a value. */
 export type MessageHead = { text: string; open: boolean };
 
-/** A quoted string or a template head, without its quotes, as the engine reads it. */
-function cook(literal: string): MessageHead {
+/**
+ * A quoted string or a template head, without its quotes, as the engine reads
+ * it, or nothing for a tagged template whose escapes leave it no text.
+ */
+function cook(literal: string): MessageHead | undefined {
   const open = literal[0] === '`' && literal.endsWith('${');
   const raw = literal.slice(1, open ? -2 : -1);
+  let valid = true;
   const text = raw.replace(ESCAPE, (match, point, unit, byte, char) => {
     if (match[0] === '\r') return '\n';
-    const code = point ?? unit ?? byte;
-    if (code) return String.fromCodePoint(parseInt(code, 16));
+    const code = parseInt(point ?? unit ?? byte, 16);
+    if (code > 0x10ffff) valid = false;
+    else if (code >= 0) return String.fromCodePoint(code);
     return /^(?:\r\n|[\n\r\u2028\u2029])$/.test(char)
       ? ''
       : (ESCAPED[char] ?? char);
   });
-  return { text, open };
+  return valid ? { text, open } : undefined;
 }
 
 /**
@@ -82,15 +83,19 @@ export function findHashTokens(code: string): string[] {
 /**
  * The hashes of the t templates in code a bundler wrote, each with the head of
  * its message: those gt-next's SWC plugin marks with `$_t`, which no value
- * before the first text-free value extends, and precomputed ones.
+ * before the first text-free value extends, and precomputed ones that start
+ * with a literal or a value.
  */
 export function findTemplateHashes(code: string): [string, MessageHead][] {
-  return Array.from(code.matchAll(T_SITE), (match) => {
-    const [, , hash, head, array, first] = match;
-    if (head) return [hash, cook(head)];
-    if (!array && first) return [hash, cook(first)];
-    return [hash, { text: first ? cook(first).text : '', open: true }];
-  });
+  return Array.from(code.matchAll(T_SITE)).flatMap(
+    ([, , hash, head, array, first]): [string, MessageHead][] => {
+      const literal = head ?? (first === '[' ? '""' : first);
+      const cooked = literal && cook(literal);
+      if (!cooked) return [];
+      if (head || !array) return [[hash, cooked]];
+      return [[hash, { text: cooked.text, open: true }]];
+    }
+  );
 }
 
 /**
@@ -105,9 +110,9 @@ export function findPinnedHashes(code: string): string[] {
 /**
  * What each call site that hashes its message at runtime in code a bundler
  * wrote may read: the text of each string and of each template without values,
- * and the head of each tagged template with values, whose values may add text.
- * Everything that only looks like one, inside a string or a comment, is read
- * too, and the t templates of findTemplateHashes are not.
+ * and the head of each template with values that a tag may precede, whose
+ * values may add text. Everything that only looks like one, inside a string or
+ * a comment, is read too, and the t templates of findTemplateHashes are not.
  */
 export function findMessageReaders(code: string): {
   texts: Set<string>;
@@ -117,14 +122,13 @@ export function findMessageReaders(code: string): {
   const heads = new Set<string>();
   const rest = code.replace(T_SITE, '');
   for (const match of rest.matchAll(LITERALS)) {
-    const { text, open } = cook(match[1]);
-    if (!open) {
-      texts.add(text);
+    const cooked = cook(match[1]);
+    if (!cooked?.open) {
+      if (cooked) texts.add(cooked.text);
       continue;
     }
     const before = rest.slice(Math.max(0, match.index - 64), match.index);
-    const tag = TAG_END.exec(before);
-    if (tag && !KEYWORDS.has(tag[1])) heads.add(text);
+    if (!UNTAGGED.test(before)) heads.add(cooked.text);
   }
   return { texts, heads };
 }
