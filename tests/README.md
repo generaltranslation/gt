@@ -81,8 +81,8 @@ layout's translations out. Under Turbopack with the option, it checks that the
 translation only one page's client component uses travels with that page, in
 its render and in the navigation, while the one both pages use stays with the
 root layout (with `hoistThreshold: 3`, it travels with both pages instead), and
-that with the `force-static` route copied in, the build places nothing and the
-client `<T>` of its parallel route comes from the root layout:
+that with the `force-static` route copied in, `/` and `/orders` still place
+theirs while the client `<T>` of its parallel route comes from the root layout:
 
 ```bash
 pnpm --filter gt-test-next-app-router check

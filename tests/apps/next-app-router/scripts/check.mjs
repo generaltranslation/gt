@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = join(root, '.next');
-// Copied into the app for one build: a page in it makes the build place nothing.
+// Copied into the app for one build: its force-static page keeps its routes' pages
+// from placing, and no other.
 const staticRoute = join(root, 'app/slot');
 const next = createRequire(import.meta.url).resolve('next/dist/bin/next');
 const catalog = JSON.parse(
@@ -217,7 +218,7 @@ try {
     const name = `${bundler}, split ${split ? 'on' : 'off'}${
       hoistThreshold ? `, hoistThreshold ${hoistThreshold}` : ''
     }${withStaticRoute ? ', with a force-static route' : ''}`;
-    const byPage = split && bundler === 'turbopack' && !withStaticRoute;
+    const byPage = split && bundler === 'turbopack';
     // Placed with each page that uses it below the threshold.
     const shared = hoistThreshold > 2 ? [SHARED_T] : [];
 

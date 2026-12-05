@@ -2,7 +2,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { appMayRenderStatically, layoutMayMakeStatic } from '../layoutDynamic';
+import {
+  findStaticRoutes,
+  layoutMayMakeStatic,
+  mayRenderStatically,
+} from '../layoutDynamic';
 
 const LAYOUT =
   'export default function Layout({ children }) { return children; }';
@@ -80,27 +84,43 @@ describe('layoutMayMakeStatic', () => {
     expect(performance.now() - start).toBeLessThan(1_000);
   });
 });
-describe('appMayRenderStatically', () => {
+describe('mayRenderStatically', () => {
+  let root: string;
   let appDir: string;
   beforeEach(() => {
-    appDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gt-next-layouts-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'gt-next-layouts-'));
+    appDir = path.join(root, 'app');
+    fs.mkdirSync(appDir);
   });
   afterEach(() => {
-    fs.rmSync(appDir, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true });
   });
 
   const FORCE_STATIC = "export const dynamic = 'force-static';";
   const EXTENSIONS = ['tsx', 'ts', 'jsx', 'js'];
 
+  const write = (files: Record<string, string>, directory = appDir) => {
+    for (const [file, code] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(directory, file)), {
+        recursive: true,
+      });
+      fs.writeFileSync(path.join(directory, file), code);
+    }
+  };
+  const staticPages = (pages: string[], pageExtensions = EXTENSIONS) => {
+    const staticRoutes = findStaticRoutes({ appDir, pageExtensions });
+    return pages.filter((page) => mayRenderStatically(staticRoutes, page));
+  };
+
   it.each<
     [
       name: string,
       files: Record<string, string>,
-      pageExtensions: string[],
-      expected: boolean,
+      pages: string[],
+      expected: string[],
     ]
   >([
-    ['no segment file', {}, EXTENSIONS, false],
+    ['no segment file', {}, ['app/page', 'app/orders/page'], []],
     [
       'pages and layouts that leave pages dynamic',
       {
@@ -108,86 +128,134 @@ describe('appMayRenderStatically', () => {
         'orders/page.tsx': "export const dynamic = 'force-dynamic';",
         'orders/@stats/default.jsx': LAYOUT,
       },
-      EXTENSIONS,
-      false,
+      ['app/page', 'app/orders/page', 'app/orders/@stats/page'],
+      [],
     ],
     [
       'force-static in the root layout',
       { 'layout.tsx': FORCE_STATIC },
-      EXTENSIONS,
-      true,
+      ['app/page', 'app/orders/page', 'app/(shop)/cart/page'],
+      ['app/page', 'app/orders/page', 'app/(shop)/cart/page'],
     ],
     [
-      'force-static in a page',
+      'force-static in a layout of another branch',
+      { 'cart/layout.tsx': FORCE_STATIC },
+      ['app/page', 'app/cart/page', 'app/cart/items/page', 'app/orders/page'],
+      ['app/cart/page', 'app/cart/items/page'],
+    ],
+    [
+      'force-static in a page, beside a slot page at its URL',
       { 'cart/page.tsx': FORCE_STATIC },
-      EXTENSIONS,
-      true,
+      ['app/cart/page', 'app/cart/@panel/page', 'app/orders/page'],
+      ['app/cart/page', 'app/cart/@panel/page'],
     ],
     [
       'force-static in a template',
       { 'cart/template.tsx': FORCE_STATIC },
-      EXTENSIONS,
-      true,
+      ['app/cart/page', 'app/page'],
+      ['app/cart/page'],
     ],
     [
-      'force-static in a catch-all default of a parallel route',
+      'force-static in the default of a parallel slot',
+      { 'orders/@panel/default.tsx': FORCE_STATIC },
+      ['app/orders/page', 'app/orders/list/page', 'app/cart/page'],
+      ['app/orders/page', 'app/orders/list/page'],
+    ],
+    [
+      'force-static in the children fallback beside a named-slot page',
+      { 'dash/default.tsx': FORCE_STATIC },
+      ['app/dash/@panel/settings/page', 'app/page'],
+      ['app/dash/@panel/settings/page'],
+    ],
+    [
+      'force-static in a catch-all fallback of a slot',
+      { '@panel/[...rest]/page.tsx': FORCE_STATIC },
+      ['app/page', 'app/orders/page', 'app/orders/list/page'],
+      ['app/orders/page', 'app/orders/list/page'],
+    ],
+    [
+      'force-static in an optional catch-all default of a slot',
       { 'shop/@panel/[[...rest]]/default.jsx': FORCE_STATIC },
-      EXTENSIONS,
-      true,
+      ['app/shop/page', 'app/shop/cart/page', 'app/page'],
+      ['app/shop/page', 'app/shop/cart/page'],
     ],
     [
-      'force-static in a default of the children slot beside a named-slot page',
+      'a layout that forwards its config',
       {
-        '@main/orders/page.jsx': '',
-        'orders/@extra/default.jsx': FORCE_STATIC,
+        'orders/layout.tsx': "export { dynamic } from './config';",
+        'cart/layout.tsx': "export /* c */ * from './config';",
       },
-      EXTENSIONS,
-      true,
+      ['app/orders/page', 'app/cart/page', 'app/page'],
+      ['app/orders/page', 'app/cart/page'],
+    ],
+    [
+      'force-static under a dynamic segment',
+      { 'orders/[id]/layout.tsx': FORCE_STATIC },
+      ['app/orders/page', 'app/orders/new/page', 'app/orders/[id]/edit/page'],
+      ['app/orders/new/page', 'app/orders/[id]/edit/page'],
+    ],
+    [
+      'force-static under a page with a catch-all',
+      { 'docs/guide/layout.tsx': FORCE_STATIC },
+      ['app/[...slug]/page', 'app/docs/page'],
+      ['app/[...slug]/page'],
     ],
     [
       'force-static in a route group',
-      { '(shop)/orders/layout.tsx': FORCE_STATIC },
-      EXTENSIONS,
-      true,
+      { '(shop)/cart/layout.tsx': FORCE_STATIC },
+      ['app/(shop)/cart/page', 'app/cart/list/page', 'app/(shop)/orders/page'],
+      ['app/(shop)/cart/page', 'app/cart/list/page'],
+    ],
+    [
+      'force-static in the route an intercepting route shows',
+      { 'photo/[id]/layout.tsx': FORCE_STATIC },
+      ['app/feed/@modal/(.)photo/[id]/page', 'app/photo/[id]/page'],
+      ['app/photo/[id]/page'],
     ],
     [
       'force-static in a private folder',
       { 'orders/_lib/page.tsx': FORCE_STATIC },
-      EXTENSIONS,
-      false,
+      ['app/orders/page'],
+      [],
     ],
     [
       'force-static in a file that is no segment',
       { 'orders/config.ts': FORCE_STATIC },
-      EXTENSIONS,
-      false,
+      ['app/orders/page'],
+      [],
     ],
-    [
-      'force-static with a configured page extension',
-      { 'layout.page.tsx': FORCE_STATIC },
-      ['page.tsx'],
-      true,
-    ],
-    [
-      'force-static with an extension that is not configured',
-      { 'layout.tsx': FORCE_STATIC },
-      ['page.tsx'],
-      false,
-    ],
-  ])('reads %s', (_name, files, pageExtensions, expected) => {
-    for (const [file, code] of Object.entries(files)) {
-      fs.mkdirSync(path.dirname(path.join(appDir, file)), { recursive: true });
-      fs.writeFileSync(path.join(appDir, file), code);
-    }
-    expect(appMayRenderStatically({ appDir, pageExtensions })).toBe(expected);
+  ])('reads %s', (_name, files, pages, expected) => {
+    write(files);
+    expect(staticPages(pages)).toEqual(expected);
+  });
+
+  it.each<[pageExtensions: string[], expected: string[]]>([
+    [['page.tsx'], ['app/page']],
+    [['tsx'], []],
+  ])('reads files with the page extensions %j', (pageExtensions, expected) => {
+    write({ 'layout.page.tsx': FORCE_STATIC });
+    expect(staticPages(['app/page'], pageExtensions)).toEqual(expected);
+  });
+
+  it('follows a symlinked slot, and stops at a symlink cycle', () => {
+    write({ 'panel/default.tsx': FORCE_STATIC }, root);
+    fs.mkdirSync(path.join(appDir, 'orders'));
+    fs.symlinkSync(
+      path.join(root, 'panel'),
+      path.join(appDir, 'orders', '@panel')
+    );
+    fs.symlinkSync(appDir, path.join(appDir, 'cart'));
+    expect(
+      staticPages(['app/orders/page', 'app/orders/list/page', 'app/page'])
+    ).toEqual(['app/orders/page', 'app/orders/list/page']);
   });
 
   it('reads no app directory as dynamic', () => {
     expect(
-      appMayRenderStatically({
+      findStaticRoutes({
         appDir: path.join(appDir, 'missing'),
         pageExtensions: EXTENSIONS,
       })
-    ).toBe(false);
+    ).toEqual([]);
   });
 });

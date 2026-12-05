@@ -7,6 +7,8 @@ use swc_core::ecma::{ast::*, atoms::Atom};
 #[derive(Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct PageSegmentsConfig {
+  /// The Turbopack root gt-next pins, which Turbopack names files from.
+  pub root: String,
   /// The App Router directory from the project directory: `app` or `src/app`.
   pub app_dir: String,
   /// The page files of the app directory from the project directory.
@@ -25,34 +27,23 @@ const PAGE_LOCAL: &str = "GtNext_Page";
 const WRAPPER_NAME: &str = "GtNext_SegmentPage";
 const PROPS_NAME: &str = "props";
 
-/// The paths `filename` can have from the project directory `cwd`, with `/`
-/// separators: Turbopack names files from its root, any ancestor of `cwd`.
-fn project_relative_paths(filename: &str, cwd: &str) -> Vec<String> {
+/// The path of `filename` from the project directory `cwd`, with `/`
+/// separators: Turbopack names files from `root`.
+fn project_relative_path(filename: &str, root: &str, cwd: &str) -> Option<String> {
   let filename = filename.replace('\\', "/");
-  let cwd = cwd.replace('\\', "/");
-  let cwd = cwd.trim_end_matches('/');
   let is_absolute = filename.starts_with('/') || filename.as_bytes().get(1) == Some(&b':');
-  if is_absolute {
-    return filename
-      .strip_prefix(cwd)
-      .and_then(|path| path.strip_prefix('/'))
-      .map(str::to_string)
-      .into_iter()
-      .collect();
-  }
-  let parts: Vec<&str> = cwd.split('/').filter(|part| !part.is_empty()).collect();
-  (0..=parts.len())
-    .filter_map(|start| {
-      let cwd_from_root = parts[start..].join("/");
-      if cwd_from_root.is_empty() {
-        return Some(filename.clone());
-      }
-      filename
-        .strip_prefix(&cwd_from_root)?
-        .strip_prefix('/')
-        .map(str::to_string)
-    })
-    .collect()
+  let path = if is_absolute {
+    filename
+  } else {
+    format!(
+      "{}/{filename}",
+      root.replace('\\', "/").trim_end_matches('/')
+    )
+  };
+  path
+    .strip_prefix(cwd.replace('\\', "/").trim_end_matches('/'))?
+    .strip_prefix('/')
+    .map(str::to_string)
 }
 
 fn page_id_from_project(relative: &str, config: &PageSegmentsConfig) -> Option<String> {
@@ -80,15 +71,11 @@ fn page_id_from_project(relative: &str, config: &PageSegmentsConfig) -> Option<S
 }
 
 /// The id of a page file of the App Router, as Turbopack names its entry:
-/// `app/` and its path in the app directory, without the extension. None when
-/// the paths the file can have name different pages, or no page file.
+/// `app/` and its path in the app directory, without the extension.
 pub fn page_id(filename: &str, cwd: &str, config: &PageSegmentsConfig) -> Option<String> {
-  let mut ids = project_relative_paths(filename, cwd)
-    .into_iter()
+  project_relative_path(filename, &config.root, cwd)
     .filter(|relative| config.pages.contains(relative))
-    .filter_map(|relative| page_id_from_project(&relative, config));
-  let id = ids.next()?;
-  ids.all(|other| other == id).then_some(id)
+    .and_then(|relative| page_id_from_project(&relative, config))
 }
 
 /// The file name as the plugin receives it, with `/` separators and without
@@ -390,6 +377,7 @@ mod tests {
   use swc_core::ecma::codegen::{to_code_default, Node};
   use swc_core::ecma::parser::{Parser, StringInput, Syntax, TsSyntax};
 
+  const ROOT: &str = "/repo";
   const CWD: &str = "/repo/apps/web";
   const PAGE: &str = "/repo/apps/web/app/orders/page.tsx";
   const ID_PREFIX: &str = "test-page:";
@@ -411,6 +399,7 @@ mod tests {
 
   fn config(app_dir: &str, page_extensions: &[&str]) -> PageSegmentsConfig {
     PageSegmentsConfig {
+      root: ROOT.to_string(),
       app_dir: app_dir.to_string(),
       pages: PAGES.iter().map(|page| page.to_string()).collect(),
       page_extensions: page_extensions
@@ -762,6 +751,11 @@ mod tests {
         "/repo/apps/other/app/orders/page.tsx",
         app(),
       ),
+      (
+        "export default function amount() { return 41; }".to_string(),
+        "app/orders/page.tsx",
+        app(),
+      ),
       (page.to_string(), PAGE, config("app", &["js"])),
       (
         "export class Page {}\nexport { Page as default };".to_string(),
@@ -805,13 +799,17 @@ mod tests {
   #[test]
   fn names_pages_as_turbopack_names_their_entries() {
     let src_app = config("src/app", &["tsx", "ts", "jsx", "js"]);
+    let rooted = |root: &str, config: PageSegmentsConfig| PageSegmentsConfig {
+      root: root.to_string(),
+      ..config
+    };
     for (filename, cwd, config, id) in [
       (PAGE, CWD, app(), Some("app/orders/page")),
       ("/repo/apps/web/app/page.js", CWD, app(), Some("app/page")),
       (
         "repo/apps/web/app/(shop)/cart/page.tsx",
         CWD,
-        app(),
+        rooted("/", app()),
         Some("app/(shop)/cart/page"),
       ),
       (
@@ -823,39 +821,54 @@ mod tests {
       (
         "web/app/dash/@panel/page.ts",
         CWD,
-        app(),
+        rooted("/repo/apps/", app()),
         Some("app/dash/@panel/page"),
       ),
-      ("app/orders/page.tsx", CWD, app(), Some("app/orders/page")),
-      ("app/web/page.tsx", "/repo/web", app(), Some("app/web/page")),
-      // A project in a directory named app, read from it or from its parent.
-      ("app/page.tsx", "/srv/app", app(), Some("app/page")),
       (
         "app/orders/page.tsx",
-        "/srv/app",
-        app(),
+        CWD,
+        rooted(CWD, app()),
         Some("app/orders/page"),
+      ),
+      // The workspace root's own app folder, named as the project's page.
+      ("app/orders/page.tsx", CWD, app(), None),
+      ("app/gt-review-helper/page.ts", CWD, app(), None),
+      // A project in a directory named app.
+      (
+        "app/page.tsx",
+        "/srv/app",
+        rooted("/srv/app", app()),
+        Some("app/page"),
       ),
       (
         "app/app/orders/page.tsx",
         "/srv/app",
-        app(),
+        rooted("/srv", app()),
         Some("app/orders/page"),
       ),
-      ("app/app/page.tsx", "/srv/app", app(), Some("app/page")),
-      // A file outside the project named as one of its pages would be.
-      ("app/gt-review-helper/page.ts", CWD, app(), None),
+      (
+        "app/orders/page.tsx",
+        "/srv/app",
+        rooted("/srv", app()),
+        None,
+      ),
       ("/repo/apps/web/app/orders/list/page.tsx", CWD, app(), None),
       (
         "src/app/orders/page.tsx",
-        "/srv/src",
-        src_app.clone(),
+        "/srv",
+        rooted("/srv", src_app.clone()),
         Some("app/orders/page"),
       ),
       (
         "/repo/apps/web/src/app/orders/page.tsx",
         CWD,
         src_app.clone(),
+        Some("app/orders/page"),
+      ),
+      (
+        "web\\app\\orders\\page.tsx",
+        "C:\\repo\\web",
+        rooted("C:\\repo", app()),
         Some("app/orders/page"),
       ),
       (
@@ -914,7 +927,8 @@ mod tests {
       assert_eq!(
         page_id(filename, cwd, &config).as_deref(),
         id,
-        "{filename} in {cwd}"
+        "{filename} from {} in {cwd}",
+        config.root
       );
     }
   }
@@ -944,11 +958,12 @@ mod tests {
     assert_eq!(page_segments("{}"), Some(None));
     assert_eq!(
       page_segments(
-        r#"{"pageSegments":{"appDir":"src/app","pages":["src/app/page.tsx"],"pageExtensions":["tsx","mdx"],"idPrefix":"gt-next-page:"}}"#
+        r#"{"pageSegments":{"root":"/repo","appDir":"src/app","pages":["src/app/page.tsx"],"pageExtensions":["tsx","mdx"],"idPrefix":"gt-next-page:"}}"#
       ),
       Some(Some(format!(
         "{:?}",
         PageSegmentsConfig {
+          root: "/repo".to_string(),
           app_dir: "src/app".to_string(),
           pages: vec!["src/app/page.tsx".to_string()],
           page_extensions: vec!["tsx".to_string(), "mdx".to_string()],
