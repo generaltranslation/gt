@@ -40,7 +40,7 @@ function GTProviderWithTranslationsInHtml(
       <TranslationsScript locale={props.locale} json={json} />
     </>
   );
-  const inHtml = useTranslationsInHtml(props.locale);
+  const inHtml = useTranslationsInHtml(props.locale, props);
   if (inHtml === undefined) {
     return <LoadDocument locale={props.locale}>{render}</LoadDocument>;
   }

@@ -39,8 +39,9 @@ export type BaseWithGTConfigProps = MiddlewareConfig &
      * Send the App Router `<GTProvider>`'s translations to the browser once, in
      * the HTML document, instead of in every React Server Components payload. A
      * change to a locale whose translations the page does not have loads a new
-     * document. `<GTProvider>` must be server rendered, and `router.refresh()`
-     * does not update the translations a page already has.
+     * document, at the destination's path and query, as a new history entry.
+     * `<GTProvider>` must be server rendered, and `router.refresh()` does not
+     * update the translations a page already has.
      * @default false
      */
     experimentalTranslationsInHtml?: boolean;

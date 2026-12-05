@@ -21,7 +21,11 @@ const readTranslations = new Map<string, TranslationsInHtml>();
 const unresolved = new Promise<never>(() => undefined);
 const reloadKey = '__generaltranslationReloadedFor';
 let requestedDocument: string | undefined;
-let documentState: { rendered: boolean; reloadedFor: unknown } | undefined;
+type ReloadMarker = { href: string; locale: string };
+let reloadedFor: ReloadMarker | undefined | null = null;
+let serverBlockRead = false;
+const pendingBlocks = new Map<string, Promise<void>>();
+const serverLoads = new WeakMap<object, Promise<LocaleTranslations>>();
 let warnedNotInHtml = false;
 
 /**
@@ -31,10 +35,19 @@ let warnedNotInHtml = false;
  * translations: render {@link LoadDocument} instead.
  */
 export function useTranslationsInHtml(
-  locale: string
+  locale: string,
+  render: object
 ): TranslationsInHtml | undefined {
-  if (typeof window !== 'undefined') return readFromDocument(locale);
-  const localeTranslations = loadOnServer(locale);
+  if (typeof window !== 'undefined') {
+    const read = readFromDocument(locale);
+    // A boundary React renders before its streamed HTML arrives finds the data block once the HTML does.
+    if (read === undefined && document.readyState === 'loading') {
+      use(waitForDataBlock(locale));
+      return readFromDocument(locale);
+    }
+    return read;
+  }
+  const localeTranslations = loadOnServer(locale, render);
   return {
     translations: { [locale]: localeTranslations },
     json: serializeForHtml(localeTranslations),
@@ -87,7 +100,8 @@ export function LoadDocument({
   const target = normalizeHref(href);
   if (
     target === documentHref() &&
-    (documentState?.rendered === false || documentState?.reloadedFor === target)
+    (!documentRendered() ||
+      (reloadedFor?.href === target && reloadedFor.locale === locale))
   ) {
     return children(sourceText(locale));
   }
@@ -104,7 +118,8 @@ export function LoadDocument({
     }
     if (target === currentHref()) {
       // Read by the reloaded document's first render, before Next.js replaces the history state.
-      history.replaceState({ ...history.state, [reloadKey]: target }, '');
+      const marker: ReloadMarker = { href: target, locale };
+      history.replaceState({ ...history.state, [reloadKey]: marker }, '');
       globalThis.location.reload();
     } else {
       globalThis.location.assign(href);
@@ -131,40 +146,98 @@ function forgetRequest() {
   requestedDocument = undefined;
 }
 
-function loadOnServer(locale: string): LocaleTranslations {
+function loadOnServer(locale: string, render: object): LocaleTranslations {
   if (!getI18nConfig().requiresTranslation({ locale })) return noTranslations;
   const i18nCache = getReactI18nCache();
-  // React reuses the first render's promise when it renders again after it resolves.
-  return (
-    i18nCache.getLoadedTranslations(locale) ??
-    use(i18nCache.loadTranslations(locale))
-  );
+  const loaded = i18nCache.getLoadedTranslations(locale);
+  if (loaded) return loaded;
+  // React renders again with the same props after the load resolves, so one render loads once, even when the cache keeps nothing.
+  let load = serverLoads.get(render);
+  if (!load) {
+    load = i18nCache.loadTranslations(locale);
+    serverLoads.set(render, load);
+  }
+  return use(load);
 }
 
 function readFromDocument(locale: string): TranslationsInHtml | undefined {
   const cached = readTranslations.get(locale);
   if (cached) return cached;
-  documentState ??= readDocumentState();
+  if (reloadedFor === null) {
+    reloadedFor = takeReloadMarker();
+    serverBlockRead = documentRendered();
+  }
   if (!getI18nConfig().requiresTranslation({ locale })) {
     return remember(locale, noTranslations);
   }
-  const json = findInDocument(locale);
-  return json === undefined
-    ? undefined
-    : remember(locale, JSON.parse(json) as LocaleTranslations);
+  const localeTranslations = parseDataBlock(locale);
+  if (localeTranslations === undefined) return undefined;
+  if (reloadedFor?.locale === locale) reloadedFor = undefined;
+  return remember(locale, localeTranslations);
 }
 
-function readDocumentState(): NonNullable<typeof documentState> {
-  const { [reloadKey]: reloadedFor, ...state } = (history.state ??
-    {}) as Record<string, unknown>;
+function parseDataBlock(locale: string): LocaleTranslations | undefined {
+  const json = findInDocument(locale);
+  if (json === undefined) return undefined;
+  try {
+    const localeTranslations = JSON.parse(json) as LocaleTranslations;
+    serverBlockRead = true;
+    return localeTranslations;
+  } catch {
+    // The HTML parser has not finished the block yet.
+    return undefined;
+  }
+}
+
+/** Resolves once the locale's data block has arrived or the HTML has ended. */
+function waitForDataBlock(locale: string): Promise<void> {
+  let pending = pendingBlocks.get(locale);
+  if (!pending) {
+    pending = new Promise<void>((resolve) => {
+      const observer = new MutationObserver(() => {
+        // Read it before React's streaming script can remove a boundary it renders itself.
+        const localeTranslations = parseDataBlock(locale);
+        if (localeTranslations === undefined) return;
+        remember(locale, localeTranslations);
+        done();
+      });
+      const done = () => {
+        observer.disconnect();
+        document.removeEventListener('DOMContentLoaded', done);
+        pendingBlocks.delete(locale);
+        resolve();
+      };
+      observer.observe(document, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
+      document.addEventListener('DOMContentLoaded', done);
+    });
+    pendingBlocks.set(locale, pending);
+  }
+  return pending;
+}
+
+/** Whether a provider was server rendered: it wrote a data block, even for a locale without translations. */
+function documentRendered(): boolean {
+  return (
+    serverBlockRead ||
+    Array.from(
+      document.querySelectorAll(`script[${translationsAttribute}]`)
+    ).some((element) => element.textContent)
+  );
+}
+
+function takeReloadMarker(): ReloadMarker | undefined {
+  const { [reloadKey]: marker, ...state } = (history.state ?? {}) as Record<
+    string,
+    unknown
+  >;
+  if (marker === undefined) return undefined;
   // The marker belongs to this document only; Next.js would keep it in the history entry.
-  if (reloadedFor !== undefined) history.replaceState(state, '');
-  return {
-    // A provider that was server rendered wrote a data block, even for a locale without translations.
-    rendered:
-      document.querySelector(`script[${translationsAttribute}]`) !== null,
-    reloadedFor,
-  };
+  history.replaceState(state, '');
+  return marker as ReloadMarker;
 }
 
 function sourceText(locale: string): TranslationsInHtml {

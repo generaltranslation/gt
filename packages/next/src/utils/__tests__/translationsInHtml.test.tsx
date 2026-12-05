@@ -36,6 +36,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: mockSearchParams,
 }));
 
+const owner = {};
 const french = { a1: 'Bonjour', b2: { c: 'Salut', i: 1, t: 'p' } };
 const roots: Root[] = [];
 
@@ -56,7 +57,7 @@ async function renderInBrowser(locale: string, renders = 1) {
   const { useTranslationsInHtml } = await load();
   const results: unknown[] = [];
   function Probe() {
-    results.push(useTranslationsInHtml(locale));
+    results.push(useTranslationsInHtml(locale, owner));
     return null;
   }
   const root = createRoot(document.createElement('div'));
@@ -170,6 +171,7 @@ describe('translationsInHtml', () => {
     describe('LoadDocument', () => {
       const assign = vi.fn();
       const reload = vi.fn();
+      let lastContainer: HTMLElement | undefined;
 
       /** Renders the provider the way the client boundaries do, at `target`, from a page at `current`. */
       async function renderProvider({
@@ -204,7 +206,7 @@ describe('translationsInHtml', () => {
         const render = ({ translations }: TranslationsInHtml) =>
           `rendered ${JSON.stringify(translations[locale])}`;
         function Provider() {
-          const inHtml = useTranslationsInHtml(locale);
+          const inHtml = useTranslationsInHtml(locale, owner);
           if (inHtml === undefined) {
             return <LoadDocument locale={locale}>{render}</LoadDocument>;
           }
@@ -222,6 +224,7 @@ describe('translationsInHtml', () => {
             )
           );
         }
+        lastContainer = container;
         return container.textContent;
       }
 
@@ -269,7 +272,11 @@ describe('translationsInHtml', () => {
             (history.state as Record<string, unknown> | null)?.[
               '__generaltranslationReloadedFor'
             ]
-          ).toBe(expected.reloads ? '/docs/zh/streamed?from=fr' : undefined);
+          ).toEqual(
+            expected.reloads
+              ? { href: '/docs/zh/streamed?from=fr', locale: 'fr' }
+              : undefined
+          );
         }
       );
 
@@ -283,9 +290,11 @@ describe('translationsInHtml', () => {
           name: 'that it already reloaded for these translations',
           blocks: true,
           options: {
-            navigationType: 'reload',
             historyState: {
-              __generaltranslationReloadedFor: '/docs/zh/streamed?from=fr',
+              __generaltranslationReloadedFor: {
+                href: '/docs/zh/streamed?from=fr',
+                locale: 'fr',
+              },
             },
           },
         },
@@ -310,6 +319,56 @@ describe('translationsInHtml', () => {
           );
         }
       );
+
+      it('reloads again for another locale after a reload brought the first one', async () => {
+        writeBlock('fr', french);
+
+        expect(
+          await renderProvider({
+            locale: 'zh',
+            current: '/zh/streamed?from=fr',
+            historyState: {
+              __generaltranslationReloadedFor: {
+                href: '/docs/zh/streamed?from=fr',
+                locale: 'fr',
+              },
+            },
+          })
+        ).toBe('previous page');
+
+        expect(reload).toHaveBeenCalledTimes(1);
+        expect(console.warn).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        {
+          name: 'reads a data block that arrives while the HTML streams',
+          arrive: () => writeBlock('fr', french),
+          expected: { text: `rendered ${JSON.stringify(french)}`, assigns: 0 },
+        },
+        {
+          name: 'loads a new document when the HTML ends without it',
+          arrive: () => document.dispatchEvent(new Event('DOMContentLoaded')),
+          expected: { text: 'previous page', assigns: 1 },
+        },
+      ])('$name', async ({ arrive, expected }) => {
+        writeBlock('en', {});
+        const readyState = vi
+          .spyOn(document, 'readyState', 'get')
+          .mockReturnValue('loading');
+
+        expect(await renderProvider({})).toBe('previous page');
+        expect(assign).not.toHaveBeenCalled();
+
+        readyState.mockReturnValue('interactive');
+        await act(async () => {
+          arrive();
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+
+        expect(lastContainer!.textContent).toBe(expected.text);
+        expect(assign).toHaveBeenCalledTimes(expected.assigns);
+      });
 
       it.each([
         {
@@ -346,8 +405,8 @@ describe('translationsInHtml', () => {
     async function prerenderProbe(locale: string) {
       const { useTranslationsInHtml } = await load();
       let result: unknown;
-      function Probe() {
-        result = useTranslationsInHtml(locale);
+      function Probe(props: object) {
+        result = useTranslationsInHtml(locale, props);
         return null;
       }
       const { prelude } = await prerender(<Probe />);
@@ -378,7 +437,8 @@ describe('translationsInHtml', () => {
       expect(mockLoadTranslations).not.toHaveBeenCalled();
     });
 
-    it('waits for translations the cache has not loaded', async () => {
+    it('loads translations the cache does not keep once per render', async () => {
+      // As with Cache Components, which sets the cache expiry to zero.
       mockGetLoadedTranslations.mockReturnValue(undefined);
       mockLoadTranslations.mockResolvedValue(french);
 
@@ -386,6 +446,7 @@ describe('translationsInHtml', () => {
         translations: { fr: french },
         json: JSON.stringify(french),
       });
+      expect(mockLoadTranslations).toHaveBeenCalledTimes(1);
     });
 
     it('renders the data block', async () => {

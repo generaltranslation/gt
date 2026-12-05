@@ -320,7 +320,8 @@ test(`${appName} navigates between pages and locales`, async ({ page }) => {
   });
 
   const html = await (await page.request.get('/fr/streamed')).text();
-  expect(html).toContain(frenchClient);
+  // The rendered paragraph, not the data block that also carries the text.
+  expect(html).toContain(`<p>${frenchClient}</p>`);
   expect(html.includes('data-gt-translations="fr"')).toBe(translationsInHtml);
 
   // The client component is only on the second page, inside a streamed Suspense boundary.

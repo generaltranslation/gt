@@ -8,6 +8,7 @@ const {
   mockGetRegion,
   mockLoadTranslations,
   mockEnsureTranslations,
+  mockGetCacheExpiryTime,
   mockClientGTProvider,
 } = vi.hoisted(() => ({
   mockGetI18nConfig: vi.fn(),
@@ -16,6 +17,7 @@ const {
   mockGetRegion: vi.fn(),
   mockLoadTranslations: vi.fn(),
   mockEnsureTranslations: vi.fn(),
+  mockGetCacheExpiryTime: vi.fn(),
   mockClientGTProvider: vi.fn(),
 }));
 
@@ -39,6 +41,7 @@ vi.mock('@generaltranslation/react-core/pure', () => ({
   getReactI18nCache: () => ({
     loadTranslations: mockLoadTranslations,
     ensureTranslations: mockEnsureTranslations,
+    getCacheExpiryTime: mockGetCacheExpiryTime,
   }),
 }));
 
@@ -153,10 +156,19 @@ describe('GTProvider', () => {
       load: () => Promise.resolve(),
       ensured: 0,
     },
+    {
+      name: 'does not warm',
+      required: true,
+      load: () => Promise.resolve(),
+      ensured: 0,
+      // Cache Components keeps nothing, so a warmed catalog would be loaded again.
+      expiry: 0,
+    },
   ])(
     '$name the cache without passing translations when they go in the HTML',
-    async ({ required, load, ensured }) => {
+    async ({ required, load, ensured, expiry = null }) => {
       vi.stubEnv('_GENERALTRANSLATION_TRANSLATIONS_IN_HTML', 'true');
+      mockGetCacheExpiryTime.mockReturnValue(expiry);
       mockGetI18nConfig.mockReturnValue({
         requiresTranslation: vi.fn().mockReturnValue(required),
       });

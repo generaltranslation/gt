@@ -21,8 +21,8 @@ export async function getGTProviderProps(locale: Locale) {
     enableI18n,
   };
   if (process.env._GENERALTRANSLATION_TRANSLATIONS_IN_HTML === 'true') {
-    // The server render of the client provider reads them from this cache. A failed load is reported when it loads them again.
-    if (translationRequired) {
+    // The server render of the client provider reads them from this cache, unless it keeps nothing. A failed load is reported when it loads them again.
+    if (translationRequired && i18nCache.getCacheExpiryTime() !== 0) {
       await i18nCache.ensureTranslations(locale).catch(() => undefined);
     }
     return conditions;
