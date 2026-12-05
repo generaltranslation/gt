@@ -196,6 +196,11 @@ describe('fillServerOnlyHashes', () => {
     ['outside static/chunks', 'static/other/x.js', `e(T,{_hash:"${SERVER}"})`],
     ['in a .mjs chunk', 'static/chunks/x.mjs', `e(T,{_hash:"${SERVER}"})`],
     ['in a .cjs chunk', 'static/chunks/x.cjs', `e(T,{_hash:"${SERVER}"})`],
+    [
+      'when a client <T> hashes at runtime',
+      'static/chunks/derive.js',
+      `e(T,{children:e(Derive,{children:f()}),_hash:""})`,
+    ],
   ])(
     'leaves out a hash a client file holds %s',
     (_name, clientFile, clientCode) => {
