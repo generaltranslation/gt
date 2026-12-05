@@ -15,12 +15,15 @@ import type { Root, Link, Literal, Image, Definition, Yaml } from 'mdast';
 import YAML, { isScalar } from 'yaml';
 import type { MdxJsxFlowElement, MdxJsxTextElement } from 'mdast-util-mdx-jsx';
 import { escapeHtmlInTextNodes, normalizeCJKCharacters } from 'gt-remark';
-import { parse as parseBabel } from '@babel/parser';
+import { parse as parseBabel, type ParseResult } from '@babel/parser';
+import traverseModule from '@babel/traverse';
+import type * as t from '@babel/types';
 import { parseMdxForRoundTrip, restoreAnchorIds } from './mdxAnchorSyntax.js';
 import { batchProcess, FILE_IO_CONCURRENCY } from './batchProcess.js';
 import { STATIC_ASSET_FILE_TYPES } from '../formats/files/supportedFiles.js';
 
 const { isMatch } = micromatch;
+const traverse = traverseModule.default || traverseModule;
 
 /**
  * URL-bearing JSX attributes that we localize by default. Intentionally limited
@@ -208,8 +211,7 @@ function localizeUrlsInExpressionSource(
 ): string {
   if (!source.trim()) return source;
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const parse = (code: string): any =>
+  const parse = (code: string): ParseResult<t.File> =>
     parseBabel(code, {
       sourceType: 'module',
       errorRecovery: true,
@@ -219,8 +221,7 @@ function localizeUrlsInExpressionSource(
   // Parenthesized, the source parses as an expression, so `{ src: "/a.png" }`
   // is an object and not a block. Sources that are not one expression fall
   // back to parsing as written.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let ast: any;
+  let ast: ParseResult<t.File>;
   let offset = 1;
   try {
     ast = parse(`(${source}\n)`);
@@ -237,11 +238,10 @@ function localizeUrlsInExpressionSource(
 
   const replacements: Array<{ start: number; end: number; text: string }> = [];
   const visitedLiterals = new Set<number>();
-  const jsxAttributeStrings = new Set<unknown>();
+  const jsxAttributeStrings = new Set<t.StringLiteral>();
 
   const pushLiteralReplacement = (
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    literal: any,
+    literal: t.Node | null | undefined,
     position: UrlPosition = 'href'
   ) => {
     if (
@@ -250,7 +250,6 @@ function localizeUrlsInExpressionSource(
       // DirectiveLiteral (cf. "use strict") rather than a StringLiteral.
       (literal.type !== 'StringLiteral' &&
         literal.type !== 'DirectiveLiteral') ||
-      typeof literal.value !== 'string' ||
       typeof literal.start !== 'number' ||
       typeof literal.end !== 'number'
     ) {
@@ -261,8 +260,8 @@ function localizeUrlsInExpressionSource(
     const newUrl = transformUrl(literal.value, position);
     if (!newUrl) return;
     const quote = source[literal.start - offset] === "'" ? "'" : '"';
-    // Babel unescapes a StringLiteral's value, but leaves a DirectiveLiteral's
-    // and a JSX attribute string's as written.
+    // Babel resolves backslash escapes in a StringLiteral's value only; a
+    // DirectiveLiteral keeps them as written and a JSX attribute has none.
     const isUnescaped =
       literal.type === 'StringLiteral' && !jsxAttributeStrings.has(literal);
     replacements.push({
@@ -274,68 +273,34 @@ function localizeUrlsInExpressionSource(
 
   // `href={"/docs/x"}`: the entire expression is the URL string.
   if (rootStringIsUrl) {
-    const program = ast.program;
-    const body = (program?.body ?? []) as Array<{
-      type: string;
-      expression?: unknown;
-    }>;
-    if (body.length === 1 && body[0]?.type === 'ExpressionStatement') {
+    const { body, directives } = ast.program;
+    if (body.length === 1 && body[0].type === 'ExpressionStatement') {
       pushLiteralReplacement(body[0].expression);
-    } else if (body.length === 0 && program?.directives?.length === 1) {
+    } else if (body.length === 0 && directives.length === 1) {
       // Babel parses a lone string literal as a directive, not a statement.
-      pushLiteralReplacement(program.directives[0]?.value);
+      pushLiteralReplacement(directives[0].value);
     }
   }
 
-  // Walk the AST for JSX url-attributes anywhere in the expression.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const seen = new Set<any>();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const walk = (node: any) => {
-    if (!node || typeof node !== 'object') return;
-    if (Array.isArray(node)) {
-      for (const item of node) walk(item);
-      return;
-    }
-    if (seen.has(node)) return;
-    seen.add(node);
-
-    if (node.type === 'JSXAttribute' && node.value?.type === 'StringLiteral') {
-      jsxAttributeStrings.add(node.value);
-    }
-
-    if (
-      node.type === 'JSXAttribute' &&
-      node.name?.type === 'JSXIdentifier' &&
-      isMatch(node.name.name, urlAttributes) &&
-      node.value
-    ) {
-      if (node.value.type === 'StringLiteral') {
-        pushLiteralReplacement(node.value);
-      } else if (
-        node.value.type === 'JSXExpressionContainer' &&
-        node.value.expression?.type === 'StringLiteral'
-      ) {
-        pushLiteralReplacement(node.value.expression);
-      }
-    }
-
+  const offerAsAsset = ({ node }: { node: t.Node }) =>
     pushLiteralReplacement(node, 'asset');
-
-    for (const key in node) {
-      if (
-        key === 'loc' ||
-        key === 'start' ||
-        key === 'end' ||
-        key === 'range'
-      ) {
-        continue;
+  traverse(ast, {
+    noScope: true,
+    JSXAttribute({ node }) {
+      const { name, value } = node;
+      if (value?.type === 'StringLiteral') jsxAttributeStrings.add(value);
+      if (name.type !== 'JSXIdentifier' || !isMatch(name.name, urlAttributes)) {
+        return;
       }
-      const child = node[key];
-      if (child && typeof child === 'object') walk(child);
-    }
-  };
-  walk(ast.program ?? ast);
+      if (value?.type === 'StringLiteral') {
+        pushLiteralReplacement(value);
+      } else if (value?.type === 'JSXExpressionContainer') {
+        pushLiteralReplacement(value.expression);
+      }
+    },
+    StringLiteral: offerAsAsset,
+    DirectiveLiteral: offerAsAsset,
+  });
 
   if (replacements.length === 0) return source;
 
