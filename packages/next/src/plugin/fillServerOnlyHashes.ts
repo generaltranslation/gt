@@ -13,7 +13,7 @@ const [PLACEHOLDER_NAME] = SERVER_ONLY_HASHES_PLACEHOLDER.split('[');
 // filled placeholder is filled again.
 const PLACEHOLDER = new RegExp(`${PLACEHOLDER_NAME}\\[[0-9a-f,]*\\]`, 'g');
 // A <T> left to hash at runtime, like one holding <Derive>, can match any server <T>.
-const RUNTIME_HASHED_T = /[{,]\s*["']?_hash["']?\s*:\s*(["'`])\1/;
+const RUNTIME_HASHED_T = /[{,]\s*["']?_hash["']?\s*:\s*null\b/;
 
 function findJsFiles(directory: string): string[] {
   if (!fs.existsSync(directory)) return [];

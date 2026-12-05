@@ -7,7 +7,7 @@ use crate::hash::{
   HtmlContentProps, SanitizedChild, SanitizedChildren, SanitizedElement, SanitizedGtProp,
   SanitizedVariable, VariableType,
 };
-use crate::visitor::jsx_utils::{extract_attribute_from_jsx_attr, extract_max_chars_from_jsx_attr, jsx_attr_contains_derive_call};
+use crate::visitor::jsx_utils::{extract_attribute_from_jsx_attr, extract_max_chars_from_jsx_attr, jsx_attr_contains_derive_call, jsx_attr_is_true};
 use crate::TransformVisitor;
 use std::collections::BTreeMap;
 use swc_core::ecma::{ast::*, atoms::Atom};
@@ -65,9 +65,14 @@ impl<'a> JsxTraversal<'a> {
         max_chars,
         data_format: Some("JSX".to_string()),
       };
+      let mut hash_input =
+        serde_json::to_value(&sanitized_data).expect("Failed to serialize sanitized data");
+      if self.visitor.settings.split_translations && jsx_attr_is_true(element, "requiresReview") {
+        hash_input["requiresReview"] = true.into();
+      }
       // Calculate hash using stable stringify (like TypeScript fast-json-stable-stringify)
       let json_string =
-        JsxHasher::stable_stringify(&sanitized_data).expect("Failed to serialize sanitized data");
+        JsxHasher::stable_stringify(&hash_input).expect("Failed to serialize sanitized data");
 
       let hash = if has_static {
         String::new()

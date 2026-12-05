@@ -116,6 +116,19 @@ describe('hashSource requiresReview', () => {
       hashSource({ source: ['Hello ', { c: ['world'] }], dataFormat: 'JSX' })
     ).toBe('2ef012fb27e5f019');
   });
+
+  // gt-next's SWC plugin tests assert these hashes for <T>Hello</T> and <T requiresReview>Hello</T>.
+  it.each([
+    [undefined, 'fe69531978ef4022'],
+    [true, '997814ac100eef51'],
+  ])(
+    'matches the SWC plugin hash of <T> with requiresReview %s',
+    (requiresReview, expected) => {
+      expect(
+        hashSource({ source: 'Hello', requiresReview, dataFormat: 'JSX' })
+      ).toBe(expected);
+    }
+  );
 });
 
 describe('hashSource fileFormat', () => {
