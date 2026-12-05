@@ -2,7 +2,7 @@ name: Runtime benchmarks
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
     inputs:
       base:
@@ -14,8 +14,9 @@ permissions:
   contents: read
   pull-requests: write
 
+# Retargeting a pull request arrives as an edit and changes its merge base; any other edit gets its own group so it cannot cancel a running benchmark.
 concurrency:
-  group: runtime-benchmarks-${{ github.event.pull_request.number || github.run_id }}
+  group: runtime-benchmarks-${{ github.event.pull_request.number || github.run_id }}${{ github.event.action == 'edited' && !github.event.changes.base && format('-edit-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 env:
@@ -23,6 +24,7 @@ env:
 
 jobs:
   runtime-benchmarks:
+    if: github.event.action != 'edited' || github.event.changes.base
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
