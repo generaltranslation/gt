@@ -1,0 +1,224 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import { performance } from 'node:perf_hooks';
+import { setTimeout as delay } from 'node:timers/promises';
+import { benchmarkLocale, type BuiltApp } from './app.ts';
+import { resultPrefix } from './bench-kit/node.ts';
+import { capture, log } from './exec.ts';
+import { countRenderedTranslations } from './pseudoTranslate.ts';
+import type { HttpMeasure, NodeMeasure, RefName } from './types.ts';
+
+export type MeasureSettings = {
+  /** Paired requests per page per round. */
+  httpPairs: number;
+  /** Unmeasured requests per page per server before each round. */
+  httpWarmup: number;
+  /** Timed batches per node process. */
+  nodeSamples: number;
+};
+
+/** Whether `log` holds a diagnostic that a GT package formatted with `createDiagnosticMessage()`: `<source> <Severity>:` or, without a severity, `<source>:`. */
+export function logsGTDiagnostic(log: string, sources: string[]): boolean {
+  const names = sources
+    .map((source) => source.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&'))
+    .join('|');
+  return new RegExp(
+    `(?:^|\\s)(?:${names})(?: \\([^)]*\\))?(?: (?:Error|Warning))?:`
+  ).test(log);
+}
+
+/** The installed GT packages' names, plus `GT`, which `generaltranslation` uses as its own errors' source. */
+function diagnosticSources(app: BuiltApp): string[] {
+  const packages = Object.keys(app.ref.tarballs);
+  return packages.includes('generaltranslation')
+    ? [...packages, 'GT']
+    : packages;
+}
+
+export type Server = {
+  ref: RefName;
+  diagnosticSources: string[];
+  origin: string;
+  child: ChildProcess;
+  stderr: string[];
+  /** How many `stderr` chunks a page check has read; it starts at 0 so the first check also reads startup and the readiness probe's render. */
+  checkedLog: number;
+};
+
+const requestHeaders = { 'accept-language': benchmarkLocale };
+
+export async function startServer(
+  app: BuiltApp,
+  port: number,
+  readyPath: string
+): Promise<Server> {
+  const child = spawn(
+    'node',
+    ['node_modules/next/dist/bin/next', 'start', '-p', String(port)],
+    {
+      cwd: app.dir,
+      env: {
+        ...process.env,
+        NODE_ENV: 'production',
+        NEXT_TELEMETRY_DISABLED: '1',
+      },
+      stdio: ['ignore', 'ignore', 'pipe'],
+    }
+  );
+  const stderr: string[] = [];
+  child.stderr?.on('data', (chunk: Buffer) => {
+    stderr.push(chunk.toString());
+    process.stderr.write(chunk);
+  });
+  const origin = `http://127.0.0.1:${port}`;
+  const deadline = Date.now() + 60_000;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null) break;
+    try {
+      const response = await fetch(`${origin}${readyPath}`, {
+        headers: requestHeaders,
+      });
+      await response.arrayBuffer();
+      return {
+        ref: app.ref.name,
+        diagnosticSources: diagnosticSources(app),
+        origin,
+        child,
+        stderr,
+        checkedLog: 0,
+      };
+    } catch {
+      await delay(200);
+    }
+  }
+  child.kill('SIGKILL');
+  throw new Error(`The ${app.ref.name} server on port ${port} did not start`);
+}
+
+export async function startAll<T>(
+  starters: (() => Promise<T>)[],
+  stop: (started: T) => Promise<void>
+): Promise<T[]> {
+  const started: T[] = [];
+  try {
+    for (const start of starters) started.push(await start());
+  } catch (error) {
+    await Promise.all(started.map(stop));
+    throw error;
+  }
+  return started;
+}
+
+export async function stopServer(server: Server): Promise<void> {
+  if (server.child.exitCode !== null) return;
+  const exited = new Promise((resolve) => server.child.once('exit', resolve));
+  server.child.kill('SIGTERM');
+  await Promise.race([exited, delay(5000)]);
+  if (server.child.exitCode === null) server.child.kill('SIGKILL');
+}
+
+async function request(server: Server, path: string): Promise<number> {
+  const start = performance.now();
+  const response = await fetch(`${server.origin}${path}`, {
+    headers: requestHeaders,
+  });
+  await response.text();
+  const elapsed = performance.now() - start;
+  if (response.status !== 200) {
+    throw new Error(`${path} answered ${response.status} on ${server.ref}`);
+  }
+  return elapsed;
+}
+
+/** Throws unless the page renders every message translated and logs no GT diagnostic. */
+export async function checkPage(
+  server: Server,
+  { path, messages }: HttpMeasure
+): Promise<void> {
+  const response = await fetch(`${server.origin}${path}`, {
+    headers: requestHeaders,
+  });
+  const body = await response.text();
+  await delay(100);
+  const log = server.stderr.slice(server.checkedLog).join('');
+  server.checkedLog = server.stderr.length;
+  if (response.status !== 200) {
+    throw new Error(`${path} answered ${response.status} on ${server.ref}`);
+  }
+  const translated = countRenderedTranslations(body);
+  if (translated !== messages) {
+    throw new Error(
+      `${path} rendered ${translated} of ${messages} messages translated on ${server.ref}`
+    );
+  }
+  if (logsGTDiagnostic(log, server.diagnosticSources)) {
+    throw new Error(`${path} logged a GT diagnostic on ${server.ref}`);
+  }
+}
+
+/** Checks the page on every server, so each server's log is read for this page, then throws the first failure. */
+export async function checkPages(
+  servers: Server[],
+  measure: HttpMeasure
+): Promise<void> {
+  const failures: unknown[] = [];
+  for (const server of servers) {
+    await checkPage(server, measure).catch((error: unknown) =>
+      failures.push(error)
+    );
+  }
+  if (failures.length > 0) throw failures[0];
+}
+
+export async function warmUp(
+  servers: Server[],
+  measure: HttpMeasure,
+  settings: MeasureSettings
+): Promise<void> {
+  for (let index = 0; index < settings.httpWarmup; index++) {
+    for (const server of servers) await request(server, measure.path);
+  }
+}
+
+/** Requests the page from both servers in pairs, in a random order within each pair. */
+export async function measureHttp(
+  servers: Record<RefName, Server>,
+  measure: HttpMeasure,
+  settings: MeasureSettings
+): Promise<Record<RefName, number[]>> {
+  const samples: Record<RefName, number[]> = { base: [], head: [] };
+  for (let index = 0; index < settings.httpPairs; index++) {
+    const order: RefName[] =
+      Math.random() < 0.5 ? ['base', 'head'] : ['head', 'base'];
+    for (const ref of order) {
+      samples[ref].push(await request(servers[ref], measure.path));
+    }
+  }
+  return samples;
+}
+
+/** Runs the measure's program in a fresh process. */
+export async function measureNode(
+  app: BuiltApp,
+  measure: NodeMeasure,
+  settings: MeasureSettings
+): Promise<number[]> {
+  const result = await capture('node', [app.nodePrograms[measure.entry]], {
+    cwd: app.dir,
+    env: {
+      NODE_ENV: 'production',
+      BENCH_SAMPLES: String(settings.nodeSamples),
+      ...measure.env,
+    },
+  });
+  const line = result.stdout
+    .split('\n')
+    .find((candidate) => candidate.startsWith(resultPrefix));
+  if (result.code !== 0 || !line) {
+    log(result.stdout);
+    log(result.stderr);
+    throw new Error(
+      `${measure.entry} exited with ${result.code} on ${app.ref.name}`
+    );
+  }
+  return JSON.parse(line.slice(resultPrefix.length)) as number[];
+}
