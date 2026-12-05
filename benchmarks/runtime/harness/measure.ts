@@ -40,6 +40,8 @@ export type Server = {
   origin: string;
   child: ChildProcess;
   stderr: string[];
+  /** How many `stderr` chunks a page check has read; it starts at 0 so the first check also reads startup and the readiness probe's render. */
+  checkedLog: number;
 };
 
 const requestHeaders = { 'accept-language': benchmarkLocale };
@@ -82,6 +84,7 @@ export async function startServer(
         origin,
         child,
         stderr,
+        checkedLog: 0,
       };
     } catch {
       await delay(200);
@@ -131,11 +134,13 @@ export async function checkPage(
   server: Server,
   { path, messages }: HttpMeasure
 ): Promise<void> {
-  const logged = server.stderr.length;
   const response = await fetch(`${server.origin}${path}`, {
     headers: requestHeaders,
   });
   const body = await response.text();
+  await delay(100);
+  const log = server.stderr.slice(server.checkedLog).join('');
+  server.checkedLog = server.stderr.length;
   if (response.status !== 200) {
     throw new Error(`${path} answered ${response.status} on ${server.ref}`);
   }
@@ -145,15 +150,23 @@ export async function checkPage(
       `${path} rendered ${translated} of ${messages} messages translated on ${server.ref}`
     );
   }
-  await delay(100);
-  if (
-    logsGTDiagnostic(
-      server.stderr.slice(logged).join(''),
-      server.diagnosticSources
-    )
-  ) {
+  if (logsGTDiagnostic(log, server.diagnosticSources)) {
     throw new Error(`${path} logged a GT diagnostic on ${server.ref}`);
   }
+}
+
+/** Checks the page on every server, so each server's log is read for this page, then throws the first failure. */
+export async function checkPages(
+  servers: Server[],
+  measure: HttpMeasure
+): Promise<void> {
+  const failures: unknown[] = [];
+  for (const server of servers) {
+    await checkPage(server, measure).catch((error: unknown) =>
+      failures.push(error)
+    );
+  }
+  if (failures.length > 0) throw failures[0];
 }
 
 export async function warmUp(
