@@ -16,8 +16,27 @@ export type MeasureSettings = {
   nodeSamples: number;
 };
 
+/** Whether `log` holds an error or warning that a GT package formatted with `createDiagnosticMessage()`, as `<source> Error:` or `<source> (detail) Warning:`. */
+export function logsGTDiagnostic(log: string, sources: string[]): boolean {
+  const names = sources
+    .map((source) => source.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&'))
+    .join('|');
+  return new RegExp(
+    `(?:^|\\s)(?:${names})(?: \\([^)]*\\))? (?:Error|Warning):`
+  ).test(log);
+}
+
+/** The installed GT packages' names, plus `GT`, which `generaltranslation` uses as its own errors' source. */
+function diagnosticSources(app: BuiltApp): string[] {
+  const packages = Object.keys(app.ref.tarballs);
+  return packages.includes('generaltranslation')
+    ? [...packages, 'GT']
+    : packages;
+}
+
 export type Server = {
   ref: RefName;
+  diagnosticSources: string[];
   origin: string;
   child: ChildProcess;
   stderr: string[];
@@ -57,7 +76,13 @@ export async function startServer(
         headers: requestHeaders,
       });
       await response.arrayBuffer();
-      return { ref: app.ref.name, origin, child, stderr };
+      return {
+        ref: app.ref.name,
+        diagnosticSources: diagnosticSources(app),
+        origin,
+        child,
+        stderr,
+      };
     } catch {
       await delay(200);
     }
@@ -121,7 +146,12 @@ export async function checkPage(
     );
   }
   await delay(100);
-  if (server.stderr.slice(logged).some((chunk) => /\bgt-[a-z]/.test(chunk))) {
+  if (
+    logsGTDiagnostic(
+      server.stderr.slice(logged).join(''),
+      server.diagnosticSources
+    )
+  ) {
     throw new Error(`${path} logged a GT diagnostic on ${server.ref}`);
   }
 }
