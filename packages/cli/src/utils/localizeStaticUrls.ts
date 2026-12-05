@@ -237,6 +237,7 @@ function localizeUrlsInExpressionSource(
 
   const replacements: Array<{ start: number; end: number; text: string }> = [];
   const visitedLiterals = new Set<number>();
+  const jsxAttributeStrings = new Set<unknown>();
 
   const pushLiteralReplacement = (
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -259,12 +260,18 @@ function localizeUrlsInExpressionSource(
     visitedLiterals.add(literal.start);
     const newUrl = transformUrl(literal.value, position);
     if (!newUrl) return;
-    // Preserve the original quote style; URLs never contain quote chars.
     const quote = source[literal.start - offset] === "'" ? "'" : '"';
+    // Babel unescapes a StringLiteral's value, but leaves a DirectiveLiteral's
+    // and a JSX attribute string's as written.
+    const isUnescaped =
+      literal.type === 'StringLiteral' && !jsxAttributeStrings.has(literal);
+    const text = isUnescaped
+      ? newUrl.replace(/\\/g, '\\\\').replaceAll(quote, `\\${quote}`)
+      : newUrl;
     replacements.push({
       start: literal.start - offset,
       end: literal.end - offset,
-      text: `${quote}${newUrl}${quote}`,
+      text: `${quote}${text}${quote}`,
     });
   };
 
@@ -295,6 +302,10 @@ function localizeUrlsInExpressionSource(
     }
     if (seen.has(node)) return;
     seen.add(node);
+
+    if (node.type === 'JSXAttribute' && node.value?.type === 'StringLiteral') {
+      jsxAttributeStrings.add(node.value);
+    }
 
     if (
       node.type === 'JSXAttribute' &&

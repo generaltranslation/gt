@@ -180,6 +180,11 @@ describe('localizeStaticUrls', () => {
         `[Guide](/docs/ja/guide) and [Docs](/docs/ja)`,
       ],
       [
+        'escaped quotes in expression strings',
+        `<Card href={'/docs/en/what\\'s-new'} />`,
+        `<Card href={'/docs/ja/what\\'s-new'} />`,
+      ],
+      [
         'html anchors, keeping queries and fragments',
         `<a href="/docs/en/guide?tab=api#section">Guide</a> and <a href="/docs/en">Docs</a>`,
         `<a href="/docs/ja/guide?tab=api#section">Guide</a> and <a href="/docs/ja">Docs</a>`,
