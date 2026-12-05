@@ -2176,6 +2176,7 @@ export const { a } = await import(\`./a.js\`);`,
         });
         const compiled = await transform(
           `import { initializeGTSPA, t } from 'gt-react';
+// import { useTranslations } from 'gt-react/compat';
 export const ready = initializeGTSPA({});
 export const save = () => t\`Save\`;
 export const hello = (name) => t\`Hello, \${{ name }}!\`;`,

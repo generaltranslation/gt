@@ -42,7 +42,7 @@ import {
   canImportChunkTranslations,
   finishChunkTranslationsFile,
   isGTCompatSource,
-  mentionsGTCompatSource,
+  importsGTCompatSource,
   recordRuntimeReader,
   wrapDynamicImports,
 } from './transform/chunk-translations/chunkTranslationsModule';
@@ -421,10 +421,6 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
         // Initialize processing state
         const state = initializeState(resolvedOptions, id, chunkTranslations);
         if (debugManifest) state.debugManifest = debugManifest;
-        // The app's own imports, which a bundler that externalizes a package or resolves it first keeps from resolveId below
-        if (chunkTranslations && mentionsGTCompatSource(code)) {
-          chunkTranslations.dictionary = true;
-        }
         try {
           // Skip transformation if not needed
           if (
@@ -458,6 +454,14 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
             allowImportExportEverywhere: true,
             allowReturnOutsideFunction: true,
           });
+          // The app's own imports, which a bundler that externalizes a package or resolves it first keeps from resolveId below
+          if (
+            chunkTranslations &&
+            !chunkTranslations.dictionary &&
+            importsGTCompatSource(ast)
+          ) {
+            chunkTranslations.dictionary = true;
+          }
           // Without automatic injection the JSX passes act only on translation components, so a file that imports none has nothing for them
           const readsJsx =
             state.settings.enableAutoJsxInjection ||

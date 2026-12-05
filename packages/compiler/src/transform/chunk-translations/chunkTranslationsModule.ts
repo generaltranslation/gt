@@ -90,13 +90,26 @@ export function isGTCompatSource(source: string): boolean {
   );
 }
 
-const QUOTED_COMPAT_SOURCE = new RegExp(
-  `(['"\`])(?:${Object.values(GT_IMPORT_SOURCES).join('|')})/compat(?:/[^'"\`]*)?\\1`
-);
-
-/** Whether code names a GT compat entry in quotes, as an import or `import()` does. */
-export function mentionsGTCompatSource(code: string): boolean {
-  return QUOTED_COMPAT_SOURCE.test(code);
+/** Whether a file imports, re-exports or `import()`s a GT compat entry. */
+export function importsGTCompatSource(file: t.File): boolean {
+  let found = false;
+  t.traverseFast(file, (node) => {
+    const source =
+      t.isImportDeclaration(node) ||
+      t.isExportAllDeclaration(node) ||
+      t.isExportNamedDeclaration(node)
+        ? node.source
+        : t.isCallExpression(node) && t.isImport(node.callee)
+          ? node.arguments[0]
+          : undefined;
+    const specifier = t.isStringLiteral(source)
+      ? source.value
+      : t.isTemplateLiteral(source) && source.expressions.length === 0
+        ? source.quasis[0].value.cooked
+        : undefined;
+    if (specifier != null && isGTCompatSource(specifier)) found = true;
+  });
+  return found;
 }
 
 /**
