@@ -2235,15 +2235,14 @@ export const hello = (name) => t\`Hello, \${{ name }}!\`;`,
         '',
       ],
       [
-        'imported from a compat entry by a later module',
+        'that imports a compat entry, however the import is written',
         ON,
         {},
-        `import { useTranslations } from 'gt-react/compat';
-export const Label = () => useTranslations()('saveButton');`,
+        'gt-react/compat',
       ],
     ])(
       'keeps the translation of a plain-text t template unsplit too in an app with a dictionary %s',
-      async (_name, options, files, laterModule) => {
+      async (_name, options, files, resolved) => {
         const translations = {
           '762fcce45b65eea9': 'Enregistrer',
           b785eb9d5af50191: ['Bonjour, ', ['name'], ' !'],
@@ -2260,7 +2259,14 @@ export const hello = (name) => t\`Hello, \${{ name }}!\`;`,
           options,
           created
         );
-        if (laterModule) await transform(laterModule, options, created);
+        // The bundler resolves every import of the app and its dependencies
+        if (resolved) {
+          (
+            created.plugins[0].resolveId as {
+              handler: (source: string) => unknown;
+            }
+          ).handler(resolved);
+        }
         const vite = created.plugins[0].vite as {
           configResolved: (config: object) => void;
           renderChunk: (code: string) => string | null;

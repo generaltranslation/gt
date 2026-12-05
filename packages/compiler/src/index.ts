@@ -41,7 +41,7 @@ import {
 import {
   canImportChunkTranslations,
   finishChunkTranslationsFile,
-  recordDictionaryImports,
+  isGTCompatSource,
   recordRuntimeReader,
   wrapDynamicImports,
 } from './transform/chunk-translations/chunkTranslationsModule';
@@ -462,12 +462,6 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
             readsJsx && holdsSourceJsx(ast) ? lowerJsx(ast) : undefined;
           const jsxAst = lowered?.ast ?? ast;
 
-          if (state.settings.chunkTranslations) {
-            recordDictionaryImports(
-              ast.program,
-              state.settings.chunkTranslations
-            );
-          }
           if (
             state.settings.chunkTranslations &&
             canImportChunkTranslations(ast.program, code)
@@ -616,6 +610,16 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
       plugin.enforce = 'pre';
     }
     if (!chunkTranslations || !gtFiles) return plugin;
+
+    // Every import the bundler resolves, a dynamic one or a dependency's too, reaches this first; one of a compat entry means the app has a dictionary
+    const build = chunkTranslations;
+    plugin.resolveId = {
+      order: 'pre',
+      handler(source: string) {
+        if (isGTCompatSource(source)) build.dictionary = true;
+        return null;
+      },
+    } as UnpluginOptions['resolveId'];
 
     // What writes the startup script of each entry chunk the last build wrote, by its file
     let startupScripts = new Map<string, (base: string) => string>();

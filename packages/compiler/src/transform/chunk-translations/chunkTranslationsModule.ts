@@ -12,7 +12,6 @@ import {
   UNSPLIT_LOADER_PLACEHOLDER,
   defaultChunkTranslationsNaming,
   getEntryExport,
-  type ChunkTranslations,
   type ChunkTranslationsNaming,
   type ChunkTranslationsImport,
 } from './resolveChunkTranslations';
@@ -53,8 +52,7 @@ export function canImportChunkTranslations(
  * `tree` is the message of a `t` template. A build with hash minification
  * also keeps it in the unsplit file under its hash when a call site that
  * hashes its message at runtime can read it (see recordRuntimeReader), and
- * a build of an app with a dictionary keeps a message of plain text there
- * (see recordDictionaryImports).
+ * a build of an app with a dictionary keeps a message of plain text there.
  */
 export function recordChunkHash(
   hash: string,
@@ -83,33 +81,13 @@ export function recordChunkHash(
   return createIdPlaceholder(hash);
 }
 
-/**
- * Marks a build whose module imports or re-exports a GT compat entry, the
- * home of the dictionary API, as the build of an app with a dictionary.
- */
-export function recordDictionaryImports(
-  program: t.Program,
-  build: ChunkTranslations
-): void {
-  if (build.dictionary) return;
-  const isCompatSource = (source: string) =>
-    Object.values(GT_IMPORT_SOURCES).some(
-      (gtSource) =>
-        source === `${gtSource}/compat` ||
-        source.startsWith(`${gtSource}/compat/`)
-    );
-  if (
-    program.body.some(
-      (node) =>
-        (t.isImportDeclaration(node) ||
-          t.isExportAllDeclaration(node) ||
-          t.isExportNamedDeclaration(node)) &&
-        node.source != null &&
-        isCompatSource(node.source.value)
-    )
-  ) {
-    build.dictionary = true;
-  }
+/** Whether an import names a GT compat entry, the home of the dictionary API. */
+export function isGTCompatSource(source: string): boolean {
+  return Object.values(GT_IMPORT_SOURCES).some(
+    (gtSource) =>
+      source === `${gtSource}/compat` ||
+      source.startsWith(`${gtSource}/compat/`)
+  );
 }
 
 /**
