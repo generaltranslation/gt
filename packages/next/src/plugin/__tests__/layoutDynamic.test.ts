@@ -157,9 +157,14 @@ describe('mayRenderStatically', () => {
     ],
     [
       'force-static in the default of a parallel slot',
-      { 'orders/@panel/default.tsx': FORCE_STATIC },
-      ['app/orders/page', 'app/orders/list/page', 'app/cart/page'],
-      ['app/orders/page', 'app/orders/list/page'],
+      { 'orders/@extra/default.jsx': FORCE_STATIC },
+      [
+        'app/orders/page',
+        'app/@main/orders/page',
+        'app/orders/list/page',
+        'app/cart/page',
+      ],
+      ['app/orders/page', 'app/@main/orders/page', 'app/orders/list/page'],
     ],
     [
       'force-static in the children fallback beside a named-slot page',
