@@ -1273,7 +1273,7 @@ describe('withGTConfig', () => {
         .map(([message]) => String(message))
         .filter((message) => message.includes('experimentalSplitTranslations'));
 
-    it('runs its build step after the hook of the app, and keeps the other compiler options', async () => {
+    it('runs its build step before the hook of the app, and keeps the other compiler options', async () => {
       const ran: string[] = [];
       const appHook = vi.fn(async () => {
         await Promise.resolve();
@@ -1295,7 +1295,7 @@ describe('withGTConfig', () => {
       expect(result.compiler).toHaveProperty('removeConsole', true);
       expect(appHook).toHaveBeenCalledWith(metadata);
       expect(mockFillServerOnlyHashes).toHaveBeenCalledWith('/app/.next');
-      expect(ran).toEqual(['app', 'gt-next']);
+      expect(ran).toEqual(['gt-next', 'app']);
     });
 
     it.each([
