@@ -4,7 +4,8 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   layoutMayMakeStatic,
-  segmentsMayMakePageStatic,
+  findStaticSegmentFiles,
+  mayMakePageStatic,
 } from '../layoutDynamic';
 
 const LAYOUT =
@@ -84,7 +85,7 @@ describe('layoutMayMakeStatic', () => {
   });
 });
 
-describe('segmentsMayMakePageStatic', () => {
+describe('mayMakePageStatic', () => {
   let appDir: string;
   beforeEach(() => {
     appDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gt-next-layouts-'));
@@ -182,6 +183,30 @@ describe('segmentsMayMakePageStatic', () => {
       true,
     ],
     [
+      'force-static in a default file of the children slot beside a named-slot page',
+      {
+        '@main/orders/page.jsx': '',
+        'orders/@extra/default.jsx': FORCE_STATIC,
+      },
+      'app/@main/orders/page',
+      EXTENSIONS,
+      true,
+    ],
+    [
+      'force-static in a layout of a route group above the page',
+      { '(shop)/orders/layout.tsx': FORCE_STATIC },
+      'app/orders/page',
+      EXTENSIONS,
+      true,
+    ],
+    [
+      'force-static in a private folder',
+      { 'orders/_lib/page.tsx': FORCE_STATIC },
+      'app/orders/page',
+      EXTENSIONS,
+      false,
+    ],
+    [
       'force-static in a parallel route beside another page',
       { 'cart/@stats/page.tsx': FORCE_STATIC },
       'app/orders/page',
@@ -224,8 +249,11 @@ describe('segmentsMayMakePageStatic', () => {
       fs.mkdirSync(path.dirname(path.join(appDir, file)), { recursive: true });
       fs.writeFileSync(path.join(appDir, file), code);
     }
-    expect(segmentsMayMakePageStatic({ appDir, pageExtensions }, pageId)).toBe(
-      expected
-    );
+    expect(
+      mayMakePageStatic(
+        findStaticSegmentFiles({ appDir, pageExtensions }),
+        pageId
+      )
+    ).toBe(expected);
   });
 });
