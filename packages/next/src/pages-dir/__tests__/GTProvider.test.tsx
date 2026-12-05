@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const { mockBrowserGTProvider, mockRouter } = vi.hoisted(() => ({
   mockBrowserGTProvider: vi.fn(),
   mockRouter: {
+    router: {} as object | null,
     locale: 'fr',
     pathname: '/posts/[slug]',
     query: { slug: 'hello', tab: 'comments' },
@@ -23,11 +24,11 @@ async function loadGTProvider(nextI18nRouting: 'true' | 'false') {
   return (await import('../GTProvider')).GTProvider;
 }
 
-async function renderReload() {
+async function renderReload(_reload?: Reload) {
   const GTProvider = (await loadGTProvider('true')) as unknown as (
-    props: Pick<SharedGTProviderProps, 'locale'>
+    props: Pick<SharedGTProviderProps, 'locale' | '_reload'>
   ) => ReactElement<{ _reload: Reload }>;
-  const element = GTProvider({ locale: 'fr' });
+  const element = GTProvider({ locale: 'fr', _reload });
   expect(element.type).toBe(mockBrowserGTProvider);
   return element.props._reload;
 }
@@ -39,6 +40,7 @@ describe('Pages Router GTProvider', () => {
     vi.resetModules();
     vi.clearAllMocks();
     vi.stubGlobal('location', { reload });
+    mockRouter.router = {};
   });
 
   afterEach(() => {
@@ -72,6 +74,26 @@ describe('Pages Router GTProvider', () => {
     reloadConditions({ locale: 'fr', region: 'CA', enableI18n: true });
 
     expect(reload).toHaveBeenCalledOnce();
+    expect(mockRouter.push).not.toHaveBeenCalled();
+  });
+
+  it('reloads on an App Router route, where no Pages Router is mounted', async () => {
+    mockRouter.router = null;
+    const reloadConditions = await renderReload();
+
+    reloadConditions({ locale: 'en' });
+
+    expect(reload).toHaveBeenCalledOnce();
+    expect(mockRouter.push).not.toHaveBeenCalled();
+  });
+
+  it("keeps the application's own _reload", async () => {
+    const own = vi.fn();
+    const reloadConditions = await renderReload(own);
+
+    reloadConditions({ locale: 'en' });
+
+    expect(own).toHaveBeenCalledExactlyOnceWith({ locale: 'en' });
     expect(mockRouter.push).not.toHaveBeenCalled();
   });
 });

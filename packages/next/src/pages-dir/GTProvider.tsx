@@ -5,7 +5,7 @@ import {
 import Router from 'next/router';
 
 function routeToLocale({ locale }: { locale: string }) {
-  if (locale === Router.locale) {
+  if (!Router.router || locale === Router.locale) {
     globalThis.location.reload();
     return;
   }
@@ -17,7 +17,9 @@ function routeToLocale({ locale }: { locale: string }) {
 }
 
 function I18nRoutingGTProvider(props: SharedGTProviderProps) {
-  return <BrowserGTProvider {...props} _reload={routeToLocale} />;
+  return (
+    <BrowserGTProvider {...props} _reload={props._reload ?? routeToLocale} />
+  );
 }
 
 // Next.js internationalized routing keeps the locale in the URL, so a reload cannot change it.
