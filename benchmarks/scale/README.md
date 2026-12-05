@@ -18,11 +18,13 @@ Everything here is generated: copy, component names and translations are invente
 | `catalogEntries`       | 40    | 900    | 6000   | `msg` entries in message catalogs                           |
 | `catalogSize`          | 20    | 100    | 200    | Entries per catalog module                                  |
 | `componentsPerPage`    | 3–6   | 6–12   | 8–16   | Components a page renders                                   |
-| `dynamicRouteRatio`    | 0.5   | 0.5    | 0.3    | Share of leaf pages with `dynamic = 'force-dynamic'`        |
+| `dynamicRouteRatio`    | 0.5   | 0.5    | 0.95   | Share of leaf pages with `dynamic = 'force-dynamic'`        |
 | `layoutEntries`        | 12    | 40     | 120    | Entries in the shared root layout (header, sidebar, footer) |
-| **Entries (seed 1)**   | 148   | 2,400  | 15,922 | Keys in the CLI's `en.json`                                 |
+| **Entries (seed 1)**   | 148   | 2,400  | 15,971 | Keys in the CLI's `en.json`                                 |
 
 Override any parameter with `--set key=value` (ranges as `--set entriesPerComponent=4,8`).
+
+Each prerendered page in a non-default locale stores that locale's whole catalog in its HTML, its `.rsc` file and its segment files, about 14 MB per page in `large`. So `large` makes 95% of leaf pages dynamic: 27 of its 220 routes prerender (home, 16 section pages, 10 leaf pages), which is 11 GB of `.next` per side. At the earlier ratio of 0.3 it was 62 GB per side.
 
 The generated app has a root `[locale]` layout with `<GTProvider>` and a large shared shell, client components using `useGT()`, `useMessages()` and `<T>`, server components using `getGT()`, `getMessages()` and `<T>`, `<T>` content with `Var`, `Num`, `Currency`, `DateTime`, `Plural` and `Select`, `msg` catalogs, `createNextMiddleware()` routing in `proxy.ts`, and local translations in `public/_gt/[locale].json` loaded by `loadTranslations.ts` (no network). `getLocale.ts` reads `next/root-params` so static pages prerender.
 
@@ -82,7 +84,7 @@ Byte counts are deterministic. Times are not: treat build and latency deltas und
 
 ### CI
 
-`.github/workflows/scale-benchmark.yml` runs on `workflow_dispatch` with `profile`, `base_ref` (default `samsara`), `head_ref` (default: the dispatched commit), `requests`, `build_runs` (default 3) and `runner` (default `ubuntu-latest`). Branch names resolve to `origin/<name>`. `large` likely needs a larger runner (e.g. an 8-core / 32 GB label); its timeout is 240 minutes, the others 120. Results and logs are uploaded as an artifact. GitHub sets `CI=true`, which makes pnpm skip its global virtual store: worktree installs then use their own virtual store, which works but uses more disk.
+`.github/workflows/scale-benchmark.yml` runs on `workflow_dispatch` with `profile`, `base_ref` (default `samsara`), `head_ref` (default: the dispatched commit), `requests`, `build_runs` (default 3) and `runner` (default `ubuntu-latest`). Branch names resolve to `origin/<name>`. `large` needs a larger runner: an 8-core / 32 GB label with at least 60 GB of free disk (a full comparison peaked at about 30 GB of disk, and `next build` at 20.6 GB of RSS with 15 static-generation workers; Next starts one worker per core minus one). Its timeout is 240 minutes, the others 120. Results and logs are uploaded as an artifact. GitHub sets `CI=true`, which makes pnpm skip its global virtual store: worktree installs then use their own virtual store, which works but uses more disk.
 
 ### Known gaps
 

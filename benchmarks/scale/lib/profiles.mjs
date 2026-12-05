@@ -70,7 +70,7 @@ export const profiles = {
     catalogEntries: 6000,
     catalogSize: 200,
     componentsPerPage: [8, 16],
-    dynamicRouteRatio: 0.3,
+    dynamicRouteRatio: 0.95,
     layoutEntries: 120,
   },
 };
