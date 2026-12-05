@@ -1,4 +1,4 @@
-import type { NodePath, Scope } from '@babel/traverse';
+import type { Binding as ScopeBinding, NodePath, Scope } from '@babel/traverse';
 import * as t from '@babel/types';
 import type { MessageTree } from '@generaltranslation/icu';
 import {
@@ -36,7 +36,8 @@ function nonStatic(): never {
  * Rewrites a statically analyzable tagged template so the runtime
  * skips hashing: t`...` -> t({ $_hash })`...` and
  * t({ context })`...` -> t({ context, $_hash })`...`, for an imported `t`
- * or `msg` and for the result of `const t = useGT()` / `const t = await getGT()`.
+ * or `msg` and for the result of `const t = useGT()` / `const t = await getGT()`,
+ * also where a function of the same file receives it (see receivesT).
  *
  * Where `precompute` returns true, a `t` template becomes a call that passes
  * its message, built here (see buildPrecomputedCall): t`Hello, ${{ name }}!` ->
@@ -134,17 +135,22 @@ function getLikelyRuntimeTree(
 }
 
 /**
- * `gt` for `t` imported from a GT message source or
- * `const t = [await] useGT/getGT()`, and `msg` for an imported `msg`.
+ * `gt` for `t` imported from a GT message source,
+ * `const t = [await] useGT/getGT()` or a parameter that only receives one,
+ * and `msg` for an imported `msg`.
  */
 function getMessageTagKind(
   name: string,
-  scope: Scope
+  scope: Scope,
+  seen = new Set<ScopeBinding>()
 ): 'gt' | 'msg' | undefined {
   const helper = getHelperName(name, scope);
   if (helper === 't') return 'gt';
   if (helper === 'msg') return 'msg';
   const binding = scope.getBinding(name);
+  if (binding?.kind === 'param') {
+    return receivesT(binding, seen) ? 'gt' : undefined;
+  }
   if (
     !binding?.constant ||
     !binding.path.isVariableDeclarator() ||
@@ -157,6 +163,214 @@ function getMessageTagKind(
   if (!t.isCallExpression(init) || !t.isIdentifier(init.callee)) return;
   const hook = getHelperName(init.callee.name, binding.path.scope);
   return hook === 'useGT' || hook === 'getGT' ? 'gt' : undefined;
+}
+
+/**
+ * Whether a parameter only ever holds a `t`: its function is called only in
+ * this file, and each call passes a `t` in its place. `seen` holds the
+ * parameters being proven, which recursive calls may pass.
+ */
+function receivesT(binding: ScopeBinding, seen: Set<ScopeBinding>): boolean {
+  const fn = binding.scope.path;
+  if (!binding.constant || !fn.isFunction() || fn.scope.hasGlobal('eval')) {
+    return false;
+  }
+  if (seen.has(binding)) return true;
+  const { params } = fn.node;
+  const index = params.indexOf(binding.identifier);
+  const prop = t.isObjectPattern(params[0])
+    ? params[0].properties.find(
+        (p): p is t.ObjectProperty =>
+          t.isObjectProperty(p) && p.value === binding.identifier
+      )
+    : undefined;
+  const slot = index >= 0 ? index : prop && getStaticKey(prop);
+  const sites = slot !== undefined ? getCallSites(fn) : undefined;
+  if (!sites) return false;
+  seen.add(binding);
+  const passed =
+    sites.length > 0 &&
+    sites.every((site) => {
+      const arg = getArgument(site.node, slot!);
+      return (
+        t.isIdentifier(arg) &&
+        getMessageTagKind(arg.name, site.scope, seen) === 'gt'
+      );
+    });
+  seen.delete(binding);
+  return passed;
+}
+
+type CallSite = NodePath<t.CallExpression | t.JSXOpeningElement>;
+
+/** What a call passes at a parameter index, or a JSX element as a prop. */
+function getArgument(
+  site: t.CallExpression | t.JSXOpeningElement,
+  slot: number | string
+): t.Node | undefined {
+  if (t.isCallExpression(site)) {
+    const args = site.arguments.slice(0, Number(slot) + 1);
+    return args.some((arg) => t.isSpreadElement(arg)) ? undefined : args[+slot];
+  }
+  const attribute = [...site.attributes]
+    .reverse()
+    .find((a) => !t.isJSXAttribute(a) || a.name.name === slot);
+  return t.isJSXAttribute(attribute) &&
+    t.isJSXExpressionContainer(attribute.value)
+    ? attribute.value.expression
+    : undefined;
+}
+
+/**
+ * Every call of a function that never leaves this file, or undefined: a
+ * declared function, or an arrow in an object literal of this-free values
+ * (alone, or in an array that is only mapped) that is only read by key.
+ */
+function getCallSites(fn: NodePath<t.Function>): CallSite[] | undefined {
+  const parent = fn.parentPath;
+  if (
+    fn.isArrowFunctionExpression() &&
+    parent.isObjectProperty({ value: fn.node })
+  ) {
+    return getKeyCalls(parent);
+  }
+  // A named function expression can also call itself by its own name.
+  const binding = fn.isFunctionDeclaration()
+    ? getLocalBinding(fn)
+    : parent.isVariableDeclarator({ init: fn.node }) &&
+        !(fn.isFunctionExpression() && fn.node.id)
+      ? getLocalBinding(parent)
+      : undefined;
+  const sites: CallSite[] = [];
+  for (const ref of binding?.referencePaths ?? [undefined]) {
+    const site = ref?.parentPath;
+    if (site?.isJSXClosingElement()) continue;
+    if (
+      !(site?.isCallExpression() && site.node.callee === ref!.node) &&
+      !(site?.isJSXOpeningElement() && site.node.name === ref!.node)
+    ) {
+      return;
+    }
+    sites.push(site);
+  }
+  return sites;
+}
+
+/** The binding a function or variable declares, unless it is exported or reassigned. */
+function getLocalBinding(
+  path: NodePath<t.FunctionDeclaration | t.VariableDeclarator>
+): ScopeBinding | undefined {
+  const id = path.node.id;
+  const declaration = path.isVariableDeclarator() ? path.parentPath : path;
+  if (!t.isIdentifier(id) || declaration.parentPath?.isExportDeclaration()) {
+    return;
+  }
+  const binding = path.parentPath.scope.getBinding(id.name);
+  return binding?.constant && binding.path.node === path.node
+    ? binding
+    : undefined;
+}
+
+function getKeyCalls(
+  property: NodePath<t.ObjectProperty>
+): CallSite[] | undefined {
+  const key = getStaticKey(property.node);
+  const object = property.parentPath;
+  const array = object.parentPath?.isArrayExpression()
+    ? object.parentPath
+    : undefined;
+  const declarator = (array ?? object).parentPath;
+  const objects = array ? array.node.elements : [object.node];
+  const keys = objects.map((o) =>
+    t.isObjectExpression(o) ? o.properties.map(getThisFreeKey) : [undefined]
+  );
+  if (
+    key === undefined ||
+    !declarator?.isVariableDeclarator() ||
+    keys.flat().includes(undefined)
+  ) {
+    return;
+  }
+  let holders = getLocalBinding(declarator)?.referencePaths;
+  if (array) holders = holders && getMappedItems(holders);
+  const sites: CallSite[] = [];
+  for (const ref of holders ?? [undefined]) {
+    const member = ref?.parentPath;
+    const name =
+      member?.isMemberExpression({ object: ref!.node, computed: false }) &&
+      t.isIdentifier(member.node.property)
+        ? member.node.property.name
+        : undefined;
+    const use = member?.parentPath;
+    const called = use?.isCallExpression() && use.node.callee === member!.node;
+    if (
+      !name ||
+      keys.some((k) => !k.includes(name)) ||
+      (name === key
+        ? !called
+        : !called &&
+          !use?.isJSXExpressionContainer() &&
+          !(
+            use?.isCallExpression() &&
+            use.node.arguments.includes(member!.node as t.Expression)
+          ))
+    ) {
+      return;
+    }
+    if (name === key) sites.push(use as CallSite);
+  }
+  return sites;
+}
+
+/** The references of each item an array's only uses, `items.map((item) => …)` or forEach, pass. */
+function getMappedItems(refs: NodePath[]): NodePath[] | undefined {
+  const items: NodePath[] = [];
+  for (const ref of refs) {
+    const each = ref.parentPath;
+    const call = each?.parentPath;
+    if (
+      !each?.isMemberExpression({ object: ref.node, computed: false }) ||
+      !t.isIdentifier(each.node.property) ||
+      !['map', 'forEach'].includes(each.node.property.name) ||
+      !call?.isCallExpression({ callee: each.node }) ||
+      call.node.arguments.length !== 1
+    ) {
+      return;
+    }
+    const callback = call.get('arguments.0') as NodePath;
+    if (
+      !callback.isArrowFunctionExpression() ||
+      callback.node.params.length > 2 ||
+      !t.isIdentifier(callback.node.params[0])
+    ) {
+      return;
+    }
+    const item = callback.scope.getBinding(callback.node.params[0].name);
+    if (!item?.constant) return;
+    items.push(...item.referencePaths);
+  }
+  return items;
+}
+
+function getStaticKey(property: t.ObjectProperty): string | undefined {
+  if (property.computed) return;
+  if (t.isIdentifier(property.key)) return property.key.name;
+  if (t.isStringLiteral(property.key)) return property.key.value;
+}
+
+/** A property's key when its value cannot read `this`, which a call by key would set to the object. */
+function getThisFreeKey(
+  property: t.ObjectExpression['properties'][number]
+): string | undefined {
+  if (
+    t.isObjectProperty(property) &&
+    !property.shorthand &&
+    (t.isLiteral(property.value) ||
+      t.isArrowFunctionExpression(property.value) ||
+      t.isJSXElement(property.value))
+  ) {
+    return getStaticKey(property);
+  }
 }
 
 /** Original name of a helper imported from a GT message source. */

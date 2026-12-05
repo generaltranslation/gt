@@ -3,6 +3,10 @@
 import { useState } from 'react';
 import { LocaleSelector, T, useGT } from 'gt-next';
 
+const labels = {
+  packed: (t: ReturnType<typeof useGT>) => t`Packed today`,
+};
+
 export function OrdersClient() {
   const t = useGT();
   const [draft, setDraft] = useState('');
@@ -15,6 +19,7 @@ export function OrdersClient() {
         <p>This paragraph is translated in a client component of one page.</p>
       </T>
       <p>{t`A string from useGT in a client component of one page.`}</p>
+      <p id='packed'>{labels.packed(t)}</p>
       <input
         id='draft'
         value={draft}

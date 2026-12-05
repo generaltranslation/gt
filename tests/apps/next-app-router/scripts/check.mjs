@@ -20,6 +20,8 @@ const SHARED_T = '07f79b1e4ceebb32';
 const USE_GT = 'dcec2ca4a53c4f6c';
 const ORDERS_USE_GT = '93b72f7a2f8eaa28';
 const ORDERS_SAVE = '3638c6269a914b05';
+// Built by a callback in the same file as the useGT() whose t it is passed.
+const ORDERS_PACKED = '979b1a54c88b455f';
 const SHARED_USE_GT = '1b4b6064dabee028';
 const ORDERS_SERVER_USE_GT = '3605bcd087c0fb6c';
 // Hashed in the orders page, and built at runtime by a t passed to a client
@@ -197,6 +199,7 @@ check(
     USE_GT,
     ORDERS_USE_GT,
     ORDERS_SAVE,
+    ORDERS_PACKED,
     SHARED_USE_GT,
     ORDERS_SERVER_USE_GT,
     SHIPPED,
@@ -247,6 +250,7 @@ try {
         SHARED_T,
         ORDERS_USE_GT,
         ORDERS_SAVE,
+        ORDERS_PACKED,
         SHARED_USE_GT,
         ORDERS_SERVER_USE_GT,
         SHIPPED,
@@ -258,7 +262,12 @@ try {
     const serverOnly = split
       ? [SERVER_T, ORDERS_SERVER_T, ORDERS_SERVER_USE_GT, GET_GT]
       : [];
-    const ordersOwn = [ORDERS_CLIENT_T, ORDERS_USE_GT, ORDERS_SAVE];
+    const ordersOwn = [
+      ORDERS_CLIENT_T,
+      ORDERS_USE_GT,
+      ORDERS_SAVE,
+      ORDERS_PACKED,
+    ];
     check(
       `${name}: / sends ${
         !split

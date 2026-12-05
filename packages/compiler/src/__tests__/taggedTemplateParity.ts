@@ -940,6 +940,58 @@ class Generator {
           `export const S${i} = (x, items) => ${this.messages('msg')};`,
         ],
       ],
+      // A t passed to a function of the same file, which follows it when every call passes one.
+      [
+        2,
+        () => [
+          hookScope,
+          `const L${i} = { a: (${name}) => ${this.messages(name)}, k: 'x' };\n${fn} {\n  const ${name} = ${call};\n  return <p key={L${i}.k}>{L${i}.a(${name})}</p>;\n}`,
+        ],
+      ],
+      [
+        2,
+        () => [
+          hookScope,
+          `const R${i} = [{ id: 'a', label: (${name}) => ${this.messages(name)} }, { id: 'b', label: (${name}) => ${this.messages(name)} }];\n${fn} {\n  const ${name} = ${call};\n  return R${i}.map((row) => <li key={row.id}>{row.label(${name})}</li>);\n}`,
+        ],
+      ],
+      [
+        2,
+        () => [
+          hookScope,
+          `function H${i}(${name}, x, items) {\n  return x ? H${i}(${name}, 0, items) : ${this.messages(name)};\n}\n${fn} {\n  const ${name} = ${call};\n  return H${i}(${name}, x, items);\n}`,
+        ],
+      ],
+      [
+        2,
+        () => [
+          hookScope,
+          `function P${i}({ ${name}, x, items }) {\n  return <p>{${this.messages(name)}}</p>;\n}\n${fn} {\n  const ${name} = ${call};\n  return <P${i} ${name}={${name}} x={x} items={items} />;\n}`,
+        ],
+      ],
+      [
+        1,
+        () => [
+          'imported-t',
+          `function H${i}(${name}, x, items) {\n  return ${this.messages(name)};\n}\nexport const S${i} = (x, items) => H${i}(importedT, x, items);`,
+        ],
+      ],
+      [
+        1,
+        () => [
+          'in',
+          this.pick([
+            () =>
+              `function H${i}(${name}, x, items) {\n  return ${this.messages(name)};\n}\n${fn} {\n  const ${name} = ${call};\n  return [H${i}(${name}, x, items), H${i}(css, x, items)];\n}`,
+            () =>
+              `function H${i}(${name}, x, items) {\n  return ${this.messages(name)};\n}\nconst alias${i} = H${i};\n${fn} {\n  const ${name} = ${call};\n  return H${i}(${name}, x, items);\n}`,
+            () =>
+              `const L${i} = { a: (${name}) => ${this.messages(name)} };\n${fn} {\n  const ${name} = ${call};\n  return [L${i}.a(${name}), Object.keys(L${i})];\n}`,
+            () =>
+              `function P${i}({ ${name} }) {\n  return <p>{${this.messages(name)}}</p>;\n}\n${fn} {\n  const ${name} = ${call};\n  return <P${i} ${name}={${name}} {...props} />;\n}`,
+          ])(),
+        ],
+      ],
       [
         1,
         () => [
@@ -1001,12 +1053,217 @@ export function curatedSamples(): Sample[] {
         '  t`${new Date()}`;\n  t`${undefined}`;\n  t`${void 0}`;',
     ],
   ];
-  return bodies.map(([name, body]) => ({
+  return [
+    ...bodies.map(([name, body]) => [name, `${CURATED_HEADER}${body}\n}`]),
+    ...CALLBACK_CASES.map(([name, body]) => [
+      name,
+      `${CALLBACK_HEADER}${body}`,
+    ]),
+  ].map(([name, source]) => ({
     name,
-    source: `${CURATED_HEADER}${body}\n}\n${MODULE_VALUES}\n`,
+    source: `${source}\n${MODULE_VALUES}\n`,
     sites: [],
   }));
 }
+
+export const CALLBACK_HEADER = `import { useGT, getGT, msg } from 'gt-next';
+import { css } from 'styled-components';
+`;
+
+/** A t passed to a function of its file: each case's templates, and whether both passes hash each. */
+export const CALLBACK_CASES: [
+  name: string,
+  source: string,
+  hashed: boolean[],
+][] = [
+  [
+    'curated-callback-object-of-callbacks',
+    `const labels = { a: (t) => t\`Shipped\`, b: (t) => t({ context: 'tab' })\`Pending\`, title: 'Orders' };
+export function C() {
+  const t = useGT();
+  return <p title={labels.title}>{labels.a(t)}{labels.b(t)}</p>;
+}`,
+    [true, true],
+  ],
+  [
+    'curated-callback-mapped-array',
+    `const rows = [{ id: 'a', label: (t) => t\`Row A\` }, { id: 'b', label: (t) => t\`Row B\` }];
+export function C() {
+  const t = useGT();
+  return rows.map((row, i) => <li key={row.id}>{row.label(t)}</li>);
+}`,
+    [true, true],
+  ],
+  [
+    'curated-callback-helper',
+    `function row(t, n) {
+  return t\`Row \${{ n }}\`;
+}
+const twice = (t) => [row(t, 1), t\`Twice\`];
+export async function C() {
+  const t = await getGT();
+  return [row(t, 1), twice(t)];
+}
+export function D() {
+  const tr = useGT();
+  return row(tr, 2);
+}`,
+    [true, true],
+  ],
+  [
+    'curated-callback-recursion',
+    `function deep(t, n) {
+  return n ? deep(t, n - 1) : t\`Deep\`;
+}
+function ping(t, n) { return n ? pong(t, n - 1) : t\`Ping\`; }
+function pong(t, n) { return n ? ping(t, n - 1) : t\`Pong\`; }
+export function C() {
+  const t = useGT();
+  return [deep(t, 2), ping(t, 3)];
+}`,
+    [true, true, true],
+  ],
+  [
+    'curated-callback-component-prop',
+    `function Row({ t, label: l }) {
+  return <p>{t\`Row\`}{l}</p>;
+}
+const Cell = ({ tr }) => tr\`Cell\`;
+export function C(props) {
+  const t = useGT();
+  return <><Row t={t} label="x" /><Row {...props} t={t}>child</Row><Cell tr={t} /></>;
+}`,
+    [true, true],
+  ],
+  [
+    'curated-callback-receives-another-function',
+    `function row(t) { return t\`Row\`; }
+export function C() {
+  const t = useGT();
+  return [row(t), row(css)];
+}`,
+    [false],
+  ],
+  [
+    'curated-callback-exported',
+    `export function row(t) { return t\`Row\`; }
+export const cell = (t) => t\`Cell\`;
+function other(t) { return t\`Other\`; }
+export { other };
+export function C() {
+  const t = useGT();
+  return [row(t), cell(t), other(t)];
+}`,
+    [false, false, false],
+  ],
+  [
+    'curated-callback-stored',
+    `function row(t) { return t\`Row\`; }
+const copy = row;
+const labels = { a: (t) => t\`A\` };
+const all = [labels];
+function cell(t) { return t\`Cell\`; }
+register(cell);
+const later = { b: (t) => t\`B\` };
+export function C() {
+  const t = useGT();
+  later.b = (t) => t\`Other\`;
+  return [row(t), copy(css), labels.a(t), cell(t), later.b(t)];
+}`,
+    [false, false, false, false, false],
+  ],
+  [
+    'curated-callback-shadowed',
+    `function row(t) {
+  {
+    const t = css;
+    return t\`Inner\`;
+  }
+}
+function cell(t) { return t\`Cell\`; }
+export function C() {
+  const t = useGT();
+  {
+    const t = css;
+    return [row(t), cell(t)];
+  }
+}`,
+    [false, false],
+  ],
+  [
+    'curated-callback-reassigned',
+    `function row(t) { t = css; return t\`Row\`; }
+function cell(t) { var t; return t\`Cell\`; }
+function other(t) { function t() {} return t\`Other\`; }
+export function C() {
+  const t = useGT();
+  return [row(t), cell(t), other(t)];
+}`,
+    [false, false, false],
+  ],
+  [
+    'curated-callback-object-unsafe',
+    `const a = { f: (t) => t\`A\`, g: function () { return this.f(css); } };
+const b = { f: (t) => t\`B\`, h: helper };
+const c = { f: (t) => t\`C\` };
+const d = { f: (t) => t\`D\`, ...extra };
+export function C() {
+  const t = useGT();
+  return [a.f(t), b.f(t), b.h(), c.f(t), c.valueOf().f(css), d.f(t), use(c.f)];
+}`,
+    [false, false, false, false],
+  ],
+  [
+    'curated-callback-array-unsafe',
+    `const a = [{ f: (t) => t\`A\` }];
+const b = [{ f: (t) => t\`B\` }];
+const c = [{ f: (t) => t\`C\`, k: 1 }, { f: 'x' }];
+export function C() {
+  const t = useGT();
+  a.map((item, i, all) => all[0].f(css));
+  return [a.map((item) => item.f(t)), b.filter(Boolean).map((item) => item.f(t)), c.map((item) => item.k + item.f(t))];
+}`,
+    [false, false, false],
+  ],
+  [
+    'curated-callback-call-shapes',
+    `function row(t) { return t\`Row\`; }
+function cell(t) { return t\`Cell\`; }
+function item(a, t) { return t\`Item\`; }
+const Row = ({ t }) => t\`Prop\`;
+export function C(props, args) {
+  const t = useGT();
+  return [row?.(t), new cell(t), item(...args, t), <Row t={t} {...props} />];
+}`,
+    [false, false, false, false],
+  ],
+  [
+    'curated-callback-named-function-expression',
+    `const row = function self(t, n) { return n ? self(css, 0) : t\`Row\`; };
+export function C() {
+  const t = useGT();
+  return row(t, 1);
+}`,
+    [false],
+  ],
+  [
+    'curated-callback-evaluated',
+    `function row(t) { eval('t = 1'); return t\`Row\`; }
+export function C() {
+  const t = useGT();
+  return row(t);
+}`,
+    [false],
+  ],
+  [
+    'curated-callback-msg-argument',
+    `function row(t) { return t\`Row\`; }
+export function C() {
+  return row(msg);
+}`,
+    [false],
+  ],
+];
 
 /** `count` samples from `seed`; the same seed always gives the same samples. */
 export function generateSamples(seed: number, count: number): Sample[] {
