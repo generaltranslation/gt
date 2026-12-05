@@ -807,15 +807,8 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
   const splitTranslationsCompiler: NextCompilerConfig = {
     ...userCompiler,
     runAfterProductionCompile: async (metadata) => {
+      fillServerOnlyHashes(metadata.distDir);
       await userCompiler.runAfterProductionCompile?.(metadata);
-      fillSplitTranslations(
-        metadata.distDir,
-        pageSegments && {
-          ...pageSegments,
-          appDir: path.resolve(metadata.projectDir, pageSegments.appDir),
-        },
-        hoistThreshold
-      );
     },
   };
 
