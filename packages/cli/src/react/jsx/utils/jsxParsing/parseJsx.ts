@@ -490,8 +490,10 @@ function buildJSXTree({
 
       return {
         nodeType: 'element',
-        // Auto JSX injection tells a GT variable from a same-named component by its tag
-        type: (config.enableAutoJsxInjection && typeName) || componentType,
+        // if componentType is undefined, use typeName
+        // Basically, if componentType is not a GT component, use typeName such as <div>
+        type: componentType ?? typeName ?? '',
+        gtVariable: true,
         props,
       };
     }
@@ -782,21 +784,12 @@ function parseJSXElement({
   // TODO: do this in parallel
   const minifiedTress: JsxChildren[] = [];
   for (const multipliedTree of multipliedTrees) {
-    // Build set of confirmed GT variable names from importAliases.
-    // Only pass when enableAutoJsxInjection is on, to avoid breaking
-    // existing behavior where importAliases may be incomplete.
-    const gtVariableNames = config.enableAutoJsxInjection
-      ? new Map(
-          Object.entries(config.importAliases).filter(
-            ([, name]) =>
-              VARIABLE_COMPONENTS.includes(name) && name !== DERIVE_COMPONENT
-          )
-        )
-      : undefined;
+    // Only trust the GT variable flag when enableAutoJsxInjection is on, to
+    // avoid breaking existing behavior where importAliases may be incomplete.
     const minifiedTree = addGTIdentifierToSyntaxTree(
       multipliedTree,
       0,
-      gtVariableNames
+      config.enableAutoJsxInjection
     );
     minifiedTress.push(
       Array.isArray(minifiedTree) && minifiedTree.length === 1

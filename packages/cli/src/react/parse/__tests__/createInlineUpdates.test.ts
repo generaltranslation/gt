@@ -350,9 +350,17 @@ describe('<T> through a namespace import', () => {
     );
   });
 
-  // The compiler's jsxInsertionE2E test hashes the same components.
-  test('auto JSX injection extracts the messages the compiler inserts', async () => {
-    vi.mocked(matchFiles).mockReturnValue([fixture('auto-insertion.tsx')]);
+  // The compiler's jsxInsertionE2E test checks the same hashes on compiled.js.
+  test('auto JSX injection extracts the hashes the compiler and the runtime use', async () => {
+    const app = path.join(
+      __dirname,
+      '../../../../../../tests/apps/compiler-cli-parity'
+    );
+    const dir = path.join(app, 'fixtures/namespace-import');
+    vi.mocked(matchFiles).mockReturnValue([
+      path.join(app, 'src/cases/namespace-import/index.tsx'),
+      path.join(dir, 'shadowed.tsx'),
+    ]);
     const { updates, errors } = await createInlineUpdates(
       Libraries.GT_REACT,
       false,
@@ -364,13 +372,15 @@ describe('<T> through a namespace import', () => {
     expect(errors).toEqual([]);
     expect(
       Object.fromEntries(updates.map((u) => [u.metadata.hash, u.source]))
-    ).toEqual({
-      fe69531978ef4022: 'Hello',
-      '3318987ced27b5a4': 'Free',
-      '3cfa3a34eaf4cac5': ['Hello, ', { i: 1, k: '_gt_value_1', v: 'v' }, '!'],
-      '7edfa3eabf2869e2': ['Hello ', { t: 'Var', i: 1, c: 'editor' }],
-      '7b128caa8c479436': 'Welcome',
-    });
+    ).toEqual(
+      JSON.parse(fs.readFileSync(path.join(dir, 'hashes.json'), 'utf8'))
+    );
+    for (const { source, metadata } of updates) {
+      const { context } = metadata;
+      expect(metadata.hash).toBe(
+        hashSource({ source, ...(context && { context }), dataFormat: 'JSX' })
+      );
+    }
   });
 
   test('ignores a namespace from another package and other members of a GT namespace', async () => {
