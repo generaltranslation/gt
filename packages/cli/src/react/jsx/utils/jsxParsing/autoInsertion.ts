@@ -13,6 +13,7 @@ import traverseModule, { NodePath } from '@babel/traverse';
 const traverse: typeof traverseModule.default =
   traverseModule.default || traverseModule;
 import { isStaticExpression } from '../../evaluateJsx.js';
+import { resolveJsxTag } from './resolveJsxTag.js';
 import {
   TRANSLATION_COMPONENT,
   INTERNAL_TRANSLATION_COMPONENT,
@@ -162,9 +163,10 @@ function processJsxElement({
 }: { path: NodePath<t.JSXElement> } & InsertionContext): void {
   processedNodes.add(path.node);
 
-  // Get component type
+  // Get component type. The binding at the tag decides, so a name the
+  // enclosing scope rebinds is not read as the GT component of that name.
   const typeName = getElementTypeName(path.node);
-  const canonicalName = typeName ? importAliases[typeName] : undefined;
+  const canonicalName = getCanonicalName(path, typeName, importAliases);
 
   // User T → mark all descendants, hands off
   if (canonicalName === TRANSLATION_COMPONENT) {
@@ -255,7 +257,7 @@ function processElementChildren({
   };
 
   const hasText = hasTranslatableText(children);
-  const hasOpaque = hasOpaqueGTChild(children, importAliases);
+  const hasOpaque = hasOpaqueGTChild(path, importAliases);
   const shouldClaimT = !insideAutoT && (hasText || hasOpaque);
 
   if (shouldClaimT) {
@@ -307,7 +309,7 @@ function processFragmentChildren({
   };
 
   const hasText = hasTranslatableText(children);
-  const hasOpaque = hasOpaqueGTChild(children, importAliases);
+  const hasOpaque = hasOpaqueGTChild(path, importAliases);
   const shouldClaimT = !insideAutoT && (hasText || hasOpaque);
 
   if (shouldClaimT) {
@@ -519,23 +521,39 @@ function hasTranslatableText(children: t.Node[]): boolean {
 }
 
 function hasOpaqueGTChild(
-  children: t.Node[],
+  path: NodePath<t.JSXElement | t.JSXFragment>,
   importAliases: Record<string, string>
 ): boolean {
-  return children.some((child) => {
-    const element = t.isJSXExpressionContainer(child)
-      ? child.expression
+  return path.get('children').some((child) => {
+    const element = child.isJSXExpressionContainer()
+      ? child.get('expression')
       : child;
-    if (!t.isJSXElement(element)) return false;
-    const typeName = getElementTypeName(element);
-    if (!typeName) return false;
-    const canonical = importAliases[typeName];
+    if (!element.isJSXElement()) return false;
+    const canonical = getCanonicalName(
+      element,
+      getElementTypeName(element.node),
+      importAliases
+    );
     return (
       canonical === SELECT_COMPONENT ||
       PLURAL_COMPONENTS.has(canonical) ||
       canonical === DERIVE_COMPONENT
     );
   });
+}
+
+/**
+ * Resolves the GT component a tag renders, or undefined when the tag is not one.
+ * The binding at the tag decides, so two functions can award one local name to
+ * different GT exports.
+ */
+function getCanonicalName(
+  path: NodePath,
+  typeName: string | null,
+  importAliases: Record<string, string>
+): string | undefined {
+  const { canonical, shadowed } = resolveJsxTag(path, typeName, importAliases);
+  return shadowed ? undefined : canonical;
 }
 
 function needsVarWrapping(container: t.JSXExpressionContainer): boolean {

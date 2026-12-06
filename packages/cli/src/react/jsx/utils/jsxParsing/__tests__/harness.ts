@@ -226,9 +226,13 @@ export function extractWithAutoInjection(
   const ast = parseCode(code);
   const { importAliases, paths } = collectAliases(ast);
 
-  for (const { localName, path } of paths.translationComponentPaths) {
+  for (const {
+    localName,
+    path,
+    originalName,
+  } of paths.translationComponentPaths) {
     parseTranslationComponent({
-      originalName: localName,
+      originalName,
       localName,
       path,
       updates: result.updates,
