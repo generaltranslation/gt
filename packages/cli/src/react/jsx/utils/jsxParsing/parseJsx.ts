@@ -229,6 +229,23 @@ export function parseTranslationComponent({
   }
 }
 
+function isStaticStringExpression(
+  expression: t.Expression | t.JSXEmptyExpression
+): boolean {
+  if (
+    t.isTSAsExpression(expression) ||
+    t.isTSSatisfiesExpression(expression) ||
+    t.isTSNonNullExpression(expression) ||
+    t.isTSTypeAssertion(expression) ||
+    t.isParenthesizedExpression(expression)
+  )
+    return isStaticStringExpression(expression.expression);
+  return (
+    t.isStringLiteral(expression) ||
+    (t.isTemplateLiteral(expression) && expression.expressions.length === 0)
+  );
+}
+
 /**
  * Builds a JSX tree from a given node, recursively handling children.
  * @param node - The node to build the tree from
@@ -510,9 +527,7 @@ function buildJSXTree({
                         nodeType: 'expression' as const,
                         result: staticAnalysis.value,
                       }
-                    : t.isStringLiteral(attr.value.expression) ||
-                        (t.isTemplateLiteral(attr.value.expression) &&
-                          attr.value.expression.expressions.length === 0)
+                    : isStaticStringExpression(attr.value.expression)
                       ? staticAnalysis.value
                       : null;
               }
