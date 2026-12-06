@@ -107,7 +107,15 @@ export function resolveJsxTag(
           path.findParent(
             (parent) =>
               parent.isLoop() &&
-              Boolean(violation.findParent((ancestor) => ancestor === parent))
+              Boolean(
+                violation.findParent((ancestor) => ancestor === parent)
+              ) &&
+              !(
+                (binding.kind === 'let' || binding.kind === 'const') &&
+                binding.path.findParent(
+                  (ancestor) => ancestor === parent.get('body')
+                )
+              )
           )
         ) ||
         violation.node.start == null ||

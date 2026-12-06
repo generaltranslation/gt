@@ -226,5 +226,30 @@
       }
     ],
     "auto": false
+  },
+  {
+    "name": "loop-local translation root is initialized each iteration",
+    "jsx": "for (const item of items) { let T=require(\"gt-react\").T; nodes.push(<T>Book</T>); T=Local; }",
+    "compiled": "import {jsx} from \"react/jsx-runtime\"; for (const item of items) { let T=require(\"gt-react\").T; nodes.push(jsx(T,{children:\"Book\"})); T=Local; }",
+    "sources": [
+      {
+        "source": "Book"
+      }
+    ],
+    "auto": false
+  },
+  {
+    "name": "loop initializer is not repeated each iteration",
+    "jsx": "for (let T=require(\"gt-react\").T, i=0; i<2; i++) { nodes.push(<T>Book</T>); T=Local; }",
+    "compiled": "import {jsx} from \"react/jsx-runtime\"; for (let T=require(\"gt-react\").T, i=0; i<2; i++) { nodes.push(jsx(T,{children:\"Book\"})); T=Local; }",
+    "sources": [],
+    "auto": false
+  },
+  {
+    "name": "outer loop initializer does not reset an inner loop write",
+    "jsx": "for (const item of items) { let T=require(\"gt-react\").T; for(let i=0;i<2;i++) { nodes.push(<T>Book</T>); T=Local; } }",
+    "compiled": "import {jsx} from \"react/jsx-runtime\"; for (const item of items) { let T=require(\"gt-react\").T; for(let i=0;i<2;i++) { nodes.push(jsx(T,{children:\"Book\"})); T=Local; } }",
+    "sources": [],
+    "auto": false
   }
 ]
