@@ -445,8 +445,7 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
           });
           // Without automatic injection the JSX passes act only on translation components, so a file that imports none has nothing for them
           const readsJsx =
-            state.settings.enableAutoJsxInjection ||
-            importsComponent(ast.program);
+            state.settings.enableAutoJsxInjection || importsComponent(ast);
           // A file no JSX transform has run on yet: the passes read a lowered copy, and what they write is written back onto its JSX
           const lowered =
             readsJsx && holdsSourceJsx(ast) ? lowerJsx(ast) : undefined;

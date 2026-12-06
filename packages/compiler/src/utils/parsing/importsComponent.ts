@@ -1,5 +1,5 @@
 import * as t from '@babel/types';
-import traverse from '@babel/traverse';
+import traverse, { type NodePath, type Visitor } from '@babel/traverse';
 import { resolveCommonJSExport } from '../constants/resolveIdentifier/isGTComponent';
 import {
   isGTImportSource,
@@ -14,7 +14,8 @@ export const REACT_COMPILER_RUNTIMES = [
 ];
 
 /** Whether a program imports a value that may be a translation component, by name or through a namespace that may hold one. */
-export function importsComponent(program: t.Program): boolean {
+export function importsComponent(ast: t.File | NodePath<t.Program>): boolean {
+  const program = 'node' in ast ? ast.node : ast.program;
   if (
     program.body.some(
       (statement) =>
@@ -35,14 +36,16 @@ export function importsComponent(program: t.Program): boolean {
   )
     return true;
   let found = false;
-  traverse(t.file(program), {
+  const visitor: Visitor = {
     VariableDeclarator(path) {
       for (const name of Object.keys(t.getBindingIdentifiers(path.node.id))) {
         const canonical = resolveCommonJSExport(path.node, name, path.scope);
         if (canonical && isTranslationComponent(canonical)) found = true;
       }
     },
-  });
+  };
+  if ('node' in ast) ast.traverse(visitor);
+  else traverse(ast, visitor);
   return found;
 }
 
