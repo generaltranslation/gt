@@ -1,3 +1,4 @@
+import compilerCliParity from '../../../../test-fixtures/compiler-cli-parity.json';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -29,7 +30,7 @@ import gtUnplugin, {
 import type { GTUnpluginOptions } from '../index';
 import { hashSource } from 'generaltranslation/id';
 import { locate, trace } from './sourcePositions';
-import { transformOf } from './transformWithPlugin';
+import { transformOf, transformWithPlugin } from './transformWithPlugin';
 
 // These tests drive the real unplugin transform, because config loading and
 // the gating between passes live in index.ts.
@@ -1391,5 +1392,26 @@ describe('bundler adapters', () => {
   it('builds a raw rspack plugin that exposes a transform hook', () => {
     const plugin = gtUnplugin.raw(PROJECT_SETTINGS, { framework: 'rspack' });
     expect(typeof transformOf(plugin)).toBe('function');
+  });
+});
+
+describe('compiler-cli-parity source fixtures', () => {
+  it.each(compilerCliParity)('$name', async (fixture) => {
+    const output = await transformWithPlugin(
+      {
+        compileTimeHash: true,
+        enableAutoJsxInjection: fixture.auto,
+        precomputeMessages: false,
+      },
+      fixture.jsx
+    );
+    const hashes = [...(output ?? '').matchAll(/\b_hash="([a-f0-9]+)"/g)].map(
+      (match) => match[1]
+    );
+    expect(hashes).toEqual(
+      fixture.sources.map((entry) =>
+        hashSource({ ...entry, dataFormat: 'JSX' })
+      )
+    );
   });
 });

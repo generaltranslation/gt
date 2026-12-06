@@ -184,7 +184,7 @@ function lowerElementName(name: t.JSXOpeningElement['name']): t.Expression {
   // A lowercase name is a host element, as the JSX transform has it
   return /^[a-z]/.test(name.name) || name.name.includes('-')
     ? t.stringLiteral(name.name)
-    : t.identifier(name.name);
+    : t.inherits(t.identifier(name.name), name);
 }
 
 function lowerAttributeName(
@@ -226,6 +226,8 @@ function pairNodes(copy: t.Node, original: t.Node): Map<t.Node, t.Node> {
   const pairs = new Map<t.Node, t.Node>();
   const walk = (a: t.Node, b: t.Node) => {
     pairs.set(a, b);
+    a.start = b.start;
+    a.end = b.end;
     for (const key of t.VISITOR_KEYS[a.type] ?? []) {
       const left = (a as unknown as Record<string, unknown>)[key];
       const right = (b as unknown as Record<string, unknown>)[key];

@@ -138,5 +138,56 @@
       }
     ],
     "auto": false
+  },
+  {
+    "name": "TypeScript content attribute 'Help' as const",
+    "jsx": "import {T} from \"gt-react\"; const page = <T><button title={'Help' as const}>Open</button></T>;",
+    "compiled": "import {jsx} from \"react/jsx-runtime\"; import {T} from \"gt-react\"; const page = jsx(T,{children:jsx(\"button\",{title:\"Help\",children:\"Open\"})});",
+    "sources": [
+      {
+        "source": {
+          "t": "button",
+          "i": 1,
+          "c": "Open",
+          "d": {
+            "ti": "Help"
+          }
+        }
+      }
+    ],
+    "auto": false
+  },
+  {
+    "name": "TypeScript content attribute 'Help' satisfies string",
+    "jsx": "import {T} from \"gt-react\"; const page = <T><button title={'Help' satisfies string}>Open</button></T>;",
+    "compiled": "import {jsx} from \"react/jsx-runtime\"; import {T} from \"gt-react\"; const page = jsx(T,{children:jsx(\"button\",{title:\"Help\",children:\"Open\"})});",
+    "sources": [
+      {
+        "source": {
+          "t": "button",
+          "i": 1,
+          "c": "Open",
+          "d": {
+            "ti": "Help"
+          }
+        }
+      }
+    ],
+    "auto": false
+  },
+  {
+    "name": "TypeScript content attribute (42 as const)",
+    "jsx": "import {T} from \"gt-react\"; const page = <T><button title={(42 as const)}>Open</button></T>;",
+    "compiled": "import {jsx} from \"react/jsx-runtime\"; import {T} from \"gt-react\"; const page = jsx(T,{children:jsx(\"button\",{title:42,children:\"Open\"})});",
+    "sources": [
+      {
+        "source": {
+          "t": "button",
+          "i": 1,
+          "c": "Open"
+        }
+      }
+    ],
+    "auto": false
   }
 ]
