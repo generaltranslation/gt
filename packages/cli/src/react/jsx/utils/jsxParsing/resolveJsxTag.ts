@@ -102,6 +102,14 @@ export function resolveJsxTag(
     binding.constantViolations.some(
       (violation) =>
         violation.getFunctionParent() !== path.getFunctionParent() ||
+        binding.path.getFunctionParent() !== path.getFunctionParent() ||
+        Boolean(
+          path.findParent(
+            (parent) =>
+              parent.isLoop() &&
+              Boolean(violation.findParent((ancestor) => ancestor === parent))
+          )
+        ) ||
         violation.node.start == null ||
         path.node.start == null ||
         violation.node.start <= path.node.start

@@ -189,5 +189,42 @@
       }
     ],
     "auto": false
+  },
+  {
+    "name": "CommonJS root without automatic insertion const T = require(\"gt-react\").T;",
+    "jsx": "const T = require(\"gt-react\").T; const page=<T>Book</T>;",
+    "compiled": "import {jsx} from \"react/jsx-runtime\"; const T = require(\"gt-react\").T; const page=jsx(T,{children:\"Book\"});",
+    "sources": [
+      {
+        "source": "Book"
+      }
+    ],
+    "auto": false
+  },
+  {
+    "name": "CommonJS root without automatic insertion const {T}=require(\"gt-react\");",
+    "jsx": "const {T}=require(\"gt-react\"); const page=<T>Book</T>;",
+    "compiled": "import {jsx} from \"react/jsx-runtime\"; const {T}=require(\"gt-react\"); const page=jsx(T,{children:\"Book\"});",
+    "sources": [
+      {
+        "source": "Book"
+      }
+    ],
+    "auto": false
+  },
+  {
+    "name": "loop-carried assignment does not prove a GT component",
+    "jsx": "import {T} from \"gt-react\"; function Page() {let Choice=require(\"gt-react\").Plural; const result=[]; for(let i=0;i<2;i++) {result.push(<T><Choice n={2} one=\"item\">items</Choice></T>); Choice=Local;} return result;}",
+    "compiled": "import {jsx} from \"react/jsx-runtime\"; import {T} from \"gt-react\"; function Page() {let Choice=require(\"gt-react\").Plural; const result=[]; for(let i=0;i<2;i++) {result.push(jsx(T,{children:jsx(Choice,{n:2,one:\"item\",children:\"items\"})})); Choice=Local;} return result;}",
+    "sources": [
+      {
+        "source": {
+          "t": "Choice",
+          "i": 1,
+          "c": "items"
+        }
+      }
+    ],
+    "auto": false
   }
 ]

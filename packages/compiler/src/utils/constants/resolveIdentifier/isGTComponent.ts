@@ -19,6 +19,14 @@ export function resolveFirstArgGTName(
     binding.constantViolations.some(
       (violation) =>
         violation.getFunctionParent() !== firstArgPath.getFunctionParent() ||
+        binding.path.getFunctionParent() !== firstArgPath.getFunctionParent() ||
+        Boolean(
+          firstArgPath.findParent(
+            (parent) =>
+              parent.isLoop() &&
+              Boolean(violation.findParent((ancestor) => ancestor === parent))
+          )
+        ) ||
         violation.node.start == null ||
         firstArgPath.node.start == null ||
         violation.node.start <= firstArgPath.node.start

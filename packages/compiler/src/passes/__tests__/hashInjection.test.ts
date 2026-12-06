@@ -1,3 +1,6 @@
+import { parse } from '@babel/parser';
+import generate from '@babel/generator';
+import { lowerJsx } from '../../transform/jsx-source/lowerJsx';
 import compilerCliParity from '../../../../../test-fixtures/compiler-cli-parity.json';
 /**
  * Collection -> injection pipeline: which hashes are computed and where they
@@ -445,22 +448,32 @@ describe('CommonJS require bindings hash like ESM imports', () => {
 
 describe('compiler-cli-parity fixtures', () => {
   it.each(compilerCliParity)('$name', (fixture) => {
-    const result = runPasses(
-      fixture.compiled,
-      fixture.auto
-        ? ['jsxInsertion', 'collection', 'injection']
-        : ['collection', 'injection']
-    );
-    expect(result.errors).toEqual([]);
-    expect(result.manifest).toEqual(
-      Object.fromEntries(
-        fixture.sources.map((entry) => [
-          hashSource({ ...entry, dataFormat: 'JSX' }),
-          entry.source,
-        ])
-      )
-    );
-    for (const hash of Object.keys(result.manifest))
-      expect(result.code).toContain(`_hash: "${hash}"`);
+    const lowered = generate(
+      lowerJsx(
+        parse(fixture.jsx, {
+          sourceType: 'module',
+          plugins: ['jsx', 'typescript'],
+        })
+      ).ast
+    ).code;
+    for (const code of [fixture.compiled, lowered]) {
+      const result = runPasses(
+        code,
+        fixture.auto
+          ? ['jsxInsertion', 'collection', 'injection']
+          : ['collection', 'injection']
+      );
+      expect(result.errors).toEqual([]);
+      expect(result.manifest).toEqual(
+        Object.fromEntries(
+          fixture.sources.map((entry) => [
+            hashSource({ ...entry, dataFormat: 'JSX' }),
+            entry.source,
+          ])
+        )
+      );
+      for (const hash of Object.keys(result.manifest))
+        expect(result.code).toContain(`_hash: "${hash}"`);
+    }
   });
 });
