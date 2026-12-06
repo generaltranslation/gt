@@ -1,4 +1,4 @@
-import { NodePath } from '@babel/traverse';
+import { Scope, NodePath } from '@babel/traverse';
 import * as t from '@babel/types';
 import { isGTImportSource, isPluralComponent } from '../gt/helpers';
 import { GT_COMPONENT_TYPES } from '../gt/constants';
@@ -14,20 +14,35 @@ export function resolveFirstArgGTName(
   if (!firstArgPath.isIdentifier()) return null;
 
   const binding = firstArgPath.scope.getBinding(firstArgPath.node.name);
-  if (!binding || !binding.path.isImportSpecifier()) return null;
-
+  if (
+    !binding ||
+    binding.constantViolations.some(
+      (violation) =>
+        violation.getFunctionParent() !== firstArgPath.getFunctionParent() ||
+        violation.node.start == null ||
+        firstArgPath.node.start == null ||
+        violation.node.start <= firstArgPath.node.start
+    )
+  )
+    return null;
+  if (binding.path.isVariableDeclarator())
+    return (
+      resolveCommonJSExport(
+        binding.path.node,
+        firstArgPath.node.name,
+        binding.path.scope
+      ) ?? null
+    );
+  if (!binding.path.isImportSpecifier()) return null;
   const imported = binding.path.node.imported;
   const originalName = t.isIdentifier(imported)
     ? imported.name
     : imported.value;
-
   const parentPath = binding.path.parentPath;
-  if (!parentPath?.isImportDeclaration()) return null;
-
-  const importSource = parentPath.node.source.value;
-  if (!isGTImportSource(importSource)) return null;
-
-  return originalName;
+  return parentPath?.isImportDeclaration() &&
+    isGTImportSource(parentPath.node.source.value)
+    ? originalName
+    : null;
 }
 
 /** Check if first arg of jsx call is user-written T (not GtInternalTranslateJsx) */
@@ -66,4 +81,43 @@ export function isGTDeriveComponent(
 ): boolean {
   const name = resolveFirstArgGTName(firstArgPath);
   return name === GT_COMPONENT_TYPES.Derive;
+}
+
+export function resolveCommonJSExport(
+  declaration: t.VariableDeclarator,
+  name: string,
+  scope: Scope
+): string | undefined {
+  if (scope.getBinding('require')) return undefined;
+  const { id, init } = declaration;
+  const call =
+    t.isMemberExpression(init) && !init.computed ? init.object : init;
+  if (
+    !t.isCallExpression(call) ||
+    !t.isIdentifier(call.callee, { name: 'require' }) ||
+    call.arguments.length !== 1
+  )
+    return undefined;
+  const source = call.arguments[0];
+  if (!t.isStringLiteral(source) || !isGTImportSource(source.value))
+    return undefined;
+  if (
+    t.isIdentifier(id) &&
+    t.isMemberExpression(init) &&
+    t.isIdentifier(init.property)
+  )
+    return init.property.name;
+  if (!t.isObjectPattern(id)) return undefined;
+  const property = id.properties.find(
+    (property) =>
+      t.isObjectProperty(property) &&
+      !property.computed &&
+      t.isIdentifier(property.key) &&
+      t.isIdentifier(property.value, { name })
+  );
+  return property &&
+    t.isObjectProperty(property) &&
+    t.isIdentifier(property.key)
+    ? property.key.name
+    : undefined;
 }

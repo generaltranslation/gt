@@ -7,6 +7,7 @@ import {
 } from '../../jsx/utils/constants.js';
 import { GTLibrary, isGTImportSource } from '../../../types/libraries.js';
 import { extractImportName } from './parseAst.js';
+import { resolveGtExportFromBinding } from './jsxParsing/resolveJsxTag.js';
 import * as t from '@babel/types';
 
 // Handle CommonJS/ESM interop
@@ -61,42 +62,39 @@ export function getPathsAndAliases(
       }
     },
     VariableDeclarator(path) {
-      // Check if the init is a require call
+      const init = path.node.init;
+      const call =
+        t.isMemberExpression(init) && !init.computed ? init.object : init;
       if (
-        path.node.init?.type === 'CallExpression' &&
-        path.node.init.callee.type === 'Identifier' &&
-        path.node.init.callee.name === 'require'
-      ) {
-        // Check if it's requiring our package
-        const args = path.node.init.arguments;
+        !t.isCallExpression(call) ||
+        !t.isIdentifier(call.callee, { name: 'require' }) ||
+        path.scope.getBinding('require')
+      )
+        return;
+      const source = call.arguments[0];
+      if (
+        call.arguments.length !== 1 ||
+        !t.isStringLiteral(source) ||
+        !isGTImportSource(source.value, pkgs)
+      )
+        return;
+      for (const localName of Object.keys(
+        t.getBindingIdentifiers(path.node.id)
+      )) {
+        const binding = path.scope.getBinding(localName);
+        const originalName =
+          binding && resolveGtExportFromBinding(binding, localName);
+        if (!originalName) continue;
         if (
-          args.length === 1 &&
-          args[0].type === 'StringLiteral' &&
-          isGTImportSource((args[0] as t.StringLiteral).value, pkgs)
+          originalName === TRANSLATION_COMPONENT ||
+          originalName === INTERNAL_TRANSLATION_COMPONENT
         ) {
-          const parentPath = path.parentPath;
-          if (parentPath.isVariableDeclaration()) {
-            const importName = extractImportName(
-              parentPath.node,
-              pkgs,
-              GT_TRANSLATION_FUNCS
-            );
-            for (const name of importName) {
-              if (
-                name.original === TRANSLATION_COMPONENT ||
-                name.original === INTERNAL_TRANSLATION_COMPONENT
-              ) {
-                translationComponentPaths.push({
-                  localName: name.local,
-                  path: parentPath,
-                  originalName: name.original,
-                });
-              } else {
-                importAliases[name.local] = name.original;
-              }
-            }
-          }
-        }
+          translationComponentPaths.push({
+            localName,
+            originalName,
+            path: path.parentPath,
+          });
+        } else importAliases[localName] = originalName;
       }
     },
   });

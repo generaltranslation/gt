@@ -46,6 +46,7 @@ import {
 import { NodePath } from '@babel/traverse';
 import { ParsingConfigOptions } from '../../../../types/parsing.js';
 import { resolveImportPath } from '../resolveImportPath.js';
+import { resolveJsxTag } from './resolveJsxTag.js';
 
 import traverseModule from '@babel/traverse';
 import { buildImportMap } from '../buildImportMap.js';
@@ -205,6 +206,12 @@ export function parseTranslationComponent({
     const jsxElementPath = refPath.parentPath
       ?.parentPath as NodePath<t.JSXElement>;
 
+    if (
+      resolveJsxTag(jsxElementPath, localName, config.importAliases)
+        .canonical !== originalName
+    )
+      continue;
+
     // Parse <T> component
     parseJSXElement({
       scopeNode: jsxElementPath,
@@ -317,8 +324,16 @@ function buildJSXTree({
       typeName = null;
     }
 
-    // Convert from alias to original name
-    const componentType = config.importAliases[typeName ?? ''];
+    // Resolve the GT export from the binding at this tag. A name a parameter or
+    // local variable rebinds renders that binding, so it is not a GT component;
+    // and two functions may award one local name to different GT exports.
+    const resolvedTag = resolveJsxTag(
+      helperPath,
+      typeName,
+      config.importAliases
+    );
+    const shadowedTag = resolvedTag.shadowed;
+    const componentType = resolvedTag.canonical;
 
     // When enableAutoJsxInjection is on and we're inside a Derive context,
     // any auto-inserted T component will be stripped at runtime by
@@ -382,7 +397,9 @@ function buildJSXTree({
     }
 
     // If this JSXElement is one of the recognized variable components,
-    const elementIsVariable = VARIABLE_COMPONENTS.includes(componentType);
+    const elementIsVariable =
+      componentType !== undefined &&
+      VARIABLE_COMPONENTS.includes(componentType);
 
     const props: JSXProps = {};
 
@@ -415,7 +432,7 @@ function buildJSXTree({
           output.errors.push(
             warnBranchOtherPropSync(
               config.file,
-              componentType,
+              componentType ?? '',
               `${attr.loc?.start?.line}:${attr.loc?.start?.column}`
             )
           );
@@ -429,7 +446,7 @@ function buildJSXTree({
           output.warnings.add(
             warnInvalidExactPluralPropSync(
               config.file,
-              componentType,
+              componentType ?? '',
               attrName,
               `${attr.loc?.start?.line}:${attr.loc?.start?.column}`
             )
@@ -495,7 +512,11 @@ function buildJSXTree({
                         nodeType: 'expression' as const,
                         result: staticAnalysis.value,
                       }
-                    : staticAnalysis.value;
+                    : t.isStringLiteral(attr.value.expression) ||
+                        (t.isTemplateLiteral(attr.value.expression) &&
+                          attr.value.expression.expressions.length === 0)
+                      ? staticAnalysis.value
+                      : null;
               }
               // Otherwise attrValue stays null and won't be included
             }
@@ -506,7 +527,7 @@ function buildJSXTree({
         output.errors.push(
           warnSpreadAttributeSync(
             config.file,
-            componentType,
+            componentType ?? '',
             `${attr.loc?.start?.line}:${attr.loc?.start?.column}`
           )
         );
@@ -559,6 +580,11 @@ function buildJSXTree({
           componentType === N_COMPONENT
             ? COUNT_NODE_TYPE
             : (componentType ?? typeName ?? ''),
+        ...(shadowedTag && { shadowed: true as const }),
+        ...(elementIsVariable && {
+          variableType:
+            componentType === N_COMPONENT ? COUNT_NODE_TYPE : componentType,
+        }),
         props,
       };
     }
@@ -594,8 +620,9 @@ function buildJSXTree({
       nodeType: 'element',
       // if componentType is undefined, use typeName
       // Basically, if componentType is not a GT component, use typeName such as <div>
-      type: componentType ?? typeName,
+      type: componentType ?? typeName ?? '',
       ...(branching && { branching }),
+      ...(shadowedTag && { shadowed: true as const }),
       props,
     };
   }

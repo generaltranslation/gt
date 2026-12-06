@@ -3,7 +3,10 @@ import * as t from '@babel/types';
 import { TransformState } from '../../state/types';
 import { isTranslationComponent } from '../../utils/constants/gt/helpers';
 import { getCalleeNameFromExpression } from '../../utils/parsing/getCalleeNameFromExpression';
-import { getTrackedVariable } from '../../transform/getTrackedVariable';
+import {
+  getTrackedVariable,
+  getTrackedJsxComponent,
+} from '../../transform/getTrackedVariable';
 import { isReactFunction } from '../../utils/constants/react/helpers';
 import { validateTranslationComponentArgs } from '../../transform/validation/validateTranslationComponentArgs';
 import { registerTranslationComponent } from '../../transform/registration/registerTranslationComponent';
@@ -64,15 +67,10 @@ function handleReactInvocation(
   // A GT component is always an element type with a name: one chosen as the call runs, as in jsx(isServer ? Shell : Suspense), is none
   const firstArg = callExpr.arguments[0];
   if (!t.isExpression(firstArg)) return;
-  const { namespaceName, functionName } =
-    getCalleeNameFromJsxExpressionParam(firstArg);
+  const { functionName } = getCalleeNameFromJsxExpressionParam(firstArg);
   if (!functionName) return;
   // Get the canonical function name
-  const { canonicalName, type } = getTrackedVariable(
-    state.scopeTracker,
-    namespaceName,
-    functionName
-  );
+  const { canonicalName, type } = getTrackedJsxComponent(callExprPath, state);
   if (!canonicalName) {
     return;
   }

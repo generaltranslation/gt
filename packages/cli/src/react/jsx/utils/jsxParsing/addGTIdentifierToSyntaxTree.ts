@@ -149,13 +149,17 @@ export default function addGTIdentifierToSyntaxTree(
         type = '';
       }
 
-      // Variables — only treat as GT variable if confirmed as GT import
-      const isGTVariable = gtVariableNames
-        ? gtVariableNames.has(type)
-        : Object.keys(minifyVariableTypeMap).includes(type);
+      const resolvedVariableType =
+        'variableType' in child ? child.variableType : undefined;
+      const isGTVariable =
+        !('shadowed' in child && child.shadowed) &&
+        (resolvedVariableType !== undefined ||
+          (gtVariableNames
+            ? gtVariableNames.has(type)
+            : Object.keys(minifyVariableTypeMap).includes(type)));
       if (isGTVariable) {
         const variableType = minifyVariableType(
-          type as keyof typeof minifyVariableTypeMap
+          (resolvedVariableType ?? type) as keyof typeof minifyVariableTypeMap
         );
         const name = (props as Record<string, unknown> | undefined)?.name;
         return {

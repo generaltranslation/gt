@@ -14,7 +14,7 @@ import { validateIdentifier } from './validation/validateIdentifier';
 import { validateTemplateLiteral } from './validation/validateTemplateLiteral';
 import { validateChildrenElement } from './validation/validateChildrenElement';
 import { getCalleeNameFromJsxExpressionParam } from './utils/getCalleeNameFromJsxExpressionParam';
-import { getTrackedVariable } from '../getTrackedVariable';
+import { getTrackedJsxComponent } from '../getTrackedVariable';
 import { isReactComponent } from '../../utils/constants/react/helpers';
 import { REACT_COMPONENTS } from '../../utils/constants/react/constants';
 import { validateChildrenFromArgs } from './validation/validateChildrenFromArgs';
@@ -306,8 +306,7 @@ function constructJsxElement(
   }
 
   // Resolve canonical name
-  const { namespaceName, functionName } =
-    getCalleeNameFromJsxExpressionParam(firstArg);
+  const { functionName } = getCalleeNameFromJsxExpressionParam(firstArg);
   if (!functionName) {
     errors.push(
       structuralError(
@@ -319,11 +318,7 @@ function constructJsxElement(
   }
 
   // Get the canonical function name
-  const { canonicalName, type } = getTrackedVariable(
-    state.scopeTracker,
-    namespaceName,
-    functionName
-  );
+  const { canonicalName, type } = getTrackedJsxComponent(callExprPath, state);
 
   // Handle variable components
   if (
