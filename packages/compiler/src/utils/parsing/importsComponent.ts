@@ -1,4 +1,6 @@
-import type * as t from '@babel/types';
+import * as t from '@babel/types';
+import traverse from '@babel/traverse';
+import { resolveCommonJSExport } from '../constants/resolveIdentifier/isGTComponent';
 import {
   isGTImportSource,
   isTranslationComponent,
@@ -13,22 +15,35 @@ const REACT_COMPILER_RUNTIMES = [
 
 /** Whether a program imports a value that may be a translation component, by name or through a namespace that may hold one. */
 export function importsComponent(program: t.Program): boolean {
-  return program.body.some(
-    (statement) =>
-      statement.type === 'ImportDeclaration' &&
-      statement.importKind !== 'type' &&
-      isGTImportSource(statement.source.value) &&
-      statement.specifiers.some(
-        (specifier) =>
-          specifier.type !== 'ImportSpecifier' ||
-          (specifier.importKind !== 'type' &&
-            isTranslationComponent(
-              specifier.imported.type === 'Identifier'
-                ? specifier.imported.name
-                : specifier.imported.value
-            ))
-      )
-  );
+  if (
+    program.body.some(
+      (statement) =>
+        statement.type === 'ImportDeclaration' &&
+        statement.importKind !== 'type' &&
+        isGTImportSource(statement.source.value) &&
+        statement.specifiers.some(
+          (specifier) =>
+            specifier.type !== 'ImportSpecifier' ||
+            (specifier.importKind !== 'type' &&
+              isTranslationComponent(
+                specifier.imported.type === 'Identifier'
+                  ? specifier.imported.name
+                  : specifier.imported.value
+              ))
+        )
+    )
+  )
+    return true;
+  let found = false;
+  traverse(t.file(program), {
+    VariableDeclarator(path) {
+      for (const name of Object.keys(t.getBindingIdentifiers(path.node.id))) {
+        const canonical = resolveCommonJSExport(path.node, name, path.scope);
+        if (canonical && isTranslationComponent(canonical)) found = true;
+      }
+    },
+  });
+  return found;
 }
 
 /** Whether React Compiler has already compiled this file (it calls the memo cache `c`). */

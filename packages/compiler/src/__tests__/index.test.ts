@@ -1410,3 +1410,20 @@ describe('compiler-cli-parity source fixtures', () => {
     );
   });
 });
+
+it.each(['import {T} from "gt-react";', 'const T=require("gt-react").T;'])(
+  'validates a translation root without insertion: %s',
+  async (declaration) => {
+    await expect(
+      transformWithPlugin(
+        {
+          compileTimeHash: true,
+          enableAutoJsxInjection: false,
+          disableBuildChecks: false,
+          precomputeMessages: false,
+        },
+        declaration + ' const page=<T {...props}>Book</T>;'
+      )
+    ).rejects.toThrow('Encountered invalid library usage');
+  }
+);

@@ -47,7 +47,6 @@ export const parsingOptions: ParsingConfigOptions = {
   conditionNames: ['import', 'require'],
 };
 
-const GT_SOURCES = ['gt-next', 'gt-react'];
 const AUTO_PKGS: GTLibrary[] = [Libraries.GT_NEXT, Libraries.GT_REACT];
 
 export function parseCode(code: string) {
@@ -123,46 +122,32 @@ export function extractUserT(
 ): Extraction {
   const result: Extraction = { updates: [], errors: [], warnings: new Set() };
   const ast = parseCode(code);
-  const importAliases: Record<string, string> = {};
-  let tLocalName = '';
-  traverse(ast, {
-    ImportDeclaration(path) {
-      if (!GT_SOURCES.includes(path.node.source.value)) return;
-      for (const spec of path.node.specifiers) {
-        if (!t.isImportSpecifier(spec) || !t.isIdentifier(spec.imported)) {
-          continue;
-        }
-        importAliases[spec.local.name] = spec.imported.name;
-        if (spec.imported.name === 'T') tLocalName = spec.local.name;
-      }
-    },
-  });
-  if (!tLocalName) return result;
-  traverse(ast, {
-    Program(programPath) {
-      const binding = programPath.scope.getBinding(tLocalName);
-      if (!binding) return;
-      parseTranslationComponent({
-        originalName: 'T',
-        localName: tLocalName,
-        path: binding.path,
-        updates: result.updates,
-        config: {
-          importAliases,
-          parsingOptions,
-          pkgs: [Libraries.GT_NEXT],
-          file,
-          ...config,
-        },
-        output: {
-          errors: result.errors,
-          warnings: result.warnings,
-          unwrappedExpressions: [],
-          skippedFiles: [],
-        },
-      });
-    },
-  });
+  const { importAliases, paths } = collectAliases(ast);
+  for (const {
+    localName,
+    originalName,
+    path,
+  } of paths.translationComponentPaths) {
+    parseTranslationComponent({
+      originalName,
+      localName,
+      path,
+      updates: result.updates,
+      config: {
+        importAliases,
+        parsingOptions,
+        pkgs: AUTO_PKGS,
+        file,
+        ...config,
+      },
+      output: {
+        errors: result.errors,
+        warnings: result.warnings,
+        unwrappedExpressions: [],
+        skippedFiles: [],
+      },
+    });
+  }
   return result;
 }
 
