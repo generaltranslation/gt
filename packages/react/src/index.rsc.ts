@@ -10,9 +10,10 @@ import { getReadonlyConditionStore } from '@generaltranslation/react-core/pure';
 import { getGT, getI18nConfig, getMessages } from 'gt-i18n/internal';
 import { getLocale, getRegion, type GT, type M } from 'gt-i18n';
 import { use } from 'react';
+import type { GTSegmentProps } from '@generaltranslation/react-core/components';
 
 // ===== Error for client components ===== //
-function failClientComponent(componentName: string) {
+function failClientComponent(componentName: string): never {
   throw new Error(
     createDiagnosticMessage({
       source: 'gt-react',
@@ -26,7 +27,7 @@ function failClientComponent(componentName: string) {
 export function GTProvider() {
   return failClientComponent('GTProvider');
 }
-export function GTSegment() {
+export function GTSegment(_props: GTSegmentProps): never {
   return failClientComponent('GTSegment');
 }
 export function LocaleSelector() {
