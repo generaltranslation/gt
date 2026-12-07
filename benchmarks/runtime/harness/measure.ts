@@ -127,17 +127,33 @@ export async function stopServer(server: Server): Promise<void> {
   if (server.child.exitCode === null) server.child.kill('SIGKILL');
 }
 
-async function request(server: Server, path: string): Promise<number> {
+async function request(
+  server: Server,
+  path: string
+): Promise<{ elapsed: number; body: string }> {
   const start = performance.now();
   const response = await fetch(`${server.origin}${path}`, {
     headers: requestHeaders,
   });
-  await response.text();
+  const body = await response.text();
   const elapsed = performance.now() - start;
   if (response.status !== 200) {
     throw new Error(`${path} answered ${response.status} on ${server.ref}`);
   }
-  return elapsed;
+  return { elapsed, body };
+}
+
+function checkTranslated(
+  server: Server,
+  { path, messages }: HttpMeasure,
+  body: string
+): void {
+  const translated = countRenderedTranslations(body);
+  if (translated !== messages) {
+    throw new Error(
+      `${path} rendered ${translated} of ${messages} messages translated on ${server.ref}`
+    );
+  }
 }
 
 async function readNewLog(server: Server): Promise<string> {
@@ -156,8 +172,9 @@ async function checkLog(server: Server, path: string): Promise<void> {
 /** Throws unless the page renders every message translated and logs no GT diagnostic. */
 export async function checkPage(
   server: Server,
-  { path, messages }: HttpMeasure
+  measure: HttpMeasure
 ): Promise<void> {
+  const { path } = measure;
   const response = await fetch(`${server.origin}${path}`, {
     headers: requestHeaders,
   });
@@ -166,12 +183,7 @@ export async function checkPage(
   if (response.status !== 200) {
     throw new Error(`${path} answered ${response.status} on ${server.ref}`);
   }
-  const translated = countRenderedTranslations(body);
-  if (translated !== messages) {
-    throw new Error(
-      `${path} rendered ${translated} of ${messages} messages translated on ${server.ref}`
-    );
-  }
+  checkTranslated(server, measure, body);
   if (logsGTDiagnostic(log, server.diagnosticSources)) {
     throw new Error(`${path} logged a GT diagnostic on ${server.ref}`);
   }
@@ -199,18 +211,26 @@ async function warmUp(
   }
 }
 
-/** Requests the page from both servers in pairs, in a random order within each pair. */
+/** Requests the page from both servers in pairs, in a random order within each pair, then checks every timed response rendered translated. */
 async function measureHttp(
   servers: Record<RefName, Server>,
   measure: HttpMeasure,
   settings: MeasureSettings
 ): Promise<Record<RefName, number[]>> {
   const samples: Record<RefName, number[]> = { base: [], head: [] };
+  const bodies: Record<RefName, string[]> = { base: [], head: [] };
   for (let index = 0; index < settings.httpPairs; index++) {
     const order: RefName[] =
       Math.random() < 0.5 ? ['base', 'head'] : ['head', 'base'];
     for (const ref of order) {
-      samples[ref].push(await request(servers[ref], measure.path));
+      const { elapsed, body } = await request(servers[ref], measure.path);
+      samples[ref].push(elapsed);
+      bodies[ref].push(body);
+    }
+  }
+  for (const ref of ['base', 'head'] as const) {
+    for (const body of bodies[ref]) {
+      checkTranslated(servers[ref], measure, body);
     }
   }
   return samples;

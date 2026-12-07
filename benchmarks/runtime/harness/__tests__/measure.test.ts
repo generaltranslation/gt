@@ -130,3 +130,43 @@ it('probes readiness without rendering a measured page', async () => {
     http.close();
   }
 });
+
+it('fails a page whose timed responses fall back to source text', async () => {
+  let headResponses = 0;
+  const listeners = ['base', 'head'].map((ref) =>
+    createServer((_, response) => {
+      const translated = ref === 'base' || ++headResponses === 1;
+      response
+        .writeHead(200, { connection: 'close' })
+        .end(`<p>${translated ? translationMarker : ''}Hello</p>`);
+    })
+  );
+  const [base, head] = await Promise.all(
+    listeners.map(
+      (listener, index) =>
+        new Promise<Server>((resolve) =>
+          listener.listen(0, '127.0.0.1', () =>
+            resolve({
+              ref: index ? 'head' : 'base',
+              origin: `http://127.0.0.1:${(listener.address() as AddressInfo).port}`,
+              stderr: [],
+              checkedLog: 0,
+              diagnosticSources: ['gt-next'],
+            } as unknown as Server)
+          )
+        )
+    )
+  );
+  try {
+    await expect(
+      measurePage(
+        { base, head },
+        { kind: 'http', label: 'page', path: '/t-rsc', messages: 1 },
+        { httpPairs: 2, httpWarmup: 1, nodeSamples: 1 },
+        true
+      )
+    ).rejects.toThrow('rendered 0 of 1 messages translated on head');
+  } finally {
+    for (const listener of listeners) listener.close();
+  }
+});
