@@ -120,38 +120,38 @@ const home = (path, lang) => ({
   status: 200,
   lang,
   servedRoute: '/',
-  translatedIn: [lang],
+  translated: true,
 });
 
 it.each([
   [
     'middleware redirect / (Accept-Language fr): / redirects to /en: served lang "en", expected fr',
-    ['fr'],
+    'fr',
     { status: 307, location: '/en', final: home('/en', 'en') },
     undefined,
   ],
   [
     'Head serves / (Accept-Language fr) as the en home page without redirecting, so its redirect timing is not compared.',
-    ['fr', 'en'],
+    'en',
     { status: 200, final: home('/', 'en') },
     undefined,
   ],
   [
     'Correctness: base passed, head passed.',
-    ['fr'],
+    'fr',
     { status: 307, location: '/fr/accueil', final: home('/fr/accueil', 'fr') },
     2,
   ],
 ])(
   'checks where the middleware sends each side: %s',
-  (text, locales, entry, headP50) => {
+  (text, locale, entry, headP50) => {
     const checked = results({
       latency: [
         {
           name: 'middleware redirect / (Accept-Language fr)',
           path: '/',
           headers: { 'accept-language': 'fr' },
-          entryLocales: { base: ['fr'], head: locales },
+          entryLocale: { base: 'fr', head: locale },
           entry: {
             base: { status: 307, location: '/fr', final: home('/fr', 'fr') },
             head: entry,

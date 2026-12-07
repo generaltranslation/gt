@@ -47,20 +47,39 @@ export function middlewareEntry(scenario, side) {
       problem: `${scenario.path} redirects off-site to ${entry.location}`,
     };
   }
-  const locales = scenario.entryLocales[side];
-  const problems = locales.map((locale) =>
-    pageProblem({
-      ...entry.final,
-      locale,
-      route: '/',
-      translated: entry.final.translatedIn.includes(locale),
-    })
+  const locale = scenario.entryLocale[side];
+  const wrongPage = pageProblem({ ...entry.final, locale, route: '/' });
+  if (wrongPage) {
+    return {
+      problem: `${scenario.path} ${redirects ? 'redirects to' : 'serves'} ${wrongPage}`,
+    };
+  }
+  return { redirects, locale };
+}
+
+function mapsDefaultLocaleToRoot(pathConfig = {}, defaultLocale) {
+  return Object.values(pathConfig).some((paths) =>
+    typeof paths === 'string'
+      ? paths === '/' || paths === ''
+      : paths[defaultLocale] === '/'
   );
-  const index = problems.findIndex((problem) => !problem);
-  if (index >= 0) return { redirects, locale: locales[index] };
-  return {
-    problem: `${scenario.path} ${redirects ? 'redirects to' : 'serves'} ${problems.join('; ')}`,
-  };
+}
+
+export function expectedEntryLocale(
+  options,
+  { defaultLocale, requestedLocale }
+) {
+  // Mirrors getLocaleFromRequest() (middleware-dir/utils.ts) and the localeRoutes fallback (createNextMiddleware.ts) for a cookie-free request to `/`.
+  if (options.ignoreBrowserLocales) return defaultLocale;
+  if (
+    (options.enableSmartRouting ?? true) &&
+    !options.prefixDefaultLocale &&
+    mapsDefaultLocaleToRoot(options.pathConfig, defaultLocale)
+  ) {
+    return defaultLocale;
+  }
+  const routes = options.localeRoutes?.[requestedLocale];
+  return routes && !routes.includes('/') ? defaultLocale : requestedLocale;
 }
 
 function scenarioFailure(scenario, side) {

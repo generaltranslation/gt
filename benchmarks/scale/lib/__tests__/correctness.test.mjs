@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { checkCanaries } from '../runner/correctness.mjs';
+import { checkCanaries, expectedEntryLocale } from '../runner/correctness.mjs';
 
 const translated = '⟦fr⟧ Šçàààļéé ƀéééñçĥɱàààŕķ';
 const catalog = JSON.stringify({ a: translated });
@@ -21,4 +21,21 @@ it.each([
   expect(
     checkCanaries({ html, expected: { server: translated }, label: 'fr' })
   ).toMatchObject([{ found: false }]);
+});
+
+it.each([
+  [{}, 'fr'],
+  [{ ignoreBrowserLocales: true }, 'en'],
+  [{ pathConfig: { '/': { en: '/' } } }, 'en'],
+  [{ pathConfig: { '/': '/' } }, 'en'],
+  [{ pathConfig: { '/': { en: '' } } }, 'fr'],
+  [{ pathConfig: { '/': { en: '/' } }, prefixDefaultLocale: true }, 'fr'],
+  [{ pathConfig: { '/': { en: '/' } }, enableSmartRouting: false }, 'fr'],
+  [{ pathConfig: { '/': { en: '/home' } } }, 'fr'],
+  [{ localeRoutes: { fr: ['/dashboard'] } }, 'en'],
+  [{ localeRoutes: { fr: ['/', '/dashboard'] } }, 'fr'],
+])('expects a fr request to / with %j to land on %s', (options, locale) => {
+  expect(
+    expectedEntryLocale(options, { defaultLocale: 'en', requestedLocale: 'fr' })
+  ).toBe(locale);
 });

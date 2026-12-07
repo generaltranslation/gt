@@ -22,6 +22,7 @@ import {
 import { measureBuild } from './lib/runner/build.mjs';
 import {
   checkCanaries,
+  expectedEntryLocale,
   isScenarioFailed,
   sideFailures,
 } from './lib/runner/correctness.mjs';
@@ -215,16 +216,12 @@ async function main() {
   });
 
   const { defaultLocale, locales } = manifests.base;
-  const entryLocales = bySide((side) => {
-    const options = args.gtConfig[side] ?? {};
-    if (options.ignoreBrowserLocales) return [defaultLocale];
-    const home = options.pathConfig?.['/'];
-    const defaultHome = typeof home === 'string' ? home : home?.[defaultLocale];
-    return !options.prefixDefaultLocale &&
-      (defaultHome === '/' || defaultHome === '')
-      ? [locales[0], defaultLocale]
-      : [locales[0]];
-  });
+  const entryLocale = bySide((side) =>
+    expectedEntryLocale(args.gtConfig[side] ?? {}, {
+      defaultLocale,
+      requestedLocale: locales[0],
+    })
+  );
   const checkLocales = [
     ...new Set([locales[0], locales[locales.length - 1]].filter(Boolean)),
   ];
@@ -346,7 +343,7 @@ async function main() {
         }
 
         const probes = {};
-        const probe = async (name, headers, candidates) => {
+        const probe = async (name, headers, locale) => {
           const { origin } = servers[side];
           const response = await request(`${origin}/`, { agent, headers });
           const target =
@@ -368,27 +365,23 @@ async function main() {
               path: final.path,
               status: final.response.status,
               ...documentInfo(html),
-              translatedIn: candidates.filter(
-                (locale) =>
-                  checkCanaries({
-                    html,
-                    expected: {
-                      server:
-                        locale === defaultLocale
-                          ? manifests[side].canaries.server
-                          : manifests[side].translations?.pseudo?.[locale]
-                              ?.server,
-                    },
-                    label: locale,
-                  })[0].found
-              ),
+              translated: checkCanaries({
+                html,
+                expected: {
+                  server:
+                    locale === defaultLocale
+                      ? manifests[side].canaries.server
+                      : manifests[side].translations?.pseudo?.[locale]?.server,
+                },
+                label: locale,
+              })[0].found,
             },
           };
         };
         await probe(
           'acceptLanguage',
           { 'accept-language': locales[0] },
-          entryLocales[side]
+          entryLocale[side]
         );
         await probe(
           'cookie',
@@ -396,7 +389,7 @@ async function main() {
             'accept-language': defaultLocale,
             cookie: `generaltranslation.locale=${locales[0]}`,
           },
-          [locales[0]]
+          locales[0]
         );
         agent.destroy();
         for (const failed of checks.filter((check) => !check.found)) {
@@ -422,7 +415,7 @@ async function main() {
         : undefined,
     });
     const entryScenario = scenarios.find((scenario) => scenario.middleware);
-    entryScenario.entryLocales = entryLocales;
+    entryScenario.entryLocale = entryLocale;
     entryScenario.entry = bySide(
       (side) => documents[side].probes.acceptLanguage
     );
@@ -478,7 +471,7 @@ async function main() {
         servedLang: scenario.servedLang,
         route: scenario.route,
         servedRoute: scenario.servedRoute,
-        entryLocales: scenario.entryLocales,
+        entryLocale: scenario.entryLocale,
         entry: scenario.entry,
         expectStatus: scenario.expectStatus,
         expectStatusBySide: scenario.expectStatusBySide,
