@@ -95,3 +95,39 @@ it('refuses a build record that an older harness saved, without crashing', () =>
     readSavedBuild(workDir, [{ id: 't-rsc' }] as Benchmark[])
   ).toThrow('saved by an older harness; run without --skip-build');
 });
+
+it('replays a build whose measures differ only in key order', () => {
+  const ref = { label: 'abc1234', root: '/repo', tarballs: {} };
+  saveBuild(workDir, {
+    refs: { base: { ...ref, name: 'base' }, head: { ...ref, name: 'head' } },
+    benchmarks: ['mix'],
+    unavailable: {},
+    measures: {
+      mix: [
+        {
+          kind: 'node',
+          label: 'mix',
+          entry: 'node/mix/bench.ts',
+          operations: 8,
+          operation: 'request',
+        },
+      ],
+    },
+  });
+  expect(
+    readSavedBuild(workDir, [
+      {
+        id: 'mix',
+        measures: [
+          {
+            operation: 'request',
+            operations: 8,
+            entry: 'node/mix/bench.ts',
+            label: 'mix',
+            kind: 'node',
+          },
+        ],
+      },
+    ] as unknown as Benchmark[]).benchmarks
+  ).toEqual(['mix']);
+});

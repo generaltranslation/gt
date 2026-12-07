@@ -32,7 +32,7 @@ The head is the working tree, uncommitted changes included, or the commit
    scenario's files, its own tarballs (pnpm overrides pin the whole workspace
    closure) and the same pinned third-party versions. The ref's own CLI runs
    `gt generate`, the `fr` catalog is pseudo-translated (`‹fr›` before each
-   message's first text), and
+   message's first text), and, when a page is measured,
    `next build --webpack` compiles the app through the ref's Babel compiler
    (`experimentalCompilerOptions: { type: 'babel' }`), so `<T>` hashes and
    `t` messages are precomputed as each ref would ship them. Node programs

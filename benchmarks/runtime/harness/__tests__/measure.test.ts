@@ -7,9 +7,11 @@ import {
   measurePage,
   measurePages,
   startAll,
+  startServer,
   waitUntilReady,
   type Server,
 } from '../measure.ts';
+import type { BuiltApp } from '../app.ts';
 import type { HttpMeasure, MeasureResult } from '../types.ts';
 import { translationMarker } from '../pseudoTranslate.ts';
 
@@ -209,4 +211,34 @@ it('marks the pages not comparable when a server fails to start, instead of stop
   expect(result.error).toBe(
     'not comparable: base server failed to start: next start exited with 1'
   );
+});
+
+it('rejects a missing app instead of crashing on the spawn error', async () => {
+  await expect(
+    startServer(
+      {
+        ref: { name: 'base', tarballs: {} },
+        dir: '/nonexistent/gt-runtime-bench/app',
+        nodePrograms: {},
+      } as unknown as BuiltApp,
+      undefined
+    )
+  ).rejects.toThrow('base app missing; rerun without --skip-build');
+});
+
+it('gives up on a readiness probe that stalls mid-body at the deadline', async () => {
+  const http = createServer((_, response) => {
+    response.writeHead(200);
+    response.write('tok');
+  });
+  await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve));
+  const origin = `http://127.0.0.1:${(http.address() as AddressInfo).port}`;
+  try {
+    await expect(
+      waitUntilReady(origin, () => true, 'token', 300)
+    ).resolves.toBe(false);
+  } finally {
+    http.closeAllConnections();
+    http.close();
+  }
 });

@@ -39,6 +39,21 @@ export function saveBuild(workDir: string, build: SavedBuild): void {
   );
 }
 
+function withSortedKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withSortedKeys);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.keys(value)
+        .sort()
+        .map((key) => [
+          key,
+          withSortedKeys((value as Record<string, unknown>)[key]),
+        ])
+    );
+  }
+  return value;
+}
+
 export function readSavedBuild(
   workDir: string,
   benchmarks: Benchmark[]
@@ -69,7 +84,8 @@ export function readSavedBuild(
   const changed = benchmarks.filter(
     ({ id, measures }) =>
       build.benchmarks.includes(id) &&
-      JSON.stringify(measures) !== JSON.stringify(build.measures[id])
+      JSON.stringify(withSortedKeys(measures)) !==
+        JSON.stringify(withSortedKeys(build.measures[id]))
   );
   if (changed.length > 0) {
     throw new Error(

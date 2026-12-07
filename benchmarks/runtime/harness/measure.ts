@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
 import { performance } from 'node:perf_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -60,12 +61,15 @@ export const readinessPath = '/health';
 export async function waitUntilReady(
   origin: string,
   isRunning: () => boolean,
-  token: string
+  token: string,
+  timeoutMs = 60_000
 ): Promise<boolean> {
-  const deadline = Date.now() + 60_000;
+  const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline && isRunning()) {
     try {
-      const response = await fetch(`${origin}${readinessPath}`);
+      const response = await fetch(`${origin}${readinessPath}`, {
+        signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
+      });
       if (response.ok && (await response.text()) === token) return true;
     } catch {
       // The server is not listening yet.
@@ -91,6 +95,9 @@ export async function startServer(
   app: BuiltApp,
   fixedPort: number | undefined
 ): Promise<Server> {
+  if (!existsSync(app.dir)) {
+    throw new Error(`${app.ref.name} app missing; rerun without --skip-build`);
+  }
   const port = fixedPort ?? (await findFreePort());
   const token = randomUUID();
   const child = spawn(
@@ -107,13 +114,18 @@ export async function startServer(
       stdio: ['ignore', 'ignore', 'pipe'],
     }
   );
+  let spawnError: Error | undefined;
+  child.once('error', (error) => {
+    spawnError = error;
+  });
   const stderr: string[] = [];
   child.stderr?.on('data', (chunk: Buffer) => {
     stderr.push(chunk.toString());
     process.stderr.write(chunk);
   });
   const origin = `http://127.0.0.1:${port}`;
-  if (await waitUntilReady(origin, () => child.exitCode === null, token)) {
+  const isRunning = () => child.exitCode === null && !spawnError;
+  if (await waitUntilReady(origin, isRunning, token)) {
     return {
       ref: app.ref.name,
       diagnosticSources: diagnosticSources(app),
@@ -127,7 +139,7 @@ export async function startServer(
   child.kill('SIGKILL');
   const lastLine = stderr.join('').trim().split('\n').at(-1)?.slice(0, 160);
   throw new Error(
-    `${app.ref.name} server failed to start: ${exitCode === null ? `no answer on ${readinessPath} within a minute` : `next start exited with ${exitCode}`}${lastLine ? ` (${lastLine.replaceAll('|', '/')})` : ''}`
+    `${app.ref.name} server failed to start: ${spawnError ? spawnError.message : exitCode === null ? `no answer on ${readinessPath} within a minute` : `next start exited with ${exitCode}`}${lastLine ? ` (${lastLine.replaceAll('|', '/')})` : ''}`
   );
 }
 
@@ -328,6 +340,11 @@ export async function measureNode(
   measure: NodeMeasure,
   settings: MeasureSettings
 ): Promise<number[]> {
+  if (!existsSync(app.dir)) {
+    throw new Error(
+      `not comparable: ${app.ref.name} app missing; rerun without --skip-build`
+    );
+  }
   const result = await capture('node', [app.nodePrograms[measure.entry]], {
     cwd: app.dir,
     env: {
