@@ -24,6 +24,7 @@ import { JsxCalleeInfo } from './processImportDeclaration';
  */
 interface JsxInsertionState extends TransformState {
   processedNodes: WeakSet<t.Node>;
+  insertedVars: WeakSet<t.Node>;
   calleeInfo: JsxCalleeInfo;
   /** Depth counter: when > 0, we are inside a user Var/Num/Currency/DateTime — skip all transforms */
   insideUserVarDepth: number;
@@ -43,6 +44,7 @@ export function processCallExpression(
   const jsxState: JsxInsertionState = {
     ...state,
     processedNodes: new WeakSet<t.Node>(),
+    insertedVars: new WeakSet<t.Node>(),
     calleeInfo,
     insideUserVarDepth: 0,
   };
@@ -234,6 +236,7 @@ function processSingleChild({
       state.calleeInfo
     );
     state.processedNodes.add(wrapped);
+    state.insertedVars.add(wrapped);
     childPath.replaceWith(wrapped);
   }
 }
@@ -433,17 +436,12 @@ function markDescendantJsxCalls({
 }): void {
   jsxCallPath.traverse({
     CallExpression(callPath) {
-      if (!isJsxCallPath(callPath)) return;
       // JSX inside an inserted _Var is left for the top-level visitor, as in the CLI.
-      if (
-        callPath
-          .get('arguments')[0]
-          ?.isIdentifier({ name: GT_COMPONENT_TYPES.GtInternalVar })
-      ) {
+      if (state.insertedVars.has(callPath.node)) {
         callPath.skip();
         return;
       }
-      state.processedNodes.add(callPath.node);
+      if (isJsxCallPath(callPath)) state.processedNodes.add(callPath.node);
     },
   });
 }
@@ -516,6 +514,7 @@ function processOpaqueComponentProps({
         state.calleeInfo
       );
       state.processedNodes.add(wrapped);
+      state.insertedVars.add(wrapped);
       valuePath.replaceWith(wrapped);
     }
   }

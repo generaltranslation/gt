@@ -264,6 +264,50 @@
     }
   },
   {
+    "case": "root Branch option with conditional JSX in a file that imports only jsxs",
+    "library": "gt-react",
+    "code": "import { Branch } from 'gt-react';\nexport const A = ({ plan, active, name }) => <Branch branch={plan} pro={<p>{active && <span>Members {name}</span>} area</p>}>Free {name}</Branch>;\n",
+    "hashes": {
+      "ff0f6b8481b77b63": {
+        "t": "Branch",
+        "i": 1,
+        "d": {
+          "b": {
+            "pro": {
+              "t": "p",
+              "i": 2,
+              "c": [
+                {
+                  "i": 3,
+                  "k": "_gt_value_3",
+                  "v": "v"
+                },
+                " area"
+              ]
+            }
+          },
+          "t": "b"
+        },
+        "c": [
+          "Free ",
+          {
+            "i": 2,
+            "k": "_gt_value_2",
+            "v": "v"
+          }
+        ]
+      },
+      "deb2fb9c8e05e1b8": [
+        "Members ",
+        {
+          "i": 1,
+          "k": "_gt_value_1",
+          "v": "v"
+        }
+      ]
+    }
+  },
+  {
     "case": "authored T around a Branch option with JSX from a callback in a prop",
     "library": "gt-react",
     "code": "import { T, Branch } from 'gt-react';\nimport { Card } from './ui';\nexport const A = ({ plan, items }) => <T><Branch branch={plan} pro={<Card header={items.map((item) => <span key={item}>Member badge</span>)}>Paid</Card>}>Free</Branch></T>;\n",
