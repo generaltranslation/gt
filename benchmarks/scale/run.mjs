@@ -48,7 +48,7 @@ import { startServer } from './lib/runner/server.mjs';
 import {
   prepareSource,
   removeWorktree,
-  resolveSource,
+  resolveRefs,
 } from './lib/runner/source.mjs';
 import { median } from './lib/runner/stats.mjs';
 
@@ -100,10 +100,7 @@ const localized = (locale, path) => `/${locale}${path === '/' ? '' : path}`;
 
 async function main() {
   log(`Logs: ${logDir}`);
-  const refs = {
-    base: await resolveSource(repoRoot, args.base),
-    head: await resolveSource(repoRoot, args.head),
-  };
+  const refs = await resolveRefs(repoRoot, args);
 
   const prepared = new Map();
   const seedDirs = [repoRoot];
@@ -610,9 +607,9 @@ try {
 } finally {
   killAll();
   if (args.cleanup) {
-    for (const ref of [args.base, args.head]) {
-      const source = await resolveSource(repoRoot, ref).catch(() => undefined);
-      if (source && !source.currentCheckout) {
+    const refs = await resolveRefs(repoRoot, args).catch(() => undefined);
+    for (const source of Object.values(refs ?? {})) {
+      if (!source.currentCheckout) {
         await removeWorktree(repoRoot, join(workDir, 'src', source.id)).catch(
           () => undefined
         );

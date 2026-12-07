@@ -102,7 +102,6 @@ jobs:
         env:
           BASE_INPUT: ${{ inputs.base_ref || github.event.pull_request.base.sha }}
           HEAD_INPUT: ${{ inputs.head_ref || github.event.pull_request.head.sha }}
-          EXACT_REFS: ${{ inputs.exact_refs }}
         run: |
           resolve() {
             if git rev-parse --verify --quiet "origin/$1^{commit}" > /dev/null; then
@@ -111,14 +110,8 @@ jobs:
               echo "$1"
             fi
           }
-          base=$(resolve "$BASE_INPUT")
-          head=$(resolve "${HEAD_INPUT:-$GITHUB_SHA}")
-          if [ "$EXACT_REFS" != 'true' ]; then
-            base=$(git merge-base "$base" "$head")
-          fi
-          echo "Comparing $head with $base"
-          echo "base=$base" >> "$GITHUB_OUTPUT"
-          echo "head=$head" >> "$GITHUB_OUTPUT"
+          echo "base=$(resolve "$BASE_INPUT")" >> "$GITHUB_OUTPUT"
+          echo "head=$(resolve "${HEAD_INPUT:-$GITHUB_SHA}")" >> "$GITHUB_OUTPUT"
 
       - name: Run scale benchmark
         env:
@@ -126,6 +119,7 @@ jobs:
           HEAD_REF: ${{ steps.refs.outputs.head }}
           REQUESTS: ${{ inputs.requests || '200' }}
           BUILD_RUNS: ${{ inputs.build_runs || '3' }}
+          EXACT_BASE: ${{ inputs.exact_refs && '--exact-base' || '' }}
         run: >
           node benchmarks/scale/run.mjs
           --profile "$PROFILE"
@@ -133,6 +127,7 @@ jobs:
           --head "$HEAD_REF"
           --requests "$REQUESTS"
           --build-runs "$BUILD_RUNS"
+          $EXACT_BASE
 
       - name: Upload results
         if: always()

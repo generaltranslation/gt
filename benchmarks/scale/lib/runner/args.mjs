@@ -19,6 +19,8 @@ export const USAGE = `Usage: node benchmarks/scale/run.mjs [options]
   --build-runs <n>                next build runs per side (default: 1)
   --routes <k=path,...>           Override manifest routes (heavyDynamic,
                                   heavyStatic, light)
+  --exact-base                    Compare --base itself instead of its merge
+                                  base with --head
   --base-gt-config <json>         withGTConfig() options for the base app,
                                   as a JSON object
   --head-gt-config <json>         withGTConfig() options for the head app
@@ -86,6 +88,7 @@ export function parseRunnerArgs(argv) {
       warmup: { type: 'string', default: '30' },
       'build-runs': { type: 'string', default: '1' },
       routes: { type: 'string' },
+      'exact-base': { type: 'boolean', default: false },
       'base-gt-config': { type: 'string' },
       'head-gt-config': { type: 'string' },
       'skip-build-packages': { type: 'boolean', default: false },
@@ -106,6 +109,7 @@ export function parseRunnerArgs(argv) {
     warmup: positiveInt('warmup', values.warmup, 0),
     buildRuns: positiveInt('build-runs', values['build-runs'], 1),
     routes: parseRoutes(values.routes),
+    exactBase: values['exact-base'],
     gtConfig: {
       base: parseGTConfig('base-gt-config', values['base-gt-config']),
       head: parseGTConfig('head-gt-config', values['head-gt-config']),

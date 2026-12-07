@@ -2,11 +2,12 @@ import {
   copyFileSync,
   cpSync,
   existsSync,
+  mkdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { run } from './proc.mjs';
 
 export function readManifest(appDir) {
@@ -21,8 +22,14 @@ export function copyTemplate(templateDir, appDir) {
 export function pinPackedClosure(appDir, packed) {
   const pkgPath = join(appDir, 'package.json');
   const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
+  // Turbopack writes installed package paths into client chunks, so both sides install from the same relative path.
+  mkdirSync(join(appDir, '.tarballs'), { recursive: true });
   const specs = Object.fromEntries(
-    packed.map((entry) => [entry.name, `file:${entry.tarball}`])
+    packed.map((entry) => {
+      const file = basename(entry.tarball);
+      copyFileSync(entry.tarball, join(appDir, '.tarballs', file));
+      return [entry.name, `file:./.tarballs/${file}`];
+    })
   );
   pkg.dependencies = { ...pkg.dependencies, 'gt-next': specs['gt-next'] };
   pkg.pnpm = {

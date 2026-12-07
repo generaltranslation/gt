@@ -6,7 +6,6 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
-  writeFileSync,
 } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { basename, join } from 'node:path';
@@ -41,6 +40,34 @@ export async function resolveSource(repoRoot, ref) {
     dirty: false,
     currentCheckout: false,
     id: sha.slice(0, 12),
+  };
+}
+
+export async function resolveRefs(repoRoot, { base, head, exactBase }) {
+  const refs = {
+    base: await resolveSource(repoRoot, base),
+    head: await resolveSource(repoRoot, head),
+  };
+  if (exactBase || refs.base.currentCheckout) return refs;
+  const sha = await capture(
+    'git',
+    ['merge-base', refs.base.sha, refs.head.sha],
+    repoRoot
+  );
+  if (sha === refs.base.sha) return refs;
+  if (sha === refs.head.sha) {
+    throw new Error(
+      `--head ${head} is an ancestor of --base ${base}, so their merge base is the head itself; pass --exact-base to compare the two refs as given.`
+    );
+  }
+  return {
+    ...refs,
+    base: {
+      ...refs.base,
+      ref: `merge base of ${base} and ${head}`,
+      sha,
+      id: sha.slice(0, 12),
+    },
   };
 }
 
@@ -139,7 +166,6 @@ export function workspaceClosure(dir, rootName) {
 }
 
 async function packClosure(dir, tarballDir, logFile) {
-  const markerPath = join(tarballDir, 'closure.json');
   const closure = workspaceClosure(dir, 'gt-next');
   rmSync(tarballDir, { recursive: true, force: true });
   mkdirSync(tarballDir, { recursive: true });
@@ -161,15 +187,7 @@ async function packClosure(dir, tarballDir, logFile) {
     version: pkg.version,
     tarball: tarballs[pkg.name],
   }));
-  writeFileSync(markerPath, `${JSON.stringify(packed, null, 2)}\n`);
   return packed;
-}
-
-function readPackedClosure(tarballDir) {
-  const markerPath = join(tarballDir, 'closure.json');
-  if (!existsSync(markerPath)) return undefined;
-  const packed = JSON.parse(readFileSync(markerPath, 'utf8'));
-  return packed.every((pkg) => existsSync(pkg.tarball)) ? packed : undefined;
 }
 
 export async function prepareSource({
@@ -218,13 +236,10 @@ export async function prepareSource({
   timings.buildPackagesMs = performance.now() - start;
 
   start = performance.now();
-  const reusable = source.currentCheckout
-    ? undefined
-    : readPackedClosure(tarballDir);
-  const packed = reusable ?? (await packClosure(dir, tarballDir, logFile));
+  const packed = await packClosure(dir, tarballDir, logFile);
   timings.packMs = performance.now() - start;
   log(
-    `  ${reusable ? 'reused' : 'packed'} ${packed.length} packages: ${packed.map((p) => p.name).join(', ')}`
+    `  packed ${packed.length} packages: ${packed.map((p) => p.name).join(', ')}`
   );
 
   const cliPath = join(dir, 'packages', 'cli', 'dist', 'main.js');
