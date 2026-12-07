@@ -1,5 +1,4 @@
 import { getLocale } from '../request/getLocale';
-import { getRegion } from '../request/getRegion';
 import type { GTProviderProps } from '../utils/types';
 import { Client_GTProvider } from '../utils/client-boundary';
 import { getReactI18nCache } from '@generaltranslation/react-core/pure';
@@ -10,7 +9,6 @@ import { getEnableI18n } from '../request/getEnableI18n';
 export async function getGTProviderProps(locale: Locale) {
   const i18nCache = getReactI18nCache();
   const i18nConfig = getI18nConfig();
-  const region = await getRegion();
   const enableI18n = await getEnableI18n();
   const translationRequired = i18nConfig.requiresTranslation({ locale });
   const translations = translationRequired
@@ -20,7 +18,6 @@ export async function getGTProviderProps(locale: Locale) {
     supportsLocaleRefresh:
       process.env._GENERALTRANSLATION_LOCALE_REFRESH_SUPPORTED === 'true',
     locale,
-    region,
     enableI18n,
     translations: { [locale]: translations },
   };

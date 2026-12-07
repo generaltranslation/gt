@@ -80,9 +80,9 @@ export function integrateRouter<State extends GTRouterState>(
         }
         await gt.load().catch(() => undefined);
       } else if (dehydrated?.gt) {
-        const { locale, region, enableI18n } = dehydrated.gt;
+        const { locale, enableI18n } = dehydrated.gt;
         gt.resolve(dehydrated.gt);
-        createOrUpdateBrowserConditionStore({ locale, region, enableI18n });
+        createOrUpdateBrowserConditionStore({ locale, enableI18n });
       }
       await originalHydrate?.(dehydrated);
     },

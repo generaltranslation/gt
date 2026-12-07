@@ -74,7 +74,7 @@ describe.sequential('server translation functions', () => {
       new Request('https://example.com', {
         headers: {
           cookie:
-            'generaltranslation.locale=fr; generaltranslation.region=FR; generaltranslation.enable-i18n=false',
+            'generaltranslation.locale=fr; generaltranslation.enable-i18n=false',
         },
       })
     );

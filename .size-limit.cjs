@@ -185,7 +185,6 @@ module.exports = [
   ),
   nextNode('gt-next/internal/_load-dictionary', 'internal/_load-dictionary'),
   nextNode('gt-next/internal/_getLocale', 'internal/_getLocale', '60 kB'),
-  nextNode('gt-next/internal/_getRegion', 'internal/_getRegion'),
 
   node('gt-node', 'index', '40 kB'),
   node('gt-node/compat', 'compat'),

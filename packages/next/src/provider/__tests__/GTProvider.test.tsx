@@ -5,14 +5,12 @@ const {
   mockGetI18nConfig,
   mockGetEnableI18n,
   mockGetLocale,
-  mockGetRegion,
   mockLoadTranslations,
   mockClientGTProvider,
 } = vi.hoisted(() => ({
   mockGetI18nConfig: vi.fn(),
   mockGetEnableI18n: vi.fn(),
   mockGetLocale: vi.fn(),
-  mockGetRegion: vi.fn(),
   mockLoadTranslations: vi.fn(),
   mockClientGTProvider: vi.fn(),
 }));
@@ -27,10 +25,6 @@ vi.mock('../../request/getLocale', () => ({
 
 vi.mock('../../request/getEnableI18n', () => ({
   getEnableI18n: mockGetEnableI18n,
-}));
-
-vi.mock('../../request/getRegion', () => ({
-  getRegion: mockGetRegion,
 }));
 
 vi.mock('@generaltranslation/react-core/pure', () => ({
@@ -48,7 +42,6 @@ describe('GTProvider', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetLocale.mockResolvedValue('fr');
-    mockGetRegion.mockResolvedValue(undefined);
     mockGetEnableI18n.mockResolvedValue(true);
     mockLoadTranslations.mockResolvedValue({
       hash: 'Salut',
@@ -64,7 +57,6 @@ describe('GTProvider', () => {
     const element = await GTProvider({ children: 'content' });
 
     expect(mockGetLocale).toHaveBeenCalled();
-    expect(mockGetRegion).toHaveBeenCalled();
     expect(React.isValidElement(element)).toBe(true);
     expect(element).toMatchObject({
       type: mockClientGTProvider,
@@ -72,7 +64,6 @@ describe('GTProvider', () => {
         children: 'content',
         enableI18n: true,
         locale: 'fr',
-        region: undefined,
         translations: {
           fr: {
             hash: 'Salut',
@@ -105,7 +96,6 @@ describe('GTProvider', () => {
     };
     mockGetI18nConfig.mockReturnValue(config);
     mockGetLocale.mockResolvedValue('en');
-    mockGetRegion.mockResolvedValue('US');
     mockGetEnableI18n.mockResolvedValue(false);
 
     const { GTProvider } = await import('../GTProvider');
@@ -115,7 +105,6 @@ describe('GTProvider', () => {
     });
 
     expect(mockGetLocale).toHaveBeenCalled();
-    expect(mockGetRegion).toHaveBeenCalled();
     expect(mockLoadTranslations).not.toHaveBeenCalled();
     expect(React.isValidElement(element)).toBe(true);
     expect(element).toMatchObject({
@@ -123,7 +112,6 @@ describe('GTProvider', () => {
       props: {
         enableI18n: false,
         locale: 'en',
-        region: 'US',
         translations: {
           en: {},
         },

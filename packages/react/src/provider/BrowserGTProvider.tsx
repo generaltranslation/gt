@@ -13,7 +13,7 @@ type Conditions = Parameters<NonNullable<SharedGTProviderProps['_reload']>>[0];
 /** Client-side provider for server-rendered applications. */
 export function BrowserGTProvider(props: SharedGTProviderProps) {
   const i18nConfig = getI18nConfig();
-  const { locale, region } = props;
+  const { locale } = props;
   const enableI18n = props.enableI18n ?? true;
   const syncConditions = props._syncConditions ?? true;
   const reload = useCallback(
@@ -34,19 +34,9 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
         cookieName: defaultResetLocaleCookieName,
         value: 'true',
       });
-      reload({ locale: resolvedLocale, region, enableI18n });
+      reload({ locale: resolvedLocale, enableI18n });
     },
-    [i18nConfig, region, enableI18n, reload]
-  );
-  const setRegion = useCallback(
-    (nextRegion: string | undefined) => {
-      setCookieValue({
-        cookieName: i18nConfig.getRegionCookieName(),
-        value: nextRegion ?? '',
-      });
-      reload({ locale, region: nextRegion, enableI18n });
-    },
-    [i18nConfig, locale, enableI18n, reload]
+    [i18nConfig, enableI18n, reload]
   );
   const setEnableI18n = useCallback(
     (nextEnableI18n: boolean) => {
@@ -54,13 +44,13 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
         cookieName: i18nConfig.getEnableI18nCookieName(),
         value: nextEnableI18n ? 'true' : 'false',
       });
-      reload({ locale, region, enableI18n: nextEnableI18n });
+      reload({ locale, enableI18n: nextEnableI18n });
     },
-    [i18nConfig, locale, region, reload]
+    [i18nConfig, locale, reload]
   );
 
   useProvidedConditionStore(
-    { locale, region, enableI18n, setLocale, setRegion, setEnableI18n },
+    { locale, enableI18n, setLocale, setEnableI18n },
     syncConditions
   );
 
@@ -70,24 +60,11 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
       cookieName: i18nConfig.getLocaleCookieName(),
       value: locale,
     });
-    if (region !== undefined) {
-      setCookieValue({
-        cookieName: i18nConfig.getRegionCookieName(),
-        value: region,
-      });
-    }
     setCookieValue({
       cookieName: i18nConfig.getEnableI18nCookieName(),
       value: enableI18n ? 'true' : 'false',
     });
-  }, [
-    i18nConfig,
-    locale,
-    region,
-    enableI18n,
-    props.translations,
-    syncConditions,
-  ]);
+  }, [i18nConfig, locale, enableI18n, props.translations, syncConditions]);
 
   const i18nStore = useI18nStore();
 
@@ -95,10 +72,8 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
     <InternalGTProvider
       {...props}
       locale={locale}
-      region={region}
       enableI18n={enableI18n}
       setLocale={setLocale}
-      setRegion={setRegion}
       setEnableI18n={setEnableI18n}
       i18nStore={i18nStore}
     />

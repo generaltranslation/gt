@@ -50,17 +50,15 @@ afterEach(() => {
 });
 
 describe('BrowserConditionStore', () => {
-  it('persists the initial locale, region, and enableI18n state', () => {
+  it('persists the initial locale and enableI18n state', () => {
     configure();
     new BrowserConditionStore({
       locale: 'fr',
-      region: 'CA',
       enableI18n: false,
     });
 
     expect(Object.fromEntries(cookieValues)).toEqual({
       'generaltranslation.locale': 'fr',
-      'generaltranslation.region': 'CA',
       'generaltranslation.enable-i18n': 'false',
     });
   });
@@ -70,19 +68,16 @@ describe('BrowserConditionStore', () => {
       defaultLocale: 'en',
       locales: ['en', 'fr', 'es'],
       localeCookieName: 'custom-locale',
-      regionCookieName: 'custom-region',
       enableI18nCookieName: 'custom-enable-i18n',
     });
     const conditionStore = new BrowserConditionStore({
       locale: 'fr',
-      region: 'CA',
       enableI18n: false,
       _reload: vi.fn(),
     });
 
     expect(Object.fromEntries(cookieValues)).toEqual({
       'custom-locale': 'fr',
-      'custom-region': 'CA',
       'custom-enable-i18n': 'false',
     });
 

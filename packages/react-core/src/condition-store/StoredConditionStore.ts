@@ -7,7 +7,6 @@ import { getI18nConfig } from '../setup/i18nConfig';
 
 export type Conditions = {
   locale: string;
-  region: string | undefined;
   enableI18n: boolean;
 };
 
@@ -30,8 +29,6 @@ export abstract class StoredConditionStore extends WritableConditionStore {
     this.locale = i18nConfig.resolveSupportedLocale(
       this.readLocale(i18nConfig.getLocaleCookieName())
     );
-    // An empty region is no region.
-    this.region = this.read(i18nConfig.getRegionCookieName()) || undefined;
     // On unless the saved value says otherwise.
     this.enableI18n =
       (this.read(i18nConfig.getEnableI18nCookieName()) ?? 'true') === 'true';
@@ -47,11 +44,6 @@ export abstract class StoredConditionStore extends WritableConditionStore {
     const locale = i18nConfig.resolveSupportedLocale(candidates);
     this.write(i18nConfig.getLocaleCookieName(), locale);
     this.locale = locale;
-  };
-
-  setRegion = (region: string | undefined): void => {
-    this.write(getI18nConfig().getRegionCookieName(), region ?? '');
-    this.region = region;
   };
 
   setEnableI18n = (enableI18n: boolean): void => {

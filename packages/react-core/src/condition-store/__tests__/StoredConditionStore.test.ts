@@ -27,7 +27,6 @@ class MemoryConditionStore extends StoredConditionStore {
 
 const conditionsOf = (conditionStore: StoredConditionStore) => ({
   locale: conditionStore.getLocale(),
-  region: conditionStore.getRegion(),
   enableI18n: conditionStore.getEnableI18n(),
 });
 
@@ -40,16 +39,14 @@ describe('StoredConditionStore', () => {
       defaultLocale: 'en',
       locales: ['en', 'de', 'fr'],
       localeCookieName: 'app.locale',
-      regionCookieName: 'app.region',
       enableI18nCookieName: 'app.enabled',
     });
   });
   afterEach(resetConfig);
 
-  it('starts from the platform’s language, no region and i18n on when nothing is saved', () => {
+  it('starts from the platform’s language and i18n on when nothing is saved', () => {
     expect(conditionsOf(new MemoryConditionStore())).toEqual({
       locale: 'de',
-      region: undefined,
       enableI18n: true,
     });
   });
@@ -58,29 +55,16 @@ describe('StoredConditionStore', () => {
     const conditionStore = new MemoryConditionStore();
 
     conditionStore.setLocale('fr');
-    conditionStore.setRegion('CA');
     conditionStore.setEnableI18n(false);
 
     expect(Object.fromEntries(saved)).toEqual({
       'app.locale': 'fr',
-      'app.region': 'CA',
       'app.enabled': 'false',
     });
     expect(conditionsOf(new MemoryConditionStore())).toEqual({
       locale: 'fr',
-      region: 'CA',
       enableI18n: false,
     });
-  });
-
-  it('saves no region as an empty value, which it reads as none', () => {
-    saved.set('app.region', 'CA');
-    const conditionStore = new MemoryConditionStore();
-
-    conditionStore.setRegion(undefined);
-
-    expect(Object.fromEntries(saved)).toEqual({ 'app.region': '' });
-    expect(new MemoryConditionStore().getRegion()).toBeUndefined();
   });
 
   it('leaves a condition as it was when the platform fails to save it', () => {
@@ -89,12 +73,10 @@ describe('StoredConditionStore', () => {
     full = true;
 
     expect(() => conditionStore.setLocale('fr')).toThrow('full');
-    expect(() => conditionStore.setRegion('AT')).toThrow('full');
     expect(() => conditionStore.setEnableI18n(false)).toThrow('full');
 
     expect(conditionsOf(conditionStore)).toEqual({
       locale: 'de',
-      region: undefined,
       enableI18n: true,
     });
   });

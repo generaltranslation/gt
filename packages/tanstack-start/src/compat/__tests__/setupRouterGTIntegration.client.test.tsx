@@ -16,7 +16,6 @@ const {
   },
   mockConditionStore: {
     getLocale: vi.fn(() => 'fr'),
-    getRegion: vi.fn(() => undefined),
     getEnableI18n: vi.fn(() => true),
   },
   mockInitializeDictionaryManager: vi.fn(),

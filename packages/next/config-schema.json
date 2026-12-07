@@ -880,10 +880,6 @@
     "getLocalePath": {
       "type": "string",
       "description": "Path to a custom getLocale function"
-    },
-    "getRegionPath": {
-      "type": "string",
-      "description": "Path to a custom getRegion function"
     }
   },
   "required": ["defaultLocale"],

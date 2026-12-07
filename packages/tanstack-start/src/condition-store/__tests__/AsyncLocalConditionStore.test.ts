@@ -19,12 +19,10 @@ initializeI18nConfig(config);
 
 function createRequest({
   locale,
-  region,
   enableI18n,
   pathname = '/',
 }: {
   locale: string;
-  region?: string;
   enableI18n: boolean;
   pathname?: string;
 }) {
@@ -32,7 +30,6 @@ function createRequest({
     `generaltranslation.locale=${locale}`,
     `generaltranslation.enable-i18n=${String(enableI18n)}`,
   ];
-  if (region) cookies.push(`generaltranslation.region=${region}`);
   return new Request(`https://example.com${pathname}`, {
     headers: { cookie: cookies.join('; ') },
   });
@@ -76,14 +73,12 @@ describe('AsyncLocalConditionStore', () => {
     const conditionStore = new AsyncLocalConditionStore(config);
     const request = createRequest({
       locale: 'fr',
-      region: 'FR',
       enableI18n: false,
     });
     vi.mocked(getRequest).mockReturnValue(request);
     vi.mocked(setCookie).mockClear();
 
     expect(conditionStore.getLocale()).toBe('fr');
-    expect(conditionStore.getRegion()).toBe('FR');
     expect(conditionStore.getEnableI18n()).toBe(false);
     expect(setCookie).toHaveBeenCalledTimes(1);
 

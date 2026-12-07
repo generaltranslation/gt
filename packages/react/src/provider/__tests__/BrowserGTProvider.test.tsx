@@ -6,19 +6,12 @@ import {
   getReadonlyConditionStore,
   initializeI18nConfig,
 } from '@generaltranslation/react-core/pure';
-import {
-  getLocale,
-  getRegion,
-  onLocaleChange,
-  setLocale as changeLocale,
-} from 'gt-i18n';
+import { getLocale, onLocaleChange, setLocale as changeLocale } from 'gt-i18n';
 import {
   useEnableI18n,
   useLocale,
-  useRegion,
   useSetEnableI18n,
   useSetLocale,
-  useSetRegion,
 } from '@generaltranslation/react-core/hooks';
 import { getCookieValue } from '../../condition-store/cookies';
 import { ReadonlyConditionStore } from 'gt-i18n/internal';
@@ -38,20 +31,18 @@ vi.mock('@generaltranslation/react-core/pure', async (importOriginal) => ({
   },
 }));
 
-type ServerProps = { locale: string; region?: string; enableI18n: boolean };
+type ServerProps = { locale: string; enableI18n: boolean };
 
 let setLocale: ReturnType<typeof useSetLocale>;
-let setRegion: ReturnType<typeof useSetRegion>;
 let setEnableI18n: ReturnType<typeof useSetEnableI18n>;
 
 function Probe() {
   const [count, setCount] = useState(0);
   setLocale = useSetLocale();
-  setRegion = useSetRegion();
   setEnableI18n = useSetEnableI18n();
   return (
     <>
-      <output>{`${useLocale()}:${useRegion()}:${useEnableI18n()}`}</output>
+      <output>{`${useLocale()}:${useEnableI18n()}`}</output>
       <button onClick={() => setCount(count + 1)}>{count}</button>
     </>
   );
@@ -129,8 +120,8 @@ describe('BrowserGTProvider server-provided conditions', () => {
     const listener = vi.fn();
     const stop = onLocaleChange(listener);
 
-    await render({ locale: 'de', region: 'CA', enableI18n: true });
-    expect(`${getLocale()}:${getRegion()}`).toBe('de:CA');
+    await render({ locale: 'de', enableI18n: true });
+    expect(getLocale()).toBe('de');
 
     await changeLocale('de');
     expect(reload).not.toHaveBeenCalled();
@@ -141,7 +132,6 @@ describe('BrowserGTProvider server-provided conditions', () => {
     expect(cookie('locale')).toBe('fr');
     expect(reload).toHaveBeenCalledExactlyOnceWith({
       locale: 'fr',
-      region: 'CA',
       enableI18n: true,
     });
     expect(getLocale()).toBe('de');
@@ -165,20 +155,19 @@ describe('BrowserGTProvider server-provided conditions', () => {
     expect(cookie('locale')).toBe('fr');
     expect(cookie('locale-reset')).toBe('true');
     await act(async () => container.querySelector('button')!.click());
-    expect(conditions()).toBe('en:undefined:true');
+    expect(conditions()).toBe('en:true');
 
     await render(snapshot);
     expect(cookie('locale')).toBe('en');
-    expect(conditions()).toBe('en:undefined:true');
+    expect(conditions()).toBe('en:true');
 
     await render({ ...snapshot });
-    expect(conditions()).toBe('en:undefined:true');
+    expect(conditions()).toBe('en:true');
     expect(cookie('locale')).toBe('en');
     expect(container.querySelector('button')!.textContent).toBe('1');
     expect(reload).toHaveBeenCalledTimes(1);
     expect(reload).toHaveBeenCalledWith({
       locale: 'fr',
-      region: undefined,
       enableI18n: true,
     });
   });
@@ -190,14 +179,14 @@ describe('BrowserGTProvider server-provided conditions', () => {
     );
     await render({ locale: 'en', enableI18n: true });
     await act(async () => setLocale('fr'));
-    expect(conditions()).toBe('en:undefined:true');
+    expect(conditions()).toBe('en:true');
     expect(heard).toEqual([]);
 
     await render({ locale: 'fr', enableI18n: true });
     await render({ locale: 'fr', enableI18n: true });
     stop();
-    expect(conditions()).toBe('fr:undefined:true');
-    expect(heard).toEqual(['fr:fr:undefined:true']);
+    expect(conditions()).toBe('fr:true');
+    expect(heard).toEqual(['fr:fr:true']);
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
@@ -286,7 +275,6 @@ describe('BrowserGTProvider server-provided conditions', () => {
     await changeLocale(['en-US', 'en-GB']);
     expect(reload).toHaveBeenCalledExactlyOnceWith({
       locale: 'en-us',
-      region: undefined,
       enableI18n: true,
     });
   });
@@ -303,7 +291,6 @@ describe('BrowserGTProvider server-provided conditions', () => {
     await changeLocale('de');
     expect(reload).toHaveBeenCalledExactlyOnceWith({
       locale: 'de',
-      region: undefined,
       enableI18n: true,
     });
   });
@@ -334,46 +321,33 @@ describe('BrowserGTProvider server-provided conditions', () => {
     expect(cookie('locale')).toBe('partner');
     expect(reload).toHaveBeenCalledExactlyOnceWith({
       locale: 'partner',
-      region: undefined,
       enableI18n: true,
     });
   });
 
-  it('prefers server props over cookies and requests a reload for region and enableI18n changes', async () => {
+  it('prefers server props over cookies and requests a reload for enableI18n changes', async () => {
     document.cookie = 'generaltranslation.locale=es;path=/';
-    document.cookie = 'generaltranslation.region=US;path=/';
     document.cookie = 'generaltranslation.enable-i18n=false;path=/';
 
-    await render({ locale: 'de', region: 'CA', enableI18n: true });
-    expect(conditions()).toBe('de:CA:true');
+    await render({ locale: 'de', enableI18n: true });
+    expect(conditions()).toBe('de:true');
     expect(cookie('locale')).toBe('de');
-    expect(cookie('region')).toBe('CA');
     expect(cookie('enable-i18n')).toBe('true');
 
-    await act(async () => setRegion('MX'));
-    expect(conditions()).toBe('de:CA:true');
-    expect(cookie('region')).toBe('MX');
-    expect(reload).toHaveBeenLastCalledWith({
-      locale: 'de',
-      region: 'MX',
-      enableI18n: true,
-    });
-
     await act(async () => setEnableI18n(false));
-    expect(conditions()).toBe('de:CA:true');
+    expect(conditions()).toBe('de:true');
     expect(cookie('enable-i18n')).toBe('false');
     expect(reload).toHaveBeenLastCalledWith({
       locale: 'de',
-      region: 'CA',
       enableI18n: false,
     });
 
     const listener = vi.fn();
     const stop = onLocaleChange(listener);
-    await render({ locale: 'de', region: 'MX', enableI18n: false });
+    await render({ locale: 'de', enableI18n: false });
     stop();
-    expect(conditions()).toBe('de:MX:false');
+    expect(conditions()).toBe('de:false');
     expect(listener).toHaveBeenCalledExactlyOnceWith('de');
-    expect(reload).toHaveBeenCalledTimes(2);
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 });

@@ -36,7 +36,6 @@ export function createOrUpdateBrowserConditionStore(
 ) {
   // updateLocale() and the constructor resolve these candidates once.
   const locale = getLocaleCandidates(config);
-  const region = determineRegion(config);
   const enableI18n = determineEnableI18n(config);
 
   // The slot can hold another kind of store, as gt-react/testing's, which this replaces.
@@ -47,7 +46,6 @@ export function createOrUpdateBrowserConditionStore(
     // This represents an update from server
     const conditionStore = getBrowserConditionStore();
     conditionStore.updateLocale(locale);
-    if (region !== undefined) conditionStore.updateRegion(region);
     conditionStore.updateEnableI18n(enableI18n);
     return conditionStore;
   }
@@ -55,7 +53,6 @@ export function createOrUpdateBrowserConditionStore(
   const conditionStore = new BrowserConditionStore({
     ...config,
     locale,
-    region,
     enableI18n,
   });
   setBrowserConditionStore(conditionStore);
@@ -73,16 +70,6 @@ function getLocaleCandidates({
   if (getLocale) candidates.push(getLocale());
   candidates.push(...readBrowserLocale(getI18nConfig().getLocaleCookieName()));
   return candidates;
-}
-
-function determineRegion({
-  _getRegion: getRegion,
-  region,
-}: CreateBrowserConditionStoreParams): string | undefined {
-  const cookieRegion = getCookieValue({
-    cookieName: getI18nConfig().getRegionCookieName(),
-  });
-  return cookieRegion || getRegion?.() || region;
 }
 
 function determineEnableI18n({

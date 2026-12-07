@@ -48,16 +48,6 @@ export async function setLocale(
   tellListeners(nextLocale);
 }
 
-/** Changes the region and tells the `onLocaleChange()` listeners, since what `t` and `m` format may have changed. */
-export function setRegion(region: string | undefined): void {
-  const conditionStore = getWritableConditionStore();
-  const before = conditionStore.getRegion();
-  conditionStore.setRegion(region);
-  if (conditionStore.getRegion() !== before) {
-    tellListeners(conditionStore.getLocale());
-  }
-}
-
 /** Turns translation on or off and tells the `onLocaleChange()` listeners, since `t` and `m` render the source while it is off. */
 export function setEnableI18n(enableI18n: boolean): void {
   const conditionStore = getWritableConditionStore();

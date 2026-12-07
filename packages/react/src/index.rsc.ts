@@ -8,7 +8,7 @@ import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import type { CustomMapping } from '@generaltranslation/format';
 import { getReadonlyConditionStore } from '@generaltranslation/react-core/pure';
 import { getGT, getI18nConfig, getMessages } from 'gt-i18n/internal';
-import { getLocale, getRegion, type GT, type M } from 'gt-i18n';
+import { getLocale, type GT, type M } from 'gt-i18n';
 import { use } from 'react';
 
 // ===== Error for client components ===== //
@@ -28,9 +28,6 @@ export function GTProvider() {
 }
 export function LocaleSelector() {
   return failClientComponent('LocaleSelector');
-}
-export function RegionSelector() {
-  return failClientComponent('RegionSelector');
 }
 
 // ===== Components ===== //
@@ -73,9 +70,6 @@ export function useMessages(): M {
 }
 export function useLocale() {
   return getLocale();
-}
-export function useRegion() {
-  return getRegion();
 }
 export function useLocales() {
   return getI18nConfig().getLocales();

@@ -19,10 +19,8 @@ type GTContextType = {
    */
   i18nStore: I18nStore;
   locale: string;
-  region: string | undefined;
   enableI18n: boolean;
   setLocale: (locale: string) => void;
-  setRegion: (region: string | undefined) => void;
   setEnableI18n: (enabled: boolean) => void;
   /**
    * Custom override behavior on missing translations

@@ -10,10 +10,8 @@ export type InternalGTProviderProps = {
   // For streaming translations to server
   translations: Record<Locale, Record<Hash, Content>>;
   locale: string;
-  region: string | undefined;
   enableI18n: boolean;
   setLocale: (locale: string) => void;
-  setRegion: (region: string | undefined) => void;
   setEnableI18n: (enabled: boolean) => void;
   i18nStore: I18nStore;
   // Custom override missing translation behavior for dev hot reload
@@ -38,10 +36,8 @@ export function InternalGTProvider({
   children,
   translations,
   locale,
-  region,
   enableI18n,
   setLocale,
-  setRegion,
   setEnableI18n,
   i18nStore,
   onMissingTranslation,
@@ -51,10 +47,8 @@ export function InternalGTProvider({
       translationsSnapshot: translations,
       i18nStore,
       locale,
-      region,
       enableI18n,
       setLocale,
-      setRegion,
       setEnableI18n,
       onMissingTranslation,
     }),
@@ -62,10 +56,8 @@ export function InternalGTProvider({
       translations,
       i18nStore,
       locale,
-      region,
       enableI18n,
       setLocale,
-      setRegion,
       setEnableI18n,
       onMissingTranslation,
     ]

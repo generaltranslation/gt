@@ -243,7 +243,6 @@ describe('gt-next package exports', () => {
       './internal/_load-translations',
       './internal/_load-dictionary',
       './internal/_getLocale',
-      './internal/_getRegion',
     ]);
   });
 
@@ -260,7 +259,6 @@ describe('gt-next package exports', () => {
     'Num',
     'Ordinal',
     'Plural',
-    'RegionSelector',
     'RelativeTime',
     'Select',
     'T',
@@ -294,7 +292,6 @@ describe('gt-next package exports', () => {
     'useLocales',
     'useLocalizeHref',
     'useMessages',
-    'useRegion',
     'useSetLocale',
     'withGTServerSideProps',
     'withGTStaticProps',
@@ -323,7 +320,6 @@ describe('gt-next package exports', () => {
     'getLocaleDirection',
     'getLocalizeHref',
     'getMessages',
-    'getRegion',
     'registerLocale',
     'tx',
   ];
@@ -416,7 +412,6 @@ describe('gt-next package exports', () => {
     const serverBuild = readFileSync(distInitGTServerPath, 'utf8');
 
     expect(serverBuild).toContain('gt-next/internal/_getLocale');
-    expect(serverBuild).toContain('gt-next/internal/_getRegion');
     expect(serverBuild).not.toContain('createRequire');
     expect(serverBuild).not.toContain('serverRequire');
   });
@@ -451,27 +446,20 @@ describe('gt-next package exports', () => {
       console.log('ok');
     `;
 
-    for (const envFlag of [
-      '_GENERALTRANSLATION_CUSTOM_GET_LOCALE_ENABLED',
-      '_GENERALTRANSLATION_CUSTOM_GET_REGION_ENABLED',
-    ]) {
-      const result = spawnSync(
-        process.execPath,
-        ['--input-type=module', '--eval', script],
-        {
-          cwd: packageRoot,
-          encoding: 'utf8',
-          env: {
-            ...process.env,
-            _GENERALTRANSLATION_CUSTOM_GET_LOCALE_ENABLED: 'false',
-            _GENERALTRANSLATION_CUSTOM_GET_REGION_ENABLED: 'false',
-            [envFlag]: 'true',
-          },
-        }
-      );
+    const result = spawnSync(
+      process.execPath,
+      ['--input-type=module', '--eval', script],
+      {
+        cwd: packageRoot,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          _GENERALTRANSLATION_CUSTOM_GET_LOCALE_ENABLED: 'true',
+        },
+      }
+    );
 
-      expect(result.status, result.stderr).toBe(0);
-      expect(result.stdout).toContain('ok');
-    }
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain('ok');
   });
 });

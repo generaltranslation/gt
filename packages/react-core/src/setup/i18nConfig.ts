@@ -8,7 +8,6 @@ import {
 import {
   defaultEnableI18nCookieName,
   defaultLocaleCookieName,
-  defaultRegionCookieName,
 } from 'gt-i18n/internal/cookies';
 
 /**
@@ -20,7 +19,6 @@ export type RenderStrategy = 'SPA' | 'server-render';
 
 type CookieNameConfig = {
   localeCookieName?: string;
-  regionCookieName?: string;
   enableI18nCookieName?: string;
 };
 
@@ -34,7 +32,6 @@ const reactI18nConfigBrand = Symbol.for(
 export class ReactI18nConfig extends I18nConfig {
   private renderStrategy: RenderStrategy;
   private localeCookieName: string;
-  private regionCookieName: string;
   private enableI18nCookieName: string;
 
   constructor(
@@ -46,7 +43,6 @@ export class ReactI18nConfig extends I18nConfig {
     Object.defineProperty(this, reactI18nConfigBrand, { value: true });
     this.renderStrategy = renderStrategy;
     this.localeCookieName = params.localeCookieName ?? defaultLocaleCookieName;
-    this.regionCookieName = params.regionCookieName ?? defaultRegionCookieName;
     this.enableI18nCookieName =
       params.enableI18nCookieName ?? defaultEnableI18nCookieName;
   }
@@ -57,10 +53,6 @@ export class ReactI18nConfig extends I18nConfig {
 
   getLocaleCookieName(): string {
     return this.localeCookieName;
-  }
-
-  getRegionCookieName(): string {
-    return this.regionCookieName;
   }
 
   getEnableI18nCookieName(): string {
@@ -131,7 +123,6 @@ function isReactI18nConfig(
     maybeReactI18nConfig[reactI18nConfigBrand] === true &&
     typeof maybeReactI18nConfig.getRenderStrategy === 'function' &&
     typeof maybeReactI18nConfig.getLocaleCookieName === 'function' &&
-    typeof maybeReactI18nConfig.getRegionCookieName === 'function' &&
     typeof maybeReactI18nConfig.getEnableI18nCookieName === 'function'
   );
 }

@@ -20,10 +20,8 @@ import {
   useGT,
   useLocale,
   useMessages,
-  useRegion,
   useSetEnableI18n,
   useSetLocale,
-  useSetRegion,
 } from '@generaltranslation/react-core/hooks';
 import {
   getGT,
@@ -59,15 +57,13 @@ const catalogs: Record<string, Record<string, Content>> = {
 };
 
 let setLocale: ReturnType<typeof useSetLocale>;
-let setRegion: ReturnType<typeof useSetRegion>;
 let setEnableI18n: ReturnType<typeof useSetEnableI18n>;
 
 function Probe() {
   const t = useGT();
   setLocale = useSetLocale();
-  setRegion = useSetRegion();
   setEnableI18n = useSetEnableI18n();
-  return <output>{`${useLocale()}:${useRegion()}:${t`Save`}`}</output>;
+  return <output>{`${useLocale()}:${t`Save`}`}</output>;
 }
 
 function Fallback() {
@@ -104,7 +100,7 @@ describe('GTProvider without translations', () => {
     });
 
   async function render(
-    props: { locale?: string; region?: string } = {},
+    props: { locale?: string; enableI18n?: boolean } = {},
     children: ReactNode = null
   ) {
     await act(async () => {
@@ -155,7 +151,7 @@ describe('GTProvider without translations', () => {
 
     await act(async () => {});
 
-    expect(shown()).toBe('de:undefined:Speichern');
+    expect(shown()).toBe('de:Speichern');
     expect(document.documentElement.lang).toBe('de');
     expect(document.documentElement.dir).toBe('ltr');
   });
@@ -206,12 +202,12 @@ describe('GTProvider without translations', () => {
   });
 
   it.each([
-    ['the default locale', 'en', async () => {}, 'en:undefined:Save'],
+    ['the default locale', 'en', async () => {}, 'en:Save'],
     [
       'a locale preloaded with getTranslationsSnapshot()',
       'de',
       () => getTranslationsSnapshot('de'),
-      'de:undefined:Speichern',
+      'de:Speichern',
     ],
     [
       'a locale loaded as empty',
@@ -220,7 +216,7 @@ describe('GTProvider without translations', () => {
         loadTranslations.mockResolvedValueOnce({});
         return getTranslationsSnapshot('es');
       },
-      'es:undefined:Save',
+      'es:Save',
     ],
     [
       'a locale whose loader resolved nothing',
@@ -229,7 +225,7 @@ describe('GTProvider without translations', () => {
         loadTranslations.mockResolvedValueOnce(undefined as never);
         return getTranslationsSnapshot('es');
       },
-      'es:undefined:Save',
+      'es:Save',
     ],
   ])(
     'renders its children in the first commit for %s',
@@ -270,7 +266,7 @@ describe('GTProvider without translations', () => {
   it('refuses the t and m of gt-react/spa under a provider, whoever gave it its translations', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     await render();
-    expect(shown()).toBe('de:undefined:Speichern');
+    expect(shown()).toBe('de:Speichern');
     // Only an initializeGTSPA() app reloads to change locale; here the hooks are what follow it.
     expect(`${t`Save`}:${m('Save')}`).toBe('Save:Save');
 
@@ -281,7 +277,7 @@ describe('GTProvider without translations', () => {
         </GTProvider>
       );
     });
-    expect(shown()).toBe('fr:undefined:Enregistrer');
+    expect(shown()).toBe('fr:Enregistrer');
     expect(`${getLocale()}:${t`Save`}:${m('Save')}`).toBe('fr:Save:Save');
 
     expect(error).toHaveBeenCalledTimes(4);
@@ -327,7 +323,6 @@ describe('GTProvider without translations', () => {
   });
 
   it('hydrates what the server rendered, then turns to what the visitor saved', async () => {
-    document.cookie = 'generaltranslation.region=CA;path=/';
     setUp();
     container = document.createElement('div');
     container.innerHTML = renderToString(
@@ -348,7 +343,7 @@ describe('GTProvider without translations', () => {
     });
 
     expect(onRecoverableError).not.toHaveBeenCalled();
-    expect(shown()).toBe('de:CA:Speichern');
+    expect(shown()).toBe('de:Speichern');
   });
 
   it.each([
@@ -364,19 +359,17 @@ describe('GTProvider without translations', () => {
     async (_, locale, cache) => {
       function SourceFallback() {
         const t = useGT();
-        return `${useLocale()}:${useRegion() ?? 'none'}:${t`Save`}:${useId()}`;
+        return `${useLocale()}:${t`Save`}:${useId()}`;
       }
       await cache();
       const provider = (Provider: typeof GTProvider) => (
-        <Provider locale={locale} region='' fallback={<SourceFallback />}>
+        <Provider locale={locale} fallback={<SourceFallback />}>
           <Probe />
         </Provider>
       );
       container = document.createElement('div');
       container.innerHTML = renderToString(provider(ServerGTProvider));
-      expect(container.textContent).toMatch(
-        new RegExp(`^${locale}:none:Save:`)
-      );
+      expect(container.textContent).toMatch(new RegExp(`^${locale}:Save:`));
       const onRecoverableError = vi.fn();
 
       await act(async () => {
@@ -428,7 +421,7 @@ describe('GTProvider without translations', () => {
 
     await render();
 
-    expect(shown()).toBe('de:undefined:Save');
+    expect(shown()).toBe('de:Save');
   });
 
   it('changes locale in place, keeping the current one on screen until the next has loaded', async () => {
@@ -438,12 +431,12 @@ describe('GTProvider without translations', () => {
 
     act(() => setLocale('fr'));
     await loading('fr');
-    expect(shown()).toBe('de:undefined:Speichern');
+    expect(shown()).toBe('de:Speichern');
     expect(savedLocale()).toBe('de');
 
     await finish('fr');
 
-    expect(shown()).toBe('fr:undefined:Enregistrer');
+    expect(shown()).toBe('fr:Enregistrer');
     expect(savedLocale()).toBe('fr');
     expect(document.documentElement.lang).toBe('fr');
     expect(reload).not.toHaveBeenCalled();
@@ -454,21 +447,21 @@ describe('GTProvider without translations', () => {
     loadTranslations.mockRejectedValueOnce(new Error('offline'));
 
     await act(async () => setLocale('fr'));
-    expect(shown()).toBe('de:undefined:Speichern');
+    expect(shown()).toBe('de:Speichern');
     expect(savedLocale()).toBe('de');
     expect(console.warn).toHaveBeenCalledOnce();
 
     act(() => setLocale('fr'));
     await loading('fr');
     await finish('fr');
-    expect(shown()).toBe('fr:undefined:Enregistrer');
+    expect(shown()).toBe('fr:Enregistrer');
   });
 
   it('loads a locale prop that failed to load again only when that locale is chosen again', async () => {
     await render({ locale: 'de' });
     loadTranslations.mockRejectedValueOnce(new Error('offline'));
     await render({ locale: 'fr' });
-    expect(shown()).toBe('de:undefined:Speichern');
+    expect(shown()).toBe('de:Speichern');
 
     // The app keeps its prop, so the screen does not turn to a locale the visitor did not choose.
     await act(async () => setLocale('es'));
@@ -478,7 +471,7 @@ describe('GTProvider without translations', () => {
     await loading('fr');
     await finish('fr');
 
-    expect(shown()).toBe('fr:undefined:Enregistrer');
+    expect(shown()).toBe('fr:Enregistrer');
     expect(savedLocale()).toBe('de');
   });
 
@@ -524,10 +517,10 @@ describe('GTProvider without translations', () => {
     loadTranslations.mockRejectedValueOnce(new Error('offline'));
 
     await render();
-    expect(shown()).toBe('de:undefined:Save');
+    expect(shown()).toBe('de:Save');
 
     await act(async () => setLocale('de'));
-    expect(shown()).toBe('de:undefined:Speichern');
+    expect(shown()).toBe('de:Speichern');
   });
 
   it('drops a load the visitor has chosen past, before that choice has rendered', async () => {
@@ -542,7 +535,7 @@ describe('GTProvider without translations', () => {
       await new Promise((resolve) => setTimeout(resolve));
     });
 
-    expect(shown()).toBe('de:undefined:Speichern');
+    expect(shown()).toBe('de:Speichern');
     expect(savedLocale()).toBe('de');
   });
 
@@ -580,7 +573,7 @@ describe('GTProvider without translations', () => {
       if (chosen !== 'fr') await loading(chosen);
       await finish(chosen);
 
-      expect(shown()).toBe(`${chosen}:undefined:${catalogs[chosen][key]}`);
+      expect(shown()).toBe(`${chosen}:${catalogs[chosen][key]}`);
     }
   );
 
@@ -596,11 +589,11 @@ describe('GTProvider without translations', () => {
       </GTProvider>
     );
     await act(async () => root.render(tree()));
-    expect(shown()).toBe('de:undefined:Speichern');
+    expect(shown()).toBe('de:Speichern');
 
     await act(async () => root.render(tree(true)));
     await act(async () => root.render(tree()));
-    expect(shown()).toBe('de:undefined:Speichern');
+    expect(shown()).toBe('de:Speichern');
 
     // Also after it has shown another locale and come back.
     act(() => setLocale('fr'));
@@ -608,7 +601,7 @@ describe('GTProvider without translations', () => {
     await finish('fr');
     await act(async () => setLocale('de'));
 
-    expect(shown()).toBe('de:undefined:Speichern');
+    expect(shown()).toBe('de:Speichern');
   });
 
   it('loads a locale itself, though a provider inside it was given part of that locale', async () => {
@@ -629,7 +622,7 @@ describe('GTProvider without translations', () => {
     await loading('fr');
     await finish('fr');
 
-    expect(shown()).toBe('fr:undefined:Enregistrer');
+    expect(shown()).toBe('fr:Enregistrer');
   });
 
   it('leaves the cache to a provider inside it, which reads its own translation there after its next ones lack it', async () => {
@@ -654,7 +647,7 @@ describe('GTProvider without translations', () => {
     await act(async () => setLocale('de'));
     await act(async () => root.render(tree({ de: {} })));
 
-    expect(shown()).toBe('de:undefined:SpeichernSichern');
+    expect(shown()).toBe('de:SpeichernSichern');
   });
 
   it('keeps a translation a provider inside another was given, when its next translations lack it', async () => {
@@ -715,7 +708,7 @@ describe('GTProvider without translations', () => {
     await loading('fr');
     await finish('fr');
 
-    expect(shown()).toBe('fr:undefined:Save');
+    expect(shown()).toBe('fr:Save');
     expect(document.documentElement.lang).toBe('en');
   });
 
@@ -729,76 +722,67 @@ describe('GTProvider without translations', () => {
     await finish('es');
     await finish('fr');
 
-    expect(shown()).toBe('es:undefined:Guardar');
+    expect(shown()).toBe('es:Guardar');
     expect(savedLocale()).toBe('es');
   });
 
-  it('keeps a locale change that is loading when the region changes', async () => {
+  it('keeps a locale change that is loading when translation is turned off', async () => {
     await render();
     act(() => setLocale('fr'));
     await loading('fr');
 
-    act(() => setRegion('CA'));
-    expect(shown()).toBe('de:CA:Speichern');
+    act(() => setEnableI18n(false));
+    expect(shown()).toBe('de:Save');
     await finish('fr');
 
-    expect(shown()).toBe('fr:CA:Enregistrer');
+    expect(shown()).toBe('fr:Save');
   });
 
   it('changes nothing through a setter kept from before its prop was given', async () => {
     await render();
-    const earlierSetRegion = setRegion;
-    await render({ region: 'US' });
+    const earlierSetEnableI18n = setEnableI18n;
+    await render({ enableI18n: true });
 
-    await act(async () => earlierSetRegion('CA'));
-    expect(shown()).toBe('de:US:Speichern');
+    await act(async () => earlierSetEnableI18n(false));
+    expect(shown()).toBe('de:Speichern');
 
     await render();
-    expect(shown()).toBe('de:undefined:Speichern');
+    expect(shown()).toBe('de:Speichern');
   });
 
   it('changes nothing through a setter that a child calls as its prop is given', async () => {
-    function SetsRegionOnMount() {
-      const setRegionOnMount = useSetRegion();
-      useEffect(() => setRegionOnMount('CA'), [setRegionOnMount]);
+    function TurnsTranslationOffOnMount() {
+      const setEnableI18nOnMount = useSetEnableI18n();
+      useEffect(() => setEnableI18nOnMount(false), [setEnableI18nOnMount]);
       return null;
     }
     await render();
 
     await act(async () => {
       root.render(
-        <GTProvider region='US' fallback={<Fallback />}>
+        <GTProvider enableI18n fallback={<Fallback />}>
           <Probe />
-          <SetsRegionOnMount />
+          <TurnsTranslationOffOnMount />
         </GTProvider>
       );
     });
     await render();
 
-    expect(shown()).toBe('de:undefined:Speichern');
-  });
-
-  it('reads an empty region as none', async () => {
-    await render({ region: '' });
-    expect(shown()).toBe('de:undefined:Speichern');
-
-    await render();
-    await act(async () => setRegion(''));
-    expect(shown()).toBe('de:undefined:Speichern');
+    expect(shown()).toBe('de:Speichern');
   });
 
   it('follows a locale prop, and saves nothing when its setter is called', async () => {
     await render({ locale: 'fr' });
     expect(shown()).toBe('fr:Loading');
     await finish('fr');
-    expect(shown()).toBe('fr:undefined:Enregistrer');
+    expect(shown()).toBe('fr:Enregistrer');
 
     await act(async () => setLocale('es'));
-    expect(shown()).toBe('fr:undefined:Enregistrer');
+    expect(shown()).toBe('fr:Enregistrer');
     expect(savedLocale()).toBe('de');
 
     await render({ locale: 'de' });
-    expect(shown()).toBe('de:undefined:Speichern');
+    expect(shown()).toBe('de:Speichern');
   });
 
   it('loads a locale whose alias is the name of a property every object has', async () => {
@@ -813,7 +797,7 @@ describe('GTProvider without translations', () => {
 
     await render();
 
-    expect(shown()).toBe('toString:undefined:Speichern');
+    expect(shown()).toBe('toString:Speichern');
   });
 
   describe('a locale that needs no load', () => {
@@ -883,12 +867,12 @@ describe('GTProvider without translations', () => {
     it('shows the translations of a locale whose load failed in the commit that chooses it again, once they were loaded outside the provider', async () => {
       loadTranslations.mockRejectedValueOnce(new Error('offline'));
       await render();
-      expect(shown()).toBe('de:undefined:Save');
+      expect(shown()).toBe('de:Save');
       await getTranslationsSnapshot('de');
 
       act(() => setLocale('de'));
 
-      expect(shown()).toBe('de:undefined:Speichern');
+      expect(shown()).toBe('de:Speichern');
     });
 
     it('keeps the locale on screen and the saved one when a render comes before a choice made in a transition, though the load that choice dropped has finished', async () => {
@@ -901,12 +885,12 @@ describe('GTProvider without translations', () => {
         startTransition(() => setLocale('es'));
         release.get('fr')!();
         await new Promise((resolve) => setTimeout(resolve));
-        flushSync(() => setRegion('CA'));
+        flushSync(() => setEnableI18n(false));
         between = `${shown()}|${savedLocale()}`;
       });
 
-      expect(between).toBe('de:CA:Speichern|de');
-      expect(shown()).toBe('de:CA:Speichern');
+      expect(between).toBe('de:Save|de');
+      expect(shown()).toBe('de:Save');
     });
 
     it('shows a locale loaded outside the provider once hydration is over, without loading it', async () => {
@@ -930,7 +914,7 @@ describe('GTProvider without translations', () => {
         );
       });
 
-      expect(shown()).toBe('fr:undefined:Enregistrer');
+      expect(shown()).toBe('fr:Enregistrer');
       expect(loadTranslations).toHaveBeenCalledOnce();
     });
 
@@ -980,7 +964,7 @@ describe('GTProvider without translations', () => {
     await act(async () => setLocale('fr-FR'));
 
     expect(onLocaleRequest).toHaveBeenCalledExactlyOnceWith('fr');
-    expect(shown()).toBe('de:undefined:Speichern');
+    expect(shown()).toBe('de:Speichern');
   });
 
   it('renders translations it is given at once, without loading any', async () => {
@@ -992,7 +976,7 @@ describe('GTProvider without translations', () => {
       );
     });
 
-    expect(shown()).toBe('fr:undefined:Enregistrer');
+    expect(shown()).toBe('fr:Enregistrer');
     expect(loadTranslations).not.toHaveBeenCalled();
   });
   describe('outside components', () => {
@@ -1005,7 +989,7 @@ describe('GTProvider without translations', () => {
       expect((await getMessages())('Save')).toBe('Speichern');
       await finish('fr');
 
-      expect(shown()).toBe('fr:undefined:Enregistrer');
+      expect(shown()).toBe('fr:Enregistrer');
       expect((await getGT())`Save`).toBe('Enregistrer');
       expect((await getMessages())('Save')).toBe('Enregistrer');
     });
@@ -1030,7 +1014,7 @@ describe('GTProvider without translations', () => {
       await act(async () => setEnableI18n(false));
       stop();
 
-      expect(shown()).toBe('fr:undefined:Save');
+      expect(shown()).toBe('fr:Save');
       expect(heard).toEqual([
         'de:Speichern:Speichern',
         'fr:Enregistrer:Enregistrer',
@@ -1047,7 +1031,7 @@ describe('GTProvider without translations', () => {
       await render();
       stop();
 
-      expect(shown()).toBe('de:undefined:Speichern');
+      expect(shown()).toBe('de:Speichern');
       expect(heard).toEqual(['de:Speichern']);
     });
 
@@ -1061,36 +1045,36 @@ describe('GTProvider without translations', () => {
 
       expect((await getMessages())('Save')).toBe('Speichern');
       expect(heard).toEqual(['de:Speichern']);
-      expect(shown()).toBe('en:undefined:Save');
+      expect(shown()).toBe('en:Save');
 
       await render();
       await changeLocale(getLocale());
       stop();
 
-      expect(shown()).toBe('de:undefined:Speichern');
+      expect(shown()).toBe('de:Speichern');
       expect(heard).toEqual(['de:Speichern']);
     });
 
     it('shows the first locale once a getter loads what failed to load in the provider', async () => {
       loadTranslations.mockRejectedValueOnce(new Error('offline'));
       await render();
-      expect(shown()).toBe('de:undefined:Save');
+      expect(shown()).toBe('de:Save');
 
       await act(async () => {
         await getMessages();
       });
 
-      expect(shown()).toBe('de:undefined:Speichern');
+      expect(shown()).toBe('de:Speichern');
     });
 
     it('shows the first locale once a setLocale() outside components loads what failed to load in the provider', async () => {
       loadTranslations.mockRejectedValueOnce(new Error('offline'));
       await render();
-      expect(shown()).toBe('de:undefined:Save');
+      expect(shown()).toBe('de:Save');
 
       await act(async () => changeLocale(getLocale()));
 
-      expect(shown()).toBe('de:undefined:Speichern');
+      expect(shown()).toBe('de:Speichern');
       expect((await getMessages())('Save')).toBe('Speichern');
     });
 
@@ -1101,11 +1085,11 @@ describe('GTProvider without translations', () => {
       await loading('es');
       await finish('es');
       await act(async () => changed);
-      expect(shown()).toBe('es:undefined:Guardar');
+      expect(shown()).toBe('es:Guardar');
       expect(savedLocale()).toBe('es');
 
       await render({ locale: 'de' });
-      expect(shown()).toBe('de:undefined:Speichern');
+      expect(shown()).toBe('de:Speichern');
       expect(`${getLocale()}:${(await getGT())`Save`}`).toBe('es:Guardar');
     });
 
@@ -1123,7 +1107,7 @@ describe('GTProvider without translations', () => {
 
       await render();
       stop();
-      expect(shown()).toBe('de:undefined:Speichern');
+      expect(shown()).toBe('de:Speichern');
       // Once for the store that is back, and once when its first translations are in.
       expect(heard).toEqual(['de', 'de']);
 
@@ -1131,7 +1115,7 @@ describe('GTProvider without translations', () => {
       await loading('es');
       await finish('es');
       await act(async () => changed);
-      expect(shown()).toBe('es:undefined:Guardar');
+      expect(shown()).toBe('es:Guardar');
     });
 
     it('leaves the browser condition store for the browser to create', async () => {

@@ -7,10 +7,7 @@ import {
   withPackageChecks,
 } from '../../tsdown.preset.mts';
 
-const neverBundle = [
-  /^server-only$/,
-  /^gt-next\/internal\/_get(Locale|Region)$/,
-];
+const neverBundle = [/^server-only$/, /^gt-next\/internal\/_getLocale$/];
 
 // The import condition of each typed export gets a .d.mts stub.
 const esmDeclarationStubsPlugin = createEsmDeclarationStubsPlugin(
@@ -28,7 +25,6 @@ const esmDeclarationStubsPlugin = createEsmDeclarationStubsPlugin(
     'internal/_load-translations',
     'internal/_load-dictionary',
     'internal/_getLocale',
-    'internal/_getRegion',
   ],
   {
     // `export *` skips default, and re-exporting the CJS module's default would

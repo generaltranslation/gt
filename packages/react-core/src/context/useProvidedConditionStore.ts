@@ -18,11 +18,7 @@ const providedStores = new WeakSet<ReadonlyConditionStoreInterface>();
 let heard: string | undefined;
 
 const conditionsOf = (conditionStore: ReadonlyConditionStoreInterface) =>
-  [
-    conditionStore.getLocale(),
-    conditionStore.getRegion(),
-    conditionStore.getEnableI18n(),
-  ].join();
+  [conditionStore.getLocale(), conditionStore.getEnableI18n()].join();
 
 /** Tells the listeners when the store answers otherwise than they last heard: after a server's change, and when a provider takes the store over or gives it back. */
 function tellOfChange(): void {
@@ -42,10 +38,7 @@ function tellOfChange(): void {
  */
 export function useProvidedConditionStore(
   provided: Conditions &
-    Pick<
-      WritableConditionStoreInterface,
-      'setLocale' | 'setRegion' | 'setEnableI18n'
-    >,
+    Pick<WritableConditionStoreInterface, 'setLocale' | 'setEnableI18n'>,
   enabled: boolean
 ): void {
   const nested = useContext(getGTContext()) !== undefined;
@@ -54,10 +47,8 @@ export function useProvidedConditionStore(
   const [conditionStore] = useState<WritableConditionStoreInterface>(() => ({
     changesExternally: true,
     getLocale: () => latest.current.locale,
-    getRegion: () => latest.current.region,
     getEnableI18n: () => latest.current.enableI18n,
     setLocale: (locale) => latest.current.setLocale(locale),
-    setRegion: (region) => latest.current.setRegion(region),
     setEnableI18n: (enableI18n) => latest.current.setEnableI18n(enableI18n),
   }));
   useEffectBeforeChildren(() => {

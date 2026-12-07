@@ -51,10 +51,10 @@ See the [full documentation](https://generaltranslation.com/docs/react-core-lint
 
 Reports a translation function where it cannot follow the locale. It is on in the `recommended` config for imports from `gt-react`, `gt-react-native`, `gt-next` and `gt-tanstack-start`.
 
-| Where                    | What it reports                                                                                  | Use instead                                                                                      |
-| ------------------------ | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| In a component or a hook | `getGT()`, `getMessages()`, `getTranslations()`, `getLocale()`, `getRegion()`, `getEnableI18n()` | `useGT()`, `useMessages()`, `useTranslations()`, `useLocale()`, `useRegion()`, `useEnableI18n()` |
-| At module scope          | The same functions                                                                               | Call them where the text is needed, or write the message with `msg()`                            |
+| Where                    | What it reports                                                                   | Use instead                                                                       |
+| ------------------------ | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| In a component or a hook | `getGT()`, `getMessages()`, `getTranslations()`, `getLocale()`, `getEnableI18n()` | `useGT()`, `useMessages()`, `useTranslations()`, `useLocale()`, `useEnableI18n()` |
+| At module scope          | The same functions                                                                | Call them where the text is needed, or write the message with `msg()`             |
 
 ```tsx
 import { getGT, msg, useMessages } from 'gt-react';
