@@ -63,7 +63,6 @@
     "gt-bundle-example-next",
     "gt-bundle-example-tanstack-start",
     "gt-bundle-example-vite-react",
-    "gt-bundle-example-vite-vue",
-    "gt-scale-benchmarks"
+    "gt-bundle-example-vite-vue"
   ]
 }
