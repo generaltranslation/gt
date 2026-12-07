@@ -21,6 +21,7 @@ import { formatLocation } from './diagnostics.js';
 import type { HelperFollower } from './followHelpers.js';
 import {
   processFollowedParameters,
+  maxFollowSteps,
   processHookReference,
   processTagBinding,
 } from './followTags.js';
@@ -139,6 +140,7 @@ export async function extractMessageTrees(
             config,
             output,
             isMsg: importedName === MSG_REGISTRATION_FUNCTION,
+            budget: { left: maxFollowSteps },
           });
         } else if (
           importedName === INLINE_TRANSLATION_HOOK ||

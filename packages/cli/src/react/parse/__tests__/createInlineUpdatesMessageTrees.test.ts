@@ -1607,6 +1607,80 @@ ${
       }),
       inline: ["t({ context: 'page' })`Server`"],
     },
+    'fields of a table that another table reads': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return labels[kind](t);',
+          "declare const kind: 'a' | 'b';\nconst shared = { a: (t: GT) => t`A`, b: (t: GT) => t`B` };\nconst labels = { a: shared.a, b: shared.b };"
+        ),
+      }),
+      inline: ['t`A`', 't`B`'],
+    },
+    'table fields that each call of a helper passes': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nconst labels = { a: (t: GT) => t`A`, b: (t: GT) => t`B` };\nfunction useLabel(render: (t: GT) => string) {\n  const t = useGT();\n  return render(t);\n}\nexport function Component() {\n  return [useLabel(labels.a), useLabel(labels.b)];\n}\n",
+      }),
+      inline: ['t`A`', 't`B`'],
+    },
+    'only the array element a literal index chooses': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return labels[0](t);',
+          'const labels = [(t: GT) => t`First`, (t: GT) => t`Second`];'
+        ),
+      }),
+      inline: ['t`First`'],
+    },
+    'every array element when a spread comes before the index': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return labels[1](t);',
+          'const more = [(t: GT) => t`More`];\nconst labels = [...more, (t: GT) => t`Second`];'
+        ),
+      }),
+      inline: ['t`More`', 't`Second`'],
+    },
+    'each configured tag with the callback of its own call': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "return [render(t({ context: 'a' }), (x) => x`A`), render(t({ context: 'b' }), (x) => x`B`)];",
+          'function render(tr: GT, label: (t: GT) => string) {\n  return label(tr);\n}'
+        ),
+      }),
+      inline: ["t({ context: 'a' })`A`", "t({ context: 'b' })`B`"],
+    },
+    'the callbacks of each call that passes the same tag': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return [render(t, (x) => x`A`), render(t, (x) => x`B`)];',
+          'function render(tr: GT, label: (t: GT) => string) {\n  return label(tr);\n}'
+        ),
+      }),
+      inline: ['t`A`', 't`B`'],
+    },
+    'a field that overrides a spread default': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return labels.label(t);',
+          'const defaults = { label: (t: GT) => t`Old` };\nconst labels = { ...defaults, label: (t: GT) => t`New` };'
+        ),
+      }),
+      inline: ['t`New`'],
+    },
+    'a callback after a spread argument': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nfunction useLabel(a: number, b: number, render: (t: GT) => string) {\n  const t = useGT();\n  return [a, b, render(t)];\n}\nexport function Component() {\n  return useLabel(...[1, 2], (tr) => tr`Label`);\n}\n",
+      }),
+      inline: ['t`Label`'],
+    },
   };
 
   async function expectInlineEntries(host: Host, testCase: Case) {
@@ -1712,6 +1786,98 @@ ${
     expect(untracked.map((w) => w.match(/\((\d+):\d+\)/)?.[1])).toEqual([
       '4',
       '7',
+    ]);
+  });
+
+  describe('stops on recursive helpers', () => {
+    it.each([
+      [
+        'wrapping the tag on every call',
+        'function walk(value: unknown, depth: number): void {\n  if (depth) walk({ parent: value }, depth - 1);\n}',
+        'walk(t, 3);',
+      ],
+      [
+        'wrapping it in two fields on every call',
+        'function walk(value: unknown, depth: number): void {\n  if (depth) {\n    walk({ a: value }, depth - 1);\n    walk({ b: { c: value } }, depth - 1);\n  }\n}',
+        'walk(t, 3);',
+      ],
+      [
+        'wrapping it in ten fields on every call, past the step cap',
+        `function walk(value: unknown): void {\n${Array.from({ length: 10 }, (_, i) => `  walk({ f${i}: value });`).join('\n')}\n}`,
+        'walk(t);',
+      ],
+      [
+        'wrapping it in each other',
+        'function a(value: unknown, depth: number): void {\n  if (depth) b({ x: value }, depth - 1);\n}\nfunction b(value: unknown, depth: number): void {\n  if (depth) a({ y: [value] }, depth - 1);\n  if (depth) a({ y: value }, depth - 1);\n}',
+        'a(t, 3);',
+      ],
+      [
+        'returning it wrapped',
+        'function wrap(value: unknown, depth: number): unknown {\n  return depth ? wrap({ inner: value }, depth - 1) : value;\n}',
+        'wrap(t, 3);',
+      ],
+      [
+        'unwrapping it on every call',
+        'function unwrap(value: any, depth: number): void {\n  if (depth) unwrap({ next: value.next }, depth - 1);\n}',
+        'unwrap({ next: t }, 3);',
+      ],
+      [
+        'passing callbacks to themselves',
+        "function each(render: (t: GT) => string, t: GT): string {\n  return each((tr) => render(tr), t) + labels[kind](t);\n}\ndeclare const kind: 'a' | 'b';\nconst labels: Record<string, (t: GT) => string> = { a: (t) => labels.b(t), b: (t) => labels.a(t) };",
+        'each((tr) => tr`Each`, t);',
+      ],
+    ])(
+      '%s',
+      async (_name, declarations, body) => {
+        const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+          'page.tsx': withTag(
+            nextHost,
+            `${body}\n  return t\`Done\`;`,
+            declarations
+          ),
+        }));
+
+        expect(treeUpdates(result).map((u) => u.source)).toContain('Done');
+      },
+      10_000
+    );
+  });
+
+  it('warns about an object holding the tag that escapes the file', async () => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': [
+        "import { useGT, type GT } from 'gt-next';",
+        'declare function external(options: unknown): void;',
+        'declare const outside: (t: GT) => string;',
+        'export function useForm() {',
+        '  const t = useGT();',
+        '  const form = { t };',
+        '  return form;',
+        '}',
+        'export function Page() {',
+        '  const t = useGT();',
+        '  const options = { t };',
+        '  external(options);',
+        '  let labels = { a: (tr: GT) => tr`Old` };',
+        '  labels = { a: (tr: GT) => tr`New` };',
+        '  const columns = [{ label: (tr: GT) => tr`Local` }, { label: outside }];',
+        '  columns.map((column) => column.label(t));',
+        '  return labels.a(t);',
+        '}',
+      ].join('\n'),
+    }));
+
+    expect(treeUpdates(result).map((u) => u.source)).toEqual(
+      expect.arrayContaining(['Local', 'Old'])
+    );
+    const untracked = result.warnings.filter((w) =>
+      w.includes('Could not follow this use')
+    );
+    expect(untracked.map((w) => w.match(/\((\d+):\d+\)/)?.[1])).toEqual([
+      '7',
+      '12',
+      '16',
+      '17',
     ]);
   });
 

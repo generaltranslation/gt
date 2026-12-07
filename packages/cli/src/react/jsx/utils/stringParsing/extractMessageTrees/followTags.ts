@@ -41,7 +41,15 @@ export type TagContext = {
   aliasPath?: ReadonlySet<Binding | t.Node>;
   /** The function the tag entered through a parameter, whose returns go back only to the calls that passed it. */
   enteredThrough?: t.Function;
+  /** The call in this file that passed the tag into `enteredThrough`, whose arguments its parameters hold. */
+  enteredAt?: NodePath;
+  /** Steps left for following one useGT() or getGT() tag, shared by everything it reaches, so a recursive helper stops. */
+  budget: { left: number };
 };
+
+/** Bounds the property path a tag is followed at, which a recursive helper can grow. */
+const maxKeys = 8;
+export const maxFollowSteps = 100_000;
 
 /** Follows the tag a useGT() or getGT() call creates, as in `const t = useGT()`. */
 export function processHookReference(
@@ -57,7 +65,13 @@ export function processHookReference(
     warnUntrackedTag(hookRef.node, config, output);
     return;
   }
-  const context = { config, output, isMsg: false, follower };
+  const context = {
+    config,
+    output,
+    isMsg: false,
+    follower,
+    budget: { left: maxFollowSteps },
+  };
   if (!followTag(call, [], undefined, context)) {
     warnUntrackedTag(call.node, config, output);
   }
@@ -85,6 +99,8 @@ export async function processFollowedParameters(
       follower,
       optionsFile: next.optionsFile,
       enteredThrough: next.fn,
+      enteredAt: next.site,
+      budget: next.budget,
     });
   }
 }
@@ -108,10 +124,7 @@ export function processTagBinding(
   }
   // Exported declarations count as references, so they warn below.
   for (const ref of binding.referencePaths) {
-    if (
-      !followTag(ref, keys, options, { ...context, aliasPath }) &&
-      !keys.length
-    ) {
+    if (!followTag(ref, keys, options, { ...context, aliasPath })) {
       warnUntrackedTag(ref.node, config, output);
     }
   }
@@ -130,12 +143,36 @@ function followTag(
   const { config, output, isMsg, follower } = context;
   const optionsFile = context.optionsFile ?? config.file;
   const parent = ref.parentPath;
+  const optionsKey = () =>
+    getOptionsKey(
+      configuredOptions,
+      context.configuredAt ?? ref.node,
+      optionsFile,
+      context
+    );
+  const extract = (
+    tagged: NodePath<t.TaggedTemplateExpression>,
+    options: TagOptions | undefined,
+    file: string
+  ) => {
+    const key = `${config.file}\0${tagged.node.start}\0${optionsKey()}`;
+    if (follower?.extracted.has(key)) return;
+    follower?.extracted.add(key);
+    processMessage(tagged, options, file, config, output);
+  };
   // `typeof t` in a type has no runtime use.
-  if (!parent || parent.isTSTypeQuery()) return true;
+  if (
+    !parent ||
+    parent.isTSTypeQuery() ||
+    keys.length > maxKeys ||
+    --context.budget.left < 0
+  ) {
+    return true;
+  }
   if (!keys.length) {
     if (parent.isTaggedTemplateExpression() && parent.node.tag === ref.node) {
       // t`...`
-      processMessage(parent, configuredOptions, optionsFile, config, output);
+      extract(parent, configuredOptions, optionsFile);
       return true;
     }
     // t('Hello')
@@ -153,13 +190,7 @@ function followTag(
         outer.node.tag === parent.node
       ) {
         // t({ ...options })`...`
-        processMessage(
-          outer,
-          parent.node.arguments,
-          config.file,
-          config,
-          output
-        );
+        extract(outer, parent.node.arguments, config.file);
         return true;
       }
       // msg('Save')
@@ -193,13 +224,10 @@ function followTag(
   ) {
     // form.t
     const [key, ...rest] = keys;
-    if (getKeyName(holder.node.property, holder.node.computed) !== key) {
-      return true;
-    }
-    if (!followTag(holder, rest, configuredOptions, context) && !rest.length) {
-      warnUntrackedTag(holder.node, config, output);
-    }
-    return true;
+    return (
+      getKeyName(holder.node.property, holder.node.computed) !== key ||
+      followTag(holder, rest, configuredOptions, context)
+    );
   }
   if (
     follower &&
@@ -231,16 +259,8 @@ function followTag(
       value.node,
       keys,
       configuredOptions,
-      optionsFile,
-      config.file,
-      follower,
-      () =>
-        getOptionsKey(
-          configuredOptions,
-          context.configuredAt ?? ref.node,
-          optionsFile,
-          context
-        )
+      { ...context, follower },
+      optionsKey
     )
   ) {
     return true;
@@ -275,10 +295,7 @@ function followReturn(
   }
   const aliasPath = new Set(context.aliasPath).add(fn.node);
   for (const call of calls) {
-    if (
-      !followTag(call!, keys, options, { ...context, aliasPath }) &&
-      !keys.length
-    ) {
+    if (!followTag(call!, keys, options, { ...context, aliasPath })) {
       warnUntrackedTag(call!.node, context.config, context.output);
     }
   }
