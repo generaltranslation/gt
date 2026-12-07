@@ -12,16 +12,19 @@ pnpm install
 pnpm bench:runtime --base origin/samsara
 ```
 
-The base is the merge base of `--base` and `HEAD`. The head is the working
-tree, uncommitted changes included. The report is printed and written to
+The head is the working tree, uncommitted changes included, or the commit
+`--head` names. The base is the merge base of `--base` and the head. The report is printed and written to
 `<work dir>/results/report.md` with `results.json` next to it.
 
 ## How it measures
 
-1. **Two refs, one harness.** The base is checked out as a git worktree in the
-   work dir. Each ref installs, builds the packages the benchmark app needs
+1. **Two refs, one harness.** The base, and the head when `--head` names one,
+   are checked out as git worktrees in the work dir. CI runs the harness from
+   the pull request's merge commit and measures `--head` at the PR's head
+   commit, so a head that predates the harness is still measured. Each ref installs, builds the packages the benchmark app needs
    (gt-next without its SWC plugin, gt-i18n, the compiler, the CLI) and packs
-   them. The harness, scenarios and app template always come from the head.
+   them. The harness, scenarios and app template always come from the checkout
+   that runs them.
 2. **One app per ref.** Each ref gets a copy of `app-template/` with every
    scenario's files, its own tarballs (pnpm overrides pin the whole workspace
    closure) and the same pinned third-party versions. The ref's own CLI runs
@@ -54,7 +57,8 @@ tree, uncommitted changes included. The report is printed and written to
 
 | Flag                    | Default                                    | Meaning                                                                     |
 | ----------------------- | ------------------------------------------ | --------------------------------------------------------------------------- |
-| `--base <ref>`          | `origin/samsara`                           | Compare against the merge base of this ref and `HEAD`                       |
+| `--base <ref>`          | `origin/samsara`                           | Compare against the merge base of this ref and the head                     |
+| `--head <ref>`          | the working tree                           | Measure this commit, checked out as a worktree                              |
 | `--rounds <n>`          | `5`                                        | Rounds of fresh processes                                                   |
 | `--pairs <n>`           | `30`                                       | Base/head request pairs per page per round                                  |
 | `--warmup <n>`          | `20`                                       | Unmeasured requests per page per server per round                           |
@@ -63,8 +67,8 @@ tree, uncommitted changes included. The report is printed and written to
 | `--only <id,...>`       | all                                        | Run only these benchmarks                                                   |
 | `--work-dir <dir>`      | `$TMPDIR/gt-runtime-bench-<checkout hash>` | Where worktrees, tarballs, apps and results go; one run at a time           |
 | `--out <dir>`           | `<work dir>/results`                       | Where the report goes                                                       |
-| `--install-head`        | off                                        | Run `pnpm install` in the head checkout first                               |
-| `--keep-base`           | off                                        | Keep the base worktree for the next run                                     |
+| `--install-head`        | off                                        | Run `pnpm install` in the working tree first (without `--head`)             |
+| `--keep-checkouts`      | off                                        | Keep the base and head worktrees for the next run                           |
 | `--skip-build`          | off                                        | Measure the apps of the last completed build in the work dir, with its refs |
 | `--port <n>`            | a free port per server                     | Base server port; the head uses the next one                                |
 

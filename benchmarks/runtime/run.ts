@@ -16,9 +16,10 @@ import {
   type Server,
 } from './harness/measure.ts';
 import {
-  checkoutBase,
+  checkoutRef,
   prepareRef,
-  removeBaseCheckout,
+  removeCheckout,
+  resolveCommit,
   resolveMergeBase,
   type PreparedRef,
 } from './harness/refs.ts';
@@ -46,7 +47,8 @@ const { values: options } = parseArgs({
     'install-head': { type: 'boolean', default: false },
     'skip-build': { type: 'boolean', default: false },
     port: { type: 'string' },
-    'keep-base': { type: 'boolean', default: false },
+    head: { type: 'string' },
+    'keep-checkouts': { type: 'boolean', default: false },
   },
 });
 
@@ -68,6 +70,7 @@ const settings: MeasureSettings = {
 };
 const benchmarks = await loadBenchmarks(options.only?.split(','));
 const baseRoot = join(workDir, 'base-src');
+const headRoot = join(workDir, 'head-src');
 const ports: Record<RefName, number | undefined> = options.port
   ? { base: Number(options.port), head: Number(options.port) + 1 }
   : { base: undefined, head: undefined };
@@ -86,17 +89,22 @@ function storedApp(ref: PreparedRef): BuiltApp {
 }
 
 function prepareRefs(): Record<RefName, PreparedRef> {
-  const baseSha = resolveMergeBase(repoRoot, options.base);
-  log(`Base: merge base of ${options.base} and HEAD, ${baseSha}`);
-  checkoutBase(repoRoot, baseSha, baseRoot);
+  const headSha = options.head && resolveCommit(repoRoot, options.head);
+  if (headSha) {
+    log(`Head: ${options.head}, ${headSha}`);
+    checkoutRef(repoRoot, headSha, headRoot);
+  }
+  const baseSha = resolveMergeBase(repoRoot, options.base, headSha || 'HEAD');
+  log(`Base: merge base of ${options.base} and the head, ${baseSha}`);
+  checkoutRef(repoRoot, baseSha, baseRoot);
   const turboCacheDir = join(workDir, 'turbo-cache');
   return {
     head: prepareRef({
       name: 'head',
-      root: repoRoot,
+      root: headSha ? headRoot : repoRoot,
       workDir,
       turboCacheDir,
-      install: options['install-head'],
+      install: Boolean(headSha) || options['install-head'],
     }),
     base: prepareRef({
       name: 'base',
@@ -123,7 +131,10 @@ function prepare(): Record<RefName, BuiltApp> {
     });
     return apps;
   } finally {
-    if (!options['keep-base']) removeBaseCheckout(repoRoot, baseRoot);
+    if (!options['keep-checkouts']) {
+      removeCheckout(repoRoot, baseRoot);
+      removeCheckout(repoRoot, headRoot);
+    }
   }
 }
 

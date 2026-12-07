@@ -19,8 +19,19 @@ export type PreparedRef = {
   tarballs: Record<string, string>;
 };
 
-export function resolveMergeBase(repoRoot: string, baseRef: string): string {
-  return run('git', ['merge-base', baseRef, 'HEAD'], {
+export function resolveCommit(repoRoot: string, ref: string): string {
+  return run('git', ['rev-parse', '--verify', `${ref}^{commit}`], {
+    cwd: repoRoot,
+    quiet: true,
+  }).trim();
+}
+
+export function resolveMergeBase(
+  repoRoot: string,
+  baseRef: string,
+  headRef: string
+): string {
+  return run('git', ['merge-base', baseRef, headRef], {
     cwd: repoRoot,
     quiet: true,
   }).trim();
@@ -38,7 +49,7 @@ export function describeRef(root: string): string {
   return dirty ? `${sha}+dirty` : sha;
 }
 
-export function checkoutBase(
+export function checkoutRef(
   repoRoot: string,
   sha: string,
   directory: string
@@ -49,7 +60,7 @@ export function checkoutBase(
       quiet: true,
     }).trim();
     if (current === sha) {
-      log(`Reusing base worktree at ${directory}`);
+      log(`Reusing the worktree at ${directory}`);
       return;
     }
     run('git', ['worktree', 'remove', '--force', directory], {
@@ -61,7 +72,7 @@ export function checkoutBase(
   });
 }
 
-export function removeBaseCheckout(repoRoot: string, directory: string): void {
+export function removeCheckout(repoRoot: string, directory: string): void {
   if (!existsSync(directory)) return;
   run('git', ['worktree', 'remove', '--force', directory], { cwd: repoRoot });
 }

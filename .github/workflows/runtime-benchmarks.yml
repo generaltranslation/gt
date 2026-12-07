@@ -28,10 +28,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      # The harness runs from the merge commit, which always has it, and measures the PR's head commit, which may predate it.
       - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
 
       - name: Setup development tools
@@ -56,7 +56,8 @@ jobs:
       - name: Run runtime benchmarks
         env:
           BASE_BRANCH: ${{ github.base_ref || inputs.base }}
-        run: pnpm bench:runtime --base "origin/$BASE_BRANCH" --out "$RUNNER_TEMP/runtime-benchmarks"
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: pnpm bench:runtime --base "origin/$BASE_BRANCH" --head "$HEAD_SHA" --out "$RUNNER_TEMP/runtime-benchmarks"
 
       - name: Write job summary
         if: always()
