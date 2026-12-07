@@ -90,4 +90,6 @@ export async function chooseGerman() {
 
 In components, use `<T>`, `useGT()` and `useMessages()`: the exported `t` and `m` do not render a component again when the locale changes. At module level, write the message with `msg()` and render it with `m()` where it is shown.
 
+In unit tests, map `gt-react-native` to `gt-react-native/testing`. It needs no provider and no native module. Call its `initializeGT({ defaultLocale })` once in the setup file of the tests; `initializeGT({ defaultLocale, locale, translations })` renders a catalog. The testing entry renders one locale. To test a change of locale, use `gt-react-native` itself, which loads its native module when it is imported: mock the `GtReactNative` module first, with `getNativeLocales()`, `nativeStoreGet()` and `nativeStoreSet()`, then call `initializeGT()` with your `locales` and a `loadTranslations` that returns your catalogs, and render `<GTProvider>`.
+
 See the [full documentation](https://generaltranslation.com/docs/react-native) for guides and API reference.

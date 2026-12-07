@@ -159,6 +159,8 @@ export const Route = createFileRoute('/pricing')({
 
 Don't call them in components, which should use hooks, or at module scope, where the server would reuse one visitor's locale for every later request. The `translation-function-placement` rule in [`@generaltranslation/react-core-linter`](https://www.npmjs.com/package/@generaltranslation/react-core-linter) reports both.
 
+This package has no exported `t` or `m`: a route's files load on the server too, where the locale belongs to a request. Browser code outside components, such as an event handler or a store, calls `await getGT()` or `await getMessages()` when it runs. A message written with `msg()` can also be rendered with `m` from `useMessages()` in the component that shows it.
+
 ## Dictionaries
 
 The dictionary (key-based) API lives in `gt-tanstack-start/compat`. Import `setupRouterGTIntegration()` from there instead of `gt-tanstack-start`, then use `useTranslations()` in components and `getTranslations()` in loaders, `head` data and server functions:
