@@ -35,6 +35,13 @@ it.each([
     'light fr: /a served lang "en", expected fr',
     { servedLang: { base: 'fr', head: 'en' } },
   ],
+  [
+    'light fr: /a renders route "/", expected /a',
+    {
+      servedLang: { base: 'fr', head: 'fr' },
+      servedRoute: { base: '/a', head: '/' },
+    },
+  ],
 ])('reports a failed scenario without its timings: %s', (message, failure) => {
   const timing = { p50: 2 };
   const failed = results({
@@ -42,10 +49,12 @@ it.each([
       {
         name: 'light fr',
         locale: 'fr',
+        route: '/a',
         expectStatus: 200,
         pathBySide: { head: '/a' },
         base: timing,
         servedLang: failure.servedLang,
+        servedRoute: failure.servedRoute ?? { base: '/a', head: '/a' },
         head: { ...timing, ...failure.head },
       },
     ],
@@ -79,6 +88,10 @@ it.each([
     'heavyStatic fr document /fr/a: layout canary is not in fr',
     { translated: false },
   ],
+  [
+    'heavyStatic fr document /fr/a: renders route "/", expected /a',
+    { servedRoute: '/' },
+  ],
 ])('reports a failed document without its size: %s', (message, failure) => {
   const page = {
     path: '/fr/a',
@@ -86,6 +99,8 @@ it.each([
     raw: 4096,
     locale: 'fr',
     lang: 'fr',
+    route: '/a',
+    servedRoute: '/a',
   };
   const failed = results({
     html: {

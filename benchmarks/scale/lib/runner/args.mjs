@@ -46,8 +46,10 @@ function parseRoutes(value) {
         `--routes key must be heavyDynamic, heavyStatic or light, got "${key}".`
       );
     }
-    if (!path.startsWith('/')) {
-      throw new Error(`--routes ${key} must start with "/", got "${path}".`);
+    if (!/^\/(?:[^/?#]+(?:\/[^/?#]+)*)?$/.test(path)) {
+      throw new Error(
+        `--routes ${key} must be a page path like "/a/b", with no trailing slash, query or hash, got "${path}".`
+      );
     }
     routes[key] = path;
   }

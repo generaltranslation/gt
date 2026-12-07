@@ -25,7 +25,7 @@ import {
   isScenarioFailed,
   sideFailures,
 } from './lib/runner/correctness.mjs';
-import { documentLang } from './lib/runner/html.mjs';
+import { documentInfo } from './lib/runner/html.mjs';
 import {
   createAgent,
   followRedirect,
@@ -231,7 +231,7 @@ async function main() {
         });
         resolved[side].set(path, {
           path: page.path,
-          lang: documentLang(page.response.body.toString('utf8')),
+          ...documentInfo(page.response.body.toString('utf8')),
         });
       }
       return resolved[side].get(path);
@@ -250,7 +250,7 @@ async function main() {
           return {
             ...response,
             path: finalPath,
-            lang: documentLang(response.body.toString('utf8')),
+            ...documentInfo(response.body.toString('utf8')),
           };
         };
         const html = {};
@@ -273,6 +273,8 @@ async function main() {
               status: response.status,
               locale,
               lang: response.lang,
+              route: routes[kind],
+              servedRoute: response.servedRoute,
               translated: checkCanaries({
                 html: text,
                 expected: { server: canary },
@@ -288,6 +290,8 @@ async function main() {
                 status: response.status,
                 locale,
                 lang: response.lang,
+                route: routes[kind],
+                servedRoute: response.servedRoute,
                 translated: html[`${kind} ${locale}`].translated,
                 ...firstLoadJs(apps[side], text),
               };
@@ -377,6 +381,7 @@ async function main() {
       );
       scenario.pathBySide = bySide((side) => pages[side].path);
       scenario.servedLang = bySide((side) => pages[side].lang);
+      scenario.servedRoute = bySide((side) => pages[side].servedRoute);
     }
     const pagePaths = bySide((side) => Object.fromEntries(resolved[side]));
     for (const side of SIDES) {
@@ -416,6 +421,8 @@ async function main() {
         headers: scenario.headers,
         locale: scenario.locale,
         servedLang: scenario.servedLang,
+        route: scenario.route,
+        servedRoute: scenario.servedRoute,
         expectStatus: scenario.expectStatus,
         ...result,
       });

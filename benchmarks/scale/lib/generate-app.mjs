@@ -53,6 +53,7 @@ const SHARED_COMPONENT_RATIO = 0.15;
 const CROSS_SECTION_CHANCE = 0.3;
 const DAY_MS = 86_400_000;
 const BASE_DATE = Date.UTC(2026, 0, 1);
+const WRITE_CONCURRENCY = 64;
 
 const toPascal = (text) =>
   text
@@ -373,7 +374,10 @@ function renderLeafPage({ rng, page }) {
     isDefault: true,
     constants: page.constants,
     blocks,
-    wrapper: [`<div className='bench-page'>`, '</div>'],
+    wrapper: [
+      `<div className='bench-page' data-bench-page='${page.route}'>`,
+      '</div>',
+    ],
     moduleLines: page.dynamic
       ? [`export const dynamic = 'force-dynamic';`]
       : [],
@@ -411,7 +415,10 @@ function renderIndexPage({ page, defaultLocale }) {
     isDefault: true,
     constants: page.constants,
     blocks,
-    wrapper: [`<div className='bench-page'>`, '</div>'],
+    wrapper: [
+      `<div className='bench-page' data-bench-page='${page.route}'>`,
+      '</div>',
+    ],
     rawImports: [`import Link from 'next/link';`],
     serverNames: ['getLocale'],
     prelude: [
@@ -434,7 +441,10 @@ function renderHomePage({ page }) {
       ...page.entries.map((entry) => ({ entry })),
       ...page.uses.map((use) => ({ child: use })),
     ],
-    wrapper: [`<div className='bench-page'>`, '</div>'],
+    wrapper: [
+      `<div className='bench-page' data-bench-page='${page.route}'>`,
+      '</div>',
+    ],
   });
 }
 
@@ -784,8 +794,13 @@ export async function generateApp({
     [...files.keys()].map((file) => dirname(join(outDir, file)))
   );
   await Promise.all([...dirs].map((dir) => mkdir(dir, { recursive: true })));
+  const pending = [...files];
   await Promise.all(
-    [...files].map(([file, content]) => writeFile(join(outDir, file), content))
+    Array.from({ length: WRITE_CONCURRENCY }, async () => {
+      for (let entry = pending.pop(); entry; entry = pending.pop()) {
+        await writeFile(join(outDir, entry[0]), entry[1]);
+      }
+    })
   );
   return manifest;
 }

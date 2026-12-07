@@ -68,6 +68,7 @@ export function latencyScenarios({ manifest, routes, assetPaths }) {
     {
       name: `heavyDynamic ${defaultLocale}`,
       locale: defaultLocale,
+      route: routes.heavyDynamic,
       path: routes.heavyDynamic,
       headers: lang(defaultLocale),
       expectStatus: 200,
@@ -75,6 +76,7 @@ export function latencyScenarios({ manifest, routes, assetPaths }) {
     {
       name: `heavyDynamic ${first}`,
       locale: first,
+      route: routes.heavyDynamic,
       path: localized(first, routes.heavyDynamic),
       headers: lang(first),
       expectStatus: 200,
@@ -84,6 +86,7 @@ export function latencyScenarios({ manifest, routes, assetPaths }) {
     scenarios.push({
       name: `heavyDynamic ${last}`,
       locale: last,
+      route: routes.heavyDynamic,
       path: localized(last, routes.heavyDynamic),
       headers: lang(last),
       expectStatus: 200,
@@ -93,6 +96,7 @@ export function latencyScenarios({ manifest, routes, assetPaths }) {
     {
       name: `heavyStatic ${defaultLocale}`,
       locale: defaultLocale,
+      route: routes.heavyStatic,
       path: routes.heavyStatic,
       headers: lang(defaultLocale),
       expectStatus: 200,
@@ -101,6 +105,7 @@ export function latencyScenarios({ manifest, routes, assetPaths }) {
     {
       name: `light ${first}`,
       locale: first,
+      route: routes.light,
       path: localized(first, routes.light),
       headers: lang(first),
       expectStatus: 200,

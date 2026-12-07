@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "scripts": {
+    "test": "vitest run --config=./vitest.config.ts"
+  },
   "devDependencies": {
     "parse5": "^8.0.1"
   }

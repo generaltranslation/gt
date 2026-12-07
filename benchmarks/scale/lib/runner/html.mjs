@@ -10,9 +10,16 @@ export function elements(html) {
   return found;
 }
 
-export function documentLang(html) {
-  const root = elements(html).find((element) => element.nodeName === 'html');
-  return root && attribute(root, 'lang');
+export function documentInfo(html) {
+  const found = elements(html);
+  const root = found.find((element) => element.nodeName === 'html');
+  const page = found.find(
+    (element) => attribute(element, 'data-bench-page') !== undefined
+  );
+  return {
+    lang: root && attribute(root, 'lang'),
+    servedRoute: page && attribute(page, 'data-bench-page'),
+  };
 }
 
 export function attribute(element, name) {
