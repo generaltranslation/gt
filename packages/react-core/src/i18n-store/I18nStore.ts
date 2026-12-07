@@ -27,10 +27,15 @@ export class I18nStore {
   private translateListeners = new Set<TranslateEventListener>();
   private logRuntimeTranslationError = createRuntimeTranslationErrorLogger();
 
+  /** Set for a provider that holds only part of a locale: what it has translated itself, the only part of the shared cache it reads, so its renders do not depend on what other providers put there. */
+  private ownTranslations?: Set<string>;
+
   /**
    * I18nCache must be already initialized
    */
-  constructor() {}
+  constructor(partialTranslations = false) {
+    if (partialTranslations) this.ownTranslations = new Set();
+  }
 
   // ========== Translation Updates ========== //
 
@@ -90,17 +95,20 @@ export class I18nStore {
   ): TranslateSnapshot<T> => {
     return (
       lookupTranslation(translationsSnapshot, lookup) ??
-      getReactI18nCache().lookupTranslation<T>(
-        lookup.locale,
-        lookup.content,
-        lookup.options
-      )
+      (this.ownTranslations?.has(getTranslateListenerKey(lookup)) === false
+        ? undefined
+        : getReactI18nCache().lookupTranslation<T>(
+            lookup.locale,
+            lookup.content,
+            lookup.options
+          ))
     );
   };
 
   // ----- Listener Utilities ----- //
 
-  protected emitTranslateEvent(event: TranslateLookup): void {
+  private emitTranslateEvent(event: TranslateLookup): void {
+    this.ownTranslations?.add(getTranslateListenerKey(event));
     this.translateListeners.forEach((listener) => listener(event));
   }
 }
@@ -112,34 +120,6 @@ export class I18nStore {
  */
 export class LoadedI18nStore extends I18nStore {
   updateTranslations = (): void => undefined;
-}
-
-/**
- * The store of a provider that holds only part of a locale, on the server and
- * in the browser. It finds what the provider and its segments hold, and in the
- * shared cache only what it has translated itself under dev hot reload, so a
- * render shows the same text whatever else the cache holds.
- */
-export class SnapshotOnlyI18nStore extends I18nStore {
-  private translated = new Set<string>();
-
-  getTranslateSnapshot = <T extends Content>(
-    lookup: TranslateLookup<T>,
-    translationsSnapshot: Record<Locale, Record<Hash, Content>> = {}
-  ): TranslateSnapshot<T> =>
-    lookupTranslation(translationsSnapshot, lookup) ??
-    (this.translated.has(getTranslateListenerKey(lookup))
-      ? getReactI18nCache().lookupTranslation<T>(
-          lookup.locale,
-          lookup.content,
-          lookup.options
-        )
-      : undefined);
-
-  protected emitTranslateEvent(event: TranslateLookup): void {
-    this.translated.add(getTranslateListenerKey(event));
-    super.emitTranslateEvent(event);
-  }
 }
 
 class SourceOnlyI18nStore extends I18nStore {

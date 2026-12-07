@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { initializeI18nConfig, lookupSource } from 'gt-i18n/internal';
 import { setReactI18nCache } from '../../i18n-cache/singleton-operations';
-import { I18nStore, SnapshotOnlyI18nStore } from '../I18nStore';
+import { I18nStore } from '../I18nStore';
 import type { ReactI18nCache } from '../../i18n-cache/ReactI18nCache';
 import type { TranslateLookup } from '../storeTypes';
 import { lookupTranslation, lookupUnderProvider } from '../utils/translations';
@@ -175,7 +175,7 @@ describe('lookupTranslation', () => {
   });
 });
 
-describe('SnapshotOnlyI18nStore', () => {
+describe('I18nStore of a provider that holds part of a locale', () => {
   it('reads the shared cache only for what it has translated itself', async () => {
     resetGTGlobals();
     initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr'] });
@@ -183,7 +183,7 @@ describe('SnapshotOnlyI18nStore', () => {
       lookupTranslation: () => 'Bonjour',
       lookupTranslationWithFallback: async () => 'Bonjour',
     } as unknown as ReactI18nCache);
-    const store = new SnapshotOnlyI18nStore();
+    const store = new I18nStore(true);
 
     expect(store.getTranslateSnapshot(lookup, {})).toBeUndefined();
     await store.translate(lookup);

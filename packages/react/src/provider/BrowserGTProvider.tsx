@@ -1,8 +1,4 @@
-import {
-  I18nStore,
-  SnapshotOnlyI18nStore,
-  getI18nConfig,
-} from '@generaltranslation/react-core/pure';
+import { I18nStore, getI18nConfig } from '@generaltranslation/react-core/pure';
 import { InternalGTProvider } from '@generaltranslation/react-core/components';
 import { defaultResetLocaleCookieName } from 'gt-i18n/internal/cookies';
 import { useCallback, useEffect, useRef } from 'react';
@@ -101,16 +97,10 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
   );
 }
 
-function useI18nStore(partialTranslations = false): I18nStore {
+function useI18nStore(partialTranslations: boolean | undefined): I18nStore {
   const i18nStoreRef = useRef<I18nStore | null>(null);
-  if (
-    i18nStoreRef.current == null ||
-    i18nStoreRef.current instanceof SnapshotOnlyI18nStore !==
-      partialTranslations
-  ) {
-    i18nStoreRef.current = partialTranslations
-      ? new SnapshotOnlyI18nStore()
-      : new I18nStore();
+  if (i18nStoreRef.current == null) {
+    i18nStoreRef.current = new I18nStore(partialTranslations);
   }
   return i18nStoreRef.current;
 }

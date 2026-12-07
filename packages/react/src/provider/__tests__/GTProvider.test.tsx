@@ -1465,7 +1465,12 @@ describe('GTSegment', () => {
 
     await act(async () =>
       root!.render(
-        <GTProvider locale='de' translations={{ de: {} }} _partialTranslations>
+        <GTProvider
+          key='partial'
+          locale='de'
+          translations={{ de: {} }}
+          _partialTranslations
+        >
           <GTSegment locale='de' translations={{ [key]: 'Sichern' }}>
             <SaveAndGreet />
           </GTSegment>
