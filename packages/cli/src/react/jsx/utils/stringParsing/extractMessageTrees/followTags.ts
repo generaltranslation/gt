@@ -155,7 +155,10 @@ function followTag(
     options: TagOptions | undefined,
     file: string
   ) => {
-    const key = `${config.file}\0${tagged.node.start}\0${optionsKey()}`;
+    const tagKey = optionsKey();
+    // Invalid options were reported where the tag was configured.
+    if (tagKey === undefined) return;
+    const key = `${config.file}\0${tagged.node.start}\0${tagKey}`;
     if (follower?.extracted.has(key)) return;
     follower?.extracted.add(key);
     processMessage(tagged, options, file, config, output);

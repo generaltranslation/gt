@@ -1579,6 +1579,20 @@ ${
       }),
       inline: ['t`Picked`'],
     },
+    'a default callback when a call passes none, and spread callbacks': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nconst args = [(tr: GT) => tr`Spread`];\nfunction useLabel(render: (t: GT) => string = (t) => t`Default`) {\n  const t = useGT();\n  return render(t);\n}\nexport function Component() {\n  return [useLabel(), useLabel(undefined), useLabel((tr) => tr`Custom`), useLabel(...args)];\n}\n",
+      }),
+      inline: ['t`Default`', 't`Custom`', 't`Spread`'],
+    },
+    'a label prop of an element with a closing tag': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nfunction Field({ label }: { label: (t: GT) => string; children: string }) {\n  const t = useGT();\n  return <span>{label(t)}</span>;\n}\nexport type FieldType = typeof Field;\nexport const field = <Field label={(t) => t`Email`}>child</Field>;\n",
+      }),
+      inline: ['t`Email`'],
+    },
     'a label prop that a component calls with t': {
       files: () => ({
         'page.tsx':
@@ -1643,6 +1657,16 @@ ${
         ),
       }),
       inline: ['t`More`', 't`Second`'],
+    },
+    'the element after an empty spread at the index': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return labels[0](t);',
+          'const more: ((t: GT) => string)[] = [];\nconst labels = [...more, (tr: GT) => tr`Fallback`];'
+        ),
+      }),
+      inline: ['t`Fallback`'],
     },
     'each configured tag with the callback of its own call': {
       files: (host) => ({
@@ -1761,6 +1785,38 @@ ${
     }));
 
     expect(treeUpdates(result).map((u) => u.source)).toEqual(['Translated']);
+  });
+
+  it('pairs a configured tag only with its own call when another call passes an unknown callback', async () => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(
+        nextHost,
+        "return [render(t({ context: 'a' }), external), render(t({ context: 'b' }), (x) => x`B`)];",
+        'declare const external: (t: GT) => string;\nfunction render(tr: GT, label: (t: GT) => string) {\n  return label(tr);\n}'
+      ),
+    }));
+
+    expect(
+      treeUpdates(result).map((u) => [u.source, u.metadata.context])
+    ).toEqual([['B', 'b']]);
+    expect(
+      result.warnings.filter((w) => w.includes('Could not follow this use'))
+    ).toHaveLength(1);
+  });
+
+  it('reports invalid options of a configured alias once, at the t() call', async () => {
+    const { dir, result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(nextHost, 'const tag = t();\n  return tag`Save`;'),
+    }));
+
+    const configuredLine =
+      fs
+        .readFileSync(path.join(dir, 'page.tsx'), 'utf8')
+        .split('\n')
+        .findIndex((line) => line.includes('const tag = t()')) + 1;
+    const skipped = [...result.warnings, ...result.errors];
+    expect(skipped).toHaveLength(1);
+    expect(skipped[0]).toContain(`page.tsx (${configuredLine}:`);
   });
 
   it('warns about a tag returned from a function whose calls it cannot follow', async () => {

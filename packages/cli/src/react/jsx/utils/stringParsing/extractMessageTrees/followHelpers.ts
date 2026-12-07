@@ -353,12 +353,12 @@ function resolveLocalValues(
   }
   if (!keys.length) return path.isFunction() ? [path] : unknown();
   if (path.isArrayExpression()) {
-    // A spread before the index moves it, so every element is read.
+    // A spread up to the index can shift any element there, so every element is read.
     const elements = path.get('elements');
     const index = Number(key);
     const read =
       key === undefined ||
-      elements.slice(0, index).some((element) => element.isSpreadElement())
+      elements.slice(0, index + 1).some((element) => element.isSpreadElement())
         ? elements
         : [elements[index]];
     return read.flatMap((element) =>
@@ -427,24 +427,60 @@ function resolveParameterValues(
   ) {
     return resolve(method.get('object'), [undefined, ...valueKeys]);
   }
+  const fallback = binding.path.isAssignmentPattern()
+    ? binding.path.get('right')
+    : undefined;
+  /** What a call passes at `index`, from each argument that can land there, and the default unless one surely does. */
   const argument = (
     site: NodePath<t.CallExpression | t.OptionalCallExpression>
   ) => {
-    const arg = (site.get('arguments') as NodePath[]).find(
-      (arg) =>
-        !arg.isSpreadElement() &&
-        getArgumentIndex(site.node.arguments, arg.node) === index
-    );
-    return arg ? resolve(arg, valueKeys) : [];
+    const args = site.node.arguments;
+    let passed = false;
+    const values = (site.get('arguments') as NodePath[]).flatMap((arg) => {
+      const start = getArgumentIndex(args, arg.node);
+      if (!arg.isSpreadElement()) {
+        if (start !== undefined && start !== index) return [];
+        if (arg.isIdentifier({ name: 'undefined' })) return [];
+        passed ||= start === index;
+        return resolve(arg, valueKeys);
+      }
+      const spread = arg.get('argument');
+      const length =
+        spread.isArrayExpression() &&
+        !spread.node.elements.some((element) => t.isSpreadElement(element))
+          ? spread.node.elements.length
+          : undefined;
+      if (
+        start !== undefined &&
+        (start > index || index >= start + (length ?? Infinity))
+      ) {
+        return [];
+      }
+      const exact = start !== undefined && length !== undefined;
+      passed ||= exact;
+      return resolve(spread, [
+        exact ? String(index - start) : undefined,
+        ...valueKeys,
+      ]);
+    });
+    return passed || !fallback
+      ? values
+      : [...values, ...resolve(fallback, valueKeys)];
   };
-  // A recursive call passes on what an earlier call passed, so it falls back to every call.
   const entered = search.enteredAt;
-  const values =
+  if (
     fn.node === search.enteredThrough &&
     (entered?.isCallExpression() || entered?.isOptionalCallExpression())
-      ? argument(entered)
-      : [];
-  if (values.length) return values;
+  ) {
+    // A recursive call that passes on this parameter falls back to every call.
+    const forwarded = (entered.get('arguments') as NodePath[]).some(
+      (arg) =>
+        arg.isIdentifier() &&
+        getArgumentIndex(entered.node.arguments, arg.node) === index &&
+        arg.scope.getBinding(arg.node.name)?.path.parentPath?.node === fn.node
+    );
+    if (!forwarded) return argument(entered);
+  }
   const refs = getFunctionBinding(fn)?.referencePaths;
   if (!refs) search.partial = true;
   return (refs ?? []).flatMap((ref) => {
@@ -455,6 +491,7 @@ function resolveParameterValues(
     ) {
       return argument(site);
     }
+    if (site?.isJSXClosingElement() || site?.isTSTypeQuery()) return [];
     // <Field label={(t) => ...} />
     const [prop, ...propKeys] = valueKeys;
     if (!site?.isJSXOpeningElement() || index !== 0 || prop === undefined) {
