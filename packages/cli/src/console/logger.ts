@@ -99,17 +99,20 @@ class MockProgress implements ProgressResult {
   }
 
   stop(message?: string): void {
-    const msg = message || 'Complete';
-    this.logger.info(`[Progress] ${msg} (${this.current}/${this.max})`);
+    this.finish(message || 'Complete');
   }
 
   cancel(message?: string): void {
     this.isCancelled = true;
-    this.stop(message);
+    this.finish(message || 'Cancelled');
   }
 
   error(message?: string): void {
-    this.stop(message);
+    this.finish(message || 'Failed');
+  }
+
+  private finish(message: string): void {
+    this.logger.info(`[Progress] ${message} (${this.current}/${this.max})`);
   }
 
   message(message?: string): void {
