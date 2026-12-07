@@ -62,9 +62,9 @@ describe('ServerGTProvider dev hot reload', () => {
     };
     initializeI18nConfig(config);
     const cache = new ReactI18nCache(config);
-    vi.spyOn(cache, 'lookupTranslationWithFallback').mockResolvedValue(
-      undefined
-    );
+    const lookupTranslationWithFallback = vi
+      .spyOn(cache, 'lookupTranslationWithFallback')
+      .mockResolvedValue(undefined);
     vi.spyOn(cache, 'lookupTranslation').mockReturnValue('Bonjour');
     setReactI18nCache(cache);
     let release!: () => void;
@@ -110,5 +110,10 @@ describe('ServerGTProvider dev hot reload', () => {
     });
 
     expect(html).not.toContain('Bonjour');
+    expect(lookupTranslationWithFallback).toHaveBeenCalledWith(
+      'fr',
+      'Hello',
+      expect.objectContaining({ $format: 'JSX' })
+    );
   });
 });
