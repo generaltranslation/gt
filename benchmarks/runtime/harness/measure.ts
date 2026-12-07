@@ -40,16 +40,37 @@ export type Server = {
   origin: string;
   child: ChildProcess;
   stderr: string[];
-  /** How many `stderr` chunks a page check has read; it starts at 0 so the first check also reads startup and the readiness probe's render. */
+  /** How many `stderr` chunks a page check has read; it starts at 0 so the first check also reads startup output. */
   checkedLog: number;
 };
 
 const requestHeaders = { 'accept-language': benchmarkLocale };
 
+/** The app template's route handler, which renders no GT code and is never a measured page. */
+export const readinessPath = '/health';
+
+/** Polls the readiness route until it answers, for up to a minute or until `isRunning` turns false. */
+export async function waitUntilReady(
+  origin: string,
+  isRunning: () => boolean
+): Promise<boolean> {
+  const deadline = Date.now() + 60_000;
+  while (Date.now() < deadline && isRunning()) {
+    try {
+      const response = await fetch(`${origin}${readinessPath}`);
+      await response.arrayBuffer();
+      if (response.ok) return true;
+    } catch {
+      // The server is not listening yet.
+    }
+    await delay(200);
+  }
+  return false;
+}
+
 export async function startServer(
   app: BuiltApp,
-  port: number,
-  readyPath: string
+  port: number
 ): Promise<Server> {
   const child = spawn(
     'node',
@@ -70,25 +91,15 @@ export async function startServer(
     process.stderr.write(chunk);
   });
   const origin = `http://127.0.0.1:${port}`;
-  const deadline = Date.now() + 60_000;
-  while (Date.now() < deadline) {
-    if (child.exitCode !== null) break;
-    try {
-      const response = await fetch(`${origin}${readyPath}`, {
-        headers: requestHeaders,
-      });
-      await response.arrayBuffer();
-      return {
-        ref: app.ref.name,
-        diagnosticSources: diagnosticSources(app),
-        origin,
-        child,
-        stderr,
-        checkedLog: 0,
-      };
-    } catch {
-      await delay(200);
-    }
+  if (await waitUntilReady(origin, () => child.exitCode === null)) {
+    return {
+      ref: app.ref.name,
+      diagnosticSources: diagnosticSources(app),
+      origin,
+      child,
+      stderr,
+      checkedLog: 0,
+    };
   }
   child.kill('SIGKILL');
   throw new Error(`The ${app.ref.name} server on port ${port} did not start`);

@@ -6,6 +6,7 @@ import {
   logsGTDiagnostic,
   measurePage,
   startAll,
+  waitUntilReady,
   type Server,
 } from '../measure.ts';
 import type { HttpMeasure } from '../types.ts';
@@ -38,7 +39,7 @@ it.each([
   ).toBe(expected);
 });
 
-it('fails a page whose first render, made by the readiness probe, logged a GT diagnostic', async () => {
+it('fails the first page checked when the server logged a GT diagnostic at startup', async () => {
   const http = createServer((_, response) =>
     response
       .writeHead(200, { connection: 'close' })
@@ -105,6 +106,26 @@ it('fails the page whose warmup logged a GT diagnostic, not the next page', asyn
       '/t-rsc logged a GT diagnostic'
     );
     await expect(measure('/t-client')).resolves.toBeDefined();
+  } finally {
+    http.close();
+  }
+});
+
+it('probes readiness without rendering a measured page', async () => {
+  const stderr: string[] = [];
+  const http = createServer((request, response) => {
+    if (request.url !== '/health') {
+      stderr.push(`gt-next: ${request.url} could not determine a locale.\n`);
+    }
+    response
+      .writeHead(200, { connection: 'close' })
+      .end(`<p>${translationMarker}Hello</p>`);
+  });
+  await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve));
+  const origin = `http://127.0.0.1:${(http.address() as AddressInfo).port}`;
+  try {
+    await waitUntilReady(origin, () => true);
+    expect(stderr).toEqual([]);
   } finally {
     http.close();
   }

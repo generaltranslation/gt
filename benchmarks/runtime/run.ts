@@ -139,14 +139,10 @@ async function measureAll(
   for (let round = 0; round < rounds; round++) {
     section(`Round ${round + 1} of ${rounds}`);
     if (httpResults.length > 0) {
-      const readyPath =
-        httpResults[0].measure.kind === 'http'
-          ? httpResults[0].measure.path
-          : '/';
       const [base, head] = await startAll(
         [
-          () => startServer(apps.base, ports.base, readyPath),
-          () => startServer(apps.head, ports.head, readyPath),
+          () => startServer(apps.base, ports.base),
+          () => startServer(apps.head, ports.head),
         ],
         stopServer
       );
