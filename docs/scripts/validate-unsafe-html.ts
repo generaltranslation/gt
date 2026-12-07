@@ -4,7 +4,7 @@
  * The validator parses MDX instead of scanning its source text so literal
  * examples inside fenced and inline code remain valid documentation.
  *
- * Usage: npx tsx validate-unsafe-html.ts
+ * Usage: node scripts/validate-unsafe-html.ts
  */
 
 import { existsSync, readFileSync, readdirSync } from 'fs';
@@ -15,8 +15,8 @@ import { mdxFromMarkdown } from 'mdast-util-mdx';
 import { mdxjs } from 'micromark-extension-mdxjs';
 import { visit } from 'unist-util-visit';
 
-const CONTENT_ROOT = resolve(import.meta.dirname, '..');
-const CONTENT_DIRS = ['docs', 'docs-templates', 'blog', 'devlog', 'kb'];
+const CONTENT_ROOT = resolve(import.meta.dirname, '..', '..');
+const CONTENT_DIRS = ['docs'];
 const UNSAFE_TAGS = new Set(['script', 'iframe', 'object', 'embed', 'style']);
 const UNSAFE_HTML_PATTERN =
   /<\s*(script|iframe|object|embed|style)(?=[\s/>])/gi;

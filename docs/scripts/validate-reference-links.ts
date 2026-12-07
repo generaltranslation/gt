@@ -2,7 +2,7 @@
  * Validates that inline-code API symbols in prose link to their reference
  * pages. Fixes wrap the original source span without serializing the MDX AST.
  *
- * Usage: npx tsx validate-reference-links.ts [--fix]
+ * Usage: node scripts/validate-reference-links.ts [--fix]
  */
 
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -12,8 +12,8 @@ import { fromMarkdown } from 'mdast-util-from-markdown';
 import { mdxFromMarkdown } from 'mdast-util-mdx';
 import { mdxjs } from 'micromark-extension-mdxjs';
 
-const CONTENT_ROOT = resolve(import.meta.dirname, '..');
-const CONTENT_DIRECTORIES = ['docs', 'blog', 'devlog', 'kb'];
+const CONTENT_ROOT = resolve(import.meta.dirname, '..', '..');
+const CONTENT_DIRECTORIES = ['docs'];
 const REFERENCE_ROOT = join(CONTENT_ROOT, 'docs', 'en-US');
 
 type AstPosition = {
@@ -68,18 +68,6 @@ const NARROW_EXCLUSIONS: NarrowExclusion[] = [
     symbol: 'getLocaleProperties',
     reason:
       'This is a callback returned by useLocaleSelector, not the standalone utility.',
-  },
-  {
-    path: 'devlog/en-US/generaltranslation_v7_8_0.mdx',
-    symbol: 'formatListToParts()',
-    reason:
-      'The release note refers to both the method and standalone function.',
-  },
-  {
-    path: 'devlog/en-US/generaltranslation_v8_1_0.mdx',
-    symbol: 'formatCutoff()',
-    reason:
-      'The release note refers to both the method and standalone function.',
   },
 ];
 
@@ -321,20 +309,6 @@ function targetContexts(target: ReferenceTarget): string[] {
 
 function sourceContexts(path: string): string[] {
   const normalizedPath = path.replace(/\\/g, '/');
-  if (normalizedPath.includes('devlog/en-US/gt-next_')) {
-    return ['react', 'nextjs'];
-  }
-  if (normalizedPath.includes('devlog/en-US/gt-react_')) return ['react'];
-  if (normalizedPath.includes('devlog/en-US/gt-vue_')) return ['vue'];
-  if (normalizedPath.includes('devlog/en-US/gt-rrweb_')) return ['rrweb'];
-  if (normalizedPath.includes('devlog/en-US/gt-node_')) return ['node'];
-  if (
-    normalizedPath.includes('devlog/en-US/gt-cli_') ||
-    normalizedPath.includes('devlog/en-US/gtx-cli_') ||
-    normalizedPath.includes('devlog/en-US/gt_v')
-  ) {
-    return ['cli'];
-  }
   if (
     normalizedPath.includes('/react/nextjs-') ||
     normalizedPath.includes('/react/nextjs_')

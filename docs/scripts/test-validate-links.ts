@@ -4,12 +4,13 @@
  * Unit tests for the link validator utilities.
  * Tests file indexing, heading extraction, link extraction, and validation logic.
  *
- * Usage: npx tsx test-validate-links.ts
+ * Usage: node scripts/test-validate-links.ts
  */
 
 import { mkdirSync, writeFileSync, rmSync, existsSync } from 'fs';
 import { join } from 'path';
 import {
+  isGeneratedDocPage,
   isGeneratedMachineRoute,
   isMachineRouteCandidate,
   normalizeInternalLink,
@@ -61,7 +62,6 @@ function setupTestFixtures(): void {
   });
   mkdirSync(join(TEST_DIR, 'blog', 'en-US'), { recursive: true });
   mkdirSync(join(TEST_DIR, 'devlog', 'en-US'), { recursive: true });
-  mkdirSync(join(TEST_DIR, 'docs-templates', 'guides'), { recursive: true });
 
   // docs/en-US/next/introduction.mdx
   writeFileSync(
@@ -169,23 +169,6 @@ title: v1.0
 ## What's New
 
 Check [the api](/docs/next/api/msg#decodemsg).
-`
-  );
-
-  // Template file
-  writeFileSync(
-    join(TEST_DIR, 'docs-templates', 'guides', 'variables.mdx'),
-    `---
-title: Variables
----
-
-## Privacy [#privacy]
-
-Variables can be private.
-
-Learn more in the [__FRAMEWORK_NAME__ guide](__DOCS_PATH__/introduction).
-
-See the [broken link](__DOCS_PATH__/nonexistent-page).
 `
   );
 }
@@ -398,6 +381,20 @@ description: A test
     'Recognizes an invalid Markdown sitemap route for error reporting'
   );
 
+  console.log('\n📋 Test: Generated OpenAPI reference pages');
+  assert(
+    isGeneratedDocPage('/docs/platform/openapi/reference/projects/list-orgs'),
+    'Allows a generated OpenAPI reference page'
+  );
+  assert(
+    isGeneratedDocPage('/en-US/docs/platform/openapi/reference'),
+    'Allows the locale-prefixed OpenAPI reference root'
+  );
+  assert(
+    !isGeneratedDocPage('/docs/platform/openapi/references'),
+    'Rejects a path that only shares the reference prefix'
+  );
+
   // Test 8: Fixture setup
   console.log('\n📋 Test: Fixture setup');
   setupTestFixtures();
@@ -414,13 +411,9 @@ description: A test
       ),
       'Fixture: quickstart.mdx exists'
     );
-    assert(
-      existsSync(join(TEST_DIR, 'docs-templates', 'guides', 'variables.mdx')),
-      'Fixture: template exists'
-    );
 
     console.log(
-      '\n  ℹ️  Full repository validation runs via: npx tsx validate-links.ts'
+      '\n  ℹ️  Full repository validation runs via: node scripts/validate-links.ts'
     );
   } finally {
     cleanupTestFixtures();

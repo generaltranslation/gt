@@ -1,7 +1,7 @@
 /**
  * Unit tests for the Callout type validator.
  *
- * Usage: npx tsx test-validate-callouts.ts
+ * Usage: node scripts/test-validate-callouts.ts
  */
 
 import {

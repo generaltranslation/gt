@@ -6,12 +6,11 @@
  *   1. Root-relative and same-origin absolute links resolve to actual files
  *   2. Anchor fragments (#heading) exist in the target file
  *   3. Same-page anchors (#heading) exist in the current file
- *   4. Template placeholder links expand correctly for all target libraries
  *
  * Locale prefixes are optional — middleware auto-fills them.
  * e.g. /docs/next/intro and /en-US/docs/next/intro are both valid.
  *
- * Usage: npx tsx validate-links.ts [--verbose]
+ * Usage: node scripts/validate-links.ts [--verbose]
  */
 
 import { readFileSync, existsSync, readdirSync, statSync } from 'fs';
@@ -25,42 +24,14 @@ import GithubSlugger from 'github-slugger';
 
 // ─── Configuration ──────────────────────────────────────────────────────────
 
-/** Root of the content repository (one level up from scripts/) */
-const CONTENT_ROOT = join(import.meta.dirname, '..');
+/** Root of the repository (two levels up from docs/scripts/) */
+const CONTENT_ROOT = join(import.meta.dirname, '..', '..');
 
 /** Directories containing MDX content to validate */
-const CONTENT_DIRS = ['docs', 'blog', 'devlog', 'kb'];
-
-/** Template directory with placeholder files */
-const TEMPLATE_DIR = 'docs-templates';
+const CONTENT_DIRS = ['docs'];
 
 /** Known locale codes that may appear as path prefixes */
 const LOCALE_PATTERN = /^[a-z]{2}(-[A-Z]{2})?$/;
-
-/**
- * Libraries that docs-templates/ generates into.
- * Each entry maps __DOCS_PATH__ and other placeholders.
- */
-const TEMPLATE_TARGETS: Record<
-  string,
-  { DOCS_PATH: string; FRAMEWORK_NAME: string; PACKAGE_NAME: string }
-> = {
-  next: {
-    DOCS_PATH: '/docs/next',
-    FRAMEWORK_NAME: 'Next.js',
-    PACKAGE_NAME: 'gt-next',
-  },
-  react: {
-    DOCS_PATH: '/docs/react',
-    FRAMEWORK_NAME: 'React',
-    PACKAGE_NAME: 'gt-react',
-  },
-  'react-native': {
-    DOCS_PATH: '/docs/react-native',
-    FRAMEWORK_NAME: 'React Native',
-    PACKAGE_NAME: 'gt-react-native',
-  },
-};
 
 const VERBOSE = process.argv.includes('--verbose');
 const CONTENT_ORIGIN = 'https://generaltranslation.com';
@@ -95,6 +66,8 @@ const GENERATED_ROOT_ROUTES = new Set([
   '/sitemap.md',
   '/sitemap.xml',
 ]);
+/** The site build generates these pages from the public OpenAPI spec. */
+const GENERATED_DOC_PAGES_ROOT = '/docs/platform/openapi/reference';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -296,6 +269,14 @@ export function isGeneratedMachineRoute(path: string): boolean {
   );
 }
 
+export function isGeneratedDocPage(path: string): boolean {
+  const normalized = stripLocale(path);
+  return (
+    normalized === GENERATED_DOC_PAGES_ROOT ||
+    normalized.startsWith(`${GENERATED_DOC_PAGES_ROOT}/`)
+  );
+}
+
 export function isMachineRouteCandidate(path: string): boolean {
   const normalized = stripLocale(path);
   return (
@@ -446,7 +427,9 @@ function validateFile(absPath: string, relPath: string): LinkError[] {
 
     // External links (shouldn't reach here, but guard)
     if (!pathPart.startsWith('/')) continue;
-    if (isGeneratedMachineRoute(pathPart)) continue;
+    if (isGeneratedMachineRoute(pathPart) || isGeneratedDocPage(pathPart)) {
+      continue;
+    }
     if (isMachineRouteCandidate(pathPart)) {
       errors.push({
         file: relPath,
@@ -498,93 +481,6 @@ function validateFile(absPath: string, relPath: string): LinkError[] {
   return errors;
 }
 
-// ─── Template Validation ────────────────────────────────────────────────────
-
-/**
- * Validate links in docs-templates/ by expanding placeholders for each target library.
- */
-function validateTemplates(): LinkError[] {
-  const errors: LinkError[] = [];
-  const templateDir = join(CONTENT_ROOT, TEMPLATE_DIR);
-  if (!existsSync(templateDir)) return errors;
-
-  const templateFiles = findMdxFiles(templateDir);
-
-  for (const absPath of templateFiles) {
-    const relPath = relative(CONTENT_ROOT, absPath);
-    const content = readFileSync(absPath, 'utf-8');
-
-    // For each target library, expand placeholders and validate
-    for (const [libName, vars] of Object.entries(TEMPLATE_TARGETS)) {
-      const expanded = content
-        .replace(/__DOCS_PATH__/g, vars.DOCS_PATH)
-        .replace(/__FRAMEWORK_NAME__/g, vars.FRAMEWORK_NAME)
-        .replace(/__PACKAGE_NAME__/g, vars.PACKAGE_NAME);
-
-      const links = extractLinks(expanded, relPath);
-
-      for (const { link, line, column } of links) {
-        const hashIdx = link.indexOf('#');
-        const pathPart = hashIdx >= 0 ? link.slice(0, hashIdx) : link;
-        const fragment = hashIdx >= 0 ? link.slice(hashIdx + 1) : null;
-
-        if (pathPart === '' && fragment !== null) {
-          // Same-page anchor — check against the template's own headings (expanded)
-          const templateHeadings = extractHeadings(expanded);
-          if (fragment !== '' && !templateHeadings.has(fragment)) {
-            // Also check the generated file as a fallback
-            const templateRelFile = relative(CONTENT_ROOT, absPath).replace(
-              TEMPLATE_DIR,
-              `docs/en-US/${libName}`
-            );
-            const generatedUrl = filePathToUrlPath(templateRelFile);
-            const generated = fileIndex.get(generatedUrl);
-            if (!generated || !generated.headings.has(fragment)) {
-              errors.push({
-                file: `${relPath} (template → ${libName})`,
-                line,
-                column,
-                link,
-                reason: `Anchor "#${fragment}" not found when expanded for ${libName}.`,
-              });
-            }
-          }
-          continue;
-        }
-
-        if (!pathPart.startsWith('/')) continue;
-
-        const target = resolveLink(pathPart);
-        if (!target) {
-          const topSegment = pathPart.split('/').filter(Boolean)[0];
-          if (topSegment && CONTENT_DIRS.includes(topSegment)) {
-            errors.push({
-              file: `${relPath} (template → ${libName})`,
-              line,
-              column,
-              link,
-              reason: `Broken link: no file found for "${pathPart}" when expanded for ${libName}.`,
-            });
-          }
-          continue;
-        }
-
-        if (fragment && fragment !== '' && !target.headings.has(fragment)) {
-          errors.push({
-            file: `${relPath} (template → ${libName})`,
-            line,
-            column,
-            link,
-            reason: `Anchor "#${fragment}" not found in ${target.relPath} when expanded for ${libName}.`,
-          });
-        }
-      }
-    }
-  }
-
-  return errors;
-}
-
 // ─── Main ───────────────────────────────────────────────────────────────────
 
 function main(): void {
@@ -604,12 +500,7 @@ function main(): void {
     allErrors.push(...fileErrors);
   }
 
-  // Step 3: Validate templates
-  console.log('📝 Validating links in templates...');
-  const templateErrors = validateTemplates();
-  allErrors.push(...templateErrors);
-
-  // Step 4: Report
+  // Step 3: Report
   console.log('');
   if (allErrors.length === 0) {
     console.log('✅ All links are valid!\n');

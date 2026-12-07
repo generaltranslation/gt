@@ -4,7 +4,7 @@
  * The validator parses MDX instead of scanning its source text so literal
  * examples inside fenced and inline code remain valid documentation.
  *
- * Usage: npx tsx validate-callouts.ts
+ * Usage: node scripts/validate-callouts.ts
  */
 
 import { existsSync, readFileSync, readdirSync } from 'fs';
@@ -15,10 +15,11 @@ import { mdxFromMarkdown } from 'mdast-util-mdx';
 import { mdxjs } from 'micromark-extension-mdxjs';
 import { visit } from 'unist-util-visit';
 
-const CONTENT_ROOT = resolve(import.meta.dirname, '..');
-const CONTENT_DIRS = ['docs', 'docs-templates', 'blog', 'devlog', 'kb'];
+const CONTENT_ROOT = resolve(import.meta.dirname, '..', '..');
+const CONTENT_DIRS = ['docs'];
 
-// Keep this list aligned with CalloutType in the pinned fumadocs-ui package.
+// Keep this list aligned with CalloutType in the fumadocs-ui version that
+// gt-cloud's apps/landing pins.
 // Reference: https://www.fumadocs.dev/docs/markdown#callouts
 export const SUPPORTED_CALLOUT_TYPES = [
   'info',

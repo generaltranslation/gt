@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve, sep, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const DOCS_ROOT = resolve(import.meta.dirname, '..', 'docs', 'en-US');
+const DOCS_ROOT = resolve(import.meta.dirname, '..', 'en-US');
 
 const EXPECTED_ROOTS = [
   'overview',
@@ -109,10 +109,10 @@ const CANONICAL_FOLDER_TITLES: Readonly<Record<string, string>> = {
   types: 'Types',
 };
 
-// Folders deliberately absent from their parent's `pages`: older OpenAPI
-// reference versions are reached only through the docs version picker.
-const UNLISTED_FOLDERS: ReadonlySet<string> = new Set([
-  'platform/openapi/reference/versions',
+// The site build generates these folders from the public OpenAPI spec, so
+// they are listed in `pages` but absent here.
+const GENERATED_FOLDERS: ReadonlySet<string> = new Set([
+  'platform/openapi/reference',
 ]);
 
 const ALLOWED_META_KEYS = new Set([
@@ -321,6 +321,7 @@ export function validateDocsStructure(
       seenPages.add(page);
 
       if (!page.startsWith('./')) continue;
+      if (GENERATED_FOLDERS.has(resolveEntryBase(metaPath, page))) continue;
       const candidates = findEntryCandidates(files, metaPath, page);
       if (candidates.length === 0) {
         addFinding(metaPath, `Pages entry "${page}" does not resolve.`);
@@ -334,10 +335,7 @@ export function validateDocsStructure(
 
     for (const child of findImmediateNavigableChildren(files, metaPath)) {
       const entry = `./${child}`;
-      if (
-        !seenPages.has(entry) &&
-        !UNLISTED_FOLDERS.has(resolveEntryBase(metaPath, entry))
-      ) {
+      if (!seenPages.has(entry)) {
         addFinding(
           metaPath,
           `Navigable child "${entry}" is missing from pages.`

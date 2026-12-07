@@ -1,5 +1,6 @@
 packages:
   - packages/*
+  - docs
   - tests/apps/**/*
   - examples/*
   - tools/bundle-analysis/analysis-app

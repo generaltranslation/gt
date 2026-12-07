@@ -1,7 +1,7 @@
 /**
  * Unit tests for the unsafe HTML validator.
  *
- * Usage: npx tsx test-validate-unsafe-html.ts
+ * Usage: node scripts/test-validate-unsafe-html.ts
  */
 
 import { findUnsafeHtml } from './validate-unsafe-html.ts';

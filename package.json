@@ -3,6 +3,7 @@
   "private": true,
   "workspaces": [
     "packages/*",
+    "docs",
     "examples/*",
     "tests/apps/**/*",
     "tools/bundle-analysis/analysis-app",
