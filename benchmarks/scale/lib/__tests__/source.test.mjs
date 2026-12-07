@@ -1,16 +1,17 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, expect, it } from 'vitest';
 import { resolveRefs } from '../runner/source.mjs';
 
 let repo;
+let git;
 const commits = {};
 
 beforeAll(() => {
   repo = mkdtempSync(join(tmpdir(), 'scale-refs-'));
-  const git = (...args) =>
+  git = (...args) =>
     execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim();
   git('init', '-q', '-b', 'main');
   const commit = (name) => {
@@ -29,6 +30,8 @@ beforeAll(() => {
     );
     commits[name] = git('rev-parse', 'HEAD');
   };
+  writeFileSync(join(repo, 'page.txt'), 'fork');
+  git('add', 'page.txt');
   commit('fork');
   git('checkout', '-q', '-b', 'feature');
   commit('feature');
@@ -53,3 +56,19 @@ it.each([
     ]);
   }
 );
+
+it('keeps an edited current checkout whose commit is behind the base', async () => {
+  const checkout = join(mkdtempSync(join(tmpdir(), 'scale-refs-')), 'checkout');
+  git('worktree', 'add', '-q', '--detach', checkout, commits.fork);
+  writeFileSync(join(checkout, 'page.txt'), 'edited');
+  const refs = await resolveRefs(checkout, {
+    base: 'main',
+    head: '.',
+    exactBase: false,
+  });
+  expect([refs.base.sha, refs.head.sha, refs.head.dirty]).toEqual([
+    commits.fork,
+    commits.fork,
+    true,
+  ]);
+});

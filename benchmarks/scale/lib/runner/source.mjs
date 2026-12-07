@@ -55,7 +55,7 @@ export async function resolveRefs(repoRoot, { base, head, exactBase }) {
     repoRoot
   );
   if (sha === refs.base.sha) return refs;
-  if (sha === refs.head.sha) {
+  if (sha === refs.head.sha && !refs.head.dirty) {
     throw new Error(
       `--head ${head} is an ancestor of --base ${base}, so their merge base is the head itself; pass --exact-base to compare the two refs as given.`
     );
