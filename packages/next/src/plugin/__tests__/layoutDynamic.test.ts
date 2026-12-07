@@ -67,6 +67,10 @@ describe('layoutMayMakeStatic', () => {
       'export * after a comment',
       "export /* shared config */ * from './config';",
     ],
+    [
+      'export * after a line comment',
+      "export // shared config\n* from './config';",
+    ],
     ['module.exports', "module.exports = require('./config.cjs');"],
     ['a function', 'export function dynamic() {}'],
     [
