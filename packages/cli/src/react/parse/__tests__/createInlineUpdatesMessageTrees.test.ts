@@ -1607,6 +1607,36 @@ ${
       }),
       inline: ['t`Default`', 't`Custom`'],
     },
+    'a label prop that a spread passes': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nconst defaultLabel = (t: GT) => t`Default`;\nfunction Field({ label = defaultLabel }: { label?: (t: GT) => string }) {\n  const t = useGT();\n  return <span>{label(t)}</span>;\n}\nconst props = { label: (t: GT) => t`Custom` };\nexport const field = <Field {...props} />;\n",
+      }),
+      inline: ['t`Custom`'],
+    },
+    'a default callback when an options default is passed an object without the field':
+      {
+        files: () => ({
+          'page.tsx':
+            "import { useGT, type GT } from 'gt-next';\nconst local = (t: GT) => t`Local`;\nfunction useLabel(render: (t: GT) => string = (t) => t`Fallback`) {\n  const t = useGT();\n  return render(t);\n}\nfunction useOptions(opts: { label?: (t: GT) => string } = { label: local }) {\n  return useLabel(opts.label);\n}\nexport function Component() {\n  return useOptions({});\n}\n",
+        }),
+        // Local is extra: the options default is added whenever opts.label can be undefined.
+        inline: ['t`Local`', 't`Fallback`'],
+      },
+    'a default in a local destructuring that is forwarded': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nconst local = (t: GT) => t`Local`;\nfunction useLabel(render: (t: GT) => string = (t) => t`Fallback`) {\n  const t = useGT();\n  return render(t);\n}\nfunction Field(props: { label?: (t: GT) => string }) {\n  const { label = local } = props;\n  return <span>{useLabel(label)}</span>;\n}\nexport const field = <Field />;\n",
+      }),
+      inline: ['t`Local`'],
+    },
+    'a field read from an object literal that spreads it': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nfunction useLabel(render: (t: GT) => string = (t) => t`Fallback`) {\n  const t = useGT();\n  return render(t);\n}\nconst props = { label: (t: GT) => t`Custom` };\nexport function Component() {\n  return useLabel({ ...props }.label);\n}\n",
+      }),
+      inline: ['t`Custom`'],
+    },
     'a label prop of an element with a closing tag': {
       files: () => ({
         'page.tsx':
@@ -1824,6 +1854,29 @@ ${
       result.warnings.filter((w) => w.includes('Could not follow this use'))
     ).toHaveLength(1);
   });
+
+  it.each([
+    [
+      'a call',
+      'declare function external(): ((t: GT) => string) | undefined;\nfunction useLabel(render: (t: GT) => string = (x) => x`Fallback`) {\n  return render(useGT());\n}\nexport const label = () => useLabel(external());\n',
+    ],
+    [
+      'a JSX spread',
+      'declare const props: { label?: (t: GT) => string };\nfunction Field({ label = (x) => x`Fallback` }: { label?: (t: GT) => string }) {\n  return <span>{label(useGT())}</span>;\n}\nexport const field = <Field {...props} />;\n',
+    ],
+  ])(
+    'extracts the default and warns when %s passes an unknown callback',
+    async (_name, code) => {
+      const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+        'page.tsx': `import { useGT, type GT } from 'gt-next';\n${code}`,
+      }));
+
+      expect(treeUpdates(result).map((u) => u.source)).toEqual(['Fallback']);
+      expect(
+        result.warnings.filter((w) => w.includes('Could not follow this use'))
+      ).toHaveLength(1);
+    }
+  );
 
   it('reports invalid options of a configured alias once, at the t() call', async () => {
     const { dir, result } = await extractProject(Libraries.GT_NEXT, () => ({

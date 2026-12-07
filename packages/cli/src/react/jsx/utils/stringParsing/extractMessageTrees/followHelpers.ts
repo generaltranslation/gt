@@ -97,6 +97,11 @@ export function getConfiguredTagKey(metadata: MessageTreeHashMetadata): string {
   )}`;
 }
 
+type Resolve = (
+  value: NodePath,
+  keys: (string | undefined)[]
+) => (NodePath | undefined)[];
+
 /** A lookup of the values a callee can be, which sets `partial` when this file may not show them all. */
 type Search = TagContext & { partial: boolean };
 
@@ -312,7 +317,7 @@ function resolveLocalValues(
     resolveLocalValues(value, valueKeys, search, new Set(seen).add(path.node));
   const unknown = () => {
     search.partial = true;
-    return [];
+    return [undefined];
   };
   if (
     path.isTSAsExpression() ||
@@ -329,78 +334,84 @@ function resolveLocalValues(
   }
   if (path.isIdentifier()) {
     const binding = path.scope.getBinding(path.node.name);
-    if (!binding && path.node.name === 'undefined') return [undefined];
-    if (binding?.kind === 'param') {
+    if (!binding)
+      return path.node.name === 'undefined' ? [undefined] : unknown();
+    if (binding.kind === 'param') {
       const values = resolveParameterValues(binding, keys, search, resolve);
-      const defaults = getPatternDefaults(binding);
-      return values.includes(undefined) && defaults.length
-        ? [
-            ...values.filter(Boolean),
-            ...defaults.flatMap(([value, defaultKeys]) =>
-              resolve(value, [...defaultKeys, ...keys])
-            ),
-          ]
-        : values;
+      return addDefaults(values, binding, keys, resolve);
     }
-    if (!binding?.constant) search.partial = true;
-    const declaration = binding?.path;
-    if (declaration?.isFunctionDeclaration()) {
-      return keys.length ? [] : [declaration];
+    const declaration = binding.path;
+    const values = binding.constant ? [] : unknown();
+    if (declaration.isFunctionDeclaration()) {
+      return [...values, keys.length ? undefined : declaration];
     }
-    if (!declaration?.isVariableDeclarator()) return unknown();
+    if (!declaration.isVariableDeclarator()) return unknown();
     const patternKeys = getPatternKeys(declaration.node.id, path.node.name);
     if (!patternKeys) return unknown();
-    if (declaration.node.init) {
-      return resolve(declaration.get('init') as NodePath, [
-        ...patternKeys,
-        ...keys,
-      ]);
-    }
-    // for (const { label } of columns)
+    const valueKeys = [...patternKeys, ...keys];
+    const init = declaration.get('init');
     const loop = declaration.parentPath.parentPath;
-    return loop?.isForOfStatement() && loop.node.left === declaration.parent
-      ? resolve(loop.get('right'), [undefined, ...patternKeys, ...keys])
-      : unknown();
+    // for (const { label } of columns)
+    const resolved = init.node
+      ? resolve(init as NodePath, valueKeys)
+      : loop?.isForOfStatement() && loop.node.left === declaration.parent
+        ? resolve(loop.get('right'), [undefined, ...valueKeys])
+        : unknown();
+    return addDefaults([...values, ...resolved], binding, keys, resolve);
   }
   if (!keys.length) return path.isFunction() ? [path] : unknown();
   if (path.isArrayExpression()) {
     // A spread up to the index can shift any element there, so every element is read.
     const elements = path.get('elements');
     const index = Number(key);
-    const read =
+    const shifted =
       key === undefined ||
-      elements.slice(0, index + 1).some((element) => element.isSpreadElement())
-        ? elements
-        : [elements[index]];
-    return read.flatMap((element) =>
+      elements.slice(0, index + 1).some((element) => element.isSpreadElement());
+    const values = (shifted ? elements : [elements[index]]).flatMap((element) =>
       element?.isSpreadElement()
         ? resolve(element.get('argument'), [undefined, ...rest])
         : element?.node
           ? resolve(element as NodePath, rest)
           : [undefined]
     );
+    return shifted && key !== undefined ? [...values, undefined] : values;
   }
-  if (!path.isObjectExpression()) return unknown();
+  // <Field label={...} /> reads like { label: ... }.
+  if (!path.isObjectExpression() && !path.isJSXOpeningElement()) {
+    return unknown();
+  }
+  const fields: NodePath[] = path.isObjectExpression()
+    ? path.get('properties')
+    : path.get('attributes');
   // The last field named `key` replaces those before it.
-  const properties = path.get('properties');
-  const last = properties.reduce(
+  const last = fields.reduce(
     (last, { node }, i) =>
-      key !== undefined &&
-      !t.isSpreadElement(node) &&
-      getKeyName(node.key, node.computed) === key
-        ? i
-        : last,
+      key !== undefined && getFieldName(node) === key ? i : last,
     -1
   );
-  const values = properties.slice(Math.max(last, 0)).flatMap((property) => {
-    if (property.isSpreadElement()) return resolve(property.get('argument'));
-    if (!property.isObjectProperty() && !property.isObjectMethod()) return [];
-    const name = getKeyName(property.node.key, property.node.computed);
-    if (key !== undefined && name !== key) return [];
-    if (property.isObjectMethod()) return rest.length ? [] : [property];
-    return resolve(property.get('value') as NodePath, rest);
+  const values = fields.slice(Math.max(last, 0)).flatMap((field) => {
+    if (field.isSpreadElement() || field.isJSXSpreadAttribute()) {
+      return resolve(field.get('argument') as NodePath);
+    }
+    if (key !== undefined && getFieldName(field.node) !== key) return [];
+    if (field.isObjectMethod()) return rest.length ? [] : [field];
+    if (field.isObjectProperty()) return resolve(field.get('value'), rest);
+    return field.isJSXAttribute() &&
+      t.isJSXExpressionContainer(field.node.value)
+      ? resolve(field.get('value.expression') as NodePath, rest)
+      : [];
   });
-  return last < 0 && key !== undefined ? [...values, undefined] : values;
+  // A spread reports its own missing field.
+  return last < 0 && key !== undefined && !values.length ? [undefined] : values;
+}
+
+function getFieldName(node: t.Node): string | undefined {
+  if (t.isJSXAttribute(node) && t.isJSXIdentifier(node.name)) {
+    return node.name.name;
+  }
+  if (t.isObjectProperty(node) || t.isObjectMethod(node)) {
+    return getKeyName(node.key, node.computed);
+  }
 }
 
 /**
@@ -413,10 +424,7 @@ function resolveParameterValues(
   binding: Binding,
   keys: (string | undefined)[],
   search: Search,
-  resolve: (
-    value: NodePath,
-    keys: (string | undefined)[]
-  ) => (NodePath | undefined)[]
+  resolve: Resolve
 ): (NodePath | undefined)[] {
   const fn = binding.path.parentPath;
   if (!fn?.isFunction()) return [];
@@ -491,8 +499,11 @@ function resolveParameterValues(
     if (!forwarded) return argument(entered);
   }
   const refs = getFunctionBinding(fn)?.referencePaths;
-  if (!refs) search.partial = true;
-  return (refs ?? []).flatMap((ref) => {
+  if (!refs) {
+    search.partial = true;
+    return [undefined];
+  }
+  return refs.flatMap((ref) => {
     const site = ref.parentPath;
     if (
       (site?.isCallExpression() || site?.isOptionalCallExpression()) &&
@@ -502,45 +513,50 @@ function resolveParameterValues(
     }
     if (site?.isJSXClosingElement() || site?.isTSTypeQuery()) return [];
     // <Field label={(t) => ...} />
-    const [prop, ...propKeys] = valueKeys;
-    if (!site?.isJSXOpeningElement() || index !== 0 || prop === undefined) {
+    if (!site?.isJSXOpeningElement() || index !== 0) {
       search.partial = true;
-      return [];
+      return [undefined];
     }
-    const attributes = site
-      .get('attributes')
-      .filter(
-        (attribute): attribute is NodePath<t.JSXAttribute> =>
-          attribute.isJSXAttribute() &&
-          t.isJSXIdentifier(attribute.node.name, { name: prop })
-      );
-    if (!attributes.length) return [undefined];
-    return attributes.flatMap((attribute) => {
-      const value = attribute.get('value');
-      return value.isJSXExpressionContainer()
-        ? resolve(value.get('expression') as NodePath, propKeys)
-        : [];
-    });
+    return resolve(site, valueKeys);
   });
 }
 
-/** The defaults on the way from a parameter to `binding`, each with the path to the binding's value in it. */
-function getPatternDefaults(binding: Binding): [NodePath, string[]][] {
+/**
+ * `values` with each default on the way from the root of `pattern` to
+ * `binding` added, outermost first, while a value can be undefined. A default
+ * replaces undefined only at the value itself, because above it undefined can
+ * also stand for a missing field.
+ */
+function addDefaults(
+  values: (NodePath | undefined)[],
+  binding: Binding,
+  keys: (string | undefined)[],
+  resolve: Resolve
+): (NodePath | undefined)[] {
   const { name } = binding.identifier;
-  const defaults = binding.path.isAssignmentPattern() ? [binding.path] : [];
-  binding.path.traverse({
-    AssignmentPattern(pattern) {
+  const pattern =
+    binding.kind === 'param' ? binding.path : binding.path.get('id');
+  const defaults = pattern.isAssignmentPattern() ? [pattern] : [];
+  pattern.traverse({
+    AssignmentPattern(inner) {
       if (
-        t.getBindingIdentifiers(pattern.node.left)[name] === binding.identifier
+        t.getBindingIdentifiers(inner.node.left)[name] === binding.identifier
       ) {
-        defaults.push(pattern);
+        defaults.push(inner);
       }
     },
   });
-  return defaults.map((pattern) => [
-    pattern.get('right'),
-    getPatternKeys(pattern.node.left, name) ?? [],
-  ]);
+  return defaults.reduce((values, inner) => {
+    if (!values.includes(undefined)) return values;
+    const valueKeys = [
+      ...(getPatternKeys(inner.node.left, name) ?? []),
+      ...keys,
+    ];
+    return [
+      ...(valueKeys.length ? values : values.filter(Boolean)),
+      ...resolve(inner.get('right'), valueKeys),
+    ];
+  }, values);
 }
 
 const argumentReads = new WeakMap<t.Function, boolean>();
