@@ -42,7 +42,7 @@ import {
   useLocaleSelector as _useLocaleSelector,
 } from 'gt-react';
 import { GTProvider as _GTProvider, GTSegment as _GTSegment } from 'gt-react';
-import type { GTProviderProps as RscGTProviderProps } from './utils/types';
+import type { AppRouterGTProviderProps } from './utils/types';
 import type { SharedGTProviderProps } from 'gt-react';
 import { getTranslationsSnapshot } from '@generaltranslation/react-core/pure';
 import {
@@ -82,8 +82,7 @@ import {
 export function GTProvider(
   _:
     | Partial<Parameters<typeof _GTProvider>[0]>
-    | (Partial<Omit<SharedGTProviderProps, 'translations'>> &
-        RscGTProviderProps)
+    | AppRouterGTProviderProps<SharedGTProviderProps>
 ): React.ReactNode {
   throw new Error(typesFileError);
 }
