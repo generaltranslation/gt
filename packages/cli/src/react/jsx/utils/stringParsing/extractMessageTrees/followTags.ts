@@ -10,6 +10,7 @@ import { NonStaticMessageError, formatLocation } from './diagnostics.js';
 import {
   bindPattern,
   followTagArgument,
+  getCallOf,
   getConfiguredTagKey,
   getFunctionBinding,
   getKeyName,
@@ -284,18 +285,8 @@ function followReturn(
 ): boolean {
   if (fn.node === context.enteredThrough) return false;
   if (context.aliasPath?.has(fn.node)) return true;
-  const refs = getFunctionBinding(fn)?.referencePaths;
-  const calls = refs?.map((ref) => ref.parentPath);
-  if (
-    !refs ||
-    !calls?.every(
-      (call, i) =>
-        (call?.isCallExpression() || call?.isOptionalCallExpression()) &&
-        call.node.callee === refs[i].node
-    )
-  ) {
-    return false;
-  }
+  const calls = getFunctionBinding(fn)?.referencePaths.map(getCallOf);
+  if (!calls?.every(Boolean)) return false;
   const aliasPath = new Set(context.aliasPath).add(fn.node);
   for (const call of calls) {
     if (!followTag(call!, keys, options, { ...context, aliasPath })) {

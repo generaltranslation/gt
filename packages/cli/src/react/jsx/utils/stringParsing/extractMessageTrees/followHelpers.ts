@@ -236,17 +236,28 @@ export function getKeyName(key: t.Node, computed: boolean): string | undefined {
   if (t.isNumericLiteral(key)) return String(key.value);
 }
 
-/** The property path from the root of `pattern` to the binding `name`. */
-function getPatternKeys(pattern: t.Node, name: string): string[] | undefined {
-  if (t.isAssignmentPattern(pattern)) return getPatternKeys(pattern.left, name);
+/** The property path from the root of `pattern` to the binding `name`, or null when it is a rest object that leaves out the key `read` from it. */
+function getPatternKeys(
+  pattern: t.Node,
+  name: string,
+  read?: string
+): string[] | null | undefined {
+  if (t.isAssignmentPattern(pattern))
+    return getPatternKeys(pattern.left, name, read);
   if (t.isRestElement(pattern)) return getPatternKeys(pattern.argument, name);
   if (t.isIdentifier(pattern)) return pattern.name === name ? [] : undefined;
   if (!t.isObjectPattern(pattern)) return;
   for (const property of pattern.properties) {
     const value = t.isObjectProperty(property) ? property.value : property;
-    const keys = getPatternKeys(value, name);
-    if (!keys) continue;
-    if (t.isRestElement(property)) return keys;
+    const keys = getPatternKeys(value, name, read);
+    if (keys === undefined) continue;
+    if (!keys) return null;
+    if (t.isRestElement(property)) {
+      const named = pattern.properties.map((other) =>
+        t.isObjectProperty(other) ? getKeyName(other.key, other.computed) : ''
+      );
+      return read !== undefined && named.includes(read) ? null : keys;
+    }
     const key = getKeyName(property.key, property.computed);
     return key === undefined ? undefined : [key, ...keys];
   }
@@ -275,16 +286,13 @@ export function bindPattern(
 
 /** The binding of a function's name, which its calls reference. */
 export function getFunctionBinding(fn: NodePath): Binding | undefined {
-  if (fn.isFunctionDeclaration() && fn.node.id) {
-    return fn.parentPath.scope.getBinding(fn.node.id.name);
-  }
-  const declarator = fn.parentPath;
-  if (
-    declarator?.isVariableDeclarator() &&
-    t.isIdentifier(declarator.node.id)
-  ) {
-    return declarator.scope.getBinding(declarator.node.id.name);
-  }
+  const parent = fn.parentPath;
+  const id = fn.isFunctionDeclaration()
+    ? fn.node.id
+    : parent?.isVariableDeclarator()
+      ? parent.node.id
+      : null;
+  return t.isIdentifier(id) ? parent?.scope.getBinding(id.name) : undefined;
 }
 
 const arrayCallbackMethods = new Set([
@@ -315,10 +323,6 @@ function resolveLocalValues(
   const [key, ...rest] = keys;
   const resolve = (value: NodePath, valueKeys = keys) =>
     resolveLocalValues(value, valueKeys, search, new Set(seen).add(path.node));
-  const unknown = () => {
-    search.partial = true;
-    return [undefined];
-  };
   if (
     path.isTSAsExpression() ||
     path.isTSSatisfiesExpression() ||
@@ -335,20 +339,20 @@ function resolveLocalValues(
   if (path.isIdentifier()) {
     const binding = path.scope.getBinding(path.node.name);
     if (!binding)
-      return path.node.name === 'undefined' ? [undefined] : unknown();
+      return path.node.name === 'undefined' ? [undefined] : unknown(search);
     if (binding.kind === 'param') {
       const values = resolveParameterValues(binding, keys, search, resolve);
       return addDefaults(values, binding, keys, resolve);
     }
     const declaration = binding.path;
-    const values = binding.constant ? [] : unknown();
+    const values = binding.constant ? [] : unknown(search);
     if (declaration.isFunctionDeclaration()) {
       return [...values, keys.length ? undefined : declaration];
     }
-    if (!declaration.isVariableDeclarator()) return unknown();
-    const patternKeys = getPatternKeys(declaration.node.id, path.node.name);
-    if (!patternKeys) return unknown();
-    const valueKeys = [...patternKeys, ...keys];
+    if (!declaration.isVariableDeclarator()) return unknown(search);
+    const keyPath = getPatternKeys(declaration.node.id, path.node.name, key);
+    if (!keyPath) return keyPath === null ? [undefined] : unknown(search);
+    const valueKeys = [...keyPath, ...keys];
     const init = declaration.get('init');
     const loop = declaration.parentPath.parentPath;
     // for (const { label } of columns)
@@ -356,10 +360,10 @@ function resolveLocalValues(
       ? resolve(init as NodePath, valueKeys)
       : loop?.isForOfStatement() && loop.node.left === declaration.parent
         ? resolve(loop.get('right'), [undefined, ...valueKeys])
-        : unknown();
+        : unknown(search);
     return addDefaults([...values, ...resolved], binding, keys, resolve);
   }
-  if (!keys.length) return path.isFunction() ? [path] : unknown();
+  if (!keys.length) return path.isFunction() ? [path] : unknown(search);
   if (path.isArrayExpression()) {
     // A spread up to the index can shift any element there, so every element is read.
     const elements = path.get('elements');
@@ -378,39 +382,69 @@ function resolveLocalValues(
   }
   // <Field label={...} /> reads like { label: ... }.
   if (!path.isObjectExpression() && !path.isJSXOpeningElement()) {
-    return unknown();
+    return unknown(search);
   }
   const fields: NodePath[] = path.isObjectExpression()
     ? path.get('properties')
-    : path.get('attributes');
+    : [
+        ...path.get('attributes'),
+        ...(path.parentPath as NodePath<t.JSXElement>).get('children'),
+      ];
   // The last field named `key` replaces those before it.
   const last = fields.reduce(
-    (last, { node }, i) =>
-      key !== undefined && getFieldName(node) === key ? i : last,
+    (last, field, i) =>
+      key !== undefined && getFieldName(field) === key ? i : last,
     -1
   );
   const values = fields.slice(Math.max(last, 0)).flatMap((field) => {
     if (field.isSpreadElement() || field.isJSXSpreadAttribute()) {
       return resolve(field.get('argument') as NodePath);
     }
-    if (key !== undefined && getFieldName(field.node) !== key) return [];
+    const name = getFieldName(field);
+    // A computed key can be `key`, but it does not replace the fields before it.
+    search.partial ||= key !== undefined && name === null;
+    if (key !== undefined && name !== key && name !== null) return [];
     if (field.isObjectMethod()) return rest.length ? [] : [field];
     if (field.isObjectProperty()) return resolve(field.get('value'), rest);
-    return field.isJSXAttribute() &&
-      t.isJSXExpressionContainer(field.node.value)
-      ? resolve(field.get('value.expression') as NodePath, rest)
+    const value = field.isJSXAttribute()
+      ? (field.get('value') as NodePath)
+      : field;
+    return value.isJSXExpressionContainer()
+      ? resolve(value.get('expression') as NodePath, rest)
       : [];
   });
   // A spread reports its own missing field.
   return last < 0 && key !== undefined && !values.length ? [undefined] : values;
 }
 
-function getFieldName(node: t.Node): string | undefined {
-  if (t.isJSXAttribute(node) && t.isJSXIdentifier(node.name)) {
-    return node.name.name;
+export function getCallOf(ref: NodePath) {
+  const site = ref.parentPath;
+  return (site?.isCallExpression() || site?.isOptionalCallExpression()) &&
+    site.node.callee === ref.node
+    ? site
+    : undefined;
+}
+
+function unknown(search: Search): [undefined] {
+  search.partial = true;
+  return [undefined];
+}
+
+/** The name of a field, or null for a computed key whose value is unknown. */
+function getFieldName(field: NodePath): string | null | undefined {
+  if (field.isJSXAttribute() && t.isJSXIdentifier(field.node.name)) {
+    return field.node.name.name;
   }
-  if (t.isObjectProperty(node) || t.isObjectMethod(node)) {
-    return getKeyName(node.key, node.computed);
+  if (field.isObjectMember() && field.node.computed) {
+    const { confident, value } = field.get('key').evaluate();
+    return confident ? String(value) : null;
+  }
+  if (field.isObjectMember()) return getKeyName(field.node.key, false);
+  // <Field>{children}</Field> passes children after its attributes.
+  if (field.isJSXExpressionContainer()) {
+    return t.isJSXEmptyExpression(field.node.expression)
+      ? undefined
+      : 'children';
   }
 }
 
@@ -433,9 +467,10 @@ function resolveParameterValues(
     .indexOf(binding.path.node as t.Function['params'][number]);
   const patternKeys = getPatternKeys(
     binding.path.node,
-    binding.identifier.name
+    binding.identifier.name,
+    keys[0]
   );
-  if (index < 0 || !patternKeys) return [];
+  if (index < 0 || !patternKeys) return patternKeys === null ? [undefined] : [];
   const valueKeys = [...patternKeys, ...keys];
   const call = fn.parentPath;
   const method = call.isCallExpression() ? call.get('callee') : undefined;
@@ -499,24 +534,14 @@ function resolveParameterValues(
     if (!forwarded) return argument(entered);
   }
   const refs = getFunctionBinding(fn)?.referencePaths;
-  if (!refs) {
-    search.partial = true;
-    return [undefined];
-  }
+  if (!refs) return unknown(search);
   return refs.flatMap((ref) => {
     const site = ref.parentPath;
-    if (
-      (site?.isCallExpression() || site?.isOptionalCallExpression()) &&
-      site.node.callee === ref.node
-    ) {
-      return argument(site);
-    }
+    const call = getCallOf(ref);
+    if (call) return argument(call);
     if (site?.isJSXClosingElement() || site?.isTSTypeQuery()) return [];
     // <Field label={(t) => ...} />
-    if (!site?.isJSXOpeningElement() || index !== 0) {
-      search.partial = true;
-      return [undefined];
-    }
+    if (!site?.isJSXOpeningElement() || index !== 0) return unknown(search);
     return resolve(site, valueKeys);
   });
 }
@@ -533,15 +558,14 @@ function addDefaults(
   keys: (string | undefined)[],
   resolve: Resolve
 ): (NodePath | undefined)[] {
-  const { name } = binding.identifier;
+  const { identifier } = binding;
+  const { name } = identifier;
   const pattern =
     binding.kind === 'param' ? binding.path : binding.path.get('id');
   const defaults = pattern.isAssignmentPattern() ? [pattern] : [];
   pattern.traverse({
     AssignmentPattern(inner) {
-      if (
-        t.getBindingIdentifiers(inner.node.left)[name] === binding.identifier
-      ) {
+      if (t.getBindingIdentifiers(inner.node.left)[name] === identifier) {
         defaults.push(inner);
       }
     },

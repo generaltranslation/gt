@@ -1864,19 +1864,64 @@ ${
       'a JSX spread',
       'declare const props: { label?: (t: GT) => string };\nfunction Field({ label = (x) => x`Fallback` }: { label?: (t: GT) => string }) {\n  return <span>{label(useGT())}</span>;\n}\nexport const field = <Field {...props} />;\n',
     ],
+    [
+      'a computed field after a spread',
+      'declare const key: string;\nconst base = { label: (x: GT) => x`Base` };\nconst props = { ...base, [key]: undefined };\nfunction useLabel(render: (t: GT) => string = (x) => x`Fallback`) {\n  return render(useGT());\n}\nexport const label = () => useLabel(props.label);\n',
+      ['Base', 'Fallback'],
+    ],
+    [
+      'a JSX spread of a computed field',
+      'declare const key: string;\nconst base = { label: (x: GT) => x`Base` };\nfunction Field({ label = (x) => x`Fallback` }: { label?: (t: GT) => string }) {\n  return <span>{label(useGT())}</span>;\n}\nexport const field = <Field {...base} {...{ [key]: undefined }} />;\n',
+      ['Base', 'Fallback'],
+    ],
   ])(
     'extracts the default and warns when %s passes an unknown callback',
-    async (_name, code) => {
+    async (_name, code, sources = ['Fallback']) => {
       const { result } = await extractProject(Libraries.GT_NEXT, () => ({
         'page.tsx': `import { useGT, type GT } from 'gt-next';\n${code}`,
       }));
 
-      expect(treeUpdates(result).map((u) => u.source)).toEqual(['Fallback']);
+      expect(
+        treeUpdates(result)
+          .map((u) => u.source)
+          .sort()
+      ).toEqual(sources);
       expect(
         result.warnings.filter((w) => w.includes('Could not follow this use'))
       ).toHaveLength(1);
     }
   );
+
+  const field =
+    'function Field({ label = (x) => x`Fallback`, children = () => "" }: { id?: string; label?: (t: GT) => string; children?: (t: GT) => string }) {\n  return <span>{children(useGT())}{label(useGT())}</span>;\n}\n';
+  it.each([
+    [
+      'a prop that a rest pattern leaves out',
+      "const source = { id: 'x', label: (x: GT) => x`Removed` };\nconst { label, ...otherProps } = source;\nexport const field = <Field {...otherProps} />;\n",
+      ['Fallback'],
+    ],
+    [
+      'JSX children after a spread children prop',
+      'const props = { children: (x: GT) => x`Spread` };\nexport const field = (\n  <Field {...props}>\n    {(x) => x`Actual`}\n  </Field>\n);\n',
+      ['Actual', 'Fallback'],
+    ],
+    [
+      'a computed key that names the field after a spread',
+      "const key = 'label';\nconst base = { label: (x: GT) => x`Base` };\nconst props = { ...base, [key]: undefined };\nexport const field = <Field {...props} />;\n",
+      ['Fallback'],
+    ],
+  ])('extracts only what runs for %s', async (_name, code, sources) => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': `import { useGT, type GT } from 'gt-next';\n${field}${code}`,
+    }));
+
+    expect(
+      treeUpdates(result)
+        .map((u) => u.source)
+        .sort()
+    ).toEqual(sources);
+    expect(result.warnings).toEqual([]);
+  });
 
   it('reports invalid options of a configured alias once, at the t() call', async () => {
     const { dir, result } = await extractProject(Libraries.GT_NEXT, () => ({
