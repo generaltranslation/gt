@@ -93,12 +93,15 @@ function getExportedNames(entryPath: string): {
 type TypedTargets = Record<'import' | 'default', { types: string }>;
 
 describe('gt-next package exports', () => {
-  it('uses RSC-specific declarations for the react-server condition', () => {
+  it('uses RSC-specific declarations for the react-server condition, and the shared ones for the browser', () => {
     const packageJson = JSON.parse(
       readFileSync(join(packageRoot, 'package.json'), 'utf8')
     ) as {
       exports: {
-        '.': TypedTargets & { 'react-server': TypedTargets };
+        '.': TypedTargets & {
+          'react-server': TypedTargets;
+          browser: TypedTargets;
+        };
       };
     };
     const rootExport = packageJson.exports['.'];
@@ -111,6 +114,9 @@ describe('gt-next package exports', () => {
     );
     expect(rootExport.import.types).toBe('./dist/index.types.d.mts');
     expect(rootExport.default.types).toBe('./dist/index.types.d.ts');
+    // A Pages Router page is compiled for the browser too, with the imports of its server functions.
+    expect(rootExport.browser.import.types).toBe('./dist/index.types.d.mts');
+    expect(rootExport.browser.default.types).toBe('./dist/index.types.d.ts');
   });
 
   it.each(['workerd', 'worker'])(
@@ -293,9 +299,21 @@ describe('gt-next package exports', () => {
     'withGTServerSideProps',
     'withGTStaticProps',
   ];
-  // Server Components cannot set the locale.
-  const rscExports = rootExports.filter(
-    (name) => name !== 'useLocaleSelector' && name !== 'useSetLocale'
+  // An entry exports only what runs where it is loaded: the Pages Router's functions run on its server.
+  const pagesRouterOnly = [
+    'parseLocale',
+    'withGTServerSideProps',
+    'withGTStaticProps',
+  ];
+  const clientExports = rootExports.filter(
+    (name) => !pagesRouterOnly.includes(name)
+  );
+  // Server Components cannot set the locale, and are not the Pages Router.
+  const rscExports = clientExports.filter(
+    (name) =>
+      name !== 'useLocaleSelector' &&
+      name !== 'useSetLocale' &&
+      name !== 'getTranslationsSnapshot'
   );
   const serverExports = [
     'Tx',
@@ -314,7 +332,7 @@ describe('gt-next package exports', () => {
   it.each([
     // The types entry is what TypeScript users see outside Server Components.
     ['index.types.ts', rootExports],
-    ['index.client.ts', rootExports],
+    ['index.client.ts', clientExports],
     ['index.server.ts', rootExports],
     ['index.rsc.ts', rscExports],
     ['server.ts', serverExports],
@@ -349,7 +367,7 @@ describe('gt-next package exports', () => {
   `)}`;
 
   distIt.each([
-    ['client', ['--conditions=browser'], 'gt-next', rootExports],
+    ['client', ['--conditions=browser'], 'gt-next', clientExports],
     ['server', [], 'gt-next', rootExports],
     ['rsc', [], distFile('index.rsc.mjs'), rscExports],
     ['/server', [], 'gt-next/server', serverExports],
@@ -404,7 +422,6 @@ describe('gt-next package exports', () => {
     () => {
       const clientModules = collectStaticModuleGraph(distClientPath);
 
-      expect(clientModules).toContain('dist/errors/client.mjs');
       expect(clientModules).toContain('dist/errors/request.mjs');
       expect(clientModules).not.toContain('dist/errors/createErrors.mjs');
     }

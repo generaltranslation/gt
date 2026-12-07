@@ -96,8 +96,14 @@
         "default": "./dist/index.server.js"
       },
       "browser": {
-        "import": "./dist/index.client.mjs",
-        "default": "./dist/index.client.js"
+        "import": {
+          "types": "./dist/index.types.d.mts",
+          "default": "./dist/index.client.mjs"
+        },
+        "default": {
+          "types": "./dist/index.types.d.ts",
+          "default": "./dist/index.client.js"
+        }
       },
       "import": {
         "types": "./dist/index.types.d.mts",
@@ -128,8 +134,14 @@
         "default": "./dist/compat.server.js"
       },
       "browser": {
-        "import": "./dist/compat.client.mjs",
-        "default": "./dist/compat.client.js"
+        "import": {
+          "types": "./dist/compat.types.d.mts",
+          "default": "./dist/compat.client.mjs"
+        },
+        "default": {
+          "types": "./dist/compat.types.d.ts",
+          "default": "./dist/compat.client.js"
+        }
       },
       "import": {
         "types": "./dist/compat.types.d.mts",

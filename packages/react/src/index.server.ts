@@ -1,6 +1,5 @@
 'use client';
 
-import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import type { ReactNode } from 'react';
 import type { TxProps } from './utils/TxProps';
 
@@ -12,37 +11,6 @@ export { initializeGTSRA as initializeGT } from './setup/initializeGTSRA';
 export { parseLocale } from './functions/parseLocale';
 export { useLocaleSelector } from './components/useLocaleSelector';
 export { useRegionSelector } from './components/useRegionSelector';
-
-type InitializeGTSPA = typeof import('./setup/initializeGTSPA').initializeGTSPA;
-type CreateOrUpdateBrowserConditionStore =
-  typeof import('./condition-store/createBrowserConditionStore').createOrUpdateBrowserConditionStore;
-
-const createBrowserConditionStoreServerError = createDiagnosticMessage({
-  source: 'gt-react',
-  severity: 'Error',
-  whatHappened:
-    'createOrUpdateBrowserConditionStore() cannot be called from the server runtime entry point',
-  why: 'createOrUpdateBrowserConditionStore() initializes browser-only condition state.',
-  fix: 'Call createOrUpdateBrowserConditionStore() from the browser runtime entry point.',
-});
-
-export const initializeGTSPA: InitializeGTSPA = async () => {
-  throw new Error(
-    createDiagnosticMessage({
-      source: 'gt-react',
-      severity: 'Error',
-      whatHappened:
-        'initializeGTSPA() cannot be called from the server runtime entry point',
-      why: 'initializeGTSPA() initializes browser-only SPA state and translation cache behavior.',
-      fix: 'Use initializeGT() for server-rendered React runtimes or import initializeGTSPA from the browser entry point.',
-    })
-  );
-};
-
-export const createOrUpdateBrowserConditionStore: CreateOrUpdateBrowserConditionStore =
-  () => {
-    throw new Error(createBrowserConditionStoreServerError);
-  };
 
 // ===== Components ===== //
 export { GTProvider } from './provider/GTProvider.server';

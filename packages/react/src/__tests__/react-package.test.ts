@@ -72,7 +72,7 @@ describe('gt-react package exports', () => {
 
   // One Node process per condition set: CJS is loaded with require() and ESM
   // with import() from the same script.
-  it('loads named exports and server-only guards, then gt-react/testing, from built CJS and ESM entrypoints', () => {
+  it('loads named exports, and none that only a browser runs, then gt-react/testing, from built CJS and ESM entrypoints', () => {
     node([
       '-e',
       `
@@ -89,24 +89,18 @@ describe('gt-react package exports', () => {
                 'parseLocale',
                 'GtInternalVar',
                 'GtInternalRuntimeTranslateJsx',
-                'initializeGTSPA',
-                'createOrUpdateBrowserConditionStore',
               ]) {
                 assert.equal(typeof react[name], 'function', format + ' ' + name);
               }
-              // t and m are client-rendered (SPA) only, so the server entry lacks them.
-              assert.equal('t' in react, false, format);
-              assert.equal('m' in react, false, format);
-              await assert.rejects(
-                () => react.initializeGTSPA({}),
-                /server runtime entry point/,
-                format
-              );
-              assert.throws(
-                () => react.createOrUpdateBrowserConditionStore({}),
-                /server runtime entry point/,
-                format
-              );
+              // An entry exports only what runs where it is loaded.
+              for (const name of [
+                't',
+                'm',
+                'initializeGTSPA',
+                'createOrUpdateBrowserConditionStore',
+              ]) {
+                assert.equal(name in react, false, format + ' ' + name);
+              }
             }
             for (const [format, testing] of [
               ['cjs', require('gt-react/testing')],
@@ -217,7 +211,7 @@ describe('gt-react package exports', () => {
           assert.equal(client.t, pure.t);
           assert.equal(client.m, pure.m);
           assert.deepEqual(
-            Object.keys(client).filter((name) => !['t', 'm', 'getLocale', 'setLocale', 'onLocaleChange'].includes(name)).sort(),
+            Object.keys(client).filter((name) => !['t', 'm', 'getLocale', 'setLocale', 'onLocaleChange', 'initializeGTSPA', 'createOrUpdateBrowserConditionStore'].includes(name)).sort(),
             Object.keys(server).sort()
           );
           assert.equal('t' in rsc, false);
@@ -261,7 +255,15 @@ describe('gt-react package exports', () => {
       const module = checker.getSymbolAtLocation(program.getSourceFile(path)!);
       return checker.getExportsOfModule(module!).map((symbol) => symbol.name);
     };
-    const browserOnly = ['t', 'm', 'getLocale', 'setLocale', 'onLocaleChange'];
+    const browserOnly = [
+      't',
+      'm',
+      'getLocale',
+      'setLocale',
+      'onLocaleChange',
+      'initializeGTSPA',
+      'createOrUpdateBrowserConditionStore',
+    ];
     const shared = declared('index.types.d.mts');
     const server = declared('index.server.d.mts');
 

@@ -3,45 +3,6 @@
 import { initializeGTClient } from './setup/initGT.client';
 initializeGTClient();
 
-import type {
-  GetServerSideProps,
-  GetServerSidePropsContext,
-  PreviewData,
-} from 'next';
-import type { ParsedUrlQuery } from 'querystring';
-import type { WithGTServerSideProps } from './pages-dir/withGTServerSideProps';
-import type {
-  WithGTStaticProps,
-  WithGTStaticPropsFunction,
-} from './pages-dir/withGTStaticProps';
-import { createWithGTStaticPropsClientError } from './errors/client';
-
-// ===== Unsupported Server APIs ===== //
-export function parseLocale<
-  Params extends ParsedUrlQuery = ParsedUrlQuery,
-  Preview extends PreviewData = PreviewData,
->(_: GetServerSidePropsContext<Params, Preview>): string {
-  throw new Error(
-    'parseLocale() is only available from gt-next on the server.'
-  );
-}
-
-export function withGTServerSideProps<
-  Props extends Record<string, unknown> = Record<string, unknown>,
-  Params extends ParsedUrlQuery = ParsedUrlQuery,
-  Preview extends PreviewData = PreviewData,
->(
-  _?: GetServerSideProps<Props, Params, Preview>
-): GetServerSideProps<WithGTServerSideProps<Props>, Params, Preview> {
-  throw new Error(
-    'withGTServerSideProps() is only available from gt-next on the server.'
-  );
-}
-
-export const withGTStaticProps: WithGTStaticPropsFunction = () => {
-  throw new Error(createWithGTStaticPropsClientError());
-};
-
 // ===== Components ===== //
 export {
   Select,
@@ -102,4 +63,5 @@ export { isLocaleSupported } from './request/localeValidation';
 
 // ===== Types ===== //
 export type { GT, GTOptions, M, Msg, Part, Placeholder } from 'gt-i18n';
-export type { WithGTServerSideProps, WithGTStaticProps };
+export type { WithGTServerSideProps } from './pages-dir/withGTServerSideProps';
+export type { WithGTStaticProps } from './pages-dir/withGTStaticProps';
