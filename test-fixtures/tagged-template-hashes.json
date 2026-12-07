@@ -233,7 +233,7 @@
     {
       "name": "curated-callback-component-prop",
       "source": "import { useGT, getGT, msg } from 'gt-next';\nimport { css } from 'styled-components';\nfunction Row({ t, label: l }) {\n  return <p>{t`Row`}{l}</p>;\n}\nconst Cell = ({ tr }) => tr`Cell`;\nexport function C(props) {\n  const t = useGT();\n  return <><Row t={t} label=\"x\" /><Row {...props} t={t}>child</Row><Cell tr={t} /></>;\n}\n",
-      "hashes": ["08b20371857b92c6", "e8a4076437c1e9b8"]
+      "hashes": [null, null]
     },
     {
       "name": "curated-callback-receives-another-function",
@@ -284,6 +284,16 @@
       "name": "curated-callback-evaluated",
       "source": "import { useGT, getGT, msg } from 'gt-next';\nimport { css } from 'styled-components';\nfunction row(t) { eval('t = 1'); return t`Row`; }\nexport function C() {\n  const t = useGT();\n  return row(t);\n}\n",
       "hashes": [null]
+    },
+    {
+      "name": "curated-callback-property-key",
+      "source": "import { useGT, getGT, msg } from 'gt-next';\nimport { css } from 'styled-components';\nfunction show({ '1': tag }) { return tag`Show`; }\nexport function C() {\n  const t = useGT();\n  return show(css, t);\n}\n",
+      "hashes": [null]
+    },
+    {
+      "name": "curated-callback-doubling-chain",
+      "source": "import { useGT, getGT, msg } from 'gt-next';\nimport { css } from 'styled-components';\nfunction h0(t, n) { return n ? h39(t, n - 1) : t`Deep`; }\nfunction h1(t, n) { return [h0(t, n), h0(t, n)]; }\nfunction h2(t, n) { return [h1(t, n), h1(t, n)]; }\nfunction h3(t, n) { return [h2(t, n), h2(t, n)]; }\nfunction h4(t, n) { return [h3(t, n), h3(t, n)]; }\nfunction h5(t, n) { return [h4(t, n), h4(t, n)]; }\nfunction h6(t, n) { return [h5(t, n), h5(t, n)]; }\nfunction h7(t, n) { return [h6(t, n), h6(t, n)]; }\nfunction h8(t, n) { return [h7(t, n), h7(t, n)]; }\nfunction h9(t, n) { return [h8(t, n), h8(t, n)]; }\nfunction h10(t, n) { return [h9(t, n), h9(t, n)]; }\nfunction h11(t, n) { return [h10(t, n), h10(t, n)]; }\nfunction h12(t, n) { return [h11(t, n), h11(t, n)]; }\nfunction h13(t, n) { return [h12(t, n), h12(t, n)]; }\nfunction h14(t, n) { return [h13(t, n), h13(t, n)]; }\nfunction h15(t, n) { return [h14(t, n), h14(t, n)]; }\nfunction h16(t, n) { return [h15(t, n), h15(t, n)]; }\nfunction h17(t, n) { return [h16(t, n), h16(t, n)]; }\nfunction h18(t, n) { return [h17(t, n), h17(t, n)]; }\nfunction h19(t, n) { return [h18(t, n), h18(t, n)]; }\nfunction h20(t, n) { return [h19(t, n), h19(t, n)]; }\nfunction h21(t, n) { return [h20(t, n), h20(t, n)]; }\nfunction h22(t, n) { return [h21(t, n), h21(t, n)]; }\nfunction h23(t, n) { return [h22(t, n), h22(t, n)]; }\nfunction h24(t, n) { return [h23(t, n), h23(t, n)]; }\nfunction h25(t, n) { return [h24(t, n), h24(t, n)]; }\nfunction h26(t, n) { return [h25(t, n), h25(t, n)]; }\nfunction h27(t, n) { return [h26(t, n), h26(t, n)]; }\nfunction h28(t, n) { return [h27(t, n), h27(t, n)]; }\nfunction h29(t, n) { return [h28(t, n), h28(t, n)]; }\nfunction h30(t, n) { return [h29(t, n), h29(t, n)]; }\nfunction h31(t, n) { return [h30(t, n), h30(t, n)]; }\nfunction h32(t, n) { return [h31(t, n), h31(t, n)]; }\nfunction h33(t, n) { return [h32(t, n), h32(t, n)]; }\nfunction h34(t, n) { return [h33(t, n), h33(t, n)]; }\nfunction h35(t, n) { return [h34(t, n), h34(t, n)]; }\nfunction h36(t, n) { return [h35(t, n), h35(t, n)]; }\nfunction h37(t, n) { return [h36(t, n), h36(t, n)]; }\nfunction h38(t, n) { return [h37(t, n), h37(t, n)]; }\nfunction h39(t, n) { return [h38(t, n), h38(t, n)]; }\nexport function C() {\n  const t = useGT();\n  return h39(t, 1);\n}\n",
+      "hashes": ["8db51b5dd41333bd"]
     },
     {
       "name": "curated-callback-msg-argument",
@@ -935,8 +945,8 @@
         null,
         null,
         null,
-        "449e89136808c573",
-        "76638d3d89d3330a",
+        null,
+        null,
         null,
         null,
         "082db49713c6e789",
@@ -948,7 +958,7 @@
         null,
         null,
         null,
-        "449e89136808c573",
+        null,
         null,
         null,
         null,
@@ -1476,7 +1486,7 @@
         null,
         null,
         null,
-        "01e0c9f8647105d6",
+        null,
         "a77d58937b2ad712",
         "cad6e1db4d3ccfdb"
       ],
@@ -1491,7 +1501,7 @@
         null,
         null,
         null,
-        "01e0c9f8647105d6",
+        null,
         null,
         null
       ],
@@ -1567,9 +1577,7 @@
     {
       "name": "seed-2-1068",
       "source": "import { plural, time, derive, useGT as useTranslations, t as importedT, msg } from 'gt-i18n';\nimport { ordinal, select, num, n, T } from 'gt-next';\nimport { date, getGT } from 'gt-next/server';\nimport { part } from 'gt-node';\nimport { useGT as useReactGT } from 'gt-react';\nimport { css, styled } from 'styled-components';\nfunction P0({ t, x, items }) {\n  return <p>{items.map((item) => t`\\\\﻿${c2}${x ?? first} ` + t({ context: \"ünï\", $id: \"x\", ...objv })`‮${flag ? first : count}\\x41${time(x, { style: 'full' })}}` + t({ requiresReview: true, maxChars: 1e3, context: '\\r\\n' })`!!${part` \\tSave${flag ? first : count}`}${{ a1: true }}\\u{10FFFF}Save, ${flag ? first : count}é`)}</p>;\n}\nexport function S0(props, x, items, obj) {\n  const t = (useTranslations)();\n  return <P0 t={t} x={x} items={items} />;\n}\n",
-      "hashes": [null, null, "50acd2392f266eea", null],
-      "rust": [null, null, null, null],
-      "divergence": ["helper-other-gt-source"]
+      "hashes": [null, null, null, null]
     },
     {
       "name": "seed-2-1411",
@@ -2742,14 +2750,14 @@
         null,
         null,
         null,
-        "86905721baf9a844",
         null,
         null,
-        "986e534d82f8c713",
-        "c0a0a2d240d29c2d",
         null,
         null,
-        "84b9ef3f487692e9"
+        null,
+        null,
+        null,
+        null
       ],
       "rust": [
         null,
@@ -3206,7 +3214,7 @@
         null,
         null,
         null,
-        "ea61ced365a4d778",
+        null,
         null,
         null,
         null
@@ -3222,7 +3230,7 @@
         null,
         null,
         null,
-        "ea61ced365a4d778",
+        null,
         null,
         null,
         null
@@ -3798,7 +3806,7 @@
       "hashes": [
         null,
         null,
-        "314e5c14bf6bcd6c",
+        null,
         null,
         "ade5affcf707e9a1",
         null,

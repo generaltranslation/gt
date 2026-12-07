@@ -1,6 +1,9 @@
 use crate::ast::js_number_to_string as js_number;
 use crate::hash::JsxHasher;
-use std::{cell::Cell, collections::HashMap};
+use std::{
+  cell::{Cell, RefCell},
+  collections::HashMap,
+};
 use swc_core::atoms::Atom;
 use swc_core::common::{util::take::Take, Mark, SyntaxContext, DUMMY_SP};
 use swc_core::ecma::ast::*;
@@ -26,11 +29,21 @@ struct Scan {
   bound: HashMap<Id, usize>,
   /// The occurrences of a name that a call site analysis can read.
   uses: HashMap<Id, Vec<Use>>,
-  params: HashMap<Id, (usize, Slot)>,
+  params: HashMap<Id, (usize, usize)>,
   functions: Vec<Function>,
   /// The keys of each object literal a name holds, and whether in an array.
   objects: HashMap<Id, (Vec<Vec<Atom>>, bool)>,
   eval: bool,
+  /// Settled answers of receives_t, by parameter.
+  proven_t: RefCell<HashMap<Id, bool>>,
+}
+
+/// The parameters receives_t is proving or has assumed, in visit order, and the
+/// earliest of them an open proof assumes holds a `t`.
+#[derive(Default)]
+struct Proof {
+  pending: Vec<Id>,
+  low: usize,
 }
 
 /// How a function is reached: by its name, or by a key of an object literal.
@@ -39,29 +52,16 @@ enum Function {
   Key(Id, Atom),
 }
 
-enum Slot {
-  Index(usize),
-  Prop(Atom),
-}
-
 enum Use {
   Call(Vec<Option<Id>>),
-  /// A JSX element's attributes; a spread has no name.
-  Jsx(Vec<(Option<Atom>, Option<Id>)>),
   /// `x.key`, called with its arguments, or `x.map((item) => …)` with its item.
   Member(Atom, Option<Vec<Option<Id>>>, Option<Id>),
 }
 
 impl Use {
-  fn arg(&self, slot: &Slot) -> Option<&Id> {
-    match (self, slot) {
-      (Use::Call(args) | Use::Member(_, Some(args), _), Slot::Index(i)) => args.get(*i)?.as_ref(),
-      (Use::Jsx(attrs), Slot::Prop(name)) => attrs
-        .iter()
-        .rev()
-        .find(|(n, _)| n.as_ref().is_none_or(|n| n == name))?
-        .1
-        .as_ref(),
+  fn arg(&self, index: usize) -> Option<&Id> {
+    match self {
+      Use::Call(args) | Use::Member(_, Some(args), _) => args.get(index)?.as_ref(),
       _ => None,
     }
   }
@@ -276,31 +276,44 @@ impl Scan {
   }
 
   /// Whether a parameter only ever holds a `t`: its function is called only in
-  /// this file, and each call passes a `t` in its place. `seen` holds the
-  /// parameters being proven, which recursive calls may pass.
-  fn receives_t(&self, id: &Id, seen: &mut Vec<Id>) -> bool {
+  /// this file, and each call passes a `t` in its place. A recursive call may
+  /// pass a parameter still being proven; each group of parameters that assume
+  /// one another is settled together, as in Tarjan's algorithm.
+  fn receives_t(&self, id: &Id, proof: &mut Proof) -> bool {
     if self.imports.get(id) == Some(&"t") {
       return true;
     }
-    let Some((function, slot)) = self.params.get(id) else {
+    let Some(&(function, index)) = self.params.get(id) else {
       return false;
     };
     if self.eval || self.bound.get(id) != Some(&1) {
       return false;
     }
-    if seen.contains(id) {
+    if let Some(&settled) = self.proven_t.borrow().get(id) {
+      return settled;
+    }
+    if let Some(open) = proof.pending.iter().position(|p| p == id) {
+      proof.low = proof.low.min(open);
       return true;
     }
-    seen.push(id.clone());
+    let at = proof.pending.len();
+    proof.pending.push(id.clone());
+    let outer = std::mem::replace(&mut proof.low, at);
     let passed = self
-      .call_sites(&self.functions[*function])
+      .call_sites(&self.functions[function])
       .is_some_and(|sites| {
         !sites.is_empty()
-          && sites
-            .iter()
-            .all(|site| site.arg(slot).is_some_and(|arg| self.receives_t(arg, seen)))
+          && sites.iter().all(|site| {
+            site
+              .arg(index)
+              .is_some_and(|arg| self.receives_t(arg, proof))
+          })
       });
-    seen.pop();
+    if proof.low == at {
+      let mut proven = self.proven_t.borrow_mut();
+      proven.extend(proof.pending.drain(at..).map(|done| (done, passed)));
+    }
+    proof.low = proof.low.min(outer);
     passed
   }
 
@@ -315,7 +328,7 @@ impl Scan {
     let (holder, key) = match function {
       Function::Named(id) => {
         let uses = self.uses_only(id)?;
-        let calls = uses.iter().all(|u| matches!(u, Use::Call(_) | Use::Jsx(_)));
+        let calls = uses.iter().all(|u| matches!(u, Use::Call(_)));
         return calls.then(|| uses.iter().collect());
       }
       Function::Key(holder, key) => (holder, key),
@@ -358,27 +371,12 @@ impl Scan {
   fn add_function<'a>(&mut self, function: Function, params: impl Iterator<Item = &'a Pat>) {
     let index = self.functions.len();
     self.functions.push(function);
+    // TypeScript erases a `this` parameter, so it takes no argument.
+    let mut params = params.peekable();
+    params.next_if(|pat| pat.as_ident().is_some_and(|id| id.sym == "this"));
     for (i, pat) in params.enumerate() {
-      match pat {
-        Pat::Ident(id) => {
-          self.params.insert(id.to_id(), (index, Slot::Index(i)));
-        }
-        Pat::Object(props) if i == 0 => {
-          for prop in &props.props {
-            let (key, id) = match prop {
-              ObjectPatProp::Assign(a) if a.value.is_none() => (Some(a.key.sym.clone()), &a.key),
-              ObjectPatProp::KeyValue(kv) => match &*kv.value {
-                Pat::Ident(id) => (static_key(&kv.key), id),
-                _ => continue,
-              },
-              _ => continue,
-            };
-            if let Some(key) = key {
-              self.params.insert(id.to_id(), (index, Slot::Prop(key)));
-            }
-          }
-        }
-        _ => {}
+      if let Pat::Ident(id) = pat {
+        self.params.insert(id.to_id(), (index, i));
       }
     }
   }
@@ -430,7 +428,7 @@ impl Scan {
     let kind = self.helper(tag);
     let kind = kind.or_else(|| {
       self
-        .receives_t(&tag.to_id(), &mut Vec::new())
+        .receives_t(&tag.to_id(), &mut Proof::default())
         .then_some("t")
     });
     let is_t = match kind? {
@@ -712,32 +710,6 @@ impl Visit for Scan {
     }
     container.visit_children_with(self);
   }
-
-  fn visit_jsx_opening_element(&mut self, element: &JSXOpeningElement) {
-    if let JSXElementName::Ident(id) = &element.name {
-      let attrs = element.attrs.iter().filter_map(|attr| match attr {
-        JSXAttrOrSpread::SpreadElement(_) => Some((None, None)),
-        JSXAttrOrSpread::JSXAttr(attr) => {
-          let JSXAttrName::Ident(name) = &attr.name else {
-            return None;
-          };
-          let value = match &attr.value {
-            Some(JSXAttrValue::JSXExprContainer(JSXExprContainer {
-              expr: JSXExpr::Expr(expr),
-              ..
-            })) => ident(expr).map(Ident::to_id),
-            _ => None,
-          };
-          Some((Some(name.sym.clone()), value))
-        }
-      });
-      self.add_use(id, Use::Jsx(attrs.collect()));
-    }
-    element.visit_children_with(self);
-  }
-
-  // Its name repeats the opening element's.
-  fn visit_jsx_closing_element(&mut self, _: &JSXClosingElement) {}
 
   fn visit_var_decl(&mut self, decl: &VarDecl) {
     for declarator in &decl.decls {

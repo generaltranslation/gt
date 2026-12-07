@@ -356,6 +356,18 @@ describe('taggedTemplateHashInjectionPass', () => {
     }
   );
 
+  it('maps arguments past an erased `this` parameter', async () => {
+    const output = await compile(
+      'function format(this: void, raw: any, tr: any) { return [raw`Raw`, tr`Tr`]; }\n' +
+        'export function C() { const t = useGT(); return format(String.raw, t); }',
+      undefined,
+      HOOK_HELPERS
+    );
+    expect(injectedHashes(output)).toEqual([
+      hashSource({ source: 'Tr', dataFormat: 'MESSAGE_TREE' }),
+    ]);
+  });
+
   it('skips templates when compileTimeHash is false', async () => {
     expect(await compile('t`Save`;', { compileTimeHash: false })).toBeNull();
   });

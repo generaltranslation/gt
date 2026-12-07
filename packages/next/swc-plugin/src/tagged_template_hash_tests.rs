@@ -157,6 +157,14 @@ fn marks_a_t_passed_to_a_function_of_its_file() {
   );
 }
 
+#[test]
+fn maps_arguments_past_an_erased_this_parameter() {
+  check(
+    "import { useGT } from 'gt-next';\nfunction format(this: void, raw: any, tr: any) { return [raw`Raw`, tr`Tr`]; }\nexport function C() { const t = useGT(); return format(String.raw, t); }",
+    &[None, Some("f9dc5cbef2c29878")],
+  );
+}
+
 /// The shared wire-format fixtures, as the compiler's fixture parity test runs them.
 #[test]
 fn wire_format_fixtures() {

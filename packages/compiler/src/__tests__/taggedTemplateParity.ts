@@ -1133,7 +1133,7 @@ export function C(props) {
   const t = useGT();
   return <><Row t={t} label="x" /><Row {...props} t={t}>child</Row><Cell tr={t} /></>;
 }`,
-    [true, true],
+    [false, false],
   ],
   [
     'curated-callback-receives-another-function',
@@ -1254,6 +1254,25 @@ export function C() {
   return row(t);
 }`,
     [false],
+  ],
+  [
+    'curated-callback-property-key',
+    `function show({ '1': tag }) { return tag\`Show\`; }
+export function C() {
+  const t = useGT();
+  return show(css, t);
+}`,
+    [false],
+  ],
+  [
+    'curated-callback-doubling-chain',
+    `function h0(t, n) { return n ? h39(t, n - 1) : t\`Deep\`; }
+${Array.from({ length: 39 }, (_, i) => `function h${i + 1}(t, n) { return [h${i}(t, n), h${i}(t, n)]; }`).join('\n')}
+export function C() {
+  const t = useGT();
+  return h39(t, 1);
+}`,
+    [true],
   ],
   [
     'curated-callback-msg-argument',

@@ -140,14 +140,14 @@ function getLikelyRuntimeTree(
 function getMessageTagKind(
   name: string,
   scope: Scope,
-  seen = new Set<ScopeBinding>()
+  proof: Proof = { pending: [], low: 0 }
 ): 'gt' | 'msg' | undefined {
   const helper = getHelperName(name, scope);
   if (helper === 't') return 'gt';
   if (helper === 'msg') return 'msg';
   const binding = scope.getBinding(name);
   if (binding?.kind === 'param') {
-    return receivesT(binding, seen) ? 'gt' : undefined;
+    return receivesT(binding, proof) ? 'gt' : undefined;
   }
   if (
     !binding?.constant ||
@@ -164,60 +164,68 @@ function getMessageTagKind(
   return hook === 'useGT' || hook === 'getGT' ? 'gt' : undefined;
 }
 
+/** Settled answers of receivesT, by parameter. */
+const provenT = new WeakMap<ScopeBinding, boolean>();
+
+/**
+ * The parameters receivesT is proving or has assumed, in visit order, and the
+ * earliest of them an open proof assumes holds a `t`.
+ */
+type Proof = { pending: ScopeBinding[]; low: number };
+
 /**
  * Whether a parameter only ever holds a `t`: its function is called only in
- * this file, and each call passes a `t` in its place. `seen` holds the
- * parameters being proven, which recursive calls may pass.
+ * this file, and each call passes a `t` in its place. A recursive call may
+ * pass a parameter still being proven; each group of parameters that assume
+ * one another is settled together, as in Tarjan's algorithm.
  */
-function receivesT(binding: ScopeBinding, seen: Set<ScopeBinding>): boolean {
+function receivesT(binding: ScopeBinding, proof: Proof): boolean {
   const fn = binding.scope.path;
   if (!binding.constant || !fn.isFunction() || fn.scope.hasGlobal('eval')) {
     return false;
   }
-  if (seen.has(binding)) return true;
-  const { params } = fn.node;
+  const settled = provenT.get(binding);
+  if (settled !== undefined) return settled;
+  const open = proof.pending.indexOf(binding);
+  if (open >= 0) {
+    proof.low = Math.min(proof.low, open);
+    return true;
+  }
+  // TypeScript erases a `this` parameter, so it takes no argument.
+  const params = fn.node.params.filter(
+    (param, i) => i > 0 || !t.isIdentifier(param, { name: 'this' })
+  );
   const index = params.indexOf(binding.identifier);
-  const prop = t.isObjectPattern(params[0])
-    ? params[0].properties.find(
-        (p): p is t.ObjectProperty =>
-          t.isObjectProperty(p) && p.value === binding.identifier
-      )
-    : undefined;
-  const slot = index >= 0 ? index : prop && getStaticKey(prop);
-  const sites = slot !== undefined ? getCallSites(fn) : undefined;
+  const sites = index >= 0 ? getCallSites(fn) : undefined;
   if (!sites) return false;
-  seen.add(binding);
+  const at = proof.pending.push(binding) - 1;
+  const outer = proof.low;
+  proof.low = at;
   const passed =
     sites.length > 0 &&
     sites.every((site) => {
-      const arg = getArgument(site.node, slot!);
+      const arg = getArgument(site.node, index);
       return (
         t.isIdentifier(arg) &&
-        getMessageTagKind(arg.name, site.scope, seen) === 'gt'
+        getMessageTagKind(arg.name, site.scope, proof) === 'gt'
       );
     });
-  seen.delete(binding);
+  if (proof.low === at) {
+    for (const done of proof.pending.splice(at)) provenT.set(done, passed);
+  }
+  proof.low = Math.min(outer, proof.low);
   return passed;
 }
 
-type CallSite = NodePath<t.CallExpression | t.JSXOpeningElement>;
+type CallSite = NodePath<t.CallExpression>;
 
-/** What a call passes at a parameter index, or a JSX element as a prop. */
+/** What a call passes at a parameter index. */
 function getArgument(
-  site: t.CallExpression | t.JSXOpeningElement,
-  slot: number | string
+  call: t.CallExpression,
+  index: number
 ): t.Node | undefined {
-  if (t.isCallExpression(site)) {
-    const args = site.arguments.slice(0, Number(slot) + 1);
-    return args.some((arg) => t.isSpreadElement(arg)) ? undefined : args[+slot];
-  }
-  const attribute = [...site.attributes]
-    .reverse()
-    .find((a) => !t.isJSXAttribute(a) || a.name.name === slot);
-  return t.isJSXAttribute(attribute) &&
-    t.isJSXExpressionContainer(attribute.value)
-    ? attribute.value.expression
-    : undefined;
+  const args = call.arguments.slice(0, index + 1);
+  return args.some((arg) => t.isSpreadElement(arg)) ? undefined : args[index];
 }
 
 /**
@@ -243,11 +251,7 @@ function getCallSites(fn: NodePath<t.Function>): CallSite[] | undefined {
   const sites: CallSite[] = [];
   for (const ref of binding?.referencePaths ?? [undefined]) {
     const site = ref?.parentPath;
-    if (site?.isJSXClosingElement()) continue;
-    if (
-      !(site?.isCallExpression() && site.node.callee === ref!.node) &&
-      !(site?.isJSXOpeningElement() && site.node.name === ref!.node)
-    ) {
+    if (!(site?.isCallExpression() && site.node.callee === ref!.node)) {
       return;
     }
     sites.push(site);
