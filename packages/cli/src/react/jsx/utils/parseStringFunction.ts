@@ -60,7 +60,7 @@ const WRAPPER = /^(TSAs|TSSatisfies|TSNonNull|Parenthesized)Expression$/;
 
 /** Bounds that stop following a pathological file silently instead of overflowing the stack. */
 const MAX_DEPTH = 200;
-const MAX_STATES = 10_000;
+const MAX_STEPS = 100_000;
 
 /** A function being followed, the call or JSX element that passed `t` into it, and its caller's frame. */
 type Frame = { fn: t.Node; site?: NodePath; parent?: Frame; key: string };
@@ -69,6 +69,7 @@ type Frame = { fn: t.Node; site?: NodePath; parent?: Frame; key: string };
 class Flow {
   seen = new Set<string>();
   depth = 0;
+  steps = 0;
   constructor(
     readonly config: ParsingConfig,
     readonly output: ParsingOutput,
@@ -87,17 +88,20 @@ const nodeId = (node?: t.Node): number =>
     : (nodeIds.get(node) ?? (nodeIds.set(node, ++nodeCount), nodeCount));
 
 /**
- * The values under `key`, computed once per trace. A key met again while it is
- * computed contributes nothing, so every cycle of lookups ends.
+ * The distinct values under `key`, computed once per trace. A key met again while
+ * it is computed contributes nothing, so every cycle of lookups ends.
  */
 function memo(trace: Trace, key: string, compute: () => NodePath[]) {
   const { values, flow } = trace;
-  if (values.has(key) || flow.depth > MAX_DEPTH) return values.get(key) ?? [];
+  const bounded = flow.depth > MAX_DEPTH || flow.steps > MAX_STEPS;
+  if (values.has(key) || bounded) return values.get(key) ?? [];
   values.set(key, []);
   flow.depth++;
-  values.set(key, compute());
+  const found = [...new Map(compute().map((v) => [v.node, v])).values()];
+  flow.steps += found.length;
   flow.depth--;
-  return values.get(key)!;
+  values.set(key, found);
+  return found;
 }
 
 /** The frame of `fn` on the current path, if `t` was passed into it. */
@@ -315,9 +319,10 @@ function handleFunctionCall(
   const { config, output, seen } = flow;
   const parent = tPath.parentPath;
   const visit = `${nodeId(tPath.node)}:${keys.join('\0')}:${frame?.key ?? ''}`;
-  const bounded = seen.size > MAX_STATES || flow.depth > MAX_DEPTH;
+  const bounded = flow.steps > MAX_STEPS || flow.depth > MAX_DEPTH;
   if (!parent || bounded || seen.has(visit)) return;
   seen.add(visit);
+  flow.steps++;
   flow.depth++;
   const enter = (site: NodePath, argIndex: number, keys: string[]) => {
     const callee = site.get(site.isJSXOpeningElement() ? 'name' : 'callee');
@@ -330,7 +335,7 @@ function handleFunctionCall(
       // A function already on the current path is not entered again
       const param = fn.get('params')[argIndex];
       if (!param || frameOf(frame, fn.node)) continue;
-      const key = `${frame?.key ?? ''},${nodeId(site.node)}`;
+      const key = `${frame?.key ?? ''},${nodeId(site.node)}.${nodeId(fn.node)}`;
       const entered = { fn: fn.node, site, parent: frame, key };
       followPattern(param, keys, entered, flow);
     }
@@ -431,12 +436,12 @@ function handleFunctionCall(
     (parent.isArrowFunctionExpression() && parent.node.body === tPath.node)
   ) {
     // Returned from a function in this file: back to the call that passed t
-    // into it, or else to every call of it
+    // into it, or else to every call of it; an imported function returns nothing
     const fn = tPath.getFunctionParent();
     const entered = fn && frameOf(frame, fn.node);
     if (entered?.site) {
       handleFunctionCall(entered.site, keys, entered.parent, flow);
-    } else if (fn) {
+    } else if (fn && !entered) {
       for (const ref of functionNameBinding(fn)?.referencePaths ?? []) {
         const call = ref.parentPath;
         if (call?.isCallExpression() && call.node.callee === ref.node) {

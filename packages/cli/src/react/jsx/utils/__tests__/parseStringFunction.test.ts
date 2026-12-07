@@ -1291,6 +1291,52 @@ describe('parseStrings through callbacks in the same file', () => {
 
     expect(extracted(run(code, 'useGT'))).toEqual([['Near', {}]]);
   });
+
+  it.each([
+    ['custom: render, fallback: layout'],
+    ['fallback: layout, custom: render'],
+  ])(
+    'follows every function a table call selects, in either order: %s',
+    (entries) => {
+      const code = `${HOOK}
+        function Page({ kind }) {
+          const t = useGT();
+          function layout(defaults) {
+            function render(overrides) {
+              function translator() {
+                if (overrides.t) return overrides.t;
+                return defaults.t;
+              }
+              return overrides.label(translator());
+            }
+            if (defaults.t) return render({ label: (tr) => tr('Default') });
+            const handlers = { ${entries} };
+            return handlers[kind]({ t, label: (tr) => tr('Custom') });
+          }
+          return layout({});
+        }`;
+
+      const sources = extracted(run(code, 'useGT')).map(([source]) => source);
+
+      expect(sources.sort()).toEqual(['Custom', 'Default']);
+    }
+  );
+
+  it('resolves repeatedly doubled spreads once per distinct element', () => {
+    const levels = Array.from(
+      { length: 30 },
+      (_, i) => `const a${i + 1} = [...a${i}, ...a${i}];`
+    );
+    const code = `${HOOK}
+      const a0 = [(t) => t('Save')];
+      ${levels.join('\n')}
+      function Page() {
+        const t = useGT();
+        return a30.map((label) => label(t));
+      }`;
+
+    expect(extracted(run(code, 'useGT'))).toEqual([['Save', {}]]);
+  });
 });
 
 describe('parseStrings across files', () => {
@@ -1392,6 +1438,32 @@ describe('parseStrings across files', () => {
     expect(result.errors).toEqual([]);
     expect(result.warnings.size).toBe(0);
     expect(extracted(result)).toEqual(expected);
+  });
+
+  it('does not follow what an imported function returns', () => {
+    mockProject(
+      {
+        '/lib/src/utils.ts': `
+          export function identity(value) {
+            return value;
+          }
+          const format = identity(String);
+          export const label = format('Not translated');`,
+      },
+      { '@lib/utils': '/lib/src/utils.ts' }
+    );
+
+    const result = extract(`
+      import { useGT } from 'gt-react';
+      import { identity } from '@lib/utils';
+      function Component() {
+        const gt = useGT();
+        identity(gt)('Not followed');
+        return gt('Translated');
+      }`);
+
+    expect(result.errors).toEqual([]);
+    expect(extracted(result)).toEqual([['Translated', {}]]);
   });
 
   // Regression guard: config.file must be updated at each file boundary
