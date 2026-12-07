@@ -34,11 +34,7 @@ function keyOf(strings: TemplateStringsArray, ...holes: unknown[]) {
   });
 }
 
-function setup(
-  fr: Record<string, unknown> = {},
-  locale = 'fr',
-  getEnableI18n = () => true
-) {
+function setup(fr: Record<string, unknown> = {}, locale = 'fr') {
   initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr'] });
   setI18nCache(
     new I18nCache({
@@ -47,11 +43,8 @@ function setup(
       ),
     })
   );
-  setWritableConditionStore({
-    getLocale: () => locale,
-    getEnableI18n,
-  });
-  return getMessages({ locale, enableI18n: true });
+  setWritableConditionStore({ getLocale: () => locale });
+  return getMessages({ locale });
 }
 
 const name = 'Ada';
@@ -81,7 +74,7 @@ describe('msg', () => {
 
   it('translates a plain string as literal text with the hash of t', async () => {
     const m = await setup({ [keyOf`Save`]: 'Enregistrer' });
-    const t = await getGT({ locale: 'fr', enableI18n: true });
+    const t = await getGT({ locale: 'fr' });
     expect(m(msg('Save'))).toBe('Enregistrer');
     expect(t`Save`).toBe('Enregistrer');
   });
@@ -139,10 +132,9 @@ describe('msg', () => {
   });
 
   it('hashes nothing where the source is what renders', async () => {
-    let enableI18n = true;
     // In the default locale the cache gives a message back as its own entry.
-    const boundM = await setup({}, 'en', () => enableI18n);
-    const t = await getGT({ locale: 'en', enableI18n: true });
+    const boundM = await setup({}, 'en');
+    const t = await getGT({ locale: 'en' });
     vi.mocked(hashSource).mockClear();
     expect(globalM('Rendered in the default locale')).toBe(
       'Rendered in the default locale'
@@ -156,12 +148,6 @@ describe('msg', () => {
     expect(hashSource).not.toHaveBeenCalled();
     expect(globalM(msg({ maxChars: 4 })`abcdef`)).toBe('abc…');
 
-    await setup({ [keyOf`Save`]: 'Enregistrer' }, 'fr', () => enableI18n);
-    enableI18n = false;
-    vi.mocked(hashSource).mockClear();
-    expect(globalM('Rendered with i18n off')).toBe('Rendered with i18n off');
-    expect(hashSource).not.toHaveBeenCalled();
-
     // A lookup of its own can hold entries in the default locale, so it is still asked.
     const m = createMessages({
       getLocale: () => 'en',
@@ -172,7 +158,7 @@ describe('msg', () => {
 
   it('keeps a t and an m bound to the default locale when GT is set up again with another', async () => {
     const boundM = await setup({}, 'en');
-    const boundT = await getGT({ locale: 'en', enableI18n: true });
+    const boundT = await getGT({ locale: 'en' });
     // Set up again: French is the default now, and English has a catalog.
     initializeI18nConfig({ defaultLocale: 'fr', locales: ['fr', 'en'] });
     setI18nCache(
@@ -181,7 +167,7 @@ describe('msg', () => {
           locale === 'en' ? { [keyOf`Save`]: 'Save changes' } : {},
       })
     );
-    const laterM = await getMessages({ locale: 'en', enableI18n: true });
+    const laterM = await getMessages({ locale: 'en' });
     vi.mocked(hashSource).mockClear();
 
     expect(boundT`Save`).toBe('Save');
@@ -453,14 +439,6 @@ describe('msg', () => {
       'Bonjour, Bo !'
     );
     expect(globalM(null)).toBeNull();
-  });
-
-  it('the global m renders the source when i18n is disabled', async () => {
-    let enableI18n = true;
-    await setup({ [keyOf`Save`]: 'Enregistrer' }, 'fr', () => enableI18n);
-    expect(globalM(msg('Save'))).toBe('Enregistrer');
-    enableI18n = false;
-    expect(globalM(msg('Save'))).toBe('Save');
   });
 
   it('mSource formats in the default locale of the config, and needs GT set up, though a message can be written before', () => {

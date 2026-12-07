@@ -1,22 +1,17 @@
 import type { LocaleProperties } from '@generaltranslation/format';
 import { useMemo } from 'react';
-import { useEnableI18n, useLocale } from './condition-store';
+import { useLocale } from './condition-store';
 import { getFormatLocales } from './utils/getFormatLocales';
 import { getI18nConfig } from 'gt-i18n/internal';
 
 export function useFormatLocales(): string[] {
   const locale = useLocale();
-  const enableI18n = useEnableI18n();
-  return useMemo(
-    () => getFormatLocales({ locale, enableI18n }),
-    [locale, enableI18n]
-  );
+  return useMemo(() => getFormatLocales(locale), [locale]);
 }
 
 export function useShouldTranslate(): boolean {
-  const enableI18n = useEnableI18n();
   const locale = useLocale();
-  return enableI18n && getI18nConfig().requiresTranslation({ locale });
+  return getI18nConfig().requiresTranslation({ locale });
 }
 
 /**
@@ -27,11 +22,9 @@ export function useTranslationConditions(): {
   shouldTranslate: boolean;
 } {
   const locale = useLocale();
-  const enableI18n = useEnableI18n();
   return {
     locale,
-    shouldTranslate:
-      enableI18n && getI18nConfig().requiresTranslation({ locale }),
+    shouldTranslate: getI18nConfig().requiresTranslation({ locale }),
   };
 }
 

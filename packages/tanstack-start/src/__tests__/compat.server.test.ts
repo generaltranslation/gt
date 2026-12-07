@@ -52,8 +52,7 @@ describe.sequential('gt-tanstack-start/compat (server)', () => {
     vi.mocked(getRequest).mockReturnValue(
       new Request('https://example.com', {
         headers: {
-          cookie:
-            'generaltranslation.locale=fr; generaltranslation.enable-i18n=false',
+          cookie: 'generaltranslation.locale=fr',
         },
       })
     );
@@ -64,7 +63,6 @@ describe.sequential('gt-tanstack-start/compat (server)', () => {
 
     expect(mockGetTranslationsInternal).toHaveBeenCalledWith({
       locale: 'fr',
-      enableI18n: false,
       rootId: 'metadata',
     });
   });

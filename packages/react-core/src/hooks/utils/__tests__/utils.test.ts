@@ -14,12 +14,10 @@ function resetGTGlobals() {
 
 function setup({
   locale,
-  enableI18n = true,
   locales = ['en', 'fr'],
   customMapping = {},
 }: {
   locale: string;
-  enableI18n?: boolean;
   locales?: string[];
   customMapping?: Record<string, { code: string; name: string }>;
 }) {
@@ -30,7 +28,6 @@ function setup({
   });
   setReadonlyConditionStore({
     getLocale: () => locale,
-    getEnableI18n: () => enableI18n,
   });
 }
 
@@ -64,12 +61,6 @@ describe('getShouldTranslate', () => {
 
     expect(getShouldTranslate()).toBe(true);
   });
-
-  it('returns false when i18n is disabled', () => {
-    setup({ locale: 'fr', enableI18n: false });
-
-    expect(getShouldTranslate()).toBe(false);
-  });
 });
 
 describe('getFormatLocales', () => {
@@ -79,24 +70,12 @@ describe('getFormatLocales', () => {
   it('uses the locale alone when translation is required', () => {
     setup({ locale: 'en' });
 
-    expect(getFormatLocales({ locale: 'fr', enableI18n: true })).toEqual([
-      'fr',
-    ]);
+    expect(getFormatLocales('fr')).toEqual(['fr']);
   });
 
   it('returns only the default locale when explicit locale does not require translation', () => {
     setup({ locale: 'de', locales: ['en', 'fr', 'de'] });
 
-    expect(getFormatLocales({ locale: 'en', enableI18n: true })).toEqual([
-      'en',
-    ]);
-  });
-
-  it('returns only the default locale when translation is disabled', () => {
-    setup({ locale: 'fr', enableI18n: false });
-
-    expect(getFormatLocales({ locale: 'fr', enableI18n: false })).toEqual([
-      'en',
-    ]);
+    expect(getFormatLocales('en')).toEqual(['en']);
   });
 });

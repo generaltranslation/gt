@@ -19,9 +19,7 @@ type GTContextType = {
    */
   i18nStore: I18nStore;
   locale: string;
-  enableI18n: boolean;
   setLocale: (locale: string) => void;
-  setEnableI18n: (enabled: boolean) => void;
   /**
    * Custom override behavior on missing translations
    * Used for server triggering tx hmr b/c no access to useEffect

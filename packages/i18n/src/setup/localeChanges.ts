@@ -59,8 +59,7 @@ export function markStartedInSource(conditionStore: object): void {
 /**
  * Run a function after each change of locale made with `setLocale()`, for
  * text that was already produced, such as a native menu. It also runs when
- * the starting locale's translations arrive late, and when whether
- * translation is on changes.
+ * the starting locale's translations arrive late.
  * @returns A function that stops the calls
  *
  * @example

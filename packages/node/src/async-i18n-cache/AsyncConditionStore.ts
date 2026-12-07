@@ -6,14 +6,10 @@ import {
 
 type Store = {
   locale: string;
-  enableI18n?: boolean;
 };
 
 const OUTSIDE_SCOPE_MESSAGE =
   'AsyncConditionStore: getLocale() called outside of a withGT() scope.';
-
-const ENABLE_I18N_MESSAGE =
-  'AsyncConditionStore: getEnableI18n() called outside of a withGT() scope.';
 
 type AsyncConditionStoreConstructorParams = {
   store?: AsyncLocalStorage<Store>;
@@ -48,24 +44,7 @@ export class AsyncConditionStore implements ScopedConditionStoreInterface {
     return resolveLocale(store.locale);
   }
 
-  /**
-   * TODO: implement
-   */
-  getEnableI18n(): boolean {
-    const store = this.store.getStore();
-    if (!store) {
-      if (process.env.NODE_ENV === 'production') {
-        console.warn(ENABLE_I18N_MESSAGE);
-        return true;
-      }
-      throw new Error(ENABLE_I18N_MESSAGE);
-    }
-    return store.enableI18n ?? true;
-  }
-
   setLocale = (_locale: string): void => {};
-
-  setEnableI18n = (_enableI18n: boolean): void => {};
 }
 
 function resolveLocale(locale?: string): string {

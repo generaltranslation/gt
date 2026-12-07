@@ -14,7 +14,6 @@ type Conditions = Parameters<NonNullable<SharedGTProviderProps['_reload']>>[0];
 export function BrowserGTProvider(props: SharedGTProviderProps) {
   const i18nConfig = getI18nConfig();
   const { locale } = props;
-  const enableI18n = props.enableI18n ?? true;
   const syncConditions = props._syncConditions ?? true;
   const reload = useCallback(
     (next: Conditions) => {
@@ -34,25 +33,12 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
         cookieName: defaultResetLocaleCookieName,
         value: 'true',
       });
-      reload({ locale: resolvedLocale, enableI18n });
+      reload({ locale: resolvedLocale });
     },
-    [i18nConfig, enableI18n, reload]
-  );
-  const setEnableI18n = useCallback(
-    (nextEnableI18n: boolean) => {
-      setCookieValue({
-        cookieName: i18nConfig.getEnableI18nCookieName(),
-        value: nextEnableI18n ? 'true' : 'false',
-      });
-      reload({ locale, enableI18n: nextEnableI18n });
-    },
-    [i18nConfig, locale, reload]
+    [i18nConfig, reload]
   );
 
-  useProvidedConditionStore(
-    { locale, enableI18n, setLocale, setEnableI18n },
-    syncConditions
-  );
+  useProvidedConditionStore({ locale, setLocale }, syncConditions);
 
   useEffect(() => {
     if (!syncConditions) return;
@@ -60,11 +46,7 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
       cookieName: i18nConfig.getLocaleCookieName(),
       value: locale,
     });
-    setCookieValue({
-      cookieName: i18nConfig.getEnableI18nCookieName(),
-      value: enableI18n ? 'true' : 'false',
-    });
-  }, [i18nConfig, locale, enableI18n, props.translations, syncConditions]);
+  }, [i18nConfig, locale, props.translations, syncConditions]);
 
   const i18nStore = useI18nStore();
 
@@ -72,9 +54,7 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
     <InternalGTProvider
       {...props}
       locale={locale}
-      enableI18n={enableI18n}
       setLocale={setLocale}
-      setEnableI18n={setEnableI18n}
       i18nStore={i18nStore}
     />
   );

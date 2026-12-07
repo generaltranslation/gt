@@ -48,14 +48,5 @@ export function resolveRequestConditions(
 
   setCookie(i18nConfig.getLocaleCookieName(), locale, localeCookieOptions);
 
-  const enableI18nCookie = getCookieValue(
-    cookieHeader,
-    i18nConfig.getEnableI18nCookieName()
-  );
-
-  return {
-    locale,
-    enableI18n:
-      enableI18nCookie === undefined ? true : enableI18nCookie === 'true',
-  };
+  return { locale };
 }

@@ -27,13 +27,11 @@ type VariableComponents = {
     children: ReactNode;
     name?: string;
     _locale: string;
-    _enableI18n: boolean;
   }) => RenderableNode;
   GtInternalVar: (props: {
     children: ReactNode;
     name?: string;
     _locale: string;
-    _enableI18n: boolean;
   }) => RenderableNode;
 };
 
@@ -54,13 +52,11 @@ function createRenderVariable({
     variableValue,
     variableOptions,
     locales,
-    enableI18n,
     injectionType,
   }) {
     const [locale] = locales;
     const internalProps = {
       _locale: locale,
-      _enableI18n: enableI18n,
     };
 
     if (variableType === 'n' || variableType === COUNT_VARIABLE_TYPE) {

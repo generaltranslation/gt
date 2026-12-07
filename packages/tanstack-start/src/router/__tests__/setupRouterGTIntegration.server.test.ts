@@ -5,7 +5,6 @@ import { initializeI18nConfig } from '@generaltranslation/react-core/pure';
 const { mockConditionStore } = vi.hoisted(() => ({
   mockConditionStore: {
     getLocale: vi.fn(() => 'fr'),
-    getEnableI18n: vi.fn(() => true),
     isLocaleRoutingEnabled: vi.fn(() => true),
   },
 }));
@@ -154,7 +153,6 @@ describe.sequential('setupRouterGTIntegration server', () => {
       app: true,
       gt: {
         locale: 'fr',
-        enableI18n: true,
         translations: { hello: 'bonjour' },
       },
     });
@@ -178,7 +176,6 @@ describe.sequential('setupRouterGTIntegration server', () => {
 
     expect(Wrap({ children: 'app' }).props.children.props).toEqual({
       locale: 'fr',
-      enableI18n: true,
       translations: { hello: 'bonjour' },
       children: 'app',
     });
@@ -199,7 +196,6 @@ describe.sequential('setupRouterGTIntegration server', () => {
       app: true,
       gt: {
         locale: 'fr',
-        enableI18n: true,
         translations: { hello: 'bonjour' },
         shell: true,
       },

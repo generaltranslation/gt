@@ -5,8 +5,7 @@ import type { SharedGTProviderProps } from 'gt-react';
 export type GTRouterState = Pick<
   SharedGTProviderProps,
   'locale' | 'translations'
-> &
-  Required<Pick<SharedGTProviderProps, 'enableI18n'>>;
+>;
 
 export type GTDehydratedRouterData<
   State extends GTRouterState = GTRouterState,

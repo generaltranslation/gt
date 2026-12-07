@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
 import type { M } from 'gt-i18n';
 import { createMessages } from 'gt-i18n/internal';
-import { useEnableI18n } from './condition-store';
 import { useTrackedTranslationResolver } from './external-store/useTrackedTranslationResolver';
 import { lookupUnderProvider } from '../i18n-store/utils/translations';
 import { useTranslationsSnapshot } from '../i18n-store/useI18nStore';
@@ -18,14 +17,12 @@ import { useTranslationConditions } from './utils';
  */
 export function useMessages(): M {
   const { locale, shouldTranslate } = useTranslationConditions();
-  const enableI18n = useEnableI18n();
   const resolveTranslation = useTrackedTranslationResolver(shouldTranslate);
   const translationsSnapshot = useTranslationsSnapshot();
   return useMemo(
     () =>
       createMessages({
         getLocale: () => locale,
-        getEnableI18n: () => enableI18n,
         lookupTranslation: lookupUnderProvider(
           locale,
           translationsSnapshot,
@@ -37,6 +34,6 @@ export function useMessages(): M {
             })
         ),
       }),
-    [locale, enableI18n, resolveTranslation, translationsSnapshot]
+    [locale, resolveTranslation, translationsSnapshot]
   );
 }

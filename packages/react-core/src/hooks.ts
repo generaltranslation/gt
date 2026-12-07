@@ -1,12 +1,7 @@
 // React hook entrypoint. This is context-capable and intentionally not
 // RSC-safe.
 
-export {
-  useLocale,
-  useEnableI18n,
-  useSetLocale,
-  useSetEnableI18n,
-} from './hooks/condition-store';
+export { useLocale, useSetLocale } from './hooks/condition-store';
 export {
   useCustomMapping,
   useDefaultLocale,

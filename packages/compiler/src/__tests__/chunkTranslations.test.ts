@@ -2488,7 +2488,6 @@ export const ready = initializeGTSPA({});`,
       ['the default locale', '', ['en-GB', 'fr']],
       ['a locale without a file', '', ['ja']],
       ['no known language', '', ['sv']],
-      ['i18n turned off', 'generaltranslation.enable-i18n=false', ['fr']],
       [
         'a cookie for the default locale',
         'generaltranslation.locale=en',

@@ -1,7 +1,6 @@
 import { getI18nConfig } from '@generaltranslation/react-core/pure';
 import { SelfLoadingGTProvider } from '@generaltranslation/react-core/components';
 import {
-  useEnableI18n,
   useLocale,
   useLocaleDirection,
 } from '@generaltranslation/react-core/hooks';
@@ -27,11 +26,7 @@ export function GTProvider(props: GTProviderProps) {
 
 /** Keeps `<html lang dir>` on the locale on screen: no server sets them here. */
 function HtmlLocale() {
-  const chosenLocale = useLocale();
-  // With i18n off the page shows source text, whatever locale is chosen.
-  const locale = useEnableI18n()
-    ? chosenLocale
-    : getI18nConfig().getDefaultLocale();
+  const locale = useLocale();
   const direction = useLocaleDirection(locale);
   // Before the browser paints, so no frame shows the new locale's text under the old language and direction.
   useLayoutEffect(() => {

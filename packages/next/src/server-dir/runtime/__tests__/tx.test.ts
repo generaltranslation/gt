@@ -34,20 +34,10 @@ describe('gt-next tx', () => {
     );
     mockGetRequestConditions.mockResolvedValue({
       _locale: 'fr',
-      _enableI18n: true,
     });
   });
 
   it('translates with the request locale', async () => {
     expect(await tx`Save`).toBe('Enregistrer');
-  });
-
-  it('renders the source when the request disables i18n', async () => {
-    mockGetRequestConditions.mockResolvedValue({
-      _locale: 'fr',
-      _enableI18n: false,
-    });
-
-    expect(await tx`Save`).toBe('Save');
   });
 });

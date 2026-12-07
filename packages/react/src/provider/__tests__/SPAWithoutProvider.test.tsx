@@ -2,12 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initializeI18nConfig } from '@generaltranslation/react-core/pure';
-import {
-  useEnableI18n,
-  useLocale,
-  useSetEnableI18n,
-  useSetLocale,
-} from '@generaltranslation/react-core/hooks';
+import { useLocale, useSetLocale } from '@generaltranslation/react-core/hooks';
 import { createOrUpdateBrowserConditionStore } from '../../condition-store/createBrowserConditionStore';
 
 // An in-memory cookie jar stands in for document.cookie, so no DOM is needed.
@@ -43,22 +38,18 @@ describe('SPA hooks without a provider', () => {
     );
     createOrUpdateBrowserConditionStore({
       locale: 'fr',
-      enableI18n: true,
       _reload: () => undefined,
     });
     let setLocale!: ReturnType<typeof useSetLocale>;
-    let setEnableI18n!: ReturnType<typeof useSetEnableI18n>;
 
     function App() {
       setLocale = useSetLocale();
-      setEnableI18n = useSetEnableI18n();
-      return <span>{`${useLocale()}:${useEnableI18n()}`}</span>;
+      return <span>{useLocale()}</span>;
     }
 
-    expect(renderToStaticMarkup(<App />)).toContain('fr:true');
+    expect(renderToStaticMarkup(<App />)).toBe('<span>fr</span>');
     setLocale('es');
-    setEnableI18n(false);
-    expect(renderToStaticMarkup(<App />)).toContain('es:false');
+    expect(renderToStaticMarkup(<App />)).toBe('<span>es</span>');
   });
 
   it('still requires a provider in server-render mode', () => {

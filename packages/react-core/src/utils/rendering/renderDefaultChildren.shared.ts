@@ -16,7 +16,6 @@ import type { RenderVariable } from '../types';
 type RenderDefaultChildrenArgs = {
   children: TaggedChildren;
   defaultLocale: string;
-  enableI18n: boolean;
 };
 
 export type { RenderDefaultChildrenArgs };
@@ -29,7 +28,6 @@ function createRenderDefaultChildren({
   return function renderDefaultChildren({
     children,
     defaultLocale,
-    enableI18n,
   }: RenderDefaultChildrenArgs): React.ReactNode {
     const handleSingleChildElement = (child: TaggedElement): ReactNode => {
       const generaltranslation = getGTTag(child);
@@ -43,7 +41,6 @@ function createRenderDefaultChildren({
           variableValue,
           variableOptions,
           locales: [defaultLocale],
-          enableI18n,
           injectionType,
         });
       }

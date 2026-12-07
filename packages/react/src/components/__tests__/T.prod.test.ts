@@ -61,11 +61,9 @@ describe('production <T> under a controlled provider', () => {
         InternalGTProvider,
         {
           locale,
-          enableI18n: true,
           translations,
           i18nStore,
           setLocale: updateLocale,
-          setEnableI18n: () => {},
         },
         createElement(MemoLabel)
       );

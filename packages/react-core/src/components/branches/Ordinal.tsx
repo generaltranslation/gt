@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useEnableI18n, useLocale } from '../../hooks/condition-store';
+import { useLocale } from '../../hooks/condition-store';
 import { renderPlural, type PluralProps } from './Plural.shared';
 import type { GTMarker } from '../../utils/marker';
 
@@ -10,7 +10,6 @@ function GtInternalOrdinal(props: PluralProps): ReactNode {
     {
       ...props,
       _locale: useLocale(),
-      _enableI18n: useEnableI18n(),
     },
     true
   );

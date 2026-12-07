@@ -14,7 +14,6 @@ import { resolveLocaleOrDefault } from '../request/localeValidation';
 
 export type AsyncConditionStoreParams = {
   getLocale?: () => Promise<string>;
-  enableI18n?: boolean;
   headerName?: string;
   cookieName?: string;
   ignorePreferredLanguages?: boolean;
@@ -45,12 +44,10 @@ export const {
  */
 export class AsyncConditionStore implements AsyncReadonlyConditionStoreInterface {
   private getLocaleFn: () => Promise<string>;
-  private enableI18n: boolean;
   private localeStore: AsyncLocalStorage<string>;
 
   constructor({
     getLocale,
-    enableI18n = true,
     headerName = defaultLocaleHeaderName,
     cookieName = defaultLocaleCookieName,
     ignorePreferredLanguages = false,
@@ -63,7 +60,6 @@ export class AsyncConditionStore implements AsyncReadonlyConditionStoreInterface
         cookieName,
         ignorePreferredLanguages,
       });
-    this.enableI18n = enableI18n;
   }
 
   async getLocale() {
@@ -72,11 +68,6 @@ export class AsyncConditionStore implements AsyncReadonlyConditionStoreInterface
     if (registeredLocale) return registeredLocale;
 
     return resolveLocaleOrDefault(await this.getLocaleFn());
-  }
-
-  async getEnableI18n(): Promise<boolean> {
-    // Technically does not need async, but good for parity
-    return this.enableI18n;
   }
 
   enterWith(locale: string) {

@@ -7,7 +7,6 @@ import { getI18nConfig } from '../setup/i18nConfig';
 
 export type Conditions = {
   locale: string;
-  enableI18n: boolean;
 };
 
 /**
@@ -19,7 +18,6 @@ export type Conditions = {
 export abstract class StoredConditionStore extends WritableConditionStore {
   /** The locale saved under `name`, then the platform's own languages. */
   protected abstract readLocale(name: string): LocaleCandidates;
-  protected abstract read(name: string): string | undefined;
   protected abstract write(name: string, value: string): void;
 
   constructor() {
@@ -29,9 +27,6 @@ export abstract class StoredConditionStore extends WritableConditionStore {
     this.locale = i18nConfig.resolveSupportedLocale(
       this.readLocale(i18nConfig.getLocaleCookieName())
     );
-    // On unless the saved value says otherwise.
-    this.enableI18n =
-      (this.read(i18nConfig.getEnableI18nCookieName()) ?? 'true') === 'true';
     // Nothing has loaded yet, so any locale but the default renders the source for now.
     if (this.locale !== i18nConfig.getDefaultLocale()) {
       markStartedInSource(this);
@@ -44,13 +39,5 @@ export abstract class StoredConditionStore extends WritableConditionStore {
     const locale = i18nConfig.resolveSupportedLocale(candidates);
     this.write(i18nConfig.getLocaleCookieName(), locale);
     this.locale = locale;
-  };
-
-  setEnableI18n = (enableI18n: boolean): void => {
-    this.write(
-      getI18nConfig().getEnableI18nCookieName(),
-      enableI18n ? 'true' : 'false'
-    );
-    this.enableI18n = enableI18n;
   };
 }

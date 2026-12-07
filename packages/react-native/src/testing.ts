@@ -33,7 +33,6 @@ export function GTProvider({ children }: GTProviderProps) {
 export {
   useCustomMapping,
   useDefaultLocale,
-  useEnableI18n,
   useFormatLocales,
   useGT,
   useLocale,
@@ -41,7 +40,6 @@ export {
   useLocaleProperties,
   useLocales,
   useMessages,
-  useSetEnableI18n,
   useSetLocale,
 } from '@generaltranslation/react-core/hooks';
 export { useLocaleSelector } from './hooks/selectors';

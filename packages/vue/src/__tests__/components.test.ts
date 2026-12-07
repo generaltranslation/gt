@@ -1120,7 +1120,6 @@ function renderReactMatrixCase(
   });
   const target = createMatrixTarget(transformation, targetValue);
   const rendered = renderReactTranslatedChildren({
-    enableI18n: true,
     locales: ['fr'],
     source: prepared.taggedSourceChildren,
     target,
@@ -1169,7 +1168,6 @@ function createReactMatrixSource(
     ...(transformation === 'branch'
       ? { value: branchName }
       : {
-          _enableI18n: true,
           _locale: 'en',
           n: 2,
         }),

@@ -4,7 +4,6 @@ import {
   setBrowserCookieValue,
 } from '../browserCookies';
 import {
-  defaultEnableI18nCookieName,
   defaultLocaleCookieName,
   defaultResetLocaleCookieName,
 } from '../cookieNames';
@@ -14,7 +13,6 @@ describe('browser cookies', () => {
 
   it('keeps the canonical GT cookie names in one dependency-free module', () => {
     expect(defaultLocaleCookieName).toBe('generaltranslation.locale');
-    expect(defaultEnableI18nCookieName).toBe('generaltranslation.enable-i18n');
     expect(defaultResetLocaleCookieName).toBe(
       'generaltranslation.locale-reset'
     );

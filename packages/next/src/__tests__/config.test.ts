@@ -234,7 +234,6 @@ describe('withGTConfig', () => {
         headersAndCookies: {
           localeHeaderName: 'x-generaltranslation-locale',
           localeCookieName: 'generaltranslation.locale',
-          enableI18nCookieName: 'generaltranslation.enable-i18n',
           referrerLocaleCookieName: 'generaltranslation.referrer-locale',
           localeRoutingEnabledCookieName:
             'generaltranslation.locale-routing-enabled',
@@ -819,7 +818,6 @@ describe('withGTConfig', () => {
         renderSettings: { timeout: expect.any(Number) },
         headersAndCookies: {
           localeCookieName: expect.any(String),
-          enableI18nCookieName: expect.any(String),
         },
         _versionId: 'version-id',
         _disableDevHotReload: true,

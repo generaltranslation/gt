@@ -15,8 +15,4 @@ export class WritableConditionStore
   setLocale = (locale: LocaleCandidates): void => {
     this.locale = getI18nConfig().resolveSupportedLocale(locale);
   };
-
-  setEnableI18n = (enableI18n: boolean): void => {
-    this.enableI18n = enableI18n;
-  };
 }

@@ -47,20 +47,15 @@ describe('react i18n config', () => {
     const config = initializeI18nConfig({ defaultLocale: 'en' });
 
     expect(config.getLocaleCookieName()).toBe('generaltranslation.locale');
-    expect(config.getEnableI18nCookieName()).toBe(
-      'generaltranslation.enable-i18n'
-    );
   });
 
   it('returns configured custom storage names', () => {
     const config = initializeI18nConfig({
       defaultLocale: 'en',
       localeCookieName: 'custom-locale',
-      enableI18nCookieName: 'custom-enable-i18n',
     });
 
     expect(config.getLocaleCookieName()).toBe('custom-locale');
-    expect(config.getEnableI18nCookieName()).toBe('custom-enable-i18n');
   });
 
   it('rejects invalid runtime render strategy values', () => {
@@ -94,9 +89,6 @@ describe('react i18n config', () => {
     });
     Object.defineProperty(bundledConfig, 'getLocaleCookieName', {
       value: () => 'custom-locale',
-    });
-    Object.defineProperty(bundledConfig, 'getEnableI18nCookieName', {
-      value: () => 'custom-enable-i18n',
     });
 
     setBaseI18nConfig(bundledConfig);

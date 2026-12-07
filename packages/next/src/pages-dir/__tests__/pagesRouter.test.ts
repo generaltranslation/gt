@@ -12,7 +12,6 @@ vi.mock('@generaltranslation/react-core/pure', async (importOriginal) => ({
     mockGetTranslationsSnapshot(...args),
 }));
 
-import { parseEnableI18n } from '../parseEnableI18n';
 import { parseLocale } from '../parseLocale';
 import { withGTServerSideProps } from '../withGTServerSideProps';
 import { withGTStaticProps } from '../withGTStaticProps';
@@ -32,52 +31,6 @@ function mockTranslationSnapshots() {
     [locale]: { hash: `${locale} translation` },
   }));
 }
-
-describe('parseEnableI18n', () => {
-  function createContext(cookies = {}): GetServerSidePropsContext {
-    return {
-      req: {
-        cookies,
-      },
-    } as GetServerSidePropsContext;
-  }
-
-  beforeEach(() => {
-    resetGTGlobals();
-    initializeI18nConfig({ defaultLocale: 'en' });
-  });
-
-  it('defaults to true without a cookie', () => {
-    expect(parseEnableI18n(createContext())).toBe(true);
-  });
-
-  it('reads the default enableI18n cookie', () => {
-    expect(
-      parseEnableI18n(
-        createContext({
-          'generaltranslation.enable-i18n': 'false',
-        })
-      )
-    ).toBe(false);
-  });
-
-  it('uses the configured enableI18n cookie name', () => {
-    resetGTGlobals();
-    initializeI18nConfig({
-      defaultLocale: 'en',
-      enableI18nCookieName: 'custom-enable-i18n',
-    });
-
-    expect(
-      parseEnableI18n(
-        createContext({
-          'custom-enable-i18n': 'false',
-          'generaltranslation.enable-i18n': 'true',
-        })
-      )
-    ).toBe(false);
-  });
-});
 
 describe('parseLocale', () => {
   const localeConfig = {
@@ -230,7 +183,6 @@ describe('withGTServerSideProps', () => {
     await expect(getServerSideProps(context)).resolves.toEqual({
       props: {
         locale: 'fr',
-        enableI18n: true,
         translations: { fr: { hash: 'fr translation' } },
       },
     });
@@ -250,29 +202,6 @@ describe('withGTServerSideProps', () => {
       props: {
         renderedAt: 'now',
         locale: 'fr',
-        enableI18n: true,
-        translations: { fr: { hash: 'fr translation' } },
-      },
-    });
-  });
-
-  it('adds enableI18n from the request cookie', async () => {
-    const getServerSideProps = withGTServerSideProps();
-
-    await expect(
-      getServerSideProps({
-        req: {
-          cookies: {
-            'generaltranslation.enable-i18n': 'false',
-          },
-        },
-        locale: 'fr',
-        defaultLocale: 'en',
-      } as GetServerSidePropsContext)
-    ).resolves.toEqual({
-      props: {
-        locale: 'fr',
-        enableI18n: false,
         translations: { fr: { hash: 'fr translation' } },
       },
     });

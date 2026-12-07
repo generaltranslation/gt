@@ -6,13 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   useGT,
   useLocale,
-  useSetEnableI18n,
   useSetLocale,
 } from '@generaltranslation/react-core/hooks';
-import {
-  defaultEnableI18nCookieName as enableI18nStoreKey,
-  defaultLocaleCookieName as localeStoreKey,
-} from 'gt-i18n/internal/cookies';
+import { defaultLocaleCookieName as localeStoreKey } from 'gt-i18n/internal/cookies';
 
 // Native storage that, like Android's, can apply a write some time after it is made.
 const native = vi.hoisted(() => ({
@@ -62,12 +58,10 @@ const loadTranslations = vi.fn(async (locale: string) => {
 });
 
 let setLocale: ReturnType<typeof useSetLocale>;
-let setEnableI18n: ReturnType<typeof useSetEnableI18n>;
 
 function Probe() {
   const t = useGT();
   setLocale = useSetLocale();
-  setEnableI18n = useSetEnableI18n();
   return <output>{`${useLocale()}:${t`Save`}`}</output>;
 }
 
@@ -186,17 +180,6 @@ describe('GTProvider', () => {
     expect(native.store.has(localeStoreKey)).toBe(false);
   });
 
-  it('lets a setter kept from an earlier render change only its own condition', async () => {
-    await render();
-    const earlierSetEnableI18n = setEnableI18n;
-    await act(async () => setLocale('fr'));
-    await act(async () => setLocale('es'));
-
-    await act(async () => earlierSetEnableI18n(false));
-
-    expect(shown()).toBe('es:Save');
-  });
-
   it('gives getLocale() the locale of the store, whatever a provider is told to render, and the saved one where it is asked for', async () => {
     native.store.set(localeStoreKey, 'es');
     setUp();
@@ -208,16 +191,5 @@ describe('GTProvider', () => {
     expect(getLocale()).toBe('es');
     native.store.set(localeStoreKey, 'de');
     expect(getLocale({ localeStoreKey })).toBe('de');
-  });
-
-  it('saves that translation is off, and starts that way the next time', async () => {
-    await render();
-
-    await act(async () => setEnableI18n(false));
-    expect(native.store.get(enableI18nStoreKey)).toBe('false');
-
-    await act(async () => root.render(null));
-    await render();
-    expect(shown()).toBe('de:Save');
   });
 });

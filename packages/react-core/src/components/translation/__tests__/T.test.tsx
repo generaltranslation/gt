@@ -55,9 +55,9 @@ describe('RscT', () => {
     const lookupTranslation = vi.fn(() => 'Bonjour');
     getLookupTranslation.mockResolvedValue(lookupTranslation);
 
-    await expect(
-      RscT({ children: 'Hello', _locale: 'fr', _enableI18n: true })
-    ).resolves.toBe('Bonjour');
+    await expect(RscT({ children: 'Hello', _locale: 'fr' })).resolves.toBe(
+      'Bonjour'
+    );
 
     expect(getLookupTranslation).toHaveBeenCalledWith('fr');
     expect(lookupTranslation).toHaveBeenCalledWith(
@@ -78,7 +78,6 @@ describe('RscT', () => {
         children: deriveContext.source,
         context: derive(context),
         _locale: 'fr',
-        _enableI18n: true,
       };
 
       await expect(RscT(props)).resolves.toBe(hash);
@@ -87,17 +86,9 @@ describe('RscT', () => {
   );
 
   it('renders source without loading translations for the default locale', async () => {
-    await expect(
-      RscT({ children: 'Hello', _locale: 'en', _enableI18n: true })
-    ).resolves.toBe('Hello');
-
-    expect(getLookupTranslation).not.toHaveBeenCalled();
-  });
-
-  it('renders source without loading translations when i18n is disabled', async () => {
-    await expect(
-      RscT({ children: 'Hello', _locale: 'fr', _enableI18n: false })
-    ).resolves.toBe('Hello');
+    await expect(RscT({ children: 'Hello', _locale: 'en' })).resolves.toBe(
+      'Hello'
+    );
 
     expect(getLookupTranslation).not.toHaveBeenCalled();
   });

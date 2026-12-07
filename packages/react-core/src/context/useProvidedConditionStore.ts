@@ -17,17 +17,14 @@ import { useEffectBeforeChildren } from './InternalGTProvider';
 const providedStores = new WeakSet<ReadonlyConditionStoreInterface>();
 let heard: string | undefined;
 
-const conditionsOf = (conditionStore: ReadonlyConditionStoreInterface) =>
-  [conditionStore.getLocale(), conditionStore.getEnableI18n()].join();
-
 /** Tells the listeners when the store answers otherwise than they last heard: after a server's change, and when a provider takes the store over or gives it back. */
 function tellOfChange(): void {
   const conditionStore = getReadonlyConditionStore();
-  const conditions = conditionsOf(conditionStore);
-  if (heard !== undefined && heard !== conditions) {
-    tellListeners(conditionStore.getLocale());
+  const locale = conditionStore.getLocale();
+  if (heard !== undefined && heard !== locale) {
+    tellListeners(locale);
   }
-  heard = providedStores.has(conditionStore) ? conditions : undefined;
+  heard = providedStores.has(conditionStore) ? locale : undefined;
 }
 
 /**
@@ -37,8 +34,7 @@ function tellOfChange(): void {
  * for its own components only.
  */
 export function useProvidedConditionStore(
-  provided: Conditions &
-    Pick<WritableConditionStoreInterface, 'setLocale' | 'setEnableI18n'>,
+  provided: Conditions & Pick<WritableConditionStoreInterface, 'setLocale'>,
   enabled: boolean
 ): void {
   const nested = useContext(getGTContext()) !== undefined;
@@ -47,9 +43,7 @@ export function useProvidedConditionStore(
   const [conditionStore] = useState<WritableConditionStoreInterface>(() => ({
     changesExternally: true,
     getLocale: () => latest.current.locale,
-    getEnableI18n: () => latest.current.enableI18n,
     setLocale: (locale) => latest.current.setLocale(locale),
-    setEnableI18n: (enableI18n) => latest.current.setEnableI18n(enableI18n),
   }));
   useEffectBeforeChildren(() => {
     latest.current = provided;
@@ -59,7 +53,7 @@ export function useProvidedConditionStore(
     const before = isReadonlyConditionStoreInitialized()
       ? getReadonlyConditionStore()
       : undefined;
-    heard = before && (heard ?? conditionsOf(before));
+    heard = before && (heard ?? before.getLocale());
     providedStores.add(conditionStore);
     setReadonlyConditionStore(conditionStore);
     return () => {

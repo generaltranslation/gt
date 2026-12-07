@@ -11,7 +11,6 @@ const {
 } = vi.hoisted(() => ({
   mockConditionStore: {
     getLocale: vi.fn(() => 'fr'),
-    getEnableI18n: vi.fn(() => true),
   },
   mockEnsureInitialized: vi.fn(),
   mockInitializeDictionaryManager: vi.fn(),
@@ -75,7 +74,6 @@ describe.sequential('compat setupRouterGTIntegration server', () => {
       app: true,
       gt: {
         locale: 'fr',
-        enableI18n: true,
         translations: { hello: 'fr' },
         dictionaries: { fr: { greeting: 'fr' } },
       },

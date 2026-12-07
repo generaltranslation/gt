@@ -19,19 +19,13 @@ initializeI18nConfig(config);
 
 function createRequest({
   locale,
-  enableI18n,
   pathname = '/',
 }: {
   locale: string;
-  enableI18n: boolean;
   pathname?: string;
 }) {
-  const cookies = [
-    `generaltranslation.locale=${locale}`,
-    `generaltranslation.enable-i18n=${String(enableI18n)}`,
-  ];
   return new Request(`https://example.com${pathname}`, {
-    headers: { cookie: cookies.join('; ') },
+    headers: { cookie: `generaltranslation.locale=${locale}` },
   });
 }
 
@@ -54,7 +48,7 @@ describe('AsyncLocalConditionStore', () => {
       localeRouting: true,
     });
     vi.mocked(getRequest).mockReturnValueOnce(
-      createRequest({ locale: 'es', enableI18n: true, pathname: '/fr/about' })
+      createRequest({ locale: 'es', pathname: '/fr/about' })
     );
 
     expect(conditionStore.getLocale()).toBe('fr');
@@ -63,7 +57,7 @@ describe('AsyncLocalConditionStore', () => {
   it('ignores path locales when locale routing is disabled', () => {
     const conditionStore = new AsyncLocalConditionStore(config);
     vi.mocked(getRequest).mockReturnValueOnce(
-      createRequest({ locale: 'es', enableI18n: true, pathname: '/fr/about' })
+      createRequest({ locale: 'es', pathname: '/fr/about' })
     );
 
     expect(conditionStore.getLocale()).toBe('es');
@@ -71,15 +65,11 @@ describe('AsyncLocalConditionStore', () => {
 
   it('resolves conditions once per Start request', () => {
     const conditionStore = new AsyncLocalConditionStore(config);
-    const request = createRequest({
-      locale: 'fr',
-      enableI18n: false,
-    });
+    const request = createRequest({ locale: 'fr' });
     vi.mocked(getRequest).mockReturnValue(request);
     vi.mocked(setCookie).mockClear();
 
     expect(conditionStore.getLocale()).toBe('fr');
-    expect(conditionStore.getEnableI18n()).toBe(false);
     expect(setCookie).toHaveBeenCalledTimes(1);
 
     vi.mocked(getRequest).mockReset();
@@ -87,18 +77,16 @@ describe('AsyncLocalConditionStore', () => {
 
   it('resolves each Start request to its own conditions', () => {
     const conditionStore = new AsyncLocalConditionStore(config);
-    const frenchRequest = createRequest({ locale: 'fr', enableI18n: true });
-    const spanishRequest = createRequest({ locale: 'es', enableI18n: false });
+    const frenchRequest = createRequest({ locale: 'fr' });
+    const spanishRequest = createRequest({ locale: 'es' });
     vi.mocked(setCookie).mockClear();
 
     vi.mocked(getRequest).mockReturnValue(frenchRequest);
     expect(conditionStore.getLocale()).toBe('fr');
     vi.mocked(getRequest).mockReturnValue(spanishRequest);
     expect(conditionStore.getLocale()).toBe('es');
-    expect(conditionStore.getEnableI18n()).toBe(false);
     vi.mocked(getRequest).mockReturnValue(frenchRequest);
     expect(conditionStore.getLocale()).toBe('fr');
-    expect(conditionStore.getEnableI18n()).toBe(true);
 
     // Repeated reads reuse each request's resolved conditions.
     expect(setCookie).toHaveBeenCalledTimes(2);
@@ -116,9 +104,7 @@ describe('AsyncLocalConditionStore', () => {
       /^gt-tanstack-start Error: Cannot read GT request state outside a request scope/
     );
 
-    vi.mocked(getRequest).mockReturnValueOnce(
-      createRequest({ locale: 'es', enableI18n: true })
-    );
+    vi.mocked(getRequest).mockReturnValueOnce(createRequest({ locale: 'es' }));
     expect(conditionStore.getLocale()).toBe('es');
 
     vi.mocked(getRequest).mockReset();
