@@ -1,4 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { createServer, type AddressInfo } from 'node:net';
 import { performance } from 'node:perf_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
 import { benchmarkLocale, type BuiltApp } from './app.ts';
@@ -49,17 +51,17 @@ const requestHeaders = { 'accept-language': benchmarkLocale };
 /** The app template's route handler, which renders no GT code and is never a measured page. */
 export const readinessPath = '/health';
 
-/** Polls the readiness route until it answers, for up to a minute or until `isRunning` turns false. */
+/** Polls the readiness route, for up to a minute or until `isRunning` turns false, until it answers with this server's `token`. */
 export async function waitUntilReady(
   origin: string,
-  isRunning: () => boolean
+  isRunning: () => boolean,
+  token: string
 ): Promise<boolean> {
   const deadline = Date.now() + 60_000;
   while (Date.now() < deadline && isRunning()) {
     try {
       const response = await fetch(`${origin}${readinessPath}`);
-      await response.arrayBuffer();
-      if (response.ok) return true;
+      if (response.ok && (await response.text()) === token) return true;
     } catch {
       // The server is not listening yet.
     }
@@ -68,10 +70,24 @@ export async function waitUntilReady(
   return false;
 }
 
+function findFreePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const { port } = probe.address() as AddressInfo;
+      probe.close(() => resolve(port));
+    });
+  });
+}
+
+/** Starts `next start` on `port`, or on a free port when it is left out. */
 export async function startServer(
   app: BuiltApp,
-  port: number
+  fixedPort: number | undefined
 ): Promise<Server> {
+  const port = fixedPort ?? (await findFreePort());
+  const token = randomUUID();
   const child = spawn(
     'node',
     ['node_modules/next/dist/bin/next', 'start', '-p', String(port)],
@@ -81,6 +97,7 @@ export async function startServer(
         ...process.env,
         NODE_ENV: 'production',
         NEXT_TELEMETRY_DISABLED: '1',
+        GT_BENCH_SERVER_TOKEN: token,
       },
       stdio: ['ignore', 'ignore', 'pipe'],
     }
@@ -91,7 +108,7 @@ export async function startServer(
     process.stderr.write(chunk);
   });
   const origin = `http://127.0.0.1:${port}`;
-  if (await waitUntilReady(origin, () => child.exitCode === null)) {
+  if (await waitUntilReady(origin, () => child.exitCode === null, token)) {
     return {
       ref: app.ref.name,
       diagnosticSources: diagnosticSources(app),

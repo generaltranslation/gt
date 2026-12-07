@@ -52,21 +52,21 @@ tree, uncommitted changes included. The report is printed and written to
 
 ## Options
 
-| Flag                    | Default                    | Meaning                                                                     |
-| ----------------------- | -------------------------- | --------------------------------------------------------------------------- |
-| `--base <ref>`          | `origin/samsara`           | Compare against the merge base of this ref and `HEAD`                       |
-| `--rounds <n>`          | `5`                        | Rounds of fresh processes                                                   |
-| `--pairs <n>`           | `30`                       | Base/head request pairs per page per round                                  |
-| `--warmup <n>`          | `20`                       | Unmeasured requests per page per server per round                           |
-| `--node-samples <n>`    | `25`                       | Timed batches per node process                                              |
-| `--threshold <percent>` | `10`                       | Flag slowdowns above this                                                   |
-| `--only <id,...>`       | all                        | Run only these benchmarks                                                   |
-| `--work-dir <dir>`      | `$TMPDIR/gt-runtime-bench` | Where worktrees, tarballs, apps and results go                              |
-| `--out <dir>`           | `<work dir>/results`       | Where the report goes                                                       |
-| `--install-head`        | off                        | Run `pnpm install` in the head checkout first                               |
-| `--keep-base`           | off                        | Keep the base worktree for the next run                                     |
-| `--skip-build`          | off                        | Measure the apps of the last completed build in the work dir, with its refs |
-| `--port <n>`            | `3901`                     | Base server port; the head uses the next one                                |
+| Flag                    | Default                                    | Meaning                                                                     |
+| ----------------------- | ------------------------------------------ | --------------------------------------------------------------------------- |
+| `--base <ref>`          | `origin/samsara`                           | Compare against the merge base of this ref and `HEAD`                       |
+| `--rounds <n>`          | `5`                                        | Rounds of fresh processes                                                   |
+| `--pairs <n>`           | `30`                                       | Base/head request pairs per page per round                                  |
+| `--warmup <n>`          | `20`                                       | Unmeasured requests per page per server per round                           |
+| `--node-samples <n>`    | `25`                                       | Timed batches per node process                                              |
+| `--threshold <percent>` | `10`                                       | Flag slowdowns above this                                                   |
+| `--only <id,...>`       | all                                        | Run only these benchmarks                                                   |
+| `--work-dir <dir>`      | `$TMPDIR/gt-runtime-bench-<checkout hash>` | Where worktrees, tarballs, apps and results go; one run at a time           |
+| `--out <dir>`           | `<work dir>/results`                       | Where the report goes                                                       |
+| `--install-head`        | off                                        | Run `pnpm install` in the head checkout first                               |
+| `--keep-base`           | off                                        | Keep the base worktree for the next run                                     |
+| `--skip-build`          | off                                        | Measure the apps of the last completed build in the work dir, with its refs |
+| `--port <n>`            | a free port per server                     | Base server port; the head uses the next one                                |
 
 ## Benchmarks
 

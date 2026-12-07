@@ -119,12 +119,16 @@ it('probes readiness without rendering a measured page', async () => {
     }
     response
       .writeHead(200, { connection: 'close' })
-      .end(`<p>${translationMarker}Hello</p>`);
+      .end(
+        request.url === '/health' ? 'token' : `<p>${translationMarker}Hello</p>`
+      );
   });
   await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve));
   const origin = `http://127.0.0.1:${(http.address() as AddressInfo).port}`;
   try {
-    await waitUntilReady(origin, () => true);
+    await expect(waitUntilReady(origin, () => true, 'token')).resolves.toBe(
+      true
+    );
     expect(stderr).toEqual([]);
   } finally {
     http.close();
@@ -168,5 +172,21 @@ it('fails a page whose timed responses fall back to source text', async () => {
     ).rejects.toThrow('rendered 0 of 1 messages translated on head');
   } finally {
     for (const listener of listeners) listener.close();
+  }
+});
+
+it("does not take another run's server on the same port as ready", async () => {
+  const http = createServer((_, response) =>
+    response.writeHead(200, { connection: 'close' }).end('another-run')
+  );
+  await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve));
+  const origin = `http://127.0.0.1:${(http.address() as AddressInfo).port}`;
+  let polls = 0;
+  try {
+    await expect(
+      waitUntilReady(origin, () => ++polls < 3, 'this-run')
+    ).resolves.toBe(false);
+  } finally {
+    http.close();
   }
 });

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -24,6 +25,7 @@ import {
 import { renderMarkdown, summarize } from './harness/report.ts';
 import {
   forgetSavedBuild,
+  lockWorkDir,
   readSavedBuild,
   saveBuild,
 } from './harness/savedBuild.ts';
@@ -43,7 +45,7 @@ const { values: options } = parseArgs({
     out: { type: 'string' },
     'install-head': { type: 'boolean', default: false },
     'skip-build': { type: 'boolean', default: false },
-    port: { type: 'string', default: '3901' },
+    port: { type: 'string' },
     'keep-base': { type: 'boolean', default: false },
   },
 });
@@ -51,7 +53,10 @@ const { values: options } = parseArgs({
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const workDir = resolve(
   options['work-dir'] ??
-    join(process.env.RUNNER_TEMP ?? tmpdir(), 'gt-runtime-bench')
+    join(
+      process.env.RUNNER_TEMP ?? tmpdir(),
+      `gt-runtime-bench-${createHash('sha256').update(repoRoot).digest('hex').slice(0, 8)}`
+    )
 );
 const outDir = resolve(options.out ?? join(workDir, 'results'));
 const rounds = Number(options.rounds);
@@ -63,10 +68,9 @@ const settings: MeasureSettings = {
 };
 const benchmarks = await loadBenchmarks(options.only?.split(','));
 const baseRoot = join(workDir, 'base-src');
-const ports: Record<RefName, number> = {
-  base: Number(options.port),
-  head: Number(options.port) + 1,
-};
+const ports: Record<RefName, number | undefined> = options.port
+  ? { base: Number(options.port), head: Number(options.port) + 1 }
+  : { base: undefined, head: undefined };
 
 function storedApp(ref: PreparedRef): BuiltApp {
   const dir = join(workDir, ref.name, 'app');
@@ -189,6 +193,7 @@ async function measureAll(
 
 async function main(): Promise<void> {
   const started = Date.now();
+  process.once('exit', lockWorkDir(workDir));
   const saved = options['skip-build']
     ? readSavedBuild(
         workDir,

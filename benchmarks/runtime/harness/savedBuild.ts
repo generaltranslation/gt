@@ -1,4 +1,10 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import type { PreparedRef } from './refs.ts';
 import type { RefName } from './types.ts';
@@ -39,4 +45,31 @@ export function readSavedBuild(
     );
   }
   return build;
+}
+
+function isRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+/** Claims `workDir` for this process until the returned release runs, or throws when a live run holds it. */
+export function lockWorkDir(workDir: string): () => void {
+  mkdirSync(workDir, { recursive: true });
+  const path = join(workDir, 'run.lock');
+  try {
+    writeFileSync(path, String(process.pid), { flag: 'wx' });
+  } catch {
+    const owner = Number(readFileSync(path, 'utf8'));
+    if (isRunning(owner)) {
+      throw new Error(
+        `Another run (pid ${owner}) is using ${workDir}; wait for it or pass another --work-dir`
+      );
+    }
+    writeFileSync(path, String(process.pid));
+  }
+  return () => rmSync(path, { force: true });
 }
