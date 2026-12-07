@@ -25,14 +25,14 @@ import type {
  * <GTProvider {...pageProps}><Component {...pageProps} /></GTProvider>
  */
 export function GTProvider(
-  _:
-    | (Partial<ClientGTProviderProps> & { children?: ReactNode })
-    | RscGTProviderProps
+  _: GTProviderProps & { children?: ReactNode }
 ): ReactNode {
   throw new Error(typesFileError);
 }
 
-export type GTProviderProps = Partial<ClientGTProviderProps>;
+export type GTProviderProps =
+  | Partial<ClientGTProviderProps>
+  | RscGTProviderProps;
 
 /**
  * Wraps a Pages Router `getServerSideProps` function and adds the resolved GT
