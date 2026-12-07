@@ -1452,6 +1452,30 @@ describe('GTSegment', () => {
     expect(shown()).toBe('Speichern|Hello, Bo!');
   });
 
+  it('renders in the browser only what a partial provider holds, though a full provider put the whole locale in the cache', async () => {
+    root = createRoot(container);
+    await act(async () =>
+      root!.render(
+        <GTProvider locale='de' translations={{ de: catalogs.de }}>
+          <SaveAndGreet />
+        </GTProvider>
+      )
+    );
+    expect(shown()).toBe('Speichern|Hallo, Bo!');
+
+    await act(async () =>
+      root!.render(
+        <GTProvider locale='de' translations={{ de: {} }} _partialTranslations>
+          <GTSegment locale='de' translations={{ [key]: 'Sichern' }}>
+            <SaveAndGreet />
+          </GTSegment>
+        </GTProvider>
+      )
+    );
+
+    expect(shown()).toBe('Sichern|Hello, Bo!');
+  });
+
   it('keeps its translations to its children in the browser, so a part that hydrates later renders what the server did', async () => {
     const tree = (later: boolean) => (
       <GTProvider locale='de' translations={{ de: {} }} _partialTranslations>

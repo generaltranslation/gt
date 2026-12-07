@@ -100,7 +100,7 @@ export class I18nStore {
 
   // ----- Listener Utilities ----- //
 
-  private emitTranslateEvent(event: TranslateLookup): void {
+  protected emitTranslateEvent(event: TranslateLookup): void {
     this.translateListeners.forEach((listener) => listener(event));
   }
 }
@@ -115,16 +115,31 @@ export class LoadedI18nStore extends I18nStore {
 }
 
 /**
- * The store of a server render whose provider holds only part of a locale. It
- * finds only what the provider and its segments hold, which is what the
- * browser is sent, and not the rest of the server's cache, so the HTML matches
- * the first render in the browser.
+ * The store of a provider that holds only part of a locale, on the server and
+ * in the browser. It finds what the provider and its segments hold, and in the
+ * shared cache only what it has translated itself under dev hot reload, so a
+ * render shows the same text whatever else the cache holds.
  */
 export class SnapshotOnlyI18nStore extends I18nStore {
+  private translated = new Set<string>();
+
   getTranslateSnapshot = <T extends Content>(
     lookup: TranslateLookup<T>,
     translationsSnapshot: Record<Locale, Record<Hash, Content>> = {}
-  ): TranslateSnapshot<T> => lookupTranslation(translationsSnapshot, lookup);
+  ): TranslateSnapshot<T> =>
+    lookupTranslation(translationsSnapshot, lookup) ??
+    (this.translated.has(getTranslateListenerKey(lookup))
+      ? getReactI18nCache().lookupTranslation<T>(
+          lookup.locale,
+          lookup.content,
+          lookup.options
+        )
+      : undefined);
+
+  protected emitTranslateEvent(event: TranslateLookup): void {
+    this.translated.add(getTranslateListenerKey(event));
+    super.emitTranslateEvent(event);
+  }
 }
 
 class SourceOnlyI18nStore extends I18nStore {

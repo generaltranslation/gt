@@ -30,8 +30,8 @@ export type SharedGTProviderProps = Omit<
     _syncConditions?: boolean;
     /**
      * @internal Whether `translations` holds only part of the locale, with
-     * `<GTSegment>`s adding the rest. A server render then finds only what
-     * the browser is sent.
+     * `<GTSegment>`s adding the rest. Its renders then find only what it and
+     * its segments hold, not what other providers put in the shared cache.
      * @default false
      */
     _partialTranslations?: boolean;
