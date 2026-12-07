@@ -79,13 +79,16 @@ pub fn page_id(filename: &str, cwd: &str, config: &PageSegmentsConfig) -> Option
 }
 
 /// The file name as the plugin receives it, with `/` separators and without
-/// the extension: the build step matches it to the key of the page's entry,
-/// whatever the id guessed.
+/// its last extension, as Turbopack keys the page's entry: the build step
+/// matches it to that key, whatever the id guessed.
 fn page_file(filename: &str) -> String {
   let filename = filename.replace('\\', "/");
-  match filename.rsplit_once('/') {
-    Some((directory, _)) => format!("{directory}/page"),
-    None => "page".to_string(),
+  let (directory, basename) = filename.rsplit_once('/').unwrap_or(("", &filename));
+  let stem = basename.rsplit_once('.').map_or(basename, |(stem, _)| stem);
+  if directory.is_empty() {
+    stem.to_string()
+  } else {
+    format!("{directory}/{stem}")
   }
 }
 
@@ -690,7 +693,7 @@ mod tests {
       ),
       (
         "/repo/apps/web/app/page.page.tsx",
-        "/repo/apps/web/app/page",
+        "/repo/apps/web/app/page.page",
       ),
       (
         "apps\\web\\app\\orders\\page.tsx",
