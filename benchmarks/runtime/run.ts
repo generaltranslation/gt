@@ -6,13 +6,11 @@ import { parseArgs } from 'node:util';
 import { buildApp, nodeProgramPath, type BuiltApp } from './harness/app.ts';
 import { log, section } from './harness/exec.ts';
 import {
-  checkPages,
-  measureHttp,
+  measurePage,
   measureNode,
   startAll,
   startServer,
   stopServer,
-  warmUp,
   type MeasureSettings,
   type Server,
 } from './harness/measure.ts';
@@ -158,9 +156,9 @@ async function measureAll(
           if (result.error || result.measure.kind !== 'http') continue;
           const measure = result.measure;
           try {
-            if (round === 0) await checkPages(Object.values(servers), measure);
-            await warmUp(Object.values(servers), measure, settings);
-            result.rounds.push(await measureHttp(servers, measure, settings));
+            result.rounds.push(
+              await measurePage(servers, measure, settings, round === 0)
+            );
             log(`  ${result.benchmarkId} › ${measure.label}`);
           } catch (error) {
             result.error =

@@ -4,9 +4,11 @@ import { expect, it } from 'vitest';
 import {
   checkPage,
   logsGTDiagnostic,
+  measurePage,
   startAll,
   type Server,
 } from '../measure.ts';
+import type { HttpMeasure } from '../types.ts';
 import { translationMarker } from '../pseudoTranslate.ts';
 
 it('stops the servers that started when a later one fails to start', async () => {
@@ -38,7 +40,9 @@ it.each([
 
 it('fails a page whose first render, made by the readiness probe, logged a GT diagnostic', async () => {
   const http = createServer((_, response) =>
-    response.end(`<p>${translationMarker}Hello</p>`)
+    response
+      .writeHead(200, { connection: 'close' })
+      .end(`<p>${translationMarker}Hello</p>`)
   );
   await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve));
   const { port } = http.address() as AddressInfo;
@@ -53,6 +57,54 @@ it('fails a page whose first render, made by the readiness probe, logged a GT di
     await expect(
       checkPage(server, { kind: 'http', label: 'page', path: '/', messages: 1 })
     ).rejects.toThrow('logged a GT diagnostic');
+  } finally {
+    http.close();
+  }
+});
+
+it('fails the page whose warmup logged a GT diagnostic, not the next page', async () => {
+  const servers = {
+    base: { ref: 'base', stderr: [] as string[], checkedLog: 0 },
+    head: { ref: 'head', stderr: [] as string[], checkedLog: 0 },
+  };
+  let rscRequests = 0;
+  const http = createServer((request, response) => {
+    if (request.url === '/t-rsc' && ++rscRequests > 2) {
+      for (const server of Object.values(servers)) {
+        server.stderr.push('gt-next: No locale could be determined.\n');
+      }
+    }
+    response
+      .writeHead(200, { connection: 'close' })
+      .end(`<p>${translationMarker}Hello</p>`);
+  });
+  await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve));
+  const { port } = http.address() as AddressInfo;
+  for (const server of Object.values(servers)) {
+    Object.assign(server, {
+      origin: `http://127.0.0.1:${port}`,
+      diagnosticSources: ['gt-next'],
+    });
+  }
+  const page = (path: string): HttpMeasure => ({
+    kind: 'http',
+    label: path,
+    path,
+    messages: 1,
+  });
+  const settings = { httpPairs: 1, httpWarmup: 1, nodeSamples: 1 };
+  const measure = (path: string) =>
+    measurePage(
+      servers as unknown as Record<'base' | 'head', Server>,
+      page(path),
+      settings,
+      true
+    );
+  try {
+    await expect(measure('/t-rsc')).rejects.toThrow(
+      '/t-rsc logged a GT diagnostic'
+    );
+    await expect(measure('/t-client')).resolves.toBeDefined();
   } finally {
     http.close();
   }

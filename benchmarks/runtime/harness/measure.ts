@@ -129,6 +129,19 @@ async function request(server: Server, path: string): Promise<number> {
   return elapsed;
 }
 
+async function readNewLog(server: Server): Promise<string> {
+  await delay(100);
+  const log = server.stderr.slice(server.checkedLog).join('');
+  server.checkedLog = server.stderr.length;
+  return log;
+}
+
+async function checkLog(server: Server, path: string): Promise<void> {
+  if (logsGTDiagnostic(await readNewLog(server), server.diagnosticSources)) {
+    throw new Error(`${path} logged a GT diagnostic on ${server.ref}`);
+  }
+}
+
 /** Throws unless the page renders every message translated and logs no GT diagnostic. */
 export async function checkPage(
   server: Server,
@@ -138,9 +151,7 @@ export async function checkPage(
     headers: requestHeaders,
   });
   const body = await response.text();
-  await delay(100);
-  const log = server.stderr.slice(server.checkedLog).join('');
-  server.checkedLog = server.stderr.length;
+  const log = await readNewLog(server);
   if (response.status !== 200) {
     throw new Error(`${path} answered ${response.status} on ${server.ref}`);
   }
@@ -155,21 +166,19 @@ export async function checkPage(
   }
 }
 
-/** Checks the page on every server, so each server's log is read for this page, then throws the first failure. */
-export async function checkPages(
+/** Runs `check` on every server, so each server's log is read for this page, then throws the first failure. */
+async function checkEvery(
   servers: Server[],
-  measure: HttpMeasure
+  check: (server: Server) => Promise<void>
 ): Promise<void> {
   const failures: unknown[] = [];
   for (const server of servers) {
-    await checkPage(server, measure).catch((error: unknown) =>
-      failures.push(error)
-    );
+    await check(server).catch((error: unknown) => failures.push(error));
   }
   if (failures.length > 0) throw failures[0];
 }
 
-export async function warmUp(
+async function warmUp(
   servers: Server[],
   measure: HttpMeasure,
   settings: MeasureSettings
@@ -180,7 +189,7 @@ export async function warmUp(
 }
 
 /** Requests the page from both servers in pairs, in a random order within each pair. */
-export async function measureHttp(
+async function measureHttp(
   servers: Record<RefName, Server>,
   measure: HttpMeasure,
   settings: MeasureSettings
@@ -194,6 +203,28 @@ export async function measureHttp(
     }
   }
   return samples;
+}
+
+/** Warms up and times one page on both servers, checking its render first when `checkRender` is set and failing it on any GT diagnostic its requests logged. */
+export async function measurePage(
+  servers: Record<RefName, Server>,
+  measure: HttpMeasure,
+  settings: MeasureSettings,
+  checkRender: boolean
+): Promise<Record<RefName, number[]>> {
+  const all = Object.values(servers);
+  if (checkRender) {
+    await checkEvery(all, (server) => checkPage(server, measure));
+  }
+  try {
+    await warmUp(all, measure, settings);
+    const samples = await measureHttp(servers, measure, settings);
+    await checkEvery(all, (server) => checkLog(server, measure.path));
+    return samples;
+  } catch (error) {
+    await Promise.all(all.map(readNewLog));
+    throw error;
+  }
 }
 
 /** Runs the measure's program in a fresh process. */
