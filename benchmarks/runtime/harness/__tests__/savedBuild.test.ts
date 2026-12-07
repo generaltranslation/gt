@@ -1,7 +1,8 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, symlinkSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, expect, it } from 'vitest';
+import type { Benchmark } from '../types.ts';
 import {
   forgetSavedBuild,
   lockWorkDir,
@@ -18,14 +19,18 @@ it('refuses to measure apps that no completed build in the work dir holds', () =
     refs: { base: { ...ref, name: 'base' }, head: { ...ref, name: 'head' } },
     benchmarks: ['t-rsc'],
     unavailable: {},
+    measures: {},
   });
-  expect(() => readSavedBuild(workDir, ['t-rsc', 'middleware'])).toThrow(
-    'has no middleware'
-  );
+  expect(() =>
+    readSavedBuild(workDir, [
+      { id: 't-rsc' },
+      { id: 'middleware' },
+    ] as Benchmark[])
+  ).toThrow('has no middleware');
   forgetSavedBuild(workDir);
-  expect(() => readSavedBuild(workDir, ['t-rsc'])).toThrow(
-    'holds no completed build'
-  );
+  expect(() =>
+    readSavedBuild(workDir, [{ id: 't-rsc' }] as Benchmark[])
+  ).toThrow('holds no completed build');
 });
 
 it('lets only one run hold a work dir at a time', async () => {
@@ -35,4 +40,38 @@ it('lets only one run hold a work dir at a time', async () => {
   await (
     await lockWorkDir(workDir)
   )();
+});
+
+it('treats a symlink to a held work dir as the same work dir', async () => {
+  const link = `${workDir}-link`;
+  symlinkSync(workDir, link);
+  const release = await lockWorkDir(workDir);
+  try {
+    await expect(lockWorkDir(link)).rejects.toThrow('is using');
+  } finally {
+    await release();
+    unlinkSync(link);
+  }
+});
+
+it('refuses to replay a build whose measures changed since', () => {
+  const measure = {
+    kind: 'node',
+    label: 'mix',
+    entry: 'node/mix/bench.ts',
+    operations: 8,
+    operation: 'request',
+  } as const;
+  const ref = { label: 'abc1234', root: '/repo', tarballs: {} };
+  saveBuild(workDir, {
+    refs: { base: { ...ref, name: 'base' }, head: { ...ref, name: 'head' } },
+    benchmarks: ['mix'],
+    unavailable: {},
+    measures: { mix: [measure] },
+  });
+  expect(() =>
+    readSavedBuild(workDir, [
+      { id: 'mix', measures: [{ ...measure, operations: 300 }] },
+    ] as unknown as Benchmark[])
+  ).toThrow('mix changed since');
 });

@@ -1,6 +1,7 @@
 import { readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { selectBenchmarkIds } from './options.ts';
 import type { Benchmark } from './types.ts';
 
 const scenariosDir = join(
@@ -11,10 +12,12 @@ const scenariosDir = join(
 
 /** Imports `scenarios/<id>.ts` for each benchmark id, or every scenario when `only` is left out. */
 export async function loadBenchmarks(only?: string[]): Promise<Benchmark[]> {
-  const ids = readdirSync(scenariosDir, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name.endsWith('.ts'))
-    .map((entry) => entry.name.slice(0, -'.ts'.length))
-    .filter((id) => !only || only.includes(id));
+  const ids = selectBenchmarkIds(
+    readdirSync(scenariosDir, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.endsWith('.ts'))
+      .map((entry) => entry.name.slice(0, -'.ts'.length)),
+    only
+  );
   const benchmarks = await Promise.all(
     ids.map(async (id) => {
       const module = (await import(

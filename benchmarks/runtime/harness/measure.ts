@@ -7,7 +7,12 @@ import { benchmarkLocale, type BuiltApp } from './app.ts';
 import { resultPrefix } from './bench-kit/node.ts';
 import { capture, log } from './exec.ts';
 import { countRenderedTranslations } from './pseudoTranslate.ts';
-import type { HttpMeasure, NodeMeasure, RefName } from './types.ts';
+import type {
+  HttpMeasure,
+  MeasureResult,
+  NodeMeasure,
+  RefName,
+} from './types.ts';
 
 export type MeasureSettings = {
   /** Paired requests per page per round. */
@@ -118,8 +123,12 @@ export async function startServer(
       checkedLog: 0,
     };
   }
+  const exitCode = child.exitCode;
   child.kill('SIGKILL');
-  throw new Error(`The ${app.ref.name} server on port ${port} did not start`);
+  const lastLine = stderr.join('').trim().split('\n').at(-1)?.slice(0, 160);
+  throw new Error(
+    `${app.ref.name} server failed to start: ${exitCode === null ? `no answer on ${readinessPath} within a minute` : `next start exited with ${exitCode}`}${lastLine ? ` (${lastLine.replaceAll('|', '/')})` : ''}`
+  );
 }
 
 export async function startAll<T>(
@@ -272,6 +281,44 @@ export async function measurePage(
   } catch (error) {
     await Promise.all(all.map(readNewLog));
     throw error;
+  }
+}
+
+/** Starts a fresh pair of servers and measures each page on them. */
+export async function measurePages(
+  start: () => Promise<Record<RefName, Server>>,
+  results: MeasureResult[],
+  settings: MeasureSettings,
+  checkRender: boolean
+): Promise<void> {
+  if (results.every((result) => result.error)) return;
+  let servers: Record<RefName, Server>;
+  try {
+    servers = await start();
+  } catch (error) {
+    for (const result of results) {
+      result.error ??= `not comparable: ${error instanceof Error ? error.message : String(error)}`;
+      log(`  ${result.benchmarkId} › ${result.measure.label}: ${result.error}`);
+    }
+    return;
+  }
+  try {
+    for (const result of results) {
+      if (result.error || result.measure.kind !== 'http') continue;
+      const measure = result.measure;
+      try {
+        result.rounds.push(
+          await measurePage(servers, measure, settings, checkRender)
+        );
+        log(`  ${result.benchmarkId} › ${measure.label}`);
+      } catch (error) {
+        result.error = error instanceof Error ? error.message : String(error);
+        log(`  ${result.benchmarkId} › ${measure.label}: ${result.error}`);
+      }
+    }
+  } finally {
+    await stopServer(servers.base);
+    await stopServer(servers.head);
   }
 }
 

@@ -5,11 +5,12 @@ import {
   checkPage,
   logsGTDiagnostic,
   measurePage,
+  measurePages,
   startAll,
   waitUntilReady,
   type Server,
 } from '../measure.ts';
-import type { HttpMeasure } from '../types.ts';
+import type { HttpMeasure, MeasureResult } from '../types.ts';
 import { translationMarker } from '../pseudoTranslate.ts';
 
 it('stops the servers that started when a later one fails to start', async () => {
@@ -189,4 +190,23 @@ it("does not take another run's server on the same port as ready", async () => {
   } finally {
     http.close();
   }
+});
+
+it('marks the pages not comparable when a server fails to start, instead of stopping the run', async () => {
+  const result: MeasureResult = {
+    benchmarkId: 't-rsc',
+    measure: { kind: 'http', label: 'page', path: '/t-rsc', messages: 1 },
+    rounds: [],
+  };
+  await measurePages(
+    async () => {
+      throw new Error('base server failed to start: next start exited with 1');
+    },
+    [result],
+    { httpPairs: 1, httpWarmup: 1, nodeSamples: 1 },
+    true
+  );
+  expect(result.error).toBe(
+    'not comparable: base server failed to start: next start exited with 1'
+  );
 });

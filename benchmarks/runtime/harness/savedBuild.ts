@@ -1,15 +1,24 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer } from 'node:net';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import type { PreparedRef } from './refs.ts';
-import type { RefName } from './types.ts';
+import type { Benchmark, Measure, RefName } from './types.ts';
 
 /** A work dir's completed build: the refs its apps were built from, the benchmarks they hold, and why the others could not be built. */
 export type SavedBuild = {
   refs: Record<RefName, PreparedRef>;
   benchmarks: string[];
   unavailable: Record<string, string>;
+  /** Each built benchmark's measures, which a replay must match. */
+  measures: Record<string, Measure[]>;
 };
 
 function savedBuildPath(workDir: string): string {
@@ -26,8 +35,9 @@ export function saveBuild(workDir: string, build: SavedBuild): void {
 
 export function readSavedBuild(
   workDir: string,
-  benchmarkIds: string[]
+  benchmarks: Benchmark[]
 ): SavedBuild {
+  const benchmarkIds = benchmarks.map((benchmark) => benchmark.id);
   const path = savedBuildPath(workDir);
   if (!existsSync(path)) {
     throw new Error(
@@ -43,6 +53,16 @@ export function readSavedBuild(
       `The build in ${workDir} has no ${missing.join(', ')}; run without --skip-build`
     );
   }
+  const changed = benchmarks.filter(
+    ({ id, measures }) =>
+      build.benchmarks.includes(id) &&
+      JSON.stringify(measures) !== JSON.stringify(build.measures[id])
+  );
+  if (changed.length > 0) {
+    throw new Error(
+      `${changed.map(({ id }) => id).join(', ')} changed since the build in ${workDir}; run without --skip-build`
+    );
+  }
   return build;
 }
 
@@ -50,7 +70,8 @@ export function readSavedBuild(
 export async function lockWorkDir(
   workDir: string
 ): Promise<() => Promise<void>> {
-  const digest = createHash('sha256').update(resolve(workDir)).digest();
+  mkdirSync(workDir, { recursive: true });
+  const digest = createHash('sha256').update(realpathSync(workDir)).digest();
   const port = 20_000 + (digest.readUInt32BE(0) % 10_000);
   const server = createServer();
   try {

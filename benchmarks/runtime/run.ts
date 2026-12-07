@@ -12,13 +12,12 @@ import {
 } from './harness/app.ts';
 import { failureReason, log, section } from './harness/exec.ts';
 import {
-  measurePage,
+  measurePages,
   measureNode,
   startAll,
   startServer,
   stopServer,
   type MeasureSettings,
-  type Server,
 } from './harness/measure.ts';
 import {
   checkoutRef,
@@ -36,6 +35,7 @@ import {
   readSavedBuild,
   saveBuild,
 } from './harness/savedBuild.ts';
+import { parseCount } from './harness/options.ts';
 import { loadBenchmarks } from './harness/scenarios.ts';
 import type { MeasureResult, RefName } from './harness/types.ts';
 
@@ -67,12 +67,12 @@ const workDir = resolve(
     )
 );
 const outDir = resolve(options.out ?? join(workDir, 'results'));
-const rounds = Number(options.rounds);
+const rounds = parseCount('--rounds', options.rounds);
 const threshold = Number(options.threshold);
 const settings: MeasureSettings = {
-  httpPairs: Number(options.pairs),
-  httpWarmup: Number(options.warmup),
-  nodeSamples: Number(options['node-samples']),
+  httpPairs: parseCount('--pairs', options.pairs),
+  httpWarmup: parseCount('--warmup', options.warmup, 0),
+  nodeSamples: parseCount('--node-samples', options['node-samples']),
 };
 const benchmarks = await loadBenchmarks(options.only?.split(','));
 const baseRoot = join(workDir, 'base-src');
@@ -159,6 +159,9 @@ function prepare(): Prepared {
           .map((benchmark) => benchmark.id)
           .filter((id) => !(id in unavailable)),
         unavailable,
+        measures: Object.fromEntries(
+          benchmarks.map((benchmark) => [benchmark.id, benchmark.measures])
+        ),
       });
     }
     return { labels, apps, unavailable };
@@ -191,33 +194,21 @@ async function measureAll(
   for (let round = 0; round < rounds; round++) {
     section(`Round ${round + 1} of ${rounds}`);
     if (httpResults.length > 0) {
-      const [base, head] = await startAll(
-        [
-          () => startServer(apps.base, ports.base),
-          () => startServer(apps.head, ports.head),
-        ],
-        stopServer
+      await measurePages(
+        async () => {
+          const [base, head] = await startAll(
+            [
+              () => startServer(apps.base, ports.base),
+              () => startServer(apps.head, ports.head),
+            ],
+            stopServer
+          );
+          return { base, head };
+        },
+        httpResults,
+        settings,
+        round === 0
       );
-      const servers: Record<RefName, Server> = { base, head };
-      try {
-        for (const result of httpResults) {
-          if (result.error || result.measure.kind !== 'http') continue;
-          const measure = result.measure;
-          try {
-            result.rounds.push(
-              await measurePage(servers, measure, settings, round === 0)
-            );
-            log(`  ${result.benchmarkId} › ${measure.label}`);
-          } catch (error) {
-            result.error =
-              error instanceof Error ? error.message : String(error);
-            log(`  ${result.benchmarkId} › ${measure.label}: ${result.error}`);
-          }
-        }
-      } finally {
-        await stopServer(servers.base);
-        await stopServer(servers.head);
-      }
     }
     const order: RefName[] = round % 2 ? ['head', 'base'] : ['base', 'head'];
     for (const result of results) {
@@ -243,10 +234,7 @@ async function main(): Promise<void> {
   const started = Date.now();
   await lockWorkDir(workDir);
   const saved = options['skip-build']
-    ? readSavedBuild(
-        workDir,
-        benchmarks.map((benchmark) => benchmark.id)
-      )
+    ? readSavedBuild(workDir, benchmarks)
     : undefined;
   const prepared: Prepared = saved
     ? {
