@@ -115,33 +115,57 @@ it.each([
   expect(markdownReport(failed)).toContain(`head FAILED (${message})`);
 });
 
+const home = (path, lang) => ({
+  path,
+  status: 200,
+  lang,
+  servedRoute: '/',
+  translated: true,
+});
+
 it.each([
   [
-    'middleware redirect / (Accept-Language fr): / redirects to /en, expected /fr',
-    { locale: 'fr', entry: { status: 307, location: '/en' } },
+    'middleware redirect / (Accept-Language fr): / redirects to /en: served lang "en", expected fr',
+    'fr',
+    { status: 307, location: '/en', final: home('/en', 'en') },
+    undefined,
   ],
   [
     'Head serves / (Accept-Language fr) as the en home page without redirecting, so its redirect timing is not compared.',
-    { locale: 'en', entry: { status: 200, lang: 'en', servedRoute: '/' } },
+    'en',
+    { status: 200, final: home('/', 'en') },
+    undefined,
   ],
-])('checks where the middleware sends each side: %s', (text, head) => {
-  const checked = results({
-    latency: [
-      {
-        name: 'middleware redirect / (Accept-Language fr)',
-        path: '/',
-        headers: { 'accept-language': 'fr' },
-        entryLocale: { base: 'fr', head: head.locale },
-        entry: { base: { status: 307, location: '/fr' }, head: head.entry },
-        base: { p50: 1 },
-        head: { p50: 2 },
-      },
-    ],
-  });
-  const row = reportRows(checked).find(
-    (candidate) =>
-      candidate.metric === 'middleware redirect / (Accept-Language fr) p50'
-  );
-  expect([row.base, row.head]).toEqual([1, undefined]);
-  expect(markdownReport(checked)).toContain(text);
-});
+  [
+    'Correctness: base passed, head passed.',
+    'fr',
+    { status: 307, location: '/fr/accueil', final: home('/fr/accueil', 'fr') },
+    2,
+  ],
+])(
+  'checks where the middleware sends each side: %s',
+  (text, locale, entry, headP50) => {
+    const checked = results({
+      latency: [
+        {
+          name: 'middleware redirect / (Accept-Language fr)',
+          path: '/',
+          headers: { 'accept-language': 'fr' },
+          entryLocale: { base: 'fr', head: locale },
+          entry: {
+            base: { status: 307, location: '/fr', final: home('/fr', 'fr') },
+            head: entry,
+          },
+          base: { p50: 1 },
+          head: { p50: 2 },
+        },
+      ],
+    });
+    const row = reportRows(checked).find(
+      (candidate) =>
+        candidate.metric === 'middleware redirect / (Accept-Language fr) p50'
+    );
+    expect([row.base, row.head]).toEqual([1, headP50]);
+    expect(markdownReport(checked)).toContain(text);
+  }
+);

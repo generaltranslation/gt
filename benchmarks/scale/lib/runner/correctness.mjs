@@ -39,24 +39,22 @@ export function middlewareEntry(scenario, side) {
   const entry = scenario.entry?.[side];
   if (!entry) return {};
   const locale = scenario.entryLocale[side];
-  if (entry.status >= 300 && entry.status < 400) {
-    const target = entry.location?.replace(/(.)\/$/, '$1');
-    return target === `/${locale}`
-      ? { redirects: true }
-      : {
-          problem: `${scenario.path} redirects to ${entry.location}, expected /${locale}`,
-        };
+  const redirects = entry.status >= 300 && entry.status < 400;
+  if (!redirects && (entry.status < 200 || entry.status >= 300)) {
+    return { problem: `${scenario.path} answers ${entry.status}` };
   }
-  if (
-    entry.status >= 200 &&
-    entry.status < 300 &&
-    !servedProblem({ ...entry, locale, route: '/' })
-  ) {
-    return { redirects: false, locale };
+  if (redirects && !entry.location?.startsWith('/')) {
+    return {
+      problem: `${scenario.path} redirects off-site to ${entry.location}`,
+    };
   }
-  return {
-    problem: `${scenario.path} answers ${entry.status} with lang "${entry.lang}" and route "${entry.servedRoute}", expected a redirect to /${locale} or the ${locale} home page`,
-  };
+  const wrongPage = pageProblem({ ...entry.final, locale, route: '/' });
+  if (wrongPage) {
+    return {
+      problem: `${scenario.path} ${redirects ? 'redirects to' : 'serves'} ${wrongPage}`,
+    };
+  }
+  return { redirects, locale };
 }
 
 function scenarioFailure(scenario, side) {
