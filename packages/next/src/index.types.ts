@@ -43,6 +43,7 @@ import {
 } from 'gt-react';
 import { GTProvider as _GTProvider, GTSegment as _GTSegment } from 'gt-react';
 import type { GTProviderProps as RscGTProviderProps } from './utils/types';
+import type { SharedGTProviderProps } from 'gt-react';
 import { getTranslationsSnapshot } from '@generaltranslation/react-core/pure';
 import {
   date,
@@ -79,7 +80,10 @@ import {
  * @returns {JSX.Element} The provider component for General Translation context.
  */
 export function GTProvider(
-  _: Partial<Parameters<typeof _GTProvider>[0]> | RscGTProviderProps
+  _:
+    | Partial<Parameters<typeof _GTProvider>[0]>
+    | (Partial<Omit<SharedGTProviderProps, 'translations'>> &
+        RscGTProviderProps)
 ): React.ReactNode {
   throw new Error(typesFileError);
 }

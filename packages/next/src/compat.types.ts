@@ -30,9 +30,14 @@ export function GTProvider(
   throw new Error(typesFileError);
 }
 
-export type GTProviderProps =
-  | Partial<ClientGTProviderProps>
-  | RscGTProviderProps;
+export type GTProviderProps = Omit<
+  Partial<ClientGTProviderProps>,
+  'translations'
+> & {
+  translations?:
+    | ClientGTProviderProps['translations']
+    | RscGTProviderProps['translations'];
+};
 
 /**
  * Wraps a Pages Router `getServerSideProps` function and adds the resolved GT
