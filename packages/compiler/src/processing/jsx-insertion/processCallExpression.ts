@@ -551,5 +551,11 @@ function walkAndMark({
         walkAndMark({ exprPath: elPath, state });
       }
     }
+  } else if (exprPath.isLogicalExpression()) {
+    walkAndMark({ exprPath: exprPath.get('left'), state });
+    walkAndMark({ exprPath: exprPath.get('right'), state });
+  } else if (exprPath.isConditionalExpression()) {
+    walkAndMark({ exprPath: exprPath.get('consequent'), state });
+    walkAndMark({ exprPath: exprPath.get('alternate'), state });
   }
 }
