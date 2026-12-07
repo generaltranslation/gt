@@ -51,6 +51,8 @@ const validateLocaleCode = (locale: string): boolean => {
   try {
     const localeObject = intlCache.get('Locale', locale);
     const { language, region, script } = localeObject;
+    // `und` is the tag of no language, which some runtimes parse as a language and name "root".
+    if (!language || language === 'und') return false;
     const partCount = 1 + Number(Boolean(region)) + Number(Boolean(script));
     // Legacy tags can expand subtags (sh -> sr-Latn, cnr -> sr-ME). Validate
     // the parsed shape without changing the application's configured identity.

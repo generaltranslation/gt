@@ -296,7 +296,8 @@ describe('GTIntl locale option', () => {
     // the default locale is not tried for it unless the call lists it.
     const klingon = createIntl({ defaultLocale: 'de' }, { locale: 'tlh' });
     expect(klingon.formatNum(1234.5)).toBe(
-      new Intl.NumberFormat('tlh').format(1234.5)
+      // Numbers are formatted in Latin digits, whatever the host's are.
+      new Intl.NumberFormat('tlh', { numberingSystem: 'latn' }).format(1234.5)
     );
     expect(klingon.formatNum(1234.5, { locales: ['tlh', 'de'] })).toBe(
       '1.234,5'
