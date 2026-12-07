@@ -47,7 +47,14 @@ export function Client_GTProvider({
   supportsLocaleRefresh: boolean;
 }) {
   const reload = useAppRouterReload(supportsLocaleRefresh, props.locale);
-  return <GTProvider {...props} _reload={reload} />;
+  // A provider keeps its lookup rules for its life, so a switch to or from partial translations mounts a new one.
+  return (
+    <GTProvider
+      key={props._partialTranslations ? 'partial' : 'full'}
+      {...props}
+      _reload={reload}
+    />
+  );
 }
 
 /**

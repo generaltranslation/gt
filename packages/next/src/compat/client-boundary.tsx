@@ -12,5 +12,11 @@ export function Client_GTProvider({
   ...props
 }: GTProviderProps & { supportsLocaleRefresh: boolean }) {
   const reload = useAppRouterReload(supportsLocaleRefresh, props.locale);
-  return <GTProvider {...props} _reload={reload} />;
+  return (
+    <GTProvider
+      key={props._partialTranslations ? 'partial' : 'full'}
+      {...props}
+      _reload={reload}
+    />
+  );
 }
