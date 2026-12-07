@@ -150,15 +150,14 @@ function getPageSegmentsAppDir(nextConfig: NextConfig): string | undefined {
 // The SWC plugin resolves the file names Turbopack gives it from this root,
 // which withGTConfig() pins: the user's, else the one Next.js would find.
 function getTurbopackRoot(nextConfig: NextConfig): string | undefined {
+  // Next.js prefers a deployment's tracing root to the config's turbopack.root.
+  if (process.env.NEXT_PRIVATE_OUTPUT_TRACE_ROOT) return undefined;
   const roots = new Set(
     [nextConfig.outputFileTracingRoot, nextConfig.turbopack?.root]
       .filter((root): root is string => !!root)
       .map((root) => path.resolve(root))
   );
   if (roots.size) return roots.size === 1 ? Array.from(roots)[0] : undefined;
-  if (process.env.NEXT_PRIVATE_OUTPUT_TRACE_ROOT) {
-    return process.env.NEXT_PRIVATE_OUTPUT_TRACE_ROOT;
-  }
   const { findRootDirAndLockFiles, findRootDir } = nodeRequire(
     'next/dist/lib/find-root'
   ) as {
