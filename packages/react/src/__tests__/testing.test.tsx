@@ -44,6 +44,21 @@ describe('gt-react/testing', () => {
         </GTProvider>
       ).replace(/<!-- -->/g, '')
     ).toBe('Save|Save|Save');
+    expect(
+      renderToString(
+        <GTProvider>
+          <testing.GTSegment
+            locale='fr'
+            translations={{
+              [hashSource({ source: 'Save', dataFormat: 'MESSAGE_TREE' })]:
+                'Enregistrer',
+            }}
+          >
+            <Probe />
+          </testing.GTSegment>
+        </GTProvider>
+      ).replace(/<!-- -->/g, '')
+    ).toBe('Save|Save|Save');
     expect(testing.getDefaultLocale()).toBe('fr');
   });
 
