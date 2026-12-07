@@ -1411,11 +1411,16 @@ describe('withGTConfig', () => {
             pageSegments?: unknown;
           }
         )?.pageSegments;
+      // The directory of the monorepo's lockfile, the root Next.js finds.
+      const lockfileRoot = path.resolve(
+        fileURLToPath(import.meta.url),
+        '../../../../..'
+      );
 
       beforeEach(() => {
         vi.stubEnv('TURBOPACK', '1');
         vi.stubEnv('NODE_ENV', 'production');
-        vi.stubEnv('NEXT_PRIVATE_OUTPUT_TRACE_ROOT', '/repo');
+        vi.stubEnv('NEXT_PRIVATE_OUTPUT_TRACE_ROOT', '');
       });
 
       it.each([
@@ -1431,7 +1436,7 @@ describe('withGTConfig', () => {
 
           expect(pageSegmentsOf(result)).toEqual({
             appDir,
-            root: '/repo',
+            root: lockfileRoot,
             pages: [],
             pageExtensions: ['tsx', 'ts', 'jsx', 'js'],
             idPrefix: PAGE_ID_PREFIX,
@@ -1475,7 +1480,11 @@ describe('withGTConfig', () => {
       });
 
       it.each<[name: string, nextConfig: NextConfig, root: string]>([
-        ['the root Next.js would find', {}, '/repo'],
+        [
+          'the directory of the lockfile, as Next.js finds it',
+          {},
+          lockfileRoot,
+        ],
         ['a turbopack.root alone', { turbopack: { root: '/ws' } }, '/ws'],
         [
           'a relative outputFileTracingRoot alone',
@@ -1500,19 +1509,28 @@ describe('withGTConfig', () => {
         }
       );
 
-      it('pins the root Next.js finds without NEXT_PRIVATE_OUTPUT_TRACE_ROOT: the directory of the lockfile', () => {
-        mockExistingFiles('app');
-        vi.stubEnv('NEXT_PRIVATE_OUTPUT_TRACE_ROOT', '');
+      it.each<[name: string, nextConfig: NextConfig]>([
+        ['no root', {}],
+        ['turbopack.root set to the app', { turbopack: { root: '/repo/app' } }],
+        [
+          'both roots set to its value',
+          { outputFileTracingRoot: '/repo', turbopack: { root: '/repo' } },
+        ],
+      ])(
+        'wraps no page and keeps the roots when a deployment sets NEXT_PRIVATE_OUTPUT_TRACE_ROOT, with %s',
+        (_name, nextConfig) => {
+          mockExistingFiles('app');
+          vi.stubEnv('NEXT_PRIVATE_OUTPUT_TRACE_ROOT', '/repo');
 
-        const result = withGTConfig({}, on);
+          const result = withGTConfig(nextConfig, on);
 
-        const root = path.resolve(
-          fileURLToPath(import.meta.url),
-          '../../../../..'
-        );
-        expect(result.outputFileTracingRoot).toBe(root);
-        expect(pageSegmentsOf(result)).toMatchObject({ root });
-      });
+          expect(pageSegmentsOf(result)).toBeUndefined();
+          expect(result.outputFileTracingRoot).toBe(
+            nextConfig.outputFileTracingRoot
+          );
+          expect(result.turbopack?.root).toBe(nextConfig.turbopack?.root);
+        }
+      );
 
       it('wraps no page and keeps both roots when they differ', () => {
         mockExistingFiles('app');
