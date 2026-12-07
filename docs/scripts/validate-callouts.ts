@@ -18,8 +18,8 @@ import { visit } from 'unist-util-visit';
 const CONTENT_ROOT = resolve(import.meta.dirname, '..', '..');
 const CONTENT_DIRS = ['docs'];
 
-// Keep this list aligned with CalloutType in the fumadocs-ui version that
-// gt-cloud's apps/landing pins.
+// Keep this list aligned with the callout types of the site that renders the
+// docs (CalloutType in the fumadocs-ui version it uses).
 // Reference: https://www.fumadocs.dev/docs/markdown#callouts
 export const SUPPORTED_CALLOUT_TYPES = [
   'info',
