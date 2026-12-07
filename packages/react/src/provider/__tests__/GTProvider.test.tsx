@@ -1452,25 +1452,21 @@ describe('GTSegment', () => {
     expect(shown()).toBe('Speichern|Hello, Bo!');
   });
 
-  it('puts its translations in the browser’s cache, where getGT() in a child’s effect finds them', async () => {
-    const found: string[] = [];
-    function Notifier() {
-      useEffect(() => {
-        void getGT().then((t) => found.push(t`Save`));
-      }, []);
-      return null;
-    }
+  it('keeps its translations to its children in the browser, so a part that hydrates later renders what the server did', async () => {
+    const tree = (later: boolean) => (
+      <GTProvider locale='de' translations={{ de: {} }} _partialTranslations>
+        <GTSegment locale='de' translations={{ [key]: 'Speichern' }}>
+          <SaveAndGreet />
+        </GTSegment>
+        {later && <SaveAndGreet />}
+      </GTProvider>
+    );
     root = createRoot(container);
-    await act(async () => {
-      root!.render(
-        <GTProvider locale='de' translations={{ de: {} }}>
-          <GTSegment locale='de' translations={{ [key]: 'Speichern' }}>
-            <Notifier />
-          </GTSegment>
-        </GTProvider>
-      );
-    });
+    await act(async () => root!.render(tree(false)));
+    await act(async () => root!.render(tree(true)));
 
-    expect(found).toEqual(['Speichern']);
+    expect(
+      Array.from(container.querySelectorAll('output'), (o) => o.textContent)
+    ).toEqual(['Speichern|Hello, Bo!', 'Save|Hello, Bo!']);
   });
 });

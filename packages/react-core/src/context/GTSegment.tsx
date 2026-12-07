@@ -1,13 +1,7 @@
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import type { Hash, Locale } from 'gt-i18n/internal';
 import type { Content } from '@generaltranslation/format';
-import {
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  type ReactNode,
-} from 'react';
+import { useContext, useMemo, type ReactNode } from 'react';
 import { getGTContext } from './context';
 
 export type GTSegmentProps = {
@@ -20,13 +14,12 @@ export type GTSegmentProps = {
 
 const GTContext = getGTContext();
 
-const useEffectBeforeChildren =
-  typeof window === 'undefined' ? useEffect : useLayoutEffect;
-
 /**
  * Adds translations for part of an app, such as one route, to those its
  * `<GTProvider>` holds. A provider can then send only what every page needs,
- * and each part of the app adds its own.
+ * and each part of the app adds its own. Only its children read them: they
+ * are not written to the shared cache, where a part of the page that the
+ * server rendered without them would find them while it hydrates.
  */
 export function GTSegment({ locale, translations, children }: GTSegmentProps) {
   const parent = useContext(GTContext);
@@ -43,12 +36,6 @@ export function GTSegment({ locale, translations, children }: GTSegmentProps) {
     () => ({ ...parent, translationsSnapshot }),
     [parent, translationsSnapshot]
   );
-
-  // In the browser only, like a provider's: a server's cache is shared by every request it renders.
-  const { i18nStore } = parent;
-  useEffectBeforeChildren(() => {
-    i18nStore.updateTranslations({ [locale]: translations });
-  }, [i18nStore, locale, translations]);
 
   return <GTContext.Provider value={value}>{children}</GTContext.Provider>;
 }
