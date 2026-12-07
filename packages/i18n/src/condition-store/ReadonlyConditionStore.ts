@@ -19,5 +19,5 @@ export class ReadonlyConditionStore implements ReadonlyConditionStoreContract {
 
   // --- no-op methods --- //
 
-  setLocale = (locale: LocaleCandidates): void => {};
+  setLocale = (_locale: LocaleCandidates): void => {};
 }
