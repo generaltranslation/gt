@@ -16,6 +16,10 @@ on:
         description: Head branch, tag or SHA (empty = the dispatched commit)
         type: string
         default: ''
+      exact_refs:
+        description: Compare base_ref itself instead of its merge base with head_ref
+        type: boolean
+        default: false
       requests:
         description: Measured requests per latency scenario and side
         type: string
@@ -95,6 +99,7 @@ jobs:
         env:
           BASE_INPUT: ${{ inputs.base_ref || github.event.pull_request.base.sha }}
           HEAD_INPUT: ${{ inputs.head_ref || github.event.pull_request.head.sha }}
+          EXACT_REFS: ${{ inputs.exact_refs }}
         run: |
           resolve() {
             if git rev-parse --verify --quiet "origin/$1^{commit}" > /dev/null; then
@@ -103,8 +108,14 @@ jobs:
               echo "$1"
             fi
           }
-          echo "base=$(resolve "$BASE_INPUT")" >> "$GITHUB_OUTPUT"
-          echo "head=$(resolve "${HEAD_INPUT:-$GITHUB_SHA}")" >> "$GITHUB_OUTPUT"
+          base=$(resolve "$BASE_INPUT")
+          head=$(resolve "${HEAD_INPUT:-$GITHUB_SHA}")
+          if [ "$EXACT_REFS" != 'true' ]; then
+            base=$(git merge-base "$base" "$head")
+          fi
+          echo "Comparing $head with $base"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "head=$head" >> "$GITHUB_OUTPUT"
 
       - name: Run scale benchmark
         env:

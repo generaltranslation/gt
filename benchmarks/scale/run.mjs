@@ -337,13 +337,17 @@ async function main() {
 
         const probes = {};
         const probe = async (name, headers) => {
-          const response = await request(`${servers[side].origin}/`, {
-            agent,
-            headers,
-          });
+          const { origin } = servers[side];
+          const response = await request(`${origin}/`, { agent, headers });
+          const location =
+            response.headers.location &&
+            new URL(response.headers.location, `${origin}/`);
           probes[name] = {
             status: response.status,
-            location: response.headers.location,
+            location:
+              location &&
+              (location.origin === origin ? location.pathname : location.href),
+            ...documentInfo(response.body.toString('utf8')),
           };
         };
         await probe('acceptLanguage', { 'accept-language': locales[0] });
@@ -374,6 +378,16 @@ async function main() {
         ? bySide((side) => documents[side].assetPath)
         : undefined,
     });
+    const entryScenario = scenarios.find((scenario) => scenario.middleware);
+    entryScenario.entryLocale = bySide((side) =>
+      args.gtConfig[side]?.ignoreBrowserLocales ? defaultLocale : locales[0]
+    );
+    entryScenario.entry = bySide(
+      (side) => documents[side].probes.acceptLanguage
+    );
+    entryScenario.expectStatusBySide = bySide(
+      (side) => entryScenario.entry[side].status
+    );
     for (const scenario of scenarios) {
       if (scenario.middleware || scenario.staticAsset) continue;
       const pages = await bySideAsync((side) =>
@@ -423,7 +437,10 @@ async function main() {
         servedLang: scenario.servedLang,
         route: scenario.route,
         servedRoute: scenario.servedRoute,
+        entryLocale: scenario.entryLocale,
+        entry: scenario.entry,
         expectStatus: scenario.expectStatus,
+        expectStatusBySide: scenario.expectStatusBySide,
         ...result,
       });
     }

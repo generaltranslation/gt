@@ -1,4 +1,9 @@
-import { isScenarioFailed, pageProblem, sideFailures } from './correctness.mjs';
+import {
+  isScenarioFailed,
+  middlewareEntry,
+  pageProblem,
+  sideFailures,
+} from './correctness.mjs';
 import { pctChange } from './stats.mjs';
 
 const formatters = {
@@ -104,7 +109,10 @@ export function reportRows(results) {
   );
   for (const scenario of results.latency) {
     const timing = (side, stat) =>
-      isScenarioFailed(scenario, side) ? undefined : scenario[side][stat];
+      isScenarioFailed(scenario, side) ||
+      middlewareEntry(scenario, side).redirects === false
+        ? undefined
+        : scenario[side][stat];
     for (const stat of ['p50', 'p95', 'mean']) {
       add(
         `${scenario.name} ${stat}`,
@@ -180,9 +188,16 @@ export function markdownReport(results) {
         (side) =>
           `${side === 'base' ? 'Base' : 'Head'} \`withGTConfig()\` options: \`${JSON.stringify(sources[side].gtConfig)}\`.`
       ),
-    ...[swcPluginNote(sources.base.swcPlugin, sources.head.swcPlugin)].filter(
-      Boolean
-    ),
+    ...[
+      swcPluginNote(sources.base.swcPlugin, sources.head.swcPlugin),
+      ...results.latency.flatMap((scenario) =>
+        ['base', 'head'].map((side) => {
+          const entry = middlewareEntry(scenario, side);
+          if (entry.redirects !== false) return undefined;
+          return `${side === 'base' ? 'Base' : 'Head'} serves ${scenario.path} (Accept-Language ${scenario.headers['accept-language']}) as the ${entry.locale} home page without redirecting, so its redirect timing is not compared.`;
+        })
+      ),
+    ].filter(Boolean),
     '',
     `Correctness: base ${outcome('base')}, head ${outcome('head')}.`,
     '',

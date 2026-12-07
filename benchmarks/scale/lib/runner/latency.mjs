@@ -12,7 +12,9 @@ async function runBatch(server, scenario, agent, count, sink) {
     });
     sink.statuses[response.status] = (sink.statuses[response.status] ?? 0) + 1;
     sink.samples?.push(response.ms);
-    if (response.status !== scenario.expectStatus) {
+    const expectStatus =
+      scenario.expectStatusBySide?.[server.side] ?? scenario.expectStatus;
+    if (response.status !== expectStatus) {
       sink.unexpected.push({
         status: response.status,
         location: response.headers.location,
