@@ -99,5 +99,113 @@
     "hashes": {
       "aad50c73b871c4bd": "Hello"
     }
+  },
+  {
+    "case": "authored T around a Derive helper in the same file",
+    "library": "gt-react",
+    "hashedAtRuntime": true,
+    "code": "import { T, Derive, Var } from 'gt-react';\nfunction getValue() {\n  return <Var name=\"seat\">3</Var>;\n}\nexport const A = () => <T>You have <Derive>{getValue()}</Derive></T>;\n",
+    "hashes": {
+      "d74692e0b989fe97": [
+        "You have ",
+        {
+          "t": "Derive",
+          "i": 1,
+          "c": {
+            "i": 2,
+            "k": "seat",
+            "v": "v"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "case": "authored T around a Derive helper from another file",
+    "library": "gt-react",
+    "hashedAtRuntime": true,
+    "code": "import { T, Derive } from 'gt-react';\nimport { getValue } from './value';\nexport const A = () => <T>You have <Derive>{getValue()}</Derive></T>;\n",
+    "files": {
+      "value.tsx": "import { Var } from 'gt-react';\nexport function getValue() {\n  return <Var name=\"seat\">3</Var>;\n}\n"
+    },
+    "hashes": {
+      "d74692e0b989fe97": [
+        "You have ",
+        {
+          "t": "Derive",
+          "i": 1,
+          "c": {
+            "i": 2,
+            "k": "seat",
+            "v": "v"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "case": "authored T around an aliased GT Var and a local Var",
+    "library": "gt-react",
+    "code": "import { T, Var as GtVar } from 'gt-react';\nimport { Var } from './ui';\nexport const A = ({ name }) => <T>Hello <GtVar>{name}</GtVar> and <Var>editor</Var></T>;\n",
+    "hashes": {
+      "190f0cc8b9fe1911": [
+        "Hello ",
+        {
+          "i": 1,
+          "k": "_gt_value_1",
+          "v": "v"
+        },
+        " and ",
+        {
+          "t": "Var",
+          "i": 2,
+          "c": "editor"
+        }
+      ]
+    }
+  },
+  {
+    "case": "authored T around a Branch with a local Var option",
+    "library": "gt-react",
+    "code": "import { T, Branch } from 'gt-react';\nimport { Var } from './ui';\nexport const A = ({ plan }) => <T><Branch branch={plan} pro={<Var>editor</Var>}>Free</Branch></T>;\n",
+    "hashes": {
+      "0864224f34d7f84c": {
+        "t": "Branch",
+        "i": 1,
+        "d": {
+          "b": {
+            "pro": {
+              "t": "Var",
+              "i": 2,
+              "c": "editor"
+            }
+          },
+          "t": "b"
+        },
+        "c": "Free"
+      }
+    }
+  },
+  {
+    "case": "authored T around a Branch option with conditional JSX in a prop",
+    "library": "gt-react",
+    "code": "import { T, Branch } from 'gt-react';\nimport { Card } from './ui';\nexport const A = ({ plan, active }) => <T><Branch branch={plan} pro={<Card header={active && <span>Members only</span>}>Paid</Card>}>Free</Branch></T>;\n",
+    "hashes": {
+      "0363838e1e152785": {
+        "t": "Branch",
+        "i": 1,
+        "d": {
+          "b": {
+            "pro": {
+              "t": "Card",
+              "i": 2,
+              "c": "Paid"
+            }
+          },
+          "t": "b"
+        },
+        "c": "Free"
+      }
+    }
   }
 ]

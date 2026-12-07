@@ -127,18 +127,29 @@ describe('JSX insertion -> collection E2E', () => {
         ),
         'utf8'
       )
-    ) as { case: string; code: string; hashes: Record<string, unknown> }[]
-  )('requests the hashes the CLI registers for $case', ({ code, hashes }) => {
-    const { errors, manifest } = fullPipeline(
-      ts.transpileModule(code, {
-        compilerOptions: {
-          jsx: ts.JsxEmit.ReactJSX,
-          module: ts.ModuleKind.ESNext,
-          target: ts.ScriptTarget.ES2022,
-        },
-      }).outputText
-    );
-    expect(errors).toEqual([]);
-    expect(manifest).toEqual(hashes);
-  });
+    ) as {
+      case: string;
+      hashedAtRuntime?: boolean;
+      code: string;
+      hashes: Record<string, unknown>;
+    }[]
+  )(
+    'requests the hashes the CLI registers for $case',
+    ({ hashedAtRuntime, code, hashes }) => {
+      const { errors, manifest } = fullPipeline(
+        ts.transpileModule(code, {
+          compilerOptions: {
+            jsx: ts.JsxEmit.ReactJSX,
+            module: ts.ModuleKind.ESNext,
+            target: ts.ScriptTarget.ES2022,
+          },
+        }).outputText
+      );
+      expect(errors).toEqual([]);
+      // Derive content gets no build-time hash; the runtime hashes what it renders.
+      expect(manifest).toEqual(
+        hashedAtRuntime ? { '': expect.anything() } : hashes
+      );
+    }
+  );
 });

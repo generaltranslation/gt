@@ -264,6 +264,7 @@ describe('auto JSX injection registers the hashes compiled pages request', () =>
     case: string;
     library: GTLibrary;
     code: string;
+    files?: Record<string, string>;
     hashes: Record<string, unknown>;
   }[] = JSON.parse(
     fs.readFileSync(
@@ -275,9 +276,12 @@ describe('auto JSX injection registers the hashes compiled pages request', () =>
     )
   );
 
-  test.each(cases)('$case', async ({ library, code, hashes }) => {
+  test.each(cases)('$case', async ({ library, code, files = {}, hashes }) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gt-auto-insertion-'));
     try {
+      for (const [name, source] of Object.entries(files)) {
+        fs.writeFileSync(path.join(dir, name), source);
+      }
       const file = path.join(dir, 'page.tsx');
       fs.writeFileSync(file, code);
       vi.mocked(matchFiles).mockReturnValue([file]);

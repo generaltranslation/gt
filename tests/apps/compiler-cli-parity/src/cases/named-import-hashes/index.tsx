@@ -1,6 +1,6 @@
-import { T, Branch } from 'gt-react';
+import { T, Branch, Var as GtVar } from 'gt-react';
 import { CoreGreeting } from './core';
-import { Var } from './ui';
+import { Card, Var } from './ui';
 
 function Greeting({ plan, name }: { plan: string; name: string }) {
   return <Branch branch={plan}>Hello {name}</Branch>;
@@ -32,6 +32,37 @@ function Plan({ plan }: { plan: string }) {
   );
 }
 
+function Mixed({ name }: { name: string }) {
+  return (
+    <T>
+      Hello <GtVar>{name}</GtVar> and <Var>editor</Var>
+    </T>
+  );
+}
+
+function Role({ plan }: { plan: string }) {
+  return (
+    <T>
+      <Branch branch={plan} pro={<Var>editor</Var>}>
+        Free
+      </Branch>
+    </T>
+  );
+}
+
+function Members({ plan, active }: { plan: string; active: boolean }) {
+  return (
+    <T>
+      <Branch
+        branch={plan}
+        pro={<Card header={active && <span>Members only</span>}>Paid</Card>}
+      >
+        Free
+      </Branch>
+    </T>
+  );
+}
+
 export default function NamedImportHashes() {
   return (
     <div>
@@ -40,6 +71,9 @@ export default function NamedImportHashes() {
       <Editor />
       <Plan plan='pro' />
       <CoreGreeting />
+      <Mixed name='Ada' />
+      <Role plan='pro' />
+      <Members plan='pro' active />
     </div>
   );
 }
