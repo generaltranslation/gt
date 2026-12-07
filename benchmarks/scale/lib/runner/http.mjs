@@ -49,19 +49,20 @@ export function request(
   });
 }
 
+const MAX_REDIRECTS = 5;
+
 export async function followRedirect(origin, path, options) {
-  const response = await request(`${origin}${path}`, options);
-  const location = response.headers.location;
-  if (response.status < 300 || response.status >= 400 || !location) {
-    return { path, response };
+  let current = path;
+  let response = await request(`${origin}${current}`, options);
+  for (let hop = 0; hop < MAX_REDIRECTS; hop += 1) {
+    const location = response.headers.location;
+    if (response.status < 300 || response.status >= 400 || !location) break;
+    const target = new URL(location, `${origin}${current}`);
+    if (target.origin !== origin) break;
+    current = `${target.pathname}${target.search}`;
+    response = await request(`${origin}${current}`, options);
   }
-  const target = new URL(location, origin);
-  if (target.origin !== origin) return { path, response };
-  const finalPath = `${target.pathname}${target.search}`;
-  return {
-    path: finalPath,
-    response: await request(`${origin}${finalPath}`, options),
-  };
+  return { path: current, response };
 }
 
 export function freePort() {

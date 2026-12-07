@@ -28,6 +28,9 @@ on:
         description: Runner label (large needs a larger runner, e.g. an 8-core / 32 GB label)
         type: string
         default: ubuntu-latest
+  # Dispatch needs this file on the default branch; until then, label a PR to run it.
+  pull_request:
+    types: [labeled]
 
 permissions:
   contents: read
@@ -36,10 +39,12 @@ env:
   CARGO_HTTP_MULTIPLEXING: false
   CARGO_NET_RETRY: 10
   NEXT_TELEMETRY_DISABLED: 1
+  PROFILE: ${{ inputs.profile || 'medium' }}
 
 jobs:
   scale-benchmark:
-    runs-on: ${{ inputs.runner }}
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'scale-benchmark'
+    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
     timeout-minutes: ${{ inputs.profile == 'large' && 240 || 120 }}
     steps:
       - name: Checkout code
@@ -88,8 +93,8 @@ jobs:
       - name: Resolve refs
         id: refs
         env:
-          BASE_INPUT: ${{ inputs.base_ref }}
-          HEAD_INPUT: ${{ inputs.head_ref }}
+          BASE_INPUT: ${{ inputs.base_ref || github.event.pull_request.base.sha }}
+          HEAD_INPUT: ${{ inputs.head_ref || github.event.pull_request.head.sha }}
         run: |
           resolve() {
             if git rev-parse --verify --quiet "origin/$1^{commit}" > /dev/null; then
@@ -103,11 +108,10 @@ jobs:
 
       - name: Run scale benchmark
         env:
-          PROFILE: ${{ inputs.profile }}
           BASE_REF: ${{ steps.refs.outputs.base }}
           HEAD_REF: ${{ steps.refs.outputs.head }}
-          REQUESTS: ${{ inputs.requests }}
-          BUILD_RUNS: ${{ inputs.build_runs }}
+          REQUESTS: ${{ inputs.requests || '200' }}
+          BUILD_RUNS: ${{ inputs.build_runs || '3' }}
         run: >
           node benchmarks/scale/run.mjs
           --profile "$PROFILE"
@@ -120,7 +124,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: scale-benchmark-${{ inputs.profile }}-${{ github.run_id }}
+          name: scale-benchmark-${{ env.PROFILE }}-${{ github.run_id }}
           path: |
             benchmarks/scale/results/
             benchmarks/scale/.work/logs/
