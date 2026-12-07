@@ -174,7 +174,6 @@ Load only the relevant file for the area being changed:
 - ESLint plugin packages: `.claude/rules/linter-plugins.md`
 - Tests: `.claude/rules/testing.md`
 - Documentation under `docs/`: `docs/AGENTS.md`
-- Documentation under `docs/`: `docs/AGENTS.md`
 
 ## Important Patterns
 
