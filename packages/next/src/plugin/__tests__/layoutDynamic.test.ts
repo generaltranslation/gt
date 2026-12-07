@@ -71,6 +71,10 @@ describe('layoutMayMakeStatic', () => {
       'export * after a line comment',
       "export // shared config\n* from './config';",
     ],
+    ...['\r', '\u2028', '\u2029'].map((end) => [
+      `export * after a line comment ending in ${JSON.stringify(end)}`,
+      `export // shared config${end}* from './config';`,
+    ]),
     ['module.exports', "module.exports = require('./config.cjs');"],
     ['a function', 'export function dynamic() {}'],
     [
