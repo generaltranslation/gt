@@ -1,8 +1,15 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -236,6 +243,26 @@ check(
     RETURNED,
     GET_GT,
   ].every((hash) => hash in catalog)
+);
+// A message the compiler hashes but the CLI does not extract renders untranslated.
+const generated = mkdtempSync(join(tmpdir(), 'gt-generate-'));
+const output = join(generated, '[locale].json');
+writeFileSync(
+  join(generated, 'gt.config.json'),
+  JSON.stringify({ defaultLocale: 'en', files: { gt: { output } } })
+);
+execFileSync(
+  join(root, 'node_modules/.bin/gt'),
+  ['generate', '-c', join(generated, 'gt.config.json'), '--omit-config-ids'],
+  { cwd: root, stdio: 'ignore' }
+);
+const extracted = JSON.parse(readFileSync(join(generated, 'en.json'), 'utf8'));
+rmSync(generated, { recursive: true });
+const unextracted = Object.keys(catalog).filter((hash) => !(hash in extracted));
+check(
+  'the CLI extracts every message the catalog translates',
+  unextracted.length === 0,
+  unextracted.join(', ')
 );
 if (failed) process.exit(1);
 

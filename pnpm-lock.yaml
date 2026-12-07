@@ -2325,6 +2325,9 @@ importers:
       '@types/react-dom':
         specifier: ^19
         version: 19.1.9(@types/react@19.2.7)
+      gt:
+        specifier: workspace:*
+        version: link:../../../packages/cli
       typescript:
         specifier: ^5
         version: 5.7.3
