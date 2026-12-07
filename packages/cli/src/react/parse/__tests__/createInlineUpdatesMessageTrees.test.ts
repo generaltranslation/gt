@@ -1586,6 +1586,27 @@ ${
       }),
       inline: ['t`Default`', 't`Custom`', 't`Spread`'],
     },
+    'a default callback when a forwarded callback can be undefined': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nfunction useLabel(render: (t: GT) => string = (t) => t`Default`) {\n  const t = useGT();\n  return render(t);\n}\nfunction useForward(cb?: (t: GT) => string) {\n  return useLabel(cb);\n}\nfunction useOptions(options: { label?: (t: GT) => string }) {\n  return useLabel(options.label);\n}\nexport function Component() {\n  return [useForward(), useForward((tr) => tr`Custom`), useOptions({}), useOptions({ label: (tr) => tr`Option` })];\n}\n",
+      }),
+      inline: ['t`Default`', 't`Custom`', 't`Option`'],
+    },
+    'a default callback when a spread passes undefined': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nfunction useLabel(render: (t: GT) => string = (t) => t`Default`) {\n  const t = useGT();\n  return render(t);\n}\nexport function Component() {\n  return [useLabel(...[undefined]), useLabel(...[,])];\n}\n",
+      }),
+      inline: ['t`Default`'],
+    },
+    'a default label prop when an element omits it': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nconst defaultLabel = (t: GT) => t`Default`;\nfunction Field({ label = defaultLabel }: { label?: (t: GT) => string }) {\n  const t = useGT();\n  return <span>{label(t)}</span>;\n}\nexport const fields = [<Field />, <Field label={(t) => t`Custom`} />];\n",
+      }),
+      inline: ['t`Default`', 't`Custom`'],
+    },
     'a label prop of an element with a closing tag': {
       files: () => ({
         'page.tsx':

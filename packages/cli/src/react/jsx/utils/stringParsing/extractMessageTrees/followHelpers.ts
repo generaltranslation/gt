@@ -142,9 +142,9 @@ export function followTagArgument(
   const search: Search = { ...context, partial: false };
   const functions: FoundFunction[] = found
     ? [found]
-    : resolveLocalValues(callee, [], search)
-        .filter((value) => value.isFunction())
-        .map((fn) => ({ fn: fn as NodePath<t.Function>, file }));
+    : resolveLocalValues(callee, [], search).flatMap((value) =>
+        value?.isFunction() ? [{ fn: value, file }] : []
+      );
   if (!functions.length) return budget.left < 0;
   let followable = !search.partial;
   const paramKeys: string[] = [];
@@ -298,13 +298,14 @@ const arrayCallbackMethods = new Set([
  * read from this file: functions, objects and arrays written here, through
  * variables, property reads, `for...of`, array callbacks, and the arguments
  * and JSX props a parameter receives. `seen` holds the nodes on this path.
+ * An undefined entry stands for a value that can be undefined.
  */
 function resolveLocalValues(
   path: NodePath,
   keys: (string | undefined)[],
   search: Search,
   seen: ReadonlySet<t.Node> = new Set()
-): NodePath[] {
+): (NodePath | undefined)[] {
   if (seen.has(path.node) || --search.budget.left < 0) return [];
   const [key, ...rest] = keys;
   const resolve = (value: NodePath, valueKeys = keys) =>
@@ -328,8 +329,18 @@ function resolveLocalValues(
   }
   if (path.isIdentifier()) {
     const binding = path.scope.getBinding(path.node.name);
+    if (!binding && path.node.name === 'undefined') return [undefined];
     if (binding?.kind === 'param') {
-      return resolveParameterValues(binding, keys, search, resolve);
+      const values = resolveParameterValues(binding, keys, search, resolve);
+      const defaults = getPatternDefaults(binding);
+      return values.includes(undefined) && defaults.length
+        ? [
+            ...values.filter(Boolean),
+            ...defaults.flatMap(([value, defaultKeys]) =>
+              resolve(value, [...defaultKeys, ...keys])
+            ),
+          ]
+        : values;
     }
     if (!binding?.constant) search.partial = true;
     const declaration = binding?.path;
@@ -366,7 +377,7 @@ function resolveLocalValues(
         ? resolve(element.get('argument'), [undefined, ...rest])
         : element?.node
           ? resolve(element as NodePath, rest)
-          : []
+          : [undefined]
     );
   }
   if (!path.isObjectExpression()) return unknown();
@@ -379,9 +390,9 @@ function resolveLocalValues(
       getKeyName(node.key, node.computed) === key
         ? i
         : last,
-    0
+    -1
   );
-  return properties.slice(last).flatMap((property) => {
+  const values = properties.slice(Math.max(last, 0)).flatMap((property) => {
     if (property.isSpreadElement()) return resolve(property.get('argument'));
     if (!property.isObjectProperty() && !property.isObjectMethod()) return [];
     const name = getKeyName(property.node.key, property.node.computed);
@@ -389,20 +400,24 @@ function resolveLocalValues(
     if (property.isObjectMethod()) return rest.length ? [] : [property];
     return resolve(property.get('value') as NodePath, rest);
   });
+  return last < 0 && key !== undefined ? [...values, undefined] : values;
 }
 
 /**
  * The values at `keys` of what a parameter receives in this file: the
  * arguments of the call that passed the tag into its function, or else of
  * each of its calls and JSX elements, or the items of the array whose callback
- * it is, as in `items.map((item) => ...)`.
+ * it is, as in `items.map((item) => ...)`, before its defaults apply.
  */
 function resolveParameterValues(
   binding: Binding,
   keys: (string | undefined)[],
   search: Search,
-  resolve: (value: NodePath, keys: (string | undefined)[]) => NodePath[]
-): NodePath[] {
+  resolve: (
+    value: NodePath,
+    keys: (string | undefined)[]
+  ) => (NodePath | undefined)[]
+): (NodePath | undefined)[] {
   const fn = binding.path.parentPath;
   if (!fn?.isFunction()) return [];
   const index = fn.node.params
@@ -427,10 +442,7 @@ function resolveParameterValues(
   ) {
     return resolve(method.get('object'), [undefined, ...valueKeys]);
   }
-  const fallback = binding.path.isAssignmentPattern()
-    ? binding.path.get('right')
-    : undefined;
-  /** What a call passes at `index`, from each argument that can land there, and the default unless one surely does. */
+  /** What a call passes at `index`, from each argument that can land there, and undefined unless one surely does. */
   const argument = (
     site: NodePath<t.CallExpression | t.OptionalCallExpression>
   ) => {
@@ -440,7 +452,6 @@ function resolveParameterValues(
       const start = getArgumentIndex(args, arg.node);
       if (!arg.isSpreadElement()) {
         if (start !== undefined && start !== index) return [];
-        if (arg.isIdentifier({ name: 'undefined' })) return [];
         passed ||= start === index;
         return resolve(arg, valueKeys);
       }
@@ -463,9 +474,7 @@ function resolveParameterValues(
         ...valueKeys,
       ]);
     });
-    return passed || !fallback
-      ? values
-      : [...values, ...resolve(fallback, valueKeys)];
+    return passed ? values : [...values, undefined];
   };
   const entered = search.enteredAt;
   if (
@@ -498,17 +507,40 @@ function resolveParameterValues(
       search.partial = true;
       return [];
     }
-    return site.get('attributes').flatMap((attribute) => {
-      const value =
-        attribute.isJSXAttribute() &&
-        t.isJSXIdentifier(attribute.node.name, { name: prop })
-          ? attribute.get('value')
-          : undefined;
-      return value?.isJSXExpressionContainer()
+    const attributes = site
+      .get('attributes')
+      .filter(
+        (attribute): attribute is NodePath<t.JSXAttribute> =>
+          attribute.isJSXAttribute() &&
+          t.isJSXIdentifier(attribute.node.name, { name: prop })
+      );
+    if (!attributes.length) return [undefined];
+    return attributes.flatMap((attribute) => {
+      const value = attribute.get('value');
+      return value.isJSXExpressionContainer()
         ? resolve(value.get('expression') as NodePath, propKeys)
         : [];
     });
   });
+}
+
+/** The defaults on the way from a parameter to `binding`, each with the path to the binding's value in it. */
+function getPatternDefaults(binding: Binding): [NodePath, string[]][] {
+  const { name } = binding.identifier;
+  const defaults = binding.path.isAssignmentPattern() ? [binding.path] : [];
+  binding.path.traverse({
+    AssignmentPattern(pattern) {
+      if (
+        t.getBindingIdentifiers(pattern.node.left)[name] === binding.identifier
+      ) {
+        defaults.push(pattern);
+      }
+    },
+  });
+  return defaults.map((pattern) => [
+    pattern.get('right'),
+    getPatternKeys(pattern.node.left, name) ?? [],
+  ]);
 }
 
 const argumentReads = new WeakMap<t.Function, boolean>();
