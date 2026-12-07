@@ -24,14 +24,14 @@ A maintainer will review your PR. CI checks will run automatically to validate y
 | `pnpm --filter gt-docs test`                     | Unit tests for every validator (links, unsafe HTML, callouts, reference links, docs structure) |
 | `pnpm --filter gt-docs validate`                 | Every validator below                                                                          |
 | `pnpm --filter gt-docs validate:links`           | Every internal link and anchor in the docs                                                     |
-| `pnpm --filter gt-docs validate:unsafe-html`     | The disallowed HTML elements listed below                                                      |
+| `pnpm --filter gt-docs validate:unsafe-html`     | `<script>`, `<iframe>`, `<object>`, `<embed>`, and `<style>` elements                          |
 | `pnpm --filter gt-docs validate:javascript-urls` | `javascript:` URLs                                                                             |
 | `pnpm --filter gt-docs validate:callouts`        | Callout types                                                                                  |
 | `pnpm --filter gt-docs validate:reference-links` | Inline-code API symbols resolve to reference pages                                             |
-| `pnpm --filter gt-docs validate:structure`       | `meta.json` filetree and section structure                                                     |
+| `pnpm --filter gt-docs validate:structure`       | `meta.json` filetree, section structure, and page frontmatter                                  |
 | `pnpm --filter gt-docs typecheck`                | The validation scripts themselves                                                              |
 
-These mirror the CI job in `.github/workflows/docs.yml`. The site that renders the docs lives in a separate repository, so there is no local preview here.
+CI runs `test` and `typecheck` in `.github/workflows/ci.yml` and `validate` in `.github/workflows/docs.yml`. The site that renders the docs lives in a separate repository, so there is no local preview here.
 
 ## Content structure
 
@@ -59,16 +59,18 @@ description: A brief description of the page
 ---
 ```
 
+The frontmatter must be valid YAML with a non-empty `title`; `description`, when present, must be a string. CI rejects pages that break this.
+
 ## What's not allowed
 
-To keep the docs safe, the following are **blocked by CI** and will cause your PR to fail:
+MDX files are executed during the site build, so never use these in docs pages:
 
 - `import` or `export` statements in MDX files
 - `<script>`, `<iframe>`, `<object>`, `<embed>`, `<form>`, or `<style>` tags
 - `on*=` event handler attributes (e.g. `onclick`, `onerror`)
 - `javascript:` URLs
 
-These restrictions exist because MDX files are executed during the build.
+CI rejects the `<script>`, `<iframe>`, `<object>`, `<embed>`, and `<style>` elements and `javascript:` URLs. It does not check `import`/`export` statements, `<form>` tags, or `on*=` attributes, so avoid them yourself.
 
 ## Carrying over fixes from content
 
@@ -79,4 +81,4 @@ git -C <content clone> fetch origin
 git -C <content clone> diff <last carried SHA>..origin/main -- docs/en-US ':(exclude)docs/en-US/platform/openapi/reference' ':(exclude)docs/en-US/platform/openapi/openapi*.json' | git apply -3
 ```
 
-The last carried SHA is the one in the newest commit subject containing `content@` (`git log --grep='content@' -1 --format=%s -- docs/en-US`); the import commit is the first. Resolve any conflicts, then commit as `docs: carry over content@<short sha>`, using the short SHA of the content `origin/main` you diffed to.
+The last carried SHA is the one in the newest commit subject containing `content@` (`git log --format=%s -- docs/en-US | grep -m1 'content@'`, which matches subjects only); the import commit is the first. Resolve any conflicts, then commit as `docs: carry over content@<short sha>`, using the short SHA of the content `origin/main` you diffed to.

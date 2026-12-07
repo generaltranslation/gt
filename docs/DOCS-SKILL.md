@@ -478,7 +478,7 @@ description: How to use labels, notes, and comments to coordinate translation re
     - **Configuration Guides:** retain `gt`, the package name, or **General Translation** when it identifies which system's configuration the reader is changing. *Example:* "How to configure the General Translation gt-sanity plugin for locales, document filters, and credentials."
   - **Other pages** (Quickstart, Get Started, hubs) use one action-oriented sentence ending with a period, opening with a strong verb ("Use…", "Connect…", "Translate…", "Call…", "Find…"). Never open a description with "Learn how", "Learn what", or "Quickstart to" — name the action itself.
 - **Reference pages** add a second sentence naming what the page documents. Choose the lead by page type:
-  - **API/library reference** (a function, method, type, command, or endpoint) uses `API reference for [function/method/type]` — including OpenAPI endpoints. *Example: "…into a target locale. API reference for translateField."*
+  - **API/library reference** (a function, method, type, command, or endpoint) uses `API reference for [function/method/type]`. *Example: "…into a target locale. API reference for translateField."*
     - **React and Vue components:** name the component tag directly (`API reference for the <T> component.`).
   - **Non-API reference** (a settings page, config area, or other non-API surface) uses `Reference for [topic]` — do not start the sentence with "API reference". *Example: "…for apps, local development, and automation. Reference for API keys."* CLI file-format pages are the exception and end with `API reference for the <format> file format.` (see File-format reference page under Reference page).
 
@@ -492,7 +492,6 @@ A few optional fields appear on specific page types:
       - /docs/react/reference/functions/load-translations
   ```
 - `navTitle` (optional): a shorter sidebar/nav label for when the full `title` is too long for the sidebar. The `title` remains the page H1; `navTitle` overrides only the sidebar label. *Example: a page with* `title: Get started with the Dashboard` *sets* `navTitle: "Get started"`*.* Use it sparingly and keep it consistent with the section's other nav labels.
-- `method` (OpenAPI endpoint pages only): the HTTP verb (`GET`, `POST`, `PUT`, `DELETE`, …) rendered as a badge on API-endpoint reference pages. Set it on every OpenAPI endpoint page; omit it everywhere else.
 
 
 
@@ -648,15 +647,6 @@ Two reference-page shapes recur in single-part technical sections:
 
 - **Command reference page.** The frontmatter title is the invoked command (`gt translate`); the `description` ends with `API reference for the <command> command.` Follow the page shape above: an Overview with the usage block inline, then How it works, then a **Flags** section documenting **all** flags (not just the common ones), then an Example, then Other notes.
 - **File-format reference page.** Cover format-specific behavior — syntax preservation, output/transform quirks, per-format extras such as keyed metadata — and link to the configuration reference for shared file keys. Do not repeat full config-key documentation on each format page. **Name the page for the format(s) it documents, with a** `-files` **suffix** (the suffix keeps the slug explicit and machine-readable). Base a single-format slug on the `gt.config.json` key the reader types, in kebab case, plus the suffix: `json-files`, `yaml-files`, `html-files`, `resx-files`, `xcstrings-files`, `dot-strings-files` (key `dotStrings`), `android-strings-files` (key `androidStrings`). Join a related pair with a hyphen: `ts-js-files`, `po-pot-files`, `mdx-md-files`, `gt-jsx-files`. The suffix belongs to the slug only: the frontmatter `title` (and so the sidebar label) is the shortest canonical name users recognize, never "SRT files" or "SRT file format." Established format names stay names — `JSON`, `YAML`, `HTML`, `SRT`, `Lottie` (not LottieFiles, which is the company), `MDX and Markdown`, `PO / POT`; formats recognized primarily by a file name or extension use that, keeping the leading dot where the extension is the name — `.txt`, `.resx`, `.xcstrings`, `.strings`, `.stringsdict`, `strings.xml`. Do not pad a label with the platform or a parenthetical ("Android strings.xml," "iOS String Catalogs (.xcstrings)"); name the platform in the description and intro instead. The `description` is one sentence on what the CLI translates, followed by `API reference for the <format> file format.` (format pages document the `files` configuration contract, so they take the API-reference lead).
-
-The OpenAPI section (~40 endpoint pages) uses its own reference shape:
-
-- **API-endpoint reference page (OpenAPI).** Each endpoint page carries a `method` frontmatter field (see Frontmatter) and a `description` ending with `API reference for [Endpoint].`. Shape the body as:
-  1. **Intro** line (and an optional `_Note:_`) describing what the endpoint does.
-  2. `## Overview` — a fenced ````http` block showing `METHOD https://api.gtx.dev/...`, immediately followed by an attribute line pairing permission and rate limit: `**Permission** \`project:files:read · **Rate limit** Light (300/min)`.
-  3. `## How it works` — bulleted behavior (resolution order, defaults, encoding).
-  4. `## Request` — with `### Headers`, `### Path parameters`, `### Query parameters`, and `### Body` subsections as they apply, each a table. Keep the `x-gt-api-key` / `x-gt-project-id` header rows standardized across endpoints.
-  5. `## Response` — status, response fields, and an example (`title="Response"`).
 
 **Document each configuration key once**, in the Configuration reference. Everywhere else (format pages, guides), link to it rather than restating it.
 
@@ -819,16 +809,16 @@ Follow [Conventional Commits](https://www.conventionalcommits.org/):
 
 Keep the subject line concise; use the body to list details when a change touches multiple files.
 
-### CI restrictions
+### MDX restrictions
 
-These patterns are **blocked by CI** and will fail the build, so never use them in docs files:
+MDX files are executed during the site build, so never use these patterns in docs files:
 
 - `import` or `export` statements in MDX (the shared components are globally available — do not import them).
 - `<script>`, `<iframe>`, `<object>`, `<embed>`, `<form>`, or `<style>` tags.
 - `on*=` event handler attributes.
 - `javascript:` URLs.
 
-CI validates every `meta.json`: entries must resolve, every navigable child must be listed exactly once, standard folder titles must use canonical sentence case, and top-level sidebar sections must match the approved information architecture.
+CI rejects `<script>`, `<iframe>`, `<object>`, `<embed>`, and `<style>` elements and `javascript:` URLs; it does not check the other patterns above, so avoid them yourself. CI also validates every `meta.json` (entries must resolve, every navigable child must be listed exactly once, standard folder titles must use canonical sentence case, and top-level sidebar sections must match the approved information architecture), every page's frontmatter (valid YAML with a non-empty `title` and, when present, a string `description`), internal links and anchors, callout types, and inline-code reference links.
 
 
 

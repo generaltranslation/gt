@@ -17,4 +17,4 @@ The complete, canonical style guide for General Translation documentation lives 
 
 ## Reference
 
-- `docs/DOCS-SKILL.md` - the complete docs style guide: voice, information architecture, `meta.json`/filetree, naming, frontmatter, page structure, components, links, callouts, tables, version notes, and CI restrictions. All rules live here.
+- `docs/DOCS-SKILL.md` - the complete docs style guide: voice, information architecture, `meta.json`/filetree, naming, frontmatter, page structure, components, links, callouts, tables, version notes, and MDX restrictions. All rules live here.
