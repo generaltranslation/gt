@@ -280,7 +280,16 @@ describe('gt api', () => {
       }
     );
 
-    expect(JSON.parse(outputText(stdout))).toMatchObject({ openapi: '3.1.0' });
+    const spec = JSON.parse(outputText(stdout));
+    expect(spec).toMatchObject({ openapi: '3.1.0' });
+    expect(
+      Object.values(spec.paths).flatMap((operations) =>
+        Object.values(operations as Record<string, { 'x-internal'?: boolean }>)
+      )
+    ).not.toContainEqual(expect.objectContaining({ 'x-internal': true }));
+    expect(Object.keys(spec.components.securitySchemes)).toEqual([
+      'BearerAuth',
+    ]);
   });
 
   it('lists every operation as a tab-separated line', async () => {
@@ -336,31 +345,13 @@ describe('gt api', () => {
     );
     expect(translate.components.schemas.JsonValue).toBeDefined();
 
-    const workspacePlugin = await lookup('workspacePluginInfo');
-    expect(
-      workspacePlugin.paths['/v1/integrations/workspace-plugin/info'].post
-        .security
-    ).toEqual([{ GoogleIdentityToken: [] }]);
-    expect(workspacePlugin.components.securitySchemes).toEqual({
-      GoogleIdentityToken: expect.objectContaining({
-        bearerFormat: 'JWT',
-        scheme: 'bearer',
-      }),
-    });
-  });
-
-  it('prefers an exact path over a matching path template', async () => {
-    const stdout: OutputChunk[] = [];
-
-    await handleApiCommand(
-      '/cli/wizard/session',
-      { method: 'GET', spec: true },
-      { writeStdout: (output) => stdout.push(output) }
-    );
-
-    expect(Object.keys(JSON.parse(outputText(stdout)).paths)).toEqual([
-      '/cli/wizard/session',
+    const project = await lookup('getProject');
+    expect(project.paths['/v2/projects/{projectId}'].get.security).toEqual([
+      { BearerAuth: [] },
     ]);
+    expect(project.components.securitySchemes).toEqual({
+      BearerAuth: expect.objectContaining({ scheme: 'bearer' }),
+    });
   });
 
   it('points to --list when no operation matches', async () => {
