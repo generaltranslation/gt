@@ -59,3 +59,25 @@ export function capture(
     child.on('close', (code) => resolve({ code, stdout, stderr }));
   });
 }
+
+/** A one-line reason for a failed command, from its captured output when it ran with `quiet`. */
+export function failureReason(error: unknown): string {
+  const { stdout = '', stderr = '' } =
+    error && typeof error === 'object'
+      ? (error as { stdout?: string; stderr?: string })
+      : {};
+  const lines = `${stderr}\n${stdout}`
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const line =
+    lines.find((candidate) =>
+      /Module not found|Cannot find|SyntaxError|TypeError|ERR_|Error:/.test(
+        candidate
+      )
+    ) ??
+    lines.find((candidate) => /error/i.test(candidate)) ??
+    lines.at(-1) ??
+    (error instanceof Error ? error.message.split('\n')[0] : String(error));
+  return line.replaceAll('|', '/').slice(0, 200);
+}

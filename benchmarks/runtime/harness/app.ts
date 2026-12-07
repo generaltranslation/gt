@@ -7,10 +7,10 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { run, section } from './exec.ts';
+import { failureReason, log, run, section } from './exec.ts';
 import { pseudoTranslate } from './pseudoTranslate.ts';
 import type { PreparedRef } from './refs.ts';
-import type { Benchmark, NodeMeasure } from './types.ts';
+import type { Benchmark, NodeMeasure, RefName } from './types.ts';
 
 const harnessDir = dirname(fileURLToPath(import.meta.url));
 const templateDir = join(harnessDir, '..', 'app-template');
@@ -89,10 +89,12 @@ export function buildApp(
   run('pnpm', ['install', '--no-frozen-lockfile', '--ignore-workspace'], {
     cwd: dir,
     env,
+    quiet: true,
   });
   run('node', [join(ref.root, 'packages/cli/bin/main.js'), 'generate'], {
     cwd: dir,
     env,
+    quiet: true,
   });
   const translationsPath = join(
     dir,
@@ -109,6 +111,7 @@ export function buildApp(
   run('node', ['node_modules/next/dist/bin/next', 'build', '--webpack'], {
     cwd: dir,
     env,
+    quiet: true,
   });
   rmSync(join(dir, '.next', 'cache'), { recursive: true, force: true });
 
@@ -117,9 +120,68 @@ export function buildApp(
     for (const measure of benchmark.measures) {
       if (measure.kind !== 'node') continue;
       const program = nodeProgramPath(measure);
-      run('node', ['bundle.mjs', measure.entry, program], { cwd: dir, env });
+      run('node', ['bundle.mjs', measure.entry, program], {
+        cwd: dir,
+        env,
+        quiet: true,
+      });
       nodePrograms[measure.entry] = join(dir, program);
     }
   }
   return { ref, dir, nodePrograms };
+}
+
+/** Builds both refs' apps from the same list of benchmarks, leaving out with its reason each benchmark either ref fails to build. */
+export function buildApps(
+  refs: Record<RefName, PreparedRef>,
+  benchmarks: Benchmark[],
+  build: (ref: PreparedRef, benchmarks: Benchmark[]) => BuiltApp
+): {
+  apps?: Record<RefName, BuiltApp>;
+  unavailable: Record<string, string>;
+} {
+  const unavailable: Record<string, string> = {};
+  const remaining = () =>
+    benchmarks.filter((benchmark) => !(benchmark.id in unavailable));
+  const listed = () =>
+    remaining()
+      .map((benchmark) => benchmark.id)
+      .join(',');
+  const built: Partial<Record<RefName, { app: BuiltApp; list: string }>> = {};
+  for (;;) {
+    for (const ref of [refs.head, refs.base]) {
+      if (built[ref.name]?.list === listed()) continue;
+      if (remaining().length === 0) return { unavailable };
+      try {
+        built[ref.name] = { app: build(ref, remaining()), list: listed() };
+        continue;
+      } catch {
+        log(
+          `The ${ref.name} app failed to build; building each benchmark alone`
+        );
+      }
+      for (const benchmark of remaining()) {
+        try {
+          build(ref, [benchmark]);
+        } catch (error) {
+          unavailable[benchmark.id] =
+            `${ref.name} failed to build: ${failureReason(error)}`;
+        }
+      }
+      try {
+        if (remaining().length === 0) return { unavailable };
+        built[ref.name] = { app: build(ref, remaining()), list: listed() };
+      } catch (error) {
+        for (const benchmark of remaining()) {
+          unavailable[benchmark.id] =
+            `${ref.name} failed to build: ${failureReason(error)}`;
+        }
+        return { unavailable };
+      }
+    }
+    const { head, base } = built;
+    if (head?.list === listed() && base?.list === listed()) {
+      return { apps: { head: head.app, base: base.app }, unavailable };
+    }
+  }
 }

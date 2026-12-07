@@ -184,7 +184,7 @@ it("does not take another run's server on the same port as ready", async () => {
   let polls = 0;
   try {
     await expect(
-      waitUntilReady(origin, () => ++polls < 3, 'this-run')
+      waitUntilReady(origin, () => ++polls < 2, 'this-run')
     ).resolves.toBe(false);
   } finally {
     http.close();

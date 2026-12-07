@@ -60,15 +60,20 @@ jobs:
         run: pnpm bench:runtime --base "origin/$BASE_BRANCH" --head "$HEAD_SHA" --out "$RUNNER_TEMP/runtime-benchmarks"
 
       - name: Write job summary
-        if: always()
+        if: ${{ !cancelled() }}
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           report="$RUNNER_TEMP/runtime-benchmarks/report.md"
-          if [ -f "$report" ]; then
-            cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          if [ ! -f "$report" ]; then
+            mkdir -p "$(dirname "$report")"
+            printf '<!-- gt-runtime-benchmarks -->\n### Runtime benchmarks\n\nThe run for `%s` stopped before it wrote a report; see the [job log](%s).\n' "${HEAD_SHA:0:9}" "$RUN_URL" > "$report"
           fi
+          cat "$report" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Update PR comment
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}

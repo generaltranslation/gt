@@ -9,10 +9,11 @@ import { join } from 'node:path';
 import type { PreparedRef } from './refs.ts';
 import type { RefName } from './types.ts';
 
-/** A work dir's completed build: the refs its apps were built from and the benchmarks they hold. */
+/** A work dir's completed build: the refs its apps were built from, the benchmarks they hold, and why the others could not be built. */
 export type SavedBuild = {
   refs: Record<RefName, PreparedRef>;
   benchmarks: string[];
+  unavailable: Record<string, string>;
 };
 
 function savedBuildPath(workDir: string): string {
@@ -38,7 +39,9 @@ export function readSavedBuild(
     );
   }
   const build = JSON.parse(readFileSync(path, 'utf8')) as SavedBuild;
-  const missing = benchmarkIds.filter((id) => !build.benchmarks.includes(id));
+  const missing = benchmarkIds.filter(
+    (id) => !build.benchmarks.includes(id) && !(id in build.unavailable)
+  );
   if (missing.length > 0) {
     throw new Error(
       `The build in ${workDir} has no ${missing.join(', ')}; run without --skip-build`

@@ -17,6 +17,7 @@ it('refuses to measure apps that no completed build in the work dir holds', () =
   saveBuild(workDir, {
     refs: { base: { ...ref, name: 'base' }, head: { ...ref, name: 'head' } },
     benchmarks: ['t-rsc'],
+    unavailable: {},
   });
   expect(() => readSavedBuild(workDir, ['t-rsc', 'middleware'])).toThrow(
     'has no middleware'

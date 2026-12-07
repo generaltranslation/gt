@@ -4,8 +4,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { buildApp, nodeProgramPath, type BuiltApp } from './harness/app.ts';
-import { log, section } from './harness/exec.ts';
+import {
+  buildApp,
+  buildApps,
+  nodeProgramPath,
+  type BuiltApp,
+} from './harness/app.ts';
+import { failureReason, log, section } from './harness/exec.ts';
 import {
   measurePage,
   measureNode,
@@ -17,6 +22,7 @@ import {
 } from './harness/measure.ts';
 import {
   checkoutRef,
+  describeRef,
   prepareRef,
   removeCheckout,
   resolveCommit,
@@ -88,48 +94,74 @@ function storedApp(ref: PreparedRef): BuiltApp {
   return { ref, dir, nodePrograms };
 }
 
-function prepareRefs(): Record<RefName, PreparedRef> {
-  const headSha = options.head && resolveCommit(repoRoot, options.head);
-  if (headSha) {
-    log(`Head: ${options.head}, ${headSha}`);
-    checkoutRef(repoRoot, headSha, headRoot);
-  }
-  const baseSha = resolveMergeBase(repoRoot, options.base, headSha || 'HEAD');
-  log(`Base: merge base of ${options.base} and the head, ${baseSha}`);
-  checkoutRef(repoRoot, baseSha, baseRoot);
-  const turboCacheDir = join(workDir, 'turbo-cache');
-  return {
-    head: prepareRef({
-      name: 'head',
-      root: headSha ? headRoot : repoRoot,
-      workDir,
-      turboCacheDir,
-      install: Boolean(headSha) || options['install-head'],
-    }),
-    base: prepareRef({
-      name: 'base',
-      root: baseRoot,
-      workDir,
-      turboCacheDir,
-      install: true,
-    }),
-  };
+type Prepared = {
+  labels: Record<RefName, string>;
+  apps?: Record<RefName, BuiltApp>;
+  /** Why each benchmark that could not be built on both refs was left out. */
+  unavailable: Record<string, string>;
+};
+
+function unavailableEverywhere(reason: string): Record<string, string> {
+  return Object.fromEntries(
+    benchmarks.map((benchmark) => [benchmark.id, reason])
+  );
 }
 
-function prepare(): Record<RefName, BuiltApp> {
+function prepare(): Prepared {
   mkdirSync(workDir, { recursive: true });
   forgetSavedBuild(workDir);
   try {
-    const refs = prepareRefs();
-    const apps = {
-      head: buildApp(refs.head, benchmarks, workDir),
-      base: buildApp(refs.base, benchmarks, workDir),
+    const headSha = options.head && resolveCommit(repoRoot, options.head);
+    if (headSha) {
+      log(`Head: ${options.head}, ${headSha}`);
+      checkoutRef(repoRoot, headSha, headRoot);
+    }
+    const baseSha = resolveMergeBase(repoRoot, options.base, headSha || 'HEAD');
+    log(`Base: merge base of ${options.base} and the head, ${baseSha}`);
+    checkoutRef(repoRoot, baseSha, baseRoot);
+    const roots: Record<RefName, string> = {
+      head: headSha ? headRoot : repoRoot,
+      base: baseRoot,
     };
-    saveBuild(workDir, {
-      refs,
-      benchmarks: benchmarks.map((benchmark) => benchmark.id),
-    });
-    return apps;
+    const labels: Record<RefName, string> = {
+      head: describeRef(roots.head),
+      base: describeRef(roots.base),
+    };
+    const turboCacheDir = join(workDir, 'turbo-cache');
+    const refs: Partial<Record<RefName, PreparedRef>> = {};
+    for (const name of ['head', 'base'] as const) {
+      try {
+        refs[name] = prepareRef({
+          name,
+          root: roots[name],
+          workDir,
+          turboCacheDir,
+          install:
+            name === 'base' || Boolean(headSha) || options['install-head'],
+        });
+      } catch (error) {
+        return {
+          labels,
+          unavailable: unavailableEverywhere(
+            `${name} failed to build: ${failureReason(error)}`
+          ),
+        };
+      }
+    }
+    const built = refs as Record<RefName, PreparedRef>;
+    const { apps, unavailable } = buildApps(built, benchmarks, (ref, list) =>
+      buildApp(ref, list, workDir)
+    );
+    if (apps) {
+      saveBuild(workDir, {
+        refs: built,
+        benchmarks: benchmarks
+          .map((benchmark) => benchmark.id)
+          .filter((id) => !(id in unavailable)),
+        unavailable,
+      });
+    }
+    return { labels, apps, unavailable };
   } finally {
     if (!options['keep-checkouts']) {
       removeCheckout(repoRoot, baseRoot);
@@ -139,17 +171,22 @@ function prepare(): Record<RefName, BuiltApp> {
 }
 
 async function measureAll(
-  apps: Record<RefName, BuiltApp>
+  apps: Record<RefName, BuiltApp> | undefined,
+  unavailable: Record<string, string>
 ): Promise<MeasureResult[]> {
   const results: MeasureResult[] = benchmarks.flatMap((benchmark) =>
     benchmark.measures.map((measure) => ({
       benchmarkId: benchmark.id,
       measure,
       rounds: [],
+      ...(benchmark.id in unavailable && {
+        error: `not comparable: ${unavailable[benchmark.id]}`,
+      }),
     }))
   );
+  if (!apps) return results;
   const httpResults = results.filter(
-    (result) => result.measure.kind === 'http'
+    (result) => result.measure.kind === 'http' && !result.error
   );
   for (let round = 0; round < rounds; round++) {
     section(`Round ${round + 1} of ${rounds}`);
@@ -211,14 +248,21 @@ async function main(): Promise<void> {
         benchmarks.map((benchmark) => benchmark.id)
       )
     : undefined;
-  const apps = saved
-    ? { base: storedApp(saved.refs.base), head: storedApp(saved.refs.head) }
+  const prepared: Prepared = saved
+    ? {
+        labels: { base: saved.refs.base.label, head: saved.refs.head.label },
+        apps: {
+          base: storedApp(saved.refs.base),
+          head: storedApp(saved.refs.head),
+        },
+        unavailable: saved.unavailable,
+      }
     : prepare();
-  const results = await measureAll(apps);
+  const results = await measureAll(prepared.apps, prepared.unavailable);
   const summaries = summarize(benchmarks, results);
   const markdown = renderMarkdown(summaries, {
-    base: apps.base.ref.label,
-    head: apps.head.ref.label,
+    base: prepared.labels.base,
+    head: prepared.labels.head,
     rounds,
     threshold,
     durationMs: Date.now() - started,

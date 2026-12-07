@@ -5,7 +5,10 @@ reports one number per benchmark: the head's change against the base, with a
 95% confidence interval. CI runs it on every pull request (the
 `Runtime benchmarks` workflow) against the merge base of the PR's base branch,
 posts the table as one PR comment that each push updates, and writes it to the
-job summary. It never fails the job.
+job summary. Regressions never fail the job. A benchmark that fails to build on
+either ref is reported as not comparable, with the reason, while the others are
+measured; if the run stops without a report, the comment says so instead of
+keeping the previous table.
 
 ```sh
 pnpm install
