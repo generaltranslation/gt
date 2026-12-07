@@ -38,7 +38,6 @@ function servedProblem({ lang, locale, servedRoute, route }) {
 export function middlewareEntry(scenario, side) {
   const entry = scenario.entry?.[side];
   if (!entry) return {};
-  const locale = scenario.entryLocale[side];
   const redirects = entry.status >= 300 && entry.status < 400;
   if (!redirects && (entry.status < 200 || entry.status >= 300)) {
     return { problem: `${scenario.path} answers ${entry.status}` };
@@ -48,13 +47,20 @@ export function middlewareEntry(scenario, side) {
       problem: `${scenario.path} redirects off-site to ${entry.location}`,
     };
   }
-  const wrongPage = pageProblem({ ...entry.final, locale, route: '/' });
-  if (wrongPage) {
-    return {
-      problem: `${scenario.path} ${redirects ? 'redirects to' : 'serves'} ${wrongPage}`,
-    };
-  }
-  return { redirects, locale };
+  const locales = scenario.entryLocales[side];
+  const problems = locales.map((locale) =>
+    pageProblem({
+      ...entry.final,
+      locale,
+      route: '/',
+      translated: entry.final.translatedIn.includes(locale),
+    })
+  );
+  const index = problems.findIndex((problem) => !problem);
+  if (index >= 0) return { redirects, locale: locales[index] };
+  return {
+    problem: `${scenario.path} ${redirects ? 'redirects to' : 'serves'} ${problems.join('; ')}`,
+  };
 }
 
 function scenarioFailure(scenario, side) {
