@@ -34,8 +34,15 @@ it.each([
   [{ pathConfig: { '/': { en: '/home' } } }, 'fr'],
   [{ localeRoutes: { fr: ['/dashboard'] } }, 'en'],
   [{ localeRoutes: { fr: ['/', '/dashboard'] } }, 'fr'],
+  [{ localeRoutes: { 'fr-FR': ['/dashboard'] } }, 'en'],
+  [{ localeRoutes: { FR: ['/dashboard'] } }, 'en'],
+  [{ routeOverrides: { fr: ['/'] } }, undefined],
 ])('expects a fr request to / with %j to land on %s', (options, locale) => {
   expect(
-    expectedEntryLocale(options, { defaultLocale: 'en', requestedLocale: 'fr' })
+    expectedEntryLocale(options, {
+      defaultLocale: 'en',
+      locales: ['fr', 'es'],
+      requestedLocale: 'fr',
+    })
   ).toBe(locale);
 });

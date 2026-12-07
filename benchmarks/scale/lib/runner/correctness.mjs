@@ -1,3 +1,4 @@
+import { GTIntl } from 'generaltranslation/internal';
 import { attribute, elements, textContent } from './html.mjs';
 
 function renderedCanaries(html) {
@@ -47,14 +48,56 @@ export function middlewareEntry(scenario, side) {
       problem: `${scenario.path} redirects off-site to ${entry.location}`,
     };
   }
-  const locale = scenario.entryLocale[side];
+  const expected = scenario.entryLocale[side];
+  const locale = expected ?? entry.final.lang;
+  if (expected === undefined && !scenario.configuredLocales.includes(locale)) {
+    return {
+      problem: `${scenario.path} ends at ${entry.final.path} with lang "${locale}", which is not a configured locale`,
+    };
+  }
   const wrongPage = pageProblem({ ...entry.final, locale, route: '/' });
   if (wrongPage) {
     return {
       problem: `${scenario.path} ${redirects ? 'redirects to' : 'serves'} ${wrongPage}`,
     };
   }
-  return { redirects, locale };
+  return { redirects, locale, unchecked: expected === undefined };
+}
+
+// The options gt-next's middleware reads (middleware-dir/types.ts, plus ignoreBrowserLocales and pathRegex, less ignoreSourceMaps, which `/` never reaches).
+const ROUTING_OPTIONS = [
+  'ignoreBrowserLocales',
+  'pathConfig',
+  'prefixDefaultLocale',
+  'enableSmartRouting',
+  'localeRoutes',
+  'localeRouting',
+  'routeOverrides',
+  'customMapping',
+  'localeMatcher',
+  'headersAndCookies',
+  'defaultLocale',
+  'locales',
+  'pathRegex',
+];
+const MODELED_ROUTING_OPTIONS = ROUTING_OPTIONS.slice(0, 5);
+
+export function unmodeledRoutingOptions(options) {
+  const unmodeled = ROUTING_OPTIONS.filter(
+    (name) =>
+      options[name] !== undefined && !MODELED_ROUTING_OPTIONS.includes(name)
+  );
+  const paths = [
+    ...Object.entries(options.pathConfig ?? {}).flatMap(([shared, paths]) => [
+      shared,
+      ...(typeof paths === 'string' ? [paths] : Object.values(paths)),
+    ]),
+    ...Object.values(options.localeRoutes ?? {}).flat(),
+  ];
+  if (paths.some((path) => path.includes('[['))) {
+    unmodeled.push('optional catch-all paths');
+  }
+  return unmodeled;
 }
 
 function mapsDefaultLocaleToRoot(pathConfig = {}, defaultLocale) {
@@ -67,8 +110,9 @@ function mapsDefaultLocaleToRoot(pathConfig = {}, defaultLocale) {
 
 export function expectedEntryLocale(
   options,
-  { defaultLocale, requestedLocale }
+  { defaultLocale, locales, requestedLocale }
 ) {
+  if (unmodeledRoutingOptions(options).length > 0) return undefined;
   // Mirrors getLocaleFromRequest() (middleware-dir/utils.ts) and the localeRoutes fallback (createNextMiddleware.ts) for a cookie-free request to `/`.
   if (options.ignoreBrowserLocales) return defaultLocale;
   if (
@@ -78,7 +122,10 @@ export function expectedEntryLocale(
   ) {
     return defaultLocale;
   }
-  const routes = options.localeRoutes?.[requestedLocale];
+  const gt = new GTIntl({ locales: [defaultLocale, ...locales] });
+  const routes = Object.entries(options.localeRoutes ?? {})
+    .filter(([key]) => (gt.determineLocale(key) ?? key) === requestedLocale)
+    .at(-1)?.[1];
   return routes && !routes.includes('/') ? defaultLocale : requestedLocale;
 }
 

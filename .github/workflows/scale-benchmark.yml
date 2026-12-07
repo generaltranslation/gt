@@ -90,6 +90,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Build the runner's dependencies
+        run: pnpm exec turbo run build --filter=generaltranslation
+
       - name: Build SWC plugin dependencies
         working-directory: packages/next/swc-plugin
         run: cargo build --release --target wasm32-wasip1

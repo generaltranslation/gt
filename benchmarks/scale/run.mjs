@@ -24,6 +24,7 @@ import {
   checkCanaries,
   expectedEntryLocale,
   isScenarioFailed,
+  unmodeledRoutingOptions,
   sideFailures,
 } from './lib/runner/correctness.mjs';
 import { documentInfo } from './lib/runner/html.mjs';
@@ -219,8 +220,12 @@ async function main() {
   const entryLocale = bySide((side) =>
     expectedEntryLocale(args.gtConfig[side] ?? {}, {
       defaultLocale,
+      locales,
       requestedLocale: locales[0],
     })
+  );
+  const entryUnmodeled = bySide((side) =>
+    unmodeledRoutingOptions(args.gtConfig[side] ?? {})
   );
   const checkLocales = [
     ...new Set([locales[0], locales[locales.length - 1]].filter(Boolean)),
@@ -358,22 +363,25 @@ async function main() {
             ? await followRedirect(origin, location, { agent, headers })
             : { path: '/', response };
           const html = final.response.body.toString('utf8');
+          const served = documentInfo(html);
+          const canaryLocale = locale ?? served.lang;
           probes[name] = {
             status: response.status,
             location,
             final: {
               path: final.path,
               status: final.response.status,
-              ...documentInfo(html),
+              ...served,
               translated: checkCanaries({
                 html,
                 expected: {
                   server:
-                    locale === defaultLocale
+                    canaryLocale === defaultLocale
                       ? manifests[side].canaries.server
-                      : manifests[side].translations?.pseudo?.[locale]?.server,
+                      : manifests[side].translations?.pseudo?.[canaryLocale]
+                          ?.server,
                 },
-                label: locale,
+                label: canaryLocale,
               })[0].found,
             },
           };
@@ -416,6 +424,8 @@ async function main() {
     });
     const entryScenario = scenarios.find((scenario) => scenario.middleware);
     entryScenario.entryLocale = entryLocale;
+    entryScenario.entryUnmodeled = entryUnmodeled;
+    entryScenario.configuredLocales = [defaultLocale, ...locales];
     entryScenario.entry = bySide(
       (side) => documents[side].probes.acceptLanguage
     );
@@ -472,6 +482,8 @@ async function main() {
         route: scenario.route,
         servedRoute: scenario.servedRoute,
         entryLocale: scenario.entryLocale,
+        entryUnmodeled: scenario.entryUnmodeled,
+        configuredLocales: scenario.configuredLocales,
         entry: scenario.entry,
         expectStatus: scenario.expectStatus,
         expectStatusBySide: scenario.expectStatusBySide,

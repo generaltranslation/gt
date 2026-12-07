@@ -191,10 +191,16 @@ export function markdownReport(results) {
     ...[
       swcPluginNote(sources.base.swcPlugin, sources.head.swcPlugin),
       ...results.latency.flatMap((scenario) =>
-        ['base', 'head'].map((side) => {
+        ['base', 'head'].flatMap((side) => {
           const entry = middlewareEntry(scenario, side);
-          if (entry.redirects !== false) return undefined;
-          return `${side === 'base' ? 'Base' : 'Head'} serves ${scenario.path} (Accept-Language ${scenario.headers['accept-language']}) as the ${entry.locale} home page without redirecting, so its redirect timing is not compared.`;
+          const name = side === 'base' ? 'Base' : 'Head';
+          const request = `${scenario.path} (Accept-Language ${scenario.headers?.['accept-language']})`;
+          return [
+            entry.unchecked &&
+              `${name} ends ${request} at the ${entry.locale} home page; its landing locale is not checked because the benchmark does not model ${scenario.entryUnmodeled[side].join(', ')}.`,
+            entry.redirects === false &&
+              `${name} serves ${request} as the ${entry.locale} home page without redirecting, so its redirect timing is not compared.`,
+          ];
         })
       ),
     ].filter(Boolean),

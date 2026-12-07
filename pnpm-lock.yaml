@@ -107,6 +107,9 @@ importers:
 
   benchmarks/scale:
     devDependencies:
+      generaltranslation:
+        specifier: workspace:*
+        version: link:../../packages/core
       parse5:
         specifier: ^8.0.1
         version: 8.0.1

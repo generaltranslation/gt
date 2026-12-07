@@ -142,6 +142,12 @@ it.each([
     { status: 307, location: '/fr/accueil', final: home('/fr/accueil', 'fr') },
     2,
   ],
+  [
+    'Head ends / (Accept-Language fr) at the fr home page; its landing locale is not checked because the benchmark does not model routeOverrides.',
+    undefined,
+    { status: 307, location: '/fr', final: home('/fr', 'fr') },
+    2,
+  ],
 ])(
   'checks where the middleware sends each side: %s',
   (text, locale, entry, headP50) => {
@@ -152,6 +158,8 @@ it.each([
           path: '/',
           headers: { 'accept-language': 'fr' },
           entryLocale: { base: 'fr', head: locale },
+          entryUnmodeled: { base: [], head: locale ? [] : ['routeOverrides'] },
+          configuredLocales: ['en', 'fr'],
           entry: {
             base: { status: 307, location: '/fr', final: home('/fr', 'fr') },
             head: entry,
