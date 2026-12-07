@@ -3,7 +3,7 @@ import {
   createConditionStoreSingleton,
   getI18nConfig,
   initializeI18nConfig,
-  type ReadonlyConditionStoreInterface,
+  type ConditionStoreInterface,
 } from 'gt-i18n/internal';
 
 describe('gt-react react-server surface', () => {
@@ -19,7 +19,7 @@ describe('gt-react react-server surface', () => {
         },
       });
       const { setConditionStore } =
-        createConditionStoreSingleton<ReadonlyConditionStoreInterface>(
+        createConditionStoreSingleton<ConditionStoreInterface>(
           'Test condition store is not initialized'
         );
       setConditionStore({

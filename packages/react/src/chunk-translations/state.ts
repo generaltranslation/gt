@@ -1,6 +1,6 @@
 import {
   getI18nConfig,
-  getReadonlyConditionStore,
+  getConditionStore,
 } from '@generaltranslation/react-core/pure';
 import type { Content } from '@generaltranslation/format';
 
@@ -159,7 +159,7 @@ export function getState(): ChunkTranslationsState {
 export function getTranslatedLocale(): string | undefined {
   let locale: string;
   try {
-    locale = getReadonlyConditionStore().getLocale();
+    locale = getConditionStore().getLocale();
   } catch {
     // A chunk imported before initializeGTSPA() has only the startup script's locale
     return getState().l;

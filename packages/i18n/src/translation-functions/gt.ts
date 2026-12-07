@@ -1,6 +1,6 @@
 import type { MessageTree, MessageFormats } from '@generaltranslation/icu';
 import type { MessageTreeHashMetadata } from 'generaltranslation/id';
-import { getWritableConditionStore } from '../condition-store/singleton-operations';
+import { getConditionStore } from '../condition-store/singleton-operations';
 import {
   getI18nCache,
   isI18nCacheInitialized,
@@ -222,7 +222,7 @@ export function renderCachedMessage(
 
 /** Global GT reading the current locale from the condition store. */
 export const t: GT = /* @__PURE__ */ createGT({
-  getLocale: () => getWritableConditionStore().getLocale(),
+  getLocale: () => getConditionStore().getLocale(),
 });
 
 export function isTemplateStringsArray(

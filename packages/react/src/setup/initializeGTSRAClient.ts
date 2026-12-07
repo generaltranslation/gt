@@ -1,9 +1,9 @@
 import {
   internalInitializeGTSRA,
+  setConditionStore,
   type ReactInitializeGTParams,
 } from '@generaltranslation/react-core/pure';
 import { CookieConditionStore } from '../condition-store/CookieConditionStore';
-import { setReadonlyConditionStore } from '../condition-store/singleton-operations';
 import { addRuntimeCredentials } from './runtimeCredentials';
 
 /**
@@ -20,5 +20,5 @@ export function initializeGTSRAClient(config: ReactInitializeGTParams): void {
       cacheExpiryTime: null,
     })
   );
-  setReadonlyConditionStore(new CookieConditionStore());
+  setConditionStore(new CookieConditionStore());
 }

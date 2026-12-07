@@ -40,7 +40,7 @@ vi.mock('gt-react', () => ({
   createOrUpdateBrowserConditionStore: vi.fn(),
 }));
 vi.mock('@generaltranslation/react-core/pure', () => ({
-  getReadonlyConditionStore: () => mockConditionStore,
+  getConditionStore: () => mockConditionStore,
   getTranslationsSnapshot: async (locale: string) => ({ hello: locale }),
 }));
 vi.mock('gt-i18n/internal', () => ({

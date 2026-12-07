@@ -1,15 +1,15 @@
 import type { LocaleCandidates } from 'gt-i18n/internal';
-import { getI18nConfig } from '@generaltranslation/react-core/pure';
+import {
+  getConditionStore,
+  getI18nConfig,
+  isConditionStoreInitialized,
+  setConditionStore,
+} from '@generaltranslation/react-core/pure';
 import {
   BrowserConditionStore,
   BrowserConditionStoreParams,
 } from './BrowserConditionStore';
 import { readBrowserLocale } from './readBrowserLocale';
-import {
-  getBrowserConditionStore,
-  isBrowserConditionStoreInitialized,
-  setBrowserConditionStore,
-} from './singleton-operations';
 
 export type CreateBrowserConditionStoreParams = Omit<
   BrowserConditionStoreParams,
@@ -36,12 +36,12 @@ export function createOrUpdateBrowserConditionStore(
   const locale = getLocaleCandidates(config);
 
   // The slot can hold another kind of store, as gt-react/testing's, which this replaces.
-  if (
-    isBrowserConditionStoreInitialized() &&
-    'updateLocale' in getBrowserConditionStore()
-  ) {
+  const existing = isConditionStoreInitialized()
+    ? getConditionStore()
+    : undefined;
+  if (existing && 'updateLocale' in existing) {
     // This represents an update from server
-    const conditionStore = getBrowserConditionStore();
+    const conditionStore = existing as BrowserConditionStore;
     conditionStore.updateLocale(locale);
     return conditionStore;
   }
@@ -50,7 +50,7 @@ export function createOrUpdateBrowserConditionStore(
     ...config,
     locale,
   });
-  setBrowserConditionStore(conditionStore);
+  setConditionStore(conditionStore);
   return conditionStore;
 }
 

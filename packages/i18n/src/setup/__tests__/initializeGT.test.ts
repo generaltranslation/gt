@@ -3,8 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getLocale, t } from '../../index';
 import { initializeGT, onLocaleChange, setLocale } from '../../index';
 import { getI18nCache } from '../../i18n-cache/singleton-operations';
-import { ReadonlyConditionStore } from '../../condition-store/ReadonlyConditionStore';
-import { setWritableConditionStore } from '../../condition-store/singleton-operations';
+import { setConditionStore } from '../../condition-store/singleton-operations';
 
 const key = hashSource({ source: 'Save', dataFormat: 'MESSAGE_TREE' });
 const closeKey = hashSource({ source: 'Close', dataFormat: 'MESSAGE_TREE' });
@@ -294,12 +293,11 @@ describe('initializeGT', () => {
   it('hands the change to a store that loads the program again, loading nothing and telling nobody', async () => {
     await initializeGT(config());
     const requested = vi.fn();
-    setWritableConditionStore(
-      Object.assign(new ReadonlyConditionStore({ locale: 'en' }), {
-        changesExternally: true,
-        setLocale: requested,
-      }) as never
-    );
+    setConditionStore({
+      getLocale: () => 'en',
+      setLocale: requested,
+      changesExternally: true,
+    });
     const listener = vi.fn();
     onLocaleChange(listener);
 
@@ -315,7 +313,7 @@ describe('initializeGT', () => {
 
   it('tells nobody of a change that a store with one locale did not take', async () => {
     await initializeGT(config());
-    setWritableConditionStore(new ReadonlyConditionStore({ locale: 'en' }));
+    setConditionStore({ getLocale: () => 'en', setLocale: () => {} });
     const listener = vi.fn();
     onLocaleChange(listener);
 

@@ -9,8 +9,8 @@ import {
   vi,
 } from 'vitest';
 import {
-  getWritableConditionStore,
-  setWritableConditionStore,
+  getConditionStore,
+  setConditionStore,
 } from '../../condition-store/singleton-operations';
 import { I18nCache } from '../../i18n-cache/I18nCache';
 import { setI18nCache } from '../../i18n-cache/singleton-operations';
@@ -27,7 +27,7 @@ vi.mock(
 type TestGlobal = typeof globalThis & { __generaltranslation?: unknown };
 
 const tx = createTx(() => ({
-  locale: getWritableConditionStore().getLocale(),
+  locale: getConditionStore().getLocale(),
 }));
 
 const saveHash = hashSource({ source: 'Save', dataFormat: 'MESSAGE_TREE' });
@@ -49,7 +49,7 @@ function setup() {
         locale === 'fr' ? { [saveHash]: 'Enregistrer' } : {},
     })
   );
-  setWritableConditionStore({ getLocale: () => 'fr' });
+  setConditionStore({ getLocale: () => 'fr' });
 }
 
 describe('tx', () => {

@@ -7,8 +7,8 @@ import {
   type CreateGTParams,
 } from 'gt-i18n/internal';
 import {
-  getReadonlyConditionStore,
-  isReadonlyConditionStoreInitialized,
+  getConditionStore,
+  isConditionStoreInitialized,
 } from '../../condition-store/singleton-operations';
 
 const createNoConditionStoreError = (name: 'getGT' | 'getMessages') =>
@@ -23,11 +23,11 @@ const createNoConditionStoreError = (name: 'getGT' | 'getMessages') =>
 async function loadParams(
   name: 'getGT' | 'getMessages'
 ): Promise<CreateGTParams> {
-  if (!isReadonlyConditionStoreInitialized()) {
+  if (!isConditionStoreInitialized()) {
     throw new Error(createNoConditionStoreError(name));
   }
   return loadCreateGTParams({
-    locale: getReadonlyConditionStore().getLocale(),
+    locale: getConditionStore().getLocale(),
   });
 }
 

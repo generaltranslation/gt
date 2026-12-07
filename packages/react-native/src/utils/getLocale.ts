@@ -1,4 +1,4 @@
-import { getReadonlyConditionStore } from '@generaltranslation/react-core/pure';
+import { getConditionStore } from '@generaltranslation/react-core/pure';
 import { getI18nConfig as getBaseI18nConfig } from 'gt-i18n/internal';
 import { getNativeLocales } from './getNativeLocales';
 import { nativeStoreGet } from './nativeStore';
@@ -19,7 +19,7 @@ export function readNativeLocales(localeStoreKey: string): string[] {
  */
 export function getLocale({ localeStoreKey }: GetLocaleParams = {}): string {
   if (localeStoreKey === undefined) {
-    return getReadonlyConditionStore().getLocale();
+    return getConditionStore().getLocale();
   }
   return getBaseI18nConfig().resolveSupportedLocale(
     readNativeLocales(localeStoreKey)

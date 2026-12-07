@@ -1,7 +1,7 @@
 import { formatCutoff } from '@generaltranslation/format';
 import type { MessageNode } from '@generaltranslation/icu';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { setWritableConditionStore } from '../../condition-store/singleton-operations';
+import { setConditionStore } from '../../condition-store/singleton-operations';
 import { I18nCache } from '../../i18n-cache/I18nCache';
 import {
   getI18nCache,
@@ -77,7 +77,7 @@ function setup({
       ),
     })
   );
-  setWritableConditionStore({ getLocale: () => locale });
+  setConditionStore({ getLocale: () => locale });
   return getGT({ locale });
 }
 
@@ -861,7 +861,7 @@ describe('gt-i18n precomputed messages', () => {
         loadTranslations: async () => ({ [save[0].$_hash]: 'Enregistrer' }),
       })
     );
-    setWritableConditionStore({ getLocale: () => locale });
+    setConditionStore({ getLocale: () => locale });
     await getI18nCache().loadTranslations('fr');
     const lookup = vi.spyOn(getI18nCache(), 'lookupTranslation');
 
@@ -923,7 +923,7 @@ describe('gt-i18n precomputed messages', () => {
               : { [args[0].$_hash]: 'Colour' },
         })
       );
-      setWritableConditionStore({ getLocale: () => locale });
+      setConditionStore({ getLocale: () => locale });
       await getI18nCache().loadTranslations(locale);
 
       expect(call(t, ...args)).toBe(expected);
@@ -943,7 +943,7 @@ describe('gt-i18n precomputed messages', () => {
   it('reports a cache that was never set up in the default locale too', () => {
     const args = precompute()`Save`;
     initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr'] });
-    setWritableConditionStore({ getLocale: () => 'en' });
+    setConditionStore({ getLocale: () => 'en' });
     const error = /Cannot read I18nCache before it has been initialized/;
     expect(() => call(t, ...args)).toThrow(error);
     expect(() => call(t, ...args)).toThrow(error);

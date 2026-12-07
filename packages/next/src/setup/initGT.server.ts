@@ -18,12 +18,11 @@ import { customGetLocaleUnresolvedWarning } from '../errors/createErrors';
  *
  * Something to note is that even though we initialize the
  * AsyncConditionStore on the server SSR logic is actually
- * bound to the ReadonlyConditionStore from ServerGTProvider.
+ * bound to the locale that ServerGTProvider is given.
  *
  * While technically, this could risk a divergence in locale state,
- * the ReadonlyConditionStore is tied to the getLocale() function
- * in the RSC GTProvider, so ReadonlyConditionStore always reads from
- * the AsyncConditionStore.
+ * that locale comes from the getLocale() function in the RSC
+ * GTProvider, so it always reads from the AsyncConditionStore.
  */
 export function initializeGTServer(
   params: SetupParams | undefined = getParams()

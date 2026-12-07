@@ -1,7 +1,7 @@
 import { hashSource } from 'generaltranslation/id';
 import { msg } from 'gt-i18n';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { setReadonlyConditionStore } from '../../../condition-store/singleton-operations';
+import { setConditionStore } from '../../../condition-store/singleton-operations';
 import type { ReactI18nCache } from '../../../i18n-cache/ReactI18nCache';
 import { setReactI18nCache } from '../../../i18n-cache/singleton-operations';
 import { initializeI18nConfig } from '../../../setup/i18nConfig';
@@ -19,7 +19,7 @@ const translations: Record<string, unknown> = {
 };
 
 function setConditions(locale: string) {
-  setReadonlyConditionStore({
+  setConditionStore({
     getLocale: () => locale,
     setLocale: () => {},
   });

@@ -1,6 +1,6 @@
 import {
   internalInitializeGTSRA,
-  setReadonlyConditionStore,
+  setConditionStore,
   type ReactInitializeGTParams,
 } from '@generaltranslation/react-core/pure';
 import { NativeConditionStore } from '../condition-store/NativeConditionStore';
@@ -16,5 +16,5 @@ export function initializeGT(config: ReactInitializeGTParams): void {
     // The provider loads a locale once, so the cache has to keep it.
     cacheExpiryTime: null,
   });
-  setReadonlyConditionStore(new NativeConditionStore());
+  setConditionStore(new NativeConditionStore());
 }

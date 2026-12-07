@@ -1,7 +1,7 @@
 import { formatDiagnosticErrorDetails } from 'generaltranslation/diagnostics';
 import {
-  getWritableConditionStore,
-  isWritableConditionStoreInitialized,
+  getConditionStore,
+  isConditionStoreInitialized,
 } from '../condition-store/singleton-operations';
 import {
   getI18nCache,
@@ -86,8 +86,8 @@ function createListenerError(locale: string, error: unknown): string {
 export function tellOfLoadedLocale(cache: object, locale: string): void {
   // A cache that a later setup replaced still finishes its loads, and nothing renders from it.
   if (!isI18nCacheInitialized() || getI18nCache() !== cache) return;
-  if (!isWritableConditionStoreInitialized()) return;
-  const conditionStore = getWritableConditionStore();
+  if (!isConditionStoreInitialized()) return;
+  const conditionStore = getConditionStore();
   const { startedInSource } = getLocaleChanges();
   // Read the locale of a marked store only: the store of a server has one per request.
   if (

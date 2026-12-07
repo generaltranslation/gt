@@ -1,7 +1,7 @@
-import { getReadonlyConditionStore } from '@generaltranslation/react-core/pure';
+import { getConditionStore } from '@generaltranslation/react-core/pure';
 import { createRuntime } from './runtime';
 
-const runtime = createRuntime(getReadonlyConditionStore);
+const runtime = createRuntime(getConditionStore);
 
 /** Return the locale of the current request or browser. */
 export const getLocale = runtime.getLocale;

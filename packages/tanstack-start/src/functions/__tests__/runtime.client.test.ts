@@ -11,7 +11,7 @@ const { mockClientConditionStore, mockGetGT, mockGetMessages } = vi.hoisted(
 );
 
 vi.mock('@generaltranslation/react-core/pure', () => ({
-  getReadonlyConditionStore: () => mockClientConditionStore,
+  getConditionStore: () => mockClientConditionStore,
 }));
 
 vi.mock('gt-i18n/internal', () => ({

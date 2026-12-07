@@ -3,17 +3,14 @@ import { act, StrictMode, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  getReadonlyConditionStore,
+  getConditionStore,
   initializeI18nConfig,
+  isConditionStoreInitialized,
+  setConditionStore,
 } from '@generaltranslation/react-core/pure';
 import { getLocale, onLocaleChange, setLocale as changeLocale } from 'gt-i18n';
 import { useLocale, useSetLocale } from '@generaltranslation/react-core/hooks';
 import { getCookieValue } from '../../condition-store/cookies';
-import { ReadonlyConditionStore } from 'gt-i18n/internal';
-import {
-  isReadonlyConditionStoreInitialized,
-  setReadonlyConditionStore,
-} from '../../condition-store/singleton-operations';
 import { BrowserGTProvider } from '../BrowserGTProvider';
 
 // Keep the real provider/context, isolating only translation-cache work.
@@ -40,6 +37,12 @@ function Probe() {
     </>
   );
 }
+
+// The store of a setup, with one locale.
+const fixedStore = (locale: string) => ({
+  getLocale: () => locale,
+  setLocale: () => {},
+});
 
 function resetI18n() {
   const registry = Reflect.get(globalThis, '__generaltranslation');
@@ -101,7 +104,7 @@ describe('BrowserGTProvider server-provided conditions', () => {
     // A prerendered shell's build-time locale is not the visitor's choice.
     await renderWithSync('en', false);
     expect(document.cookie).toBe('');
-    expect(isReadonlyConditionStoreInitialized()).toBe(false);
+    expect(isConditionStoreInitialized()).toBe(false);
 
     await renderWithSync('fr', true);
     expect(cookie('locale')).toBe('fr');
@@ -178,8 +181,8 @@ describe('BrowserGTProvider server-provided conditions', () => {
   });
 
   it('gives the store back to the setup when it unmounts, and tells the listeners of each handover', async () => {
-    const fromSetup = new ReadonlyConditionStore({ locale: 'es' });
-    setReadonlyConditionStore(fromSetup);
+    const fromSetup = fixedStore('es');
+    setConditionStore(fromSetup);
     const heard: string[] = [];
     const stop = onLocaleChange(() => heard.push(getLocale()));
 
@@ -198,21 +201,17 @@ describe('BrowserGTProvider server-provided conditions', () => {
 
     await act(async () => root.render(null));
     stop();
-    expect(getReadonlyConditionStore()).toBe(fromSetup);
+    expect(getConditionStore()).toBe(fromSetup);
     expect(heard).toEqual(['de', 'fr', 'es']);
   });
 
   it('tells the listeners of a provider that takes over from a later setup, though an earlier setup also changed elsewhere', async () => {
     // As the store of an app that reloads to change locale.
-    setReadonlyConditionStore(
-      Object.assign(new ReadonlyConditionStore({ locale: 'en' }), {
-        changesExternally: true,
-      })
-    );
+    setConditionStore({ ...fixedStore('en'), changesExternally: true });
     await render({ locale: 'de' });
     await act(async () => root.render(null));
 
-    setReadonlyConditionStore(new ReadonlyConditionStore({ locale: 'fr' }));
+    setConditionStore(fixedStore('fr'));
     const heard: string[] = [];
     const stop = onLocaleChange(() => heard.push(getLocale()));
     await render({ locale: 'en' });
@@ -222,7 +221,7 @@ describe('BrowserGTProvider server-provided conditions', () => {
   });
 
   it('tells the listeners once for each change under StrictMode, which runs every effect twice', async () => {
-    setReadonlyConditionStore(new ReadonlyConditionStore({ locale: 'es' }));
+    setConditionStore(fixedStore('es'));
     const heard: string[] = [];
     const stop = onLocaleChange(() => heard.push(getLocale()));
     const renderStrict = (locale: string) =>

@@ -32,7 +32,7 @@ vi.mock('@generaltranslation/react-core/pure', async (importOriginal) => ({
   ...(await importOriginal<
     typeof import('@generaltranslation/react-core/pure')
   >()),
-  getReadonlyConditionStore: () => mockConditionStore,
+  getConditionStore: () => mockConditionStore,
   getTranslationsSnapshot: mockGetTranslationsSnapshot,
 }));
 

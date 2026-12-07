@@ -1,6 +1,6 @@
 import { hashSource } from 'generaltranslation/id';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { setReadonlyConditionStore } from '../../../condition-store/singleton-operations';
+import { setConditionStore } from '../../../condition-store/singleton-operations';
 import type { ReactI18nCache } from '../../../i18n-cache/ReactI18nCache';
 import {
   getReactI18nCache,
@@ -38,7 +38,7 @@ function setConditions(locale: string) {
     getLocale: vi.fn(() => locale),
     setLocale: () => {},
   };
-  setReadonlyConditionStore(store);
+  setConditionStore(store);
   return store;
 }
 

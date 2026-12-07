@@ -1,6 +1,6 @@
-import { getWritableConditionStore } from '../condition-store/singleton-operations';
+import { getConditionStore } from '../condition-store/singleton-operations';
 import { getI18nCache } from '../i18n-cache/singleton-operations';
-import type { WritableConditionStoreInterface } from '../i18n-cache/types';
+import type { ConditionStoreInterface } from '../i18n-cache/types';
 import type { LocaleCandidates } from '../i18n-config/I18nConfig';
 import { getI18nConfig } from '../i18n-config/singleton-operations';
 import { getLocaleChanges, tellListeners } from './localeChanges';
@@ -22,8 +22,7 @@ export async function setLocale(
 ): Promise<void> {
   const i18nConfig = getI18nConfig();
   const nextLocale = i18nConfig.resolveSupportedLocale(locale);
-  const conditionStore: WritableConditionStoreInterface =
-    getWritableConditionStore();
+  const conditionStore: ConditionStoreInterface = getConditionStore();
   if (conditionStore.changesExternally) {
     // Compared as the config reads both, so no spelling of the locale the store has asks for a change.
     const current = i18nConfig.resolveSupportedLocale(
@@ -36,7 +35,7 @@ export async function setLocale(
   const change = ++changes.latest;
   await getI18nCache().ensureTranslations(nextLocale);
   // initializeGT() has replaced the store this change was for.
-  if (conditionStore !== getWritableConditionStore()) return;
+  if (conditionStore !== getConditionStore()) return;
   // Already the locale; if its translations only just arrived, the cache told the listeners.
   if (conditionStore.getLocale() === nextLocale) return;
   // A later call has taken over.

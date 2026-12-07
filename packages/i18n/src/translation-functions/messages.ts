@@ -1,6 +1,6 @@
 import type { MessageTree, MessageFormats } from '@generaltranslation/icu';
 import { forEachPlaceholder } from '@generaltranslation/icu/internal';
-import { getWritableConditionStore } from '../condition-store/singleton-operations';
+import { getConditionStore } from '../condition-store/singleton-operations';
 import { getI18nConfig } from '../i18n-config/singleton-operations';
 import { createGtI18nDiagnostic } from '../logs/diagnostics';
 import {
@@ -105,7 +105,7 @@ export function createMessages(params: CreateGTParams): M {
 
 /** Global m reading the current locale from the condition store. */
 export const m: M = /* @__PURE__ */ createMessages({
-  getLocale: () => getWritableConditionStore().getLocale(),
+  getLocale: () => getConditionStore().getLocale(),
 });
 
 /** Loads the locale's translations, then returns an m bound to that locale. */

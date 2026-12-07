@@ -3,7 +3,7 @@ import {
   I18nStore,
   setI18nStore,
   setReactI18nCache,
-  getReadonlyConditionStore,
+  getConditionStore,
   initializeI18nConfig,
 } from '@generaltranslation/react-core/pure';
 import type { I18nConfigParams } from '@generaltranslation/react-core/pure';
@@ -46,5 +46,5 @@ export async function initializeGTSPA(config: InitializeGTSPAParams) {
   setI18nStore(i18nStore);
 
   // Block until translations are loaded
-  await preloadTranslations(getReadonlyConditionStore().getLocale());
+  await preloadTranslations(getConditionStore().getLocale());
 }
