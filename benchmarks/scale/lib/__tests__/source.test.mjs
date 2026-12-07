@@ -57,10 +57,13 @@ it.each([
   }
 );
 
-it('keeps an edited current checkout whose commit is behind the base', async () => {
+it.each([
+  ['an edited tracked file', 'page.txt'],
+  ['a new untracked file', 'new.txt'],
+])('keeps a current checkout behind the base with %s', async (_, file) => {
   const checkout = join(mkdtempSync(join(tmpdir(), 'scale-refs-')), 'checkout');
   git('worktree', 'add', '-q', '--detach', checkout, commits.fork);
-  writeFileSync(join(checkout, 'page.txt'), 'edited');
+  writeFileSync(join(checkout, file), 'edited');
   const refs = await resolveRefs(checkout, {
     base: 'main',
     head: '.',

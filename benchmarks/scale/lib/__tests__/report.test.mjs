@@ -9,6 +9,7 @@ function results({
   sources = bySide({ sha: 'a'.repeat(40) }),
   latency = [],
   html = bySide({}),
+  clientJs = bySide({ total: {}, routes: {} }),
 }) {
   return {
     meta: { env: {} },
@@ -16,7 +17,7 @@ function results({
     manifests: bySide({ counts: {}, locales: [] }),
     correctness: bySide({ checks: [] }),
     build: bySide({ phases: {} }),
-    clientJs: bySide({ total: {}, routes: {} }),
+    clientJs,
     html,
     latency,
     memory: bySide({}),
@@ -177,3 +178,29 @@ it.each([
     expect(markdownReport(checked)).toContain(text);
   }
 );
+
+it('reports first-load JS with a missing script as failed, not as its size', () => {
+  const route = { path: '/a', status: 200, raw: 4096, missing: [] };
+  const failed = results({
+    clientJs: {
+      base: { total: {}, routes: { heavyDynamic: route } },
+      head: {
+        total: {},
+        routes: {
+          heavyDynamic: {
+            ...route,
+            raw: 0,
+            missing: ['/_next/static/chunks/app.js'],
+          },
+        },
+      },
+    },
+  });
+  const row = reportRows(failed).find(
+    (candidate) => candidate.metric === 'First-load JS heavyDynamic (raw)'
+  );
+  expect([row.base, row.head]).toEqual([4096, undefined]);
+  expect(markdownReport(failed)).toContain(
+    'head FAILED (first-load JS heavyDynamic /a: missing /_next/static/chunks/app.js)'
+  );
+});

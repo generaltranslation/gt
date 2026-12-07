@@ -23,7 +23,7 @@ export async function resolveSource(repoRoot, ref) {
       (
         await capture(
           'git',
-          ['status', '--porcelain', '--untracked-files=no'],
+          ['status', '--porcelain', '--untracked-files=normal'],
           repoRoot
         )
       ).length > 0;

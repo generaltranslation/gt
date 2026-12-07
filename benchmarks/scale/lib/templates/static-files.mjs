@@ -80,6 +80,7 @@ import type { NextConfig } from 'next';
 import { withGTConfig } from 'gt-next/config';
 
 const nextConfig: NextConfig = {
+  generateBuildId: async () => 'scale-benchmark',
   turbopack: {
     root: fileURLToPath(new URL('.', import.meta.url)),
   },

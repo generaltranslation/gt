@@ -161,6 +161,9 @@ export function pageProblem(page) {
   if (page.status < 200 || page.status >= 300) {
     return `${page.path}: status ${page.status}`;
   }
+  if (page.missing?.length) {
+    return `${page.path}: missing ${page.missing.join(', ')}`;
+  }
   const wrongPage = servedProblem(page);
   if (wrongPage) return `${page.path}: ${wrongPage}`;
   if (page.translated === false) {
@@ -175,6 +178,12 @@ export function sideFailures(results, side) {
       .map(([name, page]) => [name, pageProblem(page)])
       .filter(([, problem]) => problem)
       .map(([name, problem]) => `${name} document ${problem}`),
+    ...Object.entries(results.clientJs[side].routes)
+      .filter(([, route]) => route.missing?.length)
+      .map(
+        ([name, route]) =>
+          `first-load JS ${name} ${route.path}: missing ${route.missing.join(', ')}`
+      ),
     ...results.correctness[side].checks
       .filter((check) => !check.found)
       .map(
