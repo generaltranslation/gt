@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { forEachLimit } from './for-each-limit.mjs';
 import { leafRouteCounts, profileLocales } from './profiles.mjs';
 import { createRng } from './rng.mjs';
 import {
@@ -794,13 +795,8 @@ export async function generateApp({
     [...files.keys()].map((file) => dirname(join(outDir, file)))
   );
   await Promise.all([...dirs].map((dir) => mkdir(dir, { recursive: true })));
-  const pending = [...files];
-  await Promise.all(
-    Array.from({ length: WRITE_CONCURRENCY }, async () => {
-      for (let entry = pending.pop(); entry; entry = pending.pop()) {
-        await writeFile(join(outDir, entry[0]), entry[1]);
-      }
-    })
+  await forEachLimit(files, WRITE_CONCURRENCY, ([file, content]) =>
+    writeFile(join(outDir, file), content)
   );
   return manifest;
 }
