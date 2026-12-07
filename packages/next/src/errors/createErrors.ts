@@ -84,21 +84,6 @@ export const typesFileError = createGtNextDiagnostic({
   fix: 'Import from the appropriate gt-next runtime entry point instead',
 });
 
-export const getTranslationsSnapshotRscError = createGtNextDiagnostic({
-  severity: 'Error',
-  whatHappened:
-    'getTranslationsSnapshot() is not available for React Server Components',
-  fix: 'Use gt-next build-time translation helpers in the App Router, or call getTranslationsSnapshot() from a Pages Router entry point',
-});
-
-export const withGTStaticPropsRscError = createGtNextDiagnostic({
-  severity: 'Error',
-  whatHappened:
-    'withGTStaticProps() is not available for React Server Components',
-  why: 'this helper supports the Pages Router, not the App Router',
-  fix: 'Use gt-next build-time translation helpers in the App Router, or export withGTStaticProps() from a Pages Router page module',
-});
-
 export const invalidLocalesError = (locales: string[]) =>
   createGtNextDiagnostic({
     severity: 'Error',
