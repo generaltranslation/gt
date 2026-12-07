@@ -19,11 +19,19 @@ export type PreparedRef = {
   tarballs: Record<string, string>;
 };
 
-export function resolveCommit(repoRoot: string, ref: string): string {
-  return run('git', ['rev-parse', '--verify', `${ref}^{commit}`], {
-    cwd: repoRoot,
-    quiet: true,
-  }).trim();
+export function resolveCommit(
+  repoRoot: string,
+  ref: string,
+  flag: string
+): string {
+  try {
+    return run('git', ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], {
+      cwd: repoRoot,
+      quiet: true,
+    }).trim();
+  } catch {
+    throw new Error(`${flag} ${ref} is not a commit in ${repoRoot}`);
+  }
 }
 
 export function resolveMergeBase(

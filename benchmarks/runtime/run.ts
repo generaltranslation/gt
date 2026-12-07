@@ -109,14 +109,16 @@ function unavailableEverywhere(reason: string): Record<string, string> {
 
 function prepare(): Prepared {
   mkdirSync(workDir, { recursive: true });
+  const headSha =
+    options.head && resolveCommit(repoRoot, options.head, '--head');
+  resolveCommit(repoRoot, options.base, '--base');
+  const baseSha = resolveMergeBase(repoRoot, options.base, headSha || 'HEAD');
   forgetSavedBuild(workDir);
   try {
-    const headSha = options.head && resolveCommit(repoRoot, options.head);
     if (headSha) {
       log(`Head: ${options.head}, ${headSha}`);
       checkoutRef(repoRoot, headSha, headRoot);
     }
-    const baseSha = resolveMergeBase(repoRoot, options.base, headSha || 'HEAD');
     log(`Base: merge base of ${options.base} and the head, ${baseSha}`);
     checkoutRef(repoRoot, baseSha, baseRoot);
     const roots: Record<RefName, string> = {

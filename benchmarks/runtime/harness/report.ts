@@ -30,12 +30,23 @@ export function summarize(
     const own = results.filter((result) => result.benchmarkId === benchmark.id);
     const error = own.find((result) => result.error)?.error;
     if (error) {
+      const measured = own.filter((result) => !result.error);
+      const estimates =
+        measured.length > 0
+          ? estimate(
+              measured.map((result) => ({
+                rounds: result.rounds,
+                paired: result.measure.kind === 'http',
+              }))
+            ).measures
+          : [];
       return {
         id: benchmark.id,
         title: benchmark.title,
         error,
         measures: own.map((result) => ({
           label: result.measure.label,
+          estimate: estimates[measured.indexOf(result)],
           result,
         })),
       };
@@ -116,9 +127,14 @@ export function renderMarkdown(
     );
     if (summary.measures.length > 1) {
       for (const measure of summary.measures) {
-        if (!measure.estimate) continue;
         lines.push(
-          row('', `↳ ${measure.label}`, measure.estimate, context.threshold)
+          row(
+            '',
+            `↳ ${measure.label}`,
+            measure.estimate,
+            context.threshold,
+            measure.result.error
+          )
         );
       }
     }
