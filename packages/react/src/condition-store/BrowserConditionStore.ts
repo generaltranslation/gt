@@ -10,11 +10,10 @@ import {
   getTaskNavigatorLocales,
   readBrowserLocale,
 } from './readBrowserLocale';
-import { GetEnableI18n, GetLocale, GetRegion } from '../i18n-cache/types';
+import { GetEnableI18n, GetLocale } from '../i18n-cache/types';
 
 type SerializedBrowserConditionStoreState = {
   locale: string;
-  region: string | undefined;
   enableI18n: boolean;
 };
 export type ReloadType = (state: SerializedBrowserConditionStoreState) => void;
@@ -25,7 +24,6 @@ export type ReloadType = (state: SerializedBrowserConditionStoreState) => void;
  */
 export type BrowserConditionStoreParams = WritableConditionStoreParams & {
   _getLocale?: GetLocale;
-  _getRegion?: GetRegion;
   _getEnableI18n?: GetEnableI18n;
   _reload?: ReloadType;
 };
@@ -37,7 +35,6 @@ export class BrowserConditionStore implements WritableConditionStoreInterface {
   readonly reloadsToChange = true;
   private customReload: ReloadType;
   private customGetLocale?: GetLocale;
-  private customGetRegion?: GetRegion;
   private customGetEnableI18n?: GetEnableI18n;
 
   constructor(config: BrowserConditionStoreParams) {
@@ -47,18 +44,11 @@ export class BrowserConditionStore implements WritableConditionStoreInterface {
       (() =>
         typeof window !== 'undefined' ? window.location.reload() : undefined);
     this.customGetLocale = config._getLocale;
-    this.customGetRegion = config._getRegion;
     this.customGetEnableI18n = config._getEnableI18n;
     setCookieValue({
       cookieName: i18nConfig.getLocaleCookieName(),
       value: i18nConfig.resolveSupportedLocale(config.locale),
     });
-    if (config.region !== undefined) {
-      setCookieValue({
-        cookieName: i18nConfig.getRegionCookieName(),
-        value: config.region,
-      });
-    }
     this.updateEnableI18n(config.enableI18n ?? true);
   }
 
@@ -72,19 +62,6 @@ export class BrowserConditionStore implements WritableConditionStoreInterface {
       cookieName: defaultResetLocaleCookieName,
       value: 'true',
     });
-    this.reload();
-  };
-
-  getRegion = (): string | undefined => {
-    const cookieRegion = getCookieValue({
-      cookieName: getI18nConfig().getRegionCookieName(),
-    });
-    if (cookieRegion) return cookieRegion;
-    return this.customGetRegion?.();
-  };
-
-  setRegion = (region: string | undefined): void => {
-    this.updateRegion(region);
     this.reload();
   };
 
@@ -117,16 +94,6 @@ export class BrowserConditionStore implements WritableConditionStoreInterface {
   };
 
   /**
-   * Soft region update
-   */
-  updateRegion = (region: string | undefined): void => {
-    setCookieValue({
-      cookieName: getI18nConfig().getRegionCookieName(),
-      value: region ?? '',
-    });
-  };
-
-  /**
    * Soft enableI18n update
    */
   updateEnableI18n = (enableI18n: boolean): void => {
@@ -144,7 +111,6 @@ export class BrowserConditionStore implements WritableConditionStoreInterface {
   reload = (): void => {
     const state = {
       locale: this.getLocale(),
-      region: this.getRegion(),
       enableI18n: this.getEnableI18n(),
     };
     this.customReload(state);

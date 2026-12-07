@@ -8,11 +8,9 @@ export { initializeGTSRA as initializeGT } from './setup/initializeGTSRA';
 export { createOrUpdateBrowserConditionStore } from './condition-store/createBrowserConditionStore';
 export { parseLocale } from './functions/parseLocale';
 export { useLocaleSelector } from './components/useLocaleSelector';
-export { useRegionSelector } from './components/useRegionSelector';
 
 // ===== Components ===== //
 export { LocaleSelector } from './components/LocaleSelector';
-export { RegionSelector } from './components/RegionSelector';
 export { GTProvider } from './provider/GTProvider.client';
 
 // ===== Components ===== //
@@ -39,7 +37,6 @@ export async function Tx(_props: TxProps): Promise<ReactNode> {
 // ===== Hooks ===== //
 export {
   useLocale,
-  useRegion,
   useCustomMapping,
   useDefaultLocale,
   useEnableI18n,
@@ -50,7 +47,6 @@ export {
   useLocaleDirection,
   useLocaleProperties,
   useSetLocale,
-  useSetRegion,
   useSetEnableI18n,
 } from '@generaltranslation/react-core/hooks';
 

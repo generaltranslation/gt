@@ -55,9 +55,6 @@ export function resolveRequestConditions(
 
   return {
     locale,
-    region:
-      getCookieValue(cookieHeader, i18nConfig.getRegionCookieName()) ||
-      undefined,
     enableI18n:
       enableI18nCookie === undefined ? true : enableI18nCookie === 'true',
   };

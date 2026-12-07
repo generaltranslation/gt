@@ -13,7 +13,6 @@ const {
 } = vi.hoisted(() => ({
   mockConditionStore: {
     getLocale: vi.fn(() => 'fr'),
-    getRegion: vi.fn(() => undefined),
     getEnableI18n: vi.fn(() => true),
   },
   mockCreateOrUpdateBrowserConditionStore: vi.fn(),
@@ -110,7 +109,6 @@ function rewritePathname(
 
 const gtState = {
   locale: 'zh',
-  region: 'TW',
   enableI18n: true,
   translations: {},
 };
@@ -151,7 +149,6 @@ describe.sequential('setupRouterGTIntegration client', () => {
 
     expect(mockCreateOrUpdateBrowserConditionStore).toHaveBeenCalledWith({
       locale: 'zh',
-      region: 'TW',
       enableI18n: true,
     });
     expect(appHydrate).toHaveBeenCalledWith(dehydrated);
@@ -217,7 +214,6 @@ describe.sequential('setupRouterGTIntegration client', () => {
 
     expect(Wrap({ children: 'app' }).props.children.props).toEqual({
       locale: 'fr',
-      region: undefined,
       enableI18n: true,
       translations: { hello: 'bonjour' },
       children: 'app',
@@ -258,7 +254,6 @@ describe.sequential('setupRouterGTIntegration client', () => {
     const Wrap = router.options.Wrap as unknown as WrapComponent;
     const visitorState = {
       locale: 'fr',
-      region: undefined,
       enableI18n: true,
       translations: { hello: 'bonjour' },
     };

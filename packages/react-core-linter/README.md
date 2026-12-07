@@ -51,10 +51,10 @@ See the [full documentation](https://generaltranslation.com/docs/react-core-lint
 
 Reports a translation function where it cannot follow the locale. It is on in the `recommended` config for imports from `gt-react`, `gt-react-native`, `gt-next` and `gt-tanstack-start`.
 
-| Where                    | What it reports                                                                                                                   | Use instead                                                                                      |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| In a component or a hook | The exported `t` and `m`, and `getGT()`, `getMessages()`, `getTranslations()`, `getLocale()`, `getRegion()` and `getEnableI18n()` | `useGT()`, `useMessages()`, `useTranslations()`, `useLocale()`, `useRegion()`, `useEnableI18n()` |
-| At module scope          | The same functions                                                                                                                | Write the message with `msg()`, and render it with `m()` where it is shown                       |
+| Where                    | What it reports                                                                                                    | Use instead                                                                       |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| In a component or a hook | The exported `t` and `m`, and `getGT()`, `getMessages()`, `getTranslations()`, `getLocale()` and `getEnableI18n()` | `useGT()`, `useMessages()`, `useTranslations()`, `useLocale()`, `useEnableI18n()` |
+| At module scope          | The same functions                                                                                                 | Write the message with `msg()`, and render it with `m()` where it is shown        |
 
 ```tsx
 import { m, msg, t, useMessages } from 'gt-react';

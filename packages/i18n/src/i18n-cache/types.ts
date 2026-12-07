@@ -60,7 +60,6 @@ export type I18nCacheConfig = {
  */
 export interface ReadonlyConditionStoreInterface {
   getLocale(): string;
-  getRegion(): string | undefined;
   getEnableI18n(): boolean;
 
   // --- no-op methods --- //
@@ -71,7 +70,6 @@ export interface ReadonlyConditionStoreInterface {
    * setLocale('es-ES'); // -> cannot invoke undefined function
    */
   setLocale(locale: string): void;
-  setRegion(region: string | undefined): void;
   setEnableI18n(enabled: boolean): void;
 }
 
@@ -82,7 +80,6 @@ export interface WritableConditionStoreInterface extends ReadonlyConditionStoreI
   /** True when a change loads the program again, as a page reload does: `setLocale()` then loads nothing and tells nobody. */
   reloadsToChange?: boolean;
   setLocale(locale: string): void;
-  setRegion(region: string | undefined): void;
   setEnableI18n(enabled: boolean): void;
 }
 
@@ -98,6 +95,5 @@ export interface ScopedConditionStoreInterface extends ReadonlyConditionStoreInt
  */
 export interface AsyncReadonlyConditionStoreInterface {
   getLocale(): Promise<string>;
-  getRegion(): Promise<string | undefined>;
   getEnableI18n(): Promise<boolean>;
 }

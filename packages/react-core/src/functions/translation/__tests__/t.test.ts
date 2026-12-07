@@ -36,10 +36,8 @@ const greeting = { $_hash: 'greeting', $_tree: ['Hello, ', ['name'], '!'] };
 function setConditions(locale: string, enableI18n = true) {
   const store = {
     getLocale: vi.fn(() => locale),
-    getRegion: () => undefined,
     getEnableI18n: vi.fn(() => enableI18n),
     setLocale: () => {},
-    setRegion: () => {},
     setEnableI18n: () => {},
   };
   setReadonlyConditionStore(store);

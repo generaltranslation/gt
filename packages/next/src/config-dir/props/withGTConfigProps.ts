@@ -21,7 +21,6 @@ export type CompilerOptions = GTCompilerOptions & {
 
 export const REQUEST_FUNCTION_TO_CONFIG_KEY = {
   getLocale: 'getLocalePath',
-  getRegion: 'getRegionPath',
 } as const;
 
 // Middleware options are defaults for createNextMiddleware(), passed via env.

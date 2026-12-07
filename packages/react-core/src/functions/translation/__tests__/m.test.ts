@@ -21,10 +21,8 @@ const translations: Record<string, unknown> = {
 function setConditions(locale: string, enableI18n = true) {
   setReadonlyConditionStore({
     getLocale: () => locale,
-    getRegion: () => undefined,
     getEnableI18n: () => enableI18n,
     setLocale: () => {},
-    setRegion: () => {},
     setEnableI18n: () => {},
   });
 }

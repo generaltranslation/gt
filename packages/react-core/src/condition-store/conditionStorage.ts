@@ -20,7 +20,6 @@ export type ConditionStorage = {
 
 export type Conditions = {
   locale: string;
-  region: string | undefined;
   enableI18n: boolean;
 };
 
@@ -31,8 +30,6 @@ export function readConditions(storage: ConditionStorage): Conditions {
     locale: i18nConfig.resolveSupportedLocale(
       storage.readLocale(i18nConfig.getLocaleCookieName())
     ),
-    // An empty region is no region.
-    region: storage.get(i18nConfig.getRegionCookieName()) || undefined,
     // On unless the saved value says otherwise.
     enableI18n:
       (storage.get(i18nConfig.getEnableI18nCookieName()) ?? 'true') === 'true',
@@ -46,9 +43,6 @@ export function saveConditions(
   const i18nConfig = getI18nConfig();
   if (conditions.locale !== undefined) {
     storage.set(i18nConfig.getLocaleCookieName(), conditions.locale);
-  }
-  if ('region' in conditions) {
-    storage.set(i18nConfig.getRegionCookieName(), conditions.region ?? '');
   }
   if (conditions.enableI18n !== undefined) {
     storage.set(
@@ -66,16 +60,12 @@ const oneUser = Symbol.for(
 /** Creates the condition store of an app that serves one user: it starts from what the platform saved, and saves each change. */
 export function createStoredConditionStore(storage: ConditionStorage): void {
   const conditionStore = new WritableConditionStore(readConditions(storage));
-  const { setLocale, setRegion, setEnableI18n } = conditionStore;
+  const { setLocale, setEnableI18n } = conditionStore;
   // Saved first, so a storage that throws leaves the store unchanged.
   conditionStore.setLocale = (candidates) => {
     const locale = getI18nConfig().resolveSupportedLocale(candidates);
     saveConditions(storage, { locale });
     setLocale(locale);
-  };
-  conditionStore.setRegion = (region) => {
-    saveConditions(storage, { region });
-    setRegion(region);
   };
   conditionStore.setEnableI18n = (enableI18n) => {
     saveConditions(storage, { enableI18n });

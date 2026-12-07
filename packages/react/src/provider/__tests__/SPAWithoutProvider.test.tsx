@@ -5,10 +5,8 @@ import { initializeI18nConfig } from '@generaltranslation/react-core/pure';
 import {
   useEnableI18n,
   useLocale,
-  useRegion,
   useSetEnableI18n,
   useSetLocale,
-  useSetRegion,
 } from '@generaltranslation/react-core/hooks';
 import { createOrUpdateBrowserConditionStore } from '../../condition-store/createBrowserConditionStore';
 
@@ -45,26 +43,22 @@ describe('SPA hooks without a provider', () => {
     );
     createOrUpdateBrowserConditionStore({
       locale: 'fr',
-      region: 'CA',
       enableI18n: true,
       _reload: () => undefined,
     });
     let setLocale!: ReturnType<typeof useSetLocale>;
-    let setRegion!: ReturnType<typeof useSetRegion>;
     let setEnableI18n!: ReturnType<typeof useSetEnableI18n>;
 
     function App() {
       setLocale = useSetLocale();
-      setRegion = useSetRegion();
       setEnableI18n = useSetEnableI18n();
-      return <span>{`${useLocale()}:${useRegion()}:${useEnableI18n()}`}</span>;
+      return <span>{`${useLocale()}:${useEnableI18n()}`}</span>;
     }
 
-    expect(renderToStaticMarkup(<App />)).toContain('fr:CA:true');
+    expect(renderToStaticMarkup(<App />)).toContain('fr:true');
     setLocale('es');
-    setRegion('MX');
     setEnableI18n(false);
-    expect(renderToStaticMarkup(<App />)).toContain('es:MX:false');
+    expect(renderToStaticMarkup(<App />)).toContain('es:false');
   });
 
   it('still requires a provider in server-render mode', () => {

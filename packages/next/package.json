@@ -241,16 +241,6 @@
         "types": "./dist/internal/_getLocale.d.ts",
         "default": "./dist/internal/_getLocale.js"
       }
-    },
-    "./internal/_getRegion": {
-      "import": {
-        "types": "./dist/internal/_getRegion.d.mts",
-        "default": "./dist/internal/_getRegion.mjs"
-      },
-      "default": {
-        "types": "./dist/internal/_getRegion.d.ts",
-        "default": "./dist/internal/_getRegion.js"
-      }
     }
   },
   "keywords": [

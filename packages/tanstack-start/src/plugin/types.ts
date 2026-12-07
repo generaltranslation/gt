@@ -17,7 +17,6 @@ export type GTTanstackStartCompilerOptions = GTCompilerOptions & {
 export type GTTanstackStartRuntimeOptions = Pick<
   InitializeGTParams,
   | 'localeCookieName'
-  | 'regionCookieName'
   | 'enableI18nCookieName'
   | 'cacheExpiryTime'
   | 'batchConfig'

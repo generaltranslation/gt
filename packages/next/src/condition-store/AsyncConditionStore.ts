@@ -7,21 +7,16 @@ import {
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { cookies, headers } from 'next/headers';
 import { noLocalesCouldBeDeterminedWarning } from '../errors/ssg';
-import {
-  defaultLocaleCookieName,
-  defaultRegionCookieName,
-} from 'gt-i18n/internal/cookies';
+import { defaultLocaleCookieName } from 'gt-i18n/internal/cookies';
 import { defaultLocaleHeaderName } from '../utils/headers';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { resolveLocaleOrDefault } from '../request/localeValidation';
 
 export type AsyncConditionStoreParams = {
   getLocale?: () => Promise<string>;
-  getRegion?: () => Promise<string | undefined>;
   enableI18n?: boolean;
   headerName?: string;
   cookieName?: string;
-  regionCookieName?: string;
   ignorePreferredLanguages?: boolean;
 };
 
@@ -50,17 +45,14 @@ export const {
  */
 export class AsyncConditionStore implements AsyncReadonlyConditionStoreInterface {
   private getLocaleFn: () => Promise<string>;
-  private getRegionFn: () => Promise<string | undefined>;
   private enableI18n: boolean;
   private localeStore: AsyncLocalStorage<string>;
 
   constructor({
     getLocale,
-    getRegion,
     enableI18n = true,
     headerName = defaultLocaleHeaderName,
     cookieName = defaultLocaleCookieName,
-    regionCookieName = defaultRegionCookieName,
     ignorePreferredLanguages = false,
   }: AsyncConditionStoreParams) {
     this.localeStore = new AsyncLocalStorage<string>();
@@ -71,8 +63,6 @@ export class AsyncConditionStore implements AsyncReadonlyConditionStoreInterface
         cookieName,
         ignorePreferredLanguages,
       });
-    this.getRegionFn =
-      getRegion ?? createDefaultGetRegion({ regionCookieName });
     this.enableI18n = enableI18n;
   }
 
@@ -82,10 +72,6 @@ export class AsyncConditionStore implements AsyncReadonlyConditionStoreInterface
     if (registeredLocale) return registeredLocale;
 
     return resolveLocaleOrDefault(await this.getLocaleFn());
-  }
-
-  async getRegion(): Promise<string | undefined> {
-    return await this.getRegionFn();
   }
 
   async getEnableI18n(): Promise<boolean> {
@@ -142,20 +128,5 @@ function createDefaultGetLocale({
       i18nConfig.determineLocale(preferredLocales) ||
       i18nConfig.getDefaultLocale()
     );
-  };
-}
-
-/**
- * Default behavior is to read the region from the built-in region cookie
- * this can be overridden by the user
- */
-function createDefaultGetRegion({
-  regionCookieName,
-}: {
-  regionCookieName: string;
-}): () => Promise<string | undefined> {
-  return async () => {
-    const cookieRegion = (await cookies()).get(regionCookieName);
-    return cookieRegion?.value || undefined;
   };
 }

@@ -25,10 +25,7 @@ import { getGTContext } from './context';
  */
 export function useProvidedConditionStore(
   provided: Conditions &
-    Pick<
-      WritableConditionStoreInterface,
-      'setLocale' | 'setRegion' | 'setEnableI18n'
-    >,
+    Pick<WritableConditionStoreInterface, 'setLocale' | 'setEnableI18n'>,
   enabled: boolean
 ): void {
   const nested = useContext(getGTContext()) !== undefined;
@@ -38,10 +35,8 @@ export function useProvidedConditionStore(
   const [conditionStore] = useState<WritableConditionStoreInterface>(() => ({
     reloadsToChange: true,
     getLocale: () => latest.current.locale,
-    getRegion: () => latest.current.region,
     getEnableI18n: () => latest.current.enableI18n,
     setLocale: (locale) => latest.current.setLocale(locale),
-    setRegion: (region) => latest.current.setRegion(region),
     setEnableI18n: (enableI18n) => latest.current.setEnableI18n(enableI18n),
   }));
   // An insertion effect runs before any effect of the components below, which can read the store.
@@ -68,7 +63,6 @@ export function useProvidedConditionStore(
     if (
       registers &&
       (before.locale !== provided.locale ||
-        before.region !== provided.region ||
         before.enableI18n !== provided.enableI18n)
     ) {
       tellListeners(provided.locale);

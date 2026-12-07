@@ -9,7 +9,6 @@ import type { SharedGTProviderProps } from './GTProviderProps';
  */
 export function ServerGTProvider({
   locale,
-  region,
   enableI18n,
   ...props
 }: SharedGTProviderProps) {
@@ -22,10 +21,8 @@ export function ServerGTProvider({
     <InternalGTProvider
       {...props}
       locale={locale}
-      region={region}
       enableI18n={enableI18n ?? true}
       setLocale={noopSetLocale}
-      setRegion={noopSetRegion}
       setEnableI18n={noopSetEnableI18n}
       i18nStore={i18nStoreRef.current}
       // Translates during server render, which is impure, because dev hot reload must trigger the translate call on the server to persist translations.
@@ -35,5 +32,4 @@ export function ServerGTProvider({
 }
 
 const noopSetLocale = (_locale: string) => undefined;
-const noopSetRegion = (_region: string | undefined) => undefined;
 const noopSetEnableI18n = (_enabled: boolean) => undefined;

@@ -260,7 +260,6 @@ describe('withGTConfig', () => {
         _GENERALTRANSLATION_LOCAL_TRANSLATION_ENABLED: 'false',
         _GENERALTRANSLATION_IGNORE_BROWSER_LOCALES: 'false',
         _GENERALTRANSLATION_CUSTOM_GET_LOCALE_ENABLED: expect.any(String),
-        _GENERALTRANSLATION_CUSTOM_GET_REGION_ENABLED: expect.any(String),
         _GENERALTRANSLATION_DISABLE_INVALID_LOCALE_WARNING: 'false',
       });
       // No dictionary was found, so no dictionary file type is exposed.
@@ -993,7 +992,6 @@ describe('withGTConfig', () => {
         {
           loadTranslationsPath: LOAD_TRANSLATIONS,
           getLocalePath: './getLocale.ts',
-          getRegionPath: './getRegion.ts',
         },
         { cacheComponents: true }
       );
