@@ -48,7 +48,6 @@ describe('rsc component wrappers', () => {
     vi.clearAllMocks();
     mockGetRequestConditions.mockResolvedValue({
       _locale: 'fr',
-      _enableI18n: false,
     });
   });
 
@@ -93,7 +92,6 @@ describe('rsc component wrappers', () => {
         props: {
           children: 'value',
           _locale: 'fr',
-          _enableI18n: false,
         },
       });
     }

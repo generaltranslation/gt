@@ -24,7 +24,6 @@ describe('gt-react react-server surface', () => {
         );
       setConditionStore({
         getLocale: () => 'en-gb',
-        getEnableI18n: () => true,
       });
       expect(useLocale()).toBe('en-gb');
       expect(useLocales()).toEqual(['en-us', 'en-gb']);

@@ -20,7 +20,6 @@ export type ConditionStorage = {
 
 export type Conditions = {
   locale: string;
-  enableI18n: boolean;
 };
 
 /** What the visitor saved, under the names and in the values of the web's cookies. */
@@ -30,9 +29,6 @@ export function readConditions(storage: ConditionStorage): Conditions {
     locale: i18nConfig.resolveSupportedLocale(
       storage.readLocale(i18nConfig.getLocaleCookieName())
     ),
-    // On unless the saved value says otherwise.
-    enableI18n:
-      (storage.get(i18nConfig.getEnableI18nCookieName()) ?? 'true') === 'true',
   };
 }
 
@@ -44,12 +40,6 @@ export function saveConditions(
   if (conditions.locale !== undefined) {
     storage.set(i18nConfig.getLocaleCookieName(), conditions.locale);
   }
-  if (conditions.enableI18n !== undefined) {
-    storage.set(
-      i18nConfig.getEnableI18nCookieName(),
-      conditions.enableI18n ? 'true' : 'false'
-    );
-  }
 }
 
 // A registered symbol on the store, so the CommonJS and the ES module copy of this file agree.
@@ -60,16 +50,12 @@ const oneUser = Symbol.for(
 /** Creates the condition store of an app that serves one user: it starts from what the platform saved, and saves each change. */
 export function createStoredConditionStore(storage: ConditionStorage): void {
   const conditionStore = new WritableConditionStore(readConditions(storage));
-  const { setLocale, setEnableI18n } = conditionStore;
+  const { setLocale } = conditionStore;
   // Saved first, so a storage that throws leaves the store unchanged.
   conditionStore.setLocale = (candidates) => {
     const locale = getI18nConfig().resolveSupportedLocale(candidates);
     saveConditions(storage, { locale });
     setLocale(locale);
-  };
-  conditionStore.setEnableI18n = (enableI18n) => {
-    saveConditions(storage, { enableI18n });
-    setEnableI18n(enableI18n);
   };
   Object.defineProperty(conditionStore, oneUser, { value: true });
   setReadonlyConditionStore(conditionStore);

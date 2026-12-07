@@ -1,5 +1,4 @@
 export {
-  defaultEnableI18nCookieName,
   defaultLocaleCookieName,
   defaultResetLocaleCookieName,
 } from './utils/cookieNames';

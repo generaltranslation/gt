@@ -409,22 +409,6 @@ ruleTester.run('translation-function-placement', translationFunctionPlacement, {
       errors: [{ messageId: 'moduleScope', data: { name: 'getLocale' } }],
     },
     {
-      code: `import { getEnableI18n } from 'gt-tanstack-start';
-      function Status() {
-        return <p>{String(getEnableI18n())}</p>;
-      }`,
-      errors: [
-        {
-          messageId: 'inComponent',
-          data: {
-            name: 'getEnableI18n',
-            hook: 'useEnableI18n',
-            source: 'gt-tanstack-start',
-          },
-        },
-      ],
-    },
-    {
       code: `import * as i18n from 'gt-tanstack-start';
       function Page() {
         return <p>{i18n.getLocale()}</p>;

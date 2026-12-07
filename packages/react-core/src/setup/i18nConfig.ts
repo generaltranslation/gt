@@ -5,10 +5,7 @@ import {
   setI18nConfig as setBaseI18nConfig,
   type I18nConfigParams as BaseI18nConfigParams,
 } from 'gt-i18n/internal';
-import {
-  defaultEnableI18nCookieName,
-  defaultLocaleCookieName,
-} from 'gt-i18n/internal/cookies';
+import { defaultLocaleCookieName } from 'gt-i18n/internal/cookies';
 
 /**
  * Helps us distinguish behavior for SPA vs server-rendered apps.
@@ -19,7 +16,6 @@ export type RenderStrategy = 'SPA' | 'server-render';
 
 type CookieNameConfig = {
   localeCookieName?: string;
-  enableI18nCookieName?: string;
 };
 
 export type ReactI18nConfigParams = BaseI18nConfigParams & CookieNameConfig;
@@ -32,7 +28,6 @@ const reactI18nConfigBrand = Symbol.for(
 export class ReactI18nConfig extends I18nConfig {
   private renderStrategy: RenderStrategy;
   private localeCookieName: string;
-  private enableI18nCookieName: string;
 
   constructor(
     params: ReactI18nConfigParams,
@@ -43,8 +38,6 @@ export class ReactI18nConfig extends I18nConfig {
     Object.defineProperty(this, reactI18nConfigBrand, { value: true });
     this.renderStrategy = renderStrategy;
     this.localeCookieName = params.localeCookieName ?? defaultLocaleCookieName;
-    this.enableI18nCookieName =
-      params.enableI18nCookieName ?? defaultEnableI18nCookieName;
   }
 
   getRenderStrategy(): RenderStrategy {
@@ -53,10 +46,6 @@ export class ReactI18nConfig extends I18nConfig {
 
   getLocaleCookieName(): string {
     return this.localeCookieName;
-  }
-
-  getEnableI18nCookieName(): string {
-    return this.enableI18nCookieName;
   }
 
   /**
@@ -122,7 +111,6 @@ function isReactI18nConfig(
   return (
     maybeReactI18nConfig[reactI18nConfigBrand] === true &&
     typeof maybeReactI18nConfig.getRenderStrategy === 'function' &&
-    typeof maybeReactI18nConfig.getLocaleCookieName === 'function' &&
-    typeof maybeReactI18nConfig.getEnableI18nCookieName === 'function'
+    typeof maybeReactI18nConfig.getLocaleCookieName === 'function'
   );
 }

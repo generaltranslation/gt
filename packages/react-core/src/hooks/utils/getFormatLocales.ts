@@ -8,15 +8,9 @@ import { getI18nConfig } from 'gt-i18n/internal';
  * The locale a variable formats in: the locale its content renders in.
  * Source content formats in the default locale.
  */
-export function getFormatLocales({
-  locale,
-  enableI18n,
-}: {
-  locale: string;
-  enableI18n: boolean;
-}): string[] {
+export function getFormatLocales(locale: string): string[] {
   const config = getI18nConfig();
-  if (!enableI18n || !config.requiresTranslation({ locale })) {
+  if (!config.requiresTranslation({ locale })) {
     return [config.getDefaultLocale()];
   }
   return [locale];

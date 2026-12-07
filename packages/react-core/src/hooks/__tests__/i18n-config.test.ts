@@ -33,7 +33,6 @@ describe('useLocales', () => {
     const originalLocales = [...internalLocales];
     const conditionStore = {
       getLocale: () => 'en-gb',
-      getEnableI18n: () => true,
     };
     setReadonlyConditionStore(conditionStore);
 
@@ -52,7 +51,6 @@ describe('useLocales', () => {
     });
     setReadonlyConditionStore({
       getLocale: () => 'en-gb',
-      getEnableI18n: () => true,
     });
 
     expect(useLocale()).toBe('en-gb');

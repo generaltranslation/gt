@@ -40,7 +40,6 @@ describe('gt-next getGT', () => {
     );
     mockGetRequestConditions.mockResolvedValue({
       _locale: 'fr',
-      _enableI18n: true,
     });
   });
 
@@ -58,16 +57,5 @@ describe('gt-next getGT', () => {
 
     expect(m(msg('Save'))).toBe('Enregistrer');
     expect(rscM(msg('Save'))).toBe('Enregistrer');
-  });
-
-  it('renders the source when the request disables i18n', async () => {
-    mockGetRequestConditions.mockResolvedValue({
-      _locale: 'fr',
-      _enableI18n: false,
-    });
-
-    const t = await getGT();
-
-    expect(t`Save`).toBe('Save');
   });
 });

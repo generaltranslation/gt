@@ -630,8 +630,6 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     },
     headersAndCookies: {
       localeCookieName: mergedConfig.headersAndCookies?.localeCookieName,
-      enableI18nCookieName:
-        mergedConfig.headersAndCookies?.enableI18nCookieName,
     },
     _versionId: mergedConfig._versionId,
     _disableDevHotReload: mergedConfig._disableDevHotReload,

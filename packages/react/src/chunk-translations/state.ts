@@ -159,9 +159,7 @@ export function getState(): ChunkTranslationsState {
 export function getTranslatedLocale(): string | undefined {
   let locale: string;
   try {
-    const store = getReadonlyConditionStore();
-    if (!store.getEnableI18n()) return undefined;
-    locale = store.getLocale();
+    locale = getReadonlyConditionStore().getLocale();
   } catch {
     // A chunk imported before initializeGTSPA() has only the startup script's locale
     return getState().l;

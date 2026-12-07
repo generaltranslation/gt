@@ -17,10 +17,7 @@ const frenchTranslations = {
 };
 
 function createStore(locale: string): ReadonlyConditionStoreInterface {
-  return {
-    getLocale: () => locale,
-    getEnableI18n: () => true,
-  } as ReadonlyConditionStoreInterface;
+  return { getLocale: () => locale } as ReadonlyConditionStoreInterface;
 }
 
 describe('createRuntime', () => {

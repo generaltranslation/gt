@@ -19,7 +19,6 @@ const HOOKS: Record<string, string> = {
   getMessages: 'useMessages',
   getTranslations: 'useTranslations',
   getLocale: 'useLocale',
-  getEnableI18n: 'useEnableI18n',
 };
 
 // The exported t and m, and the hook to use in a component instead.

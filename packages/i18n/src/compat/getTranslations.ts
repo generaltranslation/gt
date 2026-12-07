@@ -20,25 +20,21 @@ import { getDictionaryManager } from './singleton-operations';
 export async function getTranslations(rootId?: string): Promise<TFunctionType> {
   const conditionStore = getWritableConditionStore();
   const locale = conditionStore.getLocale();
-  const enableI18n = conditionStore.getEnableI18n();
-  return getTranslationsInternal({ locale, enableI18n, rootId });
+  return getTranslationsInternal({ locale, rootId });
 }
 
 /**
  * Condition store agnostic getTranslations function
  */
 export async function getTranslationsInternal({
-  locale,
-  enableI18n,
+  locale: targetLocale,
   rootId,
 }: {
   locale: string;
-  enableI18n: boolean;
   rootId?: string;
 }): Promise<TFunctionType> {
   const dictionaryManager = getDictionaryManager();
   const sourceLocale = getI18nConfig().getDefaultLocale();
-  const targetLocale = enableI18n ? locale : sourceLocale;
   const [sourceDictionary, targetDictionary, lookupTranslation] =
     await Promise.all([
       dictionaryManager.getLookupDictionary(sourceLocale),
@@ -85,7 +81,7 @@ export async function getTranslationsInternal({
       lookupTranslation(sourceEntry.entry, dictionaryOptions);
     return renderDictionaryEntry({
       sourceLocale,
-      targetLocale: targetLocale,
+      targetLocale,
       sourceEntry,
       target,
       dictionaryOptions,

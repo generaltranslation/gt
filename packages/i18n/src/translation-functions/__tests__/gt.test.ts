@@ -55,13 +55,11 @@ const argument = (value: string): MessageNode => [value];
 
 function setup({
   locale = 'fr',
-  enableI18n = true,
   fr = {},
   cacheExpiryTime,
   timeZone,
 }: {
   locale?: string;
-  enableI18n?: boolean;
   fr?: Record<string, unknown>;
   cacheExpiryTime?: number;
   timeZone?: string;
@@ -79,11 +77,8 @@ function setup({
       ),
     })
   );
-  setWritableConditionStore({
-    getLocale: () => locale,
-    getEnableI18n: () => enableI18n,
-  });
-  return getGT({ locale, enableI18n });
+  setWritableConditionStore({ getLocale: () => locale });
+  return getGT({ locale });
 }
 
 const name = 'Ada';
@@ -152,15 +147,6 @@ describe('rendering', () => {
     const gt = await setup();
     expect(gt`Hello, ${{ name }}!`).toBe('Hello, Ada!');
     expect(warn).not.toHaveBeenCalled();
-  });
-
-  it('renders the source when i18n is disabled', async () => {
-    const gt = await setup({
-      enableI18n: false,
-      fr: { [keyOf()`Save`]: 'Enregistrer' },
-    });
-    expect(gt`Save`).toBe('Save');
-    expect(t`Save`).toBe('Save');
   });
 
   it('treats a cached value that is not a tree as a miss and warns once', async () => {
@@ -262,7 +248,7 @@ describe('rendering', () => {
       const error = vi.spyOn(console, 'error').mockImplementation(() => {});
       initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr'] });
       setI18nCache(new I18nCache({ loadTranslations }));
-      const gt = await getGT({ locale: 'fr', enableI18n: true });
+      const gt = await getGT({ locale: 'fr' });
       // French counts 0 as "one"; the English source does not.
       expect(
         gt`${plural({ files: 0 }, { one: part`${n} file`, other: part`${n} files` })}`
@@ -351,18 +337,6 @@ describe('rendering', () => {
     expect(gt`Save`).toBe('Enregistrer');
     expect(gt`Cancel`).toBe('Cancel');
     expect(warn.mock.calls[0][0]).toContain('is not a message tree');
-  });
-
-  it('skips a custom lookupTranslation when i18n is disabled', async () => {
-    await setup({ locale: 'en' });
-    const lookupTranslation = vi.fn(() => 'Replaced');
-    const gt = createGT({
-      getLocale: () => 'fr',
-      getEnableI18n: () => false,
-      lookupTranslation,
-    });
-    expect(gt`Save`).toBe('Save');
-    expect(lookupTranslation).not.toHaveBeenCalled();
   });
 
   it('allows a placeholder name repeated with the same value', async () => {
@@ -876,16 +850,6 @@ describe('gt-i18n precomputed messages', () => {
     );
   });
 
-  it('renders the source when i18n is disabled', async () => {
-    const args = precompute()`Save`;
-    const gt = await setup({
-      enableI18n: false,
-      fr: { [args[0].$_hash]: 'Enregistrer' },
-    });
-    expect(call(gt, ...args)).toBe('Save');
-    expect(call(t, ...args)).toBe('Save');
-  });
-
   it('reads no entry in the default locale, where a message is its own', async () => {
     const save = precompute()`Save`;
     const greeting = precompute()`Hello, ${{ name }}!`;
@@ -897,10 +861,7 @@ describe('gt-i18n precomputed messages', () => {
         loadTranslations: async () => ({ [save[0].$_hash]: 'Enregistrer' }),
       })
     );
-    setWritableConditionStore({
-      getLocale: () => locale,
-      getEnableI18n: () => true,
-    });
+    setWritableConditionStore({ getLocale: () => locale });
     await getI18nCache().loadTranslations('fr');
     const lookup = vi.spyOn(getI18nCache(), 'lookupTranslation');
 
@@ -962,10 +923,7 @@ describe('gt-i18n precomputed messages', () => {
               : { [args[0].$_hash]: 'Colour' },
         })
       );
-      setWritableConditionStore({
-        getLocale: () => locale,
-        getEnableI18n: () => true,
-      });
+      setWritableConditionStore({ getLocale: () => locale });
       await getI18nCache().loadTranslations(locale);
 
       expect(call(t, ...args)).toBe(expected);
@@ -980,23 +938,12 @@ describe('gt-i18n precomputed messages', () => {
     expect(call(gt, ...precompute()`Save`)).toBe('Save all');
     expect(call(gt, ...precompute()`Hello, ${{ name }}!`)).toBe('Save all');
     expect(lookupTranslation).toHaveBeenCalledTimes(2);
-
-    const disabled = createGT({
-      getLocale: () => 'en',
-      getEnableI18n: () => false,
-      lookupTranslation,
-    });
-    expect(call(disabled, ...precompute()`Save`)).toBe('Save');
-    expect(lookupTranslation).toHaveBeenCalledTimes(2);
   });
 
   it('reports a cache that was never set up in the default locale too', () => {
     const args = precompute()`Save`;
     initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr'] });
-    setWritableConditionStore({
-      getLocale: () => 'en',
-      getEnableI18n: () => true,
-    });
+    setWritableConditionStore({ getLocale: () => 'en' });
     const error = /Cannot read I18nCache before it has been initialized/;
     expect(() => call(t, ...args)).toThrow(error);
     expect(() => call(t, ...args)).toThrow(error);

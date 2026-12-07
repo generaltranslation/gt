@@ -32,42 +32,23 @@ describe('condition storage', () => {
       defaultLocale: 'en',
       locales: ['en', 'de', 'fr'],
       localeCookieName: 'app.locale',
-      enableI18nCookieName: 'app.enabled',
     });
   });
   afterEach(resetConfig);
 
-  it('reads nothing saved as the platform’s language and i18n on', () => {
+  it('reads nothing saved as the platform’s language', () => {
     expect(readConditions(createStorage().storage)).toEqual({
       locale: 'de',
-      enableI18n: true,
     });
   });
 
   it('reads back what it saved, under the configured names', () => {
     const { storage, values } = createStorage();
 
-    saveConditions(storage, { locale: 'fr', enableI18n: false });
+    saveConditions(storage, { locale: 'fr' });
 
-    expect(Object.fromEntries(values)).toEqual({
-      'app.locale': 'fr',
-      'app.enabled': 'false',
-    });
-    expect(readConditions(storage)).toEqual({
-      locale: 'fr',
-      enableI18n: false,
-    });
-  });
-
-  it('saves only the conditions it is given', () => {
-    const { storage, values } = createStorage({ 'app.locale': 'de' });
-
-    saveConditions(storage, { enableI18n: false });
-
-    expect(Object.fromEntries(values)).toEqual({
-      'app.locale': 'de',
-      'app.enabled': 'false',
-    });
+    expect(Object.fromEntries(values)).toEqual({ 'app.locale': 'fr' });
+    expect(readConditions(storage)).toEqual({ locale: 'fr' });
   });
 
   it('leaves a condition as it was when the storage fails to save it', () => {
@@ -81,9 +62,7 @@ describe('condition storage', () => {
     const conditionStore = getReadonlyConditionStore();
 
     expect(() => conditionStore.setLocale('fr')).toThrow('full');
-    expect(() => conditionStore.setEnableI18n(false)).toThrow('full');
 
     expect(conditionStore.getLocale()).toBe('de');
-    expect(conditionStore.getEnableI18n()).toBe(true);
   });
 });

@@ -20,12 +20,10 @@ import {
   useGT,
   useLocale,
   useMessages,
-  useSetEnableI18n,
   useSetLocale,
 } from '@generaltranslation/react-core/hooks';
 import {
   getGT,
-  getI18nConfig,
   getMessages,
   getReactI18nCache,
   getTranslationsSnapshot,
@@ -58,12 +56,10 @@ const catalogs: Record<string, Record<string, Content>> = {
 };
 
 let setLocale: ReturnType<typeof useSetLocale>;
-let setEnableI18n: ReturnType<typeof useSetEnableI18n>;
 
 function Probe() {
   const t = useGT();
   setLocale = useSetLocale();
-  setEnableI18n = useSetEnableI18n();
   return <output>{`${useLocale()}:${t`Save`}`}</output>;
 }
 
@@ -101,7 +97,7 @@ describe('GTProvider without translations', () => {
     });
 
   async function render(
-    props: { locale?: string; enableI18n?: boolean } = {},
+    props: { locale?: string } = {},
     children: ReactNode = null
   ) {
     await act(async () => {
@@ -181,24 +177,6 @@ describe('GTProvider without translations', () => {
     });
 
     expect(shown()).toBe('Save|Hello, Bo!|Close|Plain|Hi Bo');
-    expect(hashSource).not.toHaveBeenCalled();
-  });
-
-  it('hashes nothing for <T> when i18n is disabled on a translated locale', async () => {
-    vi.mocked(hashSource).mockClear();
-
-    await act(async () => {
-      root.render(
-        <GTProvider locale='de' enableI18n={false}>
-          <T>Save</T>|
-          <T>
-            Hi <Var>{name}</Var>
-          </T>
-        </GTProvider>
-      );
-    });
-
-    expect(shown()).toBe('Save|Hi Bo');
     expect(hashSource).not.toHaveBeenCalled();
   });
 
@@ -405,15 +383,6 @@ describe('GTProvider without translations', () => {
     await act(async () => fail(new Error('offline')));
 
     expect(console.warn).not.toHaveBeenCalled();
-  });
-
-  it('reads the enableI18n cookie as the browser condition store does', async () => {
-    document.cookie = `${getI18nConfig().getEnableI18nCookieName()}=0;path=/`;
-    setUp();
-
-    await render();
-
-    expect(shown()).toBe('de:Save');
   });
 
   it('changes locale in place, keeping the current one on screen until the next has loaded', async () => {
@@ -689,21 +658,6 @@ describe('GTProvider without translations', () => {
     ]);
   });
 
-  it('gives the document the language of the source text while i18n is off', async () => {
-    await act(async () => {
-      root.render(
-        <GTProvider locale='fr' enableI18n={false}>
-          <Probe />
-        </GTProvider>
-      );
-    });
-    await loading('fr');
-    await finish('fr');
-
-    expect(shown()).toBe('fr:Save');
-    expect(document.documentElement.lang).toBe('en');
-  });
-
   it('ends on the locale chosen last when two loads finish out of order', async () => {
     await render();
     act(() => setLocale('fr'));
@@ -718,49 +672,41 @@ describe('GTProvider without translations', () => {
     expect(savedLocale()).toBe('es');
   });
 
-  it('keeps a locale change that is loading when translation is turned off', async () => {
-    await render();
-    act(() => setLocale('fr'));
-    await loading('fr');
-
-    act(() => setEnableI18n(false));
-    expect(shown()).toBe('de:Save');
-    await finish('fr');
-
-    expect(shown()).toBe('fr:Save');
-  });
-
   it('changes nothing through a setter kept from before its prop was given', async () => {
     await render();
-    const earlierSetEnableI18n = setEnableI18n;
-    await render({ enableI18n: true });
+    const earlierSetLocale = setLocale;
+    await render({ locale: 'de' });
 
-    await act(async () => earlierSetEnableI18n(false));
+    await act(async () => earlierSetLocale('fr'));
+    expect(loadTranslations).not.toHaveBeenCalledWith('fr');
     expect(shown()).toBe('de:Speichern');
+    expect(savedLocale()).toBe('de');
 
     await render();
     expect(shown()).toBe('de:Speichern');
   });
 
   it('changes nothing through a setter that a child calls as its prop is given', async () => {
-    function TurnsTranslationOffOnMount() {
-      const setEnableI18nOnMount = useSetEnableI18n();
-      useEffect(() => setEnableI18nOnMount(false), [setEnableI18nOnMount]);
+    function ChoosesFrenchOnMount() {
+      const setLocaleOnMount = useSetLocale();
+      useEffect(() => setLocaleOnMount('fr'), [setLocaleOnMount]);
       return null;
     }
     await render();
 
     await act(async () => {
       root.render(
-        <GTProvider enableI18n fallback={<Fallback />}>
+        <GTProvider locale='de' fallback={<Fallback />}>
           <Probe />
-          <TurnsTranslationOffOnMount />
+          <ChoosesFrenchOnMount />
         </GTProvider>
       );
     });
+    expect(loadTranslations).not.toHaveBeenCalledWith('fr');
     await render();
 
     expect(shown()).toBe('de:Speichern');
+    expect(savedLocale()).toBe('de');
   });
 
   it('follows a locale prop, and saves nothing when its setter is called', async () => {
@@ -877,12 +823,18 @@ describe('GTProvider without translations', () => {
         startTransition(() => setLocale('es'));
         release.get('fr')!();
         await new Promise((resolve) => setTimeout(resolve));
-        flushSync(() => setEnableI18n(false));
+        flushSync(() =>
+          root.render(
+            <GTProvider fallback={<Fallback />}>
+              <Probe />
+            </GTProvider>
+          )
+        );
         between = `${shown()}|${savedLocale()}`;
       });
 
-      expect(between).toBe('de:Save|de');
-      expect(shown()).toBe('de:Save');
+      expect(between).toBe('de:Speichern|de');
+      expect(shown()).toBe('de:Speichern');
     });
 
     it('shows a locale loaded outside the provider once hydration is over, without loading it', async () => {
@@ -1002,14 +954,12 @@ describe('GTProvider without translations', () => {
       await loading('fr');
       expect(`${getLocale()}:${m('Save')}`).toBe('de:Speichern');
       await finish('fr');
-      await act(async () => setEnableI18n(false));
       stop();
 
-      expect(shown()).toBe('fr:Save');
+      expect(shown()).toBe('fr:Enregistrer');
       expect(heard).toEqual([
         'de:Speichern:Speichern',
         'fr:Enregistrer:Enregistrer',
-        'fr:Save:Save',
       ]);
     });
 

@@ -87,7 +87,7 @@ onLocaleChange(writeTitle);
 
 ### How it works
 
-`initializeGT()` creates one condition store for the page. It keeps the locale and whether translation is on, starts from what the visitor saved in cookies, then the browser's languages, and saves each change.
+`initializeGT()` creates one condition store for the page. It keeps the locale, starts from what the visitor saved in cookies, then the browser's languages, and saves each change.
 
 - **`<GTProvider>` follows the store** and renders its components again when it changes.
 - **The exported `t`, `m` and `getLocale()` read the store** when they are called, so outside components they render what is on screen.

@@ -2,7 +2,6 @@ import { hashSource } from 'generaltranslation/id';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getLocale, t } from '../../index';
 import { initializeGT, onLocaleChange, setLocale } from '../../index';
-import { setEnableI18n } from '../../internal';
 import { getI18nCache } from '../../i18n-cache/singleton-operations';
 import { ReadonlyConditionStore } from '../../condition-store/ReadonlyConditionStore';
 import { setWritableConditionStore } from '../../condition-store/singleton-operations';
@@ -324,19 +323,6 @@ describe('initializeGT', () => {
 
     expect(getLocale()).toBe('en');
     expect(listener).not.toHaveBeenCalled();
-  });
-
-  it('tells listeners when translation is turned off, as what t and m render has changed', async () => {
-    await initializeGT({ ...config(), locale: 'de' });
-    const rendered: string[] = [];
-    onLocaleChange((locale) => rendered.push(`${locale}:${t`Save`}`));
-
-    // Setting what is already set changes nothing, so listeners hear nothing.
-    setEnableI18n(false);
-    setEnableI18n(false);
-    setEnableI18n(true);
-
-    expect(rendered).toEqual(['de:Save', 'de:Speichern']);
   });
 
   it('does not take a change for the starting locale loading at last, when that locale failed after the change', async () => {

@@ -50,23 +50,11 @@ export {
 
 /** Returns a GT bound to the request locale once its translations load. */
 export function useGT(): GT {
-  const conditionStore = getReadonlyConditionStore();
-  return use(
-    getGT({
-      locale: conditionStore.getLocale(),
-      enableI18n: conditionStore.getEnableI18n(),
-    })
-  );
+  return use(getGT({ locale: getReadonlyConditionStore().getLocale() }));
 }
 /** Returns an m bound to the request locale once its translations load. */
 export function useMessages(): M {
-  const conditionStore = getReadonlyConditionStore();
-  return use(
-    getMessages({
-      locale: conditionStore.getLocale(),
-      enableI18n: conditionStore.getEnableI18n(),
-    })
-  );
+  return use(getMessages({ locale: getReadonlyConditionStore().getLocale() }));
 }
 export function useLocale() {
   return getLocale();

@@ -13,13 +13,9 @@ import type { GT, M } from 'gt-i18n';
  */
 export function createRuntime(getStore: () => ReadonlyConditionStoreInterface) {
   const getLocale = (): string => getStore().getLocale();
-  const getEnableI18n = (): boolean => getStore().getEnableI18n();
   return {
     getLocale,
-    getEnableI18n,
-    getGT: (): Promise<GT> =>
-      getGT({ locale: getLocale(), enableI18n: getEnableI18n() }),
-    getMessages: (): Promise<M> =>
-      getMessages({ locale: getLocale(), enableI18n: getEnableI18n() }),
+    getGT: (): Promise<GT> => getGT({ locale: getLocale() }),
+    getMessages: (): Promise<M> => getMessages({ locale: getLocale() }),
   };
 }

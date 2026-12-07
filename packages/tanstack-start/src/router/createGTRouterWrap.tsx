@@ -10,7 +10,7 @@ import type { GTRouterState } from './types';
 
 export type GTConditionSource = Pick<
   ReadonlyConditionStoreInterface,
-  'getLocale' | 'getEnableI18n'
+  'getLocale'
 >;
 
 export async function readGTRouterState(
@@ -19,7 +19,6 @@ export async function readGTRouterState(
   const locale = conditionStore.getLocale();
   return {
     locale,
-    enableI18n: conditionStore.getEnableI18n(),
     translations: await getTranslationsSnapshot(locale),
   };
 }

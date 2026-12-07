@@ -14,7 +14,6 @@ import {
   type ReactNode,
 } from 'react';
 import { onLocaleChange, setLocale as setStoreLocale } from 'gt-i18n';
-import { setEnableI18n as setStoreEnableI18n } from 'gt-i18n/internal';
 import {
   getReadonlyConditionStore,
   isReadonlyConditionStoreInitialized,
@@ -32,9 +31,7 @@ import {
   type InternalGTProviderProps,
 } from './InternalGTProvider';
 
-type Conditions = Pick<InternalGTProviderProps, 'locale' | 'enableI18n'>;
-
-export type SelfLoadingGTProviderProps = Partial<Omit<Conditions, 'locale'>> & {
+export type SelfLoadingGTProviderProps = {
   children?: ReactNode;
   /**
    * The locale to render, or locales in order of preference. Without it, the
@@ -66,7 +63,6 @@ const readStore = () =>
     ? getReadonlyConditionStore()
     : undefined;
 const readLocale = () => readStore()?.getLocale();
-const readEnableI18n = () => readStore()?.getEnableI18n();
 // One object, so the provider below does not see new translations on every render.
 const NO_TRANSLATIONS: Translations = {};
 
@@ -77,7 +73,6 @@ const NO_TRANSLATIONS: Translations = {};
  */
 export function SelfLoadingGTProvider({
   locale,
-  enableI18n,
   fallback,
   onLocaleRequest,
   whenOutermost,
@@ -95,15 +90,10 @@ export function SelfLoadingGTProvider({
     () => true,
     () => false
   );
-  // What the store holds, or nothing while a server's HTML hydrates; a prop overrides the matching condition, and its setter then changes nothing here.
+  // What the store holds, or nothing while a server's HTML hydrates; a locale prop overrides it, and the setter then changes nothing here.
   const storeLocale = useSyncExternalStore(
     onLocaleChange,
     readLocale,
-    readNothing
-  );
-  const storeEnableI18n = useSyncExternalStore(
-    onLocaleChange,
-    readEnableI18n,
     readNothing
   );
   const targetLocale = i18nConfig.resolveSupportedLocale(
@@ -139,14 +129,12 @@ export function SelfLoadingGTProvider({
   // A setter can be kept from an earlier render, so each reads what the latest one had. An insertion effect runs before any effect of the components below, which can call a setter.
   const latestRender = useRef({
     locale,
-    enableI18n,
     onLocaleRequest,
     targetLocale,
   });
   useInsertionEffect(() => {
     latestRender.current = {
       locale,
-      enableI18n,
       onLocaleRequest,
       targetLocale,
     };
@@ -207,10 +195,6 @@ export function SelfLoadingGTProvider({
     },
     [i18nConfig]
   );
-  const setEnableI18n = useCallback((nextEnableI18n: boolean) => {
-    if (latestRender.current.enableI18n !== undefined || !readStore()) return;
-    setStoreEnableI18n(nextEnableI18n);
-  }, []);
 
   const i18nStoreRef = useRef<I18nStore | null>(null);
   if (i18nStoreRef.current == null) {
@@ -222,9 +206,7 @@ export function SelfLoadingGTProvider({
     <InternalGTProvider
       locale={shownLocale ?? targetLocale}
       translations={(loaded && catalogs.get(shownLocale)) || NO_TRANSLATIONS}
-      enableI18n={enableI18n ?? storeEnableI18n ?? true}
       setLocale={setLocale}
-      setEnableI18n={setEnableI18n}
       // The fallback renders source text on the server and in the browser alike.
       i18nStore={loaded ? i18nStoreRef.current : sourceOnlyI18nStore}
     >

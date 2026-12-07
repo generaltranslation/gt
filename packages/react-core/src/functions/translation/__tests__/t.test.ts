@@ -33,12 +33,10 @@ const save = {
 };
 const greeting = { $_hash: 'greeting', $_tree: ['Hello, ', ['name'], '!'] };
 
-function setConditions(locale: string, enableI18n = true) {
+function setConditions(locale: string) {
   const store = {
     getLocale: vi.fn(() => locale),
-    getEnableI18n: vi.fn(() => enableI18n),
     setLocale: () => {},
-    setEnableI18n: () => {},
   };
   setReadonlyConditionStore(store);
   return store;
@@ -73,14 +71,6 @@ describe('react-core t', () => {
     expect(precomputed(greeting, { name: 'Ada' })).toBe('Hello, Ada!');
   });
 
-  it('renders the source when i18n is disabled', () => {
-    initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr'] }, 'SPA');
-    setConditions('fr', false);
-
-    expect(t`Save`).toBe('Save');
-    expect(precomputed(save)).toBe('Save');
-  });
-
   it('renders a precomputed message in the default locale without a lookup', () => {
     initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr'] }, 'SPA');
     setConditions('en');
@@ -90,23 +80,13 @@ describe('react-core t', () => {
     expect(getReactI18nCache().lookupTranslation).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ['enabled', true, 1],
-    ['disabled', false, 0],
-  ])(
-    'reads the conditions of a precomputed message once when i18n is %s',
-    (_name, enableI18n, localeReads) => {
-      initializeI18nConfig(
-        { defaultLocale: 'en', locales: ['en', 'fr'] },
-        'SPA'
-      );
-      const store = setConditions('fr', enableI18n);
+  it('reads the locale of a precomputed message once', () => {
+    initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr'] }, 'SPA');
+    const store = setConditions('fr');
 
-      expect(precomputed(save)).toBe(enableI18n ? 'Enregistrer' : 'Save');
-      expect(store.getEnableI18n).toHaveBeenCalledTimes(1);
-      expect(store.getLocale).toHaveBeenCalledTimes(localeReads);
-    }
-  );
+    expect(precomputed(save)).toBe('Enregistrer');
+    expect(store.getLocale).toHaveBeenCalledTimes(1);
+  });
 
   it('works at module level in an SPA, before any request scope', () => {
     initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr'] }, 'SPA');

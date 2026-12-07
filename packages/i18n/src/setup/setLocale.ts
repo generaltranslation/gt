@@ -44,13 +44,3 @@ export async function setLocale(
   changes.startedInSource.delete(conditionStore);
   tellListeners(nextLocale);
 }
-
-/** Turns translation on or off and tells the `onLocaleChange()` listeners, since `t` and `m` render the source while it is off. */
-export function setEnableI18n(enableI18n: boolean): void {
-  const conditionStore = getWritableConditionStore();
-  const before = conditionStore.getEnableI18n();
-  conditionStore.setEnableI18n(enableI18n);
-  if (conditionStore.getEnableI18n() !== before) {
-    tellListeners(conditionStore.getLocale());
-  }
-}

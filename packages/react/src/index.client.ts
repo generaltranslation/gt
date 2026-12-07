@@ -39,7 +39,6 @@ export {
   useLocale,
   useCustomMapping,
   useDefaultLocale,
-  useEnableI18n,
   useLocales,
   useFormatLocales,
   useGT,
@@ -47,7 +46,6 @@ export {
   useLocaleDirection,
   useLocaleProperties,
   useSetLocale,
-  useSetEnableI18n,
 } from '@generaltranslation/react-core/hooks';
 
 // ===== Functions ===== //

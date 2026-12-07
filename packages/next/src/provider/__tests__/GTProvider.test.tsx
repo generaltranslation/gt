@@ -3,13 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
   mockGetI18nConfig,
-  mockGetEnableI18n,
   mockGetLocale,
   mockLoadTranslations,
   mockClientGTProvider,
 } = vi.hoisted(() => ({
   mockGetI18nConfig: vi.fn(),
-  mockGetEnableI18n: vi.fn(),
   mockGetLocale: vi.fn(),
   mockLoadTranslations: vi.fn(),
   mockClientGTProvider: vi.fn(),
@@ -21,10 +19,6 @@ vi.mock('gt-i18n/internal', () => ({
 
 vi.mock('../../request/getLocale', () => ({
   getLocale: mockGetLocale,
-}));
-
-vi.mock('../../request/getEnableI18n', () => ({
-  getEnableI18n: mockGetEnableI18n,
 }));
 
 vi.mock('@generaltranslation/react-core/pure', () => ({
@@ -42,7 +36,6 @@ describe('GTProvider', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetLocale.mockResolvedValue('fr');
-    mockGetEnableI18n.mockResolvedValue(true);
     mockLoadTranslations.mockResolvedValue({
       hash: 'Salut',
     });
@@ -62,7 +55,6 @@ describe('GTProvider', () => {
       type: mockClientGTProvider,
       props: {
         children: 'content',
-        enableI18n: true,
         locale: 'fr',
         translations: {
           fr: {
@@ -96,7 +88,6 @@ describe('GTProvider', () => {
     };
     mockGetI18nConfig.mockReturnValue(config);
     mockGetLocale.mockResolvedValue('en');
-    mockGetEnableI18n.mockResolvedValue(false);
 
     const { GTProvider } = await import('../GTProvider');
 
@@ -110,7 +101,6 @@ describe('GTProvider', () => {
     expect(element).toMatchObject({
       type: mockClientGTProvider,
       props: {
-        enableI18n: false,
         locale: 'en',
         translations: {
           en: {},
