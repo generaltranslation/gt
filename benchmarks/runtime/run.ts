@@ -241,7 +241,7 @@ async function measureAll(
 
 async function main(): Promise<void> {
   const started = Date.now();
-  process.once('exit', lockWorkDir(workDir));
+  await lockWorkDir(workDir);
   const saved = options['skip-build']
     ? readSavedBuild(
         workDir,

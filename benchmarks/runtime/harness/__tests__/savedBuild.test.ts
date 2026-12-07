@@ -28,9 +28,11 @@ it('refuses to measure apps that no completed build in the work dir holds', () =
   );
 });
 
-it('refuses a second run in a work dir a live run holds', () => {
-  const release = lockWorkDir(workDir);
-  expect(() => lockWorkDir(workDir)).toThrow('is using');
-  release();
-  lockWorkDir(workDir)();
+it('lets only one run hold a work dir at a time', async () => {
+  const release = await lockWorkDir(workDir);
+  await expect(lockWorkDir(workDir)).rejects.toThrow('is using');
+  await release();
+  await (
+    await lockWorkDir(workDir)
+  )();
 });

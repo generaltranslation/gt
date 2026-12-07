@@ -1,11 +1,7 @@
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { join, resolve } from 'node:path';
 import type { PreparedRef } from './refs.ts';
 import type { RefName } from './types.ts';
 
@@ -50,29 +46,24 @@ export function readSavedBuild(
   return build;
 }
 
-function isRunning(pid: number): boolean {
+/** Claims `workDir` by listening on a port derived from it, which only one process can hold and which the OS frees when that process ends; throws when another run holds it. */
+export async function lockWorkDir(
+  workDir: string
+): Promise<() => Promise<void>> {
+  const digest = createHash('sha256').update(resolve(workDir)).digest();
+  const port = 20_000 + (digest.readUInt32BE(0) % 10_000);
+  const server = createServer();
   try {
-    process.kill(pid, 0);
-    return true;
+    await new Promise<void>((done, fail) => {
+      server.once('error', fail);
+      server.listen(port, '127.0.0.1', done);
+    });
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'EPERM';
+    if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error;
+    throw new Error(
+      `Another run is using ${workDir} (port ${port} is taken); wait for it or pass another --work-dir`
+    );
   }
-}
-
-/** Claims `workDir` for this process until the returned release runs, or throws when a live run holds it. */
-export function lockWorkDir(workDir: string): () => void {
-  mkdirSync(workDir, { recursive: true });
-  const path = join(workDir, 'run.lock');
-  try {
-    writeFileSync(path, String(process.pid), { flag: 'wx' });
-  } catch {
-    const owner = Number(readFileSync(path, 'utf8'));
-    if (isRunning(owner)) {
-      throw new Error(
-        `Another run (pid ${owner}) is using ${workDir}; wait for it or pass another --work-dir`
-      );
-    }
-    writeFileSync(path, String(process.pid));
-  }
-  return () => rmSync(path, { force: true });
+  server.unref();
+  return () => new Promise((done) => server.close(() => done()));
 }
