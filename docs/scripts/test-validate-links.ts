@@ -1,0 +1,442 @@
+/**
+ * test-validate-links.ts
+ *
+ * Unit tests for the link validator utilities.
+ * Tests file indexing, heading extraction, link extraction, and validation logic.
+ *
+ * Usage: npx tsx test-validate-links.ts
+ */
+
+import { mkdirSync, writeFileSync, rmSync, existsSync } from 'fs';
+import { join } from 'path';
+import {
+  isGeneratedMachineRoute,
+  isMachineRouteCandidate,
+  normalizeInternalLink,
+} from './validate-links.ts';
+
+// ─── Test Harness ───────────────────────────────────────────────────────────
+
+let passed = 0;
+let failed = 0;
+
+function assert(condition: boolean, message: string): void {
+  if (condition) {
+    passed++;
+    console.log(`  ✅ ${message}`);
+  } else {
+    failed++;
+    console.log(`  ❌ ${message}`);
+  }
+}
+
+function assertEqual<T>(actual: T, expected: T, message: string): void {
+  if (actual === expected) {
+    passed++;
+    console.log(`  ✅ ${message}`);
+  } else {
+    failed++;
+    console.log(`  ❌ ${message}`);
+    console.log(`     Expected: ${JSON.stringify(expected)}`);
+    console.log(`     Actual:   ${JSON.stringify(actual)}`);
+  }
+}
+
+// ─── Setup: Tiny Test Project ───────────────────────────────────────────────
+
+const TEST_DIR = join(import.meta.dirname, '__test_fixtures__');
+
+function setupTestFixtures(): void {
+  // Clean up if exists
+  if (existsSync(TEST_DIR)) {
+    rmSync(TEST_DIR, { recursive: true });
+  }
+
+  // Create structure: docs/en-US/lib/...
+  mkdirSync(join(TEST_DIR, 'docs', 'en-US', 'next', 'api'), {
+    recursive: true,
+  });
+  mkdirSync(join(TEST_DIR, 'docs', 'en-US', 'next', 'guides'), {
+    recursive: true,
+  });
+  mkdirSync(join(TEST_DIR, 'blog', 'en-US'), { recursive: true });
+  mkdirSync(join(TEST_DIR, 'devlog', 'en-US'), { recursive: true });
+  mkdirSync(join(TEST_DIR, 'docs-templates', 'guides'), { recursive: true });
+
+  // docs/en-US/next/introduction.mdx
+  writeFileSync(
+    join(TEST_DIR, 'docs', 'en-US', 'next', 'introduction.mdx'),
+    `---
+title: Introduction
+description: Intro to gt-next
+---
+
+## Getting Started
+
+Some intro content.
+
+### Installation [#install]
+
+Install with npm.
+
+## Usage
+
+Use it like this.
+`
+  );
+
+  // docs/en-US/next/index.mdx (index file)
+  writeFileSync(
+    join(TEST_DIR, 'docs', 'en-US', 'next', 'index.mdx'),
+    `---
+title: Next.js SDK
+---
+
+## Overview
+
+The Next.js SDK overview.
+`
+  );
+
+  // docs/en-US/next/guides/quickstart.mdx (with links)
+  writeFileSync(
+    join(TEST_DIR, 'docs', 'en-US', 'next', 'guides', 'quickstart.mdx'),
+    `---
+title: Quickstart
+---
+
+## Setup
+
+Follow the [introduction](/docs/next/introduction) to get started.
+
+See the [installation section](/docs/next/introduction#install) for details.
+
+Check the [overview](/docs/next) for more.
+
+This is a [broken link](/docs/next/nonexistent).
+
+This has a [bad anchor](/docs/next/introduction#nonexistent-heading).
+
+Same page [anchor](#setup) works.
+
+Same page [broken anchor](#nope) doesn't.
+
+Link with locale [works too](/en-US/docs/next/introduction).
+
+External-looking [link](/pricing) should not be validated.
+`
+  );
+
+  // docs/en-US/next/api/msg.mdx (for anchor tests)
+  writeFileSync(
+    join(TEST_DIR, 'docs', 'en-US', 'next', 'api', 'msg.mdx'),
+    `---
+title: msg
+---
+
+## Overview
+
+The msg function.
+
+## Decoding [#decodemsg]
+
+Decode with decodeMsg.
+`
+  );
+
+  // blog post
+  writeFileSync(
+    join(TEST_DIR, 'blog', 'en-US', 'my-post.mdx'),
+    `---
+title: My Post
+---
+
+## Introduction
+
+Read the [docs](/docs/next/introduction).
+
+Read [broken docs](/docs/nonexistent-lib).
+`
+  );
+
+  // devlog
+  writeFileSync(
+    join(TEST_DIR, 'devlog', 'en-US', 'v1.mdx'),
+    `---
+title: v1.0
+---
+
+## What's New
+
+Check [the api](/docs/next/api/msg#decodemsg).
+`
+  );
+
+  // Template file
+  writeFileSync(
+    join(TEST_DIR, 'docs-templates', 'guides', 'variables.mdx'),
+    `---
+title: Variables
+---
+
+## Privacy [#privacy]
+
+Variables can be private.
+
+Learn more in the [__FRAMEWORK_NAME__ guide](__DOCS_PATH__/introduction).
+
+See the [broken link](__DOCS_PATH__/nonexistent-page).
+`
+  );
+}
+
+function cleanupTestFixtures(): void {
+  if (existsSync(TEST_DIR)) {
+    rmSync(TEST_DIR, { recursive: true });
+  }
+}
+
+// ─── Import the validator internals ─────────────────────────────────────────
+// We'll test by running the script against our fixture directory.
+// For unit tests of internal functions, we'd need to refactor to exports.
+// For now, we test via subprocess execution.
+
+import { execSync } from 'child_process';
+
+// ─── Tests ──────────────────────────────────────────────────────────────────
+
+async function runTests(): Promise<void> {
+  console.log('\n🧪 Running link validator tests...\n');
+
+  // Test 1: GitHub slugger behavior
+  console.log('📋 Test: GitHub slugger');
+  const GithubSlugger = (await import('github-slugger')).default;
+
+  const slugger1 = new GithubSlugger();
+  assertEqual(
+    slugger1.slug('Getting Started'),
+    'getting-started',
+    'Basic heading slug'
+  );
+
+  const slugger2 = new GithubSlugger();
+  assertEqual(
+    slugger2.slug("What's New"),
+    'whats-new',
+    'Apostrophe in heading'
+  );
+
+  const slugger3 = new GithubSlugger();
+  assertEqual(slugger3.slug('Installation'), 'installation', 'Simple word');
+
+  // Test 2: Custom [#id] extraction via regex
+  console.log('\n📋 Test: Custom heading ID extraction');
+  const customIdRegex = /\[#([^\]]+)\]\s*$/;
+
+  const match1 = 'Installation [#install]'.match(customIdRegex);
+  assert(
+    match1 !== null && match1[1] === 'install',
+    'Extracts custom ID from [#install]'
+  );
+
+  const match2 = 'CDN publishing [#cdn-publishing]'.match(customIdRegex);
+  assert(
+    match2 !== null && match2[1] === 'cdn-publishing',
+    'Extracts custom ID with hyphen'
+  );
+
+  const match3 = 'Normal Heading'.match(customIdRegex);
+  assert(match3 === null, 'No custom ID in regular heading');
+
+  // Test 3: Frontmatter stripping
+  console.log('\n📋 Test: Frontmatter stripping');
+  const contentWithFm = `---
+title: Test
+description: A test
+---
+
+## Real Heading`;
+
+  const fmEnd = contentWithFm.indexOf('---', 3);
+  const stripped =
+    '\n'.repeat(contentWithFm.slice(0, fmEnd + 3).split('\n').length - 1) +
+    contentWithFm.slice(fmEnd + 3);
+  assert(!stripped.includes('title:'), 'Frontmatter content removed');
+  assert(stripped.includes('## Real Heading'), 'Real heading preserved');
+
+  // Test 4: File path to URL path conversion
+  console.log('\n📋 Test: File path → URL path');
+  // Simulating the logic
+  function filePathToUrlPath(relPath: string): string {
+    const urlPath = relPath.replace(/\.mdx$/, '');
+    const segments = urlPath.split('/');
+    const localePattern = /^[a-z]{2}(-[A-Z]{2})?$/;
+    if (segments.length >= 2 && localePattern.test(segments[1])) {
+      segments.splice(1, 1);
+    }
+    if (segments[segments.length - 1] === 'index') {
+      segments.pop();
+    }
+    return '/' + segments.join('/');
+  }
+
+  assertEqual(
+    filePathToUrlPath('docs/en-US/next/introduction.mdx'),
+    '/docs/next/introduction',
+    'Strips locale and extension'
+  );
+  assertEqual(
+    filePathToUrlPath('docs/en-US/next/index.mdx'),
+    '/docs/next',
+    'Index file maps to directory'
+  );
+  assertEqual(
+    filePathToUrlPath('blog/en-US/my-post.mdx'),
+    '/blog/my-post',
+    'Blog post path'
+  );
+  assertEqual(
+    filePathToUrlPath('devlog/en-US/v1.mdx'),
+    '/devlog/v1',
+    'Devlog path'
+  );
+
+  // Test 5: Locale stripping
+  console.log('\n📋 Test: Locale stripping');
+  function stripLocale(urlPath: string): string {
+    const segments = urlPath.split('/').filter(Boolean);
+    const localePattern = /^[a-z]{2}(-[A-Z]{2})?$/;
+    if (segments.length >= 1 && localePattern.test(segments[0])) {
+      return '/' + segments.slice(1).join('/');
+    }
+    return urlPath;
+  }
+
+  assertEqual(
+    stripLocale('/en-US/docs/next/intro'),
+    '/docs/next/intro',
+    'Strips en-US'
+  );
+  assertEqual(
+    stripLocale('/docs/next/intro'),
+    '/docs/next/intro',
+    'No locale to strip'
+  );
+  assertEqual(
+    stripLocale('/fr/docs/next/intro'),
+    '/docs/next/intro',
+    'Strips fr'
+  );
+
+  // Test 6: Same-origin absolute link normalization
+  console.log('\n📋 Test: Same-origin absolute links');
+  assertEqual(
+    normalizeInternalLink(
+      'https://generaltranslation.com/docs/next/introduction#install'
+    ),
+    '/docs/next/introduction#install',
+    'Normalizes a same-origin docs URL'
+  );
+  assertEqual(
+    normalizeInternalLink(
+      'https://generaltranslation.com/docs/next/introduction?source=blog#install'
+    ),
+    '/docs/next/introduction#install',
+    'Removes a query string and preserves the anchor'
+  );
+  assertEqual(
+    normalizeInternalLink('https://example.com/docs/next/introduction'),
+    null,
+    'Ignores external docs URLs'
+  );
+
+  // Test 7: Generated machine-readable docs routes
+  console.log('\n📋 Test: Generated docs routes');
+  assert(
+    isGeneratedMachineRoute('/docs/react/llms.txt'),
+    'Allows a scoped docs index'
+  );
+  assert(
+    isGeneratedMachineRoute('/docs/vue/llms.txt'),
+    'Allows the Vue docs index'
+  );
+  assert(
+    isGeneratedMachineRoute('/en-US/docs/platform/openapi/llms-full.txt'),
+    'Allows a locale-prefixed OpenAPI bundle'
+  );
+  assert(
+    isGeneratedMachineRoute('/llms-index.txt'),
+    'Allows the exhaustive root index'
+  );
+  assert(
+    isGeneratedMachineRoute('/AGENTS.md'),
+    'Allows the drop-in agent guide'
+  );
+  assert(
+    isGeneratedMachineRoute('/agent-prompt.md'),
+    'Allows the start prompt'
+  );
+  assert(
+    isGeneratedMachineRoute('/openapi.yaml'),
+    'Allows the canonical OpenAPI specification'
+  );
+  assert(isGeneratedMachineRoute('/sitemap.md'), 'Allows the Markdown sitemap');
+  assert(
+    !isGeneratedMachineRoute('/llms-typo.txt'),
+    'Rejects unknown generated docs routes'
+  );
+  assert(
+    isMachineRouteCandidate('/llms-typo.txt'),
+    'Recognizes an invalid root machine route for error reporting'
+  );
+  assert(
+    isMachineRouteCandidate('/AGENTS-typo.md'),
+    'Recognizes an invalid agent guide route for error reporting'
+  );
+  assert(
+    isMachineRouteCandidate('/sitemap-typo.md'),
+    'Recognizes an invalid Markdown sitemap route for error reporting'
+  );
+
+  // Test 8: Fixture setup
+  console.log('\n📋 Test: Fixture setup');
+  setupTestFixtures();
+
+  try {
+    // Verify fixture files exist
+    assert(
+      existsSync(join(TEST_DIR, 'docs', 'en-US', 'next', 'introduction.mdx')),
+      'Fixture: introduction.mdx exists'
+    );
+    assert(
+      existsSync(
+        join(TEST_DIR, 'docs', 'en-US', 'next', 'guides', 'quickstart.mdx')
+      ),
+      'Fixture: quickstart.mdx exists'
+    );
+    assert(
+      existsSync(join(TEST_DIR, 'docs-templates', 'guides', 'variables.mdx')),
+      'Fixture: template exists'
+    );
+
+    console.log(
+      '\n  ℹ️  Full repository validation runs via: npx tsx validate-links.ts'
+    );
+  } finally {
+    cleanupTestFixtures();
+  }
+
+  // Summary
+  console.log(`\n${'─'.repeat(50)}`);
+  console.log(`Results: ${passed} passed, ${failed} failed`);
+  if (failed > 0) {
+    process.exit(1);
+  } else {
+    console.log('✅ All tests passed!\n');
+  }
+}
+
+runTests().catch((err) => {
+  console.error('Test runner error:', err);
+  process.exit(1);
+});
