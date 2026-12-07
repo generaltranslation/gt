@@ -383,16 +383,31 @@ description: A test
 
   console.log('\n📋 Test: Generated OpenAPI reference pages');
   assert(
-    isGeneratedDocPage('/docs/platform/openapi/reference/projects/list-orgs'),
-    'Allows a generated OpenAPI reference page'
+    isGeneratedDocPage(
+      '/docs/platform/openapi/reference/organizations/list-orgs'
+    ),
+    'Allows a generated OpenAPI operation page'
   );
   assert(
-    isGeneratedDocPage('/en-US/docs/platform/openapi/reference'),
-    'Allows the locale-prefixed OpenAPI reference root'
+    isGeneratedDocPage(
+      '/en-US/docs/platform/openapi/reference/versions/2026-03-06.v1/projects/create-project'
+    ),
+    'Allows a locale-prefixed versioned OpenAPI operation page'
   );
   assert(
-    !isGeneratedDocPage('/docs/platform/openapi/references'),
-    'Rejects a path that only shares the reference prefix'
+    !isGeneratedDocPage('/docs/platform/openapi/reference/organizations'),
+    'Rejects a reference URL without an operation page'
+  );
+  assert(
+    !isGeneratedDocPage(
+      '/docs/platform/openapi/reference/versions/latest/projects/create-project'
+    ),
+    'Rejects a reference URL with a malformed version'
+  );
+  assert(
+    !isGeneratedDocPage('/docs/platform/openapi/reference/llms-typo.txt') &&
+      isMachineRouteCandidate('/docs/platform/openapi/reference/llms-typo.txt'),
+    'Reports an unknown machine route under the reference pages'
   );
 
   // Test 8: Fixture setup

@@ -66,8 +66,12 @@ const GENERATED_ROOT_ROUTES = new Set([
   '/sitemap.md',
   '/sitemap.xml',
 ]);
-/** The site build generates these pages from the public OpenAPI spec. */
-const GENERATED_DOC_PAGES_ROOT = '/docs/platform/openapi/reference';
+/**
+ * Operation pages the site build generates from the public OpenAPI spec:
+ * reference/<group>/<page> and reference/versions/<version>/<group>/<page>.
+ */
+const GENERATED_DOC_PAGE_PATTERN =
+  /^\/docs\/platform\/openapi\/reference\/(?:versions\/\d{4}-\d{2}-\d{2}\.v\d+\/)?(?!versions\/)[a-z0-9]+(?:-[a-z0-9]+)*\/[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -270,11 +274,7 @@ export function isGeneratedMachineRoute(path: string): boolean {
 }
 
 export function isGeneratedDocPage(path: string): boolean {
-  const normalized = stripLocale(path);
-  return (
-    normalized === GENERATED_DOC_PAGES_ROOT ||
-    normalized.startsWith(`${GENERATED_DOC_PAGES_ROOT}/`)
-  );
+  return GENERATED_DOC_PAGE_PATTERN.test(stripLocale(path));
 }
 
 export function isMachineRouteCandidate(path: string): boolean {
@@ -427,9 +427,7 @@ function validateFile(absPath: string, relPath: string): LinkError[] {
 
     // External links (shouldn't reach here, but guard)
     if (!pathPart.startsWith('/')) continue;
-    if (isGeneratedMachineRoute(pathPart) || isGeneratedDocPage(pathPart)) {
-      continue;
-    }
+    if (isGeneratedMachineRoute(pathPart)) continue;
     if (isMachineRouteCandidate(pathPart)) {
       errors.push({
         file: relPath,
@@ -440,6 +438,7 @@ function validateFile(absPath: string, relPath: string): LinkError[] {
       });
       continue;
     }
+    if (isGeneratedDocPage(pathPart)) continue;
 
     // Resolve the path
     const target = resolveLink(pathPart);
