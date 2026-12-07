@@ -207,5 +207,82 @@
         "c": "Free"
       }
     }
+  },
+  {
+    "case": "root Branch option with conditional JSX in its children",
+    "library": "gt-react",
+    "code": "import { Branch } from 'gt-react';\nexport const A = ({ plan, active }) => <Branch branch={plan} pro={<div>{active && <span>Members only</span>}</div>}>Free</Branch>;\n",
+    "hashes": {
+      "d56dde71216a7f75": {
+        "t": "Branch",
+        "i": 1,
+        "d": {
+          "b": {
+            "pro": {
+              "t": "div",
+              "i": 2,
+              "c": {
+                "i": 3,
+                "k": "_gt_value_3",
+                "v": "v"
+              }
+            }
+          },
+          "t": "b"
+        },
+        "c": "Free"
+      },
+      "ac836f0d5d2f182d": "Members only"
+    }
+  },
+  {
+    "case": "root Branch option with a ternary in its children",
+    "library": "gt-react",
+    "code": "import { Branch } from 'gt-react';\nexport const A = ({ plan, active }) => <Branch branch={plan} pro={<span>{active ? <b>Paid</b> : <i>Trial</i>}</span>}>Free</Branch>;\n",
+    "hashes": {
+      "d56dde71216a7f75": {
+        "t": "Branch",
+        "i": 1,
+        "d": {
+          "b": {
+            "pro": {
+              "t": "span",
+              "i": 2,
+              "c": {
+                "i": 3,
+                "k": "_gt_value_3",
+                "v": "v"
+              }
+            }
+          },
+          "t": "b"
+        },
+        "c": "Free"
+      },
+      "eee1481ddbd48078": "Paid",
+      "e0d21ddcf9ba936e": "Trial"
+    }
+  },
+  {
+    "case": "authored T around a Branch option with JSX from a callback in a prop",
+    "library": "gt-react",
+    "code": "import { T, Branch } from 'gt-react';\nimport { Card } from './ui';\nexport const A = ({ plan, items }) => <T><Branch branch={plan} pro={<Card header={items.map((item) => <span key={item}>Member badge</span>)}>Paid</Card>}>Free</Branch></T>;\n",
+    "hashes": {
+      "0363838e1e152785": {
+        "t": "Branch",
+        "i": 1,
+        "d": {
+          "b": {
+            "pro": {
+              "t": "Card",
+              "i": 2,
+              "c": "Paid"
+            }
+          },
+          "t": "b"
+        },
+        "c": "Free"
+      }
+    }
   }
 ]

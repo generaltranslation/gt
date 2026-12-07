@@ -63,6 +63,49 @@ function Members({ plan, active }: { plan: string; active: boolean }) {
   );
 }
 
+function MembersOnly({ plan, active }: { plan: string; active: boolean }) {
+  return (
+    <Branch
+      branch={plan}
+      pro={<div>{active && <span>Members only</span>}</div>}
+    >
+      Free
+    </Branch>
+  );
+}
+
+function Trial({ plan, active }: { plan: string; active: boolean }) {
+  return (
+    <Branch
+      branch={plan}
+      pro={<span>{active ? <b>Paid</b> : <i>Trial</i>}</span>}
+    >
+      Basic
+    </Branch>
+  );
+}
+
+function Badges({ plan, items }: { plan: string; items: string[] }) {
+  return (
+    <T>
+      <Branch
+        branch={plan}
+        pro={
+          <Card
+            header={items.map((item) => (
+              <span key={item}>Member badge</span>
+            ))}
+          >
+            Paid
+          </Card>
+        }
+      >
+        Free
+      </Branch>
+    </T>
+  );
+}
+
 export default function NamedImportHashes() {
   return (
     <div>
@@ -74,6 +117,9 @@ export default function NamedImportHashes() {
       <Mixed name='Ada' />
       <Role plan='pro' />
       <Members plan='pro' active />
+      <MembersOnly plan='pro' active />
+      <Trial plan='pro' active={false} />
+      <Badges plan='pro' items={['a', 'b']} />
     </div>
   );
 }

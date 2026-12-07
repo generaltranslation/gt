@@ -431,12 +431,21 @@ function markDescendantJsxCalls({
   jsxCallPath: NodePath<t.CallExpression>;
   state: JsxInsertionState;
 }): void {
-  const childrenPropPath = getChildrenPropPath(jsxCallPath);
-  if (!childrenPropPath) return;
-  const valuePath = childrenPropPath.get('value');
-  if (valuePath.isExpression()) {
-    walkAndMark({ exprPath: valuePath, state });
-  }
+  jsxCallPath.traverse({
+    CallExpression(callPath) {
+      if (!isJsxCallPath(callPath)) return;
+      // JSX inside an inserted _Var is left for the top-level visitor, as in the CLI.
+      if (
+        callPath
+          .get('arguments')[0]
+          ?.isIdentifier({ name: GT_COMPONENT_TYPES.GtInternalVar })
+      ) {
+        callPath.skip();
+        return;
+      }
+      state.processedNodes.add(callPath.node);
+    },
+  });
 }
 
 function processOpaqueComponentProps({
@@ -498,7 +507,7 @@ function processOpaqueComponentProps({
         }
       }
       state.processedNodes.add(valuePath.node);
-      walkAndMark({ exprPath: valuePath, state });
+      markDescendantJsxCalls({ jsxCallPath: valuePath, state });
     } else if (insideAutoT && needsVarWrapping(valuePath)) {
       const callee = state.calleeInfo.singleCallee ?? REACT_FUNTIONS.jsx;
       const wrapped = wrapInVar(
@@ -524,38 +533,4 @@ function isControlProp(
     return PLURAL_CONTROL_PROPS.has(propName);
   }
   return false;
-}
-
-function walkAndMark({
-  exprPath,
-  state,
-}: {
-  exprPath: NodePath<t.Expression>;
-  state: JsxInsertionState;
-}): void {
-  if (exprPath.isCallExpression() && isJsxCallPath(exprPath)) {
-    state.processedNodes.add(exprPath.node);
-    const propsArg = exprPath.get('arguments')[1];
-    if (propsArg?.isObjectExpression()) {
-      for (const propPath of propsArg.get('properties')) {
-        if (!propPath.isObjectProperty()) continue;
-        const valuePath = propPath.get('value');
-        if (valuePath.isExpression()) {
-          walkAndMark({ exprPath: valuePath, state });
-        }
-      }
-    }
-  } else if (exprPath.isArrayExpression()) {
-    for (const elPath of exprPath.get('elements')) {
-      if (elPath.isExpression()) {
-        walkAndMark({ exprPath: elPath, state });
-      }
-    }
-  } else if (exprPath.isLogicalExpression()) {
-    walkAndMark({ exprPath: exprPath.get('left'), state });
-    walkAndMark({ exprPath: exprPath.get('right'), state });
-  } else if (exprPath.isConditionalExpression()) {
-    walkAndMark({ exprPath: exprPath.get('consequent'), state });
-    walkAndMark({ exprPath: exprPath.get('alternate'), state });
-  }
 }
