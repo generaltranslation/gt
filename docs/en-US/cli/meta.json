@@ -1,0 +1,7 @@
+{
+  "title": "CLI",
+  "icon": "Terminal",
+  "root": true,
+  "description": "gt",
+  "pages": ["./quickstart", "./guides", "./reference"]
+}

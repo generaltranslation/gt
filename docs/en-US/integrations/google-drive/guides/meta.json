@@ -1,0 +1,10 @@
+{
+  "title": "Guides",
+  "description": "Connect Google Drive, translate files, and keep their translated copies up to date with General Translation.",
+  "pages": [
+    "./configuring-google-drive",
+    "./translating-content",
+    "./managing-translations",
+    "./using-translated-content"
+  ]
+}
