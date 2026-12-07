@@ -29,8 +29,14 @@ export function forgetSavedBuild(workDir: string): void {
   rmSync(savedBuildPath(workDir), { force: true });
 }
 
+/** Bumped whenever `SavedBuild` or the apps it describes change shape, so a replay never reads an older work dir. */
+const savedBuildVersion = 2;
+
 export function saveBuild(workDir: string, build: SavedBuild): void {
-  writeFileSync(savedBuildPath(workDir), JSON.stringify(build));
+  writeFileSync(
+    savedBuildPath(workDir),
+    JSON.stringify({ version: savedBuildVersion, ...build })
+  );
 }
 
 export function readSavedBuild(
@@ -44,7 +50,14 @@ export function readSavedBuild(
       `${workDir} holds no completed build; run without --skip-build`
     );
   }
-  const build = JSON.parse(readFileSync(path, 'utf8')) as SavedBuild;
+  const { version, ...build } = JSON.parse(readFileSync(path, 'utf8')) as {
+    version?: number;
+  } & SavedBuild;
+  if (version !== savedBuildVersion) {
+    throw new Error(
+      `The build in ${workDir} was saved by an older harness; run without --skip-build`
+    );
+  }
   const missing = benchmarkIds.filter(
     (id) => !build.benchmarks.includes(id) && !(id in build.unavailable)
   );

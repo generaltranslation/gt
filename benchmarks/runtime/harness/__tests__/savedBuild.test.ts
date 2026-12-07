@@ -1,4 +1,10 @@
-import { mkdtempSync, rmSync, symlinkSync, unlinkSync } from 'node:fs';
+import {
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, expect, it } from 'vitest';
@@ -74,4 +80,18 @@ it('refuses to replay a build whose measures changed since', () => {
       { id: 'mix', measures: [{ ...measure, operations: 300 }] },
     ] as unknown as Benchmark[])
   ).toThrow('mix changed since');
+});
+
+it('refuses a build record that an older harness saved, without crashing', () => {
+  const ref = { label: 'abc1234', root: '/repo', tarballs: {} };
+  writeFileSync(
+    join(workDir, 'build.json'),
+    JSON.stringify({
+      refs: { base: { ...ref, name: 'base' }, head: { ...ref, name: 'head' } },
+      benchmarks: ['t-rsc'],
+    })
+  );
+  expect(() =>
+    readSavedBuild(workDir, [{ id: 't-rsc' }] as Benchmark[])
+  ).toThrow('saved by an older harness; run without --skip-build');
 });
