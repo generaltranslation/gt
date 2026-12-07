@@ -44,14 +44,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install
 
-      - name: Test validators
-        run: pnpm --filter gt-docs test
-
+      # ci.yml runs the gt-docs test and typecheck tasks for any change under docs/.
       - name: Validate docs
         run: pnpm --filter gt-docs validate
-
-      - name: Typecheck validators
-        run: pnpm --filter gt-docs typecheck
 
   deploy-landing:
     name: Trigger landing deploy
@@ -61,4 +56,4 @@ jobs:
       - name: Trigger Vercel deploy hook
         env:
           VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
-        run: curl -s -X POST "$VERCEL_DEPLOY_HOOK"
+        run: curl -fsS -X POST "$VERCEL_DEPLOY_HOOK"
