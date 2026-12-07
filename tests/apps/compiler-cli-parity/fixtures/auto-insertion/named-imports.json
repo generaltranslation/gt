@@ -1,0 +1,103 @@
+[
+  {
+    "case": "root Branch with dynamic fallback",
+    "library": "gt-react",
+    "code": "import { Branch } from 'gt-react';\nexport const A = ({ plan, name }) => <Branch branch={plan}>Hello {name}</Branch>;\n",
+    "hashes": {
+      "32d29cb5ede7b1bb": {
+        "t": "Branch",
+        "i": 1,
+        "c": [
+          "Hello ",
+          {
+            "i": 2,
+            "k": "_gt_value_2",
+            "v": "v"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "case": "root Branch with a dynamic option",
+    "library": "gt-react",
+    "code": "import { Branch } from 'gt-react';\nexport const A = ({ plan, n }) => <Branch branch={plan} pro={n}>Free {n}</Branch>;\n",
+    "hashes": {
+      "d3a61bf436a92096": {
+        "t": "Branch",
+        "i": 1,
+        "d": {
+          "b": {
+            "pro": {
+              "i": 2,
+              "k": "_gt_value_2",
+              "v": "v"
+            }
+          },
+          "t": "b"
+        },
+        "c": [
+          "Free ",
+          {
+            "i": 2,
+            "k": "_gt_value_2",
+            "v": "v"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "case": "authored T around a local Var",
+    "library": "gt-react",
+    "code": "import { T } from 'gt-react';\nimport { Var } from './ui';\nexport const A = () => <T>Hello <Var>editor</Var></T>;\n",
+    "hashes": {
+      "7edfa3eabf2869e2": [
+        "Hello ",
+        {
+          "t": "Var",
+          "i": 1,
+          "c": "editor"
+        }
+      ]
+    }
+  },
+  {
+    "case": "authored T around a Branch with a JSX option",
+    "library": "gt-react",
+    "code": "import { T, Branch } from 'gt-react';\nexport const A = ({ plan }) => <T><Branch branch={plan} pro={<strong>Paid plan</strong>}>Free</Branch></T>;\n",
+    "hashes": {
+      "cb561239d409ea0e": {
+        "t": "Branch",
+        "i": 1,
+        "d": {
+          "b": {
+            "pro": {
+              "t": "strong",
+              "i": 2,
+              "c": "Paid plan"
+            }
+          },
+          "t": "b"
+        },
+        "c": "Free"
+      }
+    }
+  },
+  {
+    "case": "T from gt-tanstack-start",
+    "library": "gt-tanstack-start",
+    "code": "import { T } from 'gt-tanstack-start';\nexport const A = () => <T context=\"greeting\">Hello</T>;\n",
+    "hashes": {
+      "aad50c73b871c4bd": "Hello"
+    }
+  },
+  {
+    "case": "T from @generaltranslation/react-core/components",
+    "library": "gt-react",
+    "code": "import { T } from '@generaltranslation/react-core/components';\nexport const A = () => <T context=\"greeting\">Hello</T>;\n",
+    "hashes": {
+      "aad50c73b871c4bd": "Hello"
+    }
+  }
+]

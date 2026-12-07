@@ -6,6 +6,9 @@
  * content in T", which breaks the build (or soft-locks the file when
  * disableBuildChecks is set).
  */
+import * as fs from 'fs';
+import * as path from 'path';
+import * as ts from 'typescript';
 import { describe, it, expect } from 'vitest';
 import { runPasses } from './testHelpers';
 
@@ -112,5 +115,30 @@ describe('JSX insertion -> collection E2E', () => {
     const { errors, manifest } = fullPipeline(`${REACT}${GT}${code}`);
     expect(errors).toEqual([]);
     expect(Object.values(manifest)).toEqual([children]);
+  });
+
+  // The CLI's createInlineUpdates test asserts the same hashes.
+  it.each(
+    JSON.parse(
+      fs.readFileSync(
+        path.join(
+          __dirname,
+          '../../../../../tests/apps/compiler-cli-parity/fixtures/auto-insertion/named-imports.json'
+        ),
+        'utf8'
+      )
+    ) as { case: string; code: string; hashes: Record<string, unknown> }[]
+  )('requests the hashes the CLI registers for $case', ({ code, hashes }) => {
+    const { errors, manifest } = fullPipeline(
+      ts.transpileModule(code, {
+        compilerOptions: {
+          jsx: ts.JsxEmit.ReactJSX,
+          module: ts.ModuleKind.ESNext,
+          target: ts.ScriptTarget.ES2022,
+        },
+      }).outputText
+    );
+    expect(errors).toEqual([]);
+    expect(manifest).toEqual(hashes);
   });
 });

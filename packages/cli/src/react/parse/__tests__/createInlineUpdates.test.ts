@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import * as os from 'os';
 import { describe, test, expect, vi } from 'vitest';
 import { createInlineUpdates } from '../createInlineUpdates.js';
 import {
@@ -254,6 +255,47 @@ describe('<T> props', () => {
         []
       );
     });
+  });
+});
+
+// The compiler's jsxInsertionE2E test asserts the same hashes.
+describe('auto JSX injection registers the hashes compiled pages request', () => {
+  const cases: {
+    case: string;
+    library: GTLibrary;
+    code: string;
+    hashes: Record<string, unknown>;
+  }[] = JSON.parse(
+    fs.readFileSync(
+      path.join(
+        __dirname,
+        '../../../../../../tests/apps/compiler-cli-parity/fixtures/auto-insertion/named-imports.json'
+      ),
+      'utf8'
+    )
+  );
+
+  test.each(cases)('$case', async ({ library, code, hashes }) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gt-auto-insertion-'));
+    try {
+      const file = path.join(dir, 'page.tsx');
+      fs.writeFileSync(file, code);
+      vi.mocked(matchFiles).mockReturnValue([file]);
+      const { updates, errors } = await createInlineUpdates(
+        library,
+        false,
+        undefined,
+        { enableAutoJsxInjection: true } as GTParsingFlags,
+        parsingOptions
+      );
+
+      expect(errors).toEqual([]);
+      expect(
+        Object.fromEntries(updates.map((u) => [u.metadata.hash, u.source]))
+      ).toEqual(hashes);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
