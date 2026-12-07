@@ -399,24 +399,31 @@ export function fillSplitTranslations(
       fs.readFileSync(file, 'utf8'),
     ])
   );
-  const filesByHash = new Map<string, string[]>();
+  const serverHashes = new Set<string>();
+  const clientHashes = new Set<string>();
+  const heads = new Map<string, { text: string; open: boolean }>();
+  const pinned = new Set<string>();
+  const readers: ReturnType<typeof findMessageReaders>[] = [];
   const segments: Segment[] = [];
+  const read = (code: string, hashes: Set<string>) => {
+    findJsxHashes(code).forEach((hash) => hashes.add(hash));
+    for (const [hash, head] of findTemplateHashes(code)) {
+      heads.set(hash, head);
+      hashes.add(hash);
+    }
+    findPinnedHashes(code).forEach((hash) => pinned.add(hash));
+    readers.push(findMessageReaders(code));
+  };
   clientCode.forEach((code, file) => {
     segments.push(...findSegments(file, code));
-    new Set(findHashTokens(code)).forEach((hash) => {
-      filesByHash.set(hash, [...(filesByHash.get(hash) ?? []), file]);
-    });
+    read(code, clientHashes);
   });
   const serverOnlyHashes = new Set<string>();
   const placeholderFiles: string[] = [];
   for (const file of findJsFiles(path.join(distDir, 'server'))) {
     const code = fs.readFileSync(file, 'utf8');
     segments.push(...findSegments(path.relative(distDir, file), code));
-    // A msg() made in server code carries its $_hash to a client m(), so only
-    // <T> hashes are listed.
-    for (const hash of findJsxHashes(code)) {
-      if (!filesByHash.has(hash)) serverOnlyHashes.add(hash);
-    }
+    read(code, serverHashes);
     if (
       code.includes(SERVER_ONLY_HASHES_NAME) ||
       code.includes(PAGE_HASHES_NAME)
@@ -424,11 +431,6 @@ export function fillSplitTranslations(
       placeholderFiles.push(file);
     }
   }
-  pinned.forEach((hash) => {
-    serverHashes.delete(hash);
-    clientHashes.delete(hash);
-  });
-
   const filesByHash = new Map<string, string[]>();
   const hold = (hash: string, file: string) => {
     const files = filesByHash.get(hash);
@@ -438,9 +440,9 @@ export function fillSplitTranslations(
   clientCode.forEach((code, file) => {
     new Set(findHashTokens(code)).forEach((hash) => hold(hash, file));
   });
-  // A call site that hashes its message at runtime, in any file since a
-  // server msg() can be rendered by a client m(), may read each t translation
-  // its text can build: the same text, or text that starts with its head.
+  // A message hashed at runtime can be rendered on any page, so each t
+  // translation its text can build (the same text, or text that starts with
+  // its head) stays in the root.
   const byText = new Map<string, string[]>();
   heads.forEach(({ text, open }, hash) => {
     if (!open) byText.set(text, [...(byText.get(text) ?? []), hash]);
@@ -448,9 +450,9 @@ export function fillSplitTranslations(
   const sorted = Array.from(heads, ([hash, { text }]) => [text, hash]).sort(
     ([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)
   );
-  readers.forEach(({ texts, heads: readerHeads }, file) => {
+  readers.forEach(({ texts, heads: readerHeads }) => {
     texts.forEach((text) =>
-      byText.get(text)?.forEach((hash) => hold(hash, file))
+      byText.get(text)?.forEach((hash) => pinned.add(hash))
     );
     readerHeads.forEach((head) => {
       let low = 0;
@@ -460,8 +462,12 @@ export function fillSplitTranslations(
         else high = middle;
       }
       for (; sorted[low]?.[0].startsWith(head); low++)
-        hold(sorted[low][1], file);
+        pinned.add(sorted[low][1]);
     });
+  });
+  pinned.forEach((hash) => {
+    serverHashes.delete(hash);
+    clientHashes.delete(hash);
   });
   const serverOnlyHashes = Array.from(serverHashes).filter(
     (hash) => !filesByHash.has(hash)

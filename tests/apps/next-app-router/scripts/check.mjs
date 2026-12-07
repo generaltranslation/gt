@@ -20,6 +20,21 @@ const CLIENT_T = '99a780efcbb529ab';
 const ORDERS_SERVER_T = '6862956fa8dc0a94';
 const ORDERS_CLIENT_T = '229506742cacee12';
 const SHARED_T = '07f79b1e4ceebb32';
+// Hashed in a client component of /, and read at runtime by a msg() that only
+// the browser build of a client component of /orders holds.
+const USE_GT = 'dcec2ca4a53c4f6c';
+const ORDERS_USE_GT = '93b72f7a2f8eaa28';
+const ORDERS_SAVE = '3638c6269a914b05';
+const SHARED_USE_GT = '1b4b6064dabee028';
+const ORDERS_SERVER_USE_GT = '3605bcd087c0fb6c';
+// Hashed in the orders page, and built at runtime by a t passed to a client
+// component of / in another file.
+const SHIPPED = 'b960bc8c3cab98b4';
+// Hashed in the orders page, and read at runtime by a derive() template and
+// by m(msg()) in a client component of /.
+const DELIVERED = '42f08c4b63450b6f';
+const RETURNED = 'c219a571e0c790f1';
+const GET_GT = '00c1c482fe12d84c';
 // A client <T> of a parallel route beside the force-static page of static-route/.
 const PANEL_T = 'c673c3355f145c38';
 // useGT() hashes at runtime, so its translation is always the root's.
@@ -326,12 +341,22 @@ try {
       );
       check(
         shared.length
-          ? `${name}: both pages seed the translation they both use, and the root does not send it`
-          : `${name}: the root sends the translation both pages use, and no seed does`,
-        [home, orders].every(
-          ({ rootSet, seeds }) =>
-            rootSet.includes(SHARED_T) === !shared.length &&
-            seeds.flat().includes(SHARED_T) === !!shared.length
+          ? `${name}: both pages seed the translations they both use, and the root does not send them`
+          : `${name}: the root sends the translations both pages use, and no seed does`,
+        [home, orders].every(({ rootSet, seeds }) =>
+          [SHARED_T, SHARED_USE_GT].every(
+            (hash) =>
+              rootSet.includes(hash) === !shared.length &&
+              seeds.flat().includes(hash) === !!shared.length
+          )
+        )
+      );
+      check(
+        `${name}: the root sends the translations a message built at runtime can read, and no seed does`,
+        [home, orders].every(({ rootSet, seeds }) =>
+          [SHIPPED, DELIVERED, RETURNED, USE_GT].every(
+            (hash) => rootSet.includes(hash) && !seeds.flat().includes(hash)
+          )
         )
       );
     } else {

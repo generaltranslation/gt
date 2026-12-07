@@ -477,6 +477,7 @@ describe('fillSplitTranslations by page', () => {
 
   describe('t templates', () => {
     const SAVE = '4444444444444444';
+    const NOTICE = '9999999999999999';
     const withOrdersSave = placed(
       ['app/%28shop%29/cart/page', [CART_T]],
       ['app/orders/page', [SAVE, ORDERS_T].sort()],
@@ -514,6 +515,47 @@ describe('fillSplitTranslations by page', () => {
         expect(read(PAGE_HASHES)).toBe(expected);
       }
     );
+
+    it.each([
+      [defaultHoistThreshold, [[CART, 'r.t`Save ${n}`']], expected],
+      [
+        3,
+        [[CART, 'r.t`Save ${n}`']],
+        placed(
+          ['app/%28shop%29/cart/page', [CART_T, SHARED_T].sort()],
+          ['app/orders/page', [ORDERS_T, SHARED_T].sort()],
+          ['app/page', [HOME_T]]
+        ),
+      ],
+      [
+        3,
+        [
+          [HOME, `e({$_hash:"${NOTICE}",$_t:1})\`Notice\``],
+          [ORDERS, 'o("Notice")'],
+        ],
+        placed(
+          ['app/%28shop%29/cart/page', [CART_T, SHARED_T].sort()],
+          ['app/orders/page', [ORDERS_T, SAVE, SHARED_T].sort()],
+          ['app/page', [HOME_T]]
+        ),
+      ],
+    ])(
+      'with a hoist threshold of %s, places no t hash that a message hashed at runtime on another page can build',
+      (hoistThreshold, edits, result) => {
+        edits.forEach(([file, code]) => write(file, `${read(file)};${code}`));
+        fillSplitTranslations(distDir, pageSegments(), hoistThreshold);
+        expect(read(PAGE_HASHES)).toBe(result);
+      }
+    );
+
+    it('places no t hash on a page a static segment file may render with', () => {
+      write(
+        'project/app/orders/layout.tsx',
+        "export const dynamic = 'force-static';"
+      );
+      fillSplitTranslations(distDir, pageSegments(), defaultHoistThreshold);
+      expect(read(PAGE_HASHES)).toBe(WITHOUT_ORDERS);
+    });
   });
 
   it('moves the source map of a file with both placeholders on one line', () => {

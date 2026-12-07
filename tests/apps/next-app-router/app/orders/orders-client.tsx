@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { LocaleSelector, T, useGT } from 'gt-next';
+import { LocaleSelector, T, msg, useGT } from 'gt-next';
 
 export function OrdersClient() {
   const t = useGT();
@@ -20,7 +20,17 @@ export function OrdersClient() {
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
       />
-      <button type='button'>{t({ context: 'button' })`Save`}</button>
+      <button
+        type='button'
+        onClick={() => {
+          // Next removes this branch from the server build, so only a browser chunk holds the msg().
+          if (typeof window !== 'undefined') {
+            document.cookie = `notice=${encodeURIComponent(msg('A client-translated string from useGT.'))}`;
+          }
+        }}
+      >
+        {t({ context: 'button' })`Save`}
+      </button>
     </section>
   );
 }
