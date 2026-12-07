@@ -198,27 +198,46 @@ function readRouteManifests(distDir: string): RouteManifest[] | undefined {
 
 /**
  * The page ids of Turbopack's entries by their keys, which name the file of
- * the entry from a root that only the key of each route's own page entry
- * shows.
+ * the entry without its last extension, from a root that only the key of each
+ * route's own page entry shows.
  */
-function findPageIds(routes: RouteManifest[]): Map<string, string> {
+function findPageIds(
+  routes: RouteManifest[],
+  pageExtensions: string[]
+): Map<string, string> {
+  const pageNames = new Set(
+    pageExtensions.map((extension) =>
+      `page.${extension}`.replace(/\.[^.]*$/, '')
+    )
+  );
+  // The segments of a page entry's path from the project, ending in `page`.
+  const pagePath = (segments: string[]) =>
+    segments.length > 1 && pageNames.has(segments[segments.length - 1])
+      ? [...segments.slice(0, -1), 'page']
+      : undefined;
   const prefixes = new Set<string>();
   for (const { route, manifest } of routes) {
     if (!manifest.entryJSFiles) return new Map();
-    const suffix = `/app${route}`;
-    const key = Object.keys(manifest.entryJSFiles).find((key) =>
-      key.endsWith(suffix)
-    );
-    if (key) prefixes.add(key.slice(0, -suffix.length + 1));
+    const routeSegments = `app${route}`.split('/');
+    for (const key of Object.keys(manifest.entryJSFiles)) {
+      const segments = key.split('/');
+      const page = pagePath(segments.slice(-routeSegments.length));
+      // Next.js routes a folder named with %5F as one named with _.
+      if (page?.join('/').replace(/%5F/g, '_') === `app${route}`) {
+        prefixes.add(`${segments.slice(0, -routeSegments.length).join('/')}/`);
+        break;
+      }
+    }
   }
   if (prefixes.size !== 1) return new Map();
   const [prefix] = Array.from(prefixes);
   const pageIds = new Map<string, string>();
   for (const { manifest } of routes) {
     for (const key of Object.keys(manifest.entryJSFiles!)) {
-      const id = key.slice(prefix.length);
-      if (key.startsWith(prefix) && /^app(\/.+)?\/page$/.test(id)) {
-        pageIds.set(key, encodePageId(id));
+      const segments = key.slice(prefix.length).split('/');
+      const page = key.startsWith(prefix) && pagePath(segments);
+      if (page && page[0] === 'app') {
+        pageIds.set(key, encodePageId(page.join('/')));
       }
     }
   }
@@ -313,7 +332,9 @@ function placePageHashes(
   filesByHash: Map<string, string[]>
 ): Map<string, string[]> {
   const routes = readRouteManifests(distDir);
-  const pageIds = routes ? findPageIds(routes) : new Map<string, string>();
+  const pageIds = routes
+    ? findPageIds(routes, pageSegments.pageExtensions)
+    : new Map<string, string>();
   checkSegments(segments, routes ?? [], pageIds);
   if (!routes) return new Map();
   // A static page is rendered once, so its seed cannot follow the request's

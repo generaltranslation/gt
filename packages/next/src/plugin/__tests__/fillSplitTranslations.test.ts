@@ -657,6 +657,40 @@ describe('fillSplitTranslations by page', () => {
     expect(read(PAGE_HASHES)).toBe(expected);
   });
 
+  it.each([
+    [
+      'a compound page extension',
+      '/orders/page',
+      'app/orders/page.page',
+      'app/orders/page',
+      ['page.tsx', 'page.jsx'],
+    ],
+    [
+      'a folder named with %5F',
+      '/_orders/page',
+      'app/%5Forders/page',
+      'app/%255Forders/page',
+      ['tsx', 'ts', 'jsx', 'js'],
+    ],
+  ])(
+    'places by the GtSegment of the only page, with %s',
+    (_name, route, key, id, pageExtensions) => {
+      fs.rmSync(path.join(distDir, 'server/app'), { recursive: true });
+      write('server/chunks/ssr/home.js', '');
+      write('server/chunks/ssr/cart.js', '');
+      writeRoute(route, { 'app/layout': [], [key]: [ORDERS, ORDERS_LAZY] }, [
+        ORDERS_SERVER,
+      ]);
+      write(ORDERS_SERVER, segment(id, `apps/web/${encodePageId(key)}`));
+      fillSplitTranslations(
+        distDir,
+        { ...pageSegments(), pageExtensions },
+        defaultHoistThreshold
+      );
+      expect(read(PAGE_HASHES)).toBe(placed([id, [ORDERS_T]]));
+    }
+  );
+
   it("places nothing with a page whose GtSegment is outside its route's files", () => {
     write(ORDERS_SERVER, '');
     write('server/chunks/ssr/stale.js', segment('app/orders/page'));
