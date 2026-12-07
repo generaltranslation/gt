@@ -164,6 +164,8 @@ export function isGTImportSource(name: string): name is GT_IMPORT_SOURCES {
       GT_IMPORT_SOURCES.GT_REACT_CLIENT,
       GT_IMPORT_SOURCES.GT_REACT_BROWSER,
       GT_IMPORT_SOURCES.GT_I18N,
+      GT_IMPORT_SOURCES.GT_TANSTACK_START,
+      GT_IMPORT_SOURCES.GT_REACT_CORE_COMPONENTS,
     ] as string[]
   ).includes(name);
 }

@@ -535,11 +535,14 @@ function walkAndMark({
 }): void {
   if (exprPath.isCallExpression() && isJsxCallPath(exprPath)) {
     state.processedNodes.add(exprPath.node);
-    const childrenPropPath = getChildrenPropPath(exprPath);
-    if (childrenPropPath) {
-      const valuePath = childrenPropPath.get('value');
-      if (valuePath.isExpression()) {
-        walkAndMark({ exprPath: valuePath, state });
+    const propsArg = exprPath.get('arguments')[1];
+    if (propsArg?.isObjectExpression()) {
+      for (const propPath of propsArg.get('properties')) {
+        if (!propPath.isObjectProperty()) continue;
+        const valuePath = propPath.get('value');
+        if (valuePath.isExpression()) {
+          walkAndMark({ exprPath: valuePath, state });
+        }
       }
     }
   } else if (exprPath.isArrayExpression()) {
