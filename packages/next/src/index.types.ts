@@ -42,6 +42,7 @@ import {
   useLocaleSelector as _useLocaleSelector,
 } from 'gt-react';
 import { GTProvider as _GTProvider, GTSegment as _GTSegment } from 'gt-react';
+import type { SharedGTProviderProps } from 'gt-react';
 import type { GTProviderProps as RscGTProviderProps } from './utils/types';
 import { getTranslationsSnapshot } from '@generaltranslation/react-core/pure';
 import {
@@ -81,8 +82,12 @@ import {
 export function GTProvider(
   _: Partial<
     DistributiveOmit<Parameters<typeof _GTProvider>[0], 'translations'>
-  > &
-    Pick<RscGTProviderProps, 'translations'>
+  > & {
+    /** In the App Router, whether to send the browser the locale's translations. In the Pages Router, the translations from `withGTStaticProps()` or `withGTServerSideProps()`. */
+    translations?:
+      | RscGTProviderProps['translations']
+      | SharedGTProviderProps['translations'];
+  }
 ): React.ReactNode {
   throw new Error(typesFileError);
 }
