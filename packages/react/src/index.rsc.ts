@@ -26,6 +26,9 @@ function failClientComponent(componentName: string) {
 export function GTProvider() {
   return failClientComponent('GTProvider');
 }
+export function GTSegment() {
+  return failClientComponent('GTSegment');
+}
 export function LocaleSelector() {
   return failClientComponent('LocaleSelector');
 }
@@ -160,5 +163,6 @@ export type {
   GTProviderProps,
   SharedGTProviderProps,
 } from './provider/GTProviderProps';
+export type { GTSegmentProps } from '@generaltranslation/react-core/components';
 export { GtInternalRuntimeTranslateJsx } from 'gt-i18n/internal';
 export type { GT, GTOptions, M, Msg, Part, Placeholder } from 'gt-i18n';

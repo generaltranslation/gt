@@ -78,6 +78,7 @@ describe('GTProvider', () => {
             hash: 'Salut',
           },
         },
+        _partialTranslations: false,
       },
     });
   });
@@ -98,6 +99,22 @@ describe('GTProvider', () => {
       expect(element.props.supportsLocaleRefresh).toBe(expected);
     }
   );
+
+  it('sends the browser no translations, and says so, with translations={false}', async () => {
+    const { GTProvider } = await import('../GTProvider');
+
+    const element = await GTProvider({
+      children: 'content',
+      translations: false,
+    });
+
+    expect(mockLoadTranslations).not.toHaveBeenCalled();
+    expect(element.props).toMatchObject({
+      locale: 'fr',
+      translations: { fr: {} },
+      _partialTranslations: true,
+    });
+  });
 
   it('uses the request locale and skips cached translations when translation is not required', async () => {
     const config = {

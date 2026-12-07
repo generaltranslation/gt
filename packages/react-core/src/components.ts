@@ -21,4 +21,6 @@ export { InternalGTProvider } from './context/InternalGTProvider';
 export type { InternalGTProviderProps } from './context/InternalGTProvider';
 export { SelfLoadingGTProvider } from './context/SelfLoadingGTProvider';
 export type { SelfLoadingGTProviderProps } from './context/SelfLoadingGTProvider';
+export { GTSegment } from './context/GTSegment';
+export type { GTSegmentProps } from './context/GTSegment';
 export type { ConditionStorage } from './condition-store/conditionStorage';

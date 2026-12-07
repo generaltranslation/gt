@@ -41,7 +41,8 @@ import {
   useSetLocale as _useSetLocale,
   useLocaleSelector as _useLocaleSelector,
 } from 'gt-react';
-import { GTProvider as _GTProvider } from 'gt-react';
+import { GTProvider as _GTProvider, GTSegment as _GTSegment } from 'gt-react';
+import type { GTProviderProps as RscGTProviderProps } from './utils/types';
 import { getTranslationsSnapshot } from '@generaltranslation/react-core/pure';
 import {
   date,
@@ -78,10 +79,27 @@ import {
  * @returns {JSX.Element} The provider component for General Translation context.
  */
 export function GTProvider(
-  _: Partial<Parameters<typeof _GTProvider>[0]>
+  _: Partial<
+    DistributiveOmit<Parameters<typeof _GTProvider>[0], 'translations'>
+  > &
+    Pick<RscGTProviderProps, 'translations'>
 ): React.ReactNode {
   throw new Error(typesFileError);
 }
+
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
+  ? Omit<T, K>
+  : never;
+
+/**
+ * Adds translations for part of an app, such as one route, to those its `<GTProvider>` holds. With `<GTProvider translations={false}>`, each part of the app sends the browser only its own translations.
+ *
+ * @param {string} locale - The locale the translations are for.
+ * @param {Record<string, unknown>} translations - The translations for this part of the app, by hash.
+ */
+export const GTSegment: typeof _GTSegment = () => {
+  throw new Error(typesFileError);
+};
 
 /**
  * Build-time translation component that renders its children in the user's given locale.
@@ -558,6 +576,7 @@ export type {
   WithGTServerSideProps,
   WithGTStaticProps,
 };
+export type { GTSegmentProps } from 'gt-react';
 
 export {
   useGT,

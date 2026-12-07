@@ -1,4 +1,7 @@
-import { I18nStore } from '@generaltranslation/react-core/pure';
+import {
+  I18nStore,
+  SnapshotOnlyI18nStore,
+} from '@generaltranslation/react-core/pure';
 import { InternalGTProvider } from '@generaltranslation/react-core/components';
 import { useRef } from 'react';
 import type { SharedGTProviderProps } from './GTProviderProps';
@@ -11,11 +14,14 @@ export function ServerGTProvider({
   locale,
   region,
   enableI18n,
+  _partialTranslations,
   ...props
 }: SharedGTProviderProps) {
   const i18nStoreRef = useRef<I18nStore | null>(null);
   if (i18nStoreRef.current == null) {
-    i18nStoreRef.current = new I18nStore();
+    i18nStoreRef.current = _partialTranslations
+      ? new SnapshotOnlyI18nStore()
+      : new I18nStore();
   }
 
   return (

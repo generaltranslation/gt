@@ -11,6 +11,7 @@ export {
   RelativeTime,
   T,
   Var,
+  GTSegment,
 } from '@generaltranslation/react-core/components';
 export { GTProvider } from './provider/GTProvider';
 
@@ -80,5 +81,6 @@ export type {
   SelectProps,
 } from '@generaltranslation/react-core/components-rsc';
 export type { GTProviderProps } from './provider/GTProvider';
+export type { GTSegmentProps } from '@generaltranslation/react-core/components';
 export type { GetLocaleParams } from './utils/getLocale';
 export type { ReactInitializeGTParams as InitializeGTParams } from '@generaltranslation/react-core/pure';

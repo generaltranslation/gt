@@ -114,6 +114,19 @@ export class LoadedI18nStore extends I18nStore {
   updateTranslations = (): void => undefined;
 }
 
+/**
+ * The store of a server render whose provider holds only part of a locale. It
+ * finds only what the provider and its segments hold, which is what the
+ * browser is sent, and not the rest of the server's cache, so the HTML matches
+ * the first render in the browser.
+ */
+export class SnapshotOnlyI18nStore extends I18nStore {
+  getTranslateSnapshot = <T extends Content>(
+    lookup: TranslateLookup<T>,
+    translationsSnapshot: Record<Locale, Record<Hash, Content>> = {}
+  ): TranslateSnapshot<T> => lookupTranslation(translationsSnapshot, lookup);
+}
+
 class SourceOnlyI18nStore extends I18nStore {
   getTranslateSnapshot = (): undefined => undefined;
   translate = async (): Promise<void> => undefined;
