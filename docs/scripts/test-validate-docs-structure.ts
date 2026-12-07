@@ -309,6 +309,37 @@ assertEqual(
   'accepts the generated OpenAPI reference entry'
 );
 
+const frontmatterPath = 'node/guides/frontmatter.mdx';
+for (const [frontmatter, message] of [
+  ['title: "Unclosed', 'Frontmatter must be valid YAML'],
+  [
+    'description: No title.',
+    'Frontmatter must define a non-empty string title',
+  ],
+  [
+    'title: Page\ndescription: [a, b]',
+    'Frontmatter description must be a string',
+  ],
+] as const) {
+  const withFrontmatter = replaceMeta(
+    repositoryFiles,
+    'node/guides/meta.json',
+    (meta) => {
+      (meta.pages as string[]).push('./frontmatter');
+    }
+  );
+  withFrontmatter.set(frontmatterPath, `---\n${frontmatter}\n---\n\nBody.\n`);
+  assertEqual(
+    hasFinding(
+      validateDocsStructure(withFrontmatter),
+      frontmatterPath,
+      message
+    ),
+    true,
+    `rejects frontmatter: ${message}`
+  );
+}
+
 console.log(`\n${passed} passed, ${failed} failed\n`);
 if (failed > 0) {
   throw new Error(`${failed} documentation structure validator test(s) failed`);

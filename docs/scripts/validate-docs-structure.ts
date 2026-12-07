@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve, sep, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parse as parseYaml } from 'yaml';
 
 const DOCS_ROOT = resolve(import.meta.dirname, '..', 'en-US');
 
@@ -188,6 +189,34 @@ function getFrontmatterValue(content: string, key: string): string | undefined {
   return value;
 }
 
+// The site rejects a page whose frontmatter does not parse or lacks a title.
+function findFrontmatterIssue(content: string): string | undefined {
+  const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(content)?.[1];
+  if (frontmatter === undefined) {
+    return 'Page must start with a YAML frontmatter block.';
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = parseYaml(frontmatter);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return `Frontmatter must be valid YAML: ${message}`;
+  }
+
+  if (!isRecord(parsed)) return 'Frontmatter must be a YAML mapping.';
+  if (typeof parsed.title !== 'string' || parsed.title.trim() === '') {
+    return 'Frontmatter must define a non-empty string title.';
+  }
+  if (
+    parsed.description !== undefined &&
+    typeof parsed.description !== 'string'
+  ) {
+    return 'Frontmatter description must be a string.';
+  }
+  return undefined;
+}
+
 function findEntryCandidates(
   files: ReadonlyMap<string, string>,
   metaPath: string,
@@ -372,8 +401,11 @@ export function validateDocsStructure(
     }
   }
 
-  for (const path of files.keys()) {
+  for (const [path, content] of files) {
     if (!/\.(md|mdx)$/.test(path)) continue;
+    const frontmatterIssue = findFrontmatterIssue(content);
+    if (frontmatterIssue) addFinding(path, frontmatterIssue);
+
     const parentDirectory = posix.dirname(path);
     const parentMetaPath = metadataPath(
       parentDirectory === '.' ? '' : parentDirectory
