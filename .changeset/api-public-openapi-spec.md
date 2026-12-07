@@ -1,8 +1,11 @@
 ---
 '@generaltranslation/api': minor
-'generaltranslation': patch
-'gt': patch
+'generaltranslation': major
+'gt': major
 ---
 
-- `@generaltranslation/api` ships the public OpenAPI specification as `@generaltranslation/api/spec/openapi.public.json`. `@generaltranslation/api/spec/openapi.json` stays the full contract the SDK is generated from.
-- `generaltranslation/api/openapi.json` and `gt api --list` and `gt api --spec` now hold only the public API: internal operations and the `UserBearerAuth` and `GoogleIdentityToken` security schemes are no longer listed. `gt api <endpoint>` still sends a request to any endpoint.
+The published OpenAPI specification now holds only the public API: internal operations and the `UserBearerAuth` and `GoogleIdentityToken` security schemes are left out.
+
+- `@generaltranslation/api/spec/openapi.json` is now the public specification. The SDK is still generated from the full contract, so its functions are unchanged.
+- `generaltranslation/api/openapi.json` is now the public specification.
+- `gt api --list` and `gt api --spec` show only public operations, so `gt api --spec createOrgApiKey` now reports that no operation matches. A raw request such as `gt api /v2/orgs/<orgId>/api-keys --method POST` still works; internal endpoints are only gone from `--list`, `--spec` and the exported JSON.

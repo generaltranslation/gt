@@ -354,6 +354,20 @@ describe('gt api', () => {
     });
   });
 
+  it('prefers an exact path over a matching path template', async () => {
+    const stdout: OutputChunk[] = [];
+
+    await handleApiCommand(
+      '/v2/projects/{projectId}/jobs/query',
+      { method: 'GET', spec: true },
+      { writeStdout: (output) => stdout.push(output) }
+    );
+
+    expect(Object.keys(JSON.parse(outputText(stdout)).paths)).toEqual([
+      '/v2/projects/{projectId}/jobs/query',
+    ]);
+  });
+
   it('points to --list when no operation matches', async () => {
     const stderr: string[] = [];
     const exit = vi.fn((code: number): never => {

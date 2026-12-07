@@ -6,7 +6,6 @@
   "sideEffects": false,
   "files": [
     "dist",
-    "spec/openapi.json",
     "spec/openapi.public.json",
     "CHANGELOG.md"
   ],
@@ -24,8 +23,7 @@
         "default": "./dist/index.mjs"
       }
     },
-    "./spec/openapi.json": "./spec/openapi.json",
-    "./spec/openapi.public.json": "./spec/openapi.public.json"
+    "./spec/openapi.json": "./spec/openapi.public.json"
   },
   "scripts": {
     "build": "tsdown",
