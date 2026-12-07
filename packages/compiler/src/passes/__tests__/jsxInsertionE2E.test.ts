@@ -8,6 +8,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
+import * as ts from 'typescript';
 import { describe, it, expect } from 'vitest';
 import { runPasses } from './testHelpers';
 
@@ -143,5 +144,29 @@ describe('JSX insertion -> collection E2E', () => {
         c: 'Welcome',
       },
     });
+  });
+
+  // The CLI's createInlineUpdates test checks the same pairs.
+  it.each(
+    JSON.parse(
+      fs.readFileSync(
+        path.join(PARITY_FIXTURES, 'namespace-import/named-equivalents.json'),
+        'utf8'
+      )
+    ) as { case: string; named: string; namespace: string }[]
+  )('compiles $case as it does for a named import', ({ named, namespace }) => {
+    const compile = (code: string) => {
+      const { errors, manifest } = fullPipeline(
+        ts.transpileModule(code, {
+          compilerOptions: {
+            jsx: ts.JsxEmit.ReactJSX,
+            module: ts.ModuleKind.ESNext,
+            target: ts.ScriptTarget.ES2022,
+          },
+        }).outputText
+      );
+      return { errors, manifest };
+    };
+    expect(compile(namespace)).toEqual(compile(named));
   });
 });

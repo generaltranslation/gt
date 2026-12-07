@@ -383,6 +383,42 @@ describe('<T> through a namespace import', () => {
     }
   });
 
+  // The compiler's jsxInsertionE2E test checks the same pairs.
+  const equivalents: {
+    case: string;
+    library: GTLibrary;
+    named: string;
+    namespace: string;
+  }[] = JSON.parse(
+    fs.readFileSync(
+      path.join(
+        __dirname,
+        '../../../../../../tests/apps/compiler-cli-parity/fixtures/namespace-import/named-equivalents.json'
+      ),
+      'utf8'
+    )
+  );
+  test.each(equivalents)(
+    'auto JSX injection extracts $case as it does for a named import',
+    async ({ library, named, namespace }) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gt-namespace-t-'));
+      const extract = async (code: string) => {
+        const file = path.join(dir, 'page.tsx');
+        fs.writeFileSync(file, code);
+        vi.mocked(matchFiles).mockReturnValue([file]);
+        const { updates, errors } = await createInlineUpdates(
+          library,
+          false,
+          undefined,
+          { enableAutoJsxInjection: true } as GTParsingFlags,
+          parsingOptions
+        );
+        return { updates, errors };
+      };
+      expect(await extract(namespace)).toEqual(await extract(named));
+    }
+  );
+
   test('ignores a namespace from another package and other members of a GT namespace', async () => {
     const result = await scan(Libraries.GT_NEXT, [
       fixture('other-namespace.tsx'),
