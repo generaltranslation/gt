@@ -5,6 +5,7 @@ import type { GetServerSideProps, PreviewData } from 'next';
 import type { ParsedUrlQuery } from 'querystring';
 import type { GTProviderProps as ClientGTProviderProps } from 'gt-react/compat';
 import { typesFileError } from './errors/createErrors';
+import type { GTProviderProps as RscGTProviderProps } from './utils/types';
 import type {
   WithGTServerSideProps,
   WithGTStaticPropsFunction,
@@ -24,7 +25,9 @@ import type {
  * <GTProvider {...pageProps}><Component {...pageProps} /></GTProvider>
  */
 export function GTProvider(
-  _: Partial<ClientGTProviderProps> & { children?: ReactNode }
+  _:
+    | (Partial<ClientGTProviderProps> & { children?: ReactNode })
+    | RscGTProviderProps
 ): ReactNode {
   throw new Error(typesFileError);
 }

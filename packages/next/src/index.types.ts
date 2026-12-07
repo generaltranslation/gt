@@ -42,7 +42,6 @@ import {
   useLocaleSelector as _useLocaleSelector,
 } from 'gt-react';
 import { GTProvider as _GTProvider, GTSegment as _GTSegment } from 'gt-react';
-import type { SharedGTProviderProps } from 'gt-react';
 import type { GTProviderProps as RscGTProviderProps } from './utils/types';
 import { getTranslationsSnapshot } from '@generaltranslation/react-core/pure';
 import {
@@ -80,21 +79,10 @@ import {
  * @returns {JSX.Element} The provider component for General Translation context.
  */
 export function GTProvider(
-  _: Partial<
-    DistributiveOmit<Parameters<typeof _GTProvider>[0], 'translations'>
-  > & {
-    /** In the App Router, whether to send the browser the locale's translations. In the Pages Router, the translations from `withGTStaticProps()` or `withGTServerSideProps()`. */
-    translations?:
-      | RscGTProviderProps['translations']
-      | SharedGTProviderProps['translations'];
-  }
+  _: Partial<Parameters<typeof _GTProvider>[0]> | RscGTProviderProps
 ): React.ReactNode {
   throw new Error(typesFileError);
 }
-
-type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
-  ? Omit<T, K>
-  : never;
 
 /**
  * Adds translations for part of an app, such as one route, to those its `<GTProvider>` holds. With `<GTProvider translations={false}>`, each part of the app sends the browser only its own translations.
