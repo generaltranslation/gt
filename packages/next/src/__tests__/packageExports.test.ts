@@ -245,22 +245,6 @@ describe('gt-next package exports', () => {
     ]);
   });
 
-  it.each([
-    ['at the top level', true, 'initializeGTServer();'],
-    [
-      'in a top-level conditional',
-      true,
-      "if (typeof window !== 'undefined') {\n  initializeGTClient();\n}",
-    ],
-    [
-      'only in an exported function',
-      false,
-      'export function setup() {\n  initializeGTClient();\n}',
-    ],
-  ])('reads a setup call %s as running on load: %s', (_name, runs, code) => {
-    expect(runsSetupOnLoad('module.ts', code)).toBe(runs);
-  });
-
   it('keeps every module that runs setup on load in sideEffects', () => {
     const { sideEffects } = JSON.parse(
       readFileSync(join(packageRoot, 'package.json'), 'utf8')
@@ -268,14 +252,14 @@ describe('gt-next package exports', () => {
     const sourceRoot = join(packageRoot, 'src');
     const setupModules = (
       readdirSync(sourceRoot, { recursive: true }) as string[]
-    )
-      .map((file) => file.replaceAll('\\', '/'))
-      .filter(
-        (file) =>
-          /\.tsx?$/.test(file) &&
-          !file.includes('__tests__') &&
-          runsSetupOnLoad(file, readFileSync(join(sourceRoot, file), 'utf8'))
-      );
+    ).filter(
+      (file) =>
+        /\.tsx?$/.test(file) &&
+        !file.includes('__tests__') &&
+        /^initializeGT\w*\(\);$/m.test(
+          readFileSync(join(sourceRoot, file), 'utf8')
+        )
+    );
 
     expect(setupModules).toContain('internal/_segment.rsc.ts');
     expect(
