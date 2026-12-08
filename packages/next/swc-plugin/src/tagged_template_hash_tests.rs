@@ -1363,3 +1363,49 @@ fn tagged_template_hash_samples() {
   )
   .unwrap_or_else(|error| panic!("{error}"));
 }
+
+/// A local `GT` above `import * as GT` is not gt-next's namespace, while the `t` of `useGT` still hashes.
+#[test]
+fn hashes_a_template_beside_a_local_gt_that_shadows_the_namespace_import() {
+  use crate::ast::StringCollector;
+  use crate::logging::LogLevel;
+  use crate::visitor::TransformVisitor;
+  use swc_core::ecma::visit::FoldWith;
+
+  let source = r#"export function Greeting({ label }) {
+  const GT = registry.getComponents();
+  const t = useGT();
+  return <GT.T>{t`Hello`}{label}</GT.T>;
+}
+import * as GT from 'gt-next';
+import { useGT } from 'gt-next';
+"#;
+  let (_, program) = transform(source);
+  let visitor = || {
+    let mut visitor = TransformVisitor::new(
+      LogLevel::Silent,
+      true,
+      None,
+      false,
+      false,
+      StringCollector::new(),
+    );
+    visitor.settings.split_translations = true;
+    visitor
+  };
+  let program = GLOBALS.set(&Globals::new(), || {
+    let mut program = program;
+    let mut observer = visitor();
+    program.visit_mut_with(&mut observer);
+    assert_eq!(observer.statistics.dynamic_content_violations, 0);
+    program.fold_with(&mut visitor())
+  });
+  assert_eq!(
+    templates(&program)
+      .into_iter()
+      .map(|(hash, ..)| hash)
+      .collect::<Vec<_>>(),
+    [Some("3621e454d7345edc".to_string())]
+  );
+  assert!(!code(&program).contains("_hash="), "{}", code(&program));
+}
