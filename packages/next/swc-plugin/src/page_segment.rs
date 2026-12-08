@@ -195,19 +195,19 @@ fn declares_function(module: &Module, name: &Atom) -> bool {
   })
 }
 
-/// Finds `name` anywhere in what it visits.
+/// Finds the binding `name` anywhere in what it visits.
 struct Names<'a> {
-  name: &'a Atom,
+  name: &'a Id,
   found: bool,
 }
 
 impl Visit for Names<'_> {
   fn visit_ident(&mut self, ident: &Ident) {
-    self.found |= ident.sym == *self.name;
+    self.found |= ident.to_id() == *self.name;
   }
 }
 
-fn names<'a>(node: &impl VisitWith<Names<'a>>, name: &'a Atom) -> bool {
+fn names<'a>(node: &impl VisitWith<Names<'a>>, name: &'a Id) -> bool {
   let mut names = Names { name, found: false };
   node.visit_with(&mut names);
   names.found
@@ -215,7 +215,7 @@ fn names<'a>(node: &impl VisitWith<Names<'a>>, name: &'a Atom) -> bool {
 
 /// Finds an assignment that may write `name`; a property write is not one.
 struct Assigns<'a> {
-  name: &'a Atom,
+  name: &'a Id,
   found: bool,
 }
 
@@ -248,7 +248,7 @@ impl Visit for Assigns<'_> {
 
 /// Whether the module may assign `name`: an `export default function` binding
 /// is live, so Next.js renders what it was last set to.
-fn assigns(module: &Module, name: &Atom) -> bool {
+fn assigns(module: &Module, name: &Id) -> bool {
   let mut assigns = Assigns { name, found: false };
   module.visit_with(&mut assigns);
   assigns.found
@@ -374,7 +374,7 @@ fn unexport_page(item: &ModuleItem, module: &Module) -> Option<Vec<ModuleItem>> 
       }),
       ..
     }))
-      if !assigns(module, &name.sym) =>
+      if !assigns(module, &name.to_id()) =>
     {
       Some(vec![
         ModuleItem::Stmt(Stmt::Decl(Decl::Fn(FnDecl {
@@ -440,9 +440,11 @@ fn wrap_page(module: &mut Module, filename: &str, cwd: &str, config: &PageSegmen
 #[cfg(test)]
 mod tests {
   use super::*;
-  use swc_core::common::{sync::Lrc, FileName, SourceMap};
+  use swc_core::common::{sync::Lrc, FileName, Mark, SourceMap};
   use swc_core::ecma::codegen::{to_code_default, Node};
   use swc_core::ecma::parser::{Parser, StringInput, Syntax, TsSyntax};
+  use swc_core::ecma::transforms::base::resolver;
+  use swc_core::ecma::visit::VisitMutWith;
 
   const ROOT: &str = "/repo";
   const CWD: &str = "/repo/apps/web";
@@ -498,13 +500,17 @@ mod tests {
     to_code_default(Default::default(), None, node)
   }
 
+  /// Transforms `code` after the resolver, as SWC runs a plugin.
   fn transformed(code: &str, filename: &str, config: Option<&PageSegmentsConfig>) -> Module {
-    let mut program = Program::Module(parse(code));
-    transform(&mut program, config, Some(filename), Some(CWD));
-    match program {
-      Program::Module(module) => module,
-      Program::Script(_) => panic!("not a module"),
-    }
+    swc_core::common::GLOBALS.set(&Default::default(), || {
+      let mut program = Program::Module(parse(code));
+      program.visit_mut_with(&mut resolver(Mark::new(), Mark::new(), true));
+      transform(&mut program, config, Some(filename), Some(CWD));
+      match program {
+        Program::Module(module) => module,
+        Program::Script(_) => panic!("not a module"),
+      }
+    })
   }
 
   /// What a wrapped page renders, read from its structure rather than from
@@ -755,6 +761,7 @@ mod tests {
       ("Orders.displayName = 'Orders';", true),
       ("pages.Orders = Other;", true),
       ("function setup(Orders) { return Orders; }", true),
+      ("function setup(Orders) { Orders = Other; }", true),
       ("Orders = Other;", false),
       ("(Orders) = Other;", false),
       ("(Orders as any) = Other;", false),
