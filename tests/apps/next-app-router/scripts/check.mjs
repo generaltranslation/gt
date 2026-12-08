@@ -55,6 +55,7 @@ async function fetchFrenchPage() {
       try {
         const response = await fetch(`http://localhost:${port}/`, {
           headers: { 'Accept-Language': 'fr' },
+          signal: AbortSignal.timeout(Math.max(0, deadline - Date.now())),
         });
         return await response.text();
       } catch (error) {
