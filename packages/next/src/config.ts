@@ -293,9 +293,10 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
 
       return false;
     })
-    .map(
-      ([key, value]) =>
-        `- Key: ${key} Next Config: ${JSON.stringify(propsRecord[key])} does not match GT Config: ${JSON.stringify(value)}`
+    .map(([key, value]) =>
+      key === 'apiKey' || key === 'devApiKey'
+        ? `- Key: ${key} Next Config does not match GT Config`
+        : `- Key: ${key} Next Config: ${JSON.stringify(propsRecord[key])} does not match GT Config: ${JSON.stringify(value)}`
     );
 
   if (conflicts.length) {

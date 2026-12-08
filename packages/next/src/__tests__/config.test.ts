@@ -655,6 +655,30 @@ describe('withGTConfig', () => {
         '- Key: defaultLocale Next Config: "de" does not match GT Config: "fr"'
       );
     });
+
+    it('names conflicting credentials without printing either value', () => {
+      mockConfigFile({
+        defaultLocale: 'en',
+        apiKey: 'file-api-key-secret',
+        devApiKey: 'file-dev-api-key-secret',
+      });
+
+      let message = '';
+      try {
+        withGTConfig({}, {
+          defaultLocale: 'en',
+          apiKey: 'props-api-key-secret',
+          devApiKey: 'props-dev-api-key-secret',
+        } as unknown as GTProps);
+      } catch (error) {
+        message = (error as Error).message;
+      }
+
+      expect(message).toMatch(CONFLICT);
+      expect(message).toContain('- Key: apiKey');
+      expect(message).toContain('- Key: devApiKey');
+      expect(message).not.toMatch(/secret/);
+    });
   });
 
   describe('credentials and GT services', () => {
