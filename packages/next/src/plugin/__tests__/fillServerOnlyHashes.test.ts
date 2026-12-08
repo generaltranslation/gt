@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fillServerOnlyHashes } from '../fillServerOnlyHashes';
 import { SERVER_ONLY_HASHES_PLACEHOLDER } from '../../provider/serverOnlyHashesPlaceholder';
 
@@ -186,6 +186,31 @@ describe('fillServerOnlyHashes', () => {
     );
     expect(read(`${MAPPED}.map`)).toBe(JSON.stringify(map));
   });
+
+  it.each([
+    [
+      'inline',
+      `\n//# sourceMappingURL=data:application/json;base64,${Buffer.from('{').toString('base64')}`,
+    ],
+    ['in a file', ''],
+  ])(
+    'fills the code and warns, leaving an unreadable source map %s alone',
+    (_name, comment) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      write(MAPPED, `a("${SERVER_ONLY_HASHES_PLACEHOLDER}");b()${comment}`);
+      write(`${MAPPED}.map`, '{');
+      fillServerOnlyHashes(distDir);
+      expect(read(MAPPED)).toBe(
+        `a("__gt_next_server_only_hashes_q7Zk2W__[${SERVER}]");b()${comment}`
+      );
+      expect(read(`${MAPPED}.map`)).toBe('{');
+      expect(warn).toHaveBeenCalledOnce();
+      expect(warn.mock.calls[0][0]).toContain(
+        path.join(distDir, comment ? MAPPED : `${MAPPED}.map`)
+      );
+      warn.mockRestore();
+    }
+  );
 
   it.each([
     [

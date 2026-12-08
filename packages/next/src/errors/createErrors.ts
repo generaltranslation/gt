@@ -139,6 +139,14 @@ export const splitTranslationsCompilerWarning = createGtNextPluginDiagnostic({
   fix: `Set experimentalCompilerOptions.type in withGTConfig() to 'swc', which needs next@${SWC_PLUGIN_SUPPORT} or newer, and leave compileTimeHash on`,
 });
 
+export const unreadableSourceMapWarning = (file: string) =>
+  createGtNextPluginDiagnostic({
+    severity: 'Warning',
+    whatHappened: `The source map in ${file} could not be read`,
+    wayOut:
+      'experimentalSplitTranslations filled the code and left the source map as it was',
+  });
+
 export const customGetLocaleUnresolvedWarning = createGtNextDiagnostic({
   whatHappened: 'Custom getLocale() could not be resolved',
   wayOut: 'gt-next will fall back to default locale detection',
