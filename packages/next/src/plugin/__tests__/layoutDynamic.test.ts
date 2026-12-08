@@ -27,6 +27,10 @@ describe('layoutMayMakeStatic', () => {
       'next/dynamic imported and called',
       `import dynamic from 'next/dynamic';\nconst Chart = dynamic(() => import('./Chart'));\nconst Map = dynamic<Props>(() => import('./Map'));\n${LAYOUT}`,
     ],
+    [
+      'an escape of no letter of dynamic',
+      `const space = '\\u00a0';\n${LAYOUT}`,
+    ],
   ])('is false with %s', (_name, code) => {
     expect(layoutMayMakeStatic(code)).toBe(false);
   });
@@ -81,6 +85,8 @@ describe('layoutMayMakeStatic', () => {
       'an export of next/dynamic',
       "import dynamic from 'next/dynamic';\nexport { dynamic };",
     ],
+    ['an escaped identifier', "export const dyn\\u0061mic = 'force-static';"],
+    ['a code point escape', 'export const \\u{64}ynamic = mode;'],
   ])('is true with %s', (_name, code) => {
     expect(layoutMayMakeStatic(`${code}\n${LAYOUT}`)).toBe(true);
   });
