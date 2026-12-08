@@ -184,6 +184,12 @@ if (existsSync(distDir)) {
   );
   process.exit(1);
 }
+if (existsSync(staticRoute)) {
+  console.error(
+    `${staticRoute} exists, and this check copies a fixture into it. Move it away first.`
+  );
+  process.exit(1);
+}
 
 check(
   'the catalog holds every <T> of both pages',
