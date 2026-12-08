@@ -31,6 +31,10 @@ describe('layoutMayMakeStatic', () => {
       'an escape of no letter of dynamic',
       `const space = '\\u00a0';\n${LAYOUT}`,
     ],
+    [
+      'a code point escape that starts like a letter of dynamic',
+      `const fa = '\\u{0641}';\n${LAYOUT}`,
+    ],
   ])('is false with %s', (_name, code) => {
     expect(layoutMayMakeStatic(code)).toBe(false);
   });

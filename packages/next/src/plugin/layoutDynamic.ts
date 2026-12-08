@@ -9,7 +9,8 @@ export type PageSegments = {
 
 const DYNAMIC = /(?<![\w$])dynamic(?![\w$])/g;
 // An escape that can spell a letter of `dynamic` in an identifier.
-const DYNAMIC_LETTER_ESCAPE = /\\u(?:00|\{0*)(?:6[1349de]|79)/i;
+const DYNAMIC_LETTER_ESCAPE =
+  /\\u(?:00(?:6[1349de]|79)|\{0*(?:6[1349de]|79)\})/i;
 const EXPORT_ALL =
   /\bexport\s*(?:(?:\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/[^\n\r\u2028\u2029]*[\n\r\u2028\u2029])\s*)*\*|\bmodule\.exports\b/;
 
