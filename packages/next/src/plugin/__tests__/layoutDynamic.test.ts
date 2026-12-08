@@ -265,9 +265,10 @@ describe('mayRenderStatically', () => {
     fs.mkdirSync(path.join(appDir, 'orders'));
     fs.symlinkSync(
       path.join(root, 'panel'),
-      path.join(appDir, 'orders', '@panel')
+      path.join(appDir, 'orders', '@panel'),
+      'junction'
     );
-    fs.symlinkSync(appDir, path.join(appDir, 'cart'));
+    fs.symlinkSync(appDir, path.join(appDir, 'cart'), 'junction');
     expect(
       staticPages(['app/orders/page', 'app/orders/list/page', 'app/page'])
     ).toEqual(['app/orders/page', 'app/orders/list/page']);
