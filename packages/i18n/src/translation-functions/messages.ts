@@ -80,7 +80,10 @@ function formatSource(
 ): string {
   const config = getI18nConfig();
   const locale = config.getDefaultLocale();
-  const formatted = config.formatMessageTree(tree, { locale, values, formats });
+  const formatted =
+    typeof tree === 'string'
+      ? tree
+      : config.formatMessageTree(tree, { locale, values, formats });
   const output = Array.isArray(formatted)
     ? formatted.join('')
     : String(formatted);
