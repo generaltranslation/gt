@@ -1413,6 +1413,8 @@ describe('project extraction orchestration parity', () => {
       '<!-- unterminated note\n<template><T>Broken message</T></template>',
     ],
     ['an unterminated template start tag', '<template class="app"'],
+    ['a standard block tag name at the end of the file', '<template'],
+    ['an unterminated custom start tag', '<i18n locale="en"'],
   ])(
     'reports a Vue SFC with %s instead of dropping its messages',
     async (_name, source) => {

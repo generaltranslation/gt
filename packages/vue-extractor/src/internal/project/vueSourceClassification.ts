@@ -44,10 +44,18 @@ export function classifyVueSource(source: string): VueSourceClassification {
 
     const openingTag = readLeadingBlockTag(remainder);
     if (!openingTag) {
-      // A truncated standard block tag is an SFC that cannot be read, while a
-      // complete module still belongs to the historical parser.
-      if (startsWithStandardBlockTag(remainder)) return 'broken-sfc';
-      if (readJavaScriptClassification() === 'module') return 'non-sfc';
+      // A complete module wins even when its tag scanner stops early: Babel
+      // accepts quote-heavy JSX attributes this scanner reads as unterminated.
+      const javascriptClassification = readJavaScriptClassification();
+      if (javascriptClassification === 'module') return 'non-sfc';
+      // A standard or custom block tag that never reaches `>` is an SFC that
+      // cannot be read, while compiler-tolerated text keeps looking for a block.
+      if (
+        startsWithStandardBlockTag(remainder) ||
+        startsWithUnterminatedBlockTag(remainder)
+      ) {
+        return 'broken-sfc';
+      }
       const nextBlock = findNextBlockStart(remainder, 1);
       if (nextBlock < 0) return 'non-sfc';
       remainder = remainder.slice(nextBlock);
@@ -157,6 +165,14 @@ function classifyJavaScriptModule(
 function findNextBlockStart(source: string, from: number): number {
   const match = /<[A-Za-z][A-Za-z0-9._-]*(?=[\s/>])/.exec(source.slice(from));
   return match ? match.index + from : -1;
+}
+
+/**
+ * Reports a leading block tag whose opening `>` is missing, including one that
+ * ends at EOF right after its name.
+ */
+function startsWithUnterminatedBlockTag(source: string): boolean {
+  return /^<[A-Za-z][A-Za-z0-9._-]*(?:[\s/]|$)/.test(source);
 }
 
 /** Reports a standard block tag whose opening `>` was never reached. */
