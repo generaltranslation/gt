@@ -3,15 +3,12 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { expect, test } from 'vitest';
-import {
-  SpilledBytes,
-  spilledReader,
-} from '../../src/compiler/utils/spill-file.js';
+import { SpilledBytes, spilledReader } from '../spill-file.js';
 
 /** The built module, which another thread loads: CI builds it before testing. */
 const BUILT = path.resolve(
   import.meta.dirname,
-  '../../dist/src/compiler/utils/spill-file.js'
+  '../../../../dist/src/compiler/utils/spill-file.js'
 );
 
 test('reads back the bytes of each key, and nothing for an unknown key', () => {

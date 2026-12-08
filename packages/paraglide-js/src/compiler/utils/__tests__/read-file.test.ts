@@ -3,7 +3,7 @@ import {
   limitConcurrentReads,
   MAX_CONCURRENT_READS,
   readTextFile,
-} from '../../src/compiler/utils/read-file.js';
+} from '../read-file.js';
 
 /** Reads that were started and have not ended, by file. */
 const pending = new Map<string, (text: string | Error) => void>();

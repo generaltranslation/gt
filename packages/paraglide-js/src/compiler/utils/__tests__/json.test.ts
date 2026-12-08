@@ -1,9 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import {
-  jsonChunks,
-  parseJsonBytes,
-  StreamedJson,
-} from '../../src/compiler/utils/json.js';
+import { jsonChunks, parseJsonBytes, StreamedJson } from '../json.js';
 
 const snippet = { before: 'a\n"b"', target: '\tm.greeting()', after: '' };
 

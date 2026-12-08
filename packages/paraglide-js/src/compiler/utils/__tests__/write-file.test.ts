@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
-import { writeFileAtomically } from '../../src/compiler/utils/write-file.js';
+import { writeFileAtomically } from '../write-file.js';
 
 afterEach(() => {
   vi.restoreAllMocks();

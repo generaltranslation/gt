@@ -1,9 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import {
-  inBinding,
-  resolveBinding,
-} from '../../src/compiler/analysis/evaluate.js';
-import type { Binding } from '../../src/compiler/analysis/scope.js';
+import { inBinding, resolveBinding } from '../evaluate.js';
+import type { Binding } from '../scope.js';
 import {
   ENTRY,
   OUTDIR,

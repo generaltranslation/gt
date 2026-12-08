@@ -15,7 +15,7 @@ afterEach(() => {
 
 describe('parseCode', () => {
   test('gives the nodes oxc-parser gives by default', async () => {
-    const { parseCode } = await import('../../src/compiler/utils/parse.js');
+    const { parseCode } = await import('../parse.js');
 
     const parsed = parseCode('/app/Title.tsx', CODE, OPTIONS);
     const expected = parseSync('/app/Title.tsx', CODE, OPTIONS);
@@ -25,7 +25,7 @@ describe('parseCode', () => {
   });
 
   test('reports syntax errors', async () => {
-    const { parseCode } = await import('../../src/compiler/utils/parse.js');
+    const { parseCode } = await import('../parse.js');
 
     const { errors } = parseCode('/app/broken.ts', 'const = ;', { lang: 'ts' });
 
@@ -51,7 +51,7 @@ describe('parseCode', () => {
         },
       };
     });
-    const { parseCode } = await import('../../src/compiler/utils/parse.js');
+    const { parseCode } = await import('../parse.js');
 
     const first = parseCode('/app/Title.tsx', CODE, OPTIONS);
     const second = parseCode('/app/Title.tsx', CODE, OPTIONS);
@@ -77,7 +77,7 @@ describe('parseCode', () => {
           },
         };
       });
-      const { parseCode } = await import('../../src/compiler/utils/parse.js');
+      const { parseCode } = await import('../parse.js');
 
       parseCode('/app/Title.tsx', CODE, OPTIONS);
 

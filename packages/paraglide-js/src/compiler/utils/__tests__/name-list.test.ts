@@ -6,7 +6,7 @@ import {
   namesIn,
   shareNameLists,
   SharedNames,
-} from '../../src/compiler/utils/name-list.js';
+} from '../name-list.js';
 
 test('has exactly the names it was made of', () => {
   const list = nameList(['show', 'Label', 'default']);
