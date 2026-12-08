@@ -212,6 +212,23 @@ describe('fillServerOnlyHashes', () => {
     }
   );
 
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'fills the code and warns, leaving a source map it cannot read alone',
+    () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      write(MAPPED, `a("${SERVER_ONLY_HASHES_PLACEHOLDER}");b()`);
+      write(`${MAPPED}.map`, '{}');
+      fs.chmodSync(path.join(distDir, `${MAPPED}.map`), 0o000);
+      fillServerOnlyHashes(distDir);
+      expect(read(MAPPED)).toBe(
+        `a("__gt_next_server_only_hashes_q7Zk2W__[${SERVER}]");b()`
+      );
+      expect(warn).toHaveBeenCalledOnce();
+      fs.chmodSync(path.join(distDir, `${MAPPED}.map`), 0o644);
+      warn.mockRestore();
+    }
+  );
+
   it.each([
     [
       'wrapped in eval',
