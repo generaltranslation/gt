@@ -1,0 +1,89 @@
+name: Runtime benchmarks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Branch to compare against (its merge base with the selected ref)
+        required: true
+        default: samsara
+
+permissions:
+  contents: read
+  pull-requests: write
+
+# Retargeting a pull request arrives as an edit and changes its merge base; any other edit gets its own group so it cannot cancel a running benchmark.
+concurrency:
+  group: runtime-benchmarks-${{ github.event.pull_request.number || github.run_id }}${{ github.event.action == 'edited' && !github.event.changes.base && format('-edit-{0}', github.run_id) || '' }}
+  cancel-in-progress: true
+
+env:
+  CI: true
+
+jobs:
+  runtime-benchmarks:
+    if: github.event.action != 'edited' || github.event.changes.base
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # The harness runs from the merge commit, which always has it, and measures the PR's head commit, which may predate it.
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup development tools
+        uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
+        with:
+          cache: true
+
+      - name: Get pnpm store directory
+        id: pnpm-store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache pnpm store
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: ${{ runner.os }}-pnpm-
+
+      - name: Install dependencies
+        run: pnpm install
+
+      - name: Run runtime benchmarks
+        env:
+          BASE_BRANCH: ${{ github.base_ref || inputs.base }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: pnpm bench:runtime --base "origin/$BASE_BRANCH" --head "$HEAD_SHA" --out "$RUNNER_TEMP/runtime-benchmarks"
+
+      - name: Write job summary
+        if: ${{ !cancelled() }}
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          report="$RUNNER_TEMP/runtime-benchmarks/report.md"
+          if [ ! -f "$report" ]; then
+            mkdir -p "$(dirname "$report")"
+            printf '<!-- gt-runtime-benchmarks -->\n### Runtime benchmarks\n\nThe run for `%s` stopped before it wrote a report; see the [job log](%s).\n' "${HEAD_SHA:0:9}" "$RUN_URL" > "$report"
+          fi
+          cat "$report" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Update PR comment
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          report="$RUNNER_TEMP/runtime-benchmarks/report.md"
+          comment_id=$(gh api "repos/$REPO/issues/$PR_NUMBER/comments" --paginate \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- gt-runtime-benchmarks -->"))) | .id' | tail -n 1)
+          if [ -n "$comment_id" ]; then
+            gh api --method PATCH "repos/$REPO/issues/comments/$comment_id" -F "body=@$report" > /dev/null
+          else
+            gh api --method POST "repos/$REPO/issues/$PR_NUMBER/comments" -F "body=@$report" > /dev/null
+          fi
