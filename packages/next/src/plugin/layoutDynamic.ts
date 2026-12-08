@@ -8,6 +8,8 @@ export type PageSegments = {
 };
 
 const DYNAMIC = /(?<![\w$])dynamic(?![\w$])/g;
+// An escape that can spell a letter of `dynamic` in an identifier.
+const DYNAMIC_LETTER_ESCAPE = /\\u(?:00|\{0*)(?:6[1349de]|79)/i;
 const EXPORT_ALL =
   /\bexport\s*(?:(?:\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/[^\n\r\u2028\u2029]*[\n\r\u2028\u2029])\s*)*\*|\bmodule\.exports\b/;
 
@@ -26,7 +28,7 @@ const HARMLESS_DYNAMIC = [
  * below it. Uses of the name it cannot tell from an export count.
  */
 export function layoutMayMakeStatic(code: string): boolean {
-  if (EXPORT_ALL.test(code)) return true;
+  if (EXPORT_ALL.test(code) || DYNAMIC_LETTER_ESCAPE.test(code)) return true;
   const harmless = HARMLESS_DYNAMIC.flatMap((pattern) =>
     Array.from(code.matchAll(pattern), (match) => [
       match.index,
