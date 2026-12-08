@@ -5,6 +5,7 @@ import type { GetServerSideProps, PreviewData } from 'next';
 import type { ParsedUrlQuery } from 'querystring';
 import type { GTProviderProps as ClientGTProviderProps } from 'gt-react/compat';
 import { typesFileError } from './errors/createErrors';
+import type { AppRouterGTProviderProps } from './utils/types';
 import type {
   WithGTServerSideProps,
   WithGTStaticPropsFunction,
@@ -24,8 +25,13 @@ import type {
  * <GTProvider {...pageProps}><Component {...pageProps} /></GTProvider>
  */
 export function GTProvider(
+  _: AppRouterGTProviderProps<ClientGTProviderProps>
+): ReactNode;
+// Last, so ComponentProps<typeof GTProvider> infers the props it had before the App Router option.
+export function GTProvider(
   _: Partial<ClientGTProviderProps> & { children?: ReactNode }
-): ReactNode {
+): ReactNode;
+export function GTProvider(_: unknown): ReactNode {
   throw new Error(typesFileError);
 }
 
