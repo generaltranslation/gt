@@ -99,6 +99,44 @@ export function Files({ name, count, dir }) {
     );
     expect(code).not.toMatch(/\w`/);
   });
+
+  it.each([
+    ['skips', false, 'CompileError'],
+    ['compiles', true, 'CompileSuccess'],
+  ])(
+    '%s the component the bundler plugin read first (lowerTaggedTemplates: %s)',
+    async (_, lower, kind) => {
+      const built = await transformWithPlugin(
+        { precomputeMessages: true },
+        component
+      );
+      // What the bundler plugin leaves a template, with the hash it gave it.
+      expect(built).toMatch(
+        /msg\(\{\s*\$_hash: "[0-9a-f]{16}"\s*\}\)`Welcome, /
+      );
+      const events: CompilerEvent[] = [];
+      const code = transform(built!, [
+        ...(lower ? [lowerTaggedTemplates] : []),
+        [
+          reactCompiler,
+          {
+            logger: {
+              logEvent: (_: string, event: CompilerEvent) => events.push(event),
+            },
+          },
+        ],
+      ]);
+      expect(new Set(events.map((event) => event.kind))).toEqual(
+        new Set([kind])
+      );
+      if (!lower) return;
+      expect(code).toMatch(
+        /msg\(\{\s*\$_hash: "[0-9a-f]{16}"\s*\}\)\(_templateObject\d*\(\), \{/
+      );
+      expect(code).toMatch(/\$_tree: \["Hello "/);
+      expect(code).not.toMatch(/[\w)]`/);
+    }
+  );
 });
 
 describe('lowerTaggedTemplates', () => {
