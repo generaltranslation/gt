@@ -218,14 +218,14 @@ ruleTester.run('static-jsx: scope', staticJsx, {
       errors: errors(),
     },
     {
-      name: 'nested Branch prop after a JSX comment in a Branch prop fragment',
+      name: 'nested Select prop after a JSX comment in a Select prop fragment',
       code: t(
-        '<Branch branch={x} a={<>{/* note */}<Branch branch={y} b={label}>c</Branch></>}>fallback</Branch>',
-        'T, Branch'
+        '<Select value={x} a={<>{/* note */}<Select value={y} b={label}>c</Select></>}>fallback</Select>',
+        'T, Select'
       ),
       output: t(
-        '<Branch branch={x} a={<>{/* note */}<Branch branch={y} b=<Var>{label}</Var>>c</Branch></>}>fallback</Branch>',
-        'T, Branch, Var'
+        '<Select value={x} a={<>{/* note */}<Select value={y} b={<Var>{label}</Var>}>c</Select></>}>fallback</Select>',
+        'T, Select, Var'
       ),
       errors: errors(),
     },
