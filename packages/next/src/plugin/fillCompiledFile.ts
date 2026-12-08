@@ -35,10 +35,12 @@ function findMapFile(
 /** moveSourceMapFile, or undefined and a warning when the map in `mapFile` cannot be read. */
 function moveMap(
   mapFile: string,
-  ...args: Parameters<typeof moveSourceMapFile>
+  read: () => string,
+  code: string,
+  replacements: Parameters<typeof moveSourceMapFile>[2]
 ): string | undefined {
   try {
-    return moveSourceMapFile(...args);
+    return moveSourceMapFile(read(), code, replacements);
   } catch {
     console.warn(unreadableSourceMapWarning(mapFile));
     return undefined;
@@ -70,7 +72,7 @@ export function fillCompiledFile(
   if (replacements && comment && url && inline) {
     const map = moveMap(
       file,
-      Buffer.from(url.slice(inline.length), 'base64').toString('utf8'),
+      () => Buffer.from(url.slice(inline.length), 'base64').toString('utf8'),
       code,
       replacements
     );
@@ -91,7 +93,7 @@ export function fillCompiledFile(
   if (!mapFile || !fs.existsSync(mapFile)) return;
   const map = moveMap(
     mapFile,
-    fs.readFileSync(mapFile, 'utf8'),
+    () => fs.readFileSync(mapFile, 'utf8'),
     code,
     replacements
   );
