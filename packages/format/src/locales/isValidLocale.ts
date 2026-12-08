@@ -1,5 +1,4 @@
 import { intlCache } from '../cache/IntlCache';
-import { defaultDefaultLocale } from '../settings/settings';
 import { getCustomLocaleCode, type CustomMapping } from './customLocaleMapping';
 
 const scriptExceptions = new Set([
@@ -45,6 +44,9 @@ export const _isValidLocale = (
   return isValid;
 };
 
+// CLDR names every subtag only in English, so a subtag with no English name is unknown; the names are tested for, never shown.
+const SUBTAG_NAMES_LOCALE = 'en';
+
 const validateLocaleCode = (locale: string): boolean => {
   try {
     const localeObject = intlCache.get('Locale', locale);
@@ -59,7 +61,7 @@ const validateLocaleCode = (locale: string): boolean => {
       return false;
     const displayLanguageNames = intlCache.get(
       'DisplayNames',
-      [defaultDefaultLocale],
+      [SUBTAG_NAMES_LOCALE],
       {
         type: 'language',
       }
@@ -72,7 +74,7 @@ const validateLocaleCode = (locale: string): boolean => {
     if (region) {
       const displayRegionNames = intlCache.get(
         'DisplayNames',
-        [defaultDefaultLocale],
+        [SUBTAG_NAMES_LOCALE],
         {
           type: 'region',
         }
@@ -82,7 +84,7 @@ const validateLocaleCode = (locale: string): boolean => {
     if (script) {
       const displayScriptNames = intlCache.get(
         'DisplayNames',
-        [defaultDefaultLocale],
+        [SUBTAG_NAMES_LOCALE],
         {
           type: 'script',
         }
