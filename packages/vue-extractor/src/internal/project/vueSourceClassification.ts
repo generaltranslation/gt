@@ -161,9 +161,20 @@ function classifyJavaScriptModule(
   return 'invalid';
 }
 
+/**
+ * A block tag name and the boundary that ends it. End of input counts as a
+ * boundary so a tag name that ends the file is still recognized as a tag.
+ */
+const BLOCK_TAG_START = '<([A-Za-z][A-Za-z0-9._-]*)(?=[\\s/>]|$)';
+
+/** Reads the name of a leading block tag, terminated or not. */
+function readLeadingTagName(source: string): string | undefined {
+  return new RegExp(`^${BLOCK_TAG_START}`).exec(source)?.[1];
+}
+
 /** Finds the next possible top-level block at or after `from`, if any. */
 function findNextBlockStart(source: string, from: number): number {
-  const match = /<[A-Za-z][A-Za-z0-9._-]*(?=[\s/>])/.exec(source.slice(from));
+  const match = new RegExp(BLOCK_TAG_START).exec(source.slice(from));
   return match ? match.index + from : -1;
 }
 
@@ -172,20 +183,20 @@ function findNextBlockStart(source: string, from: number): number {
  * ends at EOF right after its name.
  */
 function startsWithUnterminatedBlockTag(source: string): boolean {
-  return /^<[A-Za-z][A-Za-z0-9._-]*(?:[\s/]|$)/.test(source);
+  return readLeadingTagName(source) !== undefined;
 }
 
 /** Reports a standard block tag whose opening `>` was never reached. */
 function startsWithStandardBlockTag(source: string): boolean {
-  const match = /^<([A-Za-z][A-Za-z0-9._-]*)(?=[\s/>])/.exec(source);
-  return match !== null && STANDARD_SFC_BLOCKS.has(match[1]!.toLowerCase());
+  const name = readLeadingTagName(source);
+  return name !== undefined && STANDARD_SFC_BLOCKS.has(name.toLowerCase());
 }
 
 /** Reads one complete opening block tag while respecting quoted attributes. */
 function readLeadingBlockTag(
   source: string
 ): { end: number; name: string; selfClosing: boolean } | undefined {
-  const nameMatch = /^<([A-Za-z][A-Za-z0-9._-]*)(?=[\s/>])/.exec(source);
+  const nameMatch = new RegExp(`^${BLOCK_TAG_START}`).exec(source);
   if (!nameMatch) return undefined;
 
   let quote: '"' | "'" | undefined;
