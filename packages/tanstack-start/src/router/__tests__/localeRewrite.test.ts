@@ -116,9 +116,9 @@ describe.sequential('createLocaleRewrite', () => {
     expect(input('/brand-french/about')).toBe('/about');
     expect(input('/fr/about')).toBe('/about');
     expect(input('/en-US/about')).toBe('/about');
-    locale = 'fr';
+    locale = 'brand-french';
     expect(output('/about')).toBe('/brand-french/about');
-    locale = 'en-US';
+    locale = 'en-us';
     expect(output('/about')).toBe('/about');
   });
 

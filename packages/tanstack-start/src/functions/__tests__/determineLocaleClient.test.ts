@@ -6,7 +6,10 @@ vi.mock('@tanstack/react-start/server', () => ({
   setCookie: (...args: unknown[]) => mockSetCookie(...args),
 }));
 
-import { initializeI18nConfig } from '@generaltranslation/react-core/pure';
+import {
+  getI18nConfig,
+  initializeI18nConfig,
+} from '@generaltranslation/react-core/pure';
 import { getLocaleFromPath } from '../localeRouting';
 import { determineLocaleClient } from '../determineLocaleClient';
 import { resolveRequestConditions } from '../requestConditions';
@@ -202,13 +205,30 @@ describe('locale resolution', () => {
   });
 
   it('prefers the pathname locale during client initialization with locale routing', () => {
+    const readCookie = vi.fn(() => 'generaltranslation.locale=es');
+    const readLanguages = vi.fn(() => ['es']);
     Object.defineProperty(globalThis, 'document', {
       configurable: true,
-      value: { cookie: 'generaltranslation.locale=es' },
+      value: {
+        get cookie() {
+          return readCookie();
+        },
+      },
     });
+    vi.stubGlobal('navigator', {
+      get languages() {
+        return readLanguages();
+      },
+    });
+
+    const determineLocale = vi.spyOn(getI18nConfig(), 'determineLocale');
+
     expect(determineLocaleClient(getLocaleFromPath('/fr/about'))).toBe(
       'brand-french'
     );
+    expect(determineLocale).toHaveBeenCalledOnce();
+    expect(readCookie).not.toHaveBeenCalled();
+    expect(readLanguages).not.toHaveBeenCalled();
     expect(determineLocaleClient(undefined)).toBe('es');
   });
 

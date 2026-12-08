@@ -7,6 +7,7 @@ import {
   useContext,
   useEffect,
   useInsertionEffect,
+  useMemo,
   useReducer,
   useRef,
   useState,
@@ -94,8 +95,13 @@ export function SelfLoadingGTProvider({
     readLocale,
     readNothing
   );
-  const targetLocale = i18nConfig.resolveSupportedLocale(
-    typeof locale === 'object' ? [...locale] : (locale ?? storeLocale)
+  const candidates = locale ?? storeLocale;
+  const targetLocale = useMemo(
+    () =>
+      i18nConfig.resolveSupportedLocale(
+        typeof candidates === 'object' ? [...candidates] : candidates
+      ),
+    [i18nConfig, candidates]
   );
   // The translations this provider has loaded, by locale. It keeps them itself, as a provider that is given them does, and takes each from the shared cache once: every provider on a page writes to that cache, and another can hold a different translation of the same message.
   const [catalogs, setCatalogs] = useState(
