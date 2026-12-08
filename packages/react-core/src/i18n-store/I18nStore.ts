@@ -1,4 +1,4 @@
-import { getTranslateListenerKey, Hash, Locale } from 'gt-i18n/internal';
+import { getTranslateListenerKey, Hash, LocaleKey } from 'gt-i18n/internal';
 import type {
   StoreListener,
   TranslateEventListener,
@@ -35,7 +35,7 @@ export class I18nStore {
   // ========== Translation Updates ========== //
 
   updateTranslations = (
-    translations: Record<Locale, Record<Hash, Content>>
+    translations: Record<LocaleKey, Record<Hash, Content>>
   ): void => {
     getReactI18nCache().updateTranslations(translations);
   };
@@ -86,7 +86,7 @@ export class I18nStore {
 
   getTranslateSnapshot = <T extends Content>(
     lookup: TranslateLookup<T>,
-    translationsSnapshot: Record<Locale, Record<Hash, Content>> = {}
+    translationsSnapshot: Record<LocaleKey, Record<Hash, Content>> = {}
   ): TranslateSnapshot<T> => {
     return (
       lookupTranslation(translationsSnapshot, lookup) ??

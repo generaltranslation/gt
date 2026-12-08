@@ -1,4 +1,4 @@
-import type { Locale } from 'gt-i18n/internal';
+import type { LocaleKey } from 'gt-i18n/internal';
 import {
   getDictionaryEntry,
   isDictionaryValue,
@@ -12,7 +12,7 @@ import type {
 } from './types';
 
 export function lookupDictionaryEntry(
-  dictionariesSnapshot: Record<Locale, Dictionary>,
+  dictionariesSnapshot: Record<LocaleKey, Dictionary>,
   lookup: DictionaryLookup
 ): DictionaryEntrySnapshot {
   return getDictionaryEntry(
@@ -21,14 +21,14 @@ export function lookupDictionaryEntry(
 }
 
 export function lookupDictionaryObject(
-  dictionariesSnapshot: Record<Locale, Dictionary>,
+  dictionariesSnapshot: Record<LocaleKey, Dictionary>,
   lookup: DictionaryLookup
 ): DictionaryObjectSnapshot {
   return lookupDictionaryValue(dictionariesSnapshot, lookup);
 }
 
 function lookupDictionaryValue(
-  dictionariesSnapshot: Record<Locale, Dictionary>,
+  dictionariesSnapshot: Record<LocaleKey, Dictionary>,
   { locale, id }: DictionaryLookup
 ): DictionaryObjectSnapshot {
   const dictionary = dictionariesSnapshot[locale];

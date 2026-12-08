@@ -1,4 +1,4 @@
-import { Hash, Locale } from 'gt-i18n/internal';
+import { Hash, LocaleKey } from 'gt-i18n/internal';
 import type { Content } from '@generaltranslation/format';
 import {
   createDiagnosticMessage,
@@ -12,8 +12,8 @@ import { getReactI18nCache } from '../../i18n-cache/singleton-operations';
  * and a later lookup retries. TODO: perhaps move to /i18n for type generics
  */
 export async function getTranslationsSnapshot(
-  locale: Locale
-): Promise<Record<Locale, Record<Hash, Content>>> {
+  locale: LocaleKey
+): Promise<Record<LocaleKey, Record<Hash, Content>>> {
   const i18nCache = getReactI18nCache();
   try {
     return { [locale]: await i18nCache.loadTranslations(locale) };
@@ -28,7 +28,7 @@ export async function getTranslationsSnapshot(
  * caller that only waits for them. A failed load warns like
  * getTranslationsSnapshot, and a later lookup retries.
  */
-export async function preloadTranslations(locale: Locale): Promise<void> {
+export async function preloadTranslations(locale: LocaleKey): Promise<void> {
   try {
     await getReactI18nCache().getLookupTranslation(locale);
   } catch (error) {
@@ -36,7 +36,7 @@ export async function preloadTranslations(locale: Locale): Promise<void> {
   }
 }
 
-function createLoadWarning(locale: Locale, error: unknown): string {
+function createLoadWarning(locale: LocaleKey, error: unknown): string {
   return createDiagnosticMessage({
     source: '@generaltranslation/react-core',
     severity: 'Warning',

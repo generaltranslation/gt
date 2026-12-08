@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
 import { I18nStore } from '../i18n-store/I18nStore';
-import type { Locale, Hash } from 'gt-i18n/internal';
+import type { LocaleKey, Hash } from 'gt-i18n/internal';
 import type { Content } from '@generaltranslation/format';
 import { getGTContext } from './context';
 import type { OnMissingTranslation } from '../hooks/utils/missing-translation';
@@ -8,7 +8,7 @@ import type { OnMissingTranslation } from '../hooks/utils/missing-translation';
 export type InternalGTProviderProps = {
   children?: ReactNode;
   // For streaming translations to server
-  translations: Record<Locale, Record<Hash, Content>>;
+  translations: Record<LocaleKey, Record<Hash, Content>>;
   locale: string;
   setLocale: (locale: string) => void;
   i18nStore: I18nStore;

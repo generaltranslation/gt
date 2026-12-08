@@ -1,4 +1,4 @@
-import { Hash, Locale, createGlobalSingleton } from 'gt-i18n/internal';
+import { Hash, LocaleKey, createGlobalSingleton } from 'gt-i18n/internal';
 import type { Content } from '@generaltranslation/format';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { createContext, useContext, type Context } from 'react';
@@ -12,7 +12,7 @@ type GTContextType = {
    * In SPA mode, these won't be accessible and translations
    * can be accessed via useSyncExternalStore() directly
    */
-  translationsSnapshot: Record<Locale, Record<Hash, Content>>;
+  translationsSnapshot: Record<LocaleKey, Record<Hash, Content>>;
   /**
    * I18nStore allows us to sync state updates in ConditionStore and I18nCache
    * with renders

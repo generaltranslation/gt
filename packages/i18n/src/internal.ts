@@ -63,5 +63,5 @@ export type {
 } from './translation-functions/types/options';
 export type {
   Hash,
-  Locale,
+  LocaleKey,
 } from './i18n-cache/translations-manager/TranslationsCache';
