@@ -41,6 +41,7 @@ export { useMessages, useGT } from './server-dir/buildtime/getGT';
 
 export { Client_LocaleSelector as LocaleSelector } from './utils/client-boundary';
 export { Client_RegionSelector as RegionSelector } from './utils/client-boundary';
+export { Client_GTSegment as GTSegment } from './utils/client-boundary';
 
 // ===== other ===== //
 
@@ -118,3 +119,4 @@ export { isLocaleSupported } from './request/localeValidation';
 // ===== Types ===== //
 export type { GT, GTOptions, M, Msg, Part, Placeholder } from 'gt-i18n';
 export type { WithGTServerSideProps, WithGTStaticProps };
+export type { GTSegmentProps } from 'gt-react';

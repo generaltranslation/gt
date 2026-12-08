@@ -24,6 +24,7 @@ export {
   DateTime,
   Derive,
   GTProvider,
+  GTSegment,
   GtInternalTranslateJsx,
   GtInternalVar,
   T,
@@ -77,3 +78,4 @@ export { isLocaleSupported } from './request/localeValidation';
 
 // ===== Types ===== //
 export type { GT, GTOptions, M, Msg, Part, Placeholder } from 'gt-i18n';
+export type { GTSegmentProps } from 'gt-react';

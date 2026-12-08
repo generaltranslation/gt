@@ -87,7 +87,8 @@ function getExportedNames(entryPath: string): {
       }
     }
   }
-  return { values: values.sort(), types: types.sort() };
+  // An overloaded function is one export.
+  return { values: [...new Set(values)].sort(), types: types.sort() };
 }
 
 type TypedTargets = Record<'import' | 'default', { types: string }>;
@@ -247,6 +248,7 @@ describe('gt-next package exports', () => {
     'DateTime',
     'Derive',
     'GTProvider',
+    'GTSegment',
     'GtInternalTranslateJsx',
     'GtInternalVar',
     'LocaleSelector',

@@ -53,12 +53,26 @@ describe('compat GTProvider', () => {
 
     const element = await GTProvider({ children: 'content' });
 
-    expect(mockGetGTProviderProps).toHaveBeenCalledWith('fr');
+    expect(mockGetGTProviderProps).toHaveBeenCalledWith('fr', {
+      translations: undefined,
+    });
     expect(mockLoadDictionaries).toHaveBeenCalledWith('fr');
     expect(React.isValidElement(element)).toBe(true);
     expect(element).toMatchObject({
       type: mockClientGTProvider,
       props: { ...providerProps, dictionaries, children: 'content' },
+    });
+  });
+
+  it('passes translations={false} on, so the browser is sent no translations', async () => {
+    mockGetGTProviderProps.mockResolvedValue({ locale: 'fr' });
+    mockLoadDictionaries.mockResolvedValue({});
+    const { GTProvider } = await import('../GTProvider');
+
+    await GTProvider({ children: 'content', translations: false });
+
+    expect(mockGetGTProviderProps).toHaveBeenCalledWith('fr', {
+      translations: false,
     });
   });
 

@@ -174,3 +174,19 @@ describe('lookupTranslation', () => {
     expect(lookupTranslation(undefined, throwingLookup)).toBeUndefined();
   });
 });
+
+describe('I18nStore of a provider that holds part of a locale', () => {
+  it('reads the shared cache only for what it has translated itself', async () => {
+    resetGTGlobals();
+    initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr'] });
+    setReactI18nCache({
+      lookupTranslation: () => 'Bonjour',
+      lookupTranslationWithFallback: async () => 'Bonjour',
+    } as unknown as ReactI18nCache);
+    const store = new I18nStore(true);
+
+    expect(store.getTranslateSnapshot(lookup, {})).toBeUndefined();
+    await store.translate(lookup);
+    expect(store.getTranslateSnapshot(lookup, {})).toBe('Bonjour');
+  });
+});

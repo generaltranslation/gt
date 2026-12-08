@@ -64,6 +64,7 @@ export {
   Var,
   N,
   Num,
+  GTSegment,
 } from '@generaltranslation/react-core/components';
 
 export async function Tx(_props: TxProps): Promise<ReactNode> {
@@ -120,5 +121,6 @@ export type {
   GTProviderProps,
   SharedGTProviderProps,
 } from './provider/GTProviderProps';
+export type { GTSegmentProps } from '@generaltranslation/react-core/components';
 export { GtInternalRuntimeTranslateJsx } from 'gt-i18n/internal';
 export type { GT, GTOptions, M, Msg, Part, Placeholder } from 'gt-i18n';
