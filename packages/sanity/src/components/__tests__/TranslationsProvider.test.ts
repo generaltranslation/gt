@@ -414,20 +414,8 @@ describe('Save Local Edits', () => {
 
   test('does not import a locale while local edits are being saved', async () => {
     useClient([page('page-en', 'en')]);
-    vi.spyOn(api, 'createBranch').mockResolvedValue({
-      branch: { id: 'b' },
-    } as Awaited<ReturnType<typeof api.createBranch>>);
-    vi.spyOn(api, 'queryFileData').mockResolvedValue({
-      translatedFiles: [
-        {
-          branchId: 'b',
-          fileId: 'page-en',
-          versionId: 'r1',
-          locale: 'fr',
-          completedAt: '2026-01-01T00:00:00Z',
-        },
-      ],
-    } as Awaited<ReturnType<typeof api.queryFileData>>);
+    mocks.getDefaultBranchId.mockResolvedValue('b');
+    reportCompleted('2026-01-01T00:00:00Z');
     const emptySave = {
       capturedCount: 0,
       documentCount: 0,
@@ -497,7 +485,7 @@ describe('Save Local Edits', () => {
       unconfirmedCount: 1,
       saved: [],
     });
-    mocks.createJobs.mockResolvedValue({ jobData: {}, locales: ['fr'] });
+    mocks.createJobs.mockResolvedValue({ jobs: [] });
 
     await renderProvider(page('page-en', 'en'));
     await act(async () => latest!.setPreserveExistingTranslations(true));
@@ -516,21 +504,11 @@ describe('Save Local Edits', () => {
 
   test('does not import a locale while existing translations are being uploaded', async () => {
     useClient([page('page-en', 'en')]);
-    vi.spyOn(api, 'createBranch').mockResolvedValue({
-      branch: { id: 'b' },
-    } as Awaited<ReturnType<typeof api.createBranch>>);
-    vi.spyOn(api, 'queryFileData').mockResolvedValue({
-      translatedFiles: [
-        {
-          branchId: 'b',
-          fileId: 'page-en',
-          versionId: 'r1',
-          locale: 'fr',
-          completedAt: '2026-01-01T00:00:00Z',
-        },
-      ],
-    } as Awaited<ReturnType<typeof api.queryFileData>>);
-    let finishUpload: (value: { uploadedFiles: [] }) => void = () => {};
+    mocks.getDefaultBranchId.mockResolvedValue('b');
+    reportCompleted('2026-01-01T00:00:00Z');
+    let finishUpload: (
+      value: ReturnType<typeof uploadResult>
+    ) => void = () => {};
     mocks.uploadFiles.mockReturnValue(
       new Promise((resolve) => {
         finishUpload = resolve;
@@ -551,14 +529,16 @@ describe('Save Local Edits', () => {
     expect(mocks.downloadTranslations).not.toHaveBeenCalled();
 
     await act(async () => {
-      finishUpload({ uploadedFiles: [] });
+      finishUpload(uploadResult([]));
       await upload;
     });
   });
 
   test('does not save while another write is running, and saves once it finishes', async () => {
     useClient([page('page-en', 'en')]);
-    let finishUpload: (value: { uploadedFiles: [] }) => void = () => {};
+    let finishUpload: (
+      value: ReturnType<typeof uploadResult>
+    ) => void = () => {};
     mocks.uploadFiles.mockReturnValue(
       new Promise((resolve) => {
         finishUpload = resolve;
@@ -576,7 +556,7 @@ describe('Save Local Edits', () => {
     expect(mocks.captureExistingTranslations).not.toHaveBeenCalled();
 
     await act(async () => {
-      finishUpload({ uploadedFiles: [] });
+      finishUpload(uploadResult([]));
       await upload;
     });
     expect(latest!.isWriteRunning).toBe(false);
@@ -587,20 +567,8 @@ describe('Save Local Edits', () => {
 
   test('does not save or upload while a single locale is being imported', async () => {
     useClient([page('page-en', 'en')]);
-    vi.spyOn(api, 'createBranch').mockResolvedValue({
-      branch: { id: 'b' },
-    } as Awaited<ReturnType<typeof api.createBranch>>);
-    vi.spyOn(api, 'queryFileData').mockResolvedValue({
-      translatedFiles: [
-        {
-          branchId: 'b',
-          fileId: 'page-en',
-          versionId: 'r1',
-          locale: 'fr',
-          completedAt: '2026-01-01T00:00:00Z',
-        },
-      ],
-    } as Awaited<ReturnType<typeof api.queryFileData>>);
+    mocks.getDefaultBranchId.mockResolvedValue('b');
+    reportCompleted('2026-01-01T00:00:00Z');
     let finishDownload: (files: []) => void = () => {};
     mocks.downloadTranslations.mockReturnValue(
       new Promise((resolve) => {
