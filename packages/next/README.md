@@ -40,4 +40,8 @@ export default function Page() {
 }
 ```
 
+## Translating outside components
+
+In components, use `<T>` and the hooks, and in async Server Components `await getGT()` from `gt-next/server`. In browser code outside components, such as an event handler or a store, take what a hook returned: write the message with `msg()` where it is defined, and render it with `m` from `useMessages()` in the component that shows it. This package has no exported `t` or `m`: the locale belongs to the request on the server and to the provider in the browser.
+
 See the [full documentation](https://generaltranslation.com/docs/next) for guides and API reference.
