@@ -2,8 +2,8 @@ export const BABEL_PLUGIN_SUPPORT = '17.0.0';
 
 export const SWC_PLUGIN_SUPPORT = '16.1.0';
 
-// Next.js 16.4.0 changed its swc_plugin_runner ABI, so each side of this version needs its own wasm build.
-export const SWC_PLUGIN_CURRENT_ABI_SUPPORT = '16.4.0';
+// Next.js changed its swc_plugin_runner ABI (33 to 34) in this canary, so each side of it needs its own wasm build.
+export const SWC_PLUGIN_CURRENT_ABI_SUPPORT = '16.4.0-canary.15';
 export const SWC_PLUGIN_CURRENT_WASM = 'gt_swc_plugin.wasm';
 export const SWC_PLUGIN_LEGACY_WASM = 'gt_swc_plugin_legacy.wasm';
 

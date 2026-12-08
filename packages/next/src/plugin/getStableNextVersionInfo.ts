@@ -117,6 +117,45 @@ export const swcPluginCompatible = comparePackageVersion(
   SWC_PLUGIN_SUPPORT
 );
 
+function compareIdentifiers(a: string[], b: string[]): number {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if (a[i] === undefined) return -1;
+    if (b[i] === undefined) return 1;
+    if (a[i] === b[i]) continue;
+    const aNumeric = /^\d+$/.test(a[i]);
+    const bNumeric = /^\d+$/.test(b[i]);
+    if (aNumeric && bNumeric) return Number(a[i]) - Number(b[i]);
+    if (aNumeric !== bNumeric) return aNumeric ? -1 : 1;
+    return a[i] < b[i] ? -1 : 1;
+  }
+  return 0;
+}
+
+/**
+ * Compare two versions with semver precedence, where a prerelease sorts before its release.
+ *
+ * @param a - The first version.
+ * @param b - The second version.
+ * @returns True if a is greater than or equal to b, false otherwise.
+ */
+function comparePrereleaseVersion(a: string, b: string): boolean {
+  const [aRelease, ...aPrerelease] = a.split('+')[0].split('-');
+  const [bRelease, ...bPrerelease] = b.split('+')[0].split('-');
+  const releaseDifference = compareIdentifiers(
+    aRelease.split('.'),
+    bRelease.split('.')
+  );
+  if (releaseDifference !== 0) return releaseDifference > 0;
+  if (!aPrerelease.length) return true;
+  if (!bPrerelease.length) return false;
+  return (
+    compareIdentifiers(
+      aPrerelease.join('-').split('.'),
+      bPrerelease.join('-').split('.')
+    ) >= 0
+  );
+}
+
 /**
  * Pick the SWC plugin build whose swc_core ABI matches a Next.js version.
  *
@@ -124,7 +163,7 @@ export const swcPluginCompatible = comparePackageVersion(
  * @returns The wasm file name, relative to the gt-next dist directory.
  */
 export function getSwcPluginWasmFileName(nextVersion: string): string {
-  return comparePackageVersion(nextVersion, SWC_PLUGIN_CURRENT_ABI_SUPPORT)
+  return comparePrereleaseVersion(nextVersion, SWC_PLUGIN_CURRENT_ABI_SUPPORT)
     ? SWC_PLUGIN_CURRENT_WASM
     : SWC_PLUGIN_LEGACY_WASM;
 }
