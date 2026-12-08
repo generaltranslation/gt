@@ -1078,7 +1078,7 @@ describe('withGTConfig', () => {
 
         const result = withGTConfig(
           {},
-          { experimentalCompilerOptions: { type: 'swc' } }
+          { defaultLocale: 'en', experimentalCompilerOptions: { type: 'swc' } }
         );
 
         const [[pluginPath]] = result.experimental!.swcPlugins!;
