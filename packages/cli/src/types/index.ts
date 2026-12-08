@@ -238,7 +238,6 @@ export type Settings = {
   runtimeCredentials: { projectId: string | undefined; hasApiKey: boolean };
   defaultLocale: string;
   locales: string[];
-  dictionary?: string; // path to the source dictionary file (gt.config.json `dictionary` key)
   customMapping?: CustomMapping;
   files: {
     resolvedPaths: ResolvedFiles; // Absolute resolved paths for the default locale
@@ -268,6 +267,7 @@ export type Settings = {
   | 'omitConfigIds'
   | '_versionId'
   | '_branchId'
+  | 'dictionary'
   | 'src'
   | 'framework'
   | 'modelProvider'
