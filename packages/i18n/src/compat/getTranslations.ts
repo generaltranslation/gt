@@ -5,7 +5,7 @@ import { renderDictionaryEntry } from './renderDictionaryEntry';
 import { renderDictionaryObject } from './renderDictionaryObject';
 import { resolveDictionaryLookupOptions } from './dictionary-helpers';
 import type { DictionaryObjectTranslation, TFunctionType } from './types';
-import { getWritableConditionStore } from '../condition-store/singleton-operations';
+import { getConditionStore } from '../condition-store/singleton-operations';
 import { getDictionaryManager } from './singleton-operations';
 
 /**
@@ -18,7 +18,7 @@ import { getDictionaryManager } from './singleton-operations';
  * const title = await t('page.title');
  */
 export async function getTranslations(rootId?: string): Promise<TFunctionType> {
-  const conditionStore = getWritableConditionStore();
+  const conditionStore = getConditionStore();
   const locale = conditionStore.getLocale();
   return getTranslationsInternal({ locale, rootId });
 }

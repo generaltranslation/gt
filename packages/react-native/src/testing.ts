@@ -2,7 +2,7 @@
 // This one loads none of it, so tests in Node can map `gt-react-native` to it.
 // Each name here takes whatever the real one takes and reads only what it uses.
 import {
-  getReadonlyConditionStore,
+  getConditionStore,
   initializeGTForTesting as initializeGT,
 } from '@generaltranslation/react-core/pure';
 import { createElement, Fragment } from 'react';
@@ -78,7 +78,7 @@ export function getLocaleFromNativeStore(_key?: string): string | null {
 
 /** The locale `initializeGT()` renders: there is no device to ask. */
 export function getLocale(_params?: GetLocaleParams): string {
-  return getReadonlyConditionStore().getLocale();
+  return getConditionStore().getLocale();
 }
 
 /** There is no device to ask. */

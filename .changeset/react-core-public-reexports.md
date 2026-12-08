@@ -6,7 +6,7 @@
 
 - `msg`, `mFallback` (now `mSource`), `getDefaultLocale`, `getLocaleProperties`, `getLocales`, `resolveCanonicalLocale`, `getVersionId`: import from `gt-i18n`, which also exports the other message helpers (`derive`, `plural`, `select`, `ordinal`, `part`, `num`, `n`, `date`) and their types.
 - `declareVar`, `decodeVars`, the `derive` that returns its argument, `decodeMsg`, `decodeOptions`, `gtFallback` and the types `GTTranslationOptions`, `GTFunctionType`, `MFunctionType`, `RuntimeTranslationOptions`: removed with the string functions (see the tagged-template API changeset).
-- `ReadonlyConditionStore`: import from `gt-i18n/internal`.
+- `ReadonlyConditionStore`: import `ConditionStore` from `gt-i18n/internal`.
 - `defaultLocaleCookieName`, `defaultResetLocaleCookieName`: import from `gt-i18n/internal/cookies`.
 - Type `GTProp`: import from `@generaltranslation/format`.
 

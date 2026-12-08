@@ -15,8 +15,8 @@ import {
 } from 'react';
 import { onLocaleChange, setLocale as setStoreLocale } from 'gt-i18n';
 import {
-  getReadonlyConditionStore,
-  isReadonlyConditionStoreInitialized,
+  getConditionStore,
+  isConditionStoreInitialized,
 } from '../condition-store/singleton-operations';
 import { getReactI18nCache } from '../i18n-cache/singleton-operations';
 import {
@@ -59,9 +59,7 @@ const subscribeToNothing = () => () => undefined;
 const readNothing = () => undefined;
 // Undefined where no store was set up: the provider then renders the default locale unless it is given one.
 const readStore = () =>
-  isReadonlyConditionStoreInitialized()
-    ? getReadonlyConditionStore()
-    : undefined;
+  isConditionStoreInitialized() ? getConditionStore() : undefined;
 const readLocale = () => readStore()?.getLocale();
 // One object, so the provider below does not see new translations on every render.
 const NO_TRANSLATIONS: Translations = {};

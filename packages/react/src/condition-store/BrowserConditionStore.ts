@@ -2,8 +2,8 @@ import { getI18nConfig } from '@generaltranslation/react-core/pure';
 import { defaultResetLocaleCookieName } from 'gt-i18n/internal/cookies';
 import {
   LocaleCandidates,
-  WritableConditionStoreInterface,
-  type WritableConditionStoreParams,
+  ConditionStoreInterface,
+  type ConditionStoreParams,
 } from 'gt-i18n/internal';
 import { getCookieValue, setCookieValue } from './cookies';
 import {
@@ -21,7 +21,7 @@ export type ReloadType = (state: SerializedBrowserConditionStoreState) => void;
  * The configuration for the BrowserConditionStore
  * @param {GetLocale} getLocale - The function to get the locale
  */
-export type BrowserConditionStoreParams = WritableConditionStoreParams & {
+export type BrowserConditionStoreParams = ConditionStoreParams & {
   _getLocale?: GetLocale;
   _reload?: ReloadType;
 };
@@ -29,7 +29,7 @@ export type BrowserConditionStoreParams = WritableConditionStoreParams & {
 /**
  * Condition store implementation for Browser.
  */
-export class BrowserConditionStore implements WritableConditionStoreInterface {
+export class BrowserConditionStore implements ConditionStoreInterface {
   readonly changesExternally = true;
   private customReload: ReloadType;
   private customGetLocale?: GetLocale;

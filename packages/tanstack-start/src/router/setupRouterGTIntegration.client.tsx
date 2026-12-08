@@ -1,5 +1,5 @@
 import { createOrUpdateBrowserConditionStore } from 'gt-react';
-import { getReadonlyConditionStore } from '@generaltranslation/react-core/pure';
+import { getConditionStore } from '@generaltranslation/react-core/pure';
 import { GTProvider } from '../provider/GTProvider.client';
 import {
   getRouterLocaleRewrite,
@@ -47,7 +47,7 @@ export function integrateRouter<State extends GTRouterState>(
     loadState,
   }: Pick<Parameters<typeof createGTRouterWrap<State>>[0], 'Provider'> & {
     loadState: (
-      conditionStore: ReturnType<typeof getReadonlyConditionStore>
+      conditionStore: ReturnType<typeof getConditionStore>
     ) => Promise<State>;
   }
 ): void {
@@ -60,7 +60,7 @@ export function integrateRouter<State extends GTRouterState>(
     Wrap: router.options.Wrap,
     Provider,
     // The visitor's state, for client-only roots (ssr: false) and SPA shells.
-    loadState: () => loadState(getReadonlyConditionStore()),
+    loadState: () => loadState(getConditionStore()),
   });
   const options: Partial<GTRouterOptions> = {
     // Apply the server's locale first, so the app's hydrate callback and the
@@ -76,7 +76,7 @@ export function integrateRouter<State extends GTRouterState>(
         // A static host can't redirect to the visitor's locale like the
         // server does.
         if (rewrite) {
-          replaceWithLocaleURL(router, getReadonlyConditionStore().getLocale());
+          replaceWithLocaleURL(router, getConditionStore().getLocale());
         }
         await gt.load().catch(() => undefined);
       } else if (dehydrated?.gt) {
@@ -91,9 +91,7 @@ export function integrateRouter<State extends GTRouterState>(
   // Installed now rather than in hydrate: Router parses the initial location
   // through the rewrite before hydrating.
   const rewrite = localeRewrite
-    ? getRouterLocaleRewrite(router, () =>
-        getReadonlyConditionStore().getLocale()
-      )
+    ? getRouterLocaleRewrite(router, () => getConditionStore().getLocale())
     : undefined;
   if (rewrite) options.rewrite = rewrite;
   router.update(options);

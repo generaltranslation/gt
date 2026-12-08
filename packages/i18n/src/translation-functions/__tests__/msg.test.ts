@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashSource } from 'generaltranslation/id';
-import { setWritableConditionStore } from '../../condition-store/singleton-operations';
+import { setConditionStore } from '../../condition-store/singleton-operations';
 import { I18nCache } from '../../i18n-cache/I18nCache';
 import { setI18nCache } from '../../i18n-cache/singleton-operations';
 import { initializeI18nConfig } from '../../i18n-config/singleton-operations';
@@ -43,7 +43,7 @@ function setup(fr: Record<string, unknown> = {}, locale = 'fr') {
       ),
     })
   );
-  setWritableConditionStore({ getLocale: () => locale });
+  setConditionStore({ getLocale: () => locale });
   return getMessages({ locale });
 }
 

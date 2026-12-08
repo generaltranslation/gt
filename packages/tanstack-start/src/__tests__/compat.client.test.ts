@@ -28,7 +28,7 @@ vi.mock('../setup/initializeGT.client', () => ({}));
 vi.mock('gt-react', () => ({}));
 
 vi.mock('@generaltranslation/react-core/pure', () => ({
-  getReadonlyConditionStore: () => mockClientConditionStore,
+  getConditionStore: () => mockClientConditionStore,
 }));
 
 vi.mock('gt-i18n/internal', () => ({

@@ -1,6 +1,6 @@
 import { getRequest } from '@tanstack/react-start/server';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
-import type { ReadonlyConditionStoreInterface } from 'gt-i18n/internal';
+import type { ConditionStoreInterface } from 'gt-i18n/internal';
 import { resolveRequestConditions } from '../functions/requestConditions';
 import type { InitializeGTParams } from '../types/InitializeGTParams';
 
@@ -20,7 +20,7 @@ const missingRequestScopeError = createDiagnosticMessage({
  * Read-only ConditionStore that resolves each TanStack Start request's
  * conditions once, from Start's own request context.
  */
-export class AsyncLocalConditionStore implements ReadonlyConditionStoreInterface {
+export class AsyncLocalConditionStore implements ConditionStoreInterface {
   private readonly requestConditions = new WeakMap<
     Request,
     RequestConditions

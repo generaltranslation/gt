@@ -1,10 +1,6 @@
 import type { Content } from '@generaltranslation/format';
-import {
-  ReadonlyConditionStore,
-  type Hash,
-  type Locale,
-} from 'gt-i18n/internal';
-import { setReadonlyConditionStore } from '../condition-store/singleton-operations';
+import type { Hash, Locale } from 'gt-i18n/internal';
+import { setConditionStore } from '../condition-store/singleton-operations';
 import { ReactI18nCache } from '../i18n-cache/ReactI18nCache';
 import { setReactI18nCache } from '../i18n-cache/singleton-operations';
 import { I18nStore } from '../i18n-store/I18nStore';
@@ -38,7 +34,7 @@ export function initializeGTForTesting(
     // Left out from JavaScript, the config gets the error of one with no default locale.
   } = config ?? ({} as InitializeGTForTestingParams);
   // Hooks read the store below when there is no provider, as in a client-rendered app.
-  initializeI18nConfig(
+  const i18nConfig = initializeI18nConfig(
     {
       defaultLocale,
       locales: locale === undefined ? undefined : [locale],
@@ -55,8 +51,10 @@ export function initializeGTForTesting(
     translations as Record<Locale, Record<Hash, Content>>
   );
   setReactI18nCache(i18nCache);
-  setReadonlyConditionStore(
-    new ReadonlyConditionStore({ locale: locale ?? defaultLocale })
+  // One locale for each setup: setLocale() does nothing, and a test sets GT up again to render another.
+  const fixedLocale = i18nConfig.resolveSupportedLocale(
+    locale ?? defaultLocale
   );
+  setConditionStore({ getLocale: () => fixedLocale, setLocale: () => {} });
   setI18nStore(new I18nStore());
 }

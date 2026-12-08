@@ -1,6 +1,6 @@
 import {
   markStartedInSource,
-  WritableConditionStore,
+  ConditionStore,
   type LocaleCandidates,
 } from 'gt-i18n/internal';
 import { getI18nConfig } from '../setup/i18nConfig';
@@ -15,7 +15,7 @@ export type Conditions = {
  * the web's cookies. A subclass says where the platform keeps them: cookies
  * in a browser, native storage in an app.
  */
-export abstract class StoredConditionStore extends WritableConditionStore {
+export abstract class StoredConditionStore extends ConditionStore {
   /** The locale saved under `name`, then the platform's own languages. */
   protected abstract readLocale(name: string): LocaleCandidates;
   protected abstract write(name: string, value: string): void;

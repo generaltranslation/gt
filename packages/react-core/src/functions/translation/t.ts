@@ -6,7 +6,7 @@ import {
   renderCachedMessage,
   type PrecomputedMessage,
 } from 'gt-i18n/internal';
-import { getReadonlyConditionStore } from '../../condition-store/singleton-operations';
+import { getConditionStore } from '../../condition-store/singleton-operations';
 import { getI18nConfig } from '../../setup/i18nConfig';
 import { isSpa, reportServerRenderedUse } from './spaOnly';
 
@@ -16,7 +16,7 @@ type PrecomputedValues = Parameters<typeof renderCachedMessage>[1];
 type PrecomputedFormats = Parameters<typeof renderCachedMessage>[2];
 
 const gt = /* @__PURE__ */ createGT({
-  getLocale: () => getReadonlyConditionStore().getLocale(),
+  getLocale: () => getConditionStore().getLocale(),
 }) as unknown as LooseGT;
 
 // Outside an SPA, t renders the source once the misuse is reported.
@@ -87,7 +87,7 @@ export const t = ((
       first,
       holes[0] as PrecomputedValues,
       holes[1] as PrecomputedFormats,
-      getReadonlyConditionStore().getLocale()
+      getConditionStore().getLocale()
     );
   }
   if (Array.isArray(first)) {

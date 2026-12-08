@@ -6,7 +6,7 @@ export { parseLocale } from './functions/parseLocale';
 
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import type { CustomMapping } from '@generaltranslation/format';
-import { getReadonlyConditionStore } from '@generaltranslation/react-core/pure';
+import { getConditionStore } from '@generaltranslation/react-core/pure';
 import { getGT, getI18nConfig, getMessages } from 'gt-i18n/internal';
 import { getLocale, type GT, type M } from 'gt-i18n';
 import { use } from 'react';
@@ -50,11 +50,11 @@ export {
 
 /** Returns a GT bound to the request locale once its translations load. */
 export function useGT(): GT {
-  return use(getGT({ locale: getReadonlyConditionStore().getLocale() }));
+  return use(getGT({ locale: getConditionStore().getLocale() }));
 }
 /** Returns an m bound to the request locale once its translations load. */
 export function useMessages(): M {
-  return use(getMessages({ locale: getReadonlyConditionStore().getLocale() }));
+  return use(getMessages({ locale: getConditionStore().getLocale() }));
 }
 export function useLocale() {
   return getLocale();

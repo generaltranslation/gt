@@ -5,13 +5,10 @@ import {
   type ReactNode,
 } from 'react';
 import { getTranslationsSnapshot } from '@generaltranslation/react-core/pure';
-import type { ReadonlyConditionStoreInterface } from 'gt-i18n/internal';
+import type { ConditionStoreInterface } from 'gt-i18n/internal';
 import type { GTRouterState } from './types';
 
-export type GTConditionSource = Pick<
-  ReadonlyConditionStoreInterface,
-  'getLocale'
->;
+export type GTConditionSource = Pick<ConditionStoreInterface, 'getLocale'>;
 
 export async function readGTRouterState(
   conditionStore: GTConditionSource
