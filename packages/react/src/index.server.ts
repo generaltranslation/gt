@@ -1,6 +1,5 @@
 'use client';
 
-import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import type { ReactNode } from 'react';
 import type { TxProps } from './utils/TxProps';
 
@@ -12,23 +11,6 @@ export { initializeGTSRA as initializeGT } from './setup/initializeGTSRA';
 export { parseLocale } from './functions/parseLocale';
 export { useLocaleSelector } from './components/useLocaleSelector';
 export { useRegionSelector } from './components/useRegionSelector';
-
-type CreateOrUpdateBrowserConditionStore =
-  typeof import('./condition-store/createBrowserConditionStore').createOrUpdateBrowserConditionStore;
-
-const createBrowserConditionStoreServerError = createDiagnosticMessage({
-  source: 'gt-react',
-  severity: 'Error',
-  whatHappened:
-    'createOrUpdateBrowserConditionStore() cannot be called from the server runtime entry point',
-  why: 'createOrUpdateBrowserConditionStore() initializes browser-only condition state.',
-  fix: 'Call createOrUpdateBrowserConditionStore() from the browser runtime entry point.',
-});
-
-export const createOrUpdateBrowserConditionStore: CreateOrUpdateBrowserConditionStore =
-  () => {
-    throw new Error(createBrowserConditionStoreServerError);
-  };
 
 // ===== Components ===== //
 export { GTProvider } from './provider/GTProvider.server';
