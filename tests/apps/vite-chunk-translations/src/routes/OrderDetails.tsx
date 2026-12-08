@@ -1,4 +1,4 @@
-import { t } from 'gt-react';
+import { t } from 'gt-react/spa';
 import { glossaryTitle } from '../shared/Glossary';
 import { OrderLines } from '../shared/OrderLines';
 

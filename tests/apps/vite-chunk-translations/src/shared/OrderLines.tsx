@@ -1,4 +1,4 @@
-import { t } from 'gt-react';
+import { t } from 'gt-react/spa';
 
 // Only the Orders route and the panel it opens import this module, so the
 // bundler keeps it in the route's chunk, and the panel's chunk imports the

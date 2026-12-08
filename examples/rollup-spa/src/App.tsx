@@ -1,4 +1,5 @@
-import { LocaleSelector, T, Var, t, useLocale } from 'gt-react';
+import { LocaleSelector, T, Var, useLocale } from 'gt-react';
+import { t } from 'gt-react/spa';
 
 // A module-level t`...` string. t() works only in client-rendered (SPA) apps
 // like this one. Switching locales reloads the page, so this line

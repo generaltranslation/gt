@@ -81,6 +81,14 @@ describe('GTProvider', () => {
   let container: HTMLDivElement;
   const shown = () => container.textContent;
 
+  /** As the app starting: the setup reads what native storage holds when it creates the condition store. */
+  const setUp = () =>
+    initializeGT({
+      defaultLocale: 'en',
+      locales: ['en', 'de', 'es', 'fr'],
+      loadTranslations,
+    });
+
   async function render(props: { locale?: string; region?: string } = {}) {
     await act(async () => {
       root.render(
@@ -102,11 +110,7 @@ describe('GTProvider', () => {
     held.clear();
     hold = false;
     loadTranslations.mockClear();
-    initializeGT({
-      defaultLocale: 'en',
-      locales: ['en', 'de', 'es', 'fr'],
-      loadTranslations,
-    });
+    setUp();
     container = document.createElement('div');
     root = createRoot(container);
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -127,9 +131,11 @@ describe('GTProvider', () => {
     await act(async () => held.get('de')!());
     expect(shown()).toBe('de:undefined:Speichern');
 
+    // As the app starting again, with a locale saved.
     native.store.set(localeStoreKey, 'fr');
     hold = false;
     await act(async () => root.unmount());
+    setUp();
     root = createRoot(container);
     await render();
     expect(shown()).toBe('fr:undefined:Enregistrer');
@@ -198,6 +204,7 @@ describe('GTProvider', () => {
 
   it('keeps a region cleared when native storage writes late', async () => {
     native.store.set(regionStoreKey, 'US');
+    setUp();
     await render();
     expect(shown()).toBe('de:US:Speichern');
     native.late = true;
@@ -208,15 +215,17 @@ describe('GTProvider', () => {
     native.pending.forEach((write) => write());
     expect(native.store.get(regionStoreKey)).toBe('');
   });
-  it('gives getLocale() the saved locale, whatever a provider is told to render', async () => {
+  it('gives getLocale() the locale of the store, whatever a provider is told to render, and the saved one where it is asked for', async () => {
     native.store.set(localeStoreKey, 'es');
+    setUp();
     expect(getLocale()).toBe('es');
 
     await render({ locale: 'fr' });
 
     expect(shown()).toBe('fr:undefined:Enregistrer');
     expect(getLocale()).toBe('es');
-    expect(getLocale({ localeStoreKey })).toBe('es');
+    native.store.set(localeStoreKey, 'de');
+    expect(getLocale({ localeStoreKey })).toBe('de');
   });
 
   it('saves that translation is off, and starts that way the next time', async () => {

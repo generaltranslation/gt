@@ -1,5 +1,6 @@
 import { getWritableConditionStore } from '../condition-store/singleton-operations';
 import { getI18nCache } from '../i18n-cache/singleton-operations';
+import type { WritableConditionStoreInterface } from '../i18n-cache/types';
 import type { LocaleCandidates } from '../i18n-config/I18nConfig';
 import { getI18nConfig } from '../i18n-config/singleton-operations';
 import { getLocaleChanges, tellListeners } from './localeChanges';
@@ -19,8 +20,18 @@ import { getLocaleChanges, tellListeners } from './localeChanges';
 export async function setLocale(
   locale: NonNullable<LocaleCandidates>
 ): Promise<void> {
-  const nextLocale = getI18nConfig().resolveSupportedLocale(locale);
-  const conditionStore = getWritableConditionStore();
+  const i18nConfig = getI18nConfig();
+  const nextLocale = i18nConfig.resolveSupportedLocale(locale);
+  const conditionStore: WritableConditionStoreInterface =
+    getWritableConditionStore();
+  if (conditionStore.changesExternally) {
+    // Compared as the config reads both, so no spelling of the locale the store has asks for a change.
+    const current = i18nConfig.resolveSupportedLocale(
+      conditionStore.getLocale()
+    );
+    if (current !== nextLocale) conditionStore.setLocale(nextLocale);
+    return;
+  }
   const changes = getLocaleChanges();
   const change = ++changes.latest;
   await getI18nCache().ensureTranslations(nextLocale);

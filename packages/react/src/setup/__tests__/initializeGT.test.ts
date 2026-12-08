@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getReactI18nCache, t } from '@generaltranslation/react-core/pure';
 import { hashSource } from 'generaltranslation/id';
+import { getLocale, onLocaleChange, setLocale } from 'gt-i18n';
 import { createLookupOptions, hashContent } from 'gt-i18n/internal';
 import { initializeGTSPA } from '../initializeGTSPA';
 import { initializeGTSRA } from '../initializeGTSRA';
@@ -21,6 +22,44 @@ const createLoader = () => vi.fn(async () => ({ [helloHash]: 'Bonjour' }));
 function lookup(source: string) {
   return getReactI18nCache().lookupTranslation('fr', source, options);
 }
+
+describe('initializeGTSPA()', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(globalThis, '__generaltranslation');
+    vi.unstubAllGlobals();
+  });
+
+  it('saves a locale set outside components and reloads, as useSetLocale() does: the next start loads it', async () => {
+    Reflect.deleteProperty(globalThis, '__generaltranslation');
+    const cookies: string[] = [];
+    vi.stubGlobal('navigator', { languages: ['en'] });
+    vi.stubGlobal('document', {
+      get cookie() {
+        return cookies.join('; ');
+      },
+      set cookie(value: string) {
+        cookies.unshift(value.split(';')[0]!);
+      },
+    });
+    const reload = vi.fn();
+    vi.stubGlobal('window', { location: { reload } });
+    const loadTranslations = createLoader();
+    await initializeGTSPA({ ...config, loadTranslations });
+    const listener = vi.fn();
+    const stop = onLocaleChange(listener);
+
+    await setLocale(getLocale());
+    expect(reload).not.toHaveBeenCalled();
+
+    await setLocale('fr');
+    stop();
+
+    expect(getLocale()).toBe('fr');
+    expect(reload).toHaveBeenCalledOnce();
+    expect(loadTranslations).not.toHaveBeenCalled();
+    expect(listener).not.toHaveBeenCalled();
+  });
+});
 
 describe('translation cache expiry', () => {
   beforeEach(() => {

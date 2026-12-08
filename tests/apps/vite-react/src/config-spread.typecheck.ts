@@ -1,5 +1,5 @@
 import { vite as gtCompiler } from '@generaltranslation/compiler';
-import { initializeGTSPA } from 'gt-react';
+import { initializeGTSPA } from 'gt-react/spa';
 import gtConfig from './gt-config-with-optional-files.json';
 
 initializeGTSPA({});

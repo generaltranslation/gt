@@ -3,7 +3,6 @@
 import type { ReactNode } from 'react';
 import type { TxProps } from './utils/TxProps';
 
-export { initializeGTSPA } from './setup/initializeGTSPA';
 export { initializeGTSRAClient as initializeGT } from './setup/initializeGTSRAClient';
 export { createOrUpdateBrowserConditionStore } from './condition-store/createBrowserConditionStore';
 export { parseLocale } from './functions/parseLocale';
@@ -73,13 +72,14 @@ export {
   getLocales,
   resolveCanonicalLocale,
   getVersionId,
+  getLocale,
+  setLocale,
+  onLocaleChange,
 } from 'gt-i18n';
 export {
   getTranslationsSnapshot,
   getGT,
   getMessages,
-  t,
-  m,
 } from '@generaltranslation/react-core/pure';
 
 export type {

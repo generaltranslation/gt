@@ -1,4 +1,5 @@
-import { T, select, t } from 'gt-react';
+import { T, select } from 'gt-react';
+import { t } from 'gt-react/spa';
 import type { RouteProps } from '../App';
 import { Badge } from '../shared/Badge';
 import { Glossary } from '../shared/Glossary';

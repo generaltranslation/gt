@@ -16,8 +16,8 @@ const createNoConditionStoreError = (name: 'getGT' | 'getMessages') =>
     source: '@generaltranslation/react-core',
     severity: 'Error',
     whatHappened: `${name}() has no locale to read`,
-    why: 'no condition store is set up: a request has one on a server, and initializeGTSPA() creates one in the browser',
-    fix: `Under a <GTProvider>, only components know the locale: use ${name === 'getGT' ? 'useGT()' : 'useMessages()'} in a component, and pass what it returns to code outside components`,
+    why: 'no condition store is set up: initializeGT() creates one in the browser and in a native app, and a request has one on a server',
+    fix: `Call initializeGT() first. Where a server gives the provider its locale, only components know it: use ${name === 'getGT' ? 'useGT()' : 'useMessages()'} in a component, and pass what it returns to code outside components`,
   });
 
 async function loadParams(
@@ -36,8 +36,7 @@ async function loadParams(
 /**
  * Returns a `t` for the current locale once its translations have loaded,
  * for code outside components: the locale of the request on a server, and of
- * the app where no provider keeps it. Under a provider that keeps the locale,
- * only components know it: use `useGT()`.
+ * the app in the browser and in a native app.
  *
  * @example
  * const t = await getGT();
@@ -50,8 +49,6 @@ export async function getGT(): Promise<GT> {
 /**
  * Returns an `m`, which renders messages from `msg()`, for the current
  * locale once its translations have loaded, for code outside components.
- * Under a provider that keeps the locale, only components know it: use
- * `useMessages()`.
  *
  * @example
  * const m = await getMessages();

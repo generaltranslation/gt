@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState } from 'react';
-import { T, n, part, plural, t } from 'gt-react';
+import { T, n, part, plural } from 'gt-react';
+import { t } from 'gt-react/spa';
 import type { RouteProps } from '../App';
 import { Badge } from '../shared/Badge';
 import { Glossary } from '../shared/Glossary';

@@ -34,6 +34,7 @@ export type BrowserConditionStoreParams = WritableConditionStoreParams & {
  * Condition store implementation for Browser.
  */
 export class BrowserConditionStore implements WritableConditionStoreInterface {
+  readonly changesExternally = true;
   private customReload: ReloadType;
   private customGetLocale?: GetLocale;
   private customGetRegion?: GetRegion;

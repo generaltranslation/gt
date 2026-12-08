@@ -5,6 +5,7 @@
 export const GT_MESSAGE_IMPORT_SOURCES = [
   'gt-i18n',
   'gt-react',
+  'gt-react/spa',
   'gt-react-native',
   'gt-next',
   'gt-next/server',

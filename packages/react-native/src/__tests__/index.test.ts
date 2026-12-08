@@ -133,12 +133,6 @@ describe('gt-react-native package exports', () => {
 
   it('matches the gt-react client entry apart from platform-specific exports', async () => {
     const reactOnly = [
-      // They read a condition store, which React Native does not register: its provider keeps the locale.
-      't',
-      'm',
-      'getGT',
-      'getMessages',
-      'initializeGTSPA',
       'createOrUpdateBrowserConditionStore',
       // DOM UI and browser request parsing.
       'LocaleSelector',
@@ -150,11 +144,7 @@ describe('gt-react-native package exports', () => {
       'GtInternalVar',
       'GtInternalRuntimeTranslateJsx',
     ];
-    const reactNativeOnly = [
-      'getLocale',
-      'getLocaleFromNativeStore',
-      'getNativeLocales',
-    ];
+    const reactNativeOnly = ['getLocaleFromNativeStore', 'getNativeLocales'];
 
     const reactNative = await import('../index');
     const react = await import('../../../react/src/index.client');
@@ -177,5 +167,7 @@ describe('gt-react-native package exports', () => {
     ] as const) {
       expect(reactNative[name]).toBe(react[name]);
     }
+    // t and m are for an app that reloads to change locale, which a native app does not.
+    expect('t' in reactNative || 'm' in reactNative).toBe(false);
   });
 });

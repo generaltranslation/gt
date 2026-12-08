@@ -19,6 +19,9 @@ const gt = /* @__PURE__ */ createGT({
   getEnableI18n: () => isSpa() && getReadonlyConditionStore().getEnableI18n(),
 }) as unknown as LooseTag & ((options: GTOptions) => LooseTag);
 
+const T_FIX =
+  'In components, use useGT(); outside them, await getGT(), or write the message with msg()';
+
 function sourceText(tree: PrecomputedMessage['$_tree']): string {
   if (!Array.isArray(tree)) return tree;
   return tree.filter((node) => typeof node === 'string').join('');
@@ -32,7 +35,7 @@ function translate(
   if (!isSpa()) {
     reportServerRenderedUse({
       name: 't',
-      fix: 'In components, use useGT(); in a request on a server, use getGT()',
+      fix: T_FIX,
       message: strings.join(''),
     });
   }
@@ -40,9 +43,9 @@ function translate(
 }
 
 /**
- * Translates a message tree with the current locale. Only in an app set up
- * with initializeGTSPA(), where it also works at module level. Elsewhere,
- * components use useGT(), and a request on a server getGT().
+ * Translates a message tree with the current locale, anywhere in an app set
+ * up with initializeGTSPA(), which reloads to change locale. Other apps use
+ * useGT() in components and getGT() outside them.
  *
  * @example
  * t`Hello, ${{ name }}!`;
@@ -56,11 +59,11 @@ export const t = ((
   if (isPrecomputedMessage(first)) {
     // Read once here, where a GT would read each through a function.
     const config = getI18nConfig();
-    const spa = config.getRenderStrategy() === 'SPA';
+    const spa = isSpa();
     if (!spa) {
       reportServerRenderedUse({
         name: 't',
-        fix: 'In components, use useGT(); in a request on a server, use getGT()',
+        fix: T_FIX,
         message: sourceText(first.$_tree),
       });
     }
