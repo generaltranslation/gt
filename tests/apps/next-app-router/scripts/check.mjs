@@ -93,6 +93,7 @@ async function withServer(requests) {
   ) => {
     const response = await fetch(`http://localhost:${port}${path}`, {
       headers: { 'Accept-Language': 'fr', ...headers },
+      signal,
     });
     if (!response.ok) throw new Error(`${path} returned ${response.status}`);
     return response.text();
@@ -101,7 +102,11 @@ async function withServer(requests) {
     const deadline = Date.now() + READY_MS;
     for (;;) {
       try {
-        await request('/');
+        await request(
+          '/',
+          {},
+          AbortSignal.timeout(Math.max(0, deadline - Date.now()))
+        );
         break;
       } catch (error) {
         if (server.exitCode !== null || Date.now() > deadline) throw error;

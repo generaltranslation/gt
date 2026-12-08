@@ -1312,7 +1312,7 @@ describe('withGTConfig', () => {
         undefined,
         2
       );
-      expect(ran).toEqual(['app', 'gt-next']);
+      expect(ran).toEqual(['gt-next', 'app']);
     });
 
     it.each([
@@ -1404,7 +1404,11 @@ describe('withGTConfig', () => {
     });
 
     describe('per page', () => {
-      const on = { ...swc, experimentalSplitTranslations: true } as const;
+      const on = {
+        ...swc,
+        defaultLocale: 'en',
+        experimentalSplitTranslations: true,
+      } as const;
       const pageSegmentsOf = (config: NextConfig) =>
         (
           config.experimental?.swcPlugins?.[0]?.[1] as {
@@ -1550,7 +1554,10 @@ describe('withGTConfig', () => {
 
         const result = withGTConfig(
           {},
-          { ...swc, experimentalSplitTranslations: { hoistThreshold: 5 } }
+          withDefaultLocale({
+            ...swc,
+            experimentalSplitTranslations: { hoistThreshold: 5 },
+          })
         );
         await hookOf(result)!(metadata);
 
@@ -1623,7 +1630,7 @@ describe('withGTConfig', () => {
 
         const result = withGTConfig(
           {},
-          { ...swc, experimentalSplitTranslations: false }
+          withDefaultLocale({ ...swc, experimentalSplitTranslations: false })
         );
 
         expect(pageSegmentsOf(result)).toBeUndefined();

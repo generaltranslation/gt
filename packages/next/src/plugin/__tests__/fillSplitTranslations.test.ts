@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   defaultHoistThreshold,
   encodePageId,
@@ -112,6 +112,12 @@ describe('fillSplitTranslations', () => {
     ['a custom file name', 'mapped.js.symbols.map', 'mapped.js.symbols.map'],
     ['a percent-encoded name', '%5Bmapped%5D.js.map', '[mapped].js.map'],
     ['another directory', '../maps/mapped.js.map', 'server/maps/mapped.js.map'],
+    ['a query', 'mapped.js.symbols.map?v=0a1b', 'mapped.js.symbols.map'],
+    [
+      'an http URL',
+      'https://example.com/mapped.js.symbols.map',
+      'mapped.js.map',
+    ],
   ])(
     'moves the source map the last sourceMappingURL comment names, in %s',
     (_name, url, mapFile) => {
@@ -123,12 +129,30 @@ describe('fillSplitTranslations', () => {
         `a("${SERVER_ONLY_HASHES_PLACEHOLDER}");b()\n//# sourceMappingURL=other.js.map\n//# sourceMappingURL=${url}`
       );
       write(mapPath, sourceMap('AAAA,6CAAU'));
-      write(`${MAPPED}.map`, sourceMap('AAAA,6CAAU'));
+      write('server/chunks/other.js.map', sourceMap('AAAA,6CAAU'));
       fillSplitTranslations(distDir, undefined, defaultHoistThreshold);
       expect(read(mapPath)).toBe(sourceMap('AAAA,6DAAU'));
-      expect(read(`${MAPPED}.map`)).toBe(sourceMap('AAAA,6CAAU'));
+      expect(read('server/chunks/other.js.map')).toBe(sourceMap('AAAA,6CAAU'));
     }
   );
+
+  it('leaves alone a sourceMappingURL comment that code after it holds', () => {
+    const code = `a("${SERVER_ONLY_HASHES_PLACEHOLDER}");b(String.raw\`\n//# sourceMappingURL=data:application/json;base64,e30=\n//# sourceMappingURL=mapped.js.symbols.map\n\`)`;
+    write(MAPPED, code);
+    write('server/chunks/mapped.js.symbols.map', sourceMap('AAAA,6CAAU'));
+    write(`${MAPPED}.map`, sourceMap('AAAA,6CAAU'));
+    fillSplitTranslations(distDir, undefined, defaultHoistThreshold);
+    expect(read(MAPPED)).toBe(
+      code.replace(
+        SERVER_ONLY_HASHES_PLACEHOLDER,
+        `__gt_next_server_only_hashes_q7Zk2W__[${SERVER}]`
+      )
+    );
+    expect(read('server/chunks/mapped.js.symbols.map')).toBe(
+      sourceMap('AAAA,6CAAU')
+    );
+    expect(read(`${MAPPED}.map`)).toBe(sourceMap('AAAA,6DAAU'));
+  });
 
   it('moves an inline source map, and writes it back into its comment', () => {
     const inline = (map: string) =>
@@ -145,7 +169,7 @@ describe('fillSplitTranslations', () => {
 
   it.each([
     ['outside the build', '../../../outside.js.map'],
-    ['at an http URL', 'https://example.com/mapped.js.map'],
+    ['at a data URL that is not base64', 'data:application/json,%7B%7D'],
   ])('leaves alone a source map a comment names %s', (_name, url) => {
     write(
       MAPPED,
@@ -179,6 +203,48 @@ describe('fillSplitTranslations', () => {
 
   it.each([
     [
+      'inline',
+      `\n//# sourceMappingURL=data:application/json;base64,${Buffer.from('{').toString('base64')}`,
+    ],
+    ['in a file', ''],
+  ])(
+    'fills the code and warns, leaving an unreadable source map %s alone',
+    (_name, comment) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      write(MAPPED, `a("${SERVER_ONLY_HASHES_PLACEHOLDER}");b()${comment}`);
+      write(`${MAPPED}.map`, '{');
+      fillSplitTranslations(distDir, undefined, defaultHoistThreshold);
+      expect(read(MAPPED)).toBe(
+        `a("__gt_next_server_only_hashes_q7Zk2W__[${SERVER}]");b()${comment}`
+      );
+      expect(read(`${MAPPED}.map`)).toBe('{');
+      expect(warn).toHaveBeenCalledOnce();
+      expect(warn.mock.calls[0][0]).toContain(
+        path.join(distDir, comment ? MAPPED : `${MAPPED}.map`)
+      );
+      warn.mockRestore();
+    }
+  );
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'fills the code and warns, leaving a source map it cannot read alone',
+    () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      write(MAPPED, `a("${SERVER_ONLY_HASHES_PLACEHOLDER}");b()`);
+      write(`${MAPPED}.map`, '{}');
+      fs.chmodSync(path.join(distDir, `${MAPPED}.map`), 0o000);
+      fillSplitTranslations(distDir, undefined, defaultHoistThreshold);
+      expect(read(MAPPED)).toBe(
+        `a("__gt_next_server_only_hashes_q7Zk2W__[${SERVER}]");b()`
+      );
+      expect(warn).toHaveBeenCalledOnce();
+      fs.chmodSync(path.join(distDir, `${MAPPED}.map`), 0o644);
+      warn.mockRestore();
+    }
+  );
+
+  it.each([
+    [
       'wrapped in eval',
       'static/chunks/eval.js',
       `eval("e(T,{_hash: \\"${SERVER}\\"})")`,
@@ -186,6 +252,11 @@ describe('fillSplitTranslations', () => {
     ['outside static/chunks', 'static/other/x.js', `e(T,{_hash:"${SERVER}"})`],
     ['in a .mjs chunk', 'static/chunks/x.mjs', `e(T,{_hash:"${SERVER}"})`],
     ['in a .cjs chunk', 'static/chunks/x.cjs', `e(T,{_hash:"${SERVER}"})`],
+    [
+      'when a client <T> hashes at runtime',
+      'static/chunks/derive.js',
+      `e(T,{children:e(Derive,{children:f()}),_hash:null})`,
+    ],
   ])(
     'leaves out a hash a client file holds %s',
     (_name, clientFile, clientCode) => {
@@ -387,6 +458,15 @@ describe('fillSplitTranslations by page', () => {
       expect(read(PAGE_HASHES)).toBe(result);
     }
   );
+
+  it('places nothing when a client <T> hashes at runtime', () => {
+    write(
+      'static/chunks/derive.js',
+      `e(T,{children:e(Derive,{children:f()}),_hash:null})`
+    );
+    fillSplitTranslations(distDir, pageSegments(), defaultHoistThreshold);
+    expect(read(PAGE_HASHES)).toBe(placed());
+  });
 
   it('places nothing when the build did not wrap pages', () => {
     fillSplitTranslations(distDir, pageSegments(), defaultHoistThreshold);

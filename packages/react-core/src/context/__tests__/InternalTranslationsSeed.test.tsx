@@ -20,11 +20,7 @@ function Provider({
     <InternalGTProvider
       translations={useSeededTranslations(translations)}
       locale='fr'
-      region={undefined}
-      enableI18n
       setLocale={vi.fn()}
-      setRegion={vi.fn()}
-      setEnableI18n={vi.fn()}
       i18nStore={{ updateTranslations: vi.fn() } as unknown as I18nStore}
     >
       {children}

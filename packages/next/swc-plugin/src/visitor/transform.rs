@@ -82,7 +82,7 @@ impl TransformVisitor {
       if let Some(translation_jsx) = translation_jsx {
         let hash_value = translation_jsx.hash.clone();
         let mut hash_attr = TransformVisitor::create_attr(&element, &hash_value, "_hash");
-        // `null` leaves the hash to the runtime, and fillServerOnlyHashes looks for it
+        // `null` leaves the hash to the runtime, and fillSplitTranslations looks for it
         if let JSXAttrOrSpread::JSXAttr(attr) = &mut hash_attr {
           if hash_value.is_empty() {
             let span = element.opening.span;

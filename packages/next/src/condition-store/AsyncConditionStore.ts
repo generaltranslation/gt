@@ -49,8 +49,6 @@ export const {
  */
 export class AsyncConditionStore implements AsyncReadonlyConditionStoreInterface {
   private getLocaleFn: () => Promise<string>;
-  private getRegionFn: () => Promise<string | undefined>;
-  private enableI18n: boolean;
   private localeStore: AsyncLocalStorage<string>;
 
   constructor({
@@ -75,15 +73,6 @@ export class AsyncConditionStore implements AsyncReadonlyConditionStoreInterface
     if (registeredLocale) return registeredLocale;
 
     return this.getLocaleFn();
-  }
-
-  async getRegion(): Promise<string | undefined> {
-    return await this.getRegionFn();
-  }
-
-  async getEnableI18n(): Promise<boolean> {
-    // Technically does not need async, but good for parity
-    return this.enableI18n;
   }
 
   enterWith(locale: string) {

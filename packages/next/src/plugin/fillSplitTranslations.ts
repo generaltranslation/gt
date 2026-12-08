@@ -27,6 +27,8 @@ const SERVER_ONLY_HASHES = new RegExp(
   'g'
 );
 const PAGE_HASHES = new RegExp(`${PAGE_HASHES_NAME}\\[[\\w%/.:,;-]*\\]`, 'g');
+// A <T> left to hash at runtime, like one holding <Derive>, can match any other <T>.
+const RUNTIME_HASHED_T = /[{,]\s*["']?_hash["']?\s*:\s*null\b/;
 
 type ClientReferenceManifest = { entryJSFiles?: Record<string, string[]> };
 
@@ -426,8 +428,13 @@ export function fillSplitTranslations(
     }
   }
 
-  const hashes = clientCode.size ? Array.from(serverOnlyHashes).sort() : [];
-  const pages = pageSegments
+  const split =
+    clientCode.size > 0 &&
+    !Array.from(clientCode.values()).some((code) =>
+      RUNTIME_HASHED_T.test(code)
+    );
+  const hashes = split ? Array.from(serverOnlyHashes).sort() : [];
+  const placed = pageSegments
     ? Array.from(
         placePageHashes(
           distDir,
@@ -439,6 +446,7 @@ export function fillSplitTranslations(
         )
       )
     : [];
+  const pages = split ? placed : [];
   const fills: [pattern: RegExp, filled: string][] = [
     [SERVER_ONLY_HASHES, `${SERVER_ONLY_HASHES_NAME}[${hashes.join(',')}]`],
     [

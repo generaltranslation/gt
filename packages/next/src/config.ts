@@ -803,6 +803,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
   const swcPluginOptions: Record<string, unknown> = {
     ...compilerOptions,
     autoderiveJsx: loadedConfig.files?.gt?.parsingFlags?.autoderive ?? false,
+    ...(splitTranslations && { splitTranslations }),
     ...(pageSegments && {
       pageSegments: {
         ...pageSegments,
@@ -838,7 +839,6 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
   const splitTranslationsCompiler: NextCompilerConfig = {
     ...userCompiler,
     runAfterProductionCompile: async (metadata) => {
-      await userCompiler.runAfterProductionCompile?.(metadata);
       fillSplitTranslations(
         metadata.distDir,
         pageSegments && {
@@ -847,6 +847,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
         },
         hoistThreshold
       );
+      await userCompiler.runAfterProductionCompile?.(metadata);
     },
   };
 

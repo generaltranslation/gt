@@ -12,7 +12,6 @@ import {
 const {
   mockGetI18nConfig,
   mockGetLocale,
-  mockGetRegion,
   mockLoadTranslations,
   mockClientGTProvider,
   mockClientTranslationsSeed,
@@ -25,7 +24,6 @@ const {
   },
   mockGetI18nConfig: vi.fn(),
   mockGetLocale: vi.fn(),
-  mockGetRegion: vi.fn(),
   mockLoadTranslations: vi.fn(),
   mockClientGTProvider: vi.fn(),
   mockClientTranslationsSeed: vi.fn(),
@@ -209,8 +207,6 @@ describe('split by page', () => {
       '__gt_next_page_hashes_q7Zk2W__[app/%28shop%29/cart/page:6666666666666666;app/orders/page:4444444444444444,5555555555555555,7777777777777777]';
     vi.resetModules();
     mockGetLocale.mockResolvedValue('fr');
-    mockGetRegion.mockResolvedValue(undefined);
-    mockGetEnableI18n.mockResolvedValue(true);
     mockLoadTranslations.mockImplementation(async () => ({ ...catalog }));
     mockGetLookupTranslation.mockResolvedValue(lookup);
     mockGetI18nConfig.mockReturnValue({
