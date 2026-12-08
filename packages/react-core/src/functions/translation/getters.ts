@@ -26,10 +26,8 @@ async function loadParams(
   if (!isReadonlyConditionStoreInitialized()) {
     throw new Error(createNoConditionStoreError(name));
   }
-  const conditionStore = getReadonlyConditionStore();
   return loadCreateGTParams({
-    locale: conditionStore.getLocale(),
-    enableI18n: conditionStore.getEnableI18n(),
+    locale: getReadonlyConditionStore().getLocale(),
   });
 }
 

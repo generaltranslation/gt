@@ -39,7 +39,6 @@ type RenderTranslatedChildrenArgs = {
   source: TaggedChildren;
   target: TranslatedChildren;
   locales: string[];
-  enableI18n: boolean;
   /** The `n` of the nearest `<Plural>`, which a count variable shows. */
   count?: number | bigint;
 };
@@ -55,13 +54,11 @@ function createRenderTranslatedChildren({
     sourceElement,
     targetElement,
     locales,
-    enableI18n,
     count,
   }: {
     sourceElement: TaggedElement;
     targetElement: TranslatedElement;
     locales: string[];
-    enableI18n: boolean;
     count?: number | bigint;
   }): React.ReactNode {
     // Get props and generaltranslation
@@ -104,7 +101,6 @@ function createRenderTranslatedChildren({
         ),
         target,
         locales,
-        enableI18n,
         // An `n` that is no number is reported where the branch is picked.
         count: isCount(n) ? n : undefined,
       });
@@ -123,7 +119,6 @@ function createRenderTranslatedChildren({
         ),
         target,
         locales,
-        enableI18n,
         count,
       });
     }
@@ -136,7 +131,6 @@ function createRenderTranslatedChildren({
           source: sourceProps.children as TaggedChildren,
           target: targetElement.c,
           locales,
-          enableI18n,
           count,
         }) as TaggedChildren,
       });
@@ -152,7 +146,6 @@ function createRenderTranslatedChildren({
           source: sourceProps.children as TaggedChildren,
           target: targetElement.c,
           locales,
-          enableI18n,
           count,
         }) as TaggedChildren,
       });
@@ -162,7 +155,6 @@ function createRenderTranslatedChildren({
     return renderDefaultChildren({
       children: sourceElement,
       defaultLocale: locales[0],
-      enableI18n,
     });
   }
 
@@ -170,7 +162,6 @@ function createRenderTranslatedChildren({
     source,
     target,
     locales,
-    enableI18n,
     count,
   }: RenderTranslatedChildrenArgs): ReactNode {
     // As `#` is in ICU: the source branch a translated branch pairs with may
@@ -182,7 +173,6 @@ function createRenderTranslatedChildren({
         variableValue: value,
         variableOptions: {},
         locales,
-        enableI18n,
         injectionType: 'manual',
       });
 
@@ -191,7 +181,6 @@ function createRenderTranslatedChildren({
       return renderDefaultChildren({
         children: source,
         defaultLocale: locales[0],
-        enableI18n,
       });
     if (typeof target === 'string') return target;
     if (isCountVariable(target) && count !== undefined) {
@@ -280,7 +269,6 @@ function createRenderTranslatedChildren({
                 variableValue: valuesById[targetChild.i],
                 variableOptions: variablesOptions[targetChild.i],
                 locales,
-                enableI18n,
                 injectionType:
                   variableInjectionTypes[targetChild.i] || 'manual',
               })}
@@ -299,7 +287,6 @@ function createRenderTranslatedChildren({
               sourceElement: matchingSourceElement,
               targetElement: targetChild,
               locales,
-              enableI18n,
               count,
             })}
           </React.Fragment>
@@ -319,7 +306,6 @@ function createRenderTranslatedChildren({
             sourceElement: source,
             targetElement: target as TranslatedElement,
             locales,
-            enableI18n,
             count,
           });
         }
@@ -337,7 +323,6 @@ function createRenderTranslatedChildren({
             variableValue,
             variableOptions,
             locales,
-            enableI18n,
             injectionType,
           });
         }
@@ -348,7 +333,6 @@ function createRenderTranslatedChildren({
     return renderDefaultChildren({
       children: source,
       defaultLocale: locales[0],
-      enableI18n,
     });
   }
 

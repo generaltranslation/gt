@@ -120,7 +120,6 @@ describe('initializeGT', () => {
         defaultLocale: 'en',
         locales: ['en', 'fr'],
         localeCookieName: 'custom-locale',
-        enableI18nCookieName: 'custom-enable-i18n',
       },
       i18nCacheParams: {
         defaultLocale: 'en',
@@ -129,9 +128,6 @@ describe('initializeGT', () => {
     });
 
     expect(getI18nConfig().getLocaleCookieName()).toBe('custom-locale');
-    expect(getI18nConfig().getEnableI18nCookieName()).toBe(
-      'custom-enable-i18n'
-    );
   });
 });
 
@@ -169,7 +165,6 @@ function setConfigEnv() {
       renderSettings: { timeout: 123 },
       headersAndCookies: {
         localeCookieName: 'custom-locale',
-        enableI18nCookieName: 'custom-enable-i18n',
       },
       maxConcurrentRequests: 1,
       maxBatchSize: 2,
@@ -214,7 +209,6 @@ describe('getParams', () => {
       cacheUrl: 'https://cache.example.com',
       timeZone: 'Asia/Tokyo',
       localeCookieName: 'custom-locale',
-      enableI18nCookieName: 'custom-enable-i18n',
     });
     expect(i18nCacheParams).toMatchObject({
       projectId: 'project-id',

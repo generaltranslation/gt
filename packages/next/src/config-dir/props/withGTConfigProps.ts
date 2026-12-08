@@ -5,7 +5,6 @@ import type { GTNextOptions } from '../schema';
 type HeadersAndCookies = {
   localeHeaderName?: string;
   localeCookieName?: string;
-  enableI18nCookieName?: string;
   referrerLocaleCookieName?: string;
   localeRoutingEnabledCookieName?: string;
   resetLocaleCookieName?: string;
@@ -21,7 +20,6 @@ export type CompilerOptions = GTCompilerOptions & {
 
 export const REQUEST_FUNCTION_TO_CONFIG_KEY = {
   getLocale: 'getLocalePath',
-  getRegion: 'getRegionPath',
 } as const;
 
 // Middleware options are defaults for createNextMiddleware(), passed via env.

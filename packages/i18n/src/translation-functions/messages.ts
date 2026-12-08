@@ -106,7 +106,6 @@ export function createMessages(params: CreateGTParams): M {
 /** Global m reading the current locale from the condition store. */
 export const m: M = /* @__PURE__ */ createMessages({
   getLocale: () => getWritableConditionStore().getLocale(),
-  getEnableI18n: () => getWritableConditionStore().getEnableI18n(),
 });
 
 /** Loads the locale's translations, then returns an m bound to that locale. */

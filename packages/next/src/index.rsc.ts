@@ -17,7 +17,6 @@ export { GtInternalVar, Var } from './variables/Var';
 
 // ===== Hooks ===== //
 export { useLocale } from './request/getLocale';
-export { useRegion } from './request/getRegion';
 export { useLocaleDirection } from './request/getLocaleDirection';
 export { useLocalizeHref } from './link/getLocalizeHref';
 export { useMessages, useGT } from './server-dir/buildtime/getGT';
@@ -25,7 +24,6 @@ export { useMessages, useGT } from './server-dir/buildtime/getGT';
 // ===== Client Boundary ===== //
 
 export { Client_LocaleSelector as LocaleSelector } from './utils/client-boundary';
-export { Client_RegionSelector as RegionSelector } from './utils/client-boundary';
 
 // ===== other ===== //
 

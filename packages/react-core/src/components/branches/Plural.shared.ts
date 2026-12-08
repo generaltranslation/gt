@@ -22,19 +22,15 @@ type PluralProps = {
 
 type PluralConditions = {
   _locale: string;
-  _enableI18n: boolean;
 };
 
 type ResolvedPluralProps = PluralProps & PluralConditions;
 
 function renderPlural(
-  { _enableI18n, _locale, n, children, ...props }: ResolvedPluralProps,
+  { _locale, n, children, ...props }: ResolvedPluralProps,
   ordinal?: boolean
 ): ReactNode {
-  const locales = getFormatLocales({
-    locale: _locale,
-    enableI18n: _enableI18n,
-  });
+  const locales = getFormatLocales(_locale);
   const branches = Object.fromEntries([
     ...Object.entries(props)
       .filter(([prop]) => isAcceptedPluralForm(prop))

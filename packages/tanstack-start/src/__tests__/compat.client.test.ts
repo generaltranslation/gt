@@ -13,7 +13,6 @@ const {
   },
   mockClientConditionStore: {
     getLocale: vi.fn(() => 'es'),
-    getEnableI18n: vi.fn(() => false),
   },
   mockGetTranslationsInternal: vi.fn(async () => 'translations'),
   mockInitializeDictionaryManager: vi.fn(),
@@ -66,7 +65,6 @@ describe.sequential('gt-tanstack-start/compat (browser)', () => {
     });
     expect(mockGetTranslationsInternal).toHaveBeenCalledWith({
       locale: 'es',
-      enableI18n: false,
       rootId: 'metadata',
     });
   });

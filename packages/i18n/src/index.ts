@@ -19,7 +19,6 @@ export { isMsg, msg, type Msg } from './translation-functions/msg';
 export { m, mSource, type M } from './translation-functions/messages';
 export {
   getLocale,
-  getRegion,
   getLocales,
   getDefaultLocale,
   getLocaleProperties,

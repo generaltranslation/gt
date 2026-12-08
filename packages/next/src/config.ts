@@ -630,8 +630,6 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     },
     headersAndCookies: {
       localeCookieName: mergedConfig.headersAndCookies?.localeCookieName,
-      enableI18nCookieName:
-        mergedConfig.headersAndCookies?.enableI18nCookieName,
     },
     _versionId: mergedConfig._versionId,
     _disableDevHotReload: mergedConfig._disableDevHotReload,
@@ -709,8 +707,6 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
         'false',
       _GENERALTRANSLATION_CUSTOM_GET_LOCALE_ENABLED:
         requestFunctionPaths.getLocale ? 'true' : 'false',
-      _GENERALTRANSLATION_CUSTOM_GET_REGION_ENABLED:
-        requestFunctionPaths.getRegion ? 'true' : 'false',
       _GENERALTRANSLATION_DISABLE_INVALID_LOCALE_WARNING:
         mergedConfig.disableInvalidLocaleWarning?.toString() || 'false',
       // Development only: exposes GT_PROJECT_ID and GT_API_KEY to client code

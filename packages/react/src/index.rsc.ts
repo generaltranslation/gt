@@ -8,7 +8,7 @@ import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import type { CustomMapping } from '@generaltranslation/format';
 import { getReadonlyConditionStore } from '@generaltranslation/react-core/pure';
 import { getGT, getI18nConfig, getMessages } from 'gt-i18n/internal';
-import { getLocale, getRegion, type GT, type M } from 'gt-i18n';
+import { getLocale, type GT, type M } from 'gt-i18n';
 import { use } from 'react';
 
 // ===== Error for client components ===== //
@@ -28,9 +28,6 @@ export function GTProvider() {
 }
 export function LocaleSelector() {
   return failClientComponent('LocaleSelector');
-}
-export function RegionSelector() {
-  return failClientComponent('RegionSelector');
 }
 
 // ===== Components ===== //
@@ -53,29 +50,14 @@ export {
 
 /** Returns a GT bound to the request locale once its translations load. */
 export function useGT(): GT {
-  const conditionStore = getReadonlyConditionStore();
-  return use(
-    getGT({
-      locale: conditionStore.getLocale(),
-      enableI18n: conditionStore.getEnableI18n(),
-    })
-  );
+  return use(getGT({ locale: getReadonlyConditionStore().getLocale() }));
 }
 /** Returns an m bound to the request locale once its translations load. */
 export function useMessages(): M {
-  const conditionStore = getReadonlyConditionStore();
-  return use(
-    getMessages({
-      locale: conditionStore.getLocale(),
-      enableI18n: conditionStore.getEnableI18n(),
-    })
-  );
+  return use(getMessages({ locale: getReadonlyConditionStore().getLocale() }));
 }
 export function useLocale() {
   return getLocale();
-}
-export function useRegion() {
-  return getRegion();
 }
 export function useLocales() {
   return getI18nConfig().getLocales();

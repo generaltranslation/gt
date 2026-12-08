@@ -170,16 +170,6 @@ export const defaultGroups = [
     exceptions: [],
   },
   {
-    name: 'defaultRegionCookieName',
-    declarations: ['packages/i18n/src/utils/cookieNames.ts'],
-    exceptions: [],
-  },
-  {
-    name: 'defaultEnableI18nCookieName',
-    declarations: ['packages/i18n/src/utils/cookieNames.ts'],
-    exceptions: [],
-  },
-  {
     name: 'defaultResetLocaleCookieName',
     declarations: ['packages/i18n/src/utils/cookieNames.ts'],
     exceptions: [],

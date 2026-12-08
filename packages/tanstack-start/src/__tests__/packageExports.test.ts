@@ -106,7 +106,6 @@ const rootExportNames = [
   'Var',
   'date',
   'derive',
-  'getEnableI18n',
   'getGT',
   'getLocale',
   'getMessages',
@@ -123,14 +122,12 @@ const rootExportNames = [
   'time',
   'useCustomMapping',
   'useDefaultLocale',
-  'useEnableI18n',
   'useFormatLocales',
   'useGT',
   'useLocale',
   'useLocaleSelector',
   'useLocales',
   'useMessages',
-  'useSetEnableI18n',
   'useSetLocale',
 ];
 

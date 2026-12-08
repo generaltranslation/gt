@@ -19,8 +19,6 @@ const HOOKS: Record<string, string> = {
   getMessages: 'useMessages',
   getTranslations: 'useTranslations',
   getLocale: 'useLocale',
-  getRegion: 'useRegion',
-  getEnableI18n: 'useEnableI18n',
 };
 
 // Each library also covers its /compat entry, which has getTranslations().

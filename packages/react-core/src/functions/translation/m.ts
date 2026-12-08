@@ -1,12 +1,17 @@
 import type { M, Msg } from 'gt-i18n';
-import { createMessages } from 'gt-i18n/internal';
+import { createMessages, lookupSource } from 'gt-i18n/internal';
 import { getReadonlyConditionStore } from '../../condition-store/singleton-operations';
+import { getI18nConfig } from '../../setup/i18nConfig';
 import { isSpa, reportServerRenderedUse } from './spaOnly';
 
 const messages = /* @__PURE__ */ createMessages({
   getLocale: () => getReadonlyConditionStore().getLocale(),
-  // Outside an SPA, m renders the source once the misuse is reported.
-  getEnableI18n: () => isSpa() && getReadonlyConditionStore().getEnableI18n(),
+});
+
+// Outside an SPA, m renders the source once the misuse is reported.
+const sourceMessages = /* @__PURE__ */ createMessages({
+  getLocale: () => getI18nConfig().getDefaultLocale(),
+  lookupTranslation: lookupSource,
 });
 
 function sourceOf(message: string | Msg | null | undefined) {
@@ -37,6 +42,7 @@ export const m = ((
       fix: 'In components, use useMessages(); outside them, await getMessages()',
       message: sourceOf(message),
     });
+    return sourceMessages(message, values);
   }
   return messages(message, values);
 }) as M;

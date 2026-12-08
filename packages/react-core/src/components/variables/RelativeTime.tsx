@@ -1,4 +1,4 @@
-import { useEnableI18n, useLocale } from '../../hooks/condition-store';
+import { useLocale } from '../../hooks/condition-store';
 import {
   computeRelativeTime,
   type RelativeTimeProps,
@@ -10,7 +10,6 @@ import type { GTMarker } from '../../utils/marker';
 function GtInternalRelativeTime(props: RelativeTimeProps): string | null {
   return computeRelativeTime({
     ...props,
-    _enableI18n: useEnableI18n(),
     _locale: useLocale(),
   });
 }

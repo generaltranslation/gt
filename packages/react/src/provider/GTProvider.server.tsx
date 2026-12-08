@@ -13,18 +13,14 @@ import { ServerGTProvider } from './ServerGTProvider';
  */
 export function GTProvider(props: GTProviderProps) {
   if (props.translations !== undefined) return <ServerGTProvider {...props} />;
-  const { locale, region, enableI18n, fallback } = props;
+  const { locale, fallback } = props;
   return (
     <InternalGTProvider
       locale={getI18nConfig().resolveSupportedLocale(
         typeof locale === 'object' ? [...locale] : locale
       )}
-      region={region || undefined}
-      enableI18n={enableI18n ?? true}
       translations={{}}
       setLocale={noop}
-      setRegion={noop}
-      setEnableI18n={noop}
       i18nStore={sourceOnlyI18nStore}
     >
       {/* The browser renders what it keeps for the whole page in this place, and useId() in the fallback counts it. */}

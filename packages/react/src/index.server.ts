@@ -10,12 +10,10 @@ import type { TxProps } from './utils/TxProps';
 export { initializeGTSRA as initializeGT } from './setup/initializeGTSRA';
 export { parseLocale } from './functions/parseLocale';
 export { useLocaleSelector } from './components/useLocaleSelector';
-export { useRegionSelector } from './components/useRegionSelector';
 
 // ===== Components ===== //
 export { GTProvider } from './provider/GTProvider.server';
 export { LocaleSelector } from './components/LocaleSelector';
-export { RegionSelector } from './components/RegionSelector';
 
 // ===== Components ===== //
 export {
@@ -41,10 +39,8 @@ export async function Tx(_props: TxProps): Promise<ReactNode> {
 // ===== Hooks ===== //
 export {
   useLocale,
-  useRegion,
   useCustomMapping,
   useDefaultLocale,
-  useEnableI18n,
   useLocales,
   useFormatLocales,
   useGT,
@@ -52,8 +48,6 @@ export {
   useLocaleDirection,
   useLocaleProperties,
   useSetLocale,
-  useSetRegion,
-  useSetEnableI18n,
 } from '@generaltranslation/react-core/hooks';
 
 // ===== Functions ===== //

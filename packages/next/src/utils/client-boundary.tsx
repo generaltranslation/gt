@@ -10,7 +10,6 @@
  */
 
 export { LocaleSelector as Client_LocaleSelector } from 'gt-react';
-export { RegionSelector as Client_RegionSelector } from 'gt-react';
 
 import { getCookieValue } from 'gt-i18n/internal/cookies';
 import { getI18nConfig, I18nConfig } from 'gt-i18n/internal';

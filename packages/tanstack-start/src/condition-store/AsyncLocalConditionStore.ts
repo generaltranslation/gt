@@ -6,8 +6,6 @@ import type { InitializeGTParams } from '../types/InitializeGTParams';
 
 export type RequestConditions = {
   locale: string;
-  region?: string;
-  enableI18n: boolean;
 };
 
 const missingRequestScopeError = createDiagnosticMessage({
@@ -36,15 +34,7 @@ export class AsyncLocalConditionStore implements ReadonlyConditionStoreInterface
 
   getLocale = (): string => this.getConditions().locale;
 
-  getRegion = (): string | undefined => this.getConditions().region;
-
-  getEnableI18n = (): boolean => this.getConditions().enableI18n;
-
   setLocale = (_locale: string): void => {};
-
-  setRegion = (_region: string | undefined): void => {};
-
-  setEnableI18n = (_enableI18n: boolean): void => {};
 
   private getConditions(): RequestConditions {
     // Resolving writes the locale cookie, which only reaches the browser if

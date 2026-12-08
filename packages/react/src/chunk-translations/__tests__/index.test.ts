@@ -371,14 +371,11 @@ describe('gt-react/chunk-translations', () => {
     expect(resolveChunkUrl(`/${chunk}`, chunk, resolveWith(imports))).toBe(url);
   });
 
-  it.each([
-    ['the default locale', 'en', true],
-    ['i18n turned off', 'fr', false],
-  ])('requests nothing for %s', async (_name, locale, enableI18n) => {
+  it('requests nothing for the default locale', async () => {
     const fetched = serve();
     writeState();
-    setLocale(locale);
-    await start({ ...CONFIG, enableI18n });
+    setLocale('en');
+    await start(CONFIG);
 
     const loaded = Promise.resolve({ loaded: true });
     expect(loadChunk(() => loaded, ORDERS_CHUNK)).toBe(loaded);

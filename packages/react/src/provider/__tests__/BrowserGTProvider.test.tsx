@@ -6,20 +6,8 @@ import {
   getReadonlyConditionStore,
   initializeI18nConfig,
 } from '@generaltranslation/react-core/pure';
-import {
-  getLocale,
-  getRegion,
-  onLocaleChange,
-  setLocale as changeLocale,
-} from 'gt-i18n';
-import {
-  useEnableI18n,
-  useLocale,
-  useRegion,
-  useSetEnableI18n,
-  useSetLocale,
-  useSetRegion,
-} from '@generaltranslation/react-core/hooks';
+import { getLocale, onLocaleChange, setLocale as changeLocale } from 'gt-i18n';
+import { useLocale, useSetLocale } from '@generaltranslation/react-core/hooks';
 import { getCookieValue } from '../../condition-store/cookies';
 import { ReadonlyConditionStore } from 'gt-i18n/internal';
 import {
@@ -38,20 +26,16 @@ vi.mock('@generaltranslation/react-core/pure', async (importOriginal) => ({
   },
 }));
 
-type ServerProps = { locale: string; region?: string; enableI18n: boolean };
+type ServerProps = { locale: string };
 
 let setLocale: ReturnType<typeof useSetLocale>;
-let setRegion: ReturnType<typeof useSetRegion>;
-let setEnableI18n: ReturnType<typeof useSetEnableI18n>;
 
 function Probe() {
   const [count, setCount] = useState(0);
   setLocale = useSetLocale();
-  setRegion = useSetRegion();
-  setEnableI18n = useSetEnableI18n();
   return (
     <>
-      <output>{`${useLocale()}:${useRegion()}:${useEnableI18n()}`}</output>
+      <output>{useLocale()}</output>
       <button onClick={() => setCount(count + 1)}>{count}</button>
     </>
   );
@@ -129,8 +113,8 @@ describe('BrowserGTProvider server-provided conditions', () => {
     const listener = vi.fn();
     const stop = onLocaleChange(listener);
 
-    await render({ locale: 'de', region: 'CA', enableI18n: true });
-    expect(`${getLocale()}:${getRegion()}`).toBe('de:CA');
+    await render({ locale: 'de' });
+    expect(getLocale()).toBe('de');
 
     await changeLocale('de');
     expect(reload).not.toHaveBeenCalled();
@@ -139,11 +123,7 @@ describe('BrowserGTProvider server-provided conditions', () => {
     await changeLocale('fr');
     stop();
     expect(cookie('locale')).toBe('fr');
-    expect(reload).toHaveBeenCalledExactlyOnceWith({
-      locale: 'fr',
-      region: 'CA',
-      enableI18n: true,
-    });
+    expect(reload).toHaveBeenCalledExactlyOnceWith({ locale: 'fr' });
     expect(getLocale()).toBe('de');
     expect(listener).not.toHaveBeenCalled();
 
@@ -159,28 +139,24 @@ describe('BrowserGTProvider server-provided conditions', () => {
   });
 
   it('keeps the server locale while pending and after rejection, preserving client state', async () => {
-    const snapshot = { locale: 'en', enableI18n: true };
+    const snapshot = { locale: 'en' };
     await render(snapshot);
     await act(async () => setLocale('fr'));
     expect(cookie('locale')).toBe('fr');
     expect(cookie('locale-reset')).toBe('true');
     await act(async () => container.querySelector('button')!.click());
-    expect(conditions()).toBe('en:undefined:true');
+    expect(conditions()).toBe('en');
 
     await render(snapshot);
     expect(cookie('locale')).toBe('en');
-    expect(conditions()).toBe('en:undefined:true');
+    expect(conditions()).toBe('en');
 
     await render({ ...snapshot });
-    expect(conditions()).toBe('en:undefined:true');
+    expect(conditions()).toBe('en');
     expect(cookie('locale')).toBe('en');
     expect(container.querySelector('button')!.textContent).toBe('1');
     expect(reload).toHaveBeenCalledTimes(1);
-    expect(reload).toHaveBeenCalledWith({
-      locale: 'fr',
-      region: undefined,
-      enableI18n: true,
-    });
+    expect(reload).toHaveBeenCalledWith({ locale: 'fr' });
   });
 
   it('renders an accepted locale from the new server snapshot, and tells the listeners once', async () => {
@@ -188,16 +164,16 @@ describe('BrowserGTProvider server-provided conditions', () => {
     const stop = onLocaleChange(() =>
       heard.push(`${getLocale()}:${conditions()}`)
     );
-    await render({ locale: 'en', enableI18n: true });
+    await render({ locale: 'en' });
     await act(async () => setLocale('fr'));
-    expect(conditions()).toBe('en:undefined:true');
+    expect(conditions()).toBe('en');
     expect(heard).toEqual([]);
 
-    await render({ locale: 'fr', enableI18n: true });
-    await render({ locale: 'fr', enableI18n: true });
+    await render({ locale: 'fr' });
+    await render({ locale: 'fr' });
     stop();
-    expect(conditions()).toBe('fr:undefined:true');
-    expect(heard).toEqual(['fr:fr:undefined:true']);
+    expect(conditions()).toBe('fr');
+    expect(heard).toEqual(['fr:fr']);
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
@@ -207,7 +183,7 @@ describe('BrowserGTProvider server-provided conditions', () => {
     const heard: string[] = [];
     const stop = onLocaleChange(() => heard.push(getLocale()));
 
-    await render({ locale: 'de', enableI18n: true });
+    await render({ locale: 'de' });
     expect(heard).toEqual(['de']);
 
     // Another provider in its place, as a route with its own provider is.
@@ -233,13 +209,13 @@ describe('BrowserGTProvider server-provided conditions', () => {
         changesExternally: true,
       })
     );
-    await render({ locale: 'de', enableI18n: true });
+    await render({ locale: 'de' });
     await act(async () => root.render(null));
 
     setReadonlyConditionStore(new ReadonlyConditionStore({ locale: 'fr' }));
     const heard: string[] = [];
     const stop = onLocaleChange(() => heard.push(getLocale()));
-    await render({ locale: 'en', enableI18n: true });
+    await render({ locale: 'en' });
     stop();
 
     expect(heard).toEqual(['en']);
@@ -272,7 +248,7 @@ describe('BrowserGTProvider server-provided conditions', () => {
       locales: ['en-us', 'en-gb'],
       customMapping: { 'en-us': { code: 'en-US' }, 'en-gb': { code: 'en-GB' } },
     });
-    await render({ locale: 'en-GB', enableI18n: true });
+    await render({ locale: 'en-GB' });
 
     await changeLocale(getLocale());
     // A list of preferences is the same request when the locale on the page is the one that wins.
@@ -284,15 +260,11 @@ describe('BrowserGTProvider server-provided conditions', () => {
     expect(reload).not.toHaveBeenCalled();
 
     await changeLocale(['en-US', 'en-GB']);
-    expect(reload).toHaveBeenCalledExactlyOnceWith({
-      locale: 'en-us',
-      region: undefined,
-      enableI18n: true,
-    });
+    expect(reload).toHaveBeenCalledExactlyOnceWith({ locale: 'en-us' });
   });
 
   it('reads a page in a locale the config lacks as the locale it falls back to', async () => {
-    await render({ locale: 'fr-CA', enableI18n: true });
+    await render({ locale: 'fr-CA' });
 
     await changeLocale(getLocale());
     await changeLocale('fr');
@@ -301,15 +273,11 @@ describe('BrowserGTProvider server-provided conditions', () => {
     expect(reload).not.toHaveBeenCalled();
 
     await changeLocale('de');
-    expect(reload).toHaveBeenCalledExactlyOnceWith({
-      locale: 'de',
-      region: undefined,
-      enableI18n: true,
-    });
+    expect(reload).toHaveBeenCalledExactlyOnceWith({ locale: 'de' });
   });
 
   it('asks for no reload when the page has the locale that wins a list, after one the config lacks', async () => {
-    await render({ locale: 'en-US', enableI18n: true });
+    await render({ locale: 'en-US' });
 
     // ja matches nothing, and on its own would fall back to the default, en, as en-US does.
     await changeLocale(['ja', 'en-US']);
@@ -325,55 +293,21 @@ describe('BrowserGTProvider server-provided conditions', () => {
       locales: ['brand', 'partner'],
       customMapping: { brand: { code: 'en-GB' }, partner: { code: 'en-GB' } },
     });
-    await render({ locale: 'brand', enableI18n: true });
+    await render({ locale: 'brand' });
 
     await changeLocale('brand');
     expect(reload).not.toHaveBeenCalled();
 
     await changeLocale('partner');
     expect(cookie('locale')).toBe('partner');
-    expect(reload).toHaveBeenCalledExactlyOnceWith({
-      locale: 'partner',
-      region: undefined,
-      enableI18n: true,
-    });
+    expect(reload).toHaveBeenCalledExactlyOnceWith({ locale: 'partner' });
   });
 
-  it('prefers server props over cookies and requests a reload for region and enableI18n changes', async () => {
+  it('prefers server props over cookies', async () => {
     document.cookie = 'generaltranslation.locale=es;path=/';
-    document.cookie = 'generaltranslation.region=US;path=/';
-    document.cookie = 'generaltranslation.enable-i18n=false;path=/';
 
-    await render({ locale: 'de', region: 'CA', enableI18n: true });
-    expect(conditions()).toBe('de:CA:true');
+    await render({ locale: 'de' });
+    expect(conditions()).toBe('de');
     expect(cookie('locale')).toBe('de');
-    expect(cookie('region')).toBe('CA');
-    expect(cookie('enable-i18n')).toBe('true');
-
-    await act(async () => setRegion('MX'));
-    expect(conditions()).toBe('de:CA:true');
-    expect(cookie('region')).toBe('MX');
-    expect(reload).toHaveBeenLastCalledWith({
-      locale: 'de',
-      region: 'MX',
-      enableI18n: true,
-    });
-
-    await act(async () => setEnableI18n(false));
-    expect(conditions()).toBe('de:CA:true');
-    expect(cookie('enable-i18n')).toBe('false');
-    expect(reload).toHaveBeenLastCalledWith({
-      locale: 'de',
-      region: 'CA',
-      enableI18n: false,
-    });
-
-    const listener = vi.fn();
-    const stop = onLocaleChange(listener);
-    await render({ locale: 'de', region: 'MX', enableI18n: false });
-    stop();
-    expect(conditions()).toBe('de:MX:false');
-    expect(listener).toHaveBeenCalledExactlyOnceWith('de');
-    expect(reload).toHaveBeenCalledTimes(2);
   });
 });

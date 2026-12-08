@@ -16,11 +16,9 @@ type RelativeTimeProps = {
 
 type ResolvedRelativeTimeProps = RelativeTimeProps & {
   _locale: string;
-  _enableI18n: boolean;
 };
 
 function computeRelativeTime({
-  _enableI18n,
   _locale,
   children,
   value,
@@ -28,10 +26,7 @@ function computeRelativeTime({
   baseDate,
   options = {},
 }: ResolvedRelativeTimeProps): string | null {
-  const locales = getFormatLocales({
-    locale: _locale,
-    enableI18n: _enableI18n,
-  });
+  const locales = getFormatLocales(_locale);
   const i18nConfig = getI18nConfig();
 
   if (process.env.NODE_ENV === 'development' && value !== undefined && !unit) {

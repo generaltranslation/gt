@@ -234,7 +234,6 @@ describe('withGTConfig', () => {
         headersAndCookies: {
           localeHeaderName: 'x-generaltranslation-locale',
           localeCookieName: 'generaltranslation.locale',
-          enableI18nCookieName: 'generaltranslation.enable-i18n',
           referrerLocaleCookieName: 'generaltranslation.referrer-locale',
           localeRoutingEnabledCookieName:
             'generaltranslation.locale-routing-enabled',
@@ -260,7 +259,6 @@ describe('withGTConfig', () => {
         _GENERALTRANSLATION_LOCAL_TRANSLATION_ENABLED: 'false',
         _GENERALTRANSLATION_IGNORE_BROWSER_LOCALES: 'false',
         _GENERALTRANSLATION_CUSTOM_GET_LOCALE_ENABLED: expect.any(String),
-        _GENERALTRANSLATION_CUSTOM_GET_REGION_ENABLED: expect.any(String),
         _GENERALTRANSLATION_DISABLE_INVALID_LOCALE_WARNING: 'false',
       });
       // No dictionary was found, so no dictionary file type is exposed.
@@ -820,7 +818,6 @@ describe('withGTConfig', () => {
         renderSettings: { timeout: expect.any(Number) },
         headersAndCookies: {
           localeCookieName: expect.any(String),
-          enableI18nCookieName: expect.any(String),
         },
         _versionId: 'version-id',
         _disableDevHotReload: true,
@@ -993,7 +990,6 @@ describe('withGTConfig', () => {
         {
           loadTranslationsPath: LOAD_TRANSLATIONS,
           getLocalePath: './getLocale.ts',
-          getRegionPath: './getRegion.ts',
         },
         { cacheComponents: true }
       );

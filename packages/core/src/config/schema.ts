@@ -176,10 +176,6 @@ export const GTConfigSchema = looseObject({
       })
     )
   ),
-  enableI18n: optionalDescribed(
-    boolean(),
-    'Set to false to render only the default locale'
-  ),
   localeRouting: optionalDescribed(
     boolean(),
     'Enable framework-provided locale path routing when supported'

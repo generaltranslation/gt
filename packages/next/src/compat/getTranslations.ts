@@ -20,7 +20,6 @@ export async function getTranslations(rootId?: string): Promise<TFunctionType> {
   const conditions = await getRequestConditions();
   return getTranslationsInternal({
     locale: conditions._locale,
-    enableI18n: conditions._enableI18n,
     rootId,
   });
 }

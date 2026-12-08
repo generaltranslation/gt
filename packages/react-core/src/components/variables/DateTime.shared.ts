@@ -14,19 +14,14 @@ type DateTimeProps = {
 
 type ResolvedDateTimeProps = DateTimeProps & {
   _locale: string;
-  _enableI18n: boolean;
 };
 
 function computeDateTime({
-  _enableI18n,
   _locale,
   children,
   options,
 }: ResolvedDateTimeProps): string | null {
-  const locales = getFormatLocales({
-    locale: _locale,
-    enableI18n: _enableI18n,
-  });
+  const locales = getFormatLocales(_locale);
   // TODO: theres a world in which we don't need the i18n cache, if user passes their own params
   const i18nConfig = getI18nConfig();
   if (children == null) return null;

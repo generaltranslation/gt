@@ -16,7 +16,6 @@ export function createGetTranslations(
     ensureDictionaryManager();
     return getTranslationsInternal({
       locale: getStore().getLocale(),
-      enableI18n: getStore().getEnableI18n(),
       rootId,
     });
   };

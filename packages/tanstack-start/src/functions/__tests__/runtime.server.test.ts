@@ -22,12 +22,7 @@ import { getRequest } from '@tanstack/react-start/server';
 import { initializeI18nConfig } from '@generaltranslation/react-core/pure';
 import { AsyncLocalConditionStore } from '../../condition-store/AsyncLocalConditionStore';
 import { setConditionStore } from '../../condition-store/singleton';
-import {
-  getEnableI18n,
-  getGT,
-  getLocale,
-  getMessages,
-} from '../runtime.server';
+import { getGT, getLocale, getMessages } from '../runtime.server';
 
 type GlobalWithRegistry = {
   __generaltranslation?: {
@@ -73,25 +68,17 @@ describe.sequential('server translation functions', () => {
     vi.mocked(getRequest).mockReturnValue(
       new Request('https://example.com', {
         headers: {
-          cookie:
-            'generaltranslation.locale=fr; generaltranslation.region=FR; generaltranslation.enable-i18n=false',
+          cookie: 'generaltranslation.locale=fr',
         },
       })
     );
 
     expect(getLocale()).toBe('fr');
-    expect(getEnableI18n()).toBe(false);
     await expect(getGT()).resolves.toBe('gt');
     await expect(getMessages()).resolves.toBe('messages');
     vi.mocked(getRequest).mockRestore();
 
-    expect(mockGetGT).toHaveBeenCalledWith({
-      locale: 'fr',
-      enableI18n: false,
-    });
-    expect(mockGetMessages).toHaveBeenCalledWith({
-      locale: 'fr',
-      enableI18n: false,
-    });
+    expect(mockGetGT).toHaveBeenCalledWith({ locale: 'fr' });
+    expect(mockGetMessages).toHaveBeenCalledWith({ locale: 'fr' });
   });
 });

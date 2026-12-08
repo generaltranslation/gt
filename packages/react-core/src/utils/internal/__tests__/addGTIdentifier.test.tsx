@@ -73,12 +73,10 @@ describe('<N>, the count of its <Plural>', () => {
             source,
             target: target as never,
             locales: ['ru'],
-            enableI18n: true,
           })
         : renderDefaultChildren({
             children: source,
             defaultLocale: 'en',
-            enableI18n: true,
           })
     );
   };
@@ -141,7 +139,6 @@ describe('<N>, the count of its <Plural>', () => {
         renderDefaultChildren({
           children: place(21),
           defaultLocale: 'en',
-          enableI18n: true,
         })
       )
     ).toBe('21st');
@@ -156,7 +153,6 @@ describe('<N>, the count of its <Plural>', () => {
             d: { b: { one: [count, 'er'], other: [count, 'e'] }, t: 'o' },
           } as never,
           locales: ['fr'],
-          enableI18n: true,
         })
       )
     ).toBe('2e');
@@ -177,7 +173,6 @@ describe('<N>, the count of its <Plural>', () => {
         renderDefaultChildren({
           children: source,
           defaultLocale: 'en',
-          enableI18n: true,
         })
       )
     ).toBe('5 photos');
@@ -186,7 +181,7 @@ describe('<N>, the count of its <Plural>', () => {
   describe('that no <Plural> gave a count', () => {
     const lone = () => addGTIdentifier(['Total: ', <N key='count' />]);
     function Count(props: object) {
-      return <RscN {...props} _locale='en' _enableI18n />;
+      return <RscN {...props} _locale='en' />;
     }
 
     it('logs and renders nothing in production', () => {
@@ -198,7 +193,6 @@ describe('<N>, the count of its <Plural>', () => {
           renderDefaultChildren({
             children: lone(),
             defaultLocale: 'en',
-            enableI18n: true,
           })
         )
       ).toBe('Total: ');
@@ -283,7 +277,7 @@ describe('<N>, the count of its <Plural>', () => {
 
   // A server component has no context, so its <Plural> hands the count over.
   describe('in a <Plural> outside <T>', () => {
-    const conditions = { _locale: 'en', _enableI18n: true };
+    const conditions = { _locale: 'en' };
     function Count(props: object) {
       return <RscN {...props} {...conditions} />;
     }
@@ -336,7 +330,6 @@ describe('<N>, the count of its <Plural>', () => {
             source,
             target: [{ i: 1, v: '#' }, ' файлов'],
             locales: ['ru'],
-            enableI18n: true,
           })
         )
       ).toBe('5 файлов');
@@ -412,7 +405,6 @@ describe('addGTIdentifier with <RelativeTime>', () => {
       renderDefaultChildren({
         children: tagged,
         defaultLocale: 'en',
-        enableI18n: true,
       })
     ).toBe('None');
   });
@@ -443,7 +435,6 @@ describe('addGTIdentifier with <RelativeTime>', () => {
       renderDefaultChildren({
         children: tagged,
         defaultLocale: 'en',
-        enableI18n: true,
       })
     ).toBe('2nd');
     // French ordinals have one and other.
@@ -454,7 +445,6 @@ describe('addGTIdentifier with <RelativeTime>', () => {
           d: { b: { one: '1er', other: 'e' }, t: 'o' },
         } as TranslatedChildren,
         locales: ['fr'],
-        enableI18n: true,
       })
     ).toBe('e');
     expect(
@@ -488,7 +478,6 @@ describe('addGTIdentifier with <RelativeTime>', () => {
       renderDefaultChildren({
         children: tagged,
         defaultLocale: 'en',
-        enableI18n: true,
       })
     ).toBeUndefined();
     expect(error).toHaveBeenCalledWith(
@@ -578,7 +567,6 @@ describe('addGTIdentifier with <RelativeTime>', () => {
             { i: 1, k: 'who', v: 'v' },
           ],
           locales: ['fr'],
-          enableI18n: true,
         })
       )
     ).toBe('Bob / Alice');
@@ -594,7 +582,6 @@ describe('addGTIdentifier with <RelativeTime>', () => {
     const rendered = renderDefaultChildren({
       children: tagged,
       defaultLocale: 'en',
-      enableI18n: true,
     });
 
     expect(renderText(rendered)).toBe('Posted 3 days ago');

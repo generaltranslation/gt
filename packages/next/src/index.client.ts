@@ -22,7 +22,6 @@ export {
   Num,
   Ordinal,
   Plural,
-  RegionSelector,
   RelativeTime,
   T,
   Var,
@@ -38,7 +37,6 @@ export {
   useLocales,
   useLocaleSelector,
   useMessages,
-  useRegion,
   useSetLocale,
 } from 'gt-react';
 

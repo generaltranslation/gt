@@ -6,9 +6,6 @@ const runtime = createRuntime(getServerConditionStore);
 /** Return the locale of the current request or browser. */
 export const getLocale = runtime.getLocale;
 
-/** Return whether internationalization is enabled for the current request or browser. */
-export const getEnableI18n = runtime.getEnableI18n;
-
 /**
  * Return a tagged-template GT for the current locale once its translations
  * load. Use it in loaders, `head` data and server functions; in components,

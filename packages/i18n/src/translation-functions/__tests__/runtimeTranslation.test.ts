@@ -55,10 +55,7 @@ describe('runtime translation', () => {
       });
       const cache = new I18nCache({ loadTranslations: async () => ({}) });
       setI18nCache(cache);
-      setWritableConditionStore({
-        getLocale: () => 'fr',
-        getEnableI18n: () => true,
-      });
+      setWritableConditionStore({ getLocale: () => 'fr' });
       await cache.loadTranslations('fr');
 
       const source = 'Save';
@@ -100,7 +97,7 @@ describe('runtime translation', () => {
       [hash]: { success: true, translation: 'Enregistrer' },
     });
 
-    const gt = await getGT({ locale: 'fr', enableI18n: true });
+    const gt = await getGT({ locale: 'fr' });
     expect(gt`Save`).toBe('Save');
     await vi.advanceTimersByTimeAsync(50);
 

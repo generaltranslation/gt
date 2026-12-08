@@ -324,22 +324,6 @@ ruleTester.run('translation-function-placement', translationFunctionPlacement, {
       errors: [{ messageId: 'moduleScope', data: { name: 'getLocale' } }],
     },
     {
-      code: `import { getRegion } from 'gt-tanstack-start';
-      function Region() {
-        return <p>{getRegion()}</p>;
-      }`,
-      errors: [
-        {
-          messageId: 'inComponent',
-          data: {
-            name: 'getRegion',
-            hook: 'useRegion',
-            source: 'gt-tanstack-start',
-          },
-        },
-      ],
-    },
-    {
       code: `import * as i18n from 'gt-tanstack-start';
       function Page() {
         return <p>{i18n.getLocale()}</p>;

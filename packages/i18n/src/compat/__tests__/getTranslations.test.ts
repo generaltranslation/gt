@@ -29,9 +29,7 @@ describe('getTranslations', () => {
   function createConditionStore(locale: string) {
     return {
       getLocale: () => locale,
-      getEnableI18n: () => true,
       setLocale: () => {},
-      setEnableI18n: () => {},
     };
   }
 

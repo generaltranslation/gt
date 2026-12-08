@@ -18,14 +18,10 @@ const translations: Record<string, unknown> = {
   [keyOf(msg`Hello, ${{ name }}!`.tree)]: ['Bonjour, ', ['name'], ' !'],
 };
 
-function setConditions(locale: string, enableI18n = true) {
+function setConditions(locale: string) {
   setReadonlyConditionStore({
     getLocale: () => locale,
-    getRegion: () => undefined,
-    getEnableI18n: () => enableI18n,
     setLocale: () => {},
-    setRegion: () => {},
-    setEnableI18n: () => {},
   });
 }
 
@@ -48,13 +44,6 @@ describe('react-core m', () => {
     expect(m(greeting)).toBe('Bonjour, Ada !');
     expect(m(greeting, { name: 'Bo' })).toBe('Bonjour, Bo !');
     expect(m(null)).toBeNull();
-  });
-
-  it('renders the source when i18n is disabled', () => {
-    initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr'] }, 'SPA');
-    setConditions('fr', false);
-
-    expect(m(msg('Save'))).toBe('Save');
   });
 
   it('rejects every call in server-rendered apps in development', () => {

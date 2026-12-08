@@ -137,7 +137,6 @@ describe('gt-react-native package exports', () => {
       'createOrUpdateBrowserConditionStore',
       // DOM UI and browser request parsing.
       'LocaleSelector',
-      'RegionSelector',
       'parseLocale',
       // Server-rendered and compiler-injected.
       'Tx',

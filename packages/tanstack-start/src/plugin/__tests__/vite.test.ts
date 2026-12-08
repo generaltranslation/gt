@@ -745,7 +745,6 @@ describe.sequential('gtTanstackStart config module', () => {
         cacheExpiryTime: null,
         batchConfig: { maxBatchSize: 5 },
         runtimeTranslation: { timeout: 2000 },
-        regionCookieName: undefined,
       }
     );
 
