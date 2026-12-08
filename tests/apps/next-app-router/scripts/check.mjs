@@ -86,7 +86,11 @@ async function withServer(requests) {
     cwd: root,
     stdio: ['ignore', 'ignore', 'inherit'],
   });
-  const request = async (path, headers = {}) => {
+  const request = async (
+    path,
+    headers = {},
+    signal = AbortSignal.timeout(READY_MS)
+  ) => {
     const response = await fetch(`http://localhost:${port}${path}`, {
       headers: { 'Accept-Language': 'fr', ...headers },
     });
