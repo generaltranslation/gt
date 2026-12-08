@@ -10,7 +10,11 @@ export type ScanWorkerData = {
   colorLevel: typeof chalk.level;
 };
 
-export type ScanWorkerResponse = { result: ScanResult } | { failed: true };
+/**
+ * The result of each file of a chunk, or null for a file the thread could not
+ * scan: one whose messages read a type, or one that makes the scan throw.
+ */
+export type ScanWorkerResponse = (ScanResult | null)[];
 
 const WORKER_URL = new URL('./scanWorker.js', import.meta.url);
 
@@ -81,7 +85,7 @@ function chunksOf(files: readonly string[]): string[][] {
   return chunks;
 }
 
-/** Lets timers and I/O of the caller run: a scan is synchronous. */
+/** Lets timers and I/O of the caller run: a scan seldom waits for anything. */
 const yieldToEventLoop = () =>
   new Promise<void>((resolve) => setImmediate(resolve));
 
@@ -95,7 +99,7 @@ export async function scanFilesInMainThread(
 ): Promise<ScanResult[]> {
   const results: ScanResult[] = [];
   for (const chunk of chunksOf(files)) {
-    results.push(scanFiles(chunk, context));
+    results.push(await scanFiles(chunk, context));
     await yieldToEventLoop();
   }
 
@@ -104,8 +108,10 @@ export async function scanFilesInMainThread(
 
 /**
  * Scans `files` in `threads` worker threads and gives the results in file
- * order, one per chunk. A chunk whose thread fails, e.g. for want of memory,
- * is scanned again in the main thread.
+ * order. A chunk whose thread fails, e.g. for want of memory, and a file a
+ * thread could not scan are scanned in the main thread, which alone reads
+ * types and where an error fails the scan. It scans them in file order while
+ * the threads go on with later chunks.
  */
 export async function scanFilesInThreads(
   files: readonly string[],
@@ -115,7 +121,14 @@ export async function scanFilesInThreads(
   heapMb: number = THREAD_HEAP_MB
 ): Promise<ScanResult[]> {
   const chunks = chunksOf(files);
-  const results: (ScanResult | undefined)[] = [];
+  // What a thread gives for each chunk, or undefined once no thread will.
+  const settle: ((response?: ScanWorkerResponse) => void)[] = [];
+  const responses = chunks.map(
+    (_, index) =>
+      new Promise<ScanWorkerResponse | undefined>((resolve) => {
+        settle[index] = resolve;
+      })
+  );
   const workerData: ScanWorkerData = { context, colorLevel: chalk.level };
   let next = 0;
 
@@ -145,27 +158,44 @@ export async function scanFilesInThreads(
       };
 
       worker.on('message', (response: ScanWorkerResponse) => {
-        if ('result' in response) results[current!] = response.result;
+        settle[current!](response);
         sendNext();
       });
-      // Its unfinished chunk stays without a result.
       worker.on('error', () => undefined);
-      worker.on('exit', () => resolve());
+      worker.on('exit', () => {
+        if (current !== undefined) settle[current]();
+        resolve();
+      });
 
       sendNext();
     });
 
-  await Promise.all(Array.from({ length: threads }, runThread));
+  // The chunks no thread is left to take.
+  void Promise.all(Array.from({ length: threads }, runThread)).then(() =>
+    settle.forEach((settleChunk) => settleChunk())
+  );
 
   const scanned: ScanResult[] = [];
-  for (const [index, chunk] of chunks.entries()) {
-    const result = results[index];
-    if (result) {
-      scanned.push(result);
-      continue;
+  try {
+    for (const [index, chunk] of chunks.entries()) {
+      const fromThread = await responses[index];
+      if (!fromThread) {
+        scanned.push(await scanFiles(chunk, context));
+        await yieldToEventLoop();
+        continue;
+      }
+      for (const [fileIndex, result] of fromThread.entries()) {
+        if (result) {
+          scanned.push(result);
+          continue;
+        }
+        scanned.push(await scanFiles([chunk[fileIndex]], context));
+        await yieldToEventLoop();
+      }
     }
-    scanned.push(scanFiles(chunk, context));
-    await yieldToEventLoop();
+  } finally {
+    // When the main thread's scan throws, the threads take no further chunk.
+    next = chunks.length;
   }
 
   return scanned;
