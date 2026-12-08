@@ -1407,6 +1407,31 @@ describe('project extraction orchestration parity', () => {
     expect(output.errors.join('\n')).toContain('matched file disappeared');
   });
 
+  it.each([
+    [
+      'an unterminated HTML comment',
+      '<!-- unterminated note\n<template><T>Broken message</T></template>',
+    ],
+    ['an unterminated template start tag', '<template class="app"'],
+  ])(
+    'reports a Vue SFC with %s instead of dropping its messages',
+    async (_name, source) => {
+      const root = createVueProject({
+        'src/Good.vue': translatableSfc('Good message'),
+        'src/Broken.vue': source,
+      });
+
+      const output = await extractFromVueProject({ cwd: root });
+
+      expect(output).toMatchObject({ updates: [], warnings: [] });
+      expect(output.errors.join('\n')).toContain('src/Broken.vue');
+      expect(output.errors.join('\n')).toContain(
+        'Could not parse a gt-vue single-file component'
+      );
+      expect(output.errors.join('\n')).not.toContain('src/Good.vue');
+    }
+  );
+
   function createVueProject(files: Record<string, string>): string {
     return createLinkedProject({
       'package.json': vuePackage('vue-project'),

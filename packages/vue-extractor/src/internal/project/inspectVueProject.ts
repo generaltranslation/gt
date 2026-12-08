@@ -178,7 +178,10 @@ export function partitionVueSourcePatterns(
     }
     const classification = classifyVueSource(source);
     const exclusion = `!${fg.escapePath(toPosixPath(path.resolve(file)))}`;
-    if (classification === 'definitive-sfc') {
+    if (
+      classification === 'definitive-sfc' ||
+      classification === 'broken-sfc'
+    ) {
       primaryExclusionPatterns.push(exclusion);
     } else if (classification === 'ambiguous-standard-tag-jsx') {
       vueExclusionPatterns.push(exclusion);

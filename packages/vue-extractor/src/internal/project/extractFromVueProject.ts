@@ -271,7 +271,13 @@ export async function extractFromVueProject(
   };
 }
 
-/** Excludes script modules whose filename happens to end in `.vue`. */
+/**
+ * Excludes script modules whose filename happens to end in `.vue`.
+ *
+ * A file that opens like an SFC and cannot be read to its end stays in the
+ * pass, so extraction reports its parse error instead of dropping its
+ * messages as if it were never a component.
+ */
 async function filterVueSourceFiles(
   files: readonly string[],
   sourceByFile: Map<string, string>
