@@ -94,6 +94,7 @@ async function withServer(requests) {
     const response = await fetch(`http://localhost:${port}${path}`, {
       headers: { 'Accept-Language': 'fr', ...headers },
     });
+    if (!response.ok) throw new Error(`${path} returned ${response.status}`);
     return response.text();
   };
   try {
@@ -222,7 +223,7 @@ try {
         request('/').then(readPage),
         request('/orders').then(readPage),
         request('/orders', NAVIGATION_FROM_HOME).then(readPayload),
-        request('/slot').then(readPage),
+        withStaticRoute ? request('/slot').then(readPage) : readPage(''),
       ])
     );
     const name = `${bundler}, split ${split ? 'on' : 'off'}${
