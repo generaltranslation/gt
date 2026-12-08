@@ -1,5 +1,6 @@
 use serde::Deserialize;
 use swc_core::common::{SyntaxContext, DUMMY_SP};
+use swc_core::ecma::visit::{Visit, VisitWith};
 use swc_core::ecma::{ast::*, atoms::Atom};
 
 /// The `pageSegments` plugin option: wrap each server page of the App Router
@@ -194,6 +195,65 @@ fn declares_function(module: &Module, name: &Atom) -> bool {
   })
 }
 
+/// Finds `name` anywhere in what it visits.
+struct Names<'a> {
+  name: &'a Atom,
+  found: bool,
+}
+
+impl Visit for Names<'_> {
+  fn visit_ident(&mut self, ident: &Ident) {
+    self.found |= ident.sym == *self.name;
+  }
+}
+
+fn names<'a>(node: &impl VisitWith<Names<'a>>, name: &'a Atom) -> bool {
+  let mut names = Names { name, found: false };
+  node.visit_with(&mut names);
+  names.found
+}
+
+/// Finds an assignment that may write `name`; a property write is not one.
+struct Assigns<'a> {
+  name: &'a Atom,
+  found: bool,
+}
+
+impl Visit for Assigns<'_> {
+  fn visit_simple_assign_target(&mut self, target: &SimpleAssignTarget) {
+    self.found |= !matches!(
+      target,
+      SimpleAssignTarget::Member(_)
+        | SimpleAssignTarget::SuperProp(_)
+        | SimpleAssignTarget::OptChain(_)
+    ) && names(target, self.name);
+    target.visit_children_with(self);
+  }
+
+  fn visit_assign_target_pat(&mut self, target: &AssignTargetPat) {
+    self.found |= names(target, self.name);
+    target.visit_children_with(self);
+  }
+
+  fn visit_for_head(&mut self, head: &ForHead) {
+    self.found |= matches!(head, ForHead::Pat(pat) if names(&**pat, self.name));
+    head.visit_children_with(self);
+  }
+
+  fn visit_update_expr(&mut self, update: &UpdateExpr) {
+    self.found |= !matches!(&*update.arg, Expr::Member(_)) && names(&*update.arg, self.name);
+    update.visit_children_with(self);
+  }
+}
+
+/// Whether the module may assign `name`: an `export default function` binding
+/// is live, so Next.js renders what it was last set to.
+fn assigns(module: &Module, name: &Atom) -> bool {
+  let mut assigns = Assigns { name, found: false };
+  module.visit_with(&mut assigns);
+  assigns.found
+}
+
 fn ident(name: &str) -> Ident {
   Ident::new(Atom::new(name), DUMMY_SP, SyntaxContext::empty())
 }
@@ -313,14 +373,18 @@ fn unexport_page(item: &ModuleItem, module: &Module) -> Option<Vec<ModuleItem>> 
         function,
       }),
       ..
-    })) => Some(vec![
-      ModuleItem::Stmt(Stmt::Decl(Decl::Fn(FnDecl {
-        ident: name.clone(),
-        declare: false,
-        function: function.clone(),
-      }))),
-      page_binding(Box::new(Expr::Ident(name.clone()))),
-    ]),
+    }))
+      if !assigns(module, &name.sym) =>
+    {
+      Some(vec![
+        ModuleItem::Stmt(Stmt::Decl(Decl::Fn(FnDecl {
+          ident: name.clone(),
+          declare: false,
+          function: function.clone(),
+        }))),
+        page_binding(Box::new(Expr::Ident(name.clone()))),
+      ])
+    }
     ModuleItem::ModuleDecl(ModuleDecl::ExportDefaultDecl(ExportDefaultDecl {
       decl: DefaultDecl::Fn(function @ FnExpr { ident: None, .. }),
       ..
@@ -680,6 +744,33 @@ mod tests {
       assert_eq!(read_wrapped_page(&module).is_some(), wraps, "{exports}");
       if !wraps {
         assert_eq!(code(&module), code(&parse(&code_before)), "{exports}");
+      }
+    }
+  }
+
+  #[test]
+  fn wraps_no_named_default_function_that_the_module_reassigns() {
+    let page = "export default function Orders() { return <p />; }";
+    for (setup, wraps) in [
+      ("Orders.displayName = 'Orders';", true),
+      ("pages.Orders = Other;", true),
+      ("function setup(Orders) { return Orders; }", true),
+      ("Orders = Other;", false),
+      ("(Orders) = Other;", false),
+      ("(Orders as any) = Other;", false),
+      ("Orders ||= Other;", false),
+      ("Orders++;", false),
+      ("[Orders] = [Other];", false),
+      ("({ page: Orders } = pages);", false),
+      ("({ Orders = Other } = pages);", false),
+      ("for (Orders of pages) {}", false),
+      ("function setup() { Orders = Other; }", false),
+    ] {
+      let code_before = format!("{page}\n{setup}");
+      let module = transformed(&code_before, PAGE, Some(&app()));
+      assert_eq!(read_wrapped_page(&module).is_some(), wraps, "{setup}");
+      if !wraps {
+        assert_eq!(code(&module), code(&parse(&code_before)), "{setup}");
       }
     }
   }
