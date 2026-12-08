@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import ts from 'typescript';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 const packageRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
@@ -253,6 +254,76 @@ describe('gt-react package exports', () => {
           );
         `,
     ]);
+  });
+
+  it('declares for Node and workers what the server entry exports, which is not the functions of the browser', () => {
+    const path = (file: string) => join(packageRoot, 'dist', file);
+    // One program for the three entries, without the standard library or any @types: the names an entry exports need neither, and a program for each took most of the test's time.
+    const program = ts.createProgram(
+      ['index.types.d.mts', 'index.server.d.mts', 'spa.d.mts'].map(path),
+      { skipLibCheck: true, noLib: true, types: [] }
+    );
+    const checker = program.getTypeChecker();
+    const declared = (file: string) =>
+      checker
+        .getExportsOfModule(
+          checker.getSymbolAtLocation(program.getSourceFile(path(file))!)!
+        )
+        .map((symbol) => symbol.name);
+    const browserOnly = ['getLocale', 'setLocale', 'onLocaleChange'];
+    const shared = declared('index.types.d.mts');
+    const server = declared('index.server.d.mts');
+
+    // What a bundler resolves, for a browser app.
+    expect(shared).toEqual(expect.arrayContaining(browserOnly));
+    expect(shared.filter((name) => !browserOnly.includes(name)).sort()).toEqual(
+      [...server].sort()
+    );
+    // An initializeGTSPA() app takes these from gt-react/spa, so no other app can import them.
+    const spa = declared('spa.d.mts');
+    for (const name of ['t', 'm', 'initializeGTSPA']) {
+      expect(spa).toContain(name);
+      expect(shared).not.toContain(name);
+    }
+    // What TypeScript resolves for each kind of project: the order of the conditions decides it.
+    const resolved = (options: ts.CompilerOptions, mode: ts.ResolutionMode) =>
+      ts.resolveModuleName(
+        'gt-react',
+        join(packageRoot, 'src', 'consumer.ts'),
+        options,
+        ts.sys,
+        undefined,
+        undefined,
+        mode
+      ).resolvedModule?.resolvedFileName;
+    const nodeNext = {
+      module: ts.ModuleKind.NodeNext,
+      moduleResolution: ts.ModuleResolutionKind.NodeNext,
+    };
+    const bundler = {
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+    };
+    const cases: [ts.CompilerOptions, string][] = [
+      [nodeNext, 'index.server'],
+      [{ ...bundler, customConditions: ['worker'] }, 'index.server'],
+      [{ ...bundler, customConditions: ['workerd'] }, 'index.server'],
+      [bundler, 'index.types'],
+      [{ ...nodeNext, customConditions: ['browser'] }, 'index.types'],
+    ];
+    for (const [options, entry] of cases) {
+      // An import and a require() each have their own declarations.
+      for (const [mode, extension] of [
+        [ts.ModuleKind.ESNext, 'd.mts'],
+        [ts.ModuleKind.CommonJS, 'd.cts'],
+      ] as const) {
+        // TypeScript answers with forward slashes on every platform.
+        expect(
+          normalize(resolved(options, mode) ?? ''),
+          `${JSON.stringify(options)} ${extension}`
+        ).toBe(join(packageRoot, 'dist', `${entry}.${extension}`));
+      }
+    }
   });
 
   it('loads the dictionary API from built ESM compat entrypoints', () => {

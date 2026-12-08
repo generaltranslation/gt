@@ -100,6 +100,29 @@ export {
   getMessages,
 } from '@generaltranslation/react-core/pure';
 
+// ===== Types ===== //
+export type {
+  SelectProps,
+  CurrencyProps,
+  DateTimeProps,
+  JsxTranslationOptions,
+  NProps,
+  NumProps,
+  PluralProps,
+  PreparedT,
+  RelativeTimeProps,
+  ResolvedCurrencyProps,
+  ResolvedDateTimeProps,
+  ResolvedNProps,
+  ResolvedNumProps,
+  ResolvedPluralProps,
+  ResolvedRelativeTimeProps,
+} from '@generaltranslation/react-core/components-rsc';
+export type {
+  RelativeTimeFormatOptions,
+  RenderVariable,
+} from '@generaltranslation/react-core/pure';
+
 export type {
   GTProviderProps,
   SharedGTProviderProps,
