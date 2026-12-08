@@ -377,7 +377,8 @@ function placePageHashes(
     const pages = new Set(files.flatMap((file) => pagesByFile.get(file)!));
     if (!pages.size || pages.size >= hoistThreshold) return;
     pages.forEach((page) => {
-      hashesByPage.set(page, [...(hashesByPage.get(page) ?? []), hash]);
+      if (!hashesByPage.has(page)) hashesByPage.set(page, []);
+      hashesByPage.get(page)!.push(hash);
     });
   });
   return hashesByPage;
@@ -416,7 +417,10 @@ export function fillSplitTranslations(
   };
   clientCode.forEach((code, file) => {
     segments.push(...findSegments(file, code));
-    read(code, clientHashes);
+    new Set(findHashTokens(code)).forEach((hash) => {
+      if (!filesByHash.has(hash)) filesByHash.set(hash, []);
+      filesByHash.get(hash)!.push(file);
+    });
   });
   const serverOnlyHashes = new Set<string>();
   const placeholderFiles: string[] = [];
