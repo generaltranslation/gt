@@ -166,6 +166,12 @@ impl TransformVisitor {
       .is_some_and(|variable| variable.original_name.as_str() == NAMESPACE_IMPORT)
   }
 
+  /// Whether `name` is `X.Y` with an `X` bound to something other than a gt-next namespace import
+  pub fn is_foreign_member(&self, name: &JSXElementName) -> bool {
+    matches!(name, JSXElementName::JSXMemberExpr(JSXMemberExpr { obj: JSXObject::Ident(obj), .. })
+      if !self.import_tracker.namespace_ids.contains(&obj.to_id()))
+  }
+
   /// Check if we should track a namespace component (GT.T, GT.Var, etc.)
   pub fn should_track_namespace_component(&self, obj: &Atom, prop: &Atom) -> (bool, bool, bool) {
     if self.is_namespace_import(obj) {
@@ -457,6 +463,10 @@ mod tests {
       .import_tracker
       .scope_tracker
       .track_translation_variable(Atom::new("GT"), NAMESPACE_IMPORT.into());
+    visitor
+      .import_tracker
+      .namespace_ids
+      .insert((Atom::new("GT"), SyntaxContext::empty()));
 
     visitor
   }
@@ -2123,6 +2133,80 @@ mod tests {
         }
       }
       assert!(hashed.is_empty(), "hashed a shadowed <GT.T>: {hashed:?}");
+    }
+
+    /// function Greeting() { const GT = registry.getComponents(); return <GT.T>{label}</GT.T>; },
+    /// with the contexts the resolver gives the import's and the local's bindings
+    #[test]
+    fn leaves_t_of_a_local_bound_by_a_method_call_alone() {
+      swc_core::common::GLOBALS.set(&Default::default(), || {
+        use swc_core::common::Mark;
+        let top_level = SyntaxContext::empty().apply_mark(Mark::new());
+        let local = SyntaxContext::empty().apply_mark(Mark::new());
+        let ident = |sym: &str, ctxt| Ident::new(sym.into(), DUMMY_SP, ctxt);
+        let local_const = Stmt::Decl(Decl::Var(Box::new(VarDecl {
+          span: DUMMY_SP,
+          ctxt: SyntaxContext::empty(),
+          kind: VarDeclKind::Const,
+          declare: false,
+          decls: vec![VarDeclarator {
+            span: DUMMY_SP,
+            name: Pat::Ident(ident("GT", local).into()),
+            init: Some(Box::new(Expr::Call(CallExpr {
+              callee: Callee::Expr(Box::new(Expr::Member(MemberExpr {
+                span: DUMMY_SP,
+                obj: Box::new(Expr::Ident(ident("registry", local))),
+                prop: MemberProp::Ident(IdentName::new("getComponents".into(), DUMMY_SP)),
+              }))),
+              ..Default::default()
+            }))),
+            definite: false,
+          }],
+        })));
+        let mut element = create_jsx_member_element("GT", "T");
+        if let JSXElementName::JSXMemberExpr(JSXMemberExpr { obj: JSXObject::Ident(obj), .. }) =
+          &mut element.opening.name
+        {
+          obj.ctxt = local;
+        }
+        element.children = vec![JSXElementChild::JSXExprContainer(JSXExprContainer {
+          span: DUMMY_SP,
+          expr: JSXExpr::Expr(Box::new(Expr::Ident(ident("label", local)))),
+        })];
+        let component = greeting_with(element, vec![], vec![local_const]);
+        let mut import_decl = create_import_decl("gt-next", vec![create_namespace_import("GT")]);
+        if let ImportSpecifier::Namespace(specifier) = &mut import_decl.specifiers[0] {
+          specifier.local.ctxt = top_level;
+        }
+        let import = ModuleItem::ModuleDecl(ModuleDecl::Import(import_decl));
+
+        let mut flagged = vec![];
+        for split_translations in [true, false] {
+          for (order, body) in [
+            ("import last", vec![component.clone(), import.clone()]),
+            ("import first", vec![import.clone(), component.clone()]),
+          ] {
+            let mut module = module_of(body);
+            let mut observer = TransformVisitor::new(
+              LogLevel::Silent,
+              true,
+              None,
+              false,
+              false,
+              StringCollector::new(),
+            );
+            observer.settings.split_translations = split_translations;
+            module.visit_mut_with(&mut observer);
+            let hashed = module.body.iter().any(|item| {
+              matches!(item, ModuleItem::Stmt(_)) && hash_attr(item).is_some()
+            });
+            if observer.statistics.dynamic_content_violations > 0 || hashed {
+              flagged.push(format!("split {split_translations}, {order}"));
+            }
+          }
+        }
+        assert!(flagged.is_empty(), "treated a local <GT.T> as gt-next's: {flagged:?}");
+      });
     }
   }
 
