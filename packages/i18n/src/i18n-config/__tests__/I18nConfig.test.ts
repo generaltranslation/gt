@@ -97,22 +97,30 @@ describe('I18nConfig', () => {
     );
   });
 
-  it('validates custom mapping locales when GT services are enabled', () => {
+  it('validates custom mapping codes when GT services are enabled', () => {
     expect(
       () =>
         new I18nConfig({
           defaultLocale: 'en',
           projectId: 'test-project',
           customMapping: {
-            invalidStringMapping: 'invalid-locale',
             invalidObjectMapping: {
               code: 'invalid-object-locale',
             },
           },
         })
-    ).toThrow(
-      /Invalid locale: invalid-locale, Invalid locale: invalid-object-locale/
-    );
+    ).toThrow(/Invalid locale: invalid-object-locale/);
+  });
+
+  it('accepts a custom mapping display name, which is not a locale code, when GT services are enabled', () => {
+    const config = new I18nConfig({
+      defaultLocale: 'fr',
+      projectId: 'test-project',
+      customMapping: { fr: 'Brand French' },
+    });
+
+    expect(config.getLocaleName('fr')).toBe('Brand French');
+    expect(config.resolveCanonicalLocale('fr')).toBe('fr');
   });
 
   it('skips a null custom mapping entry from an unvalidated config', () => {

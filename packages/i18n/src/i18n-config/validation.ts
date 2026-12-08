@@ -50,7 +50,7 @@ function getInvalidCustomMappingLocales({
 }: I18nConfigParams): string[] {
   return Object.values(customMapping || {}).flatMap((value) => {
     // Configs passed without load-time validation can hold null entries.
-    const locale = typeof value === 'string' ? value : value?.code;
+    const locale = typeof value === 'string' ? undefined : value?.code;
     return locale && !isValidLocale(locale) ? [locale] : [];
   });
 }
