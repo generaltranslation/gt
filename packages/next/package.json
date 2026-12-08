@@ -24,7 +24,8 @@
     "./dist/compat.server.*",
     "./dist/compat.rsc.*",
     "./dist/compat.client.*",
-    "./dist/compat/server.*"
+    "./dist/compat/server.*",
+    "./dist/internal/_segment.rsc.*"
   ],
   "dependencies": {
     "@generaltranslation/compiler": "workspace:*",

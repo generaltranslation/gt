@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -232,6 +232,31 @@ describe('gt-next package exports', () => {
         );
       `,
     ]);
+  });
+
+  it('keeps every module that runs setup on load in sideEffects', () => {
+    const { sideEffects } = JSON.parse(
+      readFileSync(join(packageRoot, 'package.json'), 'utf8')
+    ) as { sideEffects: string[] };
+    const sourceRoot = join(packageRoot, 'src');
+    const setupModules = (
+      readdirSync(sourceRoot, { recursive: true }) as string[]
+    ).filter(
+      (file) =>
+        /\.tsx?$/.test(file) &&
+        !file.includes('__tests__') &&
+        /^initializeGT\w*\(\);$/m.test(
+          readFileSync(join(sourceRoot, file), 'utf8')
+        )
+    );
+
+    expect(setupModules).toContain('internal/_segment.rsc.ts');
+    expect(
+      setupModules.filter(
+        (file) =>
+          !sideEffects.includes(`./dist/${file.replace(/\.tsx?$/, '')}.*`)
+      )
+    ).toEqual([]);
   });
 
   it('exposes exactly the supported subpaths', () => {
