@@ -4,6 +4,7 @@ import {
   moveSourceMapFile,
   trackReplacements,
 } from '@generaltranslation/compiler/internal';
+import { unreadableSourceMapWarning } from '../errors/createErrors';
 
 const SOURCE_MAPPING_URL =
   /(?<=^|\n)\/\/[#@] sourceMappingURL=(\S+)[ \t]*(?:\r?\n\/\/[#@] (?!sourceMappingURL=)[^\r\n]*)*\s*$/;
@@ -31,6 +32,19 @@ function findMapFile(
     : mapFile;
 }
 
+/** moveSourceMapFile, or undefined and a warning when the map in `mapFile` cannot be read. */
+function moveMap(
+  mapFile: string,
+  ...args: Parameters<typeof moveSourceMapFile>
+): string | undefined {
+  try {
+    return moveSourceMapFile(...args);
+  } catch {
+    console.warn(unreadableSourceMapWarning(mapFile));
+    return undefined;
+  }
+}
+
 /**
  * Writes each `filled` over what its pattern finds in the compiled file
  * `file`, and moves the source map that the sourceMappingURL comment ending
@@ -54,7 +68,8 @@ export function fillCompiledFile(
   const url = comment?.[1];
   const inline = url?.match(INLINE_MAP)?.[0];
   if (replacements && comment && url && inline) {
-    const map = moveSourceMapFile(
+    const map = moveMap(
+      file,
       Buffer.from(url.slice(inline.length), 'base64').toString('utf8'),
       code,
       replacements
@@ -74,7 +89,8 @@ export function fillCompiledFile(
   if (!replacements || inline) return;
   const mapFile = url ? findMapFile(distDir, file, url) : `${file}.map`;
   if (!mapFile || !fs.existsSync(mapFile)) return;
-  const map = moveSourceMapFile(
+  const map = moveMap(
+    mapFile,
     fs.readFileSync(mapFile, 'utf8'),
     code,
     replacements
