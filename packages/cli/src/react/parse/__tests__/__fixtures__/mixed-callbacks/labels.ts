@@ -1,3 +1,3 @@
-export function labels(t: (s: string, o?: object) => string) {
-  return t('Book', { $context: 'noun' });
+export function labels(t: (s: TemplateStringsArray) => string) {
+  return t`Book`;
 }

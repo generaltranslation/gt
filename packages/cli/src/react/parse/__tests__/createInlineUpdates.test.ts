@@ -613,7 +613,7 @@ describe('skipping files with no translation entry points', () => {
   });
 });
 
-describe('a helper given translation functions of different hooks', () => {
+describe('a helper given differently configured translation functions', () => {
   const FIXTURES = path.join(__dirname, '__fixtures__/mixed-callbacks');
   const entries = async (...files: string[]) => {
     const result = await scan(
@@ -625,11 +625,11 @@ describe('a helper given translation functions of different hooks', () => {
       .sort((a, b) => String(a[1]).localeCompare(String(b[1])));
   };
 
-  // useGT reads the inline context and useMessages ignores it, whichever file is scanned first.
+  // A tag with options and one without each read the helper, whichever file is scanned first.
   test.each([
-    [['withGT.tsx', 'withMessages.tsx']],
-    [['withMessages.tsx', 'withGT.tsx']],
-  ])('is extracted once per hook, scanning %j', async (files) => {
+    [['withGT.tsx', 'withContext.tsx']],
+    [['withContext.tsx', 'withGT.tsx']],
+  ])('is extracted once per configuration, scanning %j', async (files) => {
     expect(await entries(...files)).toEqual([
       ['Book', 'noun'],
       ['Book', null],
