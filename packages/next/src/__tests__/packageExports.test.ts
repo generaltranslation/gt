@@ -252,14 +252,16 @@ describe('gt-next package exports', () => {
     const sourceRoot = join(packageRoot, 'src');
     const setupModules = (
       readdirSync(sourceRoot, { recursive: true }) as string[]
-    ).filter(
-      (file) =>
-        /\.tsx?$/.test(file) &&
-        !file.includes('__tests__') &&
-        /^initializeGT\w*\(\);$/m.test(
-          readFileSync(join(sourceRoot, file), 'utf8')
-        )
-    );
+    )
+      .map((file) => file.replaceAll('\\', '/'))
+      .filter(
+        (file) =>
+          /\.tsx?$/.test(file) &&
+          !file.includes('__tests__') &&
+          /^\s*initializeGT\w*\s*\(\s*\)\s*;/m.test(
+            readFileSync(join(sourceRoot, file), 'utf8')
+          )
+      );
 
     expect(setupModules).toContain('internal/_segment.rsc.ts');
     expect(
