@@ -3,7 +3,6 @@ import {
   T as RscT,
   type TProps,
 } from '@generaltranslation/react-core/components-rsc';
-import { renderPreparedT } from './renderPipeline';
 import type { ReactNode } from 'react';
 import type { GTMarker } from '@generaltranslation/react-core/pure';
 
@@ -22,11 +21,7 @@ export async function GtInternalTranslateJsx(
 
 async function renderT(props: TProps): Promise<ReactNode> {
   const conditions = await getRequestConditions();
-  return RscT({
-    ...props,
-    ...conditions,
-    _renderPreparedT: renderPreparedT,
-  });
+  return RscT({ ...props, ...conditions });
 }
 
 /** @internal _gtt - The GT transformation for the component. */
