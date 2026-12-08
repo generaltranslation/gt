@@ -64,6 +64,13 @@ export const unresolvedLoadTranslationsBuildError = (path: string) =>
     fix: 'Check the configured path and try again',
   });
 
+export const missingDefaultLocaleBuildError = createGtNextPluginDiagnostic({
+  severity: 'Error',
+  whatHappened: 'The config has no defaultLocale',
+  why: 'GT assumes no language for your source text',
+  fix: 'Add defaultLocale, the locale your source text is written in, to gt.config.json or to the options of withGTConfig()',
+});
+
 export const conflictingConfigurationBuildError = (conflicts: string[]) =>
   `gt-next Error: Conflicting configuration${
     conflicts.length > 1 ? 's' : ''
@@ -75,21 +82,6 @@ export const typesFileError = createGtNextDiagnostic({
   severity: 'Error',
   whatHappened: 'A types-only entry point was executed at runtime',
   fix: 'Import from the appropriate gt-next runtime entry point instead',
-});
-
-export const getTranslationsSnapshotRscError = createGtNextDiagnostic({
-  severity: 'Error',
-  whatHappened:
-    'getTranslationsSnapshot() is not available for React Server Components',
-  fix: 'Use gt-next build-time translation helpers in the App Router, or call getTranslationsSnapshot() from a Pages Router entry point',
-});
-
-export const withGTStaticPropsRscError = createGtNextDiagnostic({
-  severity: 'Error',
-  whatHappened:
-    'withGTStaticProps() is not available for React Server Components',
-  why: 'this helper supports the Pages Router, not the App Router',
-  fix: 'Use gt-next build-time translation helpers in the App Router, or export withGTStaticProps() from a Pages Router page module',
 });
 
 export const invalidLocalesError = (locales: string[]) =>
@@ -171,12 +163,6 @@ export const customGetLocaleUnresolvedWarning = createGtNextDiagnostic({
   whatHappened: 'Custom getLocale() could not be resolved',
   wayOut: 'gt-next will fall back to default locale detection',
   fix: 'Export a getLocale() function from the configured request file',
-});
-
-export const customGetRegionUnresolvedWarning = createGtNextDiagnostic({
-  whatHappened: 'Custom getRegion() could not be resolved',
-  wayOut: 'gt-next will fall back to default region detection',
-  fix: 'Export a getRegion() function from the configured request file',
 });
 
 export const createGTCompilerUnavailableWarning = (type: 'babel' | 'swc') =>

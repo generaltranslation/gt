@@ -6,7 +6,6 @@ type NProps = {
 
 type ResolvedNProps = NProps & {
   _locale: string;
-  _enableI18n: boolean;
 };
 
 export type { NProps, ResolvedNProps };

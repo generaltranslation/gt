@@ -3,7 +3,7 @@ import {
   createConditionStoreSingleton,
   getI18nConfig,
   initializeI18nConfig,
-  type ReadonlyConditionStoreInterface,
+  type ConditionStoreInterface,
 } from 'gt-i18n/internal';
 
 describe('gt-react react-server surface', () => {
@@ -19,12 +19,11 @@ describe('gt-react react-server surface', () => {
         },
       });
       const { setConditionStore } =
-        createConditionStoreSingleton<ReadonlyConditionStoreInterface>(
+        createConditionStoreSingleton<ConditionStoreInterface>(
           'Test condition store is not initialized'
         );
       setConditionStore({
         getLocale: () => 'en-gb',
-        getEnableI18n: () => true,
       });
       expect(useLocale()).toBe('en-gb');
       expect(useLocales()).toEqual(['en-us', 'en-gb']);

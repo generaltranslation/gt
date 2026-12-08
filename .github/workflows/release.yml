@@ -102,13 +102,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Trigger benchmark baseline update
-        if: steps.changesets.outputs.published == 'true'
-        uses: peter-evans/repository-dispatch@ff45666b9427631e3450c54a1bcbee4d9ff4d7c0 # v3
-        with:
-          event-type: release-published
-          client-payload: '{"publishedPackages": ${{ steps.changesets.outputs.publishedPackages }}}'
-
       - name: Find release PR
         id: find-release-pr
         if: steps.changesets.outputs.published == 'true'

@@ -10,10 +10,7 @@
     "dist",
     "CHANGELOG.md"
   ],
-  "sideEffects": [
-    "./dist/testing.cjs",
-    "./dist/testing.mjs"
-  ],
+  "sideEffects": false,
   "peerDependencies": {
     "react": ">=18.0.0",
     "react-dom": ">=18.0.0",
@@ -78,22 +75,22 @@
       },
       "workerd": {
         "require": {
-          "types": "./dist/index.types.d.cts",
+          "types": "./dist/index.server.d.cts",
           "default": "./dist/index.server.cjs"
         },
         "import": {
-          "types": "./dist/index.types.d.mts",
+          "types": "./dist/index.server.d.mts",
           "default": "./dist/index.server.mjs"
         },
         "default": "./dist/index.server.mjs"
       },
       "worker": {
         "require": {
-          "types": "./dist/index.types.d.cts",
+          "types": "./dist/index.server.d.cts",
           "default": "./dist/index.server.cjs"
         },
         "import": {
-          "types": "./dist/index.types.d.mts",
+          "types": "./dist/index.server.d.mts",
           "default": "./dist/index.server.mjs"
         },
         "default": "./dist/index.server.mjs"
@@ -108,6 +105,17 @@
           "default": "./dist/index.client.mjs"
         },
         "default": "./dist/index.client.mjs"
+      },
+      "node": {
+        "require": {
+          "types": "./dist/index.server.d.cts",
+          "default": "./dist/index.server.cjs"
+        },
+        "import": {
+          "types": "./dist/index.server.d.mts",
+          "default": "./dist/index.server.mjs"
+        },
+        "default": "./dist/index.server.mjs"
       },
       "require": {
         "types": "./dist/index.types.d.cts",
@@ -192,6 +200,16 @@
       "import": {
         "types": "./dist/testing.d.mts",
         "default": "./dist/testing.mjs"
+      }
+    },
+    "./spa": {
+      "require": {
+        "types": "./dist/spa.d.cts",
+        "default": "./dist/spa.cjs"
+      },
+      "import": {
+        "types": "./dist/spa.d.mts",
+        "default": "./dist/spa.mjs"
       }
     },
     "./chunk-translations": {

@@ -127,8 +127,8 @@ export function precomputeMessages(): { name: string; visitor: object } {
  * React Compiler memoizes a rewritten call by its arguments, as it already
  * memoizes a template without values, so a component whose locale changes in
  * place takes `t` from `useGT()`, which changes with the locale, not from an
- * import. It is for a build without GT's bundler plugin, such as Metro: that
- * plugin compiles tagged templates, not the calls this plugin writes.
+ * import. In a build that also uses GT's bundler plugin, that plugin has to
+ * read each file first, and this one rewrites the templates it leaves.
  */
 export function lowerTaggedTemplates({
   types: t,

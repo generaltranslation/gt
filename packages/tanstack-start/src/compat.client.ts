@@ -1,6 +1,6 @@
 // Dictionary (key-based) API. The dictionary and its loader come from the
 // gtTanstackStart() Vite plugin.
-import { getReadonlyConditionStore } from '@generaltranslation/react-core/pure';
+import { getConditionStore } from '@generaltranslation/react-core/pure';
 import { ensureDictionaryManager } from './compat/dictionaryManager.client';
 import { createGetTranslations } from './compat/runtime';
 
@@ -10,7 +10,7 @@ import { createGetTranslations } from './compat/runtime';
  * `useTranslations()`.
  */
 export const getTranslations = /* @__PURE__ */ createGetTranslations(
-  getReadonlyConditionStore,
+  getConditionStore,
   ensureDictionaryManager
 );
 

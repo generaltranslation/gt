@@ -1,6 +1,5 @@
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import type { GTIntl } from '@generaltranslation/format';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 import { translateString } from '../messages/translation';
 import type { GTFunction, GTPlugin, InitializeGTSPAOptions } from '../types';
 import { createGTRuntime, type GTRuntime } from './state';
@@ -40,7 +39,7 @@ type GlobalWithGTRegistry = typeof globalThis & {
  * ```
  */
 export async function initializeGTSPA(
-  options: InitializeGTSPAOptions = {}
+  options: InitializeGTSPAOptions
 ): Promise<GTPlugin> {
   assertBrowser(createInitializeOnServerError);
 
@@ -113,7 +112,7 @@ async function createSPARuntime(
     reloadDocument: () => window.location.reload(),
     resolveFormattingLocale,
     resolveLocale: createSupportedLocaleResolver(
-      createOptions.defaultLocale ?? defaultDefaultLocale,
+      createOptions.defaultLocale,
       locales,
       (supportedLocales) =>
         createIntl({ localeMatcher, locales: supportedLocales, customMapping }),

@@ -50,18 +50,12 @@ afterEach(() => {
 });
 
 describe('BrowserConditionStore', () => {
-  it('persists the initial locale, region, and enableI18n state', () => {
+  it('persists the initial locale', () => {
     configure();
-    new BrowserConditionStore({
-      locale: 'fr',
-      region: 'CA',
-      enableI18n: false,
-    });
+    new BrowserConditionStore({ locale: 'fr' });
 
     expect(Object.fromEntries(cookieValues)).toEqual({
       'generaltranslation.locale': 'fr',
-      'generaltranslation.region': 'CA',
-      'generaltranslation.enable-i18n': 'false',
     });
   });
 
@@ -70,20 +64,14 @@ describe('BrowserConditionStore', () => {
       defaultLocale: 'en',
       locales: ['en', 'fr', 'es'],
       localeCookieName: 'custom-locale',
-      regionCookieName: 'custom-region',
-      enableI18nCookieName: 'custom-enable-i18n',
     });
     const conditionStore = new BrowserConditionStore({
       locale: 'fr',
-      region: 'CA',
-      enableI18n: false,
       _reload: vi.fn(),
     });
 
     expect(Object.fromEntries(cookieValues)).toEqual({
       'custom-locale': 'fr',
-      'custom-region': 'CA',
-      'custom-enable-i18n': 'false',
     });
 
     conditionStore.setLocale('es');
@@ -168,55 +156,6 @@ describe('BrowserConditionStore', () => {
     Reflect.deleteProperty(globalThis, '__generaltranslation');
     initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr'] });
     expect(conditionStore.getLocale()).toBe('en');
-  });
-
-  it('falls back to _getEnableI18n, then true, when the enableI18n cookie is missing', () => {
-    const cookieName = configure().getEnableI18nCookieName();
-    const withGetter = new BrowserConditionStore({
-      locale: 'en',
-      _getEnableI18n: () => false,
-    });
-    const withoutGetter = new BrowserConditionStore({ locale: 'en' });
-    cookieValues.delete(cookieName);
-
-    expect(withGetter.getEnableI18n()).toBe(false);
-    expect(withoutGetter.getEnableI18n()).toBe(true);
-  });
-});
-
-describe('createOrUpdateBrowserConditionStore enableI18n', () => {
-  it.each([
-    {
-      name: 'uses the prop before the persisted cookie',
-      cookie: 'true',
-      params: { enableI18n: false },
-      expected: 'false',
-    },
-    {
-      name: 'uses the persisted cookie when the prop is omitted',
-      cookie: 'false',
-      params: {},
-      expected: 'false',
-    },
-    {
-      name: 'uses _getEnableI18n when the prop and cookie are omitted',
-      cookie: undefined,
-      params: { _getEnableI18n: () => false },
-      expected: 'false',
-    },
-    {
-      name: 'defaults to true without a prop, cookie, or getter',
-      cookie: undefined,
-      params: {},
-      expected: 'true',
-    },
-  ])('$name', ({ cookie, params, expected }) => {
-    const cookieName = configure().getEnableI18nCookieName();
-    if (cookie !== undefined) cookieValues.set(cookieName, cookie);
-
-    createOrUpdateBrowserConditionStore({ locale: 'fr', ...params });
-
-    expect(cookieValues.get(cookieName)).toBe(expected);
   });
 });
 

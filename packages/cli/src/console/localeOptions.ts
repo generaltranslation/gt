@@ -1,5 +1,6 @@
 import { listSupportedLocales } from '@generaltranslation/supported-locales';
 import { getLocaleProperties } from '@generaltranslation/format';
+import { LOCALE_NAME_LANGUAGE } from '../utils/constants.js';
 
 export type LocaleOption = {
   code: string;
@@ -13,7 +14,7 @@ let localeOptionsCache: LocaleOption[] | undefined;
 
 export function getLocaleOptions(): LocaleOption[] {
   localeOptionsCache ??= listSupportedLocales().map((code) => {
-    const properties = getLocaleProperties(code);
+    const properties = getLocaleProperties(code, LOCALE_NAME_LANGUAGE);
     const label =
       properties.name === properties.nativeName
         ? `${code}  ${properties.name}`

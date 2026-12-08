@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashSource } from 'generaltranslation/id';
-import { setWritableConditionStore } from '../../condition-store/singleton-operations';
+import { setConditionStore } from '../../condition-store/singleton-operations';
 import { I18nCache } from '../../i18n-cache/I18nCache';
 import { setI18nCache } from '../../i18n-cache/singleton-operations';
 import { initializeI18nConfig } from '../../i18n-config/singleton-operations';
@@ -8,7 +8,7 @@ import { msg as stringMsg } from '../../string/msg';
 import {
   isMsg,
   m as globalM,
-  mFallback,
+  mSource,
   msg,
   t as globalT,
   type Msg,
@@ -34,11 +34,7 @@ function keyOf(strings: TemplateStringsArray, ...holes: unknown[]) {
   });
 }
 
-function setup(
-  fr: Record<string, unknown> = {},
-  locale = 'fr',
-  getEnableI18n = () => true
-) {
+function setup(fr: Record<string, unknown> = {}, locale = 'fr') {
   initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr'] });
   setI18nCache(
     new I18nCache({
@@ -47,11 +43,8 @@ function setup(
       ),
     })
   );
-  setWritableConditionStore({
-    getLocale: () => locale,
-    getEnableI18n,
-  });
-  return getMessages({ locale, enableI18n: true });
+  setConditionStore({ getLocale: () => locale });
+  return getMessages({ locale });
 }
 
 const name = 'Ada';
@@ -81,7 +74,7 @@ describe('msg', () => {
 
   it('translates a plain string as literal text with the hash of t', async () => {
     const m = await setup({ [keyOf`Save`]: 'Enregistrer' });
-    const t = await getGT({ locale: 'fr', enableI18n: true });
+    const t = await getGT({ locale: 'fr' });
     expect(m(msg('Save'))).toBe('Enregistrer');
     expect(t`Save`).toBe('Enregistrer');
   });
@@ -90,7 +83,7 @@ describe('msg', () => {
     const text = "It's {name} #1";
     const m = await setup({ [keyOf`It's {name} #1`]: "C'est {name} n°1" });
     expect(m(text)).toBe("C'est {name} n°1");
-    expect(mFallback(text)).toBe(text);
+    expect(mSource(text)).toBe(text);
     expect(m('')).toBe('');
   });
 
@@ -139,10 +132,9 @@ describe('msg', () => {
   });
 
   it('hashes nothing where the source is what renders', async () => {
-    let enableI18n = true;
     // In the default locale the cache gives a message back as its own entry.
-    const boundM = await setup({}, 'en', () => enableI18n);
-    const t = await getGT({ locale: 'en', enableI18n: true });
+    const boundM = await setup({}, 'en');
+    const t = await getGT({ locale: 'en' });
     vi.mocked(hashSource).mockClear();
     expect(globalM('Rendered in the default locale')).toBe(
       'Rendered in the default locale'
@@ -156,12 +148,6 @@ describe('msg', () => {
     expect(hashSource).not.toHaveBeenCalled();
     expect(globalM(msg({ maxChars: 4 })`abcdef`)).toBe('abc…');
 
-    await setup({ [keyOf`Save`]: 'Enregistrer' }, 'fr', () => enableI18n);
-    enableI18n = false;
-    vi.mocked(hashSource).mockClear();
-    expect(globalM('Rendered with i18n off')).toBe('Rendered with i18n off');
-    expect(hashSource).not.toHaveBeenCalled();
-
     // A lookup of its own can hold entries in the default locale, so it is still asked.
     const m = createMessages({
       getLocale: () => 'en',
@@ -172,7 +158,7 @@ describe('msg', () => {
 
   it('keeps a t and an m bound to the default locale when GT is set up again with another', async () => {
     const boundM = await setup({}, 'en');
-    const boundT = await getGT({ locale: 'en', enableI18n: true });
+    const boundT = await getGT({ locale: 'en' });
     // Set up again: French is the default now, and English has a catalog.
     initializeI18nConfig({ defaultLocale: 'fr', locales: ['fr', 'en'] });
     setI18nCache(
@@ -181,7 +167,7 @@ describe('msg', () => {
           locale === 'en' ? { [keyOf`Save`]: 'Save changes' } : {},
       })
     );
-    const laterM = await getMessages({ locale: 'en', enableI18n: true });
+    const laterM = await getMessages({ locale: 'en' });
     vi.mocked(hashSource).mockClear();
 
     expect(boundT`Save`).toBe('Save');
@@ -263,7 +249,7 @@ describe('msg', () => {
     const m = await setup();
     expect(m(null)).toBeNull();
     expect(m(undefined)).toBeUndefined();
-    expect(mFallback(null)).toBeNull();
+    expect(mSource(null)).toBeNull();
   });
 
   it('returns a template with values as a Msg and renders it through m', async () => {
@@ -283,8 +269,8 @@ describe('msg', () => {
     );
     expect(m(greeting)).toBe('Bonjour, Ada !');
     expect(m(greeting, { name: 'Bo' })).toBe('Bonjour, Bo !');
-    expect(mFallback(greeting)).toBe('Hello, Ada!');
-    expect(mFallback(greeting, { name: 'Bo' })).toBe('Hello, Bo!');
+    expect(mSource(greeting)).toBe('Hello, Ada!');
+    expect(mSource(greeting, { name: 'Bo' })).toBe('Hello, Bo!');
   });
 
   it('returns a Msg for a template with options', async () => {
@@ -297,7 +283,7 @@ describe('msg', () => {
     });
     const save = msg({ context: 'button' })`Save`;
     expect(save).toMatchObject({ tree: 'Save', context: 'button' });
-    expect(mFallback(save)).toBe('Save');
+    expect(mSource(save)).toBe('Save');
     expect(m(save)).toBe('Enregistrer');
     expect(m(msg('Save'))).toBe('Save');
   });
@@ -335,7 +321,7 @@ describe('msg', () => {
     expect((message as Msg).formats).toEqual({ due: { timeZone: 'UTC' } });
     expect((message as Msg).tree).toContainEqual(['due', 'date', 'medium']);
     expect(m(message)).toBe(expected);
-    expect(mFallback(message)).toBe(expected);
+    expect(mSource(message)).toBe(expected);
   });
 
   it('renders select and plural branches from the tree', async () => {
@@ -375,7 +361,7 @@ describe('msg', () => {
     const encoded = stringMsg('Hello, {name}', { name });
     for (const message of ['Time: 12:30', encoded]) {
       expect(m(message)).toBe(message);
-      expect(mFallback(message)).toBe(message);
+      expect(mSource(message)).toBe(message);
     }
   });
 
@@ -393,9 +379,7 @@ describe('msg', () => {
     ];
     for (const message of invalid) {
       expect(() => m(message as Msg)).toThrow('not a message from msg()');
-      expect(() => mFallback(message as Msg)).toThrow(
-        'not a message from msg()'
-      );
+      expect(() => mSource(message as Msg)).toThrow('not a message from msg()');
     }
   });
 
@@ -435,7 +419,7 @@ describe('msg', () => {
     const sent = JSON.parse(JSON.stringify(msg`Hi ${{ who }}!`)) as Msg;
     expect(sent.values).toEqual({});
     expect(m(sent)).toBe('Hi !');
-    expect(mFallback(sent)).toBe('Hi !');
+    expect(mSource(sent)).toBe('Hi !');
   });
 
   it('renders the source when a translation uses a variable the message lacks', async () => {
@@ -457,24 +441,15 @@ describe('msg', () => {
     expect(globalM(null)).toBeNull();
   });
 
-  it('the global m renders the source when i18n is disabled', async () => {
-    let enableI18n = true;
-    await setup({ [keyOf`Save`]: 'Enregistrer' }, 'fr', () => enableI18n);
-    expect(globalM(msg('Save'))).toBe('Enregistrer');
-    enableI18n = false;
-    expect(globalM(msg('Save'))).toBe('Save');
-  });
-
-  it('mFallback formats in the default locale of the config, or of the library without one', () => {
+  it('mSource formats in the default locale of the config, and needs GT set up, though a message can be written before', () => {
     const price = msg`${num({ price: 1234.5 })}`;
     const cut = msg({ maxChars: 4 })`abcdef`;
-    expect(mFallback(price)).toBe('1,234.5');
-    expect(mFallback(cut)).toBe('abc…');
+    expect(() => mSource(price)).toThrow(/before it has been initialized/);
     initializeI18nConfig({ defaultLocale: 'de', locales: ['de', 'fr'] });
-    expect(mFallback(price)).toBe('1.234,5');
+    expect(mSource(price)).toBe('1.234,5');
     // German cuts like English; Japanese doubles the ellipsis.
     initializeI18nConfig({ defaultLocale: 'ja', locales: ['ja', 'fr'] });
-    expect(mFallback(cut)).toBe('ab……');
+    expect(mSource(cut)).toBe('ab……');
   });
 
   it('createMessages reads a custom lookupTranslation', () => {

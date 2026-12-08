@@ -31,10 +31,8 @@ export async function Tx({
   locale,
   ...props
 }: TxProps): Promise<React.ReactNode> {
-  const { _locale, _enableI18n } = await getRequestConditions();
-  return (
-    <Core_Tx {...props} _locale={locale || _locale} _enableI18n={_enableI18n} />
-  );
+  const { _locale } = await getRequestConditions();
+  return <Core_Tx {...props} _locale={locale || _locale} />;
 }
 /** @internal _gtt - The GT transformation for the component. */
 Tx._gtt = { kind: 'translate' } satisfies GTMarker;

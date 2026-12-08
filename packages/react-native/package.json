@@ -56,10 +56,7 @@
   "sideEffects": [
     "./dist/commonjs/specs/NativeGtReactNative.*",
     "./dist/module/specs/NativeGtReactNative.*",
-    "./src/specs/NativeGtReactNative.*",
-    "./dist/commonjs/testing.*",
-    "./dist/module/testing.*",
-    "./src/testing.*"
+    "./src/specs/NativeGtReactNative.*"
   ],
   "scripts": {
     "patch": "pnpm version patch",

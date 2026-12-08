@@ -71,7 +71,14 @@ let warn: MockInstance<typeof console.warn>;
 
 /** Runs withGTConfig() on an object config and returns its env block. */
 function buildEnv(props?: GTProps, nextConfig: NextConfig = {}) {
-  return withGTConfig(nextConfig, props).env!;
+  return withGTConfig(nextConfig, withDefaultLocale(props)).env!;
+}
+
+/** Every config names its default locale: here the props do, unless the config file a test mocked does. */
+function withDefaultLocale(props?: GTProps): GTProps {
+  return fileHasDefaultLocale
+    ? (props ?? {})
+    : { defaultLocale: 'en', ...props };
 }
 
 /** Runs withGTConfig() and parses the serialized server config params. */
@@ -99,7 +106,11 @@ function mockExistingFiles(...files: string[]) {
 }
 
 /** Provides a GT config file with the given contents. */
+let fileHasDefaultLocale = false;
+
 function mockConfigFile(config: object | string, at = './gt.config.json') {
+  fileHasDefaultLocale =
+    typeof config === 'object' && 'defaultLocale' in config;
   mockExistingPaths(at);
   vi.mocked(fs.readFileSync).mockReturnValue(
     typeof config === 'string' ? config : JSON.stringify(config)
@@ -149,6 +160,7 @@ function ruleAppliesTo(rule: Rule, p: string) {
 // ---- Setup ---- //
 
 beforeEach(() => {
+  fileHasDefaultLocale = false;
   for (const name of [
     'GT_PROJECT_ID',
     'GT_API_KEY',
@@ -181,9 +193,30 @@ afterEach(() => {
 // ---- Tests ---- //
 
 describe('withGTConfig', () => {
+  describe('the default locale', () => {
+    const MISSING = 'The config has no defaultLocale';
+
+    it('fails the build when neither the options nor gt.config.json name one', () => {
+      expect(() => withGTConfig({}, {})).toThrow(MISSING);
+      mockConfigFile({ locales: ['fr'] });
+      expect(() => withGTConfig({}, { locales: ['fr'] })).toThrow(MISSING);
+    });
+
+    it('takes it from the options', () => {
+      const { env } = withGTConfig({}, { defaultLocale: 'de' });
+      expect(env!._GENERALTRANSLATION_DEFAULT_LOCALE).toBe('de');
+    });
+
+    it('takes it from gt.config.json', () => {
+      mockConfigFile({ defaultLocale: 'ko', locales: ['fr'] });
+      const { env } = withGTConfig({}, {});
+      expect(env!._GENERALTRANSLATION_DEFAULT_LOCALE).toBe('ko');
+    });
+  });
+
   describe('defaults', () => {
     it.each([undefined, {}])('layers GT onto nextConfig %j', (nextConfig) => {
-      const result = withGTConfig(nextConfig);
+      const result = withGTConfig(nextConfig, { defaultLocale: 'en' });
 
       expect(result).toHaveProperty('env');
       expect(result.webpack).toBeTypeOf('function');
@@ -203,7 +236,6 @@ describe('withGTConfig', () => {
         headersAndCookies: {
           localeHeaderName: 'x-generaltranslation-locale',
           localeCookieName: 'generaltranslation.locale',
-          enableI18nCookieName: 'generaltranslation.enable-i18n',
           referrerLocaleCookieName: 'generaltranslation.referrer-locale',
           localeRoutingEnabledCookieName:
             'generaltranslation.locale-routing-enabled',
@@ -229,7 +261,6 @@ describe('withGTConfig', () => {
         _GENERALTRANSLATION_LOCAL_TRANSLATION_ENABLED: 'false',
         _GENERALTRANSLATION_IGNORE_BROWSER_LOCALES: 'false',
         _GENERALTRANSLATION_CUSTOM_GET_LOCALE_ENABLED: expect.any(String),
-        _GENERALTRANSLATION_CUSTOM_GET_REGION_ENABLED: expect.any(String),
         _GENERALTRANSLATION_DISABLE_INVALID_LOCALE_WARNING: 'false',
       });
       // No dictionary was found, so no dictionary file type is exposed.
@@ -253,21 +284,28 @@ describe('withGTConfig', () => {
     );
 
     it('opts into experimental.rootParams only while root params are experimental', () => {
-      expect(withGTConfig().experimental!.rootParams).toBe(true);
+      expect(
+        withGTConfig({}, withDefaultLocale()).experimental!.rootParams
+      ).toBe(true);
 
       mockVersionInfo.rootParamStability = 'stable';
-      expect(withGTConfig().experimental).not.toHaveProperty('rootParams');
+      expect(
+        withGTConfig({}, withDefaultLocale()).experimental
+      ).not.toHaveProperty('rootParams');
     });
   });
 
   describe('nextConfig passthrough', () => {
     it('preserves existing nextConfig properties and env', () => {
-      const result = withGTConfig({
-        images: { domains: ['example.com'] },
-        reactStrictMode: true,
-        compress: false,
-        env: { MY_EXISTING_VAR: 'hello' },
-      });
+      const result = withGTConfig(
+        {
+          images: { domains: ['example.com'] },
+          reactStrictMode: true,
+          compress: false,
+          env: { MY_EXISTING_VAR: 'hello' },
+        },
+        { defaultLocale: 'en' }
+      );
 
       expect(result.images).toEqual({ domains: ['example.com'] });
       expect(result.reactStrictMode).toBe(true);
@@ -277,9 +315,12 @@ describe('withGTConfig', () => {
     });
 
     it('adds gt-next to transpilePackages while preserving user packages', () => {
-      const result = withGTConfig({
-        transpilePackages: ['existing-package', 'gt-next'],
-      });
+      const result = withGTConfig(
+        {
+          transpilePackages: ['existing-package', 'gt-next'],
+        },
+        { defaultLocale: 'en' }
+      );
 
       expect(result.transpilePackages).toEqual(['existing-package', 'gt-next']);
     });
@@ -300,7 +341,7 @@ describe('withGTConfig', () => {
     ])(
       'layers GT on the result of %s config function',
       async (_, factory, isAsync) => {
-        const built = withGTConfig(factory);
+        const built = withGTConfig(factory, { defaultLocale: 'en' });
 
         expect(built).toBeTypeOf('function');
         const returned = (
@@ -330,7 +371,7 @@ describe('withGTConfig', () => {
         domains: [{ domain: 'example.fr', defaultLocale: 'fr' }],
       } satisfies NonNullable<NextConfig['i18n']>;
 
-      const result = withGTConfig({ i18n });
+      const result = withGTConfig({ i18n }, { defaultLocale: 'en' });
       const clientParams = JSON.parse(
         result.env!.NEXT_PUBLIC_GENERALTRANSLATION_I18N_CONFIG_PARAMS!
       );
@@ -376,7 +417,10 @@ describe('withGTConfig', () => {
     it('warns when the GT locale fields differ from Next.js i18n', () => {
       mockConfigFile({ defaultLocale: 'en', locales: ['en', 'fr'] });
 
-      withGTConfig({ i18n: { defaultLocale: 'es', locales: ['es', 'de'] } });
+      withGTConfig(
+        { i18n: { defaultLocale: 'es', locales: ['es', 'de'] } },
+        { defaultLocale: 'en' }
+      );
 
       expect(mismatchWarnings()).toEqual([
         expect.stringContaining('defaultLocale: GT has "en"; Next.js has "es"'),
@@ -389,7 +433,10 @@ describe('withGTConfig', () => {
     it('reports the GT locales it compared, including the default locale', () => {
       mockConfigFile({ defaultLocale: 'en', locales: ['fr', 'es'] });
 
-      withGTConfig({ i18n: { defaultLocale: 'en', locales: ['fr', 'es'] } });
+      withGTConfig(
+        { i18n: { defaultLocale: 'en', locales: ['fr', 'es'] } },
+        { defaultLocale: 'en' }
+      );
 
       expect(mismatchWarnings()).toEqual([
         expect.stringContaining(
@@ -406,7 +453,10 @@ describe('withGTConfig', () => {
     ])('does not warn when %s', (_, locales) => {
       mockConfigFile({ defaultLocale: 'en', locales });
 
-      withGTConfig({ i18n: { defaultLocale: 'en', locales: ['en', 'fr'] } });
+      withGTConfig(
+        { i18n: { defaultLocale: 'en', locales: ['en', 'fr'] } },
+        { defaultLocale: 'en' }
+      );
 
       expect(mismatchWarnings()).toEqual([]);
     });
@@ -414,7 +464,7 @@ describe('withGTConfig', () => {
     it('does not compare locale fields without Next.js i18n', () => {
       mockConfigFile({ defaultLocale: 'en', locales: ['en', 'fr'] });
 
-      withGTConfig();
+      withGTConfig({}, withDefaultLocale());
 
       expect(mismatchWarnings()).toEqual([]);
     });
@@ -466,7 +516,10 @@ describe('withGTConfig', () => {
       expect(() =>
         withGTConfig(
           {},
-          { customMapping: { cn: { code: 'zh', name: undefined } } }
+          {
+            defaultLocale: 'en',
+            customMapping: { cn: { code: 'zh', name: undefined } },
+          }
         )
       ).not.toThrow();
     });
@@ -593,7 +646,7 @@ describe('withGTConfig', () => {
       (_, fileConfig, props) => {
         mockConfigFile(fileConfig);
 
-        expect(() => withGTConfig({}, props)).not.toThrow();
+        expect(() => withGTConfig({}, withDefaultLocale(props))).not.toThrow();
       }
     );
 
@@ -704,11 +757,13 @@ describe('withGTConfig', () => {
     it('throws when the configured projectId and GT_PROJECT_ID differ', () => {
       stubCredentials({ GT_PROJECT_ID: 'env-project-id' });
 
-      expect(() => withGTConfig({}, { projectId: 'props-project-id' })).toThrow(
+      expect(() =>
+        withGTConfig({}, { defaultLocale: 'en', projectId: 'props-project-id' })
+      ).toThrow(
         /project IDs do not match[\s\S]*props-project-id[\s\S]*env-project-id/
       );
       expect(() =>
-        withGTConfig({}, { projectId: 'env-project-id' })
+        withGTConfig({}, { defaultLocale: 'en', projectId: 'env-project-id' })
       ).not.toThrow();
     });
 
@@ -765,7 +820,6 @@ describe('withGTConfig', () => {
         renderSettings: { timeout: expect.any(Number) },
         headersAndCookies: {
           localeCookieName: expect.any(String),
-          enableI18nCookieName: expect.any(String),
         },
         _versionId: 'version-id',
         _disableDevHotReload: true,
@@ -815,10 +869,12 @@ describe('withGTConfig', () => {
     it('rejects invalid locales only when GT services are enabled', () => {
       const props = { defaultLocale: 'en', locales: ['not-a-real-locale-xyz'] };
 
-      expect(() => withGTConfig({}, props)).not.toThrow();
+      expect(() => withGTConfig({}, withDefaultLocale(props))).not.toThrow();
 
       stubCredentials({ GT_PROJECT_ID: 'proj', GT_API_KEY: 'gt-dev-abc' });
-      expect(() => withGTConfig({}, props)).toThrow(/invalid locale/i);
+      expect(() => withGTConfig({}, withDefaultLocale(props))).toThrow(
+        /invalid locale/i
+      );
     });
 
     it('sets the invalid locale warning flag from props', () => {
@@ -892,7 +948,10 @@ describe('withGTConfig', () => {
 
     it.each(loaders)('throws when $prop does not exist', ({ name, prop }) => {
       expect(() =>
-        withGTConfig({}, { [prop]: `./missing/${name}.ts` })
+        withGTConfig(
+          {},
+          { defaultLocale: 'en', [prop]: `./missing/${name}.ts` }
+        )
       ).toThrow(new RegExp(`${name}.*could not be resolved`, 'i'));
     });
   });
@@ -933,7 +992,6 @@ describe('withGTConfig', () => {
         {
           loadTranslationsPath: LOAD_TRANSLATIONS,
           getLocalePath: './getLocale.ts',
-          getRegionPath: './getRegion.ts',
         },
         { cacheComponents: true }
       );
@@ -947,9 +1005,9 @@ describe('withGTConfig', () => {
     });
 
     it('requires a custom loadTranslations', () => {
-      expect(() => withGTConfig({ cacheComponents: true })).toThrow(
-        /custom loadTranslations\(\) is not configured/
-      );
+      expect(() =>
+        withGTConfig({ cacheComponents: true }, { defaultLocale: 'en' })
+      ).toThrow(/custom loadTranslations\(\) is not configured/);
     });
   });
 
@@ -963,7 +1021,9 @@ describe('withGTConfig', () => {
     });
 
     it('throws a descriptive error for an invalid pathRegex', () => {
-      expect(() => withGTConfig({}, { pathRegex: '[unclosed' })).toThrowError(
+      expect(() =>
+        withGTConfig({}, { defaultLocale: 'en', pathRegex: '[unclosed' })
+      ).toThrowError(
         'gt-next Error: pathRegex "[unclosed" is not a valid regular expression.'
       );
     });
@@ -1032,6 +1092,7 @@ describe('withGTConfig', () => {
         withGTConfig(
           {},
           {
+            defaultLocale: 'en',
             experimentalCompilerOptions: { type, enableAutoJsxInjection: true },
           }
         );
@@ -1082,6 +1143,7 @@ describe('withGTConfig', () => {
       withGTConfig(
         {},
         {
+          defaultLocale: 'en',
           experimentalCompilerOptions: {
             type: 'babel',
             enableAutoJsxInjection: true,
@@ -1109,6 +1171,7 @@ describe('withGTConfig', () => {
       const result = withGTConfig(
         {},
         {
+          defaultLocale: 'en',
           experimentalCompilerOptions: {
             type: 'babel',
             enableAutoJsxInjection: true,
@@ -1157,7 +1220,13 @@ describe('withGTConfig', () => {
       vi.mocked(fs.existsSync).mockReturnValue(false);
 
       runWebpack(
-        withGTConfig({}, { experimentalCompilerOptions: { type: 'babel' } })
+        withGTConfig(
+          {},
+          {
+            defaultLocale: 'en',
+            experimentalCompilerOptions: { type: 'babel' },
+          }
+        )
       );
 
       expect(compilerWebpack.mock.calls[0][0]).not.toHaveProperty('gtConfig');
@@ -1168,7 +1237,13 @@ describe('withGTConfig', () => {
       const compilerWebpack = vi.spyOn(compiler, 'webpack').mockReturnValue({});
 
       runWebpack(
-        withGTConfig({}, { experimentalCompilerOptions: { type: 'babel' } })
+        withGTConfig(
+          {},
+          {
+            defaultLocale: 'en',
+            experimentalCompilerOptions: { type: 'babel' },
+          }
+        )
       );
 
       // A present key, even undefined, would override the compiler's
@@ -1185,7 +1260,7 @@ describe('withGTConfig', () => {
       }));
 
       const { returned } = runWebpack(
-        withGTConfig({ webpack: originalWebpack })
+        withGTConfig({ webpack: originalWebpack }, { defaultLocale: 'en' })
       );
 
       expect(originalWebpack).toHaveBeenCalled();
@@ -1193,17 +1268,21 @@ describe('withGTConfig', () => {
     });
 
     it('disables webpackConfig.cache in development', () => {
-      expect(runWebpack(withGTConfig()).config.cache).toBe(false);
+      expect(
+        runWebpack(withGTConfig({}, withDefaultLocale())).config.cache
+      ).toBe(false);
     });
 
     it('aliases the dictionary unless Turbopack resolves it', () => {
       expect(
-        runWebpack(withGTConfig({}, dictionary)).config.resolve.alias
+        runWebpack(withGTConfig({}, withDefaultLocale(dictionary))).config
+          .resolve.alias
       ).toHaveProperty('gt-next/internal/_dictionary');
 
       vi.stubEnv('TURBOPACK', '1');
       expect(
-        runWebpack(withGTConfig({}, dictionary)).config.resolve.alias
+        runWebpack(withGTConfig({}, withDefaultLocale(dictionary))).config
+          .resolve.alias
       ).not.toHaveProperty('gt-next/internal/_dictionary');
     });
 
@@ -1217,7 +1296,7 @@ describe('withGTConfig', () => {
       );
 
       const rule = findAutoRule(
-        runWebpack(withGTConfig({}, dictionary)).config
+        runWebpack(withGTConfig({}, withDefaultLocale(dictionary))).config
       )!;
 
       // app-local, hoisted-root, and pnpm-store installs
@@ -1255,7 +1334,7 @@ describe('withGTConfig', () => {
       // may remain — a dir prefix here could sweep every .mjs under the
       // bundle output into javascript/auto.
       const rule = findAutoRule(
-        runWebpack(withGTConfig({}, dictionary)).config
+        runWebpack(withGTConfig({}, withDefaultLocale(dictionary))).config
       )!;
 
       const includes = Array.isArray(rule.include)
@@ -1272,7 +1351,10 @@ describe('withGTConfig', () => {
       // must enable the rule, keeping the guard in lockstep with the alias
       // block (see config.ts).
       const { config } = runWebpack(
-        withGTConfig({}, { getLocalePath: './my-get-locale.ts' })
+        withGTConfig(
+          {},
+          { defaultLocale: 'en', getLocalePath: './my-get-locale.ts' }
+        )
       );
 
       expect(config.resolve.alias).toHaveProperty(
@@ -1285,7 +1367,10 @@ describe('withGTConfig', () => {
       ['on the client compilation', dictionary, { isServer: false }],
       ['without file aliases', {}, { isServer: true }],
     ])('does not add the javascript/auto rule %s', (_, props, options) => {
-      const { config } = runWebpack(withGTConfig({}, props), options);
+      const { config } = runWebpack(
+        withGTConfig({}, withDefaultLocale(props)),
+        options
+      );
 
       expect(findAutoRule(config)).toBeUndefined();
     });
@@ -1296,15 +1381,15 @@ describe('withGTConfig', () => {
 
     it('adds aliases to turbopack.resolveAlias', () => {
       expect(
-        withGTConfig({}, { dictionary: './my-dict.json' }).turbopack!
-          .resolveAlias
+        withGTConfig({}, { defaultLocale: 'en', dictionary: './my-dict.json' })
+          .turbopack!.resolveAlias
       ).toHaveProperty('gt-next/internal/_dictionary');
     });
 
     it('preserves existing turbopack.resolveAlias entries', () => {
       const result = withGTConfig(
         { turbopack: { resolveAlias: { 'existing-alias': '/some/path' } } },
-        { dictionary: './my-dict.json' }
+        { defaultLocale: 'en', dictionary: './my-dict.json' }
       );
 
       expect(result.turbopack!.resolveAlias).toMatchObject({
@@ -1346,7 +1431,7 @@ describe('withGTConfig', () => {
     it('every require()d gt-next/internal specifier is a configured alias key', async () => {
       vi.stubEnv('TURBOPACK', '1');
 
-      const result = withGTConfig({}, {});
+      const result = withGTConfig({}, { defaultLocale: 'en' });
       const aliasKeys = Object.keys(result.turbopack!.resolveAlias!);
       const required = await listRequiredInternalAliases();
 

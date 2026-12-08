@@ -29,7 +29,6 @@ vi.mock('gt-i18n/internal', async (importOriginal) => ({
 vi.mock('gt-react', () => ({
   GTProvider: mockGTProvider,
   LocaleSelector: () => null,
-  RegionSelector: () => null,
 }));
 
 vi.mock('next/navigation', () => ({
@@ -45,7 +44,7 @@ const ROUTING_COOKIE = 'generaltranslation.locale-routing-enabled';
 const EVERY_PATH = '.*';
 const roots: Root[] = [];
 
-type Conditions = { locale: string; region?: string; enableI18n?: boolean };
+type Conditions = { locale: string };
 type ProviderProps = Conditions & { _reload: (conditions: Conditions) => void };
 
 function stubPathname(pathname: string) {
@@ -128,7 +127,7 @@ describe('Client_GTProvider', () => {
         getDefaultLocale: () => 'en-US',
         getLocales: () => ['en-US', 'fr-FR', 'de-DE'],
       });
-      const conditions = { locale: 'fr-FR', region: 'FR', enableI18n: true };
+      const conditions = { locale: 'fr-FR' };
       const sync = supportsLocaleRefresh ? 'refresh' : 'reload';
 
       const providerProps = await mount(conditions, supportsLocaleRefresh);
@@ -138,10 +137,6 @@ describe('Client_GTProvider', () => {
       // The client cannot know whether middleware will accept or reject German.
       providerProps._reload({ ...conditions, locale: 'de-DE' });
       expectSync({ [sync]: 1 });
-      vi.clearAllMocks();
-      providerProps._reload({ ...conditions, region: 'GB' });
-      providerProps._reload({ ...conditions, enableI18n: false });
-      expectSync({ [sync]: 2 });
     }
   );
 
@@ -272,7 +267,7 @@ describe('Client_GTProvider', () => {
       stubI18nConfig(config);
 
       const { _reload } = await mount({ locale });
-      _reload({ enableI18n: true, locale: 'en', region: undefined });
+      _reload({ locale: 'en' });
 
       expectSync(expected);
     }

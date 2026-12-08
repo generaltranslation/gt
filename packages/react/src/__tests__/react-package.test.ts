@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import ts from 'typescript';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 const packageRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
@@ -23,6 +24,8 @@ const runtimeArtifactNames = [
   'chunk-translations.mjs',
   'testing.cjs',
   'testing.mjs',
+  'spa.cjs',
+  'spa.mjs',
 ].sort();
 const builtArtifacts = runtimeArtifactNames.map((artifact) =>
   join(packageRoot, 'dist', artifact)
@@ -52,7 +55,7 @@ function isAllowedExternalizedSubpath(
 ): boolean {
   // Entries keep shared React context and singletons external.
   return (
-    (/^(?:index|compat|testing)\./.test(file) &&
+    (/^(?:index|compat|testing|spa)\./.test(file) &&
       (specifier.startsWith('@generaltranslation/react-core/') ||
         specifier.startsWith('gt-i18n/'))) ||
     // chunk-translations shares gt-react's stores, and bundles nothing the
@@ -71,7 +74,7 @@ describe('gt-react package exports', () => {
 
   // One Node process per condition set: CJS is loaded with require() and ESM
   // with import() from the same script.
-  it('loads named exports and server-only guards, then gt-react/testing, from built CJS and ESM entrypoints', () => {
+  it('loads named exports, and none that only a browser runs, then gt-react/testing with gt-react/spa, from built CJS and ESM entrypoints', () => {
     node([
       '-e',
       `
@@ -88,32 +91,28 @@ describe('gt-react package exports', () => {
                 'parseLocale',
                 'GtInternalVar',
                 'GtInternalRuntimeTranslateJsx',
-                'initializeGTSPA',
-                'createOrUpdateBrowserConditionStore',
               ]) {
                 assert.equal(typeof react[name], 'function', format + ' ' + name);
               }
-              // t and m are client-rendered (SPA) only, so the server entry lacks them.
-              assert.equal('t' in react, false, format);
-              assert.equal('m' in react, false, format);
-              await assert.rejects(
-                () => react.initializeGTSPA({}),
-                /server runtime entry point/,
-                format
-              );
-              assert.throws(
-                () => react.createOrUpdateBrowserConditionStore({}),
-                /server runtime entry point/,
-                format
-              );
+              // An entry exports only what runs where it is loaded, and an initializeGTSPA() app takes its three from gt-react/spa.
+              for (const name of [
+                't',
+                'm',
+                'initializeGTSPA',
+                'createOrUpdateBrowserConditionStore',
+              ]) {
+                assert.equal(name in react, false, format + ' ' + name);
+              }
             }
-            for (const [format, testing] of [
-              ['cjs', require('gt-react/testing')],
-              ['esm', await import('gt-react/testing')],
+            for (const [format, testing, spa] of [
+              ['cjs', require('gt-react/testing'), require('gt-react/spa')],
+              ['esm', await import('gt-react/testing'), await import('gt-react/spa')],
             ]) {
               testing.initializeGT({ defaultLocale: 'fr', locales: ['fr'] });
               testing.createOrUpdateBrowserConditionStore({});
               assert.equal(testing.getDefaultLocale(), 'fr', format);
+              // The testing entry stands in for gt-react/spa too, with the same t.
+              assert.equal(testing.t, spa.t, format);
               assert.equal(testing.t\`Save\`, 'Save', format);
             }
           })().catch((error) => {
@@ -124,20 +123,24 @@ describe('gt-react package exports', () => {
     ]);
   });
 
-  it('exports the condition-store factory, t and m from the browser entrypoint', () => {
-    node([
-      '--conditions=browser',
-      '--input-type=module',
-      '-e',
-      `
+  it('exports t, m and initializeGTSPA from gt-react/spa alone, whatever the conditions', () => {
+    for (const conditions of [[], ['--conditions=browser']]) {
+      node([
+        ...conditions,
+        '--input-type=module',
+        '-e',
+        `
           import assert from 'node:assert/strict';
-          import { createOrUpdateBrowserConditionStore, t, m } from 'gt-react';
+          import * as react from 'gt-react';
+          import * as spa from 'gt-react/spa';
 
-          assert.equal(typeof createOrUpdateBrowserConditionStore, 'function');
-          assert.equal(typeof t, 'function');
-          assert.equal(typeof m, 'function');
+          assert.deepEqual(Object.keys(spa).sort(), ['initializeGTSPA', 'm', 't']);
+          for (const name of Object.keys(spa)) {
+            assert.equal(name in react, false, name);
+          }
         `,
-    ]);
+      ]);
+    }
   });
 
   it.each(['workerd', 'worker'])(
@@ -184,27 +187,6 @@ describe('gt-react package exports', () => {
     ]);
   });
 
-  it('gives a module shared with server components a getCurrentMessages() that finds no provider', () => {
-    node([
-      '--conditions=react-server',
-      '--input-type=module',
-      '-e',
-      `
-          import assert from 'node:assert/strict';
-          import { getCurrentMessages, mFallback, onCurrentMessagesChange } from 'gt-react';
-          import { initializeGTForTesting } from '@generaltranslation/react-core/pure';
-
-          assert.equal(getCurrentMessages(), undefined);
-          assert.equal((getCurrentMessages() ?? mFallback)('Save'), 'Save');
-          let heard = 0;
-          const stop = onCurrentMessagesChange(() => heard++);
-          initializeGTForTesting({ defaultLocale: 'en' });
-          stop();
-          assert.equal(heard, 0);
-        `,
-    ]);
-  });
-
   it('exposes the message API on the client, server and RSC entries', () => {
     node([
       '-e',
@@ -219,7 +201,7 @@ describe('gt-react package exports', () => {
 
           for (const [entryName, entry] of Object.entries({ client, server, rsc })) {
             for (const name of [
-              'msg', 'isMsg', 'mFallback', 'derive', 'plural', 'ordinal', 'select',
+              'msg', 'isMsg', 'mSource', 'derive', 'plural', 'ordinal', 'select',
               'num', 'date', 'time', 'part', 'n',
             ]) {
               assert.equal(entry[name], i18n[name], entryName + ' ' + name);
@@ -232,12 +214,12 @@ describe('gt-react package exports', () => {
             }
           }
 
-          // t and m are client-rendered (SPA) only, and they are react-core's
-          // guarded ones, not gt-i18n's.
-          assert.equal(client.t, pure.t);
-          assert.equal(client.m, pure.m);
+          // The t and m of gt-react/spa are react-core's guarded ones, not gt-i18n's.
+          const spa = require('./dist/spa.cjs');
+          assert.equal(spa.t, pure.t);
+          assert.equal(spa.m, pure.m);
           assert.deepEqual(
-            Object.keys(client).filter((name) => name !== 't' && name !== 'm').sort(),
+            Object.keys(client).filter((name) => !['getLocale', 'setLocale', 'onLocaleChange', 'createOrUpdateBrowserConditionStore'].includes(name)).sort(),
             Object.keys(server).sort()
           );
           assert.equal('t' in rsc, false);
@@ -271,6 +253,81 @@ describe('gt-react package exports', () => {
           );
         `,
     ]);
+  });
+
+  it('declares for Node and workers what the server entry exports, which is not the functions of the browser', () => {
+    const path = (file: string) => join(packageRoot, 'dist', file);
+    // One program for the three entries, without the standard library or any @types: the names an entry exports need neither, and a program for each took most of the test's time.
+    const program = ts.createProgram(
+      ['index.types.d.mts', 'index.server.d.mts', 'spa.d.mts'].map(path),
+      { skipLibCheck: true, noLib: true, types: [] }
+    );
+    const checker = program.getTypeChecker();
+    const declared = (file: string) =>
+      checker
+        .getExportsOfModule(
+          checker.getSymbolAtLocation(program.getSourceFile(path(file))!)!
+        )
+        .map((symbol) => symbol.name);
+    const browserOnly = [
+      'getLocale',
+      'setLocale',
+      'onLocaleChange',
+      'createOrUpdateBrowserConditionStore',
+    ];
+    const shared = declared('index.types.d.mts');
+    const server = declared('index.server.d.mts');
+
+    // What a bundler resolves, for a browser app.
+    expect(shared).toEqual(expect.arrayContaining(browserOnly));
+    expect(shared.filter((name) => !browserOnly.includes(name)).sort()).toEqual(
+      [...server].sort()
+    );
+    // An initializeGTSPA() app takes these from gt-react/spa, so no other app can import them.
+    const spa = declared('spa.d.mts');
+    for (const name of ['t', 'm', 'initializeGTSPA']) {
+      expect(spa).toContain(name);
+      expect(shared).not.toContain(name);
+    }
+    // What TypeScript resolves for each kind of project: the order of the conditions decides it.
+    const resolved = (options: ts.CompilerOptions, mode: ts.ResolutionMode) =>
+      ts.resolveModuleName(
+        'gt-react',
+        join(packageRoot, 'src', 'consumer.ts'),
+        options,
+        ts.sys,
+        undefined,
+        undefined,
+        mode
+      ).resolvedModule?.resolvedFileName;
+    const nodeNext = {
+      module: ts.ModuleKind.NodeNext,
+      moduleResolution: ts.ModuleResolutionKind.NodeNext,
+    };
+    const bundler = {
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+    };
+    const cases: [ts.CompilerOptions, string][] = [
+      [nodeNext, 'index.server'],
+      [{ ...bundler, customConditions: ['worker'] }, 'index.server'],
+      [{ ...bundler, customConditions: ['workerd'] }, 'index.server'],
+      [bundler, 'index.types'],
+      [{ ...nodeNext, customConditions: ['browser'] }, 'index.types'],
+    ];
+    for (const [options, entry] of cases) {
+      // An import and a require() each have their own declarations.
+      for (const [mode, extension] of [
+        [ts.ModuleKind.ESNext, 'd.mts'],
+        [ts.ModuleKind.CommonJS, 'd.cts'],
+      ] as const) {
+        // TypeScript answers with forward slashes on every platform.
+        expect(
+          normalize(resolved(options, mode) ?? ''),
+          `${JSON.stringify(options)} ${extension}`
+        ).toBe(join(packageRoot, 'dist', `${entry}.${extension}`));
+      }
+    }
   });
 
   it('loads the dictionary API from built ESM compat entrypoints', () => {

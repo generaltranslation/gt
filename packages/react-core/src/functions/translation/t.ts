@@ -2,22 +2,36 @@ import type { GT, GTOptions } from 'gt-i18n';
 import {
   createGT,
   isPrecomputedMessage,
+  lookupSource,
   renderCachedMessage,
   type PrecomputedMessage,
 } from 'gt-i18n/internal';
-import { getReadonlyConditionStore } from '../../condition-store/singleton-operations';
+import { getConditionStore } from '../../condition-store/singleton-operations';
 import { getI18nConfig } from '../../setup/i18nConfig';
 import { isSpa, reportServerRenderedUse } from './spaOnly';
 
 type LooseTag = (strings: TemplateStringsArray, ...holes: unknown[]) => string;
+type LooseGT = LooseTag & ((options: GTOptions) => LooseTag);
 type PrecomputedValues = Parameters<typeof renderCachedMessage>[1];
 type PrecomputedFormats = Parameters<typeof renderCachedMessage>[2];
 
 const gt = /* @__PURE__ */ createGT({
-  getLocale: () => getReadonlyConditionStore().getLocale(),
-  // Outside an SPA, t renders the source once the misuse is reported.
-  getEnableI18n: () => isSpa() && getReadonlyConditionStore().getEnableI18n(),
-}) as unknown as LooseTag & ((options: GTOptions) => LooseTag);
+  getLocale: () => getConditionStore().getLocale(),
+}) as unknown as LooseGT;
+
+// Outside an SPA, t renders the source once the misuse is reported.
+const sourceGT = /* @__PURE__ */ createGT({
+  getLocale: () => getI18nConfig().getDefaultLocale(),
+  lookupTranslation: lookupSource,
+}) as unknown as ((
+  site: PrecomputedMessage,
+  values: PrecomputedValues,
+  formats: PrecomputedFormats
+) => string) &
+  LooseGT;
+
+const T_FIX =
+  'In components, use useGT(); outside them, await getGT(), or write the message with msg()';
 
 function sourceText(tree: PrecomputedMessage['$_tree']): string {
   if (!Array.isArray(tree)) return tree;
@@ -25,25 +39,27 @@ function sourceText(tree: PrecomputedMessage['$_tree']): string {
 }
 
 function translate(
-  tag: LooseTag,
+  options: GTOptions | undefined,
   strings: TemplateStringsArray,
   holes: unknown[]
 ): string {
-  if (!isSpa()) {
+  const spa = isSpa();
+  if (!spa) {
     reportServerRenderedUse({
       name: 't',
-      fix: 'In components, use useGT(); outside them, use getGT()',
+      fix: T_FIX,
       message: strings.join(''),
     });
   }
+  const tagged = spa ? gt : sourceGT;
+  const tag = options ? tagged(options) : tagged;
   return tag(strings, ...holes);
 }
 
 /**
- * Translates a message tree with the current locale. Only in an app set up
- * with initializeGTSPA(), where it also works at module level. A
- * server-rendered app, client-side code included, and an app under a provider
- * that loads its own translations use useGT() or getGT().
+ * Translates a message tree with the current locale, anywhere in an app set
+ * up with initializeGTSPA(), which reloads to change locale. Other apps use
+ * useGT() in components and getGT() outside them.
  *
  * @example
  * t`Hello, ${{ name }}!`;
@@ -55,31 +71,32 @@ export const t = ((
 ) => {
   // A compiler passes the call site's precomputed message with its values.
   if (isPrecomputedMessage(first)) {
-    // Read once here, where a GT would read each through a function.
-    const config = getI18nConfig();
-    const spa = config.getRenderStrategy() === 'SPA';
-    if (!spa) {
+    if (!isSpa()) {
       reportServerRenderedUse({
         name: 't',
-        fix: 'In components, use useGT(); outside them, use getGT()',
+        fix: T_FIX,
         message: sourceText(first.$_tree),
       });
+      return sourceGT(
+        first,
+        holes[0] as PrecomputedValues,
+        holes[1] as PrecomputedFormats
+      );
     }
-    // Outside an SPA, t renders the source once the misuse is reported.
-    const store = spa ? getReadonlyConditionStore() : undefined;
-    const enabled = store !== undefined && store.getEnableI18n();
     return renderCachedMessage(
       first,
       holes[0] as PrecomputedValues,
       holes[1] as PrecomputedFormats,
-      enabled ? store.getLocale() : config.getDefaultLocale(),
-      enabled
+      getConditionStore().getLocale()
     );
   }
   if (Array.isArray(first)) {
-    return translate(gt, first as unknown as TemplateStringsArray, holes);
+    return translate(
+      undefined,
+      first as unknown as TemplateStringsArray,
+      holes
+    );
   }
-  const tag = gt(first as GTOptions);
   return (strings: TemplateStringsArray, ...nested: unknown[]) =>
-    translate(tag, strings, nested);
+    translate(first as GTOptions, strings, nested);
 }) as GT;

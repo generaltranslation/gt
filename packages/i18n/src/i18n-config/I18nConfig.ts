@@ -2,7 +2,6 @@ import type { LocaleConfig, CustomMapping } from '@generaltranslation/format';
 import type { GTRuntime } from 'generaltranslation/runtime';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { GTIntl } from 'generaltranslation/internal';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 import type { GTConfig } from 'generaltranslation';
 import {
   getLoadTranslationsType,
@@ -41,7 +40,7 @@ export class I18nConfig extends GTIntl {
   protected runtimeConfig: RuntimeConfig;
   private gtServicesEnabled: boolean;
 
-  constructor(params: I18nConfigParams = {}) {
+  constructor(params: I18nConfigParams) {
     const gtServicesEnabled = resolveGTServicesEnabled(params);
     super(getLocaleConfigParams(params, gtServicesEnabled));
     this.runtimeConfig = {
@@ -135,12 +134,9 @@ function getLocaleConfigParams(
   params: I18nConfigParams,
   gtServicesEnabled: boolean
 ): LocaleConfig {
-  const {
-    defaultLocale = defaultDefaultLocale,
-    locales = [],
-    customMapping,
-    localeMatcher,
-  } = params;
+  const { defaultLocale, locales = [], customMapping, localeMatcher } = params;
+  // The type requires it, but a config from JavaScript or a file can leave it out.
+  if (!defaultLocale) throw new Error(missingDefaultLocaleError);
 
   validateI18nConfigParams(
     {
@@ -167,6 +163,14 @@ function resolveGTServicesEnabled(config: I18nConfigParams): boolean {
     getTranslationApiType(config) === TranslationApiType.GT
   );
 }
+
+const missingDefaultLocaleError = createDiagnosticMessage({
+  source: 'gt-i18n',
+  severity: 'Error',
+  whatHappened: 'The config has no defaultLocale',
+  why: 'GT assumes no language for your source text',
+  fix: 'Add defaultLocale, the locale your source text is written in, to gt.config.json or to the config you pass to initializeGT()',
+});
 
 const createInvalidLocaleError = (locale: string) =>
   createDiagnosticMessage({

@@ -11,8 +11,7 @@
     // Next aliases replace these self-referenced entries at build time;
     // typecheck them against their source fallbacks.
     "paths": {
-      "gt-next/internal/_getLocale": ["./src/internal/_getLocale.ts"],
-      "gt-next/internal/_getRegion": ["./src/internal/_getRegion.ts"]
+      "gt-next/internal/_getLocale": ["./src/internal/_getLocale.ts"]
     }
   },
   "include": ["src/**/*", "src/.ts"],

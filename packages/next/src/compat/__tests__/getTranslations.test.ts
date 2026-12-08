@@ -33,7 +33,6 @@ describe('compat getTranslations', () => {
     vi.clearAllMocks();
     mockGetRequestConditions.mockResolvedValue({
       _locale: 'fr',
-      _enableI18n: false,
     });
   });
 
@@ -67,7 +66,6 @@ describe('compat getTranslations', () => {
 
     expect(mockGetTranslationsInternal).toHaveBeenCalledWith({
       locale: 'fr',
-      enableI18n: false,
       rootId: undefined,
     });
   });
@@ -76,7 +74,6 @@ describe('compat getTranslations', () => {
     const translations = vi.fn();
     mockGetRequestConditions.mockResolvedValue({
       _locale: 'fr',
-      _enableI18n: true,
     });
     mockGetTranslationsInternal.mockReturnValue(translations);
     const { getTranslations } = await import('../getTranslations');
@@ -85,7 +82,6 @@ describe('compat getTranslations', () => {
 
     expect(mockGetTranslationsInternal).toHaveBeenCalledWith({
       locale: 'fr',
-      enableI18n: true,
       rootId: 'metadata',
     });
   });
@@ -94,7 +90,6 @@ describe('compat getTranslations', () => {
     const translations = vi.fn();
     mockGetRequestConditions.mockResolvedValue({
       _locale: 'en',
-      _enableI18n: true,
     });
     mockGetTranslationsInternal.mockReturnValue(translations);
     const { getTranslations } = await import('../getTranslations');
@@ -103,7 +98,6 @@ describe('compat getTranslations', () => {
 
     expect(mockGetTranslationsInternal).toHaveBeenCalledWith({
       locale: 'en',
-      enableI18n: true,
       rootId: undefined,
     });
   });
@@ -124,7 +118,6 @@ describe('compat getTranslations', () => {
 
     expect(mockGetTranslationsInternal).toHaveBeenCalledWith({
       locale: 'fr',
-      enableI18n: false,
       rootId: 'metadata',
     });
   });

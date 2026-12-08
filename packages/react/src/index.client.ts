@@ -3,16 +3,13 @@
 import type { ReactNode } from 'react';
 import type { TxProps } from './utils/TxProps';
 
-export { initializeGTSPA } from './setup/initializeGTSPA';
 export { initializeGTSRAClient as initializeGT } from './setup/initializeGTSRAClient';
 export { createOrUpdateBrowserConditionStore } from './condition-store/createBrowserConditionStore';
 export { parseLocale } from './functions/parseLocale';
 export { useLocaleSelector } from './components/useLocaleSelector';
-export { useRegionSelector } from './components/useRegionSelector';
 
 // ===== Components ===== //
 export { LocaleSelector } from './components/LocaleSelector';
-export { RegionSelector } from './components/RegionSelector';
 export { GTProvider } from './provider/GTProvider.client';
 
 // ===== Components ===== //
@@ -39,10 +36,8 @@ export async function Tx(_props: TxProps): Promise<ReactNode> {
 // ===== Hooks ===== //
 export {
   useLocale,
-  useRegion,
   useCustomMapping,
   useDefaultLocale,
-  useEnableI18n,
   useLocales,
   useFormatLocales,
   useGT,
@@ -50,15 +45,13 @@ export {
   useLocaleDirection,
   useLocaleProperties,
   useSetLocale,
-  useSetRegion,
-  useSetEnableI18n,
 } from '@generaltranslation/react-core/hooks';
 
 // ===== Functions ===== //
 export {
   msg,
   isMsg,
-  mFallback,
+  mSource,
   derive,
   plural,
   ordinal,
@@ -73,15 +66,14 @@ export {
   getLocales,
   resolveCanonicalLocale,
   getVersionId,
+  getLocale,
+  setLocale,
+  onLocaleChange,
 } from 'gt-i18n';
 export {
   getTranslationsSnapshot,
-  getCurrentMessages,
-  onCurrentMessagesChange,
   getGT,
   getMessages,
-  t,
-  m,
 } from '@generaltranslation/react-core/pure';
 
 export type {

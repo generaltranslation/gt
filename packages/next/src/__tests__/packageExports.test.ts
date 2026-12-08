@@ -74,11 +74,17 @@ function getExportedNames(entryPath: string): {
         .getModifiers(statement)
         ?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
     ) {
+      // A `declare` is in the declarations only, as a type is.
+      const names = ts
+        .getModifiers(statement)
+        ?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword)
+        ? types
+        : values;
       if (ts.isFunctionDeclaration(statement) && statement.name) {
-        values.push(statement.name.text);
+        names.push(statement.name.text);
       } else if (ts.isVariableStatement(statement)) {
         for (const declaration of statement.declarationList.declarations) {
-          values.push(declaration.name.getText(sourceFile));
+          names.push(declaration.name.getText(sourceFile));
         }
       } else if (
         ts.isTypeAliasDeclaration(statement) ||
@@ -240,7 +246,6 @@ describe('gt-next package exports', () => {
       './internal/_load-translations',
       './internal/_load-dictionary',
       './internal/_getLocale',
-      './internal/_getRegion',
     ]);
   });
 
@@ -257,7 +262,6 @@ describe('gt-next package exports', () => {
     'Num',
     'Ordinal',
     'Plural',
-    'RegionSelector',
     'RelativeTime',
     'Select',
     'T',
@@ -271,7 +275,7 @@ describe('gt-next package exports', () => {
     'getVersionId',
     'isLocaleSupported',
     'isMsg',
-    'mFallback',
+    'mSource',
     'msg',
     'n',
     'num',
@@ -291,14 +295,25 @@ describe('gt-next package exports', () => {
     'useLocales',
     'useLocalizeHref',
     'useMessages',
-    'useRegion',
     'useSetLocale',
     'withGTServerSideProps',
     'withGTStaticProps',
   ];
-  // Server Components cannot set the locale.
-  const rscExports = rootExports.filter(
-    (name) => name !== 'useLocaleSelector' && name !== 'useSetLocale'
+  // An entry exports only what runs where it is loaded: the Pages Router's functions run on its server.
+  const pagesRouterOnly = [
+    'parseLocale',
+    'withGTServerSideProps',
+    'withGTStaticProps',
+  ];
+  const clientExports = rootExports.filter(
+    (name) => !pagesRouterOnly.includes(name)
+  );
+  // Server Components cannot set the locale, and are not the Pages Router.
+  const rscExports = clientExports.filter(
+    (name) =>
+      name !== 'useLocaleSelector' &&
+      name !== 'useSetLocale' &&
+      name !== 'getTranslationsSnapshot'
   );
   const serverExports = [
     'Tx',
@@ -308,7 +323,6 @@ describe('gt-next package exports', () => {
     'getLocaleDirection',
     'getLocalizeHref',
     'getMessages',
-    'getRegion',
     'registerLocale',
     'tx',
   ];
@@ -317,7 +331,7 @@ describe('gt-next package exports', () => {
   it.each([
     // The types entry is what TypeScript users see outside Server Components.
     ['index.types.ts', rootExports],
-    ['index.client.ts', rootExports],
+    ['index.client.ts', clientExports],
     ['index.server.ts', rootExports],
     ['index.rsc.ts', rscExports],
     ['server.ts', serverExports],
@@ -327,6 +341,10 @@ describe('gt-next package exports', () => {
     expect(values).toEqual(expected);
     if (file !== 'server.ts') {
       expect(types).toEqual(expect.arrayContaining(messageTypes));
+    }
+    // A page type-checks its server functions under the browser condition too.
+    if (file === 'index.client.ts') {
+      expect(types).toEqual(expect.arrayContaining(pagesRouterOnly));
     }
   });
 
@@ -354,7 +372,7 @@ describe('gt-next package exports', () => {
   `)}`;
 
   distIt.each([
-    ['client', ['--conditions=browser'], 'gt-next', rootExports],
+    ['client', ['--conditions=browser'], 'gt-next', clientExports],
     ['server', [], 'gt-next', rootExports],
     ['rsc', [], distFile('index.rsc.mjs'), rscExports],
     ['/server', [], 'gt-next/server', serverExports],
@@ -373,7 +391,7 @@ describe('gt-next package exports', () => {
 
           assert.deepEqual(Object.keys(entry).sort(), ${JSON.stringify(expected)});
           if (entry.msg) {
-            for (const name of ['msg', 'isMsg', 'mFallback', 'derive', 'plural', 'part', 'n']) {
+            for (const name of ['msg', 'isMsg', 'mSource', 'derive', 'plural', 'part', 'n']) {
               assert.equal(entry[name], i18n[name], name);
             }
           }
@@ -399,7 +417,6 @@ describe('gt-next package exports', () => {
     const serverBuild = readFileSync(distInitGTServerPath, 'utf8');
 
     expect(serverBuild).toContain('gt-next/internal/_getLocale');
-    expect(serverBuild).toContain('gt-next/internal/_getRegion');
     expect(serverBuild).not.toContain('createRequire');
     expect(serverBuild).not.toContain('serverRequire');
   });
@@ -409,7 +426,6 @@ describe('gt-next package exports', () => {
     () => {
       const clientModules = collectStaticModuleGraph(distClientPath);
 
-      expect(clientModules).toContain('dist/errors/client.mjs');
       expect(clientModules).toContain('dist/errors/request.mjs');
       expect(clientModules).not.toContain('dist/errors/createErrors.mjs');
     }
@@ -435,27 +451,20 @@ describe('gt-next package exports', () => {
       console.log('ok');
     `;
 
-    for (const envFlag of [
-      '_GENERALTRANSLATION_CUSTOM_GET_LOCALE_ENABLED',
-      '_GENERALTRANSLATION_CUSTOM_GET_REGION_ENABLED',
-    ]) {
-      const result = spawnSync(
-        process.execPath,
-        ['--input-type=module', '--eval', script],
-        {
-          cwd: packageRoot,
-          encoding: 'utf8',
-          env: {
-            ...process.env,
-            _GENERALTRANSLATION_CUSTOM_GET_LOCALE_ENABLED: 'false',
-            _GENERALTRANSLATION_CUSTOM_GET_REGION_ENABLED: 'false',
-            [envFlag]: 'true',
-          },
-        }
-      );
+    const result = spawnSync(
+      process.execPath,
+      ['--input-type=module', '--eval', script],
+      {
+        cwd: packageRoot,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          _GENERALTRANSLATION_CUSTOM_GET_LOCALE_ENABLED: 'true',
+        },
+      }
+    );
 
-      expect(result.status, result.stderr).toBe(0);
-      expect(result.stdout).toContain('ok');
-    }
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain('ok');
   });
 });

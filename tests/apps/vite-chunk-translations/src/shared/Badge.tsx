@@ -1,4 +1,5 @@
-import { T, t } from 'gt-react';
+import { T } from 'gt-react';
+import { t } from 'gt-react/spa';
 
 // Every route imports this module, so the bundler gives it a chunk of its
 // own, with too few messages for a translations file of its own.

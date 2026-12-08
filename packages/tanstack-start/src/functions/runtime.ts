@@ -1,7 +1,7 @@
 import {
   getGT,
   getMessages,
-  type ReadonlyConditionStoreInterface,
+  type ConditionStoreInterface,
 } from 'gt-i18n/internal';
 import type { GT, M } from 'gt-i18n';
 
@@ -11,15 +11,11 @@ import type { GT, M } from 'gt-i18n';
  * both sides, so both entries export the same functions. Each entry documents
  * its exports, since declaration files drop the docs of destructured values.
  */
-export function createRuntime(getStore: () => ReadonlyConditionStoreInterface) {
+export function createRuntime(getStore: () => ConditionStoreInterface) {
   const getLocale = (): string => getStore().getLocale();
-  const getEnableI18n = (): boolean => getStore().getEnableI18n();
   return {
     getLocale,
-    getEnableI18n,
-    getGT: (): Promise<GT> =>
-      getGT({ locale: getLocale(), enableI18n: getEnableI18n() }),
-    getMessages: (): Promise<M> =>
-      getMessages({ locale: getLocale(), enableI18n: getEnableI18n() }),
+    getGT: (): Promise<GT> => getGT({ locale: getLocale() }),
+    getMessages: (): Promise<M> => getMessages({ locale: getLocale() }),
   };
 }

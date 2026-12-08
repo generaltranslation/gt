@@ -1,4 +1,4 @@
-import { getWritableConditionStore } from '../condition-store/singleton-operations';
+import { getConditionStore } from '../condition-store/singleton-operations';
 import { getI18nConfig } from '../i18n-config/singleton-operations';
 
 /**
@@ -10,19 +10,7 @@ import { getI18nConfig } from '../i18n-config/singleton-operations';
  * console.log(locale); // 'en-US'
  */
 export function getLocale() {
-  return getWritableConditionStore().getLocale();
-}
-
-/**
- * Get the current region
- * @returns The current region, or undefined if no region is set
- *
- * @example
- * const region = getRegion();
- * console.log(region); // 'US' or undefined
- */
-export function getRegion() {
-  return getWritableConditionStore().getRegion();
+  return getConditionStore().getLocale();
 }
 
 /**

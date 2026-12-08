@@ -16,8 +16,6 @@ const {
   },
   mockConditionStore: {
     getLocale: vi.fn(() => 'fr'),
-    getRegion: vi.fn(() => undefined),
-    getEnableI18n: vi.fn(() => true),
   },
   mockInitializeDictionaryManager: vi.fn(),
   mockIsDictionaryManagerInitialized: vi.fn(() => false),
@@ -42,7 +40,7 @@ vi.mock('gt-react', () => ({
   createOrUpdateBrowserConditionStore: vi.fn(),
 }));
 vi.mock('@generaltranslation/react-core/pure', () => ({
-  getReadonlyConditionStore: () => mockConditionStore,
+  getConditionStore: () => mockConditionStore,
   getTranslationsSnapshot: async (locale: string) => ({ hello: locale }),
 }));
 vi.mock('gt-i18n/internal', () => ({
@@ -104,7 +102,6 @@ describe.sequential('compat setupRouterGTIntegration client', () => {
     await router.options.hydrate?.({
       gt: {
         locale: 'fr',
-        enableI18n: true,
         translations: {},
         dictionaries: { fr: { greeting: 'Bonjour SSR' } },
       },
@@ -145,7 +142,6 @@ describe.sequential('compat setupRouterGTIntegration client', () => {
     await router.options.hydrate?.({
       gt: {
         locale: 'de',
-        enableI18n: true,
         translations: {},
         dictionaries: { de: { greeting: 'Hallo' } },
         shell: true,

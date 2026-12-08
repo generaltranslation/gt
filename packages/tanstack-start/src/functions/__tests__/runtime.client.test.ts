@@ -4,7 +4,6 @@ const { mockClientConditionStore, mockGetGT, mockGetMessages } = vi.hoisted(
   () => ({
     mockClientConditionStore: {
       getLocale: vi.fn(() => 'es'),
-      getEnableI18n: vi.fn(() => false),
     },
     mockGetGT: vi.fn(async () => 'gt'),
     mockGetMessages: vi.fn(async () => 'messages'),
@@ -12,7 +11,7 @@ const { mockClientConditionStore, mockGetGT, mockGetMessages } = vi.hoisted(
 );
 
 vi.mock('@generaltranslation/react-core/pure', () => ({
-  getReadonlyConditionStore: () => mockClientConditionStore,
+  getConditionStore: () => mockClientConditionStore,
 }));
 
 vi.mock('gt-i18n/internal', () => ({
@@ -20,12 +19,7 @@ vi.mock('gt-i18n/internal', () => ({
   getMessages: mockGetMessages,
 }));
 
-import {
-  getEnableI18n,
-  getGT,
-  getLocale,
-  getMessages,
-} from '../runtime.client';
+import { getGT, getLocale, getMessages } from '../runtime.client';
 
 describe.sequential('browser translation functions', () => {
   beforeEach(() => {
@@ -35,17 +29,10 @@ describe.sequential('browser translation functions', () => {
 
   it('reads conditions from the browser condition store', async () => {
     expect(getLocale()).toBe('es');
-    expect(getEnableI18n()).toBe(false);
     await expect(getGT()).resolves.toBe('gt');
     await expect(getMessages()).resolves.toBe('messages');
 
-    expect(mockGetGT).toHaveBeenCalledWith({
-      locale: 'es',
-      enableI18n: false,
-    });
-    expect(mockGetMessages).toHaveBeenCalledWith({
-      locale: 'es',
-      enableI18n: false,
-    });
+    expect(mockGetGT).toHaveBeenCalledWith({ locale: 'es' });
+    expect(mockGetMessages).toHaveBeenCalledWith({ locale: 'es' });
   });
 });

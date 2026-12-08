@@ -2,16 +2,12 @@
 // This one loads none of it, so tests in Node can map `gt-react-native` to it.
 // Each name here takes whatever the real one takes and reads only what it uses.
 import {
-  getReadonlyConditionStore,
-  getCurrentMessagesForTesting as getCurrentMessages,
+  getConditionStore,
   initializeGTForTesting as initializeGT,
-  onCurrentMessagesChange,
 } from '@generaltranslation/react-core/pure';
 import { createElement, Fragment } from 'react';
 import type { GTProviderProps } from './provider/GTProvider';
 import type { GetLocaleParams } from './utils/getLocale';
-
-initializeGT();
 
 // ===== Components ===== //
 export {
@@ -37,7 +33,6 @@ export function GTProvider({ children }: GTProviderProps) {
 export {
   useCustomMapping,
   useDefaultLocale,
-  useEnableI18n,
   useFormatLocales,
   useGT,
   useLocale,
@@ -45,12 +40,9 @@ export {
   useLocaleProperties,
   useLocales,
   useMessages,
-  useRegion,
-  useSetEnableI18n,
   useSetLocale,
-  useSetRegion,
 } from '@generaltranslation/react-core/hooks';
-export { useLocaleSelector, useRegionSelector } from './hooks/selectors';
+export { useLocaleSelector } from './hooks/selectors';
 
 // ===== Functions ===== //
 export {
@@ -58,10 +50,11 @@ export {
   getGT,
   getMessages,
 } from '@generaltranslation/react-core/pure';
+export { setLocale, onLocaleChange } from 'gt-i18n';
 export {
   msg,
   isMsg,
-  mFallback,
+  mSource,
   derive,
   plural,
   ordinal,
@@ -85,7 +78,7 @@ export function getLocaleFromNativeStore(_key?: string): string | null {
 
 /** The locale `initializeGT()` renders: there is no device to ask. */
 export function getLocale(_params?: GetLocaleParams): string {
-  return getReadonlyConditionStore().getLocale();
+  return getConditionStore().getLocale();
 }
 
 /** There is no device to ask. */
@@ -93,7 +86,7 @@ export function getNativeLocales(): string[] {
   return [];
 }
 
-export { getCurrentMessages, initializeGT, onCurrentMessagesChange };
+export { initializeGT };
 
 // ===== Types ===== //
 export type { GT, GTOptions, M, Msg, Part, Placeholder } from 'gt-i18n';

@@ -145,6 +145,7 @@ describe('createInlineUpdates: tagged templates', () => {
     "import { useGT } from 'gt-react';\nexport function Component() {\n  const t = useGT();\n  return t`Hello`;\n}\n",
     "import { getGT } from 'gt-next/server';\nexport async function load() {\n  const t = await getGT();\n  return t`Hello`;\n}\n",
     "import { t } from 'gt-react';\nt`Hello`;\n",
+    "import { t } from 'gt-react/spa';\nt`Hello`;\n",
   ])('extracts a message once from a bare stable import', async (code) => {
     const result = await extract(code);
 

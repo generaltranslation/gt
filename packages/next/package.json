@@ -53,8 +53,6 @@
     "test:js": "vitest run",
     "test:rust": "cargo test --manifest-path ./swc-plugin/Cargo.toml && cargo test --manifest-path ./swc-plugin/Cargo.toml --no-default-features --features swc-legacy --target-dir ./swc-plugin/target-legacy",
     "test:watch": "vitest",
-    "bench": "vitest bench --run --config vitest.config.bench.ts",
-    "bench:unit:json": "vitest bench --run --config vitest.config.bench.ts --outputJson benchmarks/results/unit-latest.json",
     "typecheck": "tsc --noEmit"
   },
   "repository": {
@@ -230,16 +228,6 @@
       "default": {
         "types": "./dist/internal/_getLocale.d.ts",
         "default": "./dist/internal/_getLocale.js"
-      }
-    },
-    "./internal/_getRegion": {
-      "import": {
-        "types": "./dist/internal/_getRegion.d.mts",
-        "default": "./dist/internal/_getRegion.mjs"
-      },
-      "default": {
-        "types": "./dist/internal/_getRegion.d.ts",
-        "default": "./dist/internal/_getRegion.js"
       }
     }
   },

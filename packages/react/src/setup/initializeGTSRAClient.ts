@@ -1,12 +1,15 @@
 import {
   internalInitializeGTSRA,
+  setConditionStore,
   type ReactInitializeGTParams,
 } from '@generaltranslation/react-core/pure';
+import { CookieConditionStore } from '../condition-store/CookieConditionStore';
 import { addRuntimeCredentials } from './runtimeCredentials';
 
 /**
- * Initialize GT for client-side rendering. Translations never expire in the
- * browser, so `cacheExpiryTime` is ignored.
+ * Initialize GT for client-side rendering, with a condition store that keeps
+ * the visitor's locale in cookies. Translations never expire in the browser,
+ * so `cacheExpiryTime` is ignored.
  */
 export function initializeGTSRAClient(config: ReactInitializeGTParams): void {
   internalInitializeGTSRA(
@@ -17,4 +20,5 @@ export function initializeGTSRAClient(config: ReactInitializeGTParams): void {
       cacheExpiryTime: null,
     })
   );
+  setConditionStore(new CookieConditionStore());
 }

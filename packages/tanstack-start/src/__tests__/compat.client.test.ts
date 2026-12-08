@@ -13,7 +13,6 @@ const {
   },
   mockClientConditionStore: {
     getLocale: vi.fn(() => 'es'),
-    getEnableI18n: vi.fn(() => false),
   },
   mockGetTranslationsInternal: vi.fn(async () => 'translations'),
   mockInitializeDictionaryManager: vi.fn(),
@@ -29,7 +28,7 @@ vi.mock('../setup/initializeGT.client', () => ({}));
 vi.mock('gt-react', () => ({}));
 
 vi.mock('@generaltranslation/react-core/pure', () => ({
-  getReadonlyConditionStore: () => mockClientConditionStore,
+  getConditionStore: () => mockClientConditionStore,
 }));
 
 vi.mock('gt-i18n/internal', () => ({
@@ -66,7 +65,6 @@ describe.sequential('gt-tanstack-start/compat (browser)', () => {
     });
     expect(mockGetTranslationsInternal).toHaveBeenCalledWith({
       locale: 'es',
-      enableI18n: false,
       rootId: 'metadata',
     });
   });

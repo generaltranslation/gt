@@ -90,7 +90,6 @@ type RenderPreparedTParams = {
   targetJsxChildren: JsxChildren | null | undefined;
   locale: string;
   defaultLocale: string;
-  enableI18n: boolean;
   shouldTranslate: boolean;
   // The translation hash for this <T> (see resolveTagHash) — the same key the
   // published-translation cache/CDN is keyed by. Set only when id-tagging is
@@ -111,7 +110,6 @@ function createRenderPreparedT({
     targetJsxChildren,
     locale,
     defaultLocale,
-    enableI18n,
     shouldTranslate,
     hash,
   }: RenderPreparedTParams): ReactNode {
@@ -120,13 +118,11 @@ function createRenderPreparedT({
         ? renderSource({
             taggedSourceChildren,
             defaultLocale,
-            enableI18n,
           })
         : renderTarget({
             taggedSourceChildren,
             targetJsxChildren,
             locales: [locale],
-            enableI18n,
           });
 
     // Opt-in id-tagging is entirely handled by applyIdTag; `hash` presence is the
@@ -137,16 +133,13 @@ function createRenderPreparedT({
   function renderSource({
     taggedSourceChildren,
     defaultLocale,
-    enableI18n,
   }: {
     taggedSourceChildren: TaggedChildren;
     defaultLocale: string;
-    enableI18n: boolean;
   }): ReactNode {
     return renderDefaultChildren({
       children: taggedSourceChildren,
       defaultLocale,
-      enableI18n,
     });
   }
 
@@ -154,12 +147,10 @@ function createRenderPreparedT({
     taggedSourceChildren,
     targetJsxChildren,
     locales,
-    enableI18n,
   }: {
     taggedSourceChildren: TaggedChildren;
     targetJsxChildren: JsxChildren;
     locales: string[];
-    enableI18n: boolean;
   }): ReactNode {
     return renderTranslatedChildren({
       source: taggedSourceChildren,
@@ -169,7 +160,6 @@ function createRenderPreparedT({
       // element/string grammar without changing React runtime behavior.
       target: targetJsxChildren as RenderTranslatedChildrenArgs['target'],
       locales,
-      enableI18n,
     });
   }
 

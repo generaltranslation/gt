@@ -12,20 +12,25 @@ export class ResourceCache<Key extends string, Value> {
   private loadedKeys = new Set<Key>();
   private loadResource: (key: Key) => Promise<Value>;
   private onReplace?: (replaced: Value, loaded: Value) => void;
+  private onLoad?: (key: Key) => void;
   private ttl: number;
 
   constructor({
     load,
     onReplace,
+    onLoad,
     ttl,
   }: {
     load: (key: Key) => Promise<Value>;
     /** Called when a loaded value takes the place of one that was set(), before or while it loaded. */
     onReplace?: (replaced: Value, loaded: Value) => void;
+    /** Called once a loaded value is in the cache. */
+    onLoad?: (key: Key) => void;
     ttl: number | null;
   }) {
     this.loadResource = load;
     this.onReplace = onReplace;
+    this.onLoad = onLoad;
     this.ttl = ttl === null ? -1 : ttl;
   }
 
@@ -72,6 +77,7 @@ export class ResourceCache<Key extends string, Value> {
         if (replaced !== undefined) this.onReplace?.(replaced, value);
         this.set(key, value);
         this.loadedKeys.add(key);
+        this.onLoad?.(key);
         return value;
       })
     );

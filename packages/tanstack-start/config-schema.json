@@ -6,9 +6,8 @@
   "properties": {
     "defaultLocale": {
       "type": "string",
-      "description": "The default locale for your project. This is the locale that your source content is written in and serves as the fallback locale.",
-      "examples": ["en", "en-US", "fr", "es"],
-      "default": "en"
+      "description": "The default locale for your project. This is the locale that your source content is written in and serves as the fallback locale. It is required: no language is assumed.",
+      "examples": ["en-US", "fr", "es"]
     },
     "locales": {
       "type": "array",
@@ -54,10 +53,6 @@
       "type": "string",
       "description": "IANA time zone for dates and times formatted without one, such as 'America/New_York'. Defaults to the host's time zone, read once for the process",
       "examples": ["America/New_York", "UTC"]
-    },
-    "enableI18n": {
-      "type": "boolean",
-      "description": "Set to false to render only the default locale"
     },
     "localeRouting": {
       "type": "boolean",
@@ -806,7 +801,7 @@
       "description": "Source parsing settings"
     }
   },
-  "required": [],
+  "required": ["defaultLocale"],
   "additionalProperties": false,
   "$defs": {
     "json": {

@@ -1,16 +1,13 @@
-import {
-  getCurrentMessagesForTesting as getCurrentMessages,
-  initializeGTForTesting as initializeGT,
-} from '@generaltranslation/react-core/pure';
+import { initializeGTForTesting as initializeGT } from '@generaltranslation/react-core/pure';
 import { createElement, Fragment } from 'react';
 import type { GTProviderProps } from './provider/GTProviderProps';
 import type { InitializeGTSPAParams } from './setup/initializeGTSPA';
 
-initializeGT();
-
 // The names below replace the ones this re-exports: local exports come first.
 // Each takes whatever the real one takes and reads only what it uses.
 export * from './index.client';
+// This entry stands in for gt-react/spa too, so a test runner maps both names to it.
+export { t, m } from '@generaltranslation/react-core/pure';
 export type {
   SelectProps,
   CurrencyProps,
@@ -33,14 +30,15 @@ export type {
   RenderVariable,
 } from '@generaltranslation/react-core/pure';
 
-export { getCurrentMessages, initializeGT };
+export { initializeGT };
 
 /** Like `initializeGT()` here without a catalog: it loads nothing. */
-export async function initializeGTSPA({
-  defaultLocale,
-  customMapping,
-  timeZone,
-}: InitializeGTSPAParams = {}): Promise<void> {
+export async function initializeGTSPA(
+  config: InitializeGTSPAParams
+): Promise<void> {
+  // Left out from JavaScript, the config gets the error of one with no default locale.
+  const { defaultLocale, customMapping, timeZone } =
+    config ?? ({} as InitializeGTSPAParams);
   initializeGT({ defaultLocale, customMapping, timeZone });
 }
 

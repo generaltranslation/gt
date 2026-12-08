@@ -27,6 +27,7 @@ import {
   standardizedCanonicalLocalesWarning,
   unresolvedLoadDictionaryBuildError,
   unresolvedLoadTranslationsBuildError,
+  missingDefaultLocaleBuildError,
 } from './errors/createErrors';
 import { compilePathRegex } from './utils/pathRegex';
 import { isValidLocale, standardizeLocale } from '@generaltranslation/format';
@@ -337,6 +338,10 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     _usingPlugin: true, // flag to indicate plugin usage
   };
 
+  if (!mergedConfig.defaultLocale) {
+    throw new Error(missingDefaultLocaleBuildError);
+  }
+
   compilePathRegex(mergedConfig.pathRegex);
 
   // clear up any issues with the compiler options
@@ -456,7 +461,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
   );
 
   // Standardize locales
-  if (mergedConfig.locales && mergedConfig.defaultLocale) {
+  if (mergedConfig.locales) {
     mergedConfig.locales.unshift(mergedConfig.defaultLocale);
   }
   mergedConfig.locales = Array.from(new Set(mergedConfig.locales));
@@ -626,8 +631,6 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     },
     headersAndCookies: {
       localeCookieName: mergedConfig.headersAndCookies?.localeCookieName,
-      enableI18nCookieName:
-        mergedConfig.headersAndCookies?.enableI18nCookieName,
     },
     _versionId: mergedConfig._versionId,
     _disableDevHotReload: mergedConfig._disableDevHotReload,
@@ -697,11 +700,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
       _GENERALTRANSLATION_LOCAL_TRANSLATION_ENABLED: (
         mergedConfig.loadTranslationsType === 'custom'
       ).toString(),
-      _GENERALTRANSLATION_DEFAULT_LOCALE: (
-        mergedConfig.defaultLocale ||
-        defaultWithGTConfigProps.defaultLocale ||
-        ''
-      ).toString(),
+      _GENERALTRANSLATION_DEFAULT_LOCALE: mergedConfig.defaultLocale,
       _GENERALTRANSLATION_GT_SERVICES_ENABLED: gtServicesEnabled.toString(),
       _GENERALTRANSLATION_IGNORE_BROWSER_LOCALES:
         mergedConfig.ignoreBrowserLocales?.toString() ||
@@ -709,8 +708,6 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
         'false',
       _GENERALTRANSLATION_CUSTOM_GET_LOCALE_ENABLED:
         requestFunctionPaths.getLocale ? 'true' : 'false',
-      _GENERALTRANSLATION_CUSTOM_GET_REGION_ENABLED:
-        requestFunctionPaths.getRegion ? 'true' : 'false',
       _GENERALTRANSLATION_DISABLE_INVALID_LOCALE_WARNING:
         mergedConfig.disableInvalidLocaleWarning?.toString() || 'false',
       // Development only: exposes GT_PROJECT_ID and GT_API_KEY to client code

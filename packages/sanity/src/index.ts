@@ -1,7 +1,7 @@
 import type { PortableTextHtmlComponents } from '@portabletext/to-html';
 import type { GTConfig } from 'generaltranslation';
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { GTIntl } from 'generaltranslation/internal';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 import { formatLocaleLabel } from './utils/localeDisplay';
 import { definePlugin } from 'sanity';
 import { route } from 'sanity/router';
@@ -89,10 +89,13 @@ export type { GTSchemaFieldOptions } from './schema/schemaOptions';
 export type { FieldLevelTranslationMode };
 
 // The gt.config.json keys are accepted so users can spread the file directly;
-// defaultLocale is an alias for sourceLocale.
-export type GTPluginConfig = Pick<GTConfig, 'customMapping' | 'defaultLocale'> &
-  Required<Pick<GTConfig, 'locales'>> & {
-    sourceLocale?: string;
+// defaultLocale is an alias for sourceLocale, and one of the two is required.
+export type GTPluginConfig = Pick<GTConfig, 'customMapping'> &
+  Required<Pick<GTConfig, 'locales'>> &
+  (
+    | { sourceLocale: string; defaultLocale?: string }
+    | { defaultLocale: string; sourceLocale?: string }
+  ) & {
     /**
      * Let documents written in a locale other than `sourceLocale` be translated
      * from the Translate dialog on that document. Off by default: only
@@ -214,9 +217,19 @@ export const gtPlugin = definePlugin<GTPluginConfig>(
     allowNonDefaultSourceLocales = false,
     previewUrl,
   }) => {
-    // Resolve sourceLocale: explicit sourceLocale > defaultLocale (from gt.config.json) > library default
-    const resolvedSourceLocale =
-      sourceLocale ?? defaultLocale ?? defaultDefaultLocale;
+    // Resolve sourceLocale: explicit sourceLocale > defaultLocale (from gt.config.json)
+    const resolvedSourceLocale = sourceLocale ?? defaultLocale;
+    if (!resolvedSourceLocale) {
+      throw new Error(
+        createDiagnosticMessage({
+          source: 'gt-sanity',
+          severity: 'Error',
+          whatHappened: 'gtPlugin() was given no source locale',
+          why: 'GT assumes no language for your source documents',
+          fix: 'Pass sourceLocale, or defaultLocale as in gt.config.json, to gtPlugin()',
+        })
+      );
+    }
 
     // `locales` holds translation targets only. Drop duplicates and the source
     // locale before anything downstream sees them — a repeated locale reaches

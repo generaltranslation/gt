@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getLocale, t } from '../../index';
 import { initializeGT, onLocaleChange, setLocale } from '../../index';
 import { getI18nCache } from '../../i18n-cache/singleton-operations';
+import { setConditionStore } from '../../condition-store/singleton-operations';
 
 const key = hashSource({ source: 'Save', dataFormat: 'MESSAGE_TREE' });
 const closeKey = hashSource({ source: 'Close', dataFormat: 'MESSAGE_TREE' });
@@ -220,6 +221,106 @@ describe('initializeGT', () => {
     await setLocale('de');
     await setLocale('de');
     expect(rendered).toEqual(['Speichern']);
+  });
+
+  it('tells listeners once when the translations of a store that started in source come in, whoever loaded them', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    loader.loadTranslations.mockRejectedValueOnce(new Error('offline'));
+    await initializeGT({ ...config(), locale: 'de' });
+    warn.mockRestore();
+    const heard: string[] = [];
+    onLocaleChange((locale) => heard.push(`${locale}:${t`Save`}`));
+
+    // Not a setLocale(): anything that loads the locale, as a getter does.
+    await getI18nCache().ensureTranslations('de');
+    expect(heard).toEqual(['de:Speichern']);
+
+    await setLocale('de');
+    await getI18nCache().ensureTranslations('de');
+    expect(heard).toEqual(['de:Speichern']);
+  });
+
+  it('tells nobody of the translations of a locale that the store has left by the time they come in', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    loader.loadTranslations.mockRejectedValueOnce(new Error('offline'));
+    await initializeGT({ ...config(), locale: 'de' });
+    warn.mockRestore();
+    const heard: string[] = [];
+    onLocaleChange((locale) => heard.push(`${locale}:${t`Save`}`));
+
+    const change = setLocale('fr');
+    await loader.loading;
+    let finishGerman!: () => void;
+    loader.loadTranslations.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => (finishGerman = resolve));
+      return catalogs.de;
+    });
+    const load = getI18nCache().ensureTranslations('de');
+    loader.release();
+    await change;
+    finishGerman();
+    await load;
+
+    expect(getLocale()).toBe('fr');
+    expect(heard).toEqual(['fr:Enregistrer']);
+  });
+
+  it('tells nobody when a cache that was replaced loads the locale the new setup started without', async () => {
+    await initializeGT(config());
+    const stale = setLocale('fr');
+    await loader.loading;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await initializeGT({
+      ...config(),
+      locale: 'fr',
+      loadTranslations: vi
+        .fn()
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValue(catalogs.fr),
+    });
+    warn.mockRestore();
+    const heard: string[] = [];
+    onLocaleChange((locale) => heard.push(`${locale}:${t`Save`}`));
+
+    loader.release();
+    await stale;
+    expect(heard).toEqual([]);
+
+    await getI18nCache().ensureTranslations('fr');
+    expect(heard).toEqual(['fr:Enregistrer']);
+  });
+
+  it('hands the change to a store that loads the program again, loading nothing and telling nobody', async () => {
+    await initializeGT(config());
+    const requested = vi.fn();
+    setConditionStore({
+      getLocale: () => 'en',
+      setLocale: requested,
+      changesExternally: true,
+    });
+    const listener = vi.fn();
+    onLocaleChange(listener);
+
+    await setLocale('fr');
+
+    // The locale it already has is no change to ask for.
+    await setLocale('en');
+
+    expect(requested).toHaveBeenCalledExactlyOnceWith('fr');
+    expect(loader.loadTranslations).not.toHaveBeenCalled();
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('tells nobody of a change that a store with one locale did not take', async () => {
+    await initializeGT(config());
+    setConditionStore({ getLocale: () => 'en', setLocale: () => {} });
+    const listener = vi.fn();
+    onLocaleChange(listener);
+
+    await setLocale('de');
+
+    expect(getLocale()).toBe('en');
+    expect(listener).not.toHaveBeenCalled();
   });
 
   it('does not take a change for the starting locale loading at last, when that locale failed after the change', async () => {

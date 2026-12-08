@@ -20,7 +20,6 @@ describe('buildtime translation helpers', () => {
     vi.clearAllMocks();
     mockGetRequestConditions.mockResolvedValue({
       _locale: 'fr',
-      _enableI18n: false,
     });
   });
 
@@ -36,7 +35,6 @@ describe('buildtime translation helpers', () => {
       children: 'Hello',
       id: 'greeting',
       _locale: 'fr',
-      _enableI18n: false,
       _renderPreparedT: expect.any(Function),
     });
     expect(T._gtt).toEqual({ kind: 'translate' });

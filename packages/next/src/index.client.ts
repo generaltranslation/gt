@@ -1,46 +1,12 @@
 'use client';
 
+import type {
+  parseLocale as _parseLocale,
+  withGTServerSideProps as _withGTServerSideProps,
+  withGTStaticProps as _withGTStaticProps,
+} from './index.types';
 import { initializeGTClient } from './setup/initGT.client';
 initializeGTClient();
-
-import type {
-  GetServerSideProps,
-  GetServerSidePropsContext,
-  PreviewData,
-} from 'next';
-import type { ParsedUrlQuery } from 'querystring';
-import type { WithGTServerSideProps } from './pages-dir/withGTServerSideProps';
-import type {
-  WithGTStaticProps,
-  WithGTStaticPropsFunction,
-} from './pages-dir/withGTStaticProps';
-import { createWithGTStaticPropsClientError } from './errors/client';
-
-// ===== Unsupported Server APIs ===== //
-export function parseLocale<
-  Params extends ParsedUrlQuery = ParsedUrlQuery,
-  Preview extends PreviewData = PreviewData,
->(_: GetServerSidePropsContext<Params, Preview>): string {
-  throw new Error(
-    'parseLocale() is only available from gt-next on the server.'
-  );
-}
-
-export function withGTServerSideProps<
-  Props extends Record<string, unknown> = Record<string, unknown>,
-  Params extends ParsedUrlQuery = ParsedUrlQuery,
-  Preview extends PreviewData = PreviewData,
->(
-  _?: GetServerSideProps<Props, Params, Preview>
-): GetServerSideProps<WithGTServerSideProps<Props>, Params, Preview> {
-  throw new Error(
-    'withGTServerSideProps() is only available from gt-next on the server.'
-  );
-}
-
-export const withGTStaticProps: WithGTStaticPropsFunction = () => {
-  throw new Error(createWithGTStaticPropsClientError());
-};
 
 // ===== Components ===== //
 export {
@@ -56,7 +22,6 @@ export {
   Num,
   Ordinal,
   Plural,
-  RegionSelector,
   RelativeTime,
   T,
   Var,
@@ -72,7 +37,6 @@ export {
   useLocales,
   useLocaleSelector,
   useMessages,
-  useRegion,
   useSetLocale,
 } from 'gt-react';
 
@@ -86,7 +50,7 @@ export {
   resolveCanonicalLocale,
   getVersionId,
   isMsg,
-  mFallback,
+  mSource,
   msg,
   n,
   num,
@@ -102,4 +66,10 @@ export { isLocaleSupported } from './request/localeValidation';
 
 // ===== Types ===== //
 export type { GT, GTOptions, M, Msg, Part, Placeholder } from 'gt-i18n';
-export type { WithGTServerSideProps, WithGTStaticProps };
+export type { WithGTServerSideProps } from './pages-dir/withGTServerSideProps';
+export type { WithGTStaticProps } from './pages-dir/withGTStaticProps';
+
+// Declared and not exported: a Pages Router page is type-checked for the browser too, where Next.js removes its server functions and their imports.
+export declare const parseLocale: typeof _parseLocale;
+export declare const withGTServerSideProps: typeof _withGTServerSideProps;
+export declare const withGTStaticProps: typeof _withGTStaticProps;

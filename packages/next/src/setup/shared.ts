@@ -7,15 +7,19 @@ import { resolveTranslationLoader } from '../resolvers/resolveTranslationLoader'
 import { parseEnvConfig } from '../utils/parseEnvConfig';
 import { getRuntimeCredentials } from './runtimeCredentials';
 
-// TODO: better way of communicating from build to runtime
-export function getParams(): {
+export type SetupParams = {
   i18nConfigParams: I18nConfigParams;
   i18nCacheParams: ReactI18nCacheParams;
-} {
+};
+
+// TODO: better way of communicating from build to runtime
+/** What withGTConfig() built for the runtime, or nothing outside its build, as in a unit test. */
+export function getParams(): SetupParams | undefined {
   // Read from build output
   const clientConfig = parseEnvConfig<
     BaseWithGTConfigProps & I18nConfigParams & ReactI18nCacheParams
   >(process.env.NEXT_PUBLIC_GENERALTRANSLATION_I18N_CONFIG_PARAMS);
+  if (!clientConfig) return undefined;
   const { projectId, apiKey } = getRuntimeCredentials({
     projectId: clientConfig.projectId,
   });
@@ -34,7 +38,6 @@ export function getParams(): {
     _disableDevHotReload: clientConfig._disableDevHotReload,
     _tagIds: clientConfig._tagIds,
     localeCookieName: clientConfig.headersAndCookies?.localeCookieName,
-    enableI18nCookieName: clientConfig.headersAndCookies?.enableI18nCookieName,
   };
 
   // ReactI18nCacheParams

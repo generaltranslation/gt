@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getI18nConfig, initializeI18nConfig } from 'gt-i18n/internal';
 import { useLocales } from '../i18n-config';
 import { useLocale } from '../condition-store';
-import { setReadonlyConditionStore } from '../../condition-store/singleton-operations';
+import { setConditionStore } from '../../condition-store/singleton-operations';
 
 vi.mock('react', () => ({
   useMemo: <T>(factory: () => T) => factory(),
@@ -33,9 +33,8 @@ describe('useLocales', () => {
     const originalLocales = [...internalLocales];
     const conditionStore = {
       getLocale: () => 'en-gb',
-      getEnableI18n: () => true,
     };
-    setReadonlyConditionStore(conditionStore);
+    setConditionStore(conditionStore);
 
     expect(useLocale()).toBe('en-gb');
     expect(useLocales()).toEqual(['en-us', 'en-gb', 'fr-fr']);
@@ -50,9 +49,8 @@ describe('useLocales', () => {
       defaultLocale: 'en',
       locales: ['en', 'fr-FR', 'en-gb'],
     });
-    setReadonlyConditionStore({
+    setConditionStore({
       getLocale: () => 'en-gb',
-      getEnableI18n: () => true,
     });
 
     expect(useLocale()).toBe('en-gb');
