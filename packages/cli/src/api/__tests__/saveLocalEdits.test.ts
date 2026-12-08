@@ -136,7 +136,9 @@ describe('saveLocalEdits', () => {
       ],
     });
 
-    await expect(saveLocalEdits(settings)).resolves.toBe(true);
+    await expect(saveLocalEdits(settings)).resolves.toMatchObject({
+      succeeded: true,
+    });
 
     expect(runPublishWorkflow).toHaveBeenCalledTimes(1);
     expect(vi.mocked(runPublishWorkflow).mock.calls[0][0]).toEqual([
@@ -158,7 +160,9 @@ describe('saveLocalEdits', () => {
     expect(completion).not.toContain('saved successfully');
 
     vi.mocked(runPublishWorkflow).mockResolvedValueOnce(false);
-    await expect(saveLocalEdits(settings)).resolves.toBe(false);
+    await expect(saveLocalEdits(settings)).resolves.toMatchObject({
+      succeeded: false,
+    });
   });
 
   it('publishes the version an edit was saved to and the current version', async () => {
@@ -233,7 +237,9 @@ describe('saveLocalEdits', () => {
       results: [{ ...selector, status: 'succeeded' }],
     });
 
-    await expect(saveLocalEdits(settings)).resolves.toBe(true);
+    await expect(saveLocalEdits(settings)).resolves.toMatchObject({
+      succeeded: true,
+    });
 
     expect(
       vi
@@ -316,7 +322,9 @@ describe('saveLocalEdits', () => {
         ],
       });
 
-      await expect(saveLocalEdits(settings)).resolves.toBe(succeeded);
+      await expect(saveLocalEdits(settings)).resolves.toMatchObject({
+        succeeded,
+      });
 
       expect(api.overwriteTranslations).toHaveBeenCalledTimes(1);
       expect(

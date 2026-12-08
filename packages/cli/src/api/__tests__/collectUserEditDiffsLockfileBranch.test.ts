@@ -4,19 +4,21 @@ import * as path from 'node:path';
 import os from 'node:os';
 import { collectAndSendUserEditDiffs } from '../collectUserEditDiffs.js';
 import { createMockSettings } from '../__mocks__/settings.js';
-import { api } from '../../utils/api.js';
+import { saveEveryDiff } from '../__mocks__/saveEveryDiff.js';
 import { logger } from '../../console/logger.js';
 import { clearWarnings, getWarnings } from '../../state/translateWarnings.js';
 import { hashStringSync } from '../../utils/hash.js';
-import type { FileReference } from 'generaltranslation/types';
+import type { FileReference } from 'generaltranslation';
 import type { DownloadedVersionsV1 } from '../../fs/config/downloadedVersions.js';
 
+const api = vi.hoisted(() => ({
+  queryFiles: vi.fn(),
+  queryFilesContent: vi.fn(),
+  overwriteTranslations: vi.fn(),
+}));
 vi.mock('../../utils/api.js', () => ({
-  api: {
-    queryFileData: vi.fn(),
-    downloadFileBatch: vi.fn(),
-    submitUserEditDiffs: vi.fn(),
-  },
+  requireProject: () => api,
+  resolveCanonicalLocale: (locale: string) => locale,
 }));
 
 const FILE_NAME = 'docs/doc.md';
@@ -34,6 +36,7 @@ describe('collectAndSendUserEditDiffs - lockfile branch selection', () => {
     process.chdir(tempDir);
     vi.clearAllMocks();
     clearWarnings();
+    saveEveryDiff(api.overwriteTranslations);
   });
 
   afterEach(() => {
@@ -115,38 +118,40 @@ describe('collectAndSendUserEditDiffs - lockfile branch selection', () => {
       },
     ] as FileReference[];
 
+  type Selector = {
+    branchId: string;
+    fileId: string;
+    versionId: string;
+    locale: string;
+  };
+
   const mockServerForCurrentVersion = () => {
     // Answers only for the version the current branch actually downloaded.
-    vi.mocked(api.queryFileData).mockImplementation(async (query) => {
-      const requested =
-        (query as { translatedFiles?: { versionId: string }[] })
-          .translatedFiles ?? [];
-      const matches = requested.filter(
-        (file) => file.versionId === 'version-current'
-      );
-      return {
-        translatedFiles: matches.map((file) => ({
-          branchId: 'branch-1',
-          fileId: 'file1',
-          versionId: file.versionId,
-          locale: 'ja',
-          completedAt: '2026-11-01T00:00:00.000Z',
-        })),
-      } as unknown as Awaited<ReturnType<typeof api.queryFileData>>;
-    });
-    vi.mocked(api.downloadFileBatch).mockResolvedValue({
-      files: [
-        {
-          branchId: 'branch-1',
-          fileId: 'file1',
-          versionId: 'version-current',
-          locale: 'ja',
-          fileFormat: 'MD',
-          data: SERVER_CONTENT,
-        },
-      ],
-    } as unknown as Awaited<ReturnType<typeof api.downloadFileBatch>>);
+    api.queryFiles.mockImplementation(async (selectors: Selector[]) => ({
+      results: selectors.map((selector) =>
+        selector.versionId === 'version-current'
+          ? {
+              ...selector,
+              status: 'found',
+              completedAt: '2026-11-01T00:00:00.000Z',
+            }
+          : { ...selector, status: 'not_found' }
+      ),
+    }));
+    api.queryFilesContent.mockImplementation(async (selectors: Selector[]) => ({
+      results: selectors.map((selector) => ({
+        ...selector,
+        status: 'ready',
+        fileFormat: 'MD',
+        data: SERVER_CONTENT,
+      })),
+    }));
   };
+
+  const queriedVersionIds = () =>
+    (api.queryFiles.mock.calls[0][0] as Selector[]).map(
+      (file) => file.versionId
+    );
 
   it('diffs against the branch its files belong to, not the first branch in the lockfile', async () => {
     const settings = buildSettings();
@@ -154,27 +159,20 @@ describe('collectAndSendUserEditDiffs - lockfile branch selection', () => {
     writeLocal();
     mockServerForCurrentVersion();
 
-    const hadDiffs = await collectAndSendUserEditDiffs(
+    const { saved } = await collectAndSendUserEditDiffs(
       filesUnderTest(),
       settings
     );
 
-    expect(api.queryFileData).toHaveBeenCalledTimes(1);
-    const [{ translatedFiles }] = [
-      vi.mocked(api.queryFileData).mock.calls[0][0] as {
-        translatedFiles: { versionId: string }[];
-      },
-    ];
-    expect(translatedFiles.map((file) => file.versionId)).toEqual([
-      'version-current',
-    ]);
-    expect(api.submitUserEditDiffs).toHaveBeenCalledTimes(1);
-    const [{ diffs }] = vi.mocked(api.submitUserEditDiffs).mock.calls[0];
+    expect(api.queryFiles).toHaveBeenCalledTimes(1);
+    expect(queriedVersionIds()).toEqual(['version-current']);
+    expect(api.overwriteTranslations).toHaveBeenCalledTimes(1);
+    const [diffs] = api.overwriteTranslations.mock.calls[0];
     expect(diffs).toHaveLength(1);
     expect(diffs[0].versionId).toBe('version-current');
-    expect(diffs[0].diff).toContain('-body');
-    expect(diffs[0].diff).toContain('+body edited');
-    expect(hadDiffs).toBe(true);
+    // The API takes the edited text, not a unified diff of it.
+    expect(diffs[0].content).toBe(EDITED_CONTENT);
+    expect(saved).toHaveLength(1);
   });
 
   it('uses the branch resolved for this run, not one persisted by an earlier run', async () => {
@@ -188,21 +186,14 @@ describe('collectAndSendUserEditDiffs - lockfile branch selection', () => {
     writeLocal();
     mockServerForCurrentVersion();
 
-    const hadDiffs = await collectAndSendUserEditDiffs(
+    const { saved } = await collectAndSendUserEditDiffs(
       filesUnderTest(),
       settings
     );
 
-    const [{ translatedFiles }] = [
-      vi.mocked(api.queryFileData).mock.calls[0][0] as {
-        translatedFiles: { versionId: string }[];
-      },
-    ];
-    expect(translatedFiles.map((file) => file.versionId)).toEqual([
-      'version-current',
-    ]);
-    expect(api.submitUserEditDiffs).toHaveBeenCalledTimes(1);
-    expect(hadDiffs).toBe(true);
+    expect(queriedVersionIds()).toEqual(['version-current']);
+    expect(api.overwriteTranslations).toHaveBeenCalledTimes(1);
+    expect(saved).toHaveLength(1);
     expect(settings._branchId).toBe('stale-branch');
   });
 
@@ -212,16 +203,18 @@ describe('collectAndSendUserEditDiffs - lockfile branch selection', () => {
     // A recorded hash the edited file no longer matches makes the edit known.
     writeLockFileWithHash(hashStringSync(SERVER_CONTENT));
     writeLocal();
-    vi.mocked(api.queryFileData).mockReset();
-    vi.mocked(api.downloadFileBatch).mockReset();
     // The server holds no copy of the version the lockfile records.
-    vi.mocked(api.queryFileData).mockResolvedValue({
-      translatedFiles: [],
-    } as unknown as Awaited<ReturnType<typeof api.queryFileData>>);
+    api.queryFiles.mockImplementation(async (selectors: Selector[]) => ({
+      results: selectors.map((selector) => ({
+        ...selector,
+        status: 'not_found',
+      })),
+    }));
+    api.queryFilesContent.mockResolvedValue({ results: [] });
 
     await collectAndSendUserEditDiffs(filesUnderTest(), settings);
 
-    expect(api.submitUserEditDiffs).not.toHaveBeenCalled();
+    expect(api.overwriteTranslations).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledTimes(1);
     const [message] = warn.mock.calls[0];
     expect(String(message)).toContain('ja');
@@ -240,8 +233,8 @@ describe('collectAndSendUserEditDiffs - lockfile branch selection', () => {
 
     await collectAndSendUserEditDiffs(filesUnderTest(), settings);
 
-    expect(api.queryFileData).not.toHaveBeenCalled();
-    expect(api.submitUserEditDiffs).not.toHaveBeenCalled();
+    expect(api.queryFiles).not.toHaveBeenCalled();
+    expect(api.overwriteTranslations).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
   });

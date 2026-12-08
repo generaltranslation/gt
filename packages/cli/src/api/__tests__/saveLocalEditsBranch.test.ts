@@ -8,10 +8,7 @@ import { TEMPLATE_FILE_ID } from '../../utils/constants.js';
 import type { DownloadedVersionsV1 } from '../../fs/config/downloadedVersions.js';
 
 vi.mock('../../utils/api.js', () => ({
-  api: {
-    queryBranchData: vi.fn(),
-    createBranch: vi.fn(),
-  },
+  requireProject: () => ({}),
 }));
 vi.mock('../../workflows/steps/BranchStep.js', () => ({
   BranchStep: vi.fn(() => ({
@@ -33,11 +30,21 @@ vi.mock('../../formats/files/aggregateFiles.js', () => ({
     publishMap: new Map<string, boolean>(),
   })),
 }));
+const savedEdit = vi.hoisted(() => ({
+  fileName: 'app.json',
+  fileId: 'file-json',
+  versionId: 'version-json',
+  branchId: 'branch-1',
+  locale: 'ja',
+  content: '{}',
+}));
+const oneSaved = vi.hoisted(() => ({ saved: [savedEdit], failed: [] }));
+const noneSaved = vi.hoisted(() => ({ saved: [], failed: [] }));
 vi.mock('../collectUserEditDiffs.js', () => ({
-  collectAndSendUserEditDiffs: vi.fn(async () => true),
+  collectAndSendUserEditDiffs: vi.fn(async () => oneSaved),
 }));
 vi.mock('../../workflows/publish.js', () => ({
-  runPublishWorkflow: vi.fn(async () => {}),
+  runPublishWorkflow: vi.fn(async () => true),
 }));
 vi.mock('../../console/logger.js', () => ({
   logger: {
@@ -146,11 +153,11 @@ describe('saveLocalEdits - template lookup uses the resolved branch', () => {
   it('reports no saved edits instead of an unqualified success', async () => {
     const settings = buildSettings();
     writeLockFile();
-    vi.mocked(collectAndSendUserEditDiffs).mockResolvedValue(false);
+    vi.mocked(collectAndSendUserEditDiffs).mockResolvedValue(noneSaved);
 
     const outcome = await saveLocalEdits(settings);
 
-    expect(outcome).toEqual({ saved: false, skipped: 0 });
+    expect(outcome).toEqual({ saved: false, skipped: 0, succeeded: true });
     expect(collectAndSendUserEditDiffs).toHaveBeenCalledTimes(1);
     // Nothing was published without a diff.
     expect(runPublishWorkflow).not.toHaveBeenCalled();
@@ -178,7 +185,7 @@ describe('saveLocalEdits - template lookup uses the resolved branch', () => {
 
     const outcome = await saveLocalEdits(settings);
 
-    expect(outcome).toEqual({ saved: false, skipped: 0 });
+    expect(outcome).toEqual({ saved: false, skipped: 0, succeeded: true });
     expect(BranchStep).not.toHaveBeenCalled();
     expect(collectAndSendUserEditDiffs).not.toHaveBeenCalled();
   });
@@ -194,12 +201,12 @@ describe('saveLocalEdits - template lookup uses the resolved branch', () => {
         'docs/ja/doc.md',
         'the ja baseline could not be retrieved'
       );
-      return true;
+      return oneSaved;
     });
 
     const outcome = await saveLocalEdits(settings);
 
-    expect(outcome).toEqual({ saved: true, skipped: 1 });
+    expect(outcome).toEqual({ saved: true, skipped: 1, succeeded: true });
     expect(saveLocalEditsMessage(outcome)).toContain('skipped: 1');
   });
 
@@ -209,11 +216,11 @@ describe('saveLocalEdits - template lookup uses the resolved branch', () => {
     // A warning left over from an earlier collection describes a different
     // run and must not turn this run's clean save into a partial one.
     recordWarning('skipped_file', 'docs/ja/old.md', 'unrelated earlier skip');
-    vi.mocked(collectAndSendUserEditDiffs).mockResolvedValueOnce(true);
+    vi.mocked(collectAndSendUserEditDiffs).mockResolvedValueOnce(oneSaved);
 
     const outcome = await saveLocalEdits(settings);
 
-    expect(outcome).toEqual({ saved: true, skipped: 0 });
+    expect(outcome).toEqual({ saved: true, skipped: 0, succeeded: true });
     expect(saveLocalEditsMessage(outcome)).toBe(
       'Local edits saved successfully'
     );
@@ -227,12 +234,12 @@ describe('saveLocalEdits - template lookup uses the resolved branch', () => {
     // edits were saved" would hide that the edit was detected.
     vi.mocked(collectAndSendUserEditDiffs).mockImplementationOnce(async () => {
       recordWarning('skipped_file', 'docs/ja/doc.md', 'baseline unavailable');
-      return false;
+      return noneSaved;
     });
 
     const outcome = await saveLocalEdits(settings);
 
-    expect(outcome).toEqual({ saved: false, skipped: 1 });
+    expect(outcome).toEqual({ saved: false, skipped: 1, succeeded: true });
     expect(saveLocalEditsMessage(outcome)).toContain('skipped: 1');
   });
 });
