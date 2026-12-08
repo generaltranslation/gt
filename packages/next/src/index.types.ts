@@ -80,10 +80,13 @@ import {
  * @returns {JSX.Element} The provider component for General Translation context.
  */
 export function GTProvider(
-  _:
-    | Partial<Parameters<typeof _GTProvider>[0]>
-    | AppRouterGTProviderProps<SharedGTProviderProps>
-): React.ReactNode {
+  _: AppRouterGTProviderProps<SharedGTProviderProps>
+): React.ReactNode;
+// Last, so ComponentProps<typeof GTProvider> infers the props it had before the App Router option.
+export function GTProvider(
+  _: Partial<Parameters<typeof _GTProvider>[0]>
+): React.ReactNode;
+export function GTProvider(_: unknown): React.ReactNode {
   throw new Error(typesFileError);
 }
 
