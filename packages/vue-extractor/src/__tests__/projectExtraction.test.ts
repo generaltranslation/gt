@@ -1414,6 +1414,10 @@ describe('project extraction orchestration parity', () => {
     ],
     ['an unterminated template start tag', '<template class="app"'],
     ['a standard block tag name at the end of the file', '<template'],
+    [
+      'a standard block tag name at the end of the file after text',
+      'Copyright 2026 <template',
+    ],
     ['an unterminated custom start tag', '<i18n locale="en"'],
   ])(
     'reports a Vue SFC with %s instead of dropping its messages',
