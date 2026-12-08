@@ -1288,7 +1288,7 @@ describe('withGTConfig', () => {
             runAfterProductionCompile: appHook,
           },
         } as NextConfig,
-        { ...swc, experimentalSplitTranslations: true }
+        withDefaultLocale({ ...swc, experimentalSplitTranslations: true })
       );
       await hookOf(result)!(metadata);
 
@@ -1310,7 +1310,7 @@ describe('withGTConfig', () => {
 
       const result = withGTConfig(
         { compiler },
-        { ...swc, experimentalSplitTranslations: option }
+        withDefaultLocale({ ...swc, experimentalSplitTranslations: option })
       );
 
       expect(typeof hookOf(result) === 'function').toBe(expected);
@@ -1331,7 +1331,7 @@ describe('withGTConfig', () => {
     it('is read from withGTConfig() alone, not from gt.config.json', () => {
       mockConfigFile({ experimentalSplitTranslations: true });
 
-      expect(hookOf(withGTConfig({}, swc))).toBeUndefined();
+      expect(hookOf(withGTConfig({}, withDefaultLocale(swc)))).toBeUndefined();
     });
 
     it('ignores the value gt.config.json holds when the props set another', () => {
@@ -1339,7 +1339,7 @@ describe('withGTConfig', () => {
 
       const result = withGTConfig(
         {},
-        { ...swc, experimentalSplitTranslations: true }
+        withDefaultLocale({ ...swc, experimentalSplitTranslations: true })
       );
 
       expect(hookOf(result)).toBeTypeOf('function');
@@ -1361,10 +1361,10 @@ describe('withGTConfig', () => {
 
         const result = withGTConfig(
           {},
-          {
+          withDefaultLocale({
             experimentalCompilerOptions,
             experimentalSplitTranslations: true,
-          }
+          })
         );
 
         expect(result).not.toHaveProperty('compiler');
