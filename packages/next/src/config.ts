@@ -460,10 +460,9 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
   );
 
   // Standardize locales
-  if (mergedConfig.locales) {
-    mergedConfig.locales.unshift(mergedConfig.defaultLocale);
-  }
-  mergedConfig.locales = Array.from(new Set(mergedConfig.locales));
+  mergedConfig.locales = Array.from(
+    new Set([mergedConfig.defaultLocale, ...(mergedConfig.locales ?? [])])
+  );
 
   // Standardize canonical locales
   const updatedCanonicalLocales: string[] = [];

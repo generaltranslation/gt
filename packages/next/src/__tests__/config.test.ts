@@ -836,10 +836,34 @@ describe('withGTConfig', () => {
         ['en', 'fr'],
       ],
       [[], ['en']],
+      [undefined, ['en']],
     ])('normalizes locales %j to %j', (locales, expected) => {
       expect(buildParams({ defaultLocale: 'en', locales }).locales).toEqual(
         expected
       );
+    });
+
+    it('does not change the locales array it is given', () => {
+      const locales = ['fr', 'fr'];
+
+      expect(buildParams({ defaultLocale: 'de', locales }).locales).toEqual([
+        'de',
+        'fr',
+      ]);
+      expect(locales).toEqual(['fr', 'fr']);
+    });
+
+    it('does not carry one config default locale into the next', () => {
+      buildEnv({ defaultLocale: 'de' });
+      const env = buildEnv({ defaultLocale: 'ja' });
+
+      expect(
+        JSON.parse(env._GENERALTRANSLATION_I18N_CONFIG_PARAMS!).locales
+      ).toEqual(['ja']);
+      expect(
+        JSON.parse(env.NEXT_PUBLIC_GENERALTRANSLATION_I18N_CONFIG_PARAMS!)
+          .locales
+      ).toEqual(['ja']);
     });
 
     // Runtime identities retain the same spelling as routes and local files.
