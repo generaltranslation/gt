@@ -3,6 +3,7 @@ packages:
   - tests/apps/**/*
   - examples/*
   - tools/bundle-analysis/analysis-app
+  - benchmarks/runtime
   - tools/bundle-analysis/examples/*
 
 enableGlobalVirtualStore: true

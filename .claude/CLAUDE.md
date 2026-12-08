@@ -27,7 +27,7 @@ pnpm release        # Publish packages (changeset publish)
 
 Per-package commands: `pnpm --filter <pkg> <script>` (e.g., `pnpm --filter gt test`).
 
-Turbo tasks: `build`, `test`, `lint`, `lint:fix`, `format`, `format:fix`, `transpile`, `build:clean`, `build:release`, `bench`.
+Turbo tasks: `build`, `test`, `lint`, `lint:fix`, `format`, `format:fix`, `transpile`, `build:clean`, `build:release`.
 
 ## pnpm Worktrees
 
