@@ -2322,8 +2322,9 @@ ${
       Libraries.GT_REACT,
       () => ({
         'types.ts': 'export interface State {\n  ready: boolean;\n}\n',
+        // A file that names no GT package holds no message, and is not read.
         'state.ts':
-          "import type { State } from './types';\nlet State = <State>{ ready: true };\nexport { State };\n",
+          "import { t } from 'gt-react';\nimport type { State } from './types';\nlet State = <State>{ ready: true };\nexport { State };\nexport const ready = t`Ready`;\n",
         'label.ts':
           "import { t } from 'gt-react';\nexport const label = t`Save`;\n",
       }),

@@ -11,8 +11,10 @@ import {
 } from '../../jsx/utils/getPathsAndAliases.js';
 import { parse } from '@babel/parser';
 import { scanFilesInThreads, scanThreads } from '../scanPool.js';
-import { clearParsingCaches } from '../../jsx/utils/parseStringFunction.js';
+import { extractMessageTrees } from '../../jsx/utils/stringParsing/extractMessageTrees/index.js';
+import { createHelperFollower } from '../../jsx/utils/stringParsing/extractMessageTrees/followHelpers.js';
 import { matchFiles } from '../../../fs/matchFiles.js';
+import { logger } from '../../../console/logger.js';
 import { hashSource } from 'generaltranslation/id';
 import type {
   ResolvedGTParsingFlags,
@@ -323,22 +325,57 @@ export const close = msg('Close', { $context: 'button', $id: 'close' });
 describe('skipping files with no translation entry points', () => {
   const FIXTURES = path.join(__dirname, '__fixtures__/entry-points');
   const fixture = (file: string) => path.join(FIXTURES, file);
-  const pkgs = [Libraries.GT_REACT, Libraries.GT_NEXT];
+  const pkgs = GT_LIBRARIES_UPSTREAM[Libraries.GT_NEXT];
 
   const parseCode = (code: string) =>
     parse(code, { sourceType: 'module', plugins: ['jsx', 'typescript'] });
+
+  const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gt-entry-cli-'));
+  afterAll(() => fs.rmSync(projectDir, { recursive: true, force: true }));
+  const scanCode = (
+    name: string,
+    code: string,
+    skippedFiles: string[] = []
+  ) => {
+    const file = path.join(projectDir, name);
+    fs.writeFileSync(file, code);
+    vi.mocked(matchFiles).mockReturnValue([file]);
+    return createInlineUpdates(
+      Libraries.GT_NEXT,
+      false,
+      undefined,
+      {} as ResolvedGTParsingFlags,
+      parsingOptions,
+      skippedFiles
+    );
+  };
 
   test.each([
     ["import { T } from 'gt-next';", true],
     ["import { T } from 'gt-next/client';", true],
     ["function f() { const { useGT } = require('gt-react'); }", true],
-    ['const a = t`Hello`;', true],
-    ['const a = t<string>`Hello`;', true],
-    ['function f() { return [...t`Hello`]; }', true],
+    // Every upstream package and entry, and the loads and re-exports the scan warns about.
+    ["import { t } from 'gt-i18n';", true],
+    ["import { T as Translate } from 'gt-react';", true],
+    ["import { getGT } from 'gt-next/server';", true],
+    ["import { msg } from '@generaltranslation/react-core/pure';", true],
+    ["import * as gt from 'gt-react';", true],
+    ["export { t } from 'gt-react';", true],
+    ["export * from 'gt-i18n';", true],
+    ["async function f() { return (await import('gt-react')).t; }", true],
+    ["require('gt-react');", true],
+    ["import { T } from 'gt-\\x6eext';", true],
+    // A tag is followed from its import: there is no global tag.
+    ['const a = t`Hello`;', false],
+    ['const a = t<string>`Hello`;', false],
+    ['function f() { return [...t`Hello`]; }', false],
     ["import { useState } from 'react';", false],
     ["const note = 'see gt-next docs';", false],
     ['const a = format`Hello`;', false],
     ["const a = t('Hello');", false],
+    // Neither a package the project's library builds on, nor a subpath of one.
+    ["import { T } from 'gt-react-native';", false],
+    ["import { T } from 'gt-next-intl';", false],
   ])('%s -> %s', (code, expected) => {
     expect(hasTranslationEntryPoints(parseCode(code), pkgs)).toBe(expected);
   });
@@ -347,24 +384,19 @@ describe('skipping files with no translation entry points', () => {
     ["import { T } from 'gt-next';", true],
     ["const { useGT } = require('gt-react');", true],
     ['// see the gt-next docs', true],
-    ['const a = t`Hello`;', true],
-    ['const a = t /* note */ <string>`Hello`;', true],
-    ['const t = 1;', true],
+    ["import { t } from 'gt-i18n';", true],
+    ["import { msg } from '@generaltranslation/react-core/pure';", true],
+    // An escape can spell a package the text does not show.
+    ["import { T } from 'gt-\\x6eext';", true],
     ["import { useState } from 'react';", false],
     ['const a = format`Hello`;', false],
-    ['const $t = 1; const at = 2;', false],
+    ['const a = t`Hello`;', false],
+    ['const t = 1;', false],
   ])('text check: %s -> %s', (code, expected) => {
-    expect(mayHaveTranslationEntryPoints(code, pkgs, true)).toBe(expected);
+    expect(mayHaveTranslationEntryPoints(code, pkgs)).toBe(expected);
   });
 
-  test('text check ignores the global tag when global tags are not extracted', () => {
-    expect(
-      mayHaveTranslationEntryPoints('const a = t`Hello`;', pkgs, false)
-    ).toBe(false);
-  });
-
-  test('accepts every seed and fixture file where the scanner finds something', () => {
-    const upstream = GT_LIBRARIES_UPSTREAM[Libraries.GT_NEXT];
+  test('accepts every seed and fixture file where the scanner finds something', async () => {
     const sourceFiles = (dir: string): string[] =>
       fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
         const full = path.join(dir, entry.name);
@@ -380,31 +412,102 @@ describe('skipping files with no translation entry points', () => {
     for (const file of files) {
       const code = fs.readFileSync(file, 'utf8');
       const ast = parseCode(code);
-      const found = getPathsAndAliases(ast, upstream);
+      const found = getPathsAndAliases(ast, pkgs);
+      const output = { updates: [], errors: [], warnings: new Set<string>() };
+      await extractMessageTrees(
+        ast,
+        pkgs,
+        { file },
+        output,
+        createHelperFollower(parsingOptions, [])
+      );
       if (
-        found.inlineTranslationPaths.length === 0 &&
         found.translationComponentPaths.length === 0 &&
-        Object.keys(found.importAliases).length === 0
+        Object.keys(found.importAliases).length === 0 &&
+        output.updates.length === 0 &&
+        output.errors.length === 0 &&
+        output.warnings.size === 0
       ) {
         continue;
       }
       filesWithContent++;
-      expect(mayHaveTranslationEntryPoints(code, upstream, true), file).toBe(
-        true
-      );
-      expect(hasTranslationEntryPoints(ast, upstream), file).toBe(true);
+      expect(mayHaveTranslationEntryPoints(code, pkgs), file).toBe(true);
+      expect(hasTranslationEntryPoints(ast, pkgs), file).toBe(true);
     }
     expect(filesWithContent).toBeGreaterThan(50);
   });
 
-  test('a global tagged template is found in a file without a GT import', async () => {
-    const result = await scan(Libraries.GT_NEXT, [fixture('global-tag.ts')]);
+  // No tag is global, so a file with only such a tag has no entry point.
+  test('a tagged template whose tag is not imported is not extracted, with or without skipping', async () => {
+    vi.mocked(matchFiles).mockReturnValue([fixture('global-tag.ts')]);
+    const unskipped = await createInlineUpdates(
+      Libraries.GT_NEXT,
+      false,
+      undefined,
+      { enableAutoJsxInjection: true } as ResolvedGTParsingFlags,
+      parsingOptions,
+      []
+    );
+    const skipped = await scan(Libraries.GT_NEXT, [fixture('global-tag.ts')]);
+
+    expect(unskipped).toEqual({ updates: [], errors: [], warnings: [] });
+    expect(skipped).toEqual(unskipped);
+  });
+
+  test.each([
+    [
+      'a t from gt-i18n',
+      "import { t } from 'gt-i18n';\nexport const a = t`From gt-i18n`;",
+      ['From gt-i18n'],
+    ],
+    [
+      'a msg from a react-core entry',
+      "import { msg } from '@generaltranslation/react-core/pure';\nexport const a = msg`From react-core`;",
+      ['From react-core'],
+    ],
+    [
+      'a getGT() tag from gt-next/server',
+      "import { getGT } from 'gt-next/server';\nexport async function f() {\n  const t = await getGT();\n  return t`From getGT`;\n}",
+      ['From getGT'],
+    ],
+    [
+      'a <T> under another name',
+      "import { T as Translate } from 'gt-react';\nexport const A = () => <Translate>From an alias</Translate>;",
+      ['From an alias'],
+    ],
+    [
+      'a <T> from require()',
+      "const { T } = require('gt-next');\nexport const A = () => <T>From require</T>;",
+      ['From require'],
+    ],
+    [
+      'a package spelled with an escape',
+      "import { T } from 'gt-\\x6eext';\nexport const A = () => <T>From an escape</T>;",
+      ['From an escape'],
+    ],
+  ])('%s is still extracted', async (name, code, sources) => {
+    const result = await scanCode(`${name.replaceAll(/\W/g, '-')}.tsx`, code);
 
     expect(result.errors).toEqual([]);
-    expect(result.updates.map((update) => update.source)).toEqual([
-      'Global tag with no GT import',
-    ]);
+    expect(result.updates.map((update) => update.source)).toEqual(sources);
   });
+
+  test.each([
+    ['a re-export', "export { t } from 'gt-react';"],
+    ['an export *', "export * from 'gt-i18n';"],
+    ['an import()', "export const load = () => import('gt-react');"],
+    ['a require()', "module.exports = require('gt-react');"],
+    ['a namespace import', "import * as gt from 'gt-react';\nexport { gt };"],
+  ])(
+    '%s still warns that its messages are not extracted',
+    async (name, code) => {
+      const result = await scanCode(`${name.replaceAll(/\W/g, '-')}.ts`, code);
+
+      expect(result.warnings).toEqual([
+        expect.stringContaining('only named imports are followed'),
+      ]);
+    }
+  );
 
   test('content reached through derive and passed functions is still found in files without a GT reference', async () => {
     const result = await scan(Libraries.GT_NEXT, [
@@ -413,12 +516,14 @@ describe('skipping files with no translation entry points', () => {
       fixture('page.tsx'),
     ]);
 
+    expect(result.warnings).toEqual([]);
     expect(result.errors).toEqual([]);
+    // In the order this scan reads a file: its own tagged templates, the functions its tag is passed to, then <T>.
     expect(result.updates.map((update) => update.source)).toEqual([
+      'We went to the beach today',
+      'We went to the park today',
       'Label from a file with no GT import',
       'Second label',
-      'We went to the park today',
-      'We went to the beach today',
       ['Hello ', { t: 'Derive', i: 1, c: 'the boy' }, ', welcome.'],
       ['Hello ', { t: 'Derive', i: 1, c: 'the girl' }, ', welcome.'],
     ]);
@@ -451,20 +556,66 @@ describe('skipping files with no translation entry points', () => {
       Libraries.GT_NEXT,
       false,
       undefined,
-      { enableAutoJsxInjection: true } as GTParsingFlags,
-      parsingOptions
+      { enableAutoJsxInjection: true } as ResolvedGTParsingFlags,
+      parsingOptions,
+      []
     );
 
     expect(result.updates.map((update) => update.source)).toEqual([
       'Plain text with no GT reference',
     ]);
   });
+
+  // gt generate keeps saved translations, and --check fails, for a skipped file.
+  describe('a file that does not parse', () => {
+    const UNFINISHED = 'export const unfinished =';
+
+    test('is a skipped file when it names a GT package', async () => {
+      const skippedFiles: string[] = [];
+      const logged = vi.spyOn(logger, 'error').mockImplementation(() => {});
+      await scanCode(
+        'broken-gt.ts',
+        `import { t } from 'gt-i18n';\n${UNFINISHED}`,
+        skippedFiles
+      );
+
+      expect(skippedFiles).toEqual([path.join(projectDir, 'broken-gt.ts')]);
+      expect(logged).toHaveBeenCalledWith(
+        expect.stringContaining('broken-gt.ts')
+      );
+      logged.mockRestore();
+    });
+
+    test('is not one when its text names no GT package, since it holds no message', async () => {
+      const skippedFiles: string[] = [];
+      await scanCode('broken-plain.ts', UNFINISHED, skippedFiles);
+
+      expect(skippedFiles).toEqual([]);
+    });
+
+    test('is a skipped file with auto JSX injection, whatever it names', async () => {
+      const skippedFiles: string[] = [];
+      const logged = vi.spyOn(logger, 'error').mockImplementation(() => {});
+      const file = path.join(projectDir, 'broken-plain.ts');
+      vi.mocked(matchFiles).mockReturnValue([file]);
+      await createInlineUpdates(
+        Libraries.GT_NEXT,
+        false,
+        undefined,
+        { enableAutoJsxInjection: true } as ResolvedGTParsingFlags,
+        parsingOptions,
+        skippedFiles
+      );
+
+      expect(skippedFiles).toEqual([file]);
+      logged.mockRestore();
+    });
+  });
 });
 
 describe('a helper given translation functions of different hooks', () => {
   const FIXTURES = path.join(__dirname, '__fixtures__/mixed-callbacks');
   const entries = async (...files: string[]) => {
-    clearParsingCaches();
     const result = await scan(
       Libraries.GT_NEXT,
       files.map((file) => path.join(FIXTURES, file))
@@ -487,7 +638,7 @@ describe('a helper given translation functions of different hooks', () => {
 });
 
 describe('choosing threads', () => {
-  const scanWith = (parsingFlags: Partial<GTParsingFlags>) => {
+  const scanWith = (parsingFlags: Partial<ResolvedGTParsingFlags>) => {
     vi.mocked(scanThreads).mockReturnValueOnce(2);
     vi.mocked(scanFilesInThreads).mockClear();
     vi.mocked(matchFiles).mockReturnValue([
@@ -497,8 +648,9 @@ describe('choosing threads', () => {
       Libraries.GT_NEXT,
       false,
       undefined,
-      parsingFlags as GTParsingFlags,
-      parsingOptions
+      parsingFlags as ResolvedGTParsingFlags,
+      parsingOptions,
+      []
     );
   };
 

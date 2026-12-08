@@ -1,22 +1,33 @@
 import fs from 'node:fs';
-import { Updates } from '../../types/index.js';
+import nodePath from 'node:path';
+import { Updates } from 'generaltranslation';
+import { extractFromSvelteModule } from '@generaltranslation/svelte-extractor/integration';
 
 import { parse } from '@babel/parser';
-import { parseTranslationComponent } from '../jsx/utils/jsxParsing/parseJsx.js';
-import { parseStrings } from '../jsx/utils/parseStringFunction.js';
+import {
+  parseTranslationComponent,
+  resetScanCaches,
+} from '../jsx/utils/jsxParsing/parseJsx.js';
 import type {
   ParsingConfigOptions,
-  GTParsingFlags,
+  ResolvedGTParsingFlags,
 } from '../../types/parsing.js';
-import { resolveAutoderive } from '../../types/parsing.js';
 import {
   getPathsAndAliases,
   hasTranslationEntryPoints,
   mayHaveTranslationEntryPoints,
 } from '../jsx/utils/getPathsAndAliases.js';
+import { getSourceParserPlugins } from '../jsx/utils/sourceParserPlugins.js';
+import { extractMessageTrees } from '../jsx/utils/stringParsing/extractMessageTrees/index.js';
+import {
+  createHelperFollower,
+  type HelperFollower,
+} from '../jsx/utils/stringParsing/extractMessageTrees/followHelpers.js';
+import type { ParsingConfig } from '../jsx/utils/stringParsing/types.js';
 import {
   GTLibrary,
   GT_LIBRARIES_UPSTREAM,
+  Libraries,
   REACT_LIBRARIES,
   ReactLibrary,
 } from '../../types/libraries.js';
@@ -25,12 +36,15 @@ import {
   autoInsertJsxComponents,
 } from '../jsx/utils/jsxParsing/autoInsertion.js';
 import { INTERNAL_TRANSLATION_COMPONENT } from '../jsx/utils/constants.js';
+import { resetTypeCheckers } from '../jsx/utils/typeChecker.js';
 import traverseModule from '@babel/traverse';
 const traverse = traverseModule.default || traverseModule;
 
 export type ScanContext = {
   pkg: GTLibrary;
-  parsingFlags: GTParsingFlags;
+  /** As in `gt validate`: a message that cannot be extracted is an error. */
+  validate: boolean;
+  parsingFlags: ResolvedGTParsingFlags;
   parsingOptions: ParsingConfigOptions;
 };
 
@@ -38,92 +52,110 @@ export type ScanResult = {
   updates: Updates;
   errors: string[];
   warnings: string[];
-  /** Deprecated $-prefixed <T> prop occurrences, consolidated into one warning by the caller. */
-  sugarPropLocations: string[];
+  /** Files that could not be parsed, or that a function could not be read from: their messages are missing from the updates. */
+  skippedFiles: string[];
   /** Messages for files that could not be parsed, logged by the caller. */
   parseErrors: string[];
 };
 
+/** The functions this thread has followed a tag into since the scan started. */
+let helperFollower: HelperFollower | undefined;
+
+/** Starts a new scan in this thread: files are read as they are now. */
+export function resetScan(): void {
+  resetTypeCheckers();
+  resetScanCaches();
+  helperFollower = undefined;
+}
+
 /**
- * Extracts inline translatable content from `files`, in order. It holds no
- * state between calls besides caches, so it runs the same in a worker thread.
+ * Extracts inline translatable content from `files`, in order. Between the
+ * calls of a scan it keeps only caches and the functions it has followed a
+ * tag into, so it runs the same in a worker thread.
  */
-export function scanFiles(
+export async function scanFiles(
   files: readonly string[],
-  { pkg, parsingFlags, parsingOptions }: ScanContext
-): ScanResult {
+  { pkg, validate, parsingFlags, parsingOptions }: ScanContext
+): Promise<ScanResult> {
   const updates: Updates = [];
   const errors: string[] = [];
   const warnings: Set<string> = new Set();
-  const sugarPropLocations: string[] = [];
+  const skippedFiles: string[] = [];
   const parseErrors: string[] = [];
 
   const pkgs = GT_LIBRARIES_UPSTREAM[pkg];
-
-  const autoderive = resolveAutoderive(parsingFlags.autoderive);
-
-  const ignoreGlobalTaggedTemplates = false;
+  helperFollower ??= createHelperFollower(parsingOptions, skippedFiles);
+  helperFollower.skippedFiles = skippedFiles;
+  // A scan that threw, as a thread's does where a message needs a type, did not finish its queue.
+  helperFollower.pending.length = 0;
 
   // Auto JSX injection extracts from files that reference no GT package.
   const skipUnrelatedFiles = !parsingFlags.enableAutoJsxInjection;
 
   for (const file of files) {
     const code = fs.readFileSync(file, 'utf8');
-    if (
-      skipUnrelatedFiles &&
-      !mayHaveTranslationEntryPoints(code, pkgs, !ignoreGlobalTaggedTemplates)
-    ) {
+    // Such a file holds no message, so it is not a skipped file when it does not parse either.
+    if (skipUnrelatedFiles && !mayHaveTranslationEntryPoints(code, pkgs)) {
       continue;
     }
     let ast;
+    let pathsAndAliases;
     try {
       ast = parse(code, {
         sourceType: 'module',
-        plugins: ['jsx', 'typescript'],
+        plugins: getSourceParserPlugins(file),
       });
+      if (skipUnrelatedFiles && !hasTranslationEntryPoints(ast, pkgs)) continue;
+      // First pass: collect imports and process translation functions. Babel
+      // can parse some files whose scopes it cannot build.
+      pathsAndAliases = getPathsAndAliases(ast, pkgs);
     } catch (error) {
       parseErrors.push(`Error parsing file ${file}: ${error}`);
+      skippedFiles.push(file);
       continue;
     }
+    const { importAliases, translationComponentPaths } = pathsAndAliases;
 
-    if (skipUnrelatedFiles && !hasTranslationEntryPoints(ast, pkgs)) continue;
+    const stringParsingConfig: ParsingConfig = {
+      file,
+      includeSourceCodeContext: parsingFlags.includeSourceCodeContext,
+      skippedMessagesAreErrors: validate,
+    };
 
-    // First pass: collect imports and process translation functions
-    const { importAliases, inlineTranslationPaths, translationComponentPaths } =
-      getPathsAndAliases(ast, pkgs);
+    // Tagged-template messages, extracted as message trees
+    await extractMessageTrees(
+      ast,
+      pkgs,
+      stringParsingConfig,
+      { updates, errors, warnings },
+      helperFollower
+    );
 
-    // Process translation functions asynchronously
-    for (const {
-      localName: name,
-      originalName,
-      path,
-    } of inlineTranslationPaths) {
-      parseStrings(
-        name,
-        originalName,
-        path,
-        {
-          parsingOptions,
-          file,
-          ignoreInlineMetadata: false,
-          ignoreDynamicContent: false,
-          ignoreInvalidIcu: false,
-          ignoreInlineListContent: false,
-          includeSourceCodeContext: parsingFlags.includeSourceCodeContext,
-          ignoreTaggedTemplates: false,
-          ignoreGlobalTaggedTemplates,
-          // User configurable, otherwise default to AUTO
-          autoderiveMethod: autoderive.strings ? 'AUTO' : 'DISABLED',
-        },
-        { updates, errors, warnings }
-      );
+    // gt-svelte's string API. Its extractor reads ESTree, as in a .svelte file's scripts
+    if (pkg === Libraries.GT_SVELTE) {
+      const strings = extractFromSvelteModule(code, {
+        relativePath: nodePath.relative(process.cwd(), file),
+        parse: (source) =>
+          parse(source, {
+            sourceType: 'module',
+            plugins: ['estree', ...getSourceParserPlugins(file)],
+          }).program,
+        includeSourceCodeContext: parsingFlags.includeSourceCodeContext,
+      });
+      updates.push(...strings.updates);
+      errors.push(...strings.errors);
+      for (const warning of strings.warnings) warnings.add(warning);
     }
 
     // Parse <T> components — PASS 1: user-written T
     if (REACT_LIBRARIES.includes(pkg as ReactLibrary)) {
-      for (const { localName, path } of translationComponentPaths) {
+      for (const {
+        localName,
+        originalName,
+        path,
+      } of translationComponentPaths) {
         parseTranslationComponent({
-          originalName: localName,
+          originalName,
           localName,
           path,
           updates,
@@ -133,13 +165,13 @@ export function scanFiles(
             pkgs,
             file,
             includeSourceCodeContext: parsingFlags.includeSourceCodeContext,
-            autoderive: autoderive.jsx,
+            autoderive: parsingFlags.autoderive,
           },
           output: {
             errors,
             warnings,
             unwrappedExpressions: [],
-            sugarPropLocations,
+            skippedFiles,
           },
         });
       }
@@ -153,11 +185,7 @@ export function scanFiles(
         }
 
         // Ensure GtInternalTranslateJsx and GtInternalVar are imported in the AST
-        ensureTAndVarImported(
-          ast,
-          importAliases,
-          parsingFlags.legacyGtReactImportSource
-        );
+        ensureTAndVarImported(ast, importAliases);
 
         // Insert T/Var into the AST
         autoInsertJsxComponents(ast, importAliases);
@@ -189,7 +217,7 @@ export function scanFiles(
         } of refreshed.translationComponentPaths) {
           if (originalName !== INTERNAL_TRANSLATION_COMPONENT) continue;
           parseTranslationComponent({
-            originalName: localName,
+            originalName,
             localName,
             path,
             updates,
@@ -200,12 +228,13 @@ export function scanFiles(
               file,
               includeSourceCodeContext: parsingFlags.includeSourceCodeContext,
               enableAutoJsxInjection: true,
-              autoderive: autoderive.jsx,
+              autoderive: parsingFlags.autoderive,
             },
             output: {
               errors,
               warnings,
               unwrappedExpressions: [],
+              skippedFiles,
             },
           });
         }
@@ -217,7 +246,7 @@ export function scanFiles(
     updates,
     errors,
     warnings: [...warnings],
-    sugarPropLocations,
+    skippedFiles,
     parseErrors,
   };
 }
