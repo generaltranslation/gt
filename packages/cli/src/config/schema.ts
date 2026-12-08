@@ -4,7 +4,6 @@ import {
   GTOutputFileConfigSchema,
 } from 'generaltranslation/config-schema';
 import { FileFormat } from '@generaltranslation/api';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 import {
   FILE_EXT_TO_EXT_LABEL,
   SUPPORTED_FILE_EXTENSIONS,
@@ -666,7 +665,7 @@ export const GTConfigFileSchema = v.pipe(
       'Configuration schema for gt.config.json files used by General Translation CLI',
     examples: [
       {
-        defaultLocale: defaultDefaultLocale,
+        defaultLocale: 'en-US',
         locales: ['fr', 'es'],
         files: {
           gt: { output: 'public/i18n/[locale].json' },
