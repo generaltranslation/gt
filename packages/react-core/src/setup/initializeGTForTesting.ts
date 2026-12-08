@@ -21,18 +21,22 @@ export type InitializeGTForTestingParams = ReactInitializeGTParams & {
 
 /**
  * Sets GT up with no provider, so every component, hook and function renders
- * `locale` from `translations`, or the source in the default locale when no
+ * `locale` from `translations`, or the source in `defaultLocale` when no
  * locale is given. For the `/testing` entries of the framework packages, as
  * their `initializeGT()`: it keeps what the app's config says about
  * formatting, and ignores the rest, its loader included.
  */
-export function initializeGTForTesting({
-  defaultLocale,
-  customMapping,
-  timeZone,
-  locale,
-  translations = {},
-}: InitializeGTForTestingParams = {}): void {
+export function initializeGTForTesting(
+  config: InitializeGTForTestingParams
+): void {
+  const {
+    defaultLocale,
+    customMapping,
+    timeZone,
+    locale,
+    translations = {},
+    // Left out from JavaScript, the config gets the error of one with no default locale.
+  } = config ?? ({} as InitializeGTForTestingParams);
   // Hooks read the store below when there is no provider, as in a client-rendered app.
   initializeI18nConfig(
     {

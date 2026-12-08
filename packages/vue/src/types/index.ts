@@ -61,10 +61,9 @@ export type MessagesFunction = <T extends string | null | undefined>(
  * and plural selection; catalog loading and persisted locale values keep the
  * alias.
  */
-export type CreateGTOptions = Pick<
-  LocaleConfig,
-  'customMapping' | 'defaultLocale'
-> & {
+export type CreateGTOptions = Pick<LocaleConfig, 'customMapping'> & {
+  /** The locale the source text is written in. */
+  defaultLocale: string;
   /** Async loader called once for each uncached locale. */
   loadTranslations?: LoadTranslations;
   /**

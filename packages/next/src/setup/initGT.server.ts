@@ -1,12 +1,8 @@
 import * as getLocaleModule from 'gt-next/internal/_getLocale';
 import * as getRegionModule from 'gt-next/internal/_getRegion';
-import { getParams } from './shared';
+import { getParams, type SetupParams } from './shared';
 import type { BaseWithGTConfigProps } from '../config-dir/props/withGTConfigProps';
 import { parseEnvConfig } from '../utils/parseEnvConfig';
-import type {
-  I18nConfigParams,
-  ReactI18nCacheParams,
-} from '@generaltranslation/react-core/pure';
 import { initializeGT as coreInitializeGT } from './initGT';
 import {
   AsyncConditionStore,
@@ -34,18 +30,9 @@ import {
  * the AsyncConditionStore.
  */
 export function initializeGTServer(
-  {
-    i18nConfigParams,
-    i18nCacheParams,
-  }: {
-    i18nConfigParams: I18nConfigParams;
-    i18nCacheParams: ReactI18nCacheParams;
-  } = getParams()
+  params: SetupParams | undefined = getParams()
 ): void {
-  coreInitializeGT({
-    i18nConfigParams,
-    i18nCacheParams,
-  });
+  if (params) coreInitializeGT(params);
 
   // Every gt-next server entry module calls this on import, so only the first call may set the store.
   if (isAsyncConditionStoreInitialized()) return;
@@ -64,9 +51,9 @@ function getAsyncConditionStoreParams(): AsyncConditionStoreParams {
     process.env._GENERALTRANSLATION_I18N_CONFIG_PARAMS
   );
   return {
-    headerName: privateConfig.headersAndCookies?.localeHeaderName,
-    cookieName: privateConfig.headersAndCookies?.localeCookieName,
-    ignorePreferredLanguages: privateConfig.ignoreBrowserLocales,
+    headerName: privateConfig?.headersAndCookies?.localeHeaderName,
+    cookieName: privateConfig?.headersAndCookies?.localeCookieName,
+    ignorePreferredLanguages: privateConfig?.ignoreBrowserLocales,
     getLocale: resolveGetLocale(),
     getRegion: resolveGetRegion(),
   };

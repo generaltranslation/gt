@@ -12,6 +12,10 @@ import { allowsNonDefaultSourceLocales } from '../utils/translationSource';
 // These suites all need the real `sanity` package, which takes about a second
 // to load, so they share one file.
 
+// @ts-expect-error A config names its source locale, as sourceLocale or defaultLocale.
+const withoutSourceLocale: Parameters<typeof gtPlugin>[0] = { locales: ['fr'] };
+void withoutSourceLocale;
+
 const configure = (options: Partial<Parameters<typeof gtPlugin>[0]> = {}) =>
   gtPlugin({
     locales: ['fr'],

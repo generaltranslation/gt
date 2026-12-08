@@ -4,6 +4,7 @@ import {
   getReactI18nCache,
   ReactI18nCache,
 } from '@generaltranslation/react-core/pure';
+import { isI18nConfigInitialized } from 'gt-i18n/internal';
 import { initializeGT } from '../initGT';
 import { initializeGTClient } from '../initGT.client';
 import { initializeGTServer } from '../initGT.server';
@@ -52,7 +53,7 @@ describe('initializeGT', () => {
       })
     );
 
-    expect(getParams().i18nCacheParams).toMatchObject({
+    expect(getParams()!.i18nCacheParams).toMatchObject({
       projectId: 'project-id',
       apiKey: 'gtx-development-key',
     });
@@ -92,6 +93,17 @@ describe('initializeGT', () => {
       expect(getReactI18nCache()).toBe(cache);
     }
   );
+
+  it('sets up nothing outside a withGTConfig() build', () => {
+    expect(getParams()).toBeUndefined();
+
+    initializeGT();
+    initializeGTClient();
+    initializeGTServer();
+
+    expect(isI18nConfigInitialized()).toBe(false);
+    expect(getAsyncConditionStore()).toBeDefined();
+  });
 
   it('initializeGTServer keeps the condition store a first call set up', () => {
     initializeGTServer();
@@ -193,7 +205,7 @@ describe('getParams', () => {
     process.env.GT_PROJECT_ID = 'project-id';
     process.env.GT_API_KEY = 'api-key';
 
-    const { i18nConfigParams, i18nCacheParams } = getParams();
+    const { i18nConfigParams, i18nCacheParams } = getParams()!;
 
     expect(i18nConfigParams).toMatchObject({
       localeMatcher: 'lookup',
@@ -216,7 +228,7 @@ describe('getParams', () => {
     process.env.NEXT_PUBLIC_GT_PROJECT_ID = 'legacy-project-id';
     process.env.NEXT_PUBLIC_GT_DEV_API_KEY = 'legacy-dev-key';
 
-    const { i18nConfigParams } = getParams();
+    const { i18nConfigParams } = getParams()!;
 
     expect(i18nConfigParams.projectId).toBeUndefined();
     expect(i18nConfigParams.apiKey).toBeUndefined();
@@ -227,7 +239,7 @@ describe('getParams', () => {
     process.env.GT_PROJECT_ID = 'project-id';
     process.env.GT_DEV_API_KEY = 'dev-key';
 
-    const { i18nConfigParams } = getParams();
+    const { i18nConfigParams } = getParams()!;
 
     expect(i18nConfigParams.apiKey).toBeUndefined();
   });
@@ -236,12 +248,12 @@ describe('getParams', () => {
     process.env.NODE_ENV = 'production';
 
     updateClientConfig({ projectId: 'config-project-id' });
-    expect(getParams().i18nConfigParams.projectId).toBe('config-project-id');
-    expect(getParams().i18nCacheParams.projectId).toBe('config-project-id');
+    expect(getParams()!.i18nConfigParams.projectId).toBe('config-project-id');
+    expect(getParams()!.i18nCacheParams.projectId).toBe('config-project-id');
 
     updateClientConfig({ projectId: undefined });
     process.env.GT_PROJECT_ID = 'env-project-id';
-    expect(getParams().i18nConfigParams.projectId).toBe('env-project-id');
+    expect(getParams()!.i18nConfigParams.projectId).toBe('env-project-id');
   });
 
   it.each(['production', 'test'])(
@@ -251,7 +263,7 @@ describe('getParams', () => {
       process.env.GT_PROJECT_ID = 'project-id';
       process.env.GT_API_KEY = 'api-key';
 
-      const { i18nConfigParams, i18nCacheParams } = getParams();
+      const { i18nConfigParams, i18nCacheParams } = getParams()!;
 
       expect(i18nConfigParams.apiKey).toBe('api-key');
       expect(i18nCacheParams.apiKey).toBe('api-key');
@@ -264,7 +276,7 @@ describe('getParams', () => {
       cacheExpiryTime: 0,
     });
 
-    const { i18nConfigParams, i18nCacheParams } = getParams();
+    const { i18nConfigParams, i18nCacheParams } = getParams()!;
 
     expect(i18nConfigParams._disableDevHotReload).toBe(true);
     expect(i18nCacheParams.cacheExpiryTime).toBe(0);

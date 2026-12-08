@@ -142,7 +142,7 @@ module.exports = [
   entry(
     'gt-react/spa { initializeGTSPA } + gt-react { useGT }',
     ['packages/react/dist/spa.mjs', 'packages/react/dist/index.client.mjs'],
-    '29.2 kB',
+    '29.3 kB',
     {
       ignore: reactPeerIgnore,
       import: {
@@ -151,7 +151,7 @@ module.exports = [
       },
     }
   ),
-  react('gt-react { GTProvider, useGT }', 'index.client', '26.5 kB', {
+  react('gt-react { GTProvider, useGT }', 'index.client', '26.7 kB', {
     import: '{ GTProvider, useGT }',
   }),
   reactNode('gt-react (rsc)', 'index.rsc'),

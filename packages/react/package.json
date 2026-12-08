@@ -10,10 +10,7 @@
     "dist",
     "CHANGELOG.md"
   ],
-  "sideEffects": [
-    "./dist/testing.cjs",
-    "./dist/testing.mjs"
-  ],
+  "sideEffects": false,
   "peerDependencies": {
     "react": ">=18.0.0",
     "react-dom": ">=18.0.0",

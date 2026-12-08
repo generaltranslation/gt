@@ -463,11 +463,10 @@ describe('msg', () => {
     expect(globalM(msg('Save'))).toBe('Save');
   });
 
-  it('mSource formats in the default locale of the config, or of the library without one', () => {
+  it('mSource formats in the default locale of the config, and needs GT set up, though a message can be written before', () => {
     const price = msg`${num({ price: 1234.5 })}`;
     const cut = msg({ maxChars: 4 })`abcdef`;
-    expect(mSource(price)).toBe('1,234.5');
-    expect(mSource(cut)).toBe('abc…');
+    expect(() => mSource(price)).toThrow(/before it has been initialized/);
     initializeI18nConfig({ defaultLocale: 'de', locales: ['de', 'fr'] });
     expect(mSource(price)).toBe('1.234,5');
     // German cuts like English; Japanese doubles the ellipsis.

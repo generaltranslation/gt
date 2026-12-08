@@ -463,9 +463,11 @@ describe('Select and Plural attributes', () => {
       },
     });
 
-    expect(stripFragmentMarkers(await renderWithPlugin(Root, createGT()))).toBe(
-      'beforeafter|'
-    );
+    expect(
+      stripFragmentMarkers(
+        await renderWithPlugin(Root, createGT({ defaultLocale: 'en' }))
+      )
+    ).toBe('beforeafter|');
   });
 
   it('selects a data-* named slot without treating the matching attribute as content', async () => {
@@ -509,6 +511,7 @@ describe('Select and Plural attributes', () => {
       },
     };
     const plugin = createGT({
+      defaultLocale: 'en',
       loadTranslations: async () => ({ [jsxHash(source)]: target }),
     });
     await plugin.setLocale('fr');
@@ -557,6 +560,7 @@ describe('Select and Plural attributes', () => {
       },
     };
     const plugin = createGT({
+      defaultLocale: 'en',
       loadTranslations: async () => ({ [jsxHash(source)]: target }),
     });
     await plugin.setLocale('fr');
@@ -679,6 +683,7 @@ describe('Select and Plural attributes', () => {
       },
     };
     const plugin = createGT({
+      defaultLocale: 'en',
       loadTranslations: async () => ({ [jsxHash(source)]: target }),
     });
     await plugin.setLocale('ru');
@@ -704,6 +709,7 @@ describe('Select and Plural attributes', () => {
       d: { b: { b: 'B traduit' }, t: 's' },
     };
     const plugin = createGT({
+      defaultLocale: 'en',
       loadTranslations: async () => ({ [jsxHash(source)]: target }),
     });
     await plugin.setLocale('fr');
@@ -730,6 +736,7 @@ describe('Select and Plural attributes', () => {
       d: { b: { one: ':a', other: ':e' }, t: 'o' },
     };
     const plugin = createGT({
+      defaultLocale: 'en',
       loadTranslations: async () => ({ [jsxHash(source)]: target }),
     });
     await plugin.setLocale('sv');
@@ -755,6 +762,7 @@ describe('Select and Plural attributes', () => {
       d: { b: { other: 'Autres' }, t: 'p' },
     };
     const plugin = createGT({
+      defaultLocale: 'en',
       loadTranslations: async () => ({ [jsxHash(source)]: target }),
     });
     await plugin.setLocale('fr');
@@ -831,13 +839,14 @@ describe('Select and Plural attributes', () => {
     });
 
     const defaultHtml = stripFragmentMarkers(
-      await renderWithPlugin(Root, createGT())
+      await renderWithPlugin(Root, createGT({ defaultLocale: 'en' }))
     );
     expect(defaultHtml).toContain('beforeafter');
     expect(defaultHtml).not.toContain('true');
     expect(defaultHtml).not.toContain('null');
 
     const translatedPlugin = createGT({
+      defaultLocale: 'en',
       loadTranslations: async () => ({ [jsxHash(source)]: target }),
     });
     await translatedPlugin.setLocale('fr');
@@ -908,7 +917,7 @@ describe('gt-vue formatting components', () => {
       },
     });
     const warnings: string[] = [];
-    const app = createSSRApp(Root).use(createGT());
+    const app = createSSRApp(Root).use(createGT({ defaultLocale: 'en' }));
     app.config.warnHandler = (message) => warnings.push(message);
 
     expect(stripFragmentMarkers(await renderToString(app))).toContain(
@@ -938,7 +947,9 @@ describe('gt-vue formatting components', () => {
     });
 
     expect(
-      stripFragmentMarkers(await renderWithPlugin(Root, createGT()))
+      stripFragmentMarkers(
+        await renderWithPlugin(Root, createGT({ defaultLocale: 'en' }))
+      )
     ).toContain('2$3.002024');
     expect(slot).not.toHaveBeenCalled();
   });
@@ -950,7 +961,9 @@ describe('gt-vue formatting components', () => {
       },
     });
 
-    expect(await renderWithPlugin(Root, createGT())).toContain('Invalid Date');
+    expect(
+      await renderWithPlugin(Root, createGT({ defaultLocale: 'en' }))
+    ).toContain('Invalid Date');
   });
 
   it('renders null values as empty without prop warnings', async () => {
@@ -965,7 +978,7 @@ describe('gt-vue formatting components', () => {
       },
     });
     const warnings: string[] = [];
-    const app = createSSRApp(Root).use(createGT());
+    const app = createSSRApp(Root).use(createGT({ defaultLocale: 'en' }));
     app.config.warnHandler = (message) => warnings.push(message);
 
     expect(stripFragmentMarkers(await renderToString(app))).toBe('<div></div>');
@@ -1015,7 +1028,9 @@ describe('gt-vue formatting components', () => {
       });
 
       expect(
-        stripFragmentMarkers(await renderWithPlugin(Root, createGT()))
+        stripFragmentMarkers(
+          await renderWithPlugin(Root, createGT({ defaultLocale: 'en' }))
+        )
       ).toBe('€12.00');
     }
   );
@@ -1057,7 +1072,7 @@ describe('gt-vue formatting components', () => {
       },
     });
     const warnings: string[] = [];
-    const app = createSSRApp(Root).use(createGT());
+    const app = createSSRApp(Root).use(createGT({ defaultLocale: 'en' }));
     app.config.warnHandler = (message) => warnings.push(message);
 
     const html = await renderToString(app);
@@ -1077,7 +1092,7 @@ describe('gt-vue formatting components', () => {
 async function renderTemplate(
   template: string,
   setup: () => Record<string, unknown> = () => ({}),
-  plugin = createGT()
+  plugin = createGT({ defaultLocale: 'en' })
 ): Promise<string> {
   const Root = defineComponent({
     components: { Select, Ordinal, Plural, T } satisfies Record<
@@ -1124,6 +1139,7 @@ async function renderVueMatrixCase(
   ]);
   const target = createMatrixTarget(transformation, targetValue);
   const plugin = createGT({
+    defaultLocale: 'en',
     loadTranslations: async () => ({ [jsxHash(source)]: target }),
   });
   await plugin.setLocale('fr');

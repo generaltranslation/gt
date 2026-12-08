@@ -1,11 +1,11 @@
 import { GTIntl } from 'generaltranslation/internal';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 import {
   defaultLocaleCookieName,
   defaultResetLocaleCookieName,
 } from 'gt-i18n/internal/cookies';
 import {
   createInvalidMiddlewareDefaultLocaleError,
+  middlewareWithoutConfigError,
   createUnsupportedLocalesWarning,
 } from '../errors/middleware';
 import {
@@ -46,10 +46,10 @@ export function createMiddlewareRouting({
   const i18nConfig = parseEnvConfig<MiddlewareI18nConfig>(
     process.env._GENERALTRANSLATION_I18N_CONFIG_PARAMS
   );
+  if (!i18nConfig) throw new Error(middlewareWithoutConfigError);
 
   // Configured spellings are the identity used by routes, cookies and caches.
-  const defaultLocale: string =
-    i18nConfig.defaultLocale || defaultDefaultLocale;
+  const defaultLocale = i18nConfig.defaultLocale;
   const locales = Array.from(
     new Set([defaultLocale, ...(i18nConfig.locales || [])])
   );
