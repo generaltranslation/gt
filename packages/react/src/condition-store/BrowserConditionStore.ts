@@ -3,6 +3,7 @@ import { defaultResetLocaleCookieName } from 'gt-i18n/internal/cookies';
 import {
   ConditionStoreInterface,
   type ConditionStoreParams,
+  type ConfiguredLocale,
 } from 'gt-i18n/internal';
 import { getCookieValue, setCookieValue } from './cookies';
 import {
@@ -46,7 +47,7 @@ export class BrowserConditionStore implements ConditionStoreInterface {
     return getBrowserLocale(this.customGetLocale);
   };
 
-  setLocale = (locale: string): void => {
+  setLocale = (locale: ConfiguredLocale): void => {
     writeLocale(locale);
     setCookieValue({
       cookieName: defaultResetLocaleCookieName,
@@ -58,7 +59,7 @@ export class BrowserConditionStore implements ConditionStoreInterface {
   /**
    * Soft locale update
    */
-  updateLocale = (locale: string): void => {
+  updateLocale = (locale: ConfiguredLocale): void => {
     writeLocale(locale);
   };
 
@@ -72,7 +73,7 @@ export class BrowserConditionStore implements ConditionStoreInterface {
   };
 }
 
-function writeLocale(locale: string): void {
+function writeLocale(locale: ConfiguredLocale): void {
   setCookieValue({
     cookieName: getI18nConfig().getLocaleCookieName(),
     value: locale,

@@ -1,6 +1,7 @@
 import {
   markStartedInSource,
   ConditionStore,
+  type ConfiguredLocale,
   type LocaleCandidates,
 } from 'gt-i18n/internal';
 import { getI18nConfig } from '../setup/i18nConfig';
@@ -34,7 +35,7 @@ export abstract class StoredConditionStore extends ConditionStore {
   }
 
   // Each change is saved first, so a storage that throws leaves the store unchanged.
-  setLocale = (locale: string): void => {
+  setLocale = (locale: ConfiguredLocale): void => {
     this.write(getI18nConfig().getLocaleCookieName(), locale);
     this.locale = locale;
   };

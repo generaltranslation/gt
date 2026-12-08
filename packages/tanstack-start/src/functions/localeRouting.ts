@@ -1,10 +1,11 @@
 import { getI18nConfig } from '@generaltranslation/react-core/pure';
+import type { ConfiguredLocale } from 'gt-i18n/internal';
 
 /** Resolve a supported locale from the first pathname segment. */
 export function getLocaleFromPath(
   pathname: string,
   basepath = getRouterBasepath()
-): string | undefined {
+): ConfiguredLocale | undefined {
   return splitLocaleSegment(splitBasepath(pathname, basepath).pathname).locale;
 }
 
@@ -29,7 +30,7 @@ export function getPathnameForLocale(
  * pathname. The rest of the pathname keeps its original encoding.
  */
 export function splitLocaleSegment(pathname: string): {
-  locale?: string;
+  locale?: ConfiguredLocale;
   pathname: string;
 } {
   const match = pathname.match(/^\/([^/]+)(?=\/|$)/);
@@ -54,7 +55,7 @@ export function splitLocaleSegment(pathname: string): {
  */
 export function prefixLocaleSegment(
   pathname: string,
-  resolvedLocale: string
+  resolvedLocale: ConfiguredLocale
 ): string {
   if (resolvedLocale === getI18nConfig().getDefaultLocale()) return pathname;
 

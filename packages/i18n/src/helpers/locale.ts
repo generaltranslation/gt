@@ -33,7 +33,7 @@ export function getLocales() {
  * const defaultLocale = getDefaultLocale();
  * console.log(defaultLocale); // 'en-US'
  */
-export function getDefaultLocale() {
+export function getDefaultLocale(): string {
   return getI18nConfig().getDefaultLocale();
 }
 

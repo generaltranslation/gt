@@ -1,7 +1,9 @@
-import { getI18nConfig } from 'gt-i18n/internal';
+import { getI18nConfig, type ConfiguredLocale } from 'gt-i18n/internal';
 import { createInvalidRequestLocaleWarning } from '../errors/request';
 
-function determineSupportedLocale(locale: unknown): string | undefined {
+function determineSupportedLocale(
+  locale: unknown
+): ConfiguredLocale | undefined {
   if (typeof locale !== 'string' || locale.length === 0) return undefined;
   return getI18nConfig().determineLocale(locale);
 }
@@ -16,7 +18,7 @@ function warnInvalidLocale(locale: string, defaultLocale: string) {
   console.warn(createInvalidRequestLocaleWarning(locale, defaultLocale));
 }
 
-export function resolveLocaleOrDefault(locale: unknown): string {
+export function resolveLocaleOrDefault(locale: unknown): ConfiguredLocale {
   const supportedLocale = determineSupportedLocale(locale);
   if (supportedLocale) return supportedLocale;
 

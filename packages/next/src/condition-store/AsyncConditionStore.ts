@@ -1,5 +1,6 @@
 import {
   AsyncReadonlyConditionStoreInterface,
+  type ConfiguredLocale,
   createConditionStoreSingleton,
   getI18nConfig,
   parseAcceptLanguage,
@@ -48,7 +49,7 @@ export const {
  */
 export class AsyncConditionStore implements AsyncReadonlyConditionStoreInterface {
   private getLocaleFn: () => Promise<string>;
-  private localeStore: AsyncLocalStorage<string>;
+  private localeStore: AsyncLocalStorage<ConfiguredLocale>;
 
   constructor({
     getLocale,
@@ -56,7 +57,7 @@ export class AsyncConditionStore implements AsyncReadonlyConditionStoreInterface
     cookieName = defaultLocaleCookieName,
     ignorePreferredLanguages = false,
   }: AsyncConditionStoreParams) {
-    this.localeStore = new AsyncLocalStorage<string>();
+    this.localeStore = new AsyncLocalStorage<ConfiguredLocale>();
     const readLocale = getLocale
       ? async () => resolveLocaleOrDefault(await getLocale())
       : createDefaultGetLocale({
@@ -76,7 +77,7 @@ export class AsyncConditionStore implements AsyncReadonlyConditionStoreInterface
     return this.getLocaleFn();
   }
 
-  enterWith(locale: string) {
+  enterWith(locale: ConfiguredLocale) {
     this.localeStore.enterWith(locale);
   }
 }

@@ -36,6 +36,11 @@ type RuntimeConfig = Pick<
 
 export type LocaleCandidates = string | string[] | undefined;
 
+/** A locale as this config names it, which only an I18nConfig makes: what a condition store is given, so input that was never matched does not compile. */
+export type ConfiguredLocale = string & {
+  readonly __brand: 'ConfiguredLocale';
+};
+
 export class I18nConfig extends GTIntl {
   protected runtimeConfig: RuntimeConfig;
   private gtServicesEnabled: boolean;
@@ -53,8 +58,8 @@ export class I18nConfig extends GTIntl {
     this.gtServicesEnabled = gtServicesEnabled;
   }
 
-  getDefaultLocale(): string {
-    return this.defaultLocale;
+  getDefaultLocale(): ConfiguredLocale {
+    return this.defaultLocale as ConfiguredLocale;
   }
 
   getLocales(): string[] {
@@ -91,18 +96,18 @@ export class I18nConfig extends GTIntl {
     });
   }
 
-  determineLocale(locales: LocaleCandidates): string | undefined {
+  determineLocale(locales: LocaleCandidates): ConfiguredLocale | undefined {
     if (locales == null || (Array.isArray(locales) && locales.length === 0)) {
       return undefined;
     }
-    return super.determineLocale(locales);
+    return super.determineLocale(locales) as ConfiguredLocale | undefined;
   }
 
-  resolveSupportedLocale(candidates?: LocaleCandidates): string {
-    return this.determineLocale(candidates) || this.defaultLocale;
+  resolveSupportedLocale(candidates?: LocaleCandidates): ConfiguredLocale {
+    return this.determineLocale(candidates) || this.getDefaultLocale();
   }
 
-  resolveLocale(locale: string): string {
+  resolveLocale(locale: string): ConfiguredLocale {
     const resolvedLocale = this.determineLocale(locale);
     if (!this.isValidLocale(locale) || !resolvedLocale) {
       throw new Error(createInvalidLocaleError(locale));
