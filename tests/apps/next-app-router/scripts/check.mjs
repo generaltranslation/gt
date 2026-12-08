@@ -111,8 +111,11 @@ async function withServer(requests) {
     const deadline = Date.now() + READY_MS;
     for (;;) {
       try {
-        await request('/');
-        break;
+        const response = await fetch(`http://localhost:${port}/`, {
+          headers: { 'Accept-Language': 'fr' },
+          signal: AbortSignal.timeout(Math.max(0, deadline - Date.now())),
+        });
+        return await response.text();
       } catch (error) {
         if (server.exitCode !== null || Date.now() > deadline) throw error;
         await new Promise((resolve) => setTimeout(resolve, 100));
