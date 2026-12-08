@@ -284,7 +284,11 @@ impl<'a> JsxTraversal<'a> {
     let tag_name = get_tag_name(&element.opening.name)?;
 
     // Check if this is a GT component
-    let component_info = self.analyze_gt_component(&tag_name, &element.opening.attrs);
+    let component_info = if self.visitor.is_foreign_member(&element.opening.name) {
+      ComponentInfo::default()
+    } else {
+      self.analyze_gt_component(&tag_name, &element.opening.attrs)
+    };
 
     // Variable components should be handled as SanitizedVariable, not SanitizedElement
     if component_info.variable_type.is_some() {
@@ -362,7 +366,11 @@ impl<'a> JsxTraversal<'a> {
   /// Build a sanitized variable directly from JSX element
   fn build_sanitized_variable(&mut self, element: &JSXElement) -> Option<SanitizedVariable> {
     let tag_name = get_tag_name(&element.opening.name)?;
-    let component_info = self.analyze_gt_component(&tag_name, &element.opening.attrs);
+    let component_info = if self.visitor.is_foreign_member(&element.opening.name) {
+      ComponentInfo::default()
+    } else {
+      self.analyze_gt_component(&tag_name, &element.opening.attrs)
+    };
 
     if let Some(var_type) = component_info.variable_type {
       Some(SanitizedVariable {
