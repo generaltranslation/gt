@@ -36,32 +36,36 @@ describe('T', () => {
     ]);
   });
 
-  it('describes and deduplicates a <T> by its text without the values of its variables', async () => {
-    const T = await importT('development', 'true');
-    const Var = Object.assign(() => null, {
-      _gtt: { kind: 'variable', variableType: 'v' },
-    });
+  it.each([
+    ['<Var>', { kind: 'variable', variableType: 'v' }],
+    ['<Derive>', { kind: 'derive' }],
+  ])(
+    'describes and deduplicates a <T> by its text without the values in %s',
+    async (_name, marker) => {
+      const T = await importT('development', 'true');
+      const Value = Object.assign(() => null, { _gtt: marker });
 
-    T({
-      children: (
-        <p>
-          Hello, <Var>Ada</Var>
-        </p>
-      ),
-    });
-    T({
-      children: (
-        <p>
-          Hello, <Var>Grace</Var>
-        </p>
-      ),
-    });
+      T({
+        children: (
+          <p>
+            Hello, <Value>Ada</Value>
+          </p>
+        ),
+      });
+      T({
+        children: (
+          <p>
+            Hello, <Value>Grace</Value>
+          </p>
+        ),
+      });
 
-    expect(warn.mock.calls).toEqual([
-      [createUnhashedClientTWarning('Hello, ')],
-    ]);
-    expect(String(warn.mock.calls[0][0])).not.toContain('Ada');
-  });
+      expect(warn.mock.calls).toEqual([
+        [createUnhashedClientTWarning('Hello, ')],
+      ]);
+      expect(String(warn.mock.calls[0][0])).not.toContain('Ada');
+    }
+  );
 
   it.each([
     ['a hashed <T>', 'development', 'true', 'abcdef0123456789'],
