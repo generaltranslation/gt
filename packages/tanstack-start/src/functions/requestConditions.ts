@@ -24,16 +24,26 @@ export function resolveRequestConditions(
   request: Request,
   localeRouting: boolean
 ): RequestConditions {
-  const i18nConfig = getI18nConfig();
-  const cookieHeader = request.headers.get('cookie');
+  const localeCookieName = getI18nConfig().getLocaleCookieName();
+  const pathLocale = localeRouting
+    ? getLocaleFromPath(new URL(request.url).pathname)
+    : undefined;
+  const locale =
+    pathLocale ?? resolvePreferredLocale(request, localeCookieName);
+
+  setCookie(localeCookieName, locale, localeCookieOptions);
+
+  return { locale };
+}
+
+function resolvePreferredLocale(
+  request: Request,
+  localeCookieName: string
+): string {
   const localeCandidates: string[] = [];
-  if (localeRouting) {
-    const pathLocale = getLocaleFromPath(new URL(request.url).pathname);
-    if (pathLocale) localeCandidates.push(pathLocale);
-  }
   const cookieLocale = getCookieValue(
-    cookieHeader,
-    i18nConfig.getLocaleCookieName()
+    request.headers.get('cookie'),
+    localeCookieName
   );
   if (cookieLocale) localeCandidates.push(cookieLocale);
   localeCandidates.push(
@@ -44,9 +54,5 @@ export function resolveRequestConditions(
     console.warn(noLocaleCandidatesWarning);
   }
 
-  const locale = i18nConfig.resolveSupportedLocale(localeCandidates);
-
-  setCookie(i18nConfig.getLocaleCookieName(), locale, localeCookieOptions);
-
-  return { locale };
+  return getI18nConfig().resolveSupportedLocale(localeCandidates);
 }

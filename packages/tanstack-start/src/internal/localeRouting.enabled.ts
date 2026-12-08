@@ -1,4 +1,5 @@
 import type { SharedGTProviderProps } from 'gt-react';
+import { getI18nConfig } from '@generaltranslation/react-core/pure';
 import {
   getLocaleFromPath,
   getPathnameForLocale,
@@ -16,7 +17,9 @@ export function getRouterLocaleRewrite(
   router: GTIntegrableRouter,
   getLocale: () => string
 ): GTLocationRewrite | undefined {
-  return getLocaleRewrite(router, getLocale);
+  return getLocaleRewrite(router, () =>
+    getI18nConfig().resolveSupportedLocale(getLocale())
+  );
 }
 
 /** The locale in the current URL, which wins over the cookie. */

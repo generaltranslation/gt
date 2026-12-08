@@ -137,6 +137,27 @@ describe.sequential('setupRouterGTIntegration client', () => {
     );
   });
 
+  it('matches the browser store locale against configured aliases for links', () => {
+    Reflect.deleteProperty(globalThis, '__generaltranslation');
+    initializeI18nConfig({
+      defaultLocale: 'en-us',
+      locales: ['en-us', 'brand-french'],
+      customMapping: {
+        'en-us': { code: 'en-US' },
+        'brand-french': { code: 'fr', name: 'Brand French' },
+      },
+    });
+    const router = createRouter();
+    setupRouterGTIntegration({ router });
+
+    mockConditionStore.getLocale.mockReturnValueOnce('fr');
+    expect(rewritePathname(router.options, 'output', '/about')).toBe(
+      '/brand-french/about'
+    );
+    mockConditionStore.getLocale.mockReturnValueOnce('en-US');
+    expect(rewritePathname(router.options, 'output', '/about')).toBe('/about');
+  });
+
   it('applies hydrated GT state before the app hydrate callback', async () => {
     const appHydrate = vi.fn();
     const router = createRouter({ hydrate: appHydrate });
