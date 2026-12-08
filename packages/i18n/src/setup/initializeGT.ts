@@ -37,16 +37,16 @@ export async function initializeGT({
   locale,
   ...config
 }: InitializeGTParams): Promise<void> {
-  initializeI18nConfig(config);
+  const i18nConfig = initializeI18nConfig(config);
   const i18nCache = new I18nCache({
     ...config,
     // t and m look translations up synchronously, so an expired locale would render untranslated.
     cacheExpiryTime: null,
   });
   setI18nCache(i18nCache);
-  const conditionStore = new ConditionStore({ locale });
+  const startingLocale = i18nConfig.resolveSupportedLocale(locale);
+  const conditionStore = new ConditionStore({ locale: startingLocale });
   setConditionStore(conditionStore);
-  const startingLocale = conditionStore.getLocale();
   try {
     await i18nCache.ensureTranslations(startingLocale);
   } catch (error) {

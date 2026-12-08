@@ -34,10 +34,8 @@ export abstract class StoredConditionStore extends ConditionStore {
   }
 
   // Each change is saved first, so a storage that throws leaves the store unchanged.
-  setLocale = (candidates: LocaleCandidates): void => {
-    const i18nConfig = getI18nConfig();
-    const locale = i18nConfig.resolveSupportedLocale(candidates);
-    this.write(i18nConfig.getLocaleCookieName(), locale);
+  setLocale = (locale: string): void => {
+    this.write(getI18nConfig().getLocaleCookieName(), locale);
     this.locale = locale;
   };
 }

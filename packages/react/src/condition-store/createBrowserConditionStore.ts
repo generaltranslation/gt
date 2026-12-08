@@ -32,8 +32,9 @@ export type CreateBrowserConditionStoreParams = Omit<
 export function createOrUpdateBrowserConditionStore(
   config: CreateBrowserConditionStoreParams
 ) {
-  // updateLocale() and the constructor resolve these candidates once.
-  const locale = getLocaleCandidates(config);
+  const locale = getI18nConfig().resolveSupportedLocale(
+    getLocaleCandidates(config)
+  );
 
   // The slot can hold another kind of store, as gt-react/testing's, which this replaces.
   const existing = isConditionStoreInitialized()
