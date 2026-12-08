@@ -4,7 +4,7 @@ import {
   initializeI18nConfig,
   setI18nCache,
 } from 'gt-i18n/internal';
-import type { ReadonlyConditionStoreInterface } from 'gt-i18n/internal';
+import type { ConditionStoreInterface } from 'gt-i18n/internal';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { msg } from 'gt-i18n';
 import { createRuntime } from '../runtime';
@@ -16,11 +16,8 @@ const frenchTranslations = {
   [hashSource({ source: saveTree, dataFormat: 'MESSAGE_TREE' })]: 'Enregistrer',
 };
 
-function createStore(locale: string): ReadonlyConditionStoreInterface {
-  return {
-    getLocale: () => locale,
-    getEnableI18n: () => true,
-  } as ReadonlyConditionStoreInterface;
+function createStore(locale: string): ConditionStoreInterface {
+  return { getLocale: () => locale } as ConditionStoreInterface;
 }
 
 describe('createRuntime', () => {

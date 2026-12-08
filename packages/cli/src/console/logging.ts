@@ -249,8 +249,11 @@ export async function promptLocale({
     message,
     placeholder: 'Type to search locales',
     initialValue: defaultValue,
+    // With no default, nothing is listed until something is typed, so Enter on an untouched prompt takes no locale.
     options: searchableLocaleOptions((query) =>
-      getLocalePromptOptions(query, [], customMapping)
+      defaultValue || query.trim()
+        ? getLocalePromptOptions(query, [], customMapping)
+        : []
     ),
     // Enter with no matching option submits nothing; keep asking.
     validate: (value) => (value ? undefined : noLocaleSelectedError),

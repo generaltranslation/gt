@@ -14,20 +14,15 @@ type CurrencyProps = {
 
 type ResolvedCurrencyProps = CurrencyProps & {
   _locale: string;
-  _enableI18n: boolean;
 };
 
 function computeCurrency({
-  _enableI18n,
   _locale,
   children,
   currency,
   options = {},
 }: ResolvedCurrencyProps): string | null {
-  const locales = getFormatLocales({
-    locale: _locale,
-    enableI18n: _enableI18n,
-  });
+  const locales = getFormatLocales(_locale);
   const i18nConfig = getI18nConfig();
   if (children == null) return null;
   return i18nConfig.formatCurrency(children, currency, {

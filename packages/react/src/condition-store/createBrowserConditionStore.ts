@@ -1,23 +1,21 @@
 import type { LocaleCandidates } from 'gt-i18n/internal';
-import { getI18nConfig } from '@generaltranslation/react-core/pure';
+import {
+  getConditionStore,
+  getI18nConfig,
+  isConditionStoreInitialized,
+  setConditionStore,
+} from '@generaltranslation/react-core/pure';
 import {
   BrowserConditionStore,
   BrowserConditionStoreParams,
 } from './BrowserConditionStore';
 import { readBrowserLocale } from './readBrowserLocale';
-import { getCookieValue } from './cookies';
-import {
-  getBrowserConditionStore,
-  isBrowserConditionStoreInitialized,
-  setBrowserConditionStore,
-} from './singleton-operations';
 
 export type CreateBrowserConditionStoreParams = Omit<
   BrowserConditionStoreParams,
-  'locale' | 'enableI18n'
+  'locale'
 > & {
   locale?: LocaleCandidates;
-  enableI18n?: boolean;
 };
 
 /**
@@ -36,29 +34,23 @@ export function createOrUpdateBrowserConditionStore(
 ) {
   // updateLocale() and the constructor resolve these candidates once.
   const locale = getLocaleCandidates(config);
-  const region = determineRegion(config);
-  const enableI18n = determineEnableI18n(config);
 
   // The slot can hold another kind of store, as gt-react/testing's, which this replaces.
-  if (
-    isBrowserConditionStoreInitialized() &&
-    'updateLocale' in getBrowserConditionStore()
-  ) {
+  const existing = isConditionStoreInitialized()
+    ? getConditionStore()
+    : undefined;
+  if (existing && 'updateLocale' in existing) {
     // This represents an update from server
-    const conditionStore = getBrowserConditionStore();
+    const conditionStore = existing as BrowserConditionStore;
     conditionStore.updateLocale(locale);
-    if (region !== undefined) conditionStore.updateRegion(region);
-    conditionStore.updateEnableI18n(enableI18n);
     return conditionStore;
   }
 
   const conditionStore = new BrowserConditionStore({
     ...config,
     locale,
-    region,
-    enableI18n,
   });
-  setBrowserConditionStore(conditionStore);
+  setConditionStore(conditionStore);
   return conditionStore;
 }
 
@@ -73,29 +65,4 @@ function getLocaleCandidates({
   if (getLocale) candidates.push(getLocale());
   candidates.push(...readBrowserLocale(getI18nConfig().getLocaleCookieName()));
   return candidates;
-}
-
-function determineRegion({
-  _getRegion: getRegion,
-  region,
-}: CreateBrowserConditionStoreParams): string | undefined {
-  const cookieRegion = getCookieValue({
-    cookieName: getI18nConfig().getRegionCookieName(),
-  });
-  return cookieRegion || getRegion?.() || region;
-}
-
-function determineEnableI18n({
-  enableI18n,
-  _getEnableI18n: getEnableI18n,
-}: CreateBrowserConditionStoreParams): boolean {
-  if (enableI18n !== undefined) return enableI18n;
-
-  const cookieEnableI18n = getCookieValue({
-    cookieName: getI18nConfig().getEnableI18nCookieName(),
-  });
-  if (cookieEnableI18n === undefined) {
-    return getEnableI18n?.() ?? true;
-  }
-  return cookieEnableI18n === 'true';
 }

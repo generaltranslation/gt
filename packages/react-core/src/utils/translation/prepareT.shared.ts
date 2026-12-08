@@ -60,7 +60,6 @@ type TProps = {
 
 type ResolvedTProps = TProps & {
   _locale: string;
-  _enableI18n: boolean;
   _renderPreparedT?: RenderPreparedT;
 };
 

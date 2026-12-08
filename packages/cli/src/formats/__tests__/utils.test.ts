@@ -17,7 +17,7 @@ describe('getConfiguredLocaleProperties', () => {
   it('is a no-op for tags that are already canonical', () => {
     for (const locale of ['en', 'es', 'ja', 'fr-CA', 'zh-Hans']) {
       expect(getConfiguredLocaleProperties(locale)).toEqual(
-        getLocaleProperties(locale)
+        getLocaleProperties(locale, 'en')
       );
     }
   });
@@ -27,7 +27,7 @@ describe('getConfiguredLocaleProperties', () => {
 
     expect(props.languageCode).toBe('fr');
     expect(props.regionCode).toBe('CA');
-    expect(props.name).toBe(getLocaleProperties('fr-ca').name);
+    expect(props.name).toBe(getLocaleProperties('fr-ca', 'en').name);
   });
 });
 

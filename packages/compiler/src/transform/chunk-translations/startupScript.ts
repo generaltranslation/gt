@@ -1,10 +1,7 @@
 import path from 'node:path';
 import * as parser from '@babel/parser';
 import generate from '@babel/generator';
-import {
-  defaultEnableI18nCookieName,
-  defaultLocaleCookieName,
-} from 'gt-i18n/internal/cookies';
+import { defaultLocaleCookieName } from 'gt-i18n/internal/cookies';
 import { CHUNK_TRANSLATIONS_GLOBAL } from './resolveChunkTranslations';
 
 /** What the startup script is given; `ChunkTranslationsState` in gt-react. */
@@ -51,7 +48,6 @@ function startChunkTranslations(
   state: StartupState,
   locales: string[],
   localeCookie: string,
-  enableI18nCookie: string,
   globalName: string
 ): void {
   const read = (name: string): string | undefined => {
@@ -85,7 +81,7 @@ function startChunkTranslations(
     locale = locale || sameLanguage;
     if (locale) break;
   }
-  if (locale && state.h[locale] && read(enableI18nCookie) !== 'false') {
+  if (locale && state.h[locale]) {
     const request = fetch(
       state.b + state.f + '.' + locale + '.' + state.h[locale] + '.json'
     ).then((response) => {
@@ -495,12 +491,9 @@ export function renderStartupScript({
   return [
     renderCall(startChunkTranslations, [
       resolved,
-      ...[
-        locales,
-        defaultLocaleCookieName,
-        defaultEnableI18nCookieName,
-        CHUNK_TRANSLATIONS_GLOBAL,
-      ].map(toScriptJson),
+      ...[locales, defaultLocaleCookieName, CHUNK_TRANSLATIONS_GLOBAL].map(
+        toScriptJson
+      ),
     ]),
     maps
       ? renderCall(startMappedTranslations, [shared, toScriptJson(maps.key)])

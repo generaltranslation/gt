@@ -4,7 +4,6 @@ import {
   GTOutputFileConfigSchema,
 } from 'generaltranslation/config-schema';
 import { FileFormat } from '@generaltranslation/api';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 import {
   FILE_EXT_TO_EXT_LABEL,
   SUPPORTED_FILE_EXTENSIONS,
@@ -666,7 +665,7 @@ export const GTConfigFileSchema = v.pipe(
       'Configuration schema for gt.config.json files used by General Translation CLI',
     examples: [
       {
-        defaultLocale: defaultDefaultLocale,
+        defaultLocale: 'en-US',
         locales: ['fr', 'es'],
         files: {
           gt: { output: 'public/i18n/[locale].json' },
@@ -692,7 +691,11 @@ export const GTConfigFileSchema = v.pipe(
  * such as gt-next reads its own keys from the same file; editors flag unknown
  * keys through the library's strict JSON Schema.
  */
-export const GTConfigFileLoadSchema = v.looseObject(GTConfigFileSchema.entries);
+export const GTConfigFileLoadSchema = v.looseObject({
+  ...GTConfigFileSchema.entries,
+  // The file of a project that is still being set up has none yet.
+  defaultLocale: v.optional(GTConfigFileSchema.entries.defaultLocale),
+});
 
 /** Subschemas used in several places, emitted once under $defs in the JSON Schema. */
 export const GTConfigFileSchemaDefinitions = {

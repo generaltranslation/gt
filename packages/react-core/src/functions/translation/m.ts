@@ -1,12 +1,17 @@
 import type { M, Msg } from 'gt-i18n';
-import { createMessages } from 'gt-i18n/internal';
-import { getReadonlyConditionStore } from '../../condition-store/singleton-operations';
+import { createMessages, lookupSource } from 'gt-i18n/internal';
+import { getConditionStore } from '../../condition-store/singleton-operations';
+import { getI18nConfig } from '../../setup/i18nConfig';
 import { isSpa, reportServerRenderedUse } from './spaOnly';
 
 const messages = /* @__PURE__ */ createMessages({
-  getLocale: () => getReadonlyConditionStore().getLocale(),
-  // Outside an SPA, m renders the source once the misuse is reported.
-  getEnableI18n: () => isSpa() && getReadonlyConditionStore().getEnableI18n(),
+  getLocale: () => getConditionStore().getLocale(),
+});
+
+// Outside an SPA, m renders the source once the misuse is reported.
+const sourceMessages = /* @__PURE__ */ createMessages({
+  getLocale: () => getI18nConfig().getDefaultLocale(),
+  lookupTranslation: lookupSource,
 });
 
 function sourceOf(message: string | Msg | null | undefined) {
@@ -18,10 +23,9 @@ function sourceOf(message: string | Msg | null | undefined) {
 }
 
 /**
- * Renders a message from msg() with the current locale. Only in an app set up
- * with initializeGTSPA(), where it also works at module level. A
- * server-rendered app and an app under a provider that loads its own
- * translations use useMessages() or getMessages().
+ * Renders a message from msg() with the current locale, anywhere in an app
+ * set up with initializeGTSPA(), which reloads to change locale. Other apps
+ * use useMessages() in components and getMessages() outside them.
  *
  * @example
  * const greeting = msg`Hello, ${{ name }}!`;
@@ -35,9 +39,10 @@ export const m = ((
   if (!isSpa()) {
     reportServerRenderedUse({
       name: 'm',
-      fix: 'In components, use useMessages(); outside them, use getMessages()',
+      fix: 'In components, use useMessages(); outside them, await getMessages()',
       message: sourceOf(message),
     });
+    return sourceMessages(message, values);
   }
   return messages(message, values);
 }) as M;

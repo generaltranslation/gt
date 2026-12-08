@@ -25,7 +25,7 @@ export function lookupTranslation<T extends Content>(
 const hasEntries = new WeakMap<object, boolean>();
 
 /** Whether a provider holds an entry for `locale`. Ask only for the default locale, whose catalog is empty unless it was given: counting a full one takes time. */
-export function holdsEntries(
+function holdsEntries(
   translationsSnapshot: Record<Locale, Record<Hash, Content>>,
   locale: Locale
 ): boolean {

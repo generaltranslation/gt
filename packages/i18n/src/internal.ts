@@ -20,9 +20,9 @@ export {
 export { GtInternalRuntimeTranslateJsx } from './translation-functions/internal/runtime-translate';
 export { createLookupOptions } from './translation-functions/internal/helpers';
 export { I18nCache } from './i18n-cache/I18nCache';
-export { ReadonlyConditionStore } from './condition-store/ReadonlyConditionStore';
-export { WritableConditionStore } from './condition-store/WritableConditionStore';
-export type { WritableConditionStoreParams } from './condition-store/WritableConditionStore';
+export { ConditionStore } from './condition-store/ConditionStore';
+export { markStartedInSource, tellListeners } from './setup/localeChanges';
+export type { ConditionStoreParams } from './condition-store/ConditionStore';
 export type { LocaleCandidates } from './i18n-config/I18nConfig';
 export { getI18nCache, setI18nCache } from './i18n-cache/singleton-operations';
 export { getTranslateListenerKey } from './utils/listenerKeys';
@@ -45,8 +45,7 @@ export { parseAcceptLanguage } from './utils/request';
 export type {
   I18nCacheConstructorParams,
   I18nCacheConfig,
-  ReadonlyConditionStoreInterface,
-  WritableConditionStoreInterface,
+  ConditionStoreInterface,
   ScopedConditionStoreInterface,
   AsyncReadonlyConditionStoreInterface,
 } from './i18n-cache/types';

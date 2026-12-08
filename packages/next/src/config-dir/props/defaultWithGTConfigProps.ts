@@ -2,10 +2,8 @@ import {
   defaultCacheUrl,
   defaultRuntimeApiUrl,
 } from 'generaltranslation/internal';
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 import {
   defaultLocaleCookieName,
-  defaultEnableI18nCookieName,
   defaultResetLocaleCookieName,
 } from 'gt-i18n/internal/cookies';
 import {
@@ -22,8 +20,6 @@ import type { CompilerOptions } from './withGTConfigProps';
 type DefaultGTConfigProps = {
   runtimeUrl: string;
   cacheUrl: string;
-  defaultLocale: string;
-  getLocale: () => Promise<string>;
   locales: string[];
   maxConcurrentRequests: number;
   maxBatchSize: number;
@@ -37,7 +33,6 @@ type DefaultGTConfigProps = {
   headersAndCookies: {
     localeHeaderName: string;
     localeCookieName: string;
-    enableI18nCookieName: string;
     referrerLocaleCookieName: string;
     localeRoutingEnabledCookieName: string;
     resetLocaleCookieName: string;
@@ -49,8 +44,6 @@ type DefaultGTConfigProps = {
 export const defaultWithGTConfigProps: DefaultGTConfigProps = {
   runtimeUrl: defaultRuntimeApiUrl,
   cacheUrl: defaultCacheUrl,
-  defaultLocale: defaultDefaultLocale,
-  getLocale: async () => defaultDefaultLocale,
   locales: [] as string[],
   maxConcurrentRequests: 100,
   maxBatchSize: 25,
@@ -61,7 +54,6 @@ export const defaultWithGTConfigProps: DefaultGTConfigProps = {
   headersAndCookies: {
     localeHeaderName: defaultLocaleHeaderName,
     localeCookieName: defaultLocaleCookieName,
-    enableI18nCookieName: defaultEnableI18nCookieName,
     referrerLocaleCookieName: defaultReferrerLocaleCookieName,
     localeRoutingEnabledCookieName: defaultLocaleRoutingEnabledCookieName,
     resetLocaleCookieName: defaultResetLocaleCookieName,

@@ -39,8 +39,6 @@ describe('compat GTProvider', () => {
     const providerProps = {
       supportsLocaleRefresh: true,
       locale: 'fr',
-      region: undefined,
-      enableI18n: true,
       translations: { fr: {} },
     };
     const dictionaries = {

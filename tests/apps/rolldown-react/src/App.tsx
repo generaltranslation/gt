@@ -1,4 +1,5 @@
-import { LocaleSelector, T, Var, t, useLocale } from 'gt-react';
+import { LocaleSelector, T, Var, useLocale } from 'gt-react';
+import { t } from 'gt-react/spa';
 
 function Demo() {
   const locale = useLocale();

@@ -1,4 +1,4 @@
-import { useEnableI18n, useLocale } from '../../hooks/condition-store';
+import { useLocale } from '../../hooks/condition-store';
 import { computeDateTime, type DateTimeProps } from './DateTime.shared';
 import type { GTMarker } from '../../utils/marker';
 
@@ -7,7 +7,6 @@ import type { GTMarker } from '../../utils/marker';
 function GtInternalDateTime(props: DateTimeProps): string | null {
   return computeDateTime({
     ...props,
-    _enableI18n: useEnableI18n(),
     _locale: useLocale(),
   });
 }

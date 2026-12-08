@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
 import { hashSource } from 'generaltranslation/id';
-import { act, useSyncExternalStore } from 'react';
-import { createRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import * as client from '../index.client';
 import type * as main from '../index.types';
+import * as spa from '../spa';
 import * as testing from '../testing';
 import { n, part, plural } from '../testing';
 
@@ -24,14 +23,24 @@ function Probe() {
 }
 
 describe('gt-react/testing', () => {
-  it('renders source text with no setup and no provider', () => {
+  it('renders source text with no provider, once a test has named the default locale', async () => {
+    expect(() => renderToString(<Probe />)).toThrow(
+      /before it has been initialized/
+    );
+
+    // Called as before, with nothing, it says what to pass.
+    expect(() => (initializeGT as () => void)()).toThrow(
+      'The config has no defaultLocale'
+    );
+    await expect(
+      (testing.initializeGTSPA as () => Promise<void>)()
+    ).rejects.toThrow('The config has no defaultLocale');
+    initializeGT({ defaultLocale: 'en' });
+
     expect(renderToString(<Probe />).replace(/<!-- -->/g, '')).toBe(
       'Save|Save|Save'
     );
     expect(`${t`Save`}|${m(save)}`).toBe('Save|Save');
-    expect(testing.getCurrentMessages()(msg`Hello, ${{ name: 'Ada' }}!`)).toBe(
-      'Hello, Ada!'
-    );
   });
 
   it('keeps rendering source text when the app sets GT up and wraps itself in a provider', () => {
@@ -122,7 +131,7 @@ describe('gt-react/testing', () => {
     const renderOutsideReact = async () => {
       const messages = await testing.getMessages();
       const t = await testing.getGT();
-      return `${messages(close)}|${messages(tabs(22))}|${t`${plural({ count: 21 }, { one: part`${n} tab`, other: part`${n} tabs` })}`}|${m(close)}|${testing.getCurrentMessages()(close)}`;
+      return `${messages(close)}|${messages(tabs(22))}|${t`${plural({ count: 21 }, { one: part`${n} tab`, other: part`${n} tabs` })}`}|${m(close)}`;
     };
 
     it('renders the fixture locale from its translations, and loads nothing', async () => {
@@ -137,10 +146,22 @@ describe('gt-react/testing', () => {
         'Привет, Ada|1 вкладка, 21 вкладка, 22 вкладки|Закрыть Ada'
       );
       expect(await renderOutsideReact()).toBe(
-        'Закрыть Ada|22 вкладки|21 вкладка|Закрыть Ada|Закрыть Ada'
+        'Закрыть Ada|22 вкладки|21 вкладка|Закрыть Ada'
       );
       expect(testing.getLocales()).toEqual(['en', 'ru']);
       expect(loadTranslations).not.toHaveBeenCalled();
+    });
+
+    it('keeps the fixture locale when setLocale() asks for another, and tells no listener', async () => {
+      initializeGT({ defaultLocale: 'en', locale: 'ru', translations: { ru } });
+      const listener = vi.fn();
+      const stop = testing.onLocaleChange(listener);
+
+      await testing.setLocale('en');
+      stop();
+
+      expect(testing.getLocale()).toBe('ru');
+      expect(listener).not.toHaveBeenCalled();
     });
 
     it('renders the source again when set up without a catalog', async () => {
@@ -149,86 +170,9 @@ describe('gt-react/testing', () => {
 
       expect(render()).toBe('Hello, Ada|1 tab, 21 tabs, 22 tabs|Close Ada');
       expect(await renderOutsideReact()).toBe(
-        'Close Ada|22 tabs|21 tabs|Close Ada|Close Ada'
+        'Close Ada|22 tabs|21 tabs|Close Ada'
       );
       expect(loadTranslations).not.toHaveBeenCalled();
-    });
-
-    it('keeps a renderer from getCurrentMessages() on the setup it was called under', () => {
-      initializeGT({ defaultLocale: 'en', locale: 'ru', translations: { ru } });
-      const saved = testing.getCurrentMessages();
-      initializeGT({ defaultLocale: 'en' });
-
-      expect(saved(close)).toBe('Закрыть Ada');
-      expect(testing.getCurrentMessages()(close)).toBe('Close Ada');
-    });
-
-    it('returns the same renderer from getCurrentMessages() until the next setup, and tells onCurrentMessagesChange() of that setup, so the two are a store', () => {
-      vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-      initializeGT({ defaultLocale: 'en', locale: 'ru', translations: { ru } });
-      function Snapshot() {
-        const messages = useSyncExternalStore(
-          testing.onCurrentMessagesChange,
-          testing.getCurrentMessages
-        );
-        return <>{messages(close)}</>;
-      }
-      const element = document.createElement('div');
-      const root = createRoot(element);
-
-      act(() => root.render(<Snapshot />));
-      const russian = element.textContent;
-      expect(testing.getCurrentMessages()).toBe(testing.getCurrentMessages());
-      act(() => initializeGT({ defaultLocale: 'en' }));
-      const english = element.textContent;
-      act(() => root.unmount());
-      vi.unstubAllGlobals();
-
-      expect([russian, english]).toEqual(['Закрыть Ada', 'Close Ada']);
-    });
-
-    it('reports a function given to onCurrentMessagesChange() that throws, and still sets up and tells the others', () => {
-      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-      const failure = new Error('listener failed');
-      const heard = vi.fn();
-      const stops = [
-        testing.onCurrentMessagesChange(() => {
-          throw failure;
-        }),
-        testing.onCurrentMessagesChange(heard),
-      ];
-
-      initializeGT({ defaultLocale: 'en', locale: 'ru', translations: { ru } });
-      stops.forEach((stop) => stop());
-
-      expect(testing.getCurrentMessages()(close)).toBe('Закрыть Ada');
-      expect(heard).toHaveBeenCalledTimes(1);
-      expect(error).toHaveBeenCalledWith(failure);
-      error.mockRestore();
-    });
-
-    it('tells a function given to another copy of the entry, as when a setup file is CommonJS and the test is an ES module', async () => {
-      const heard = vi.fn();
-      const stop = testing.onCurrentMessagesChange(heard);
-      vi.resetModules();
-      const copy = await import('../testing');
-      heard.mockClear();
-
-      copy.initializeGT({ defaultLocale: 'en' });
-      stop();
-
-      expect(copy.initializeGT).not.toBe(initializeGT);
-      expect(heard).toHaveBeenCalledTimes(1);
-    });
-
-    it('returns a renderer for the new locale from getCurrentMessages() after the condition store changes', async () => {
-      initializeGT({ defaultLocale: 'en', locale: 'ru', translations: { ru } });
-      const saved = testing.getCurrentMessages();
-      testing.createOrUpdateBrowserConditionStore({ locale: 'en' });
-
-      expect(testing.getCurrentMessages()(close)).toBe('Close Ada');
-      expect((await testing.getMessages())(close)).toBe('Close Ada');
-      expect(saved(close)).toBe('Закрыть Ada');
     });
 
     it('renders the source for a locale it has no translations for, without warning', async () => {
@@ -241,10 +185,25 @@ describe('gt-react/testing', () => {
     });
   });
 
-  it('exports every name the client entry exports, each taking what the main entry’s takes', () => {
-    // How a test replaces the package with this entry, so every call and its result type-check.
-    const mock: typeof main = testing;
-    expect(Object.keys(testing).sort()).toEqual(Object.keys(client).sort());
+  it('exports every name the client entry and gt-react/spa export, each taking what the real one takes', () => {
+    // How a test replaces both entries with this one, so every call and its result type-check.
+    const mock: typeof main & typeof spa = testing;
+    expect(Object.keys(testing).sort()).toEqual(
+      [...Object.keys(client), ...Object.keys(spa)].sort()
+    );
     expect(mock).toBe(testing);
+  });
+
+  it('starts an app that calls initializeGTSPA() without its loader', async () => {
+    const loadTranslations = vi.fn(async () => ({}));
+
+    await testing.initializeGTSPA({
+      defaultLocale: 'en',
+      locales: ['en', 'de'],
+      loadTranslations,
+    });
+
+    expect(loadTranslations).not.toHaveBeenCalled();
+    expect(t`Save`).toBe('Save');
   });
 });

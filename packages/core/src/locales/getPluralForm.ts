@@ -3,8 +3,7 @@ import {
   PLURAL_CATEGORY_NAMES,
   toPluralRulesNumber,
 } from '@generaltranslation/icu/internal';
-
-import { defaultDefaultLocale } from '@generaltranslation/format/internal';
+import { hostLocale } from '../utils/hostLocale';
 
 /**
  * Picks a plural branch as ICU does: the exact key `=n`, then the locale's
@@ -18,7 +17,7 @@ import { defaultDefaultLocale } from '@generaltranslation/format/internal';
 export function getPluralForm(
   n: number | bigint,
   forms: readonly string[] = PLURAL_CATEGORY_NAMES,
-  locales: string[] = [defaultDefaultLocale],
+  locales: string[] = [hostLocale()],
   type: Intl.PluralRuleType = 'cardinal'
 ): string {
   return selectPluralForm(n, forms, () =>

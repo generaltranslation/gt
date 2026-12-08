@@ -1,29 +1,20 @@
-import {
-  internalInitializeGTSRA,
-  type I18nConfigParams,
-  type ReactI18nCacheParams,
-} from '@generaltranslation/react-core/pure';
+import { internalInitializeGTSRA } from '@generaltranslation/react-core/pure';
 import { isI18nConfigInitialized } from 'gt-i18n/internal';
-import { getParams } from './shared';
+import { getParams, type SetupParams } from './shared';
 
 /**
  * Initialize GT for Next.js client entrypoints.
  */
 export function initializeGTClient(
-  {
-    i18nConfigParams,
-    i18nCacheParams,
-  }: {
-    i18nConfigParams: I18nConfigParams;
-    i18nCacheParams: ReactI18nCacheParams;
-  } = getParams()
+  params: SetupParams | undefined = getParams()
 ): void {
   // Every gt-next client entry module calls this on import, so only the first call may set up GT.
   if (isI18nConfigInitialized()) return;
+  if (!params) return;
 
   internalInitializeGTSRA({
-    ...i18nConfigParams,
-    ...i18nCacheParams,
+    ...params.i18nConfigParams,
+    ...params.i18nCacheParams,
     /**
      * Always disable cache expiry for client-side lookups.
      * Translations are exclusively passed from server to client, so the

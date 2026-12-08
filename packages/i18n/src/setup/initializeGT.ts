@@ -1,6 +1,6 @@
 import { formatDiagnosticErrorDetails } from 'generaltranslation/diagnostics';
-import { setWritableConditionStore } from '../condition-store/singleton-operations';
-import { WritableConditionStore } from '../condition-store/WritableConditionStore';
+import { setConditionStore } from '../condition-store/singleton-operations';
+import { ConditionStore } from '../condition-store/ConditionStore';
 import { I18nCache } from '../i18n-cache/I18nCache';
 import { setI18nCache } from '../i18n-cache/singleton-operations';
 import type { I18nCacheConstructorParams } from '../i18n-cache/types';
@@ -11,7 +11,7 @@ import type {
 import { initializeI18nConfig } from '../i18n-config/singleton-operations';
 import { createGtI18nDiagnostic } from '../logs/diagnostics';
 import logger from '../logs/logger';
-import { markStartedInSource } from './setLocale';
+import { markStartedInSource } from './localeChanges';
 
 export type InitializeGTParams = I18nConfigParams &
   I18nCacheConstructorParams & {
@@ -44,8 +44,8 @@ export async function initializeGT({
     cacheExpiryTime: null,
   });
   setI18nCache(i18nCache);
-  const conditionStore = new WritableConditionStore({ locale });
-  setWritableConditionStore(conditionStore);
+  const conditionStore = new ConditionStore({ locale });
+  setConditionStore(conditionStore);
   const startingLocale = conditionStore.getLocale();
   try {
     await i18nCache.ensureTranslations(startingLocale);

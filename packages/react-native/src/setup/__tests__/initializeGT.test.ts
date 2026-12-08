@@ -5,6 +5,16 @@ import {
 } from '@generaltranslation/react-core/pure';
 import { initializeGT } from '../initializeGT';
 
+// The setup creates the condition store from native storage and the device's languages, which only a device has.
+const nativeStore = vi.hoisted(() => new Map<string, string>());
+vi.mock('../../utils/getNativeLocales', () => ({
+  getNativeLocales: () => ['es'],
+}));
+vi.mock('../../utils/nativeStore', () => ({
+  nativeStoreGet: (key: string) => nativeStore.get(key) ?? null,
+  nativeStoreSet: (key: string, value: string) => nativeStore.set(key, value),
+}));
+
 describe('initializeGT', () => {
   beforeEach(() => {
     Reflect.deleteProperty(globalThis, '__generaltranslation');
@@ -32,6 +42,24 @@ describe('initializeGT', () => {
       es: { greeting: 'Hola' },
     });
     expect(loadTranslations).toHaveBeenCalledWith('es');
+  });
+
+  it('creates the condition store from the saved locale, then the device’s languages, and saves a change', async () => {
+    const { getLocale, setLocale } = await import('gt-i18n');
+    const config = {
+      defaultLocale: 'en',
+      locales: ['en', 'es', 'fr'],
+      loadTranslations: async () => ({}),
+    };
+    nativeStore.clear();
+    initializeGT(config);
+    expect(getLocale()).toBe('es');
+
+    await setLocale('fr');
+    expect(nativeStore.get('generaltranslation.locale')).toBe('fr');
+
+    initializeGT(config);
+    expect(getLocale()).toBe('fr');
   });
 
   it.each([{}, { cacheExpiryTime: 1000 }])(

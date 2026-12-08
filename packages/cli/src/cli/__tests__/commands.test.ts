@@ -209,11 +209,14 @@ describe('api-key create', () => {
       'gtx-flag-key',
     ]);
 
+    // A key can be created before the project is set up, so no default locale is required.
     expect(generateSettings).toHaveBeenCalledWith(
       expect.objectContaining({
         projectId: 'flag-project',
         apiKey: 'gtx-flag-key',
-      })
+      }),
+      undefined,
+      { beforeSetup: true }
     );
   });
 

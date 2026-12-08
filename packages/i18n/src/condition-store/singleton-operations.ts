@@ -1,11 +1,12 @@
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { createConditionStoreSingleton } from './createConditionStoreSingleton';
-import { WritableConditionStore } from './WritableConditionStore';
+import type { ConditionStoreInterface } from '../i18n-cache/types';
 
 export const {
-  getConditionStore: getWritableConditionStore,
-  setConditionStore: setWritableConditionStore,
-} = createConditionStoreSingleton<WritableConditionStore>(
+  getConditionStore,
+  setConditionStore,
+  isConditionStoreInitialized,
+} = createConditionStoreSingleton<ConditionStoreInterface>(
   createDiagnosticMessage({
     source: 'gt-i18n',
     severity: 'Error',

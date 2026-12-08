@@ -60,8 +60,11 @@ export async function loadGTRuntime(
   ) => unknown;
   const gtReact = (await import(
     path.join(GT_REACT_DIST, 'index.client.mjs')
-  )) as Module & { initializeGTSPA: (config: unknown) => Promise<void> };
-  await gtReact.initializeGTSPA({
+  )) as Module;
+  const spa = (await import(path.join(GT_REACT_DIST, 'spa.mjs'))) as Module & {
+    initializeGTSPA: (config: unknown) => Promise<void>;
+  };
+  await spa.initializeGTSPA({
     defaultLocale: 'en',
     locales: ['en', 'fr'],
     locale,
@@ -72,6 +75,7 @@ export async function loadGTRuntime(
       react,
       'react/jsx-runtime': requireFromGtReact('react/jsx-runtime') as Module,
       'gt-react': gtReact,
+      'gt-react/spa': spa,
     },
     render: async (component, props) => {
       const { prelude } = await prerenderToNodeStream(

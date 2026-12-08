@@ -1,4 +1,4 @@
-import type { ReadonlyConditionStoreInterface } from 'gt-i18n/internal';
+import type { ConditionStoreInterface } from 'gt-i18n/internal';
 import {
   getTranslationsInternal,
   type TFunctionType,
@@ -9,14 +9,13 @@ import {
  * locale, like the native createRuntime() functions.
  */
 export function createGetTranslations(
-  getStore: () => ReadonlyConditionStoreInterface,
+  getStore: () => ConditionStoreInterface,
   ensureDictionaryManager: () => void
 ): (rootId?: string) => Promise<TFunctionType> {
   return (rootId) => {
     ensureDictionaryManager();
     return getTranslationsInternal({
       locale: getStore().getLocale(),
-      enableI18n: getStore().getEnableI18n(),
       rootId,
     });
   };

@@ -46,7 +46,6 @@ function useComputeT({
   const {
     defaultLocale,
     locale,
-    enableI18n,
     taggedSourceChildren,
     lookup,
     hash,
@@ -78,7 +77,6 @@ function useComputeT({
     targetJsxChildren,
     locale,
     defaultLocale,
-    enableI18n,
     shouldTranslate,
     hash,
   });

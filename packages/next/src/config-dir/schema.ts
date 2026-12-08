@@ -78,14 +78,13 @@ export const gtNextConfigEntries = {
   getLocalePath: optional(
     pipe(string(), description('Path to a custom getLocale function'))
   ),
-  getRegionPath: optional(
-    pipe(string(), description('Path to a custom getRegion function'))
-  ),
 };
 
 /** gt.config.json as gt-next reads it: the shared keys and gt-next's own. */
 export const GTNextConfigSchema = looseObject({
   ...GTConfigSchema.entries,
+  // withGTConfig() can name it in place of the file.
+  defaultLocale: optional(GTConfigSchema.entries.defaultLocale),
   ...gtNextConfigEntries,
 });
 

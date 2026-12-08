@@ -12,7 +12,6 @@ const base = {
   targetJsxChildren: undefined,
   locale: 'en',
   defaultLocale: 'en',
-  enableI18n: true,
   shouldTranslate: false,
 };
 
@@ -160,7 +159,6 @@ describe('<T> (RSC) id-tagging wiring', () => {
     await (RscT as any)({
       children: 'Hello',
       _locale: 'en',
-      _enableI18n: true,
       _renderPreparedT: spy,
     });
     expect(spy).toHaveBeenCalledOnce();
@@ -178,7 +176,6 @@ describe('<T> (RSC) id-tagging wiring', () => {
     await (RscT as any)({
       children: 'Hello',
       _locale: 'en',
-      _enableI18n: true,
       _renderPreparedT: spy,
     });
     const arg = spy.mock.calls[0][0];
@@ -195,7 +192,6 @@ describe('<T> (RSC) id-tagging wiring', () => {
       children: React.createElement('b', null, 'Hello'),
       _hash: 'precomputed-rsc',
       _locale: 'en',
-      _enableI18n: true,
       _renderPreparedT: enabledSpy,
     });
     expect(enabledSpy.mock.calls[0][0].hash).toBe('precomputed-rsc');
@@ -207,7 +203,6 @@ describe('<T> (RSC) id-tagging wiring', () => {
       children: React.createElement('b', null, 'Hello'),
       _hash: 'precomputed-rsc',
       _locale: 'en',
-      _enableI18n: true,
       _renderPreparedT: disabledSpy,
     });
     expect(disabledSpy.mock.calls[0][0].hash).toBeUndefined();

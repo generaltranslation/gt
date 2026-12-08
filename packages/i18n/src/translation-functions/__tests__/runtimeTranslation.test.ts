@@ -1,6 +1,6 @@
 import { hashSource } from 'generaltranslation/id';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { setWritableConditionStore } from '../../condition-store/singleton-operations';
+import { setConditionStore } from '../../condition-store/singleton-operations';
 import { I18nCache } from '../../i18n-cache/I18nCache';
 import { setI18nCache } from '../../i18n-cache/singleton-operations';
 import { initializeI18nConfig } from '../../i18n-config/singleton-operations';
@@ -55,10 +55,7 @@ describe('runtime translation', () => {
       });
       const cache = new I18nCache({ loadTranslations: async () => ({}) });
       setI18nCache(cache);
-      setWritableConditionStore({
-        getLocale: () => 'fr',
-        getEnableI18n: () => true,
-      });
+      setConditionStore({ getLocale: () => 'fr' });
       await cache.loadTranslations('fr');
 
       const source = 'Save';
@@ -100,7 +97,7 @@ describe('runtime translation', () => {
       [hash]: { success: true, translation: 'Enregistrer' },
     });
 
-    const gt = await getGT({ locale: 'fr', enableI18n: true });
+    const gt = await getGT({ locale: 'fr' });
     expect(gt`Save`).toBe('Save');
     await vi.advanceTimersByTimeAsync(50);
 

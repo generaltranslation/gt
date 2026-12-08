@@ -201,6 +201,14 @@ describe('single-pass routing', () => {
     expect(excluded.cookies.get(ROUTING_COOKIE)).toBeUndefined();
   });
 
+  it('throws outside a withGTConfig() build', () => {
+    vi.stubEnv('_GENERALTRANSLATION_I18N_CONFIG_PARAMS', '');
+
+    expect(() => createNextMiddleware()).toThrowError(
+      'gt-next Error: createNextMiddleware() found no gt-next config. Wrap your Next.js config in withGTConfig()'
+    );
+  });
+
   it('throws a descriptive error for an invalid pathRegex', () => {
     vi.stubEnv('_GENERALTRANSLATION_PATH_REGEX', '[unclosed');
 

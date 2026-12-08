@@ -1,7 +1,4 @@
-import {
-  getI18nConfig,
-  readPublishedConditions,
-} from '@generaltranslation/react-core/pure';
+import { getConditionStore } from '@generaltranslation/react-core/pure';
 import { getI18nConfig as getBaseI18nConfig } from 'gt-i18n/internal';
 import { getNativeLocales } from './getNativeLocales';
 import { nativeStoreGet } from './nativeStore';
@@ -17,15 +14,14 @@ export function readNativeLocales(localeStoreKey: string): string[] {
 }
 
 /**
- * The locale on screen, under a mounted `<GTProvider>`. With none mounted, or
- * when a store key is given, the locale saved under the key, then the device's
- * languages.
+ * The locale the app renders in. With a store key, the locale saved under
+ * the key, then the device's languages.
  */
 export function getLocale({ localeStoreKey }: GetLocaleParams = {}): string {
-  const provider =
-    localeStoreKey === undefined ? readPublishedConditions() : undefined;
-  if (provider) return provider.locale;
+  if (localeStoreKey === undefined) {
+    return getConditionStore().getLocale();
+  }
   return getBaseI18nConfig().resolveSupportedLocale(
-    readNativeLocales(localeStoreKey ?? getI18nConfig().getLocaleCookieName())
+    readNativeLocales(localeStoreKey)
   );
 }

@@ -154,10 +154,11 @@ describe.sequential('GeneralTranslation scopes', () => {
     vi.stubEnv('GT_API_KEY', 'env-key');
     fetchMock.mockResolvedValue(Response.json({ results: [] }));
 
-    await new GTRuntime({ userTokenProvider, projectId: 'prj' }).translateMany(
-      [],
-      'es'
-    );
+    await new GTRuntime({
+      userTokenProvider,
+      projectId: 'prj',
+      localeConfig: { defaultLocale: 'en' },
+    }).translateMany([], 'es');
 
     expect(
       new Request(...fetchMock.mock.calls[0]).headers.get('authorization')

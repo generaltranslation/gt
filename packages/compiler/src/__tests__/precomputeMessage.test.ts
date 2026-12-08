@@ -29,10 +29,10 @@ import { findPrecomputedMessageSupport } from '../transform/injection/precompute
 import { transformOf, transformWithPlugin } from './transformWithPlugin';
 
 const HELPERS =
-  't, m, msg, useGT, plural, ordinal, select, num, date, time, part, derive, n';
+  'msg, useGT, plural, ordinal, select, num, date, time, part, derive, n';
 
 const module = (body: string) =>
-  `import { ${HELPERS} } from 'gt-react';\n${body}\n`;
+  `import { t, m } from 'gt-react/spa';\nimport { ${HELPERS} } from 'gt-react';\n${body}\n`;
 
 // The files compiled here resolve no GT runtime, so the option is set
 const PRECOMPUTE = { precomputeMessages: true };
@@ -194,16 +194,27 @@ export async function load() {
     );
   });
 
+  it('precomputes the t of an initializeGTSPA() app, which gt-react/spa exports', async () => {
+    const output = await transformWithPlugin(
+      PRECOMPUTE,
+      `import { t } from 'gt-react/spa';
+export const save = () => t\`Save\`;`
+    );
+    expect(output).toContain(
+      `t({ $_hash: "${hashOf('Save')}", $_tree: "Save" })`
+    );
+  });
+
   it('declares nothing at module scope', async () => {
     const output = await transformWithPlugin(
       PRECOMPUTE,
-      `import { t } from 'gt-react';
+      `import { t } from 'gt-react/spa';
 export const labels = (a, b) => [t\`Hi \${{ a }}\`, t\`Bye \${{ b }}\`, t\`Hi \${{ a: b }}\`];`
     );
     const message = (tree: unknown) =>
       `{ $_hash: "${hashOf(tree)}", $_tree: ${JSON.stringify(tree).replaceAll(',', ', ')} }`;
     expect(output).toBe(
-      `import { t } from 'gt-react';
+      `import { t } from 'gt-react/spa';
 export const labels = (a, b) => [t(${message(['Hi ', ['a']])}, { a }), t(${message(['Bye ', ['b']])}, { b }), t(${message(['Hi ', ['a']])}, { a: b })];`
     );
   });
@@ -216,7 +227,7 @@ export const labels = (a, b) => [t(${message(['Hi ', ['a']])}, { a }), t(${messa
     : (strings, ...holes) => strings.map((text, i) => text + (i < holes.length ? Object.values(holes[i])[0] : '')).join('');`;
     // b's functions are called by a, which b imports, before b's body runs
     const CYCLE = {
-      'b.mjs': `import { t } from 'gt-react';
+      'b.mjs': `import { t } from 'gt-react/spa';
 import './a.mjs';
 export function label(name) { return t\`Hi \${{ name }}\`; }`,
       'a.mjs': `import { label } from './b.mjs';
@@ -233,7 +244,7 @@ export { title } from './a.mjs';`,
         const compiled = (await transformWithPlugin(PRECOMPUTE, code)) ?? code;
         fs.writeFileSync(
           path.join(dir, file),
-          compiled.replace(/(['"])gt-react\1/, "'./gt.mjs'")
+          compiled.replace(/(['"])gt-react\/spa\1/, "'./gt.mjs'")
         );
       }
       return dir;
@@ -269,7 +280,7 @@ export { title } from './a.mjs';`,
 
     it('renders at module level above a later import', async () => {
       const dir = await writeModules({
-        'entry.mjs': `import { t } from 'gt-react';
+        'entry.mjs': `import { t } from 'gt-react/spa';
 export const title = t\`Hello \${{ name: 'Ada' }}\`;
 import { other } from './other.mjs';
 export { other };`,
@@ -349,7 +360,7 @@ export { other };`,
   it('lets a bundler drop the message of an unused call site', async () => {
     const compiled = await transformWithPlugin(
       PRECOMPUTE,
-      `import { t } from 'gt-react';
+      `import { t } from 'gt-react/spa';
 export const used = (name) => t\`Kept \${{ name }}\`;
 export const unused = (n) => [t\`Dropped\`, t({ context: 'x' })\`Dropped \${{ n }} too\`];`
     );
@@ -361,7 +372,7 @@ export const unused = (n) => [t\`Dropped\`, t({ context: 'x' })\`Dropped \${{ n 
       bundle: true,
       write: false,
       format: 'esm',
-      external: ['gt-react'],
+      external: ['gt-react/spa'],
       plugins: [
         {
           name: 'compiled',
@@ -444,7 +455,7 @@ describe('the installed runtime', () => {
     expect(findPrecomputedMessageSupport(install(packages))).toBe(expected);
   });
 
-  const TEMPLATE = "import { t } from 'gt-react';\nt`Hello, ${{ name }}!`;";
+  const TEMPLATE = "import { t } from 'gt-react/spa';\nt`Hello, ${{ name }}!`;";
 
   /** Compiles `source` as a file of `directory` with the plugin made in `cwd`. */
   const compileIn = async (
@@ -647,7 +658,7 @@ describe('the installed runtime', () => {
     ) => Promise<{ code: string } | null>;
     const result = await transform.call(
       { warn() {}, error() {}, addWatchFile() {} },
-      "import { t } from 'gt-react';\nt`Hello, ${{ name }}!`;",
+      "import { t } from 'gt-react/spa';\nt`Hello, ${{ name }}!`;",
       path.join(root, 'src', 'App.tsx')
     );
     expect(result?.code).toContain('$_tree: ["Hello, ", ["name"], "!"]');
