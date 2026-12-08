@@ -1,0 +1,13 @@
+{
+  "name": "gt-scale-benchmarks",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run --config=./vitest.config.ts"
+  },
+  "devDependencies": {
+    "generaltranslation": "workspace:*",
+    "parse5": "^8.0.1"
+  }
+}

@@ -5,6 +5,7 @@ packages:
   - tools/bundle-analysis/analysis-app
   - benchmarks/runtime
   - tools/bundle-analysis/examples/*
+  - benchmarks/scale
 
 enableGlobalVirtualStore: true
 hoist: false

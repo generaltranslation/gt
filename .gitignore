@@ -34,6 +34,7 @@ examples/expo-react-native/ios/
 lib/
 # SvelteKit's $lib alias requires src/lib
 !tests/apps/sveltekit/src/lib/
+!benchmarks/scale/lib/
 *.hmap
 *.ipa
 *.xcuserstate
