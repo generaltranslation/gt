@@ -749,6 +749,15 @@ describe('getRegionProperties', () => {
     }
   );
 
+  it('falls back for an invalid display locale after a lookup of locales that join to it', () => {
+    expect(getLocaleName('de', 'fr')).toBe('allemand');
+    expect(getRegionProperties('US', 'fr,de')).toStrictEqual({
+      code: 'US',
+      name: 'US',
+      emoji: defaultEmoji,
+    });
+  });
+
   it('reads only the regions a custom mapping names', () => {
     expect(getRegionProperties('constructor', 'en', {})).toStrictEqual(
       getRegionProperties('constructor', 'en')
