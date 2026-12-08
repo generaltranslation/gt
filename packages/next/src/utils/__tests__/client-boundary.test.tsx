@@ -41,6 +41,8 @@ vi.mock('../../setup/initGT.client', () => ({
 }));
 
 const ROUTING_COOKIE = 'generaltranslation.locale-routing-enabled';
+const CUSTOM_ROUTING_COOKIE = 'my-routing';
+const CUSTOM_REFERRER_COOKIE = 'my-referrer';
 const EVERY_PATH = '.*';
 const roots: Root[] = [];
 
@@ -112,7 +114,13 @@ describe('Client_GTProvider', () => {
   afterEach(async () => {
     await unmountAll();
     vi.unstubAllEnvs();
-    document.cookie = `${ROUTING_COOKIE}=;max-age=0;path=/`;
+    for (const name of [
+      ROUTING_COOKIE,
+      CUSTOM_ROUTING_COOKIE,
+      CUSTOM_REFERRER_COOKIE,
+    ]) {
+      document.cookie = `${name}=;max-age=0;path=/`;
+    }
     vi.unstubAllGlobals();
     globalThis.IS_REACT_ACT_ENVIRONMENT = false;
   });
@@ -272,4 +280,40 @@ describe('Client_GTProvider', () => {
       expectSync(expected);
     }
   );
+
+  describe('with the cookie names given to withGTConfig()', () => {
+    beforeEach(() => {
+      vi.stubEnv(
+        '_GENERALTRANSLATION_LOCALE_ROUTING_ENABLED_COOKIE_NAME',
+        CUSTOM_ROUTING_COOKIE
+      );
+      vi.stubEnv(
+        '_GENERALTRANSLATION_REFERRER_LOCALE_COOKIE_NAME',
+        CUSTOM_REFERRER_COOKIE
+      );
+      vi.stubEnv('_GENERALTRANSLATION_PATH_REGEX', EVERY_PATH);
+      document.cookie = `${ROUTING_COOKIE}=;max-age=0;path=/`;
+      document.cookie = `${CUSTOM_ROUTING_COOKIE}=true;path=/`;
+      stubPathname('/pt-BR');
+      stubI18nConfig({
+        determineLocale: firstCandidate,
+        getLocales: () => ['en', 'pt-BR'],
+      });
+    });
+
+    it('writes the referrer cookie and reads the routing cookie', async () => {
+      const { _reload } = await mount({ locale: 'pt-BR' });
+      _reload({ locale: 'en' });
+
+      expect(document.cookie).toContain(`${CUSTOM_REFERRER_COOKIE}=pt-BR`);
+      expectSync({ reload: 1 });
+    });
+
+    it('clears the routing cookie when the path and provider locales differ', async () => {
+      await mount({ locale: 'en' });
+
+      expect(document.cookie).not.toContain(`${CUSTOM_ROUTING_COOKIE}=true`);
+      expectSync({ reload: 1 });
+    });
+  });
 });

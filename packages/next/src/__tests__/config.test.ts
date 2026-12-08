@@ -13,7 +13,11 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import type { NextConfig } from 'next';
 import { BABEL_PLUGIN_SUPPORT } from '../plugin/constants';
-import { nextLocaleCookieName } from '../utils/cookies';
+import {
+  defaultLocaleRoutingEnabledCookieName,
+  defaultReferrerLocaleCookieName,
+  nextLocaleCookieName,
+} from '../utils/cookies';
 import { getRequireSpecifiers } from './utils/importGraph';
 
 // ---- Mocks ---- //
@@ -1114,6 +1118,39 @@ describe('withGTConfig', () => {
         buildParams({ headersAndCookies: customNames }).headersAndCookies
       ).toMatchObject(customNames);
     });
+
+    it.each([
+      [
+        {},
+        defaultLocaleRoutingEnabledCookieName,
+        defaultReferrerLocaleCookieName,
+      ],
+      [
+        {
+          localeRoutingEnabledCookieName: 'my-routing',
+          referrerLocaleCookieName: 'my-referrer',
+        },
+        'my-routing',
+        'my-referrer',
+      ],
+      [
+        { localeRoutingEnabledCookieName: '', referrerLocaleCookieName: '' },
+        defaultLocaleRoutingEnabledCookieName,
+        defaultReferrerLocaleCookieName,
+      ],
+    ])(
+      'exposes the routing and referrer cookie names %j to the browser',
+      (headersAndCookies, routingCookieName, referrerCookieName) => {
+        const env = buildEnv({ headersAndCookies });
+
+        expect(env._GENERALTRANSLATION_LOCALE_ROUTING_ENABLED_COOKIE_NAME).toBe(
+          routingCookieName
+        );
+        expect(env._GENERALTRANSLATION_REFERRER_LOCALE_COOKIE_NAME).toBe(
+          referrerCookieName
+        );
+      }
+    );
   });
 
   describe('compiler configuration', () => {

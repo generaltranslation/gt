@@ -49,7 +49,11 @@ import {
   cacheComponentsMissingLoadTranslationsError,
 } from './errors/cacheComponents';
 import { getRuntimeCredentials } from './setup/runtimeCredentials';
-import { nextLocaleCookieName } from './utils/cookies';
+import {
+  defaultLocaleRoutingEnabledCookieName,
+  defaultReferrerLocaleCookieName,
+  nextLocaleCookieName,
+} from './utils/cookies';
 import { splitMiddlewareConfig } from './middleware-dir/defaultMiddlewareConfig';
 import { createGtNextPluginDiagnostic } from './errors/diagnostics';
 
@@ -717,10 +721,16 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
           [credentialEnvNames.projectId]: mergedConfig.projectId,
           [credentialEnvNames.apiKey]: mergedConfig.apiKey,
         }),
-      // nextConfig.env intentionally makes this available to client-boundary.tsx.
+      // nextConfig.env intentionally makes these available to client-boundary.tsx.
       ...(mergedConfig.pathRegex !== undefined && {
         _GENERALTRANSLATION_PATH_REGEX: mergedConfig.pathRegex,
       }),
+      _GENERALTRANSLATION_LOCALE_ROUTING_ENABLED_COOKIE_NAME:
+        mergedHeadersAndCookies.localeRoutingEnabledCookieName ||
+        defaultLocaleRoutingEnabledCookieName,
+      _GENERALTRANSLATION_REFERRER_LOCALE_COOKIE_NAME:
+        mergedHeadersAndCookies.referrerLocaleCookieName ||
+        defaultReferrerLocaleCookieName,
     },
     ...(turboPackEnabled &&
       !experimentalTurbopack && {
