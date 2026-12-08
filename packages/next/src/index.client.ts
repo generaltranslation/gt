@@ -86,7 +86,7 @@ export {
   resolveCanonicalLocale,
   getVersionId,
   isMsg,
-  mFallback,
+  mSource,
   msg,
   n,
   num,
