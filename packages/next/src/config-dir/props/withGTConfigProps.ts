@@ -49,19 +49,21 @@ export type BaseWithGTConfigProps = MiddlewareConfig &
      * A Turbopack production build also sends some translations with the
      * page that uses them instead of from the root layout's `GTProvider`. The
      * SWC plugin wraps a server `page` file in a `GtSegment` when its default
-     * export is a function written in that file (a function declaration, an
-     * arrow or function expression, or the name of one declared there with
-     * `function`, `const` or `let`) and it exports no `dynamic` other than the
-     * literal `'auto'` or `'force-dynamic'`; `'use client'` pages and `page`
-     * files in private folders (`_lib`) are not wrapped. The build then places
+     * export is a function written in that file (a function declaration it
+     * never reassigns, an arrow or function expression, or the name of one
+     * declared there with `function`, `const` or `let`) and it exports no
+     * `dynamic` other than the literal `'auto'` or `'force-dynamic'`;
+     * `'use client'` pages and `page` files in private folders (`_lib`) are
+     * not wrapped. The build then places
      * the translation of a compiled client `<T>` with each page that uses it
      * only when those pages' entries alone load every client chunk holding
      * it, they number fewer than `hoistThreshold`, and each page's wrapper is
      * found in the server files of every route that renders the page; every
-     * other translation stays with the root layout, as does every
-     * translation of an app where a `page`, `layout`, `default` or `template`
-     * file exports `dynamic` other than the literal `'auto'` or
-     * `'force-dynamic'`, which can make a page static.
+     * other translation stays with the root layout. So does every translation
+     * of a page that can render with a `page`, `layout`, `default` or
+     * `template` file exporting `dynamic` other than the literal `'auto'` or
+     * `'force-dynamic'`, which can make it static; other pages still place
+     * theirs.
      * A component loaded with `next/dynamic` from a server component of one
      * page can be placed with that page, while chunks loaded lazily on the
      * client stay with the root layout. A webpack build, `next dev`, a static
