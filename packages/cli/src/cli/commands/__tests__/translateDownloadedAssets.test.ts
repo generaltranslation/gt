@@ -20,8 +20,17 @@ const PAGE = `<Tabs>
 </Tabs>
 `;
 const EDITED_PAGE = `Edited\n\n${PAGE}`;
+const UNRELATED_PAGE = `## Installation {#setup}\n\n[Lien](#setup)\n`;
+// The source has changed since these were translated: its heading IDs are not theirs.
+const SOURCES = {
+  guide: PAGE.replace('{#reference}', '{#renamed}'),
+  intro: PAGE.replace('{#reference}', '{#renamed}'),
+  other: `## Install {#install}\n\n[Link](#install)\n`,
+};
+const PAGES = Object.keys(SOURCES);
 const GUIDE = 'docs/fr/guide.mdx';
 const INTRO = 'docs/fr/intro.mdx';
+const OTHER = 'docs/fr/other.mdx';
 const meta = (fileId: string, fileFormat: 'PNG' | 'MDX'): DownloadMeta => ({
   branchId: 'branch-1',
   fileId,
@@ -40,11 +49,12 @@ describe('postProcessTranslations with a translated image', () => {
     for (const folder of ['docs/en', 'docs/fr', 'images/en', 'images/fr']) {
       fs.mkdirSync(folder, { recursive: true });
     }
-    for (const page of ['guide', 'intro']) {
-      fs.writeFileSync(`docs/en/${page}.mdx`, PAGE);
+    for (const [page, source] of Object.entries(SOURCES)) {
+      fs.writeFileSync(`docs/en/${page}.mdx`, source);
     }
     fs.writeFileSync(GUIDE, PAGE);
     fs.writeFileSync(INTRO, EDITED_PAGE);
+    fs.writeFileSync(OTHER, UNRELATED_PAGE);
     fs.writeFileSync('images/en/a.png', 'source');
     fs.writeFileSync('images/fr/a.png', 'translated');
     fs.writeFileSync(
@@ -52,10 +62,16 @@ describe('postProcessTranslations with a translated image', () => {
       JSON.stringify({
         version: 2,
         branchId: 'branch-1',
-        entries: ['guide', 'intro'].map((page) => ({
+        entries: PAGES.map((page) => ({
           fileId: hashStringSync(`docs/en/${page}.mdx`),
           versionId: 'version-1',
-          translations: { fr: { postProcessHash: hashStringSync(PAGE) } },
+          translations: {
+            fr: {
+              postProcessHash: hashStringSync(
+                page === 'other' ? UNRELATED_PAGE : PAGE
+              ),
+            },
+          },
         })),
       })
     );
@@ -73,15 +89,11 @@ describe('postProcessTranslations with a translated image', () => {
       locales: ['en', 'fr'],
       files: {
         resolvedPaths: {
-          mdx: ['guide', 'intro'].map((page) =>
-            path.resolve(`docs/en/${page}.mdx`)
-          ),
+          mdx: PAGES.map((page) => path.resolve(`docs/en/${page}.mdx`)),
           png: [path.resolve('images/en/a.png')],
         },
         placeholderPaths: {
-          mdx: ['guide', 'intro'].map((page) =>
-            path.resolve(`docs/[locale]/${page}.mdx`)
-          ),
+          mdx: PAGES.map((page) => path.resolve(`docs/[locale]/${page}.mdx`)),
           png: [path.resolve('images/[locale]/a.png')],
         },
         transformPaths: {},
@@ -112,6 +124,7 @@ describe('postProcessTranslations with a translated image', () => {
       const guide = fs.readFileSync(GUIDE, 'utf8');
       expect(guide).toContain('![A](/images/fr/a.png)');
       // Mintlify reads a custom heading ID at up to three spaces of indentation.
+      // The ID stays the page's own: links to it were translated with it.
       expect(guide).toMatch(/^ {0,3}## Référence \{#reference\}$/m);
       expect(recordedHash(hashStringSync('docs/en/guide.mdx'))).toBe(
         hashStringSync(guide)
@@ -123,6 +136,8 @@ describe('postProcessTranslations with a translated image', () => {
         hashStringSync(PAGE)
       );
       expect(recordedHash('image') !== undefined).toBe('fileId' in image);
+
+      expect(fs.readFileSync(OTHER, 'utf8')).toBe(UNRELATED_PAGE);
     }
   );
 

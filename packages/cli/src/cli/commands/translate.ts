@@ -12,6 +12,10 @@ import flattenJsonFiles from '../../utils/flattenJsonFiles.js';
 import localizeStaticUrls from '../../utils/localizeStaticUrls.js';
 import localizeRelativeAssets from '../../utils/localizeRelativeAssets.js';
 import processAnchorIds from '../../utils/processAnchorIds.js';
+import {
+  addExplicitAnchorIds,
+  extractHeadingInfo,
+} from '../../utils/addExplicitAnchorIds.js';
 import localizeStaticImports from '../../utils/localizeStaticImports.js';
 import { postprocessMintlify } from '../../formats/files/postprocess/mintlify.js';
 import { keepUntranslatedPagePaths } from '../../formats/files/postprocess/keepUntranslatedPagePaths.js';
@@ -108,12 +112,15 @@ export async function postProcessTranslations(
   await postprocessMintlify(settings, postProcessIncludes);
 
   // A translated asset downloaded without its pages: those on disk are localized again.
-  const pagesOfNewAssets = settings.options?.experimentalLocalizeStaticUrls
+  const revisitedPages = settings.options?.experimentalLocalizeStaticUrls
     ? pagesOfDownloadedAssets(settings, postProcessIncludes)
-    : new Map<string, DownloadMeta[]>();
-  const withPagesOfNewAssets =
+    : [];
+  const withRevisitedPages =
     postProcessIncludes &&
-    new Set([...postProcessIncludes, ...pagesOfNewAssets.keys()]);
+    new Set([
+      ...postProcessIncludes,
+      ...revisitedPages.map(({ page }) => page),
+    ]);
 
   // Localize static urls (/docs -> /[locale]/docs) and preserve anchor IDs for non-default locales
   // Default locale is processed earlier in the flow in base.ts
@@ -122,11 +129,8 @@ export async function postProcessTranslations(
       (locale) => locale !== settings.defaultLocale
     );
     if (nonDefaultLocales.length > 0) {
-      await localizeStaticUrls(
-        settings,
-        nonDefaultLocales,
-        withPagesOfNewAssets
-      );
+      await localizeStaticUrls(settings, nonDefaultLocales, withRevisitedPages);
+      restoreHeadingIds(settings, revisitedPages);
     }
   }
 
@@ -165,7 +169,7 @@ export async function postProcessTranslations(
   // re-indents headings nested in JSX and would otherwise move them out from
   // under the anchors placed here.
   if (shouldProcessAnchorIds) {
-    await processAnchorIds(settings, withPagesOfNewAssets);
+    await processAnchorIds(settings, postProcessIncludes);
   }
 
   // Flatten json files into a single file
@@ -179,27 +183,58 @@ export async function postProcessTranslations(
   }
 
   // Record postprocessed content hashes for newly downloaded files
-  persistPostProcessHashes(
-    settings,
-    withPagesOfNewAssets,
-    new Map([
-      ...getDownloadedMeta(),
-      ...[...pagesOfNewAssets].filter(([, metas]) => metas.length > 0),
-    ])
-  );
+  const hashed = new Map(getDownloadedMeta());
+  for (const { page, meta } of revisitedPages) {
+    if (meta) hashed.set(page, [meta]);
+  }
+  persistPostProcessHashes(settings, withRevisitedPages, hashed);
+}
+
+type RevisitedPage = {
+  page: string;
+  source: string;
+  fileType: 'md' | 'mdx';
+  /** What the page held before it was revisited. */
+  content: string;
+  /** Records the page's hash once it is rewritten. A page with a local edit has none: its recorded hash must stay. */
+  meta?: DownloadMeta;
+};
+
+/**
+ * Rewriting a page re-indents the headings nested in JSX, out of where
+ * Mintlify reads a custom heading ID. The anchor pass puts them back, here
+ * with the IDs the page had and not its source's: the source may have changed
+ * since the page was translated, and the page's links have not.
+ */
+function restoreHeadingIds(settings: Settings, pages: RevisitedPage[]) {
+  for (const { page, source, fileType, content } of pages) {
+    const rewritten = readFileContent(
+      page,
+      CONFIG_FILE_TYPE_TO_FILE_FORMAT[fileType]
+    );
+    if (rewritten === content) continue;
+    const result = addExplicitAnchorIds(
+      rewritten,
+      extractHeadingInfo(content),
+      settings,
+      source,
+      page,
+      fileType
+    );
+    if (result.hasChanges) fs.writeFileSync(page, result.content, 'utf8');
+  }
 }
 
 /**
  * The pages already on disk in a locale that a translated static asset was
  * downloaded for in this run without them: they still point at the source
- * asset. Each comes with what records its hash once it is rewritten, which is
- * nothing for a page with a local edit: its recorded hash must stay.
+ * asset.
  */
 function pagesOfDownloadedAssets(
   settings: Settings,
   includeFiles: Set<string> | undefined
-): Map<string, DownloadMeta[]> {
-  const pages = new Map<string, DownloadMeta[]>();
+): RevisitedPage[] {
+  const pages: RevisitedPage[] = [];
   if (!includeFiles) return pages;
 
   const { resolvedPaths, placeholderPaths, transformPaths, transformFormats } =
@@ -234,24 +269,27 @@ function pagesOfDownloadedAssets(
         const page = filesMap[source];
         if (!page || includeFiles.has(page) || !fs.existsSync(page)) continue;
 
+        const content = readFileContent(page, fileFormat);
         const entry = entryMap.get(hashStringSync(source));
         const isUnedited =
           entry?.translations[locale]?.postProcessHash ===
-          hashStringSync(readFileContent(page, fileFormat));
-        pages.set(
+          hashStringSync(content);
+        pages.push({
           page,
-          entry && isUnedited
-            ? [
-                {
+          source,
+          fileType,
+          content,
+          meta:
+            entry && isUnedited
+              ? {
                   branchId,
                   fileId: entry.fileId,
                   versionId: entry.versionId,
                   locale,
                   fileFormat,
-                },
-              ]
-            : []
-        );
+                }
+              : undefined,
+        });
       }
     }
   }
