@@ -1,14 +1,18 @@
 import type { ProjectHandle } from 'generaltranslation';
-import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
+import {
+  createDiagnosticMessage,
+  formatDiagnosticErrorDetails,
+} from 'generaltranslation/diagnostics';
 import { logger } from '../console/logger.js';
 import { TEMPLATE_FILE_ID } from '../utils/constants.js';
 import type { LegacyCatalog } from './migrateCatalog.js';
 
-const createUnreadableTranslationWarning = (locale: string) =>
+const createUnreadableTranslationWarning = (locale: string, details?: string) =>
   createDiagnosticMessage({
     source: 'gt',
     severity: 'Warning',
-    whatHappened: `The previous ${locale} translation is not valid JSON, so none of it is carried over`,
+    whatHappened: `The previous ${locale} translation could not be read, so none of it is carried over`,
+    ...(details && { details: [details] }),
   });
 
 export type LegacyVersion = { versionId: string; branchId?: string };
@@ -46,7 +50,18 @@ export async function downloadLegacyCatalog(
   if (sourceData === undefined) return undefined;
   const catalog: LegacyCatalog = { source: sourceData, translations: {} };
   for (const [index, result] of translations.entries()) {
-    const content = await read(result);
+    let content: string | undefined;
+    try {
+      content = await read(result);
+    } catch (error) {
+      logger.warn(
+        createUnreadableTranslationWarning(
+          locales[index],
+          formatDiagnosticErrorDetails(error)
+        )
+      );
+      continue;
+    }
     if (content === undefined) continue;
     const data = parseGtJson(content);
     if (data === undefined) {
@@ -69,7 +84,7 @@ export function parseGtJson(
     return undefined;
   }
   if (!isRecord(parsed)) return {};
-  if (parsed.type === 'GTJSON' && isRecord(parsed.data)) return parsed.data;
+  if (parsed.type === 'GTJSON') return isRecord(parsed.data) ? parsed.data : {};
   return parsed;
 }
 

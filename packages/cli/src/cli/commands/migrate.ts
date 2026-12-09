@@ -1,7 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { UserAuthError } from '@generaltranslation/auth';
-import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
+import {
+  createDiagnosticMessage,
+  formatDiagnosticErrorDetails,
+} from 'generaltranslation/diagnostics';
 import { workflowFailureMessage } from '../../console/index.js';
 import { logger } from '../../console/logger.js';
 import { exitSync, logErrorAndExit } from '../../console/logging.js';
@@ -37,7 +40,6 @@ import {
 } from '../../migrate/uploadMigration.js';
 import { hashStringSync } from '../../utils/hash.js';
 import { hasValidCredentials, hasValidLocales } from './utils/validation.js';
-import { getWarnings } from '../../state/translateWarnings.js';
 
 export type MigrateFlags = TranslateFlags & {
   fromVersion?: string;
@@ -93,11 +95,6 @@ const noOutputWarning = createMigrateWarning(
 const notUploadedFailedWarning = createMigrateWarning(
   'The migrated translations were not uploaded',
   'Check the warnings above, then run `gt migrate` again before `gt translate`'
-);
-
-const someNotUploadedWarning = createMigrateWarning(
-  'Some migrated translations were not uploaded',
-  'Check the failed uploads in the summary below, then run `gt migrate` again'
 );
 
 const createLegacySourceNotFoundError = (versionId: string) =>
@@ -253,17 +250,35 @@ export async function handleMigrate(
     return migration;
   }
 
-  const lockEntry = readLockfile(settings).entryMap.get(TEMPLATE_FILE_ID);
+  // Each locale's translations, serialized once for both the upload and the file.
+  const contents: Record<string, string> = Object.create(null);
+  for (const [locale, result] of Object.entries(migration.locales)) {
+    if (Object.keys(result.translations).length > 0) {
+      contents[locale] = serializeTranslations(result.translations);
+    }
+  }
+  const completeLocales = Object.entries(migration.locales)
+    .filter(([, result]) => result.complete)
+    .map(([locale]) => locale);
+
   if (options.upload === false) {
     if (!settings.files?.placeholderPaths.gt) {
       logger.warn(noOutputWarning);
       return migration;
     }
-    writeTranslationFiles(settings, source.versionId, migration, lockEntry);
+    const lockSettings = {
+      ...settings,
+      _branchId: legacyVersion.branchId ?? settings._branchId,
+    };
+    const lockEntry = readLockfile(lockSettings).entryMap.get(TEMPLATE_FILE_ID);
+    writeOrExit(lockSettings, source.versionId, contents, lockEntry);
     logger.warn(notUploadedWarning);
     return migration;
   }
 
+  let lockSettings: Settings;
+  let lockEntry: DownloadedVersionEntry | undefined;
+  let written: string[];
   try {
     const branchData = await new BranchStep(project, settings).run();
     if (!branchData) {
@@ -274,6 +289,8 @@ export async function handleMigrate(
         )
       );
     }
+    lockSettings = { ...settings, _branchId: branchData.currentBranch.id };
+    lockEntry = readLockfile(lockSettings).entryMap.get(TEMPLATE_FILE_ID);
     const [current] = (
       await project.queryFiles([
         {
@@ -288,49 +305,25 @@ export async function handleMigrate(
       settings,
       branchData,
       source,
-      translations: Object.fromEntries(
-        Object.entries(migration.locales).map(([locale, result]) => [
-          locale,
-          result.translations,
-        ])
-      ),
-      completeLocales: Object.entries(migration.locales)
-        .filter(([, result]) => result.complete)
-        .map(([locale]) => locale),
+      contents,
+      completeLocales,
     };
     if (current?.status === 'found') {
       // A seed can no longer be its previous version, so only complete locales it lacks are uploaded.
-      const resumed = await uploadMissingLocales(upload);
-      if (resumed.length === 0) {
+      written = await uploadMissingLocales(upload);
+      if (written.length === 0) {
         logger.info(
           'This version of your messages is already uploaded, so there is nothing to migrate. Run `gt translate` to translate it.'
         );
         return migration;
       }
-      writeTranslationFiles(
-        settings,
-        source.versionId,
-        migration,
-        lockEntry,
-        resumed
-      );
-      logger.success(
-        `Uploaded the migrated ${resumed.join(', ')} translations. Run \`gt translate\` to translate the rest.`
-      );
-      return migration;
-    }
-
-    const plan = await uploadMigration(upload);
-    if (
-      plan.kind === 'failed' ||
-      getWarnings().some((warning) => warning.category === 'failed_upload')
-    ) {
-      logger.warn(
-        plan.kind === 'failed'
-          ? notUploadedFailedWarning
-          : someNotUploadedWarning
-      );
-      return migration;
+    } else {
+      const plan = await uploadMigration(upload);
+      if (plan.kind === 'failed') {
+        logger.warn(notUploadedFailedWarning);
+        return migration;
+      }
+      written = Object.keys(contents);
     }
   } catch (error) {
     return logErrorAndExit(
@@ -343,13 +336,39 @@ export async function handleMigrate(
     );
   }
 
-  writeTranslationFiles(settings, source.versionId, migration, lockEntry);
+  writeOrExit(
+    lockSettings,
+    source.versionId,
+    Object.fromEntries(written.map((locale) => [locale, contents[locale]])),
+    lockEntry
+  );
   logger.success(
-    Object.values(migration.locales).every((result) => result.complete)
+    completeLocales.length === settings.locales.length &&
+      written.length === Object.keys(contents).length
       ? 'Uploaded the migrated translations. Every entry is translated in every locale.'
       : 'Uploaded the migrated translations. Run `gt translate` to translate the rest.'
   );
   return migration;
+}
+
+/** Writes the files, and stops with a diagnostic when a file cannot be written. */
+function writeOrExit(
+  settings: Settings,
+  versionId: string,
+  contents: Record<string, string>,
+  lockEntry: DownloadedVersionEntry | undefined
+): void {
+  try {
+    writeTranslationFiles(settings, versionId, contents, lockEntry);
+  } catch (error) {
+    logErrorAndExit(
+      createMigrateError(
+        'The migrated translations could not be written to your translation files',
+        'Check that the files.gt.output directory is writable, then run `gt migrate --no-upload`',
+        [formatDiagnosticErrorDetails(error) ?? String(error)]
+      )
+    );
+  }
 }
 
 function logMigration(migration: CatalogMigration, total: number): void {
@@ -389,47 +408,49 @@ function logMigration(migration: CatalogMigration, total: number): void {
 
 /**
  * Writes each locale's migrated translations as `gt translate` downloads
- * them, except a file the lockfile, as read before the upload, records for
+ * them, except a file gt-lock.json, as read before the upload, records for
  * the current version or with changes it did not record.
  */
 function writeTranslationFiles(
   settings: Settings,
   versionId: string,
-  migration: CatalogMigration,
-  lockEntry: DownloadedVersionEntry | undefined,
-  locales: string[] = Object.keys(migration.locales)
+  contents: Record<string, string>,
+  lockEntry: DownloadedVersionEntry | undefined
 ): void {
   if (!settings.files?.placeholderPaths.gt) return;
   const written: string[] = [];
-  for (const locale of locales) {
-    const result = migration.locales[locale];
+  for (const [locale, content] of Object.entries(contents)) {
     const filePath = resolveLocaleFiles(
       settings.files.placeholderPaths,
       locale
     ).gt;
-    if (!filePath || Object.keys(result.translations).length === 0) continue;
-    if (fs.existsSync(filePath) && lockEntry) {
-      if (lockEntry.versionId === versionId && lockEntry.translations[locale]) {
-        continue;
-      }
-      const recorded = lockEntry.translations[locale]?.postProcessHash;
+    if (!filePath) continue;
+    const recorded =
+      lockEntry && Object.hasOwn(lockEntry.translations, locale)
+        ? lockEntry.translations[locale]
+        : undefined;
+    if (fs.existsSync(filePath) && recorded) {
+      if (lockEntry?.versionId === versionId) continue;
       if (
-        recorded &&
-        recorded !== hashStringSync(fs.readFileSync(filePath, 'utf8'))
+        recorded.postProcessHash &&
+        recorded.postProcessHash !==
+          hashStringSync(fs.readFileSync(filePath, 'utf8'))
       ) {
         logger.warn(createLocalEditsWarning(filePath));
         continue;
       }
     }
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
-    fs.writeFileSync(filePath, serializeTranslations(result.translations));
+    fs.writeFileSync(filePath, content);
     written.push(locale);
   }
   // A rewritten file no longer holds the version gt-lock.json recorded for it, which `--save-local` would read as edits to that version.
   const lockfile = readLockfile(settings);
   const entry = lockfile.entryMap.get(TEMPLATE_FILE_ID);
   if (!entry || entry.versionId === versionId) return;
-  const stale = written.filter((locale) => entry.translations[locale]);
+  const stale = written.filter((locale) =>
+    Object.hasOwn(entry.translations, locale)
+  );
   if (stale.length === 0) return;
   for (const locale of stale) delete entry.translations[locale];
   writeLockfile(lockfile.data, lockfile.originalV1);

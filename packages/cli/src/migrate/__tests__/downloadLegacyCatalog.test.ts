@@ -70,6 +70,23 @@ describe('downloadLegacyCatalog', () => {
     ).toEqual({ source, translations: {} });
   });
 
+  it('leaves out a translation whose download link fails', async () => {
+    const client = {
+      queryFilesContent: vi.fn(async () => ({
+        results: [
+          { status: 'ready', data: JSON.stringify(source) },
+          { status: 'ready', data: null, downloadUrl: 'https://download/fr' },
+        ],
+      })),
+      fetchFileDownload: vi.fn(async () => {
+        throw new Error('HTTP 403');
+      }),
+    };
+    expect(
+      await downloadLegacyCatalog(client as never, { versionId: 'v' }, ['fr'])
+    ).toEqual({ source, translations: {} });
+  });
+
   it.each([
     ['not found', { status: 'not_found' }],
     ['not valid JSON', { status: 'ready', data: 'not json' }],
@@ -89,6 +106,7 @@ describe('parseGtJson', () => {
     ['flat', '{"a":"Save"}', { a: 'Save' }],
     ['wrapped', '{"type":"GTJSON","data":{"a":"Save"}}', { a: 'Save' }],
     ['not an object', '["Save"]', {}],
+    ['a wrapper without a data object', '{"type":"GTJSON","data":[]}', {}],
     ['not JSON', '{', undefined],
   ])('reads %s content', (_name, content, expected) => {
     expect(parseGtJson(content)).toEqual(expected);

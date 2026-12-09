@@ -456,6 +456,115 @@ describe('migrateCatalog', () => {
     ]);
   });
 
+  const pluralTree = icuToMessage(
+    '{n, plural, =0 {No files} one {# file} other {# files}}'
+  ).tree;
+  it.each([
+    [
+      'ru',
+      '{n, plural, =0 {Нет} one {# файл} few {# файла} many {# файлов} other {# файла}}',
+      true,
+    ],
+    [
+      'ru',
+      '{n, plural, =0 {Нет} one {# файл} many {# файлов} other {# файла}}',
+      false,
+    ],
+    [
+      'ar',
+      '{n, plural, =0 {لا} one {ملف} two {ملفان} few {# ملفات} many {# ملفًا} other {# ملف}}',
+      false,
+    ],
+    [
+      'pl',
+      '{n, plural, =0 {Brak} one {# plik} few {# pliki} other {# pliku}}',
+      false,
+    ],
+    ['ja', '{n, plural, =0 {なし} other {#件}}', true],
+    [
+      'fr',
+      '{n, plural, one {# fichier} many {# fichiers} other {# fichiers}}',
+      false,
+    ],
+  ])(
+    'carries a kept %s tree only when the platform would accept it (%#)',
+    (locale, icu, carried) => {
+      const hash = treeHash(pluralTree);
+      const { locales } = migrateCatalog(
+        treeCatalog([{ source: pluralTree }, { source: 'Save' }]),
+        {
+          source: { [hash]: pluralTree, [icuHash('Save')]: 'Save' },
+          translations: {
+            [locale]: {
+              [hash]: icuToMessage(icu).tree,
+              [icuHash('Save')]: 'X',
+            },
+          },
+        },
+        [locale]
+      );
+      expect(Object.hasOwn(locales[locale].translations, hash)).toBe(carried);
+      expect(locales[locale].complete).toBe(carried);
+    }
+  );
+
+  it.each([[5], [[]], [{ a: 1 }], [true]])(
+    'does not carry a legacy translation %j of a string that is not a string',
+    (value) => {
+      const hash = icuHash('Hi');
+      const { locales } = migrateCatalog(
+        {
+          entries: { [hash]: 'Hi' },
+          metadata: { [hash]: { dataFormat: 'ICU' } },
+        },
+        { source: { [hash]: 'Hi' }, translations: { fr: { [hash]: value } } },
+        ['fr']
+      );
+      expect(locales.fr.translations).toEqual({});
+      expect(locales.fr.complete).toBe(false);
+    }
+  );
+
+  it('keeps a __proto__ hash as an own key', () => {
+    const json = '{"__proto__":"Hi"}';
+    const migration = migrateCatalog(
+      {
+        entries: JSON.parse(json),
+        metadata: JSON.parse('{"__proto__":{"dataFormat":"ICU"}}'),
+      },
+      {
+        source: JSON.parse(json),
+        translations: { fr: JSON.parse('{"__proto__":"Salut"}') },
+      },
+      ['fr']
+    );
+    expect(Object.keys(migration.matches)).toEqual(['__proto__']);
+    expect(
+      JSON.parse(JSON.stringify(migration.locales.fr.translations))
+    ).toEqual(JSON.parse('{"__proto__":"Salut"}'));
+  });
+
+  it('treats a null legacy translation as missing', () => {
+    const jsxHash = hashSource({ source: 'Shared', dataFormat: 'JSX' });
+    const { locales } = migrateCatalog(
+      {
+        entries: { [jsxHash]: 'Shared' },
+        metadata: { [jsxHash]: { dataFormat: 'JSX' } },
+      },
+      {
+        source: { [jsxHash]: 'Shared' },
+        translations: { fr: { [jsxHash]: null } },
+      },
+      ['fr']
+    );
+    expect(locales.fr).toEqual({
+      translations: {},
+      missing: [jsxHash],
+      rejected: [],
+      complete: false,
+    });
+  });
+
   it('reports each locale on its own', () => {
     const current = treeCatalog([{ source: 'Save' }, { source: 'Cancel' }]);
     const legacy = {

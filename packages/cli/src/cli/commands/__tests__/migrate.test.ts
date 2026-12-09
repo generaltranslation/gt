@@ -249,10 +249,13 @@ describe('handleMigrate', () => {
       },
     ]);
     expect(migration?.unmatched).toHaveLength(1);
-    const [{ source, translations, completeLocales, branchData }] =
+    const [{ source, contents, completeLocales, branchData }] =
       vi.mocked(uploadMigration).mock.calls[0];
     expect(source.versionId).toBe('version-new');
-    expect(translations).toEqual({ fr: migratedFr, de: migratedDe });
+    expect(contents).toEqual({
+      fr: serializeTranslations(migratedFr),
+      de: serializeTranslations(migratedDe),
+    });
     // `Hello, {name}` has values, so no locale is complete
     expect(completeLocales).toEqual([]);
     expect(branchData.currentBranch.id).toBe('branch-1');
@@ -329,19 +332,6 @@ describe('handleMigrate', () => {
     );
     expect(queryFiles).not.toHaveBeenCalled();
     expect(uploadMigration).not.toHaveBeenCalled();
-  });
-
-  it('says so when part of the upload failed', async () => {
-    createProject();
-    vi.mocked(uploadMigration).mockImplementationOnce(async () => {
-      recordWarning('failed_upload', TEMPLATE_FILE_NAME, 'rejected');
-      return { kind: 'direct', locales: ['fr'] };
-    });
-    const warn = vi.spyOn(logger, 'warn');
-    await handleMigrate({} as never, createSettings(), library);
-    expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining('Some migrated translations were not uploaded')
-    );
   });
 
   it('does nothing when no plain-text message changed its hash', async () => {

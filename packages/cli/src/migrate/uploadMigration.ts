@@ -6,30 +6,33 @@ import { recordWarning } from '../state/translateWarnings.js';
 import type { BranchData } from '../types/branch.js';
 import type { Settings } from '../types/index.js';
 import { hashStringSync } from '../utils/hash.js';
-import { UploadSourcesStep } from '../workflows/steps/UploadSourcesStep.js';
-import { UploadTranslationsStep } from '../workflows/steps/UploadTranslationsStep.js';
 
 export type MigrationUploadClient = Pick<
   ProjectHandle,
-  | 'queryFiles'
-  | 'listBranchFiles'
-  | 'moveFiles'
-  | 'uploadSourceFiles'
-  | 'syncDefaultLocale'
-  | 'uploadTranslations'
+  'queryFiles' | 'uploadSourceFiles' | 'uploadTranslations'
 >;
+
+export type MigrationUpload = {
+  project: MigrationUploadClient;
+  settings: Pick<Settings, 'defaultLocale'>;
+  branchData: BranchData;
+  source: FileToUpload;
+  /** Each locale's migrated translations, serialized as they are written locally. */
+  contents: Record<string, string>;
+  /** Locales whose every entry has a translation. */
+  completeLocales: string[];
+};
 
 export type MigrationUploadPlan =
   | { kind: 'direct'; locales: string[] }
   | { kind: 'seed'; seedVersionId: string; locales: string[] }
   | { kind: 'failed' };
 
-const createSeedFailedWarning = (details: string[]) =>
+const createUploadFailedWarning = (details: string[]) =>
   createDiagnosticMessage({
     source: 'gt',
     severity: 'Warning',
-    whatHappened:
-      'The migrated translations could not be uploaded, so the new version of your messages was not uploaded either',
+    whatHappened: 'The migrated translations could not be uploaded',
     fix: 'Run `gt migrate` again before `gt translate`, or `gt translate` translates every entry whose hash changed',
     ...(details.length > 0 && { details }),
   });
@@ -46,122 +49,110 @@ export function serializeTranslations(
   return sortJsonString(JSON.stringify(translations));
 }
 
-/**
- * Uploads the current GTJSON source and the migrated translations. A
- * translation upload completes its locale, so a partly migrated locale is
- * uploaded only under a seed version that the current version then follows.
- */
-export async function uploadMigration({
-  project,
-  settings,
-  branchData,
-  source,
-  translations,
-  completeLocales,
-}: {
-  project: MigrationUploadClient;
-  settings: Settings;
-  branchData: BranchData;
-  source: FileToUpload;
-  /** Migrated translations by locale, then hash. */
-  translations: Record<string, Record<string, unknown>>;
-  /** Locales whose every entry has a translation. */
-  completeLocales: string[];
-}): Promise<MigrationUploadPlan> {
+function failures(results: { status: string; error?: unknown }[]): string[] {
+  return results
+    .filter((result) => result.status !== 'succeeded')
+    .map((result) => (result.error ? String(result.error) : ''));
+}
+
+function reportFailures(fileName: string, details: string[]): void {
+  const reasons = details.filter(Boolean);
+  logger.warn(createUploadFailedWarning(reasons));
+  recordWarning(
+    'failed_upload',
+    fileName,
+    reasons.join('; ') || 'the migrated translations could not be uploaded'
+  );
+}
+
+/** Uploads a source even when it exists, so it becomes the branch head. */
+async function uploadSource(
+  { project, settings, branchData }: MigrationUpload,
+  source: FileToUpload
+): Promise<string[]> {
+  const { results } = await project.uploadSourceFiles(
+    [
+      {
+        source: {
+          ...source,
+          branchId: branchData.currentBranch.id,
+          locale: settings.defaultLocale,
+          incomingBranchId: branchData.incomingBranch?.id,
+          checkedOutBranchId: branchData.checkedOutBranch?.id,
+        },
+      },
+    ],
+    { sourceLocale: settings.defaultLocale }
+  );
+  return failures(results);
+}
+
+/** Uploads translations without gt-lock.json: `gt translate` downloads the current version itself. */
+async function uploadTranslations(
+  { project, source, contents, branchData }: MigrationUpload,
+  versionId: string,
+  locales: string[]
+): Promise<string[]> {
   const branchId = branchData.currentBranch.id;
-  const translationFiles = (versionId: string, locales: string[]) =>
-    locales.map(
-      (locale): FileToUpload => ({
+  const { results } = await project.uploadTranslations([
+    {
+      source: { ...source, versionId, branchId },
+      translations: locales.map((locale) => ({
         fileName: source.fileName,
         fileFormat: source.fileFormat,
         fileId: source.fileId,
         versionId,
         branchId,
         locale,
-        content: serializeTranslations(translations[locale]),
-      })
-    );
+        content: contents[locale],
+      })),
+    },
+  ]);
+  return failures(results);
+}
 
-  const partLocales = Object.keys(translations).filter(
-    (locale) =>
-      !completeLocales.includes(locale) &&
-      Object.keys(translations[locale]).length > 0
+/**
+ * Uploads the current GTJSON source and the migrated translations. A
+ * translation upload completes its locale, so a partly migrated locale is
+ * uploaded only under a seed version that the current version then follows.
+ */
+export async function uploadMigration(
+  upload: MigrationUpload
+): Promise<MigrationUploadPlan> {
+  const { source, contents, completeLocales } = upload;
+  const partLocales = Object.keys(contents).filter(
+    (locale) => !completeLocales.includes(locale)
   );
   let seedVersionId: string | undefined;
   if (partLocales.length > 0) {
     seedVersionId = getSeedVersionId(source.versionId);
-    const seed = { ...source, versionId: seedVersionId, branchId };
-    // Uploaded even when it exists, so the seed is the branch head that the
-    // current version takes as its previous version.
-    const seedSource = await project.uploadSourceFiles(
-      [
-        {
-          source: {
-            ...seed,
-            locale: settings.defaultLocale,
-            incomingBranchId: branchData.incomingBranch?.id,
-            checkedOutBranchId: branchData.checkedOutBranch?.id,
-          },
-        },
-      ],
-      { sourceLocale: settings.defaultLocale }
-    );
-    const failedSource = seedSource.results.filter(
-      (result) => result.status !== 'succeeded'
-    );
-    // Uploaded without the lockfile: it records one version per file, and the
-    // seed's must not stand in for the current version's.
-    const seedTranslations =
-      failedSource.length > 0
-        ? undefined
-        : await project.uploadTranslations([
-            {
-              source: seed,
-              translations: translationFiles(seedVersionId, partLocales),
-            },
-          ]);
-    const failed = [
-      ...failedSource,
-      ...(seedTranslations?.results.filter(
-        (result) => result.status !== 'succeeded'
-      ) ?? []),
-    ];
+    const seed = { ...source, versionId: seedVersionId };
+    let failed = await uploadSource(upload, seed);
+    if (failed.length === 0) {
+      failed = await uploadTranslations(upload, seedVersionId, partLocales);
+    }
     if (failed.length > 0) {
-      const details = failed
-        .map((result) =>
-          'error' in result && result.error ? String(result.error) : ''
-        )
-        .filter(Boolean);
-      logger.warn(createSeedFailedWarning(details));
-      recordWarning(
-        'failed_upload',
-        source.fileName,
-        details.join('; ') || 'the migrated translations could not be uploaded'
-      );
+      reportFailures(source.fileName, failed);
       return { kind: 'failed' };
     }
   }
 
-  const uploaded = await new UploadSourcesStep(project, settings).run({
-    files: [source],
-    branchData,
-  });
-  if (!uploaded.some((file) => file.versionId === source.versionId)) {
+  // Uploaded even when it exists, so the current version follows the seed and ends as the branch head.
+  const failedSource = await uploadSource(upload, source);
+  if (failedSource.length > 0) {
+    reportFailures(source.fileName, failedSource);
     return { kind: 'failed' };
   }
   if (completeLocales.length > 0) {
-    // gt-lock.json records the branch the translations were uploaded to.
-    await new UploadTranslationsStep(project, {
-      ...settings,
-      _branchId: branchId,
-    }).run({
-      files: [
-        {
-          source: { ...source, branchId },
-          translations: translationFiles(source.versionId, completeLocales),
-        },
-      ],
-    });
+    const failed = await uploadTranslations(
+      upload,
+      source.versionId,
+      completeLocales
+    );
+    if (failed.length > 0) {
+      reportFailures(source.fileName, failed);
+      return { kind: 'failed' };
+    }
   }
   return seedVersionId
     ? { kind: 'seed', seedVersionId, locales: partLocales }
@@ -173,21 +164,16 @@ export async function uploadMigration({
  * run that stopped after the current source can finish without replacing
  * translations the platform already holds.
  */
-export async function uploadMissingLocales({
-  project,
-  settings,
-  branchData,
-  source,
-  translations,
-  completeLocales,
-}: Parameters<typeof uploadMigration>[0]): Promise<string[]> {
+export async function uploadMissingLocales(
+  upload: MigrationUpload
+): Promise<string[]> {
+  const { project, source, completeLocales } = upload;
   if (completeLocales.length === 0) return [];
-  const branchId = branchData.currentBranch.id;
   const { results } = await project.queryFiles(
     completeLocales.map((locale) => ({
       fileId: source.fileId,
       versionId: source.versionId,
-      branchId,
+      branchId: upload.branchData.currentBranch.id,
       locale,
     }))
   );
@@ -195,26 +181,10 @@ export async function uploadMissingLocales({
     (_locale, index) => results[index]?.status === 'not_found'
   );
   if (missing.length === 0) return [];
-  await new UploadTranslationsStep(project, {
-    ...settings,
-    _branchId: branchId,
-  }).run({
-    files: [
-      {
-        source: { ...source, branchId },
-        translations: missing.map(
-          (locale): FileToUpload => ({
-            fileName: source.fileName,
-            fileFormat: source.fileFormat,
-            fileId: source.fileId,
-            versionId: source.versionId,
-            branchId,
-            locale,
-            content: serializeTranslations(translations[locale]),
-          })
-        ),
-      },
-    ],
-  });
+  const failed = await uploadTranslations(upload, source.versionId, missing);
+  if (failed.length > 0) {
+    reportFailures(source.fileName, failed);
+    return [];
+  }
   return missing;
 }
