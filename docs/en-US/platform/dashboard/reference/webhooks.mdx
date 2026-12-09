@@ -27,7 +27,14 @@ Each endpoint can subscribe to one or more event types. You can update subscript
 
 - `translated_file.completed` fires when a translated file is completed and ready to download.
 - `translated_file.edited` fires when a translated file is manually edited by a user in the translation editor.
+- `translated_file.approved` fires when a reviewer approves a translated file.
+- `translated_file.unapproved` fires when a reviewer removes the approval from a translated file.
 - `translation_job.completed` fires when a translation job completes.
+- `locadex.automation_run.completed` fires when a Locadex automation run finishes, with or without changes.
+- `locadex.automation_run.failed` fires when a Locadex automation run fails.
+- `locadex.automation_run.needs_attention` fires when a Locadex automation run stops on a problem a person must resolve.
+
+When you add or edit an endpoint, expand **Payload** under an event type to see an example of what that event sends.
 
 ## Payload format [#payload-format]
 
@@ -76,6 +83,42 @@ For `translation_job.completed`, the resource contains only the job identifier a
   "completedAt": "2026-04-30T12:00:00.000Z"
 }
 ```
+
+## Send events to Slack [#slack-workflows]
+
+A Slack workflow that starts from a webhook can post events to a channel, with no code on your side.
+
+1. In Slack, create a workflow and choose **From a webhook** as the trigger.
+2. Add a variable for each field you want to use in the message. Variable keys must match the flattened keys described below, such as `type` or `data_object_message`.
+3. Add a **Send a message to a channel** step and insert the variables into the message.
+4. Publish the workflow and copy its web request URL. It starts with `https://hooks.slack.com/triggers/`.
+5. In the Dashboard, [create a webhook](#create-webhook) with that URL as the endpoint URL. A **Slack** badge appears next to the URL when it is recognized.
+
+Slack workflows can only read top-level keys, so deliveries to a Slack workflow URL use flattened keys. Each nested key is joined to its parents with underscores: `data.object.message` becomes `data_object_message`. Top-level keys such as `id` and `type` are unchanged.
+
+```json
+{
+  "id": "evt_xxx",
+  "object": "event",
+  "type": "locadex.automation_run.failed",
+  "createdAt": "2026-04-30T12:00:00.000Z",
+  "apiVersion": "2026-03-06.v1",
+  "data_object_object": "locadex_automation_run",
+  "data_object_id": "lwf_xxx",
+  "data_object_automationName": "Translate docs",
+  "data_object_status": "failed",
+  "data_object_message": "The repository could not be cloned.",
+  "data_object_repository": "acme/docs",
+  "data_object_branch": "main",
+  "data_object_pullRequestNumber": null
+}
+```
+
+The example is shortened. Expand **Payload sent to Slack** under an event type in the Dashboard to see every key.
+
+A field with no value is sent as `null` and appears blank in the Slack message.
+
+Only workflow URLs are supported. Slack incoming webhook URLs, which start with `https://hooks.slack.com/services/`, accept only Slack's own message format and reject these events.
 
 ## Verify signatures [#verify-signatures]
 
