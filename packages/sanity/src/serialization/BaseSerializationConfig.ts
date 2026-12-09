@@ -91,7 +91,7 @@ const DECORATOR_ELEMENTS: Record<string, string> = {
   u: 'underline',
 };
 
-export const defaultMarks: Record<string, PortableTextMarkComponent> = {
+const defaultMarks: Record<string, PortableTextMarkComponent> = {
   link: annotationMark(
     defaultComponents.marks.link as PortableTextMarkComponent
   ),
@@ -102,7 +102,7 @@ export const defaultMarks: Record<string, PortableTextMarkComponent> = {
   underline: annotationMark(({ children }) => `<u>${children}</u>`),
 };
 
-export const defaultPortableTextBlockStyles: Record<
+const defaultPortableTextBlockStyles: Record<
   PortableTextBlockStyle,
   PortableTextBlockComponent | undefined
 > = {

@@ -32,7 +32,7 @@ import { SharedNames } from '../../utils/name-list.js';
 import { parseModuleCode } from '../../utils/parse.js';
 import { isDependency } from '../../utils/paths.js';
 
-export const ROOT = '/app';
+const ROOT = '/app';
 /** The language tools installed in this repo (its devDependencies), as an app would have them. */
 export const REPO_PACKAGES: LanguageContext = projectPackages(
   path.resolve(import.meta.dirname, '../../../..')

@@ -97,7 +97,7 @@ export const deserializeArray = (
   return output;
 };
 
-export const deserializeObject = (
+const deserializeObject = (
   objectHTML: Element,
   deserializers: CustomDeserializers = customDeserializers,
   blockDeserializers: Array<unknown> = defaultBlockDeserializers
@@ -146,7 +146,7 @@ export const deserializeObject = (
   return output;
 };
 
-export const deserializeHTML = (
+const deserializeHTML = (
   html: string,
   deserializers: CustomDeserializers,
   blockDeserializers: Array<unknown>
@@ -185,7 +185,7 @@ export const deserializeHTML = (
   return output;
 };
 
-export const deserializeDocument = <
+const deserializeDocument = <
   TDocument extends Record<string, unknown> = Record<string, unknown>,
 >(
   serializedDoc: string,

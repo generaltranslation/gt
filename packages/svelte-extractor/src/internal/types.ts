@@ -12,12 +12,12 @@ export type SvelteNode = {
   [key: string]: unknown;
 };
 
-export type SvelteFragment = {
+type SvelteFragment = {
   type: 'Fragment';
   nodes: SvelteNode[];
 };
 
-export type SvelteAttributeValue =
+type SvelteAttributeValue =
   | true
   | SvelteNode
   | (SvelteNode & { data?: string; raw?: string })[];

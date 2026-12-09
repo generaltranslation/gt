@@ -89,7 +89,7 @@ async function inlineUrls(
  * before the snapshot (see injectFontStyle) so the recording carries its own fonts.
  * Cross-origin sheets (unreadable `.cssRules`) are skipped. Never throws.
  */
-export async function collectInlinedFontFaceCss(): Promise<string> {
+async function collectInlinedFontFaceCss(): Promise<string> {
   if (typeof document === 'undefined') return '';
   const seen = new Set<string>();
   const out: string[] = [];

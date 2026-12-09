@@ -15,7 +15,7 @@ export type GTComponentKind =
   | 'Ordinal';
 
 /** gt-svelte function exports the string extractor understands. */
-export type GTFunctionKind = 'useGT' | 'msg';
+type GTFunctionKind = 'useGT' | 'msg';
 
 const COMPONENT_EXPORTS = new Set<string>([
   'T',

@@ -941,7 +941,7 @@ export function assignTranslationsByRegion(
 const MIN_KEY_LENGTH = 8;
 
 /** How many uncovered messages findUncoveredMessages returns at most. */
-export const MAX_UNCOVERED_MESSAGES = 1000;
+const MAX_UNCOVERED_MESSAGES = 1000;
 
 /**
  * Gives each file its key. A file keeps the key of the previous file that

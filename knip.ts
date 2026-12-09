@@ -21,21 +21,14 @@ const config: KnipConfig = {
   rules: {
     // Catalog entries are also consumed by the ignored workspaces.
     catalog: 'off',
-    // Existing findings; raise each type to error once it reaches zero.
-    files: 'warn',
-    dependencies: 'warn',
-    devDependencies: 'warn',
-    unlisted: 'warn',
-    exports: 'warn',
-    types: 'warn',
   },
   workspaces: {
     '.': {
       project: ['**!', '!tests/seeds/**'],
       // CI runs it from the ignored tests/apps/cli-test-app workspace.
       ignoreBinaries: ['gt'],
-      // Run by tsdown through `withPackageChecks` in tsdown.preset.mts.
-      ignoreDependencies: ['@arethetypeswrong/core', 'publint'],
+      // Pinned at the root to keep one postcss instance across peer-dependency resolutions (#1944).
+      ignoreDependencies: ['postcss'],
     },
     'packages/*': packageWorkspace,
     'packages/api': {
@@ -46,6 +39,11 @@ const config: KnipConfig = {
       ...packageProject,
       // Standalone binary entries used by scripts/build-exe.sh and scripts/prepare-binary-release.js.
       entry: ['src/bin/bin-{entry,main}.ts!'],
+    },
+    'packages/next': {
+      ...packageProject,
+      // Next.js aliases it to its own compiled copy in every bundling layer, so gt-next leaves it external.
+      ignoreDependencies: ['server-only'],
     },
     'packages/paraglide-js': {
       ...packageProject,
@@ -68,6 +66,14 @@ const config: KnipConfig = {
       // The Babel plugin injects these polyfill imports into the app entry.
       ignoreDependencies: [/^@formatjs\//],
     },
+    'packages/react-core-linter': {
+      ...packageProject,
+      // Peer dependencies installed for tests; RuleTester loads the parser by name.
+      ignoreDependencies: [
+        '@typescript-eslint/eslint-plugin',
+        '@typescript-eslint/parser',
+      ],
+    },
     'packages/rrweb': {
       ...packageProject,
       // Loaded by e2e/harness/index.html.
@@ -81,6 +87,11 @@ const config: KnipConfig = {
       entry: ['package.config.mts', 'v2-incompatible.cjs!', 'scripts/*.ts'],
       // Referenced by the package.json `browserslist` field.
       ignoreDependencies: ['@sanity/browserslist-config'],
+    },
+    'packages/svelte-extractor': {
+      ...packageProject,
+      // The React parity tests import react-core source by path; the dependency makes Turbo build what that source imports.
+      ignoreDependencies: ['@generaltranslation/react-core'],
     },
     'packages/svelte': {
       ...packageProject,

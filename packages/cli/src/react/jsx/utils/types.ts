@@ -17,9 +17,4 @@ type StringChoiceNode = {
   nodes: StringNode[];
 };
 
-export type {
-  StringNode,
-  StringTextNode,
-  StringSequenceNode,
-  StringChoiceNode,
-};
+export type { StringNode };

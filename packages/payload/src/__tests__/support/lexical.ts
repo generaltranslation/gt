@@ -1,9 +1,6 @@
 // Builders for Lexical rich text in tests, in the shape Payload stores.
 
 export const BOLD = 1;
-export const ITALIC = 2;
-export const UNDERLINE = 8;
-export const CODE = 16;
 
 type Node = Record<string, unknown>;
 

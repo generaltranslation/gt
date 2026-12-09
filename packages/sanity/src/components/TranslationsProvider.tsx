@@ -136,7 +136,7 @@ export type TranslateAllOptions = {
   force?: boolean;
 };
 
-export type PublishTranslationsOptions = {
+type PublishTranslationsOptions = {
   /**
    * Publish only translations in these locales. Omitted or `null` publishes
    * every translation of the source documents, whatever its locale.

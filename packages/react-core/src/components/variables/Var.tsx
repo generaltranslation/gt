@@ -35,4 +35,4 @@ GtInternalVar._gtt = {
 
 // ===== Exports ===== //
 
-export { GtInternalVar, Var, computeVar };
+export { GtInternalVar, Var };

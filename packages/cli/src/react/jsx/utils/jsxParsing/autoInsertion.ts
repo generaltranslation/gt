@@ -29,11 +29,6 @@ import {
 /** Tracks which AST nodes were auto-inserted by this module */
 const autoInsertedNodes = new WeakSet<t.Node>();
 
-/** Check if a node was auto-inserted */
-export function isAutoInserted(node: t.Node): boolean {
-  return autoInsertedNodes.has(node);
-}
-
 // ===== Public API ===== //
 
 /**

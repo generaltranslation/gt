@@ -64,10 +64,6 @@
     "eslint": "^8.0.0 || ^9.0.0"
   },
   "devDependencies": {
-    "@generaltranslation/icu": "workspace:*",
-    "@types/eslint": "^8.56.0",
-    "@types/estree": "^1.0.8",
-    "@types/estree-jsx": "^1.0.5",
     "@types/node": "catalog:",
     "@typescript-eslint/eslint-plugin": "^8.0.0",
     "@typescript-eslint/parser": "^8.0.0",

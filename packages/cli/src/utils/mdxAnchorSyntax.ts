@@ -101,7 +101,7 @@ export function restoreAnchorIds(content: string): string {
 }
 
 /** Builds the parse-only MDX processor shared by every parse site. */
-export function createMdxParseProcessor() {
+function createMdxParseProcessor() {
   return unified()
     .use(remarkParse)
     .use(remarkFrontmatter, ['yaml', 'toml'])

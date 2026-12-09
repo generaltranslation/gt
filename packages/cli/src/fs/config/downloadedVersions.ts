@@ -38,7 +38,7 @@ export type DownloadedVersions = {
 
 // ── V1 types (backwards compatibility) ──────────────────────────────
 
-export type DownloadedVersionEntryV1 = {
+type DownloadedVersionEntryV1 = {
   fileName?: string;
   updatedAt?: string;
   postProcessHash?: string;

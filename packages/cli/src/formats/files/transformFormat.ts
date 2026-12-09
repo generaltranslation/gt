@@ -12,7 +12,7 @@ import { isSupportedFileFormatTransform } from 'generaltranslation/internal';
 const fileFormatValues = new Set<string>(Object.values(FILE_FORMATS));
 
 /** Narrows a user-supplied string to a FileFormat the API contract knows. */
-export function isFileFormat(value: string): value is FileFormat {
+function isFileFormat(value: string): value is FileFormat {
   return fileFormatValues.has(value);
 }
 
@@ -192,18 +192,6 @@ export function replaceFileExtensionForFormat(
   return /\.[^/.]+$/.test(filePath)
     ? filePath.replace(/\.[^/.]+$/, `.${extension}`)
     : `${filePath}.${extension}`;
-}
-
-/**
- * Detects whether any configured format transform changes the output file type.
- */
-export function hasNonIdentityFileFormatTransform(settings: Settings): boolean {
-  return Object.entries(settings.files?.transformFormats || {}).some(
-    ([fileType, transformFormat]) =>
-      transformFormat &&
-      CONFIG_FILE_TYPE_TO_FILE_FORMAT[fileType as SupportedFileExtension] !==
-        transformFormat
-  );
 }
 
 /**

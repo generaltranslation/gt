@@ -66,7 +66,6 @@
   },
   "devDependencies": {
     "@payloadcms/db-sqlite": "4.0.0-beta.6",
-    "@payloadcms/next": "4.0.0-beta.6",
     "@payloadcms/richtext-lexical": "4.0.0-beta.6",
     "@payloadcms/ui": "4.0.0-beta.6",
     "@types/react": "19.2.14",

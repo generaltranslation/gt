@@ -48,7 +48,7 @@ export type ModuleSummary<Names extends AnyNameList = NameList> = {
 };
 
 /** Where a module's `SitePositions` are in the buffer of `forThreads`, in numbers. */
-export type SharedSitesPlace = { at: number; length: number };
+type SharedSitesPlace = { at: number; length: number };
 
 /**
  * The names a module exports, `export *` aside, and the files of its
