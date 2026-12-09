@@ -14,13 +14,13 @@
     "@tanstack/react-router": "catalog:",
     "@tanstack/react-start": "catalog:",
     "gt-tanstack-start": "workspace:*",
-    "react": "^19.2.4",
-    "react-dom": "^19.2.4"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@types/node": "^20",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.0.2",
     "typescript": "^5",
     "vite": "^8.0.16"
