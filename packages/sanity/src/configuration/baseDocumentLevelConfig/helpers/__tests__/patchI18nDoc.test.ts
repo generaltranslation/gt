@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import type { SanityClient } from 'sanity';
+import type { SanityClient, SanityDocument } from 'sanity';
 import { pluginConfig } from '../../../../adapter/core';
+import { BaseDocumentMerger } from '../../../../serialization/BaseDocumentMerger';
 import { patchI18nDoc } from '../patchI18nDoc';
 
 describe('patchI18nDoc', () => {
@@ -48,6 +49,141 @@ describe('patchI18nDoc', () => {
         title: 'Acerca de',
         slug: { _type: 'slug', current: 'custom-spanish-slug' },
       }),
+    });
+  });
+
+  describe('re-import over an existing translation', () => {
+    const image = (ref: string) => ({
+      _type: 'image',
+      asset: { _type: 'reference', _ref: ref },
+    });
+    const file = (ref: string) => ({
+      _type: 'file',
+      asset: { _type: 'reference', _ref: ref },
+    });
+    const block = (key: string, text: string, href: string) => ({
+      _key: key,
+      _type: 'block',
+      children: [{ _key: `${key}-span`, _type: 'span', text, marks: ['l1'] }],
+      markDefs: [{ _key: 'l1', _type: 'link', href }],
+    });
+
+    const reimport = async (
+      source: Record<string, unknown>,
+      translatedFields: Record<string, unknown>,
+      existing: Record<string, unknown>
+    ) => {
+      vi.spyOn(pluginConfig, 'getSkipFields').mockReturnValue([]);
+      vi.spyOn(pluginConfig, 'getDedupeFields').mockReturnValue([]);
+      const commit = vi.fn().mockResolvedValue({});
+      const patch = vi.fn().mockReturnValue({ commit });
+      const sourceDocument = { _id: 'doc-1', _type: 'page', ...source };
+      await patchI18nDoc(
+        'doc-1',
+        'drafts.doc-1-fr',
+        sourceDocument,
+        BaseDocumentMerger.documentLevelMerge(
+          translatedFields,
+          sourceDocument as unknown as SanityDocument
+        ),
+        translatedFields,
+        { patch } as unknown as SanityClient,
+        { _id: 'drafts.doc-1-fr', _type: 'page', ...existing }
+      );
+      return patch.mock.calls[0]![1].set as Record<string, unknown>;
+    };
+
+    test('keeps top-level images and files set on the translation', async () => {
+      vi.spyOn(pluginConfig, 'getIgnoreFields').mockReturnValue([]);
+
+      const set = await reimport(
+        {
+          title: 'Whitepaper',
+          heroImage: image('image-en'),
+          download: file('file-en'),
+        },
+        { title: 'Livre blanc révisé' },
+        {
+          title: 'Livre blanc',
+          heroImage: image('image-fr'),
+          download: file('file-fr'),
+        }
+      );
+
+      expect(set).toMatchObject({
+        title: 'Livre blanc révisé',
+        heroImage: image('image-fr'),
+        download: file('file-fr'),
+      });
+    });
+
+    test('keeps values nested in objects and keyed array items', async () => {
+      vi.spyOn(pluginConfig, 'getIgnoreFields').mockReturnValue([]);
+
+      const set = await reimport(
+        {
+          hero: { _type: 'hero', heading: 'Agents', image: image('image-en') },
+          sections: [
+            { _key: 'a', _type: 'cta', label: 'Download', asset: file('a-en') },
+            { _key: 'b', _type: 'media', image: image('b-en') },
+            { _key: 'c', _type: 'cta', label: 'New', asset: file('c-en') },
+          ],
+        },
+        {
+          hero: { _type: 'hero', heading: 'Agents révisés' },
+          sections: [
+            { _key: 'a', _type: 'cta', label: 'Télécharger' },
+            { _key: 'c', _type: 'cta', label: 'Nouveau' },
+          ],
+        },
+        {
+          hero: { _type: 'hero', heading: 'Agents', image: image('image-fr') },
+          sections: [
+            { _key: 'removed', _type: 'media', image: image('removed-fr') },
+            { _key: 'a', _type: 'cta', label: 'Download', asset: file('a-fr') },
+            { _key: 'b', _type: 'media', image: image('b-fr') },
+          ],
+        }
+      );
+
+      expect(set.hero).toEqual({
+        _type: 'hero',
+        heading: 'Agents révisés',
+        image: image('image-fr'),
+      });
+      expect(set.sections).toEqual([
+        { _key: 'a', _type: 'cta', label: 'Télécharger', asset: file('a-fr') },
+        { _key: 'b', _type: 'media', image: image('b-fr') },
+        { _key: 'c', _type: 'cta', label: 'Nouveau', asset: file('c-en') },
+      ]);
+    });
+
+    test('keeps link targets set on translated rich text', async () => {
+      vi.spyOn(pluginConfig, 'getIgnoreFields').mockReturnValue([]);
+
+      const set = await reimport(
+        { body: [block('p1', 'Read more', '/en/report.pdf')] },
+        { body: [block('p1', 'En savoir plus', '/en/report.pdf')] },
+        { body: [block('p1', 'Lire la suite', '/fr/rapport.pdf')] }
+      );
+
+      expect(set.body).toEqual([
+        block('p1', 'En savoir plus', '/fr/rapport.pdf'),
+      ]);
+    });
+
+    test('still copies ignoreFields from the source', async () => {
+      vi.spyOn(pluginConfig, 'getIgnoreFields').mockReturnValue([
+        { fields: [{ property: '$.heroImage' }] },
+      ]);
+
+      const set = await reimport(
+        { title: 'Whitepaper', heroImage: image('image-en') },
+        { title: 'Livre blanc' },
+        { title: 'Livre blanc', heroImage: image('image-fr') }
+      );
+
+      expect(set.heroImage).toEqual(image('image-en'));
     });
   });
 

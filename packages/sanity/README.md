@@ -126,6 +126,15 @@ semantics). The legacy `localize: false` field property is still supported. For 
 cross-document rules (e.g. slug deduplication), the plugin-level
 `ignoreFields` / `skipFields` / `dedupeFields` options remain available.
 
+## Localized Images and Files
+
+Importing into a translated document that already exists only updates the
+translated text. Images, files, link targets and any other value that was not
+translated stay as they are on the translated document, so assets swapped in
+for a locale survive later imports. Fields and array items the translated
+document does not have yet are copied from the source. To always copy a field
+from the source instead, list it in `ignoreFields`.
+
 ## Preserving Edits to Translations
 
 Translated content often gets touched up in the Studio after it comes back from

@@ -8,6 +8,7 @@ import {
   forEachMatchingField,
 } from '../../../utils/applyDocuments';
 import { pluginConfig } from '../../../adapter/core';
+import { keepLocalizedValues } from '../../../utils/keepLocalizedValues';
 import { getPublishedId } from '../../../utils/documentIds';
 
 const SYSTEM_FIELDS = ['_id', '_rev', '_updatedAt', 'language'];
@@ -24,11 +25,15 @@ export async function patchI18nDoc(
   client: SanityClient,
   existingDocument?: SanityDocumentLike
 ): Promise<void> {
+  const localizedDocument = existingDocument
+    ? keepLocalizedValues(mergedDocument, translatedFields, existingDocument)
+    : mergedDocument;
   const cleanedMerge: Record<string, unknown> = {};
-  Object.entries(mergedDocument).forEach(([key, value]) => {
+  Object.entries(localizedDocument).forEach(([key, value]) => {
     if (
-      //only patch those fields that had translated strings
-      key in translatedFields &&
+      //only patch fields that had translated strings or are kept from the i18n doc
+      (key in translatedFields ||
+        (existingDocument && key in existingDocument)) &&
       //don't overwrite any existing system values on the i18n doc
       !isSystemField(key)
     ) {
