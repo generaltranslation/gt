@@ -7,7 +7,6 @@
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
     "noEmit": true,
-    "noUncheckedIndexedAccess": true,
     "types": ["node"]
   },
   "include": ["src/**/*", "__tests__/**/*"]

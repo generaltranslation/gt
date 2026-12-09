@@ -10,8 +10,7 @@
     "jsx": "react-jsx",
     "outDir": "./dist",
     "rootDir": "./src",
-    "composite": true,
-    "noUncheckedIndexedAccess": true
+    "composite": true
   },
   "include": ["src/**/*", "../i18n/src/msg/__tests__"],
   "exclude": ["**/*.test.ts"],

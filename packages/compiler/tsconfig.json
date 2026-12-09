@@ -8,7 +8,6 @@
     "sourceMap": true,
     "declarationMap": true,
     "jsx": "react-jsx",
-    "noUncheckedIndexedAccess": true,
     "outDir": "./dist",
     "rootDir": "./src"
   },

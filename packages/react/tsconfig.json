@@ -9,8 +9,7 @@
     "jsx": "react-jsx",
     "outDir": "./dist",
     "rootDir": "./src",
-    "composite": true,
-    "noUncheckedIndexedAccess": true
+    "composite": true
   },
   "include": ["src/**/*"],
   "exclude": ["**/*.test.ts"],

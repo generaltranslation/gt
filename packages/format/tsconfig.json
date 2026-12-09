@@ -4,7 +4,6 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "composite": true,
-    "noUncheckedIndexedAccess": true,
     "stripInternal": true,
     "outDir": "./dist",
     "rootDir": "./src",

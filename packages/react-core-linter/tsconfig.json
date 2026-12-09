@@ -1,7 +1,6 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "noUncheckedIndexedAccess": true,
     "target": "ES2020",
     "module": "Node16",
     "moduleResolution": "node16",
