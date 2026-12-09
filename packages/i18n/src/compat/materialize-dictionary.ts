@@ -5,12 +5,7 @@ import {
   getDictionaryEntry,
   isDictionaryValue,
 } from './dictionary-helpers';
-import type {
-  Dictionary,
-  DictionaryEntry,
-  DictionaryKey,
-  DictionaryValue,
-} from './types';
+import type { DictionaryEntry, DictionaryKey, DictionaryValue } from './types';
 
 type TranslateDictionaryEntry = (
   key: DictionaryKey,
