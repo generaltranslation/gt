@@ -17,6 +17,8 @@ const packageWorkspace = {
   ...packageProject,
   entry: ['**/*.type-test.{ts,tsx}'],
 };
+// A trailing `!` ignores in production mode only; strict mode accepts only required peers for types in built declarations, and this is an optional one.
+const reactTypes = '@types/react!';
 
 const config: KnipConfig = {
   ignoreWorkspaces: [
@@ -49,11 +51,17 @@ const config: KnipConfig = {
       ...packageProject,
       // Standalone binary entries used by scripts/build-exe.sh and scripts/prepare-binary-release.js.
       entry: ['src/bin/bin-{entry,main}.ts!'],
+      // Formats output with the project's own copy when it has one.
+      ignoreDependencies: ['prettier!', 'eslint!'],
     },
     'packages/next': {
       ...packageProject,
       // Next.js aliases server-only to its own compiled copy in every bundling layer; src/config.ts loads the compiler with require, which only production mode misses.
-      ignoreDependencies: ['server-only', '@generaltranslation/compiler!'],
+      ignoreDependencies: [
+        'server-only',
+        '@generaltranslation/compiler!',
+        reactTypes,
+      ],
     },
     'packages/paraglide-js': {
       ...packageProject,
@@ -66,15 +74,29 @@ const config: KnipConfig = {
         '@vue/language-plugin-pug',
       ],
     },
+    'packages/payload': {
+      ...packageProject,
+      // A documented requirement that the plugin never imports.
+      ignoreDependencies: ['@payloadcms/next!', reactTypes],
+    },
     'packages/python-extractor': {
       ...packageProject,
       // tsdown copies its grammar WASM into dist.
       ignoreDependencies: ['tree-sitter-python'],
     },
+    'packages/react': {
+      ...packageWorkspace,
+      // vite is an optional peer, for the gt-react/vite entry.
+      ignoreDependencies: ['vite!', reactTypes],
+    },
+    'packages/react-core': {
+      ...packageProject,
+      ignoreDependencies: [reactTypes],
+    },
     'packages/react-native': {
       ...packageWorkspace,
-      // The Babel plugin injects these polyfill imports into the app entry.
-      ignoreDependencies: [/^@formatjs\//],
+      // The Babel plugin injects the polyfill imports into the app entry, and its own types import Babel's.
+      ignoreDependencies: [/^@formatjs\//, '@types/babel__core!', reactTypes],
     },
     'packages/react-core-linter': {
       ...packageProject,
@@ -90,13 +112,20 @@ const config: KnipConfig = {
       entry: ['e2e/harness/*.mjs'],
       // Served by the e2e harness server and imported inside the browser page.
       ignoreUnresolved: ['/rrweb-record/record.js'],
+      // The rrweb packages are optional peers, one per entry; tsdown bundles morphdom into dist.
+      ignoreDependencies: [
+        '@rrweb/record!',
+        '@rrweb/replay!',
+        'morphdom!',
+        reactTypes,
+      ],
     },
     'packages/sanity': {
       ...packageProject,
       // pkg-utils config, the Sanity v2 incompatibility shim referenced by sanity.json, and `sanity exec` scripts.
       entry: ['package.config.mts', 'v2-incompatible.cjs!', 'scripts/*.ts'],
       // Referenced by the package.json `browserslist` field.
-      ignoreDependencies: ['@sanity/browserslist-config'],
+      ignoreDependencies: ['@sanity/browserslist-config', reactTypes],
     },
     'packages/svelte-extractor': {
       ...packageProject,
@@ -109,8 +138,8 @@ const config: KnipConfig = {
     },
     'packages/tanstack-start': {
       ...packageProject,
-      // Loaded with createRequire in src/plugin/compiler.ts.
-      ignoreDependencies: ['@generaltranslation/compiler'],
+      // The compiler is loaded with createRequire in src/plugin/compiler.ts; vite is an optional peer, for the plugin entry.
+      ignoreDependencies: ['@generaltranslation/compiler', 'vite!', reactTypes],
     },
     'packages/vue-extractor': {
       ...packageProject,
