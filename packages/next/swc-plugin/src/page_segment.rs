@@ -5,8 +5,8 @@ use swc_core::common::{SyntaxContext, DUMMY_SP};
 use swc_core::ecma::visit::{Visit, VisitWith};
 use swc_core::ecma::{ast::*, atoms::Atom};
 
-/// The `pageSegments` plugin option: wrap each server page of the App Router
-/// in gt-next's `GtSegment`.
+/// The `pageSegments` plugin option: wrap each server page of the App Router,
+/// and each layout below a root layout, in gt-next's `GtSegment`.
 #[derive(Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct PageSegmentsConfig {
@@ -14,7 +14,7 @@ pub struct PageSegmentsConfig {
   pub root: String,
   /// The App Router directory from the project directory: `app` or `src/app`.
   pub app_dir: String,
-  /// The page files of the app directory from the project directory.
+  /// The page and layout files to wrap, from the project directory.
   pub pages: HashSet<String>,
   /// The `pageExtensions` of the Next.js config.
   pub page_extensions: Vec<String>,
@@ -58,7 +58,12 @@ fn page_id_from_project(relative: &str, config: &PageSegmentsConfig) -> Option<S
   if directory.split('/').any(|segment| segment.starts_with('_')) {
     return None;
   }
-  let extension = basename.strip_prefix("page.")?;
+  let (kind, extension) = ["page", "layout"].iter().find_map(|kind| {
+    basename
+      .strip_prefix(kind)?
+      .strip_prefix('.')
+      .map(|extension| (*kind, extension))
+  })?;
   if !config
     .page_extensions
     .iter()
@@ -67,14 +72,14 @@ fn page_id_from_project(relative: &str, config: &PageSegmentsConfig) -> Option<S
     return None;
   }
   Some(if directory.is_empty() {
-    "app/page".to_string()
+    format!("app/{kind}")
   } else {
-    format!("app/{directory}/page")
+    format!("app/{directory}/{kind}")
   })
 }
 
-/// The id of a page file of the App Router, as Turbopack names its entry:
-/// `app/` and its path in the app directory, without the extension.
+/// The id of a page or layout file of the App Router, as Turbopack names its
+/// entry: `app/` and its path in the app directory, without the extension.
 pub fn page_id(filename: &str, cwd: &str, config: &PageSegmentsConfig) -> Option<String> {
   let relative = project_relative_path(filename, &config.root, cwd)?;
   let id = page_id_from_project(&relative, config)?;
@@ -447,6 +452,7 @@ mod tests {
     "app/page.js",
     "app/page.tsx",
     "app/orders/page.tsx",
+    "app/orders/layout.tsx",
     "app/orders/page.page.tsx",
     "app/page.page.tsx",
     "app/orders/page.mdx",
@@ -775,6 +781,19 @@ mod tests {
   }
 
   #[test]
+  fn wraps_a_layout_below_the_root_layout() {
+    let layout = read_wrapped_page(&transformed(
+      "export default function Layout({ children }) { return <section>{children}</section>; }",
+      "/repo/apps/web/app/orders/layout.tsx",
+      Some(&app()),
+    ));
+    assert_eq!(
+      layout.map(|layout| layout.id),
+      Some(format!("{ID_PREFIX}app/orders/layout"))
+    );
+  }
+
+  #[test]
   fn writes_the_file_name_it_received_beside_the_id() {
     for (filename, file) in [
       (
@@ -811,7 +830,7 @@ mod tests {
       (format!("\"use server\";\n{page}"), PAGE, app()),
       (
         page.to_string(),
-        "/repo/apps/web/app/orders/layout.tsx",
+        "/repo/apps/web/app/layout.tsx",
         app(),
       ),
       (
@@ -898,6 +917,14 @@ mod tests {
     };
     for (filename, cwd, config, id) in [
       (PAGE, CWD, app(), Some("app/orders/page")),
+      (
+        "/repo/apps/web/app/orders/layout.tsx",
+        CWD,
+        app(),
+        Some("app/orders/layout"),
+      ),
+      // a root layout, which the config leaves out of the files to wrap
+      ("/repo/apps/web/app/layout.tsx", CWD, app(), None),
       ("/repo/apps/web/app/page.js", CWD, app(), Some("app/page")),
       (
         "repo/apps/web/app/(shop)/cart/page.tsx",

@@ -36,5 +36,10 @@
     "c": "Ce paragraphe est traduit dans une route parallèle à côté d’une page statique.",
     "i": 1,
     "t": "p"
+  },
+  "7e80559c41c7a4bf": {
+    "c": "Ce paragraphe est traduit dans un composant client d’une mise en page.",
+    "i": 1,
+    "t": "p"
   }
 }

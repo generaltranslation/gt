@@ -41,38 +41,38 @@ export type BaseWithGTConfigProps = MiddlewareConfig &
      * components the translations of `<T>` that only server components render.
      * Needs `experimentalCompilerOptions.type` `'swc'` (next@16.1.0+) with
      * `compileTimeHash` on; any other compiler warns and sends every
-     * translation. `true` or an object turns it on. A `<T>` in a client component must
-     * be one the GT compiler hashes, `T` imported directly from `gt-next` and
-     * written as JSX; otherwise its translation can be left out when a server
-     * component renders the same content.
+     * translation. A `<T>` in a client component must be one the GT compiler
+     * hashes, `T` imported directly from `gt-next` and written as JSX;
+     * otherwise its translation can be left out when a server component
+     * renders the same content.
      *
-     * A Turbopack production build also sends some translations with the
-     * page that uses them instead of from the root layout's `GTProvider`. The
-     * SWC plugin wraps a server `page` file in a `GtSegment` when its default
-     * export is a function written in that file (a function declaration it
-     * never reassigns, an arrow or function expression, or the name of one
-     * declared there with `function`, `const` or `let`) and it exports no
-     * `dynamic` other than the literal `'auto'` or `'force-dynamic'`;
-     * `'use client'` pages and `page` files in private folders (`_lib`) are
-     * not wrapped. The build then places
-     * the translation of a compiled client `<T>` with each page that uses it
-     * only when those pages' entries alone load every client chunk holding
-     * it, they number fewer than `hoistThreshold`, and each page's wrapper is
-     * found in the server files of every route that renders the page; every
-     * other translation stays with the root layout. So does every translation
-     * of a page that can render with a `page`, `layout`, `default` or
-     * `template` file exporting `dynamic` other than the literal `'auto'` or
-     * `'force-dynamic'`, which can make it static; other pages still place
-     * theirs.
-     * A component loaded with `next/dynamic` from a server component of one
-     * page can be placed with that page, while chunks loaded lazily on the
-     * client stay with the root layout. A webpack build, `next dev`, a static
-     * export, and a build with `cacheComponents` or `experimental.useCache`
-     * place none.
+     * A Turbopack production build also sends a translation with the page or
+     * layout that uses it instead of from the root layout's `GTProvider`. The
+     * SWC plugin wraps a server `page` file, and a `layout` file below the
+     * root layout, in a `GtSegment` when its default export is a function
+     * written in that file (a function declaration it never reassigns, an
+     * arrow or function expression, or the name of one declared there with
+     * `function`, `const` or `let`) and it exports no `dynamic` other than the
+     * literal `'auto'` or `'force-dynamic'`; `'use client'` files and files in
+     * private folders (`_lib`) are not wrapped. Each wrapped page or layout
+     * then sends the translations of the compiled client `<T>` in the client
+     * chunks its own entry loads, less those a wrapped layout around it
+     * already sends, so pages that share a component each send its
+     * translations. What any other file of a segment loads, such as `error`,
+     * `loading`, `template`, `not-found` or `default`, or a page that is not
+     * wrapped, is sent by the nearest wrapped layout around it. Every other
+     * translation stays with the root layout: those of the root layout
+     * itself, of chunks loaded lazily on the client, and of a page, and the
+     * layouts around it, that can render with a `page`, `layout`, `default`
+     * or `template` file exporting `dynamic` other than the literal `'auto'`
+     * or `'force-dynamic'`, which can make it static. A component loaded
+     * with `next/dynamic` from a server component is sent with the page or
+     * layout that loads it. A webpack build, `next dev`, a static export, and
+     * a build with `cacheComponents` or `experimental.useCache` wrap nothing.
      *
      * Known limitation: an unhashed client `<T>` can also lose its
-     * translation when a compiled `<T>` with the same content is placed with
-     * another page.
+     * translation when a compiled `<T>` with the same content is sent with
+     * another page or layout.
      */
     experimentalSplitTranslations?: InferInput<
       typeof WithGTConfigPropsSchema

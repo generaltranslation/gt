@@ -7,5 +7,5 @@ export const SERVER_ONLY_HASHES_PLACEHOLDER =
   '__gt_next_server_only_hashes_q7Zk2W__[]';
 export const PAGE_HASHES_PLACEHOLDER = '__gt_next_page_hashes_q7Zk2W__[]';
 
-/** Starts the id the SWC plugin gives the GtSegment of each page it wraps. */
+/** Starts the id the SWC plugin gives the GtSegment of each page and layout it wraps. */
 export const PAGE_ID_PREFIX = 'gt-next-page:';

@@ -10,16 +10,16 @@ import { getPageHashes } from './splitTranslations';
 const FAILED_LOAD: Content = [];
 
 export type GtSegmentProps = {
-  /** The id the SWC plugin gives the page it wraps. */
+  /** The id the SWC plugin gives the page or layout it wraps. */
   id: string;
-  /** The file the SWC plugin wrapped, which the build matches to the page's entry. */
+  /** The file the SWC plugin wrapped, which the build matches to its entry. */
   file?: string;
   children?: ReactNode;
 };
 
 /**
- * Sends the client components of a page the translations the build placed
- * with that page instead of with the root GTProvider.
+ * Sends the client components of a page or layout the translations the build
+ * placed with it instead of with the root GTProvider.
  */
 export async function GtSegment({ id, children }: GtSegmentProps) {
   const hashes = getPageHashes(id);

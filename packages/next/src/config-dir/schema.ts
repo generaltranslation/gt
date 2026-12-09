@@ -4,14 +4,10 @@ import {
   array,
   boolean,
   description,
-  integer,
   looseObject,
-  minValue,
-  number,
   optional,
   pipe,
   record,
-  strictObject,
   string,
   union,
 } from 'valibot';
@@ -95,23 +91,7 @@ export const GTNextConfigSchema = looseObject({
 /** withGTConfig() props: the file's keys and the props the file cannot set. */
 export const WithGTConfigPropsSchema = looseObject({
   ...GTNextConfigSchema.entries,
-  experimentalSplitTranslations: optional(
-    union([
-      boolean(),
-      strictObject({
-        hoistThreshold: optional(
-          pipe(
-            number(),
-            integer(),
-            minValue(2),
-            description(
-              'How many pages must use a client <T> translation before it is sent from the root layout instead of with each of those pages. Default: 2.'
-            )
-          )
-        ),
-      }),
-    ])
-  ),
+  experimentalSplitTranslations: optional(boolean()),
 });
 
 /** Options only gt-next reads, from gt.config.json or withGTConfig(). */
