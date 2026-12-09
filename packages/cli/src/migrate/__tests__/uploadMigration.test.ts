@@ -4,39 +4,45 @@ import type { Settings } from '../../types/index.js';
 import { TEMPLATE_FILE_ID, TEMPLATE_FILE_NAME } from '../../utils/constants.js';
 import {
   getSeedVersionId,
+  serializeTranslations,
   uploadMigration,
   type MigrationUploadClient,
 } from '../uploadMigration.js';
 
 const calls = vi.hoisted(() => [] as unknown[][]);
+const stepSettings = vi.hoisted(() => [] as unknown[]);
+const realSourceFails = vi.hoisted(() => ({ value: false }));
 
 vi.mock('../../workflows/steps/UploadSourcesStep.js', () => ({
   UploadSourcesStep: vi.fn(() => ({
     run: vi.fn(async ({ files }: { files: FileToUpload[] }) => {
-      calls.push(['sources', files.map((file) => file.versionId)]);
-      return files;
+      calls.push(['source step', files.map((file) => file.versionId)]);
+      return realSourceFails.value ? [] : files;
     }),
   })),
 }));
 
 vi.mock('../../workflows/steps/UploadTranslationsStep.js', () => ({
-  UploadTranslationsStep: vi.fn(() => ({
-    run: vi.fn(
-      async ({
-        files,
-      }: {
-        files: { source: FileToUpload; translations: FileToUpload[] }[];
-      }) => {
-        calls.push([
-          'translations with lockfile',
-          files.flatMap(({ translations }) =>
-            translations.map((t) => `${t.versionId}:${t.locale}`)
-          ),
-        ]);
-        return [];
-      }
-    ),
-  })),
+  UploadTranslationsStep: vi.fn((_project: unknown, settings: unknown) => {
+    stepSettings.push(settings);
+    return {
+      run: vi.fn(
+        async ({
+          files,
+        }: {
+          files: { source: FileToUpload; translations: FileToUpload[] }[];
+        }) => {
+          calls.push([
+            'translations with lockfile',
+            files.flatMap(({ translations }) =>
+              translations.map((t) => `${t.versionId}:${t.locale}`)
+            ),
+          ]);
+          return [];
+        }
+      ),
+    };
+  }),
 }));
 
 const branchData = {
@@ -50,51 +56,67 @@ const source: FileToUpload = {
   fileId: TEMPLATE_FILE_ID,
   versionId: 'version-new',
   locale: 'en',
-  content: JSON.stringify({ a: 'Save', b: 'Cancel' }),
+  content: JSON.stringify({ b: 'Save', a: 'Cancel' }),
 };
-const settings = { defaultLocale: 'en' } as Settings;
+const settings = { defaultLocale: 'en', _branchId: 'branch-old' } as Settings;
+const seed = getSeedVersionId('version-new');
 
-function createProject(
-  existing: 'found' | 'pending' | 'not_found' = 'not_found',
-  failUploads = false
-) {
-  const uploaded: { versionId: string; locale: string; content: unknown }[] =
-    [];
+function createProject({
+  seedSource = 'succeeded',
+  seedTranslations = 'succeeded',
+}: {
+  seedSource?: 'succeeded' | 'failed';
+  seedTranslations?: 'succeeded' | 'failed';
+} = {}) {
+  const requests: unknown[] = [];
+  const uploaded: { versionId: string; locale: string; content: string }[] = [];
   const project = {
-    queryFiles: vi.fn(async () => ({ results: [{ status: existing }] })),
+    uploadSourceFiles: vi.fn(
+      async (files: { source: FileToUpload }[], options: unknown) => {
+        requests.push(files, options);
+        calls.push(['seed source', files.map((file) => file.source.versionId)]);
+        return {
+          results: files.map(() => ({
+            status: seedSource,
+            ...(seedSource === 'failed' && { error: 'rejected' }),
+          })),
+        };
+      }
+    ),
     uploadTranslations: vi.fn(
       async (files: { translations: FileToUpload[] }[]) => {
+        requests.push(files);
         const translations = files.flatMap((file) => file.translations);
         calls.push([
           'translations without lockfile',
           translations.map((t) => `${t.versionId}:${t.locale}`),
         ]);
         uploaded.push(
-          ...translations.map((t) => ({
-            versionId: t.versionId,
-            locale: t.locale,
-            content: JSON.parse(t.content),
+          ...translations.map(({ versionId, locale, content }) => ({
+            versionId,
+            locale,
+            content,
           }))
         );
         return {
-          results: translations.map(() => ({
-            status: failUploads ? 'failed' : 'succeeded',
-          })),
+          results: translations.map(() => ({ status: seedTranslations })),
         };
       }
     ),
   } as unknown as MigrationUploadClient;
-  return { project, uploaded };
+  return { project, uploaded, requests };
 }
 
 beforeEach(() => {
   calls.length = 0;
+  stepSettings.length = 0;
+  realSourceFails.value = false;
 });
 
 describe('uploadMigration', () => {
   const translations = {
-    fr: { a: 'Enregistrer', b: 'Annuler' },
-    de: { a: 'Speichern' },
+    fr: { b: 'Enregistrer', a: 'Annuler' },
+    de: { b: 'Speichern' },
     ja: {},
   };
 
@@ -110,14 +132,14 @@ describe('uploadMigration', () => {
     });
     expect(plan).toEqual({ kind: 'direct', locales: ['fr'] });
     expect(calls).toEqual([
-      ['sources', ['version-new']],
+      ['source step', ['version-new']],
       ['translations with lockfile', ['version-new:fr']],
     ]);
+    expect(project.uploadSourceFiles).not.toHaveBeenCalled();
   });
 
   it('uploads a partly migrated locale only under a seed the current version follows', async () => {
     const { project, uploaded } = createProject();
-    const seed = getSeedVersionId('version-new');
     const plan = await uploadMigration({
       project,
       settings,
@@ -129,56 +151,26 @@ describe('uploadMigration', () => {
     expect(plan).toEqual({
       kind: 'seed',
       seedVersionId: seed,
-      locales: ['fr', 'de'],
+      locales: ['de'],
     });
     // The seed goes first, so the current version takes it as its previous version
     expect(calls).toEqual([
-      ['sources', [seed]],
-      ['translations without lockfile', [`${seed}:fr`, `${seed}:de`]],
-      ['sources', ['version-new']],
+      ['seed source', [seed]],
+      ['translations without lockfile', [`${seed}:de`]],
+      ['source step', ['version-new']],
       ['translations with lockfile', ['version-new:fr']],
     ]);
-    expect(uploaded).toContainEqual({
-      versionId: seed,
-      locale: 'de',
-      content: { a: 'Speichern' },
-    });
+    expect(uploaded).toEqual([
+      {
+        versionId: seed,
+        locale: 'de',
+        content: serializeTranslations({ b: 'Speichern' }),
+      },
+    ]);
   });
 
-  it('uploads nothing but the source when no locale has a translation', async () => {
+  it('uploads the seed source itself, so an existing seed becomes the branch head again', async () => {
     const { project } = createProject();
-    await uploadMigration({
-      project,
-      settings,
-      branchData,
-      source,
-      translations: { ja: {} },
-      completeLocales: [],
-    });
-    expect(calls).toEqual([['sources', ['version-new']]]);
-  });
-
-  it.each(['found', 'pending'] as const)(
-    'uploads only complete locales when the current version is already %s',
-    async (status) => {
-      const { project } = createProject(status);
-      const plan = await uploadMigration({
-        project,
-        settings,
-        branchData,
-        source,
-        translations,
-        completeLocales: ['fr'],
-      });
-      expect(plan).toEqual({ kind: 'existing', locales: ['fr'] });
-      expect(calls).toEqual([
-        ['translations with lockfile', ['version-new:fr']],
-      ]);
-    }
-  );
-
-  it('still uploads the current version when the seed translations fail', async () => {
-    const { project } = createProject('not_found', true);
     await uploadMigration({
       project,
       settings,
@@ -187,16 +179,102 @@ describe('uploadMigration', () => {
       translations,
       completeLocales: ['fr'],
     });
-    expect(calls.at(-2)).toEqual(['sources', ['version-new']]);
+    expect(project.uploadSourceFiles).toHaveBeenCalledWith(
+      [
+        {
+          source: expect.objectContaining({
+            fileId: TEMPLATE_FILE_ID,
+            versionId: seed,
+            branchId: 'branch-1',
+            locale: 'en',
+            content: source.content,
+          }),
+        },
+      ],
+      { sourceLocale: 'en' }
+    );
+  });
+
+  it.each([
+    [
+      'its source',
+      { seedSource: 'failed' as const },
+      [['seed source', [seed]]],
+    ],
+    [
+      'its translations',
+      { seedTranslations: 'failed' as const },
+      [
+        ['seed source', [seed]],
+        ['translations without lockfile', [`${seed}:de`]],
+      ],
+    ],
+  ])(
+    'stops before the current version when the seed fails on %s',
+    async (_name, failures, expectedCalls) => {
+      const { project } = createProject(failures);
+      const plan = await uploadMigration({
+        project,
+        settings,
+        branchData,
+        source,
+        translations,
+        completeLocales: ['fr'],
+      });
+      expect(plan).toEqual({ kind: 'failed' });
+      expect(calls).toEqual(expectedCalls);
+    }
+  );
+
+  it('uploads no translation when the current source fails', async () => {
+    realSourceFails.value = true;
+    const { project } = createProject();
+    const plan = await uploadMigration({
+      project,
+      settings,
+      branchData,
+      source,
+      translations: { fr: translations.fr },
+      completeLocales: ['fr'],
+    });
+    expect(plan).toEqual({ kind: 'failed' });
+    expect(calls).toEqual([['source step', ['version-new']]]);
+  });
+
+  it('uploads each translation as the file it writes, and records it on the current branch', async () => {
+    const { project } = createProject();
+    await uploadMigration({
+      project,
+      settings,
+      branchData,
+      source,
+      translations: { fr: translations.fr },
+      completeLocales: ['fr'],
+    });
+    expect(serializeTranslations(translations.fr)).toBe(
+      '{\n  "a": "Annuler",\n  "b": "Enregistrer"\n}'
+    );
+    expect(stepSettings).toEqual([
+      expect.objectContaining({ _branchId: 'branch-1' }),
+    ]);
+  });
+
+  it('never asks to translate again what is already translated', async () => {
+    const { project, requests } = createProject();
+    await uploadMigration({
+      project,
+      settings,
+      branchData,
+      source,
+      translations,
+      completeLocales: ['fr'],
+    });
+    expect(JSON.stringify(requests)).not.toContain('"force"');
   });
 
   it('gives each current version its own seed', () => {
-    expect(getSeedVersionId('version-new')).toBe(
-      getSeedVersionId('version-new')
-    );
-    expect(getSeedVersionId('version-new')).not.toBe(
-      getSeedVersionId('version-other')
-    );
-    expect(getSeedVersionId('version-new')).not.toBe('version-new');
+    expect(getSeedVersionId('version-new')).toBe(seed);
+    expect(getSeedVersionId('version-other')).not.toBe(seed);
+    expect(seed).not.toBe('version-new');
   });
 });

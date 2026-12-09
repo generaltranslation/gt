@@ -9,6 +9,7 @@ import { createInlineUpdates } from '../../react/parse/createInlineUpdates.js';
 import { createDictionaryUpdates } from '../../react/parse/createDictionaryUpdates.js';
 import { matchFiles } from '../../fs/matchFiles.js';
 import { Libraries } from '../../types/libraries.js';
+import { configureCustomMapping } from '../../utils/api.js';
 import type { GTParsingFlags } from '../../types/parsing.js';
 import legacySource from './fixtures/legacy/en.json' with { type: 'json' };
 import legacyFr from './fixtures/legacy/fr.json' with { type: 'json' };
@@ -366,6 +367,65 @@ describe('migrateCatalog', () => {
     expect(
       migrateCatalog(current, legacy('Un fichier'), ['fr']).locales.fr.rejected
     ).toEqual([
+      { hash, reason: expect.stringContaining('does not fit its source') },
+    ]);
+  });
+
+  it('trusts an unchanged hash even when the stored source differs in fields the hash ignores', () => {
+    const jsxHash = hashSource({ source: 'Shared', dataFormat: 'JSX' });
+    const current: CurrentCatalog = {
+      entries: { [jsxHash]: 'Shared' },
+      metadata: { [jsxHash]: { dataFormat: 'JSX' } },
+    };
+    const migration = migrateCatalog(
+      current,
+      {
+        source: { [jsxHash]: { c: 'Shared', i: 1 } },
+        translations: { fr: { [jsxHash]: 'Partagé' } },
+      },
+      ['fr']
+    );
+    expect(migration.locales.fr.translations).toEqual({ [jsxHash]: 'Partagé' });
+  });
+
+  it('checks a translation with the canonical code of an aliased locale', () => {
+    configureCustomMapping({ french: { code: 'fr' } });
+    const source = [
+      ['count', 'plural', { one: [0, ' file'], other: [0, ' files'] }],
+    ];
+    const hash = treeHash(source);
+    const lacksMany = [
+      ['count', 'plural', { one: [0, ' fichier'], other: [0, ' fichiers'] }],
+    ];
+    const migration = migrateCatalog(
+      treeCatalog([{ source }]),
+      {
+        source: { [hash]: source },
+        translations: { french: { [hash]: lacksMany } },
+      },
+      ['french']
+    );
+    configureCustomMapping(undefined);
+    // French plural rules apply, which need `many`
+    expect(migration.locales.french.rejected).toEqual([
+      { hash, reason: expect.stringContaining('many') },
+    ]);
+  });
+
+  it('rejects a translation it cannot check instead of failing', () => {
+    const source = [
+      ['count', 'plural', { one: [0, ' file'], other: [0, ' files'] }],
+    ];
+    const hash = treeHash(source);
+    const migration = migrateCatalog(
+      treeCatalog([{ source }]),
+      {
+        source: { [hash]: source },
+        translations: { 'not a locale': { [hash]: source } },
+      },
+      ['not a locale']
+    );
+    expect(migration.locales['not a locale'].rejected).toEqual([
       { hash, reason: expect.stringContaining('does not fit its source') },
     ]);
   });

@@ -9,15 +9,14 @@ import {
   TEMPLATE_FILE_ID,
   TEMPLATE_FILE_NAME,
 } from '../../../utils/constants.js';
+import { hashStringSync } from '../../../utils/hash.js';
 import { handleMigrate, resolveLegacyVersion } from '../migrate.js';
 import { collectFiles } from '../../../formats/files/collectFiles.js';
 import { requireProject } from '../../../utils/api.js';
-import { uploadMigration } from '../../../migrate/uploadMigration.js';
-import { logErrorAndExit } from '../../../console/logging.js';
 import {
-  downloadLegacyCatalog,
-  parseGtJson,
-} from '../../../migrate/downloadLegacyCatalog.js';
+  serializeTranslations,
+  uploadMigration,
+} from '../../../migrate/uploadMigration.js';
 import {
   clearWarnings,
   recordWarning,
@@ -27,8 +26,14 @@ import { logger } from '../../../console/logger.js';
 vi.mock('../../../formats/files/collectFiles.js', () => ({
   collectFiles: vi.fn(),
 }));
-vi.mock('../../../utils/api.js', () => ({ requireProject: vi.fn() }));
-vi.mock('../../../migrate/uploadMigration.js', () => ({
+vi.mock('../../../utils/api.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../utils/api.js')>()),
+  requireProject: vi.fn(),
+}));
+vi.mock('../../../migrate/uploadMigration.js', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../../../migrate/uploadMigration.js')
+  >()),
   uploadMigration: vi.fn(async () => ({ kind: 'direct', locales: [] })),
 }));
 vi.mock('../../../workflows/steps/BranchStep.js', () => ({
@@ -107,32 +112,40 @@ const legacyTranslations: Record<string, Record<string, string>> = {
   },
   de: { [icuHash('Save')]: 'Speichern' },
 };
+const migratedFr = {
+  [treeHash('Save')]: 'Enregistrer',
+  [treeHash('Cancel', { context: 'button' })]: "N'annulez",
+};
+const migratedDe = { [treeHash('Save')]: 'Speichern' };
 
-function createProject(sourceStatus: 'ready' | 'not_found' = 'ready') {
-  const queryFilesContent = vi.fn(
-    async (
-      selectors: { locale?: string; versionId: string; branchId?: string }[]
-    ) => ({
-      results: selectors.map((selector) =>
-        selector.locale === undefined
-          ? sourceStatus === 'ready'
-            ? { status: 'ready', data: JSON.stringify(legacySource) }
-            : { status: 'not_found' }
-          : legacyTranslations[selector.locale]
-            ? {
-                status: 'ready',
-                // A translation may come wrapped
-                data: JSON.stringify({
-                  type: 'GTJSON',
-                  data: legacyTranslations[selector.locale],
-                }),
-              }
-            : { status: 'not_found' }
-      ),
-    })
-  );
-  vi.mocked(requireProject).mockReturnValue({ queryFilesContent } as never);
-  return { queryFilesContent };
+function createProject({
+  sourceStatus = 'ready',
+  currentVersion = 'not_found',
+}: {
+  sourceStatus?: 'ready' | 'not_found';
+  currentVersion?: 'found' | 'not_found';
+} = {}) {
+  const queryFilesContent = vi.fn(async (selectors: { locale?: string }[]) => ({
+    results: selectors.map((selector) => {
+      if (selector.locale === undefined) {
+        return sourceStatus === 'ready'
+          ? { status: 'ready', data: JSON.stringify(legacySource) }
+          : { status: 'not_found' };
+      }
+      const translation = legacyTranslations[selector.locale];
+      return translation
+        ? { status: 'ready', data: JSON.stringify(translation) }
+        : { status: 'not_found' };
+    }),
+  }));
+  const queryFiles = vi.fn(async () => ({
+    results: [{ status: currentVersion }],
+  }));
+  vi.mocked(requireProject).mockReturnValue({
+    queryFilesContent,
+    queryFiles,
+  } as never);
+  return { queryFilesContent, queryFiles };
 }
 
 function createSettings(overrides: Partial<Settings> = {}): Settings {
@@ -150,11 +163,33 @@ function createSettings(overrides: Partial<Settings> = {}): Settings {
   } as unknown as Settings;
 }
 
+const outputPath = (locale: string) =>
+  path.join(tempDir, `public/_gt/${locale}.json`);
 const readOutput = (locale: string) =>
-  fs.readFileSync(path.join(tempDir, `public/_gt/${locale}.json`), 'utf8');
+  fs.readFileSync(outputPath(locale), 'utf8');
+const writeOutput = (locale: string, content: string) => {
+  fs.mkdirSync(path.dirname(outputPath(locale)), { recursive: true });
+  fs.writeFileSync(outputPath(locale), content);
+};
+const writeLockfile = (
+  versionId: string,
+  translations: Record<string, { postProcessHash?: string }>
+) =>
+  fs.writeFileSync(
+    path.join(tempDir, 'gt-lock.json'),
+    JSON.stringify({
+      version: 2,
+      branchId: 'branch-lock',
+      entries: [{ fileId: TEMPLATE_FILE_ID, versionId, translations }],
+    })
+  );
+const readLockfileJson = () =>
+  JSON.parse(fs.readFileSync(path.join(tempDir, 'gt-lock.json'), 'utf8'));
 
 beforeEach(() => {
   tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gt-migrate-command-'));
+  // gt-lock.json is read from the working directory
+  vi.spyOn(process, 'cwd').mockReturnValue(tempDir);
   vi.mocked(collectFiles).mockResolvedValue({
     files: [currentSource()],
     reactComponents: 3,
@@ -164,12 +199,19 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
+  clearWarnings();
   fs.rmSync(tempDir, { recursive: true, force: true });
 });
 
 describe('handleMigrate', () => {
-  it('downloads the pinned version, writes the migrated files and uploads them', async () => {
+  it('downloads the pinned version, uploads the migrated translations and then writes them', async () => {
     const { queryFilesContent } = createProject();
+    vi.mocked(uploadMigration).mockImplementationOnce(async () => {
+      // Files are written only after the upload
+      expect(fs.existsSync(outputPath('fr'))).toBe(false);
+      return { kind: 'seed', seedVersionId: 'seed', locales: ['fr', 'de'] };
+    });
     const migration = await handleMigrate(
       {} as never,
       createSettings(),
@@ -196,43 +238,31 @@ describe('handleMigrate', () => {
       },
     ]);
     expect(migration?.unmatched).toHaveLength(1);
-
-    // Written as `gt translate` downloads: sorted keys, 2-space indent
-    const fr = {
-      [treeHash('Save')]: 'Enregistrer',
-      [treeHash('Cancel', { context: 'button' })]: "N'annulez",
-    };
-    expect(readOutput('fr')).toBe(
-      JSON.stringify(
-        Object.fromEntries(
-          Object.entries(fr).sort(([a], [b]) => (a < b ? -1 : 1))
-        ),
-        null,
-        2
-      )
-    );
-    expect(JSON.parse(readOutput('de'))).toEqual({
-      [treeHash('Save')]: 'Speichern',
-    });
-
-    expect(uploadMigration).toHaveBeenCalledTimes(1);
     const [{ source, translations, completeLocales, branchData }] =
       vi.mocked(uploadMigration).mock.calls[0];
     expect(source.versionId).toBe('version-new');
-    expect(translations).toEqual({
-      fr,
-      de: { [treeHash('Save')]: 'Speichern' },
-    });
+    expect(translations).toEqual({ fr: migratedFr, de: migratedDe });
     // `Hello, {name}` has values, so no locale is complete
     expect(completeLocales).toEqual([]);
     expect(branchData.currentBranch.id).toBe('branch-1');
+    // Written as `gt translate` downloads: sorted keys, 2-space indent
+    expect(readOutput('fr')).toBe(serializeTranslations(migratedFr));
+    expect(readOutput('de')).toBe(serializeTranslations(migratedDe));
   });
 
-  it('says so when part of the upload failed', async () => {
+  it('writes and uploads nothing when the current version is already uploaded', async () => {
+    createProject({ currentVersion: 'found' });
+    writeOutput('fr', '{"full":"translation"}');
+    await handleMigrate({} as never, createSettings(), library);
+    expect(uploadMigration).not.toHaveBeenCalled();
+    expect(readOutput('fr')).toBe('{"full":"translation"}');
+  });
+
+  it('writes nothing when the upload failed', async () => {
     createProject();
     vi.mocked(uploadMigration).mockImplementationOnce(async () => {
       recordWarning('failed_upload', TEMPLATE_FILE_NAME, 'rejected');
-      return { kind: 'seed', seedVersionId: 'seed', locales: ['fr'] };
+      return { kind: 'failed' };
     });
     const warn = vi.spyOn(logger, 'warn');
     const success = vi.spyOn(logger, 'success');
@@ -240,10 +270,19 @@ describe('handleMigrate', () => {
     expect(warn).toHaveBeenCalledWith(
       expect.stringContaining('were not uploaded')
     );
-    expect(success).not.toHaveBeenCalledWith(
-      expect.stringContaining('Uploaded')
+    expect(success).not.toHaveBeenCalled();
+    expect(fs.existsSync(outputPath('fr'))).toBe(false);
+  });
+
+  it('uploads nothing when no previous translation can be carried', async () => {
+    const { queryFiles } = createProject();
+    await handleMigrate(
+      {} as never,
+      createSettings({ locales: ['ja'] } as Partial<Settings>),
+      library
     );
-    clearWarnings();
+    expect(queryFiles).not.toHaveBeenCalled();
+    expect(uploadMigration).not.toHaveBeenCalled();
   });
 
   it('writes nothing and uploads nothing in a dry run', async () => {
@@ -259,10 +298,46 @@ describe('handleMigrate', () => {
   });
 
   it('writes the files without uploading with --no-upload', async () => {
-    createProject();
+    const { queryFiles } = createProject();
     await handleMigrate({ upload: false } as never, createSettings(), library);
-    expect(JSON.parse(readOutput('fr'))[treeHash('Save')]).toBe('Enregistrer');
+    expect(readOutput('fr')).toBe(serializeTranslations(migratedFr));
+    expect(queryFiles).not.toHaveBeenCalled();
     expect(uploadMigration).not.toHaveBeenCalled();
+  });
+
+  it('keeps a file gt-lock.json records for the current version, or with unrecorded changes', async () => {
+    createProject();
+    writeOutput('fr', 'current fr');
+    writeOutput('de', 'edited de');
+    writeLockfile('version-old', {
+      de: { postProcessHash: hashStringSync('downloaded de') },
+    });
+    await handleMigrate({ upload: false } as never, createSettings(), library);
+    expect(readOutput('fr')).toBe(serializeTranslations(migratedFr));
+    expect(readOutput('de')).toBe('edited de');
+
+    writeLockfile('version-new', {});
+    writeOutput('fr', 'current fr');
+    await handleMigrate({ upload: false } as never, createSettings(), library);
+    expect(readOutput('fr')).toBe('current fr');
+  });
+
+  it('drops the old version record of a file it rewrites from gt-lock.json', async () => {
+    createProject();
+    writeOutput('fr', 'downloaded fr');
+    writeLockfile('version-old', {
+      fr: { postProcessHash: hashStringSync('downloaded fr') },
+      de: { postProcessHash: hashStringSync('downloaded de') },
+    });
+    await handleMigrate(
+      { upload: false } as never,
+      createSettings({ locales: ['fr'] } as Partial<Settings>),
+      library
+    );
+    // `--save-local` would otherwise read the rewritten fr file as edits to version-old
+    expect(readLockfileJson().entries[0].translations).toEqual({
+      de: { postProcessHash: hashStringSync('downloaded de') },
+    });
   });
 
   it('does nothing when the messages did not change since the pinned version', async () => {
@@ -289,10 +364,10 @@ describe('handleMigrate', () => {
   });
 
   it('fails when the pinned version is not found', async () => {
-    createProject('not_found');
+    createProject({ sourceStatus: 'not_found' });
     await expect(
       handleMigrate({} as never, createSettings(), library)
-    ).rejects.toThrow(/version-old\) was not found/);
+    ).rejects.toThrow(/version-old\) was not found or could not be read/);
     expect(uploadMigration).not.toHaveBeenCalled();
   });
 
@@ -307,8 +382,20 @@ describe('handleMigrate', () => {
         } as Partial<Settings>),
         library
       )
-    ).rejects.toThrow(/No previous version/);
-    expect(logErrorAndExit).toHaveBeenCalled();
+    ).rejects.toThrow(
+      /No previous version of your messages was found to migrate from/
+    );
+  });
+
+  it('fails cleanly when the download fails', async () => {
+    vi.mocked(requireProject).mockReturnValue({
+      queryFilesContent: vi.fn(async () => {
+        throw new Error('HTTP 500');
+      }),
+    } as never);
+    await expect(
+      handleMigrate({} as never, createSettings(), library)
+    ).rejects.toThrow(/exit: .*version-old could not be downloaded/s);
   });
 });
 
@@ -334,93 +421,32 @@ describe('resolveLegacyVersion', () => {
       _versionId: undefined,
       _branchId: undefined,
     } as Partial<Settings>);
-    vi.spyOn(process, 'cwd').mockReturnValue(tempDir);
     expect(resolveLegacyVersion({}, settings)).toBeUndefined();
-    fs.writeFileSync(
-      path.join(tempDir, 'gt-lock.json'),
-      JSON.stringify({
-        version: 2,
-        branchId: 'branch-lock',
-        entries: [
-          {
-            fileId: TEMPLATE_FILE_ID,
-            versionId: 'version-lock',
-            translations: {},
-          },
-        ],
-      })
-    );
+    writeLockfile('version-lock', {});
     expect(resolveLegacyVersion({}, settings)).toEqual({
       versionId: 'version-lock',
       branchId: 'branch-lock',
     });
-    vi.mocked(process.cwd).mockRestore();
   });
-});
 
-describe('downloadLegacyCatalog', () => {
-  it('leaves out a locale with no translation', async () => {
-    const { queryFilesContent } = createProject();
-    const catalog = await downloadLegacyCatalog(
-      { queryFilesContent } as never,
-      { versionId: 'version-old' },
-      ['fr', 'ja']
+  it('reads the --from-branch entry of a gt-lock.json with several branches', () => {
+    const settings = createSettings({
+      _versionId: undefined,
+      _branchId: undefined,
+    } as Partial<Settings>);
+    fs.writeFileSync(
+      path.join(tempDir, 'gt-lock.json'),
+      JSON.stringify({
+        version: 1,
+        entries: {
+          'branch-a': { [TEMPLATE_FILE_ID]: { 'version-a': {} } },
+          'branch-b': { [TEMPLATE_FILE_ID]: { 'version-b': {} } },
+        },
+      })
     );
-    expect(catalog).toEqual({
-      source: legacySource,
-      translations: { fr: legacyTranslations.fr },
+    expect(resolveLegacyVersion({ fromBranch: 'branch-b' }, settings)).toEqual({
+      versionId: 'version-b',
+      branchId: 'branch-b',
     });
-  });
-
-  it('reads a file too large to return inline through its download link', async () => {
-    const queryFilesContent = vi.fn(async () => ({
-      results: [
-        { status: 'ready', data: null, downloadUrl: 'https://download/source' },
-        { status: 'ready', data: null, downloadUrl: 'https://download/fr' },
-      ],
-    }));
-    const contents: Record<string, unknown> = {
-      'https://download/source': legacySource,
-      'https://download/fr': legacyTranslations.fr,
-    };
-    const fetchFileDownload = vi.fn(
-      async (url: string) => new Response(JSON.stringify(contents[url])).body!
-    );
-    expect(
-      await downloadLegacyCatalog(
-        { queryFilesContent, fetchFileDownload } as never,
-        { versionId: 'version-old' },
-        ['fr']
-      )
-    ).toEqual({
-      source: legacySource,
-      translations: { fr: legacyTranslations.fr },
-    });
-  });
-
-  it('treats a pending translation as missing', async () => {
-    const queryFilesContent = vi.fn(async () => ({
-      results: [
-        { status: 'ready', data: JSON.stringify(legacySource) },
-        { status: 'pending', data: null },
-      ],
-    }));
-    expect(
-      await downloadLegacyCatalog(
-        { queryFilesContent } as never,
-        { versionId: 'version-old' },
-        ['fr']
-      )
-    ).toEqual({ source: legacySource, translations: {} });
-  });
-});
-
-describe('parseGtJson', () => {
-  it.each([
-    ['flat', '{"a":"Save"}', { a: 'Save' }],
-    ['wrapped', '{"type":"GTJSON","data":{"a":"Save"}}', { a: 'Save' }],
-    ['not an object', '["Save"]', {}],
-  ])('reads %s content', (_name, content, expected) => {
-    expect(parseGtJson(content)).toEqual(expected);
   });
 });

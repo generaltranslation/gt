@@ -1,16 +1,16 @@
-import { isDeepStrictEqual } from 'node:util';
 import { isMessageTree, type MessageTree } from '@generaltranslation/icu';
 import {
   checkTranslation,
   icuToMessage,
 } from '@generaltranslation/icu/convert';
 import { hashSource } from 'generaltranslation/id';
+import type { DataFormat } from '@generaltranslation/format';
+import type { Metadata } from '../types/index.js';
+import { resolveCanonicalLocale } from '../utils/api.js';
 
 /** The metadata of one GTJSON entry that its hash depends on. */
-export type CatalogEntryMetadata = {
-  context?: string;
-  maxChars?: number;
-  dataFormat?: string;
+export type CatalogEntryMetadata = Pick<Metadata, 'context' | 'maxChars'> & {
+  dataFormat?: DataFormat;
 };
 
 /** The GTJSON the current code produces: its content and metadata by hash. */
@@ -26,10 +26,7 @@ export type LegacyCatalog = {
   translations: Record<string, Record<string, unknown> | undefined>;
 };
 
-/**
- * How a current entry relates to the legacy catalog: the same entry under the
- * same hash, or a plain-text message tree that was the ICU string `legacyHash`.
- */
+/** A current entry under its legacy hash, or a plain-text message tree that was the ICU string `legacyHash`. */
 export type EntryMatch =
   | { kind: 'same-hash' }
   | { kind: 'plain-text'; legacyHash: string };
@@ -54,12 +51,7 @@ export type CatalogMigration = {
   locales: Record<string, LocaleMigration>;
 };
 
-/**
- * Carries the legacy translations of a project to the hashes of its current
- * messages. An entry whose hash did not change keeps its translation, and a
- * plain-text message tree takes the translation of the ICU string with the
- * same text and options, read as text. Everything else is left to translate.
- */
+/** Carries legacy translations to the current hashes of the entries whose hash did not change and of plain-text message trees. */
 export function migrateCatalog(
   current: CurrentCatalog,
   legacy: LegacyCatalog,
@@ -115,12 +107,8 @@ function matchEntry(
   metadata: CatalogEntryMetadata | undefined,
   legacy: LegacyCatalog
 ): EntryMatch | undefined {
-  if (
-    Object.hasOwn(legacy.source, hash) &&
-    isDeepStrictEqual(legacy.source[hash], source)
-  ) {
-    return { kind: 'same-hash' };
-  }
+  // The hash covers the source and options, minus fields it ignores.
+  if (Object.hasOwn(legacy.source, hash)) return { kind: 'same-hash' };
   const legacyHash = getLegacyPlainTextHash(hash, source, metadata);
   if (legacyHash !== undefined && legacy.source[legacyHash] === source) {
     return { kind: 'plain-text', legacyHash };
@@ -128,12 +116,7 @@ function matchEntry(
   return undefined;
 }
 
-/**
- * The hash a plain-text message tree had as an ICU string: the hash of the
- * same text with the same options in the ICU data format. Undefined for a
- * tree that is not text ICU reads as itself, and for an entry whose hash is
- * not the hash of its source and options (one a compiler or `$_hash` set).
- */
+/** The hash a plain-text message tree had as an ICU string, or undefined when its hash is not that of its own source and options. */
 export function getLegacyPlainTextHash(
   hash: string,
   source: unknown,
@@ -141,9 +124,7 @@ export function getLegacyPlainTextHash(
 ): string | undefined {
   if (metadata?.dataFormat !== 'MESSAGE_TREE') return undefined;
   if (typeof source !== 'string' || !isPlainIcuText(source)) return undefined;
-  // requiresReview is part of a hash only when a message sets it, and the
-  // GTJSON metadata records the effective review setting instead, so the
-  // current hash tells which one applies.
+  // GTJSON metadata records the effective review setting, so the hash tells whether the message set one.
   for (const requiresReview of [false, true]) {
     const options = {
       source,
@@ -211,11 +192,16 @@ function checkTree(
   if (!isMessageTree(translation)) {
     return { reason: 'the translation is not a message tree' };
   }
-  const problem = checkTranslation(
-    source,
-    { tree: translation, formats: {} },
-    { locale }
-  );
+  let problem: string | undefined;
+  try {
+    problem = checkTranslation(
+      source,
+      { tree: translation, formats: {} },
+      { locale: resolveCanonicalLocale(locale) }
+    );
+  } catch (error) {
+    problem = error instanceof Error ? error.message : String(error);
+  }
   return problem === undefined
     ? { translation }
     : { reason: `the translation does not fit its source: ${problem}` };

@@ -1,5 +1,7 @@
 import type { FileToUpload, ProjectHandle } from 'generaltranslation';
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { logger } from '../console/logger.js';
+import { sortJsonString } from '../fs/sortedJson.js';
 import { recordWarning } from '../state/translateWarnings.js';
 import type { BranchData } from '../types/branch.js';
 import type { Settings } from '../types/index.js';
@@ -20,25 +22,34 @@ export type MigrationUploadClient = Pick<
 export type MigrationUploadPlan =
   | { kind: 'direct'; locales: string[] }
   | { kind: 'seed'; seedVersionId: string; locales: string[] }
-  | { kind: 'existing'; locales: string[] };
+  | { kind: 'failed' };
 
-/**
- * The version a partly translated migration is uploaded under first, so the
- * current version can reuse its translations: one per current version.
- */
+const createSeedFailedWarning = (details: string[]) =>
+  createDiagnosticMessage({
+    source: 'gt',
+    severity: 'Warning',
+    whatHappened:
+      'The migrated translations could not be uploaded, so the new version of your messages was not uploaded either',
+    fix: 'Run `gt migrate` again before `gt translate`, or `gt translate` translates every message whose hash changed',
+    details,
+  });
+
+/** The version a partly migrated locale is uploaded under, one per current version. */
 export function getSeedVersionId(versionId: string): string {
   return hashStringSync(`gt-migrate-seed:${versionId}`);
 }
 
+/** The content of a translation file, as `gt migrate` and `gt translate` write it locally. */
+export function serializeTranslations(
+  translations: Record<string, unknown>
+): string {
+  return sortJsonString(JSON.stringify(translations));
+}
+
 /**
- * Uploads the current GTJSON source and the migrated translations, so
- * `gt translate` translates only what could not be carried.
- *
- * A translation upload completes its locale, and a completed locale is never
- * sent for translation. So a locale whose migration is incomplete is uploaded
- * only under a seed version, uploaded first: the current version is uploaded
- * after it, takes it as its previous version, and reuses its translations
- * when `gt translate` translates the rest.
+ * Uploads the current GTJSON source and the migrated translations. A
+ * translation upload completes its locale, so a partly migrated locale is
+ * uploaded only under a seed version that the current version then follows.
  */
 export async function uploadMigration({
   project,
@@ -58,8 +69,6 @@ export async function uploadMigration({
   completeLocales: string[];
 }): Promise<MigrationUploadPlan> {
   const branchId = branchData.currentBranch.id;
-  const sourceSteps = new UploadSourcesStep(project, settings);
-  const translationSteps = new UploadTranslationsStep(project, settings);
   const translationFiles = (versionId: string, locales: string[]) =>
     locales.map(
       (locale): FileToUpload => ({
@@ -69,12 +78,77 @@ export async function uploadMigration({
         versionId,
         branchId,
         locale,
-        content: JSON.stringify(translations[locale]),
+        content: serializeTranslations(translations[locale]),
       })
     );
-  const uploadCompleteLocales = async () => {
-    if (completeLocales.length === 0) return;
-    await translationSteps.run({
+
+  const partLocales = Object.keys(translations).filter(
+    (locale) =>
+      !completeLocales.includes(locale) &&
+      Object.keys(translations[locale]).length > 0
+  );
+  let seedVersionId: string | undefined;
+  if (partLocales.length > 0) {
+    seedVersionId = getSeedVersionId(source.versionId);
+    const seed = { ...source, versionId: seedVersionId, branchId };
+    // Uploaded even when it exists, so the seed is the branch head that the
+    // current version takes as its previous version.
+    const seedSource = await project.uploadSourceFiles(
+      [
+        {
+          source: {
+            ...seed,
+            locale: settings.defaultLocale,
+            incomingBranchId: branchData.incomingBranch?.id,
+            checkedOutBranchId: branchData.checkedOutBranch?.id,
+          },
+        },
+      ],
+      { sourceLocale: settings.defaultLocale }
+    );
+    const failedSource = seedSource.results.filter(
+      (result) => result.status !== 'succeeded'
+    );
+    // Uploaded without the lockfile: it records one version per file, and the
+    // seed's must not stand in for the current version's.
+    const seedTranslations =
+      failedSource.length > 0
+        ? undefined
+        : await project.uploadTranslations([
+            {
+              source: seed,
+              translations: translationFiles(seedVersionId, partLocales),
+            },
+          ]);
+    const failed = [
+      ...failedSource,
+      ...(seedTranslations?.results.filter(
+        (result) => result.status !== 'succeeded'
+      ) ?? []),
+    ];
+    if (failed.length > 0) {
+      const warning = createSeedFailedWarning(
+        failed.map((result) => ('error' in result ? String(result.error) : ''))
+      );
+      logger.warn(warning);
+      recordWarning('failed_upload', source.fileName, warning);
+      return { kind: 'failed' };
+    }
+  }
+
+  const uploaded = await new UploadSourcesStep(project, settings).run({
+    files: [source],
+    branchData,
+  });
+  if (!uploaded.some((file) => file.versionId === source.versionId)) {
+    return { kind: 'failed' };
+  }
+  if (completeLocales.length > 0) {
+    // gt-lock.json records the branch the translations were uploaded to.
+    await new UploadTranslationsStep(project, {
+      ...settings,
+      _branchId: branchId,
+    }).run({
       files: [
         {
           source: { ...source, branchId },
@@ -82,59 +156,8 @@ export async function uploadMigration({
         },
       ],
     });
-  };
-
-  const [existing] = (
-    await project.queryFiles([
-      { fileId: source.fileId, versionId: source.versionId, branchId },
-    ])
-  ).results;
-  if (existing?.status === 'found' || existing?.status === 'pending') {
-    // The current version cannot take a seed as its previous version anymore.
-    logger.warn(
-      'This version of your messages was already uploaded, so only fully migrated locales are uploaded. Run `gt migrate` before the first `gt translate` of the migrated code to reuse every translation.'
-    );
-    await uploadCompleteLocales();
-    return { kind: 'existing', locales: completeLocales };
   }
-
-  const partLocales = Object.keys(translations).filter(
-    (locale) =>
-      !completeLocales.includes(locale) &&
-      Object.keys(translations[locale]).length > 0
-  );
-  if (partLocales.length === 0) {
-    await sourceSteps.run({ files: [source], branchData });
-    await uploadCompleteLocales();
-    return { kind: 'direct', locales: completeLocales };
-  }
-
-  const seedVersionId = getSeedVersionId(source.versionId);
-  const seed = { ...source, versionId: seedVersionId };
-  const seedLocales = [...completeLocales, ...partLocales];
-  await sourceSteps.run({ files: [seed], branchData });
-  // Uploaded without the lockfile: it records one version per file, and the
-  // seed's must not stand in for the current version's.
-  const response = await project.uploadTranslations([
-    {
-      source: { ...seed, branchId },
-      translations: translationFiles(seedVersionId, seedLocales),
-    },
-  ]);
-  const failed = response.results.filter(
-    (result) => result.status !== 'succeeded'
-  );
-  if (failed.length > 0) {
-    logger.warn(
-      `${failed.length} migrated translation file(s) could not be uploaded`
-    );
-    recordWarning(
-      'failed_upload',
-      source.fileName,
-      `${failed.length} migrated translation file(s) could not be uploaded, so their locales are translated in full`
-    );
-  }
-  await sourceSteps.run({ files: [source], branchData });
-  await uploadCompleteLocales();
-  return { kind: 'seed', seedVersionId, locales: seedLocales };
+  return seedVersionId
+    ? { kind: 'seed', seedVersionId, locales: partLocales }
+    : { kind: 'direct', locales: completeLocales };
 }
