@@ -17,10 +17,8 @@ function matchPathSegments(
   pathSegments: string[],
   segmentIndex: number
 ): PathMatch | undefined {
-  const segment = pathSegments[segmentIndex];
-
   // Base case: we're at the end of the segments
-  if (segment === undefined) {
+  if (segmentIndex === pathSegments.length) {
     if (node.match !== undefined) return node.match;
     // Recursive case 4: edge case - see below
     if (node.optionalCatchAllSegment) {
@@ -32,6 +30,9 @@ function matchPathSegments(
     }
     return undefined;
   }
+
+  // The index is below the length here.
+  const segment = pathSegments[segmentIndex]!;
 
   // Recursive case 1: match a static segment
   const staticNode = node.staticSegments.get(segment);

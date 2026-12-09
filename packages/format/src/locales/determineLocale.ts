@@ -18,7 +18,7 @@ type LocaleMatch<R extends MatchLocale, A extends MatchLocale> = {
 function truncateTag(tag: string): string | undefined {
   const subtags = tag.split('-');
   subtags.pop();
-  if (subtags.length > 1 && subtags[subtags.length - 1]?.length === 1) {
+  if (subtags.length > 1 && subtags[subtags.length - 1]!.length === 1) {
     subtags.pop();
   }
   return subtags.length ? subtags.join('-') : undefined;
@@ -78,20 +78,21 @@ export function _determineLocale<R extends MatchLocale, A extends MatchLocale>(
     const availableLanguage = available.filter(
       (locale) => locale.language === language
     );
-    const requestedByScript = new Map<string, [R, ...R[]]>();
-    for (const locale of requestedLanguage) {
-      const requestedScript = requestedByScript.get(locale.script);
-      if (requestedScript) requestedScript.push(locale);
-      else requestedByScript.set(locale.script, [locale]);
-    }
-    for (const [script, requestedScript] of Array.from(requestedByScript)) {
+    const scripts = Array.from(
+      new Set(requestedLanguage.map(({ script }) => script))
+    );
+    for (const script of scripts) {
+      const requestedScript = requestedLanguage.filter(
+        (locale) => locale.script === script
+      );
       const match = lookupLocale(requestedScript, availableLanguage, true);
       if (match) return match;
       const scriptMatch = availableLanguage.find(
         (locale) => locale.script === script
       );
       if (scriptMatch) {
-        return { requested: requestedScript[0], available: scriptMatch };
+        // `script` is the script of at least one of the requested locales.
+        return { requested: requestedScript[0]!, available: scriptMatch };
       }
     }
     const truncated = lookupLocale(requestedLanguage, availableLanguage, false);
