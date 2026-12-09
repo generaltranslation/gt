@@ -322,7 +322,7 @@ export const BaseDocumentSerializer = (schemas: Schema) => {
         (def) => def.name === blockType || def.type === blockType
       );
       if (byName?.fields) return byName.fields;
-      if (!blockType && memberDefs.length === 1) return memberDefs[0].fields;
+      if (!blockType && memberDefs.length === 1) return memberDefs[0]?.fields;
       return undefined;
     };
 

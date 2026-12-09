@@ -138,6 +138,6 @@ describe('resolveRefs without allowNonDefaultSourceLocales', () => {
       editor: { _ref: 'author-de' },
     });
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(fetch.mock.calls[0][0]).toBe(SOURCE_LOCALE_QUERY);
+    expect(fetch.mock.calls[0]?.[0]).toBe(SOURCE_LOCALE_QUERY);
   });
 });

@@ -2,7 +2,7 @@
 
 import { readFileSync } from 'fs';
 import { PortableTextBlock } from 'sanity';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { assert, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   BaseDocumentDeserializer,
   deserializeArray,
@@ -193,8 +193,8 @@ test('Content with custom styles deserializes correctly and maintains style', ()
     b._type === 'block' && b.listItem === 'number' && b.style === 'custom1';
 
   for (const isCustomStyle of [isCustomStyleBlock, isCustomStyleListItem]) {
-    expect(deserialized.content.find(isCustomStyle)!.children[0].text).toEqual(
-      customStyledDocument.content.find(isCustomStyle)!.children[0].text
+    expect(deserialized.content.find(isCustomStyle)!.children[0]?.text).toEqual(
+      customStyledDocument.content.find(isCustomStyle)!.children[0]?.text
     );
   }
 });
@@ -289,7 +289,7 @@ test('&nbsp; whitespace should not be escaped', () => {
     }>;
   }>(content);
   expect(result.title).toEqual('Här är artikel titeln');
-  expect(result.content[1].nestedArrayField[0].title).toEqual(
+  expect(result.content[1]?.nestedArrayField[0]?.title).toEqual(
     'Det här är en dragspels titeln'
   );
 });
@@ -314,10 +314,10 @@ test('Content with anonymous inline objects deserializes all fields, at any dept
 
   //array in object in object
   expect(
-    deserialized.tabs.config.objectAsField.content[0].children[0].text
+    deserialized.tabs.config.objectAsField.content[0]?.children[0]?.text
   ).toEqual(
-    inlineDocumentLevelArticle.tabs.config.objectAsField.content[0].children[0]
-      .text
+    inlineDocumentLevelArticle.tabs.config.objectAsField.content[0]?.children[0]
+      ?.text
   );
 
   //arrays
@@ -339,16 +339,19 @@ test('Content with anonymous inline objects deserializes all fields, at any dept
   )!;
 
   expect(deserializedObj.title).toEqual(origObj.title);
-  expect(deserializedObj.objectAsField!.content[0].children![0]!.text).toEqual(
-    origObj.objectAsField!.content[0].children![0]!.text
-  );
+  expect(
+    deserializedObj.objectAsField!.content[0]?.children?.[0]?.text
+  ).toEqual(origObj.objectAsField!.content[0]?.children?.[0]?.text);
 
   //anonymous object in array
   const origArray = inlineDocumentLevelArticle.tabs.arrayWithAnonymousObjects;
   const deserializedArray = deserialized.tabs.arrayWithAnonymousObjects;
   expect(deserializedArray.length).toEqual(origArray.length);
-  expect(deserializedArray[0]._key).toEqual(origArray[0]._key);
-  expect(Object.keys(deserializedArray[0])).not.toContain('span');
+  const [firstItem] = deserializedArray;
+  const [origFirstItem] = origArray;
+  assert(firstItem && origFirstItem);
+  expect(firstItem._key).toEqual(origFirstItem._key);
+  expect(Object.keys(firstItem)).not.toContain('span');
 });
 
 test('A <pre> array member from a custom serializer goes to its custom deserializer', () => {
@@ -383,6 +386,7 @@ test('A <pre> array member without a class goes to the block deserializers', () 
     snippetRule,
     ...customBlockDeserializers,
   ]) as Array<{ _key: string; children: unknown[] }>;
+  assert(item);
   expect(item._key).toBe('snippet-1');
   expect(item.children).toEqual([
     expect.objectContaining({ _type: 'snippet', code: 'Hello' }),

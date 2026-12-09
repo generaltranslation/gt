@@ -4,7 +4,7 @@ import { Schema } from '@sanity/schema';
 import { PortableTextHtmlComponents } from '@portabletext/to-html';
 import merge from 'lodash.merge';
 import { PortableTextBlock, SanityDocument } from 'sanity';
-import { describe, expect, test, vi } from 'vitest';
+import { assert, describe, expect, test, vi } from 'vitest';
 import { attachGTData, detachGTData } from '../../data';
 import { BaseDocumentDeserializer } from '../../deserialize/BaseDocumentDeserializer';
 import { BaseDocumentSerializer } from '../index';
@@ -52,12 +52,14 @@ for (const { level, article, fields, fieldElement } of levels) {
   describe(`${level}-level serialization`, () => {
     const serialized = getSerialized(article);
     const docTree = getHTMLNode(serialized).body.children[0];
+    assert(docTree);
     const objectField = findByClass(
       fieldElement(docTree, 'config')!.children,
       'objectField'
     )!;
     const nestedObject = findByClass(objectField.children, 'objectAsField')!
       .children[0];
+    assert(nestedObject);
     const arrayField = fieldElement(docTree, 'content')!;
 
     test('matches the snapshot', () => {
@@ -151,6 +153,7 @@ describe('document with inline marks', () => {
 
   test('serializes top-level string and text fields', () => {
     const docTree = getHTMLNode(serialized).body.children[0];
+    assert(docTree);
     expect(findByClass(docTree.children, 'title')?.innerHTML).toEqual(
       docWithInlineMarks.title
     );
@@ -164,6 +167,7 @@ describe('document-level article', () => {
   const serialized = getSerialized(documentLevelArticle);
   const html = getHTMLNode(serialized);
   const docTree = html.body.children[0];
+  assert(docTree);
   const arrayField = findByClass(docTree.children, 'content')!;
 
   test.each([
@@ -244,14 +248,17 @@ describe('custom serializers and stop types', () => {
     document: SanityDocument,
     stopTypes: string[],
     serializers: Partial<PortableTextHtmlComponents>
-  ) =>
-    getHTMLNode(
+  ) => {
+    const docTree = getHTMLNode(
       BaseDocumentSerializer(schema).serializeDocument(
         document,
         stopTypes,
         serializers
       )
     ).body.children[0];
+    assert(docTree);
+    return docTree;
+  };
 
   test('Custom serialization should manifest at all levels', () => {
     const docTree = serializeWith(
@@ -298,6 +305,7 @@ describe('custom serializers and stop types', () => {
 
     const serialized = getSerialized(inlineDocument);
     const docTree = getHTMLNode(serialized).body.children[0];
+    assert(docTree);
     const arrayField = findByClass(docTree.children, 'content');
 
     //expect annotated object to have underlying text and carry its markDef
@@ -368,13 +376,16 @@ test('Content with anonymous inline objects serializes all fields, at any depth'
     inlineDocumentLevelArticle
   );
   const docTree = getHTMLNode(serialized).body.children[0];
+  assert(docTree);
   const tabs = findByClass(docTree.children, 'tabs')!.children[0];
   const config = findByClass(tabs!.children, 'config')!.children[0];
+  assert(config);
   expect(classNames(config)).toEqual(
     getValidFields(inlineDocumentLevelArticle.tabs.config).sort()
   );
-  const nestedObjHTML = findByClass(config!.children, 'objectAsField')!
+  const nestedObjHTML = findByClass(config.children, 'objectAsField')!
     .children[0];
+  assert(nestedObjHTML);
   expect(classNames(nestedObjHTML)).toEqual(
     getValidFields(inlineDocumentLevelArticle.tabs.config.objectAsField).sort()
   );
@@ -581,6 +592,7 @@ describe('schema options exclusion', () => {
   const serialized =
     BaseDocumentSerializer(optionsSchema).serializeDocument(doc);
   const docTree = getHTMLNode(serialized).body.children[0];
+  assert(docTree);
 
   test.each([
     ['plain fields', 'Translate me'],

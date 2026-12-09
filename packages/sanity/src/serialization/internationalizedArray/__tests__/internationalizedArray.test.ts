@@ -2,7 +2,7 @@
 
 import { Schema } from '@sanity/schema';
 import { SanityDocument } from 'sanity';
-import { describe, expect, test } from 'vitest';
+import { assert, describe, expect, test } from 'vitest';
 import {
   deserializeDocument,
   serializeDocument,
@@ -180,6 +180,7 @@ describe('mergeInternationalizedArrays', () => {
     const title = changes.title as Array<Record<string, unknown>>;
     expect(title).toHaveLength(2);
     const inserted = title[1];
+    assert(inserted);
     expect(inserted.language).toBe('fr');
     expect(inserted.value).toBe('Bonjour');
     expect(inserted._type).toBe('internationalizedArrayStringValue');

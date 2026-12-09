@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { assert, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { SanityClient, SanityDocument, Schema } from 'sanity';
 
 const queryFilesContent = vi.fn();
@@ -123,7 +123,9 @@ describe('captureExistingTranslations', () => {
 
     expect(result).toMatchObject({ capturedCount: 1, documentCount: 1 });
 
-    const [files, ...rest] = uploadTranslations.mock.calls[0];
+    const call = uploadTranslations.mock.calls[0];
+    assert(call);
+    const [files, ...rest] = call;
     expect(rest).toEqual([]);
     expect(files[0].source).toMatchObject({
       fileId: 'a',
@@ -197,7 +199,9 @@ describe('captureExistingTranslations', () => {
     const result = await run([doc('a', 'rev-1')], ['es', 'fr']);
 
     expect(result).toMatchObject({ capturedCount: 2, documentCount: 1 });
-    const [files] = uploadTranslations.mock.calls[0];
+    const call = uploadTranslations.mock.calls[0];
+    assert(call);
+    const [files] = call;
     expect(
       files[0].translations.map((t: { locale: string }) => t.locale)
     ).toEqual(['es', 'fr']);

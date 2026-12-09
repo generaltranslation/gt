@@ -151,7 +151,10 @@ describe('getOrCreateTranslationMetadata for a source-locale original', () => {
 
     expect(found._id).toBe('translation.metadata.page');
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(fetch.mock.calls[0][1]).toEqual({ baseLanguage: 'en', id: 'page' });
+    expect(fetch.mock.calls[0]?.[1]).toEqual({
+      baseLanguage: 'en',
+      id: 'page',
+    });
     expect(createIfNotExists).not.toHaveBeenCalled();
   });
 
@@ -213,7 +216,7 @@ describe('getOrCreateTranslationMetadata without allowNonDefaultSourceLocales', 
     );
 
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(fetch.mock.calls[0][1]).toEqual({
+    expect(fetch.mock.calls[0]?.[1]).toEqual({
       baseLanguage: 'fr',
       id: 'page-fr',
     });

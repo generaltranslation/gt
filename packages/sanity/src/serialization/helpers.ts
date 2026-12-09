@@ -2,13 +2,13 @@ import { PortableTextSpan, PortableTextTextBlock } from 'sanity';
 
 // Helper function to merge multiple blocks
 // Prioritize blocks[0]
-export function mergeBlocks(blocks: PortableTextTextBlock[]) {
-  const mergedBlock = { ...blocks[0] };
+export function mergeBlocks([firstBlock, ...otherBlocks]: [
+  PortableTextTextBlock,
+  ...PortableTextTextBlock[],
+]) {
+  const mergedBlock = { ...firstBlock };
   mergedBlock.markDefs = mergedBlock.markDefs ?? [];
-  for (const [idx, block] of blocks.entries()) {
-    if (idx === 0) {
-      continue;
-    }
+  for (const block of otherBlocks) {
     mergedBlock.children.push(...block.children);
     mergedBlock.markDefs.push(...(block.markDefs ?? []));
   }
@@ -24,19 +24,16 @@ export function mergeBlocks(blocks: PortableTextTextBlock[]) {
   return mergedBlock;
 }
 
-const htmlEscapes: Record<string, string> = {
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;',
-};
-
 /**
  * Escape text so it is read as literal text, never as markup. Also safe for
  * double-quoted attribute values.
  */
 export const escapeHTML = (value: string): string =>
-  value.replace(/[&<>"]/g, (char) => htmlEscapes[char]);
+  value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
 
 // Whitespace that HTML formatting would collapse or trim: newlines, tabs and
 // other control whitespace, leading or trailing whitespace, and runs of
