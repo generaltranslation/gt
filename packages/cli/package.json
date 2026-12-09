@@ -121,7 +121,7 @@
     "@babel/plugin-transform-react-jsx": "^7.25.9",
     "@babel/traverse": "^7.25.7",
     "@babel/types": "^7.25.7",
-    "@clack/prompts": "1.0.0-alpha.6",
+    "@clack/prompts": "^1.9.0",
     "@generaltranslation/api": "workspace:*",
     "@generaltranslation/auth": "workspace:*",
     "@generaltranslation/format": "workspace:*",

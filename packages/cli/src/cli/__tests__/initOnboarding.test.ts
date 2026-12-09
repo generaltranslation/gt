@@ -50,7 +50,11 @@ vi.mock('../../console/logging.js', async (importOriginal) => ({
 }));
 vi.mock('../../console/logger.js', () => ({
   logger: {
-    createSpinner: vi.fn(() => ({ start: vi.fn(), stop: vi.fn() })),
+    createSpinner: vi.fn(() => ({
+      start: vi.fn(),
+      stop: vi.fn(),
+      error: vi.fn(),
+    })),
     debug: vi.fn(),
     endCommand: vi.fn(),
     error: vi.fn(),

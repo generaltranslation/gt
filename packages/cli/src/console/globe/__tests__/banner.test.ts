@@ -35,6 +35,9 @@ function recordingSpinner(calls: string[]) {
     start: (msg) => void calls.push(`start ${msg} @${performance.now()}`),
     message: (msg) => void calls.push(`message ${msg}`),
     stop: (msg) => void calls.push(`stop ${msg} @${performance.now()}`),
+    cancel: (msg) => void calls.push(`cancel ${msg} @${performance.now()}`),
+    error: (msg) => void calls.push(`error ${msg} @${performance.now()}`),
+    clear: () => void calls.push('clear'),
     isCancelled: false,
   });
 }
@@ -132,6 +135,9 @@ describe('GlobeBanner', () => {
       start: (msg) => void calls.push(`start ${msg}`),
       message: () => {},
       stop: (msg) => void calls.push(`stop ${msg}`),
+      cancel: () => {},
+      error: () => {},
+      clear: () => {},
       isCancelled: false,
     }));
     spinner.stop('Never ran');
@@ -218,6 +224,9 @@ describe('GlobeBanner', () => {
         start: () => {},
         message: () => {},
         stop: () => {},
+        cancel: () => {},
+        error: () => {},
+        clear: () => {},
         isCancelled: false,
       });
       const spinners = [banner.spinner(quiet), banner.spinner(quiet)];
@@ -246,6 +255,9 @@ describe('GlobeBanner', () => {
         advance: (step) => void calls.push(`advance ${step}`),
         message: () => {},
         stop: (msg) => void calls.push(`stop ${msg}`),
+        cancel: () => {},
+        error: () => {},
+        clear: () => {},
         isCancelled: false,
       };
     });
@@ -273,6 +285,9 @@ describe('GlobeBanner', () => {
         advance: () => {},
         message: () => {},
         stop: (msg) => void stream.write(`bar done: ${msg}\n`),
+        cancel: () => {},
+        error: () => {},
+        clear: () => {},
         isCancelled: false,
       })
     );
@@ -354,7 +369,7 @@ describe('GlobeBanner', () => {
 
     expect(banner.isAnimating()).toBe(false);
     expect(plain(terminal.output)).toContain('held line');
-    expect(calls.at(-1)).toMatch(/^stop Something went wrong @/);
+    expect(calls.at(-1)).toMatch(/^error Something went wrong @/);
   });
 
   it('hands off a spinner where performance.now is read-only, as on Node 18', async () => {
