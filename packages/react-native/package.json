@@ -122,8 +122,8 @@
     "@types/react-dom": "^19.3.0",
     "del-cli": "^6.0.0",
     "jsdom": "^31.0.1",
-    "react": "19.1.0",
-    "react-dom": "19.1.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
     "react-native": "0.88.1",
     "tsdown": "catalog:",
     "typescript": "catalog:"
