@@ -1,10 +1,10 @@
 'use client';
 
 import { GTProvider as ReactGTProvider, type GTProviderProps } from 'gt-react';
-import { useSeededTranslations } from '@generaltranslation/react-core/components';
+import { useSegmentSeeds } from '../utils/client-seed-boundary';
 
 function SeededGTProvider(props: GTProviderProps) {
-  const translations = useSeededTranslations(props.translations ?? {});
+  const translations = useSegmentSeeds(props.translations ?? {});
   return props.translations === undefined ? (
     <ReactGTProvider {...props} />
   ) : (

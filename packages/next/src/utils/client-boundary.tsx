@@ -14,7 +14,7 @@ export { LocaleSelector as Client_LocaleSelector } from 'gt-react';
 import { getCookieValue } from 'gt-i18n/internal/cookies';
 import { getI18nConfig, I18nConfig } from 'gt-i18n/internal';
 import { GTProvider, type SharedGTProviderProps } from 'gt-react';
-import { useSeededTranslations } from '@generaltranslation/react-core/components';
+import { useSegmentSeeds } from './client-seed-boundary';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect } from 'react';
 import { initializeGTClient } from '../setup/initGT.client';
@@ -57,7 +57,7 @@ export function Client_GTProvider({
   // seed; the condition is a build-time constant that drops this code without
   // split translations.
   if (process.env._GENERALTRANSLATION_SPLIT_TRANSLATIONS === 'true') {
-    props.translations = useSeededTranslations(props.translations);
+    props.translations = useSegmentSeeds(props.translations);
   }
   return <GTProvider {...props} _reload={reload} />;
 }

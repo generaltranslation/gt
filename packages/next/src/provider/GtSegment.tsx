@@ -21,23 +21,22 @@ export type GtSegmentProps = {
  * Sends the client components of a page or layout the translations the build
  * placed with it instead of with the root GTProvider.
  */
-export async function GtSegment({ id, children }: GtSegmentProps) {
+export function GtSegment({ id, children }: GtSegmentProps) {
   const hashes = getPageHashes(id);
   if (!hashes) return children;
-  // Seeded in every locale, so a locale change keeps the page mounted.
+  // Not awaited: the client seed waits for the request's locale only where a
+  // GTProvider already does, so this never blocks a prerender of its own.
   return (
-    <Client_TranslationsSeed
-      translations={await findPageTranslations(await getLocale(), hashes)}
-    >
+    <Client_TranslationsSeed translations={findSegmentTranslations(hashes)}>
       {children}
     </Client_TranslationsSeed>
   );
 }
 
-async function findPageTranslations(
-  locale: string,
+async function findSegmentTranslations(
   hashes: Hash[]
 ): Promise<Record<string, Record<Hash, Content>>> {
+  const locale = await getLocale();
   if (!getI18nConfig().requiresTranslation({ locale })) return {};
   const lookupTranslation =
     await getReactI18nCache().getLookupTranslation(locale);

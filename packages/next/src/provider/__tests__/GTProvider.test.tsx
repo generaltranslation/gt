@@ -226,34 +226,44 @@ describe('split by page', () => {
     });
     const { GtSegment } = await import('../GtSegment');
 
-    const element = await GtSegment({
+    const element = GtSegment({
       id: 'gt-next-page:app/orders/page',
       children: 'page',
     });
 
     expect(element).toMatchObject({
       type: mockClientTranslationsSeed,
-      props: {
-        children: 'page',
-        translations: {
-          fr: {
-            '4444444444444444': 'Commandes',
-            '5555555555555555': 'Commandes aussi',
-          },
-        },
+      props: { children: 'page' },
+    });
+    expect(await element.props.translations).toEqual({
+      fr: {
+        '4444444444444444': 'Commandes',
+        '5555555555555555': 'Commandes aussi',
       },
     });
-    expect(Object.keys(element.props.translations)).toEqual(['fr']);
     expect(mockGetLookupTranslation.mock.calls).toEqual([['fr']]);
     expect(mockLoadTranslations).not.toHaveBeenCalled();
+  });
+
+  it('waits for neither the locale nor the catalog, so it blocks no prerender', async () => {
+    mockGetLocale.mockReturnValue(new Promise(() => {}));
+    const { GtSegment } = await import('../GtSegment');
+
+    const element = GtSegment({
+      id: 'gt-next-page:app/orders/page',
+      children: 'page',
+    });
+
+    expect(element.type).toBe(mockClientTranslationsSeed);
+    expect(element.props.translations).toBeInstanceOf(Promise);
   });
 
   it('renders a page the build placed nothing with alone', async () => {
     const { GtSegment } = await import('../GtSegment');
 
-    expect(
-      await GtSegment({ id: 'gt-next-page:app/page', children: 'page' })
-    ).toBe('page');
+    expect(GtSegment({ id: 'gt-next-page:app/page', children: 'page' })).toBe(
+      'page'
+    );
     expect(mockGetLookupTranslation).not.toHaveBeenCalled();
   });
 
@@ -261,19 +271,21 @@ describe('split by page', () => {
     const { GtSegment } = await import('../GtSegment');
     const render = () =>
       GtSegment({ id: 'gt-next-page:app/orders/page', children: 'page' });
-    const translated = await render();
+    const translated = render();
+    await translated.props.translations;
     mockGetLocale.mockResolvedValue('en');
     mockGetI18nConfig.mockReturnValue({
       requiresTranslation: vi.fn().mockReturnValue(false),
     });
 
-    const untranslated = await render();
+    const untranslated = render();
 
     expect([translated.type, untranslated.type]).toEqual([
       mockClientTranslationsSeed,
       mockClientTranslationsSeed,
     ]);
-    expect(untranslated.props).toEqual({ children: 'page', translations: {} });
+    expect(untranslated.props.children).toBe('page');
+    expect(await untranslated.props.translations).toEqual({});
     expect(mockGetLookupTranslation).toHaveBeenCalledTimes(1);
   });
 
@@ -281,12 +293,12 @@ describe('split by page', () => {
     mockGetLookupTranslation.mockResolvedValue((content: unknown) => content);
     const { GtSegment } = await import('../GtSegment');
 
-    const element = await GtSegment({
+    const element = GtSegment({
       id: 'gt-next-page:app/orders/page',
       children: 'page',
     });
 
-    expect(element.props.translations).toEqual({ fr: {} });
+    expect(await element.props.translations).toEqual({ fr: {} });
   });
 
   it('seeds a translation whose text is its hash', async () => {
@@ -295,12 +307,12 @@ describe('split by page', () => {
     );
     const { GtSegment } = await import('../GtSegment');
 
-    const element = await GtSegment({
+    const element = GtSegment({
       id: 'gt-next-page:app/orders/page',
       children: 'page',
     });
 
-    expect(element.props.translations).toEqual({
+    expect(await element.props.translations).toEqual({
       fr: {
         '4444444444444444': '4444444444444444',
         '5555555555555555': '5555555555555555',
@@ -317,7 +329,7 @@ describe('split by page', () => {
     const seeds = await Promise.all(
       ['app/orders/page', 'app/%28shop%29/cart/page'].map(
         async (page) =>
-          (await GtSegment({ id: `gt-next-page:${page}` })).props.translations
+          (await GtSegment({ id: `gt-next-page:${page}` }).props.translations)
             .fr
       )
     );

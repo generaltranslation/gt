@@ -1632,7 +1632,7 @@ describe('withGTConfig', () => {
           { experimental: { cacheComponents: true } },
         ],
       ])(
-        'wraps no page and places nothing with %s, without a warning',
+        'wraps the pages and places their translations with %s too',
         async (_name, nextConfig) => {
           mockExistingFiles('app', LOAD_TRANSLATIONS);
 
@@ -1642,10 +1642,10 @@ describe('withGTConfig', () => {
           });
           await hookOf(result)!(metadata);
 
-          expect(pageSegmentsOf(result)).toBeUndefined();
+          expect(pageSegmentsOf(result)).toMatchObject({ appDir: 'app' });
           expect(mockFillSplitTranslations).toHaveBeenCalledWith(
             '/app/.next',
-            undefined
+            expect.objectContaining({ appDir: path.resolve('/app', 'app') })
           );
           expect(warnings()).toEqual([]);
         }

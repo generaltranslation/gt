@@ -127,16 +127,6 @@ function getPageSegmentsAppDir(nextConfig: NextConfig): string | undefined {
   if (!process.env.TURBOPACK || process.env.NODE_ENV === 'development') {
     return undefined;
   }
-  // GtSegment reads the locale above any <Suspense> of the page, which fails
-  // the Cache Components prerender of a page that reads it only inside one.
-  // Next.js promotes experimental.cacheComponents after this config runs.
-  const { useCache, cacheComponents } = (nextConfig.experimental ?? {}) as {
-    useCache?: boolean;
-    cacheComponents?: boolean;
-  };
-  if (nextConfig.cacheComponents || cacheComponents || useCache) {
-    return undefined;
-  }
   // A static export renders every page without a request.
   if (nextConfig.output === 'export') return undefined;
   // Next.js reads src/app only when there is no app directory.
