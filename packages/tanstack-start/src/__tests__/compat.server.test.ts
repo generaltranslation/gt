@@ -37,7 +37,7 @@ const config = {
   locales: ['en', 'fr'],
 };
 
-describe.sequential('gt-tanstack-start/compat (server)', () => {
+describe('gt-tanstack-start/compat (server)', () => {
   beforeEach(() => {
     vi.resetModules();
     vi.unstubAllEnvs();

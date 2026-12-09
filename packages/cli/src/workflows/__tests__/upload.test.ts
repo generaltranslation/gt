@@ -18,19 +18,25 @@ vi.mock('../../utils/api.js', () => ({
 }));
 vi.mock('../utils/syncFonts.js', () => ({ syncFonts: vi.fn() }));
 vi.mock('../steps/BranchStep.js', () => ({
-  BranchStep: vi.fn(() => ({
-    run: vi.fn(async () => ({ currentBranch: { id: 'branch-1' } })),
-  })),
+  BranchStep: vi.fn(function () {
+    return {
+      run: vi.fn(async () => ({ currentBranch: { id: 'branch-1' } })),
+    };
+  }),
 }));
 const { uploadSourcesRun, uploadTranslationsRun } = vi.hoisted(() => ({
   uploadSourcesRun: vi.fn(),
   uploadTranslationsRun: vi.fn(),
 }));
 vi.mock('../steps/UploadSourcesStep.js', () => ({
-  UploadSourcesStep: vi.fn(() => ({ run: uploadSourcesRun })),
+  UploadSourcesStep: vi.fn(function () {
+    return { run: uploadSourcesRun };
+  }),
 }));
 vi.mock('../steps/UploadTranslationsStep.js', () => ({
-  UploadTranslationsStep: vi.fn(() => ({ run: uploadTranslationsRun })),
+  UploadTranslationsStep: vi.fn(function () {
+    return { run: uploadTranslationsRun };
+  }),
 }));
 
 const source = (name: string): FileToUpload => ({

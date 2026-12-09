@@ -3857,7 +3857,7 @@ export function Locale({ children }) {
         const mapped = vite.renderChunk(RENDERED, chunk, { sourcemap: true });
         expect(mapped).toEqual({ code, map: expect.anything() });
         const { map } = mapped as { map: unknown };
-        for (const token of ['report', 'mount', 'start', 'Print']) {
+        for (const token of ['report', 'mount', 'start()', 'Print']) {
           expect(trace(map, code as string, token), token).toEqual({
             source: 'assets/index.js',
             ...locate(RENDERED, token),
