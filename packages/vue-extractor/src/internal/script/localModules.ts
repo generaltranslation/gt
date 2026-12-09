@@ -6,10 +6,7 @@ import traverseModule, {
   type Scope,
 } from '@babel/traverse';
 import type * as t from '@babel/types';
-import {
-  initSync as initModuleLexer,
-  parse as parseModuleImports,
-} from 'es-module-lexer';
+import { parse as parseModuleImports } from 'es-module-lexer/minimal';
 import type { VueExtractionOptions } from '../../types/types.js';
 import { isNeverReassigned } from '../bindings.js';
 import { parseScriptAst } from './parser.js';
@@ -1352,8 +1349,6 @@ function parseLocalModule(filePath: string): LocalModuleRecord | undefined {
   return record;
 }
 
-let moduleLexerInitialized = false;
-
 /**
  * Recovers only source-bound runtime exports from an otherwise invalid module.
  *
@@ -1373,10 +1368,6 @@ function recoverMalformedModuleExports(
     source = fs.readFileSync(filePath, 'utf8');
   } catch {
     return undefined;
-  }
-  if (!moduleLexerInitialized) {
-    initModuleLexer();
-    moduleLexerInitialized = true;
   }
   let moduleImports: ReturnType<typeof parseModuleImports>[0];
   try {
