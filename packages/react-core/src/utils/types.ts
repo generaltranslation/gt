@@ -21,7 +21,8 @@ export type GTTag = {
     }
 );
 export type TaggedElementProps = Record<string, unknown> & {
-  'data-_gt': GTTag;
+  /** Absent below a variable, whose children `addGTIdentifier()` leaves untagged. */
+  'data-_gt'?: GTTag;
   children?: TaggedChildren;
   n?: number;
   key?: React.Key;
@@ -45,7 +46,12 @@ export type TranslatedElement = {
   c?: TranslatedChildren;
 };
 type TranslatedChild = TranslatedElement | string | Variable;
-export type TranslatedChildren = TranslatedChild | TranslatedChild[];
+/** Like `JsxChildren`, a stored translation can hold `null` or a boolean. */
+export type TranslatedChildren =
+  | boolean
+  | null
+  | TranslatedChild
+  | TranslatedChild[];
 
 export type RelativeTimeFormatOptions = Intl.RelativeTimeFormatOptions & {
   unit?: Intl.RelativeTimeFormatUnit;

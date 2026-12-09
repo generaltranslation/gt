@@ -37,7 +37,8 @@ const isCountVariable = (child: unknown): boolean =>
 
 type RenderTranslatedChildrenArgs = {
   source: TaggedChildren;
-  target: TranslatedChildren;
+  /** Absent when the translation has no branch for the value. */
+  target: TranslatedChildren | undefined;
   locales: [string, ...string[]];
   /** The `n` of the nearest `<Plural>`, which a count variable shows. */
   count?: number | bigint;
@@ -91,7 +92,7 @@ function createRenderTranslatedChildren({
       const ordinal = sourceGT.transformation === 'ordinal';
       const targetBranches = targetElement.d?.b || {};
       const key = selectPluralKey(n, locales, targetBranches, ordinal);
-      const target = targetBranches[key] as TranslatedChildren;
+      const target = targetBranches[key];
       return renderTranslatedChildren({
         source: getPluralBranch(
           n,
@@ -111,7 +112,7 @@ function createRenderTranslatedChildren({
       const { value } = sourceProps;
       const targetBranches = targetElement.d?.b || {};
       const key = selectBranchKey(value, targetBranches);
-      const target = targetBranches[key] as TranslatedChildren;
+      const target = targetBranches[key];
       return renderTranslatedChildren({
         source: getBranch(
           value,
@@ -138,7 +139,7 @@ function createRenderTranslatedChildren({
     }
 
     // other
-    if (sourceProps?.children && targetElement?.c) {
+    if (sourceProps.children && targetElement.c) {
       return React.cloneElement(sourceElement, {
         ...sourceProps,
         ...translatedProps,
