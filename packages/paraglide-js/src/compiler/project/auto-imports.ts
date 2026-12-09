@@ -1,11 +1,11 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { parseSync } from 'oxc-parser';
 import {
   moduleExportName,
   staticString,
   type ESTree,
 } from '../analysis/ast.js';
+import { parseCode } from '../utils/parse.js';
 
 /** A name the app uses without importing it. */
 export type AutoImport = {
@@ -80,7 +80,7 @@ export async function detectAutoImports(
     imports.push(...parseAutoImportDeclarations(code, file));
   }
 
-  return firstOfEachName(imports);
+  return imports;
 }
 
 /**
@@ -98,7 +98,7 @@ export function parseAutoImportDeclarations(
   code: string,
   importer: string
 ): AutoImport[] {
-  const { program } = parseSync(importer, code, { lang: 'dts' });
+  const { program } = parseCode(importer, code, { lang: 'dts' });
 
   return program.body
     .flatMap((statement) => declaredImports(statement))
@@ -213,15 +213,4 @@ function importQuery(
   const isExport = qualifier.type === 'Identifier' && indexed === undefined;
 
   return isExport ? { specifier, exportName: qualifier.name } : undefined;
-}
-
-/** The first declaration of each name wins. */
-function firstOfEachName(imports: readonly AutoImport[]): AutoImport[] {
-  const byName = new Map<string, AutoImport>();
-
-  for (const autoImport of imports) {
-    if (!byName.has(autoImport.name)) byName.set(autoImport.name, autoImport);
-  }
-
-  return [...byName.values()];
 }

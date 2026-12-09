@@ -295,28 +295,6 @@ function toOutputFile({
   );
 }
 
-type TsdownMinifiedDualFormatConfigOptions = Pick<
-  UserConfig,
-  'deps' | 'outDir'
-> & {
-  clean?: boolean;
-  entries: string[];
-  packageDir?: string;
-  /** Defaults to the conventional type entry when it exists. Pass false to skip the types-only CJS artifact. */
-  typeEntry?: string | false;
-};
-
-const defaultTypeEntry = 'src/types.ts';
-
-const minifiedOutExtensions: UserConfig['outExtensions'] = ({ format }) => ({
-  js: format === 'cjs' ? '.cjs.min.cjs' : '.esm.min.mjs',
-  dts: '.d.ts',
-});
-
-function getEntryName(entry: string) {
-  return basename(entry, extname(entry));
-}
-
 export function createRemoveRuntimeArtifactsHook(
   packageDir: string,
   outDir: string,
@@ -331,71 +309,4 @@ export function createRemoveRuntimeArtifactsHook(
       artifacts.map((artifact) => rm(artifact, { force: true }))
     );
   };
-}
-
-function createRemoveTypeRuntimeArtifactsHook(
-  outDir: string,
-  typeEntry: string,
-  packageDir: string
-) {
-  const typeEntryName = getEntryName(typeEntry);
-  return createRemoveRuntimeArtifactsHook(packageDir, outDir, [
-    `${typeEntryName}.cjs.min.cjs`,
-    `${typeEntryName}.cjs.min.cjs.map`,
-  ]);
-}
-
-export function createTsdownMinifiedDualFormatConfig({
-  clean = true,
-  entries,
-  packageDir = process.cwd(),
-  typeEntry,
-  deps,
-  outDir = 'dist',
-}: TsdownMinifiedDualFormatConfigOptions) {
-  const resolvedTypeEntry =
-    typeEntry ??
-    (existsSync(resolve(packageDir, defaultTypeEntry))
-      ? defaultTypeEntry
-      : false);
-
-  const outputOptions = {
-    outDir,
-    sourcemap: true,
-    minify: true,
-    deps: { onlyBundle: false, ...deps },
-    outExtensions: minifiedOutExtensions,
-  } satisfies UserConfig;
-
-  const configs: UserConfig[] = entries.flatMap((entry, index) => [
-    {
-      ...outputOptions,
-      entry: [entry],
-      format: ['cjs'] as const,
-      dts: true,
-      clean: clean && index === 0,
-    },
-    {
-      ...outputOptions,
-      entry: [entry],
-      format: ['esm'] as const,
-    },
-  ]);
-
-  if (resolvedTypeEntry) {
-    configs.push({
-      ...outputOptions,
-      entry: [resolvedTypeEntry],
-      format: ['cjs'] as const,
-      dts: true,
-      clean: false,
-      onSuccess: createRemoveTypeRuntimeArtifactsHook(
-        outDir,
-        resolvedTypeEntry,
-        packageDir
-      ),
-    });
-  }
-
-  return configs;
 }

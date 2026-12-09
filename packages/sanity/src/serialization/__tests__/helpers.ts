@@ -111,7 +111,7 @@ tempSerializers.marks = {
 
 export const addedCustomSerializers = tempSerializers;
 
-export const addedDeserializerTypes = {
+const addedDeserializerTypes = {
   objectField: (html: HTMLElement): TypedObject => {
     const title = html.innerHTML.split(':')[1].replace(/'/g, '').trim();
     const _type = html.className;

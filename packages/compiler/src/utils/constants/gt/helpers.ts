@@ -3,45 +3,12 @@
  */
 
 import {
-  GT_ALL_FUNCTIONS,
   GT_COMPONENT_TYPES,
   GT_IMPORT_SOURCES,
   VARIABLE_COMPONENT_TYPES,
   type VariableComponent,
 } from './constants';
-import {
-  HTML_CONTENT_PROPS,
-  HtmlContentPropValuesRecord,
-} from '@generaltranslation/format';
 import type { BranchElementName } from '@generaltranslation/format/internal';
-
-/**
- * Check if a name is a GT function
- * @param name - The name to check
- * @returns True if the name is a GT function
- */
-export function isGTFunction(name: string): name is GT_ALL_FUNCTIONS {
-  return [
-    'derive',
-    'T',
-    'Tx',
-    'Var',
-    'Derive',
-    'Currency',
-    'DateTime',
-    'RelativeTime',
-    'Num',
-    'N',
-    'Select',
-    'Plural',
-    'Ordinal',
-    'GtInternalTranslateJsx',
-    'GtInternalVar',
-    'GtInternalNum',
-    'GtInternalCurrency',
-    'GtInternalDateTime',
-  ].includes(name);
-}
 
 /**
  * Check if a name is a GT component
@@ -108,15 +75,4 @@ export function isGTImportSource(name: string): name is GT_IMPORT_SOURCES {
       GT_IMPORT_SOURCES.GT_TANSTACK_START,
     ] as string[]
   ).includes(name);
-}
-
-/**
- * Check if is a html content prop
- */
-export function isHtmlContentProp(
-  name: string
-): name is keyof HtmlContentPropValuesRecord {
-  return Object.values(HTML_CONTENT_PROPS).includes(
-    name as keyof HtmlContentPropValuesRecord
-  );
 }

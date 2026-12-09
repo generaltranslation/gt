@@ -368,6 +368,12 @@
 
 - 30c5018: Add the `translation-function-placement` rule, on in the recommended config. It reports `getGT()`, `getMessages()`, `getTranslations()`, `getLocale()` and `getEnableI18n()` from `gt-tanstack-start` called at module scope, where a server reuses the first request's locale for every later request, or in a component or hook, which should use `useGT()` and the other hooks instead. The other rules now also check imports from `gt-tanstack-start`.
 
+## 0.1.16
+
+### Patch Changes
+
+- [#3020](https://github.com/generaltranslation/gt/pull/3020) [`02bebe5`](https://github.com/generaltranslation/gt/commit/02bebe5baee1aa9893782019cf1622c3fa3cc0f5) Thanks [@eoinest](https://github.com/eoinest)! - `static-jsx` no longer reports JSX comments (`{/* ... */}`) or empty braces (`{}`) inside `<T>` as dynamic content.
+
 ## 0.1.16-samsara.0
 
 ### Patch Changes

@@ -1,4 +1,4 @@
-export type Entry = string;
+type Entry = string;
 export type DictionaryMetadata = {
   $context?: string;
   $maxChars?: number;
@@ -11,27 +11,4 @@ export type Dictionary = {
 };
 export type FlattenedDictionary = {
   [key: string]: DictionaryEntry;
-};
-
-export type JSONDictionary = {
-  [key: string]: string | JSONDictionary;
-};
-
-export type FlattenedJSONDictionary = {
-  [key: string]: string;
-};
-
-export type JsxChildren = string | string[] | unknown;
-
-export type Translations = {
-  // keys are sha256 hashes
-  [key: string]: JsxChildren;
-};
-
-export type TranslationsMetadata = {
-  // keys are sha256 hashes
-  [key: string]: {
-    id?: string;
-    hash?: string;
-  };
 };

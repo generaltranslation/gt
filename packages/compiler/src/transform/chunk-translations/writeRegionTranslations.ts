@@ -60,7 +60,7 @@ import {
 } from './writeChunkTranslations';
 
 /** What the map of a locale holds, in a build that splits by module. */
-export type RegionMap = {
+type RegionMap = {
   /**
    * The files each dynamic import needs, by the imported chunk, as
    * gt-react's `listImportedFiles()` reads them. Left out when no import
@@ -77,7 +77,7 @@ export type RegionMap = {
 };
 
 /** The file of a build that splits by module, and how it was fitted. */
-export type RegionAssignmentRecord = {
+type RegionAssignmentRecord = {
   /** The hashes in each file, by the file's id */
   files: Record<string, string[]>;
   /**
@@ -143,7 +143,7 @@ const REGION_FILE_ID = /^[0-9a-f]+(?:-\d+)?$/;
 // How many uncovered messages an error names
 const MAX_NAMED_MESSAGES = 5;
 
-export const createUncoveredMessagesError = (uncovered: UncoveredMessage[]) =>
+const createUncoveredMessagesError = (uncovered: UncoveredMessage[]) =>
   createDiagnosticMessage({
     source: '@generaltranslation/compiler',
     severity: 'Error',
@@ -202,7 +202,7 @@ const createFileKeyClashError = (key: string) =>
  * that build fitted its estimate to, from the manifest it wrote. Undefined
  * when there is no file at the path.
  */
-export function readPreviousAssignment(
+function readPreviousAssignment(
   file: string
 ): { files: Map<string, string>; samples: [number, number][] } | undefined {
   if (!fs.existsSync(file)) return undefined;

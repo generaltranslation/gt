@@ -195,7 +195,12 @@
           "RESX",
           "PNG",
           "JPEG",
-          "MP4"
+          "MP4",
+          "WEBP",
+          "TIFF",
+          "BMP",
+          "AVIF",
+          "HEIC"
         ]
       },
       "DataFormat": {

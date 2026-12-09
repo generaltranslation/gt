@@ -74,6 +74,7 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             packages/next/swc-plugin/target
+            packages/next/swc-plugin/target-legacy
           key: ${{ runner.os }}-cargo-tests-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('packages/next/swc-plugin/Cargo.lock') }}
 
       - name: Setup development tools
@@ -111,6 +112,48 @@ jobs:
 
       - name: Run tests
         run: pnpm exec turbo test --filter="...[$CHANGE_BASE]" --filter='!gt-next-middleware-e2e' --filter='!./examples/*'
+
+  knip:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Rust
+        id: rust
+        uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
+
+      - name: Cache SWC plugin build
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            packages/next/swc-plugin/target
+            packages/next/swc-plugin/target-legacy
+          key: ${{ runner.os }}-cargo-tests-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('packages/next/swc-plugin/Cargo.lock') }}
+
+      - name: Setup development tools
+        uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
+        with:
+          cache: true
+
+      - name: Get pnpm store directory
+        id: pnpm-store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache pnpm store
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: ${{ runner.os }}-pnpm-
+
+      - name: Install dependencies
+        run: pnpm install
+
+      - name: Run knip
+        run: pnpm knip
 
   test-builds:
     strategy:
@@ -434,21 +477,78 @@ jobs:
           pnpm run build
           pnpm exec size-limit --json
 
-      - uses: andresz1/size-limit-action@94bc357df29c36c8f8d50ea497c3e225c3c95d1d # v1.8.0
+      # On pull requests the checkout is the merge commit, so its first parent is exactly the base the change lands on.
+      - name: Measure bundle sizes on head and base
         if: github.event_name == 'pull_request' && steps.bundle_inputs.outputs.changed == 'true'
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          package_manager: pnpm
-          script: pnpm exec size-limit --json
-          # mise shims dispatch on argv[0]; the action's default (true) wraps
-          # argv0 in literal quotes on every OS, producing an invalid shim name.
-          windows_verbatim_arguments: false
+        run: |
+          out="$RUNNER_TEMP/size"
+          mkdir -p "$out"
+          cp scripts/size-report.mjs "$out/"
+          pnpm install --frozen-lockfile
+          pnpm run build
+          pnpm exec size-limit --json > "$out/head.json" || echo "$?" > "$out/head-exit-code"
+          git checkout --force --detach HEAD^1
+          pnpm install --frozen-lockfile
+          pnpm run build
+          pnpm exec size-limit --json > "$out/base.json" || true
 
+      - name: Compare bundle sizes
+        id: size_report
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.bundle_inputs.outputs.changed == 'true' }}
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          out="$RUNNER_TEMP/size"
+          mkdir -p "$out"
+          status=0
+          node "$out/size-report.mjs" "$out/base.json" "$out/head.json" "$out/report.md" || status=$?
+          if [ ! -f "$out/report.md" ]; then
+            printf '## size-limit report 📦\n\nThe bundle sizes could not be compared; see the [job log](%s).\n' "$RUN_URL" > "$out/report.md"
+          fi
+          cat "$out/report.md" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -eq 0 ] && [ -f "$out/head-exit-code" ]; then
+            echo "size-limit exited with code $(cat "$out/head-exit-code") on the head."
+            status=1
+          fi
+          exit "$status"
+
+      - name: Update size comment
+        if: ${{ !cancelled() && steps.size_report.conclusion != 'skipped' && github.event.pull_request.head.repo.full_name == github.repository }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -o pipefail
+          report="$RUNNER_TEMP/size/report.md"
+          comment_id=$(gh api "repos/$REPO/issues/$PR_NUMBER/comments" --paginate \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("## size-limit report 📦"))) | .id' | tail -n 1)
+          if [ -n "$comment_id" ]; then
+            gh api --method PATCH "repos/$REPO/issues/comments/$comment_id" -F "body=@$report" > /dev/null
+          else
+            gh api --method POST "repos/$REPO/issues/$PR_NUMBER/comments" -F "body=@$report" > /dev/null
+          fi
+
+  # Required check. A job skipped because a dependency failed counts as passing, so this always runs and fails instead.
   run-tests:
+    if: ${{ always() }}
     needs:
-      [lint, tests, test-builds, test-vue-versions, test-cli-binaries, size]
+      [
+        lint,
+        tests,
+        knip,
+        test-builds,
+        test-vue-versions,
+        test-cli-binaries,
+        size,
+      ]
     runs-on: ubuntu-latest
     steps:
+      - name: Fail when a required job did not succeed
+        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: |
+          echo 'Required job results: ${{ toJSON(needs.*.result) }}'
+          exit 1
       - run: echo "All tests passed"
 
   preview:

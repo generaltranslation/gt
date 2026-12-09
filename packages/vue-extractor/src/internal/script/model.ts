@@ -207,7 +207,7 @@ export type ReplayRefReference = {
   writePolicy: ContainerWritePolicy;
 };
 
-export type ReplayRefIdentity = {
+type ReplayRefIdentity = {
   escaped: boolean;
   value: ReplayValue | undefined;
 };
@@ -224,7 +224,7 @@ export type ReplayGetterReference = {
   substitutions: Map<Binding, ReplayValue>;
 };
 
-export type ReplayFunctionReference = {
+type ReplayFunctionReference = {
   type: 'function';
   boundArguments: ReplayValue[];
   callable: ScopedExpression & { node: t.Function };
@@ -246,7 +246,7 @@ export type ReplayCollectionReference = {
   writePolicy: ContainerWritePolicy;
 };
 
-export type ReplayCollectionIdentity = {
+type ReplayCollectionIdentity = {
   entries: Map<string, ReplayValue>;
   escaped: boolean;
   kind: 'map' | 'set';

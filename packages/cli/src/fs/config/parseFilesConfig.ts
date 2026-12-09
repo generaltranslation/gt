@@ -55,7 +55,7 @@ export function resolveLocaleFiles(
  * Normalizes include patterns into plain path strings and tracks which
  * patterns have explicit publish flags.
  */
-export function normalizeIncludePatterns(patterns: IncludePattern[]): {
+function normalizeIncludePatterns(patterns: IncludePattern[]): {
   paths: string[];
   publishPatterns: string[];
   unpublishPatterns: string[];

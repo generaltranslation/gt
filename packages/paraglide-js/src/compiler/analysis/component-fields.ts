@@ -3,17 +3,16 @@ import { staticString, type ESTree, type Node } from './ast.js';
 import type { ModuleGraph, ModuleRecord } from './module-graph.js';
 import { topLevelClasses } from './module-syntax.js';
 import type { Binding, ImplicitNames } from './scope.js';
-import { prependVia } from './tracked-symbols.js';
-import type { SourceRange, TrackedSymbol } from './types.js';
+import type { SourceRange } from './types.js';
 import type { ComponentFields } from '../languages/language.js';
 
-type Modules = Pick<ModuleGraph, 'getRecord' | 'moduleScope'>;
+type Modules = Pick<ModuleGraph, 'getRecord' | 'scopeOf'>;
 
 type ComponentField = {
   name: string;
   value: ESTree.Expression;
-  /** The module that declares the field's class. */
-  declaredIn: string;
+  /** The module that declares the field's class: held, as `value` is one of its nodes. */
+  declaredIn: ModuleRecord;
 };
 
 /** The fields of the classes one `ComponentFields` names, and where they are readable. */
@@ -71,7 +70,7 @@ function fieldBindings(
     const isAlreadyBound = bindings.has(field.name);
     if (isAlreadyBound) continue;
 
-    bindings.set(field.name, fieldBinding(field, template, modules));
+    bindings.set(field.name, fieldBinding(field, modules));
   }
 
   return bindings;
@@ -98,32 +97,22 @@ function fieldsOf(
   );
 
   return classes.flatMap((classNode) =>
-    initializedFields(classNode, declaringFile)
+    initializedFields(classNode, declaringModule)
   );
 }
 
-function fieldBinding(
-  field: ComponentField,
-  template: ModuleRecord,
-  modules: Modules
-): Binding {
-  const { declaredIn } = field;
-  const isInTemplateModule = declaredIn === template.file;
-
+function fieldBinding(field: ComponentField, modules: Modules): Binding {
   return {
     type: 'alias',
     init: field.value,
     path: [],
-    scope: () => modules.moduleScope(declaredIn),
-    map: isInTemplateModule
-      ? undefined
-      : (symbol: TrackedSymbol) => prependVia(declaredIn, symbol),
+    scope: () => modules.scopeOf(field.declaredIn),
   };
 }
 
 function initializedFields(
   classNode: ESTree.Class,
-  declaredIn: string
+  declaredIn: ModuleRecord
 ): ComponentField[] {
   const fields: ComponentField[] = [];
 

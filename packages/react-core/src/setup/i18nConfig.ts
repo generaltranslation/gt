@@ -73,7 +73,7 @@ export function getI18nConfig(): ReactI18nConfig {
   );
 }
 
-export function setI18nConfig(nextI18nConfig: ReactI18nConfig): void {
+function setI18nConfig(nextI18nConfig: ReactI18nConfig): void {
   setBaseI18nConfig(nextI18nConfig);
 }
 

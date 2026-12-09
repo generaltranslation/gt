@@ -14,6 +14,13 @@ describe('transformFormat', () => {
     ['androidStrings', 'ANDROID_STRINGS', 'xml'],
     ['srt', 'SRT', 'srt'],
     ['resx', 'RESX', 'resx'],
+    ['png', 'PNG', 'png'],
+    ['jpeg', 'JPEG', 'jpg'],
+    ['webp', 'WEBP', 'webp'],
+    ['tiff', 'TIFF', 'tif'],
+    ['bmp', 'BMP', 'bmp'],
+    ['avif', 'AVIF', 'avif'],
+    ['heic', 'HEIC', 'heic'],
   ] as const)('maps %s to %s and back, written as .%s', (key, format, ext) => {
     expect(CONFIG_FILE_TYPE_TO_FILE_FORMAT[key]).toBe(format);
     expect(FILE_FORMAT_TO_CONFIG_FILE_TYPE[format]).toBe(key);

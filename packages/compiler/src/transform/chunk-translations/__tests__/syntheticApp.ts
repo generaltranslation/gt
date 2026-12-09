@@ -49,7 +49,7 @@ export type SyntheticApp = {
 };
 
 /** The app the numbers of the research describe has this many messages. */
-export const FULL_SCALE_MESSAGES = 65_000;
+const FULL_SCALE_MESSAGES = 65_000;
 
 const FEATURES = 12;
 const COMPONENTS = 12;
@@ -377,7 +377,7 @@ export function createSyntheticApp({
 }
 
 /** The app createStressApp is modelled on has this many messages. */
-export const STRESS_SCALE_MESSAGES = 70_000;
+const STRESS_SCALE_MESSAGES = 70_000;
 
 /**
  * A module graph whose loads overlap in the way that is hardest on the rule,
@@ -517,7 +517,7 @@ export function createStressApp({
 }
 
 /** The chunks of a graph whose modules have each been given a chunk file. */
-export function getChunks(
+function getChunks(
   modules: readonly RegionModule[],
   chunkOf: ReadonlyMap<string, string>,
   entries: readonly string[]

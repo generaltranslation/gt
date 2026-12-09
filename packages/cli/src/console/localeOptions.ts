@@ -12,7 +12,7 @@ export type LocaleOption = {
 
 let localeOptionsCache: LocaleOption[] | undefined;
 
-export function getLocaleOptions(): LocaleOption[] {
+function getLocaleOptions(): LocaleOption[] {
   localeOptionsCache ??= listSupportedLocales().map((code) => {
     const properties = getLocaleProperties(code, LOCALE_NAME_LANGUAGE);
     const label =

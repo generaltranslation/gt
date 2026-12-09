@@ -108,6 +108,11 @@ export const FileFormat = {
   PNG: 'PNG',
   JPEG: 'JPEG',
   MP4: 'MP4',
+  WEBP: 'WEBP',
+  TIFF: 'TIFF',
+  BMP: 'BMP',
+  AVIF: 'AVIF',
+  HEIC: 'HEIC',
 } as const;
 
 export type FileFormat = (typeof FileFormat)[keyof typeof FileFormat];

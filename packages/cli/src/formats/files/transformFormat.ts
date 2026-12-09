@@ -12,7 +12,7 @@ import { isSupportedFileFormatTransform } from 'generaltranslation/internal';
 const fileFormatValues = new Set<string>(Object.values(FILE_FORMATS));
 
 /** Narrows a user-supplied string to a FileFormat the API contract knows. */
-export function isFileFormat(value: string): value is FileFormat {
+function isFileFormat(value: string): value is FileFormat {
   return fileFormatValues.has(value);
 }
 
@@ -37,6 +37,13 @@ export const CONFIG_FILE_TYPE_TO_FILE_FORMAT = {
   xcstrings: 'XCSTRINGS',
   srt: 'SRT',
   resx: 'RESX',
+  png: 'PNG',
+  jpeg: 'JPEG',
+  webp: 'WEBP',
+  tiff: 'TIFF',
+  bmp: 'BMP',
+  avif: 'AVIF',
+  heic: 'HEIC',
 } as const satisfies Record<SupportedFileExtension, FileFormat>;
 
 /**
@@ -60,6 +67,13 @@ export const FILE_FORMAT_TO_CONFIG_FILE_TYPE = {
   XCSTRINGS: 'xcstrings',
   SRT: 'srt',
   RESX: 'resx',
+  PNG: 'png',
+  JPEG: 'jpeg',
+  WEBP: 'webp',
+  TIFF: 'tiff',
+  BMP: 'bmp',
+  AVIF: 'avif',
+  HEIC: 'heic',
 } as const satisfies Partial<Record<FileFormat, SupportedFileExtension>>;
 
 /**
@@ -89,6 +103,11 @@ const FILE_FORMAT_EXTENSIONS = {
   PNG: 'png',
   JPEG: 'jpg',
   MP4: 'mp4',
+  WEBP: 'webp',
+  TIFF: 'tif',
+  BMP: 'bmp',
+  AVIF: 'avif',
+  HEIC: 'heic',
 } as const satisfies Record<FileFormat, string>;
 
 /**
@@ -173,18 +192,6 @@ export function replaceFileExtensionForFormat(
   return /\.[^/.]+$/.test(filePath)
     ? filePath.replace(/\.[^/.]+$/, `.${extension}`)
     : `${filePath}.${extension}`;
-}
-
-/**
- * Detects whether any configured format transform changes the output file type.
- */
-export function hasNonIdentityFileFormatTransform(settings: Settings): boolean {
-  return Object.entries(settings.files?.transformFormats || {}).some(
-    ([fileType, transformFormat]) =>
-      transformFormat &&
-      CONFIG_FILE_TYPE_TO_FILE_FORMAT[fileType as SupportedFileExtension] !==
-        transformFormat
-  );
 }
 
 /**

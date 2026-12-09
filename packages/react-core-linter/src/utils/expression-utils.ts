@@ -38,7 +38,7 @@ export function staticStringValue(expr: TSESTree.Expression): string | null {
  * literals, JSX elements, or JSX fragments. Recurses into nested
  * conditionals and logical AND expressions.
  */
-export function hasTranslatableContent(expr: TSESTree.Expression): boolean {
+function hasTranslatableContent(expr: TSESTree.Expression): boolean {
   switch (expr.type) {
     case TSESTree.AST_NODE_TYPES.Literal:
       return typeof expr.value === 'string';

@@ -267,6 +267,7 @@ export type Settings = {
   | 'omitConfigIds'
   | '_versionId'
   | '_branchId'
+  | 'dictionary'
   | 'src'
   | 'framework'
   | 'modelProvider'

@@ -18,5 +18,3 @@ export type TranslateLookup<T extends Content = Content> = {
 // ----- Snapshots ----- //
 
 export type TranslateSnapshot<T extends Content = Content> = T | undefined;
-export type TranslateManySnapshot<T extends Content = Content> =
-  readonly TranslateSnapshot<T>[];

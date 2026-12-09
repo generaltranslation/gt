@@ -39,20 +39,6 @@ export const warnVariablePropSync = (
     location
   );
 
-export const warnInvalidReturnSync = (
-  file: string,
-  functionName: string,
-  expression: string,
-  location?: string
-): string =>
-  withLocation(
-    file,
-    withDeriveComponentError(
-      `Function ${colorizeFunctionName(functionName)} does not return a derivable (statically analyzable) expression. ${colorizeFunctionName(functionName)} must return either (1) a derivable string literal, (2) another derivable function invocation, (3) derivable JSX content, or (4) a ternary expression. Instead got:\n${colorizeContent(expression)}`
-    ),
-    location
-  );
-
 // TODO: this is temporary until we handle implicit returns
 export const warnMissingReturnSync = (
   file: string,
@@ -80,17 +66,6 @@ export const warnHasUnwrappedExpressionSync = (
     )} to ensure this content is translated.\n${colorizeContent(
       unwrappedExpressions.join('\n')
     )}`,
-    location
-  );
-
-export const warnFailedToConstructJsxTreeSync = (
-  file: string,
-  code: string,
-  location?: string
-): string =>
-  withLocation(
-    file,
-    `Failed to construct JsxTree! Call expression is not a valid createElement call: ${colorizeContent(code)}`,
     location
   );
 
@@ -244,7 +219,7 @@ export const warnTernarySync = (file: string, location?: string): string =>
     location
   );
 
-export const withLocation = (
+const withLocation = (
   file: string,
   message: string,
   location?: string
@@ -507,7 +482,6 @@ export const unreadableTranslationFileError = (file: string): string =>
     reassurance: 'Nothing was written',
     fix: 'Check that the file can be read and holds valid JSON, then run `gt generate` again',
   });
-export const noSourceFileError = `No source translation file was found. Check your translations directory and default locale configuration.`;
 // TODO: add a CLI command that finds or creates a project for the signed-in
 // user and prints its ID (e.g. `gt project list`), and name it in this error.
 export const noProjectIdError = (dashboardUrl: string): string =>

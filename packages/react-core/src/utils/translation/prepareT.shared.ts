@@ -162,7 +162,6 @@ function normalizeParameters(
 export { prepareT };
 export type {
   JsxTranslationOptions,
-  PreparedSourceT,
   PreparedT,
   RenderPreparedT,
   ResolvedTProps,

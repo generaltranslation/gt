@@ -165,6 +165,48 @@
 - Updated dependencies [e6dac30]
   - gt@3.0.0-samsara.0
 
+## 2.29.0
+
+### Patch Changes
+
+- Updated dependencies [[`bca6cde`](https://github.com/generaltranslation/gt/commit/bca6cde376fd8b27df9f97d19c6c79a31548dcd0)]:
+  - gt@2.29.0
+
+## 2.28.8
+
+### Patch Changes
+
+- Updated dependencies []:
+  - gt@2.28.8
+
+## 2.28.7
+
+### Patch Changes
+
+- Updated dependencies [[`b7547d9`](https://github.com/generaltranslation/gt/commit/b7547d9b175143c0431fa575022d390827cb46db)]:
+  - gt@2.28.7
+
+## 2.28.6
+
+### Patch Changes
+
+- Updated dependencies [[`ced9ba5`](https://github.com/generaltranslation/gt/commit/ced9ba5584abbc578377862b8dce9cc157339cef), [`ced9ba5`](https://github.com/generaltranslation/gt/commit/ced9ba5584abbc578377862b8dce9cc157339cef), [`4efec79`](https://github.com/generaltranslation/gt/commit/4efec7904694cdb7fa985d4d89c1a4ba2d55b328)]:
+  - gt@2.28.6
+
+## 2.28.5
+
+### Patch Changes
+
+- Updated dependencies [[`5cc2d0e`](https://github.com/generaltranslation/gt/commit/5cc2d0e20aeae715c460edafdfa2514ae1ce4ec0)]:
+  - gt@2.28.5
+
+## 2.28.4
+
+### Patch Changes
+
+- Updated dependencies []:
+  - gt@2.28.4
+
 ## 2.28.3
 
 ### Patch Changes

@@ -164,7 +164,7 @@ function validateTComponentArgs(
 /**
  * Validate that the children property is a string literal
  */
-export function validateChildrenProperty(
+function validateChildrenProperty(
   argsPath: NodePath<t.ObjectExpression>,
   state: TransformState
 ): {

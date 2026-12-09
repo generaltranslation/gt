@@ -202,7 +202,7 @@ const MAX_NAMED = 5;
 const nameSome = (names: string[]) =>
   `${names.slice(0, MAX_NAMED).join(', ')}${names.length > MAX_NAMED ? `, and ${names.length - MAX_NAMED} more` : ''}`;
 
-export const createUncoveredChunkMessagesError = (
+const createUncoveredChunkMessagesError = (
   uncovered: UncoveredChunkMessage[]
 ) =>
   createDiagnosticMessage({
