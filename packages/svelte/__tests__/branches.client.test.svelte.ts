@@ -3,9 +3,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Content, JsxChild, JsxElement } from '@generaltranslation/format';
 import BranchElements from './fixtures/BranchElements.svelte';
 import Harness from './fixtures/Harness.svelte';
-import { hashesOf, setupGT } from './helpers';
+import { hashOf, setupGT } from './helpers';
 
-const [elementsHash] = hashesOf('BranchElements.svelte');
+const elementsHash = hashOf('BranchElements.svelte');
 
 let cleanup: (() => void) | undefined;
 afterEach(() => {
