@@ -15,7 +15,7 @@ const entry = (name, path, limit, options = {}) => ({
 
 const nodeEntry = (name, path, limit, options = {}) =>
   entry(name, path, limit, {
-    modifyEsbuildConfig: nodePlatform,
+    modifyRolldownConfig: nodePlatform,
     ...options,
   });
 
