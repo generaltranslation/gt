@@ -695,17 +695,23 @@ title: "Introducción"
       'images/b.png',
       'images/my file.png',
       "images/what's#1.png",
+      'images/c.png',
+      'images/図.png',
     ];
     const mapping = {
       'images/a.png': 'images/ja/a.png',
       'images/b.png': 'images/ja/b.png',
       'images/my file.png': 'images/ja/my file.png',
       "images/what's#1.png": "images/ja/what's#1.png",
+      'images/c.png': 'images/ja/c: d#1.png',
+      'images/図.png': 'images/ja/図.png',
     };
     const onDisk = [
       'images/ja/a.png',
       'images/ja/my file.png',
       "images/ja/what's#1.png",
+      'images/ja/c: d#1.png',
+      'images/ja/図.png',
     ];
     const options: Options = {
       ...ROOT_HIDDEN,
@@ -756,6 +762,11 @@ title: "Introducción"
         '<img src={"/images/ja/what%27s%231.png"} />\n\n<img src="/images/ja/what%27s%231.png" />',
       ],
       [
+        'a translated file name with characters the source URL had no need to escape',
+        '---\nthumbnail: /images/c.png\n---\n\n![C](/images/c.png) ![Z](/images/図.png)',
+        '---\nthumbnail: /images/ja/c:%20d%231.png\n---\n\n![C](/images/ja/c:%20d%231.png) ![Z](/images/ja/図.png)',
+      ],
+      [
         'images whose translation is not on disk, which keep the source',
         '![B](/images/b.png) <img src="/images/b.png" /> [B](/images/b.png)',
         null,
@@ -767,6 +778,18 @@ title: "Introducción"
       ],
     ])('handles %s', async (_name, content, expected) => {
       expect(await localizeImages(content)).toBe(expected);
+    });
+
+    it('leaves an image excludeStaticUrls matches on the source', async () => {
+      expect(
+        await localizeImages(
+          '![A](/images/a.png) <img src="/images/a.png" />',
+          {
+            ...options,
+            excludeStaticUrls: ['/images/**'],
+          }
+        )
+      ).toBeNull();
     });
 
     it('leaves its own output unchanged on a second pass', async () => {

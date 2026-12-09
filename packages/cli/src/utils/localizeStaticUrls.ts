@@ -91,6 +91,9 @@ function decodeUrlPath(urlPath: string): string {
   }
 }
 
+/** ASCII characters that end or break a URL where one is written; a non-ASCII character stays readable. */
+const UNSAFE_URL_CHARACTERS = /[ "#%'()<>?[\\\]^`{|}]/g;
+
 function percentEncode(char: string): string {
   return `%${char.charCodeAt(0).toString(16).toUpperCase()}`;
 }
@@ -138,10 +141,11 @@ function createAssetLocalizer(
     if (!fs.existsSync(translatedFile)) return null;
     const translatedUrl = toRootRelativeUrl(translatedFile);
     if (translatedUrl === decodedPath) return null;
-    // Quotes stay encoded so the URL is safe inside any quoted value.
+    // A URL written without escapes keeps its style, but the translated file's
+    // name can hold what the source's did not, such as a space or a `#`.
     return (
       (decodedPath === urlPath
-        ? translatedUrl.replace(/['"]/g, percentEncode)
+        ? translatedUrl.replace(UNSAFE_URL_CHARACTERS, percentEncode)
         : encodeUrlPath(translatedUrl)) + url.slice(urlPath.length)
     );
   };
@@ -671,7 +675,9 @@ function transformMdxUrls(
     // A static asset URL follows the asset's file, not the page URL pattern.
     const assetUrl = localizeAsset?.(originalUrl);
     if (assetUrl !== undefined || linkType === 'asset') {
-      if (!assetUrl) return null;
+      if (!assetUrl || isUrlExcluded(originalUrl, exclude, defaultLocale)) {
+        return null;
+      }
       transformedUrls.push({
         originalPath: originalUrl,
         newPath: assetUrl,
