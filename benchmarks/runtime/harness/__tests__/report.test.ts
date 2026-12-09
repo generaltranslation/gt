@@ -74,3 +74,85 @@ it("shows a sibling's regression when another measure of the benchmark failed", 
     '| ↳ useGT() (client) | n/a | | ⚠️ not comparable: head failed to build: boom |'
   );
 });
+
+function nodeResult(benchmarkId: string, label: string, factor: number) {
+  const base = Array.from({ length: 20 }, (_, index) => 100 + (index % 5));
+  return {
+    benchmarkId,
+    measure: {
+      kind: 'node',
+      label,
+      entry: `node/${label}/bench.ts`,
+      operations: 1,
+      operation: 'call',
+    },
+    rounds: Array.from({ length: 3 }, () => ({
+      base,
+      head: base.map((value) => value * factor),
+    })),
+  } satisfies MeasureResult;
+}
+
+function benchmark(id: string, labels: string[]): Benchmark {
+  return {
+    id,
+    title: id,
+    order: 1,
+    files: () => ({}),
+    measures: labels.map((label) => ({
+      kind: 'node',
+      label,
+      entry: `node/${label}/bench.ts`,
+      operations: 1,
+      operation: 'call',
+    })),
+  } as Benchmark;
+}
+
+const context = {
+  base: 'base',
+  head: 'head',
+  rounds: 3,
+  threshold: 10,
+  durationMs: 0,
+};
+
+it('lists only benchmarks and sub-rows that changed beyond noise', () => {
+  const markdown = renderMarkdown(
+    summarize(
+      [
+        benchmark('steady', ['steady']),
+        benchmark('faster', ['faster']),
+        benchmark('mixed', ['same', 'slower']),
+      ],
+      [
+        nodeResult('steady', 'steady', 1),
+        nodeResult('faster', 'faster', 0.5),
+        nodeResult('mixed', 'same', 1),
+        nodeResult('mixed', 'slower', 1.5),
+      ]
+    ),
+    context
+  );
+  const table = markdown.slice(0, markdown.indexOf('<details>'));
+  expect(table).not.toContain('steady');
+  expect(table).toContain('| 2 | faster | **−50.0%** |');
+  expect(table).toMatch(/\| 3 \| mixed \| .* \| 🔴 slower \(over 10%\) \|/);
+  expect(table).toContain('| ↳ slower | **+50.0%** |');
+  expect(table).not.toContain('↳ same');
+  expect(table).toContain('1 of 3 benchmarks within noise are not shown.');
+  expect(markdown).toContain('| steady › steady | node |');
+});
+
+it('collapses the table when every benchmark is within noise', () => {
+  const markdown = renderMarkdown(
+    summarize(
+      [benchmark('steady', ['steady'])],
+      [nodeResult('steady', 'steady', 1.01)]
+    ),
+    context
+  );
+  expect(markdown).toContain('No benchmark changed beyond noise.');
+  expect(markdown).not.toContain('| # | Benchmark |');
+  expect(markdown).not.toContain('are not shown');
+});

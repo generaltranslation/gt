@@ -86,6 +86,10 @@ export function verdict(value: Estimate, threshold: number): string {
   return 'within noise';
 }
 
+function isNotable(value: Estimate | undefined, threshold: number): boolean {
+  return !value || verdict(value, threshold) !== 'within noise';
+}
+
 function row(
   index: string,
   title: string,
@@ -110,12 +114,23 @@ export function renderMarkdown(
     commentMarker,
     '### Runtime benchmarks',
     '',
-    `Head \`${context.head}\` against base \`${context.base}\` (merge base). Change in time per render or call; negative is faster.`,
+    `Head \`${context.head}\` against base \`${context.base}\` (merge base). Change in time per render or call; negative is faster. Only changes beyond noise are listed.`,
     '',
     '| # | Benchmark | Change | 95% CI | Verdict |',
     '| - | - | -: | -: | - |',
   ];
+  let omitted = 0;
   summaries.forEach((summary, index) => {
+    const changed =
+      summary.measures.length > 1
+        ? summary.measures.filter((measure) =>
+            isNotable(measure.estimate, context.threshold)
+          )
+        : [];
+    if (!isNotable(summary.headline, context.threshold) && !changed.length) {
+      omitted++;
+      return;
+    }
     lines.push(
       row(
         String(index + 1),
@@ -125,20 +140,26 @@ export function renderMarkdown(
         summary.error
       )
     );
-    if (summary.measures.length > 1) {
-      for (const measure of summary.measures) {
-        lines.push(
-          row(
-            '',
-            `↳ ${measure.label}`,
-            measure.estimate,
-            context.threshold,
-            measure.result.error
-          )
-        );
-      }
+    for (const measure of changed) {
+      lines.push(
+        row(
+          '',
+          `↳ ${measure.label}`,
+          measure.estimate,
+          context.threshold,
+          measure.result.error
+        )
+      );
     }
   });
+  if (omitted === summaries.length) {
+    lines.splice(-2, 2, 'No benchmark changed beyond noise.');
+  } else if (omitted > 0) {
+    lines.push(
+      '',
+      `${omitted} of ${summaries.length} benchmarks within noise are not shown.`
+    );
+  }
   lines.push(
     '',
     '<details><summary>Details</summary>',
