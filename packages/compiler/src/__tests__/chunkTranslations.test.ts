@@ -1043,6 +1043,11 @@ export const { a } = await import(\`./a.js\`);`,
         `lazy(() => loadChunk(() => import("./Home-!~{001}~.js"), "${P}", __vitePreload, __VITE_PRELOAD__))`,
       ],
       [
+        'as Rolldown 1.3 prints it, with a marker of its own per import',
+        `lazy(() => loadChunk(() => __vitePreload(() => import("./Home-!~{001}~.js"), __VITE_PRELOAD__1baffa130949f9ee88e5e4d4037fcb0a), "${P}"))`,
+        `lazy(() => loadChunk(() => import("./Home-!~{001}~.js"), "${P}", __vitePreload, __VITE_PRELOAD__1baffa130949f9ee88e5e4d4037fcb0a))`,
+      ],
+      [
         "as Vite's own transform writes it, with the importer's URL",
         `__gt_chunk_load(() => __vitePreload$1(() => import('./Home.js'),__VITE_PRELOAD__,import.meta.url), "${P}")`,
         `__gt_chunk_load(() => import('./Home.js'), "${P}", __vitePreload$1, __VITE_PRELOAD__,import.meta.url)`,

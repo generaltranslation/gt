@@ -497,9 +497,9 @@ export function renderMappedFiles(
 
 // What Vite writes after a dynamic import: the chunks to preload with it,
 // as its marker and then as the list it puts there, and where they are
-// relative to.
+// relative to. From Vite 8.4 (Rolldown 1.3) each marker ends in a hash of its own.
 const VITE_PRELOADED =
-  '(?:__VITE_PRELOAD__|__vite__mapDeps\\(\\[[\\d,\\s]*\\]\\)|void 0|\\[\\])\\s*(?:,\\s*[\\w$.]+\\s*)?';
+  '(?:__VITE_PRELOAD__(?:[\\da-f]{32})?|__vite__mapDeps\\(\\[[\\d,\\s]*\\]\\)|void 0|\\[\\])\\s*(?:,\\s*[\\w$.]+\\s*)?';
 
 // What a bundler may write after an import in the function that makes it,
 // as `.then((n) => n.namespace)` for a chunk whose exports are not the
