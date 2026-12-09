@@ -4,6 +4,7 @@ import type { KnipConfig } from 'knip';
 const packageProject = {
   project: ['**!', '!**/__fixtures__/**', '!**/__tests__/**/fixtures/**'],
 };
+// Overrides add the type-test entry only when the package has type tests, since an entry with no matches is a config hint.
 const packageWorkspace = {
   ...packageProject,
   entry: ['**/*.type-test.{ts,tsx}'],
@@ -33,11 +34,13 @@ const config: KnipConfig = {
       project: ['**!', '!tests/seeds/**'],
       // CI runs it from the ignored tests/apps/cli-test-app workspace.
       ignoreBinaries: ['gt'],
+      // Run by tsdown through `withPackageChecks` in tsdown.preset.mts.
+      ignoreDependencies: ['@arethetypeswrong/core', 'publint'],
     },
     'packages/*': packageWorkspace,
     'packages/api': {
       ...packageProject,
-      ignore: ['src/generated/**'],
+      ignoreIssues: { 'src/generated/**': ['files', 'exports', 'types'] },
     },
     'packages/cli': {
       ...packageProject,
@@ -55,10 +58,15 @@ const config: KnipConfig = {
         '@vue/language-plugin-pug',
       ],
     },
+    'packages/python-extractor': {
+      ...packageProject,
+      // tsdown copies its grammar WASM into dist.
+      ignoreDependencies: ['tree-sitter-python'],
+    },
     'packages/react-native': {
       ...packageWorkspace,
       // The Babel plugin injects these polyfill imports into the app entry.
-      ignoreDependencies: ['@formatjs/*'],
+      ignoreDependencies: [/^@formatjs\//],
     },
     'packages/rrweb': {
       ...packageProject,
@@ -71,10 +79,22 @@ const config: KnipConfig = {
       ...packageProject,
       // pkg-utils config, the Sanity v2 incompatibility shim referenced by sanity.json, and `sanity exec` scripts.
       entry: ['package.config.mts', 'v2-incompatible.cjs!', 'scripts/*.ts'],
+      // Referenced by the package.json `browserslist` field.
+      ignoreDependencies: ['@sanity/browserslist-config'],
     },
     'packages/svelte': {
       ...packageProject,
       entry: ['__tests__/*.types.ts'],
+    },
+    'packages/tanstack-start': {
+      ...packageProject,
+      // Loaded with createRequire in src/plugin/compiler.ts.
+      ignoreDependencies: ['@generaltranslation/compiler'],
+    },
+    'packages/vue-extractor': {
+      ...packageProject,
+      // Tests resolve it and symlink it into fixture projects.
+      ignoreDependencies: ['vue'],
     },
   },
 };
