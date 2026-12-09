@@ -70,11 +70,19 @@ export function register(
     return;
   }
   const [held, lists] = translations;
-  for (const name in lists) {
-    const runs = lists[name];
+  for (const [name, runs] of Object.entries(lists)) {
     for (let run = 0; run < runs.length; run += 3) {
-      for (let next = 0; next < runs[run + 2]; next++) {
-        arrived[`${name}.${runs[run] + next}`] = held[runs[run + 1] + next];
+      const place = runs[run];
+      const first = runs[run + 1];
+      const count = runs[run + 2];
+      if (place === undefined || first === undefined || count === undefined) {
+        break;
+      }
+      for (let next = 0; next < count; next++) {
+        const translation = held[first + next];
+        if (translation !== undefined) {
+          arrived[`${name}.${place + next}`] = translation;
+        }
       }
     }
   }

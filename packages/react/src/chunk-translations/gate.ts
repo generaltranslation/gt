@@ -109,14 +109,16 @@ export function listImportedFiles(
   chunk: string
 ): string[] | undefined {
   if (!imported) return [];
-  const place = imported.k.indexOf(chunk.replace(/\.[cm]?js$/, ''));
+  const key = chunk.replace(/\.[cm]?js$/, '');
+  const place = imported.k.indexOf(key);
   if (place < 0) return undefined;
   const needed = imported.c[place] || [];
-  const files = needed[0] ? [imported.k[place]] : [];
+  const files = needed[0] ? [key] : [];
   for (let pair = 1; pair < needed.length; pair += 2) {
-    for (let next = 0; next < needed[pair + 1]; next++) {
-      files.push(imported.k[needed[pair] + next]);
-    }
+    const first = needed[pair];
+    const count = needed[pair + 1];
+    if (first === undefined || count === undefined) break;
+    files.push(...imported.k.slice(first, first + count));
   }
   return files;
 }
@@ -162,9 +164,8 @@ function preloadChunk(state: ChunkTranslationsState, chunk: string): void {
     // Not a function in an older browser, nor in the CommonJS build
     (specifier) => import.meta.resolve(specifier)
   );
-  const links = document.getElementsByTagName('link');
-  for (let index = 0; index < links.length; index++) {
-    if (links[index].href === link.href) return;
+  for (const existing of document.getElementsByTagName('link')) {
+    if (existing.href === link.href) return;
   }
   document.head.appendChild(link);
 }

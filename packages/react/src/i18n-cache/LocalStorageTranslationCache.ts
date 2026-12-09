@@ -194,8 +194,8 @@ export class LocalStorageTranslationCache {
     if (remaining.length > maxEntries) {
       remaining.sort((a, b) => a[1].exp - b[1].exp); // oldest first
       const toDrop = remaining.length - maxEntries;
-      for (let i = 0; i < toDrop; i++) {
-        delete cache[remaining[i][0]];
+      for (const [key] of remaining.slice(0, toDrop)) {
+        delete cache[key];
       }
     }
   }
@@ -300,8 +300,8 @@ function deleteExpiredEntries(
   cache: Record<string, CachedEntry>,
   now: number = Date.now()
 ): void {
-  for (const key of Object.keys(cache)) {
-    if (!(cache[key]?.exp > now)) {
+  for (const [key, entry] of Object.entries(cache)) {
+    if (!(entry?.exp > now)) {
       delete cache[key];
     }
   }

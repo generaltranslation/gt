@@ -38,7 +38,7 @@ const isCountVariable = (child: unknown): boolean =>
 type RenderTranslatedChildrenArgs = {
   source: TaggedChildren;
   target: TranslatedChildren;
-  locales: string[];
+  locales: [string, ...string[]];
   /** The `n` of the nearest `<Plural>`, which a count variable shows. */
   count?: number | bigint;
 };
@@ -58,7 +58,7 @@ function createRenderTranslatedChildren({
   }: {
     sourceElement: TaggedElement;
     targetElement: TranslatedElement;
-    locales: string[];
+    locales: [string, ...string[]];
     count?: number | bigint;
   }): React.ReactNode {
     // Get props and generaltranslation

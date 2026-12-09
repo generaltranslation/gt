@@ -150,7 +150,7 @@ function createRenderPreparedT({
   }: {
     taggedSourceChildren: TaggedChildren;
     targetJsxChildren: JsxChildren;
-    locales: string[];
+    locales: [string, ...string[]];
   }): ReactNode {
     return renderTranslatedChildren({
       source: taggedSourceChildren,

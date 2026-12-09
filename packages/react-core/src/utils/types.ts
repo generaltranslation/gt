@@ -58,7 +58,8 @@ export type VariableProps = {
   variableOptions:
     | Intl.NumberFormatOptions
     | Intl.DateTimeFormatOptions
-    | RelativeTimeFormatOptions;
+    | RelativeTimeFormatOptions
+    | undefined;
   variableId: number;
   injectionType: InjectionType;
 };
@@ -70,7 +71,7 @@ export type RenderVariable = ({
   locales,
   injectionType,
 }: Omit<VariableProps, 'variableId'> & {
-  locales: string[];
+  locales: [string, ...string[]];
 }) => React.ReactNode;
 
 export type RenderMethod = NonNullable<GTConfig['renderSettings']>['method'];
