@@ -71,7 +71,7 @@
     "@sanity/document-internationalization": "^6.2.30",
     "@sanity/incompatible-plugin": "^1.0.5",
     "generaltranslation": "workspace:*",
-    "jsonpath-plus": "^10.3.0",
+    "jsonpath-plus": "^10.4.0",
     "jsonpointer": "^5.0.1",
     "lodash.merge": "^4.6.2",
     "sanity-plugin-internationalized-array": "^5.1.27"
