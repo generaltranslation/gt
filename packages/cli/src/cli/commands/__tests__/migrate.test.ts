@@ -38,13 +38,16 @@ vi.mock('../../../migrate/uploadMigration.js', async (importOriginal) => ({
   uploadMigration: vi.fn(async () => true),
 }));
 vi.mock('../../../workflows/steps/BranchStep.js', () => ({
-  BranchStep: vi.fn(() => ({
-    run: vi.fn(async () => ({
-      currentBranch: { id: 'branch-1', name: 'main' },
-      incomingBranch: null,
-      checkedOutBranch: null,
-    })),
-  })),
+  // A function, not an arrow, so the mock can be called with `new`.
+  BranchStep: vi.fn(function () {
+    return {
+      run: vi.fn(async () => ({
+        currentBranch: { id: 'branch-1', name: 'main' },
+        incomingBranch: null,
+        checkedOutBranch: null,
+      })),
+    };
+  }),
 }));
 vi.mock('./../utils/validation.js', () => ({
   hasValidLocales: vi.fn(() => true),

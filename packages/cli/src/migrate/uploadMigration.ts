@@ -1,5 +1,8 @@
 import type { FileToUpload, ProjectHandle } from 'generaltranslation';
-import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
+import {
+  createDiagnosticMessage,
+  formatDiagnosticErrorDetails,
+} from 'generaltranslation/diagnostics';
 import { logger } from '../console/logger.js';
 import { sortJsonString } from '../fs/sortedJson.js';
 import { recordWarning } from '../state/translateWarnings.js';
@@ -45,7 +48,7 @@ export function serializeTranslations(
 function failures(results: { status: string; error?: unknown }[]): string[] {
   return results
     .filter((result) => result.status !== 'succeeded')
-    .map((result) => (result.error ? String(result.error) : ''));
+    .map((result) => formatDiagnosticErrorDetails(result.error) ?? '');
 }
 
 function reportFailures(fileName: string, details: string[]): void {
@@ -97,7 +100,8 @@ async function uploadTranslations(
         versionId,
         branchId,
         locale,
-        content: contents[locale],
+        // The locales are the keys of `contents`.
+        content: contents[locale]!,
       })),
     },
   ]);

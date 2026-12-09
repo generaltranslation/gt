@@ -50,13 +50,15 @@ export async function downloadLegacyCatalog(
   if (sourceData === undefined) return undefined;
   const catalog: LegacyCatalog = { source: sourceData, translations: {} };
   for (const [index, result] of translations.entries()) {
+    // The results follow the request, one translation per locale.
+    const locale = locales[index]!;
     let content: string | undefined;
     try {
       content = await read(result);
     } catch (error) {
       logger.warn(
         createUnreadableTranslationWarning(
-          locales[index],
+          locale,
           formatDiagnosticErrorDetails(error)
         )
       );
@@ -65,9 +67,9 @@ export async function downloadLegacyCatalog(
     if (content === undefined) continue;
     const data = parseGtJson(content);
     if (data === undefined) {
-      logger.warn(createUnreadableTranslationWarning(locales[index]));
+      logger.warn(createUnreadableTranslationWarning(locale));
     } else {
-      catalog.translations[locales[index]] = data;
+      catalog.translations[locale] = data;
     }
   }
   return catalog;
