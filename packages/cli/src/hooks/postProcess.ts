@@ -1,4 +1,7 @@
 import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import chalk from 'chalk';
 import { logger } from '../console/logger.js';
@@ -6,10 +9,37 @@ import { globeBanner } from '../console/globe/banner.js';
 
 export type Formatter = 'prettier' | 'biome' | 'eslint';
 
+type FormatterModules = {
+  prettier: typeof import('prettier');
+  eslint: typeof import('eslint');
+};
+
+/** Loads the project's own copy, which a CLI installed outside the project cannot import by name. */
+async function importFromProject<Name extends keyof FormatterModules>(
+  name: Name
+): Promise<FormatterModules[Name] | undefined> {
+  let file: string;
+  try {
+    file = createRequire(path.join(process.cwd(), 'package.json')).resolve(
+      name
+    );
+  } catch {
+    return undefined;
+  }
+  const loaded = await import(pathToFileURL(file).href);
+  // createRequire resolves the CommonJS build, which import() puts on default.
+  return loaded.default ?? loaded;
+}
+
+const importPrettier = async () =>
+  (await importFromProject('prettier')) ?? (await import('prettier'));
+const importESLint = async () =>
+  (await importFromProject('eslint')) ?? (await import('eslint'));
+
 export async function detectFormatter(): Promise<Formatter | null> {
   // Try Prettier
   try {
-    await import('prettier');
+    await importPrettier();
     return 'prettier';
   } catch {
     // Prettier is optional.
@@ -17,7 +47,7 @@ export async function detectFormatter(): Promise<Formatter | null> {
 
   // Try ESLint
   try {
-    await import('eslint');
+    await importESLint();
     return 'eslint';
   } catch {
     // ESLint is optional.
@@ -65,7 +95,7 @@ export async function formatFiles(
 
     if (detectedFormatter === 'prettier') {
       logger.message(chalk.dim('Cleaning up with prettier...'));
-      const prettier = await import('prettier');
+      const prettier = await importPrettier();
       for (const file of filesUpdated) {
         const config = await prettier.resolveConfig(file);
         const content = await fs.promises.readFile(file, 'utf-8');
@@ -120,7 +150,7 @@ export async function formatFiles(
 
     if (detectedFormatter === 'eslint') {
       logger.message(chalk.dim('Cleaning up with eslint...'));
-      const { ESLint } = await import('eslint');
+      const { ESLint } = await importESLint();
       const eslint = new ESLint({
         fix: true,
         overrideConfigFile: undefined, // Will use project's .eslintrc
