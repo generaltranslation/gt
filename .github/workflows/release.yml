@@ -37,7 +37,12 @@ jobs:
         # In prerelease mode, consumed changesets move to .changeset/pre/.
         run: |
           has_changesets=false
-          for file in .changeset/*.md; do
+          files=(.changeset/*.md)
+          # After `changeset pre exit`, the changesets consumed into .changeset/pre/ are released again.
+          if [ "$(jq -r '.mode' .changeset/pre.json 2>/dev/null)" = exit ]; then
+            files+=(.changeset/pre/*.md)
+          fi
+          for file in "${files[@]}"; do
             [ -e "$file" ] || continue
             [ "$(basename "$file")" = README.md ] && continue
             has_changesets=true
@@ -92,6 +97,7 @@ jobs:
           commit-message: '[ci] release'
           pr-title: '[ci] release'
           github-token: ${{ secrets.GITHUB_TOKEN }}
+          push-with-git-cli: true
 
       - name: Find release PR
         id: find-release-pr
@@ -382,7 +388,12 @@ jobs:
         # In prerelease mode, consumed changesets move to .changeset/pre/.
         run: |
           has_changesets=false
-          for file in .changeset/*.md; do
+          files=(.changeset/*.md)
+          # After `changeset pre exit`, the changesets consumed into .changeset/pre/ are released again.
+          if [ "$(jq -r '.mode' .changeset/pre.json 2>/dev/null)" = exit ]; then
+            files+=(.changeset/pre/*.md)
+          fi
+          for file in "${files[@]}"; do
             [ -e "$file" ] || continue
             [ "$(basename "$file")" = README.md ] && continue
             has_changesets=true
@@ -435,6 +446,7 @@ jobs:
           commit-message: '[ci] samsara release'
           pr-title: '[ci] samsara release'
           github-token: ${{ secrets.GITHUB_TOKEN }}
+          push-with-git-cli: true
 
       # The Prerelease label check requires the pre-mode tag as a label on PRs into this branch.
       - name: Label the Samsara release pull request
