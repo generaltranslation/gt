@@ -17,7 +17,6 @@ import {
   getSeedVersionId,
   serializeTranslations,
   uploadMigration,
-  uploadMissingLocales,
 } from '../../../migrate/uploadMigration.js';
 import {
   clearWarnings,
@@ -36,8 +35,7 @@ vi.mock('../../../migrate/uploadMigration.js', async (importOriginal) => ({
   ...(await importOriginal<
     typeof import('../../../migrate/uploadMigration.js')
   >()),
-  uploadMigration: vi.fn(async () => ({ kind: 'direct', locales: [] })),
-  uploadMissingLocales: vi.fn(async () => []),
+  uploadMigration: vi.fn(async () => true),
 }));
 vi.mock('../../../workflows/steps/BranchStep.js', () => ({
   BranchStep: vi.fn(() => ({
@@ -207,7 +205,6 @@ beforeEach(() => {
     publishMap: new Map(),
   } as never);
   vi.mocked(uploadMigration).mockClear();
-  vi.mocked(uploadMissingLocales).mockClear();
 });
 
 afterEach(() => {
@@ -222,7 +219,7 @@ describe('handleMigrate', () => {
     vi.mocked(uploadMigration).mockImplementationOnce(async () => {
       // Files are written only after the upload
       expect(fs.existsSync(outputPath('fr'))).toBe(false);
-      return { kind: 'seed', seedVersionId: 'seed', locales: ['fr', 'de'] };
+      return true;
     });
     const migration = await handleMigrate(
       {} as never,
@@ -250,15 +247,13 @@ describe('handleMigrate', () => {
       },
     ]);
     expect(migration?.unmatched).toHaveLength(1);
-    const [{ source, contents, completeLocales, branchData }] =
+    const [{ source, contents, branchData }] =
       vi.mocked(uploadMigration).mock.calls[0];
     expect(source.versionId).toBe('version-new');
     expect(contents).toEqual({
       fr: serializeTranslations(migratedFr),
       de: serializeTranslations(migratedDe),
     });
-    // `Hello, {name}` has values, so no locale is complete
-    expect(completeLocales).toEqual([]);
     expect(branchData.currentBranch.id).toBe('branch-1');
     // Written as `gt translate` downloads: sorted keys, 2-space indent
     expect(readOutput('fr')).toBe(serializeTranslations(migratedFr));
@@ -284,35 +279,11 @@ describe('handleMigrate', () => {
     expect(readOutput('fr')).toBe('{"full":"translation"}');
   });
 
-  it('finishes the complete locales an earlier run did not upload to an existing version', async () => {
-    createProject({ currentVersion: 'found' });
-    vi.mocked(collectFiles).mockResolvedValue({
-      files: [
-        {
-          ...currentSource(),
-          content: JSON.stringify({ [treeHash('Save')]: 'Save' }),
-          formatMetadata: {
-            [treeHash('Save')]: { dataFormat: 'MESSAGE_TREE' },
-          },
-        },
-      ],
-      publishMap: new Map(),
-    } as never);
-    vi.mocked(uploadMissingLocales).mockResolvedValueOnce(['de']);
-    await handleMigrate({} as never, createSettings(), library);
-    expect(
-      vi.mocked(uploadMissingLocales).mock.calls[0][0].completeLocales
-    ).toEqual(['fr', 'de']);
-    expect(uploadMigration).not.toHaveBeenCalled();
-    expect(readOutput('de')).toBe(serializeTranslations(migratedDe));
-    expect(fs.existsSync(outputPath('fr'))).toBe(false);
-  });
-
   it('writes nothing when the upload failed', async () => {
     createProject();
     vi.mocked(uploadMigration).mockImplementationOnce(async () => {
       recordWarning('failed_upload', TEMPLATE_FILE_NAME, 'rejected');
-      return { kind: 'failed' };
+      return false;
     });
     const warn = vi.spyOn(logger, 'warn');
     const success = vi.spyOn(logger, 'success');
@@ -494,7 +465,7 @@ describe('handleMigrate', () => {
     writeOutput('fr', serializeTranslations(legacyTranslations.fr));
     vi.mocked(uploadMigration).mockImplementationOnce(async () => {
       writeOutput('fr', 'saved during the upload');
-      return { kind: 'direct', locales: ['fr'] };
+      return true;
     });
     await handleMigrate({} as never, createSettings(), library);
     expect(readOutput('fr')).toBe('saved during the upload');

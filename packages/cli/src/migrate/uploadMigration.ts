@@ -9,7 +9,7 @@ import { hashStringSync } from '../utils/hash.js';
 
 export type MigrationUploadClient = Pick<
   ProjectHandle,
-  'queryFiles' | 'uploadSourceFiles' | 'uploadTranslations'
+  'uploadSourceFiles' | 'uploadTranslations'
 >;
 
 export type MigrationUpload = {
@@ -19,14 +19,7 @@ export type MigrationUpload = {
   source: FileToUpload;
   /** Each locale's migrated translations, serialized as they are written locally. */
   contents: Record<string, string>;
-  /** Locales whose every entry has a translation. */
-  completeLocales: string[];
 };
-
-export type MigrationUploadPlan =
-  | { kind: 'direct'; locales: string[] }
-  | { kind: 'seed'; seedVersionId: string; locales: string[] }
-  | { kind: 'failed' };
 
 const createUploadFailedWarning = (details: string[]) =>
   createDiagnosticMessage({
@@ -53,16 +46,6 @@ function failures(results: { status: string; error?: unknown }[]): string[] {
   return results
     .filter((result) => result.status !== 'succeeded')
     .map((result) => (result.error ? String(result.error) : ''));
-}
-
-/** The locales whose upload did not succeed, from results in request order. */
-function failedLocales(
-  locales: string[],
-  results: { status: string }[]
-): string[] {
-  return locales.filter(
-    (_locale, index) => results[index]?.status !== 'succeeded'
-  );
 }
 
 function reportFailures(fileName: string, details: string[]): void {
@@ -122,93 +105,32 @@ async function uploadTranslations(
 }
 
 /**
- * Uploads the current GTJSON source and the migrated translations. A
- * translation upload completes its locale, so a partly migrated locale is
- * uploaded only under a seed version that the current version then follows.
+ * Uploads the migrated translations under a seed version, then the current
+ * GTJSON source, which takes the seed as its previous version. A translation
+ * upload completes its locale, so the current version gets none: `gt
+ * translate` reuses the seed's translations and translates only the rest.
  */
 export async function uploadMigration(
   upload: MigrationUpload
-): Promise<MigrationUploadPlan> {
-  const { source, contents, completeLocales } = upload;
-  const partLocales = Object.keys(contents).filter(
-    (locale) => !completeLocales.includes(locale)
-  );
-  let seedVersionId: string | undefined;
-  if (partLocales.length > 0) {
-    seedVersionId = getSeedVersionId(source.versionId);
-    const seed = { ...source, versionId: seedVersionId };
-    let failed = await uploadSource(upload, seed);
-    if (failed.length === 0) {
-      failed = await uploadTranslations(upload, seedVersionId, partLocales);
-    }
-    if (failed.length > 0) {
-      reportFailures(source.fileName, failed);
-      return { kind: 'failed' };
-    }
-  }
-
-  // Uploaded even when it exists, so the current version follows the seed and ends as the branch head.
-  const failedSource = await uploadSource(upload, source);
-  if (failedSource.length > 0) {
-    reportFailures(source.fileName, failedSource);
-    return { kind: 'failed' };
-  }
-  if (completeLocales.length > 0) {
-    const failed = await uploadTranslations(
+): Promise<boolean> {
+  const { source, contents } = upload;
+  const seedVersionId = getSeedVersionId(source.versionId);
+  let failed = await uploadSource(upload, {
+    ...source,
+    versionId: seedVersionId,
+  });
+  if (failed.length === 0) {
+    failed = await uploadTranslations(
       upload,
-      source.versionId,
-      completeLocales
+      seedVersionId,
+      Object.keys(contents)
     );
-    if (failed.length > 0) {
-      reportFailures(source.fileName, failed);
-      return { kind: 'failed' };
-    }
   }
-  return seedVersionId
-    ? { kind: 'seed', seedVersionId, locales: partLocales }
-    : { kind: 'direct', locales: completeLocales };
-}
-
-/**
- * Uploads the complete locales the current version does not have yet, so a
- * run that stopped after the current source can finish without replacing
- * translations the platform already holds.
- */
-export async function uploadMissingLocales(
-  upload: MigrationUpload
-): Promise<string[]> {
-  const { project, source, completeLocales } = upload;
-  if (completeLocales.length === 0) return [];
-  const { results } = await project.queryFiles(
-    completeLocales.map((locale) => ({
-      fileId: source.fileId,
-      versionId: source.versionId,
-      branchId: upload.branchData.currentBranch.id,
-      locale,
-    }))
-  );
-  const missing = completeLocales.filter(
-    (_locale, index) => results[index]?.status === 'not_found'
-  );
-  if (missing.length === 0) return [];
-  const branchId = upload.branchData.currentBranch.id;
-  const uploaded = await upload.project.uploadTranslations([
-    {
-      source: { ...source, branchId },
-      translations: missing.map((locale) => ({
-        fileName: source.fileName,
-        fileFormat: source.fileFormat,
-        fileId: source.fileId,
-        versionId: source.versionId,
-        branchId,
-        locale,
-        content: upload.contents[locale],
-      })),
-    },
-  ]);
-  const failed = failedLocales(missing, uploaded.results);
+  // Uploaded even when it exists, so the current version follows the seed and ends as the branch head.
+  if (failed.length === 0) failed = await uploadSource(upload, source);
   if (failed.length > 0) {
-    reportFailures(source.fileName, failures(uploaded.results));
+    reportFailures(source.fileName, failed);
+    return false;
   }
-  return missing.filter((locale) => !failed.includes(locale));
+  return true;
 }

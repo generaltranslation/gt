@@ -39,7 +39,6 @@ import {
   getSeedVersionId,
   serializeTranslations,
   uploadMigration,
-  uploadMissingLocales,
 } from '../../migrate/uploadMigration.js';
 import { hashStringSync } from '../../utils/hash.js';
 import { hasValidCredentials, hasValidLocales } from './utils/validation.js';
@@ -290,9 +289,6 @@ export async function handleMigrate(
       contents[locale] = serializeTranslations(result.translations);
     }
   }
-  const completeLocales = Object.entries(migration.locales)
-    .filter(([, result]) => result.complete)
-    .map(([locale]) => locale);
 
   if (options.upload === false) {
     if (!settings.files?.placeholderPaths.gt) {
@@ -308,7 +304,6 @@ export async function handleMigrate(
 
   let lockSettings: Settings;
   let lockEntry: DownloadedVersionEntry | undefined;
-  let written: string[];
   try {
     const branchData = await new BranchStep(project, settings).run();
     if (!branchData) {
@@ -330,30 +325,24 @@ export async function handleMigrate(
         },
       ])
     ).results;
-    const upload = {
-      project,
-      settings,
-      branchData,
-      source,
-      contents,
-      completeLocales,
-    };
+    // A seed can no longer become the previous version of a version that exists.
     if (current?.status === 'found') {
-      // A seed can no longer be its previous version, so only complete locales it lacks are uploaded.
-      written = await uploadMissingLocales(upload);
-      if (written.length === 0) {
-        logger.info(
-          'This version of your messages is already uploaded, so there is nothing to migrate. Run `gt translate` to translate it.'
-        );
-        return migration;
-      }
-    } else {
-      const plan = await uploadMigration(upload);
-      if (plan.kind === 'failed') {
-        logger.warn(notUploadedFailedWarning);
-        return migration;
-      }
-      written = Object.keys(contents);
+      logger.info(
+        'This version of your messages is already uploaded, so there is nothing to migrate. Run `gt translate` to translate it.'
+      );
+      return migration;
+    }
+    if (
+      !(await uploadMigration({
+        project,
+        settings,
+        branchData,
+        source,
+        contents,
+      }))
+    ) {
+      logger.warn(notUploadedFailedWarning);
+      return migration;
     }
   } catch (error) {
     return logErrorAndExit(
@@ -366,18 +355,9 @@ export async function handleMigrate(
     );
   }
 
-  writeOrExit(
-    lockSettings,
-    source.versionId,
-    Object.fromEntries(written.map((locale) => [locale, contents[locale]])),
-    lockEntry,
-    carried
-  );
+  writeOrExit(lockSettings, source.versionId, contents, lockEntry, carried);
   logger.success(
-    completeLocales.length === settings.locales.length &&
-      written.length === Object.keys(contents).length
-      ? 'Uploaded the migrated translations. Every entry is translated in every locale.'
-      : 'Uploaded the migrated translations. Run `gt translate` to translate the rest.'
+    'Uploaded the migrated translations. Run `gt translate` to reuse them and translate the rest.'
   );
   return migration;
 }

@@ -174,7 +174,6 @@ describe('migrateCatalog', () => {
       translations: { [treeHash('Save')]: 'Enregistrer' },
       missing: [],
       rejected: [],
-      complete: true,
     });
   });
 
@@ -271,7 +270,6 @@ describe('migrateCatalog', () => {
       ['fr']
     );
     expect(migration.locales.fr.translations).toEqual({});
-    expect(migration.locales.fr.complete).toBe(false);
     expect(migration.locales.fr.rejected).toEqual([
       { hash: treeHash('Save'), reason: expect.stringContaining(reason) },
     ]);
@@ -319,7 +317,6 @@ describe('migrateCatalog', () => {
       treeHash(tree),
       treeHash('Press {Enter}'),
     ]);
-    expect(migration.locales.fr.complete).toBe(false);
   });
 
   it('keeps the translation of an entry whose hash did not change', () => {
@@ -504,7 +501,6 @@ describe('migrateCatalog', () => {
         [locale]
       );
       expect(Object.hasOwn(locales[locale].translations, hash)).toBe(carried);
-      expect(locales[locale].complete).toBe(carried);
     }
   );
 
@@ -521,7 +517,6 @@ describe('migrateCatalog', () => {
         ['fr']
       );
       expect(locales.fr.translations).toEqual({});
-      expect(locales.fr.complete).toBe(false);
     }
   );
 
@@ -561,7 +556,6 @@ describe('migrateCatalog', () => {
       translations: {},
       missing: [jsxHash],
       rejected: [],
-      complete: false,
     });
   });
 
@@ -578,18 +572,15 @@ describe('migrateCatalog', () => {
       },
     };
     const { locales } = migrateCatalog(current, legacy, ['fr', 'de', 'ja']);
-    expect(locales.fr.complete).toBe(true);
     expect(locales.de).toEqual({
       translations: { [treeHash('Save')]: 'Speichern' },
       missing: [treeHash('Cancel')],
       rejected: [],
-      complete: false,
     });
     expect(locales.ja).toEqual({
       translations: {},
       missing: [treeHash('Save'), treeHash('Cancel')],
       rejected: [],
-      complete: false,
     });
   });
 
@@ -770,7 +761,6 @@ export function App({ orderId, count }: { orderId: string; count: number }) {
       const result = migration.locales[locale];
       expect(result.rejected).toEqual([]);
       expect(result.missing).toEqual([]);
-      expect(result.complete).toBe(false);
       for (const [text, options, legacyHash] of legacyPlainText) {
         const value = (legacy as Record<string, string>)[legacyHash];
         expect(result.translations[treeHash(text, options)]).toBe(
@@ -785,7 +775,7 @@ export function App({ orderId, count }: { orderId: string; count: number }) {
     }
   });
 
-  it('completes a locale when every message is carried', async () => {
+  it('carries every message of a locale whose messages all match', async () => {
     const current = await extractCurrentCatalog();
     for (const hash of Object.keys(current.entries)) {
       if (
@@ -803,6 +793,8 @@ export function App({ orderId, count }: { orderId: string; count: number }) {
       ['fr']
     );
     expect(migration.unmatched).toEqual([]);
-    expect(migration.locales.fr.complete).toBe(true);
+    expect(Object.keys(migration.locales.fr.translations)).toHaveLength(
+      Object.keys(current.entries).length
+    );
   });
 });

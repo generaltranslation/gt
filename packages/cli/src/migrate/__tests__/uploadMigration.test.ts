@@ -6,7 +6,6 @@ import {
   getSeedVersionId,
   serializeTranslations,
   uploadMigration,
-  uploadMissingLocales,
   type MigrationUpload,
   type MigrationUploadClient,
 } from '../uploadMigration.js';
@@ -35,13 +34,11 @@ type Status = 'succeeded' | 'failed';
 function createProject({
   sources = {},
   translations = {},
-  existingLocales = [],
 }: {
   /** Upload status by source version. */
   sources?: Record<string, Status>;
   /** Upload status by `version:locale`. */
   translations?: Record<string, Status>;
-  existingLocales?: string[];
 } = {}) {
   const calls: unknown[][] = [];
   const requests: unknown[] = [];
@@ -85,11 +82,6 @@ function createProject({
         };
       }
     ),
-    queryFiles: vi.fn(async (selectors: { locale: string }[]) => ({
-      results: selectors.map(({ locale }) => ({
-        status: existingLocales.includes(locale) ? 'found' : 'not_found',
-      })),
-    })),
   } as unknown as MigrationUploadClient;
   return { project, calls, requests, uploaded };
 }
@@ -103,7 +95,6 @@ const upload = (
   branchData,
   source,
   contents,
-  completeLocales: ['fr'],
   ...overrides,
 });
 
@@ -112,40 +103,18 @@ beforeEach(() => {
 });
 
 describe('uploadMigration', () => {
-  it('uploads under the current version when every locale is complete', async () => {
+  it('uploads every locale under a seed the current version then follows', async () => {
     const { project, calls, uploaded } = createProject();
-    const plan = await uploadMigration(
-      upload(project, {
-        contents: { fr: contents.fr },
-        completeLocales: ['fr'],
-      })
-    );
-    expect(plan).toEqual({ kind: 'direct', locales: ['fr'] });
-    expect(calls).toEqual([
-      ['source', ['version-new']],
-      ['translations', ['version-new:fr']],
-    ]);
-    expect(uploaded['version-new:fr']).toBe(contents.fr);
-  });
-
-  it('uploads a partly migrated locale only under a seed the current version follows', async () => {
-    const { project, calls, uploaded } = createProject();
-    const plan = await uploadMigration(upload(project));
-    expect(plan).toEqual({
-      kind: 'seed',
-      seedVersionId: seed,
-      locales: ['de'],
-    });
-    // The seed goes first, so the current version takes it as its previous version and ends as the branch head
+    expect(await uploadMigration(upload(project))).toBe(true);
+    // The current version takes the seed as its previous version, gets no translation, and ends as the branch head
     expect(calls).toEqual([
       ['source', [seed]],
-      ['translations', [`${seed}:de`]],
+      ['translations', [`${seed}:fr`, `${seed}:de`]],
       ['source', ['version-new']],
-      ['translations', ['version-new:fr']],
     ]);
     expect(uploaded).toEqual({
+      [`${seed}:fr`]: contents.fr,
       [`${seed}:de`]: contents.de,
-      'version-new:fr': contents.fr,
     });
   });
 
@@ -170,48 +139,38 @@ describe('uploadMigration', () => {
 
   it.each([
     [
-      'its source',
+      'the seed source',
       { sources: { [seed]: 'failed' as const } },
       [['source', [seed]]],
     ],
     [
-      'its translations',
+      'a seed translation',
       { translations: { [`${seed}:de`]: 'failed' as const } },
       [
         ['source', [seed]],
-        ['translations', [`${seed}:de`]],
+        ['translations', [`${seed}:fr`, `${seed}:de`]],
       ],
     ],
-  ])(
-    'stops before the current version when the seed fails on %s',
-    async (_name, failures, expected) => {
-      const { project, calls } = createProject(failures);
-      expect(await uploadMigration(upload(project))).toEqual({
-        kind: 'failed',
-      });
-      expect(calls).toEqual(expected);
-      expect(getWarnings()).toEqual([
-        expect.objectContaining({
-          category: 'failed_upload',
-          fileName: TEMPLATE_FILE_NAME,
-          reason: 'rejected',
-        }),
-      ]);
-    }
-  );
-
-  it.each([
-    ['the current source', { sources: { 'version-new': 'failed' as const } }],
     [
-      'a complete locale',
-      { translations: { 'version-new:fr': 'failed' as const } },
+      'the current source',
+      { sources: { 'version-new': 'failed' as const } },
+      [
+        ['source', [seed]],
+        ['translations', [`${seed}:fr`, `${seed}:de`]],
+        ['source', ['version-new']],
+      ],
     ],
-  ])('reports a failure when %s fails', async (_name, failures) => {
-    const { project } = createProject(failures);
-    expect(
-      await uploadMigration(upload(project, { contents: { fr: contents.fr } }))
-    ).toEqual({ kind: 'failed' });
-    expect(getWarnings()).toHaveLength(1);
+  ])('stops and reports a failure on %s', async (_name, failures, expected) => {
+    const { project, calls } = createProject(failures);
+    expect(await uploadMigration(upload(project))).toBe(false);
+    expect(calls).toEqual(expected);
+    expect(getWarnings()).toEqual([
+      expect.objectContaining({
+        category: 'failed_upload',
+        fileName: TEMPLATE_FILE_NAME,
+        reason: 'rejected',
+      }),
+    ]);
   });
 
   it('never asks to translate again what is already translated', async () => {
@@ -225,50 +184,5 @@ describe('uploadMigration', () => {
     expect(getSeedVersionId('version-new')).toBe(seed);
     expect(getSeedVersionId('version-other')).not.toBe(seed);
     expect(seed).not.toBe('version-new');
-  });
-});
-
-describe('uploadMissingLocales', () => {
-  it('uploads only the complete locales the current version does not have', async () => {
-    const { project, calls } = createProject({ existingLocales: ['fr'] });
-    const missing = await uploadMissingLocales(
-      upload(project, { completeLocales: ['fr', 'de'] })
-    );
-    expect(missing).toEqual(['de']);
-    expect(project.queryFiles).toHaveBeenCalledWith([
-      {
-        fileId: TEMPLATE_FILE_ID,
-        versionId: 'version-new',
-        branchId: 'branch-1',
-        locale: 'fr',
-      },
-      {
-        fileId: TEMPLATE_FILE_ID,
-        versionId: 'version-new',
-        branchId: 'branch-1',
-        locale: 'de',
-      },
-    ]);
-    expect(calls).toEqual([['translations', ['version-new:de']]]);
-  });
-
-  it('returns only the locales that uploaded', async () => {
-    const { project } = createProject({
-      translations: { 'version-new:de': 'failed' },
-    });
-    expect(
-      await uploadMissingLocales(
-        upload(project, { completeLocales: ['fr', 'de'] })
-      )
-    ).toEqual(['fr']);
-    expect(getWarnings()).toHaveLength(1);
-  });
-
-  it('uploads nothing without a complete locale', async () => {
-    const { project } = createProject();
-    expect(
-      await uploadMissingLocales(upload(project, { completeLocales: [] }))
-    ).toEqual([]);
-    expect(project.queryFiles).not.toHaveBeenCalled();
   });
 });

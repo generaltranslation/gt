@@ -40,8 +40,6 @@ type LocaleMigration = {
   missing: string[];
   /** Legacy translations that cannot be carried, with the reason. */
   rejected: RejectedTranslation[];
-  /** Every current entry has a translation, so the locale needs no translation job. */
-  complete: boolean;
 };
 
 export type CatalogMigration = {
@@ -81,9 +79,7 @@ export function migrateCatalog(
       translations: Object.create(null),
       missing: [],
       rejected: [],
-      complete: false,
     };
-    let count = 0;
     for (const [hash, match] of matched) {
       const legacyHash = match.kind === 'plain-text' ? match.legacyHash : hash;
       const value =
@@ -108,10 +104,8 @@ export function migrateCatalog(
         result.rejected.push({ hash, reason: converted.reason });
       } else {
         result.translations[hash] = converted.translation;
-        count++;
       }
     }
-    result.complete = count === entries.length;
     migrated[locale] = result;
   }
   return { matches, unmatched, locales: migrated };
