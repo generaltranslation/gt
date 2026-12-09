@@ -4,7 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setWritableConditionStore } from '../../condition-store/singleton-operations';
 import { I18nCache } from '../../i18n-cache/I18nCache';
 import { setI18nCache } from '../../i18n-cache/singleton-operations';
-import { initializeI18nConfig } from '../../i18n-config/singleton-operations';
+import {
+  getI18nConfig,
+  initializeI18nConfig,
+} from '../../i18n-config/singleton-operations';
 import type { InlineTranslations } from '../../types-dir/inline';
 import { t } from '../../unstable';
 import { buildMessage } from '../buildMessage';
@@ -86,6 +89,16 @@ describe('unstable gt inline translations', () => {
     const callback = vi.fn(() => 'Bonjour');
     expect(gt(inline(callback))`Hello`).toBe('Hello');
     expect(callback).not.toHaveBeenCalled();
+  });
+
+  it('matches the locale to a configured one once, not at every call site', async () => {
+    const gt = await setup('fr-CA');
+    const determineLocale = vi.spyOn(getI18nConfig(), 'determineLocale');
+    const callback = vi.fn(embedded({ fr: 'Bonjour' }));
+    expect(gt(inline(callback))`Hello`).toBe('Bonjour');
+    expect(gt(inline(callback))`Hello`).toBe('Bonjour');
+    expect(callback.mock.calls).toEqual([['fr'], ['fr']]);
+    expect(determineLocale).toHaveBeenCalledTimes(1);
   });
 
   it('is not called when i18n is disabled', async () => {
