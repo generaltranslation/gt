@@ -130,9 +130,9 @@ export class DictionaryManager {
           await this.dictionaries.getOrLoad(locale);
 
         return {
-          lookupDictionary: (id) => asyncBoundaryDictionaryCache?.getEntry(id),
+          lookupDictionary: (id) => asyncBoundaryDictionaryCache.getEntry(id),
           lookupDictionaryObj: (id) =>
-            asyncBoundaryDictionaryCache?.getValue(id),
+            asyncBoundaryDictionaryCache.getValue(id),
         };
       }
     );

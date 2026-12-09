@@ -254,7 +254,7 @@ export function getLocaleFromRequest(
   }
 
   // Check cookie locale
-  if (cookieLocale?.value && gt.isValidLocale(cookieLocale?.value)) {
+  if (cookieLocale?.value && gt.isValidLocale(cookieLocale.value)) {
     const resetCookie = req.cookies.get(resetLocaleCookieName);
     if (resetCookie?.value) {
       // Add this back in when we support custom getLocale

@@ -286,7 +286,7 @@ function formatNodes<R>(
         const style = node[2];
         // Named styles are ICU's: Intl's dateStyle and timeStyle.
         const named = style ?? DEFAULT_DATE_TIME_STYLE;
-        const styleOptions: Intl.DateTimeFormatOptions | undefined =
+        const styleOptions: Intl.DateTimeFormatOptions =
           typeof named === 'string'
             ? DATE_TIME_STYLES.has(named)
               ? { [isDate ? 'dateStyle' : 'timeStyle']: named }
@@ -301,7 +301,7 @@ function formatNodes<R>(
           timeZone: options.timeZone ?? context.timeZone,
         });
         // Intl adds a date to an era or a time zone name with no other field.
-        const fields = Object.keys(styleOptions ?? {});
+        const fields = Object.keys(styleOptions);
         const alone = fields.every(
           (field) => field === 'era' || field === 'timeZoneName'
         );

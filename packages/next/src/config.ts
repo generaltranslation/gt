@@ -717,7 +717,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
       _GENERALTRANSLATION_GT_SERVICES_ENABLED: gtServicesEnabled.toString(),
       _GENERALTRANSLATION_IGNORE_BROWSER_LOCALES:
         mergedConfig.ignoreBrowserLocales?.toString() ||
-        defaultWithGTConfigProps.ignoreBrowserLocales?.toString() ||
+        defaultWithGTConfigProps.ignoreBrowserLocales.toString() ||
         'false',
       _GENERALTRANSLATION_CUSTOM_GET_LOCALE_ENABLED:
         requestFunctionPaths.getLocale ? 'true' : 'false',
@@ -888,7 +888,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
           });
         }
       }
-      if (typeof internalNextConfig?.webpack === 'function') {
+      if (typeof internalNextConfig.webpack === 'function') {
         return internalNextConfig.webpack(webpackConfig, options);
       }
       return webpackConfig;

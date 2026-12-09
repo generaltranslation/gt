@@ -22,7 +22,7 @@ export function useInternalLocaleSelector(
 
   // sort
   const sortedLocales = useMemo(() => {
-    if (!contextLocales || contextLocales.length === 0) {
+    if (contextLocales.length === 0) {
       return [];
     }
     const i18nConfig = getI18nConfig();
