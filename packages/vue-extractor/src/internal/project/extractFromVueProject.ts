@@ -264,8 +264,13 @@ export async function extractFromVueProject(
 
   const updates = results.map(addCatalogHash);
   deduplicateProjectUpdates(updates);
+  // A file that cannot be read keeps its error, but it must not discard the
+  // messages read from the files that could. The CLI rewrites every locale
+  // file from the returned updates, so an empty list would erase the
+  // translations of the healthy files too (gt generate filters each locale
+  // down to these keys).
   return {
-    updates: errors.length > 0 ? [] : updates,
+    updates,
     errors,
     warnings: [...warnings],
   };

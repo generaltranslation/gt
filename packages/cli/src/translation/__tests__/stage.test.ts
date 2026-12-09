@@ -97,3 +97,36 @@ describe('aggregateInlineTranslations dictionary resolution', () => {
     );
   });
 });
+
+describe('aggregateInlineTranslations with extraction errors', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('returns the readable files updates while still reporting the error', async () => {
+    // gt generate rewrites every locale file from these updates, so dropping
+    // them on a sibling's parse error would erase those translations.
+    vi.mocked(createUpdates).mockResolvedValueOnce({
+      updates: [
+        {
+          source: 'Good message',
+          metadata: { hash: 'goodHash' },
+          dataFormat: 'JSX',
+        },
+      ] as never,
+      errors: [
+        'src/Broken.vue: Could not parse a gt-vue single-file component',
+      ],
+      warnings: [],
+    });
+    const options = { ignoreErrors: true } as TranslateFlags;
+
+    const updates = await aggregateInlineTranslations(
+      options,
+      makeSettings(),
+      library
+    );
+
+    expect(updates.map((update) => update.metadata.hash)).toEqual(['goodHash']);
+  });
+});
