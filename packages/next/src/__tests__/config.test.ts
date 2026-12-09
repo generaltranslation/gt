@@ -13,7 +13,11 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import type { NextConfig } from 'next';
 import { BABEL_PLUGIN_SUPPORT } from '../plugin/constants';
-import { nextLocaleCookieName } from '../utils/cookies';
+import {
+  defaultLocaleRoutingEnabledCookieName,
+  defaultReferrerLocaleCookieName,
+  nextLocaleCookieName,
+} from '../utils/cookies';
 import { getRequireSpecifiers } from './utils/importGraph';
 
 // ---- Mocks ---- //
@@ -657,6 +661,30 @@ describe('withGTConfig', () => {
         '- Key: defaultLocale Next Config: "de" does not match GT Config: "fr"'
       );
     });
+
+    it('names conflicting credentials without printing either value', () => {
+      mockConfigFile({
+        defaultLocale: 'en',
+        apiKey: 'file-api-key-secret',
+        devApiKey: 'file-dev-api-key-secret',
+      });
+
+      let message = '';
+      try {
+        withGTConfig({}, {
+          defaultLocale: 'en',
+          apiKey: 'props-api-key-secret',
+          devApiKey: 'props-dev-api-key-secret',
+        } as unknown as GTProps);
+      } catch (error) {
+        message = (error as Error).message;
+      }
+
+      expect(message).toMatch(CONFLICT);
+      expect(message).toContain('- Key: apiKey');
+      expect(message).toContain('- Key: devApiKey');
+      expect(message).not.toMatch(/secret/);
+    });
   });
 
   describe('credentials and GT services', () => {
@@ -838,10 +866,34 @@ describe('withGTConfig', () => {
         ['en', 'fr'],
       ],
       [[], ['en']],
+      [undefined, ['en']],
     ])('normalizes locales %j to %j', (locales, expected) => {
       expect(buildParams({ defaultLocale: 'en', locales }).locales).toEqual(
         expected
       );
+    });
+
+    it('does not change the locales array it is given', () => {
+      const locales = ['fr', 'fr'];
+
+      expect(buildParams({ defaultLocale: 'de', locales }).locales).toEqual([
+        'de',
+        'fr',
+      ]);
+      expect(locales).toEqual(['fr', 'fr']);
+    });
+
+    it('does not carry one config default locale into the next', () => {
+      buildEnv({ defaultLocale: 'de' });
+      const env = buildEnv({ defaultLocale: 'ja' });
+
+      expect(
+        JSON.parse(env._GENERALTRANSLATION_I18N_CONFIG_PARAMS!).locales
+      ).toEqual(['ja']);
+      expect(
+        JSON.parse(env.NEXT_PUBLIC_GENERALTRANSLATION_I18N_CONFIG_PARAMS!)
+          .locales
+      ).toEqual(['ja']);
     });
 
     // Runtime identities retain the same spelling as routes and local files.
@@ -1068,6 +1120,39 @@ describe('withGTConfig', () => {
         buildParams({ headersAndCookies: customNames }).headersAndCookies
       ).toMatchObject(customNames);
     });
+
+    it.each([
+      [
+        {},
+        defaultLocaleRoutingEnabledCookieName,
+        defaultReferrerLocaleCookieName,
+      ],
+      [
+        {
+          localeRoutingEnabledCookieName: 'my-routing',
+          referrerLocaleCookieName: 'my-referrer',
+        },
+        'my-routing',
+        'my-referrer',
+      ],
+      [
+        { localeRoutingEnabledCookieName: '', referrerLocaleCookieName: '' },
+        defaultLocaleRoutingEnabledCookieName,
+        defaultReferrerLocaleCookieName,
+      ],
+    ])(
+      'exposes the routing and referrer cookie names %j to the browser',
+      (headersAndCookies, routingCookieName, referrerCookieName) => {
+        const env = buildEnv({ headersAndCookies });
+
+        expect(env._GENERALTRANSLATION_LOCALE_ROUTING_ENABLED_COOKIE_NAME).toBe(
+          routingCookieName
+        );
+        expect(env._GENERALTRANSLATION_REFERRER_LOCALE_COOKIE_NAME).toBe(
+          referrerCookieName
+        );
+      }
+    );
   });
 
   describe('compiler configuration', () => {
