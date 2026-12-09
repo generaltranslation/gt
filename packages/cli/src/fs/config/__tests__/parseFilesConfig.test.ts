@@ -356,6 +356,20 @@ describe('parseFilesConfig', () => {
         '/project/src/content/courses/en.mdx',
         '/project/src/content/courses/[locale].mdx',
       ],
+      [
+        'a brace group, whose name stays',
+        'docs/{api,reference}/[locale]/*.md',
+        'en',
+        '/project/docs/api/en/readme.md',
+        '/project/docs/api/[locale]/readme.md',
+      ],
+      [
+        'a brace group whose extglob takes no part',
+        'docs/{@(guide|tutorial),api,reference}/[locale]/*.md',
+        'en',
+        '/project/docs/reference/en/readme.md',
+        '/project/docs/reference/[locale]/readme.md',
+      ],
     ])(
       'restores the [locale] placeholder for %s',
       (_case, pattern, locale, match, placeholder) => {

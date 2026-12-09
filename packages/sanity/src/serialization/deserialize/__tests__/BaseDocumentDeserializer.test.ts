@@ -370,6 +370,16 @@ test('A <pre> array member from a custom serializer goes to its custom deseriali
   ]);
 });
 
+test('An array member whose HTML holds no block is left out', () => {
+  vi.spyOn(console, 'debug').mockImplementation(() => {});
+  const array = new DOMParser().parseFromString(
+    '<div class="items" data-type="array"><div id="empty-1"></div><pre data-gt-string="">Plain</pre></div>',
+    'text/html'
+  ).body.firstElementChild!;
+
+  expect(deserializeArray(array, { types: {} })).toEqual([undefined, 'Plain']);
+});
+
 test('A <pre> array member without a class goes to the block deserializers', () => {
   const array = new DOMParser().parseFromString(
     '<div class="items" data-type="array"><pre id="snippet-1">Hello</pre></div>',

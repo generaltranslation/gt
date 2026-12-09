@@ -300,6 +300,8 @@ export function expandGlobPatterns(
   return { resolvedPaths, placeholderPaths };
 }
 
+const LOCALE_GROUP_PREFIX = 'gtLocale';
+
 function buildPlaceholderPathFromPattern(
   patternPath: string,
   absolutePath: string,
@@ -315,9 +317,11 @@ function buildPlaceholderPathFromPattern(
   const baseRegex = micromatch.makeRe(posixPattern, {
     literalBrackets: true,
   });
+  // Named, so the groups micromatch adds for braces and extglobs are left alone.
+  let localeGroups = 0;
   const localeRegexSource = baseRegex.source.replace(
     /\\\[locale\\\]/g,
-    '([^/]+)'
+    () => `(?<${LOCALE_GROUP_PREFIX}${localeGroups++}>[^/]+)`
   );
   const flags = baseRegex.flags.includes('d')
     ? baseRegex.flags
@@ -326,20 +330,20 @@ function buildPlaceholderPathFromPattern(
   const match = matcher.exec(posixPath);
 
   const matchWithIndices = match as RegExpExecArray & {
-    indices?: Array<[number, number] | undefined>;
+    indices?: { groups?: Record<string, [number, number] | undefined> };
   };
 
-  if (!match || !matchWithIndices.indices) {
+  if (!match || !matchWithIndices.indices?.groups) {
     return absolutePath;
   }
 
   let placeholderPosixPath = posixPath;
-  const indices = matchWithIndices.indices;
+  const localeSpans = Object.entries(matchWithIndices.indices.groups)
+    .filter(([name]) => name.startsWith(LOCALE_GROUP_PREFIX))
+    .flatMap(([, span]) => (span ? [span] : []))
+    .sort(([first], [second]) => second - first);
 
-  for (const groupIndices of indices.slice(1).reverse()) {
-    if (!groupIndices) continue;
-    const [start, end] = groupIndices;
-    if (start === -1 || end === -1) continue;
+  for (const [start, end] of localeSpans) {
     placeholderPosixPath =
       placeholderPosixPath.slice(0, start) +
       localeTag +
