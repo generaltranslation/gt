@@ -70,22 +70,22 @@ export function forEachMatchingField(
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** The value `counterpart` holds where `path` points in `document`, matching array items by `_key`. */
+/** The value `counterpart` holds where `segments` point in `document`, matching keyed array items by `_key`. */
 function counterpartValue(
   document: Record<string, unknown>,
   counterpart: Record<string, unknown>,
-  path: string
+  segments: string[]
 ): unknown {
   let node: unknown = document;
   let other: unknown = counterpart;
-  for (const segment of JSONPath.toPathArray(path).slice(1)) {
-    if (Array.isArray(node)) {
+  for (const segment of segments) {
+    if (Array.isArray(node) && Array.isArray(other)) {
       const item: unknown = node[Number(segment)];
-      const key = isRecord(item) ? item._key : undefined;
-      if (typeof key !== 'string' || !Array.isArray(other)) return undefined;
-      other = other.find(
-        (otherItem) => isRecord(otherItem) && otherItem._key === key
-      );
+      other = isRecord(item)
+        ? other.find(
+            (otherItem) => isRecord(otherItem) && otherItem._key === item._key
+          )
+        : other[Number(segment)];
       node = item;
     } else if (isRecord(node) && isRecord(other)) {
       other = other[segment];
@@ -98,7 +98,10 @@ function counterpartValue(
   return other;
 }
 
-/** Deletes matching fields, or replaces each with the value `keepFrom` holds in the same place. */
+const pathSegments = (path: string): string[] =>
+  JSONPath.toPathArray(path).slice(1);
+
+/** Deletes matching fields, or gives each the value `keepFrom` holds in the same place. */
 export function deleteMatchingFields(
   documentId: string,
   document: Record<string, unknown>,
@@ -109,10 +112,11 @@ export function deleteMatchingFields(
 
   forEachMatchingField(documentId, document, fields, (result) => {
     const kept = keepFrom
-      ? counterpartValue(document, keepFrom, result.path)
+      ? counterpartValue(document, keepFrom, pathSegments(result.path))
       : undefined;
     if (kept !== undefined) {
-      (result.parent as Record<string, unknown>)[result.parentProperty] = kept;
+      (result.parent as Record<string, unknown>)[result.parentProperty] =
+        structuredClone(kept);
     } else if (Array.isArray(result.parent)) {
       arrayRemovals.push({
         parent: result.parent,
@@ -128,6 +132,19 @@ export function deleteMatchingFields(
   for (const { parent, index } of arrayRemovals) {
     parent.splice(index, 1);
   }
+
+  if (!keepFrom) return;
+  // Fields only `keepFrom` has never match above.
+  forEachMatchingField(documentId, keepFrom, fields, (result) => {
+    const parent = counterpartValue(
+      keepFrom,
+      document,
+      pathSegments(result.path).slice(0, -1)
+    );
+    if (isRecord(parent)) {
+      parent[result.parentProperty] = structuredClone(result.value);
+    }
+  });
 }
 
 export function applyDocuments(

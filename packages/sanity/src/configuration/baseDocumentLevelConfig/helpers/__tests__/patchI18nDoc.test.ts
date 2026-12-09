@@ -76,10 +76,13 @@ describe('patchI18nDoc', () => {
       skipFields: { property: string; type?: string }[],
       source: Record<string, unknown>,
       translatedFields: Record<string, unknown>,
-      existing: Record<string, unknown>
+      existing: Record<string, unknown>,
+      dedupeFields: { property: string; type?: string }[] = []
     ) => {
       vi.spyOn(pluginConfig, 'getIgnoreFields').mockReturnValue([]);
-      vi.spyOn(pluginConfig, 'getDedupeFields').mockReturnValue([]);
+      vi.spyOn(pluginConfig, 'getDedupeFields').mockReturnValue(
+        dedupeFields.length ? [{ fields: dedupeFields }] : []
+      );
       vi.spyOn(pluginConfig, 'getSkipFields').mockReturnValue(
         skipFields.length ? [{ fields: skipFields }] : []
       );
@@ -153,6 +156,65 @@ describe('patchI18nDoc', () => {
         { _key: 'b', _type: 'media', image: image('b-fr') },
         { _key: 'c', _type: 'cta', label: 'Nouveau' },
       ]);
+    });
+
+    test('keeps skipped values only the translation has', async () => {
+      const set = await reimport(
+        assets,
+        {
+          hero: { _type: 'hero', heading: 'Agents' },
+          sections: [{ _key: 'a', _type: 'cta', label: 'Download' }],
+        },
+        {
+          hero: { _type: 'hero', heading: 'Agents révisés' },
+          sections: [{ _key: 'a', _type: 'cta', label: 'Télécharger' }],
+        },
+        {
+          hero: { _type: 'hero', heading: 'Agents', image: image('hero-fr') },
+          sections: [
+            { _key: 'a', _type: 'cta', label: 'Download', asset: file('a-fr') },
+          ],
+        }
+      );
+
+      expect(set.hero).toEqual({
+        _type: 'hero',
+        heading: 'Agents révisés',
+        image: image('hero-fr'),
+      });
+      expect(set.sections).toEqual([
+        { _key: 'a', _type: 'cta', label: 'Télécharger', asset: file('a-fr') },
+      ]);
+    });
+
+    test('keeps a deduped field inside a skipped object', async () => {
+      const seo = (slug: string) => ({
+        _type: 'seo',
+        slug: { _type: 'slug', current: slug },
+      });
+      const existing = { title: 'Livre blanc', seo: seo('livre-blanc') };
+
+      const set = await reimport(
+        [{ property: '$.seo' }],
+        { title: 'Whitepaper', seo: seo('whitepaper') },
+        { title: 'Livre blanc révisé' },
+        existing,
+        [{ property: '$..slug', type: 'slug' }]
+      );
+
+      expect(set.seo).toEqual(seo('livre-blanc'));
+      expect(existing.seo).toEqual(seo('livre-blanc'));
+    });
+
+    test('keeps a skipped entry of an array without keys', async () => {
+      const set = await reimport(
+        [{ property: '$.tags[0]' }],
+        { tags: ['one', 'two'] },
+        { tags: ['un', 'deux'] },
+        { tags: ['manuel', 'ancien'] }
+      );
+
+      expect(set.tags).toEqual(['manuel', 'deux']);
     });
 
     test('copies fields that are not skipped from the source', async () => {
