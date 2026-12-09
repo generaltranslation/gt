@@ -14,18 +14,22 @@ type FormatterModules = {
   eslint: typeof import('eslint');
 };
 
-/** Loads the project's own copy, which a CLI installed outside the project cannot import by name. */
-async function importFromProject<Name extends keyof FormatterModules>(
-  name: Name
-): Promise<FormatterModules[Name] | undefined> {
-  let file: string;
+/** Finds the project's own copy, which a CLI installed outside the project cannot import by name. */
+function resolveFromProject(name: keyof FormatterModules): string | undefined {
   try {
-    file = createRequire(path.join(process.cwd(), 'package.json')).resolve(
+    return createRequire(path.join(process.cwd(), 'package.json')).resolve(
       name
     );
   } catch {
     return undefined;
   }
+}
+
+async function importFromProject<Name extends keyof FormatterModules>(
+  name: Name
+): Promise<FormatterModules[Name] | undefined> {
+  const file = resolveFromProject(name);
+  if (!file) return undefined;
   const loaded = await import(pathToFileURL(file).href);
   // createRequire resolves the CommonJS build, which import() puts on default.
   return loaded.default ?? loaded;
@@ -37,9 +41,13 @@ const importESLint = async () =>
   (await importFromProject('eslint')) ?? (await import('eslint'));
 
 export async function detectFormatter(): Promise<Formatter | null> {
+  // A formatter the project installed outranks a copy only the CLI can see.
+  if (resolveFromProject('prettier')) return 'prettier';
+  if (resolveFromProject('eslint')) return 'eslint';
+
   // Try Prettier
   try {
-    await importPrettier();
+    await import('prettier');
     return 'prettier';
   } catch {
     // Prettier is optional.
@@ -47,7 +55,7 @@ export async function detectFormatter(): Promise<Formatter | null> {
 
   // Try ESLint
   try {
-    await importESLint();
+    await import('eslint');
     return 'eslint';
   } catch {
     // ESLint is optional.

@@ -37,7 +37,7 @@ describe('formatFiles', () => {
   });
 
   it.each(['prettier', 'eslint'] as const)(
-    "formats with the project's own %s",
+    "picks the project's own %s over a formatter only the CLI can see, and formats with it",
     async (formatter) => {
       projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'gt-format-'));
       const packageRoot = path.join(projectRoot, 'node_modules', formatter);
@@ -54,7 +54,7 @@ describe('formatFiles', () => {
       fs.writeFileSync(file, 'const a = 1;\n');
       vi.spyOn(process, 'cwd').mockReturnValue(projectRoot);
 
-      await formatFiles([file], formatter);
+      await formatFiles([file]);
 
       expect(fs.readFileSync(file, 'utf8')).toBe(
         `// project ${formatter}\nconst a = 1;\n`
