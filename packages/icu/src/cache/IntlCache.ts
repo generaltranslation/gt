@@ -36,7 +36,8 @@ type Tail<Tuple extends unknown[]> = Tuple extends [unknown?, ...infer Rest]
  */
 export class IntlCache<Constructors extends Record<string, Constructor>> {
   constructor(
-    private readonly constructors: Constructors,
+    // A host's Intl can lack a constructor its lib types declare.
+    private readonly constructors: Partial<Constructors>,
     // By constructor, not by its name: two copies of a package that each
     // extend this cache with their own format do not get each other's.
     private readonly instances = new WeakMap<Constructor, Map<string, object>>()

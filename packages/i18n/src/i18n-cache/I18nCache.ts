@@ -155,7 +155,7 @@ class I18nCache<TranslationValue extends Content = Content> {
 
   private createTranslationsCache(
     locale: LocaleKey,
-    init: Record<Hash, TranslationValue>
+    init: Record<Hash, TranslationValue> | null | undefined
   ): TranslationsCache<TranslationValue> {
     return new TranslationsCache<TranslationValue>({
       init,

@@ -87,7 +87,7 @@ export function initializeI18nConfig(
 }
 
 function validateRenderStrategy(
-  renderStrategy: RenderStrategy
+  renderStrategy: unknown
 ): asserts renderStrategy is RenderStrategy {
   if (renderStrategy === 'SPA' || renderStrategy === 'server-render') return;
   throw new Error(

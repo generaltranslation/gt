@@ -127,7 +127,7 @@ const NO_FORMATS: MessageFormats = {};
 export function isPrecomputedMessage(
   value: object
 ): value is PrecomputedMessage {
-  return (value as PrecomputedMessage).$_tree !== undefined;
+  return '$_tree' in value && value.$_tree !== undefined;
 }
 
 /**

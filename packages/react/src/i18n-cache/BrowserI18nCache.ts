@@ -114,11 +114,14 @@ function getOrCreateLocalStorageCache(
     init?: Record<string, Content>;
   }
 ): Promise<LocalStorageTranslationCache> {
-  // `||=` saves the first promise for this locale, so concurrent calls reuse one cache instance.
-  return (localStorageCaches[params.locale] ||= loadLocalStorageCache().then(
-    ({ LocalStorageTranslationCache }) =>
-      new LocalStorageTranslationCache(params)
-  ));
+  // Saves the first promise for this locale, so concurrent calls reuse one cache instance.
+  return (
+    localStorageCaches[params.locale] ??
+    (localStorageCaches[params.locale] = loadLocalStorageCache().then(
+      ({ LocalStorageTranslationCache }) =>
+        new LocalStorageTranslationCache(params)
+    ))
+  );
 }
 
 function loadLocalStorageCache() {

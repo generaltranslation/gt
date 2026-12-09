@@ -65,6 +65,7 @@ export class CutoffFormatConstructor implements CutoffFormat {
 
     // Follows Intl.NumberFormat behavior of throwing an error when currency is invalid
     const style = options.style ?? DEFAULT_CUTOFF_FORMAT_STYLE;
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- A public constructor: JavaScript callers can pass a style the type rules out, which Intl's constructors reject too.
     if (!TERMINATOR_MAP[style]) {
       throw new Error(createInvalidCutoffStyleError(style));
     }

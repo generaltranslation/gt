@@ -64,7 +64,8 @@ export function register(
   locale: string,
   translations: Translations | MinifiedTranslations | undefined
 ): void {
-  const arrived = ((state.t ||= {})[locale] ||= {});
+  const arrivedByLocale = (state.t ||= {});
+  const arrived = arrivedByLocale[locale] ?? (arrivedByLocale[locale] = {});
   if (!Array.isArray(translations)) {
     Object.assign(arrived, translations);
     return;
