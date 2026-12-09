@@ -1,5 +1,8 @@
 import { mergeRegions } from './mergeRegions';
-import { float64At, int32At, valueAt } from './valueAt';
+import * as checked from './valueAt';
+
+// Bound once: Vitest reads an import through its module object on every call, which made the region tests three times slower.
+const { float64At, int32At, valueAt } = checked;
 
 /** A source module of the build. */
 export type RegionModule = {
