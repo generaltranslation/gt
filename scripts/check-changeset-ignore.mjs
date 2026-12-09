@@ -7,7 +7,12 @@ import { pathToFileURL } from 'node:url';
 
 export function findUnignoredPrivatePackages(manifests, ignored) {
   return manifests
-    .filter((manifest) => manifest.private && !ignored.includes(manifest.name))
+    .filter(
+      (manifest) =>
+        manifest.private &&
+        // An entry may be a glob, which changesets expands with micromatch.
+        !ignored.some((pattern) => path.matchesGlob(manifest.name, pattern))
+    )
     .map((manifest) => manifest.name)
     .sort();
 }

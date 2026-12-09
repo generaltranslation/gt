@@ -346,10 +346,7 @@
       }
     },
     {
-      "files": [
-        "packages/cli/src/**/*.ts",
-        "packages/sanity/src/**/*.{ts,tsx}"
-      ],
+      "files": ["packages/cli/src/**/*.ts"],
       "excludeFiles": ["packages/cli/src/cli/commands/api.ts"],
       "rules": {
         "no-restricted-imports": [
@@ -372,6 +369,86 @@
               {
                 "name": "generaltranslation/api",
                 "message": "Import API symbols from their owner, @generaltranslation/api, not the generaltranslation facade."
+              },
+              {
+                "name": "generaltranslation",
+                "allowTypeImports": true,
+                "importNames": [
+                  "GTIntl",
+                  "formatNum",
+                  "formatCurrency",
+                  "formatCutoff",
+                  "formatDateTime",
+                  "formatIcu",
+                  "formatList",
+                  "formatListToParts",
+                  "formatMessageTree",
+                  "formatRelativeTime",
+                  "formatRelativeTimeFromDate"
+                ],
+                "message": "Sibling packages take the formatters from generaltranslation/internal, which loads without the API client."
+              },
+              {
+                "name": "@generaltranslation/format",
+                "allowTypeImports": true,
+                "importNames": [
+                  "GTIntl",
+                  "formatNum",
+                  "formatCurrency",
+                  "formatCutoff",
+                  "formatDateTime",
+                  "formatList",
+                  "formatListToParts",
+                  "formatRelativeTime",
+                  "formatRelativeTimeFromDate"
+                ],
+                "message": "Format through core: import this from generaltranslation/internal, which resolves the locale and time zone."
+              },
+              {
+                "name": "@generaltranslation/icu",
+                "allowTypeImports": true,
+                "importNames": ["formatMessageTree"],
+                "message": "Format through core: import this from generaltranslation/internal, which resolves the locale and time zone."
+              },
+              {
+                "name": "@generaltranslation/icu/internal",
+                "allowTypeImports": true,
+                "importNames": ["formatMessageTree", "intlCache", "IntlCache"],
+                "message": "Format through core: import this from generaltranslation/internal, which resolves the locale and time zone."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/sanity/src/**/*.{ts,tsx}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@generaltranslation/api",
+                "allowTypeImports": true,
+                "allowImportNames": [
+                  "ApiError",
+                  "ErrorCode",
+                  "FileFormat",
+                  "isTransientApiError",
+                  "OrgApiKeyPermission",
+                  "ProjectApiKeyPermission"
+                ],
+                "message": "CLI and Sanity must not issue generated API requests directly. Call them through `GeneralTranslation` from generaltranslation."
+              },
+              {
+                "name": "generaltranslation/api",
+                "message": "Import API symbols from their owner, @generaltranslation/api, not the generaltranslation facade."
+              },
+              {
+                "name": "valibot",
+                "allowTypeImports": true,
+                "message": "valibot stays out of browser bundles. Import its types only; validate in the Node-side config schema modules."
               },
               {
                 "name": "generaltranslation",

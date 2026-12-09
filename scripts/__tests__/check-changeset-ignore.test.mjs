@@ -68,3 +68,10 @@ test('skips a tracked manifest that is deleted and not yet staged', async () => 
 
   expect(run(repositoryRoot)).toBe(0);
 });
+
+test('reads an ignore entry as a glob, as changesets does', async () => {
+  const repositoryRoot = await createRepository(['we*', 'deep']);
+  vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+
+  expect(run(repositoryRoot)).toBe(0);
+});
