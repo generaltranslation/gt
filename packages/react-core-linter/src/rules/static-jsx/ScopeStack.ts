@@ -41,7 +41,7 @@ export class ScopeStack {
       this.stack[this.stack.length - 2] === 'Branching-Attribute'
     );
   }
-  getScope() {
-    return this.stack[this.stack.length - 1];
+  getScope(): Scope {
+    return this.stack[this.stack.length - 1] ?? 'no-T';
   }
 }
