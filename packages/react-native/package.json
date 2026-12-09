@@ -96,8 +96,14 @@
     "registry": "https://registry.npmjs.org/"
   },
   "peerDependencies": {
+    "@types/react": ">=19.0.0",
     "react": ">=19.0.0",
     "react-native": ">=0.78.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/react": {
+      "optional": true
+    }
   },
   "dependencies": {
     "@formatjs/intl-datetimeformat": "^6.18.2",
@@ -110,12 +116,12 @@
     "@formatjs/intl-relativetimeformat": "^11.4.13",
     "@generaltranslation/react-core": "workspace:*",
     "@generaltranslation/supported-locales": "workspace:*",
+    "@types/babel__core": "^7.20.5",
     "generaltranslation": "workspace:*",
     "gt-i18n": "workspace:*"
   },
   "devDependencies": {
     "@babel/core": "^7.29.16",
-    "@types/babel__core": "^7.20.5",
     "@types/node": "catalog:",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

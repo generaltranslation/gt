@@ -1524,9 +1524,6 @@ importers:
       react:
         specifier: '>=18.0.0'
         version: 19.1.1
-      react-dom:
-        specifier: '>=18.0.0'
-        version: 19.1.1(react@19.1.1)
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -1540,6 +1537,9 @@ importers:
       jsdom:
         specifier: ^31.0.1
         version: 31.0.1(@noble/hashes@2.4.0)
+      react-dom:
+        specifier: '>=18.0.0'
+        version: 19.1.1(react@19.1.1)
       tsdown:
         specifier: 'catalog:'
         version: 0.23.8(@arethetypeswrong/core@0.18.5)(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.30(@typescript/typescript6@6.0.2))(@vue/language-core@3.3.14)(oxc-resolver@11.24.2)(publint@0.3.25)(tsx@4.23.15)(unrun@0.2.37(synckit@0.11.11))
@@ -1644,6 +1644,9 @@ importers:
       '@generaltranslation/supported-locales':
         specifier: workspace:*
         version: link:../supported-locales
+      '@types/babel__core':
+        specifier: ^7.20.5
+        version: 7.20.5
       generaltranslation:
         specifier: workspace:*
         version: link:../core
@@ -1654,9 +1657,6 @@ importers:
       '@babel/core':
         specifier: ^7.29.16
         version: 7.29.16
-      '@types/babel__core':
-        specifier: ^7.20.5
-        version: 7.20.5
       '@types/node':
         specifier: 'catalog:'
         version: 22.20.7
@@ -1690,6 +1690,9 @@ importers:
 
   packages/remark:
     dependencies:
+      '@types/mdast':
+        specifier: ^4.0.4
+        version: 4.0.4
       mdast-util-find-and-replace:
         specifier: ^3.0.5
         version: 3.0.5
@@ -1717,10 +1720,10 @@ importers:
       micromark-extension-gfm-task-list-item:
         specifier: ^2.1.0
         version: 2.1.0
+      unified:
+        specifier: ^11.0.5
+        version: 11.0.5
     devDependencies:
-      '@types/mdast':
-        specifier: ^4.0.4
-        version: 4.0.4
       remark-parse:
         specifier: ^11.0.0
         version: 11.0.0
@@ -1733,9 +1736,6 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
-      unified:
-        specifier: ^11.0.5
-        version: 11.0.5
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.2)(happy-dom@21.0.4(bufferutil@4.2.0))(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))

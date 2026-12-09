@@ -5,7 +5,7 @@ import {
   getConditionStore,
   initializeGTForTesting as initializeGT,
 } from '@generaltranslation/react-core/pure';
-import { createElement, Fragment } from 'react';
+import { createElement, Fragment, type ReactElement } from 'react';
 import type { GTProviderProps } from './provider/GTProvider';
 import type { GetLocaleParams } from './utils/getLocale';
 
@@ -25,7 +25,7 @@ export {
 } from '@generaltranslation/react-core/components';
 
 /** Renders its children: nothing below it needs a provider here. */
-export function GTProvider({ children }: GTProviderProps) {
+export function GTProvider({ children }: GTProviderProps): ReactElement {
   return createElement(Fragment, null, children);
 }
 

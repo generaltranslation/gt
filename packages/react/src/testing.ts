@@ -1,5 +1,5 @@
 import { initializeGTForTesting as initializeGT } from '@generaltranslation/react-core/pure';
-import { createElement, Fragment } from 'react';
+import { createElement, Fragment, type ReactElement } from 'react';
 import type { GTProviderProps } from './provider/GTProviderProps';
 import type { InitializeGTSPAParams } from './setup/initializeGTSPA';
 
@@ -43,6 +43,6 @@ export async function initializeGTSPA(
 }
 
 /** Renders its children: nothing below it needs a provider here. */
-export function GTProvider({ children }: GTProviderProps) {
+export function GTProvider({ children }: GTProviderProps): ReactElement {
   return createElement(Fragment, null, children);
 }
