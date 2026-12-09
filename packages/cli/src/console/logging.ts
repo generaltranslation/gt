@@ -8,7 +8,7 @@ import {
   autocomplete,
   autocompleteMultiselect,
 } from '@clack/prompts';
-import type { Option } from '@clack/prompts';
+import type { CANCEL_SYMBOL, Option } from '@clack/prompts';
 import chalk from 'chalk';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { getCLIVersion } from '../utils/packageJson.js';
@@ -28,7 +28,7 @@ import {
 } from '../types/libraries.js';
 
 function exitIfCancelled<T>(
-  result: T | symbol,
+  result: T | typeof CANCEL_SYMBOL,
   message = 'Operation cancelled'
 ): T {
   if (isCancel(result)) {

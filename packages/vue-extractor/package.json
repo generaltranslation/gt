@@ -80,14 +80,14 @@
     "es-module-lexer": "^2.3.1",
     "fast-glob": "^3.3.3",
     "generaltranslation": "workspace:*",
-    "semver": "^7.8.5",
+    "semver": "^7.8.6",
     "tsconfig-paths": "^4.2.0",
     "yaml": "^2.8.0"
   },
   "devDependencies": {
     "@types/babel__traverse": "^7.20.6",
     "@types/node": "catalog:",
-    "@types/semver": "^7.7.1",
+    "@types/semver": "^7.8.0",
     "@vue/compiler-dom": "^3.5.0",
     "@vue/compiler-sfc": "^3.5.0",
     "tsdown": "catalog:",
