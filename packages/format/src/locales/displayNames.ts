@@ -17,7 +17,7 @@ export function displayNamesIn(
   locales: readonly (string | undefined)[],
   type: 'language' | 'region' | 'script'
 ): DisplayNames {
-  const key = locales.join();
+  const key = JSON.stringify(locales);
   let supported = supportedLocales.get(key);
   if (!supported) {
     supported = Intl.DisplayNames.supportedLocalesOf(
