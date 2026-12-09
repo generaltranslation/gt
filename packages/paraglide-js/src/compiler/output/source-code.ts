@@ -32,9 +32,13 @@ export function sourceCodeByMessage(
   options: SourceCodeOptions
 ): Map<string, SourceCodeByFile> {
   const collector = new SourceCodeCollector(options);
-  for (const sourceFile of sourceFiles) collector.add(sourceFile);
+  try {
+    for (const sourceFile of sourceFiles) collector.add(sourceFile);
 
-  return collector.byMessage();
+    return collector.byMessage();
+  } finally {
+    collector.close();
+  }
 }
 
 /** Where a snippet is in a metadata file whose message keys are not nested: the indentation it is kept with. */
