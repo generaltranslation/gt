@@ -24,16 +24,16 @@
     "@types/node": "catalog:",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "@vitejs/plugin-react": "^6.0.2",
+    "@vitejs/plugin-react": "^6.3.0",
     "gt-i18n": "workspace:*",
     "gt-next": "workspace:*",
     "gt-node": "workspace:*",
     "gt-react": "workspace:*",
     "gt-react-native": "workspace:*",
     "gt-tanstack-start": "workspace:*",
-    "playwright-core": "^1.64.1",
+    "playwright-core": "^1.65.2",
     "typescript": "catalog:",
-    "vite": "^8.0.16",
+    "vite": "^8.4.0",
     "vitest": "catalog:"
   }
 }
