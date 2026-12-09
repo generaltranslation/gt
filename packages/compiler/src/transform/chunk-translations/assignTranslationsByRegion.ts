@@ -1,4 +1,5 @@
 import { mergeRegions } from './mergeRegions';
+import { float64At, int32At, valueAt } from './valueAt';
 
 /** A source module of the build. */
 export type RegionModule = {
@@ -233,19 +234,24 @@ export function fitCompressedSize(
   return best ?? estimateCompressedSize;
 }
 
+type IndexedLoad = {
+  module: number;
+  id: string;
+  isEntry: boolean;
+  isTarget: boolean;
+  /** The entries that reach the load point through any imports */
+  pages: number[];
+};
+
 type IndexedGraph = {
   ids: string[];
   indexes: Map<string, number>;
   imports: number[][];
   dynamicImports: number[][];
-  /** The module of each load point, in the order of their ids */
-  loads: number[];
+  /** The load points, in the order of their ids */
+  loads: IndexedLoad[];
   /** The load point of each module, -1 for none */
   loadOf: Int32Array;
-  isEntry: boolean[];
-  isTarget: boolean[];
-  /** The entries that reach each load point through any imports */
-  pages: number[][];
 };
 
 function indexGraph(graph: RegionGraph): IndexedGraph {
@@ -265,21 +271,30 @@ function indexGraph(graph: RegionGraph): IndexedGraph {
   );
   const entries = new Set(resolve(graph.entries));
   const targets = new Set(dynamicImports.flat());
-  const loads = [...new Set([...entries, ...targets])].sort((a, b) =>
-    ids[a] < ids[b] ? -1 : 1
-  );
+  const loads: IndexedLoad[] = [...new Set([...entries, ...targets])]
+    .map((module) => ({
+      module,
+      id: valueAt(ids, module),
+      isEntry: entries.has(module),
+      isTarget: targets.has(module),
+      pages: [],
+    }))
+    .sort((a, b) => (a.id < b.id ? -1 : 1));
   const loadOf = new Int32Array(ids.length).fill(-1);
-  loads.forEach((module, load) => (loadOf[module] = load));
+  loads.forEach(({ module }, load) => (loadOf[module] = load));
 
-  const pages: number[][] = loads.map(() => []);
   const seen = new Int32Array(ids.length).fill(-1);
-  loads.forEach((start, entry) => {
-    if (!entries.has(start)) return;
+  loads.forEach(({ module: start, isEntry }, entry) => {
+    if (!isEntry) return;
     const pending = [start];
     seen[start] = entry;
     for (let module = pending.pop(); module !== undefined;) {
-      if (loadOf[module] !== -1) pages[loadOf[module]].push(entry);
-      for (const edges of [imports[module], dynamicImports[module]]) {
+      const load = int32At(loadOf, module);
+      if (load !== -1) valueAt(loads, load).pages.push(entry);
+      for (const edges of [
+        valueAt(imports, module),
+        valueAt(dynamicImports, module),
+      ]) {
         for (const next of edges) {
           if (seen[next] === entry) continue;
           seen[next] = entry;
@@ -289,17 +304,7 @@ function indexGraph(graph: RegionGraph): IndexedGraph {
       module = pending.pop();
     }
   });
-  return {
-    ids,
-    indexes,
-    imports,
-    dynamicImports,
-    loads,
-    loadOf,
-    isEntry: loads.map((module) => entries.has(module)),
-    isTarget: loads.map((module) => targets.has(module)),
-    pages,
-  };
+  return { ids, indexes, imports, dynamicImports, loads, loadOf };
 }
 
 /** A module with every module it imports statically, directly or not. */
@@ -311,8 +316,9 @@ function getClosure(
 ): number[] {
   const closure = [start];
   seen[start] = mark;
-  for (let index = 0; index < closure.length; index++) {
-    for (const next of imports[closure[index]]) {
+  // The iterator also visits the modules pushed while it runs
+  for (const module of closure) {
+    for (const next of valueAt(imports, module)) {
       if (seen[next] === mark) continue;
       seen[next] = mark;
       closure.push(next);
@@ -326,17 +332,18 @@ function getWords(bits: number): number {
 }
 
 function hasBit(rows: Uint32Array, offset: number, bit: number): boolean {
-  return (rows[offset + (bit >>> 5)] & (1 << (bit & 31))) !== 0;
+  return ((rows[offset + (bit >>> 5)] ?? 0) & (1 << (bit & 31))) !== 0;
 }
 
 function setBit(rows: Uint32Array, offset: number, bit: number): void {
-  rows[offset + (bit >>> 5)] |= 1 << (bit & 31);
+  const word = offset + (bit >>> 5);
+  rows[word] = (rows[word] ?? 0) | (1 << (bit & 31));
 }
 
 function getBits(rows: Uint32Array, offset: number, words: number): number[] {
   const bits: number[] = [];
   for (let word = 0; word < words; word++) {
-    for (let rest = rows[offset + word]; rest !== 0; rest &= rest - 1) {
+    for (let rest = rows[offset + word] ?? 0; rest !== 0; rest &= rest - 1) {
       bits.push(word * 32 + 31 - Math.clz32(rest & -rest));
     }
   }
@@ -351,7 +358,7 @@ function findBit(
   from: number
 ): number {
   for (let word = from >>> 5; word < words; word++) {
-    let rest = rows[offset + word];
+    let rest = rows[offset + word] ?? 0;
     if (word === from >>> 5) rest &= -1 << (from & 31);
     if (rest !== 0) return word * 32 + 31 - Math.clz32(rest & -rest);
   }
@@ -388,12 +395,12 @@ function findDominators(
     const path = [start];
     const next = [0];
     while (path.length) {
-      const load = path[path.length - 1];
+      const load = valueAt(path, path.length - 1);
       const target = findBit(
         imported,
         load * words,
         words,
-        next[next.length - 1]
+        valueAt(next, next.length - 1)
       );
       if (target === -1) {
         position[load] = order.length;
@@ -423,15 +430,19 @@ function findDominators(
   dominators[root] = root;
   const getShared = (first: number, second: number): number => {
     while (first !== second) {
-      while (position[first] < position[second]) first = dominators[first];
-      while (position[second] < position[first]) second = dominators[second];
+      while (int32At(position, first) < int32At(position, second)) {
+        first = int32At(dominators, first);
+      }
+      while (int32At(position, second) < int32At(position, first)) {
+        second = int32At(dominators, second);
+      }
     }
     return first;
   };
+  const reversedOrder = [...order].reverse();
   for (let isSettled = false; !isSettled;) {
     isSettled = true;
-    for (let at = count - 1; at >= 0; at--) {
-      const load = order[at];
+    for (const load of reversedOrder) {
       let nearest = isStart[load] ? root : -1;
       const offset = load * words;
       for (
@@ -455,22 +466,33 @@ function findDominators(
   };
 }
 
-type Region = { hashes: string[]; demandIds: Set<number>; payerId: number };
+type Payer = {
+  /** The loads that pay */
+  loads: Uint32Array;
+  /** The loads that can only run after one that pays */
+  holders: Uint32Array;
+};
+
+type Region = {
+  hashes: [string, ...string[]];
+  /** The distinct rows of loads that demand its messages */
+  demands: Set<Uint32Array>;
+  payer: Payer;
+};
 
 /**
  * The regions of a graph, by their first hash: the messages that the same
- * loads pay for, see assignTranslationsByRegion. `demands` and `payers` hold
- * one row of loads for each id a region names.
+ * loads pay for, see assignTranslationsByRegion.
  */
 function findRegions(graph: RegionGraph) {
   const indexed = indexGraph(graph);
-  const { ids, imports, dynamicImports, loads, loadOf, isEntry } = indexed;
+  const { ids, imports, dynamicImports, loads, loadOf } = indexed;
   const words = getWords(loads.length);
 
   // The loads that reach each module, and those it is initialised with
   const reach = new Uint32Array(ids.length * words);
   const seen = new Int32Array(ids.length).fill(-1);
-  loads.forEach((start, load) => {
+  loads.forEach(({ module: start }, load) => {
     for (const module of getClosure(imports, start, seen, load)) {
       setBit(reach, module * words, load);
     }
@@ -489,7 +511,8 @@ function findRegions(graph: RegionGraph) {
     const contexts = reach.slice(module * words, (module + 1) * words);
     if (evaluated) {
       for (let word = 0; word < words; word++) {
-        contexts[word] |= evaluated[module * words + word];
+        contexts[word] =
+          (contexts[word] ?? 0) | (evaluated[module * words + word] ?? 0);
       }
     }
     return contexts;
@@ -501,39 +524,43 @@ function findRegions(graph: RegionGraph) {
     if (!targets.length) return;
     const contexts = getContexts(module);
     for (const target of targets) {
-      const offset = loadOf[target] * words;
+      const offset = int32At(loadOf, target) * words;
       for (let word = 0; word < words; word++) {
-        importedIn[offset + word] |= contexts[word];
+        importedIn[offset + word] =
+          (importedIn[offset + word] ?? 0) | (contexts[word] ?? 0);
       }
     }
   });
-  const entryLoads = loads.flatMap((_module, load) =>
-    isEntry[load] ? [load] : []
+  const entryLoads = loads.flatMap(({ isEntry }, load) =>
+    isEntry ? [load] : []
   );
-  const { dominators, order } = findDominators(importedIn, words, isEntry);
+  const { dominators, order } = findDominators(
+    importedIn,
+    words,
+    loads.map(({ isEntry }) => isEntry)
+  );
   // The loads that can only run after each load
   const beneath = new Uint32Array(loads.length * words);
-  for (let load = 0; load < loads.length; load++) {
-    for (let above = dominators[load]; above !== -1;) {
+  dominators.forEach((dominator, load) => {
+    for (
+      let above = dominator;
+      above !== -1;
+      above = int32At(dominators, above)
+    ) {
       setBit(beneath, above * words, load);
-      above = dominators[above];
     }
-  }
+  });
 
   // What demands each message: one row of loads per distinct set
-  const demands: Uint32Array[] = [];
-  const demandIds = new Map<string, number>();
-  const getDemandId = (row: Uint32Array): number => {
+  const demands = new Map<string, Uint32Array>();
+  const getDemand = (row: Uint32Array): Uint32Array => {
     const key = String.fromCharCode(
       ...new Uint16Array(row.buffer, row.byteOffset, words * 2)
     );
-    let id = demandIds.get(key);
-    if (id === undefined) {
-      id = demands.length;
-      demands.push(row);
-      demandIds.set(key, id);
-    }
-    return id;
+    const known = demands.get(key);
+    if (known) return known;
+    demands.set(key, row);
+    return row;
   };
   // A message of one module has the module's row, which is not copied
   const demandOf = new Map<string, number | Uint32Array>();
@@ -548,7 +575,7 @@ function findRegions(graph: RegionGraph) {
         ? reach.slice(known * words, (known + 1) * words)
         : known;
     for (let word = 0; word < words; word++) {
-      row[word] |= reach[module * words + word];
+      row[word] = (row[word] ?? 0) | (reach[module * words + word] ?? 0);
     }
     demandOf.set(hash, row);
   };
@@ -562,67 +589,61 @@ function findRegions(graph: RegionGraph) {
       let row = initialDemandOf.get(hash);
       if (!row) initialDemandOf.set(hash, (row = new Uint32Array(words)));
       for (let word = 0; word < words; word++) {
-        row[word] |= evaluated[index * words + word];
+        row[word] = (row[word] ?? 0) | (evaluated[index * words + word] ?? 0);
       }
     }
   });
   const everyEntry = new Uint32Array(words);
   for (const entry of entryLoads) setBit(everyEntry, 0, entry);
-  const moduleDemandIds = new Int32Array(ids.length).fill(-1);
-  const getHashDemandId = (demand: number | Uint32Array): number => {
+  const moduleDemands = new Map<number, Uint32Array>();
+  const getHashDemand = (demand: number | Uint32Array): Uint32Array => {
     if (typeof demand !== 'number') {
-      return getDemandId(
-        demand.some((word) => word !== 0) ? demand : everyEntry
-      );
+      return getDemand(demand.some((word) => word !== 0) ? demand : everyEntry);
     }
-    if (moduleDemandIds[demand] === -1) {
-      const row = reach.subarray(demand * words, (demand + 1) * words);
-      moduleDemandIds[demand] = getDemandId(
-        row.some((word) => word !== 0) ? row : everyEntry
+    let row = moduleDemands.get(demand);
+    if (!row) {
+      const reached = reach.subarray(demand * words, (demand + 1) * words);
+      row = getDemand(
+        reached.some((word) => word !== 0) ? reached : everyEntry
       );
+      moduleDemands.set(demand, row);
     }
-    return moduleDemandIds[demand];
+    return row;
   };
 
   // What pays for each message: the loads that demand it and cannot only
   // run after another that does
-  const payers: Uint32Array[] = [];
-  const payerIds = new Map<string, number>();
-  const payerIdOfDemand: number[] = [];
-  // The loads that can only run after one that pays, by the same id
-  const holders: Uint32Array[] = [];
-  const getPayerId = (demandId: number): number => {
-    if (payerIdOfDemand[demandId] !== undefined) {
-      return payerIdOfDemand[demandId];
-    }
-    const demand = demands[demandId];
+  const payers = new Map<string, Payer>();
+  const payerOfDemand = new Map<Uint32Array, Payer>();
+  const getPayer = (demand: Uint32Array): Payer => {
+    const known = payerOfDemand.get(demand);
+    if (known) return known;
     const row = new Uint32Array(words);
     for (const load of getBits(demand, 0, words)) {
-      let above = dominators[load];
+      let above = int32At(dominators, load);
       while (above !== -1 && !hasBit(demand, 0, above)) {
-        above = dominators[above];
+        above = int32At(dominators, above);
       }
       if (above === -1) setBit(row, 0, load);
     }
     const key = String.fromCharCode(...new Uint16Array(row.buffer));
-    let id = payerIds.get(key);
-    if (id === undefined) {
-      id = payers.length;
-      payers.push(row);
-      payerIds.set(key, id);
-      const holding = new Uint32Array(words);
+    let payer = payers.get(key);
+    if (!payer) {
+      const holders = new Uint32Array(words);
       for (const load of getBits(row, 0, words)) {
         for (let word = 0; word < words; word++) {
-          holding[word] |= beneath[load * words + word];
+          holders[word] =
+            (holders[word] ?? 0) | (beneath[load * words + word] ?? 0);
         }
       }
-      holders.push(holding);
+      payer = { loads: row, holders };
+      payers.set(key, payer);
     }
-    payerIdOfDemand[demandId] = id;
-    return id;
+    payerOfDemand.set(demand, payer);
+    return payer;
   };
 
-  const regionOfPayers = new Map<number, Region>();
+  const regionOfPayers = new Map<Payer, Region>();
   let conservativeMessages = 0;
   /** A message's demand with the loads it is initialised with. */
   const withInitialDemand = (
@@ -637,23 +658,29 @@ function findRegions(graph: RegionGraph) {
         : demand;
     let isDemandedMore = false;
     for (let word = 0; word < words; word++) {
-      if ((initial[word] & ~row[word]) !== 0) isDemandedMore = true;
-      row[word] |= initial[word];
+      const initialWord = initial[word] ?? 0;
+      const rowWord = row[word] ?? 0;
+      if ((initialWord & ~rowWord) !== 0) isDemandedMore = true;
+      row[word] = rowWord | initialWord;
     }
     if (!isDemandedMore) return demand;
     conservativeMessages++;
     return row;
   };
   for (const [hash, reached] of demandOf) {
-    const demandId = getHashDemandId(withInitialDemand(hash, reached));
-    const payerId = getPayerId(demandId);
-    let region = regionOfPayers.get(payerId);
-    if (!region) {
-      region = { hashes: [], demandIds: new Set(), payerId };
-      regionOfPayers.set(payerId, region);
+    const demand = getHashDemand(withInitialDemand(hash, reached));
+    const payer = getPayer(demand);
+    const region = regionOfPayers.get(payer);
+    if (region) {
+      region.hashes.push(hash);
+      region.demands.add(demand);
+    } else {
+      regionOfPayers.set(payer, {
+        hashes: [hash],
+        demands: new Set([demand]),
+        payer,
+      });
     }
-    region.hashes.push(hash);
-    region.demandIds.add(demandId);
   }
   const regions = [...regionOfPayers.values()];
   for (const region of regions) region.hashes.sort();
@@ -662,9 +689,6 @@ function findRegions(graph: RegionGraph) {
     indexed,
     words,
     regions,
-    demands,
-    payers,
-    holders,
     entryLoads,
     dominators,
     order,
@@ -681,11 +705,11 @@ function findRegions(graph: RegionGraph) {
 export function listRegions(
   graph: RegionGraph
 ): { hashes: string[]; loads: string[] }[] {
-  const { indexed, words, regions, payers } = findRegions(graph);
+  const { indexed, words, regions } = findRegions(graph);
   return regions.map((region) => ({
     hashes: region.hashes,
-    loads: getBits(payers[region.payerId], 0, words).map(
-      (load) => indexed.ids[indexed.loads[load]]
+    loads: getBits(region.payer.loads, 0, words).map(
+      (load) => valueAt(indexed.loads, load).id
     ),
   }));
 }
@@ -742,9 +766,6 @@ export function assignTranslationsByRegion(
     indexed,
     words,
     regions,
-    demands,
-    payers,
-    holders,
     entryLoads,
     dominators,
     order,
@@ -752,7 +773,7 @@ export function assignTranslationsByRegion(
     isConservative,
     conservativeMessages,
   } = findRegions(graph);
-  const { ids, dynamicImports, loads, loadOf, isEntry, pages } = indexed;
+  const { ids, dynamicImports, loads, loadOf } = indexed;
 
   const getSize = (hash: string) => sizes.get(hash) ?? 0;
   const regionLoads = new Uint32Array(regions.length * words);
@@ -762,9 +783,9 @@ export function assignTranslationsByRegion(
   const groups = previous && new Int32Array(regions.length).fill(-1);
   const groupIds = new Map<string, number>();
   regions.forEach((region, index) => {
-    const row = payers[region.payerId];
+    const row = region.payer.loads;
     regionLoads.set(row, index * words);
-    regionHolders.set(holders[region.payerId], index * words);
+    regionHolders.set(region.payer.holders, index * words);
     if (
       options.pinEntries &&
       entryLoads.some((entry) => hasBit(row, 0, entry))
@@ -772,13 +793,15 @@ export function assignTranslationsByRegion(
       classes[index] = 1;
     }
     const held = new Map<string, number>();
+    let bytes = 0;
     for (const hash of region.hashes) {
-      regionBytes[index] += getSize(hash);
+      bytes += getSize(hash);
       const key = previous?.get(hash);
       if (key !== undefined) {
         held.set(key, (held.get(key) ?? 0) + getSize(hash));
       }
     }
+    regionBytes[index] = bytes;
     let most: string | undefined;
     for (const [key, bytes] of held) {
       if (
@@ -799,8 +822,13 @@ export function assignTranslationsByRegion(
   const weights = new Float64Array(loads.length);
   const after = new Float64Array(loads.length);
   for (const load of order) {
-    weights[load] = options.weights?.get(ids[loads[load]]) ?? 1 + after[load];
-    if (dominators[load] !== -1) after[dominators[load]] += weights[load];
+    const weight =
+      options.weights?.get(valueAt(loads, load).id) ??
+      1 + float64At(after, load);
+    weights[load] = weight;
+    const dominator = int32At(dominators, load);
+    if (dominator !== -1)
+      after[dominator] = float64At(after, dominator) + weight;
   }
 
   const merged = mergeRegions({
@@ -815,18 +843,28 @@ export function assignTranslationsByRegion(
     estimateSize,
   });
 
-  type Block = { hashes: string[]; demand: Uint32Array; key: string };
+  type Block = {
+    hashes: [string, ...string[]];
+    demand: Uint32Array;
+    key: string;
+  };
   const blockOfRegion = new Map<number, Block>();
   regions.forEach((region, index) => {
-    let block = blockOfRegion.get(merged.blocks[index]);
+    const first = int32At(merged.blocks, index);
+    let block = blockOfRegion.get(first);
     if (!block) {
-      block = { hashes: [], demand: new Uint32Array(words), key: '' };
-      blockOfRegion.set(merged.blocks[index], block);
+      block = {
+        hashes: [...region.hashes],
+        demand: new Uint32Array(words),
+        key: '',
+      };
+      blockOfRegion.set(first, block);
+    } else {
+      for (const hash of region.hashes) block.hashes.push(hash);
     }
-    for (const hash of region.hashes) block.hashes.push(hash);
-    for (const demandId of region.demandIds) {
+    for (const demand of region.demands) {
       for (let word = 0; word < words; word++) {
-        block.demand[word] |= demands[demandId][word];
+        block.demand[word] = (block.demand[word] ?? 0) | (demand[word] ?? 0);
       }
     }
   });
@@ -846,30 +884,34 @@ export function assignTranslationsByRegion(
   });
   const getRow = (rows: Uint32Array, row: number) =>
     rows.subarray(row * blockWords, (row + 1) * blockWords);
-  const intersectRows = (rows: Uint32Array[]): Uint32Array => {
-    const all = rows[0].slice();
+  /** The files every row holds, undefined for no rows. */
+  const intersectRows = (rows: Uint32Array[]): Uint32Array | undefined => {
+    const [first] = rows;
+    if (!first) return undefined;
+    const all = first.slice();
     for (const row of rows) {
-      for (let word = 0; word < blockWords; word++) all[word] &= row[word];
+      for (let word = 0; word < blockWords; word++) {
+        all[word] = (all[word] ?? 0) & (row[word] ?? 0);
+      }
     }
     return all;
   };
   const none = new Uint32Array(blockWords);
   /** The files the entries of every page of a load hold. */
-  const heldOnPages = loads.map((_module, load) =>
-    pages[load].length
-      ? intersectRows(pages[load].map((entry) => getRow(demanded, entry)))
-      : none
+  const heldOnPages = loads.map(
+    ({ pages }) =>
+      intersectRows(pages.map((entry) => getRow(demanded, entry))) ?? none
   );
   /** The files a page holds once a load has loaded. */
-  const heldAfter = loads.map((_module, load) =>
-    getRow(demanded, load).map((word, index) => word | heldOnPages[load][index])
+  const heldAfter = heldOnPages.map((held, load) =>
+    getRow(demanded, load).map((word, index) => word | (held[index] ?? 0))
   );
   const getKeys = (row: Uint32Array, held: Uint32Array): string[] =>
     getBits(
-      row.map((word, index) => word & ~held[index]),
+      row.map((word, index) => word & ~(held[index] ?? 0)),
       0,
       blockWords
-    ).map((index) => blocks[index].key);
+    ).map((index) => valueAt(blocks, index).key);
 
   const startup = {
     startupMessages: 0,
@@ -886,36 +928,39 @@ export function assignTranslationsByRegion(
     for (const hash of block.hashes) startup.startupBytes += getSize(hash);
   });
   regions.forEach((region, index) => {
-    if (!entryLoads.some((entry) => hasBit(payers[region.payerId], 0, entry)))
+    if (!entryLoads.some((entry) => hasBit(region.payer.loads, 0, entry)))
       return;
     startup.entryMessages += region.hashes.length;
-    startup.entryBytes += regionBytes[index];
+    startup.entryBytes += float64At(regionBytes, index);
   });
 
   const entries = new Map<string, string[]>();
   const imported = new Map<string, string[]>();
   const demandedByImport = new Map<string, string[]>();
-  loads.forEach((module, load) => {
+  loads.forEach(({ id, isEntry, isTarget }, load) => {
     const row = getRow(demanded, load);
-    if (isEntry[load]) entries.set(ids[module], getKeys(row, none));
-    if (indexed.isTarget[load]) {
-      imported.set(ids[module], getKeys(row, heldOnPages[load]));
-      demandedByImport.set(ids[module], getKeys(row, none));
+    if (isEntry) entries.set(id, getKeys(row, none));
+    if (isTarget) {
+      imported.set(id, getKeys(row, valueAt(heldOnPages, load)));
+      demandedByImport.set(id, getKeys(row, none));
     }
   });
   const importedBySite = new Map<string, string[]>();
   dynamicImports.forEach((targets, module) => {
     if (!targets.length) return;
-    const contexts = getBits(getContexts(module), 0, words);
-    const held = contexts.length
-      ? intersectRows(contexts.map((load) => heldAfter[load]))
-      : undefined;
+    const held = intersectRows(
+      getBits(getContexts(module), 0, words).map((load) =>
+        valueAt(heldAfter, load)
+      )
+    );
+    const importer = valueAt(ids, module);
     for (const target of targets) {
+      const targetId = valueAt(ids, target);
       importedBySite.set(
-        `${ids[module]}\n${ids[target]}`,
+        `${importer}\n${targetId}`,
         held
-          ? getKeys(getRow(demanded, loadOf[target]), held)
-          : imported.get(ids[target])!
+          ? getKeys(getRow(demanded, int32At(loadOf, target)), held)
+          : imported.get(targetId)!
       );
     }
   });
@@ -949,7 +994,7 @@ const MAX_UNCOVERED_MESSAGES = 1000;
  * by the start of its first hash, as short as no other key allows.
  */
 function nameBlocks(
-  blocks: { hashes: string[]; key: string }[],
+  blocks: { hashes: readonly [string, ...string[]]; key: string }[],
   previous: ReadonlyMap<string, string> | undefined,
   getSize: (hash: string) => number
 ): void {
@@ -977,8 +1022,9 @@ function nameBlocks(
   );
   const kept = new Set<string>();
   for (const { block, key } of claims) {
-    if (blocks[block].key || kept.has(key)) continue;
-    blocks[block].key = key;
+    const claimant = valueAt(blocks, block);
+    if (claimant.key || kept.has(key)) continue;
+    claimant.key = key;
     kept.add(key);
   }
   for (const block of blocks) {
@@ -1019,16 +1065,8 @@ export function findUncoveredMessages(
   >,
   limit = MAX_UNCOVERED_MESSAGES
 ): UncoveredMessage[] {
-  const {
-    ids,
-    indexes,
-    imports,
-    dynamicImports,
-    loads,
-    loadOf,
-    isEntry,
-    pages,
-  } = indexGraph(graph);
+  const { ids, indexes, imports, dynamicImports, loads, loadOf } =
+    indexGraph(graph);
   const keys = [...assignment.files.keys()];
   const blockOfKey = new Map(keys.map((key, index) => [key, index]));
   const blockOfHash = new Map<string, number>();
@@ -1063,15 +1101,16 @@ export function findUncoveredMessages(
     load: number,
     visit: (module: number, isReached: boolean) => void
   ) => {
-    for (const module of getClosure(imports, loads[load], seen, mark++)) {
+    const { module: start } = valueAt(loads, load);
+    for (const module of getClosure(imports, start, seen, mark++)) {
       visit(module, true);
     }
     for (const module of evaluated.get(load) ?? []) visit(module, false);
   };
-  const getHashes = (module: number, isReached: boolean) => [
-    ...(isReached ? graph.modules[module].hashes : []),
-    ...(graph.modules[module].initialHashes ?? []),
-  ];
+  const getHashes = (module: number, isReached: boolean) => {
+    const { hashes, initialHashes } = valueAt(graph.modules, module);
+    return [...(isReached ? hashes : []), ...(initialHashes ?? [])];
+  };
   /** The files of some messages, with -1 when one of them is in no file. */
   const getBlocks = (hashes: string[]) => [
     ...new Set(hashes.map((hash) => blockOfHash.get(hash) ?? -1)),
@@ -1090,8 +1129,8 @@ export function findUncoveredMessages(
     if (uncovered.length >= limit || reported.has(key)) return;
     reported.add(key);
     uncovered.push({
-      load: ids[loads[load]],
-      ...(importer !== undefined && { importer: ids[importer] }),
+      load: valueAt(loads, load).id,
+      ...(importer !== undefined && { importer: valueAt(ids, importer) }),
       hash,
     });
   };
@@ -1100,17 +1139,18 @@ export function findUncoveredMessages(
   // with a dynamic import runs in
   const demanded = loads.map(() => new Uint8Array(keys.length));
   const contexts = new Map<number, number[]>();
-  loads.forEach((_module, load) => {
+  demanded.forEach((files, load) => {
     visitLoad(load, (module, isReached) => {
-      for (const block of (isReached ? reachedBlocks : initialBlocks)[module]) {
-        if (block !== -1) demanded[load][block] = 1;
+      const blocks = valueAt(isReached ? reachedBlocks : initialBlocks, module);
+      for (const block of blocks) {
+        if (block !== -1) files[block] = 1;
         else {
           for (const hash of getHashes(module, isReached)) {
             if (!blockOfHash.has(hash)) report(load, hash);
           }
         }
       }
-      if (!dynamicImports[module].length) return;
+      if (!valueAt(dynamicImports, module).length) return;
       const known = contexts.get(module);
       if (!known) contexts.set(module, [load]);
       else if (known[known.length - 1] !== load) known.push(load);
@@ -1121,7 +1161,11 @@ export function findUncoveredMessages(
   const check = (load: number, held: Uint8Array[], importer?: number) => {
     if (uncovered.length >= limit) return;
     const isHeld = (block: number) => held.some((files) => files[block] === 1);
-    if (demanded[load].every((value, block) => value === 0 || isHeld(block))) {
+    if (
+      valueAt(demanded, load).every(
+        (value, block) => value === 0 || isHeld(block)
+      )
+    ) {
       return;
     }
     visitLoad(load, (module, isReached) => {
@@ -1131,25 +1175,26 @@ export function findUncoveredMessages(
       }
     });
   };
-  const heldByEntry = loads.map((module, load) =>
-    isEntry[load] ? getHeld(assignment.entries.get(ids[module])) : undefined
+  const heldByEntry = loads.map(({ id, isEntry }) =>
+    isEntry ? getHeld(assignment.entries.get(id)) : undefined
   );
 
-  loads.forEach((module, load) => {
-    if (isEntry[load]) {
+  loads.forEach(({ id, isEntry, pages }, load) => {
+    if (isEntry) {
       check(load, [heldByEntry[load]!]);
       return;
     }
-    const files = getHeld(assignment.imports.get(ids[module]));
-    if (!pages[load].length) check(load, [files]);
-    for (const entry of pages[load]) check(load, [files, heldByEntry[entry]!]);
+    const files = getHeld(assignment.imports.get(id));
+    if (!pages.length) check(load, [files]);
+    for (const entry of pages) check(load, [files, heldByEntry[entry]!]);
   });
   for (const [importer, running] of contexts) {
     // What every page holds for certain when the importer runs
     const certain = new Uint8Array(keys.length).fill(1);
     for (const context of running) {
-      const held = isEntry[context] ? heldByEntry[context]! : demanded[context];
-      const entries = isEntry[context] ? [] : pages[context];
+      const { isEntry, pages } = valueAt(loads, context);
+      const held = isEntry ? heldByEntry[context]! : valueAt(demanded, context);
+      const entries = isEntry ? [] : pages;
       for (let block = 0; block < keys.length; block++) {
         if (held[block] === 1) continue;
         if (
@@ -1160,11 +1205,12 @@ export function findUncoveredMessages(
         }
       }
     }
-    for (const target of dynamicImports[importer]) {
+    const importerId = valueAt(ids, importer);
+    for (const target of valueAt(dynamicImports, importer)) {
       const files = getHeld(
-        assignment.getImportedFiles(ids[importer], ids[target])
+        assignment.getImportedFiles(importerId, valueAt(ids, target))
       );
-      check(loadOf[target], [files, certain], importer);
+      check(int32At(loadOf, target), [files, certain], importer);
     }
   }
   return uncovered;
