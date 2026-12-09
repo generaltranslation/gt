@@ -193,9 +193,8 @@ function findSegmentFiles({ appDir, pageExtensions }: PageSegments): string[] {
         )
         .map((entry) => path.posix.join(directory, entry.name));
     const layouts = named('layout');
-    return [
+    const pages = [
       ...named('page'),
-      ...(belowLayout ? layouts : []),
       ...entries.flatMap((entry) =>
         entry.isDirectory() && !entry.name.startsWith('_')
           ? read(
@@ -205,6 +204,8 @@ function findSegmentFiles({ appDir, pageExtensions }: PageSegments): string[] {
           : []
       ),
     ];
+    // A file named layout with no page below it is an ordinary module.
+    return belowLayout && pages.length ? [...pages, ...layouts] : pages;
   };
   return read(appDir, false);
 }

@@ -1484,7 +1484,7 @@ describe('withGTConfig', () => {
         }
       );
 
-      it('passes the SWC plugin the pages and the layouts below a root layout, outside private folders', () => {
+      it('passes the SWC plugin the pages and the layouts with a page below them, below a root layout and outside private folders', () => {
         mockExistingFiles('app');
         const entry = (name: string, directory = false) => ({
           name,
@@ -1504,8 +1504,10 @@ describe('withGTConfig', () => {
             entry('layout.tsx'),
             entry('error.tsx'),
           ],
-          'app/(shop)': [entry('cart', true)],
-          'app/(shop)/cart': [entry('layout.js')],
+          'app/(shop)': [entry('cart', true), entry('widgets', true)],
+          'app/(shop)/cart': [entry('layout.js'), entry('page.tsx')],
+          // an ordinary module named layout, with no page below it
+          'app/(shop)/widgets': [entry('layout.tsx')],
           'app/_lib': [entry('page.ts'), entry('layout.tsx')],
         };
         vi.mocked(fs.readdirSync).mockImplementation(
@@ -1518,6 +1520,7 @@ describe('withGTConfig', () => {
             'app/page.tsx',
             'app/orders/page.jsx',
             'app/orders/layout.tsx',
+            'app/(shop)/cart/page.tsx',
             'app/(shop)/cart/layout.js',
           ],
         });
