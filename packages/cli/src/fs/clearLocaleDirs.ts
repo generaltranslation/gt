@@ -20,8 +20,7 @@ function extractLocaleDirectories(
     const parts = filePath.split(path.sep);
 
     // Find directory segments that match the provided locales
-    for (let i = 0; i < parts.length - 1; i++) {
-      const segment = parts[i];
+    for (const [i, segment] of parts.slice(0, -1).entries()) {
       if (localeSet.has(segment)) {
         // Found a locale directory, capture up to and including this segment
         const localeDir = parts.slice(0, i + 1).join(path.sep);

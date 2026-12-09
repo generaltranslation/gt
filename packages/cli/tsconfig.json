@@ -6,7 +6,8 @@
     "moduleResolution": "node16",
     "outDir": "./dist",
     "rootDir": "./src",
-    "composite": true
+    "composite": true,
+    "noUncheckedIndexedAccess": true
   },
   "include": ["src"],
   "exclude": ["**/__tests__/**/*", "**/__mocks__/**/*"],

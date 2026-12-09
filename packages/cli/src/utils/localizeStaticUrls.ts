@@ -45,7 +45,8 @@ export const INDEX_PAGE = 'index';
  * `a/b/index.mdx`.
  */
 function findPage(url: string): string | undefined {
-  const base = url.split(/[?#]/)[0].replace(/^\/+|\/+$/g, '');
+  const [urlPath = ''] = url.split(/[?#]/);
+  const base = urlPath.replace(/^\/+|\/+$/g, '');
   return PAGE_EXTENSIONS.flatMap((ext) => [
     `${base}${ext}`,
     path.join(base, `${INDEX_PAGE}${ext}`),
@@ -751,7 +752,8 @@ function transformMdxUrls(
     }
 
     // Exclude colon-prefixed URLs (http://, https://, //, etc.)
-    if (originalUrl.split('?')[0].includes(':')) {
+    const [urlBeforeQuery = ''] = originalUrl.split('?');
+    if (urlBeforeQuery.includes(':')) {
       return null;
     }
 
@@ -894,7 +896,7 @@ function transformMdxUrls(
       hrefRegex.lastIndex = 0;
 
       while ((match = hrefRegex.exec(jsxContent)) !== null) {
-        const originalHref = match[1];
+        const [, originalHref = ''] = match;
         const newUrl = transformUrl(originalHref, 'href');
 
         if (newUrl) {
@@ -1016,7 +1018,12 @@ function localizeStaticUrlsForFile(
  */
 export function getPatternHeads(pattern: string | string[]): string[] {
   return (Array.isArray(pattern) ? pattern : [pattern])
-    .map((p) => (p.startsWith('/') ? p : `/${p}`).split('[locale]')[0])
+    .map((p) => {
+      const [patternHead = ''] = (p.startsWith('/') ? p : `/${p}`).split(
+        '[locale]'
+      );
+      return patternHead;
+    })
     .sort((a, b) => pathSegments(b).length - pathSegments(a).length);
 }
 
@@ -1030,7 +1037,8 @@ export function findPatternHead(
   patternHeads: string[]
 ): string | undefined {
   // Query strings and fragments are not part of the path
-  const urlSegments = pathSegments(url.split(/[?#]/)[0]);
+  const [urlPath = ''] = url.split(/[?#]/);
+  const urlSegments = pathSegments(urlPath);
   return patternHeads.find((patternHead) =>
     checkIfPathMatchesPattern(urlSegments, pathSegments(patternHead))
   );

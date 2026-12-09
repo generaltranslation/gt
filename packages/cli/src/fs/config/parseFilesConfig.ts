@@ -326,7 +326,7 @@ function buildPlaceholderPathFromPattern(
   const match = matcher.exec(posixPath);
 
   const matchWithIndices = match as RegExpExecArray & {
-    indices?: Array<[number, number]>;
+    indices?: Array<[number, number] | undefined>;
   };
 
   if (!match || !matchWithIndices.indices) {
@@ -336,8 +336,9 @@ function buildPlaceholderPathFromPattern(
   let placeholderPosixPath = posixPath;
   const indices = matchWithIndices.indices;
 
-  for (let i = indices.length - 1; i >= 1; i--) {
-    const [start, end] = indices[i];
+  for (const groupIndices of indices.slice(1).reverse()) {
+    if (!groupIndices) continue;
+    const [start, end] = groupIndices;
     if (start === -1 || end === -1) continue;
     placeholderPosixPath =
       placeholderPosixPath.slice(0, start) +
@@ -374,18 +375,18 @@ function classifyPublishPaths(
 
   for (const pattern of publishPatterns) {
     const matched = new Set(micromatch(posixPaths, toAbsoluteGlob(pattern)));
-    for (let i = 0; i < posixPaths.length; i++) {
-      if (matched.has(posixPaths[i])) {
-        publishPaths.add(resolvedPaths[i]);
+    for (const resolvedPath of resolvedPaths) {
+      if (matched.has(toPosixPath(resolvedPath))) {
+        publishPaths.add(resolvedPath);
       }
     }
   }
 
   for (const pattern of unpublishPatterns) {
     const matched = new Set(micromatch(posixPaths, toAbsoluteGlob(pattern)));
-    for (let i = 0; i < posixPaths.length; i++) {
-      if (matched.has(posixPaths[i])) {
-        unpublishPaths.add(resolvedPaths[i]);
+    for (const resolvedPath of resolvedPaths) {
+      if (matched.has(toPosixPath(resolvedPath))) {
+        unpublishPaths.add(resolvedPath);
       }
     }
   }
@@ -466,12 +467,13 @@ function classifyRequiresReviewPaths(
   const included = matchAny(config.include ?? []);
   const excluded = matchAny(config.exclude ?? []);
 
-  for (let i = 0; i < posixPaths.length; i++) {
-    const requiresReview = excluded.has(posixPaths[i])
+  for (const resolvedPath of resolvedPaths) {
+    const posixPath = toPosixPath(resolvedPath);
+    const requiresReview = excluded.has(posixPath)
       ? false
-      : included.has(posixPaths[i]) || requiresReviewDefault;
+      : included.has(posixPath) || requiresReviewDefault;
     if (requiresReview) {
-      requiresReviewPaths.add(resolvedPaths[i]);
+      requiresReviewPaths.add(resolvedPath);
     }
   }
 }

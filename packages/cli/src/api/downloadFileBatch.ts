@@ -135,22 +135,24 @@ function mergeWithSource(
         // Fall through with original content
       }
     }
-    return mergeJson(
+    const [merged] = mergeJson(
       resolvedSourceContent,
       inputPath,
       options.options,
       [{ translatedContent, targetLocale: locale }],
       options.defaultLocale,
       options.locales
-    )[0];
+    );
+    return merged ?? translatedContent;
   } else {
-    return mergeYaml(
+    const [merged] = mergeYaml(
       sourceContent,
       inputPath,
       options.options,
       [{ translatedContent, targetLocale: locale }],
       options.defaultLocale
-    )[0];
+    );
+    return merged ?? translatedContent;
   }
 }
 

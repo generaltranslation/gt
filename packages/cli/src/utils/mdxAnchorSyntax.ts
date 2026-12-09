@@ -31,7 +31,7 @@ function createFenceTracker(): (line: string) => boolean {
     const match = line.match(CODE_FENCE);
     if (!match) return !inFence;
 
-    const marker = match[1];
+    const [, marker = ''] = match;
     if (!inFence) {
       inFence = true;
       fence = marker;
