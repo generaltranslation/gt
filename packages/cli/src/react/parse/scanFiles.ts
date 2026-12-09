@@ -18,6 +18,7 @@ import {
   mayHaveTranslationEntryPoints,
 } from '../jsx/utils/getPathsAndAliases.js';
 import { getSourceParserPlugins } from '../jsx/utils/sourceParserPlugins.js';
+import { takeUnreadFiles } from '../jsx/utils/parseString.js';
 import { extractMessageTrees } from '../jsx/utils/stringParsing/extractMessageTrees/index.js';
 import {
   createHelperFollower,
@@ -88,13 +89,14 @@ export async function scanFiles(
   helperFollower.skippedFiles = skippedFiles;
   // A scan that threw, as a thread's does where a message needs a type, did not finish its queue.
   helperFollower.pending.length = 0;
+  takeUnreadFiles();
 
   // Auto JSX injection extracts from files that reference no GT package.
   const skipUnrelatedFiles = !parsingFlags.enableAutoJsxInjection;
 
   for (const file of files) {
     const code = fs.readFileSync(file, 'utf8');
-    // Such a file holds no message, so it is not a skipped file when it does not parse either.
+    // Such a file holds no message. A file that reads a derived value from it names it as skipped.
     if (skipUnrelatedFiles && !mayHaveTranslationEntryPoints(code, pkgs)) {
       continue;
     }
@@ -240,6 +242,7 @@ export async function scanFiles(
         }
       }
     }
+    skippedFiles.push(...takeUnreadFiles());
   }
 
   return {
