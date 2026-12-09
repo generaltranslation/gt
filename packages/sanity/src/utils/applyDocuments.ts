@@ -135,6 +135,8 @@ export function deleteMatchingFields(
 
   if (!keepFrom) return;
   // Fields only `keepFrom` has never match above.
+  const filled: Array<{ parent: Record<string, unknown>; property: string }> =
+    [];
   forEachMatchingField(documentId, keepFrom, fields, (result) => {
     const parent = counterpartValue(
       keepFrom,
@@ -143,8 +145,20 @@ export function deleteMatchingFields(
     );
     if (isRecord(parent) && !Object.hasOwn(parent, result.parentProperty)) {
       parent[result.parentProperty] = structuredClone(result.value);
+      filled.push({ parent, property: result.parentProperty });
     }
   });
+
+  // A positional rule can select a different array item in `keepFrom`.
+  const selected = new Map<unknown, Set<string>>();
+  forEachMatchingField(documentId, document, fields, (result) => {
+    const properties = selected.get(result.parent) ?? new Set<string>();
+    properties.add(result.parentProperty);
+    selected.set(result.parent, properties);
+  });
+  for (const { parent, property } of filled) {
+    if (!selected.get(parent)?.has(property)) delete parent[property];
+  }
 }
 
 export function applyDocuments(

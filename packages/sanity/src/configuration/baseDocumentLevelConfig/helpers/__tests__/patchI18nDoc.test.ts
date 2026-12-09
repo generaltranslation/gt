@@ -237,6 +237,30 @@ describe('patchI18nDoc', () => {
       ]);
     });
 
+    test('does not restore a field outside a positional rule', async () => {
+      const set = await reimport(
+        [{ property: '$.cards[0].title' }],
+        {
+          cards: [
+            { _key: 'b', _type: 'card', title: 'B' },
+            { _key: 'a', _type: 'card' },
+          ],
+        },
+        { cards: [{ _key: 'b', _type: 'card', title: 'B nouveau' }] },
+        {
+          cards: [
+            { _key: 'a', _type: 'card', title: 'A ancien' },
+            { _key: 'b', _type: 'card', title: 'B ancien' },
+          ],
+        }
+      );
+
+      expect(set.cards).toEqual([
+        { _key: 'b', _type: 'card', title: 'B ancien' },
+        { _key: 'a', _type: 'card' },
+      ]);
+    });
+
     test('copies fields that are not skipped from the source', async () => {
       const set = await reimport(
         assets,
