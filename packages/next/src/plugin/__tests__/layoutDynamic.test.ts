@@ -168,6 +168,26 @@ describe('mayRenderStatically', () => {
       ['app/cart/page', 'app/cart/@panel/page'],
     ],
     [
+      'force-static in a page above other pages',
+      { 'page.tsx': FORCE_STATIC, 'cart/[id]/page.tsx': FORCE_STATIC },
+      [
+        'app/page',
+        'app/@panel/page',
+        'app/@panel/[[...rest]]/page',
+        'app/orders/page',
+        'app/cart/[id]/page',
+        'app/cart/new/page',
+        'app/cart/[id]/items/page',
+      ],
+      [
+        'app/page',
+        'app/@panel/page',
+        'app/@panel/[[...rest]]/page',
+        'app/cart/[id]/page',
+        'app/cart/new/page',
+      ],
+    ],
+    [
       'force-static in a template',
       { 'cart/template.tsx': FORCE_STATIC },
       ['app/cart/page', 'app/page'],

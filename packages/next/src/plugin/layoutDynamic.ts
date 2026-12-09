@@ -44,7 +44,10 @@ export function layoutMayMakeStatic(code: string): boolean {
   );
 }
 
-const SEGMENT_FILE = /^(?:page|layout|default|template)\.(.+)$/;
+const SEGMENT_FILE = /^(page|layout|default|template)\.(.+)$/;
+
+/** The route path of a segment file, and whether it is a page file. */
+type StaticRoute = { path: string[]; page: boolean };
 
 // Route groups and parallel slots render at their parent's URL.
 const routePath = (directory: string) =>
@@ -56,21 +59,33 @@ const CATCH_ALL = /^\[\[?\.\.\./;
 
 /**
  * Whether a segment file at route path `file` may render with a page at
- * route path `page`: when `file` is a prefix of `page`, where a dynamic
- * segment of either matches any segment, a catch-all any rest, and an
- * optional catch-all of `file` also no segment.
+ * route path `page`: when `file` is a prefix of `page`, or the whole of it
+ * for a page file, which renders at its own URL alone. A dynamic segment of
+ * either matches any segment, a catch-all any rest, and an optional
+ * catch-all also no segment.
  */
-function rendersWith(file: string[], page: string[]): boolean {
+function rendersWith(
+  file: string[],
+  page: string[],
+  isPageFile: boolean
+): boolean {
   const [fileSegment, ...fileRest] = file;
   const [pageSegment, ...pageRest] = page;
-  if (fileSegment === undefined || fileSegment.startsWith('[[...')) return true;
+  if (fileSegment === undefined) {
+    return (
+      !isPageFile ||
+      pageSegment === undefined ||
+      pageSegment.startsWith('[[...')
+    );
+  }
+  if (fileSegment.startsWith('[[...')) return true;
   if (pageSegment === undefined) return false;
   if (CATCH_ALL.test(fileSegment) || CATCH_ALL.test(pageSegment)) return true;
   return (
     (fileSegment === pageSegment ||
       fileSegment.startsWith('[') ||
       pageSegment.startsWith('[')) &&
-    rendersWith(fileRest, pageRest)
+    rendersWith(fileRest, pageRest, isPageFile)
   );
 }
 
@@ -83,12 +98,12 @@ function rendersWith(file: string[], page: string[]): boolean {
 export function findStaticRoutes({
   appDir,
   pageExtensions,
-}: PageSegments): string[][] {
+}: PageSegments): StaticRoute[] {
   const read = (
     directory: string,
     route: string,
     ancestors: Set<string>
-  ): string[][] => {
+  ): StaticRoute[] => {
     const real = fs.realpathSync(directory);
     if (ancestors.has(real)) return [];
     const visited = new Set(ancestors).add(real);
@@ -99,11 +114,11 @@ export function findStaticRoutes({
           ? []
           : read(file, `${route}/${name}`, visited);
       }
-      const extension = SEGMENT_FILE.exec(name)?.[1];
+      const [, kind, extension] = SEGMENT_FILE.exec(name) ?? [];
       return extension &&
         pageExtensions.includes(extension) &&
         layoutMayMakeStatic(fs.readFileSync(file, 'utf8'))
-        ? [routePath(route)]
+        ? [{ path: routePath(route), page: kind === 'page' }]
         : [];
     });
   };
@@ -112,9 +127,11 @@ export function findStaticRoutes({
 
 /** Whether a static route may render the page whose Turbopack id is `id`. */
 export function mayRenderStatically(
-  staticRoutes: string[][],
+  staticRoutes: StaticRoute[],
   id: string
 ): boolean {
   const page = routePath(path.posix.dirname(id)).slice(1);
-  return staticRoutes.some((route) => rendersWith(route, page));
+  return staticRoutes.some((route) =>
+    rendersWith(route.path, page, route.page)
+  );
 }
