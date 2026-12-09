@@ -19,7 +19,6 @@ permissions:
 jobs:
   validate:
     name: Validate docs
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -51,9 +50,10 @@ jobs:
   deploy-landing:
     name: Trigger landing deploy
     if: github.event_name == 'push'
+    needs: validate
     runs-on: ubuntu-latest
     steps:
       - name: Trigger Vercel deploy hook
         env:
           VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
-        run: curl -fsS -X POST "$VERCEL_DEPLOY_HOOK"
+        run: curl -fsS --retry 3 -X POST "$VERCEL_DEPLOY_HOOK"
