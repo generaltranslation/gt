@@ -411,7 +411,6 @@ describe('migrateCatalog', () => {
   });
 
   it('checks a translation with the canonical code of an aliased locale', () => {
-    configureCustomMapping({ french: { code: 'fr' } });
     const source = [
       ['count', 'plural', { one: [0, ' file'], other: [0, ' files'] }],
     ];
@@ -419,15 +418,20 @@ describe('migrateCatalog', () => {
     const lacksMany = [
       ['count', 'plural', { one: [0, ' fichier'], other: [0, ' fichiers'] }],
     ];
-    const migration = migrateCatalog(
-      treeCatalog([{ source }]),
-      {
-        source: { [hash]: source },
-        translations: { french: { [hash]: lacksMany } },
-      },
-      ['french']
-    );
-    configureCustomMapping(undefined);
+    configureCustomMapping({ french: { code: 'fr' } });
+    let migration: ReturnType<typeof migrateCatalog>;
+    try {
+      migration = migrateCatalog(
+        treeCatalog([{ source }]),
+        {
+          source: { [hash]: source },
+          translations: { french: { [hash]: lacksMany } },
+        },
+        ['french']
+      );
+    } finally {
+      configureCustomMapping(undefined);
+    }
     // French plural rules apply, which need `many`
     expect(migration.locales.french.rejected).toEqual([
       { hash, reason: expect.stringContaining('many') },

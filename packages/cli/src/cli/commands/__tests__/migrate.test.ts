@@ -121,9 +121,11 @@ const migratedDe = { [treeHash('Save')]: 'Speichern' };
 function createProject({
   sourceStatus = 'ready',
   currentVersion = 'not_found',
+  head,
 }: {
   sourceStatus?: 'ready' | 'not_found';
   currentVersion?: 'found' | 'not_found';
+  head?: { versionId: string; branchId: string };
 } = {}) {
   const queryFilesContent = vi.fn(async (selectors: { locale?: string }[]) => ({
     results: selectors.map((selector) => {
@@ -138,8 +140,14 @@ function createProject({
         : { status: 'not_found' };
     }),
   }));
-  const queryFiles = vi.fn(async () => ({
-    results: [{ status: currentVersion }],
+  const queryFiles = vi.fn(async (selectors: { versionId?: string }[]) => ({
+    results: [
+      selectors[0].versionId === undefined
+        ? head
+          ? { status: 'found', ...head }
+          : { status: 'not_found' }
+        : { status: currentVersion },
+    ],
   }));
   vi.mocked(requireProject).mockReturnValue({
     queryFilesContent,
@@ -251,9 +259,20 @@ describe('handleMigrate', () => {
   });
 
   it('writes and uploads nothing when the current version is already uploaded', async () => {
-    createProject({ currentVersion: 'found' });
+    const { queryFiles } = createProject({ currentVersion: 'found' });
     writeOutput('fr', '{"full":"translation"}');
+    const info = vi.spyOn(logger, 'info');
     await handleMigrate({} as never, createSettings(), library);
+    expect(queryFiles).toHaveBeenCalledWith([
+      {
+        fileId: TEMPLATE_FILE_ID,
+        versionId: 'version-new',
+        branchId: 'branch-1',
+      },
+    ]);
+    expect(info).toHaveBeenCalledWith(
+      expect.stringContaining('already uploaded')
+    );
     expect(uploadMigration).not.toHaveBeenCalled();
     expect(readOutput('fr')).toBe('{"full":"translation"}');
   });
@@ -285,6 +304,73 @@ describe('handleMigrate', () => {
     expect(uploadMigration).not.toHaveBeenCalled();
   });
 
+  it('says so when part of the upload failed', async () => {
+    createProject();
+    vi.mocked(uploadMigration).mockImplementationOnce(async () => {
+      recordWarning('failed_upload', TEMPLATE_FILE_NAME, 'rejected');
+      return { kind: 'direct', locales: ['fr'] };
+    });
+    const warn = vi.spyOn(logger, 'warn');
+    await handleMigrate({} as never, createSettings(), library);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('Some migrated translations were not uploaded')
+    );
+  });
+
+  it('does nothing when no plain-text message changed its hash', async () => {
+    const { queryFiles } = createProject();
+    vi.mocked(collectFiles).mockResolvedValue({
+      files: [
+        {
+          ...currentSource(),
+          content: JSON.stringify({ [icuHash('Save')]: 'Save' }),
+          formatMetadata: { [icuHash('Save')]: { dataFormat: 'ICU' } },
+        },
+      ],
+      publishMap: new Map(),
+    } as never);
+    await handleMigrate({} as never, createSettings(), library);
+    expect(queryFiles).not.toHaveBeenCalled();
+    expect(uploadMigration).not.toHaveBeenCalled();
+  });
+
+  it('writes nothing with --no-upload when no translation file is configured', async () => {
+    createProject();
+    const warn = vi.spyOn(logger, 'warn');
+    await handleMigrate(
+      { upload: false } as never,
+      createSettings({ files: undefined } as Partial<Settings>),
+      library
+    );
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('No local translation file path is configured')
+    );
+    expect(fs.existsSync(path.join(tempDir, 'public'))).toBe(false);
+  });
+
+  it('migrates from the latest version on the server when nothing pins one', async () => {
+    const { queryFilesContent } = createProject({
+      head: { versionId: 'version-head', branchId: 'branch-main' },
+    });
+    await handleMigrate(
+      { dryRun: true } as never,
+      createSettings({
+        _versionId: undefined,
+        _branchId: undefined,
+      } as Partial<Settings>),
+      library
+    );
+    expect(queryFilesContent).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        {
+          fileId: TEMPLATE_FILE_ID,
+          versionId: 'version-head',
+          branchId: 'branch-main',
+        },
+      ])
+    );
+  });
+
   it('writes nothing and uploads nothing in a dry run', async () => {
     createProject();
     const migration = await handleMigrate(
@@ -312,9 +398,15 @@ describe('handleMigrate', () => {
     writeLockfile('version-old', {
       de: { postProcessHash: hashStringSync('downloaded de') },
     });
+    const warn = vi.spyOn(logger, 'warn');
     await handleMigrate({ upload: false } as never, createSettings(), library);
     expect(readOutput('fr')).toBe(serializeTranslations(migratedFr));
     expect(readOutput('de')).toBe('edited de');
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining(
+        `${outputPath('de')} has changes that were not uploaded`
+      )
+    );
 
     writeLockfile('version-new', {});
     writeOutput('fr', 'current fr');
@@ -407,6 +499,12 @@ describe('resolveLegacyVersion', () => {
         createSettings()
       )
     ).toEqual({ versionId: 'v-flag', branchId: 'b-flag' });
+  });
+
+  it('does not pair --from-branch with the version gt.config.json pins for another branch', () => {
+    expect(
+      resolveLegacyVersion({ fromBranch: 'branch-other' }, createSettings())
+    ).toBeUndefined();
   });
 
   it('then takes the version pinned in gt.config.json', () => {

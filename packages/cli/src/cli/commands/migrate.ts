@@ -17,6 +17,7 @@ import {
   type DownloadedVersionEntry,
 } from '../../fs/config/downloadedVersions.js';
 import { resolveLocaleFiles } from '../../fs/config/parseFilesConfig.js';
+import type { ProjectHandle } from 'generaltranslation';
 import { requireProject } from '../../utils/api.js';
 import { TEMPLATE_FILE_ID } from '../../utils/constants.js';
 import { BranchStep } from '../../workflows/steps/BranchStep.js';
@@ -60,7 +61,7 @@ const noLegacyVersionError = createMigrateError(
   'No previous version of your messages was found to migrate from',
   'Pass the version your project was last translated at with --from-version, or run `gt migrate` in a project that ran `gt translate` before',
   [
-    'gt.config.json has no _versionId and gt-lock.json has no entry for your messages',
+    'gt.config.json has no _versionId, gt-lock.json has no entry for your messages, and the project has no version of them',
   ]
 );
 
@@ -112,7 +113,11 @@ export function resolveLegacyVersion(
   if (options.fromVersion) {
     return { versionId: options.fromVersion, branchId };
   }
-  if (settings._versionId) {
+  // gt.config.json pins a version of its own branch only.
+  if (
+    settings._versionId &&
+    (!options.fromBranch || options.fromBranch === settings._branchId)
+  ) {
     return { versionId: settings._versionId, branchId };
   }
   const lockfile = readLockfile({ ...settings, _branchId: branchId });
@@ -122,6 +127,25 @@ export function resolveLegacyVersion(
     versionId: entry.versionId,
     branchId: branchId ?? (lockfile.data.branchId || undefined),
   };
+}
+
+/** The latest version of the messages on a branch, or on the default branch. */
+async function getBranchHead(
+  project: Pick<ProjectHandle, 'queryFiles'>,
+  branchId: string | null | undefined
+): Promise<LegacyVersion | undefined> {
+  try {
+    const [head] = (
+      await project.queryFiles([
+        { fileId: TEMPLATE_FILE_ID, ...(branchId && { branchId }) },
+      ])
+    ).results;
+    return head?.status === 'found' && head.versionId
+      ? { versionId: head.versionId, branchId: head.branchId }
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -138,7 +162,10 @@ export async function handleMigrate(
   if (!hasValidLocales(settings, { forApi: true })) return exitSync(1);
   if (!hasValidCredentials(settings)) return exitSync(1);
 
-  const legacyVersion = resolveLegacyVersion(options, settings);
+  const project = requireProject(settings);
+  const legacyVersion =
+    resolveLegacyVersion(options, settings) ??
+    (await getBranchHead(project, options.fromBranch ?? settings._branchId));
   if (!legacyVersion) return logErrorAndExit(noLegacyVersionError);
 
   const { files } = await collectFiles(options, settings, library);
@@ -149,12 +176,11 @@ export async function handleMigrate(
   }
   if (source.versionId === legacyVersion.versionId) {
     logger.info(
-      'Your messages have not changed since this version was translated, so there is nothing to migrate.'
+      `Version ${legacyVersion.versionId} is the current version of your messages, so there is nothing to migrate. If \`gt translate\` already ran on the migrated code, pass the version it was translated at before with --from-version.`
     );
     return undefined;
   }
 
-  const project = requireProject(settings);
   const spinner = logger.createSpinner('dots');
   spinner.start(`Downloading version ${legacyVersion.versionId}...`);
   let legacy: Awaited<ReturnType<typeof downloadLegacyCatalog>>;

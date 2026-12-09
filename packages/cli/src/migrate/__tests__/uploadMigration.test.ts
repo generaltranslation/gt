@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FileToUpload } from 'generaltranslation';
 import type { Settings } from '../../types/index.js';
+import { clearWarnings, getWarnings } from '../../state/translateWarnings.js';
 import { TEMPLATE_FILE_ID, TEMPLATE_FILE_NAME } from '../../utils/constants.js';
 import {
   getSeedVersionId,
@@ -12,6 +13,7 @@ import {
 const calls = vi.hoisted(() => [] as unknown[][]);
 const stepSettings = vi.hoisted(() => [] as unknown[]);
 const realSourceFails = vi.hoisted(() => ({ value: false }));
+const stepContents = vi.hoisted(() => [] as string[]);
 
 vi.mock('../../workflows/steps/UploadSourcesStep.js', () => ({
   UploadSourcesStep: vi.fn(() => ({
@@ -38,6 +40,11 @@ vi.mock('../../workflows/steps/UploadTranslationsStep.js', () => ({
               translations.map((t) => `${t.versionId}:${t.locale}`)
             ),
           ]);
+          stepContents.push(
+            ...files.flatMap(({ translations }) =>
+              translations.map((t) => t.content)
+            )
+          );
           return [];
         }
       ),
@@ -99,7 +106,10 @@ function createProject({
           }))
         );
         return {
-          results: translations.map(() => ({ status: seedTranslations })),
+          results: translations.map(() => ({
+            status: seedTranslations,
+            ...(seedTranslations === 'failed' && { error: 'rejected' }),
+          })),
         };
       }
     ),
@@ -110,6 +120,8 @@ function createProject({
 beforeEach(() => {
   calls.length = 0;
   stepSettings.length = 0;
+  stepContents.length = 0;
+  clearWarnings();
   realSourceFails.value = false;
 });
 
@@ -223,6 +235,13 @@ describe('uploadMigration', () => {
       });
       expect(plan).toEqual({ kind: 'failed' });
       expect(calls).toEqual(expectedCalls);
+      expect(getWarnings()).toEqual([
+        expect.objectContaining({
+          category: 'failed_upload',
+          fileName: TEMPLATE_FILE_NAME,
+          reason: 'rejected',
+        }),
+      ]);
     }
   );
 
@@ -251,9 +270,9 @@ describe('uploadMigration', () => {
       translations: { fr: translations.fr },
       completeLocales: ['fr'],
     });
-    expect(serializeTranslations(translations.fr)).toBe(
-      '{\n  "a": "Annuler",\n  "b": "Enregistrer"\n}'
-    );
+    expect(stepContents).toEqual([
+      '{\n  "a": "Annuler",\n  "b": "Enregistrer"\n}',
+    ]);
     expect(stepSettings).toEqual([
       expect.objectContaining({ _branchId: 'branch-1' }),
     ]);
