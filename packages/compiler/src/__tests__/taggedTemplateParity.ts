@@ -16,7 +16,7 @@ import {
  * Why gt-next's SWC pass leaves a template unhashed that Babel may hash: its
  * deliberately narrower scope. `in` is a template both must treat alike.
  */
-export type Scope =
+type Scope =
   | 'in'
   | 'imported-t'
   | 'msg-other-source'
@@ -70,7 +70,7 @@ export function runBabel(source: string): {
  * Sets the head the build reads for each hashed template the SWC pass marks,
  * and null for the others, once the build finds every hash it wrote, or throws.
  */
-export function attachHeads(templates: Template[], code: string): void {
+function attachHeads(templates: Template[], code: string): void {
   const found = findTemplateHashes(code);
   const all = [...found.map(([hash]) => hash), ...findPinnedHashes(code)];
   const hashed = templates.filter((template) => template.hash);
@@ -92,7 +92,7 @@ export function attachHeads(templates: Template[], code: string): void {
 }
 
 /** A template's scope: its innermost message's own, else its site's. */
-export function scopeAt(sample: Sample, start: number): Scope {
+function scopeAt(sample: Sample, start: number): Scope {
   const ranges = sample.sites
     .filter((site) => site.start <= start && start < site.end)
     .sort((a, b) => a.end - a.start - (b.end - b.start));
@@ -1028,7 +1028,7 @@ type RustResult =
   | { error: string };
 
 /** Each source through gt-next's SWC pass, run by its ignored sample test. */
-export function runRust(sources: string[], crate = SWC_PLUGIN): RustResult[] {
+function runRust(sources: string[], crate = SWC_PLUGIN): RustResult[] {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gt-parity-'));
   const file = path.join(dir, 'samples.json');
   try {

@@ -14,6 +14,7 @@ import {
 } from '../provider/splitTranslationsPlaceholders';
 import { fillCompiledFile } from './fillCompiledFile';
 import { createGtNextPluginDiagnostic } from '../errors/diagnostics';
+import { runtimeHashedClientTWarning } from '../errors/createErrors';
 import {
   findStaticRoutes,
   mayRenderStatically,
@@ -30,6 +31,8 @@ const SERVER_ONLY_HASHES = new RegExp(
   'g'
 );
 const PAGE_HASHES = new RegExp(`${PAGE_HASHES_NAME}\\[[\\w%/.:,;-]*\\]`, 'g');
+// A <T> left to hash at runtime, like one holding <Derive>, can match any other <T>.
+const RUNTIME_HASHED_T = /[{,]\s*["']?_hash["']?\s*:\s*null\b/;
 
 type ClientReferenceManifest = { entryJSFiles?: Record<string, string[]> };
 
@@ -62,7 +65,7 @@ export function encodePageId(id: string): string {
   }).join('');
 }
 
-/** Pages a client <T> translation must reach to be sent from the root. */
+/** Pages a client translation must reach to be sent from the root. */
 export const defaultHoistThreshold = 2;
 
 const TURBOPACK_PROJECT = '[project]/';
@@ -318,9 +321,9 @@ function findNamedFiles(clientCode: Map<string, string>): Set<string> {
 }
 
 /**
- * The <T> hashes to send with each wrapped page that no segment file may make
- * static: those whose every client file only such pages' entries load, fewer
- * of them than hoistThreshold.
+ * The client hashes to send with each wrapped page that no segment file may
+ * make static: those whose every file in `filesByHash` is a client file only
+ * such pages' entries load, fewer of them than hoistThreshold.
  */
 function placePageHashes(
   distDir: string,
@@ -371,7 +374,7 @@ function placePageHashes(
   );
 
   const hashesByPage = new Map<string, string[]>();
-  jsxHashes.forEach((hash) => {
+  clientHashes.forEach((hash) => {
     const files = filesByHash.get(hash) ?? [];
     if (files.some((file) => !pagesByFile.get(file))) return;
     const pages = new Set(files.flatMap((file) => pagesByFile.get(file)!));
@@ -417,12 +420,8 @@ export function fillSplitTranslations(
   };
   clientCode.forEach((code, file) => {
     segments.push(...findSegments(file, code));
-    new Set(findHashTokens(code)).forEach((hash) => {
-      if (!filesByHash.has(hash)) filesByHash.set(hash, []);
-      filesByHash.get(hash)!.push(file);
-    });
+    read(code, clientHashes);
   });
-  const serverOnlyHashes = new Set<string>();
   const placeholderFiles: string[] = [];
   for (const file of findJsFiles(path.join(distDir, 'server'))) {
     const code = fs.readFileSync(file, 'utf8');
@@ -449,7 +448,9 @@ export function fillSplitTranslations(
   // its head) stays in the root.
   const byText = new Map<string, string[]>();
   heads.forEach(({ text, open }, hash) => {
-    if (!open) byText.set(text, [...(byText.get(text) ?? []), hash]);
+    if (open) return;
+    if (!byText.has(text)) byText.set(text, []);
+    byText.get(text)!.push(hash);
   });
   const sorted = Array.from(heads, ([hash, { text }]) => [text, hash]).sort(
     ([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)
@@ -477,8 +478,15 @@ export function fillSplitTranslations(
     (hash) => !filesByHash.has(hash)
   );
 
-  const hashes = clientCode.size ? serverOnlyHashes.sort() : [];
-  const pages = pageSegments
+  const runtimeHashedFile = Array.from(clientCode.keys()).find((file) =>
+    RUNTIME_HASHED_T.test(clientCode.get(file)!)
+  );
+  if (runtimeHashedFile) {
+    console.warn(runtimeHashedClientTWarning(runtimeHashedFile));
+  }
+  const split = clientCode.size > 0 && !runtimeHashedFile;
+  const hashes = split ? serverOnlyHashes.sort() : [];
+  const placed = pageSegments
     ? Array.from(
         placePageHashes(
           distDir,
@@ -486,10 +494,12 @@ export function fillSplitTranslations(
           segments,
           hoistThreshold,
           clientCode,
+          clientHashes,
           filesByHash
         )
       )
     : [];
+  const pages = split ? placed : [];
   const fills: [pattern: RegExp, filled: string][] = [
     [SERVER_ONLY_HASHES, `${SERVER_ONLY_HASHES_NAME}[${hashes.join(',')}]`],
     [

@@ -13,7 +13,11 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import type { NextConfig } from 'next';
 import { BABEL_PLUGIN_SUPPORT, SWC_PLUGIN_SUPPORT } from '../plugin/constants';
-import { nextLocaleCookieName } from '../utils/cookies';
+import {
+  defaultLocaleRoutingEnabledCookieName,
+  defaultReferrerLocaleCookieName,
+  nextLocaleCookieName,
+} from '../utils/cookies';
 import { PAGE_ID_PREFIX } from '../provider/splitTranslationsPlaceholders';
 import { getRequireSpecifiers } from './utils/importGraph';
 
@@ -37,6 +41,21 @@ const mockVersionInfo = vi.hoisted(() => ({
 }));
 
 vi.mock('../plugin/getStableNextVersionInfo', () => mockVersionInfo);
+
+const unavailableModules = vi.hoisted(() => new Set<string>());
+
+vi.mock('../plugin/nodeCompat', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../plugin/nodeCompat')>();
+  return {
+    ...actual,
+    nodeRequire: (id: string) => {
+      if (unavailableModules.has(id)) {
+        throw new Error(`Cannot find module '${id}'`);
+      }
+      return actual.nodeRequire(id);
+    },
+  };
+});
 
 const mockFillSplitTranslations = vi.hoisted(() => vi.fn());
 
@@ -1301,13 +1320,17 @@ describe('withGTConfig', () => {
             runAfterProductionCompile: appHook,
           },
         } as NextConfig,
-        { ...swc, experimentalSplitTranslations: true }
+        withDefaultLocale({ ...swc, experimentalSplitTranslations: true })
       );
       await hookOf(result)!(metadata);
 
       expect(result.compiler).toHaveProperty('removeConsole', true);
       expect(appHook).toHaveBeenCalledWith(metadata);
-      expect(mockFillServerOnlyHashes).toHaveBeenCalledWith('/app/.next');
+      expect(mockFillSplitTranslations).toHaveBeenCalledWith(
+        '/app/.next',
+        undefined,
+        2
+      );
       expect(ran).toEqual(['gt-next', 'app']);
     });
 
@@ -1324,7 +1347,7 @@ describe('withGTConfig', () => {
 
       const result = withGTConfig(
         { compiler },
-        { ...swc, experimentalSplitTranslations: option }
+        withDefaultLocale({ ...swc, experimentalSplitTranslations: option })
       );
 
       expect(typeof hookOf(result) === 'function').toBe(expected);
@@ -1345,7 +1368,7 @@ describe('withGTConfig', () => {
     it('is read from withGTConfig() alone, not from gt.config.json', () => {
       mockConfigFile({ experimentalSplitTranslations: true });
 
-      expect(hookOf(withGTConfig({}, swc))).toBeUndefined();
+      expect(hookOf(withGTConfig({}, withDefaultLocale(swc)))).toBeUndefined();
     });
 
     it('ignores the value gt.config.json holds when the props set another', () => {
@@ -1353,7 +1376,7 @@ describe('withGTConfig', () => {
 
       const result = withGTConfig(
         {},
-        { ...swc, experimentalSplitTranslations: true }
+        withDefaultLocale({ ...swc, experimentalSplitTranslations: true })
       );
 
       expect(hookOf(result)).toBeTypeOf('function');
@@ -1375,10 +1398,10 @@ describe('withGTConfig', () => {
 
         const result = withGTConfig(
           {},
-          {
+          withDefaultLocale({
             experimentalCompilerOptions,
             experimentalSplitTranslations: true,
-          }
+          })
         );
 
         expect(result).not.toHaveProperty('compiler');
@@ -1400,7 +1423,11 @@ describe('withGTConfig', () => {
     });
 
     describe('per page', () => {
-      const on = { ...swc, experimentalSplitTranslations: true } as const;
+      const on = {
+        ...swc,
+        defaultLocale: 'en',
+        experimentalSplitTranslations: true,
+      } as const;
       const pageSegmentsOf = (config: NextConfig) =>
         (
           config.experimental?.swcPlugins?.[0]?.[1] as {
@@ -1417,7 +1444,28 @@ describe('withGTConfig', () => {
         vi.stubEnv('TURBOPACK', '1');
         vi.stubEnv('NODE_ENV', 'production');
         vi.stubEnv('NEXT_PRIVATE_OUTPUT_TRACE_ROOT', '');
+        unavailableModules.clear();
       });
+
+      it.each(['next/dist/lib/find-root', 'next/dist/server/config-shared'])(
+        'wraps no page, pins no root and warns when Next.js has no %s',
+        async (id) => {
+          mockExistingFiles('app');
+          unavailableModules.add(id);
+
+          const result = withGTConfig({}, on);
+          await hookOf(result)!(metadata);
+
+          expect(pageSegmentsOf(result)).toBeUndefined();
+          expect(result).not.toHaveProperty('outputFileTracingRoot');
+          expect(mockFillSplitTranslations).toHaveBeenCalledWith(
+            '/app/.next',
+            undefined,
+            2
+          );
+          expect(warnings()).toEqual([expect.stringContaining(id)]);
+        }
+      );
 
       it.each([
         ['app', ['app', 'src/app']],
@@ -1546,7 +1594,10 @@ describe('withGTConfig', () => {
 
         const result = withGTConfig(
           {},
-          { ...swc, experimentalSplitTranslations: { hoistThreshold: 5 } }
+          withDefaultLocale({
+            ...swc,
+            experimentalSplitTranslations: { hoistThreshold: 5 },
+          })
         );
         await hookOf(result)!(metadata);
 
@@ -1619,7 +1670,7 @@ describe('withGTConfig', () => {
 
         const result = withGTConfig(
           {},
-          { ...swc, experimentalSplitTranslations: false }
+          withDefaultLocale({ ...swc, experimentalSplitTranslations: false })
         );
 
         expect(pageSegmentsOf(result)).toBeUndefined();

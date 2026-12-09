@@ -74,14 +74,16 @@ with it under Turbopack (also with `hoistThreshold: 3`, and with the
 `force-static` route of `static-route/` copied into the app) and under webpack,
 starts each build and requests `/`, `/orders` (and `/slot` when copied) in
 French, and `/orders` as a `<Link>` on `/` navigates to it. It checks that every
-`<T>` of both pages renders in French, that no payload carries a second locale,
-that the RSC payload carries every translation without the option and every one
-but those of server `<T>` with it, and that the navigation leaves the root
-layout's translations out. Under Turbopack with the option, it checks that the
-translation only one page's client component uses travels with that page, in
-its render and in the navigation, while the one both pages use stays with the
-root layout (with `hoistThreshold: 3`, it travels with both pages instead), and
-that with the `force-static` route copied in, `/` and `/orders` still place
+`<T>` and `useGT()` message of both pages renders in French, that no payload
+carries a second locale, that the RSC payload carries every translation without
+the option and every one but those only server components render with it, and
+that the navigation leaves the root layout's translations out. Under Turbopack
+with the option, it checks that the translations only one page's client
+component uses travel with that page, in its render and in the navigation, while
+those both pages use stay with the root layout (with `hoistThreshold: 3`, they
+travel with both pages instead), as does a message the orders page renders on
+the server that a `t` passed to a client component in another file also builds,
+and that with the `force-static` route copied in, `/` and `/orders` still place
 theirs while the client `<T>` of its parallel route comes from the root layout:
 
 ```bash

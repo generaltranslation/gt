@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
 import { I18nStore } from '../i18n-store/I18nStore';
 import type { LocaleKey, Hash } from 'gt-i18n/internal';
 import type { Content } from '@generaltranslation/format';
@@ -18,6 +18,10 @@ export type InternalGTProviderProps = {
 
 // ===== Component ===== //
 const GTContext = getGTContext();
+
+// A layout effect runs before the passive effects of the components below, so a child's effect that calls getGT() finds what this provider set up. On a server it would only warn, and nothing reads it there.
+export const useEffectBeforeChildren =
+  typeof window === 'undefined' ? useEffect : useLayoutEffect;
 /**
  * - Shared provider logic btwn client and server providers
  * - This is not userfacing, it should be wrapped in a userfacing provider with runtime-specific logic
@@ -42,21 +46,11 @@ export function InternalGTProvider({
       setLocale,
       onMissingTranslation,
     }),
-    [
-      translations,
-      i18nStore,
-      locale,
-      region,
-      enableI18n,
-      setLocale,
-      setRegion,
-      setEnableI18n,
-      onMissingTranslation,
-    ]
+    [translations, i18nStore, locale, setLocale, onMissingTranslation]
   );
 
   // Update cache with data from server, do not emit events
-  useEffect(() => {
+  useEffectBeforeChildren(() => {
     i18nStore.updateTranslations(translations);
   }, [translations, i18nStore]);
 

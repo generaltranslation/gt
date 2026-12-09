@@ -105,7 +105,7 @@ export const WithGTConfigPropsSchema = looseObject({
             integer(),
             minValue(2),
             description(
-              'How many pages must use a client <T> translation before it is sent from the root layout instead of with each of those pages. Default: 2.'
+              'How many pages must use a client <T> or useGT() translation before it is sent from the root layout instead of with each of those pages. Default: 2.'
             )
           )
         ),

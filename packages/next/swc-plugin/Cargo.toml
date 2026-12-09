@@ -60,14 +60,6 @@ swc_core_legacy = { package = "swc_core", version = "49.0.0", features = [
   "ecma_transforms",
 ], optional = true }
 
-[dev-dependencies]
-swc_core = { version = "49.0.0", features = [
-  "ecma_plugin_transform",
-  "ecma_parser_typescript",
-  "ecma_codegen",
-  "ecma_transforms",
-] }
-
 # .cargo/config.toml defines few alias to build plugin.
 # cargo build-wasip1 generates wasm32-wasip1 binary
 # cargo build-wasm32 generates wasm32-unknown-unknown binary.

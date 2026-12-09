@@ -28,6 +28,7 @@ import {
   invalidLocalesError,
   createProjectIdMismatchError,
   projectIdMissingWarn,
+  nextInternalUnavailableWarning,
   splitTranslationsCompilerWarning,
   standardizedCanonicalLocalesWarning,
   unresolvedLoadDictionaryBuildError,
@@ -147,6 +148,16 @@ function getPageSegmentsAppDir(nextConfig: NextConfig): string | undefined {
   );
 }
 
+// Next.js can move its internals, and without them no page is wrapped.
+function requireNextInternal<Internal>(id: string): Internal | undefined {
+  try {
+    return nodeRequire(id) as Internal;
+  } catch {
+    console.warn(nextInternalUnavailableWarning(id));
+    return undefined;
+  }
+}
+
 // The SWC plugin resolves the file names Turbopack gives it from this root,
 // which withGTConfig() pins: the user's, else the one Next.js would find.
 function getTurbopackRoot(nextConfig: NextConfig): string | undefined {
@@ -158,12 +169,11 @@ function getTurbopackRoot(nextConfig: NextConfig): string | undefined {
       .map((root) => path.resolve(root))
   );
   if (roots.size) return roots.size === 1 ? Array.from(roots)[0] : undefined;
-  const { findRootDirAndLockFiles, findRootDir } = nodeRequire(
-    'next/dist/lib/find-root'
-  ) as {
-    findRootDirAndLockFiles?: (dir: string) => { rootDir?: string };
-    findRootDir?: (dir: string) => string | undefined;
-  };
+  const { findRootDirAndLockFiles, findRootDir } =
+    requireNextInternal<{
+      findRootDirAndLockFiles?: (dir: string) => { rootDir?: string };
+      findRootDir?: (dir: string) => string | undefined;
+    }>('next/dist/lib/find-root') ?? {};
   return findRootDirAndLockFiles
     ? findRootDirAndLockFiles(process.cwd()).rootDir
     : findRootDir?.(process.cwd());
@@ -766,10 +776,49 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     props.experimentalSplitTranslations,
     mergedExperimentalCompilerOptions
   );
+  const { hoistThreshold = defaultHoistThreshold } =
+    typeof props.experimentalSplitTranslations === 'object'
+      ? props.experimentalSplitTranslations
+      : {};
+  // experimental.turbo is deprecated in next@15.3.0.
+  // Check for experimental.turbo. If we write to turbopack field, experimental fields will be ignored.
+  // Yet, if there are other resolveAlias fields, we don't want to be ignored either.
+  const experimentalTurbopack = !(
+    turboConfigStable &&
+    (!internalNextConfig.experimental?.turbo ||
+      internalNextConfig.turbopack?.resolveAlias)
+  );
+
+  const pageSegmentsAppDir =
+    splitTranslations && !experimentalTurbopack
+      ? getPageSegmentsAppDir(internalNextConfig)
+      : undefined;
+  const turbopackRoot = pageSegmentsAppDir
+    ? getTurbopackRoot(internalNextConfig)
+    : undefined;
+  const pageExtensions = turbopackRoot
+    ? (internalNextConfig.pageExtensions ??
+      requireNextInternal<typeof import('next/dist/server/config-shared')>(
+        'next/dist/server/config-shared'
+      )?.defaultConfig.pageExtensions)
+    : undefined;
+  const pageSegments: PageSegments | undefined =
+    pageSegmentsAppDir && pageExtensions
+      ? { appDir: pageSegmentsAppDir, pageExtensions }
+      : undefined;
+
   const swcPluginOptions: Record<string, unknown> = {
     ...compilerOptions,
     autoderiveJsx: loadedConfig.files?.gt?.parsingFlags?.autoderive ?? false,
     ...(splitTranslations && { splitTranslations }),
+    ...(pageSegments && {
+      pageSegments: {
+        ...pageSegments,
+        root: turbopackRoot,
+        pages: findPageFiles(pageSegments),
+        idPrefix: PAGE_ID_PREFIX,
+      },
+    }),
   };
 
   const swcPluginEntry: [string, Record<string, unknown>] | null =
@@ -793,20 +842,18 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     ),
   };
 
-  // experimental.turbo is deprecated in next@15.3.0.
-  // Check for experimental.turbo. If we write to turbopack field, experimental fields will be ignored.
-  // Yet, if there are other resolveAlias fields, we don't want to be ignored either.
-  const experimentalTurbopack = !(
-    turboConfigStable &&
-    (!internalNextConfig.experimental?.turbo ||
-      internalNextConfig.turbopack?.resolveAlias)
-  );
-
   const userCompiler: NextCompilerConfig = internalNextConfig.compiler ?? {};
   const splitTranslationsCompiler: NextCompilerConfig = {
     ...userCompiler,
     runAfterProductionCompile: async (metadata) => {
-      fillServerOnlyHashes(metadata.distDir);
+      fillSplitTranslations(
+        metadata.distDir,
+        pageSegments && {
+          ...pageSegments,
+          appDir: path.resolve(metadata.projectDir, pageSegments.appDir),
+        },
+        hoistThreshold
+      );
       await userCompiler.runAfterProductionCompile?.(metadata);
     },
   };

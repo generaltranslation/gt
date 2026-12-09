@@ -37,8 +37,6 @@ const RETURNED = 'c219a571e0c790f1';
 const GET_GT = '00c1c482fe12d84c';
 // A client <T> of a parallel route beside the force-static page of static-route/.
 const PANEL_T = 'c673c3355f145c38';
-// useGT() hashes at runtime, so its translation is always the root's.
-const USE_GT = 'dcec2ca4a53c4f6c';
 // Text no French payload may hold: a payload carries one locale.
 const chineseTexts = Object.values(
   JSON.parse(readFileSync(join(root, 'public/_gt/zh.json'), 'utf8'))
@@ -108,6 +106,7 @@ async function withServer(requests) {
   ) => {
     const response = await fetch(`http://localhost:${port}${path}`, {
       headers: { 'Accept-Language': 'fr', ...headers },
+      signal,
     });
     if (!response.ok) throw new Error(`${path} returned ${response.status}`);
     return response.text();
@@ -116,11 +115,12 @@ async function withServer(requests) {
     const deadline = Date.now() + READY_MS;
     for (;;) {
       try {
-        const response = await fetch(`http://localhost:${port}/`, {
-          headers: { 'Accept-Language': 'fr' },
-          signal: AbortSignal.timeout(Math.max(0, deadline - Date.now())),
-        });
-        return await response.text();
+        await request(
+          '/',
+          {},
+          AbortSignal.timeout(Math.max(0, deadline - Date.now()))
+        );
+        break;
       } catch (error) {
         if (server.exitCode !== null || Date.now() > deadline) throw error;
         await new Promise((resolve) => setTimeout(resolve, 100));
@@ -162,7 +162,7 @@ function readTranslations(payload) {
       }
     }
   }
-  const rootIndex = found.findIndex((hashes) => hashes.includes(SHARED_T));
+  const rootIndex = found.findIndex((hashes) => hashes.includes(SHIPPED));
   return {
     rootSet: found[rootIndex] ?? [],
     seeds: found.filter((_, index) => index !== rootIndex),
@@ -263,7 +263,7 @@ try {
     }${withStaticRoute ? ', with a force-static route' : ''}`;
     const byPage = split && bundler === 'turbopack';
     // Placed with each page that uses it below the threshold.
-    const shared = hoistThreshold > 2 ? [SHARED_T] : [];
+    const shared = hoistThreshold > 2 ? [SHARED_T, SHARED_USE_GT] : [];
 
     check(
       `${name}: every payload carries one locale`,
@@ -341,7 +341,7 @@ try {
     );
     if (byPage) {
       check(
-        `${name}: / seeds the translation only its client component uses`,
+        `${name}: / seeds the translations only its client component uses`,
         !home.rootSet.includes(CLIENT_T) &&
           same(home.seeds.flat(), [CLIENT_T, ...shared]),
         `root ${home.rootSet.join(', ')}; seeds ${home.seeds.join(' | ')}`
@@ -349,8 +349,8 @@ try {
       check(
         `${name}: /orders and a navigation to it seed the translations only its client component uses`,
         !orders.rootSet.includes(ORDERS_CLIENT_T) &&
-          same(orders.seeds.flat(), [ORDERS_CLIENT_T, ...shared]) &&
-          same(navigation.seeds.flat(), [ORDERS_CLIENT_T, ...shared]),
+          same(orders.seeds.flat(), [...ordersOwn, ...shared]) &&
+          same(navigation.seeds.flat(), [...ordersOwn, ...shared]),
         `seeds ${orders.seeds.join(' | ')}; navigation seeds ${navigation.seeds.join(' | ')}`
       );
       check(

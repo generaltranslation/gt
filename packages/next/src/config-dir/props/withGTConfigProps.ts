@@ -54,8 +54,8 @@ export type BaseWithGTConfigProps = MiddlewareConfig &
      * declared there with `function`, `const` or `let`) and it exports no
      * `dynamic` other than the literal `'auto'` or `'force-dynamic'`;
      * `'use client'` pages and `page` files in private folders (`_lib`) are
-     * not wrapped. The build then places
-     * the translation of a compiled client `<T>` with each page that uses it
+     * not wrapped. The build then places the translation of a compiled client
+     * `<T>` or `useGT()` message with each page that uses it
      * only when those pages' entries alone load every client chunk holding
      * it, they number fewer than `hoistThreshold`, and each page's wrapper is
      * found in the server files of every route that renders the page; every

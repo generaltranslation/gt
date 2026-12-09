@@ -49,9 +49,7 @@ export const {
  */
 export class AsyncConditionStore implements AsyncReadonlyConditionStoreInterface {
   private getLocaleFn: () => Promise<string>;
-  private getRegionFn: () => Promise<string | undefined>;
-  private enableI18n: boolean;
-  private localeStore: AsyncLocalStorage<string>;
+  private localeStore: AsyncLocalStorage<ConfiguredLocale>;
 
   constructor({
     getLocale,
@@ -59,17 +57,16 @@ export class AsyncConditionStore implements AsyncReadonlyConditionStoreInterface
     cookieName = defaultLocaleCookieName,
     ignorePreferredLanguages = false,
   }: AsyncConditionStoreParams) {
-    this.localeStore = new AsyncLocalStorage<string>();
-    this.getLocaleFn =
-      getLocale ??
-      createDefaultGetLocale({
-        headerName,
-        cookieName,
-        ignorePreferredLanguages,
-      });
-    this.getRegionFn =
-      getRegion ?? createDefaultGetRegion({ regionCookieName });
-    this.enableI18n = enableI18n;
+    this.localeStore = new AsyncLocalStorage<ConfiguredLocale>();
+    const readLocale = getLocale
+      ? async () => resolveLocaleOrDefault(await getLocale())
+      : createDefaultGetLocale({
+          headerName,
+          cookieName,
+          ignorePreferredLanguages,
+        });
+    // One read per server render; outside a render, cache() calls through.
+    this.getLocaleFn = cache ? cache(readLocale) : readLocale;
   }
 
   async getLocale() {
@@ -80,16 +77,7 @@ export class AsyncConditionStore implements AsyncReadonlyConditionStoreInterface
     return this.getLocaleFn();
   }
 
-  async getRegion(): Promise<string | undefined> {
-    return await this.getRegionFn();
-  }
-
-  async getEnableI18n(): Promise<boolean> {
-    // Technically does not need async, but good for parity
-    return this.enableI18n;
-  }
-
-  enterWith(locale: string) {
+  enterWith(locale: ConfiguredLocale) {
     this.localeStore.enterWith(locale);
   }
 }
