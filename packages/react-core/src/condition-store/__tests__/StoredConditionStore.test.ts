@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { initializeI18nConfig } from '../../setup/i18nConfig';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getI18nConfig, initializeI18nConfig } from '../../setup/i18nConfig';
 import { StoredConditionStore } from '../StoredConditionStore';
 
 function resetConfig() {
@@ -36,6 +36,20 @@ describe('StoredConditionStore', () => {
 
   it('starts from the platform’s language when nothing is saved', () => {
     expect(new MemoryConditionStore().getLocale()).toBe('de');
+  });
+
+  it('matches what the platform saved once, and keeps a locale it is given', () => {
+    saved.set('app.locale', 'fr-CA');
+    const resolveSupportedLocale = vi.spyOn(
+      getI18nConfig(),
+      'resolveSupportedLocale'
+    );
+    const conditionStore = new MemoryConditionStore();
+
+    conditionStore.setLocale('de');
+
+    expect(conditionStore.getLocale()).toBe('de');
+    expect(resolveSupportedLocale.mock.calls).toEqual([[['fr-CA', 'de-DE']]]);
   });
 
   it('saves each change under the configured names, and starts from them the next time', () => {

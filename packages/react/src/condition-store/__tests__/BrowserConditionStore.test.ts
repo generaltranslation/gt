@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initializeI18nConfig } from '@generaltranslation/react-core/pure';
 import { defaultResetLocaleCookieName } from 'gt-i18n/internal/cookies';
+import { setLocale } from 'gt-i18n';
 import { BrowserConditionStore } from '../BrowserConditionStore';
 import { createOrUpdateBrowserConditionStore } from '../createBrowserConditionStore';
 
@@ -92,6 +93,20 @@ describe('BrowserConditionStore', () => {
     expect(cookieValues.get(defaultResetLocaleCookieName)).toBe('true');
   });
 
+  it('keeps the locale it is given, and matches only what it reads back', () => {
+    const config = configure();
+    const resolveSupportedLocale = vi.spyOn(config, 'resolveSupportedLocale');
+    const conditionStore = new BrowserConditionStore({
+      locale: 'fr',
+      _reload: vi.fn(),
+    });
+
+    conditionStore.setLocale('es');
+
+    expect(cookieValues.get(config.getLocaleCookieName())).toBe('es');
+    expect(resolveSupportedLocale.mock.calls).toEqual([[['es']]]);
+  });
+
   it('continues to read the locale cookie in SPA mode', () => {
     const config = configure();
     const conditionStore = new BrowserConditionStore({ locale: 'en' });
@@ -164,7 +179,7 @@ describe('BrowserConditionStore locale aliases', () => {
     'initializes the cookie and public locale as an alias from %s',
     (locale) => {
       const config = configureAliases();
-      const store = new BrowserConditionStore({ locale });
+      const store = createOrUpdateBrowserConditionStore({ locale });
 
       expect(cookieValues.get(config.getLocaleCookieName())).toBe('en-gb');
       expect(store.getLocale()).toBe('en-gb');
@@ -175,7 +190,7 @@ describe('BrowserConditionStore locale aliases', () => {
     'returns the alias when an existing cookie contains %s without extra negotiation',
     (locale) => {
       const config = configureAliases();
-      const store = new BrowserConditionStore({ locale: 'en-US' });
+      const store = new BrowserConditionStore({ locale: 'en-us' });
       cookieValues.set(config.getLocaleCookieName(), locale);
       const determineLocale = vi.spyOn(config, 'determineLocale');
 
@@ -184,15 +199,15 @@ describe('BrowserConditionStore locale aliases', () => {
     }
   );
 
-  it('persists and reloads with the alias when switching locales', () => {
+  it('persists and reloads with the alias when switching locales', async () => {
     const config = configureAliases();
     const reload = vi.fn();
-    const store = new BrowserConditionStore({
+    createOrUpdateBrowserConditionStore({
       locale: 'en-US',
       _reload: reload,
     });
 
-    store.setLocale('en-GB');
+    await setLocale('en-GB');
 
     expect(cookieValues.get(config.getLocaleCookieName())).toBe('en-gb');
     expect(reload).toHaveBeenCalledWith(
@@ -209,7 +224,8 @@ describe('BrowserConditionStore locale aliases', () => {
     expect(cookieValues.get(config.getLocaleCookieName())).toBe('en-us');
     expect(store.getLocale()).toBe('en-us');
 
-    store.updateLocale('de-DE');
+    cookieValues.delete(config.getLocaleCookieName());
+    createOrUpdateBrowserConditionStore({ locale: 'de-DE' });
     expect(cookieValues.get(config.getLocaleCookieName())).toBe('en-us');
     expect(store.getLocale()).toBe('en-us');
   });
@@ -219,7 +235,7 @@ describe('BrowserConditionStore locale aliases', () => {
       defaultLocale: 'en-US',
       locales: ['en-US', 'en-GB'],
     });
-    const store = new BrowserConditionStore({ locale: 'en-gb' });
+    const store = createOrUpdateBrowserConditionStore({ locale: 'en-gb' });
 
     expect(cookieValues.get(config.getLocaleCookieName())).toBe('en-GB');
     expect(store.getLocale()).toBe('en-GB');

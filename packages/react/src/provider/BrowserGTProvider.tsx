@@ -22,9 +22,8 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
     },
     [props._reload]
   );
-  const setLocale = useCallback(
-    (nextLocale: string) => {
-      const resolvedLocale = i18nConfig.resolveSupportedLocale(nextLocale);
+  const writeLocale = useCallback(
+    (resolvedLocale: string) => {
       setCookieValue({
         cookieName: i18nConfig.getLocaleCookieName(),
         value: resolvedLocale,
@@ -37,8 +36,13 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
     },
     [i18nConfig, reload]
   );
+  const setLocale = useCallback(
+    (nextLocale: string) =>
+      writeLocale(i18nConfig.resolveSupportedLocale(nextLocale)),
+    [i18nConfig, writeLocale]
+  );
 
-  useProvidedConditionStore({ locale, setLocale }, syncConditions);
+  useProvidedConditionStore({ locale, setLocale: writeLocale }, syncConditions);
 
   useEffect(() => {
     if (!syncConditions) return;
