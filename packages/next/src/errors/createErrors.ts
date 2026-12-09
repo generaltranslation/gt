@@ -155,6 +155,14 @@ export const nextInternalUnavailableWarning = (id: string) =>
       'Translations are sent from the root layout instead of with each page',
   });
 
+export const unreadableClientReferenceManifestWarning = (file: string) =>
+  createGtNextPluginDiagnostic({
+    severity: 'Warning',
+    whatHappened: `experimentalSplitTranslations could not read the client reference manifest ${file}`,
+    wayOut:
+      'Translations are sent from the root layout instead of with each page',
+  });
+
 export const runtimeHashedClientTWarning = (file: string) =>
   createGtNextPluginDiagnostic({
     severity: 'Warning',
