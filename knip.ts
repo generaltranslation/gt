@@ -51,7 +51,7 @@ const config: KnipConfig = {
       ...packageProject,
       // Standalone binary entries used by scripts/build-exe.sh and scripts/prepare-binary-release.js.
       entry: ['src/bin/bin-{entry,main}.ts!'],
-      // Formats output with the project's own copy when it has one.
+      // The project's own copy formats the output; the imports by name are the fallback, which only the standalone binary bundles.
       ignoreDependencies: ['prettier!', 'eslint!'],
     },
     'packages/next': {
@@ -95,8 +95,8 @@ const config: KnipConfig = {
     },
     'packages/react-native': {
       ...packageWorkspace,
-      // The Babel plugin injects the polyfill imports into the app entry, and its own types import Babel's.
-      ignoreDependencies: [/^@formatjs\//, '@types/babel__core!', reactTypes],
+      // The Babel plugin injects these polyfill imports into the app entry.
+      ignoreDependencies: [/^@formatjs\//, reactTypes],
     },
     'packages/react-core-linter': {
       ...packageProject,
