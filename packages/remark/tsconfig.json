@@ -1,6 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    "noUncheckedIndexedAccess": true,
     "target": "ES2019",
     "module": "Node16",
     "lib": ["ES2019"],
