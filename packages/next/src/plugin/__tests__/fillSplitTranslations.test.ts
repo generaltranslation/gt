@@ -683,6 +683,9 @@ const m = {"moduleLoading":{"prefix":""},"clientModules":{"[project]/apps/web/ap
 (globalThis.__RSC_MANIFEST ??= {})["/orders/page"] = m;
 })();
 `;
+  const SPACED_COMPACT_MANIFEST = COMPACT_MANIFEST.replace(/":(?=\S)/g, '": ')
+    .replace(/,(?=["s\d])/g, ', ')
+    .replace('"entryJSFiles": {', '"entryJSFiles": { ');
 
   it.each([
     [
@@ -695,6 +698,10 @@ const m = {"moduleLoading":{"prefix":""},"clientModules":{"[project]/apps/web/ap
     ],
     ['that assigns no manifest', () => ''],
     ['in the compact form of next@16.5.1', () => COMPACT_MANIFEST],
+    [
+      'in the compact form of next@16.5.1 with spaces',
+      () => SPACED_COMPACT_MANIFEST,
+    ],
   ])(
     'when one client reference manifest is %s, warns that it cannot be read and places nothing',
     (_name, edit) => {
@@ -710,18 +717,24 @@ const m = {"moduleLoading":{"prefix":""},"clientModules":{"[project]/apps/web/ap
     }
   );
 
-  it('fails the build on a GtSegment that no page key of a manifest in the compact form of next@16.5.1 names', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    write(ORDERS_MANIFEST, COMPACT_MANIFEST);
-    write(
-      'server/chunks/ssr/helper.js',
-      segment('app/orders/page', 'app/orders/page')
-    );
-    expect(fill).toThrow(
-      /server\/chunks\/ssr\/helper\.js wraps app\/orders\/page as a page, but it is no page of this build/
-    );
-    warn.mockRestore();
-  });
+  it.each([
+    ['', COMPACT_MANIFEST],
+    [' with spaces', SPACED_COMPACT_MANIFEST],
+  ])(
+    'fails the build on a GtSegment that no page key of a manifest in the compact form of next@16.5.1%s names',
+    (_name, manifest) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      write(ORDERS_MANIFEST, manifest);
+      write(
+        'server/chunks/ssr/helper.js',
+        segment('app/orders/page', 'app/orders/page')
+      );
+      expect(fill).toThrow(
+        /server\/chunks\/ssr\/helper\.js wraps app\/orders\/page as a page, but it is no page of this build/
+      );
+      warn.mockRestore();
+    }
+  );
 
   it('when a client reference manifest has no entries, as under webpack, fails the build on its GtSegments and places nothing without them', () => {
     write(
