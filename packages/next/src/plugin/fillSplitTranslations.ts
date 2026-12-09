@@ -252,9 +252,16 @@ function readRouteManifests(
 type AppEntries = {
   /** The id of each page and layout entry, by its key. */
   segmentIds: Map<string, string>;
-  /** The app directory of each entry in it, as the start of an id, by its key. */
+  /**
+   * The directory whose layout, or the nearest one above it, renders around
+   * each entry that always renders inside one, as the start of an id, by its
+   * key.
+   */
   directories: Map<string, string>;
 };
+
+// A default file can render without the layout of its slot, so it has none.
+const RENDERS_INSIDE_A_LAYOUT = ['error', 'loading', 'template', 'not-found'];
 
 /**
  * Turbopack's entries in the app directory by their keys, which name the file
@@ -273,6 +280,9 @@ function findAppEntries(
     );
   const pageNames = namesOf('page');
   const layoutNames = namesOf('layout');
+  const boundaryNames = new Set(
+    RENDERS_INSIDE_A_LAYOUT.flatMap((kind) => Array.from(namesOf(kind)))
+  );
   // The segments of an entry's path from the project, ending in its kind.
   const entryPath = (segments: string[], names: Set<string>, kind: string) =>
     segments.length > 1 && names.has(segments[segments.length - 1])
@@ -304,11 +314,22 @@ function findAppEntries(
     for (const key of Object.keys(manifest.entryJSFiles!)) {
       const segments = key.slice(prefix.length).split('/');
       if (!key.startsWith(prefix) || segments[0] !== 'app') continue;
-      directories.set(key, encodePageId(segments.slice(0, -1).join('/')));
+      const directory = segments.slice(0, -1);
       const segment =
         entryPath(segments, pageNames, 'page') ??
         entryPath(segments, layoutNames, 'layout');
-      if (segment) segmentIds.set(key, encodePageId(segment.join('/')));
+      if (segment) {
+        segmentIds.set(key, encodePageId(segment.join('/')));
+        directories.set(key, encodePageId(directory.join('/')));
+      } else if (boundaryNames.has(segments[segments.length - 1])) {
+        // The layout of a slot is not rendered with the slot's fallback, which
+        // these files of the slot can then render in.
+        const inSlot = directory[directory.length - 1].startsWith('@');
+        directories.set(
+          key,
+          encodePageId(directory.slice(0, inSlot ? -1 : undefined).join('/'))
+        );
+      }
     }
   }
   return { segmentIds, directories };
@@ -389,8 +410,8 @@ function findNamedFiles(clientCode: Map<string, string>): Set<string> {
 
 const isLayoutId = (id: string) => id.endsWith('/layout');
 const directoryOf = (id: string) => id.slice(0, id.lastIndexOf('/'));
-const isInside = (directory: string, parent: string) =>
-  directory === parent || directory.startsWith(`${parent}/`);
+const parentOf = (directory: string) =>
+  directory.includes('/') ? directoryOf(directory) : undefined;
 
 /**
  * The client hashes each wrapped page and layout sends: those in the client
@@ -421,7 +442,7 @@ function placeSegmentHashes(
   // request's locale, and a layout renders with every page below it.
   const staticRoutes = findStaticRoutes(pageSegments);
   const staticIds = new Set<string>();
-  for (const { manifest } of routes) {
+  for (const { route, manifest } of routes) {
     const ids = Object.keys(manifest.entryJSFiles ?? {}).flatMap(
       (key) => segmentIds.get(key) ?? []
     );
@@ -430,7 +451,11 @@ function placeSegmentHashes(
         !isLayoutId(id) &&
         mayRenderStatically(staticRoutes, decodeURIComponent(id))
     );
-    for (const id of staticPages.length ? ids : []) {
+    // The route's own page has no entry when it loads no client file.
+    const isStatic =
+      staticPages.length > 0 ||
+      mayRenderStatically(staticRoutes, `app${route}`);
+    for (const id of isStatic ? ids : []) {
       if (isLayoutId(id) || staticPages.includes(id)) staticIds.add(id);
     }
   }
@@ -444,10 +469,12 @@ function placeSegmentHashes(
   const ownerOf = (entry: string): string | undefined => {
     const id = segmentIds.get(entry);
     if (id && wrapped.has(id)) return id;
-    let directory = directories.get(entry);
-    while (directory) {
+    for (
+      let directory = directories.get(entry);
+      directory;
+      directory = parentOf(directory)
+    ) {
       if (wrapped.has(`${directory}/layout`)) return `${directory}/layout`;
-      directory = directory.includes('/') ? directoryOf(directory) : undefined;
     }
     return undefined;
   };
@@ -479,14 +506,20 @@ function placeSegmentHashes(
     const files = filesByHash.get(hash) ?? [];
     if (files.some((file) => !ownersByFile.get(file))) return;
     const owners = new Set(files.flatMap((file) => ownersByFile.get(file)!));
+    const layoutDirectories = new Set(
+      Array.from(owners).filter(isLayoutId).map(directoryOf)
+    );
     owners.forEach((id) => {
-      const sentAbove = Array.from(owners).some(
-        (other) =>
-          other !== id &&
-          isLayoutId(other) &&
-          isInside(directoryOf(id), directoryOf(other))
-      );
-      if (sentAbove) return;
+      // A layout renders around the pages of its directory and everything below.
+      for (
+        let directory = isLayoutId(id)
+          ? parentOf(directoryOf(id))
+          : directoryOf(id);
+        directory;
+        directory = parentOf(directory)
+      ) {
+        if (layoutDirectories.has(directory)) return;
+      }
       if (!hashesBySegment.has(id)) hashesBySegment.set(id, []);
       hashesBySegment.get(id)!.push(hash);
     });
