@@ -6,6 +6,6 @@ The dictionary (key-based) API moves to the framework `/compat` entries. The `Di
 
 Migration:
 
-| Before | After |
-| --- | --- |
+| Before                                                                         | After                                                                                                                                               |
+| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `import type { Dictionary, DictionaryEntry, …, TFunctionType } from 'gt-i18n'` | import the `Dictionary*` types and `TFunctionType` from `gt-i18n/internal/compat`, or the `Dictionary*` types from your framework's `/compat` entry |

@@ -1,10 +1,10 @@
 ---
-"@generaltranslation/react-core": minor
-"gt-react": minor
-"gt-react-native": minor
-"gt-next": minor
-"gt-tanstack-start": minor
-"gt-node": minor
+'@generaltranslation/react-core': minor
+'gt-react': minor
+'gt-react-native': minor
+'gt-next': minor
+'gt-tanstack-start': minor
+'gt-node': minor
 ---
 
 Add tagged-template message trees from `gt-i18n` to the framework entries. Each main entry exports the `plural`, `ordinal`, `select`, `num`, `date`, `part`, and `derive` helpers, `n` for the plural count, and the `GT`, `GTOptions`, `Placeholder`, and `Part` types. The `t` tag is only for client-rendered (SPA) apps, so only `gt-react`'s browser entry and `@generaltranslation/react-core/pure` export it; server-rendered apps use `useGT()` in components and `getGT()` on the server.

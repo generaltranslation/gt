@@ -7,7 +7,11 @@
 Add `onCurrentMessagesChange()` to `gt-react` and `gt-react-native`, for text produced outside components that has to be produced again when the language changes, such as a document title or a native menu:
 
 ```ts
-import { getCurrentMessages, mFallback, onCurrentMessagesChange } from 'gt-react';
+import {
+  getCurrentMessages,
+  mFallback,
+  onCurrentMessagesChange,
+} from 'gt-react';
 
 const stop = onCurrentMessagesChange(() => {
   document.title = (getCurrentMessages() ?? mFallback)(title); // a message from msg()

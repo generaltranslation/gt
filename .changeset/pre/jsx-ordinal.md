@@ -20,9 +20,21 @@
 ```jsx
 <Ordinal
   n={place}
-  one={<><Num>{place}</Num>st</>}
-  two={<><Num>{place}</Num>nd</>}
-  few={<><Num>{place}</Num>rd</>}
+  one={
+    <>
+      <Num>{place}</Num>st
+    </>
+  }
+  two={
+    <>
+      <Num>{place}</Num>nd
+    </>
+  }
+  few={
+    <>
+      <Num>{place}</Num>rd
+    </>
+  }
 >
   <Num>{place}</Num>th
 </Ordinal>

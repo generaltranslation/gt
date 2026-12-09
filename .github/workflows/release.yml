@@ -34,22 +34,14 @@ jobs:
         # changesets/action only versions (opens the release PR) while
         # unreleased changesets exist, and only publishes once none remain.
         # Versioning needs no build output, so the build runs only for publish.
-        # In prerelease mode, consumed changesets stay on disk and are listed
-        # in pre.json.
+        # In prerelease mode, consumed changesets move to .changeset/pre/.
         run: |
-          consumed='[]'
-          if [ -f .changeset/pre.json ]; then
-            consumed=$(jq -c 'if .mode == "pre" then .changesets else [] end' .changeset/pre.json)
-          fi
           has_changesets=false
           for file in .changeset/*.md; do
             [ -e "$file" ] || continue
-            name=$(basename "$file" .md)
-            [ "$name" = README ] && continue
-            if ! jq -e --arg name "$name" 'any(.[]; . == $name)' <<< "$consumed" > /dev/null; then
-              has_changesets=true
-              break
-            fi
+            [ "$(basename "$file")" = README.md ] && continue
+            has_changesets=true
+            break
           done
           echo "has_changesets=$has_changesets" >> "$GITHUB_OUTPUT"
 
@@ -93,14 +85,13 @@ jobs:
 
       - name: Create Release Pull Request or Publish to npm
         id: changesets
-        uses: changesets/action@a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d # v1
+        uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
-          version: pnpm run version-packages
-          publish: pnpm run release
-          commit: '[ci] release'
-          title: '[ci] release'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          version-script: pnpm run version-packages
+          publish-script: pnpm run release
+          commit-message: '[ci] release'
+          pr-title: '[ci] release'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Find release PR
         id: find-release-pr
@@ -115,7 +106,7 @@ jobs:
         id: format-slack
         if: steps.changesets.outputs.published == 'true'
         run: |
-          published='${{ steps.changesets.outputs.publishedPackages }}'
+          published='${{ steps.changesets.outputs.published-packages }}'
           pr_url='${{ steps.find-release-pr.outputs.pr_url }}'
 
           # Build a bullet list of published packages
@@ -157,7 +148,7 @@ jobs:
       - name: Check if gt binary release is needed
         id: check-gt
         run: |
-          published_packages='${{ steps.changesets.outputs.publishedPackages }}'
+          published_packages='${{ steps.changesets.outputs.published-packages }}'
           version=$(jq -r .version packages/cli/package.json)
 
           etag() {
@@ -270,7 +261,7 @@ jobs:
       - name: Check if gtx-cli binary release is needed
         id: check-gtx-cli
         run: |
-          published_packages='${{ steps.changesets.outputs.publishedPackages }}'
+          published_packages='${{ steps.changesets.outputs.published-packages }}'
           version=$(jq -r .version packages/gtx-cli/package.json)
 
           etag() {
@@ -388,22 +379,14 @@ jobs:
         # changesets/action only versions (opens the release PR) while
         # unreleased changesets exist, and only publishes once none remain.
         # Versioning needs no build output, so the build runs only for publish.
-        # In prerelease mode, consumed changesets stay on disk and are listed
-        # in pre.json.
+        # In prerelease mode, consumed changesets move to .changeset/pre/.
         run: |
-          consumed='[]'
-          if [ -f .changeset/pre.json ]; then
-            consumed=$(jq -c 'if .mode == "pre" then .changesets else [] end' .changeset/pre.json)
-          fi
           has_changesets=false
           for file in .changeset/*.md; do
             [ -e "$file" ] || continue
-            name=$(basename "$file" .md)
-            [ "$name" = README ] && continue
-            if ! jq -e --arg name "$name" 'any(.[]; . == $name)' <<< "$consumed" > /dev/null; then
-              has_changesets=true
-              break
-            fi
+            [ "$(basename "$file")" = README.md ] && continue
+            has_changesets=true
+            break
           done
           echo "has_changesets=$has_changesets" >> "$GITHUB_OUTPUT"
 
@@ -445,20 +428,19 @@ jobs:
       # uploads, and PyPI releases remain exclusive to the main release job.
       - name: Create Samsara release pull request or publish to npm
         id: changesets
-        uses: changesets/action@a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d # v1
+        uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
-          version: bash scripts/version-packages-samsara.sh
-          publish: pnpm run release
-          commit: '[ci] samsara release'
-          title: '[ci] samsara release'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          version-script: bash scripts/version-packages-samsara.sh
+          publish-script: pnpm run release
+          commit-message: '[ci] samsara release'
+          pr-title: '[ci] samsara release'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       # The Prerelease label check requires the pre-mode tag as a label on PRs into this branch.
       - name: Label the Samsara release pull request
-        if: steps.changesets.outputs.pullRequestNumber != ''
+        if: steps.changesets.outputs.pr-number != ''
         run: gh pr edit "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --add-label "$PRERELEASE_LABEL"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ steps.changesets.outputs.pullRequestNumber }}
+          PR_NUMBER: ${{ steps.changesets.outputs.pr-number }}
           PRERELEASE_LABEL: ${{ steps.prerelease.outputs.tag }}
