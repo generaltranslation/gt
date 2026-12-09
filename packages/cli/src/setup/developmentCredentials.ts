@@ -351,7 +351,7 @@ export async function provisionDevelopmentCredentials(
   const apiKey = await requireProject({ ...settings, projectId })
     .createApiKey({
       name: DEVELOPMENT_KEY_NAME,
-      permissions: [ProjectApiKeyPermission['PROJECT:TRANSLATIONS:GENERATE']],
+      permissions: [ProjectApiKeyPermission.PROJECT_TRANSLATIONS_GENERATE],
     })
     .catch(
       explainCreationFailure((error) =>

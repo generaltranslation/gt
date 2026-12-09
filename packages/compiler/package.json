@@ -69,7 +69,7 @@
     "@types/babel__traverse": "^7.20.0",
     "@types/node": "catalog:",
     "babel-plugin-react-compiler": "1.0.0",
-    "esbuild": "^0.28.1",
+    "esbuild": "^0.28.2",
     "gt-react": "workspace:*",
     "tsdown": "catalog:",
     "typescript": "catalog:",

@@ -134,7 +134,7 @@
     "commander": "^14.0.3",
     "dotenv": "^17.4.2",
     "enhanced-resolve": "^5.27.1",
-    "esbuild-wasm": "^0.27.7",
+    "esbuild-wasm": "^0.28.2",
     "fast-glob": "^3.3.3",
     "fast-json-stable-stringify": "^2.1.0",
     "fflate": "^0.8.2",
