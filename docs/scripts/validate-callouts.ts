@@ -27,6 +27,7 @@ export const SUPPORTED_CALLOUT_TYPES = [
   'warning',
   'error',
   'success',
+  'idea',
 ] as const;
 
 const SUPPORTED_CALLOUT_TYPE_SET = new Set<string>(SUPPORTED_CALLOUT_TYPES);
