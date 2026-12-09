@@ -27,7 +27,7 @@
     "react-native": "0.86.3"
   },
   "devDependencies": {
-    "@babel/core": "^7.29.0",
+    "@babel/core": "^7.29.16",
     "@types/react": "~19.2.2",
     "babel-preset-expo": "~57.0.13",
     "typescript": "~6.0.3"

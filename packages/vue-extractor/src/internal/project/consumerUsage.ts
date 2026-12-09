@@ -7,6 +7,7 @@ import traverseModule, {
 } from '@babel/traverse';
 import * as t from '@babel/types';
 import { parseScriptAst } from '../script/parser.js';
+import { isNeverReassigned } from '../bindings.js';
 import {
   readJavaScriptPackageManifest,
   type JavaScriptPackageManifest,
@@ -1414,7 +1415,8 @@ function readUsedNamespaceMembers(
   const names = new Set<string>();
   const bindings = new Set<Binding>();
   const collectImmutableAliases = (binding: Binding | undefined): void => {
-    if (!binding?.constant || bindings.has(binding)) return;
+    if (!binding || !isNeverReassigned(binding) || bindings.has(binding))
+      return;
     bindings.add(binding);
     for (const reference of binding.referencePaths) {
       const declarator = reference.parentPath;

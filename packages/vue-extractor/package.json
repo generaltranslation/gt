@@ -70,9 +70,9 @@
     "i18n"
   ],
   "dependencies": {
-    "@babel/parser": "^7.25.7",
-    "@babel/traverse": "^7.25.7",
-    "@babel/types": "^7.25.7",
+    "@babel/parser": "^7.29.15",
+    "@babel/traverse": "^7.29.16",
+    "@babel/types": "^7.29.15",
     "@generaltranslation/format": "workspace:*",
     "@vue/shared": "^3.5.0",
     "enhanced-resolve": "^5.18.3",
