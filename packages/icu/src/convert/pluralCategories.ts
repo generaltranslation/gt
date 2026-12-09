@@ -1,4 +1,3 @@
-import { intlCache } from '../cache/IntlCache';
 import { PLURAL_CATEGORIES } from '../settings/syntax';
 
 /**
@@ -12,9 +11,10 @@ export function getPluralCategories(
 ): Intl.LDMLPluralRule[] | undefined {
   // oxlint-disable-next-line no-restricted-properties -- a static read builds no instance
   if (!Intl.PluralRules.supportedLocalesOf(locale).length) return undefined;
-  const { pluralCategories } = intlCache
-    .get('PluralRules', locale, { type })
-    .resolvedOptions();
+  // oxlint-disable-next-line no-restricted-properties -- the shared cache would double this entry's size, and a check builds one
+  const { pluralCategories } = new Intl.PluralRules(locale, {
+    type,
+  }).resolvedOptions();
   const order = [...PLURAL_CATEGORIES];
   return [...pluralCategories].sort(
     (a, b) => order.indexOf(a) - order.indexOf(b)
@@ -62,7 +62,8 @@ export function getPluralCategoryCounts(
 ): PluralCategoryCounts | undefined {
   // oxlint-disable-next-line no-restricted-properties -- a static read builds no instance
   if (!Intl.PluralRules.supportedLocalesOf(locale).length) return undefined;
-  const rules = intlCache.get('PluralRules', locale, { type });
+  // oxlint-disable-next-line no-restricted-properties -- as above; the counts found are kept below
+  const rules = new Intl.PluralRules(locale, { type });
   const { locale: resolved, pluralCategories } = rules.resolvedOptions();
   const used: readonly string[] = pluralCategories;
   if (!used.includes(category)) return { counts: [], more: false };

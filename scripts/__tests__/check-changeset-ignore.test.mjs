@@ -59,3 +59,12 @@ test('fails and lists the private workspace packages left out', async () => {
     'Add each one to "ignore" in .changeset/config.json.',
   ]);
 });
+
+test('skips a tracked manifest that is deleted and not yet staged', async () => {
+  const repositoryRoot = await createRepository(['web', 'deep']);
+  execFileSync('git', ['add', '-A'], { cwd: repositoryRoot });
+  await rm(path.join(repositoryRoot, 'apps/web/package.json'));
+  vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+
+  expect(run(repositoryRoot)).toBe(0);
+});

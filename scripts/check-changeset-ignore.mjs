@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -27,6 +27,8 @@ export function listReleasePackages(repositoryRoot = process.cwd()) {
     .filter(
       (file) =>
         path.posix.basename(file) === 'package.json' &&
+        // A manifest deleted but not yet staged is still listed.
+        existsSync(path.join(repositoryRoot, file)) &&
         workspaces.some((pattern) =>
           path.posix.matchesGlob(path.posix.dirname(file), pattern)
         )

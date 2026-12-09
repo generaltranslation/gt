@@ -69,7 +69,7 @@
       }
     },
     {
-      "files": ["packages/*/src/**/*.{ts,tsx,mts,cts}"],
+      "files": ["packages/*/src/**/*.{ts,tsx,mts,cts,svelte}"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -83,6 +83,24 @@
                 "name": "valibot",
                 "allowTypeImports": true,
                 "message": "valibot stays out of browser bundles. Import its types only; validate in the Node-side config schema modules."
+              },
+              {
+                "name": "generaltranslation",
+                "allowTypeImports": true,
+                "importNames": [
+                  "GTIntl",
+                  "formatNum",
+                  "formatCurrency",
+                  "formatCutoff",
+                  "formatDateTime",
+                  "formatIcu",
+                  "formatList",
+                  "formatListToParts",
+                  "formatMessageTree",
+                  "formatRelativeTime",
+                  "formatRelativeTimeFromDate"
+                ],
+                "message": "Sibling packages take the formatters from generaltranslation/internal, which loads without the API client."
               },
               {
                 "name": "@generaltranslation/format",
@@ -118,7 +136,7 @@
       }
     },
     {
-      "files": ["packages/{core,format,icu}/src/**/*.{ts,tsx,mts,cts}"],
+      "files": ["packages/{core,format,icu}/src/**/*.{ts,tsx,mts,cts,svelte}"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -140,7 +158,7 @@
     },
     {
       "files": [
-        "packages/{i18n,react-core,react,react-native,next,tanstack-start,node}/src/**/*.{ts,tsx,mts,cts}"
+        "packages/{i18n,react-core,react,react-native,next,tanstack-start,node}/src/**/*.{ts,tsx,mts,cts,svelte}"
       ],
       "excludeFiles": [
         "**/compat/**",
@@ -162,6 +180,24 @@
                 "name": "valibot",
                 "allowTypeImports": true,
                 "message": "valibot stays out of browser bundles. Import its types only; validate in the Node-side config schema modules."
+              },
+              {
+                "name": "generaltranslation",
+                "allowTypeImports": true,
+                "importNames": [
+                  "GTIntl",
+                  "formatNum",
+                  "formatCurrency",
+                  "formatCutoff",
+                  "formatDateTime",
+                  "formatIcu",
+                  "formatList",
+                  "formatListToParts",
+                  "formatMessageTree",
+                  "formatRelativeTime",
+                  "formatRelativeTimeFromDate"
+                ],
+                "message": "Sibling packages take the formatters from generaltranslation/internal, which loads without the API client."
               },
               {
                 "name": "@generaltranslation/format",
@@ -194,7 +230,7 @@
             ],
             "patterns": [
               {
-                "regex": "(^|/)(compat(\\.[a-z]+)?|internal-compat|_compat-config)(/|$)",
+                "regex": "(^|/)(compat|internal-compat|_compat-config)(\\.[a-z]+)*(/|$)",
                 "message": "Native code never imports compat. Only compat/ modules and compat.* entries do."
               }
             ]
@@ -243,6 +279,24 @@
                 "message": "valibot stays out of browser bundles. Import its types only; validate in the Node-side config schema modules."
               },
               {
+                "name": "generaltranslation",
+                "allowTypeImports": true,
+                "importNames": [
+                  "GTIntl",
+                  "formatNum",
+                  "formatCurrency",
+                  "formatCutoff",
+                  "formatDateTime",
+                  "formatIcu",
+                  "formatList",
+                  "formatListToParts",
+                  "formatMessageTree",
+                  "formatRelativeTime",
+                  "formatRelativeTimeFromDate"
+                ],
+                "message": "Sibling packages take the formatters from generaltranslation/internal, which loads without the API client."
+              },
+              {
                 "name": "@generaltranslation/format",
                 "allowTypeImports": true,
                 "importNames": [
@@ -283,7 +337,7 @@
                 "message": "RSC-safe modules must not import hook or context modules; pass request conditions explicitly."
               },
               {
-                "regex": "(^|/)(compat(\\.[a-z]+)?|internal-compat|_compat-config)(/|$)",
+                "regex": "(^|/)(compat|internal-compat|_compat-config)(\\.[a-z]+)*(/|$)",
                 "message": "Native code never imports compat. Only compat/ modules and compat.* entries do."
               }
             ]
@@ -318,6 +372,24 @@
               {
                 "name": "generaltranslation/api",
                 "message": "Import API symbols from their owner, @generaltranslation/api, not the generaltranslation facade."
+              },
+              {
+                "name": "generaltranslation",
+                "allowTypeImports": true,
+                "importNames": [
+                  "GTIntl",
+                  "formatNum",
+                  "formatCurrency",
+                  "formatCutoff",
+                  "formatDateTime",
+                  "formatIcu",
+                  "formatList",
+                  "formatListToParts",
+                  "formatMessageTree",
+                  "formatRelativeTime",
+                  "formatRelativeTimeFromDate"
+                ],
+                "message": "Sibling packages take the formatters from generaltranslation/internal, which loads without the API client."
               },
               {
                 "name": "@generaltranslation/format",
@@ -372,7 +444,7 @@
       }
     },
     {
-      "files": ["packages/*/src/**/*.{ts,tsx,mts,cts}"],
+      "files": ["packages/*/src/**/*.{ts,tsx,mts,cts,svelte}"],
       "excludeFiles": [
         "**/__tests__/**",
         "**/__mocks__/**",
@@ -407,7 +479,7 @@
     },
     {
       "files": [
-        "packages/{icu,format,core,i18n,react-core,react,react-native,next,node,tanstack-start,vue,svelte}/src/**/*.{ts,tsx,mts,cts}"
+        "packages/{icu,format,core,i18n,react-core,react,react-native,next,node,tanstack-start,vue,svelte}/src/**/*.{ts,tsx,mts,cts,svelte}"
       ],
       "excludeFiles": [
         "**/__tests__/**",
@@ -523,7 +595,7 @@
     },
     {
       "files": [
-        "packages/{core,i18n,react-core,react,react-native}/src/**/*.{ts,tsx,mts,cts}"
+        "packages/{core,i18n,react-core,react,react-native}/src/**/*.{ts,tsx,mts,cts,svelte}"
       ],
       "excludeFiles": [
         "**/__tests__/**",
@@ -541,7 +613,7 @@
       }
     },
     {
-      "files": ["packages/{format,icu}/src/**/*.{ts,tsx,mts,cts}"],
+      "files": ["packages/{format,icu}/src/**/*.{ts,tsx,mts,cts,svelte}"],
       "excludeFiles": ["**/__tests__/**", "**/__mocks__/**"],
       "rules": {
         "no-restricted-globals": [
@@ -567,7 +639,7 @@
     },
     {
       "files": [
-        "packages/{core,i18n,react-core,supported-locales}/src/**/*.{ts,tsx,mts,cts}"
+        "packages/{core,i18n,react-core,supported-locales}/src/**/*.{ts,tsx,mts,cts,svelte}"
       ],
       "excludeFiles": ["**/__tests__/**", "**/__mocks__/**"],
       "plugins": ["node"],
@@ -582,7 +654,7 @@
     },
     {
       "files": [
-        "packages/{core,format,icu,i18n,supported-locales}/src/**/*.{ts,tsx,mts,cts}"
+        "packages/{core,format,icu,i18n,supported-locales}/src/**/*.{ts,tsx,mts,cts,svelte}"
       ],
       "excludeFiles": ["**/__tests__/**", "**/__mocks__/**"],
       "plugins": ["import"],
@@ -592,7 +664,7 @@
     },
     {
       "files": [
-        "packages/{core,format,icu,i18n,react-core,react,react-native,next,node,tanstack-start}/src/**/*.{ts,tsx,mts,cts}"
+        "packages/{core,format,icu,i18n,react-core,react,react-native,next,node,tanstack-start}/src/**/*.{ts,tsx,mts,cts,svelte}"
       ],
       "excludeFiles": ["**/__tests__/**", "**/__mocks__/**"],
       "rules": {
@@ -601,7 +673,7 @@
       }
     },
     {
-      "files": ["packages/*/src/**/*.{ts,tsx,mts,cts}"],
+      "files": ["packages/*/src/**/*.{ts,tsx,mts,cts,svelte}"],
       "excludeFiles": [
         "**/__tests__/**",
         "**/__mocks__/**",
