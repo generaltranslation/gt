@@ -8,6 +8,7 @@ import { ParseResult } from '@babel/parser';
 import * as babel from '@babel/types';
 import { ImportDeclaration, VariableDeclaration } from '@babel/types';
 import { GTLibrary, isGTImportSource } from '../../../types/libraries.js';
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 
 type NodeWithParentBody = t.Node & {
   parent?: {
@@ -50,6 +51,15 @@ function generateImports(
       if (typeof imp === 'string') {
         // Handle standard GT component imports
         const importInfo = importMap[imp];
+        if (!importInfo) {
+          throw new Error(
+            createDiagnosticMessage({
+              source: 'gt',
+              severity: 'Error',
+              whatHappened: `No import source is known for ${imp}`,
+            })
+          );
+        }
         const source = importInfo.source;
         if (!acc[source]) acc[source] = [];
         acc[source].push({ local: imp, imported: importInfo.name });
@@ -81,10 +91,11 @@ function generateImports(
         );
       } else {
         // For CommonJS, handle default imports differently
+        const [firstImport] = imports;
         return babel.variableDeclaration('const', [
           babel.variableDeclarator(
-            imports.some((imp) => imp.imported === 'default')
-              ? babel.identifier(imports[0].local)
+            firstImport && imports.some((imp) => imp.imported === 'default')
+              ? babel.identifier(firstImport.local)
               : babel.objectPattern(
                   imports.map((imp) =>
                     babel.objectProperty(
@@ -339,8 +350,7 @@ export function extractImportName(
           const requireVarName = declaration.id.name;
           const parentBody = (node as NodeWithParentBody).parent?.body;
           if (parentBody) {
-            for (let i = 0; i < parentBody.length; i++) {
-              const stmt = parentBody[i];
+            for (const stmt of parentBody) {
               if (
                 stmt.type === 'VariableDeclaration' &&
                 stmt.declarations[0]?.id.type === 'Identifier' &&

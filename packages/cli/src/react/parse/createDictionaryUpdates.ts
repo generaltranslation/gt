@@ -14,7 +14,8 @@ import {
   warnInvalidIcuSync,
   warnInvalidMaxCharsSync,
 } from '../../console/index.js';
-import { exitSync } from '../../console/logging.js';
+import { exitSync, logErrorAndExit } from '../../console/logging.js';
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import type { Dictionary, DictionaryEntry } from '../../types/data.js';
 
 export async function createDictionaryUpdates(
@@ -42,7 +43,17 @@ export async function createDictionaryUpdates(
       write: false,
     });
 
-    const bundledCode = result.outputFiles[0].text;
+    const [outputFile] = result.outputFiles;
+    if (!outputFile) {
+      logErrorAndExit(
+        createDiagnosticMessage({
+          source: 'gt',
+          severity: 'Error',
+          whatHappened: `Bundling ${dictionaryPath} produced no code`,
+        })
+      );
+    }
+    const bundledCode = outputFile.text;
     const tempFilePath = path.join(
       os.tmpdir(),
       `bundled-dictionary-${randomUUID()}.js`

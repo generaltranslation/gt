@@ -19,15 +19,16 @@ export function addPluginInvocation({
   namespaces: string[];
 }): boolean {
   let addedPlugin = false;
-  if (namespaces.length === 0 && !alias) {
+  const [namespace] = namespaces;
+  const pluginCallee = alias
+    ? t.identifier(alias)
+    : namespace !== undefined
+      ? t.memberExpression(t.identifier(namespace), t.identifier('vite'))
+      : undefined;
+  if (!pluginCallee) {
     return false;
   }
-  const pluginInvocation = alias
-    ? t.callExpression(t.identifier(alias), [])
-    : t.callExpression(
-        t.memberExpression(t.identifier(namespaces[0]), t.identifier('vite')),
-        []
-      );
+  const pluginInvocation = t.callExpression(pluginCallee, []);
 
   traverse(ast, {
     CallExpression(path) {

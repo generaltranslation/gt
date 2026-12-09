@@ -159,7 +159,11 @@ function branchHoleVariants(
   const kind: BranchingKind = helper === 'ordinal' ? 'selectordinal' : helper;
   const args = call.get('arguments');
   const [variable, branchesArg] = args;
-  if (args.length !== 2 || !branchesArg.isObjectExpression()) {
+  if (
+    args.length !== 2 ||
+    variable === undefined ||
+    !branchesArg?.isObjectExpression()
+  ) {
     throw new NonStaticMessageError(
       `the ${helper}() branches are not an object literal`,
       branchesArg?.node ?? call.node

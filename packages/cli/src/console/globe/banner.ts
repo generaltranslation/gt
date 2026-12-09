@@ -221,7 +221,8 @@ export class GlobeBanner {
     this.muteInput();
     // A blank line above the globe, as the static banner has.
     this.raw(`\n${HIDE_CURSOR}`);
-    this.drawFrame(this.frames.intro[0]);
+    const first = this.frames.intro[0];
+    if (first) this.drawFrame(first);
     this.position = 1;
     this.timer = setInterval(() => this.advance(), FRAME_MS);
     this.cap = setTimeout(() => this.requestLanding(), MAX_ANIMATION_MS);
@@ -445,11 +446,11 @@ export class GlobeBanner {
   }
 
   private advance(): void {
-    const { intro, loop } = this.frames!;
+    const { intro, loop, rest } = this.frames!;
     this.tick++;
     if (this.phase === 'rest') {
       if (this.settling) return this.land();
-      this.drawFrame(intro[intro.length - 1]);
+      this.drawFrame(rest);
       if (++this.position >= REST_FRAMES) {
         this.phase = 'loop';
         this.position = 0;
@@ -458,7 +459,8 @@ export class GlobeBanner {
     }
     const frames = this.phase === 'intro' ? intro : loop;
     const last = frames.length - 1;
-    this.drawFrame(frames[Math.min(Math.floor(this.position), last)]);
+    const frame = frames[Math.min(Math.floor(this.position), last)];
+    if (frame) this.drawFrame(frame);
     if (this.position >= last) {
       if (this.settling) return this.land();
       this.phase = 'rest';
@@ -483,7 +485,8 @@ export class GlobeBanner {
   }
 
   private statusLine(): string {
-    const text = [...stripVTControlCharacters(this.status).split('\n')[0]]
+    const [firstLine = ''] = stripVTControlCharacters(this.status).split('\n');
+    const text = [...firstLine]
       .map((char) => {
         const code = char.codePointAt(0)!;
         return code < 0x20 || code === 0x7f ? ' ' : char;
