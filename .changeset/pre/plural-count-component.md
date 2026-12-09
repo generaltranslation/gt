@@ -13,7 +13,7 @@
 `<N />` is the count of the `<Plural>` it is in, formatted as a number, as `#` is in ICU.
 
 ```tsx
-<Plural n={count} one="One file">
+<Plural n={count} one='One file'>
   <N /> files
 </Plural>
 ```

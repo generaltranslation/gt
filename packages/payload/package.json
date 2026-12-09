@@ -54,7 +54,7 @@
     "@generaltranslation/api": "workspace:*",
     "@generaltranslation/format": "workspace:*",
     "generaltranslation": "workspace:*",
-    "parse5": "^7.3.0"
+    "parse5": "^8.1.1"
   },
   "peerDependencies": {
     "@payloadcms/next": "^4.0.0-0",
@@ -68,13 +68,13 @@
     "@payloadcms/db-sqlite": "4.0.0-beta.6",
     "@payloadcms/richtext-lexical": "4.0.0-beta.6",
     "@payloadcms/ui": "4.0.0-beta.6",
-    "@types/react": "19.2.14",
-    "@types/react-dom": "19.2.3",
-    "graphql": "^16.8.1",
-    "next": "16.4.4",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "graphql": "^16.15.0",
+    "next": "16.5.1",
     "payload": "4.0.0-beta.6",
-    "react": "19.2.6",
-    "react-dom": "19.2.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

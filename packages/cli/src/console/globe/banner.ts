@@ -21,6 +21,9 @@ const SHOW_CURSOR = '\x1b[?25h';
 const NO_WRAP = '\x1b[?7l';
 const WRAP = '\x1b[?7h';
 // Keys that raw input turns into plain bytes, and the signals they stand for.
+// The clack method that ends a spinner or progress bar with a final line.
+type Ending = 'stop' | 'cancel' | 'error';
+
 const SIGNAL_KEYS = new Map<number, NodeJS.Signals>([
   [0x03, 'SIGINT'],
   [0x1a, 'SIGTSTP'],
@@ -303,12 +306,12 @@ export class GlobeBanner {
     const printFinal = (
       run: { message: string; startedAt: number; stoppedAt?: number },
       msg: string,
-      code?: number
+      ending: Ending
     ) => {
       const done = create();
       atTime(run.startedAt, () => done.start(run.message));
-      if (run.stoppedAt === undefined) done.stop(msg, code);
-      else atTime(run.stoppedAt, () => done.stop(msg, code));
+      if (run.stoppedAt === undefined) done[ending](msg);
+      else atTime(run.stoppedAt, () => done[ending](msg));
     };
     // The real spinner, started with the current message if one is running.
     const becomeReal = () => {
@@ -322,6 +325,25 @@ export class GlobeBanner {
     // Identifies this spinner on the shared status line.
     const owner = {};
     const show = (msg: string) => this.showSpinner(owner, msg);
+    const finish = (msg: string, ending: Ending | 'clear') => {
+      if (!this.animating) {
+        if (real || running) {
+          const spinner = becomeReal();
+          if (ending === 'clear') spinner.clear();
+          else spinner[ending](msg);
+        }
+        running = false;
+        return;
+      }
+      if (!running) return;
+      running = false;
+      this.clearSpinner(owner);
+      if (ending === 'clear') return;
+      // Prints the spinner's final line, in order, once the globe lands,
+      // timed by when this run started and stopped.
+      const run = { message, startedAt, stoppedAt: performance.now() };
+      this.held.push({ run: () => printFinal(run, msg, ending) });
+    };
     return {
       start: (msg = '') => {
         message = msg;
@@ -341,7 +363,7 @@ export class GlobeBanner {
           printFinal(
             { message, startedAt },
             this.exitMessage(exitCode),
-            this.exitStopCode(exitCode)
+            this.exitEnding(exitCode)
           );
         });
       },
@@ -352,20 +374,10 @@ export class GlobeBanner {
         } else if (real) real.message(msg);
         else if (running) becomeReal();
       },
-      stop: (msg = '', code?: number) => {
-        if (!this.animating) {
-          if (real || running) becomeReal().stop(msg, code);
-          running = false;
-          return;
-        }
-        if (!running) return;
-        running = false;
-        this.clearSpinner(owner);
-        // Prints the spinner's final line, in order, once the globe lands,
-        // timed by when this run started and stopped.
-        const run = { message, startedAt, stoppedAt: performance.now() };
-        this.held.push({ run: () => printFinal(run, msg, code) });
-      },
+      stop: (msg = '') => finish(msg, 'stop'),
+      cancel: (msg = '') => finish(msg, 'cancel'),
+      error: (msg = '') => finish(msg, 'error'),
+      clear: () => finish('', 'clear'),
       get isCancelled() {
         return real?.isCancelled ?? false;
       },
@@ -398,10 +410,23 @@ export class GlobeBanner {
       real = replay(pending.splice(0));
       // The process is ending under a running bar: stop it as clack would.
       if (exitCode !== undefined) {
-        real.stop(this.exitMessage(exitCode), this.exitStopCode(exitCode));
+        real[this.exitEnding(exitCode)](this.exitMessage(exitCode));
       }
     });
     this.requestLanding();
+    const finish = (end: (bar: ProgressResult) => void) => {
+      if (real || !this.animating) {
+        running = false;
+        return call(end);
+      }
+      if (!running) return;
+      running = false;
+      // Finished before the landing: its whole run goes in order with the
+      // rest of the held output.
+      const calls = [...pending, end];
+      pending = [];
+      this.held.push({ run: () => void replay(calls) });
+    };
     return {
       start: (msg) => {
         running = true;
@@ -409,22 +434,10 @@ export class GlobeBanner {
       },
       advance: (step, msg) => call((bar) => bar.advance(step, msg)),
       message: (msg) => call((bar) => bar.message(msg)),
-      stop: (msg, code) => {
-        if (real || !this.animating) {
-          running = false;
-          return call((bar) => bar.stop(msg, code));
-        }
-        if (!running) return;
-        running = false;
-        // Finished before the landing: its whole run goes in order with the
-        // rest of the held output.
-        const calls = [
-          ...pending,
-          (bar: ProgressResult) => bar.stop(msg, code),
-        ];
-        pending = [];
-        this.held.push({ run: () => void replay(calls) });
-      },
+      stop: (msg) => finish((bar) => bar.stop(msg)),
+      cancel: (msg) => finish((bar) => bar.cancel(msg)),
+      error: (msg) => finish((bar) => bar.error(msg)),
+      clear: () => finish((bar) => bar.clear()),
       get isCancelled() {
         return real?.isCancelled ?? false;
       },
@@ -515,10 +528,11 @@ export class GlobeBanner {
     return this.crashed || exitCode > 1 ? 'Something went wrong' : 'Canceled';
   }
 
-  // The stop code clack's spinner uses when the process ends under it: the
-  // exit code, except that a crash shows as an error.
-  private exitStopCode(exitCode: number): number {
-    return this.crashed ? 2 : exitCode;
+  // How clack's spinner ends when the process ends under it: by the exit
+  // code, except that a crash shows as an error.
+  private exitEnding(exitCode: number): Ending {
+    if (this.crashed || exitCode > 1) return 'error';
+    return exitCode === 1 ? 'cancel' : 'stop';
   }
 
   // Bun's console writes to the terminal without going through

@@ -27,21 +27,16 @@
   "exports": {
     ".": {
       "source": "./src/index.ts",
-      "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
     "./package.json": "./package.json"
   },
   "publishConfig": {
     "exports": {
-      ".": {
-        "import": "./dist/index.js",
-        "default": "./dist/index.js"
-      },
+      ".": "./dist/index.js",
       "./package.json": "./package.json"
     }
   },
-  "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
@@ -66,37 +61,38 @@
   "dependencies": {
     "@generaltranslation/api": "workspace:*",
     "@generaltranslation/format": "workspace:*",
-    "@portabletext/block-tools": "^5.1.1",
-    "@portabletext/to-html": "^2.0.14",
-    "@sanity/document-internationalization": "^6.2.30",
+    "@portabletext/block-tools": "^6.0.9",
+    "@portabletext/to-html": "^6.0.0",
+    "@sanity/document-internationalization": "^6.3.2",
     "@sanity/incompatible-plugin": "^1.0.5",
     "generaltranslation": "workspace:*",
-    "jsonpath-plus": "^10.3.0",
+    "jsonpath-plus": "^10.4.0",
     "jsonpointer": "^5.0.1",
     "lodash.merge": "^4.6.2",
-    "sanity-plugin-internationalized-array": "^5.1.27"
+    "sanity-plugin-internationalized-array": "^5.3.11"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
-    "@portabletext/types": "^2.0.15",
+    "@portabletext/types": "^4.0.3",
     "@sanity/browserslist-config": "^1.0.5",
-    "@sanity/icons": "^5.2.1",
-    "@sanity/language-filter": "^5.0.16",
-    "@sanity/pkg-utils": "^10.4.13",
-    "@sanity/plugin-kit": "^4.0.20",
-    "@sanity/schema": "^6.9.2",
-    "@sanity/ui": "^4.0.1",
+    "@sanity/icons": "^5.4.0",
+    "@sanity/language-filter": "^5.0.25",
+    "@sanity/pkg-utils": "^14.3.4",
+    "@sanity/plugin-kit": "^10.1.1",
+    "@sanity/schema": "^6.26.0",
+    "@sanity/ui": "^4.4.14",
     "@types/lodash.merge": "^4.6.9",
-    "@types/react": "^19.2.7",
-    "@types/react-dom": "^19.2.3",
-    "groq-js": "^1.29.0",
-    "jsdom": "^26.1.0",
+    "@types/node": "catalog:",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "groq-js": "^2.0.4",
+    "jsdom": "^31.0.1",
     "just-clone": "^6.2.0",
     "publint": "^0.3.25",
-    "react": "^19.2.3",
-    "react-dom": "^19.2.3",
-    "sanity": "^6.9.2",
-    "styled-components": "^6.1.19",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sanity": "^6.26.0",
+    "styled-components": "^6.7.0",
     "typescript": "catalog:"
   },
   "peerDependencies": {
@@ -108,10 +104,11 @@
   },
   "sanityPlugin": {
     "verifyPackage": {
-      "eslintImports": false,
       "packageName": false,
+      "bannedFiles": false,
       "nodeEngine": false,
-      "dependencies": false
+      "oxfmt": false,
+      "oxlint": false
     }
   },
   "engines": {

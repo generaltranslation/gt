@@ -83,9 +83,13 @@ export function createApiClient(config: ApiClientConfig): Client {
     headers,
   });
   // Only thrown errors change; `{ data, error }` results keep the decoded body.
-  // `response` is undefined when fetch itself throws (timeout, abort, network).
+  // `response` is undefined when fetch itself throws (timeout, abort, network),
+  // and ok when a success body fails to decode. The generated client passes the
+  // call's own options here, so a client-wide throwOnError comes from getConfig().
   client.interceptors.error.use((error, response, _request, options) =>
-    options.throwOnError && response
+    (options.throwOnError ?? client.getConfig().throwOnError) &&
+    response &&
+    !response.ok
       ? ApiError.fromResponse(error, response)
       : error
   );

@@ -133,7 +133,7 @@ const rootExportNames = [
 
 // Each test blocks on child processes, so concurrent tests only queue and every
 // timeout would also count the time spent waiting for the others.
-describe.sequential('gt-tanstack-start package exports', () => {
+describe('gt-tanstack-start package exports', () => {
   beforeAll(() => {
     // Turbo guarantees this package's build task completes before its test
     // task. Standalone package tests rebuild so they cannot use stale output.

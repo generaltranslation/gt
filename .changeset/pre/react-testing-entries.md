@@ -11,7 +11,9 @@ Add `gt-react/testing` and `gt-react-native/testing`, for unit tests of code tha
 export default defineConfig({
   test: {
     // A pattern, so that gt-react-native/plugin and the other subpaths are left alone.
-    alias: [{ find: /^gt-react-native$/, replacement: 'gt-react-native/testing' }],
+    alias: [
+      { find: /^gt-react-native$/, replacement: 'gt-react-native/testing' },
+    ],
   },
 });
 ```

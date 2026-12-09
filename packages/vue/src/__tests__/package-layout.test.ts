@@ -132,7 +132,8 @@ describe('gt-vue package layout', () => {
 
     // One compiler process checks both fixtures; each tsc startup is costly.
     const result = await run(process.execPath, [
-      join(packageRoot, 'node_modules/typescript/bin/tsc'),
+      join(packageRoot, 'node_modules/typescript/lib/tsc.js'),
+      '--ignoreConfig',
       '--noEmit',
       '--strict',
       '--skipLibCheck',

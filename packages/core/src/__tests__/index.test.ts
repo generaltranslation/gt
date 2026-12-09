@@ -79,7 +79,7 @@ describe('GTIntl', () => {
   });
 });
 
-describe.sequential('GeneralTranslation scopes', () => {
+describe('GeneralTranslation scopes', () => {
   const fetchMock = vi.fn<typeof fetch>();
   const userTokenProvider = {
     getAccessToken: async () => 'token',

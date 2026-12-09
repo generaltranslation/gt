@@ -89,7 +89,7 @@ function renderOrSuspend(options: GTRouterOptions): unknown {
   }
 }
 
-describe.sequential('compat setupRouterGTIntegration client', () => {
+describe('compat setupRouterGTIntegration client', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockConditionStore.getLocale.mockReturnValue('fr');

@@ -55,10 +55,10 @@
     "@types/node": "catalog:",
     "@types/react": ">=18.0.0 <20.0.0",
     "@types/react-dom": ">=18.0.0 <20.0.0",
-    "jsdom": "^26.1.0",
+    "jsdom": "^31.0.1",
     "tsdown": "catalog:",
     "typescript": "catalog:",
-    "vite": "^7.1.7"
+    "vite": "^7.3.8"
   },
   "exports": {
     ".": {

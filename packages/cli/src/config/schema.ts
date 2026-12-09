@@ -203,7 +203,9 @@ export const FilesOptionsSchema = v.pipe(
         ]
       )
     ) as {
-      [K in keyof typeof FILE_FORMAT_TO_CONFIG_FILE_TYPE]: (typeof optionalFileTypeSchemas)[(typeof FILE_FORMAT_TO_CONFIG_FILE_TYPE)[K]];
+      [
+        K in keyof typeof FILE_FORMAT_TO_CONFIG_FILE_TYPE
+      ]: (typeof optionalFileTypeSchemas)[(typeof FILE_FORMAT_TO_CONFIG_FILE_TYPE)[K]];
     }),
   }),
   v.description(

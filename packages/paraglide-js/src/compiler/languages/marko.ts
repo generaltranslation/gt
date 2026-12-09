@@ -62,7 +62,7 @@ function tagLookup(
 
     hasDefaultCompiler = true;
     tools.Project.setDefaultCompilerMeta(compiler, {
-      translator: { taglibs: [] },
+      translator: { taglibs: [], tagDiscoveryDirs: [] },
     });
 
     return tools.Project.getTagLookup(directory);

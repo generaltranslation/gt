@@ -152,7 +152,7 @@ Turbo tasks: `build`, `test`, `lint`, `lint:fix`, `format`, `format:fix`, `trans
 
 - In a major release, remove superseded exports, subpaths and props outright and document the replacement. Add aliases, throwing stubs or deprecated re-exports only when explicitly asked.
 - Give every breaking change a major changeset with a migration line per removed export, subpath or prop (old import or usage, then the new one). Packages in a fixed group in `.changeset/config.json` release together.
-- Pending changesets ship as one release note. When you remove or rename a path, fix every pending changeset that points users at it, and leave history lines such as "`X` no longer exports `Y`" as they are.
+- Pending changesets, including those a prerelease already versioned in `.changeset/pre/`, ship as one release note. When you remove or rename a path, fix every pending changeset that points users at it, and leave history lines such as "`X` no longer exports `Y`" as they are.
 
 ## Verification
 

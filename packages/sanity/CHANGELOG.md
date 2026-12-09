@@ -454,7 +454,7 @@
   References in `translation.metadata` are weak, so deleting a translated
   document leaves its entry behind. Importing a translation for that locale then
   resolved the stale reference to nothing and threw `Cannot read properties of
-undefined (reading '_id')`, surfacing as "could not be imported. This document
+  undefined (reading '_id')`, surfacing as "could not be imported. This document
   was not changed." on every retry, with nothing to repair the metadata. The
   import now falls through to creating a fresh translated document, which
   replaces the stale entry.
@@ -685,7 +685,7 @@ undefined (reading '_id')`, surfacing as "could not be imported. This document
 
   `gtPlugin` built the `supportedLanguages` list as `[sourceLocale, ...locales]`
   without deduplicating, so a config like `{sourceLocale: 'en-US', locales:
-['de-DE', 'en-US', ...]}` — the shape you get from spreading `gt.config.json` —
+  ['de-DE', 'en-US', ...]}` — the shape you get from spreading `gt.config.json` —
   registered `en-US` twice with `@sanity/document-internationalization`.
 
   That duplicate made the Translations menu list the locale twice and offset every

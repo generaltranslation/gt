@@ -598,7 +598,7 @@ export async function installWithProgress(
   try {
     await installPackage(packageName, packageManager, asDevDependency);
   } catch (error) {
-    spinner.stop(`Could not install ${packageName}.`, 2);
+    spinner.error(`Could not install ${packageName}.`);
     throw new Error(
       createDiagnosticMessage({
         source: 'gt',

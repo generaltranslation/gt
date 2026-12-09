@@ -66,13 +66,13 @@
   },
   "homepage": "https://generaltranslation.com/",
   "devDependencies": {
-    "@edge-runtime/vm": "^4.0.0",
+    "@edge-runtime/vm": "^5.0.0",
     "@types/node": "catalog:",
     "@types/react": ">=18.0.0 <20.0.0",
     "@types/react-dom": ">=18.0.0 <20.0.0",
-    "esbuild": "^0.28.1",
+    "esbuild": "^0.28.2",
     "jsdom": "^26.1.0",
-    "next": "15.2.3",
+    "next": "16.5.1",
     "tsdown": "catalog:",
     "typescript": "catalog:"
   },

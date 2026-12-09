@@ -824,7 +824,7 @@
 
 - [#2012](https://github.com/generaltranslation/gt/pull/2012) [`8d376e2`](https://github.com/generaltranslation/gt/commit/8d376e23c80828dfd8756e2f0fbf0f7725e0f178) Thanks [@eoinest](https://github.com/eoinest)! - Make `msg(..., { $format: 'STRING' })` preserve source text literally instead
   of applying ICU interpolation. For example, `msg('Hello {name}', {
-$format: 'STRING', name: 'Ada' })` now encodes `Hello {name}` rather than
+  $format: 'STRING', name: 'Ada' })` now encodes `Hello {name}` rather than
   `Hello Ada`. Add lightweight shared helpers for registering, hashing, and
   decoding literal STRING messages, browser cookie access, and canonical GT
   cookie names, and validate encoded fields by type.
@@ -849,7 +849,7 @@ $format: 'STRING', name: 'Ada' })` now encodes `Hello {name}` rather than
 
 - 8d376e2: Make `msg(..., { $format: 'STRING' })` preserve source text literally instead
   of applying ICU interpolation. For example, `msg('Hello {name}', {
-$format: 'STRING', name: 'Ada' })` now encodes `Hello {name}` rather than
+  $format: 'STRING', name: 'Ada' })` now encodes `Hello {name}` rather than
   `Hello Ada`. Add lightweight shared helpers for registering, hashing, and
   decoding literal STRING messages, browser cookie access, and canonical GT
   cookie names, and validate encoded fields by type.

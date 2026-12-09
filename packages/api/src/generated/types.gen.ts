@@ -276,32 +276,32 @@ export type ProjectApiKey = {
 };
 
 export const ProjectApiKeyPermission = {
-  'PROJECT:WRITE': 'project:write',
-  'PROJECT:CONTEXT:READ': 'project:context:read',
-  'PROJECT:CONTEXT:WRITE': 'project:context:write',
-  'PROJECT:FILES:READ': 'project:files:read',
-  'PROJECT:FILES:WRITE': 'project:files:write',
-  'PROJECT:TRANSLATIONS:GENERATE': 'project:translations:generate',
-  'PROJECT:TRANSLATIONS:ENQUEUE': 'project:translations:enqueue',
+  PROJECT_WRITE: 'project:write',
+  PROJECT_CONTEXT_READ: 'project:context:read',
+  PROJECT_CONTEXT_WRITE: 'project:context:write',
+  PROJECT_FILES_READ: 'project:files:read',
+  PROJECT_FILES_WRITE: 'project:files:write',
+  PROJECT_TRANSLATIONS_GENERATE: 'project:translations:generate',
+  PROJECT_TRANSLATIONS_ENQUEUE: 'project:translations:enqueue',
 } as const;
 
 export type ProjectApiKeyPermission =
   (typeof ProjectApiKeyPermission)[keyof typeof ProjectApiKeyPermission];
 
 export const OrgApiKeyPermission = {
-  'ORG:PROJECTS:CREATE': 'org:projects:create',
-  'PROJECT:API_KEYS:READ': 'project:api_keys:read',
-  'PROJECT:API_KEYS:WRITE': 'project:api_keys:write',
-  'ORG:CONTEXT:READ': 'org:context:read',
-  'ORG:CONTEXT:WRITE': 'org:context:write',
-  'ORG:ASSETS:WRITE': 'org:assets:write',
-  'PROJECT:WRITE': 'project:write',
-  'PROJECT:CONTEXT:READ': 'project:context:read',
-  'PROJECT:CONTEXT:WRITE': 'project:context:write',
-  'PROJECT:FILES:READ': 'project:files:read',
-  'PROJECT:FILES:WRITE': 'project:files:write',
-  'PROJECT:TRANSLATIONS:GENERATE': 'project:translations:generate',
-  'PROJECT:TRANSLATIONS:ENQUEUE': 'project:translations:enqueue',
+  ORG_PROJECTS_CREATE: 'org:projects:create',
+  PROJECT_API_KEYS_READ: 'project:api_keys:read',
+  PROJECT_API_KEYS_WRITE: 'project:api_keys:write',
+  ORG_CONTEXT_READ: 'org:context:read',
+  ORG_CONTEXT_WRITE: 'org:context:write',
+  ORG_ASSETS_WRITE: 'org:assets:write',
+  PROJECT_WRITE: 'project:write',
+  PROJECT_CONTEXT_READ: 'project:context:read',
+  PROJECT_CONTEXT_WRITE: 'project:context:write',
+  PROJECT_FILES_READ: 'project:files:read',
+  PROJECT_FILES_WRITE: 'project:files:write',
+  PROJECT_TRANSLATIONS_GENERATE: 'project:translations:generate',
+  PROJECT_TRANSLATIONS_ENQUEUE: 'project:translations:enqueue',
 } as const;
 
 export type OrgApiKeyPermission =

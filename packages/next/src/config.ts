@@ -73,6 +73,13 @@ type InternalGTConfigProps = BaseWithGTConfigProps &
     _cacheComponentsEnabled?: boolean;
   };
 
+// Next.js before 15.3 reads Turbopack options from experimental.turbo, which Next.js 16 removed from its types.
+type SupportedNextConfig = NextConfig & {
+  experimental?: NonNullable<NextConfig['experimental']> & {
+    turbo?: NextConfig['turbopack'];
+  };
+};
+
 type WithGTConfigValue<T> =
   T extends Promise<infer U>
     ? Promise<U & NextConfig>
@@ -200,7 +207,8 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     }) as unknown as WithGTConfigResult<TNextConfig>;
   }
 
-  const internalNextConfig = (nextConfig ?? {}) as unknown as NextConfig;
+  const internalNextConfig = (nextConfig ??
+    {}) as unknown as SupportedNextConfig;
 
   // ---------- LOAD GT CONFIG FILE ---------- //
 
