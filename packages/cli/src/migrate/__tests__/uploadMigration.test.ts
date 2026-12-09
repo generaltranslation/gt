@@ -7,6 +7,7 @@ import {
   getSeedVersionId,
   serializeTranslations,
   uploadMigration,
+  uploadMissingLocales,
   type MigrationUploadClient,
 } from '../uploadMigration.js';
 
@@ -295,5 +296,55 @@ describe('uploadMigration', () => {
     expect(getSeedVersionId('version-new')).toBe(seed);
     expect(getSeedVersionId('version-other')).not.toBe(seed);
     expect(seed).not.toBe('version-new');
+  });
+});
+
+describe('uploadMissingLocales', () => {
+  it('uploads only the complete locales the current version does not have', async () => {
+    const queryFiles = vi.fn(async (selectors: { locale: string }[]) => ({
+      results: selectors.map(({ locale }) => ({
+        status: locale === 'fr' ? 'found' : 'not_found',
+      })),
+    }));
+    const missing = await uploadMissingLocales({
+      project: { queryFiles } as unknown as MigrationUploadClient,
+      settings,
+      branchData,
+      source,
+      translations: { fr: { b: 'Enregistrer' }, de: { b: 'Speichern' } },
+      completeLocales: ['fr', 'de'],
+    });
+    expect(missing).toEqual(['de']);
+    expect(queryFiles).toHaveBeenCalledWith([
+      {
+        fileId: TEMPLATE_FILE_ID,
+        versionId: 'version-new',
+        branchId: 'branch-1',
+        locale: 'fr',
+      },
+      {
+        fileId: TEMPLATE_FILE_ID,
+        versionId: 'version-new',
+        branchId: 'branch-1',
+        locale: 'de',
+      },
+    ]);
+    expect(calls).toEqual([['translations with lockfile', ['version-new:de']]]);
+    expect(stepContents).toEqual([serializeTranslations({ b: 'Speichern' })]);
+  });
+
+  it('uploads nothing without a complete locale', async () => {
+    const queryFiles = vi.fn();
+    expect(
+      await uploadMissingLocales({
+        project: { queryFiles } as unknown as MigrationUploadClient,
+        settings,
+        branchData,
+        source,
+        translations: { de: { b: 'Speichern' } },
+        completeLocales: [],
+      })
+    ).toEqual([]);
+    expect(queryFiles).not.toHaveBeenCalled();
   });
 });

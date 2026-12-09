@@ -16,6 +16,7 @@ import { requireProject } from '../../../utils/api.js';
 import {
   serializeTranslations,
   uploadMigration,
+  uploadMissingLocales,
 } from '../../../migrate/uploadMigration.js';
 import {
   clearWarnings,
@@ -35,6 +36,7 @@ vi.mock('../../../migrate/uploadMigration.js', async (importOriginal) => ({
     typeof import('../../../migrate/uploadMigration.js')
   >()),
   uploadMigration: vi.fn(async () => ({ kind: 'direct', locales: [] })),
+  uploadMissingLocales: vi.fn(async () => []),
 }));
 vi.mock('../../../workflows/steps/BranchStep.js', () => ({
   BranchStep: vi.fn(() => ({
@@ -204,6 +206,7 @@ beforeEach(() => {
     publishMap: new Map(),
   } as never);
   vi.mocked(uploadMigration).mockClear();
+  vi.mocked(uploadMissingLocales).mockClear();
 });
 
 afterEach(() => {
@@ -275,6 +278,30 @@ describe('handleMigrate', () => {
     );
     expect(uploadMigration).not.toHaveBeenCalled();
     expect(readOutput('fr')).toBe('{"full":"translation"}');
+  });
+
+  it('finishes the complete locales an earlier run did not upload to an existing version', async () => {
+    createProject({ currentVersion: 'found' });
+    vi.mocked(collectFiles).mockResolvedValue({
+      files: [
+        {
+          ...currentSource(),
+          content: JSON.stringify({ [treeHash('Save')]: 'Save' }),
+          formatMetadata: {
+            [treeHash('Save')]: { dataFormat: 'MESSAGE_TREE' },
+          },
+        },
+      ],
+      publishMap: new Map(),
+    } as never);
+    vi.mocked(uploadMissingLocales).mockResolvedValueOnce(['de']);
+    await handleMigrate({} as never, createSettings(), library);
+    expect(
+      vi.mocked(uploadMissingLocales).mock.calls[0][0].completeLocales
+    ).toEqual(['fr', 'de']);
+    expect(uploadMigration).not.toHaveBeenCalled();
+    expect(readOutput('de')).toBe(serializeTranslations(migratedDe));
+    expect(fs.existsSync(outputPath('fr'))).toBe(false);
   });
 
   it('writes nothing when the upload failed', async () => {
@@ -408,7 +435,9 @@ describe('handleMigrate', () => {
       )
     );
 
-    writeLockfile('version-new', {});
+    writeLockfile('version-new', {
+      fr: { postProcessHash: hashStringSync('current fr') },
+    });
     writeOutput('fr', 'current fr');
     await handleMigrate({ upload: false } as never, createSettings(), library);
     expect(readOutput('fr')).toBe('current fr');

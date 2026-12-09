@@ -167,3 +167,54 @@ export async function uploadMigration({
     ? { kind: 'seed', seedVersionId, locales: partLocales }
     : { kind: 'direct', locales: completeLocales };
 }
+
+/**
+ * Uploads the complete locales the current version does not have yet, so a
+ * run that stopped after the current source can finish without replacing
+ * translations the platform already holds.
+ */
+export async function uploadMissingLocales({
+  project,
+  settings,
+  branchData,
+  source,
+  translations,
+  completeLocales,
+}: Parameters<typeof uploadMigration>[0]): Promise<string[]> {
+  if (completeLocales.length === 0) return [];
+  const branchId = branchData.currentBranch.id;
+  const { results } = await project.queryFiles(
+    completeLocales.map((locale) => ({
+      fileId: source.fileId,
+      versionId: source.versionId,
+      branchId,
+      locale,
+    }))
+  );
+  const missing = completeLocales.filter(
+    (_locale, index) => results[index]?.status === 'not_found'
+  );
+  if (missing.length === 0) return [];
+  await new UploadTranslationsStep(project, {
+    ...settings,
+    _branchId: branchId,
+  }).run({
+    files: [
+      {
+        source: { ...source, branchId },
+        translations: missing.map(
+          (locale): FileToUpload => ({
+            fileName: source.fileName,
+            fileFormat: source.fileFormat,
+            fileId: source.fileId,
+            versionId: source.versionId,
+            branchId,
+            locale,
+            content: serializeTranslations(translations[locale]),
+          })
+        ),
+      },
+    ],
+  });
+  return missing;
+}

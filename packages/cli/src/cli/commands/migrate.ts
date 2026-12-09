@@ -33,6 +33,7 @@ import {
 import {
   serializeTranslations,
   uploadMigration,
+  uploadMissingLocales,
 } from '../../migrate/uploadMigration.js';
 import { hashStringSync } from '../../utils/hash.js';
 import { hasValidCredentials, hasValidLocales } from './utils/validation.js';
@@ -282,15 +283,7 @@ export async function handleMigrate(
         },
       ])
     ).results;
-    if (current?.status === 'found') {
-      // A seed can no longer be its previous version, and the platform holds its translations.
-      logger.info(
-        'This version of your messages is already uploaded, so there is nothing to migrate. Run `gt translate` to translate it.'
-      );
-      return migration;
-    }
-
-    const plan = await uploadMigration({
+    const upload = {
       project,
       settings,
       branchData,
@@ -304,7 +297,30 @@ export async function handleMigrate(
       completeLocales: Object.entries(migration.locales)
         .filter(([, result]) => result.complete)
         .map(([locale]) => locale),
-    });
+    };
+    if (current?.status === 'found') {
+      // A seed can no longer be its previous version, so only complete locales it lacks are uploaded.
+      const resumed = await uploadMissingLocales(upload);
+      if (resumed.length === 0) {
+        logger.info(
+          'This version of your messages is already uploaded, so there is nothing to migrate. Run `gt translate` to translate it.'
+        );
+        return migration;
+      }
+      writeTranslationFiles(
+        settings,
+        source.versionId,
+        migration,
+        lockEntry,
+        resumed
+      );
+      logger.success(
+        `Uploaded the migrated ${resumed.join(', ')} translations. Run \`gt translate\` to translate the rest.`
+      );
+      return migration;
+    }
+
+    const plan = await uploadMigration(upload);
     if (
       plan.kind === 'failed' ||
       getWarnings().some((warning) => warning.category === 'failed_upload')
@@ -380,18 +396,22 @@ function writeTranslationFiles(
   settings: Settings,
   versionId: string,
   migration: CatalogMigration,
-  lockEntry: DownloadedVersionEntry | undefined
+  lockEntry: DownloadedVersionEntry | undefined,
+  locales: string[] = Object.keys(migration.locales)
 ): void {
   if (!settings.files?.placeholderPaths.gt) return;
   const written: string[] = [];
-  for (const [locale, result] of Object.entries(migration.locales)) {
+  for (const locale of locales) {
+    const result = migration.locales[locale];
     const filePath = resolveLocaleFiles(
       settings.files.placeholderPaths,
       locale
     ).gt;
     if (!filePath || Object.keys(result.translations).length === 0) continue;
     if (fs.existsSync(filePath) && lockEntry) {
-      if (lockEntry.versionId === versionId) continue;
+      if (lockEntry.versionId === versionId && lockEntry.translations[locale]) {
+        continue;
+      }
       const recorded = lockEntry.translations[locale]?.postProcessHash;
       if (
         recorded &&
