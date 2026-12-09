@@ -404,6 +404,37 @@ describe('handleMigrate', () => {
     );
   });
 
+  it.each([
+    ['an edit gt-lock.json does not account for', 'Sauvegarder', 'hash'],
+    ['a file gt-lock.json recorded without a hash', 'Enregistrer', 'none'],
+  ])(
+    'migrates the previous translation file with %s',
+    async (_name, save, record) => {
+      createProject();
+      const legacyFr = { ...legacyTranslations.fr, [icuHash('Save')]: save };
+      writeOutput('fr', serializeTranslations(legacyFr));
+      writeLockfile('version-old', {
+        fr:
+          record === 'hash'
+            ? {
+                postProcessHash: hashStringSync(
+                  serializeTranslations(legacyTranslations.fr)
+                ),
+              }
+            : {},
+      });
+      await handleMigrate({} as never, createSettings(), library);
+      const expected = serializeTranslations({
+        ...migratedFr,
+        [treeHash('Save')]: save,
+      });
+      expect(vi.mocked(uploadMigration).mock.calls[0][0].contents.fr).toBe(
+        expected
+      );
+      expect(readOutput('fr')).toBe(expected);
+    }
+  );
+
   it('keeps a differing file whose gt-lock.json record has no hash', async () => {
     createProject();
     writeOutput('fr', 'corrected fr');

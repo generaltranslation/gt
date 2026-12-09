@@ -28,9 +28,11 @@ import {
   migrateCatalog,
   type CatalogEntryMetadata,
   type CatalogMigration,
+  type LegacyCatalog,
 } from '../../migrate/migrateCatalog.js';
 import {
   downloadLegacyCatalog,
+  parseGtJson,
   type LegacyVersion,
 } from '../../migrate/downloadLegacyCatalog.js';
 import {
@@ -84,8 +86,8 @@ const notUploadedWarning = createMigrateWarning(
 
 const createLocalEditsWarning = (filePath: string) =>
   createMigrateWarning(
-    `${filePath} has changes that were not uploaded, so it was not overwritten`,
-    'Run `gt save-local` to upload them, or delete the file and run `gt migrate --no-upload` to write the migrated translations'
+    `${filePath} has changes that were not uploaded and are not translations of the previous version, so it was neither carried over nor overwritten`,
+    'Delete the file and run `gt migrate --no-upload` to write the migrated translations, then reapply your changes'
   );
 
 const noOutputWarning = createMigrateWarning(
@@ -232,6 +234,11 @@ export async function handleMigrate(
 
   spinner.stop(`Downloaded version ${legacyVersion.versionId}`);
 
+  const carried = carryLocalEdits(
+    settings,
+    legacy,
+    readLockfile(settings).entryMap.get(TEMPLATE_FILE_ID)
+  );
   const entries = JSON.parse(source.content) as Record<string, unknown>;
   const migration = migrateCatalog(
     {
@@ -292,7 +299,7 @@ export async function handleMigrate(
     }
     const lockSettings = settings;
     const lockEntry = readLockfile(lockSettings).entryMap.get(TEMPLATE_FILE_ID);
-    writeOrExit(lockSettings, source.versionId, contents, lockEntry);
+    writeOrExit(lockSettings, source.versionId, contents, lockEntry, carried);
     logger.warn(notUploadedWarning);
     return migration;
   }
@@ -361,7 +368,8 @@ export async function handleMigrate(
     lockSettings,
     source.versionId,
     Object.fromEntries(written.map((locale) => [locale, contents[locale]])),
-    lockEntry
+    lockEntry,
+    carried
   );
   logger.success(
     completeLocales.length === settings.locales.length &&
@@ -377,10 +385,11 @@ function writeOrExit(
   settings: Settings,
   versionId: string,
   contents: Record<string, string>,
-  lockEntry: DownloadedVersionEntry | undefined
+  lockEntry: DownloadedVersionEntry | undefined,
+  carried: ReadonlySet<string>
 ): void {
   try {
-    writeTranslationFiles(settings, versionId, contents, lockEntry);
+    writeTranslationFiles(settings, versionId, contents, lockEntry, carried);
   } catch (error) {
     logErrorAndExit(
       createMigrateError(
@@ -390,6 +399,64 @@ function writeOrExit(
       )
     );
   }
+}
+
+/** Whether a local translation file holds content gt-lock.json does not account for. */
+function isEdited(
+  local: string,
+  recorded: { postProcessHash?: string } | undefined,
+  content: string | undefined
+): boolean {
+  return recorded?.postProcessHash
+    ? recorded.postProcessHash !== hashStringSync(local)
+    : local !== content;
+}
+
+function getRecord(
+  lockEntry: DownloadedVersionEntry | undefined,
+  locale: string
+): { postProcessHash?: string } | undefined {
+  return lockEntry && Object.hasOwn(lockEntry.translations, locale)
+    ? lockEntry.translations[locale]
+    : undefined;
+}
+
+/**
+ * Takes edits in a local translation file of the previous version over its
+ * downloaded translations, so they are migrated rather than lost. Returns the
+ * locales whose file the migration fully accounts for, so it can be replaced.
+ */
+function carryLocalEdits(
+  settings: Settings,
+  legacy: LegacyCatalog,
+  lockEntry: DownloadedVersionEntry | undefined
+): Set<string> {
+  const carried = new Set<string>();
+  const placeholderPaths = settings.files?.placeholderPaths;
+  if (!placeholderPaths?.gt) return carried;
+  for (const locale of settings.locales) {
+    const filePath = resolveLocaleFiles(placeholderPaths, locale).gt;
+    if (!filePath || !fs.existsSync(filePath)) continue;
+    const local = fs.readFileSync(filePath, 'utf8');
+    const downloaded = legacy.translations[locale];
+    const previous = downloaded && serializeTranslations(downloaded);
+    if (!isEdited(local, getRecord(lockEntry, locale), previous)) {
+      if (local === previous) carried.add(locale);
+      continue;
+    }
+    const translations = parseGtJson(local);
+    if (
+      !translations ||
+      !Object.keys(translations).every((hash) =>
+        Object.hasOwn(legacy.source, hash)
+      )
+    ) {
+      continue;
+    }
+    legacy.translations[locale] = { ...downloaded, ...translations };
+    carried.add(locale);
+  }
+  return carried;
 }
 
 function logMigration(migration: CatalogMigration, total: number): void {
@@ -436,7 +503,8 @@ function writeTranslationFiles(
   settings: Settings,
   versionId: string,
   contents: Record<string, string>,
-  lockEntry: DownloadedVersionEntry | undefined
+  lockEntry: DownloadedVersionEntry | undefined,
+  carried: ReadonlySet<string>
 ): void {
   if (!settings.files?.placeholderPaths.gt) return;
   const written: string[] = [];
@@ -446,18 +514,11 @@ function writeTranslationFiles(
       locale
     ).gt;
     if (!filePath) continue;
-    const recorded =
-      lockEntry && Object.hasOwn(lockEntry.translations, locale)
-        ? lockEntry.translations[locale]
-        : undefined;
-    if (fs.existsSync(filePath)) {
+    const recorded = getRecord(lockEntry, locale);
+    if (fs.existsSync(filePath) && !carried.has(locale)) {
       if (recorded && lockEntry?.versionId === versionId) continue;
-      const local = fs.readFileSync(filePath, 'utf8');
       // A file gt-lock.json does not record may hold edits, such as to an earlier `gt migrate --no-upload`.
-      const edited = recorded?.postProcessHash
-        ? recorded.postProcessHash !== hashStringSync(local)
-        : local !== content;
-      if (edited) {
+      if (isEdited(fs.readFileSync(filePath, 'utf8'), recorded, content)) {
         logger.warn(createLocalEditsWarning(filePath));
         continue;
       }
