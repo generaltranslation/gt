@@ -43,7 +43,6 @@ catalog:
   oxfmt: ^0.47.0
   oxlint: ^1.62.0
   tsdown: ^0.21.10
-  tslib: ^2.8.1
   typescript: ^5.9.2
   valibot: ^1.5.0
   vitest: ^3.2.4
