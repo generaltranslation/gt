@@ -11,6 +11,7 @@ import {
 } from '../provider/splitTranslationsPlaceholders';
 import { fillCompiledFile } from './fillCompiledFile';
 import { createGtNextPluginDiagnostic } from '../errors/diagnostics';
+import { runtimeHashedClientTWarning } from '../errors/createErrors';
 import {
   findStaticRoutes,
   mayRenderStatically,
@@ -428,11 +429,13 @@ export function fillSplitTranslations(
     }
   }
 
-  const split =
-    clientCode.size > 0 &&
-    !Array.from(clientCode.values()).some((code) =>
-      RUNTIME_HASHED_T.test(code)
-    );
+  const runtimeHashedFile = Array.from(clientCode.keys()).find((file) =>
+    RUNTIME_HASHED_T.test(clientCode.get(file)!)
+  );
+  if (runtimeHashedFile) {
+    console.warn(runtimeHashedClientTWarning(runtimeHashedFile));
+  }
+  const split = clientCode.size > 0 && !runtimeHashedFile;
   const hashes = split ? Array.from(serverOnlyHashes).sort() : [];
   const placed = pageSegments
     ? Array.from(

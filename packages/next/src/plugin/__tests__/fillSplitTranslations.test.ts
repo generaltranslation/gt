@@ -260,9 +260,11 @@ describe('fillSplitTranslations', () => {
   ])(
     'leaves out a hash a client file holds %s',
     (_name, clientFile, clientCode) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       write(clientFile, clientCode);
       fillSplitTranslations(distDir, undefined, defaultHoistThreshold);
       expect(read(PROVIDER)).toBe(filled());
+      warn.mockRestore();
     }
   );
 
@@ -459,13 +461,17 @@ describe('fillSplitTranslations by page', () => {
     }
   );
 
-  it('places nothing when a client <T> hashes at runtime', () => {
+  it('places nothing when a client <T> hashes at runtime, and warns which file holds it', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     write(
       'static/chunks/derive.js',
       `e(T,{children:e(Derive,{children:f()}),_hash:null})`
     );
     fillSplitTranslations(distDir, pageSegments(), defaultHoistThreshold);
     expect(read(PAGE_HASHES)).toBe(placed());
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn.mock.calls[0][0]).toContain('static/chunks/derive.js');
+    warn.mockRestore();
   });
 
   it('places nothing when the build did not wrap pages', () => {

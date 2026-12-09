@@ -38,6 +38,21 @@ const mockVersionInfo = vi.hoisted(() => ({
 
 vi.mock('../plugin/getStableNextVersionInfo', () => mockVersionInfo);
 
+const unavailableModules = vi.hoisted(() => new Set<string>());
+
+vi.mock('../plugin/nodeCompat', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../plugin/nodeCompat')>();
+  return {
+    ...actual,
+    nodeRequire: (id: string) => {
+      if (unavailableModules.has(id)) {
+        throw new Error(`Cannot find module '${id}'`);
+      }
+      return actual.nodeRequire(id);
+    },
+  };
+});
+
 const mockFillSplitTranslations = vi.hoisted(() => vi.fn());
 
 vi.mock('../plugin/fillSplitTranslations', () => ({
@@ -1425,7 +1440,28 @@ describe('withGTConfig', () => {
         vi.stubEnv('TURBOPACK', '1');
         vi.stubEnv('NODE_ENV', 'production');
         vi.stubEnv('NEXT_PRIVATE_OUTPUT_TRACE_ROOT', '');
+        unavailableModules.clear();
       });
+
+      it.each(['next/dist/lib/find-root', 'next/dist/server/config-shared'])(
+        'wraps no page, pins no root and warns when Next.js has no %s',
+        async (id) => {
+          mockExistingFiles('app');
+          unavailableModules.add(id);
+
+          const result = withGTConfig({}, on);
+          await hookOf(result)!(metadata);
+
+          expect(pageSegmentsOf(result)).toBeUndefined();
+          expect(result).not.toHaveProperty('outputFileTracingRoot');
+          expect(mockFillSplitTranslations).toHaveBeenCalledWith(
+            '/app/.next',
+            undefined,
+            2
+          );
+          expect(warnings()).toEqual([expect.stringContaining(id)]);
+        }
+      );
 
       it.each([
         ['app', ['app', 'src/app']],
