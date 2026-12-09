@@ -183,28 +183,65 @@ function parseClientReferenceManifests(
   return Object.keys(manifests).length ? manifests : undefined;
 }
 
-// A route whose manifest cannot be read could load any chunk, so then no
+const STRING = String.raw`"(?:[^"\\]|\\.)*"`;
+const COMPACT_ENTRY = String.raw`(${STRING}):(?:l\[\d+\]|r\([\d,]+\)|\[(?:s\[\d+\],?)*\]),?`;
+const COMPACT_ROUTE = new RegExp(
+  String.raw`\(globalThis\.__RSC_MANIFEST \?\?= \{\}\)\[(${STRING})\]\s*=\s*m\b`,
+  'g'
+);
+const COMPACT_ENTRIES = new RegExp(
+  String.raw`"entryJSFiles":\{((?:${COMPACT_ENTRY})*)\}`,
+  'g'
+);
+
+/**
+ * The entry keys of a manifest in the compact form of next@16.5, without the
+ * chunk lists that its code builds: undefined when the file has another form.
+ */
+function parseCompactManifestEntries(
+  code: string
+): Record<string, ClientReferenceManifest> | undefined {
+  const routes = Array.from(code.matchAll(COMPACT_ROUTE));
+  const entries = Array.from(code.matchAll(COMPACT_ENTRIES));
+  if (routes.length !== 1 || entries.length !== 1) return undefined;
+  const keys = entries[0][1].matchAll(new RegExp(COMPACT_ENTRY, 'g'));
+  return {
+    [JSON.parse(routes[0][1])]: {
+      entryJSFiles: Object.fromEntries(
+        Array.from(keys, ([, key]) => [JSON.parse(key) as string, []])
+      ),
+    },
+  };
+}
+
+// A route whose chunk lists cannot be read could load any chunk, so then no
 // chunk is known to be one page's alone.
-function readRouteManifests(distDir: string): RouteManifest[] | undefined {
+function readRouteManifests(
+  distDir: string
+): { routes: RouteManifest[]; chunksRead: boolean } | undefined {
   const routes: RouteManifest[] = [];
+  let chunksRead = true;
   const files = findJsFiles(path.join(distDir, 'server', 'app')).filter(
     (file) => file.endsWith('_client-reference-manifest.js')
   );
   for (const file of files) {
-    const manifests = parseClientReferenceManifests(
-      fs.readFileSync(file, 'utf8')
-    );
+    const code = fs.readFileSync(file, 'utf8');
+    let manifests = parseClientReferenceManifests(code);
     if (!manifests) {
-      console.warn(
-        unreadableClientReferenceManifestWarning(path.relative(distDir, file))
-      );
-      return undefined;
+      if (chunksRead) {
+        console.warn(
+          unreadableClientReferenceManifestWarning(path.relative(distDir, file))
+        );
+      }
+      chunksRead = false;
+      manifests = parseCompactManifestEntries(code);
+      if (!manifests) return undefined;
     }
     for (const [route, manifest] of Object.entries(manifests)) {
       routes.push({ file, route, manifest });
     }
   }
-  return routes;
+  return { routes, chunksRead };
 }
 
 /**
@@ -342,10 +379,12 @@ function placePageHashes(
   clientHashes: Set<string>,
   filesByHash: Map<string, string[]>
 ): Map<string, string[]> {
-  const routes = readRouteManifests(distDir);
-  if (!routes) return new Map();
+  const read = readRouteManifests(distDir);
+  if (!read) return new Map();
+  const { routes } = read;
   const pageIds = findPageIds(routes, pageSegments.pageExtensions);
   checkSegments(segments, routes, pageIds);
+  if (!read.chunksRead) return new Map();
   // A static page is rendered once, so its seed cannot follow the request's
   // locale.
   const staticRoutes = findStaticRoutes(pageSegments);
