@@ -17,6 +17,7 @@ import { postprocessMintlify } from '../../formats/files/postprocess/mintlify.js
 import { keepUntranslatedPagePaths } from '../../formats/files/postprocess/keepUntranslatedPagePaths.js';
 import { BranchData } from '../../types/branch.js';
 import {
+  getDownloadedBranchId,
   getDownloadedMeta,
   type DownloadMeta,
 } from '../../state/recentDownloads.js';
@@ -164,7 +165,7 @@ export async function postProcessTranslations(
   // re-indents headings nested in JSX and would otherwise move them out from
   // under the anchors placed here.
   if (shouldProcessAnchorIds) {
-    await processAnchorIds(settings, postProcessIncludes);
+    await processAnchorIds(settings, withPagesOfNewAssets);
   }
 
   // Flatten json files into a single file
@@ -208,8 +209,7 @@ function pagesOfDownloadedAssets(
       getRelative
     )
   );
-  // shortcut: a file streamed to disk records no metadata, so a run that downloads only such assets leaves their pages as they are; record its branch to cover it.
-  const branchId = [...getDownloadedMeta().values()].flat()[0]?.branchId;
+  const branchId = getDownloadedBranchId();
   if (assets.size === 0 || !branchId) return pages;
 
   const { entryMap } = readLockfile({ ...settings, _branchId: branchId });
