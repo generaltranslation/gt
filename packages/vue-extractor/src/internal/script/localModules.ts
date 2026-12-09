@@ -11,6 +11,7 @@ import {
   parse as parseModuleImports,
 } from 'es-module-lexer';
 import type { VueExtractionOptions } from '../../types.js';
+import { isNeverReassigned } from '../bindings.js';
 import { parseScriptAst } from './parser.js';
 import { isKnownNonVueGTRuntime } from './runtimeModules.js';
 
@@ -587,7 +588,8 @@ export function createLocalModuleResolver(
     binding: Binding,
     state: DerivedGTState
   ): string | '*' | undefined => {
-    if (!binding.constant || state.bindings.has(binding)) return undefined;
+    if (!isNeverReassigned(binding) || state.bindings.has(binding))
+      return undefined;
     const next = {
       ...state,
       bindings: new Set(state.bindings).add(binding),
@@ -666,7 +668,7 @@ export function createLocalModuleResolver(
       ? state.record.imports.get(namespaceBinding.identifier.name)
       : undefined;
     return namespaceBinding?.kind === 'module' &&
-      namespaceBinding.constant &&
+      isNeverReassigned(namespaceBinding) &&
       imported?.source === 'gt-vue' &&
       imported.importedName === '*' &&
       !namespaceMemberIsWritten(namespaceBinding, exportName)
@@ -700,7 +702,7 @@ export function createLocalModuleResolver(
     const binding = readNodePath(state.record, object)?.scope.getBinding(
       object.name
     );
-    if (!binding || binding.kind !== 'module' || !binding.constant) {
+    if (!binding || binding.kind !== 'module' || !isNeverReassigned(binding)) {
       return undefined;
     }
     const imported = state.record.imports.get(binding.identifier.name);
@@ -884,7 +886,11 @@ export function createLocalModuleResolver(
       const binding = readNodePath(state.record, name.object)?.scope.getBinding(
         name.object.name
       );
-      if (!binding || binding.kind !== 'module' || !binding.constant) {
+      if (
+        !binding ||
+        binding.kind !== 'module' ||
+        !isNeverReassigned(binding)
+      ) {
         return undefined;
       }
       const imported = state.record.imports.get(binding.identifier.name);
@@ -942,7 +948,8 @@ export function createLocalModuleResolver(
         : undefined;
     const expectedImport = expression.type === 'Identifier' ? exportName : '*';
     return (
-      binding?.constant === true &&
+      !!binding &&
+      isNeverReassigned(binding) &&
       imported?.source === 'vue' &&
       imported.importedName === expectedImport &&
       (expectedImport !== '*' || !namespaceMemberIsWritten(binding, exportName))

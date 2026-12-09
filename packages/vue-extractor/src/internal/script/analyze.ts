@@ -4,6 +4,7 @@ import traverseModule, {
   type Scope,
 } from '@babel/traverse';
 import type * as t from '@babel/types';
+import { isNeverReassigned } from '../bindings.js';
 import { processVueStringCall } from '../stringCalls.js';
 import {
   appendTemplatePath,
@@ -632,7 +633,7 @@ function directRequireCanMutate(
 /** Allows export reads while rejecting writes or escape of the namespace object. */
 function isSafeMutableNamespaceBinding(binding: Binding): boolean {
   return (
-    binding.constant &&
+    isNeverReassigned(binding) &&
     binding.referencePaths.every((reference) => {
       const parent = reference.parentPath;
       return Boolean(
@@ -880,7 +881,7 @@ function propagateUncertainTranslationHelperAliases(
       if (!sourcePath) return;
       for (const targetName of collectPatternBindingNames(path.node.id)) {
         const binding = path.scope.getBinding(targetName);
-        if (binding?.constant) {
+        if (binding && isNeverReassigned(binding)) {
           candidates.push({
             binding,
             source: path.node.init,
@@ -1393,7 +1394,7 @@ function materializeLocalExport(
     state,
     new Set()
   );
-  if (!binding.constant) {
+  if (!isNeverReassigned(binding)) {
     return {
       possibleGTComponent,
       possibleStringFunction,
@@ -1862,7 +1863,7 @@ function registerImport(
   state: ScriptState
 ): void {
   const binding = scope.getBinding(localName);
-  if (!binding || binding.constant) {
+  if (!binding || isNeverReassigned(binding)) {
     if (binding) state.bindings.set(binding, value);
     if (
       binding?.scope.block === state.entryProgram &&
@@ -3546,7 +3547,7 @@ function collectPossibleStaticStringMembers(
     }
     if (seenBindings.has(binding)) return result;
     const cacheable =
-      binding.constant && state.parameterSubstitutions.length === 0;
+      isNeverReassigned(binding) && state.parameterSubstitutions.length === 0;
     const remapValues = (
       values: Map<string, Set<string>>,
       from: string,
@@ -4222,7 +4223,7 @@ function collectPossibleStaticStrings(
       state.possibleStaticStringsInProgress.add(binding);
       try {
         const source = getBindingSource(binding);
-        if (source && binding.constant) {
+        if (source && isNeverReassigned(binding)) {
           for (const value of collectPossibleStaticStrings(
             source.expression.node,
             source.expression.scope,
@@ -4274,7 +4275,7 @@ function collectPossibleStaticStrings(
       );
     }
     const source = binding ? getBindingSource(binding) : undefined;
-    if (source && binding?.constant) {
+    if (source && !!binding && isNeverReassigned(binding)) {
       add(
         collectPossibleStaticStrings(
           source.expression.node,
@@ -6055,7 +6056,8 @@ function readContainerWritePolicy(
   }
   if (expression.type !== 'Identifier') return undefined;
   const binding = scope.getBinding(expression.name);
-  if (!binding || seen.has(binding) || !binding.constant) return undefined;
+  if (!binding || seen.has(binding) || !isNeverReassigned(binding))
+    return undefined;
   return readBindingContainerWritePolicy(binding, state, seen);
 }
 
@@ -6587,7 +6589,7 @@ function getBindingSource(
   if (declaration.type !== 'VariableDeclarator') return undefined;
 
   if (declaration.init) {
-    if (!binding.constant) return undefined;
+    if (!isNeverReassigned(binding)) return undefined;
     return {
       expression: { node: declaration.init, scope: binding.path.scope },
       pattern: declaration.id,
@@ -7734,7 +7736,7 @@ function readBindingGTContainerExposure(
     declaration.type === 'VariableDeclarator' &&
     declaration.id.type === 'Identifier' &&
     Boolean(declaration.init) &&
-    binding.constant &&
+    isNeverReassigned(binding) &&
     isSafelyReadContainerBinding(
       binding,
       binding.identifier,
@@ -8003,7 +8005,7 @@ function collectPossibleGTContainerPaths(
     }
     if (seenBindings.has(binding)) return result;
     const cacheable =
-      binding.constant && state.parameterSubstitutions.length === 0;
+      isNeverReassigned(binding) && state.parameterSubstitutions.length === 0;
     const remapCached = (paths: Iterable<string>): void => {
       for (const path of paths) {
         result.add(
@@ -9422,7 +9424,7 @@ function bindingIsDefinitelyNotStringFunction(
 ): boolean {
   if (state.definiteNonStringFunctionBindings.has(binding)) return true;
   if (
-    !binding.constant ||
+    !isNeverReassigned(binding) ||
     seen.has(binding) ||
     state.parameterSubstitutions.length > 0 ||
     state.definiteNonStringFunctionBindingsInProgress.has(binding)
@@ -9561,7 +9563,7 @@ function readStaticTruthiness(
         ? 'truthy'
         : undefined;
     }
-    if (!binding.constant || seen.has(binding)) return undefined;
+    if (!isNeverReassigned(binding) || seen.has(binding)) return undefined;
     if (
       binding.path.isClassDeclaration() ||
       binding.path.isFunctionDeclaration()
@@ -11337,10 +11339,10 @@ function resolveCalledFunction(
     ? state.localCallableBindings.get(binding)
     : undefined;
   if (imported) return imported;
-  if (binding?.path.isFunctionDeclaration() && binding.constant) {
+  if (binding?.path.isFunctionDeclaration() && isNeverReassigned(binding)) {
     return { node: binding.path.node, scope: binding.path.scope };
   }
-  if (!binding || !binding.constant) return undefined;
+  if (!binding || !isNeverReassigned(binding)) return undefined;
   const declaration = binding?.path.node;
   if (declaration?.type !== 'VariableDeclarator' || !declaration.init) {
     return undefined;
@@ -11736,7 +11738,9 @@ function collectArrayEntries(
     const binding = scope.getBinding(expression.name);
     if (!binding) return undefined;
     const cacheable = Boolean(
-      state && binding.constant && state.parameterSubstitutions.length === 0
+      state &&
+      isNeverReassigned(binding) &&
+      state.parameterSubstitutions.length === 0
     );
     if (cacheable && state?.arrayEntries.has(binding)) {
       const cached = state.arrayEntries.get(binding);
@@ -12502,7 +12506,8 @@ function bindingHasOnlyReadonlyContainerUses(
 ): boolean {
   const cached = state.readonlyContainerUses.get(binding);
   if (cached !== undefined) return cached;
-  if (!binding.constant || seen.has(binding)) return seen.has(binding);
+  if (!isNeverReassigned(binding) || seen.has(binding))
+    return seen.has(binding);
   if (state.readonlyContainerUsesInProgress.has(binding)) {
     return seen.has(binding);
   }

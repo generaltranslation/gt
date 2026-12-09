@@ -12,6 +12,7 @@ import {
   formatDiagnosticErrorDetails,
 } from 'generaltranslation/internal';
 import type { VueCompilerOptions } from '../../types.js';
+import { isNeverReassigned } from '../bindings.js';
 import {
   NUXT_CONFIG_FILES,
   VITE_CONFIG_EXTENSIONS,
@@ -671,7 +672,12 @@ function resolveStaticBoolean(
   if (node.type === 'BooleanLiteral') return node.value;
   if (node.type !== 'Identifier') return undefined;
   const binding = scope.getBinding(node.name);
-  if (!binding?.constant || bindingHasMutation(binding) || seen.has(binding)) {
+  if (
+    !binding ||
+    !isNeverReassigned(binding) ||
+    bindingHasMutation(binding) ||
+    seen.has(binding)
+  ) {
     return undefined;
   }
   const declaration = binding.path.node;
@@ -699,7 +705,12 @@ function isDefaultDefineComponentNames(
   }
   if (node.type !== 'Identifier') return false;
   const binding = scope.getBinding(node.name);
-  if (!binding?.constant || bindingHasMutation(binding) || seen.has(binding)) {
+  if (
+    !binding ||
+    !isNeverReassigned(binding) ||
+    bindingHasMutation(binding) ||
+    seen.has(binding)
+  ) {
     return false;
   }
   const declaration = binding.path.node;
@@ -725,7 +736,12 @@ function isDefinitelyEmptyArray(
   if (node.type === 'ArrayExpression') return node.elements.length === 0;
   if (node.type !== 'Identifier') return false;
   const binding = scope.getBinding(node.name);
-  if (!binding?.constant || bindingHasMutation(binding) || seen.has(binding)) {
+  if (
+    !binding ||
+    !isNeverReassigned(binding) ||
+    bindingHasMutation(binding) ||
+    seen.has(binding)
+  ) {
     return false;
   }
   const declaration = binding.path.node;
@@ -904,7 +920,8 @@ function isDefinitelyEmptyNuxtExtends(input: t.Node, scope: Scope): boolean {
   const binding = scope.getBinding(node.name);
   const declaration = binding?.path.node;
   return !!(
-    binding?.constant &&
+    !!binding &&
+    isNeverReassigned(binding) &&
     !bindingHasMutation(binding) &&
     declaration?.type === 'VariableDeclarator' &&
     declaration.init &&
@@ -1007,7 +1024,11 @@ function resolveActiveConfigRoot(
   }
   if (node.type === 'Identifier') {
     const binding = scope.getBinding(node.name);
-    if (!binding?.constant || bindingHasMutation(binding)) {
+    if (
+      !binding ||
+      !isNeverReassigned(binding) ||
+      bindingHasMutation(binding)
+    ) {
       return { ok: false, node };
     }
     if (binding.path.isFunctionDeclaration()) {
@@ -1140,7 +1161,7 @@ function resolveConfigHelperCall(
     globalName,
     nextSeen
   );
-  return !binding.constant && initialValue ? 'dynamic' : initialValue;
+  return !isNeverReassigned(binding) && initialValue ? 'dynamic' : initialValue;
 }
 
 /** Collects Vue plugin calls reachable through the active `plugins` value. */
@@ -1176,7 +1197,7 @@ function collectActiveVuePluginCalls(
         : undefined;
     }
     if (bindingHasMutation(binding)) return node;
-    if (!binding.constant) {
+    if (!isNeverReassigned(binding)) {
       return mayReferenceVuePlugin(
         declaration.init,
         binding.path.scope,
@@ -1360,7 +1381,12 @@ function resolveStaticTruthiness(
   if (node.type !== 'Identifier') return undefined;
   if (node.name === 'undefined' && !scope.getBinding(node.name)) return false;
   const binding = scope.getBinding(node.name);
-  if (!binding?.constant || bindingHasMutation(binding) || seen.has(binding)) {
+  if (
+    !binding ||
+    !isNeverReassigned(binding) ||
+    bindingHasMutation(binding) ||
+    seen.has(binding)
+  ) {
     return undefined;
   }
   const declaration = binding.path.node;
@@ -1492,7 +1518,8 @@ function resolveStaticObject(
     const binding = scope.getBinding(node.name);
     const declaration = binding?.path.node;
     if (
-      !binding?.constant ||
+      !binding ||
+      !isNeverReassigned(binding) ||
       bindingHasMutation(binding) ||
       declaration?.type !== 'VariableDeclarator' ||
       !declaration.init
@@ -1539,7 +1566,8 @@ function resolveStaticString(
   if (node.type !== 'Identifier') return undefined;
   const binding = scope.getBinding(node.name);
   const declaration = binding?.path.node;
-  return binding?.constant &&
+  return !!binding &&
+    isNeverReassigned(binding) &&
     !bindingHasMutation(binding) &&
     declaration?.type === 'VariableDeclarator' &&
     declaration.init
@@ -1558,7 +1586,8 @@ function resolveStaticDelimiters(
   if (node.type === 'Identifier') {
     const binding = scope.getBinding(node.name);
     const declaration = binding?.path.node;
-    return binding?.constant &&
+    return !!binding &&
+      isNeverReassigned(binding) &&
       !bindingHasMutation(binding) &&
       declaration?.type === 'VariableDeclarator' &&
       declaration.init
@@ -1666,7 +1695,9 @@ function resolvePluginVueValue(
       moduleSource,
       nextSeen
     );
-    return !binding.constant && initialValue ? 'dynamic' : initialValue;
+    return !isNeverReassigned(binding) && initialValue
+      ? 'dynamic'
+      : initialValue;
   }
   if (
     (node.type === 'MemberExpression' ||
@@ -1980,7 +2011,7 @@ function resolveKnownConfigConsumer(
     }
     const declaration = binding.path.node;
     if (
-      binding.constant &&
+      isNeverReassigned(binding) &&
       declaration.type === 'VariableDeclarator' &&
       declaration.init
     ) {
