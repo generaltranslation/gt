@@ -2,7 +2,15 @@ import type { KnipConfig } from 'knip';
 
 // Knip applies only the most specific matching workspace config, so per-package overrides spread this base.
 const packageProject = {
-  project: ['**!', '!**/__fixtures__/**', '!**/__tests__/**/fixtures/**'],
+  project: [
+    '**!',
+    '!**/__fixtures__/**',
+    '!**/__tests__/**/fixtures/**',
+    // `!…!` patterns apply in production mode only.
+    '!**/__tests__/**!',
+    '!scripts/**!',
+    '!e2e/**!',
+  ],
 };
 // Overrides add the type-test entry only when the package has type tests, since an entry with no matches is a config hint.
 const packageWorkspace = {
@@ -24,7 +32,7 @@ const config: KnipConfig = {
   },
   workspaces: {
     '.': {
-      project: ['**!', '!tests/seeds/**'],
+      project: ['**', '!tests/seeds/**'],
       // CI runs it from the ignored tests/apps/cli-test-app workspace.
       ignoreBinaries: ['gt'],
       // Pinned at the root to keep one postcss instance across peer-dependency resolutions (#1944).
@@ -42,8 +50,8 @@ const config: KnipConfig = {
     },
     'packages/next': {
       ...packageProject,
-      // Next.js aliases it to its own compiled copy in every bundling layer, so gt-next leaves it external.
-      ignoreDependencies: ['server-only'],
+      // Next.js aliases server-only to its own compiled copy in every bundling layer; src/config.ts loads the compiler with require, which only production mode misses.
+      ignoreDependencies: ['server-only', '@generaltranslation/compiler!'],
     },
     'packages/paraglide-js': {
       ...packageProject,
