@@ -435,6 +435,26 @@ describe('handleMigrate', () => {
     }
   );
 
+  it('migrates a translation removed from the previous translation file as removed', async () => {
+    createProject();
+    const { [icuHash('Save')]: _save, ...withoutSave } = legacyTranslations.fr;
+    writeOutput('fr', serializeTranslations(withoutSave));
+    writeLockfile('version-old', {
+      fr: {
+        postProcessHash: hashStringSync(
+          serializeTranslations(legacyTranslations.fr)
+        ),
+      },
+    });
+    await handleMigrate({} as never, createSettings(), library);
+    const { [treeHash('Save')]: _migratedSave, ...expected } = migratedFr;
+    const content = serializeTranslations(expected);
+    expect(vi.mocked(uploadMigration).mock.calls[0][0].contents.fr).toBe(
+      content
+    );
+    expect(readOutput('fr')).toBe(content);
+  });
+
   it('keeps a carried file that changes while the migration uploads', async () => {
     createProject();
     writeOutput('fr', serializeTranslations(legacyTranslations.fr));

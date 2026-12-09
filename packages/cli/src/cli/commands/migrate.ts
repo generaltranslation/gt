@@ -423,8 +423,8 @@ function getRecord(
 }
 
 /**
- * Takes edits in a local translation file of the previous version over its
- * downloaded translations, so they are migrated rather than lost. Returns, by
+ * Takes an edited local translation file of the previous version in place of
+ * its downloaded translations, so the edits are migrated rather than lost. Returns, by
  * locale, the file as read and the previous hashes whose local value differs
  * from the download.
  */
@@ -455,7 +455,8 @@ function carryLocalEdits(
     ) {
       continue;
     }
-    legacy.translations[locale] = { ...downloaded, ...translations };
+    // Like `gt save-local`, the edited file replaces the stored translation, so removed values stay removed.
+    legacy.translations[locale] = translations;
     edits.set(locale, {
       local,
       hashes: Object.keys(translations).filter(
