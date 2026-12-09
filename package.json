@@ -72,7 +72,7 @@
     "postcss": "^8.5.19",
     "publint": "^0.3.25",
     "size-limit": "^12.1.0",
-    "turbo": "^2.5.3",
+    "turbo": "^2.11.13",
     "tslib": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
