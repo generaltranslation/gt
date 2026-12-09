@@ -167,11 +167,14 @@ export const customGetLocaleUnresolvedWarning = createGtNextDiagnostic({
 
 export const createGTCompilerUnavailableWarning = (type: 'babel' | 'swc') =>
   type === 'swc'
-    ? `gt-next (plugin): The GT swc compiler is compatible with < next@${SWC_PLUGIN_SUPPORT}. Skipping compiler optimizations.`
+    ? createGtNextPluginDiagnostic({
+        severity: 'Warning',
+        whatHappened: `The GT SWC compiler requires next@${SWC_PLUGIN_SUPPORT} or newer`,
+        wayOut: 'Compiler optimizations are skipped for this build',
+        fix: `Update Next.js to ${SWC_PLUGIN_SUPPORT} or newer, or set experimentalCompilerOptions: { type: 'babel' }`,
+      })
     : `gt-next (plugin): The GT babel compiler requires react@${BABEL_PLUGIN_SUPPORT} or newer. Skipping compiler optimizations.`;
 
 export const babelCompilerTurbopackUnavailableWarning =
   `gt-next (plugin): The GT babel compiler is not compatible with Turbopack. ` +
   `To use compiler optimizations with Turbopack, set experimentalCompilerOptions: { type: 'swc' }.`;
-
-export const swcPluginCompatibilityChangeWarning = `gt-next (plugin): The GT swc compiler requires next@${SWC_PLUGIN_SUPPORT} or newer. Update to the latest version of Next.js.`;
