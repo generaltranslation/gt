@@ -54,7 +54,7 @@
     "@generaltranslation/api": "workspace:*",
     "@generaltranslation/format": "workspace:*",
     "@generaltranslation/icu": "workspace:*",
-    "@noble/hashes": "^2.2.0",
+    "@noble/hashes": "^2.4.0",
     "valibot": "catalog:"
   },
   "exports": {

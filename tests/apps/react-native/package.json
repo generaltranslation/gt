@@ -13,25 +13,25 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@formatjs/intl-datetimeformat": "^6.18.2",
-    "@formatjs/intl-displaynames": "^6.8.13",
-    "@formatjs/intl-getcanonicallocales": "^2.5.6",
-    "@formatjs/intl-listformat": "^7.7.13",
-    "@formatjs/intl-locale": "^4.2.13",
-    "@formatjs/intl-numberformat": "^8.15.6",
-    "@formatjs/intl-pluralrules": "^5.4.6",
-    "@formatjs/intl-relativetimeformat": "^11.4.13",
-    "expo": "~54.0.35",
-    "expo-dev-client": "~6.0.21",
-    "expo-status-bar": "~3.0.9",
+    "@formatjs/intl-datetimeformat": "^8.2.2",
+    "@formatjs/intl-displaynames": "^8.0.5",
+    "@formatjs/intl-getcanonicallocales": "^3.4.2",
+    "@formatjs/intl-listformat": "^9.1.2",
+    "@formatjs/intl-locale": "^5.5.2",
+    "@formatjs/intl-numberformat": "^10.1.2",
+    "@formatjs/intl-pluralrules": "^7.1.2",
+    "@formatjs/intl-relativetimeformat": "^13.0.5",
+    "expo": "~58.1.0",
+    "expo-dev-client": "~58.0.22",
+    "expo-status-bar": "~58.0.5",
     "gt-react-native": "workspace:*",
     "react": "19.1.0",
-    "react-native": "0.81.5"
+    "react-native": "0.88.1"
   },
   "devDependencies": {
     "@babel/core": "^7.29.16",
     "@types/react": "^19.3.3",
-    "babel-preset-expo": "~54.0.11",
+    "babel-preset-expo": "~58.0.27",
     "typescript": "^5"
   },
   "engines": {
