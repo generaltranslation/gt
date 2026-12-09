@@ -7,6 +7,7 @@ export function forEachMatchingField(
   document: Record<string, unknown>,
   fields: FieldMatcher[],
   callback: (result: {
+    path: string;
     pointer: string;
     value: unknown;
     parent: Record<string, unknown> | unknown[];
@@ -38,6 +39,7 @@ export function forEachMatchingField(
         if (results && results.length > 0) {
           results.forEach(
             (result: {
+              path: string;
               pointer: string;
               value: unknown;
               parent: Record<string, unknown> | unknown[];
@@ -65,15 +67,53 @@ export function forEachMatchingField(
   }
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** The value `counterpart` holds where `path` points in `document`, matching array items by `_key`. */
+function counterpartValue(
+  document: Record<string, unknown>,
+  counterpart: Record<string, unknown>,
+  path: string
+): unknown {
+  let node: unknown = document;
+  let other: unknown = counterpart;
+  for (const segment of JSONPath.toPathArray(path).slice(1)) {
+    if (Array.isArray(node)) {
+      const item: unknown = node[Number(segment)];
+      const key = isRecord(item) ? item._key : undefined;
+      if (typeof key !== 'string' || !Array.isArray(other)) return undefined;
+      other = other.find(
+        (otherItem) => isRecord(otherItem) && otherItem._key === key
+      );
+      node = item;
+    } else if (isRecord(node) && isRecord(other)) {
+      other = other[segment];
+      node = node[segment];
+    } else {
+      return undefined;
+    }
+    if (other === undefined) return undefined;
+  }
+  return other;
+}
+
+/** Deletes matching fields, or replaces each with the value `keepFrom` holds in the same place. */
 export function deleteMatchingFields(
   documentId: string,
   document: Record<string, unknown>,
-  fields: FieldMatcher[]
+  fields: FieldMatcher[],
+  keepFrom?: Record<string, unknown>
 ): void {
   const arrayRemovals: Array<{ parent: unknown[]; index: number }> = [];
 
   forEachMatchingField(documentId, document, fields, (result) => {
-    if (Array.isArray(result.parent)) {
+    const kept = keepFrom
+      ? counterpartValue(document, keepFrom, result.path)
+      : undefined;
+    if (kept !== undefined) {
+      (result.parent as Record<string, unknown>)[result.parentProperty] = kept;
+    } else if (Array.isArray(result.parent)) {
       arrayRemovals.push({
         parent: result.parent,
         index: Number(result.parentProperty),
