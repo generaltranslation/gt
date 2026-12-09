@@ -103,13 +103,6 @@ const unfinishedSeedError = createMigrateError(
   'Pass the version your project was translated at before with --from-version'
 );
 
-const createUnsavedEditsError = (filePaths: string[]) =>
-  createMigrateError(
-    'Some translation files have changes that were not uploaded',
-    'Run `gt save-local` to upload them to the version they were made for, then run `gt migrate` again',
-    filePaths
-  );
-
 const createLegacySourceNotFoundError = (versionId: string) =>
   createMigrateError(
     `The previous version of your messages (${versionId}) was not found or could not be read`,
@@ -134,6 +127,13 @@ export function resolveLegacyVersion(
   const lockfile = readLockfile({ ...settings, _branchId: branchId });
   const entry = lockfile.entryMap.get(TEMPLATE_FILE_ID);
   if (!entry) return undefined;
+  // A version 2 gt-lock.json records one branch, which --from-branch must name.
+  if (options.fromBranch && !lockfile.originalV1) {
+    const recordedBranchId =
+      readLockfile({ ...settings, _branchId: undefined }).data.branchId ||
+      settings._branchId;
+    if (recordedBranchId !== options.fromBranch) return undefined;
+  }
   return {
     versionId: entry.versionId,
     branchId: branchId ?? (lockfile.data.branchId || undefined),
@@ -145,18 +145,14 @@ async function getBranchHead(
   project: Pick<ProjectHandle, 'queryFiles'>,
   branchId: string | null | undefined
 ): Promise<LegacyVersion | undefined> {
-  try {
-    const [head] = (
-      await project.queryFiles([
-        { fileId: TEMPLATE_FILE_ID, ...(branchId && { branchId }) },
-      ])
-    ).results;
-    return head?.status === 'found' && head.versionId
-      ? { versionId: head.versionId, branchId: head.branchId }
-      : undefined;
-  } catch {
-    return undefined;
-  }
+  const [head] = (
+    await project.queryFiles([
+      { fileId: TEMPLATE_FILE_ID, ...(branchId && { branchId }) },
+    ])
+  ).results;
+  return head?.status === 'found' && head.versionId
+    ? { versionId: head.versionId, branchId: head.branchId }
+    : undefined;
 }
 
 /**
@@ -174,9 +170,21 @@ export async function handleMigrate(
   if (!hasValidCredentials(settings)) return exitSync(1);
 
   const project = requireProject(settings);
-  const legacyVersion =
-    resolveLegacyVersion(options, settings) ??
-    (await getBranchHead(project, options.fromBranch ?? settings._branchId));
+  let legacyVersion: LegacyVersion | undefined;
+  try {
+    legacyVersion =
+      resolveLegacyVersion(options, settings) ??
+      (await getBranchHead(project, options.fromBranch ?? settings._branchId));
+  } catch (error) {
+    return logErrorAndExit(
+      error instanceof UserAuthError
+        ? error.message
+        : workflowFailureMessage(
+            'The latest version of your messages could not be looked up.',
+            error
+          )
+    );
+  }
   if (!legacyVersion) return logErrorAndExit(noLegacyVersionError);
 
   const { files } = await collectFiles(options, settings, library);
@@ -282,10 +290,7 @@ export async function handleMigrate(
       logger.warn(noOutputWarning);
       return migration;
     }
-    const lockSettings = {
-      ...settings,
-      _branchId: legacyVersion.branchId ?? settings._branchId,
-    };
+    const lockSettings = settings;
     const lockEntry = readLockfile(lockSettings).entryMap.get(TEMPLATE_FILE_ID);
     writeOrExit(lockSettings, source.versionId, contents, lockEntry);
     logger.warn(notUploadedWarning);
@@ -307,10 +312,6 @@ export async function handleMigrate(
     }
     lockSettings = { ...settings, _branchId: branchData.currentBranch.id };
     lockEntry = readLockfile(lockSettings).entryMap.get(TEMPLATE_FILE_ID);
-    const edited = findUnsavedEdits(lockSettings, lockEntry);
-    if (edited.length > 0) {
-      return logErrorAndExit(createUnsavedEditsError(edited));
-    }
     const [current] = (
       await project.queryFiles([
         {
@@ -426,33 +427,6 @@ function logMigration(migration: CatalogMigration, total: number): void {
   }
 }
 
-/** Translation files whose content differs from what gt-lock.json recorded for them. */
-function findUnsavedEdits(
-  settings: Settings,
-  lockEntry: DownloadedVersionEntry | undefined
-): string[] {
-  if (!lockEntry || !settings.files?.placeholderPaths.gt) return [];
-  const edited: string[] = [];
-  for (const locale of settings.locales) {
-    const recorded = Object.hasOwn(lockEntry.translations, locale)
-      ? lockEntry.translations[locale].postProcessHash
-      : undefined;
-    const filePath = resolveLocaleFiles(
-      settings.files.placeholderPaths,
-      locale
-    ).gt;
-    if (
-      recorded &&
-      filePath &&
-      fs.existsSync(filePath) &&
-      recorded !== hashStringSync(fs.readFileSync(filePath, 'utf8'))
-    ) {
-      edited.push(filePath);
-    }
-  }
-  return edited;
-}
-
 /**
  * Writes each locale's migrated translations as `gt translate` downloads
  * them, except a file gt-lock.json, as read before the upload, records for
@@ -480,9 +454,8 @@ function writeTranslationFiles(
       if (recorded && lockEntry?.versionId === versionId) continue;
       const local = fs.readFileSync(filePath, 'utf8');
       // A file gt-lock.json does not record may hold edits, such as to an earlier `gt migrate --no-upload`.
-      const edited = recorded
-        ? recorded.postProcessHash !== undefined &&
-          recorded.postProcessHash !== hashStringSync(local)
+      const edited = recorded?.postProcessHash
+        ? recorded.postProcessHash !== hashStringSync(local)
         : local !== content;
       if (edited) {
         logger.warn(createLocalEditsWarning(filePath));

@@ -389,17 +389,45 @@ describe('handleMigrate', () => {
     );
   });
 
-  it('stops before uploading when a recorded translation file has unsaved edits', async () => {
+  it('uploads but keeps a recorded translation file that has unsaved edits', async () => {
     createProject();
     writeOutput('fr', 'edited fr');
     writeLockfile('version-old', {
       fr: { postProcessHash: hashStringSync('downloaded fr') },
     });
-    await expect(
-      handleMigrate({} as never, createSettings(), library)
-    ).rejects.toThrow(/changes that were not uploaded[\s\S]*gt save-local/);
-    expect(uploadMigration).not.toHaveBeenCalled();
+    const warn = vi.spyOn(logger, 'warn');
+    await handleMigrate({} as never, createSettings(), library);
+    expect(uploadMigration).toHaveBeenCalled();
     expect(readOutput('fr')).toBe('edited fr');
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('has changes that were not uploaded')
+    );
+  });
+
+  it('keeps a differing file whose gt-lock.json record has no hash', async () => {
+    createProject();
+    writeOutput('fr', 'corrected fr');
+    writeLockfile('version-old', { fr: {} });
+    await handleMigrate({ upload: false } as never, createSettings(), library);
+    expect(readOutput('fr')).toBe('corrected fr');
+  });
+
+  it('reports why the latest version could not be looked up', async () => {
+    vi.mocked(requireProject).mockReturnValue({
+      queryFiles: vi.fn(async () => {
+        throw new Error('HTTP 401');
+      }),
+    } as never);
+    await expect(
+      handleMigrate(
+        {} as never,
+        createSettings({
+          _versionId: undefined,
+          _branchId: undefined,
+        } as Partial<Settings>),
+        library
+      )
+    ).rejects.toThrow(/exit: .*could not be looked up[\s\S]*HTTP 401/);
   });
 
   it('asks for the version to migrate from when the latest one is an unfinished seed', async () => {
@@ -571,9 +599,16 @@ describe('resolveLegacyVersion', () => {
     ).toEqual({ versionId: 'v-flag', branchId: 'b-flag' });
   });
 
-  it('does not pair --from-branch with the version gt.config.json pins for another branch', () => {
+  it('does not pair --from-branch with a version recorded for another branch', () => {
+    writeLockfile('version-lock', {});
     expect(
       resolveLegacyVersion({ fromBranch: 'branch-other' }, createSettings())
+    ).toBeUndefined();
+    expect(
+      resolveLegacyVersion(
+        { fromBranch: 'branch-other' },
+        createSettings({ _versionId: undefined } as Partial<Settings>)
+      )
     ).toBeUndefined();
   });
 
