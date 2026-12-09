@@ -76,8 +76,10 @@ export class OrgHandle {
       assets,
       UPSERT_ASSETS_BATCH_SIZE,
       async (batch) => {
-        const fields = batch.map(({ content: _, ...asset }) => asset);
-        const contents = batch.map(({ content }) => [base64Content(content)]);
+        const entries = batch.map(({ content, ...asset }) => ({
+          asset,
+          content: base64Content(content),
+        }));
         const uploaded = await uploadContents(
           async (files) =>
             unwrapApiResult(
@@ -88,17 +90,17 @@ export class OrgHandle {
                 },
               })
             ).files,
-          contents,
-          jsonByteLength({ assets: fields }),
+          entries.map(({ content }) => [content]),
+          jsonByteLength({ assets: entries.map(({ asset }) => asset) }),
           options.timeout
         );
         return unwrapApiResult(
           await upsertAssets({
             ...request,
             body: {
-              assets: fields.map((asset, index) => ({
+              assets: entries.map(({ asset, content }) => ({
                 ...asset,
-                ...contentOrUpload(contents[index][0], uploaded[index][0]),
+                ...contentOrUpload(content, uploaded),
               })),
             },
           })

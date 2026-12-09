@@ -2,6 +2,7 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "types": ["node"],
+    "noUncheckedIndexedAccess": true,
     "module": "ESNext",
     "moduleResolution": "bundler",
     "composite": true,

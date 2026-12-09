@@ -598,10 +598,11 @@ function createInvalidPlaceholderError(hole: unknown, keys: string[]): string {
 export function getVariable(hole: unknown): [name: string, value: unknown] {
   const keys =
     typeof hole === 'object' && hole !== null ? Object.keys(hole) : [];
-  if (keys.length !== 1) {
+  const [name] = keys;
+  if (name === undefined || keys.length > 1) {
     throw new Error(createInvalidPlaceholderError(hole, keys));
   }
-  return [keys[0], (hole as Record<string, unknown>)[keys[0]]];
+  return [name, (hole as Record<string, unknown>)[name]];
 }
 
 function choice<UsesDyn extends boolean>(

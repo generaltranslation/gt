@@ -104,6 +104,7 @@ import {
   splitByUploads,
   uploadContents,
   type CreateUploads,
+  type UploadableContent,
 } from '../translate/uploadContents';
 import type {
   FileUpload,
@@ -148,7 +149,9 @@ const fileContent = ({
   base64Content(encodeFileContent(content, fileFormat), fileFormat);
 
 /** A translation's text as the bytes of the file it overwrites. */
-const overwriteContents = ({ content }: TranslationOverwrite) => [
+const overwriteContents = ({
+  content,
+}: TranslationOverwrite): [UploadableContent<string>] => [
   base64Content(encode(content)),
 ];
 
@@ -295,7 +298,7 @@ export class ProjectHandle extends GTRuntime {
   ): Promise<Result[]> {
     const positionByKey = new Map<string, number>();
     const distinct: Selector[] = [];
-    const positions = files.map((file) => {
+    const requests = files.map((file) => {
       const key = JSON.stringify([
         file.fileId,
         file.branchId,
@@ -307,12 +310,20 @@ export class ProjectHandle extends GTRuntime {
         position = distinct.push(file) - 1;
         positionByKey.set(key, position);
       }
-      return position;
+      return { position, locale: file.locale };
     });
     const results = await query(distinct);
-    return positions.map((position, index) => {
+    return requests.map(({ position, locale }) => {
       const result = results[position];
-      const { locale } = files[index];
+      if (!result) {
+        throw new Error(
+          createDiagnosticMessage({
+            source: 'generaltranslation',
+            severity: 'Error',
+            whatHappened: 'The API returned fewer file results than requested',
+          })
+        );
+      }
       return result.locale && locale
         ? { ...result, locale }
         : this.aliasLocale(result);
@@ -882,21 +893,23 @@ export class ProjectHandle extends GTRuntime {
       DEFAULT_BATCH_SIZE,
       async (batch) => {
         const request = this.request(options.timeout);
-        const targets = batch.map(target);
-        const contents = batch.map(overwriteContents);
+        const entries = batch.map((translation) => ({
+          fields: target(translation),
+          contents: overwriteContents(translation),
+        }));
         const uploaded = await uploadContents(
           this.createUploads(request),
-          contents,
-          jsonByteLength({ translations: targets }),
+          entries.map(({ contents }) => contents),
+          jsonByteLength({ translations: entries.map(({ fields }) => fields) }),
           options.timeout
         );
         return unwrapApiResult(
           await overwriteTranslations({
             ...request,
             body: {
-              translations: targets.map((translation, index) => ({
-                ...translation,
-                ...contentOrUpload(contents[index][0], uploaded[index][0]),
+              translations: entries.map(({ fields, contents: [content] }) => ({
+                ...fields,
+                ...contentOrUpload(content, uploaded),
               })),
             },
           })
@@ -922,10 +935,10 @@ export class ProjectHandle extends GTRuntime {
     );
     return {
       ...response,
-      results: response.results.map((item, index) => ({
-        ...item,
-        locale: translations[index].locale,
-      })),
+      results: response.results.map((item, index) => {
+        const translation = translations[index];
+        return translation ? { ...item, locale: translation.locale } : item;
+      }),
     };
   }
 
@@ -1158,25 +1171,25 @@ export class ProjectHandle extends GTRuntime {
       DEFAULT_BATCH_SIZE,
       async (batch) => {
         const request = this.request(options.timeout);
+        const entries = batch.map(({ source }) => {
+          const { content: _, formatMetadata: _metadata, ...fields } = source;
+          return {
+            fields: {
+              ...fields,
+              locale: this.resolveServiceLocale(fields.locale),
+            },
+            contents: sourceContents(source),
+          };
+        });
         const body = {
-          data: batch.map(
-            ({
-              source: { content: _, formatMetadata: _metadata, ...source },
-            }) => ({
-              source: {
-                ...source,
-                locale: this.resolveServiceLocale(source.locale),
-              },
-            })
-          ),
+          data: entries.map(({ fields }) => ({ source: fields })),
           ...(sourceLocale !== undefined && {
             sourceLocale: this.resolveServiceLocale(sourceLocale),
           }),
         };
-        const contents = batch.map(({ source }) => sourceContents(source));
         const uploaded = await uploadContents(
           this.createUploads(request),
-          contents,
+          entries.map(({ contents }) => contents),
           jsonByteLength(body),
           options.timeout
         );
@@ -1185,22 +1198,17 @@ export class ProjectHandle extends GTRuntime {
             ...request,
             body: {
               ...body,
-              data: body.data.map(({ source }, index) => {
-                const [content, formatMetadata] = contents[index];
-                const [contentHash, metadataHash] = uploaded[index];
-                return {
+              data: entries.map(
+                ({ fields, contents: [content, formatMetadata] }) => ({
                   source: {
-                    ...source,
-                    ...contentOrUpload(content, contentHash),
+                    ...fields,
+                    ...contentOrUpload(content, uploaded),
                     ...(formatMetadata && {
-                      formatMetadata: contentOrUpload(
-                        formatMetadata,
-                        metadataHash
-                      ),
+                      formatMetadata: contentOrUpload(formatMetadata, uploaded),
                     }),
                   },
-                };
-              }),
+                })
+              ),
             },
           })
         );
@@ -1272,33 +1280,46 @@ export class ProjectHandle extends GTRuntime {
       DEFAULT_BATCH_SIZE,
       async (batch) => {
         const request = this.request(options.timeout);
-        const data = batch.map(({ source, translations }) => ({
-          source: translationSourceFields(source),
+        const entries = batch.map(({ source, translations }) => ({
+          source: {
+            fields: translationSourceFields(source),
+            content: fileContent(source),
+          },
           translations: translations.map((translation) => ({
-            ...translationFields(translation),
-            locale: this.resolveServiceLocale(translation.locale),
+            fields: {
+              ...translationFields(translation),
+              locale: this.resolveServiceLocale(translation.locale),
+            },
+            content: fileContent(translation),
           })),
         }));
-        const contents = batch.flatMap(translationContents);
         const uploaded = await uploadContents(
           this.createUploads(request),
-          contents,
-          jsonByteLength({ data }),
+          entries.flatMap(({ source, translations }) =>
+            [source, ...translations].map(({ content }) => [content])
+          ),
+          jsonByteLength({
+            data: entries.map(({ source, translations }) => ({
+              source: source.fields,
+              translations: translations.map(({ fields }) => fields),
+            })),
+          }),
           options.timeout
         );
-        let next = 0;
-        const sent = () =>
-          contentOrUpload(contents[next][0], uploaded[next++][0]);
+        const sent = <Fields extends object>({
+          fields,
+          content,
+        }: {
+          fields: Fields;
+          content: UploadableContent<string>;
+        }) => ({ ...fields, ...contentOrUpload(content, uploaded) });
         return unwrapApiResult(
           await uploadTranslations({
             ...request,
             body: {
-              data: data.map(({ source, translations }) => ({
-                source: { ...source, ...sent() },
-                translations: translations.map((translation) => ({
-                  ...translation,
-                  ...sent(),
-                })),
+              data: entries.map(({ source, translations }) => ({
+                source: sent(source),
+                translations: translations.map(sent),
               })),
             },
           })

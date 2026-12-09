@@ -133,8 +133,9 @@ export async function writeInBatches<Item, Result>(
   const rejected = settled.flatMap((outcome) =>
     'reason' in outcome ? [outcome] : []
   );
-  if (rejected.length > 0 && rejected.length === settled.length) {
-    throw rejected[0].reason;
+  const [firstRejected] = rejected;
+  if (firstRejected && rejected.length === settled.length) {
+    throw firstRejected.reason;
   }
   const responses = settled.map(
     (outcome): BatchResults<Result | FailedBatchResult<Result>> => {

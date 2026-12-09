@@ -51,10 +51,10 @@ export type RuntimeTranslateCall = GTCredentials & {
  * Translates entries for a `GTRuntime`, in as many requests as the API's
  * request size limit needs.
  */
-export function translateEntries(
+export function translateEntries<Entries extends TranslateManyEntry[]>(
   call: RuntimeTranslateCall,
-  requests: TranslateManyEntry[]
-): Promise<TranslateManyResult>;
+  requests: [...Entries]
+): Promise<{ [Index in keyof Entries]: TranslationResult }>;
 export function translateEntries(
   call: RuntimeTranslateCall,
   requests: TranslateManyEntry[] | Record<string, TranslateManyEntry>
@@ -130,10 +130,10 @@ export async function translateEntries(
           path: { projectId: call.projectId },
         })
       );
-      return results.map(
-        (result, index) =>
-          [group[index][0], toTranslationResult(result)] as const
-      );
+      return group.flatMap(([hash], index) => {
+        const result = results[index];
+        return result ? [[hash, toTranslationResult(result)] as const] : [];
+      });
     })
   );
   const response: Record<string, TranslationResult> = Object.fromEntries(

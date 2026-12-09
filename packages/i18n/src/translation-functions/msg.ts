@@ -99,13 +99,15 @@ function fromTemplate(
   // The compiler passes `$_hash`, which public options leave out.
   { context, maxChars, requiresReview, $_hash }: MessageTreeMetadata
 ): string | Msg {
+  const [text] = strings;
   if (
+    text !== undefined &&
     holes.length === 0 &&
     context === undefined &&
     maxChars == null &&
     requiresReview !== true
   ) {
-    return strings[0];
+    return text;
   }
   const { tree, values, formats, site } = buildSiteMessage(strings, holes);
   const metadata = { context, maxChars, requiresReview };

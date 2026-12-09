@@ -1,6 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    "noUncheckedIndexedAccess": true,
     "module": "ESNext",
     "target": "ES6",
     "outDir": "./dist",

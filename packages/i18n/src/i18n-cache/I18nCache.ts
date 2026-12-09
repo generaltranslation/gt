@@ -185,14 +185,14 @@ class I18nCache<TranslationValue extends Content = Content> {
   updateTranslations(
     translationsSnapshot: Record<LocaleKey, Record<Hash, TranslationValue>>
   ): void {
-    for (const locale in translationsSnapshot) {
+    for (const [locale, translations] of Object.entries(translationsSnapshot)) {
       const txCache = this.translations.get(locale);
       if (txCache) {
-        txCache.update(translationsSnapshot[locale]);
+        txCache.update(translations);
       } else {
         this.translations.set(
           locale,
-          this.createTranslationsCache(locale, translationsSnapshot[locale])
+          this.createTranslationsCache(locale, translations)
         );
       }
     }
