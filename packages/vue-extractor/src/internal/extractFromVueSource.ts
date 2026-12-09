@@ -996,7 +996,7 @@ function readOpeningTagAttribute(
 ): string | true | undefined {
   let offset = 0;
   while (offset < attributes.length) {
-    while (offset < attributes.length && /\s/.test(attributes[offset])) {
+    while (offset < attributes.length && /\s/.test(attributes.charAt(offset))) {
       offset += 1;
     }
     if (attributes[offset] === '/') {
@@ -1004,19 +1004,25 @@ function readOpeningTagAttribute(
       continue;
     }
     const nameStart = offset;
-    while (offset < attributes.length && !/[\s=]/.test(attributes[offset])) {
+    while (
+      offset < attributes.length &&
+      !/[\s=]/.test(attributes.charAt(offset))
+    ) {
       offset += 1;
     }
     const name = attributes.slice(nameStart, offset);
     if (!name) break;
 
-    while (offset < attributes.length && /\s/.test(attributes[offset])) {
+    while (offset < attributes.length && /\s/.test(attributes.charAt(offset))) {
       offset += 1;
     }
     let value: string | true = true;
     if (attributes[offset] === '=') {
       offset += 1;
-      while (offset < attributes.length && /\s/.test(attributes[offset])) {
+      while (
+        offset < attributes.length &&
+        /\s/.test(attributes.charAt(offset))
+      ) {
         offset += 1;
       }
       const quote = attributes[offset];
@@ -1030,7 +1036,10 @@ function readOpeningTagAttribute(
         if (attributes[offset] === quote) offset += 1;
       } else {
         const valueStart = offset;
-        while (offset < attributes.length && !/\s/.test(attributes[offset])) {
+        while (
+          offset < attributes.length &&
+          !/\s/.test(attributes.charAt(offset))
+        ) {
           offset += 1;
         }
         value = attributes.slice(valueStart, offset);
