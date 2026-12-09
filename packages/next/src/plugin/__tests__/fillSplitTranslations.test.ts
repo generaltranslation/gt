@@ -685,7 +685,9 @@ const m = {"moduleLoading":{"prefix":""},"clientModules":{"[project]/apps/web/ap
 `;
   const SPACED_COMPACT_MANIFEST = COMPACT_MANIFEST.replace(/":(?=\S)/g, '": ')
     .replace(/,(?=["s\d])/g, ', ')
-    .replace('"entryJSFiles": {', '"entryJSFiles": { ');
+    .replace('"entryJSFiles": {', '"entryJSFiles": { ')
+    .replace('const m =', 'const manifest =')
+    .replace('= m;', '= manifest;');
 
   it.each([
     [

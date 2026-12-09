@@ -183,8 +183,8 @@ function parseClientReferenceManifests(
 const STRING = String.raw`"(?:[^"\\]|\\.)*"`;
 const COMPACT_ENTRY = String.raw`(${STRING})\s*:\s*(?:l\[\d+\]|r\([\d,\s]+\)|\[\s*(?:s\[\d+\]\s*(?:,\s*)?)*\])\s*(?:,\s*)?`;
 const COMPACT_ROUTE = new RegExp(
-  String.raw`\(\s*globalThis\.__RSC_MANIFEST\s*\?\?=\s*\{\s*\}\s*\)\s*\[\s*(${STRING})\s*\]\s*=\s*m\b`,
-  'g'
+  String.raw`\(\s*globalThis\.__RSC_MANIFEST\s*\?\?=\s*\{\s*\}\s*\)\s*\[\s*(${STRING})\s*\]\s*=\s*[\p{ID_Start}$_][\p{ID_Continue}$]*`,
+  'gu'
 );
 const COMPACT_ENTRIES = new RegExp(
   String.raw`"entryJSFiles"\s*:\s*\{\s*((?:${COMPACT_ENTRY})*)\}`,
