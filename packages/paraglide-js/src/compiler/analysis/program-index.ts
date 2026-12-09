@@ -9,6 +9,7 @@ import {
 import { visitorKeys } from 'oxc-parser';
 import {
   forEachNode,
+  lastStartingBy,
   parsedEnd,
   parsedRange,
   parsedStart,
@@ -19,18 +20,10 @@ import {
 import {
   resolveNames,
   UnsupportedSyntax,
-  type DefinitionType,
+  type ResolvedDefinition,
 } from './name-resolver.js';
 
-export type Definition = {
-  type: DefinitionType;
-  /** The import specifier, the function or the declarator. */
-  node: Node;
-  /** The declared identifier. */
-  name: Node;
-  /** The `VariableDeclaration` or `ImportDeclaration`. */
-  parent: Node | undefined;
-};
+export type Definition = ResolvedDefinition;
 
 export type Variable = {
   name: string;
@@ -227,26 +220,6 @@ function pathTo(root: Node, target: Node, prune: boolean): Node[] | undefined {
   };
 
   return visit(root) ? path : undefined;
-}
-
-/** The index of the last of `nodes` that starts at or before `position`; -1 if none does. */
-function lastStartingBy(
-  nodes: readonly (Node | null)[],
-  position: number
-): number {
-  let low = 0;
-  let high = nodes.length;
-
-  while (low < high) {
-    const middle = (low + high) >> 1;
-    const node = nodes[middle];
-    const startsBy = !node || parsedStart(node) <= position;
-
-    if (startsBy) low = middle + 1;
-    else high = middle;
-  }
-
-  return low - 1;
 }
 
 /** Each `range` that repeats `start` and `end`: a third of a program's memory, when it was parsed with ranges. */

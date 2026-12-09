@@ -135,8 +135,8 @@ function holds(node: Node, start: number, end: number): boolean {
   return parsedStart(node) <= start && end <= parsedEnd(node);
 }
 
-/** Of `nodes` in source order, the index of the last that starts by `start`: the only one that can hold a node there. */
-function lastStartingBy(
+/** Of `nodes` in source order, the index of the last that starts by `start`: the only one that can hold a node there. -1 if none does. */
+export function lastStartingBy(
   nodes: ReadonlyArray<Node | null>,
   start: number
 ): number {

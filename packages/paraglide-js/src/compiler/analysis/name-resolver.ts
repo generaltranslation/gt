@@ -30,7 +30,9 @@ export type ResolvedDefinition = {
   type: DefinitionType;
   /** The declared identifier, or a string enum member's literal. */
   name: Node;
+  /** The import specifier, the function or the declarator. */
   node: Node;
+  /** The `VariableDeclaration` or `ImportDeclaration`. */
   parent: Node | undefined;
 };
 
