@@ -34,6 +34,7 @@ import {
   type LegacyVersion,
 } from '../../migrate/downloadLegacyCatalog.js';
 import {
+  getSeedVersionId,
   serializeTranslations,
   uploadMigration,
   uploadMissingLocales,
@@ -96,6 +97,18 @@ const notUploadedFailedWarning = createMigrateWarning(
   'The migrated translations were not uploaded',
   'Check the warnings above, then run `gt migrate` again before `gt translate`'
 );
+
+const unfinishedSeedError = createMigrateError(
+  'The latest version on this branch is from an earlier `gt migrate` that did not finish',
+  'Pass the version your project was translated at before with --from-version'
+);
+
+const createUnsavedEditsError = (filePaths: string[]) =>
+  createMigrateError(
+    'Some translation files have changes that were not uploaded',
+    'Run `gt save-local` to upload them to the version they were made for, then run `gt migrate` again',
+    filePaths
+  );
 
 const createLegacySourceNotFoundError = (versionId: string) =>
   createMigrateError(
@@ -171,6 +184,9 @@ export async function handleMigrate(
   if (!source) {
     logger.info('No messages were found, so there is nothing to migrate.');
     return undefined;
+  }
+  if (legacyVersion.versionId === getSeedVersionId(source.versionId)) {
+    return logErrorAndExit(unfinishedSeedError);
   }
   if (source.versionId === legacyVersion.versionId) {
     logger.info(
@@ -291,6 +307,10 @@ export async function handleMigrate(
     }
     lockSettings = { ...settings, _branchId: branchData.currentBranch.id };
     lockEntry = readLockfile(lockSettings).entryMap.get(TEMPLATE_FILE_ID);
+    const edited = findUnsavedEdits(lockSettings, lockEntry);
+    if (edited.length > 0) {
+      return logErrorAndExit(createUnsavedEditsError(edited));
+    }
     const [current] = (
       await project.queryFiles([
         {
@@ -404,6 +424,33 @@ function logMigration(migration: CatalogMigration, total: number): void {
       );
     }
   }
+}
+
+/** Translation files whose content differs from what gt-lock.json recorded for them. */
+function findUnsavedEdits(
+  settings: Settings,
+  lockEntry: DownloadedVersionEntry | undefined
+): string[] {
+  if (!lockEntry || !settings.files?.placeholderPaths.gt) return [];
+  const edited: string[] = [];
+  for (const locale of settings.locales) {
+    const recorded = Object.hasOwn(lockEntry.translations, locale)
+      ? lockEntry.translations[locale].postProcessHash
+      : undefined;
+    const filePath = resolveLocaleFiles(
+      settings.files.placeholderPaths,
+      locale
+    ).gt;
+    if (
+      recorded &&
+      filePath &&
+      fs.existsSync(filePath) &&
+      recorded !== hashStringSync(fs.readFileSync(filePath, 'utf8'))
+    ) {
+      edited.push(filePath);
+    }
+  }
+  return edited;
 }
 
 /**

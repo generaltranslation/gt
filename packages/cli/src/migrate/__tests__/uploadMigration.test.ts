@@ -252,6 +252,18 @@ describe('uploadMissingLocales', () => {
     expect(calls).toEqual([['translations', ['version-new:de']]]);
   });
 
+  it('returns only the locales that uploaded', async () => {
+    const { project } = createProject({
+      translations: { 'version-new:de': 'failed' },
+    });
+    expect(
+      await uploadMissingLocales(
+        upload(project, { completeLocales: ['fr', 'de'] })
+      )
+    ).toEqual(['fr']);
+    expect(getWarnings()).toHaveLength(1);
+  });
+
   it('uploads nothing without a complete locale', async () => {
     const { project } = createProject();
     expect(

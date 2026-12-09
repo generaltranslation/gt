@@ -14,6 +14,7 @@ import { handleMigrate, resolveLegacyVersion } from '../migrate.js';
 import { collectFiles } from '../../../formats/files/collectFiles.js';
 import { requireProject } from '../../../utils/api.js';
 import {
+  getSeedVersionId,
   serializeTranslations,
   uploadMigration,
   uploadMissingLocales,
@@ -386,6 +387,38 @@ describe('handleMigrate', () => {
         },
       ])
     );
+  });
+
+  it('stops before uploading when a recorded translation file has unsaved edits', async () => {
+    createProject();
+    writeOutput('fr', 'edited fr');
+    writeLockfile('version-old', {
+      fr: { postProcessHash: hashStringSync('downloaded fr') },
+    });
+    await expect(
+      handleMigrate({} as never, createSettings(), library)
+    ).rejects.toThrow(/changes that were not uploaded[\s\S]*gt save-local/);
+    expect(uploadMigration).not.toHaveBeenCalled();
+    expect(readOutput('fr')).toBe('edited fr');
+  });
+
+  it('asks for the version to migrate from when the latest one is an unfinished seed', async () => {
+    createProject({
+      head: {
+        versionId: getSeedVersionId('version-new'),
+        branchId: 'branch-main',
+      },
+    });
+    await expect(
+      handleMigrate(
+        {} as never,
+        createSettings({
+          _versionId: undefined,
+          _branchId: undefined,
+        } as Partial<Settings>),
+        library
+      )
+    ).rejects.toThrow(/earlier `gt migrate` that did not finish/);
   });
 
   it('writes nothing and uploads nothing in a dry run', async () => {

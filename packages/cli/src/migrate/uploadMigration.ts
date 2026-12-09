@@ -55,6 +55,16 @@ function failures(results: { status: string; error?: unknown }[]): string[] {
     .map((result) => (result.error ? String(result.error) : ''));
 }
 
+/** The locales whose upload did not succeed, from results in request order. */
+function failedLocales(
+  locales: string[],
+  results: { status: string }[]
+): string[] {
+  return locales.filter(
+    (_locale, index) => results[index]?.status !== 'succeeded'
+  );
+}
+
 function reportFailures(fileName: string, details: string[]): void {
   const reasons = details.filter(Boolean);
   logger.warn(createUploadFailedWarning(reasons));
@@ -181,10 +191,24 @@ export async function uploadMissingLocales(
     (_locale, index) => results[index]?.status === 'not_found'
   );
   if (missing.length === 0) return [];
-  const failed = await uploadTranslations(upload, source.versionId, missing);
+  const branchId = upload.branchData.currentBranch.id;
+  const uploaded = await upload.project.uploadTranslations([
+    {
+      source: { ...source, branchId },
+      translations: missing.map((locale) => ({
+        fileName: source.fileName,
+        fileFormat: source.fileFormat,
+        fileId: source.fileId,
+        versionId: source.versionId,
+        branchId,
+        locale,
+        content: upload.contents[locale],
+      })),
+    },
+  ]);
+  const failed = failedLocales(missing, uploaded.results);
   if (failed.length > 0) {
-    reportFailures(source.fileName, failed);
-    return [];
+    reportFailures(source.fileName, failures(uploaded.results));
   }
-  return missing;
+  return missing.filter((locale) => !failed.includes(locale));
 }
