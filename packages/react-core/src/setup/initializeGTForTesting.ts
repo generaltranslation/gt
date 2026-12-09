@@ -31,7 +31,7 @@ export function initializeGTForTesting(
     timeZone,
     locale,
     translations = {},
-    // Left out from JavaScript, the config gets the error of one with no default locale.
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Left out from JavaScript, the config gets the error of one with no default locale.
   } = config ?? ({} as InitializeGTForTestingParams);
   // Hooks read the store below when there is no provider, as in a client-rendered app.
   const i18nConfig = initializeI18nConfig(

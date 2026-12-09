@@ -103,7 +103,7 @@ export function readProcessGroups(
 ): { group: number; foreground: number } | undefined {
   if (platform === 'win32') return undefined;
   try {
-    let fields: string[];
+    let fields: [group: string | undefined, foreground: string | undefined];
     if (platform === 'linux') {
       // Fields after the command name: state ppid pgrp session tty tpgid ...
       const stat = readFileSync('/proc/self/stat', 'utf8');
@@ -116,9 +116,11 @@ export function readProcessGroups(
         { encoding: 'utf8', timeout: OS_CHECK_TIMEOUT_MS }
       );
       if (result.status !== 0) return undefined;
-      fields = result.stdout.trim().split(/\s+/);
+      const [pgid, tpgid] = result.stdout.trim().split(/\s+/);
+      fields = [pgid, tpgid];
     }
-    const [group, foreground] = fields.map(Number);
+    const group = Number(fields[0]);
+    const foreground = Number(fields[1]);
     return group > 0 && foreground > 0 ? { group, foreground } : undefined;
   } catch {
     return undefined;

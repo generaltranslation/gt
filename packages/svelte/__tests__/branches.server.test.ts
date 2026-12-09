@@ -8,10 +8,10 @@ import Harness from './fixtures/Harness.svelte';
 import NestedBranches from './fixtures/NestedBranches.svelte';
 import StatusBranch from './fixtures/StatusBranch.svelte';
 import UndefinedBranch from './fixtures/UndefinedBranch.svelte';
-import { hashesOf, setupGT, withoutComments } from './helpers';
+import { hashOf, setupGT, withoutComments } from './helpers';
 
-const [statusHash] = hashesOf('StatusBranch.svelte');
-const [nestedHash] = hashesOf('NestedBranches.svelte');
+const statusHash = hashOf('StatusBranch.svelte');
+const nestedHash = hashOf('NestedBranches.svelte');
 
 /** Rendered body with Svelte's hydration comments removed. */
 function html(props: Record<string, unknown>): string {

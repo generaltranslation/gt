@@ -1430,14 +1430,15 @@ function materializeRecoveredOrdinaryResolution(
   state: ScriptState,
   preserveLocalIdentity = false
 ): MaterializedLocalExport | undefined {
+  const [target, otherTarget] = resolution.recoveredTargets ?? [];
   if (
     resolution.hasGTSourceReference ||
     resolution.gtExportName ||
-    resolution.recoveredTargets?.length !== 1
+    target === undefined ||
+    otherTarget !== undefined
   ) {
     return undefined;
   }
-  const target = resolution.recoveredTargets[0];
   if (target.type === 'ordinary-external') return {};
   if (target.type === 'external' || target.type === 'external-namespace') {
     return target.source === 'vue'
@@ -2924,7 +2925,7 @@ function remapDirectRestPaths<T>(
   for (const [path, value] of source) {
     if (path === localName || !path.startsWith(`${localName}.`)) continue;
     const suffix = path.slice(localName.length + 1);
-    const [first, ...restPath] = suffix.split('.');
+    const [first = '', ...restPath] = suffix.split('.');
     if (rest.type === 'object') {
       if (!rest.excluded.has(first) && !rest.hasDynamicExclusion) {
         result.set(path, value);
@@ -3021,7 +3022,7 @@ function collectRestPatternMemberCandidates(
   );
   return candidates.flatMap((candidate) => {
     const suffix = candidate.name.slice(localName.length + 1);
-    const [first, ...restPath] = suffix.split('.');
+    const [first = '', ...restPath] = suffix.split('.');
     if (rest.type === 'object') {
       return rest.excluded.has(first)
         ? []
@@ -3702,7 +3703,7 @@ function collectPossibleStaticStringMembers(
         const knownMembers = new Set(
           [...result.keys()]
             .filter((path) => path.startsWith(`${name}.`))
-            .map((path) => path.slice(name.length + 1).split('.', 1)[0])
+            .flatMap((path) => path.slice(name.length + 1).split('.', 1))
         );
         for (const key of knownMembers) {
           const remapped = new Map<string, Set<string>>();
@@ -6296,7 +6297,7 @@ function readParameterSubstitution(
     index >= 0;
     index -= 1
   ) {
-    const value = state.parameterSubstitutions[index].get(binding);
+    const value = state.parameterSubstitutions[index]?.get(binding);
     if (value) return value;
   }
   return undefined;
@@ -6596,8 +6597,8 @@ function getBindingSource(
     };
   }
 
-  if (binding.constantViolations.length !== 1) return undefined;
-  const violation = binding.constantViolations[0];
+  const [violation, otherViolation] = binding.constantViolations;
+  if (violation === undefined || otherViolation !== undefined) return undefined;
   if (
     !violation.isAssignmentExpression() ||
     violation.node.operator !== '=' ||
@@ -7727,12 +7728,14 @@ function readBindingGTContainerExposure(
     if (finalHasGT === false) result.containers.clear();
   }
   const declaration = binding.path.node;
+  const [onlySource, otherSource] = sources;
   if (
     replayPaths !== null &&
     !replayBindingRetainsUnsafeIdentity(binding, state) &&
     result.containers.size > 0 &&
     mutationPaths.size === 0 &&
-    sources.length === 1 &&
+    onlySource !== undefined &&
+    otherSource === undefined &&
     declaration.type === 'VariableDeclarator' &&
     declaration.id.type === 'Identifier' &&
     Boolean(declaration.init) &&
@@ -7745,8 +7748,8 @@ function readBindingGTContainerExposure(
       state
     ) &&
     componentContainerShapeIsKnown(
-      sources[0].node,
-      sources[0].scope,
+      onlySource.node,
+      onlySource.scope,
       state,
       new Set(),
       Number.POSITIVE_INFINITY
@@ -11130,8 +11133,7 @@ function objectGetterMayProduceComponent(
 ): boolean {
   const object = resolveObjectExpression(node, scope, new Set());
   if (!object) return false;
-  for (let index = object.node.properties.length - 1; index >= 0; index -= 1) {
-    const property = object.node.properties[index];
+  for (const property of [...object.node.properties].reverse()) {
     if (property.type === 'SpreadElement') continue;
     if (readResolvedPropertyKey(property, object.scope, state) !== key) {
       continue;
@@ -11155,8 +11157,7 @@ function objectGetterMayProduceStringFunction(
 ): boolean {
   const object = resolveObjectExpression(node, scope, new Set());
   if (!object) return false;
-  for (let index = object.node.properties.length - 1; index >= 0; index -= 1) {
-    const property = object.node.properties[index];
+  for (const property of [...object.node.properties].reverse()) {
     if (property.type === 'SpreadElement') continue;
     if (readResolvedPropertyKey(property, object.scope, state) !== key) {
       continue;

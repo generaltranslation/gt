@@ -162,10 +162,10 @@ describe('<T> (RSC) id-tagging wiring', () => {
       _renderPreparedT: spy,
     });
     expect(spy).toHaveBeenCalledOnce();
-    const arg = spy.mock.calls[0][0];
+    const hash = spy.mock.lastCall?.[0].hash;
     // the original bug: this was `undefined`
-    expect(typeof arg.hash).toBe('string');
-    expect((arg.hash as string).length).toBeGreaterThan(0);
+    expect(typeof hash).toBe('string');
+    expect((hash as string).length).toBeGreaterThan(0);
   });
 
   it('passes no hash (pays nothing) when id-tagging is disabled', async () => {
@@ -178,8 +178,8 @@ describe('<T> (RSC) id-tagging wiring', () => {
       _locale: 'en',
       _renderPreparedT: spy,
     });
-    const arg = spy.mock.calls[0][0];
-    expect(arg.hash).toBeUndefined();
+    expect(spy).toHaveBeenCalledOnce();
+    expect(spy.mock.lastCall?.[0].hash).toBeUndefined();
   });
 
   it('reuses a precomputed _hash on !shouldTranslate when enabled and drops it when disabled', async () => {
@@ -194,7 +194,7 @@ describe('<T> (RSC) id-tagging wiring', () => {
       _locale: 'en',
       _renderPreparedT: enabledSpy,
     });
-    expect(enabledSpy.mock.calls[0][0].hash).toBe('precomputed-rsc');
+    expect(enabledSpy.mock.lastCall?.[0].hash).toBe('precomputed-rsc');
 
     cfg.tagIds = false;
     const disabledSpy = vi.fn((_p: Record<string, unknown>) => null);
@@ -205,7 +205,8 @@ describe('<T> (RSC) id-tagging wiring', () => {
       _locale: 'en',
       _renderPreparedT: disabledSpy,
     });
-    expect(disabledSpy.mock.calls[0][0].hash).toBeUndefined();
+    expect(disabledSpy).toHaveBeenCalledOnce();
+    expect(disabledSpy.mock.lastCall?.[0].hash).toBeUndefined();
   });
 });
 

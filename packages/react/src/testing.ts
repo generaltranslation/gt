@@ -36,8 +36,8 @@ export { initializeGT };
 export async function initializeGTSPA(
   config: InitializeGTSPAParams
 ): Promise<void> {
-  // Left out from JavaScript, the config gets the error of one with no default locale.
   const { defaultLocale, customMapping, timeZone } =
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Left out from JavaScript, the config gets the error of one with no default locale.
     config ?? ({} as InitializeGTSPAParams);
   initializeGT({ defaultLocale, customMapping, timeZone });
 }

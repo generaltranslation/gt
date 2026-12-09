@@ -391,7 +391,7 @@ function withoutQuotedInput(message: string): string {
   if (quote === -1) return message;
   let end = quote;
   if (message.slice(0, end).endsWith('...')) end -= 3;
-  while (end > 0 && /\s/.test(message[end - 1])) end--;
+  while (end > 0 && /\s/.test(message[end - 1]!)) end--;
   if (message[end - 1] === ',') end--;
   return message.slice(0, end);
 }

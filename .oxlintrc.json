@@ -746,7 +746,8 @@
       "excludeFiles": ["**/__tests__/**", "**/__mocks__/**"],
       "rules": {
         "typescript/no-unnecessary-type-assertion": "error",
-        "typescript/no-floating-promises": "error"
+        "typescript/no-floating-promises": "error",
+        "typescript/no-unnecessary-condition": "error"
       }
     },
     {

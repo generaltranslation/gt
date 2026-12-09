@@ -312,7 +312,17 @@ export class ProjectHandle extends GTRuntime {
     const results = await query(distinct);
     return positions.map((position, index) => {
       const result = results[position];
-      const { locale } = files[index];
+      if (!result) {
+        throw new Error(
+          createDiagnosticMessage({
+            source: 'generaltranslation',
+            severity: 'Error',
+            whatHappened: 'The API returned fewer file results than requested',
+          })
+        );
+      }
+      // `positions` is mapped from `files`.
+      const { locale } = files[index]!;
       return result.locale && locale
         ? { ...result, locale }
         : this.aliasLocale(result);
@@ -896,7 +906,8 @@ export class ProjectHandle extends GTRuntime {
             body: {
               translations: targets.map((translation, index) => ({
                 ...translation,
-                ...contentOrUpload(contents[index][0], uploaded[index][0]),
+                // The three lists are mapped from one batch.
+                ...contentOrUpload(contents[index]![0]!, uploaded[index]![0]),
               })),
             },
           })
@@ -922,10 +933,10 @@ export class ProjectHandle extends GTRuntime {
     );
     return {
       ...response,
-      results: response.results.map((item, index) => ({
-        ...item,
-        locale: translations[index].locale,
-      })),
+      results: response.results.map((item, index) => {
+        const translation = translations[index];
+        return translation ? { ...item, locale: translation.locale } : item;
+      }),
     };
   }
 
@@ -1186,8 +1197,9 @@ export class ProjectHandle extends GTRuntime {
             body: {
               ...body,
               data: body.data.map(({ source }, index) => {
-                const [content, formatMetadata] = contents[index];
-                const [contentHash, metadataHash] = uploaded[index];
+                // The three lists are mapped from one batch.
+                const [content, formatMetadata] = contents[index]!;
+                const [contentHash, metadataHash] = uploaded[index]!;
                 return {
                   source: {
                     ...source,
@@ -1288,7 +1300,8 @@ export class ProjectHandle extends GTRuntime {
         );
         let next = 0;
         const sent = () =>
-          contentOrUpload(contents[next][0], uploaded[next++][0]);
+          // Called once per content, in the order `contents` lists them.
+          contentOrUpload(contents[next]![0]!, uploaded[next++]![0]);
         return unwrapApiResult(
           await uploadTranslations({
             ...request,

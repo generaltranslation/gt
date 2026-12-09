@@ -155,7 +155,7 @@ class I18nCache<TranslationValue extends Content = Content> {
 
   private createTranslationsCache(
     locale: LocaleKey,
-    init: Record<Hash, TranslationValue>
+    init: Record<Hash, TranslationValue> | null | undefined
   ): TranslationsCache<TranslationValue> {
     return new TranslationsCache<TranslationValue>({
       init,
@@ -186,13 +186,15 @@ class I18nCache<TranslationValue extends Content = Content> {
     translationsSnapshot: Record<LocaleKey, Record<Hash, TranslationValue>>
   ): void {
     for (const locale in translationsSnapshot) {
+      // `locale` is one of the snapshot's own keys.
+      const translations = translationsSnapshot[locale]!;
       const txCache = this.translations.get(locale);
       if (txCache) {
-        txCache.update(translationsSnapshot[locale]);
+        txCache.update(translations);
       } else {
         this.translations.set(
           locale,
-          this.createTranslationsCache(locale, translationsSnapshot[locale])
+          this.createTranslationsCache(locale, translations)
         );
       }
     }

@@ -98,7 +98,8 @@ export class OrgHandle {
             body: {
               assets: fields.map((asset, index) => ({
                 ...asset,
-                ...contentOrUpload(contents[index][0], uploaded[index][0]),
+                // The three lists are mapped from one batch.
+                ...contentOrUpload(contents[index]![0]!, uploaded[index]![0]),
               })),
             },
           })

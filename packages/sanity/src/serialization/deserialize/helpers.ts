@@ -31,8 +31,9 @@ export const preprocess = (html: string): string => {
     `<p>${html}</p>`,
     blockContentType
   ) as PortableTextTextBlock<PortableTextSpan>[];
-  if (!intermediateBlocks.length) {
+  const firstSpan = intermediateBlocks[0]?.children[0];
+  if (!firstSpan) {
     throw new Error(`Error parsing string '${html}'`);
   }
-  return intermediateBlocks[0].children[0].text;
+  return firstSpan.text;
 };

@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  assert,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import type { StructureBuilder } from 'sanity/structure';
 import { pluginConfig } from '../../adapter/core';
 import { gtStructureItems } from '../localizedStructure';
@@ -60,12 +68,15 @@ describe('gtStructureItems', () => {
     const items = gtStructureItems(createBuilderSpy()).map(unwrap);
 
     expect(items).toHaveLength(1);
-    expect(items[0].id).toBe('gt-landingPage');
-    expect(items[0].title).toBe('landingPage');
+    expect(items[0]).toMatchObject({
+      id: 'gt-landingPage',
+      title: 'landingPage',
+    });
   });
 
   it('gives each target locale its own pane, plus the source', () => {
     const [item] = gtStructureItems(createBuilderSpy()).map(unwrap);
+    assert(item);
     const locales = (unwrap(item.child).items as Node[]).map(unwrap);
 
     expect(locales.map((pane) => pane.id)).toEqual([
@@ -76,15 +87,16 @@ describe('gtStructureItems', () => {
     ]);
     // Same label helper the plugin gives @sanity/document-internationalization,
     // so a locale reads identically wherever it appears in the Studio.
-    expect(locales[2].title).toContain('Japanese');
-    expect(locales[2].title).toContain('ja-JP');
-    expect(locales[2].title).toMatch(/^landingPage in /);
+    expect(locales[2]?.title).toContain('Japanese');
+    expect(locales[2]?.title).toContain('ja-JP');
+    expect(locales[2]?.title).toMatch(/^landingPage in /);
   });
 
   it('treats a document with no language field as the source', () => {
     const [item] = gtStructureItems(createBuilderSpy()).map(unwrap);
+    assert(item);
     const locales = (unwrap(item.child).items as Node[]).map(unwrap);
-    const sourceList = unwrap(locales[0].child);
+    const sourceList = unwrap(locales[0]?.child);
 
     expect(sourceList.filter).toBe(
       '_type == $type && (!defined(language) || language == $locale)'
@@ -97,8 +109,9 @@ describe('gtStructureItems', () => {
 
   it('filters a target pane to that locale only', () => {
     const [item] = gtStructureItems(createBuilderSpy()).map(unwrap);
+    assert(item);
     const locales = (unwrap(item.child).items as Node[]).map(unwrap);
-    const japanese = unwrap(locales[2].child);
+    const japanese = unwrap(locales[2]?.child);
 
     expect(japanese.filter).toBe('_type == $type && language == $locale');
     expect(japanese.params).toEqual({ type: 'landingPage', locale: 'ja-JP' });
@@ -109,9 +122,10 @@ describe('gtStructureItems', () => {
     vi.spyOn(pluginConfig, 'getLanguageField').mockReturnValue('lang');
 
     const [item] = gtStructureItems(createBuilderSpy()).map(unwrap);
+    assert(item);
     const locales = (unwrap(item.child).items as Node[]).map(unwrap);
 
-    expect(unwrap(locales[2].child).filter).toBe(
+    expect(unwrap(locales[2]?.child).filter).toBe(
       '_type == $type && lang == $locale'
     );
   });

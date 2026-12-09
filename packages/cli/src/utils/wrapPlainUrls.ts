@@ -72,8 +72,7 @@ export function wrapPlainUrls(content: string): string {
 
   // Apply replacements in reverse order to preserve positions
   let result = content;
-  for (let i = replacements.length - 1; i >= 0; i--) {
-    const { start, end, url } = replacements[i];
+  for (const { start, end, url } of replacements.reverse()) {
     result = result.slice(0, start) + `[${url}](${url})` + result.slice(end);
   }
 

@@ -550,6 +550,13 @@ export class BaseCLI {
         const {
           results: [job],
         } = await requireProject(settings).queryJobs([jobId]);
+        if (!job) {
+          throw new Error(
+            createDiagnosticMessage({
+              whatHappened: `The API returned no status for job ${jobId}`,
+            })
+          );
+        }
         logger.info(job.status);
       } catch (error) {
         return logErrorAndExit(

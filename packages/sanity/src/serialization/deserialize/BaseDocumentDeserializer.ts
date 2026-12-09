@@ -5,6 +5,7 @@ import {
   customBlockDeserializers,
   fallbackBlockDeserializers,
 } from '../BaseSerializationConfig';
+import type { PortableTextTextBlock } from 'sanity';
 import { CustomDeserializers, Deserializer } from '../types';
 import { blockContentType, preprocess } from './helpers';
 import {
@@ -74,15 +75,20 @@ export const deserializeArray = (
           (deserializedObject as Record<string, unknown>)._key = child.id;
         }
       } else {
-        const blocks = htmlToBlocks(child.outerHTML, blockContentType, {
-          rules: blockDeserializers as NonNullable<
-            Parameters<typeof htmlToBlocks>[2]
-          >['rules'],
-        });
+        const [firstBlock, ...otherBlocks] = htmlToBlocks(
+          child.outerHTML,
+          blockContentType,
+          {
+            rules: blockDeserializers as NonNullable<
+              Parameters<typeof htmlToBlocks>[2]
+            >['rules'],
+          }
+        ) as unknown as PortableTextTextBlock[];
+        if (!firstBlock) {
+          throw new Error('no block content');
+        }
         deserializedObject = restoreMarkedLineBreaks(
-          restoreInlineObjectKeys(
-            mergeBlocks(blocks as unknown as Parameters<typeof mergeBlocks>[0])
-          )
+          restoreInlineObjectKeys(mergeBlocks([firstBlock, ...otherBlocks]))
         );
         (deserializedObject as Record<string, unknown>)._key = child.id;
       }

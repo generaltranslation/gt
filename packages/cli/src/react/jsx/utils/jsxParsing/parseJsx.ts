@@ -85,16 +85,6 @@ type DerivableTracker = {
 };
 
 /**
- * Union type representing all possible JSX child node types from Babel.
- */
-type JSXChildNode =
-  | t.JSXText
-  | t.JSXExpressionContainer
-  | t.JSXSpreadChild
-  | t.JSXElement
-  | t.JSXFragment;
-
-/**
  * Props object for JSX elements and fragments.
  */
 type JSXProps = {
@@ -331,12 +321,9 @@ function buildJSXTree({
       config.enableAutoJsxInjection
     ) {
       const childResults: (JsxTree | MultiplicationNode)[] = [];
-      const helperChildren = helperPath.get('children');
-      for (let i = 0; i < element.children.length; i++) {
-        const child = element.children[i];
-        const helperChild = helperChildren[i];
+      for (const helperChild of helperPath.get('children')) {
         const result = buildJSXTree({
-          node: child,
+          node: helperChild.node,
           helperPath: helperChild,
           scopeNode,
           insideT: true,
@@ -354,7 +341,10 @@ function buildJSXTree({
         }
       }
       if (childResults.length === 0) return null;
-      if (childResults.length === 1) return childResults[0];
+      const [onlyResult] = childResults;
+      if (childResults.length === 1 && onlyResult !== undefined) {
+        return onlyResult;
+      }
       // Return array — callers flatten this into parent's children
       return childResults;
     }
@@ -382,7 +372,9 @@ function buildJSXTree({
     }
 
     // If this JSXElement is one of the recognized variable components,
-    const elementIsVariable = VARIABLE_COMPONENTS.includes(componentType);
+    const elementIsVariable =
+      componentType !== undefined &&
+      VARIABLE_COMPONENTS.includes(componentType);
 
     const props: JSXProps = {};
 
@@ -395,10 +387,9 @@ function buildJSXTree({
     const elementIsSelect = branching === SELECT_COMPONENT;
     const elementIsPlural = branching !== undefined && !elementIsSelect;
 
-    element.openingElement.attributes.forEach((attr, index) => {
-      const helperAttribute = helperPath
-        .get('openingElement')
-        .get('attributes')[index];
+    const helperAttributes = helperPath.get('openingElement').get('attributes');
+    helperAttributes.forEach((helperAttribute) => {
+      const attr = helperAttribute.node;
       if (t.isJSXAttribute(attr)) {
         const attrName =
           typeof attr.name.name === 'string'
@@ -415,7 +406,7 @@ function buildJSXTree({
           output.errors.push(
             warnBranchOtherPropSync(
               config.file,
-              componentType,
+              branching,
               `${attr.loc?.start?.line}:${attr.loc?.start?.column}`
             )
           );
@@ -429,7 +420,7 @@ function buildJSXTree({
           output.warnings.add(
             warnInvalidExactPluralPropSync(
               config.file,
-              componentType,
+              branching,
               attrName,
               `${attr.loc?.start?.line}:${attr.loc?.start?.column}`
             )
@@ -506,7 +497,7 @@ function buildJSXTree({
         output.errors.push(
           warnSpreadAttributeSync(
             config.file,
-            componentType,
+            branching,
             `${attr.loc?.start?.line}:${attr.loc?.start?.column}`
           )
         );
@@ -515,7 +506,6 @@ function buildJSXTree({
 
     if (elementIsVariable) {
       if (componentType === DERIVE_COMPONENT) {
-        const helperElement = helperPath.get('children');
         const results = {
           nodeType: 'element' as const,
           type: componentType,
@@ -526,8 +516,7 @@ function buildJSXTree({
         if (state.visited === null) {
           state.visited = new Set();
         }
-        for (let index = 0; index < element.children.length; index++) {
-          const helperChild = helperElement[index];
+        for (const helperChild of helperPath.get('children')) {
           const result = buildJSXTree({
             node: helperChild.node,
             insideT: true,
@@ -563,14 +552,15 @@ function buildJSXTree({
       };
     }
 
-    const children: (JsxTree | MultiplicationNode)[] = element.children
-      .flatMap((child, index) => {
+    const children: (JsxTree | MultiplicationNode)[] = helperPath
+      .get('children')
+      .flatMap((helperChild) => {
         const result = buildJSXTree({
-          node: child,
+          node: helperChild.node,
           insideT: true,
           inDerive: inDerive,
           scopeNode,
-          helperPath: helperPath.get('children')[index],
+          helperPath: helperChild,
           config,
           state,
           output,
@@ -584,8 +574,9 @@ function buildJSXTree({
           child !== null && child !== ''
       );
 
-    if (children.length === 1) {
-      props.children = children[0];
+    const [onlyChild] = children;
+    if (children.length === 1 && onlyChild !== undefined) {
+      props.children = onlyChild;
     } else if (children.length > 1) {
       props.children = children;
     }
@@ -594,21 +585,22 @@ function buildJSXTree({
       nodeType: 'element',
       // if componentType is undefined, use typeName
       // Basically, if componentType is not a GT component, use typeName such as <div>
-      type: componentType ?? typeName,
+      type: componentType ?? typeName ?? '',
       ...(branching && { branching }),
       props,
     };
   }
   // If it's a JSX fragment
   else if (t.isJSXFragment(node)) {
-    const children = node.children
-      .flatMap((child: JSXChildNode, index: number) => {
+    const children = helperPath
+      .get('children')
+      .flatMap((helperChild) => {
         const result = buildJSXTree({
-          node: child,
+          node: helperChild.node,
           insideT: true,
           inDerive: inDerive,
           scopeNode,
-          helperPath: helperPath.get('children')[index],
+          helperPath: helperChild,
           config,
           state,
           output,
@@ -624,8 +616,9 @@ function buildJSXTree({
 
     const props: JSXProps = {};
 
-    if (children.length === 1) {
-      props.children = children[0];
+    const [onlyChild] = children;
+    if (children.length === 1 && onlyChild !== undefined) {
+      props.children = onlyChild;
     } else if (children.length > 1) {
       props.children = children;
     }
@@ -643,13 +636,11 @@ function buildJSXTree({
   // If it's a template literal
   else if (t.isTemplateLiteral(node)) {
     // We've already checked that it's derivable, and and added a warning if it's not, this check is just for fallback behavior
-    if (
-      !isStaticExpression(node, true).isStatic ||
-      node.quasis[0].value.cooked === undefined
-    ) {
+    const cooked = node.quasis[0]?.value.cooked;
+    if (!isStaticExpression(node, true).isStatic || cooked === undefined) {
       return generate(node).code;
     }
-    return node.quasis[0].value.cooked;
+    return cooked;
   } else if (t.isNullLiteral(node)) {
     // If it's null, return null
     return null;
@@ -889,11 +880,11 @@ function parseJSXElement({
       0,
       gtVariableNames
     );
-    minifiedTress.push(
+    const onlyChild =
       Array.isArray(minifiedTree) && minifiedTree.length === 1
         ? minifiedTree[0]
-        : minifiedTree
-    );
+        : undefined;
+    minifiedTress.push(onlyChild !== undefined ? onlyChild : minifiedTree);
   }
 
   // If we found an unwrapped expression, skip
@@ -1586,8 +1577,9 @@ function processDeriveExpression({
         if (strings.length === 0) {
           return null;
         }
-        if (strings.length === 1) {
-          return strings[0];
+        const [onlyString] = strings;
+        if (strings.length === 1 && onlyString !== undefined) {
+          return onlyString;
         }
         return {
           nodeType: 'multiplication' as const,

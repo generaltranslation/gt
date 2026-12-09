@@ -25,13 +25,13 @@ const trimJsxWhitespace = (
   let end = str.length;
 
   if (side === 'start' || side === 'both') {
-    while (start < end && isJsxWhitespace(str[start])) {
+    while (start < end && isJsxWhitespace(str.charAt(start))) {
       start++;
     }
   }
 
   if (side === 'end' || side === 'both') {
-    while (end > start && isJsxWhitespace(str[end - 1])) {
+    while (end > start && isJsxWhitespace(str.charAt(end - 1))) {
       end--;
     }
   }
@@ -195,7 +195,10 @@ export function handleChildrenWhitespace(
       // Return the branches as an array
       return newChildren;
     }
-    return newChildren.length === 1 ? newChildren[0] : newChildren;
+    const [onlyChild] = newChildren;
+    return newChildren.length === 1 && onlyChild !== undefined
+      ? onlyChild
+      : newChildren;
   } else if (isElementNode(currentTree)) {
     // Process all props recursively
     const elementIsSelect = currentTree.branching === 'Select';

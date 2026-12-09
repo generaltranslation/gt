@@ -52,20 +52,22 @@ export function findMatchingItemArray(
         `Source item at path: ${sourceObjectPointer} does not have a key value at path: ${localeKeyJsonPath}`
       );
       return exitSync(1);
-    } else if (keyCandidates.length === 0) {
-      // If no key candidates, skip the item
-      continue;
     } else if (keyCandidates.length > 1) {
       // If multiple key candidates, exit with an error
       logger.error(
         `Source item at path: ${sourceObjectPointer} has multiple matching keys with path: ${localeKeyJsonPath}`
       );
       return exitSync(1);
-    } else if (identifyingLocaleProperty !== keyCandidates[0].value) {
+    }
+    const [keyCandidate] = keyCandidates;
+    if (!keyCandidate) {
+      // If no key candidates, skip the item
+      continue;
+    } else if (identifyingLocaleProperty !== keyCandidate.value) {
       // Validate the key is the identifying locale property
       continue;
     }
-    const keyParentProperty = keyCandidates[0].parentProperty;
+    const keyParentProperty = keyCandidate.parentProperty;
     if (keyParentProperty === null) {
       logger.error(
         `Source item at path: ${sourceObjectPointer} has a root-level key match with path: ${localeKeyJsonPath}`
@@ -76,7 +78,7 @@ export function findMatchingItemArray(
     matchingItems[`/${index}`] = {
       sourceItem: item,
       keyParentProperty,
-      keyPointer: keyCandidates[0].pointer,
+      keyPointer: keyCandidate.pointer,
       index,
     };
   }
@@ -271,13 +273,9 @@ function findMintlifyUnsupportedFields(
   if (Array.isArray(value)) {
     const results: { pointer: string; field: string; fieldValue: string }[] =
       [];
-    for (let i = 0; i < value.length; i++) {
+    for (const [i, item] of value.entries()) {
       results.push(
-        ...findMintlifyUnsupportedFields(
-          value[i],
-          fieldNames,
-          `${pointer}/${i}`
-        )
+        ...findMintlifyUnsupportedFields(item, fieldNames, `${pointer}/${i}`)
       );
     }
     return results;
@@ -291,13 +289,9 @@ function findMintlifyUnsupportedFields(
   }
   // Recurse into child properties
   const results: { pointer: string; field: string; fieldValue: string }[] = [];
-  for (const key of Object.keys(objectValue)) {
+  for (const [key, child] of Object.entries(objectValue)) {
     results.push(
-      ...findMintlifyUnsupportedFields(
-        objectValue[key],
-        fieldNames,
-        `${pointer}/${key}`
-      )
+      ...findMintlifyUnsupportedFields(child, fieldNames, `${pointer}/${key}`)
     );
   }
   return results;

@@ -60,7 +60,7 @@ Turbo tasks: `build`, `test`, `lint`, `lint:fix`, `format`, `format:fix`, `trans
 
 ## Code Conventions
 
-- TypeScript everywhere. Strict mode.
+- TypeScript everywhere. Strict mode, plus `noUncheckedIndexedAccess`: an `array[i]` or `record[key]` read is possibly `undefined`. Handle a miss that can happen (an API response, storage, user input). Where the code's own bookkeeping keeps the index in range, assert it with `!` and a one-line reason: a check, a fallback or a reshaped data structure there costs speed and bundle size for a case that cannot occur.
 - oxfmt: single quotes, 2-space indent, trailing commas (es5), semicolons, LF line endings.
 - oxlint: `typescript` rules, unused vars prefixed with `_`, no explicit `any` (warn).
 - In `.oxlintrc.json`, a later override replaces a rule's whole option list for the files it matches. A new block for `no-restricted-imports`, `no-restricted-properties` or `no-restricted-globals` repeats every entry its files still need.

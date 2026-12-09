@@ -360,8 +360,9 @@ export async function generateSettings(
   // Add additional options if provided
   if (mergedOptions.options) {
     if (mergedOptions.options.jsonSchema) {
-      for (const fileGlob of Object.keys(mergedOptions.options.jsonSchema)) {
-        const jsonSchema = mergedOptions.options.jsonSchema[fileGlob];
+      for (const [fileGlob, jsonSchema] of Object.entries(
+        mergedOptions.options.jsonSchema
+      )) {
         if (jsonSchema.preset) {
           // Either side may set include or composite; validateJsonSchema
           // rejects the merged result when both end up set.
@@ -373,8 +374,9 @@ export async function generateSettings(
       }
     }
     if (mergedOptions.options.yamlSchema) {
-      for (const fileGlob of Object.keys(mergedOptions.options.yamlSchema)) {
-        const yamlSchema = mergedOptions.options.yamlSchema[fileGlob];
+      for (const [fileGlob, yamlSchema] of Object.entries(
+        mergedOptions.options.yamlSchema
+      )) {
         if (yamlSchema.preset) {
           mergedOptions.options.yamlSchema[fileGlob] = {
             ...generatePreset(yamlSchema.preset, 'yaml'),

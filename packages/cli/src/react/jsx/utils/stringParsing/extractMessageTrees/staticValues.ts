@@ -13,25 +13,25 @@ function getStaticPropertyKey(property: t.ObjectProperty): string | undefined {
   if (!property.computed && t.isIdentifier(key)) return key.name;
   if (t.isStringLiteral(key)) return key.value;
   if (t.isNumericLiteral(key)) return String(key.value);
-  if (
-    t.isTemplateLiteral(key) &&
-    key.expressions.length === 0 &&
-    key.quasis[0].value.cooked != null
-  ) {
-    return key.quasis[0].value.cooked;
+  if (t.isTemplateLiteral(key) && key.expressions.length === 0) {
+    const cooked = key.quasis[0]?.value.cooked;
+    if (cooked != null) return cooked;
   }
   return undefined;
 }
 
 /** Name of `{ name }` / `{ name: value }`: an object literal with exactly one key. */
 export function getVariableName(node: t.Node | undefined): string {
-  if (!t.isObjectExpression(node) || node.properties.length !== 1) {
+  const property =
+    t.isObjectExpression(node) && node.properties.length === 1
+      ? node.properties[0]
+      : undefined;
+  if (!property) {
     throw new NonStaticMessageError(
       'a variable is not an object literal with exactly one key, like ${{ name }}',
       node ?? t.nullLiteral()
     );
   }
-  const [property] = node.properties;
   if (isProtoSetter(property)) {
     throw new NonStaticMessageError(
       'a variable is named by a __proto__: key, which adds no property',
@@ -85,12 +85,9 @@ export function skipProtoSetter(
 
 function readStaticText(node: t.Node): string | undefined {
   if (t.isStringLiteral(node)) return node.value;
-  if (
-    t.isTemplateLiteral(node) &&
-    node.expressions.length === 0 &&
-    node.quasis[0].value.cooked != null
-  ) {
-    return node.quasis[0].value.cooked;
+  if (t.isTemplateLiteral(node) && node.expressions.length === 0) {
+    const cooked = node.quasis[0]?.value.cooked;
+    if (cooked != null) return cooked;
   }
 }
 

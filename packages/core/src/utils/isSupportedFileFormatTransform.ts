@@ -42,6 +42,6 @@ export function isSupportedFileFormatTransform(
   from: FileFormat,
   to: FileFormat
 ): boolean {
-  const toFormats: FileFormat[] | undefined = SUPPORTED_TRANSFORMATIONS[from];
-  return toFormats?.includes(to) ?? false;
+  const toFormats: readonly FileFormat[] = SUPPORTED_TRANSFORMATIONS[from];
+  return toFormats.includes(to);
 }

@@ -63,7 +63,8 @@ export class IntlCache<Constructors extends Record<string, Constructor>> {
         ? Object.fromEntries(names.sort().map((name) => [name, given[name]]))
         : given;
     const key = `${localesKey(locales)}|${JSON.stringify(options)}`;
-    const Constructor = this.constructors[constructor];
+    // `constructor` is a key of the constructors this cache was built with.
+    const Constructor = this.constructors[constructor]!;
     let instances = this.instances.get(Constructor);
     if (!instances) this.instances.set(Constructor, (instances = new Map()));
     let instance = instances.get(key);

@@ -826,7 +826,7 @@ describe('Translate All', () => {
 
     expect(mocks.uploadFiles).toHaveBeenCalledTimes(1);
     expect(
-      mocks.uploadFiles.mock.calls[0][0].map(
+      mocks.uploadFiles.mock.calls[0]?.[0].map(
         (file: { info: { documentId: string } }) => file.info.documentId
       )
     ).toEqual(['a']);
@@ -885,7 +885,7 @@ describe('Translate All', () => {
     await act(() => context.handleTranslateAll());
 
     const infos = Object.fromEntries(
-      mocks.uploadFiles.mock.calls[0][0].map(
+      mocks.uploadFiles.mock.calls[0]?.[0].map(
         (file: { info: { documentId: string; previewUrl?: string } }) => [
           file.info.documentId,
           file.info.previewUrl,
@@ -1336,7 +1336,7 @@ describe('without allowNonDefaultSourceLocales', () => {
     await act(() => context.handleTranslateAll());
 
     expect(
-      mocks.uploadFiles.mock.calls[0][0].map(
+      mocks.uploadFiles.mock.calls[0]?.[0].map(
         (file: { info: Record<string, unknown> }) => file.info
       )
     ).toEqual([
@@ -1344,7 +1344,7 @@ describe('without allowNonDefaultSourceLocales', () => {
       { documentId: 'b-en', versionId: 'r1', fileName: 'sanity/page/b-en' },
     ]);
     expect(mocks.createJobs).toHaveBeenCalledWith(
-      await mocks.uploadFiles.mock.results[0].value,
+      await mocks.uploadFiles.mock.results[0]?.value,
       ['en', 'fr'],
       { project: 'p' },
       false
