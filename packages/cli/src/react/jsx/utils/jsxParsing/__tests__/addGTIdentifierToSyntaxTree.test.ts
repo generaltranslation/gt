@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import addGTIdentifierToSyntaxTree from '../addGTIdentifierToSyntaxTree.js';
+import { addGTIdentifierToSyntaxTree } from '../addGTIdentifierToSyntaxTree.js';
 import type { MultipliedTreeNode } from '../types.js';
 
 describe('addGTIdentifierToSyntaxTree', () => {

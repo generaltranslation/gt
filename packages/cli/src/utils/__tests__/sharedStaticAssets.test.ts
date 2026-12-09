@@ -3,7 +3,8 @@ import path from 'node:path';
 import fs from 'node:fs';
 import type { Stats } from 'node:fs';
 import fg from 'fast-glob';
-import processSharedStaticAssets, {
+import {
+  processSharedStaticAssets,
   mirrorAssetsToLocales,
 } from '../sharedStaticAssets';
 import type { Settings } from '../../types/index.js';
@@ -200,6 +201,24 @@ describe('processSharedStaticAssets', () => {
       expect(fs.promises.rename).toHaveBeenCalledWith(ASSET, destination);
     });
 
+    it('leaves an image configured for translation, and its downloaded translation, where they are', async () => {
+      const shared = '/project/docs/api/img/logo.png';
+      const downloaded = '/project/docs/fr/api/img/picture1.png';
+      // A shared glob that spans locale directories also matches the download.
+      vi.mocked(fg.sync).mockReturnValue([ASSET, downloaded, shared]);
+      vi.mocked(createFileMapping).mockReturnValue({
+        fr: { 'docs/api/img/picture1.png': 'docs/fr/api/img/picture1.png' },
+      });
+      const settings = settingsWith(sharedConfig());
+      settings.files.resolvedPaths.png = [ASSET];
+
+      await processSharedStaticAssets(settings);
+
+      expect(vi.mocked(fs.promises.rename).mock.calls).toEqual([
+        [shared, '/project/public/shared/docs/api/img/logo.png'],
+      ]);
+    });
+
     it('leaves an asset that is already in outDir where it is', async () => {
       vi.mocked(fg.sync).mockReturnValue([MOVED]);
       // Resolve the asset's destination back onto itself, as node:path would
@@ -390,6 +409,25 @@ describe('mirrorAssetsToLocales', () => {
     await mirrorAssetsToLocales(mirrorSettings(['docs/**/images/**/*']));
 
     expect(fs.promises.copyFile).not.toHaveBeenCalled();
+  });
+
+  it('leaves an image configured for translation, and its downloaded translation, alone', async () => {
+    const translated = '/project/docs/cover.png';
+    const downloaded = '/project/docs/fr/cover.png';
+    const shared = '/project/docs/logo.png';
+    // A shared glob that spans locale directories also matches the download.
+    vi.mocked(fg.sync).mockReturnValue([translated, downloaded, shared]);
+    vi.mocked(createFileMapping).mockReturnValue({
+      fr: { 'docs/cover.png': 'docs/fr/cover.png' },
+    });
+    const settings = mirrorSettings(['docs/**/*.png']);
+    settings.files.resolvedPaths.png = [translated];
+
+    await mirrorAssetsToLocales(settings);
+
+    expect(vi.mocked(fs.promises.copyFile).mock.calls).toEqual([
+      [shared, '/project/docs/fr/logo.png'],
+    ]);
   });
 
   it('does nothing without a files config', async () => {

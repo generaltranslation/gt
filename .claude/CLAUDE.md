@@ -60,9 +60,11 @@ Turbo tasks: `build`, `test`, `lint`, `lint:fix`, `format`, `format:fix`, `trans
 
 ## Code Conventions
 
-- TypeScript everywhere. Strict mode.
+- TypeScript everywhere. Strict mode, plus `noUncheckedIndexedAccess`: an `array[i]` or `record[key]` read is possibly `undefined`. Handle a miss that can happen (an API response, storage, user input). Where the code's own bookkeeping keeps the index in range, assert it with `!` and a one-line reason: a check, a fallback or a reshaped data structure there costs speed and bundle size for a case that cannot occur.
 - oxfmt: single quotes, 2-space indent, trailing commas (es5), semicolons, LF line endings.
-- ESLint: `@typescript-eslint` rules, unused vars prefixed with `_`, no explicit `any` (warn).
+- oxlint: `typescript` rules, unused vars prefixed with `_`, no explicit `any` (warn).
+- In `.oxlintrc.json`, a later override replaces a rule's whole option list for the files it matches. A new block for `no-restricted-imports`, `no-restricted-properties` or `no-restricted-globals` repeats every entry its files still need.
+- Type-aware rules run only in `pnpm lint` (`oxlint --type-aware`), which reads the built types of workspace dependencies: build before trusting its result. The pre-commit hook skips them.
 - Prefer `const` over `let`. Never `var`.
 - Test files: `*.test.ts` / `*.spec.ts` using Vitest.
 - Build outputs go to `dist/`. Change source files and rebuild instead of editing `dist/` directly.
@@ -88,7 +90,7 @@ Turbo tasks: `build`, `test`, `lint`, `lint:fix`, `format`, `format:fix`, `trans
 - Check at trust boundaries only: user-authored files (`gt.config.json`, `next.config.*`, Babel/Vite plugin options), CLI flags, user-set environment variables, request data (cookies, headers, `Accept-Language`, URLs) and `localStorage`. Past the boundary, TypeScript carries the guarantees.
 - Trust GT API responses (typed by the generated client in `@generaltranslation/api`) and JSON our own build serialized (for example gt-next's `withGTConfig` environment config).
 - Shape-check configuration once, at load time in Node, with the valibot config schema (`.claude/rules/core.md`, "Config schema"); valibot stays out of browser bundles. Check locale validity with the `Intl`-based helpers from `@generaltranslation/format` (`isValidLocale`, `standardizeLocale`).
-- Key long-lived caches by configured values only. For request-controlled strings, build per-call objects (for example `new Intl.Locale(tag)`) and cap parsed lists (`parseAcceptLanguage` keeps 32 entries).
+- Bound every long-lived cache: key it by configured values, or cap its size. `intlCache` keeps 256 instances per constructor, so request-controlled locale tags go through it too (`intlCache.get('Locale', tag)`). Cap parsed lists (`parseAcceptLanguage` keeps 32 entries).
 - Name the failing key or file in diagnostics, and keep secrets out of them. `describeConfigIssues()` from `generaltranslation/config-schema` echoes invalid values except under `apiKey` and `devApiKey`; `describeConfigParseError()` drops the input that V8 quotes in `JSON.parse` messages.
 
 ### Credentials and the environment
@@ -152,7 +154,7 @@ Turbo tasks: `build`, `test`, `lint`, `lint:fix`, `format`, `format:fix`, `trans
 
 - In a major release, remove superseded exports, subpaths and props outright and document the replacement. Add aliases, throwing stubs or deprecated re-exports only when explicitly asked.
 - Give every breaking change a major changeset with a migration line per removed export, subpath or prop (old import or usage, then the new one). Packages in a fixed group in `.changeset/config.json` release together.
-- Pending changesets ship as one release note. When you remove or rename a path, fix every pending changeset that points users at it, and leave history lines such as "`X` no longer exports `Y`" as they are.
+- Pending changesets, including those a prerelease already versioned in `.changeset/pre/`, ship as one release note. When you remove or rename a path, fix every pending changeset that points users at it, and leave history lines such as "`X` no longer exports `Y`" as they are.
 
 ## Verification
 

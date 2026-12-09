@@ -45,7 +45,9 @@ vi.mock('generaltranslation/id', async (importOriginal) => {
 
 const key = hashSource({ source: 'Save', dataFormat: 'MESSAGE_TREE' });
 const name = 'Bo';
-const catalogs: Record<string, Record<string, Content>> = {
+type Catalog = Record<string, Content>;
+const catalogs: Record<'de' | 'es' | 'fr', Catalog> &
+  Partial<Record<string, Catalog>> = {
   de: {
     [key]: 'Speichern',
   },
@@ -129,7 +131,8 @@ describe('GTProvider without translations', () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     for (const cookie of document.cookie.split(';')) {
-      document.cookie = `${cookie.split('=')[0].trim()}=;max-age=0;path=/`;
+      const [cookieName = ''] = cookie.split('=');
+      document.cookie = `${cookieName.trim()}=;max-age=0;path=/`;
     }
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
@@ -543,7 +546,7 @@ describe('GTProvider without translations', () => {
       if (chosen !== 'fr') await loading(chosen);
       await finish(chosen);
 
-      expect(shown()).toBe(`${chosen}:${catalogs[chosen][key]}`);
+      expect(shown()).toBe(`${chosen}:${catalogs[chosen]?.[key]}`);
     }
   );
 
@@ -600,7 +603,7 @@ describe('GTProvider without translations', () => {
       const t = useGT();
       return <i>{t`Save`}</i>;
     }
-    const tree = (inner: typeof catalogs) => (
+    const tree = (inner: Record<string, Catalog>) => (
       <GTProvider fallback={<Fallback />}>
         <Probe />
         <GTProvider locale='de' translations={inner}>
@@ -625,7 +628,7 @@ describe('GTProvider without translations', () => {
       const t = useGT();
       return <i>{t`Save`}</i>;
     }
-    const tree = (inner: typeof catalogs) => (
+    const tree = (inner: Record<string, Catalog>) => (
       <GTProvider locale='fr' translations={{ fr: {} }}>
         <GTProvider locale='fr' translations={inner}>
           <Label />

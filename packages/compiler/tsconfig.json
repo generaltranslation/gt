@@ -1,6 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    "types": ["node"],
     "module": "Node16",
     "target": "ES6",
     "moduleResolution": "node16",

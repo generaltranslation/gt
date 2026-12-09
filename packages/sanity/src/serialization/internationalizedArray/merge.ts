@@ -15,7 +15,7 @@ import {
  * existing `_key`; if absent we append a fresh random `_key`.
  */
 function upsertLocaleItem(
-  baseArray: InternationalizedArrayItem[],
+  baseArray: [InternationalizedArrayItem, ...InternationalizedArrayItem[]],
   translatedValue: unknown,
   targetLocale: string,
   sourceLocale: string

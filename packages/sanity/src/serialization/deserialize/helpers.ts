@@ -24,10 +24,6 @@ export const blockContentType = defaultSchema
   .get('default')
   .fields.find((field: ObjectField) => field.name === 'block').type;
 
-export const noSchemaWarning = (obj: Element): string =>
-  `WARNING: Unfortunately the deserializer may have issues with this field or object: ${obj.className}.
-  If it's a specific type, you may need to declare  at the top level, or write a custom deserializer.`;
-
 //helper to handle messy input -- take advantage
 //of blockTools' sanitizing behavior for single strings
 export const preprocess = (html: string): string => {
@@ -35,8 +31,9 @@ export const preprocess = (html: string): string => {
     `<p>${html}</p>`,
     blockContentType
   ) as PortableTextTextBlock<PortableTextSpan>[];
-  if (!intermediateBlocks.length) {
+  const firstSpan = intermediateBlocks[0]?.children[0];
+  if (!firstSpan) {
     throw new Error(`Error parsing string '${html}'`);
   }
-  return intermediateBlocks[0].children[0].text;
+  return firstSpan.text;
 };

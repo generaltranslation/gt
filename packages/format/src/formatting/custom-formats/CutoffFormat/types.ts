@@ -4,7 +4,7 @@
 export type CutoffFormatStyle = 'none' | 'ellipsis';
 
 /** Terminator options. */
-export interface TerminatorOptions {
+interface TerminatorOptions {
   /** The terminator to use. */
   terminator?: string;
   /** An optional separator between the terminator and the value */

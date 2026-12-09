@@ -10,7 +10,7 @@ import {
   mergeSetupConfig,
   type SetupConfigUpdate,
 } from '../fs/config/setupConfig.js';
-import findFilepath from '../fs/findFilepath.js';
+import { findFilepath } from '../fs/findFilepath.js';
 import {
   displayHeader,
   promptText,
@@ -114,17 +114,21 @@ import {
   setExitCodeForFailedUploads,
 } from '../state/translateWarnings.js';
 import { displayTranslateSummary } from '../console/displayTranslateSummary.js';
-import updateConfig from '../fs/config/updateConfig.js';
+import { updateConfig } from '../fs/config/updateConfig.js';
 import {
   createLoadTranslationsFile,
   findLoadTranslationsFiles,
 } from '../fs/createLoadTranslationsFile.js';
-import { saveLocalEdits } from '../api/saveLocalEdits.js';
+import {
+  saveLocalEdits,
+  saveLocalEditsMessage,
+} from '../api/saveLocalEdits.js';
 import {
   hasValidCredentials,
   hasValidServiceLocales,
 } from './commands/utils/validation.js';
-import processSharedStaticAssets, {
+import {
+  processSharedStaticAssets,
   mirrorAssetsToLocales,
 } from '../utils/sharedStaticAssets.js';
 import { setupLocadex } from '../locadex/setupFlow.js';
@@ -452,18 +456,18 @@ export class BaseCLI {
         });
         if (!hasValidCredentials(settings) || !hasValidServiceLocales(settings))
           return exitSync(1);
-        const succeeded = await saveLocalEdits(settings);
+        const outcome = await saveLocalEdits(settings);
         const failed =
-          !succeeded ||
+          !outcome.succeeded ||
           getWarnings().some((w) => w.category.startsWith('failed_'));
         displayTranslateSummary();
         clearWarnings();
         logger.endCommand(
           failed
             ? 'Some local edits could not be saved or published. See the warnings above.'
-            : 'Saved local edits'
+            : saveLocalEditsMessage(outcome)
         );
-        if (!succeeded) exitSync(1);
+        if (!outcome.succeeded) exitSync(1);
       });
   }
 
@@ -547,6 +551,13 @@ export class BaseCLI {
         const {
           results: [job],
         } = await requireProject(settings).queryJobs([jobId]);
+        if (!job) {
+          throw new Error(
+            createDiagnosticMessage({
+              whatHappened: `The API returned no status for job ${jobId}`,
+            })
+          );
+        }
         logger.info(job.status);
       } catch (error) {
         return logErrorAndExit(

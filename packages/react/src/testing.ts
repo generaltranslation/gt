@@ -1,5 +1,5 @@
 import { initializeGTForTesting as initializeGT } from '@generaltranslation/react-core/pure';
-import { createElement, Fragment } from 'react';
+import { createElement, Fragment, type ReactElement } from 'react';
 import type { GTProviderProps } from './provider/GTProviderProps';
 import type { InitializeGTSPAParams } from './setup/initializeGTSPA';
 
@@ -36,13 +36,13 @@ export { initializeGT };
 export async function initializeGTSPA(
   config: InitializeGTSPAParams
 ): Promise<void> {
-  // Left out from JavaScript, the config gets the error of one with no default locale.
   const { defaultLocale, customMapping, timeZone } =
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- Left out from JavaScript, the config gets the error of one with no default locale.
     config ?? ({} as InitializeGTSPAParams);
   initializeGT({ defaultLocale, customMapping, timeZone });
 }
 
 /** Renders its children: nothing below it needs a provider here. */
-export function GTProvider({ children }: GTProviderProps) {
+export function GTProvider({ children }: GTProviderProps): ReactElement {
   return createElement(Fragment, null, children);
 }

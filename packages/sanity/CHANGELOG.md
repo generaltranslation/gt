@@ -126,6 +126,33 @@
   - generaltranslation@10.0.0-samsara.9
   - @generaltranslation/format@1.0.0-samsara.9
 
+## 4.0.40
+
+### Patch Changes
+
+- Updated dependencies []:
+  - generaltranslation@9.5.15
+
+## 4.0.39
+
+### Patch Changes
+
+- Updated dependencies [[`b7547d9`](https://github.com/generaltranslation/gt/commit/b7547d9b175143c0431fa575022d390827cb46db)]:
+  - generaltranslation@9.5.14
+
+## 4.0.38
+
+### Patch Changes
+
+- [#3015](https://github.com/generaltranslation/gt/pull/3015) [`1ec94f1`](https://github.com/generaltranslation/gt/commit/1ec94f135bae60d9720362a14baadb2c673730f8) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - Saving local edits no longer marks changed content as already translated. **Save Local Edits** (the button and the toggle) now only replaces a finished translation General Translation already holds for the same source, and skips locales that have not been translated from the current source yet. Uploading documents together with translations made elsewhere is now a separate **Upload Existing** button.
+
+## 4.0.37
+
+### Patch Changes
+
+- Updated dependencies []:
+  - generaltranslation@9.5.13
+
 ## 4.0.36
 
 ### Patch Changes
@@ -427,7 +454,7 @@
   References in `translation.metadata` are weak, so deleting a translated
   document leaves its entry behind. Importing a translation for that locale then
   resolved the stale reference to nothing and threw `Cannot read properties of
-undefined (reading '_id')`, surfacing as "could not be imported. This document
+  undefined (reading '_id')`, surfacing as "could not be imported. This document
   was not changed." on every retry, with nothing to repair the metadata. The
   import now falls through to creating a fresh translated document, which
   replaces the stale entry.
@@ -658,7 +685,7 @@ undefined (reading '_id')`, surfacing as "could not be imported. This document
 
   `gtPlugin` built the `supportedLanguages` list as `[sourceLocale, ...locales]`
   without deduplicating, so a config like `{sourceLocale: 'en-US', locales:
-['de-DE', 'en-US', ...]}` — the shape you get from spreading `gt.config.json` —
+  ['de-DE', 'en-US', ...]}` — the shape you get from spreading `gt.config.json` —
   registered `en-US` twice with `@sanity/document-internationalization`.
 
   That duplicate made the Translations menu list the locale twice and offset every

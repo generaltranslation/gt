@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import {
+  afterEach,
+  assert,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from 'vitest';
 import type { SanityClient, SanityDocument } from 'sanity';
 import { pluginConfig } from '../../../adapter/core';
 import { documentLevelPatch } from '../documentLevelPatch';
@@ -156,7 +164,8 @@ describe('documentLevelPatch', () => {
     );
 
     expect(create).toHaveBeenCalledTimes(1);
-    const created = create.mock.calls[0][0];
+    const created = create.mock.calls[0]?.[0];
+    assert(created);
     // Sanity fills in the generated id after the `drafts.` prefix.
     expect(created._id).toBe('drafts.');
     expect(created.language).toBe('es');
@@ -238,7 +247,7 @@ describe('documentLevelPatch', () => {
     // A fresh translated document replaces the dangling reference rather than
     // the import throwing on the missing document.
     expect(create).toHaveBeenCalledTimes(1);
-    expect(create.mock.calls[0][0]).toMatchObject({
+    expect(create.mock.calls[0]?.[0]).toMatchObject({
       _id: 'drafts.',
       _type: 'article',
       language: 'de-DE',
@@ -334,8 +343,10 @@ describe('documentLevelPatch with translation groups', () => {
         _id: 'translation.metadata.page-fr',
         gtSourceLanguage: 'fr',
       });
+      const [metadataGroup] = metadata;
+      assert(metadataGroup);
       const entries = (
-        metadata[0].translations as {
+        metadataGroup.translations as {
           language: string;
           value: { _ref: string };
         }[]
@@ -482,8 +493,10 @@ describe('documentLevelPatch with translation groups', () => {
 
       const metadata = metadataIn(dataset);
       expect(metadata).toHaveLength(1);
+      const [metadataGroup] = metadata;
+      assert(metadataGroup);
       const entries = (
-        metadata[0].translations as {
+        metadataGroup.translations as {
           language: string;
           value: { _ref: string };
         }[]
@@ -508,8 +521,10 @@ describe('documentLevelPatch with translation groups', () => {
       const metadata = metadataIn(dataset);
       expect(metadata).toHaveLength(1);
       expect(metadata[0]).not.toHaveProperty('gtSourceLanguage');
+      const [metadataGroup] = metadata;
+      assert(metadataGroup);
       const entries = (
-        metadata[0].translations as {
+        metadataGroup.translations as {
           language: string;
           value: { _ref: string };
         }[]

@@ -42,10 +42,7 @@ export const TRANSLATION_DOCS_FOR_PUBLISH_QUERY = `*[
   }
 }`;
 
-export async function publishDocument(
-  documentId: string,
-  client: SanityClient
-) {
+async function publishDocument(documentId: string, client: SanityClient) {
   try {
     // only publish if the document is a draft
     if (documentId.startsWith('drafts.')) {

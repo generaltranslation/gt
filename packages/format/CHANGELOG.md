@@ -344,6 +344,24 @@
 
 - bb107a8: Remove `typesVersions`. Subpath types such as `gt-next/server` now resolve only through `exports`, which needs `moduleResolution` `bundler` (TypeScript 5.0+) or `node16`/`nodenext` (TypeScript 4.7+). `moduleResolution` `node` (node10) is no longer supported, including its implicit use with `module: commonjs` in TypeScript 5.9 and earlier and in create-next-app projects from Next.js 13.4.10 and earlier.
 
+## 0.1.13
+
+### Patch Changes
+
+- [#3142](https://github.com/generaltranslation/gt/pull/3142) [`1629092`](https://github.com/generaltranslation/gt/commit/16290925bb73460be5c05cfb5a7ba79d9b6eb60f) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - Republish packages whose previous versions failed to publish
+
+## 0.1.12
+
+### Patch Changes
+
+- [#3124](https://github.com/generaltranslation/gt/pull/3124) [`a812817`](https://github.com/generaltranslation/gt/commit/a81281746b2624c95c685a40bfc0ec0297f2b0b7) Thanks [@eoinest](https://github.com/eoinest)! - Cap the shared Intl instance cache and the number of Accept-Language entries read per request, so request-supplied locale strings can no longer grow server memory without bound.
+
+## 0.1.11
+
+### Patch Changes
+
+- [#2907](https://github.com/generaltranslation/gt/pull/2907) [`622199e`](https://github.com/generaltranslation/gt/commit/622199edeb5376a4667ef544f44dba1a7096ae0b) Thanks [@chenxin-yan](https://github.com/chenxin-yan)! - Fix `formatListToParts` choosing a different connector than `formatList` for string and number items. A Spanish list now reads "Fernando e Isabel" and "7 u 8" instead of "Fernando y Isabel" and "7 o 8", and a Hebrew list attaches "ו" to a Hebrew word without a hyphen.
+
 ## 0.1.10
 
 ### Patch Changes

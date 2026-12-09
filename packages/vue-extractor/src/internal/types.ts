@@ -58,7 +58,7 @@ export type TemplateBindings = {
   vueBuiltins: Map<string, VueBuiltinName>;
 };
 
-export type ExtractionPosition = {
+type ExtractionPosition = {
   line: number;
   column: number;
   offset: number;

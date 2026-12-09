@@ -73,7 +73,7 @@ const missingProjectDiagnostic = createDiagnosticMessage({
   fix: 'Add the project ID to the plugin secrets in the Studio',
 });
 
-export class GTConfig {
+class GTConfig {
   secretsNamespace: string;
   languageField: string;
   sourceLocale: string;

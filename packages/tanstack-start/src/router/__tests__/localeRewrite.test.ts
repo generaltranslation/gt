@@ -23,7 +23,7 @@ function run(rewrite: GTLocationRewriteFunction | undefined, href: string) {
   );
 }
 
-describe.sequential('createLocaleRewrite', () => {
+describe('createLocaleRewrite', () => {
   let locale = 'en';
   // As the request's store hands a matched locale over.
   const rewrite = createLocaleRewrite(() => locale as ConfiguredLocale);
@@ -187,7 +187,7 @@ describe('composeLocationRewrites', () => {
   });
 });
 
-describe.sequential('getRouterLocaleRewrite', () => {
+describe('getRouterLocaleRewrite', () => {
   beforeEach(() => {
     Reflect.deleteProperty(globalThis, '__generaltranslation');
     initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr'] });

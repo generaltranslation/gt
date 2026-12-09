@@ -47,10 +47,6 @@ export function withPackageChecks(
  * dependent's CJS-scoped declarations (gt-react-native reaching react-core)
  * sees two incompatible copies of each class.
  *
- * tsdown's dts.cjsReexport stubs the other direction (.d.cts re-exporting
- * .d.mts). TypeScript rejects that under node16 (TS1479) because CommonJS
- * cannot require ESM there.
- *
  * @param entries Output paths without extension, relative to the out dir.
  * @param overrides Stub source for entries that `export *` cannot cover.
  */
@@ -145,8 +141,15 @@ export function createTsdownUnbundleConfig({
     target,
     cjsDefault,
     hash: false,
-    // Keep unbundled builds tsc-like; do not inline pnpm store packages.
-    deps: { skipNodeModulesBundle: true, onlyBundle: false, ...deps },
+    // Keep unbundled builds tsc-like; do not inline any package import.
+    // resolveDepSubpath adds `.js` to subpaths of packages without an exports
+    // map (next/headers), which Node's ESM resolver needs.
+    deps: {
+      neverBundle: true,
+      resolveDepSubpath: true,
+      onlyBundle: false,
+      ...deps,
+    },
     outExtensions,
     outputOptions,
     plugins,
@@ -292,28 +295,6 @@ function toOutputFile({
   );
 }
 
-type TsdownMinifiedDualFormatConfigOptions = Pick<
-  UserConfig,
-  'deps' | 'outDir'
-> & {
-  clean?: boolean;
-  entries: string[];
-  packageDir?: string;
-  /** Defaults to the conventional type entry when it exists. Pass false to skip the types-only CJS artifact. */
-  typeEntry?: string | false;
-};
-
-const defaultTypeEntry = 'src/types.ts';
-
-const minifiedOutExtensions: UserConfig['outExtensions'] = ({ format }) => ({
-  js: format === 'cjs' ? '.cjs.min.cjs' : '.esm.min.mjs',
-  dts: '.d.ts',
-});
-
-function getEntryName(entry: string) {
-  return basename(entry, extname(entry));
-}
-
 export function createRemoveRuntimeArtifactsHook(
   packageDir: string,
   outDir: string,
@@ -328,71 +309,4 @@ export function createRemoveRuntimeArtifactsHook(
       artifacts.map((artifact) => rm(artifact, { force: true }))
     );
   };
-}
-
-function createRemoveTypeRuntimeArtifactsHook(
-  outDir: string,
-  typeEntry: string,
-  packageDir: string
-) {
-  const typeEntryName = getEntryName(typeEntry);
-  return createRemoveRuntimeArtifactsHook(packageDir, outDir, [
-    `${typeEntryName}.cjs.min.cjs`,
-    `${typeEntryName}.cjs.min.cjs.map`,
-  ]);
-}
-
-export function createTsdownMinifiedDualFormatConfig({
-  clean = true,
-  entries,
-  packageDir = process.cwd(),
-  typeEntry,
-  deps,
-  outDir = 'dist',
-}: TsdownMinifiedDualFormatConfigOptions) {
-  const resolvedTypeEntry =
-    typeEntry ??
-    (existsSync(resolve(packageDir, defaultTypeEntry))
-      ? defaultTypeEntry
-      : false);
-
-  const outputOptions = {
-    outDir,
-    sourcemap: true,
-    minify: true,
-    deps: { onlyBundle: false, ...deps },
-    outExtensions: minifiedOutExtensions,
-  } satisfies UserConfig;
-
-  const configs: UserConfig[] = entries.flatMap((entry, index) => [
-    {
-      ...outputOptions,
-      entry: [entry],
-      format: ['cjs'] as const,
-      dts: true,
-      clean: clean && index === 0,
-    },
-    {
-      ...outputOptions,
-      entry: [entry],
-      format: ['esm'] as const,
-    },
-  ]);
-
-  if (resolvedTypeEntry) {
-    configs.push({
-      ...outputOptions,
-      entry: [resolvedTypeEntry],
-      format: ['cjs'] as const,
-      dts: true,
-      clean: false,
-      onSuccess: createRemoveTypeRuntimeArtifactsHook(
-        outDir,
-        resolvedTypeEntry,
-        packageDir
-      ),
-    });
-  }
-
-  return configs;
 }

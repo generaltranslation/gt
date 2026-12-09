@@ -24,7 +24,7 @@ export function processMsgCall(
       : t.isStringLiteral(arg)
         ? arg.value
         : t.isTemplateLiteral(arg) && arg.expressions.length === 0
-          ? arg.quasis[0].value.cooked
+          ? arg.quasis[0]?.value.cooked
           : undefined;
   if (text == null) {
     output.warnings.add(

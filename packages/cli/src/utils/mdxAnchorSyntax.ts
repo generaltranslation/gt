@@ -31,7 +31,7 @@ function createFenceTracker(): (line: string) => boolean {
     const match = line.match(CODE_FENCE);
     if (!match) return !inFence;
 
-    const marker = match[1];
+    const [, marker = ''] = match;
     if (!inFence) {
       inFence = true;
       fence = marker;
@@ -101,7 +101,7 @@ export function restoreAnchorIds(content: string): string {
 }
 
 /** Builds the parse-only MDX processor shared by every parse site. */
-export function createMdxParseProcessor() {
+function createMdxParseProcessor() {
   return unified()
     .use(remarkParse)
     .use(remarkFrontmatter, ['yaml', 'toml'])

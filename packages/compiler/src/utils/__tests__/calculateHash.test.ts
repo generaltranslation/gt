@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { hashSource as sharedHashSource } from 'generaltranslation/id';
 import type { JsxChildren } from '@generaltranslation/format';
-import hashSource from '../calculateHash';
+import { hashSource } from '../calculateHash';
 
 describe('calculateHash', () => {
   it('delegates to the shared hasher with every hashed option', () => {

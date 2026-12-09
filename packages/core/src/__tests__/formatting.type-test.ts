@@ -97,3 +97,7 @@ intl.formatMessageTree(tree, {
   values: { b: joinParts, image: () => element },
   formats,
 });
+
+// A list's parts keep the type of its items, a nullable one included.
+const nullableParts = intl.formatListToParts([null, undefined]);
+expectType<Equal<typeof nullableParts, (string | null | undefined)[]>>();

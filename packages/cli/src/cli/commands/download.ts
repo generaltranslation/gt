@@ -84,7 +84,7 @@ export async function handleDownload(
     locales: settings.locales,
     timeoutDuration: options.timeout,
     resolveOutputPath: (sourcePath, locale) =>
-      fileMapping[locale][sourcePath] ?? null,
+      fileMapping[locale]?.[sourcePath] ?? null,
     options: settings,
     inlineLibrary,
     forceRetranslation: false, // force is not applicable for downloading staged translations

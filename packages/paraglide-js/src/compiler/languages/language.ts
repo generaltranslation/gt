@@ -1,14 +1,8 @@
-import path from 'node:path';
 import type { ESTree } from '../analysis/ast.js';
 import type { ParsedModule } from '../analysis/module-graph.js';
 import type { SourceRange } from '../analysis/types.js';
 import { isScript } from '../utils/paths.js';
-import type { SourceElement } from './elements.js';
 import { remapProgram, type Mapping } from './mapping.js';
-import {
-  mayHaveTaggedTemplates,
-  taggedTemplateElements,
-} from './tagged-templates.js';
 
 export type ParseLang = 'js' | 'jsx' | 'ts' | 'tsx';
 
@@ -18,11 +12,16 @@ type ParseError = {
   labels?: ReadonlyArray<{ start: number }>;
 };
 
-/** e.g. oxc-parser's `parseSync` with `{ lang, range: true, astType: "ts" }`. */
+/**
+ * e.g. oxc-parser's `parseSync` with `{ lang, range, astType: "ts" }`. `range`
+ * is required for generated code, whose nodes are moved to their source
+ * position: `range` keeps where they were parsed.
+ */
 export type ParseFunction = (
   file: string,
   code: string,
-  lang: ParseLang
+  lang: ParseLang,
+  options?: { range: boolean }
 ) => { program: ESTree.Program; errors: readonly ParseError[] };
 
 /** A class whose fields a template reads undeclared, e.g. Angular's `{{ m.greeting() }}`. */
@@ -46,8 +45,6 @@ export type GeneratedSource = {
   code: string;
   lang: ParseLang;
   mappings: readonly Mapping[];
-  /** The file's markup. Without it, usages in generated JSX report the JSX's elements. */
-  elements?: readonly SourceElement[];
   componentFields?: readonly ComponentFields[];
   /** Objects whose members resolve like names of the module, e.g. Vue's `__VLS_ctx.title`. */
   scopeObjects?: readonly string[];
@@ -108,6 +105,8 @@ export type SourceLanguage = {
   detect?(source: string, file: string): boolean;
   /** The packages it needs in the project, named when one is missing. */
   requires?: readonly string[];
+  /** The packages it uses besides, when the project has them: what it generates depends on them too. */
+  uses?: readonly string[];
   /** The package that brings a required one: `@vue/language-core` comes with `vue-tsc`. */
   installedWith?: Readonly<Record<string, string>>;
   /**
@@ -136,8 +135,6 @@ export type ParseFailure = {
 /** `skipped`: a part of the file that is not in the module. */
 export type ParsedSource = { module: ParsedModule; skipped?: ParseFailure };
 
-type LanguageMatch = { language: SourceLanguage; extension: string };
-
 /** Thrown by a language whose tool is installed but cannot be used; the file is skipped. */
 export class UnusableToolError extends Error {
   override name = 'UnusableToolError';
@@ -159,6 +156,7 @@ export function isSourceFile(
   );
 }
 
+/** @internal Exported for tests. */
 export async function parseSource(
   file: string,
   code: string,
@@ -166,8 +164,31 @@ export async function parseSource(
   languages: readonly SourceLanguage[],
   context: LanguageContext = NO_PACKAGES
 ): Promise<ParsedSource | ParseFailure> {
-  const match = languageOf(file, code, languages);
-  if (match) return parseWithLanguage(file, code, parse, match, context);
+  const generated = await generateSource(file, code, languages, context);
+  if (generated && 'error' in generated) return generated;
+
+  return parseSourceSync(file, code, parse, generated);
+}
+
+/**
+ * Parses a file as `parseSource` does, but with the module a language's
+ * tooling generated for it, if any, already generated.
+ */
+export function parseSourceSync(
+  file: string,
+  code: string,
+  parse: ParseFunction,
+  generated?: { language: string; source: GeneratedSource }
+): ParsedSource | ParseFailure {
+  if (generated) {
+    return parseGenerated(
+      file,
+      code,
+      parse,
+      generated.language,
+      generated.source
+    );
+  }
 
   if (isScript(file)) return parseScript(file, code, parse);
 
@@ -176,31 +197,18 @@ export async function parseSource(
   return { module: { code, program } };
 }
 
-function languageOf(
+/** The generated module of `file`, and the language that generated it; undefined for a script. */
+export async function generateSource(
   file: string,
   code: string,
-  languages: readonly SourceLanguage[]
-): LanguageMatch | undefined {
-  for (const language of languages) {
-    const extension = extensionOf(file, language);
-    if (extension === undefined) continue;
+  languages: readonly SourceLanguage[],
+  context: LanguageContext = NO_PACKAGES
+): Promise<
+  { language: string; source: GeneratedSource } | ParseFailure | undefined
+> {
+  const language = languageOf(file, code, languages);
+  if (!language) return undefined;
 
-    const isInLanguage = language.detect
-      ? language.detect(code, file)
-      : !isScript(file);
-    if (isInLanguage) return { language, extension };
-  }
-
-  return undefined;
-}
-
-async function parseWithLanguage(
-  file: string,
-  code: string,
-  parse: ParseFunction,
-  { language, extension }: LanguageMatch,
-  context: LanguageContext
-): Promise<ParsedSource | ParseFailure> {
   let generated: GeneratedSource | undefined;
 
   try {
@@ -211,15 +219,48 @@ async function parseWithLanguage(
 
   if (!generated) return missingToolsFailure(language);
 
+  return { language: language.name, source: generated };
+}
+
+/** Whether one of `languages` generates a module for the file: its tooling runs to read it. */
+export function hasLanguage(
+  file: string,
+  code: string,
+  languages: readonly SourceLanguage[]
+): boolean {
+  return languageOf(file, code, languages) !== undefined;
+}
+
+function languageOf(
+  file: string,
+  code: string,
+  languages: readonly SourceLanguage[]
+): SourceLanguage | undefined {
+  return languages.find((language) => {
+    if (extensionOf(file, language) === undefined) return false;
+
+    return language.detect ? language.detect(code, file) : !isScript(file);
+  });
+}
+
+function parseGenerated(
+  file: string,
+  code: string,
+  parse: ParseFunction,
+  language: string,
+  generated: GeneratedSource
+): ParsedSource | ParseFailure {
   const programs: ESTree.Program[] = [];
 
   for (const script of [generated, ...(generated.scripts ?? [])]) {
-    const { program, errors } = parse(file, script.code, script.lang);
+    const { program, errors } = parse(file, script.code, script.lang, {
+      range: true,
+    });
 
     const error = firstError(errors);
     if (error) {
       return {
-        error: `${language.name} tooling produced unparsable code: ${error.message}`,
+        error: `${language} tooling produced unparsable code: ${error.message}`,
       };
     }
 
@@ -227,8 +268,7 @@ async function parseWithLanguage(
     programs.push(program);
   }
 
-  const component = path.basename(file, extension).replace(/\.component$/, '');
-  const module = generatedModule(code, programs, component, generated);
+  const module = generatedModule(code, programs, generated);
   if (!generated.skipped) return { module };
 
   return { module, skipped: skippedPartFailure(language, generated.skipped) };
@@ -263,12 +303,12 @@ function missingToolsFailure(language: SourceLanguage): ParseFailure {
 }
 
 function skippedPartFailure(
-  language: SourceLanguage,
+  language: string,
   { name, requires }: SkippedPart
 ): ParseFailure {
   return {
     error: `${name} need ${requires.join(' and ')} in the project`,
-    language: language.name,
+    language,
     missing: requires,
     part: name,
   };
@@ -278,15 +318,9 @@ function skippedPartFailure(
 function generatedModule(
   code: string,
   [program, ...scriptPrograms]: readonly ESTree.Program[],
-  component: string,
   generated: GeneratedSource
 ): ParsedModule {
-  const inFile = {
-    code,
-    component,
-    generated: true,
-    sourceElements: generated.elements,
-  };
+  const inFile = { code, generated: true };
 
   return {
     ...inFile,
@@ -310,13 +344,7 @@ function parseScript(
   const error = firstError(errors);
   if (error) return { error: error.message };
 
-  const elements = mayHaveTaggedTemplates(code)
-    ? taggedTemplateElements(program, code)
-    : [];
-  const module =
-    elements.length > 0 ? { code, program, elements } : { code, program };
-
-  return { module };
+  return { module: { code, program } };
 }
 
 function scriptLang(file: string): ParseLang {

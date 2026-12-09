@@ -15,7 +15,7 @@ export const getCustomProperty = (
   locale: string,
   property: keyof LocaleProperties
 ) => {
-  const value = customMapping?.[locale];
+  const value = customMapping[locale];
   if (!value) return undefined;
   if (typeof value === 'string') {
     return property === 'name' ? value : undefined;

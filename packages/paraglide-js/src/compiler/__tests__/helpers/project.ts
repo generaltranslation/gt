@@ -1,44 +1,44 @@
 import path from 'node:path/posix';
 import { parseSync } from 'oxc-parser';
+import { expect } from 'vitest';
 import { analyzeModule } from '../../analysis/analyze.js';
+import { ModuleIndexer, summarizeModule } from '../../analysis/module-index.js';
+import { forThreads } from '../../analysis/module-store.js';
 import {
   ModuleGraph,
   type GlobalBinding,
+  type ModuleGraphOptions,
   type ParsedModule,
+  type SharedSites,
 } from '../../analysis/module-graph.js';
 import type { ParaglideUsage } from '../../analysis/types.js';
+import type { GeneratedModule } from '../../collector/module-reader.js';
 import { defaultLanguages } from '../../languages/index.js';
 import {
+  generateSource,
   isSourceFile,
   parseSource,
+  parseSourceSync,
   type LanguageContext,
   type ParseFunction,
   type SourceLanguage,
 } from '../../languages/language.js';
 import {
   defaultTargets,
-  packageTarget,
   type ParaglideTarget,
 } from '../../paraglide/targets.js';
 import { projectPackages } from '../../project/packages.js';
+import { SharedNames } from '../../utils/name-list.js';
+import { parseModuleCode } from '../../utils/parse.js';
 import { isDependency } from '../../utils/paths.js';
 
-export const ROOT = '/app';
+const ROOT = '/app';
 /** The language tools installed in this repo (its devDependencies), as an app would have them. */
 export const REPO_PACKAGES: LanguageContext = projectPackages(
   path.resolve(import.meta.dirname, '../../../..')
 );
 export const OUTDIR = '/app/src/paraglide';
 export const ENTRY = '/app/src/App.tsx';
-
-/** A package of Paraglide components, e.g. `<ParaglideMessage />`, and its target. */
-export const ADAPTER_FILES = {
-  '/app/node_modules/paraglide-adapter/index.js': 'export {}',
-};
-export const ADAPTER_TARGETS = [
-  ...defaultTargets,
-  packageTarget('adapter', 'paraglide-adapter'),
-];
 
 /** Targets match by path, so the contents do not matter. */
 const generated = Object.fromEntries(
@@ -70,6 +70,8 @@ export type AnalyzeOptions = {
   context?: LanguageContext;
   /** Load every file first, as the collector does, not only those `entry` reaches. */
   loadAll?: boolean;
+  /** Called each time the indexed analysis parses a module, which it does again once it unloads one. */
+  onLoad?(file: string): void;
 };
 
 /** Analyzes `files[ENTRY]` in memory, with a resolver that mimics Vite's. */
@@ -82,22 +84,184 @@ export async function analyzeProject(
   const languages = options.languages ?? defaultLanguages;
   const context = options.context ?? REPO_PACKAGES;
 
-  const graph = new ModuleGraph({
+  const graphOptions = {
     targets: options.targets ?? defaultTargets,
-    isOutdir: async (directory) => outdirs.includes(directory),
+    isOutdir: async (directory: string) => outdirs.includes(directory),
     globals: options.globals,
-    shouldFollow: (file) =>
+    shouldFollow: (file: string) =>
       isSourceFile(file, languages) && !isDependency(file),
-    resolve: async (specifier, importer) =>
+    resolve: async (specifier: string, importer: string) =>
       resolveInMemory(specifier, importer, all, options.aliases),
-    readModule: (file) => readInMemory(file, all, languages, context),
-  });
+    readModule: (file: string) => readInMemory(file, all, languages, context),
+  };
+  const graph = new ModuleGraph(graphOptions);
 
   const entry = options.entry ?? ENTRY;
   const sources = options.loadAll ? Object.keys(files) : [entry];
   await graph.loadPaths(sources);
 
-  return analyzeModule({ graph, file: entry, root: ROOT });
+  const usages = analyzeModule(graph, entry);
+
+  // The collector indexes the modules and loads each when it is read: it must find the same.
+  const { indexed, shared } = await analyzeIndexed(
+    graphOptions,
+    all,
+    sources,
+    entry,
+    { languages, context, onLoad: options.onLoad }
+  );
+  // The values a node holds come in the order their modules were loaded, which the index sets.
+  expect(
+    inCanonicalOrder(indexed),
+    'usages found through an indexed graph'
+  ).toEqual(inCanonicalOrder(usages));
+  expect(
+    shared,
+    'usages found as threads find them: sites shared, names in a shared buffer'
+  ).toEqual(indexed);
+
+  return usages;
+}
+
+function inCanonicalOrder(usages: readonly ParaglideUsage[]): ParaglideUsage[] {
+  const key = (usage: ParaglideUsage) =>
+    [
+      usage.target,
+      usage.targetFile,
+      usage.name,
+      usage.kind,
+      usage.dynamic,
+    ].join('\0');
+
+  return [...usages].sort(
+    (a, b) =>
+      a.start - b.start ||
+      a.end - b.end ||
+      (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0)
+  );
+}
+
+/**
+ * Analyzes `entry` as the collector does: through an index of the modules,
+ * with scripts parsed without ranges. Every other module is analyzed first,
+ * with no module kept loaded after each, so that the entry's modules are
+ * loaded again.
+ */
+async function analyzeIndexed(
+  graphOptions: ModuleGraphOptions,
+  files: ReadonlyMap<string, string>,
+  sources: readonly string[],
+  entry: string,
+  {
+    languages,
+    context,
+    onLoad,
+  }: Pick<AnalyzeOptions, 'onLoad'> & {
+    languages: readonly SourceLanguage[];
+    context: LanguageContext;
+  }
+): Promise<{ indexed: ParaglideUsage[]; shared: ParaglideUsage[] }> {
+  const generatedModules = new Map<string, GeneratedModule>();
+  const outdirGraph = new ModuleGraph(graphOptions);
+  const indexer = new ModuleIndexer({
+    graph: outdirGraph,
+    resolve: graphOptions.resolve,
+    summarize: async (file) => {
+      const code = files.get(file);
+      if (code === undefined) return undefined;
+
+      const generatedModule = await generateSource(
+        file,
+        code,
+        languages,
+        context
+      );
+      if (generatedModule && 'error' in generatedModule) {
+        throw new Error(`${file}: ${generatedModule.error}`);
+      }
+
+      const parsed = parseSourceSync(
+        file,
+        code,
+        parseModuleCode,
+        generatedModule
+      );
+      if ('error' in parsed) throw new Error(`${file}: ${parsed.error}`);
+      if (generatedModule) generatedModules.set(file, generatedModule);
+
+      return summarizeModule(
+        parsed.module,
+        new Set(graphOptions.globals?.map(({ name }) => name))
+      );
+    },
+  });
+  await indexer.indexPaths(sources);
+
+  // As the threads read the index: its name lists and site positions in shared buffers.
+  const threadIndex = forThreads(indexer.modules);
+  const indexedGraph = ({
+    shared,
+    isCounted,
+    asThreads,
+  }: { shared?: SharedSites; isCounted?: boolean; asThreads?: boolean } = {}) =>
+    new ModuleGraph({
+      targets: graphOptions.targets,
+      outdirs: outdirGraph.outdirs,
+      globals: graphOptions.globals,
+      index: {
+        summaries: asThreads ? threadIndex.summaries : indexer.modules,
+        names: asThreads
+          ? new SharedNames(Buffer.from(threadIndex.names))
+          : undefined,
+        sites: asThreads ? new Int32Array(threadIndex.sites) : undefined,
+        budget: 0,
+        load: (file) => {
+          if (isCounted) onLoad?.(file);
+          const parsed = parseSourceSync(
+            file,
+            files.get(file)!,
+            parseModuleCode,
+            generatedModules.get(file)
+          );
+          return 'module' in parsed ? parsed.module : undefined;
+        },
+      },
+      shared,
+    });
+
+  const analyzeAll = (graph: ModuleGraph) => {
+    for (const { file } of indexer.modules) {
+      if (file === entry) continue;
+
+      analyzeModule(graph, file);
+    }
+
+    return analyzeModule(graph, entry);
+  };
+
+  // As the threads share a function's sites: every other referrer is
+  // evaluated by another graph, which has read none of the same modules.
+  const other = indexedGraph({ asThreads: true });
+  const shared: SharedSites = {
+    minReferrers: 1,
+    share(job) {
+      const values = job.own();
+      for (let referrer = 0; referrer < job.referrers; referrer++) {
+        const elsewhere =
+          referrer % 2 === 0
+            ? other.evaluateSharedSites(job, referrer, referrer + 1)
+            : undefined;
+        values.push(...(elsewhere ?? job.range(referrer, referrer + 1)));
+      }
+
+      return values;
+    },
+  };
+
+  return {
+    indexed: analyzeAll(indexedGraph({ isCounted: true })),
+    shared: analyzeAll(indexedGraph({ shared, asThreads: true })),
+  };
 }
 
 /** Aliases, relative and absolute paths, else a package; with the extensions a bundler tries. */
@@ -164,28 +328,14 @@ async function readInMemory(
   return parsed.module;
 }
 
-/** e.g. `message:tos:method.parts` */
+/** e.g. `message:tos:method` */
 export function summarize(usages: ParaglideUsage[]): string[] {
-  return usages.map(
-    (usage) =>
-      `${usage.target}:${usage.name}:${usage.kind}${usage.method ? `.${usage.method}` : ''}`
-  );
+  return usages.map((usage) => `${usage.target}:${usage.name}:${usage.kind}`);
 }
 
-/** e.g. ` <p title>`; empty for a usage outside an element. */
-export function elementLabel({ element }: ParaglideUsage): string {
-  if (!element) return '';
-
-  const attribute = element.attribute ? ` ${element.attribute}` : '';
-
-  return ` <${element.element}${attribute}>`;
-}
-
-/** e.g. `message:greeting:call 3 <p title>` */
+/** e.g. `message:greeting:call 3` */
 export function describeUsages(usages: ParaglideUsage[]): string[] {
-  return usages.map(
-    (usage) => `${summarize([usage])[0]} ${usage.line}${elementLabel(usage)}`
-  );
+  return usages.map((usage) => `${summarize([usage])[0]} ${usage.line}`);
 }
 
 export async function analyzeEntry(

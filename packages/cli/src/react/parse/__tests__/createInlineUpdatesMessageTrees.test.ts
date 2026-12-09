@@ -2322,8 +2322,9 @@ ${
       Libraries.GT_REACT,
       () => ({
         'types.ts': 'export interface State {\n  ready: boolean;\n}\n',
+        // A file that names no GT package holds no message, and is not read.
         'state.ts':
-          "import type { State } from './types';\nlet State = <State>{ ready: true };\nexport { State };\n",
+          "import { t } from 'gt-react';\nimport type { State } from './types';\nlet State = <State>{ ready: true };\nexport { State };\nexport const ready = t`Ready`;\n",
         'label.ts':
           "import { t } from 'gt-react';\nexport const label = t`Save`;\n",
       }),
@@ -2400,6 +2401,40 @@ ${
       sources: [['Hello ', { t: 'Derive', i: 1, c: 'Ada' }]],
     });
   });
+
+  // The scan does not parse a file that names no GT package, so only the read of the value can name it.
+  it.each([
+    [
+      'an object read in <Derive>',
+      "import { T, Derive } from 'gt-react';\nimport { NAMES } from './lib/names';\nexport function Page({ id }: { id: 'a' | 'b' }) {\n  const name = NAMES[id];\n  return <T>Hello <Derive>{name}</Derive></T>;\n}\n",
+      "export const NAMES = { a: 'Ada', b: 'Bob' } as const;\nconst unfinished =",
+    ],
+    [
+      'a function called for a value read in <Derive>',
+      "import { T, Derive } from 'gt-react';\nimport { getName } from './lib/names';\nexport function Page({ known }: { known: boolean }) {\n  const name = known ? getName() : 'you';\n  return <T>Hello <Derive>{name}</Derive></T>;\n}\n",
+      "export function getName() {\n  return 'Ada';\n}\nconst unfinished =",
+    ],
+    [
+      'a function called in a derived context',
+      "import { T, derive } from 'gt-react';\nimport { getName } from './lib/names';\nexport function Page() {\n  return <T context={derive(getName())}>Close</T>;\n}\n",
+      "export function getName() {\n  return 'menu';\n}\nconst unfinished =",
+    ],
+  ])(
+    'names the file of %s that it could not parse',
+    async (_form, page, names) => {
+      const logged = vi.spyOn(logger, 'error').mockImplementation(() => {});
+      const { dir, skippedFiles } = await extractProject(
+        Libraries.GT_REACT,
+        () => ({ 'page.tsx': page, 'lib/names.ts': names }),
+        ['lib/names.ts', 'page.tsx']
+      );
+
+      expect(skippedFiles).toEqual([
+        path.join(fs.realpathSync(dir), 'lib/names.ts'),
+      ]);
+      logged.mockRestore();
+    }
+  );
 
   it('reads a <Derive> helper from the file its import resolves to now', async () => {
     const page =

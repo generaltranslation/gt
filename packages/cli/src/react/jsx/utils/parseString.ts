@@ -37,11 +37,27 @@ const processFunctionCache = new Map<string, StringNode | null>();
  */
 const resolveObjectNodeCache = new Map<string, ResolvedObject[]>();
 
+/** Files a derived value was to be read from that could not be read or parsed, until the scan takes them. */
+const unreadFiles = new Set<string>();
+
 /** For a new scan: see resetScanCaches(). */
 export function resetStringCaches(): void {
   resolveImportPathCache.clear();
   processFunctionCache.clear();
   resolveObjectNodeCache.clear();
+  unreadFiles.clear();
+}
+
+/** Records a file whose values are missing from a message, for the scan to name as skipped. */
+export function recordUnreadFile(file: string): void {
+  unreadFiles.add(file);
+}
+
+/** The files recorded since the last call. */
+export function takeUnreadFiles(): string[] {
+  const files = [...unreadFiles];
+  unreadFiles.clear();
+  return files;
 }
 
 /**
@@ -657,6 +673,7 @@ function resolveObjectNodesInFile(
     return results;
   } catch {
     resolveObjectNodeCache.set(cacheKey, []);
+    recordUnreadFile(filePath);
     return [];
   }
 }
@@ -725,8 +742,7 @@ export function parseStringExpression(
   if (t.isTemplateLiteral(node)) {
     const parts: StringNode[] = [];
 
-    for (let index = 0; index < node.quasis.length; index++) {
-      const quasi = node.quasis[index];
+    for (const [index, quasi] of node.quasis.entries()) {
       const text = quasi.value.cooked ?? quasi.value.raw ?? '';
       if (text) {
         parts.push({ type: 'text', text });
@@ -751,8 +767,9 @@ export function parseStringExpression(
     if (parts.length === 0) {
       return { type: 'text', text: '' };
     }
-    if (parts.length === 1) {
-      return parts[0];
+    const [onlyPart] = parts;
+    if (parts.length === 1 && onlyPart) {
+      return onlyPart;
     }
     return { type: 'sequence', nodes: parts };
   }
@@ -1028,7 +1045,8 @@ export function parseStringExpression(
     }
 
     if (branches.length === 0) return null;
-    if (branches.length === 1) return branches[0];
+    const [onlyBranch] = branches;
+    if (branches.length === 1 && onlyBranch) return onlyBranch;
     return { type: 'choice', nodes: branches };
   }
 
@@ -1243,8 +1261,9 @@ function resolveFunctionCall(
     return null;
   }
 
-  if (branches.length === 1) {
-    return branches[0];
+  const [onlyBranch] = branches;
+  if (branches.length === 1 && onlyBranch) {
+    return onlyBranch;
   }
 
   return { type: 'choice', nodes: branches };
@@ -1399,8 +1418,9 @@ function resolveFunctionInFile(
             },
           });
 
-          if (branches.length === 1) {
-            result = branches[0];
+          const [onlyBranch] = branches;
+          if (branches.length === 1 && onlyBranch) {
+            result = onlyBranch;
           } else if (branches.length > 1) {
             result = { type: 'choice', nodes: branches };
           }
@@ -1486,8 +1506,9 @@ function resolveFunctionInFile(
               });
             }
 
-            if (branches.length === 1) {
-              result = branches[0];
+            const [onlyBranch] = branches;
+            if (branches.length === 1 && onlyBranch) {
+              result = onlyBranch;
             } else if (branches.length > 1) {
               result = { type: 'choice', nodes: branches };
             }
@@ -1504,8 +1525,7 @@ function resolveFunctionInFile(
           else if (t.isTemplateLiteral(init)) {
             const parts: StringNode[] = [];
             let failed = false;
-            for (let index = 0; index < init.quasis.length; index++) {
-              const quasi = init.quasis[index];
+            for (const [index, quasi] of init.quasis.entries()) {
               const text = quasi.value.cooked ?? quasi.value.raw ?? '';
               if (text) {
                 parts.push({ type: 'text', text });
@@ -1528,10 +1548,11 @@ function resolveFunctionInFile(
               }
             }
             if (!failed) {
+              const [onlyPart] = parts;
               if (parts.length === 0) {
                 result = { type: 'text', text: '' };
-              } else if (parts.length === 1) {
-                result = parts[0];
+              } else if (parts.length === 1 && onlyPart) {
+                result = onlyPart;
               } else {
                 result = { type: 'sequence', nodes: parts };
               }
@@ -1557,7 +1578,8 @@ function resolveFunctionInFile(
               );
               if (resolved) branches.push(resolved);
             }
-            if (branches.length === 1) result = branches[0];
+            const [onlyBranch] = branches;
+            if (branches.length === 1 && onlyBranch) result = onlyBranch;
             else if (branches.length > 1)
               result = { type: 'choice', nodes: branches };
           }
@@ -1573,6 +1595,7 @@ function resolveFunctionInFile(
         'file read/parse error: ' + error
       )
     );
+    recordUnreadFile(filePath);
     result = null;
   }
 
@@ -1633,22 +1656,17 @@ export function nodeToStrings(node: StringNode | null): string[] {
  * @example cartesianProduct([["Hello "], ["day", "night"]]) → ["Hello day", "Hello night"]
  */
 function cartesianProduct(arrays: string[][]): string[] {
-  if (arrays.length === 0) {
+  const [first, ...rest] = arrays;
+  if (!first) {
     return [];
   }
 
-  if (arrays.length === 1) {
-    return arrays[0];
-  }
+  let result = first;
 
-  // Start with first array
-  let result = arrays[0];
-
-  // Combine with each subsequent array
-  for (let i = 1; i < arrays.length; i++) {
+  for (const array of rest) {
     const newResult: string[] = [];
     for (const prev of result) {
-      for (const curr of arrays[i]) {
+      for (const curr of array) {
         newResult.push(prev + curr);
       }
     }

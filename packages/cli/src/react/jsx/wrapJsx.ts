@@ -332,7 +332,7 @@ function wrapJsxExpression(
  * @param isMeaningful - A function to determine if a node is meaningful
  * @returns The wrapped JSX element
  */
-export function wrapJsxElement(
+function wrapJsxElement(
   node: t.JSXElement | t.JSXFragment,
   options: {
     createIds: boolean;

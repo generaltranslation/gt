@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import Ajv from 'ajv';
 import { describe, expect, it } from 'vitest';
 import { configJsonSchemaPath } from '../../../scripts/generate-config-schema.js';
+import { IMAGE_FILE_TYPES } from '../../formats/files/supportedFiles.js';
 import { GT_CONFIG_SCHEMA_URL } from '../../utils/constants.js';
 
 const compileSchema = (path: string | URL) =>
@@ -191,5 +192,18 @@ describe('library config JSON Schemas', () => {
     for (const directory of ['next', 'react', 'tanstack-start', 'vue']) {
       expect(validateFor(directory)(config)).toBe(true);
     }
+  });
+});
+
+describe('GT config schema image file types', () => {
+  it.each(IMAGE_FILE_TYPES)('accepts files.%s', (fileType) => {
+    const withFiles = (files: unknown) => ({ files });
+
+    expect(
+      validate(withFiles({ [fileType]: { include: ['public/[locale]/**/*'] } }))
+    ).toBe(true);
+    expect(validate(withFiles({ [fileType]: { unknownOption: true } }))).toBe(
+      false
+    );
   });
 });

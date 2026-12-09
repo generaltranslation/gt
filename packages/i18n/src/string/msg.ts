@@ -10,7 +10,7 @@ import {
 } from '../i18n-config/singleton-operations';
 import { RESERVED_NAME_PREFIX } from '@generaltranslation/icu/internal';
 import { createInterpolationFailureMessage } from './messages';
-import logger from '../logs/logger';
+import { logger } from '../logs/logger';
 import { extractVariables } from './extractVariables';
 import { hashContent } from '../utils/hashContent';
 import { encodeMsg } from './encodeMsg';

@@ -9,7 +9,7 @@ type TSConfig = {
   };
 };
 
-export default function createESBuildConfig(config: TSConfig = {}) {
+export function createESBuildConfig(config: TSConfig = {}) {
   const esbuildOptions: esbuild.BuildOptions = {
     bundle: true,
     format: 'cjs',

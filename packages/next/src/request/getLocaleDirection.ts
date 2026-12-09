@@ -26,7 +26,7 @@ export function getLocaleDirection(locale?: string) {
   // Asynchronous result when locale is not given
   return getLocale().then((resolvedLocale) =>
     i18nConfig.getLocaleDirection(resolvedLocale)
-  ) as Promise<'ltr' | 'rtl'>;
+  );
 }
 
 /**

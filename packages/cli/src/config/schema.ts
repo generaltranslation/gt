@@ -203,7 +203,9 @@ export const FilesOptionsSchema = v.pipe(
         ]
       )
     ) as {
-      [K in keyof typeof FILE_FORMAT_TO_CONFIG_FILE_TYPE]: (typeof optionalFileTypeSchemas)[(typeof FILE_FORMAT_TO_CONFIG_FILE_TYPE)[K]];
+      [
+        K in keyof typeof FILE_FORMAT_TO_CONFIG_FILE_TYPE
+      ]: (typeof optionalFileTypeSchemas)[(typeof FILE_FORMAT_TO_CONFIG_FILE_TYPE)[K]];
     }),
   }),
   v.description(
@@ -697,7 +699,7 @@ export const GTConfigFileLoadSchema = v.looseObject({
   defaultLocale: v.optional(GTConfigFileSchema.entries.defaultLocale),
 });
 
-/** Subschemas used in several places, emitted once under $defs in the JSON Schema. */
+/** @internal Subschemas used in several places, emitted once under $defs in the JSON Schema by scripts/generate-config-schema.js. */
 export const GTConfigFileSchemaDefinitions = {
   ...fileTypeSchemas,
   IncludePattern: IncludePatternSchema,

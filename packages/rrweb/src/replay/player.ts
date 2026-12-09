@@ -149,8 +149,9 @@ function createPlayerInstance(
       );
   };
 
-  let events = bundle.events;
-  if (!Array.isArray(events) || events.length < 2) {
+  const recordedEvents = Array.isArray(bundle.events) ? bundle.events : [];
+  const [firstRecordedEvent, ...laterRecordedEvents] = recordedEvents;
+  if (firstRecordedEvent === undefined || laterRecordedEvents.length === 0) {
     showError('recording has too few events');
     return { destroy() {} };
   }
@@ -184,9 +185,10 @@ function createPlayerInstance(
   // typing) is preserved. Clicks are recomputed from this timeline, so the cursor
   // stays in sync.
   function compressTimeline(
-    evs: eventWithTime[],
+    first: eventWithTime,
+    later: eventWithTime[],
     hidden: Set<number>
-  ): eventWithTime[] {
+  ): [eventWithTime, ...eventWithTime[]] {
     const isMouse = (e: eventWithTime) => srcOf(e) === SRC.MouseInteraction;
     const isMut = (e: eventWithTime) => srcOf(e) === SRC.Mutation;
     const WAIT = 200; // gaps longer than this are load/idle waits, not fine timing
@@ -205,13 +207,13 @@ function createPlayerInstance(
     // press and BLOCK every mutation the press causes until the ripple finishes.
     const CLICK_ANIM_MS = 220; // == `.gt-ring` animation duration
     const CLICK_HOLD = CLICK_ANIM_MS + 60;
-    const out: eventWithTime[] = [{ ...evs[0] }];
-    let prevOrig = evs[0].timestamp;
-    let acc = evs[0].timestamp;
-    let lastMouseOrig = isMouse(evs[0]) ? evs[0].timestamp : -Infinity;
+    const out: [eventWithTime, ...eventWithTime[]] = [{ ...first }];
+    let prevOrig = first.timestamp;
+    let acc = first.timestamp;
+    let lastMouseOrig = isMouse(first) ? first.timestamp : -Infinity;
     let animEndUntil = -Infinity; // no press-caused paint may land before this
-    for (let i = 1; i < evs.length; i++) {
-      const origTs = evs[i].timestamp;
+    for (const ev of later) {
+      const origTs = ev.timestamp;
       const origGap = Math.max(0, origTs - prevOrig);
       prevOrig = origTs;
       const idleSincePress = origTs - lastMouseOrig;
@@ -219,8 +221,8 @@ function createPlayerInstance(
       // is NOT treated as a press: it gets no glide dwell, so its gap collapses like
       // any load/idle wait and its time is removed from the timeline.
       const press =
-        isMouse(evs[i]) && idleSincePress > NEW_PRESS && !hidden.has(origTs);
-      if (isMouse(evs[i])) lastMouseOrig = origTs;
+        isMouse(ev) && idleSincePress > NEW_PRESS && !hidden.has(origTs);
+      if (isMouse(ev)) lastMouseOrig = origTs;
       if (press) {
         // dwell so the cursor visibly glides in; the ripple fires at this beat
         acc += Math.min(MAX_DWELL, Math.max(MIN_DWELL, idleSincePress));
@@ -229,8 +231,8 @@ function createPlayerInstance(
         acc += origGap > WAIT ? COLLAPSED : origGap;
       }
       // hold any press-caused paint until its ripple animation is over
-      if (isMut(evs[i]) && acc < animEndUntil) acc = animEndUntil;
-      out.push({ ...evs[i], timestamp: acc });
+      if (isMut(ev) && acc < animEndUntil) acc = animEndUntil;
+      out.push({ ...ev, timestamp: acc });
     }
     return out;
   }
@@ -273,16 +275,24 @@ function createPlayerInstance(
         );
       });
     const hidden = new Set<number>();
-    for (let k = 0; k < presses.length - 1; k++) {
-      const t = presses[k];
-      const next = presses[k + 1];
-      if (next - t <= DOUBLE_CLICK_MS && !changedBetween(t, next))
-        hidden.add(t);
+    let previousPress: number | undefined;
+    for (const press of presses) {
+      if (
+        previousPress !== undefined &&
+        press - previousPress <= DOUBLE_CLICK_MS &&
+        !changedBetween(previousPress, press)
+      )
+        hidden.add(previousPress);
+      previousPress = press;
     }
     return hidden;
   }
 
-  events = compressTimeline(events, detectDoubleClicks(events));
+  const events = compressTimeline(
+    firstRecordedEvent,
+    laterRecordedEvents,
+    detectDoubleClicks(recordedEvents)
+  );
 
   const t0 = events[0].timestamp;
   const metaEvt = events.find((e) => e.type === EVT.Meta);
@@ -296,15 +306,17 @@ function createPlayerInstance(
   // of the same press follow with tiny gaps and must NOT each fire a ripple.
   type Click = { t: number; x: number; y: number; id: number };
   const clicks: Click[] = [];
-  for (let i = 1; i < events.length; i++) {
-    const e = events[i];
+  let previousTimestamp = events[0].timestamp;
+  for (const e of events.slice(1)) {
+    const gap = e.timestamp - previousTimestamp;
+    previousTimestamp = e.timestamp;
     const d = incr(e);
     if (!d || d.source !== SRC.MouseInteraction) continue;
     // Only POINTER interactions carry coords. Focus/Blur (also source=2) have x/y
     // undefined — an isolated trailing blur would otherwise become a (0,0) waypoint
     // the cursor glides to, snapping to the top-left. Require real coords.
     if (typeof d.x !== 'number' || typeof d.y !== 'number') continue;
-    if (e.timestamp - events[i - 1].timestamp <= 300) continue;
+    if (gap <= 300) continue;
     clicks.push({
       t: e.timestamp - t0,
       x: d.x,
@@ -900,7 +912,7 @@ function createPlayerInstance(
       if (st.sheet && st.sheet.cssRules.length)
         selectorText =
           (st.sheet.cssRules[0] as CSSStyleRule).selectorText || '';
-      else selectorText = (st.textContent || '').split('{')[0];
+      else [selectorText = ''] = (st.textContent || '').split('{');
       const sel = selectorText
         .split(',')
         .map((s) => s.replace(/html\.gt-recording/g, '').trim())
@@ -1057,7 +1069,7 @@ function createPlayerInstance(
 
   // Each click's LAYOUT TRANSITION is the burst of DOM mutations it causes; the
   // cursor must stay ON the clicked element for the whole transition, then glide to
-  // the next click during the idle gap after. glideStart[j] = when the PREVIOUS
+  // the next click during the idle gap after. A glide's start = when the PREVIOUS
   // click's transition ends = the last meaningful mutation between click j-1 and
   // click j (or click j-1's own time if it caused none).
   const mutTimes: number[] = [];
@@ -1072,37 +1084,47 @@ function createPlayerInstance(
         mutTimes.push(e.timestamp - t0);
     }
   }
-  const glideStart = clicks.map((c, j) => {
-    if (j === 0) return c.t;
-    const from = clicks[j - 1].t;
-    let end = from;
-    for (const m of mutTimes) if (m > from && m <= c.t && m > end) end = m;
-    return end;
-  });
+  const glides: Array<{ from: Click; to: Click; start: number }> = [];
+  let previousClick: Click | undefined;
+  for (const c of clicks) {
+    if (previousClick) {
+      const from = previousClick.t;
+      let end = from;
+      for (const m of mutTimes) if (m > from && m <= c.t && m > end) end = m;
+      glides.push({ from: previousClick, to: c, start: end });
+    }
+    previousClick = c;
+  }
 
   // The on-screen point where the cursor ARRIVED at each click, captured ONCE then
   // frozen. During a click's layout transition the clicked element reflows or is
   // removed, so re-resolving its live position every frame would drag the cursor with
   // it (a teleport). Holding this fixed arrival point instead means 0 velocity through
   // the transition. Cleared on seek/restart (the DOM rebuilds) so it re-captures.
-  const arrivedXY: Array<{ x: number; y: number }> = [];
-  function arrival(k: number): { x: number; y: number } {
-    if (!arrivedXY[k]) arrivedXY[k] = liveXY(clicks[k]);
-    return arrivedXY[k];
+  const arrivedXY = new Map<Click, { x: number; y: number }>();
+  function arrival(c: Click): { x: number; y: number } {
+    let xy = arrivedXY.get(c);
+    if (!xy) {
+      xy = liveXY(c);
+      arrivedXY.set(c, xy);
+    }
+    return xy;
   }
 
   function positionAt(T: number): { x: number; y: number } | null {
-    if (!clicks.length) return null;
-    const j = clicks.findIndex((c) => c.t >= T);
-    if (j === -1) return arrival(clicks.length - 1); // frozen past the last click
+    const firstClick = clicks[0];
+    const lastClick = clicks[clicks.length - 1];
+    if (!firstClick || !lastClick) return null;
     // Frozen on the FIRST click until it fires: use its recorded coordinate, not a
     // live lookup. At frame 0 the target element hasn't reached its clicked position
     // yet, so resolving it live would seed a stale point (the element's frame-0
     // center) — the "weird" starting spot. The recorded point IS the first click.
-    if (j === 0) return { x: clicks[0].x, y: clicks[0].y };
-    const nextC = clicks[j];
-    const from = arrival(j - 1); // the previous click's frozen arrival point
-    const start = glideStart[j];
+    if (T <= firstClick.t) return { x: firstClick.x, y: firstClick.y };
+    const glide = glides.find((g) => g.to.t >= T);
+    if (!glide) return arrival(lastClick); // frozen past the last click
+    const nextC = glide.to;
+    const from = arrival(glide.from); // the previous click's frozen arrival point
+    const start = glide.start;
     // HOLD through the previous click's layout transition → return the frozen arrival
     // point unchanged: 0 instantaneous velocity while the page changes "under" the
     // pointer (no live re-resolve that could jump it).
@@ -1123,7 +1145,7 @@ function createPlayerInstance(
   const timeEl = must('#time');
   const totalTime =
     (replayer.getMetaData && replayer.getMetaData().totalTime) ||
-    events[events.length - 1].timestamp - events[0].timestamp;
+    (events[events.length - 1] ?? events[0]).timestamp - events[0].timestamp;
   const fmtTime = (ms: number): string => {
     const s = Math.max(0, Math.round(ms / 1000));
     return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
@@ -1199,8 +1221,8 @@ function createPlayerInstance(
   // of click ripples.
   function syncPulseTo(t: number): void {
     let idx = -1;
-    for (let i = 0; i < clicks.length; i++) {
-      if (clicks[i].t <= t) idx = i;
+    for (const [i, c] of clicks.entries()) {
+      if (c.t <= t) idx = i;
       else break;
     }
     lastPulse = idx;
@@ -1322,10 +1344,10 @@ function createPlayerInstance(
     if (seeked) {
       // The DOM rebuilds on a seek/restart, so the captured arrival points are stale —
       // drop them and re-capture against the seeked-to frame.
-      arrivedXY.length = 0;
+      arrivedXY.clear();
       let idx = -1;
-      for (let i = 0; i < clicks.length; i++) {
-        if (clicks[i].t <= T) idx = i;
+      for (const [i, c] of clicks.entries()) {
+        if (c.t <= T) idx = i;
         else break;
       }
       lastPulse = idx;
@@ -1345,10 +1367,10 @@ function createPlayerInstance(
       cursor.style.transform =
         'translate(' + cx + 'px,' + cy + 'px) scale(' + scale + ')';
     }
-    for (let i = 0; i < clicks.length; i++) {
-      if (i > lastPulse && T >= clicks[i].t) {
+    for (const [i, c] of clicks.entries()) {
+      if (i > lastPulse && T >= c.t) {
         lastPulse = i;
-        pulse(clicks[i]);
+        pulse(c);
       }
     }
   }

@@ -87,7 +87,6 @@ export type ReactLibrary = (typeof REACT_LIBRARIES)[number];
  * Node/server-side libraries
  */
 export const NODE_LIBRARIES = [Libraries.GT_NODE, Libraries.GT_I18N] as const;
-export type NodeLibrary = (typeof NODE_LIBRARIES)[number];
 
 /**
  * Python libraries
@@ -111,12 +110,14 @@ export const GT_LIBRARIES_UPSTREAM: Record<GTLibrary, GTLibrary[]> = {
     Libraries.GT_REACT_CORE,
     Libraries.GT_REACT,
     Libraries.GT_NEXT,
+    Libraries.GT_NODE, // server code in the same app, such as emails
   ],
   [Libraries.GT_REACT]: [
     Libraries.GT_I18N,
     Libraries.GT_REACT_CORE,
     Libraries.GT_REACT,
     Libraries.GT_REACT_NATIVE, // allow for cross-library compatibility (gt-react/gt-react-native only)
+    Libraries.GT_NODE, // server code in the same app, such as emails
   ],
   [Libraries.GT_REACT_NATIVE]: [
     Libraries.GT_I18N,
@@ -131,6 +132,7 @@ export const GT_LIBRARIES_UPSTREAM: Record<GTLibrary, GTLibrary[]> = {
     Libraries.GT_REACT_CORE,
     Libraries.GT_REACT,
     Libraries.GT_TANSTACK_START,
+    Libraries.GT_NODE, // server code in the same app, such as emails
   ],
   [Libraries.GT_SVELTE]: [Libraries.GT_I18N, Libraries.GT_SVELTE],
   [Libraries.GT_I18N]: [Libraries.GT_I18N],

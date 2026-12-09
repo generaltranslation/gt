@@ -1,4 +1,5 @@
 import {
+  parsedRange,
   staticString,
   unwrapExpression,
   walk,
@@ -14,29 +15,34 @@ export type Candidate =
   | { type: 'expression'; node: Node; scope: Scope; path: readonly string[] }
   | { type: 'computed'; get: () => TrackedSymbol[] };
 
-export type SymbolMap = (symbol: TrackedSymbol) => TrackedSymbol;
-
-/** A call of a function or a JSX element of a component; `map` is applied to what it passes. */
+/** A call of a function, or a JSX element of a component. */
 export type CallSite =
-  | { type: 'call'; arguments: readonly Node[]; scope: Scope; map?: SymbolMap }
-  | {
-      type: 'jsx';
-      element: ESTree.JSXOpeningElement;
-      scope: Scope;
-      map?: SymbolMap;
-    };
+  | { type: 'call'; node: Node; arguments: readonly Node[]; scope: Scope }
+  | { type: 'jsx'; element: ESTree.JSXOpeningElement; scope: Scope };
+
+/**
+ * A call site as the analysis keeps it. One in another module than the callee
+ * is `imported`, and found again when it is read: holding it would hold that
+ * whole module, and a function can be called from thousands.
+ */
+export type SiteHandle = {
+  type: CallSite['type'];
+  imported: boolean;
+  resolve(): CallSite | undefined;
+};
 
 export type CallSiteIndex = {
   /** By the node that declares the callee: a function, or an import specifier. */
   byDeclaration: Map<Node, CallSite[]>;
   /** `ns.f(…)` and `<ns.F />`: by the namespace import specifier, then by member name. */
   byNamespaceMember: Map<Node, Map<string, CallSite[]>>;
+  /** By `sitePosition`. */
+  byPosition: Map<string, CallSite>;
 };
 
 export type InstantiationSyntax = 'new' | 'call';
 
 type Call = Extract<CallSite, { type: 'call' }>;
-type JsxElement = Extract<CallSite, { type: 'jsx' }>;
 
 const MAX_COMPONENT_ALIASES = 8;
 
@@ -49,23 +55,9 @@ export function callSitesIn(
   return indexOnce(moduleScope, 'call-sites', (index) => {
     walk(program, {
       enter(node) {
-        if (node.type === 'CallExpression') {
-          const site: Call = {
-            type: 'call',
-            arguments: node.arguments,
-            scope: moduleScope,
-          };
-          addSite(index, node.callee, site);
-        }
-
-        if (node.type === 'JSXOpeningElement') {
-          const site: JsxElement = {
-            type: 'jsx',
-            element: node,
-            scope: moduleScope,
-          };
-          addSite(index, node.name as Node, site);
-        }
+        // As `PositionedSites` builds them: both must give the same sites.
+        const site = siteOf(node, moduleScope);
+        if (site) addSite(index, calleeOf(site), site);
 
         return true;
       },
@@ -89,6 +81,7 @@ export function componentInstancesIn(
         const component = instantiatedComponent(node.callee, moduleScope);
         const site: Call = {
           type: 'call',
+          node,
           arguments: node.arguments,
           scope: moduleScope,
         };
@@ -100,22 +93,66 @@ export function componentInstancesIn(
   });
 }
 
+/** Where a site is in its module, the same once the module is parsed again. */
+function sitePosition(site: CallSite): string {
+  const [start, end] = siteRange(site);
+
+  return positionKey(site.type, start, end);
+}
+
+export function siteRange(site: CallSite): readonly [number, number] {
+  return parsedRange(site.type === 'call' ? site.node : site.element);
+}
+
+export function positionKey(
+  type: CallSite['type'],
+  start: number,
+  end: number
+): string {
+  return `${type}:${start}:${end}`;
+}
+
+/** A handle on a site of the module being read, which holds it already. */
+export function ownSite(site: CallSite): SiteHandle {
+  return { type: site.type, imported: false, resolve: () => site };
+}
+
 /** What a call site passes as parameter `index`; a JSX element passes its props as the first. */
 export function argumentOf(
-  site: CallSite,
+  handle: SiteHandle,
   index: number
 ): Candidate | undefined {
-  if (site.type === 'call') return callArgument(site, index);
+  if (handle.type === 'jsx') {
+    return index === 0 ? propsArgument(handle) : undefined;
+  }
 
-  return index === 0 ? propsArgument(site) : undefined;
+  if (!handle.imported) {
+    const site = handle.resolve();
+    return site?.type === 'call' ? callArgument(site, index) : undefined;
+  }
+
+  // Computed keys do not follow another module's literals: `show(404)` leaves `` m[`error_${code}`] `` at error_*.
+  return {
+    type: 'computed',
+    get: () => {
+      const site = handle.resolve();
+      const argument =
+        site?.type === 'call' ? passedArgument(site, index) : undefined;
+
+      return argument ? evaluateAll(argument, site!.scope) : [];
+    },
+  };
 }
 
 /**
  * Whether a call site leaves parameter `index` to its default: it passes
  * nothing there, or `undefined`. A JSX element passes only its props.
  */
-export function omitsArgument(site: CallSite, index: number): boolean {
-  if (site.type === 'jsx') return index > 0;
+export function omitsArgument(handle: SiteHandle, index: number): boolean {
+  if (handle.type === 'jsx') return index > 0;
+
+  const site = handle.resolve();
+  if (site?.type !== 'call') return false;
 
   // After a spread, what is passed where is unknown.
   const upToIndex = site.arguments.slice(0, index + 1);
@@ -142,7 +179,11 @@ function indexOnce(
   let index = indexesOfScope.get(kind);
 
   if (!index) {
-    index = { byDeclaration: new Map(), byNamespaceMember: new Map() };
+    index = {
+      byDeclaration: new Map(),
+      byNamespaceMember: new Map(),
+      byPosition: new Map(),
+    };
     indexesOfScope.set(kind, index);
     fill(index);
   }
@@ -150,35 +191,75 @@ function indexOnce(
   return index;
 }
 
-function addSite(index: CallSiteIndex, callee: Node, site: CallSite): void {
+/**
+ * The identifier a site's callee is named by: `f` in `f()` and `<f />`, or
+ * `ns` in `ns.f()`, `ns["f"]()` and `<ns.f />`, with the member's name.
+ * Undefined for any other callee, which no site is found by.
+ */
+export type CalleeRoot = { identifier: Node; name: string; member?: string };
+
+export function calleeRoot(callee: Node): CalleeRoot | undefined {
   const node = unwrapExpression(callee);
 
-  if (node.type === 'Identifier' || node.type === 'JSXIdentifier') {
-    const declaration = site.scope.bindingAt(node)?.declaration;
-    if (declaration) append(index.byDeclaration, declaration, site);
+  if (node.type === 'Identifier' || node.type === 'JSXIdentifier')
+    return { identifier: node, name: node.name };
+
+  if (node.type !== 'MemberExpression' && node.type !== 'JSXMemberExpression')
+    return undefined;
+
+  const member = calleeMemberName(node);
+  if (member === undefined) return undefined;
+
+  const object = unwrapExpression(node.object as Node);
+  if (object.type !== 'Identifier' && object.type !== 'JSXIdentifier')
+    return undefined;
+
+  return { identifier: object, name: object.name, member };
+}
+
+/** The site of a call or a JSX element. */
+export function siteOf(node: Node, scope: Scope): CallSite | undefined {
+  if (node.type === 'CallExpression')
+    return { type: 'call', node, arguments: node.arguments, scope };
+
+  if (node.type === 'JSXOpeningElement')
+    return { type: 'jsx', element: node, scope };
+
+  return undefined;
+}
+
+/** The callee of a call, or the name of a JSX element. */
+export function calleeOf(site: CallSite): Node {
+  return site.type === 'call'
+    ? (site.node as ESTree.CallExpression).callee
+    : (site.element.name as Node);
+}
+
+function addSite(index: CallSiteIndex, callee: Node, site: CallSite): void {
+  const root = calleeRoot(callee);
+  if (!root) return;
+
+  const declaration = site.scope.bindingAt(root.identifier)?.declaration;
+
+  if (root.member === undefined) {
+    if (!declaration) return;
+
+    append(index.byDeclaration, declaration, site);
+    index.byPosition.set(sitePosition(site), site);
     return;
   }
 
-  if (node.type !== 'MemberExpression' && node.type !== 'JSXMemberExpression')
-    return;
+  if (declaration?.type !== 'ImportNamespaceSpecifier') return;
 
-  const member = calleeMemberName(node);
-  if (member === undefined) return;
-
-  const object = unwrapExpression(node.object as Node);
-  if (object.type !== 'Identifier' && object.type !== 'JSXIdentifier') return;
-
-  const namespace = site.scope.bindingAt(object)?.declaration;
-  if (namespace?.type !== 'ImportNamespaceSpecifier') return;
-
-  let sitesByMember = index.byNamespaceMember.get(namespace);
+  let sitesByMember = index.byNamespaceMember.get(declaration);
 
   if (!sitesByMember) {
     sitesByMember = new Map();
-    index.byNamespaceMember.set(namespace, sitesByMember);
+    index.byNamespaceMember.set(declaration, sitesByMember);
   }
 
-  append(sitesByMember, member, site);
+  append(sitesByMember, root.member, site);
+  index.byPosition.set(sitePosition(site), site);
 }
 
 function calleeMemberName(
@@ -192,7 +273,11 @@ function calleeMemberName(
     : undefined;
 }
 
-function append<K>(map: Map<K, CallSite[]>, key: K, site: CallSite): void {
+export function append<K>(
+  map: Map<K, CallSite[]>,
+  key: K,
+  site: CallSite
+): void {
   const sites = map.get(key);
 
   if (sites) sites.push(site);
@@ -249,6 +334,20 @@ function isUndefined(expression: Node, scope: Scope): boolean {
 }
 
 function callArgument(site: Call, index: number): Candidate | undefined {
+  const argument = passedArgument(site, index);
+
+  return (
+    argument && {
+      type: 'expression',
+      node: argument,
+      scope: site.scope,
+      path: [],
+    }
+  );
+}
+
+/** The argument at `index`; undefined if there is none, or a spread may move it. */
+function passedArgument(site: Call, index: number): Node | undefined {
   const argument = site.arguments[index];
   if (!argument || argument.type === 'SpreadElement') return undefined;
 
@@ -257,26 +356,23 @@ function callArgument(site: Call, index: number): Candidate | undefined {
   if (earlierArguments.some((earlier) => earlier.type === 'SpreadElement'))
     return undefined;
 
-  const { scope, map } = site;
-  if (!map) return { type: 'expression', node: argument, scope, path: [] };
-
-  // Every value: `show(m[cond ? "first" : "second"])` passes two messages.
-  return {
-    type: 'computed',
-    get: () => evaluateAll(argument, scope).map(map),
-  };
+  return argument;
 }
 
-function propsArgument({ element, scope, map }: JsxElement): Candidate {
+function propsArgument(handle: SiteHandle): Candidate {
   return {
     type: 'computed',
     get: () => {
-      const props = layeredNamespace(
-        () => element.attributes.flatMap(attributeLayer),
-        scope
-      );
+      const site = handle.resolve();
+      if (site?.type !== 'jsx') return [];
 
-      return [map ? map(props) : props];
+      const { element, scope } = site;
+      return [
+        layeredNamespace(
+          () => element.attributes.flatMap(attributeLayer),
+          scope
+        ),
+      ];
     },
   };
 }

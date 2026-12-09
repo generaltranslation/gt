@@ -1,8 +1,12 @@
 import { describe, expect, test } from 'vitest';
+import { inBinding, resolveBinding } from '../evaluate.js';
+import type { Binding } from '../scope.js';
 import {
   ENTRY,
+  OUTDIR,
   analyzeEntry,
   analyzeProject,
+  describeUsages,
   summarize,
 } from '../../__tests__/helpers/project.js';
 
@@ -13,12 +17,9 @@ const call = 'message:greeting:call';
 const analyzeAll = (files: Record<string, string>, entry: string) =>
   analyzeProject(files, { entry, loadAll: true });
 
-/** e.g. `message:flow_first:call 3 Label` */
-async function describeScopes(code: string): Promise<string[]> {
-  const usages = await analyzeProject({ [ENTRY]: code });
-  return usages.map(
-    (usage) => `${summarize([usage])[0]} ${usage.line} ${usage.scope ?? '-'}`
-  );
+/** e.g. `message:flow_first:call 3` */
+async function describeLines(code: string): Promise<string[]> {
+  return describeUsages(await analyzeProject({ [ENTRY]: code }));
 }
 
 describe('let and var', () => {
@@ -242,10 +243,7 @@ describe('values passed into functions', () => {
         '/app/src/Title.tsx'
       );
       expect(summarize(usages)).toEqual([call]);
-      expect(usages[0]!.resolution).toEqual([
-        'src/App.tsx',
-        'src/paraglide/messages.js',
-      ]);
+      expect(usages[0]!.targetFile).toBe('/app/src/paraglide/messages.js');
     });
 
     test('a default-exported function called from another module', async () => {
@@ -257,6 +255,75 @@ describe('values passed into functions', () => {
         '/app/src/show.ts'
       );
       expect(summarize(usages)).toEqual([call]);
+    });
+
+    const callTwice = (other: string) =>
+      `if (a) ${other}(t); if (b) ${other}(t);`;
+    const renderTwice = (other: string) =>
+      `<script setup lang="ts">\nimport ${other} from "./${other}.vue";\ndefineProps(["msgs"]);\n</script>\n<template><p>{{ msgs.greeting() }}</p><${other} v-if="a" :msgs="msgs" /><${other} v-if="b" :msgs="msgs" /></template>\n`;
+
+    // Each module passes what it receives to the other twice. A cycle missed in
+    // a module parsed again would double the work with each step, up to the depth limit.
+    test.each([
+      [
+        'functions',
+        {
+          '/app/src/App.ts': `${imports}import { f } from "./f.js";\nf(m);\n`,
+          '/app/src/f.ts': `import { g } from "./g.js";\nexport function f(t) { ${callTwice('g')} return t.greeting(); }\n`,
+          '/app/src/g.ts': `import { f } from "./f.js";\nexport function g(t) { ${callTwice('f')} return t.greeting(); }\n`,
+        },
+        '/app/src/f.ts',
+      ],
+      [
+        'Vue components',
+        {
+          '/app/src/App.vue': `<script setup lang="ts">\n${imports}import A from "./A.vue";\n</script>\n<template><A :msgs="m" /></template>\n`,
+          '/app/src/A.vue': renderTwice('B'),
+          '/app/src/B.vue': renderTwice('A'),
+        },
+        '/app/src/A.vue',
+      ],
+    ])(
+      'recursion through two modules ends, though each is parsed again: %s',
+      async (_name, files, entry) => {
+        let loads = 0;
+
+        const usages = await analyzeProject(files, {
+          entry,
+          loadAll: true,
+          onLoad: () => {
+            // Fails fast instead of stalling.
+            if (++loads > 1000) throw new Error('more than 1000 loads');
+          },
+        });
+
+        expect(summarize(usages)).toEqual([call]);
+        expect(loads).toBeLessThanOrEqual(200);
+      }
+    );
+
+    test('parses the modules that call a function to find omitted arguments only for a parameter with a default', async () => {
+      const parsesOfCallers = async (parameter: string) => {
+        const parsed: string[] = [];
+        await analyzeProject(
+          {
+            '/app/src/A.ts': `${imports}import { show } from "./show.js";\nshow(m);\n`,
+            '/app/src/B.ts': `${imports}import { show } from "./show.js";\nshow(m);\n`,
+            '/app/src/show.ts': `export function show(${parameter}) { return t.greeting(); }\n`,
+          },
+          {
+            entry: '/app/src/show.ts',
+            loadAll: true,
+            onLoad: (file) => parsed.push(file),
+          }
+        );
+
+        return parsed.filter((file) => file !== '/app/src/show.ts').length;
+      };
+
+      expect(await parsesOfCallers('t')).toBeLessThan(
+        await parsesOfCallers('t = null')
+      );
     });
 
     test('every value of an argument: a computed key with alternatives', async () => {
@@ -295,10 +362,7 @@ describe('values passed into functions', () => {
         }
       );
       expect(summarize(usages)).toEqual([call]);
-      expect(usages[0]!.resolution).toEqual([
-        'src/App.ts',
-        'src/paraglide/messages.js',
-      ]);
+      expect(usages[0]!.targetFile).toBe('/app/src/paraglide/messages.js');
     });
 
     test.each([
@@ -330,10 +394,7 @@ describe('values passed into functions', () => {
         '/app/src/ui/show.ts'
       );
       expect(summarize(usages)).toEqual([call]);
-      expect(usages[0]!.resolution).toEqual([
-        'src/App.ts',
-        'src/paraglide/messages.js',
-      ]);
+      expect(usages[0]!.targetFile).toBe('/app/src/paraglide/messages.js');
     });
 
     test('through a barrel, as a namespace member', async () => {
@@ -365,10 +426,7 @@ describe('values passed into functions', () => {
         '/app/src/show.ts'
       );
       expect(summarize(usages)).toEqual([call]);
-      expect(usages[0]!.resolution).toEqual([
-        component.replace('/app/', ''),
-        'src/paraglide/messages.js',
-      ]);
+      expect(usages[0]!.targetFile).toBe(`${OUTDIR}/messages.js`);
     });
   });
 });
@@ -376,7 +434,7 @@ describe('values passed into functions', () => {
 describe('a parameter or prop that receives several values follows each', () => {
   test('props and arguments', async () => {
     expect(
-      await describeScopes(
+      await describeLines(
         [
           imports,
           `function Label({ message }) { return <em>{message()}</em>; }`,
@@ -392,14 +450,14 @@ describe('a parameter or prop that receives several values follows each', () => 
         ].join('\n')
       )
     ).toEqual([
-      'message:flow_first:call 3 Label',
-      'message:flow_second:call 3 Label',
-      'message:flow_helper_first:call 4 translate',
-      'message:flow_helper_second:call 4 translate',
-      'message:flow_first:reference 7 Page',
-      'message:flow_second:reference 8 Page',
-      'message:flow_helper_first:reference 9 Page',
-      'message:flow_helper_second:reference 10 Page',
+      'message:flow_first:call 3',
+      'message:flow_second:call 3',
+      'message:flow_helper_first:call 4',
+      'message:flow_helper_second:call 4',
+      'message:flow_first:reference 7',
+      'message:flow_second:reference 8',
+      'message:flow_helper_first:reference 9',
+      'message:flow_helper_second:reference 10',
     ]);
   });
 
@@ -448,7 +506,7 @@ describe('a `let` reassigned away from `m`', () => {
 describe("a parameter's value that is only passed through or inspected", () => {
   test('is not a reference; the call site and calls are', async () => {
     expect(
-      await describeScopes(
+      await describeLines(
         [
           imports,
           `const identity = (value) => value;`,
@@ -462,9 +520,9 @@ describe("a parameter's value that is only passed through or inspected", () => {
         ].join('\n')
       )
     ).toEqual([
-      'message:pass_identity:reference 4 -',
-      'message:pass_inspected:call 6 render',
-      'message:pass_inspected:reference 9 -',
+      'message:pass_identity:reference 4',
+      'message:pass_inspected:call 6',
+      'message:pass_inspected:reference 9',
     ]);
   });
 
@@ -473,4 +531,21 @@ describe("a parameter's value that is only passed through or inspected", () => {
       await analyzeEntry(`${imports}export const f = () => m.title;`)
     ).toEqual(['message:title:reference']);
   });
+});
+
+test('another thread evaluates a shared range with the parameter in progress, as its copy of the module keys it', () => {
+  let isEvaluated = false;
+  // The parameter as another thread's graph parses its module: another object, the same key.
+  const copy: Binding = {
+    type: 'values',
+    parameter: true,
+    key: '/app/src/f.ts\u00000\u000016',
+    candidates: () => {
+      isEvaluated = true;
+      return [];
+    },
+  };
+
+  expect(inBinding({ ...copy }, () => resolveBinding(copy))).toEqual([]);
+  expect(isEvaluated).toBe(false);
 });

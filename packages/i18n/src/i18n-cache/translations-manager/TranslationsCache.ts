@@ -130,14 +130,13 @@ export class TranslationsCache<TranslationValue extends Content> {
     onMiss,
     batchConfig,
   }: {
-    init: Record<Hash, TranslationValue>;
+    init: Record<Hash, TranslationValue> | null | undefined;
     translateMany: TranslateMany;
     batchConfig?: TranslationBatchConfig;
     onMiss?: TranslationsCacheMissCallback<TranslationValue>;
   }) {
     // update() merges into this table, so it is a copy no caller holds, and
-    // gt-svelte tells a reloaded locale by its values being new objects. A
-    // loader can resolve nothing, whatever its type says.
+    // gt-svelte tells a reloaded locale by its values being new objects.
     this.cache = copyJson(init ?? {});
     this.translateMany = translateMany;
     this.batchConfig = normalizeBatchConfig(batchConfig);
@@ -232,7 +231,7 @@ export class TranslationsCache<TranslationValue extends Content> {
       this.activeRequests < this.batchConfig.maxConcurrentRequests
     ) {
       const batch = this.queue.splice(0, this.batchConfig.maxBatchSize);
-      this.sendBatchRequest(batch);
+      void this.sendBatchRequest(batch);
     }
 
     if (this.queue.length > 0) {
@@ -334,7 +333,7 @@ function convertBatchToTranslateManyParams<TranslationValue extends Content>(
 ): Record<Hash, TranslateManyEntry> {
   return batch.reduce<Record<Hash, TranslateManyEntry>>((acc, entry) => {
     acc[entry.key] = {
-      source: entry.source as Content,
+      source: entry.source,
       metadata: entry.metadata,
     };
     return acc;

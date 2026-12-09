@@ -794,6 +794,7 @@ type PluralLocale = {
 
 /** A locale's plural categories, or nothing when Intl has no rules for it. */
 function pluralLocale(locale: string | undefined): PluralLocale | undefined {
+  // oxlint-disable-next-line no-restricted-properties -- a static read builds no instance
   if (!locale || !Intl.PluralRules.supportedLocalesOf(locale).length) {
     return undefined;
   }

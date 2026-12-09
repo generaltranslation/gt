@@ -1,5 +1,5 @@
 {
-  "$schema": "https://unpkg.com/@changesets/config@3.1.1/schema.json",
+  "$schema": "https://unpkg.com/@changesets/config@4.1.0/schema.json",
   "changelog": [
     "@changesets/changelog-github",
     {
@@ -21,6 +21,7 @@
   "access": "public",
   "baseBranch": "main",
   "updateInternalDependencies": "minor",
+  "privatePackages": { "version": true, "tag": false },
   "ignore": [
     "base",
     "general-cases",
@@ -63,6 +64,8 @@
     "gt-bundle-example-next",
     "gt-bundle-example-tanstack-start",
     "gt-bundle-example-vite-react",
-    "gt-bundle-example-vite-vue"
+    "gt-bundle-example-vite-vue",
+    "gt-test-vite-chunk-translations",
+    "electron-example"
   ]
 }

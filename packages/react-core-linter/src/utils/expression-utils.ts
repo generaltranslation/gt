@@ -27,8 +27,10 @@ export function staticStringValue(expr: TSESTree.Expression): string | null {
   if (
     expr.type === TSESTree.AST_NODE_TYPES.TemplateLiteral &&
     expr.expressions.length === 0
-  )
-    return expr.quasis[0].value.cooked ?? expr.quasis[0].value.raw;
+  ) {
+    const [quasi] = expr.quasis;
+    if (quasi) return quasi.value.cooked ?? quasi.value.raw;
+  }
   return null;
 }
 
@@ -38,7 +40,7 @@ export function staticStringValue(expr: TSESTree.Expression): string | null {
  * literals, JSX elements, or JSX fragments. Recurses into nested
  * conditionals and logical AND expressions.
  */
-export function hasTranslatableContent(expr: TSESTree.Expression): boolean {
+function hasTranslatableContent(expr: TSESTree.Expression): boolean {
   switch (expr.type) {
     case TSESTree.AST_NODE_TYPES.Literal:
       return typeof expr.value === 'string';

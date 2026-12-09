@@ -114,7 +114,7 @@ export async function detectFramework(): Promise<
  *                       but kept for API consistency with other detection functions)
  * @returns True if the project is identified as a Mintlify project, false otherwise
  */
-export function isMintlifyProject(
+function isMintlifyProject(
   _packageJson: Record<string, unknown> | null
 ): boolean {
   const cwd = process.cwd();

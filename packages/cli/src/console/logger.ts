@@ -65,6 +65,18 @@ class MockSpinner implements SpinnerResult {
     this.currentMessage = '';
   }
 
+  cancel(message?: string): void {
+    this.stop(message);
+  }
+
+  error(message?: string): void {
+    this.stop(message);
+  }
+
+  clear(): void {
+    this.currentMessage = '';
+  }
+
   message(message?: string): void {
     if (message) {
       this.currentMessage = message;
@@ -94,6 +106,16 @@ class MockProgress implements ProgressResult {
     const msg = message || 'Complete';
     this.logger.info(`[Progress] ${msg} (${this.current}/${this.max})`);
   }
+
+  cancel(message?: string): void {
+    this.stop(message);
+  }
+
+  error(message?: string): void {
+    this.stop(message);
+  }
+
+  clear(): void {}
 
   message(message?: string): void {
     if (message) {

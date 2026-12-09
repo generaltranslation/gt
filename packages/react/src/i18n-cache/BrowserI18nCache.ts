@@ -115,6 +115,7 @@ function getOrCreateLocalStorageCache(
   }
 ): Promise<LocalStorageTranslationCache> {
   // `||=` saves the first promise for this locale, so concurrent calls reuse one cache instance.
+  // oxlint-disable-next-line typescript/no-unnecessary-condition -- A locale has no promise until its first call; the rule takes an indexed entry as always there.
   return (localStorageCaches[params.locale] ||= loadLocalStorageCache().then(
     ({ LocalStorageTranslationCache }) =>
       new LocalStorageTranslationCache(params)

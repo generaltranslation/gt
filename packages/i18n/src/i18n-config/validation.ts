@@ -1,4 +1,4 @@
-import { isValidLocale } from '@generaltranslation/format';
+import { isValidLocale, type CustomMapping } from '@generaltranslation/format';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import type { I18nConfigParams } from './I18nConfig';
 
@@ -48,9 +48,11 @@ function getInvalidLocales({
 function getInvalidCustomMappingLocales({
   customMapping,
 }: I18nConfigParams): string[] {
-  return Object.values(customMapping || {}).flatMap((value) => {
+  return Object.values(customMapping || {}).flatMap(
     // Configs passed without load-time validation can hold null entries.
-    const locale = typeof value === 'string' ? value : value?.code;
-    return locale && !isValidLocale(locale) ? [locale] : [];
-  });
+    (value: CustomMapping[string] | null | undefined) => {
+      const locale = typeof value === 'string' ? value : value?.code;
+      return locale && !isValidLocale(locale) ? [locale] : [];
+    }
+  );
 }

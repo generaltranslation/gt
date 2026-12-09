@@ -90,11 +90,12 @@ export function lowerJsx(source: t.File): LoweredJsx {
       }
     }
     if (children.length > 0) {
+      const [only] = children;
       props.push(
         t.objectProperty(
           t.identifier('children'),
-          children.length === 1 && !t.isSpreadElement(children[0])
-            ? children[0]
+          only && children.length === 1 && !t.isSpreadElement(only)
+            ? only
             : t.arrayExpression(children)
         )
       );

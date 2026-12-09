@@ -4,7 +4,6 @@ import {
   GTLibrary,
   T_COMPONENT_NAME,
   VARIABLE_COMPONENT_NAMES,
-  PLURAL_COMPONENT_NAME,
   SELECT_COMPONENT_NAME,
   BRANCH_COMPONENT_NAMES,
   DERIVE_COMPONENT_NAME,
@@ -57,7 +56,7 @@ function getIdentifierName(
   return null;
 }
 
-export function isGTFunction({
+function isGTFunction({
   context,
   node,
   libs,
@@ -80,19 +79,20 @@ export function isGTFunction({
   }
 
   // Check import type
+  const [def] = variable.defs;
   if (
-    variable.defs.length === 0 ||
-    variable.defs[0].type !== 'ImportBinding' ||
-    variable.defs[0].node.type !== AST_NODE_TYPES.ImportSpecifier
+    !def ||
+    def.type !== 'ImportBinding' ||
+    def.node.type !== AST_NODE_TYPES.ImportSpecifier
   ) {
     return false;
   }
 
   // Check name (eg T as GT, Var, etc)
   const resolvedImportName =
-    variable.defs[0].node.imported.type === AST_NODE_TYPES.Identifier
-      ? variable.defs[0].node.imported.name
-      : variable.defs[0].node.imported.value;
+    def.node.imported.type === AST_NODE_TYPES.Identifier
+      ? def.node.imported.name
+      : def.node.imported.value;
   if (
     (typeof targetName === 'string' && resolvedImportName !== targetName) ||
     (Array.isArray(targetName) &&
@@ -104,7 +104,7 @@ export function isGTFunction({
   }
 
   // Check import source
-  const importDecl = variable.defs[0].parent;
+  const importDecl = def.parent;
   if (
     importDecl.type !== AST_NODE_TYPES.ImportDeclaration ||
     !isGTLibrarySource(libs, importDecl.source.value)
@@ -164,19 +164,6 @@ export function isBranchComponent({
     node,
     libs,
     targetName: SELECT_COMPONENT_NAME,
-  });
-}
-
-export function isPluralComponent({
-  context,
-  node,
-  libs,
-}: Omit<IsGTFunctionOptions, 'targetName'>): boolean {
-  return isGTFunction({
-    context,
-    node,
-    libs,
-    targetName: PLURAL_COMPONENT_NAME,
   });
 }
 

@@ -21,11 +21,6 @@ export default defineConfig(
           rename: 'tree-sitter-python.LICENSE',
         },
       ],
-      deps: {
-        neverBundle: [
-          '@generaltranslation/python-extractor/tree-sitter-python.wasm',
-        ],
-      },
     }),
     {
       profile: 'esm-only',

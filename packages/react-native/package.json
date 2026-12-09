@@ -96,8 +96,14 @@
     "registry": "https://registry.npmjs.org/"
   },
   "peerDependencies": {
+    "@types/react": ">=19.0.0",
     "react": ">=19.0.0",
     "react-native": ">=0.78.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/react": {
+      "optional": true
+    }
   },
   "dependencies": {
     "@formatjs/intl-datetimeformat": "^6.18.2",
@@ -108,23 +114,22 @@
     "@formatjs/intl-numberformat": "^8.15.6",
     "@formatjs/intl-pluralrules": "^5.4.6",
     "@formatjs/intl-relativetimeformat": "^11.4.13",
-    "@generaltranslation/format": "workspace:*",
     "@generaltranslation/react-core": "workspace:*",
     "@generaltranslation/supported-locales": "workspace:*",
+    "@types/babel__core": "^7.20.5",
     "generaltranslation": "workspace:*",
     "gt-i18n": "workspace:*"
   },
   "devDependencies": {
-    "@babel/core": "^7.28.4",
-    "@types/babel__core": "^7.20.5",
+    "@babel/core": "^7.29.16",
     "@types/node": "catalog:",
-    "@types/react": "^19.1.0",
-    "@types/react-dom": "^19.1.0",
-    "del-cli": "^6.0.0",
-    "jsdom": "^26.1.0",
-    "react": "19.1.0",
-    "react-dom": "19.1.0",
-    "react-native": "0.81.1",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "del-cli": "^8.0.1",
+    "jsdom": "^31.0.1",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.88.1",
     "tsdown": "catalog:",
     "typescript": "catalog:"
   },

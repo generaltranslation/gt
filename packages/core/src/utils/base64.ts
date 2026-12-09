@@ -11,7 +11,7 @@ export function encode(data: string): string {
   const bytes = new TextEncoder().encode(data);
   let binary = '';
   for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i]);
+    binary += String.fromCharCode(bytes[i]!);
   }
   return btoa(binary);
 }

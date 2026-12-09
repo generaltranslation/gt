@@ -1,0 +1,5 @@
+---
+'gt': patch
+---
+
+From `main` (gt 2.28.6): the inline content scan behind `gt generate`, `gt validate`, `gt translate` and `gt stage` is faster on large projects. It no longer parses files whose text names no General Translation package, nor runs its full traversal on files that turn out to import none, and projects of 2,000 files or more are scanned in up to 4 worker threads unless `enableAutoJsxInjection` or `includeSourceCodeContext` is on. A thread reads no TypeScript types, so a file with a message whose value needs its type is scanned in the main thread, and a project where most messages have such values gains little from threads. Set `GT_SCAN_THREADS=0` to scan in the main thread, or to a number to choose the thread count. A file that names no General Translation package holds no message, so when it does not parse it no longer logs a parse error, and it makes `gt generate` keep saved translations and fails `gt generate --check` only when a message reads a `<Derive>` or `derive()` value from it. An error found more than once in a scan is reported once (#3111, #3112).

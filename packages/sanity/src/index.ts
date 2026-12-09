@@ -24,7 +24,7 @@ import {
 } from './schema/fieldLevelConfig';
 import type { GTFieldLevelLocalizationConfig } from './schema/fieldLevelConfig';
 import './schema/schemaOptions';
-import TranslationsTool from './components/page/TranslationsTool';
+import { TranslationsTool } from './components/page/TranslationsTool';
 import { documentInternationalization } from '@sanity/document-internationalization';
 import type { CustomDeserializers } from './serialization/types';
 import type { PreviewUrlConfig } from './translation/previewUrls';
@@ -54,7 +54,7 @@ export { gtStructure, gtStructureItems } from './structure/localizedStructure';
 export type { GTStructureOptions } from './structure/localizedStructure';
 
 // ===== Serialization Helpers ===== //
-export { default as TranslationsTab } from './components/tab/TranslationsTab';
+export { TranslationTab as TranslationsTab } from './components/tab/TranslationsTab';
 export { findLatestDraft } from './configuration/utils/findLatestDraft';
 export { BaseDocumentSerializer } from './serialization/serialize/index';
 export { BaseDocumentDeserializer } from './serialization/deserialize/BaseDocumentDeserializer';

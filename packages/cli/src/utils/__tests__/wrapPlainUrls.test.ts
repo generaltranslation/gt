@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import wrapPlainUrls from '../wrapPlainUrls.js';
+import { wrapPlainUrls } from '../wrapPlainUrls.js';
 
 describe('wrapPlainUrls', () => {
   // --- Basic wrapping ---

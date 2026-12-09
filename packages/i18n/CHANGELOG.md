@@ -585,6 +585,32 @@
   - generaltranslation@10.0.0-samsara.0
   - @generaltranslation/format@1.0.0-samsara.1
 
+## 1.0.47
+
+### Patch Changes
+
+- Updated dependencies [[`1629092`](https://github.com/generaltranslation/gt/commit/16290925bb73460be5c05cfb5a7ba79d9b6eb60f)]:
+  - @generaltranslation/format@0.1.13
+  - generaltranslation@9.5.15
+
+## 1.0.46
+
+### Patch Changes
+
+- [#3124](https://github.com/generaltranslation/gt/pull/3124) [`a812817`](https://github.com/generaltranslation/gt/commit/a81281746b2624c95c685a40bfc0ec0297f2b0b7) Thanks [@eoinest](https://github.com/eoinest)! - Cap the shared Intl instance cache and the number of Accept-Language entries read per request, so request-supplied locale strings can no longer grow server memory without bound.
+
+- Updated dependencies [[`a812817`](https://github.com/generaltranslation/gt/commit/a81281746b2624c95c685a40bfc0ec0297f2b0b7), [`b7547d9`](https://github.com/generaltranslation/gt/commit/b7547d9b175143c0431fa575022d390827cb46db)]:
+  - @generaltranslation/format@0.1.12
+  - generaltranslation@9.5.14
+
+## 1.0.45
+
+### Patch Changes
+
+- Updated dependencies [[`622199e`](https://github.com/generaltranslation/gt/commit/622199edeb5376a4667ef544f44dba1a7096ae0b)]:
+  - @generaltranslation/format@0.1.11
+  - generaltranslation@9.5.13
+
 ## 1.0.44
 
 ### Patch Changes
@@ -798,7 +824,7 @@
 
 - [#2012](https://github.com/generaltranslation/gt/pull/2012) [`8d376e2`](https://github.com/generaltranslation/gt/commit/8d376e23c80828dfd8756e2f0fbf0f7725e0f178) Thanks [@eoinest](https://github.com/eoinest)! - Make `msg(..., { $format: 'STRING' })` preserve source text literally instead
   of applying ICU interpolation. For example, `msg('Hello {name}', {
-$format: 'STRING', name: 'Ada' })` now encodes `Hello {name}` rather than
+  $format: 'STRING', name: 'Ada' })` now encodes `Hello {name}` rather than
   `Hello Ada`. Add lightweight shared helpers for registering, hashing, and
   decoding literal STRING messages, browser cookie access, and canonical GT
   cookie names, and validate encoded fields by type.
@@ -823,7 +849,7 @@ $format: 'STRING', name: 'Ada' })` now encodes `Hello {name}` rather than
 
 - 8d376e2: Make `msg(..., { $format: 'STRING' })` preserve source text literally instead
   of applying ICU interpolation. For example, `msg('Hello {name}', {
-$format: 'STRING', name: 'Ada' })` now encodes `Hello {name}` rather than
+  $format: 'STRING', name: 'Ada' })` now encodes `Hello {name}` rather than
   `Hello Ada`. Add lightweight shared helpers for registering, hashing, and
   decoding literal STRING messages, browser cookie access, and canonical GT
   cookie names, and validate encoded fields by type.

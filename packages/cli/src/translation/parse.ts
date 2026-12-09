@@ -6,7 +6,7 @@ import { loadJSON } from '../fs/loadJSON.js';
 import { createDictionaryUpdates } from '../react/parse/createDictionaryUpdates.js';
 import { createInlineUpdates } from '../react/parse/createInlineUpdates.js';
 import { createPythonInlineUpdates } from '../python/parse/createPythonInlineUpdates.js';
-import createESBuildConfig from '../react/config/createESBuildConfig.js';
+import { createESBuildConfig } from '../react/config/createESBuildConfig.js';
 import chalk from 'chalk';
 import type {
   ParsingConfigOptions,

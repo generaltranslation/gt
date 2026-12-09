@@ -22,7 +22,8 @@ const FONT_MIME: Record<string, string> = {
 const MAX_FONT_BYTES = 5 * 1024 * 1024;
 
 function mimeFor(url: string): string {
-  const ext = url.split(/[?#]/)[0].split('.').pop()?.toLowerCase() ?? '';
+  const [path = ''] = url.split(/[?#]/);
+  const ext = path.split('.').pop()?.toLowerCase() ?? '';
   return FONT_MIME[ext] ?? 'application/octet-stream';
 }
 
@@ -60,14 +61,15 @@ async function inlineUrls(
   const targets = new Map<string, string>(); // matched url(...) -> absolute url
   let m: RegExpExecArray | null;
   while ((m = re.exec(cssText))) {
-    if (/^data:/i.test(m[2])) continue;
-    let abs = m[2];
+    const [full, , url = ''] = m;
+    if (/^data:/i.test(url)) continue;
+    let abs = url;
     try {
-      abs = new URL(m[2], base).href;
+      abs = new URL(url, base).href;
     } catch {
       /* leave as-is */
     }
-    targets.set(m[0], abs);
+    targets.set(full, abs);
   }
   let css = cssText;
   let inlined = 0;
@@ -89,7 +91,7 @@ async function inlineUrls(
  * before the snapshot (see injectFontStyle) so the recording carries its own fonts.
  * Cross-origin sheets (unreadable `.cssRules`) are skipped. Never throws.
  */
-export async function collectInlinedFontFaceCss(): Promise<string> {
+async function collectInlinedFontFaceCss(): Promise<string> {
   if (typeof document === 'undefined') return '';
   const seen = new Set<string>();
   const out: string[] = [];

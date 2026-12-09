@@ -1,6 +1,6 @@
 import { logErrorAndExit, stripAnsi } from '../console/logging.js';
 import chalk from 'chalk';
-import findFilepath from '../fs/findFilepath.js';
+import { findFilepath } from '../fs/findFilepath.js';
 import { Options, Settings } from '../types/index.js';
 import { Updates } from 'generaltranslation';
 import { logger } from '../console/logger.js';
@@ -85,7 +85,8 @@ function parseFileFromMessage(msg: string): { file: string; message: string } {
   // Using [\s\S] instead of . with /s flag for ES5 compatibility
   const withLocation = msg.match(/^(.+)\s+\(\d+:\d+\)\s*:\s*([\s\S]+)$/);
   if (withLocation) {
-    return { file: withLocation[1].trim(), message: withLocation[2].trim() };
+    const [, file = '', message = ''] = withLocation;
+    return { file: file.trim(), message: message.trim() };
   }
 
   // Fallback: find the last ": " pattern (handles Windows paths like C:\...)

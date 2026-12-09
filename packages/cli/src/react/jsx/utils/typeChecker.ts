@@ -154,6 +154,7 @@ function getTypeAt(
   start: number,
   end: number
 ): CheckedType | { issue: TypeIssue } {
+  if (!readsTypes) throw new Error(`Types of ${file} are not read here`);
   const fileName = path.resolve(file);
   const typescript = typescriptByDirectory.get(path.dirname(fileName));
   if (typescript === undefined) {
@@ -184,6 +185,17 @@ function getTypeAt(
     nativeSessions.delete(typescript.sync);
     return { issue: 'typescript-error' };
   }
+}
+
+let readsTypes = true;
+
+/**
+ * Makes this thread read no types, so that it loads no TypeScript and builds
+ * no program: a scan thread throws where a message needs a type, and the
+ * main thread, which holds the one program of each project, scans that file.
+ */
+export function leaveTypesToMainThread(): void {
+  readsTypes = false;
 }
 
 /**
@@ -222,6 +234,7 @@ const typescriptByPackage = new Map<string, LoadedTypeScript>();
  * under `typescript/sync`.
  */
 export async function loadTypeScript(file: string): Promise<void> {
+  if (!readsTypes) return;
   const fileName = path.resolve(file);
   const directory = path.dirname(fileName);
   if (typescriptByDirectory.has(directory)) return;
@@ -244,7 +257,9 @@ export async function loadTypeScript(file: string): Promise<void> {
       const main = await load('typescript');
       // TypeScript 6 and earlier are CommonJS, which import() puts on default.
       const ts = (main.default ?? main) as typeof TS;
-      const [major, minor] = ts.versionMajorMinor.split('.').map(Number);
+      const [major = 0, minor = 0] = ts.versionMajorMinor
+        .split('.')
+        .map(Number);
       loaded =
         typeof ts.createProgram === 'function'
           ? { kind: 'classic', ts }

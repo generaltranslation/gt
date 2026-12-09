@@ -99,7 +99,7 @@ describe('setLocaleSelected', () => {
       locale('en-GB', true),
       locale('fr-FR', false),
     ]);
-    expect(locales[1].enabled).toBe(true);
+    expect(locales[1]?.enabled).toBe(true);
   });
 });
 

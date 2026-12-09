@@ -48,8 +48,8 @@
   "dependencies": {
     "@generaltranslation/api": "workspace:*",
     "generaltranslation": "workspace:*",
-    "open": "^10.1.1",
-    "openid-client": "6.8.8"
+    "open": "^11.0.4",
+    "openid-client": "6.9.1"
   },
   "devDependencies": {
     "@types/node": "catalog:",

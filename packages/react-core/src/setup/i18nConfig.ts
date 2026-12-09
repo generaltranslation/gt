@@ -73,7 +73,7 @@ export function getI18nConfig(): ReactI18nConfig {
   );
 }
 
-export function setI18nConfig(nextI18nConfig: ReactI18nConfig): void {
+function setI18nConfig(nextI18nConfig: ReactI18nConfig): void {
   setBaseI18nConfig(nextI18nConfig);
 }
 
@@ -87,7 +87,7 @@ export function initializeI18nConfig(
 }
 
 function validateRenderStrategy(
-  renderStrategy: RenderStrategy
+  renderStrategy: unknown
 ): asserts renderStrategy is RenderStrategy {
   if (renderStrategy === 'SPA' || renderStrategy === 'server-render') return;
   throw new Error(

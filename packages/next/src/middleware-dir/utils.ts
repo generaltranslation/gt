@@ -94,8 +94,7 @@ export function getResponse({
  * Extracts the locale from the given pathname.
  */
 export function extractLocale(pathname: string): string | null {
-  const matches = pathname.match(/^\/([^/]+)(?:\/|$)/);
-  return matches ? matches[1] : null;
+  return pathname.match(/^\/([^/]+)(?:\/|$)/)?.[1] ?? null;
 }
 
 /**
@@ -104,10 +103,10 @@ export function extractLocale(pathname: string): string | null {
 export function extractDynamicParams(
   templatePath: string,
   path: string
-): string[] {
+): (string | undefined)[] {
   if (!templatePath.includes('[')) return [];
 
-  const params: string[] = [];
+  const params: (string | undefined)[] = [];
   const pathSegments = stripTrailingSlashes(path).split('/');
   const sharedSegments = templatePath.split('/');
 
@@ -254,7 +253,7 @@ export function getLocaleFromRequest(
   }
 
   // Check cookie locale
-  if (cookieLocale?.value && gt.isValidLocale(cookieLocale?.value)) {
+  if (cookieLocale?.value && gt.isValidLocale(cookieLocale.value)) {
     const resetCookie = req.cookies.get(resetLocaleCookieName);
     if (resetCookie?.value) {
       // Add this back in when we support custom getLocale

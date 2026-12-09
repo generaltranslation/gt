@@ -90,7 +90,8 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 function parseDelayMs(value: string | null): number | undefined {
   if (!value) return undefined;
 
-  const seconds = Number(value.split(',')[0].split(';')[0].trim());
+  const [delay = ''] = value.split(/[,;]/);
+  const seconds = Number(delay.trim());
   return Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : undefined;
 }
 

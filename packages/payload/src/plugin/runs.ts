@@ -313,16 +313,23 @@ async function finishReady(
   );
   const isReady = (job: TranslationJob) =>
     !job.jobId || finished.has(job.jobId);
-  const byFile = new Map<string, TranslationJob[]>();
-  for (const job of run.jobs)
-    byFile.set(job.fileId, [...(byFile.get(job.fileId) ?? []), job]);
+  const byFile = new Map<string, [TranslationJob, ...TranslationJob[]]>();
+  for (const job of run.jobs) {
+    const fileJobs = byFile.get(job.fileId);
+    if (fileJobs) fileJobs.push(job);
+    else byFile.set(job.fileId, [job]);
+  }
   const expired = Date.now() - new Date(run.createdAt).getTime() > MAX_RUN_MS;
   const ready = [...byFile.values()]
     .filter((jobs) => expired || jobs.every(isReady))
     .slice(0, FINISH_BATCH);
   // Another run may be saving the same document; its locales are saved one
   // at a time, so a document another run holds waits for a later step.
-  const held: { key: string; token: string; jobs: TranslationJob[] }[] = [];
+  const held: {
+    key: string;
+    token: string;
+    jobs: [TranslationJob, ...TranslationJob[]];
+  }[] = [];
   for (const jobs of ready) {
     const key = `document:${targetKey(jobs[0].target)}`;
     const token = await acquireLock(payload, key, LEASE_MS);

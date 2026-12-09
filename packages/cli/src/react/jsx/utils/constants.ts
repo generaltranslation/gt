@@ -11,11 +11,11 @@ export const INTERNAL_TRANSLATION_COMPONENT = 'GtInternalTranslateJsx';
 export const INTERNAL_VAR_COMPONENT = 'GtInternalVar';
 
 // Variable components
-export const VAR_COMPONENT = 'Var';
-export const DATETIME_COMPONENT = 'DateTime';
-export const RELATIVE_TIME_COMPONENT = 'RelativeTime';
-export const CURRENCY_COMPONENT = 'Currency';
-export const NUM_COMPONENT = 'Num';
+const VAR_COMPONENT = 'Var';
+const DATETIME_COMPONENT = 'DateTime';
+const RELATIVE_TIME_COMPONENT = 'RelativeTime';
+const CURRENCY_COMPONENT = 'Currency';
+const NUM_COMPONENT = 'Num';
 export const N_COMPONENT = 'N';
 // How a syntax tree names an <N> imported from GT. No JSX tag can be `#`, so a
 // component of the author's own called N is never taken for it.

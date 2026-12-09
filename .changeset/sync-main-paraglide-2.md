@@ -1,0 +1,5 @@
+---
+'@generaltranslation/paraglide-js': patch
+---
+
+From `main` (@generaltranslation/paraglide-js 0.3.0): `paraglide-context` and `collectContext()` are faster and lighter on memory, so that large projects finish. A large project is analyzed on every core, metadata files are written in pieces, and only the lines around each usage are held. `PARAGLIDE_CONTEXT_THREADS` sets the number of threads (`0` analyzes in the main thread) and `PARAGLIDE_CONTEXT_MEMORY_MB` the memory a run plans for. With the `cache` option (`paraglide-context --cache`), off by default, a run keeps what it found of each file in the `paraglide-usage-context` section of `gt-lock.json`, or in `node_modules/.cache/paraglide-usage-context.json` without a lock file or past 2 MB, and the next run indexes only the files that changed. Only message usages are tracked: `runtimeTarget`, `serverTarget`, `registryTarget`, `adapterTargets`, `packageTarget`, `generatedFileTarget` and a language's `elements` (`SourceElement`) are removed from `@generaltranslation/paraglide-js/compiler`. Metadata files are unchanged (#2725, #2769, #2693 to #2810).

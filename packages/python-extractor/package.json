@@ -61,6 +61,6 @@
   },
   "dependencies": {
     "generaltranslation": "workspace:*",
-    "web-tree-sitter": "^0.26.6"
+    "web-tree-sitter": "^0.27.2"
   }
 }

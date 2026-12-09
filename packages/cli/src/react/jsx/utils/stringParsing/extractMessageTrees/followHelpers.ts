@@ -16,7 +16,7 @@ import type { TagOptions } from './types.js';
 const traverse = traverseModule.default || traverseModule;
 
 /** A parameter of a function that receives a useGT() or getGT() tag. */
-export type FollowedParameter = {
+type FollowedParameter = {
   binding: Binding;
   options: TagOptions | undefined;
   /** The file the options are written in. */

@@ -21,7 +21,7 @@ const VERSION_RANGES: Readonly<Record<string, string>> = {
 /** `angular` stands for `angular-component` and `angular-template`. */
 const LANGUAGE_NAMES = [...new Set(defaultLanguages.map(familyName))];
 
-export const INSTALL_USAGE = `Usage: paraglide-context install <language...> [options]
+const INSTALL_USAGE = `Usage: paraglide-context install <language...> [options]
 
 Installs the packages that the languages' files need, as dev dependencies, with
 the project's package manager. Packages already installed are skipped.

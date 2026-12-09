@@ -8,8 +8,9 @@ export type TranslationsLoader = (locale: string) => Promise<unknown>;
 
 /**
  * Safe translations loader function type
- * @returns A promise that resolves to a mapping of strings to {@link Translation}
+ * @returns A promise that resolves to a mapping of strings to {@link Translation},
+ * or to nothing when a custom loader resolves nothing
  */
 export type SafeTranslationsLoader<T extends Content> = (
   locale: string
-) => Promise<Record<Hash, T>>;
+) => Promise<Record<Hash, T> | null | undefined>;

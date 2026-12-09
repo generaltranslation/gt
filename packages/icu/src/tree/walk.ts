@@ -69,5 +69,6 @@ export function mapBranches(
   keys = Object.keys(branches)
 ): MessageBranches {
   // Object.fromEntries defines own properties, so a `__proto__` branch stays one.
-  return Object.fromEntries(keys.map((key) => [key, map(branches[key])]));
+  // `keys` are `branches`' own keys, in the caller's order.
+  return Object.fromEntries(keys.map((key) => [key, map(branches[key]!)]));
 }

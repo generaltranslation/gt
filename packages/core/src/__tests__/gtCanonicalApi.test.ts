@@ -146,7 +146,7 @@ const gt = new GeneralTranslation({
   localeConfig: { defaultLocale: 'en' },
 });
 
-describe.sequential('GeneralTranslation canonical API methods', () => {
+describe('GeneralTranslation canonical API methods', () => {
   it('return canonical shapes from canonical routes', async () => {
     await expect(gt.get()).resolves.toEqual(project);
     await expect(gt.update({ cdnEnabled: true })).resolves.toEqual({
@@ -226,7 +226,7 @@ describe.sequential('GeneralTranslation canonical API methods', () => {
   });
 });
 
-describe.sequential('GeneralTranslation requests over fetch', () => {
+describe('GeneralTranslation requests over fetch', () => {
   const customMapping = {
     source: { code: 'en-US' },
     target: { code: 'es-ES' },

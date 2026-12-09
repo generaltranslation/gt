@@ -6,7 +6,7 @@ import {
 import { importsValue } from './importsValue';
 
 // What a file React Compiler has compiled imports: the first for React 19, the second for React 17 and 18
-export const REACT_COMPILER_RUNTIMES = [
+const REACT_COMPILER_RUNTIMES = [
   'react/compiler-runtime',
   'react-compiler-runtime',
 ];

@@ -246,17 +246,22 @@ jobs:
 
       - name: Test Builds
         if: steps.gt_next_changed.outputs.changed == 'true'
+        shell: bash
+        # tsdown needs Node ^22.18, so the packages build on the repo's Node and
+        # only the apps build on the matrix Node.
         run: |
-          pnpm exec turbo build --filter=base... --force
-          pnpm exec turbo build:turbopack --filter=base... --force
+          mise exec node@"$(cat .nvmrc)" -- pnpm exec turbo build --filter='base^...' --filter='general-cases^...' --force
 
-          pnpm exec turbo build --filter=general-cases... --force
-          pnpm exec turbo build:turbopack --filter=general-cases... --force
+          mise exec node@${{ matrix.node }} -- pnpm exec turbo build --filter=base --only --force
+          mise exec node@${{ matrix.node }} -- pnpm exec turbo build:turbopack --filter=base --only --force
+
+          mise exec node@${{ matrix.node }} -- pnpm exec turbo build --filter=general-cases --only --force
+          mise exec node@${{ matrix.node }} -- pnpm exec turbo build:turbopack --filter=general-cases --only --force
 
   test-vue-versions:
     strategy:
       matrix:
-        vue: ['3.3.13', '3.5.40']
+        vue: ['3.3.13', '3.5.46']
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code

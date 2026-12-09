@@ -10,7 +10,7 @@ import {
 import { formatDiagnosticErrorDetails } from 'generaltranslation/diagnostics';
 import { getI18nConfig } from '../i18n-config/singleton-operations';
 import { createGtI18nDiagnostic } from '../logs/diagnostics';
-import logger from '../logs/logger';
+import { logger } from '../logs/logger';
 import { createBoundedHashCache } from '../utils/boundedHashCache';
 import type { LookupOptions } from './types/options';
 
@@ -127,7 +127,7 @@ const NO_FORMATS: MessageFormats = {};
 export function isPrecomputedMessage(
   value: object
 ): value is PrecomputedMessage {
-  return (value as PrecomputedMessage).$_tree !== undefined;
+  return (value as Partial<PrecomputedMessage>).$_tree !== undefined;
 }
 
 /**

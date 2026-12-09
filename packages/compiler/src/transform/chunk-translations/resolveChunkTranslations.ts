@@ -16,7 +16,7 @@ import {
  * `experimentalSplitTranslations` option is not set, so a build script can
  * turn the split on or off without changing the bundler config.
  */
-export const CHUNK_TRANSLATIONS_ENV_VAR = 'GT_SPLIT_TRANSLATIONS';
+const CHUNK_TRANSLATIONS_ENV_VAR = 'GT_SPLIT_TRANSLATIONS';
 
 /** The entry compiled code loads translations with. */
 export const CHUNK_TRANSLATIONS_SOURCE = 'gt-react/chunk-translations';
@@ -123,19 +123,19 @@ export type RegionSplit = {
  * Environment variable read when `by` of the `experimentalSplitTranslations`
  * option is not set.
  */
-export const CHUNK_TRANSLATIONS_SPLIT_ENV_VAR = 'GT_SPLIT_TRANSLATIONS_BY';
+const CHUNK_TRANSLATIONS_SPLIT_ENV_VAR = 'GT_SPLIT_TRANSLATIONS_BY';
 
 /**
  * What decides which messages share a file: the chunk their call sites are
  * in (see assignTranslationsByChunk), or the modules each entry and dynamic
  * import can reach (see assignTranslationsByRegion).
  */
-export const chunkTranslationsSplits = ['chunk', 'module'] as const;
+const chunkTranslationsSplits = ['chunk', 'module'] as const;
 
 export type ChunkTranslationsSplit = (typeof chunkTranslationsSplits)[number];
 
 /** The split a build uses unless it asks for another. */
-export const defaultChunkTranslationsSplit: ChunkTranslationsSplit = 'chunk';
+const defaultChunkTranslationsSplit: ChunkTranslationsSplit = 'chunk';
 
 /**
  * The split of this build: `by` of the `experimentalSplitTranslations`
@@ -259,7 +259,12 @@ export function getEntryExport(
   return minifiesHashes ? MINIFIED_EXPORTS[name] : name;
 }
 
-const MINIFIED_EXPORTS: Record<string, string> = {
+type EntryExport =
+  | (typeof CHUNK_TRANSLATIONS_IMPORTS)[ChunkTranslationsImport]['name']
+  | (typeof REGION_EXPORTS)[ChunkTranslationsImport]
+  | (typeof MAPPED_EXPORTS)[ChunkTranslationsImport];
+
+const MINIFIED_EXPORTS: Record<EntryExport, string> = {
   loadChunk: 'loadMinifiedChunk',
   initializeChunkTranslations: 'initializeMinifiedChunkTranslations',
   loadMappedChunk: 'loadMinifiedMappedChunk',
@@ -270,15 +275,15 @@ const MINIFIED_EXPORTS: Record<string, string> = {
     'initializeMinifiedRegionChunkTranslations',
 };
 
-const REGION_EXPORTS: Partial<Record<ChunkTranslationsImport, string>> = {
+const REGION_EXPORTS = {
   load: 'loadRegionChunk',
   initialize: 'initializeRegionChunkTranslations',
-};
+} as const satisfies Record<ChunkTranslationsImport, string>;
 
-const MAPPED_EXPORTS: Partial<Record<ChunkTranslationsImport, string>> = {
+const MAPPED_EXPORTS = {
   load: 'loadMappedChunk',
   initialize: 'initializeMappedChunkTranslations',
-};
+} as const satisfies Record<ChunkTranslationsImport, string>;
 
 const createInvalidBooleanEnvError = (name: string, value: string) =>
   createDiagnosticMessage({
@@ -328,7 +333,7 @@ export function getChunkTranslations(
  * Environment variable read when `minifyHashes` of the
  * `experimentalSplitTranslations` option is not set.
  */
-export const CHUNK_TRANSLATIONS_MINIFY_HASHES_ENV_VAR = 'GT_MINIFY_HASHES';
+const CHUNK_TRANSLATIONS_MINIFY_HASHES_ENV_VAR = 'GT_MINIFY_HASHES';
 
 /**
  * Whether this build minifies the hashes its call sites pass (see

@@ -9,10 +9,7 @@ import { hashStringSync } from './hash.js';
  * - If the file is explicitly opted IN (publishPaths), always publish
  * - Otherwise, fall back to the global publish setting
  */
-export function shouldPublishFile(
-  resolvedPath: string,
-  settings: Settings
-): boolean {
+function shouldPublishFile(resolvedPath: string, settings: Settings): boolean {
   if (settings.files.unpublishPaths?.has(resolvedPath)) return false;
   if (settings.files.publishPaths?.has(resolvedPath)) return true;
   return settings.publish ?? false;

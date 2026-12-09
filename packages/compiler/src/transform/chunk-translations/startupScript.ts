@@ -5,7 +5,7 @@ import { defaultLocaleCookieName } from 'gt-i18n/internal/cookies';
 import { CHUNK_TRANSLATIONS_GLOBAL } from './resolveChunkTranslations';
 
 /** What the startup script is given; `ChunkTranslationsState` in gt-react. */
-export type StartupState = {
+type StartupState = {
   /** The URL the build's files are served from */
   b: string;
   /**
@@ -126,7 +126,7 @@ function getFilterBits(key: string, size: number, probes: number): number[] {
  * without holding every key: base64 of its bits. It answers yes for every
  * key given here and, rarely, for another.
  */
-export function createKeyFilter(keys: string[]): string {
+function createKeyFilter(keys: string[]): string {
   const bytes = new Uint8Array(
     Math.max(
       MIN_FILTER_BYTES,
@@ -135,7 +135,8 @@ export function createKeyFilter(keys: string[]): string {
   );
   for (const key of keys) {
     for (const bit of getFilterBits(key, bytes.length * 8, FILTER_PROBES)) {
-      bytes[bit >> 3] |= 1 << (bit & 7);
+      const byte = bytes[bit >> 3];
+      if (byte !== undefined) bytes[bit >> 3] = byte | (1 << (bit & 7));
     }
   }
   return Buffer.from(bytes).toString('base64');
@@ -173,10 +174,8 @@ function startPreloadedTranslations(
   const requested: Record<string, Promise<unknown>> = (state.g = {});
   const request = (link: HTMLLinkElement): void => {
     if (link.rel !== 'modulepreload' || link.href.indexOf(base) !== 0) return;
-    const key = link.href
-      .slice(base.length)
-      .split(/[?#]/)[0]
-      .replace(/\.[cm]?js$/, '');
+    const [address = ''] = link.href.slice(base.length).split(/[?#]/);
+    const key = address.replace(/\.[cm]?js$/, '');
     if (
       getBits(key, bits.length * 8, probes).some(
         (bit) => !(bits.charCodeAt(bit >> 3) & (1 << (bit & 7)))
@@ -249,10 +248,8 @@ function startMappedTranslations(
       if (!hashes) return;
       const request = (link: HTMLLinkElement): void => {
         if (link.rel !== 'modulepreload') return;
-        const path = link.href
-          .split(/[?#]/)[0]
-          .replace(/\.[cm]?js$/, '')
-          .split('/');
+        const [address = ''] = link.href.split(/[?#]/);
+        const path = address.replace(/\.[cm]?js$/, '').split('/');
         // After the origin, the longest end of the path that is a key
         for (let start = 3; start < path.length; start++) {
           const hash = hashes[listed.k.indexOf(path.slice(start).join('/'))];
@@ -336,18 +333,19 @@ function startRegionTranslations(
       if (!lists) return;
       const requestLink = (link: HTMLLinkElement): void => {
         if (link.rel !== 'modulepreload') return;
-        const path = link.href
-          .split(/[?#]/)[0]
-          .replace(/\.[cm]?js$/, '')
-          .split('/');
+        const [address = ''] = link.href.split(/[?#]/);
+        const path = address.replace(/\.[cm]?js$/, '').split('/');
         // After the origin, the longest end of the path that is a chunk's key
         for (let start = 3; start < path.length; start++) {
           const needed = lists.c[lists.k.indexOf(path.slice(start).join('/'))];
           if (!needed) continue;
           for (let pair = 1; pair < needed.length; pair += 2) {
-            for (let next = 0; next < needed[pair + 1]; next++) {
-              const place = needed[pair] + next;
-              request(lists.k[place], lists.h[place]);
+            const first = needed[pair];
+            const count = needed[pair + 1];
+            if (first === undefined || count === undefined) break;
+            for (let place = first; place < first + count; place++) {
+              const key = lists.k[place];
+              if (key !== undefined) request(key, lists.h[place]);
             }
           }
           return;
