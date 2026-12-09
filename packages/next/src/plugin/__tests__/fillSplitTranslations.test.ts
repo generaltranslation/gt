@@ -508,6 +508,71 @@ describe('fillSplitTranslations by page', () => {
       expect(read(PAGE_HASHES)).toBe(WITHOUT_ORDERS_LAYOUT);
     });
 
+    it("leaves the default file of a slot to the root, and gives the slot's error file to the layout above the slot", () => {
+      const PANEL_SERVER = 'server/chunks/ssr/panel-layout.js';
+      const [PANEL_LAYOUT_T, PANEL_DEFAULT_T, PANEL_ERROR_T] = [
+        '1a1a1a1a1a1a1a1a',
+        '2b2b2b2b2b2b2b2b',
+        '3c3c3c3c3c3c3c3c',
+      ];
+      write(PANEL_SERVER, segment('app/orders/%40panel/layout'));
+      write(
+        'static/chunks/panel-layout.js',
+        `e(T,{_hash:"${PANEL_LAYOUT_T}"})`
+      );
+      write(
+        'static/chunks/panel-default.js',
+        `e(T,{_hash:"${PANEL_DEFAULT_T}"})`
+      );
+      write('static/chunks/panel-error.js', `e(T,{_hash:"${PANEL_ERROR_T}"})`);
+      writeRoute(
+        '/orders/page',
+        {
+          'app/layout': [],
+          'app/orders/layout': [ORDERS_LAYOUT],
+          'app/orders/page': [ORDERS, ORDERS_LAZY],
+          'app/orders/error': [ERROR],
+          'app/orders/@panel/layout': ['static/chunks/panel-layout.js'],
+          'app/orders/@panel/default': ['static/chunks/panel-default.js'],
+          'app/orders/@panel/error': ['static/chunks/panel-error.js'],
+        },
+        [ORDERS_SERVER, LAYOUT_SERVER, PANEL_SERVER]
+      );
+      fillSplitTranslations(distDir, pageSegments());
+      expect(read(PAGE_HASHES)).toBe(
+        placed(
+          ['app/%28shop%29/cart/page', [CART_T, SHARED_T]],
+          ['app/orders/%40panel/layout', [PANEL_LAYOUT_T]],
+          [
+            'app/orders/layout',
+            [
+              ERROR_T,
+              ORDERS_LAYOUT_T,
+              ORDERS_CLIENT_T,
+              ORDERS_T,
+              PANEL_ERROR_T,
+            ].sort(),
+          ],
+          ['app/orders/page', [SHARED_T]],
+          ['app/page', [HOME_T]]
+        )
+      );
+    });
+
+    it('places nothing with a layout above a static page that loads no client file', () => {
+      writeRoute(
+        '/orders/static/page',
+        { 'app/layout': [], 'app/orders/layout': [ORDERS_LAYOUT] },
+        [LAYOUT_SERVER]
+      );
+      write(
+        'project/app/orders/static/page.tsx',
+        "export const dynamic = 'force-static';"
+      );
+      fillSplitTranslations(distDir, pageSegments());
+      expect(read(PAGE_HASHES)).toBe(WITHOUT_ORDERS_LAYOUT);
+    });
+
     it('places nothing with a layout above a page that may render statically, nor with that page', () => {
       write(
         'project/app/orders/client/page.tsx',
