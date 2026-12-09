@@ -102,6 +102,26 @@ function pooledMean(rounds: RoundSamples[], ref: 'base' | 'head'): number {
   return trimmedMean(rounds.flatMap((round) => round[ref]));
 }
 
+function isNoise(value: Estimate | undefined, threshold: number): boolean {
+  return value !== undefined && verdict(value, threshold) === 'within noise';
+}
+
+function visibleRows(summary: BenchmarkSummary, threshold: number) {
+  if (summary.measures.length <= 1) {
+    const visible =
+      summary.error !== undefined || !isNoise(summary.headline, threshold);
+    return { visible, measures: [] };
+  }
+  const changed = summary.measures.filter(
+    (measure) => !isNoise(measure.estimate, threshold)
+  );
+  if (changed.length > 0) return { visible: true, measures: changed };
+  // A headline can clear the noise check while every sub-row's wider interval does not.
+  const visible =
+    summary.error !== undefined || !isNoise(summary.headline, threshold);
+  return { visible, measures: visible ? summary.measures : [] };
+}
+
 export function renderMarkdown(
   summaries: BenchmarkSummary[],
   context: ReportContext
@@ -112,21 +132,35 @@ export function renderMarkdown(
     '',
     `Head \`${context.head}\` against base \`${context.base}\` (merge base). Change in time per render or call; negative is faster.`,
     '',
-    '| # | Benchmark | Change | 95% CI | Verdict |',
-    '| - | - | -: | -: | - |',
   ];
-  summaries.forEach((summary, index) => {
+  const shown = summaries
+    .map((summary, index) => ({
+      summary,
+      index,
+      ...visibleRows(summary, context.threshold),
+    }))
+    .filter(({ visible }) => visible);
+  const omitted = summaries.length - shown.length;
+  if (shown.length === 0) {
     lines.push(
-      row(
-        String(index + 1),
-        summary.title,
-        summary.headline,
-        context.threshold,
-        summary.error
-      )
+      `No changes beyond noise in ${summaries.length} ${summaries.length === 1 ? 'benchmark' : 'benchmarks'}.`
     );
-    if (summary.measures.length > 1) {
-      for (const measure of summary.measures) {
+  } else {
+    lines.push(
+      '| # | Benchmark | Change | 95% CI | Verdict |',
+      '| - | - | -: | -: | - |'
+    );
+    for (const { summary, index, measures } of shown) {
+      lines.push(
+        row(
+          String(index + 1),
+          summary.title,
+          summary.headline,
+          context.threshold,
+          summary.error
+        )
+      );
+      for (const measure of measures) {
         lines.push(
           row(
             '',
@@ -138,30 +172,36 @@ export function renderMarkdown(
         );
       }
     }
-  });
-  lines.push(
-    '',
-    '<details><summary>Details</summary>',
-    '',
-    '| Measure | Kind | Base | Head |',
-    '| - | - | -: | -: |'
-  );
-  for (const summary of summaries) {
-    for (const { label, result } of summary.measures) {
-      if (result.error) continue;
-      const { measure } = result;
-      const cost = (ref: 'base' | 'head') =>
-        measure.kind === 'http'
-          ? `${pooledMean(result.rounds, ref).toFixed(3)} ms/request`
-          : `${(pooledMean(result.rounds, ref) / measure.operations).toFixed(3)} µs/${measure.operation}`;
+    if (omitted > 0) {
       lines.push(
-        `| ${summary.title} › ${label} | ${measure.kind} | ${cost('base')} | ${cost('head')} |`
+        '',
+        `${omitted} more ${omitted === 1 ? 'benchmark' : 'benchmarks'} within noise.`
       );
     }
   }
+  lines.push('', '<details><summary>Details</summary>', '');
+  const details = shown.flatMap(({ summary }) =>
+    summary.measures
+      .filter(({ result }) => !result.error)
+      .map(({ label, result }) => {
+        const { measure } = result;
+        const cost = (ref: 'base' | 'head') =>
+          measure.kind === 'http'
+            ? `${pooledMean(result.rounds, ref).toFixed(3)} ms/request`
+            : `${(pooledMean(result.rounds, ref) / measure.operations).toFixed(3)} µs/${measure.operation}`;
+        return `| ${summary.title} › ${label} | ${measure.kind} | ${cost('base')} | ${cost('head')} |`;
+      })
+  );
+  if (details.length > 0) {
+    lines.push(
+      '| Measure | Kind | Base | Head |',
+      '| - | - | -: | -: |',
+      ...details,
+      ''
+    );
+  }
   lines.push(
-    '',
-    `${context.rounds} rounds, each with fresh server and node processes, base and head interleaved. Change is the ratio of pooled 10% trimmed means (shown above); the interval is a two-level bootstrap over rounds and samples. A headline with sub-rows is their geometric mean. Changes under ${noiseFloor * 100}% count as noise; rows are flagged when the change is over ${context.threshold}% and the interval excludes zero. Took ${(context.durationMs / 60000).toFixed(1)} min.`,
+    `${context.rounds} rounds, each with fresh server and node processes, base and head interleaved. Change is the ratio of pooled 10% trimmed means (shown above); the interval is a two-level bootstrap over rounds and samples. A headline with sub-rows is their geometric mean. Changes under ${noiseFloor * 100}% count as noise, and rows within noise are left out; rows are flagged when the change is over ${context.threshold}% and the interval excludes zero. Took ${(context.durationMs / 60000).toFixed(1)} min.`,
     '',
     'Reproduce locally: `pnpm bench:runtime --base <base ref>` (see `benchmarks/runtime/README.md`).',
     '',

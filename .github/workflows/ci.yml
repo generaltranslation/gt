@@ -472,15 +472,57 @@ jobs:
           pnpm run build
           pnpm exec size-limit --json
 
-      - uses: andresz1/size-limit-action@94bc357df29c36c8f8d50ea497c3e225c3c95d1d # v1.8.0
+      # On pull requests the checkout is the merge commit, so its first parent is exactly the base the change lands on.
+      - name: Measure bundle sizes on head and base
         if: github.event_name == 'pull_request' && steps.bundle_inputs.outputs.changed == 'true'
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          package_manager: pnpm
-          script: pnpm exec size-limit --json
-          # mise shims dispatch on argv[0]; the action's default (true) wraps
-          # argv0 in literal quotes on every OS, producing an invalid shim name.
-          windows_verbatim_arguments: false
+        run: |
+          out="$RUNNER_TEMP/size"
+          mkdir -p "$out"
+          cp scripts/size-report.mjs "$out/"
+          pnpm install --frozen-lockfile
+          pnpm run build
+          pnpm exec size-limit --json > "$out/head.json" || echo "$?" > "$out/head-exit-code"
+          git checkout --force --detach HEAD^1
+          pnpm install --frozen-lockfile
+          pnpm run build
+          pnpm exec size-limit --json > "$out/base.json" || true
+
+      - name: Compare bundle sizes
+        id: size_report
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.bundle_inputs.outputs.changed == 'true' }}
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          out="$RUNNER_TEMP/size"
+          mkdir -p "$out"
+          status=0
+          node "$out/size-report.mjs" "$out/base.json" "$out/head.json" "$out/report.md" || status=$?
+          if [ ! -f "$out/report.md" ]; then
+            printf '## size-limit report 📦\n\nThe bundle sizes could not be compared; see the [job log](%s).\n' "$RUN_URL" > "$out/report.md"
+          fi
+          cat "$out/report.md" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -eq 0 ] && [ -f "$out/head-exit-code" ]; then
+            echo "size-limit exited with code $(cat "$out/head-exit-code") on the head."
+            status=1
+          fi
+          exit "$status"
+
+      - name: Update size comment
+        if: ${{ !cancelled() && steps.size_report.conclusion != 'skipped' && github.event.pull_request.head.repo.full_name == github.repository }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -o pipefail
+          report="$RUNNER_TEMP/size/report.md"
+          comment_id=$(gh api "repos/$REPO/issues/$PR_NUMBER/comments" --paginate \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("## size-limit report 📦"))) | .id' | tail -n 1)
+          if [ -n "$comment_id" ]; then
+            gh api --method PATCH "repos/$REPO/issues/comments/$comment_id" -F "body=@$report" > /dev/null
+          else
+            gh api --method POST "repos/$REPO/issues/$PR_NUMBER/comments" -F "body=@$report" > /dev/null
+          fi
 
   run-tests:
     needs:
