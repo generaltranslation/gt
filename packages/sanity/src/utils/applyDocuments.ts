@@ -141,7 +141,7 @@ export function deleteMatchingFields(
       document,
       pathSegments(result.path).slice(0, -1)
     );
-    if (isRecord(parent)) {
+    if (isRecord(parent) && !Object.hasOwn(parent, result.parentProperty)) {
       parent[result.parentProperty] = structuredClone(result.value);
     }
   });

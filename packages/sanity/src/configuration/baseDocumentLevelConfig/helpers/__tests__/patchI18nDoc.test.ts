@@ -217,6 +217,26 @@ describe('patchI18nDoc', () => {
       expect(set.tags).toEqual(['manuel', 'deux']);
     });
 
+    test('applies a positional rule to the reordered source', async () => {
+      const card = (key: string, title: string) => ({
+        _key: key,
+        _type: 'card',
+        title,
+      });
+
+      const set = await reimport(
+        [{ property: '$.cards[0].title' }],
+        { cards: [card('b', 'B'), card('a', 'A')] },
+        { cards: [card('b', 'B nouveau'), card('a', 'A nouveau')] },
+        { cards: [card('a', 'A ancien'), card('b', 'B ancien')] }
+      );
+
+      expect(set.cards).toEqual([
+        card('b', 'B ancien'),
+        card('a', 'A nouveau'),
+      ]);
+    });
+
     test('copies fields that are not skipped from the source', async () => {
       const set = await reimport(
         assets,
