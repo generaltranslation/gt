@@ -32,7 +32,7 @@ export function attachSharedFlags(command: Command) {
 }
 
 /** The flags that choose the branch translations are uploaded to. */
-export function attachBranchFlags(command: Command) {
+function attachBranchFlags(command: Command) {
   return command
     .option(
       '--branch <branch>',

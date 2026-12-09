@@ -27,13 +27,13 @@ export type LegacyCatalog = {
 };
 
 /** A current entry under its legacy hash, or a plain-text message tree that was the ICU string `legacyHash`. */
-export type EntryMatch =
+type EntryMatch =
   | { kind: 'same-hash' }
   | { kind: 'plain-text'; legacyHash: string };
 
-export type RejectedTranslation = { hash: string; reason: string };
+type RejectedTranslation = { hash: string; reason: string };
 
-export type LocaleMigration = {
+type LocaleMigration = {
   /** Translations by current hash, ready to upload. */
   translations: Record<string, unknown>;
   /** Matched entries whose legacy translation is missing in this locale. */
