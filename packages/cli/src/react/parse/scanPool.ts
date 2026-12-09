@@ -158,12 +158,12 @@ export async function scanFilesInThreads(
       };
 
       worker.on('message', (response: ScanWorkerResponse) => {
-        settle[current!](response);
+        if (current !== undefined) settle[current]?.(response);
         sendNext();
       });
       worker.on('error', () => undefined);
       worker.on('exit', () => {
-        if (current !== undefined) settle[current]();
+        if (current !== undefined) settle[current]?.();
         resolve();
       });
 
@@ -184,12 +184,13 @@ export async function scanFilesInThreads(
         await yieldToEventLoop();
         continue;
       }
-      for (const [fileIndex, result] of fromThread.entries()) {
+      for (const [fileIndex, file] of chunk.entries()) {
+        const result = fromThread[fileIndex];
         if (result) {
           scanned.push(result);
           continue;
         }
-        scanned.push(await scanFiles([chunk[fileIndex]], context));
+        scanned.push(await scanFiles([file], context));
         await yieldToEventLoop();
       }
     }

@@ -285,9 +285,9 @@ describe('captureExistingTranslations', () => {
         locale: 'fr',
       },
     ]);
-    const [files] = uploadTranslations.mock.calls[0];
+    const [files] = uploadTranslations.mock.calls[0] ?? [];
     expect(
-      files[0].translations.map((t: { locale: string }) => t.locale)
+      files?.[0].translations.map((t: { locale: string }) => t.locale)
     ).toEqual(['fr']);
     expect(result).toMatchObject({
       capturedCount: 1,
@@ -452,6 +452,6 @@ describe('captureExistingTranslations', () => {
     const result = await run([doc('a', 'rev-1')], ['pt-br']);
 
     expect(result).toMatchObject({ capturedCount: 1, unconfirmedCount: 0 });
-    expect(result.saved[0].language).toBe('pt-br');
+    expect(result.saved[0]?.language).toBe('pt-br');
   });
 });

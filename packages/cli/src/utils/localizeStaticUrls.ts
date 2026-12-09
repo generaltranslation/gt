@@ -132,7 +132,7 @@ function createAssetLocalizer(
 
   return (url) => {
     if (!url.startsWith('/')) return undefined;
-    const urlPath = url.split(/[?#]/)[0];
+    const [urlPath = ''] = url.split(/[?#]/);
     const decodedPath = decodeUrlPath(urlPath);
     const translatedFile = translatedFiles.get(decodedPath);
     if (translatedFile === undefined) {
@@ -278,12 +278,20 @@ function localizeUrlsInExpressionSource(
 
   // `href={"/docs/x"}`: the entire expression is the URL string.
   if (rootStringIsUrl) {
-    const { body, directives } = ast.program;
-    if (body.length === 1 && body[0].type === 'ExpressionStatement') {
-      pushLiteralReplacement(body[0].expression);
-    } else if (body.length === 0 && directives.length === 1) {
+    const [statement, otherStatement] = ast.program.body;
+    const [directive, otherDirective] = ast.program.directives;
+    if (
+      statement?.type === 'ExpressionStatement' &&
+      otherStatement === undefined
+    ) {
+      pushLiteralReplacement(statement.expression);
+    } else if (
+      statement === undefined &&
+      directive !== undefined &&
+      otherDirective === undefined
+    ) {
       // Babel parses a lone string literal as a directive, not a statement.
-      pushLiteralReplacement(directives[0].value);
+      pushLiteralReplacement(directive.value);
     }
   }
 
