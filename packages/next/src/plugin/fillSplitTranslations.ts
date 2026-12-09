@@ -202,13 +202,17 @@ function parseCompactManifestEntries(
   const entries = Array.from(code.matchAll(COMPACT_ENTRIES));
   if (routes.length !== 1 || entries.length !== 1) return undefined;
   const keys = entries[0][1].matchAll(new RegExp(COMPACT_ENTRY, 'g'));
-  return {
-    [JSON.parse(routes[0][1])]: {
-      entryJSFiles: Object.fromEntries(
-        Array.from(keys, ([, key]) => [JSON.parse(key) as string, []])
-      ),
-    },
-  };
+  try {
+    return {
+      [JSON.parse(routes[0][1])]: {
+        entryJSFiles: Object.fromEntries(
+          Array.from(keys, ([, key]) => [JSON.parse(key) as string, []])
+        ),
+      },
+    };
+  } catch {
+    return undefined;
+  }
 }
 
 // A route whose chunk lists cannot be read could load any chunk, so then no

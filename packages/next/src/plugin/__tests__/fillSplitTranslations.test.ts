@@ -704,6 +704,19 @@ const m = {"moduleLoading":{"prefix":""},"clientModules":{"[project]/apps/web/ap
       'in the compact form of next@16.5.1 with spaces',
       () => SPACED_COMPACT_MANIFEST,
     ],
+    [
+      'in the compact form of next@16.5.1 with a route escaped as JSON does not allow',
+      () =>
+        COMPACT_MANIFEST.replace('["/orders/page"]', '["/\\x6frders/page"]'),
+    ],
+    [
+      'in the compact form of next@16.5.1 with an entry escaped as JSON does not allow',
+      () =>
+        COMPACT_MANIFEST.replace(
+          '"[project]/apps/web/app/orders/page":r',
+          '"[project]/apps/web/app/\\x6frders/page":r'
+        ),
+    ],
   ])(
     'when one client reference manifest is %s, warns that it cannot be read and places nothing',
     (_name, edit) => {
