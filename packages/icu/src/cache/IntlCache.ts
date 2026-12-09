@@ -64,6 +64,11 @@ export class IntlCache<Constructors extends Record<string, Constructor>> {
         : given;
     const key = `${localesKey(locales)}|${JSON.stringify(options)}`;
     const Constructor = this.constructors[constructor];
+    if (!Constructor) {
+      throw new TypeError(
+        `Intl.${String(constructor)} is not available in this environment.`
+      );
+    }
     let instances = this.instances.get(Constructor);
     if (!instances) this.instances.set(Constructor, (instances = new Map()));
     let instance = instances.get(key);

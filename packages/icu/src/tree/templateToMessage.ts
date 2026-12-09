@@ -142,7 +142,8 @@ function build(
   // Template text is always literal, ICU syntax such as `#` and `{` included.
   strings.forEach((text, i) => {
     appendText(out, text);
-    if (i < holes.length) buildHole(out, holes[i], state, inPlural);
+    const hole = holes[i];
+    if (hole !== undefined) buildHole(out, hole, state, inPlural);
   });
   return out;
 }

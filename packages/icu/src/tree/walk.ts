@@ -62,12 +62,16 @@ export function forEachPlaceholder(
   }
 }
 
-/** Copies branches in `keys` order, mapping each one. */
+/** Copies branches in key order by `compareKeys`, mapping each one. */
 export function mapBranches(
   branches: MessageBranches,
   map: (branch: MessageTree) => MessageTree,
-  keys = Object.keys(branches)
+  compareKeys: (a: string, b: string) => number
 ): MessageBranches {
   // Object.fromEntries defines own properties, so a `__proto__` branch stays one.
-  return Object.fromEntries(keys.map((key) => [key, map(branches[key])]));
+  return Object.fromEntries(
+    Object.entries(branches)
+      .sort(([a], [b]) => compareKeys(a, b))
+      .map(([key, branch]) => [key, map(branch)])
+  );
 }

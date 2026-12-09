@@ -111,7 +111,7 @@ const validateLocaleCode = (locale: string): boolean => {
  */
 export const _standardizeLocale = (locale: string): string => {
   try {
-    return Intl.getCanonicalLocales(locale)[0];
+    return Intl.getCanonicalLocales(locale)[0] ?? locale;
   } catch {
     return locale;
   }

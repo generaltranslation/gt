@@ -69,11 +69,7 @@ export function normalizeMessageTree(tree: MessageTree): MessageTree {
       if (typeof node === 'string') appendText(out, node);
       else out.push(node);
     } else if (isBranchingNode(node)) {
-      const sorted = mapBranches(
-        node[2],
-        normalizeMessageTree,
-        Object.keys(node[2]).sort(compareKeys)
-      );
+      const sorted = mapBranches(node[2], normalizeMessageTree, compareKeys);
       out.push(
         node[1] !== 'select' && node[3]
           ? [node[0], node[1], sorted, node[3]]

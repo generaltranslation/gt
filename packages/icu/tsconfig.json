@@ -5,6 +5,7 @@
     "moduleResolution": "bundler",
     "target": "ES2018",
     "composite": true,
+    "noUncheckedIndexedAccess": true,
     "stripInternal": true,
     "outDir": "./dist",
     "rootDir": "./src",

@@ -560,11 +560,12 @@ class IcuParser {
 
   private position(offset: number): LocationDetails {
     const positions = (this.positions ??= buildPositionIndex(this.icu));
-    return {
-      offset,
-      line: positions[0][offset],
-      column: positions[1][offset],
-    };
+    const line = positions[0][offset];
+    const column = positions[1][offset];
+    if (line === undefined || column === undefined) {
+      throw new RangeError(`Offset ${offset} is outside the message.`);
+    }
+    return { offset, line, column };
   }
 
   private fail(

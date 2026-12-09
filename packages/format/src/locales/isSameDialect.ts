@@ -14,7 +14,7 @@ export function _isSameDialect(...locales: (string | string[])[]): boolean {
     const localeObjects = locales
       .flat()
       .map((locale) => intlCache.get('Locale', _standardizeLocale(locale)));
-    const [firstLocale] = localeObjects;
+    const languages = new Set(localeObjects.map(({ language }) => language));
     const regions = new Set(
       localeObjects.map(({ region }) => region).filter(Boolean)
     );
@@ -22,13 +22,7 @@ export function _isSameDialect(...locales: (string | string[])[]): boolean {
       localeObjects.map(({ script }) => script).filter(Boolean)
     );
 
-    return (
-      localeObjects.every(
-        ({ language }) => language === firstLocale.language
-      ) &&
-      regions.size <= 1 &&
-      scripts.size <= 1
-    );
+    return languages.size <= 1 && regions.size <= 1 && scripts.size <= 1;
   } catch (error) {
     console.error(error);
     return false;

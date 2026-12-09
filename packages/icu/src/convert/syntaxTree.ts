@@ -227,9 +227,9 @@ function toBranches<Format>(
 ): MessageBranches<Format> {
   // Object.fromEntries defines own properties, so a `__proto__` branch stays one.
   return Object.fromEntries(
-    Object.keys(options).map((key) => [
+    Object.entries(options).map(([key, option]) => [
       key,
-      toNodes(options[key].value, readFormat),
+      toNodes(option.value, readFormat),
     ])
   );
 }
@@ -267,7 +267,7 @@ export function fromMessage({
 }: Message): [ast: MessageFormatElement[], rest: MessageFormats] {
   const elements = new Map<FormattedNode, FormatElement>();
   const rest: ContextByVariable = new Map();
-  const mixed = new Set<string>();
+  const mixed = new Map<string, MessageFormattingContext>();
   forEachPlaceholder(tree, (node) => {
     if (!isFormattedNode(node)) return;
     const name = node[0];
@@ -277,11 +277,11 @@ export function fromMessage({
     elements.set(node, element);
     const other = rest.get(name);
     if (other && JSON.stringify(other) !== JSON.stringify(left)) {
-      mixed.add(name);
+      mixed.set(name, context);
     }
     rest.set(name, left);
   });
-  for (const name of mixed) rest.set(name, formats[name]);
+  for (const [name, context] of mixed) rest.set(name, context);
   return [
     fromNodes(
       tree,
@@ -421,11 +421,11 @@ function fromBranches(
 ): Record<string, PluralOrSelectOption> {
   const options: Record<string, PluralOrSelectOption> = Object.create(null);
   // A leading `offset` branch would read back as a plural's `offset:`.
-  const keys = Object.keys(branches).sort(
-    (a, b) => Number(a === 'offset') - Number(b === 'offset')
+  const entries = Object.entries(branches).sort(
+    ([a], [b]) => Number(a === 'offset') - Number(b === 'offset')
   );
-  for (const key of keys) {
-    options[key] = { value: fromNodes(branches[key], write) };
+  for (const [key, branch] of entries) {
+    options[key] = { value: fromNodes(branch, write) };
   }
   return Object.setPrototypeOf(options, Object.prototype);
 }
