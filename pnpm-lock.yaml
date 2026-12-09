@@ -1578,7 +1578,7 @@ importers:
   packages/react-core-linter:
     dependencies:
       '@typescript-eslint/utils':
-        specifier: ^8.74.0
+        specifier: ^8.50.1
         version: 8.74.0(@typescript/typescript6@6.0.2)(eslint@10.16.0(jiti@2.7.0))
       generaltranslation:
         specifier: workspace:*
