@@ -204,3 +204,45 @@ it('reports first-load JS with a missing script as failed, not as its size', () 
     'head FAILED (first-load JS heavyDynamic /a: missing /_next/static/chunks/app.js)'
   );
 });
+
+it('shows only metrics that changed beyond noise and drops empty sections', () => {
+  const markdown = markdownReport(
+    results({
+      clientJs: {
+        base: {
+          total: { files: 10, raw: 1000, gzip: 400, brotli: 300 },
+          routes: {},
+        },
+        head: {
+          total: { files: 10, raw: 1001, gzip: 400, brotli: 300 },
+          routes: {},
+        },
+      },
+      latency: [
+        {
+          name: 'light fr',
+          base: { p50: 10, p95: 20, mean: 12 },
+          head: { p50: 10.4, p95: 21.8, mean: 13 },
+        },
+      ],
+    })
+  );
+  const table = markdown.slice(markdown.indexOf('| Metric |'));
+  expect(table).toContain(
+    '| `.next/static` JS total (raw) | 1.0 KB | 1.0 KB | +0.1% |'
+  );
+  expect(table).not.toContain('(gzip)');
+  expect(table).not.toContain('JS files');
+  expect(table).toContain('| light fr mean | 12.0 ms | 13.0 ms | +8.3% |');
+  expect(table).not.toContain('light fr p50');
+  expect(table).not.toContain('light fr p95');
+  expect(table).not.toContain('**Build');
+  expect(table).toContain('| **Client JS** | | | |');
+  expect(table).toContain('5 unchanged or within-noise metrics are omitted');
+});
+
+it('collapses the table when no metric changed', () => {
+  const markdown = markdownReport(results({}));
+  expect(markdown).toContain('No metric changed beyond noise.');
+  expect(markdown).not.toContain('| Metric |');
+});

@@ -28,6 +28,15 @@ function formatDelta(base, head) {
   return `${delta > 0 ? '+' : ''}${delta.toFixed(1)}%`;
 }
 
+const timingNoise = { ms: 5, s: 5 };
+const p95Noise = 10;
+
+export function isNotableRow({ base, head, noise }) {
+  const delta = pctChange(base, head);
+  if (delta === undefined) return true;
+  return noise === 0 ? base !== head : Math.abs(delta) >= noise;
+}
+
 function served(page) {
   return page && !pageProblem(page) ? page : undefined;
 }
@@ -44,8 +53,8 @@ function sizeRows(label, base, head) {
 export function reportRows(results) {
   const rows = [];
   const section = (title) => rows.push({ section: title });
-  const add = (metric, base, head, unit) =>
-    rows.push({ metric, base, head, unit });
+  const add = (metric, base, head, unit, noise = timingNoise[unit] ?? 0) =>
+    rows.push({ metric, base, head, unit, noise });
 
   section('Build (`next build`, median)');
   const build = results.build;
@@ -54,7 +63,8 @@ export function reportRows(results) {
     'Peak RSS (process tree)',
     build.base.peakRssBytes,
     build.head.peakRssBytes,
-    'bytes'
+    'bytes',
+    timingNoise.ms
   );
   const phaseNames = new Set([
     ...Object.keys(build.base.phases),
@@ -118,7 +128,8 @@ export function reportRows(results) {
         `${scenario.name} ${stat}`,
         timing('base', stat),
         timing('head', stat),
-        'ms'
+        'ms',
+        stat === 'p95' ? p95Noise : timingNoise.ms
       );
     }
   }
@@ -137,19 +148,22 @@ export function reportRows(results) {
     'After readiness',
     memory.base.afterReadyBytes,
     memory.head.afterReadyBytes,
-    'bytes'
+    'bytes',
+    timingNoise.ms
   );
   add(
     'Peak during latency run',
     memory.base.peakDuringLatencyBytes,
     memory.head.peakDuringLatencyBytes,
-    'bytes'
+    'bytes',
+    timingNoise.ms
   );
   add(
     'After latency run',
     memory.base.afterRunBytes,
     memory.head.afterRunBytes,
-    'bytes'
+    'bytes',
+    timingNoise.ms
   );
   return rows;
 }
@@ -210,18 +224,33 @@ export function markdownReport(results) {
     '| Metric | Base | Head | Δ% |',
     '| --- | ---: | ---: | ---: |',
   ];
+  let section;
+  let shown = 0;
+  let omitted = 0;
   for (const row of reportRows(results)) {
     if (row.section) {
-      lines.push(`| **${row.section}** | | | |`);
+      section = row.section;
+    } else if (row.base === undefined && row.head === undefined) {
+      continue;
+    } else if (!isNotableRow(row)) {
+      omitted++;
     } else {
+      shown++;
+      if (section) {
+        lines.push(`| **${section}** | | | |`);
+        section = undefined;
+      }
       lines.push(
         `| ${row.metric} | ${format(row.base, row.unit)} | ${format(row.head, row.unit)} | ${formatDelta(row.base, row.head)} |`
       );
     }
   }
+  if (shown === 0) {
+    lines.splice(-2, 2, 'No metric changed beyond noise.');
+  }
   lines.push(
     '',
-    `Noise: timings on shared machines vary run to run; treat latency and build-time deltas under ~5% (and p95 deltas under ~10%) as noise unless they repeat. Byte counts are deterministic. ${meta.env.cpuCount} × ${meta.env.cpuModel}, ${formatters.bytes(meta.env.totalMemBytes)} RAM, Node ${meta.env.node}, ${meta.env.os}.`,
+    `Timings and RSS vary run to run on shared machines, so deltas under ${timingNoise.ms}% (p95 under ${p95Noise}%) are not shown; byte counts are deterministic, so any change is. ${omitted} unchanged or within-noise metrics are omitted; the JSON results hold every metric. ${meta.env.cpuCount} × ${meta.env.cpuModel}, ${formatters.bytes(meta.env.totalMemBytes)} RAM, Node ${meta.env.node}, ${meta.env.os}.`,
     ''
   );
   return lines.join('\n');

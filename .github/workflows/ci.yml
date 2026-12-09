@@ -400,6 +400,7 @@ jobs:
         run: |
           if git diff --quiet "$CHANGE_BASE"...HEAD -- \
             .size-limit.cjs \
+            scripts/size-limit-report.mjs \
             package.json \
             pnpm-lock.yaml \
             pnpm-workspace.yaml \
@@ -429,15 +430,52 @@ jobs:
           pnpm run build
           pnpm exec size-limit --json
 
-      - uses: andresz1/size-limit-action@94bc357df29c36c8f8d50ea497c3e225c3c95d1d # v1.8.0
+      - name: Measure bundle sizes
+        id: sizes
         if: github.event_name == 'pull_request' && steps.bundle_inputs.outputs.changed == 'true'
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          package_manager: pnpm
-          script: pnpm exec size-limit --json
-          # mise shims dispatch on argv[0]; the action's default (true) wraps
-          # argv0 in literal quotes on every OS, producing an invalid shim name.
-          windows_verbatim_arguments: false
+        run: |
+          out="$RUNNER_TEMP/size-limit"
+          mkdir -p "$out"
+          cp scripts/size-limit-report.mjs "$out/"
+          head_sha=$(git rev-parse HEAD)
+          base_sha=$(git rev-parse HEAD^1)
+
+          pnpm install --frozen-lockfile
+          pnpm run build
+          head_status=0
+          pnpm exec size-limit --json > "$out/head.json" || head_status=$?
+          echo "head_status=$head_status" >> "$GITHUB_OUTPUT"
+
+          git checkout -f --detach "$base_sha"
+          pnpm install --frozen-lockfile
+          pnpm run build
+          pnpm exec size-limit --json > "$out/base.json" || true
+          git checkout -f --detach "$head_sha"
+
+          node "$out/size-limit-report.mjs" --base "$out/base.json" --head "$out/head.json" --base-ref "${base_sha:0:9}" > "$out/report.md"
+          cat "$out/report.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Update bundle size PR comment
+        if: steps.sizes.outcome == 'success' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          report="$RUNNER_TEMP/size-limit/report.md"
+          comment_id=$(gh api "repos/$REPO/issues/$PR_NUMBER/comments" --paginate \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and ((.body | startswith("<!-- gt-size-limit -->")) or (.body | startswith("## size-limit report")))) | .id' | tail -n 1)
+          if [ -n "$comment_id" ]; then
+            gh api --method PATCH "repos/$REPO/issues/comments/$comment_id" -F "body=@$report" > /dev/null
+          else
+            gh api --method POST "repos/$REPO/issues/$PR_NUMBER/comments" -F "body=@$report" > /dev/null
+          fi
+
+      - name: Fail when a bundle exceeds its size limit
+        if: steps.sizes.outcome == 'success' && steps.sizes.outputs.head_status != '0'
+        run: |
+          echo "size-limit reported a bundle over its limit; see the bundle size report in the job summary."
+          exit 1
 
   run-tests:
     needs:

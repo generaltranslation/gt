@@ -54,7 +54,9 @@ The head is the working tree, uncommitted changes included, or the commit
    are drawn as the pairs they were measured in). A benchmark with several
    measures reports their geometric mean as its headline. Changes under 3% are
    reported as noise; a row is flagged when the change is over the threshold
-   and the interval excludes zero.
+   and the interval excludes zero. The table lists only benchmarks and
+   sub-rows that changed beyond noise (or failed); the collapsed details list
+   every measure's base and head cost.
 
 ## Options
 
