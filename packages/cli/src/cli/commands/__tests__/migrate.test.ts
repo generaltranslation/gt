@@ -435,6 +435,28 @@ describe('handleMigrate', () => {
     }
   );
 
+  it('keeps a previous translation file with an edit that cannot be carried', async () => {
+    createProject();
+    const edited = serializeTranslations({
+      ...legacyTranslations.fr,
+      [icuHash('Hello, {name}')]: 'Salut, {name}',
+    });
+    writeOutput('fr', edited);
+    writeLockfile('version-old', {
+      fr: {
+        postProcessHash: hashStringSync(
+          serializeTranslations(legacyTranslations.fr)
+        ),
+      },
+    });
+    const warn = vi.spyOn(logger, 'warn');
+    await handleMigrate({} as never, createSettings(), library);
+    expect(readOutput('fr')).toBe(edited);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('could not all be carried over')
+    );
+  });
+
   it('keeps a differing file whose gt-lock.json record has no hash', async () => {
     createProject();
     writeOutput('fr', 'corrected fr');

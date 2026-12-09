@@ -86,7 +86,7 @@ const notUploadedWarning = createMigrateWarning(
 
 const createLocalEditsWarning = (filePath: string) =>
   createMigrateWarning(
-    `${filePath} has changes that were not uploaded and are not translations of the previous version, so it was neither carried over nor overwritten`,
+    `${filePath} has changes that were not uploaded and could not all be carried over, so it was not overwritten`,
     'Delete the file and run `gt migrate --no-upload` to write the migrated translations, then reapply your changes'
   );
 
@@ -234,7 +234,7 @@ export async function handleMigrate(
 
   spinner.stop(`Downloaded version ${legacyVersion.versionId}`);
 
-  const carried = carryLocalEdits(
+  const localEdits = carryLocalEdits(
     settings,
     legacy,
     readLockfile(settings).entryMap.get(TEMPLATE_FILE_ID)
@@ -252,6 +252,7 @@ export async function handleMigrate(
     settings.locales
   );
   logMigration(migration, Object.keys(entries).length);
+  const carried = findCarriedFiles(localEdits, migration);
 
   if (options.dryRun) {
     logger.success('Dry run: nothing was written or uploaded.');
@@ -423,17 +424,17 @@ function getRecord(
 
 /**
  * Takes edits in a local translation file of the previous version over its
- * downloaded translations, so they are migrated rather than lost. Returns the
- * locales whose file the migration fully accounts for, so it can be replaced.
+ * downloaded translations, so they are migrated rather than lost. Returns, by
+ * locale, the previous hashes whose local value differs from the download.
  */
 function carryLocalEdits(
   settings: Settings,
   legacy: LegacyCatalog,
   lockEntry: DownloadedVersionEntry | undefined
-): Set<string> {
-  const carried = new Set<string>();
+): Map<string, string[]> {
+  const edits = new Map<string, string[]>();
   const placeholderPaths = settings.files?.placeholderPaths;
-  if (!placeholderPaths?.gt) return carried;
+  if (!placeholderPaths?.gt) return edits;
   for (const locale of settings.locales) {
     const filePath = resolveLocaleFiles(placeholderPaths, locale).gt;
     if (!filePath || !fs.existsSync(filePath)) continue;
@@ -441,7 +442,7 @@ function carryLocalEdits(
     const downloaded = legacy.translations[locale];
     const previous = downloaded && serializeTranslations(downloaded);
     if (!isEdited(local, getRecord(lockEntry, locale), previous)) {
-      if (local === previous) carried.add(locale);
+      if (local === previous) edits.set(locale, []);
       continue;
     }
     const translations = parseGtJson(local);
@@ -454,7 +455,43 @@ function carryLocalEdits(
       continue;
     }
     legacy.translations[locale] = { ...downloaded, ...translations };
-    carried.add(locale);
+    edits.set(
+      locale,
+      Object.keys(translations).filter(
+        (hash) =>
+          !downloaded ||
+          !Object.hasOwn(downloaded, hash) ||
+          JSON.stringify(downloaded[hash]) !==
+            JSON.stringify(translations[hash])
+      )
+    );
+  }
+  return edits;
+}
+
+/** The locales whose local file can be replaced, because the migration carried every edit in it. */
+function findCarriedFiles(
+  edits: Map<string, string[]>,
+  migration: CatalogMigration
+): Set<string> {
+  const currentHashes = new Map<string, string>();
+  for (const [hash, match] of Object.entries(migration.matches)) {
+    currentHashes.set(
+      match.kind === 'plain-text' ? match.legacyHash : hash,
+      hash
+    );
+  }
+  const carried = new Set<string>();
+  for (const [locale, edited] of edits) {
+    const translations = migration.locales[locale]?.translations ?? {};
+    if (
+      edited.every((hash) => {
+        const current = currentHashes.get(hash);
+        return current !== undefined && Object.hasOwn(translations, current);
+      })
+    ) {
+      carried.add(locale);
+    }
   }
   return carried;
 }
