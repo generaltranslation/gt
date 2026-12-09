@@ -110,7 +110,7 @@ const sanitizeChild = (child: boolean | null | JsxChild): SanitizedChild => {
         newChild.b = Object.fromEntries(
           Object.entries(generaltranslation.b).map(([key, value]) => [
             key,
-            sanitizeJsxChildren(value as JsxChildren),
+            sanitizeJsxChildren(value),
           ])
         );
       }

@@ -30,6 +30,7 @@ function checkTimeZone(timeZone: string): string {
   if (knownTimeZones.has(timeZone)) return timeZone;
   try {
     // Intl is the authority on which time zones the host supports.
+    // oxlint-disable-next-line no-restricted-properties -- a validity check with no locale, which the cache does not take
     new Intl.DateTimeFormat(undefined, { timeZone });
   } catch (error) {
     throw new Error(

@@ -77,7 +77,7 @@ export class LocalStorageTranslationCache {
 
     // Start background purge interval (clears any existing interval for HMR safety)
     if (activeIntervals.has(this._storageKey)) {
-      clearInterval(activeIntervals.get(this._storageKey)!);
+      clearInterval(activeIntervals.get(this._storageKey));
     }
     const intervalId = setInterval(
       () => this._backgroundPurge(),

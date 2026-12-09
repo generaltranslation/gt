@@ -73,9 +73,10 @@ function createRenderTranslatedChildren({
         if (
           unprocessedTargetGT[minifiedName as keyof typeof HTML_CONTENT_PROPS]
         ) {
-          translatedProps[fullName] = unprocessedTargetGT[
-            minifiedName as keyof typeof HTML_CONTENT_PROPS
-          ] as string;
+          translatedProps[fullName] =
+            unprocessedTargetGT[
+              minifiedName as keyof typeof HTML_CONTENT_PROPS
+            ];
         }
       });
     }
@@ -128,7 +129,7 @@ function createRenderTranslatedChildren({
       return React.createElement(React.Fragment, {
         key: sourceElement.props.key,
         children: renderTranslatedChildren({
-          source: sourceProps.children as TaggedChildren,
+          source: sourceProps.children,
           target: targetElement.c,
           locales,
           count,
@@ -277,9 +278,7 @@ function createRenderTranslatedChildren({
         }
 
         // Render element (targetChild is a TranslatedElement)
-        const matchingSourceElement = findMatchingSourceElement(
-          targetChild as TranslatedElement
-        );
+        const matchingSourceElement = findMatchingSourceElement(targetChild);
         if (!matchingSourceElement) return null;
         return (
           <React.Fragment key={`element_${index}`}>
@@ -304,7 +303,7 @@ function createRenderTranslatedChildren({
         if (targetType === 'element') {
           return renderTranslatedElement({
             sourceElement: source,
-            targetElement: target as TranslatedElement,
+            targetElement: target,
             locales,
             count,
           });

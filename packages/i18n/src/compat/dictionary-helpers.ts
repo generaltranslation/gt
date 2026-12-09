@@ -79,7 +79,7 @@ export function setDictionaryValueAtPath(
   for (const segment of segments.slice(0, -1)) {
     const next = current[segment];
     if (!isDictionaryValue(next)) {
-      current[segment] = {} as Dictionary;
+      current[segment] = {};
     }
     current = current[segment] as Dictionary;
   }

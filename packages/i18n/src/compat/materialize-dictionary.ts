@@ -79,5 +79,5 @@ export async function materializeDictionaryValue({
     })
   );
 
-  return Object.fromEntries(entries) as Dictionary;
+  return Object.fromEntries(entries);
 }

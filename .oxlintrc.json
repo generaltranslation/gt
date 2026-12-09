@@ -12,8 +12,7 @@
     "window": "readonly",
     "NodeJS": "readonly",
     "React": "readonly",
-    "__DEV__": "readonly",
-    "t": "readonly"
+    "__DEV__": "readonly"
   },
   "ignorePatterns": [
     "dist/",
@@ -41,7 +40,8 @@
     ],
     "no-undef": "warn",
     "no-empty": "warn",
-    "typescript/no-explicit-any": "warn"
+    "typescript/no-explicit-any": "warn",
+    "no-var": "error"
   },
   "overrides": [
     {
@@ -63,6 +63,9 @@
       "files": ["**/*.test.{js,ts,tsx}", "**/*.spec.{js,ts,tsx}"],
       "env": {
         "vitest": true
+      },
+      "rules": {
+        "typescript/unbound-method": "off"
       }
     },
     {
@@ -75,6 +78,39 @@
               {
                 "name": "generaltranslation/api",
                 "message": "Import API symbols from their owner, @generaltranslation/api, not the generaltranslation facade."
+              },
+              {
+                "name": "valibot",
+                "allowTypeImports": true,
+                "message": "valibot stays out of browser bundles. Import its types only; validate in the Node-side config schema modules."
+              },
+              {
+                "name": "@generaltranslation/format",
+                "allowTypeImports": true,
+                "importNames": [
+                  "GTIntl",
+                  "formatNum",
+                  "formatCurrency",
+                  "formatCutoff",
+                  "formatDateTime",
+                  "formatList",
+                  "formatListToParts",
+                  "formatRelativeTime",
+                  "formatRelativeTimeFromDate"
+                ],
+                "message": "Format through core: import this from generaltranslation/internal, which resolves the locale and time zone."
+              },
+              {
+                "name": "@generaltranslation/icu",
+                "allowTypeImports": true,
+                "importNames": ["formatMessageTree"],
+                "message": "Format through core: import this from generaltranslation/internal, which resolves the locale and time zone."
+              },
+              {
+                "name": "@generaltranslation/icu/internal",
+                "allowTypeImports": true,
+                "importNames": ["formatMessageTree", "intlCache", "IntlCache"],
+                "message": "Format through core: import this from generaltranslation/internal, which resolves the locale and time zone."
               }
             ]
           }
@@ -82,19 +118,20 @@
       }
     },
     {
-      "files": ["packages/next/src/**/*.{ts,tsx}"],
+      "files": ["packages/{core,format,icu}/src/**/*.{ts,tsx,mts,cts}"],
       "rules": {
         "no-restricted-imports": [
           "error",
           {
             "paths": [
               {
-                "name": "gt-react/client",
-                "message": "Next server/RSC code must not import the gt-react client entrypoint. Use a 'use client' boundary module instead."
-              },
-              {
                 "name": "generaltranslation/api",
                 "message": "Import API symbols from their owner, @generaltranslation/api, not the generaltranslation facade."
+              },
+              {
+                "name": "valibot",
+                "allowTypeImports": true,
+                "message": "valibot stays out of browser bundles. Import its types only; validate in the Node-side config schema modules."
               }
             ]
           }
@@ -103,12 +140,14 @@
     },
     {
       "files": [
-        "packages/next/src/client.ts",
-        "packages/next/src/index.client.ts",
-        "packages/next/src/index.types.ts",
-        "packages/next/src/components/ClientSelectors.tsx",
-        "packages/next/src/provider/ClientProviderWrapper.tsx",
-        "packages/next/src/**/__tests__/**"
+        "packages/{i18n,react-core,react,react-native,next,tanstack-start,node}/src/**/*.{ts,tsx,mts,cts}"
+      ],
+      "excludeFiles": [
+        "**/compat/**",
+        "packages/*/src/compat.ts",
+        "packages/*/src/compat.*.ts",
+        "packages/i18n/src/internal-compat.ts",
+        "packages/tanstack-start/src/internal/_compat-config.ts"
       ],
       "rules": {
         "no-restricted-imports": [
@@ -118,6 +157,45 @@
               {
                 "name": "generaltranslation/api",
                 "message": "Import API symbols from their owner, @generaltranslation/api, not the generaltranslation facade."
+              },
+              {
+                "name": "valibot",
+                "allowTypeImports": true,
+                "message": "valibot stays out of browser bundles. Import its types only; validate in the Node-side config schema modules."
+              },
+              {
+                "name": "@generaltranslation/format",
+                "allowTypeImports": true,
+                "importNames": [
+                  "GTIntl",
+                  "formatNum",
+                  "formatCurrency",
+                  "formatCutoff",
+                  "formatDateTime",
+                  "formatList",
+                  "formatListToParts",
+                  "formatRelativeTime",
+                  "formatRelativeTimeFromDate"
+                ],
+                "message": "Format through core: import this from generaltranslation/internal, which resolves the locale and time zone."
+              },
+              {
+                "name": "@generaltranslation/icu",
+                "allowTypeImports": true,
+                "importNames": ["formatMessageTree"],
+                "message": "Format through core: import this from generaltranslation/internal, which resolves the locale and time zone."
+              },
+              {
+                "name": "@generaltranslation/icu/internal",
+                "allowTypeImports": true,
+                "importNames": ["formatMessageTree", "intlCache", "IntlCache"],
+                "message": "Format through core: import this from generaltranslation/internal, which resolves the locale and time zone."
+              }
+            ],
+            "patterns": [
+              {
+                "regex": "(^|/)(compat(\\.[a-z]+)?|internal-compat|_compat-config)(/|$)",
+                "message": "Native code never imports compat. Only compat/ modules and compat.* entries do."
               }
             ]
           }
@@ -145,10 +223,6 @@
                 "message": "RSC-safe modules must not import the hooks entry; import from @generaltranslation/react-core/components-rsc or pure helpers instead."
               },
               {
-                "name": "@generaltranslation/react-core/compat",
-                "message": "RSC-safe modules must not import the compat entry; it exports context-backed hooks and components."
-              },
-              {
                 "name": "react",
                 "importNames": [
                   "createContext",
@@ -162,6 +236,39 @@
               {
                 "name": "generaltranslation/api",
                 "message": "Import API symbols from their owner, @generaltranslation/api, not the generaltranslation facade."
+              },
+              {
+                "name": "valibot",
+                "allowTypeImports": true,
+                "message": "valibot stays out of browser bundles. Import its types only; validate in the Node-side config schema modules."
+              },
+              {
+                "name": "@generaltranslation/format",
+                "allowTypeImports": true,
+                "importNames": [
+                  "GTIntl",
+                  "formatNum",
+                  "formatCurrency",
+                  "formatCutoff",
+                  "formatDateTime",
+                  "formatList",
+                  "formatListToParts",
+                  "formatRelativeTime",
+                  "formatRelativeTimeFromDate"
+                ],
+                "message": "Format through core: import this from generaltranslation/internal, which resolves the locale and time zone."
+              },
+              {
+                "name": "@generaltranslation/icu",
+                "allowTypeImports": true,
+                "importNames": ["formatMessageTree"],
+                "message": "Format through core: import this from generaltranslation/internal, which resolves the locale and time zone."
+              },
+              {
+                "name": "@generaltranslation/icu/internal",
+                "allowTypeImports": true,
+                "importNames": ["formatMessageTree", "intlCache", "IntlCache"],
+                "message": "Format through core: import this from generaltranslation/internal, which resolves the locale and time zone."
               }
             ],
             "patterns": [
@@ -174,6 +281,10 @@
                   "**/context/InternalGTProvider"
                 ],
                 "message": "RSC-safe modules must not import hook or context modules; pass request conditions explicitly."
+              },
+              {
+                "regex": "(^|/)(compat(\\.[a-z]+)?|internal-compat|_compat-config)(/|$)",
+                "message": "Native code never imports compat. Only compat/ modules and compat.* entries do."
               }
             ]
           }
@@ -185,6 +296,7 @@
         "packages/cli/src/**/*.ts",
         "packages/sanity/src/**/*.{ts,tsx}"
       ],
+      "excludeFiles": ["packages/cli/src/cli/commands/api.ts"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -206,6 +318,34 @@
               {
                 "name": "generaltranslation/api",
                 "message": "Import API symbols from their owner, @generaltranslation/api, not the generaltranslation facade."
+              },
+              {
+                "name": "@generaltranslation/format",
+                "allowTypeImports": true,
+                "importNames": [
+                  "GTIntl",
+                  "formatNum",
+                  "formatCurrency",
+                  "formatCutoff",
+                  "formatDateTime",
+                  "formatList",
+                  "formatListToParts",
+                  "formatRelativeTime",
+                  "formatRelativeTimeFromDate"
+                ],
+                "message": "Format through core: import this from generaltranslation/internal, which resolves the locale and time zone."
+              },
+              {
+                "name": "@generaltranslation/icu",
+                "allowTypeImports": true,
+                "importNames": ["formatMessageTree"],
+                "message": "Format through core: import this from generaltranslation/internal, which resolves the locale and time zone."
+              },
+              {
+                "name": "@generaltranslation/icu/internal",
+                "allowTypeImports": true,
+                "importNames": ["formatMessageTree", "intlCache", "IntlCache"],
+                "message": "Format through core: import this from generaltranslation/internal, which resolves the locale and time zone."
               }
             ]
           }
@@ -214,11 +354,8 @@
     },
     {
       "files": [
-        "packages/cli/src/cli/commands/api.ts",
-        "packages/cli/src/**/__tests__/**",
-        "packages/sanity/src/**/__tests__/**",
-        "packages/cli/src/**/*.test.ts",
-        "packages/sanity/src/**/*.test.{ts,tsx}"
+        "packages/*/src/**/__tests__/**",
+        "packages/*/src/**/__mocks__/**"
       ],
       "rules": {
         "no-restricted-imports": [
@@ -232,6 +369,235 @@
             ]
           }
         ]
+      }
+    },
+    {
+      "files": ["packages/*/src/**/*.{ts,tsx,mts,cts}"],
+      "excludeFiles": [
+        "**/__tests__/**",
+        "**/__mocks__/**",
+        "packages/react/src/setup/runtimeCredentials.ts",
+        "packages/next/src/setup/runtimeCredentials.ts"
+      ],
+      "rules": {
+        "no-restricted-properties": [
+          "error",
+          {
+            "property": "GT_API_KEY",
+            "message": "Only setup/runtimeCredentials.ts names this variable. Take credentials as values, or use resolveCredentials() and credentialEnvNames from generaltranslation/internal."
+          },
+          {
+            "property": "GT_PROJECT_ID",
+            "message": "Only setup/runtimeCredentials.ts names this variable. Take credentials as values, or use resolveCredentials() and credentialEnvNames from generaltranslation/internal."
+          },
+          {
+            "property": "GT_DEV_API_KEY",
+            "message": "Retired variable. Credentials come only from GT_PROJECT_ID and GT_API_KEY."
+          },
+          {
+            "property": "NEXT_PUBLIC_GT_PROJECT_ID",
+            "message": "Retired variable. Credentials come only from GT_PROJECT_ID and GT_API_KEY."
+          },
+          {
+            "property": "NEXT_PUBLIC_GT_DEV_API_KEY",
+            "message": "Retired variable. Credentials come only from GT_PROJECT_ID and GT_API_KEY."
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/{icu,format,core,i18n,react-core,react,react-native,next,node,tanstack-start,vue,svelte}/src/**/*.{ts,tsx,mts,cts}"
+      ],
+      "excludeFiles": [
+        "**/__tests__/**",
+        "**/__mocks__/**",
+        "packages/react/src/setup/runtimeCredentials.ts",
+        "packages/next/src/setup/runtimeCredentials.ts",
+        "packages/core/src/utils/hostLocale.ts",
+        "packages/core/src/utils/hostTimeZone.ts",
+        "packages/react-native/src/tools/testLocalePolyfill.ts"
+      ],
+      "rules": {
+        "no-restricted-properties": [
+          "error",
+          {
+            "property": "GT_API_KEY",
+            "message": "Only setup/runtimeCredentials.ts names this variable. Take credentials as values, or use resolveCredentials() and credentialEnvNames from generaltranslation/internal."
+          },
+          {
+            "property": "GT_PROJECT_ID",
+            "message": "Only setup/runtimeCredentials.ts names this variable. Take credentials as values, or use resolveCredentials() and credentialEnvNames from generaltranslation/internal."
+          },
+          {
+            "property": "GT_DEV_API_KEY",
+            "message": "Retired variable. Credentials come only from GT_PROJECT_ID and GT_API_KEY."
+          },
+          {
+            "property": "NEXT_PUBLIC_GT_PROJECT_ID",
+            "message": "Retired variable. Credentials come only from GT_PROJECT_ID and GT_API_KEY."
+          },
+          {
+            "property": "NEXT_PUBLIC_GT_DEV_API_KEY",
+            "message": "Retired variable. Credentials come only from GT_PROJECT_ID and GT_API_KEY."
+          },
+          {
+            "object": "Intl",
+            "property": "NumberFormat",
+            "message": "Use the shared Intl cache: intlCache.get(name, locales, options) in icu, format and core, and GTIntl or a generaltranslation/internal formatter elsewhere."
+          },
+          {
+            "object": "Intl",
+            "property": "DateTimeFormat",
+            "message": "Use the shared Intl cache: intlCache.get(name, locales, options) in icu, format and core, and GTIntl or a generaltranslation/internal formatter elsewhere."
+          },
+          {
+            "object": "Intl",
+            "property": "PluralRules",
+            "message": "Use the shared Intl cache: intlCache.get(name, locales, options) in icu, format and core, and GTIntl or a generaltranslation/internal formatter elsewhere."
+          },
+          {
+            "object": "Intl",
+            "property": "ListFormat",
+            "message": "Use the shared Intl cache: intlCache.get(name, locales, options) in icu, format and core, and GTIntl or a generaltranslation/internal formatter elsewhere."
+          },
+          {
+            "object": "Intl",
+            "property": "RelativeTimeFormat",
+            "message": "Use the shared Intl cache: intlCache.get(name, locales, options) in icu, format and core, and GTIntl or a generaltranslation/internal formatter elsewhere."
+          },
+          {
+            "object": "Intl",
+            "property": "DisplayNames",
+            "message": "Use the shared Intl cache: intlCache.get(name, locales, options) in icu, format and core, and GTIntl or a generaltranslation/internal formatter elsewhere."
+          },
+          {
+            "object": "Intl",
+            "property": "Collator",
+            "message": "Use the shared Intl cache: intlCache.get(name, locales, options) in icu, format and core, and GTIntl or a generaltranslation/internal formatter elsewhere."
+          },
+          {
+            "object": "Intl",
+            "property": "Segmenter",
+            "message": "Use the shared Intl cache: intlCache.get(name, locales, options) in icu, format and core, and GTIntl or a generaltranslation/internal formatter elsewhere."
+          },
+          {
+            "object": "Intl",
+            "property": "Locale",
+            "message": "Use the shared Intl cache: intlCache.get(name, locales, options) in icu, format and core, and GTIntl or a generaltranslation/internal formatter elsewhere."
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/compiler/src/**/*.{test,spec}.ts",
+        "packages/react-core-linter/src/**/*.test.ts"
+      ],
+      "excludeFiles": ["packages/compiler/src/__tests__/**"],
+      "rules": {
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "vi",
+            "property": "mock",
+            "message": "These tests share one worker and one module registry. A compiler test that needs this belongs in packages/compiler/src/__tests__/."
+          },
+          {
+            "object": "vi",
+            "property": "doMock",
+            "message": "These tests share one worker and one module registry. A compiler test that needs this belongs in packages/compiler/src/__tests__/."
+          },
+          {
+            "object": "vi",
+            "property": "stubGlobal",
+            "message": "These tests share one worker and one module registry. A compiler test that needs this belongs in packages/compiler/src/__tests__/."
+          },
+          {
+            "object": "vi",
+            "property": "stubEnv",
+            "message": "These tests share one worker and one module registry. A compiler test that needs this belongs in packages/compiler/src/__tests__/."
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/{core,i18n,react-core,react,react-native}/src/**/*.{ts,tsx,mts,cts}"
+      ],
+      "excludeFiles": [
+        "**/__tests__/**",
+        "**/__mocks__/**",
+        "packages/i18n/src/compat/**"
+      ],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "structuredClone",
+            "message": "React Native polyfills structuredClone in JavaScript. Copy JSON with copyJson from gt-i18n."
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/{format,icu}/src/**/*.{ts,tsx,mts,cts}"],
+      "excludeFiles": ["**/__tests__/**", "**/__mocks__/**"],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "structuredClone",
+            "message": "React Native polyfills structuredClone in JavaScript. Copy JSON with copyJson from gt-i18n."
+          },
+          {
+            "name": "Date",
+            "message": "format and icu read nothing from the host. Take the value as a parameter; packages/core resolves the default."
+          },
+          {
+            "name": "process",
+            "message": "format and icu read nothing from the host. Take the value as a parameter; packages/core resolves the default."
+          },
+          {
+            "name": "navigator",
+            "message": "format and icu read nothing from the host. Take the value as a parameter; packages/core resolves the default."
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/{core,i18n,react-core,supported-locales}/src/**/*.{ts,tsx,mts,cts}"
+      ],
+      "excludeFiles": ["**/__tests__/**", "**/__mocks__/**"],
+      "plugins": ["node"],
+      "rules": {
+        "node/no-process-env": [
+          "error",
+          {
+            "allowedVariables": ["NODE_ENV"]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/{core,format,icu,i18n,supported-locales}/src/**/*.{ts,tsx,mts,cts}"
+      ],
+      "excludeFiles": ["**/__tests__/**", "**/__mocks__/**"],
+      "plugins": ["import"],
+      "rules": {
+        "import/no-nodejs-modules": "error"
+      }
+    },
+    {
+      "files": [
+        "packages/{core,format,icu,i18n,react-core,react,react-native,next,node,tanstack-start}/src/**/*.{ts,tsx,mts,cts}"
+      ],
+      "excludeFiles": ["**/__tests__/**", "**/__mocks__/**"],
+      "rules": {
+        "typescript/no-unnecessary-type-assertion": "error",
+        "typescript/no-floating-promises": "error"
       }
     }
   ]

@@ -313,11 +313,11 @@ function formatNodes<R>(
         append(
           alone && fields.length
             ? formatter
-                .formatToParts(value as number | Date)
+                .formatToParts(value)
                 .filter((part) => part.type === fields[0])
                 .map((part) => part.value)
                 .join('')
-            : formatter.format(value as number | Date)
+            : formatter.format(value)
         );
         break;
       }
@@ -524,6 +524,7 @@ function getPluralRules<R>(
   context: FormatContext<R>,
   type: Intl.PluralRuleType
 ): Intl.PluralRules {
+  // oxlint-disable-next-line no-restricted-properties -- a feature check builds no instance
   if (typeof Intl.PluralRules !== 'function') {
     const error = new Error(
       'Intl.PluralRules is not available in this environment.\n' +

@@ -1,6 +1,7 @@
 import path from 'path';
 import fs from 'fs';
 import type { NextConfig } from 'next';
+// oxlint-disable-next-line no-restricted-imports -- a config schema module, which only Node loads
 import { safeParse } from 'valibot';
 import {
   describeConfigIssues,

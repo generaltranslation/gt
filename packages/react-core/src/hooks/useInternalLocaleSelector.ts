@@ -26,6 +26,7 @@ export function useInternalLocaleSelector(
       return [];
     }
     const i18nConfig = getI18nConfig();
+    // oxlint-disable-next-line no-restricted-properties -- sorts in the host's locale, which the cache does not default to
     const collator = new Intl.Collator();
     return [...contextLocales].sort((a, b) =>
       collator.compare(
