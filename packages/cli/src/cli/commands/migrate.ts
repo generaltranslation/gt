@@ -409,7 +409,7 @@ function logMigration(migration: CatalogMigration, total: number): void {
 /**
  * Writes each locale's migrated translations as `gt translate` downloads
  * them, except a file gt-lock.json, as read before the upload, records for
- * the current version or with changes it did not record.
+ * the current version, and a file whose content gt-lock.json does not account for.
  */
 function writeTranslationFiles(
   settings: Settings,
@@ -429,13 +429,15 @@ function writeTranslationFiles(
       lockEntry && Object.hasOwn(lockEntry.translations, locale)
         ? lockEntry.translations[locale]
         : undefined;
-    if (fs.existsSync(filePath) && recorded) {
-      if (lockEntry?.versionId === versionId) continue;
-      if (
-        recorded.postProcessHash &&
-        recorded.postProcessHash !==
-          hashStringSync(fs.readFileSync(filePath, 'utf8'))
-      ) {
+    if (fs.existsSync(filePath)) {
+      if (recorded && lockEntry?.versionId === versionId) continue;
+      const local = fs.readFileSync(filePath, 'utf8');
+      // A file gt-lock.json does not record may hold edits, such as to an earlier `gt migrate --no-upload`.
+      const edited = recorded
+        ? recorded.postProcessHash !== undefined &&
+          recorded.postProcessHash !== hashStringSync(local)
+        : local !== content;
+      if (edited) {
         logger.warn(createLocalEditsWarning(filePath));
         continue;
       }

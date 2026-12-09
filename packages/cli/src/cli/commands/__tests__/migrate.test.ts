@@ -413,6 +413,7 @@ describe('handleMigrate', () => {
     writeOutput('fr', 'current fr');
     writeOutput('de', 'edited de');
     writeLockfile('version-old', {
+      fr: { postProcessHash: hashStringSync('current fr') },
       de: { postProcessHash: hashStringSync('downloaded de') },
     });
     const warn = vi.spyOn(logger, 'warn');
@@ -431,6 +432,23 @@ describe('handleMigrate', () => {
     writeOutput('fr', 'current fr');
     await handleMigrate({ upload: false } as never, createSettings(), library);
     expect(readOutput('fr')).toBe('current fr');
+  });
+
+  it('keeps a file an earlier --no-upload run wrote and that was edited since', async () => {
+    createProject();
+    const settings = createSettings({ locales: ['fr'] } as Partial<Settings>);
+    await handleMigrate({ upload: false } as never, settings, library);
+    expect(readOutput('fr')).toBe(serializeTranslations(migratedFr));
+
+    writeOutput('fr', 'corrected fr');
+    const warn = vi.spyOn(logger, 'warn');
+    await handleMigrate({ upload: false } as never, settings, library);
+    expect(readOutput('fr')).toBe('corrected fr');
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining(
+        `${outputPath('fr')} has changes that were not uploaded`
+      )
+    );
   });
 
   it('drops the old version record of a file it rewrites from gt-lock.json', async () => {
