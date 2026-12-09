@@ -31,86 +31,9 @@ export function attachSharedFlags(command: Command) {
   return command;
 }
 
-export function attachTranslateFlags(command: Command) {
-  attachDefaultLocaleFlag(
-    attachSharedFlags(command).option(
-      '--version-id <id>',
-      'General Translation version ID'
-    )
-  )
-    .option(
-      '--locales <locales...>',
-      'Space-separated list of locales (e.g., en fr es)'
-    )
-    .option(
-      '--dry-run',
-      'Dry run, do not send updates to the General Translation API',
-      false
-    )
-    .option(
-      '--timeout <seconds>',
-      'Translation wait timeout in seconds',
-      (value) => {
-        if (!/^\d+$/.test(value)) {
-          throw new InvalidArgumentError(invalidTimeoutError);
-        }
-        return Number(value);
-      },
-      DEFAULT_TIMEOUT_SECONDS
-    )
-    .option(
-      '--save-local',
-      'Detect and save local edits before enqueuing translations (default: false; configurable via options.saveLocal in gt.config.json)'
-    )
-    .option(
-      '--no-save-local',
-      'Skip detecting and saving local edits before enqueuing translations'
-    )
-    .option('--publish', 'Publish translations to the CDN', false)
-    .option(
-      '--experimental-localize-static-urls',
-      'Triggering this will run a script after the cli tool that localizes all urls in content files. Currently only supported for md and mdx files.',
-      false
-    )
-    .option(
-      '--experimental-hide-default-locale',
-      'When localizing static locales, hide the default locale from the path',
-      false
-    )
-    .option(
-      '--experimental-flatten-json-files',
-      'Triggering this will flatten the json files into a single file. This is useful for projects that have a lot of json files.',
-      false
-    )
-    .option(
-      '--experimental-localize-static-imports',
-      'Triggering this will run a script after the cli tool that localizes all static imports in content files. Currently only supported for md and mdx files.',
-      false
-    )
-    .option(
-      '--experimental-localize-relative-assets',
-      'Triggering this will rewrite relative image asset URLs in translated md/mdx files to valid paths.',
-      false
-    )
-    .option(
-      '--force',
-      'Force a retranslation, invalidating all existing cached translations if they exist.',
-      false
-    )
-    .option(
-      '--force-download',
-      'Force download and overwrite local files, bypassing gt-lock.json checks.',
-      false
-    )
-    .option(
-      '--omit-config-ids',
-      'Do not write _versionId or _branchId to gt.config.json'
-    )
-    .option(
-      '--experimental-clear-locale-dirs',
-      'Clear locale directories before downloading new translations',
-      false
-    )
+/** The flags that choose the branch translations are uploaded to. */
+export function attachBranchFlags(command: Command) {
+  return command
     .option(
       '--branch <branch>',
       'Specify a custom branch to use for translations'
@@ -125,7 +48,122 @@ export function attachTranslateFlags(command: Command) {
       '--remote-name <name>',
       'Specify a custom remote name to use for branch detection',
       DEFAULT_GIT_REMOTE_NAME
+    );
+}
+
+/** The flags of `gt migrate`: reading the project, the branch to upload to, and the version to migrate from. */
+export function attachMigrateFlags(command: Command, sourceHelp?: string) {
+  return attachInlineTranslateFlags(
+    attachBranchFlags(
+      attachDefaultLocaleFlag(attachSharedFlags(command))
+        .option(
+          '--locales <locales...>',
+          'Space-separated list of locales (e.g., en fr es)'
+        )
+        .option(
+          '--dry-run',
+          'Download and report what would be carried over, without writing or uploading anything',
+          false
+        )
+        .option(
+          '--from-version <id>',
+          'The version of your messages to migrate from. Defaults to the _versionId in gt.config.json, then the version in gt-lock.json'
+        )
+        .option(
+          '--from-branch <id>',
+          'The branch ID of the version to migrate from. Defaults to the _branchId in gt.config.json, then the branch in gt-lock.json'
+        )
+        .option(
+          '--no-upload',
+          'Write the migrated translations to your translation files without uploading them'
+        )
+    ),
+    sourceHelp
+  );
+}
+
+export function attachTranslateFlags(command: Command) {
+  attachBranchFlags(
+    attachDefaultLocaleFlag(
+      attachSharedFlags(command).option(
+        '--version-id <id>',
+        'General Translation version ID'
+      )
     )
+      .option(
+        '--locales <locales...>',
+        'Space-separated list of locales (e.g., en fr es)'
+      )
+      .option(
+        '--dry-run',
+        'Dry run, do not send updates to the General Translation API',
+        false
+      )
+      .option(
+        '--timeout <seconds>',
+        'Translation wait timeout in seconds',
+        (value) => {
+          if (!/^\d+$/.test(value)) {
+            throw new InvalidArgumentError(invalidTimeoutError);
+          }
+          return Number(value);
+        },
+        DEFAULT_TIMEOUT_SECONDS
+      )
+      .option(
+        '--save-local',
+        'Detect and save local edits before enqueuing translations (default: false; configurable via options.saveLocal in gt.config.json)'
+      )
+      .option(
+        '--no-save-local',
+        'Skip detecting and saving local edits before enqueuing translations'
+      )
+      .option('--publish', 'Publish translations to the CDN', false)
+      .option(
+        '--experimental-localize-static-urls',
+        'Triggering this will run a script after the cli tool that localizes all urls in content files. Currently only supported for md and mdx files.',
+        false
+      )
+      .option(
+        '--experimental-hide-default-locale',
+        'When localizing static locales, hide the default locale from the path',
+        false
+      )
+      .option(
+        '--experimental-flatten-json-files',
+        'Triggering this will flatten the json files into a single file. This is useful for projects that have a lot of json files.',
+        false
+      )
+      .option(
+        '--experimental-localize-static-imports',
+        'Triggering this will run a script after the cli tool that localizes all static imports in content files. Currently only supported for md and mdx files.',
+        false
+      )
+      .option(
+        '--experimental-localize-relative-assets',
+        'Triggering this will rewrite relative image asset URLs in translated md/mdx files to valid paths.',
+        false
+      )
+      .option(
+        '--force',
+        'Force a retranslation, invalidating all existing cached translations if they exist.',
+        false
+      )
+      .option(
+        '--force-download',
+        'Force download and overwrite local files, bypassing gt-lock.json checks.',
+        false
+      )
+      .option(
+        '--omit-config-ids',
+        'Do not write _versionId or _branchId to gt.config.json'
+      )
+      .option(
+        '--experimental-clear-locale-dirs',
+        'Clear locale directories before downloading new translations',
+        false
+      )
+  )
     .option(
       '--tag [value]',
       'Tag this translation run (auto-resolves from git if no value provided)'

@@ -80,8 +80,23 @@ const notUploadedWarning = createMigrateWarning(
 const createLocalEditsWarning = (filePath: string) =>
   createMigrateWarning(
     `${filePath} has changes that were not uploaded, so it was not overwritten`,
-    'Run `gt save-local` to upload them, or delete the file to write the migrated translations'
+    'Run `gt save-local` to upload them, or delete the file and run `gt migrate --no-upload` to write the migrated translations'
   );
+
+const noOutputWarning = createMigrateWarning(
+  'No local translation file path is configured, so nothing was written',
+  'Set files.gt.output in gt.config.json, or run `gt migrate` without --no-upload'
+);
+
+const notUploadedFailedWarning = createMigrateWarning(
+  'The migrated translations were not uploaded',
+  'Check the warnings above, then run `gt migrate` again before `gt translate`'
+);
+
+const someNotUploadedWarning = createMigrateWarning(
+  'Some migrated translations were not uploaded',
+  'Check the failed uploads in the summary below, then run `gt migrate` again'
+);
 
 const createLegacySourceNotFoundError = (versionId: string) =>
   createMigrateError(
@@ -160,12 +175,14 @@ export async function handleMigrate(
           )
     );
   }
-  spinner.stop(`Downloaded version ${legacyVersion.versionId}`);
   if (!legacy) {
+    spinner.stop();
     return logErrorAndExit(
       createLegacySourceNotFoundError(legacyVersion.versionId)
     );
   }
+
+  spinner.stop(`Downloaded version ${legacyVersion.versionId}`);
 
   const entries = JSON.parse(source.content) as Record<string, unknown>;
   const migration = migrateCatalog(
@@ -186,10 +203,15 @@ export async function handleMigrate(
     return migration;
   }
 
-  const lockEntry = readLockfile(settings).entryMap.get(TEMPLATE_FILE_ID);
-  if (options.upload === false) {
-    writeTranslationFiles(settings, source.versionId, migration, lockEntry);
-    logger.warn(notUploadedWarning);
+  // An entry that kept its hash is reused from the previous version by `gt translate` anyway.
+  if (
+    !Object.values(migration.matches).some(
+      (match) => match.kind === 'plain-text'
+    )
+  ) {
+    logger.info(
+      'No plain-text message changed its hash, so there is nothing to migrate.'
+    );
     return migration;
   }
 
@@ -199,8 +221,19 @@ export async function handleMigrate(
     )
   ) {
     logger.info(
-      'No previous translation can be carried over, so there is nothing to upload.'
+      'No previous translation can be carried over, so there is nothing to write or upload.'
     );
+    return migration;
+  }
+
+  const lockEntry = readLockfile(settings).entryMap.get(TEMPLATE_FILE_ID);
+  if (options.upload === false) {
+    if (!settings.files?.placeholderPaths.gt) {
+      logger.warn(noOutputWarning);
+      return migration;
+    }
+    writeTranslationFiles(settings, source.versionId, migration, lockEntry);
+    logger.warn(notUploadedWarning);
     return migration;
   }
 
@@ -251,7 +284,9 @@ export async function handleMigrate(
       getWarnings().some((warning) => warning.category === 'failed_upload')
     ) {
       logger.warn(
-        'Some migrated translations were not uploaded. See the warnings below.'
+        plan.kind === 'failed'
+          ? notUploadedFailedWarning
+          : someNotUploadedWarning
       );
       return migration;
     }
@@ -268,7 +303,9 @@ export async function handleMigrate(
 
   writeTranslationFiles(settings, source.versionId, migration, lockEntry);
   logger.success(
-    `Uploaded the migrated translations. Run \`gt translate\` to translate the ${migration.unmatched.length} new or changed entries.`
+    Object.values(migration.locales).every((result) => result.complete)
+      ? 'Uploaded the migrated translations. Every entry is translated in every locale.'
+      : 'Uploaded the migrated translations. Run `gt translate` to translate the rest.'
   );
   return migration;
 }
@@ -279,7 +316,7 @@ function logMigration(migration: CatalogMigration, total: number): void {
   logger.info(
     [
       `${total} entries in your code:`,
-      `  ${plainText} plain-text messages matched their previous hash`,
+      `  ${plainText} plain-text messages matched their previous ICU string`,
       `  ${matched.length - plainText} entries kept their hash`,
       `  ${migration.unmatched.length} entries are new or changed and need translation`,
     ].join('\n')
@@ -287,10 +324,11 @@ function logMigration(migration: CatalogMigration, total: number): void {
   for (const [locale, result] of Object.entries(migration.locales)) {
     const count = Object.keys(result.translations).length;
     logger.info(
-      `${locale}: ${count} of ${total} entries translated` +
+      `${locale}: ${count} of ${total} entries carried over` +
         (result.missing.length
-          ? `, ${result.missing.length} without a previous translation`
-          : '')
+          ? `, ${result.missing.length} matched without a previous translation`
+          : '') +
+        (result.rejected.length ? `, ${result.rejected.length} rejected` : '')
     );
     if (result.rejected.length) {
       logger.warn(

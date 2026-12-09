@@ -297,6 +297,9 @@ describe('Vue CLI', () => {
         'enqueue',
         'migrate',
       ];
+      const pythonCommands = inlineCommands.filter(
+        (name) => name !== 'migrate'
+      );
       const reactCommands = [...inlineCommands, 'setup'];
 
       expect(commandNames(initialize(BaseCLI, 'base'))).toEqual(baseCommands);
@@ -317,7 +320,7 @@ describe('Vue CLI', () => {
       );
       for (const library of ['gt-flask', 'gt-fastapi']) {
         expect(commandNames(initialize(PythonCLI, library))).toEqual(
-          inlineCommands
+          pythonCommands
         );
       }
     });

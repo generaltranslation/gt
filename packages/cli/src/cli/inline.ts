@@ -6,6 +6,7 @@ import { BaseCLI } from './base.js';
 import { SupportedLibraries, TranslateFlags, Options } from '../types/index.js';
 import {
   attachInlineTranslateFlags,
+  attachMigrateFlags,
   attachTranslateFlags,
   attachValidateFlags,
 } from './flags.js';
@@ -56,7 +57,6 @@ export class InlineCLI extends BaseCLI {
     this.setupValidateCommand();
     this.setupDownloadCommand();
     this.setupEnqueueCommand();
-    this.setupMigrateCommand();
   }
 
   /** Allows framework adapters to describe their own default source scope. */
@@ -105,27 +105,14 @@ export class InlineCLI extends BaseCLI {
     });
   }
 
+  /** Only for libraries whose messages are message trees. */
   protected setupMigrateCommand(): void {
-    attachInlineTranslateFlags(
-      attachTranslateFlags(
-        this.program
-          .command('migrate')
-          .description(
-            'Carries the translations of plain-text messages to the hashes the current version of General Translation gives them, so `gt translate` does not translate them again. Run it once after upgrading, before `gt translate`.'
-          )
-          .option(
-            '--from-version <id>',
-            'The version of your messages to migrate from. Defaults to the _versionId in gt.config.json, then the version in gt-lock.json'
-          )
-          .option(
-            '--from-branch <id>',
-            'The branch ID of the version to migrate from. Defaults to the _branchId in gt.config.json'
-          )
-          .option(
-            '--no-upload',
-            'Write the migrated translations to your translation files without uploading them'
-          )
-      ),
+    attachMigrateFlags(
+      this.program
+        .command('migrate')
+        .description(
+          'Carries the translations of plain-text messages to the hashes the current version of General Translation gives them, so `gt translate` does not translate them again. Run it once after upgrading, before `gt translate`.'
+        ),
       this.getInlineSourceHelp()
     ).action(async (options: MigrateFlags) => {
       displayHeader('Migrating translations...');

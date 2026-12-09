@@ -30,8 +30,8 @@ const createSeedFailedWarning = (details: string[]) =>
     severity: 'Warning',
     whatHappened:
       'The migrated translations could not be uploaded, so the new version of your messages was not uploaded either',
-    fix: 'Run `gt migrate` again before `gt translate`, or `gt translate` translates every message whose hash changed',
-    details,
+    fix: 'Run `gt migrate` again before `gt translate`, or `gt translate` translates every entry whose hash changed',
+    ...(details.length > 0 && { details }),
   });
 
 /** The version a partly migrated locale is uploaded under, one per current version. */
@@ -127,11 +127,17 @@ export async function uploadMigration({
       ) ?? []),
     ];
     if (failed.length > 0) {
-      const warning = createSeedFailedWarning(
-        failed.map((result) => ('error' in result ? String(result.error) : ''))
+      const details = failed
+        .map((result) =>
+          'error' in result && result.error ? String(result.error) : ''
+        )
+        .filter(Boolean);
+      logger.warn(createSeedFailedWarning(details));
+      recordWarning(
+        'failed_upload',
+        source.fileName,
+        details.join('; ') || 'the migrated translations could not be uploaded'
       );
-      logger.warn(warning);
-      recordWarning('failed_upload', source.fileName, warning);
       return { kind: 'failed' };
     }
   }

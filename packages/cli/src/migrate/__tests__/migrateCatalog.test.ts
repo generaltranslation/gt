@@ -230,6 +230,28 @@ describe('migrateCatalog', () => {
   });
 
   it.each([
+    ["''Bonjour", "'Bonjour"],
+    ["a '<' b '>'", 'a < b >'],
+    ["a '{ b", 'a { b'],
+    ['# Nr. #', '# Nr. #'],
+    ['I <3 you', 'I <3 you'],
+    ['', ''],
+  ])('reads %j as the text the legacy runtime rendered', (value, text) => {
+    const current = treeCatalog([{ source: 'Save' }]);
+    const migration = migrateCatalog(
+      current,
+      {
+        source: { [icuHash('Save')]: 'Save' },
+        translations: { fr: { [icuHash('Save')]: value } },
+      },
+      ['fr']
+    );
+    expect(migration.locales.fr.translations).toEqual({
+      [treeHash('Save')]: text,
+    });
+  });
+
+  it.each([
     ['has a variable', 'Enregistrer {name}', 'ICU syntax its source does not'],
     [
       'has a tag',
