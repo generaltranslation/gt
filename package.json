@@ -35,7 +35,7 @@
     "test:prerelease-label": "vitest run scripts/__tests__/check-prerelease-label.test.mjs",
     "test:bench-runtime": "vitest run benchmarks/runtime",
     "check:release-versions": "node scripts/check-release-versions.mjs",
-    "knip": "turbo run build --filter='./packages/*' --output-logs=errors-only && knip",
+    "knip": "turbo run build --filter=\"./packages/*\" --output-logs=errors-only && knip",
     "format": "oxfmt --check .",
     "format:fix": "oxfmt .",
     "changeset": "changeset",
