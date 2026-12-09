@@ -235,7 +235,6 @@ describe('migrateCatalog', () => {
     ["a '{ b", 'a { b'],
     ['# Nr. #', '# Nr. #'],
     ['I <3 you', 'I <3 you'],
-    ['', ''],
   ])('reads %j as the text the legacy runtime rendered', (value, text) => {
     const current = treeCatalog([{ source: 'Save' }]);
     const migration = migrateCatalog(
@@ -260,6 +259,7 @@ describe('migrateCatalog', () => {
     ],
     ['is not valid ICU', 'Enregistrer {', 'not a valid ICU string'],
     ['is not a string', ['Enregistrer'], 'not an ICU string'],
+    ['is empty', '', 'empty'],
   ])('leaves out a legacy translation that %s', (_name, value, reason) => {
     const current = treeCatalog([{ source: 'Save' }]);
     const migration = migrateCatalog(

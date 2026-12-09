@@ -180,6 +180,12 @@ function convertTranslation(
   value: unknown,
   locale: string
 ): { translation: unknown } | { reason: string } {
+  const isTree =
+    match.kind === 'plain-text' || metadata?.dataFormat === 'MESSAGE_TREE';
+  // The platform rejects an empty translation of a message tree that is not empty, and with it the whole locale.
+  if (isTree && value === '' && source !== '') {
+    return { reason: 'the legacy translation is empty' };
+  }
   if (match.kind === 'plain-text') {
     if (typeof value !== 'string') {
       return { reason: 'the legacy translation is not an ICU string' };
@@ -201,7 +207,7 @@ function convertTranslation(
       return { reason: 'the legacy translation is not a valid ICU string' };
     }
   }
-  if (metadata?.dataFormat === 'MESSAGE_TREE') {
+  if (isTree) {
     return checkTree(source as MessageTree, value, locale);
   }
   if (typeof source === 'string' && typeof value !== 'string') {
