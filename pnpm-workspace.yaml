@@ -39,13 +39,13 @@ catalog:
   '@babel/core': ^7.28.4
   '@tanstack/react-router': ^1.170.46
   '@tanstack/react-start': ^1.168.60
-  '@types/node': ^22.13.5
+  '@types/node': ^22.20.7
   oxfmt: ^0.47.0
   oxlint: ^1.62.0
   # 0.23.7 brings rolldown-plugin-dts 0.30, which before 0.30.3 ignores outExtensions().dts in
   # CJS declaration builds (sxzz/rolldown-plugin-dts#379, #381) and breaks react-core's .d.ts names.
   tsdown: 0.23.5
-  tslib: ^2.8.1
+  tslib: ^2.9.1
   typescript: ^5.9.2
   valibot: ^1.5.0
   vitest: ^3.2.4
