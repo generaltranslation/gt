@@ -29,7 +29,7 @@ export async function saveLocalEdits(
   // Nothing to save and no template to include: resolve the branch only once
   // there is something to read from the lockfile, since resolving it can
   // create the branch on the remote.
-  if (!files.length && !settings.files.placeholderPaths.gt) {
+  if (!files.length && !lockfileHasTemplate(settings)) {
     return nothingToSave;
   }
 
@@ -124,6 +124,17 @@ export async function saveLocalEdits(
     settings
   );
   return { ...outcome, succeeded };
+}
+
+/** Whether the lockfile holds the template, on any branch: a v1 lockfile keeps every branch it has seen. */
+function lockfileHasTemplate(settings: Settings): boolean {
+  if (!settings.files?.placeholderPaths.gt) return false;
+  const { entryMap, originalV1 } = readLockfile(settings);
+  return originalV1
+    ? Object.values(originalV1.entries).some(
+        (branch) => TEMPLATE_FILE_ID in branch
+      )
+    : entryMap.has(TEMPLATE_FILE_ID);
 }
 
 export type SaveLocalEditsOutcome = {

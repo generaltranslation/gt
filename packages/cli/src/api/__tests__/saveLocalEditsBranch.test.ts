@@ -190,6 +190,21 @@ describe('saveLocalEdits - template lookup uses the resolved branch', () => {
     expect(collectAndSendUserEditDiffs).not.toHaveBeenCalled();
   });
 
+  it('does not resolve a branch for a template the lockfile does not hold', async () => {
+    // files.gt is configured, but nothing was downloaded yet: no gt-lock.json.
+    const settings = buildSettings();
+    vi.mocked(aggregateFiles).mockResolvedValueOnce({
+      files: [],
+      publishMap: new Map<string, boolean>(),
+    });
+
+    const outcome = await saveLocalEdits(settings);
+
+    expect(outcome).toEqual({ saved: false, skipped: 0, succeeded: true });
+    expect(BranchStep).not.toHaveBeenCalled();
+    expect(collectAndSendUserEditDiffs).not.toHaveBeenCalled();
+  });
+
   it('says a partial save is partial instead of reporting a clean success', async () => {
     const settings = buildSettings();
     writeLockFile();
