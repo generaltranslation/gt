@@ -76,6 +76,12 @@ describe('renderSizeReport', () => {
       [entry('gone', -16)],
       '| gone | — | — ⛔ no file matched |',
     ],
+    [
+      'a new entry whose path matches no file',
+      [],
+      [entry('typo', -16)],
+      '| typo | — | — ⛔ no file matched |',
+    ],
   ])('keeps %s and fails', (_, base, head, row) => {
     const rows = compareSizes(base, head);
     expect(renderSizeReport(rows)).toContain(row);
@@ -113,6 +119,18 @@ describe('parseSizeLimitOutput', () => {
   it.each([
     ['', 'The head size-limit output is not JSON.'],
     ['{"name":"a"}', 'The head size-limit output is not a list of entries.'],
+    [
+      '{"error":"Unknown option --foo"}',
+      'The head size-limit output is not a list of entries: Unknown option --foo',
+    ],
+    [
+      '[{"name":"a"}]',
+      'The head size-limit output has an entry without a name and size: {"name":"a"}',
+    ],
+    [
+      '[{"size":10}]',
+      'The head size-limit output has an entry without a name and size: {"size":10}',
+    ],
   ])('rejects %j', (text, message) => {
     expect(() => parseSizeLimitOutput(text, 'head')).toThrow(message);
   });

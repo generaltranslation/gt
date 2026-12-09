@@ -15,7 +15,19 @@ export function parseSizeLimitOutput(text, label) {
     throw new Error(`The ${label} size-limit output is not JSON.`);
   }
   if (!Array.isArray(entries)) {
-    throw new Error(`The ${label} size-limit output is not a list of entries.`);
+    const reason =
+      typeof entries?.error === 'string' ? `: ${entries.error}` : '.';
+    throw new Error(
+      `The ${label} size-limit output is not a list of entries${reason}`
+    );
+  }
+  const invalid = entries.find(
+    (entry) => typeof entry?.name !== 'string' || !Number.isFinite(entry?.size)
+  );
+  if (invalid !== undefined) {
+    throw new Error(
+      `The ${label} size-limit output has an entry without a name and size: ${JSON.stringify(invalid)}`
+    );
   }
   return entries;
 }
@@ -60,9 +72,9 @@ function formatPercent(diff, base) {
 }
 
 function formatChange({ base, head, problem }) {
+  if (head === undefined) return problem ? '—' : 'removed';
   if (base === head) return 'no change';
   if (base === undefined) return 'new';
-  if (head === undefined) return problem ? '—' : 'removed';
   const diff = head - base;
   const sign = diff > 0 ? '+' : '−';
   const percent = base === 0 ? '' : ` (${sign}${formatPercent(diff, base)})`;
