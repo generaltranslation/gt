@@ -47,7 +47,7 @@ async function initializeWith(config: Record<string, unknown>) {
   return { ...setup, GTProvider };
 }
 
-describe.sequential('client initialization', () => {
+describe('client initialization', () => {
   beforeEach(() => {
     mockCreateOrUpdateBrowserConditionStore.mockReset();
     mockDetermineLocaleClient.mockClear();

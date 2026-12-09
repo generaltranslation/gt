@@ -77,7 +77,7 @@ async function requestBody(call = 0): Promise<TranslateContentData['body']> {
   return new Request(input, init).json();
 }
 
-describe.sequential('runtime translation requests', () => {
+describe('runtime translation requests', () => {
   beforeEach(() => {
     fetchMock.mockReset();
     vi.stubGlobal('fetch', fetchMock);

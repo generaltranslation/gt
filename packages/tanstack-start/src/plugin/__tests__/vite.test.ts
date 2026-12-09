@@ -383,7 +383,7 @@ async function withConfigModule<Exports = ConfigModuleExports>(
   }
 }
 
-describe.sequential('gtTanstackStart config module', () => {
+describe('gtTanstackStart config module', () => {
   afterEach(() => {
     for (const tempDir of tempDirs.splice(0)) {
       fs.rmSync(tempDir, { force: true, recursive: true });

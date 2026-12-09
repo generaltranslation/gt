@@ -21,7 +21,7 @@ vi.mock('gt-i18n/internal', () => ({
 
 import { getGT, getLocale, getMessages } from '../runtime.client';
 
-describe.sequential('browser translation functions', () => {
+describe('browser translation functions', () => {
   beforeEach(() => {
     mockGetGT.mockClear();
     mockGetMessages.mockClear();

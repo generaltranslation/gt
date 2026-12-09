@@ -134,7 +134,7 @@ function jobsFetch(statusOf: (id: string) => Record<string, unknown>) {
   return { fetch, requests };
 }
 
-describe.sequential('GeneralTranslation project and organization operations', () => {
+describe('GeneralTranslation project and organization operations', () => {
   beforeEach(() => {
     vi.resetAllMocks();
   });

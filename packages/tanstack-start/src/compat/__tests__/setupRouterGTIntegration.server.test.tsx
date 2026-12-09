@@ -60,7 +60,7 @@ function createRouter(options: GTRouterOptions = {}, isShell?: () => boolean) {
   return router;
 }
 
-describe.sequential('compat setupRouterGTIntegration server', () => {
+describe('compat setupRouterGTIntegration server', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockConditionStore.getLocale.mockReturnValue('fr');
