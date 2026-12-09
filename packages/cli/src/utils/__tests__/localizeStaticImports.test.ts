@@ -1,7 +1,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import localizeStaticImports, {
+import {
+  localizeStaticImports,
   type StaticImportSettings,
 } from '../localizeStaticImports';
 import { createFileMapping } from '../../formats/files/fileMapping.js';

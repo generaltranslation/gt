@@ -112,7 +112,7 @@ function createRenderVariable({
             {...internalProps}
             value={variableValue}
             unit={relativeTimeOptions.unit}
-            baseDate={relativeTimeOptions?.baseDate}
+            baseDate={relativeTimeOptions.baseDate}
             options={relativeTimeOptions}
           />
         );

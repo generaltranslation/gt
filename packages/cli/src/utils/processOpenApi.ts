@@ -54,7 +54,7 @@ const OPENAPI_SPEC_EXTENSIONS = new Set(['.json', '.yaml', '.yml']);
  * - Relies on the user's json transform rules for locale paths.
  * - Warns on missing/ambiguous references but keeps behavior deterministic.
  */
-export default async function processOpenApi(
+export async function processOpenApi(
   settings: Settings,
   includeFiles?: Set<string>
 ) {

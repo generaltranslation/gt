@@ -9,8 +9,8 @@ import {
 } from '../../../fs/findFilepath.js';
 import { readFileContent } from '../../../fs/fileContent.js';
 import { parseJson } from '../../json/parseJson.js';
-import parseYaml from '../../yaml/parseYaml.js';
-import sanitizeFileContent from '../../../utils/sanitizeFileContent.js';
+import { parseYaml } from '../../yaml/parseYaml.js';
+import { sanitizeFileContent } from '../../../utils/sanitizeFileContent.js';
 import { determineLibraryForCLI } from '../../../fs/determineFramework/index.js';
 import { isValidMdx } from '../../../utils/validateMdx.js';
 import {

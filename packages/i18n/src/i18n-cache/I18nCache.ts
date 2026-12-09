@@ -1,4 +1,4 @@
-import logger from '../logs/logger';
+import { logger } from '../logs/logger';
 import { I18nCacheConfig, I18nCacheConstructorParams } from './types';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { defaultRuntimeApiUrl } from 'generaltranslation/internal';

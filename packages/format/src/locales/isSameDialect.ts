@@ -24,7 +24,7 @@ export function _isSameDialect(...locales: (string | string[])[]): boolean {
 
     return (
       localeObjects.every(
-        ({ language }) => language === firstLocale?.language
+        ({ language }) => language === firstLocale.language
       ) &&
       regions.size <= 1 &&
       scripts.size <= 1

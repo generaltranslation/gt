@@ -36,7 +36,7 @@ function getWebLocales(): string[] {
     const locales: string[] = [];
 
     // Use navigator.languages if available (most browsers)
-    if (navigator.languages && Array.isArray(navigator.languages)) {
+    if (Array.isArray(navigator.languages)) {
       locales.push(...navigator.languages);
     } else if (navigator.language) {
       // Fallback to single language

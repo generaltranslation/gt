@@ -69,7 +69,10 @@ importers:
         version: 0.81.0(svelte@5.59.2(@typescript-eslint/types@8.74.0))
       oxlint:
         specifier: 'catalog:'
-        version: 1.96.0
+        version: 1.96.0(oxlint-tsgolint@7.0.2009)
+      oxlint-tsgolint:
+        specifier: 7.0.2009
+        version: 7.0.2009
       pkg-pr-new:
         specifier: 0.0.95
         version: 0.0.95
@@ -148,7 +151,7 @@ importers:
         version: link:../../packages/cli
       oxlint:
         specifier: ^1.96.0
-        version: 1.96.0
+        version: 1.96.0(oxlint-tsgolint@7.0.2009)
       typescript:
         specifier: ~7.0.2
         version: 7.0.2
@@ -653,7 +656,7 @@ importers:
         version: link:../../packages/cli
       oxlint:
         specifier: ^1.96.0
-        version: 1.96.0
+        version: 1.96.0(oxlint-tsgolint@7.0.2009)
       rollup:
         specifier: ^4.69.2
         version: 4.69.2
@@ -708,7 +711,7 @@ importers:
         version: 6.3.0(@rolldown/plugin-babel@0.3.2(@babel/core@7.29.16)(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.16))(@babel/runtime@7.29.16)(rolldown@1.3.4)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1)))(babel-plugin-react-compiler@1.0.0)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))
       oxlint:
         specifier: ^1.96.0
-        version: 1.96.0
+        version: 1.96.0(oxlint-tsgolint@7.0.2009)
       typescript:
         specifier: ~7.0.2
         version: 7.0.2
@@ -748,7 +751,7 @@ importers:
         version: link:../../packages/cli
       oxlint:
         specifier: ^1.96.0
-        version: 1.96.0
+        version: 1.96.0(oxlint-tsgolint@7.0.2009)
       typescript:
         specifier: ~7.0.2
         version: 7.0.2
@@ -788,7 +791,7 @@ importers:
         version: 5.6.8(webpack@5.113.0)
       oxlint:
         specifier: ^1.96.0
-        version: 1.96.0
+        version: 1.96.0(oxlint-tsgolint@7.0.2009)
       style-loader:
         specifier: ^4.0.0
         version: 4.0.0(webpack@5.113.0)
@@ -821,7 +824,7 @@ importers:
         version: 0.81.0(svelte@5.59.2(@typescript-eslint/types@8.74.0))
       oxlint:
         specifier: 'catalog:'
-        version: 1.96.0
+        version: 1.96.0(oxlint-tsgolint@7.0.2009)
       tsdown:
         specifier: 'catalog:'
         version: 0.23.8(@arethetypeswrong/core@0.18.5)(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.30(@typescript/typescript6@6.0.2))(@vue/language-core@3.3.14)(oxc-resolver@11.24.2)(publint@0.3.25)(tsx@4.23.15)(unrun@0.2.37(synckit@0.11.11))
@@ -1836,7 +1839,7 @@ importers:
         version: 14.3.4(@arethetypeswrong/core@0.18.5)(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.16))(@babel/runtime@7.29.16)(@types/node@22.20.7)(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.30(@typescript/typescript6@6.0.2))(@vue/language-core@3.3.14)(babel-plugin-react-compiler@1.0.0)(oxc-resolver@11.24.2)(rolldown@1.3.4)(unrun@0.2.37(synckit@0.11.11))(vite@8.4.0(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))
       '@sanity/plugin-kit':
         specifier: ^10.1.1
-        version: 10.1.1(@sanity/pkg-utils@14.3.4(@arethetypeswrong/core@0.18.5)(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.16))(@babel/runtime@7.29.16)(@types/node@22.20.7)(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.30(@typescript/typescript6@6.0.2))(@vue/language-core@3.3.14)(babel-plugin-react-compiler@1.0.0)(oxc-resolver@11.24.2)(rolldown@1.3.4)(unrun@0.2.37(synckit@0.11.11))(vite@8.4.0(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1)))(@types/node@22.20.7)(oxfmt@0.81.0(svelte@5.59.2(@typescript-eslint/types@8.74.0)))(oxlint@1.96.0)(stylelint@17.16.0(@typescript/typescript6@6.0.2))
+        version: 10.1.1(@sanity/pkg-utils@14.3.4(@arethetypeswrong/core@0.18.5)(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.16))(@babel/runtime@7.29.16)(@types/node@22.20.7)(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.30(@typescript/typescript6@6.0.2))(@vue/language-core@3.3.14)(babel-plugin-react-compiler@1.0.0)(oxc-resolver@11.24.2)(rolldown@1.3.4)(unrun@0.2.37(synckit@0.11.11))(vite@8.4.0(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1)))(@types/node@22.20.7)(oxfmt@0.81.0(svelte@5.59.2(@typescript-eslint/types@8.74.0)))(oxlint@1.96.0(oxlint-tsgolint@7.0.2009))(stylelint@17.16.0(@typescript/typescript6@6.0.2))
       '@sanity/schema':
         specifier: ^6.26.0
         version: 6.26.0(@types/react@19.3.3)(vitest@5.1.2)
@@ -8087,6 +8090,36 @@ packages:
   '@oxfmt/binding-win32-x64-msvc@0.81.0':
     resolution: {integrity: sha512-fAGnOILTfcJfgVasE/T3FuxBqSsoXtaQxmpuFvxmIRqW5AyA8nWsAJbrB3SCP8C8WyMLfz9agHhHGFtb50Otsw==}
     engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [x64]
+    os: [win32]
+
+  '@oxlint-tsgolint/darwin-arm64@7.0.2009':
+    resolution: {integrity: sha512-yPUFODKwEHNvSI54M6samyEAkjwe+Tt+MgPy5k6f2tojZ1YIEufwubkY7B8Ry2EJ3uOBGwO+lrHTfd3d3/LNeg==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@oxlint-tsgolint/darwin-x64@7.0.2009':
+    resolution: {integrity: sha512-D2LJsW2RaIcG3bi0qL3e1VMIx6xEM6xeYaoXBScOCdxsJNkaGTOMfGOgZcTlm8vk2HnsCU4DPS10MgV1PMhxAw==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@oxlint-tsgolint/linux-arm64@7.0.2009':
+    resolution: {integrity: sha512-8rKl7j0naU4pIU7+N5hk3S6TLqQLP46LLnNcj5x5P2eDEjL8CpBsWMmuEB/NdYKV3R8CQ/RZuO8dr8TXXvvLmg==}
+    cpu: [arm64]
+    os: [linux]
+
+  '@oxlint-tsgolint/linux-x64@7.0.2009':
+    resolution: {integrity: sha512-VHD84yifxfJuaDq51SHWxqBfZ7h2JJ1HCvk8nKTOBtWmkFeBBLgh29gHdHrZVitR39FO07mdSatne6VUyCATfQ==}
+    cpu: [x64]
+    os: [linux]
+
+  '@oxlint-tsgolint/win32-arm64@7.0.2009':
+    resolution: {integrity: sha512-2P7oJtofm6NJZ62TaEB89sexWDom0kpExL6ILBKN+F1Vwwrog1vrobeNQqCBwMSZw0kN0Uvfb711xUVidLqv0Q==}
+    cpu: [arm64]
+    os: [win32]
+
+  '@oxlint-tsgolint/win32-x64@7.0.2009':
+    resolution: {integrity: sha512-DoJefH72ocXA2URCd07or65X0bR0UV1nTaJd6zFL6g3rHW3t4Ob/hsvRFRAPT4N/ufrfGXkcXxOEWUTsh6U5yg==}
     cpu: [x64]
     os: [win32]
 
@@ -15778,6 +15811,10 @@ packages:
       vite-plus:
         optional: true
 
+  oxlint-tsgolint@7.0.2009:
+    resolution: {integrity: sha512-KlIxq6cR8+O71Q9iUyFbkFat98FPfKwXMUIYXl91sdD2Cb4vBCDzviB9Yafk9OyUmYMGpqiDegn+aaGwHYCiog==}
+    hasBin: true
+
   oxlint@1.96.0:
     resolution: {integrity: sha512-jyiSvUjzM6GPHNbNQSk9ov63KDusn7FJaIX4LqxJYN/VnRrEgwMplyZaoAfmVclfzxCmVhaIXLixnRJ2IAa0Hw==}
     engines: {node: ^20.19.0 || >=22.12.0}
@@ -19656,7 +19693,7 @@ snapshots:
       '@babel/types': 7.29.15
       '@jridgewell/remapping': 2.3.5
       convert-source-map: 2.0.0
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       gensync: 1.0.0-beta.2
       json5: 2.2.3
       semver: 6.3.1
@@ -19716,7 +19753,7 @@ snapshots:
       '@babel/core': 7.29.16
       '@babel/helper-compilation-targets': 7.29.7
       '@babel/helper-plugin-utils': 7.29.7
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       lodash.debounce: 4.0.8
       resolve: 1.22.14
     transitivePeerDependencies:
@@ -20452,7 +20489,7 @@ snapshots:
       '@babel/parser': 7.29.15
       '@babel/template': 7.29.7
       '@babel/types': 7.29.15
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
     transitivePeerDependencies:
       - supports-color
 
@@ -20871,7 +20908,7 @@ snapshots:
 
   '@electron/get@5.1.0':
     dependencies:
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       env-paths: 3.0.0
       graceful-fs: 4.2.11
       progress: 2.0.3
@@ -21395,7 +21432,7 @@ snapshots:
   '@eslint/config-array@0.23.7':
     dependencies:
       '@eslint/object-schema': 3.0.5
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       minimatch: 11.0.10
     transitivePeerDependencies:
       - supports-color
@@ -21595,7 +21632,7 @@ snapshots:
       '@expo/require-utils': 58.0.6(@typescript/typescript6@6.0.2)
       '@expo/sdk-runtime-versions': 1.0.1
       chalk: 4.1.2
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       semver: 7.8.6
       slugify: 1.6.9
       tinyglobby: 0.2.17
@@ -21613,7 +21650,7 @@ snapshots:
       '@expo/require-utils': 58.0.6(typescript@6.0.3)
       '@expo/sdk-runtime-versions': 1.0.1
       chalk: 4.1.2
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       semver: 7.8.6
       slugify: 1.6.9
       tinyglobby: 0.2.17
@@ -21691,7 +21728,7 @@ snapshots:
   '@expo/env@2.6.0':
     dependencies:
       chalk: 4.1.2
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
     transitivePeerDependencies:
       - supports-color
 
@@ -21701,7 +21738,7 @@ snapshots:
       '@expo/spawn-async': 1.8.0
       arg: 5.0.2
       chalk: 4.1.2
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       ignore: 5.3.2
       minimatch: 10.2.6
       resolve-from: 5.0.0
@@ -21812,7 +21849,7 @@ snapshots:
       '@react-native/js-polyfills': 0.88.1
       browserslist: 4.28.2
       chalk: 4.1.2
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       hermes-parser: 0.36.1
       jsc-safe-url: 0.2.4
       lightningcss: 1.33.0
@@ -21849,7 +21886,7 @@ snapshots:
       '@react-native/js-polyfills': 0.88.1
       browserslist: 4.28.2
       chalk: 4.1.2
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       hermes-parser: 0.36.1
       jsc-safe-url: 0.2.4
       lightningcss: 1.33.0
@@ -21869,7 +21906,7 @@ snapshots:
   '@expo/metro-file-map@58.0.7(@typescript/typescript6@6.0.2)':
     dependencies:
       2g: 1.0.1(@typescript/typescript6@6.0.2)
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       fb-watchman: 2.0.2
       invariant: 2.2.4
       jest-worker: 29.7.0
@@ -21880,7 +21917,7 @@ snapshots:
   '@expo/metro-file-map@58.0.7(typescript@6.0.3)':
     dependencies:
       2g: 1.0.1(typescript@6.0.3)
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       fb-watchman: 2.0.2
       invariant: 2.2.4
       jest-worker: 29.7.0
@@ -21949,7 +21986,7 @@ snapshots:
       '@expo/image-utils': 0.12.7(@typescript/typescript6@6.0.2)
       '@expo/json-file': 11.2.1
       '@react-native/normalize-colors': 0.88.1
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       expo-modules-autolinking: 58.1.0(@typescript/typescript6@6.0.2)
       resolve-from: 5.0.0
       semver: 7.8.6
@@ -21965,7 +22002,7 @@ snapshots:
       '@expo/image-utils': 0.12.7(typescript@6.0.3)
       '@expo/json-file': 11.2.1
       '@react-native/normalize-colors': 0.88.1
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       expo-modules-autolinking: 58.1.0(typescript@6.0.3)
       resolve-from: 5.0.0
       semver: 7.8.6
@@ -21995,7 +22032,7 @@ snapshots:
 
   '@expo/router-server@58.0.24(expo-constants@58.0.16(@typescript/typescript6@6.0.2)(expo@58.1.0)(react-native@0.88.1(@babel/core@7.29.16)(@react-native-community/cli@20.0.0(@typescript/typescript6@6.0.2)(bufferutil@4.2.0))(@types/react@19.3.3)(bufferutil@4.2.0)(react@19.3.0)))(expo-font@58.0.12(expo@58.1.0)(react-native@0.88.1(@babel/core@7.29.16)(@react-native-community/cli@20.0.0(@typescript/typescript6@6.0.2)(bufferutil@4.2.0))(@types/react@19.3.3)(bufferutil@4.2.0)(react@19.3.0))(react@19.3.0))(expo-server@58.1.0)(expo@58.1.0)(react-dom@19.3.1(react@19.3.0))(react@19.3.0)':
     dependencies:
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       expo: 58.1.0(@babel/core@7.29.16)(@expo/dom-webview@57.0.1)(@typescript/typescript6@6.0.2)(bufferutil@4.2.0)(react-dom@19.3.1(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.16)(@react-native-community/cli@20.0.0(@typescript/typescript6@6.0.2)(bufferutil@4.2.0))(@types/react@19.3.3)(bufferutil@4.2.0)(react@19.3.0))(react@19.3.0)
       expo-constants: 58.0.16(@typescript/typescript6@6.0.2)(expo@58.1.0)(react-native@0.88.1(@babel/core@7.29.16)(@react-native-community/cli@20.0.0(@typescript/typescript6@6.0.2)(bufferutil@4.2.0))(@types/react@19.3.3)(bufferutil@4.2.0)(react@19.3.0))
       expo-font: 58.0.12(expo@58.1.0)(react-native@0.88.1(@babel/core@7.29.16)(@react-native-community/cli@20.0.0(@typescript/typescript6@6.0.2)(bufferutil@4.2.0))(@types/react@19.3.3)(bufferutil@4.2.0)(react@19.3.0))(react@19.3.0)
@@ -22008,7 +22045,7 @@ snapshots:
 
   '@expo/router-server@58.0.24(expo-constants@58.0.16(expo@58.1.0)(react-native@0.88.1(@babel/core@7.29.16)(@react-native-community/cli@20.0.0(bufferutil@4.2.0)(typescript@6.0.3))(@types/react@19.3.3)(bufferutil@4.2.0)(react@19.3.0))(typescript@6.0.3))(expo-font@58.0.12(expo@58.1.0)(react-native@0.88.1(@babel/core@7.29.16)(@react-native-community/cli@20.0.0(bufferutil@4.2.0)(typescript@6.0.3))(@types/react@19.3.3)(bufferutil@4.2.0)(react@19.3.0))(react@19.3.0))(expo-server@58.1.0)(expo@58.1.0)(react-dom@19.3.1(react@19.3.0))(react@19.3.0)':
     dependencies:
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       expo: 58.1.0(@babel/core@7.29.16)(@expo/dom-webview@57.0.1)(bufferutil@4.2.0)(react-dom@19.3.1(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.16)(@react-native-community/cli@20.0.0(bufferutil@4.2.0)(typescript@6.0.3))(@types/react@19.3.3)(bufferutil@4.2.0)(react@19.3.0))(react@19.3.0)(typescript@6.0.3)
       expo-constants: 58.0.16(expo@58.1.0)(react-native@0.88.1(@babel/core@7.29.16)(@react-native-community/cli@20.0.0(bufferutil@4.2.0)(typescript@6.0.3))(@types/react@19.3.3)(bufferutil@4.2.0)(react@19.3.0))(typescript@6.0.3)
       expo-font: 58.0.12(expo@58.1.0)(react-native@0.88.1(@babel/core@7.29.16)(@react-native-community/cli@20.0.0(bufferutil@4.2.0)(typescript@6.0.3))(@types/react@19.3.3)(bufferutil@4.2.0)(react@19.3.0))(react@19.3.0)
@@ -22605,7 +22642,7 @@ snapshots:
       '@lix-js/client': 2.2.1
       '@lix-js/fs': 2.2.0
       '@sinclair/typebox': 0.31.30
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       dedent: 1.5.1(babel-plugin-macros@3.1.0)
       deepmerge-ts: 5.1.0
       murmurhash3js: 3.0.1
@@ -22629,7 +22666,7 @@ snapshots:
       '@lix-js/client': 2.2.1
       '@lix-js/fs': 2.2.0
       '@sinclair/typebox': 0.31.30
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       dedent: 1.5.1(babel-plugin-macros@3.1.0)
       deepmerge-ts: 5.1.0
       murmurhash3js: 3.0.1
@@ -22653,7 +22690,7 @@ snapshots:
       '@lix-js/client': 2.2.1
       '@lix-js/fs': 2.2.0
       '@sinclair/typebox': 0.31.30
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       dedent: 1.5.1(babel-plugin-macros@3.1.0)
       deepmerge-ts: 5.1.0
       murmurhash3js: 3.0.1
@@ -24472,6 +24509,24 @@ snapshots:
   '@oxfmt/binding-win32-x64-msvc@0.81.0':
     optional: true
 
+  '@oxlint-tsgolint/darwin-arm64@7.0.2009':
+    optional: true
+
+  '@oxlint-tsgolint/darwin-x64@7.0.2009':
+    optional: true
+
+  '@oxlint-tsgolint/linux-arm64@7.0.2009':
+    optional: true
+
+  '@oxlint-tsgolint/linux-x64@7.0.2009':
+    optional: true
+
+  '@oxlint-tsgolint/win32-arm64@7.0.2009':
+    optional: true
+
+  '@oxlint-tsgolint/win32-x64@7.0.2009':
+    optional: true
+
   '@oxlint/binding-android-arm-eabi@1.96.0':
     optional: true
 
@@ -25593,7 +25648,7 @@ snapshots:
       '@react-native/asset-utils': 0.88.1
       '@react-native/dev-middleware': 0.88.1(bufferutil@4.2.0)
       commander: 12.1.0
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       invariant: 2.2.4
       metro: 0.87.3(bufferutil@4.2.0)
       semver: 7.8.6
@@ -25609,7 +25664,7 @@ snapshots:
       '@react-native/asset-utils': 0.88.1
       '@react-native/dev-middleware': 0.88.1(bufferutil@4.2.0)
       commander: 12.1.0
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       invariant: 2.2.4
       metro: 0.87.3(bufferutil@4.2.0)
       semver: 7.8.6
@@ -25625,7 +25680,7 @@ snapshots:
   '@react-native/debugger-shell@0.88.1':
     dependencies:
       cross-spawn: 7.0.6
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       fb-dotslash: 0.5.8
     transitivePeerDependencies:
       - supports-color
@@ -25636,7 +25691,7 @@ snapshots:
       '@react-native/debugger-frontend': 0.88.1
       '@react-native/debugger-shell': 0.88.1
       connect: 3.7.0
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       invariant: 2.2.4
       nullthrows: 1.1.1
       open: 8.4.2
@@ -26558,7 +26613,7 @@ snapshots:
       - vite
       - vue-tsc
 
-  '@sanity/plugin-kit@10.1.1(@sanity/pkg-utils@14.3.4(@arethetypeswrong/core@0.18.5)(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.16))(@babel/runtime@7.29.16)(@types/node@22.20.7)(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.30(@typescript/typescript6@6.0.2))(@vue/language-core@3.3.14)(babel-plugin-react-compiler@1.0.0)(oxc-resolver@11.24.2)(rolldown@1.3.4)(unrun@0.2.37(synckit@0.11.11))(vite@8.4.0(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1)))(@types/node@22.20.7)(oxfmt@0.81.0(svelte@5.59.2(@typescript-eslint/types@8.74.0)))(oxlint@1.96.0)(stylelint@17.16.0(@typescript/typescript6@6.0.2))':
+  '@sanity/plugin-kit@10.1.1(@sanity/pkg-utils@14.3.4(@arethetypeswrong/core@0.18.5)(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.16))(@babel/runtime@7.29.16)(@types/node@22.20.7)(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.30(@typescript/typescript6@6.0.2))(@vue/language-core@3.3.14)(babel-plugin-react-compiler@1.0.0)(oxc-resolver@11.24.2)(rolldown@1.3.4)(unrun@0.2.37(synckit@0.11.11))(vite@8.4.0(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1)))(@types/node@22.20.7)(oxfmt@0.81.0(svelte@5.59.2(@typescript-eslint/types@8.74.0)))(oxlint@1.96.0(oxlint-tsgolint@7.0.2009))(stylelint@17.16.0(@typescript/typescript6@6.0.2))':
     dependencies:
       '@oxlint/plugins': 1.96.0
       '@rexxars/choosealicense-list': 1.1.2
@@ -26576,7 +26631,7 @@ snapshots:
       yalc: 1.0.0-pre.53
     optionalDependencies:
       oxfmt: 0.81.0(svelte@5.59.2(@typescript-eslint/types@8.74.0))
-      oxlint: 1.96.0
+      oxlint: 1.96.0(oxlint-tsgolint@7.0.2009)
       stylelint: 17.16.0(@typescript/typescript6@6.0.2)
     transitivePeerDependencies:
       - '@types/node'
@@ -27600,7 +27655,7 @@ snapshots:
 
   '@tokenizer/inflate@0.4.1':
     dependencies:
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       token-types: 6.1.2
     transitivePeerDependencies:
       - supports-color
@@ -27915,7 +27970,7 @@ snapshots:
       '@typescript-eslint/types': 8.74.0
       '@typescript-eslint/typescript-estree': 8.74.0(@typescript/typescript6@6.0.2)
       '@typescript-eslint/visitor-keys': 8.74.0
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       eslint: 10.16.0(jiti@2.7.0)
       typescript: '@typescript/typescript6@6.0.2'
     transitivePeerDependencies:
@@ -27926,7 +27981,7 @@ snapshots:
     dependencies:
       '@typescript-eslint/tsconfig-utils': 8.74.0(@typescript/typescript6@6.0.2)
       '@typescript-eslint/types': 8.74.0
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       typescript: '@typescript/typescript6@6.0.2'
     transitivePeerDependencies:
       - supports-color
@@ -27960,7 +28015,7 @@ snapshots:
       '@typescript-eslint/types': 8.74.0
       '@typescript-eslint/typescript-estree': 8.74.0(@typescript/typescript6@6.0.2)
       '@typescript-eslint/utils': 8.74.0(@typescript/typescript6@6.0.2)(eslint@10.16.0(jiti@2.7.0))
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       eslint: 10.16.0(jiti@2.7.0)
       ts-api-utils: 2.5.0(@typescript/typescript6@6.0.2)
       typescript: '@typescript/typescript6@6.0.2'
@@ -27976,7 +28031,7 @@ snapshots:
       '@typescript-eslint/tsconfig-utils': 8.74.0(@typescript/typescript6@6.0.2)
       '@typescript-eslint/types': 8.74.0
       '@typescript-eslint/visitor-keys': 8.74.0
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       minimatch: 11.0.10
       semver: 7.8.6
       tinyglobby: 0.2.17
@@ -28590,7 +28645,7 @@ snapshots:
 
   agent-base@6.0.2:
     dependencies:
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
     transitivePeerDependencies:
       - supports-color
 
@@ -28884,7 +28939,7 @@ snapshots:
       babel-plugin-react-native-web: 0.21.4
       babel-plugin-syntax-hermes-parser: 0.36.1
       babel-plugin-transform-flow-enums: 0.0.2(@babel/core@7.29.16)
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       react-refresh: 0.18.0
     optionalDependencies:
       '@babel/runtime': 7.29.16
@@ -28936,7 +28991,7 @@ snapshots:
       babel-plugin-react-native-web: 0.21.4
       babel-plugin-syntax-hermes-parser: 0.36.1
       babel-plugin-transform-flow-enums: 0.0.2(@babel/core@7.29.16)
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       react-refresh: 0.14.2
     optionalDependencies:
       '@babel/runtime': 7.29.2
@@ -28988,7 +29043,7 @@ snapshots:
       babel-plugin-react-native-web: 0.21.4
       babel-plugin-syntax-hermes-parser: 0.36.1
       babel-plugin-transform-flow-enums: 0.0.2(@babel/core@7.29.16)
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       react-refresh: 0.18.0
     optionalDependencies:
       '@babel/runtime': 7.29.2
@@ -29107,7 +29162,7 @@ snapshots:
     dependencies:
       bytes: 3.1.2
       content-type: 2.0.0
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       http-errors: 2.0.1
       iconv-lite: 0.7.2
       on-finished: 2.4.1
@@ -29877,6 +29932,10 @@ snapshots:
     dependencies:
       ms: 2.1.3
 
+  debug@4.4.3:
+    dependencies:
+      ms: 2.1.3
+
   debug@4.4.3(supports-color@5.5.0):
     dependencies:
       ms: 2.1.3
@@ -30230,7 +30289,7 @@ snapshots:
 
   esbuild-register@3.6.0(esbuild@0.25.10):
     dependencies:
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       esbuild: 0.25.10
     transitivePeerDependencies:
       - supports-color
@@ -30410,7 +30469,7 @@ snapshots:
       '@types/estree': 1.0.11
       ajv: 6.15.0
       cross-spawn: 7.0.6
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       escape-string-regexp: 4.0.0
       eslint-scope: 9.1.2
       eslint-visitor-keys: 5.0.1
@@ -30842,7 +30901,7 @@ snapshots:
       content-type: 2.0.0
       cookie: 0.7.2
       cookie-signature: 1.2.2
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       depd: 2.0.0
       encodeurl: 2.0.0
       escape-html: 1.0.3
@@ -30988,7 +31047,7 @@ snapshots:
 
   finalhandler@2.1.0:
     dependencies:
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       encodeurl: 2.0.0
       escape-html: 1.0.3
       on-finished: 2.4.1
@@ -31290,7 +31349,7 @@ snapshots:
 
   groq-js@1.30.3:
     dependencies:
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
     transitivePeerDependencies:
       - supports-color
 
@@ -31494,13 +31553,13 @@ snapshots:
   http-proxy-agent@7.0.2:
     dependencies:
       agent-base: 7.1.4
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
     transitivePeerDependencies:
       - supports-color
 
   http-proxy-middleware@4.2.0:
     dependencies:
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       httpxy: 0.5.5
       is-glob: 4.0.3
       is-plain-obj: 4.1.0
@@ -31511,14 +31570,14 @@ snapshots:
   https-proxy-agent@5.0.1:
     dependencies:
       agent-base: 6.0.2
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
     transitivePeerDependencies:
       - supports-color
 
   https-proxy-agent@7.0.6:
     dependencies:
       agent-base: 7.1.4
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
     transitivePeerDependencies:
       - supports-color
 
@@ -32783,7 +32842,7 @@ snapshots:
 
   metro-file-map@0.87.1:
     dependencies:
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       fb-watchman: 2.0.2
       flow-enums-runtime: 0.0.6
       graceful-fs: 4.2.12
@@ -32796,7 +32855,7 @@ snapshots:
 
   metro-file-map@0.87.3:
     dependencies:
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       fb-watchman: 2.0.2
       flow-enums-runtime: 0.0.6
       invariant: 2.2.4
@@ -32962,7 +33021,7 @@ snapshots:
       '@babel/types': 7.29.15
       accepts: 2.0.0
       connect: 3.7.0
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       error-stack-parser: 2.1.4
       flow-enums-runtime: 0.0.6
       flow-parser: 0.331.0
@@ -33006,7 +33065,7 @@ snapshots:
       '@babel/types': 7.29.15
       accepts: 2.0.0
       connect: 3.7.0
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       error-stack-parser: 2.1.4
       flow-enums-runtime: 0.0.6
       flow-parser: 0.336.0
@@ -33290,7 +33349,7 @@ snapshots:
   micromark@4.0.2:
     dependencies:
       '@types/debug': 4.1.12
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       decode-named-character-reference: 1.2.0
       devlop: 1.1.0
       micromark-core-commonmark: 2.0.3
@@ -34035,7 +34094,16 @@ snapshots:
       '@oxfmt/binding-win32-x64-msvc': 0.81.0
       svelte: 5.59.2(@typescript-eslint/types@8.74.0)
 
-  oxlint@1.96.0:
+  oxlint-tsgolint@7.0.2009:
+    optionalDependencies:
+      '@oxlint-tsgolint/darwin-arm64': 7.0.2009
+      '@oxlint-tsgolint/darwin-x64': 7.0.2009
+      '@oxlint-tsgolint/linux-arm64': 7.0.2009
+      '@oxlint-tsgolint/linux-x64': 7.0.2009
+      '@oxlint-tsgolint/win32-arm64': 7.0.2009
+      '@oxlint-tsgolint/win32-x64': 7.0.2009
+
+  oxlint@1.96.0(oxlint-tsgolint@7.0.2009):
     optionalDependencies:
       '@oxlint/binding-android-arm-eabi': 1.96.0
       '@oxlint/binding-android-arm64': 1.96.0
@@ -34056,6 +34124,7 @@ snapshots:
       '@oxlint/binding-win32-arm64-msvc': 1.96.0
       '@oxlint/binding-win32-ia32-msvc': 1.96.0
       '@oxlint/binding-win32-x64-msvc': 1.96.0
+      oxlint-tsgolint: 7.0.2009
 
   p-finally@1.0.0: {}
 
@@ -35646,7 +35715,7 @@ snapshots:
 
   router@2.2.0:
     dependencies:
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       depd: 2.0.0
       is-promise: 4.0.0
       parseurl: 1.3.3
@@ -36005,7 +36074,7 @@ snapshots:
 
   send@1.2.0:
     dependencies:
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       encodeurl: 2.0.0
       escape-html: 1.0.3
       etag: 1.8.1
@@ -36532,7 +36601,7 @@ snapshots:
       cosmiconfig: 9.0.2(@typescript/typescript6@6.0.2)
       css-functions-list: 3.3.3
       css-tree: 3.2.1
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
       fast-glob: 3.3.3
       fastest-levenshtein: 1.0.16
       file-entry-cache: 11.1.5
@@ -36566,7 +36635,7 @@ snapshots:
 
   sumchecker@3.0.1:
     dependencies:
-      debug: 4.4.3(supports-color@5.5.0)
+      debug: 4.4.3
     transitivePeerDependencies:
       - supports-color
 

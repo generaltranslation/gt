@@ -8,7 +8,7 @@ import { isReactFunction } from '../../utils/constants/react/helpers';
 import { validateTranslationComponentArgs } from '../../transform/validation/validateTranslationComponentArgs';
 import { registerTranslationComponent } from '../../transform/registration/registerTranslationComponent';
 import { getCalleeNameFromJsxExpressionParam } from '../../transform/jsx-children/utils/getCalleeNameFromJsxExpressionParam';
-import hashSource from '../../utils/calculateHash';
+import { hashSource } from '../../utils/calculateHash';
 
 /**
  * Process call expressions

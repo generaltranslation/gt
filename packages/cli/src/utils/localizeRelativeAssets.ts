@@ -155,7 +155,7 @@ export function localizeRelativeAssetsForContent(
   }
 }
 
-export default async function localizeRelativeAssets(
+export async function localizeRelativeAssets(
   settings: RelativeAssetSettings,
   targetLocales?: string[],
   includeFiles?: Set<string>

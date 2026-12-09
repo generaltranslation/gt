@@ -10,7 +10,7 @@ import {
   mergeSetupConfig,
   type SetupConfigUpdate,
 } from '../fs/config/setupConfig.js';
-import findFilepath from '../fs/findFilepath.js';
+import { findFilepath } from '../fs/findFilepath.js';
 import {
   displayHeader,
   promptText,
@@ -114,7 +114,7 @@ import {
   setExitCodeForFailedUploads,
 } from '../state/translateWarnings.js';
 import { displayTranslateSummary } from '../console/displayTranslateSummary.js';
-import updateConfig from '../fs/config/updateConfig.js';
+import { updateConfig } from '../fs/config/updateConfig.js';
 import {
   createLoadTranslationsFile,
   findLoadTranslationsFiles,
@@ -127,7 +127,8 @@ import {
   hasValidCredentials,
   hasValidServiceLocales,
 } from './commands/utils/validation.js';
-import processSharedStaticAssets, {
+import {
+  processSharedStaticAssets,
   mirrorAssetsToLocales,
 } from '../utils/sharedStaticAssets.js';
 import { setupLocadex } from '../locadex/setupFlow.js';

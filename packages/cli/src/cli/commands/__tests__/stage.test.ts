@@ -9,7 +9,7 @@ import {
 import { handleStage } from '../stage.js';
 import { collectFiles } from '../../../formats/files/collectFiles.js';
 import { runStageFilesWorkflow } from '../../../workflows/stage.js';
-import updateConfig from '../../../fs/config/updateConfig.js';
+import { updateConfig } from '../../../fs/config/updateConfig.js';
 import { collectParaglideContext } from '../../../paraglide/collectParaglideContext.js';
 
 vi.mock('../../../formats/files/collectFiles.js', () => ({
@@ -29,7 +29,7 @@ vi.mock('../../../fs/config/downloadedVersions.js', () => ({
 }));
 
 vi.mock('../../../fs/config/updateConfig.js', () => ({
-  default: vi.fn(),
+  updateConfig: vi.fn(),
 }));
 
 vi.mock('../utils/validation.js', () => ({

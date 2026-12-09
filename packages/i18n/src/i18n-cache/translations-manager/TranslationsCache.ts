@@ -232,7 +232,7 @@ export class TranslationsCache<TranslationValue extends Content> {
       this.activeRequests < this.batchConfig.maxConcurrentRequests
     ) {
       const batch = this.queue.splice(0, this.batchConfig.maxBatchSize);
-      this.sendBatchRequest(batch);
+      void this.sendBatchRequest(batch);
     }
 
     if (this.queue.length > 0) {
@@ -334,7 +334,7 @@ function convertBatchToTranslateManyParams<TranslationValue extends Content>(
 ): Record<Hash, TranslateManyEntry> {
   return batch.reduce<Record<Hash, TranslateManyEntry>>((acc, entry) => {
     acc[entry.key] = {
-      source: entry.source as Content,
+      source: entry.source,
       metadata: entry.metadata,
     };
     return acc;

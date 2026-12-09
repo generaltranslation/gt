@@ -1,3 +1,4 @@
+// oxlint-disable-next-line no-restricted-imports -- a config schema module, which only Node loads
 import {
   type BaseIssue,
   type GenericSchema,

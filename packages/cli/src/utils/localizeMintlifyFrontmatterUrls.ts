@@ -118,7 +118,7 @@ function shouldProcessFile(filePath: string, includeFiles?: Set<string>) {
   return includeFiles.has(filePath) || includeFiles.has(path.resolve(filePath));
 }
 
-export default async function localizeMintlifyFrontmatterUrls(
+export async function localizeMintlifyFrontmatterUrls(
   settings: Settings,
   includeFiles?: Set<string>
 ) {
