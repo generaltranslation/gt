@@ -2,6 +2,7 @@ import type { RuntimeTranslateManyOptions } from 'generaltranslation/internal';
 import type { GTConfig } from 'generaltranslation';
 import type { TranslationsLoader } from './translations-manager/translations-loaders/types';
 import type { TranslationBatchConfig } from './translations-manager/TranslationsCache';
+import type { ConfiguredLocale } from '../i18n-config/I18nConfig';
 
 type RuntimeTranslationConfig = {
   timeout?: number;
@@ -58,7 +59,7 @@ export type I18nCacheConfig = {
  */
 export interface ConditionStoreInterface {
   getLocale(): string;
-  setLocale(locale: string): void;
+  setLocale(locale: ConfiguredLocale): void;
   /** True when a change is made outside this program's memory, by a page reload or by a server that renders again: `setLocale()` then loads nothing and tells nobody. */
   changesExternally?: boolean;
 }

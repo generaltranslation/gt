@@ -25,6 +25,13 @@ import { compilePathRegex, pathnameMatchesRegex } from './pathRegex';
 
 // withGTConfig exposes this build-time value to both middleware and client code.
 const pathRegex = compilePathRegex(process.env._GENERALTRANSLATION_PATH_REGEX);
+// withGTConfig sets these from the headersAndCookies it was given.
+const localeRoutingEnabledCookieName =
+  process.env._GENERALTRANSLATION_LOCALE_ROUTING_ENABLED_COOKIE_NAME ||
+  defaultLocaleRoutingEnabledCookieName;
+const referrerLocaleCookieName =
+  process.env._GENERALTRANSLATION_REFERRER_LOCALE_COOKIE_NAME ||
+  defaultReferrerLocaleCookieName;
 
 /**
  * Only need to initalize client. We know server was already
@@ -74,10 +81,8 @@ export function useAppRouterReload(
     ({ locale }) => {
       const i18nConfig = getI18nConfig();
       const localeRoutingEnabled =
-        getCookieValue(
-          document.cookie,
-          defaultLocaleRoutingEnabledCookieName
-        ) === 'true';
+        getCookieValue(document.cookie, localeRoutingEnabledCookieName) ===
+        'true';
       const defaultLocale = i18nConfig.getDefaultLocale();
       const currentPathname = globalThis.location.pathname;
       const localeRoutingApplies =
@@ -116,14 +121,10 @@ function usePathCheck({
   reloadBrowserPage,
   refreshServerComponents,
   locale,
-  referrerLocaleCookieName = defaultReferrerLocaleCookieName,
-  localeRoutingEnabledCookieName = defaultLocaleRoutingEnabledCookieName,
 }: {
   reloadBrowserPage: () => void;
   refreshServerComponents: () => void;
   locale: string;
-  referrerLocaleCookieName?: string;
-  localeRoutingEnabledCookieName?: string;
 }) {
   const pathname = usePathname();
 
@@ -164,14 +165,7 @@ function usePathCheck({
         }
       }
     }
-  }, [
-    pathname,
-    locale,
-    referrerLocaleCookieName,
-    localeRoutingEnabledCookieName,
-    reloadBrowserPage,
-    refreshServerComponents,
-  ]);
+  }, [pathname, locale, reloadBrowserPage, refreshServerComponents]);
 }
 
 function resolvePathLocale(

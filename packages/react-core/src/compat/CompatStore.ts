@@ -1,4 +1,4 @@
-import type { Locale } from 'gt-i18n/internal';
+import type { LocaleKey } from 'gt-i18n/internal';
 import {
   getDictionaryManager,
   initializeDictionaryManager,
@@ -50,7 +50,7 @@ export class CompatStore {
 
   // ========== Dictionary Updates ========== //
 
-  updateDictionaries = (dictionaries: Record<Locale, Dictionary>): void => {
+  updateDictionaries = (dictionaries: Record<LocaleKey, Dictionary>): void => {
     if (Object.keys(dictionaries).length === 0) return;
     getOrCreateDictionaryManager().updateDictionaries(dictionaries);
   };
@@ -98,7 +98,7 @@ export class CompatStore {
 
   getDictionaryEntrySnapshot = (
     lookup: DictionaryLookup,
-    dictionariesSnapshot: Record<Locale, Dictionary>
+    dictionariesSnapshot: Record<LocaleKey, Dictionary>
   ): DictionaryEntrySnapshot => {
     return (
       lookupDictionaryEntry(dictionariesSnapshot, lookup) ??
@@ -108,7 +108,7 @@ export class CompatStore {
 
   getDictionaryObjectSnapshot = (
     lookup: DictionaryLookup,
-    dictionariesSnapshot: Record<Locale, Dictionary>
+    dictionariesSnapshot: Record<LocaleKey, Dictionary>
   ): DictionaryObjectSnapshot => {
     return (
       lookupDictionaryObject(dictionariesSnapshot, lookup) ??

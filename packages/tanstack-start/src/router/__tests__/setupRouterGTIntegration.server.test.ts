@@ -1,6 +1,9 @@
 import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { initializeI18nConfig } from '@generaltranslation/react-core/pure';
+import {
+  getI18nConfig,
+  initializeI18nConfig,
+} from '@generaltranslation/react-core/pure';
 
 const { mockConditionStore } = vi.hoisted(() => ({
   mockConditionStore: {
@@ -76,13 +79,18 @@ describe.sequential('setupRouterGTIntegration server', () => {
     expect(output(router.options, '/about')).toBe('/fr/about');
   });
 
-  it('reads the request locale each time output runs', () => {
+  it('reads the request locale each time output runs, without matching it again', () => {
     const router = createRouter();
     setupRouterGTIntegration({ router });
+    const resolveSupportedLocale = vi.spyOn(
+      getI18nConfig(),
+      'resolveSupportedLocale'
+    );
 
     expect(output(router.options, '/about')).toBe('/fr/about');
     mockConditionStore.getLocale.mockReturnValue('en');
     expect(output(router.options, '/about')).toBe('/about');
+    expect(resolveSupportedLocale).not.toHaveBeenCalled();
   });
 
   it('reads locale routing and the request locale from the condition store', () => {

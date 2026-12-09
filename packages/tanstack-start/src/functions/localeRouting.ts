@@ -1,10 +1,11 @@
 import { getI18nConfig } from '@generaltranslation/react-core/pure';
+import type { ConfiguredLocale } from 'gt-i18n/internal';
 
 /** Resolve a supported locale from the first pathname segment. */
 export function getLocaleFromPath(
   pathname: string,
   basepath = getRouterBasepath()
-): string | undefined {
+): ConfiguredLocale | undefined {
   return splitLocaleSegment(splitBasepath(pathname, basepath).pathname).locale;
 }
 
@@ -20,7 +21,7 @@ export function getPathnameForLocale(
   );
   return `${routeBasepath}${prefixLocaleSegment(
     splitLocaleSegment(routePathname).pathname,
-    locale
+    getI18nConfig().resolveSupportedLocale(locale)
   )}`;
 }
 
@@ -29,7 +30,7 @@ export function getPathnameForLocale(
  * pathname. The rest of the pathname keeps its original encoding.
  */
 export function splitLocaleSegment(pathname: string): {
-  locale?: string;
+  locale?: ConfiguredLocale;
   pathname: string;
 } {
   const match = pathname.match(/^\/([^/]+)(?=\/|$)/);
@@ -48,15 +49,15 @@ export function splitLocaleSegment(pathname: string): {
 }
 
 /**
- * Prefix a basepath-free, locale-free pathname with a non-default locale.
- * The pathname is not checked for an existing locale segment, so a route that
- * starts with a locale-shaped segment keeps it.
+ * Prefix a basepath-free, locale-free pathname with a configured, non-default
+ * locale. The pathname is not checked for an existing locale segment, so a
+ * route that starts with a locale-shaped segment keeps it.
  */
-export function prefixLocaleSegment(pathname: string, locale: string): string {
-  const i18nConfig = getI18nConfig();
-  const resolvedLocale = i18nConfig.resolveSupportedLocale(locale);
-
-  if (resolvedLocale === i18nConfig.getDefaultLocale()) return pathname;
+export function prefixLocaleSegment(
+  pathname: string,
+  resolvedLocale: ConfiguredLocale
+): string {
+  if (resolvedLocale === getI18nConfig().getDefaultLocale()) return pathname;
 
   return `/${encodeURIComponent(resolvedLocale)}${
     pathname === '/' ? '' : pathname

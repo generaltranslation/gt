@@ -4,6 +4,7 @@ import { getLocale, t } from '../../index';
 import { initializeGT, onLocaleChange, setLocale } from '../../index';
 import { getI18nCache } from '../../i18n-cache/singleton-operations';
 import { setConditionStore } from '../../condition-store/singleton-operations';
+import { I18nConfig } from '../../i18n-config/I18nConfig';
 
 const key = hashSource({ source: 'Save', dataFormat: 'MESSAGE_TREE' });
 const closeKey = hashSource({ source: 'Close', dataFormat: 'MESSAGE_TREE' });
@@ -80,6 +81,29 @@ describe('initializeGT', () => {
     await setLocale('de');
     expect(getLocale()).toBe('de');
     expect(listener).toHaveBeenCalledOnce();
+  });
+
+  it('matches the locales asked for once, at setup and at each change', async () => {
+    const resolveSupportedLocale = vi.spyOn(
+      I18nConfig.prototype,
+      'resolveSupportedLocale'
+    );
+    await initializeGT({ ...config(), locale: ['de-AT', 'fr'] });
+
+    const switching = setLocale(['fr-FR', 'de']);
+    await loader.loading;
+    loader.release();
+    await switching;
+
+    expect(getLocale()).toBe('fr');
+    expect(
+      loader.loadTranslations.mock.calls.map(([locale]) => locale)
+    ).toEqual(['de', 'fr']);
+    expect(resolveSupportedLocale.mock.calls).toEqual([
+      [['de-AT', 'fr']],
+      [['fr-FR', 'de']],
+    ]);
+    resolveSupportedLocale.mockRestore();
   });
 
   it('loads a locale that was only given part of its translations, and keeps that part', async () => {

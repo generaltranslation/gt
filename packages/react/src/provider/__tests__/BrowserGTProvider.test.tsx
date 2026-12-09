@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   getConditionStore,
+  getI18nConfig,
   initializeI18nConfig,
   isConditionStoreInitialized,
   setConditionStore,
@@ -139,6 +140,30 @@ describe('BrowserGTProvider server-provided conditions', () => {
       );
     });
     expect(getLocale()).toBe('de');
+  });
+
+  it('matches a change asked for outside components once', async () => {
+    await render({ locale: 'de' });
+    const resolveSupportedLocale = vi.spyOn(
+      getI18nConfig(),
+      'resolveSupportedLocale'
+    );
+
+    await changeLocale('fr-FR');
+
+    expect(cookie('locale')).toBe('fr');
+    expect(reload).toHaveBeenCalledExactlyOnceWith({ locale: 'fr' });
+    expect(resolveSupportedLocale.mock.calls).toEqual([['fr-FR'], ['de']]);
+    resolveSupportedLocale.mockRestore();
+  });
+
+  it('matches a change asked for from a component before it saves it', async () => {
+    await render({ locale: 'de' });
+
+    await act(async () => setLocale('fr-FR'));
+
+    expect(cookie('locale')).toBe('fr');
+    expect(reload).toHaveBeenCalledExactlyOnceWith({ locale: 'fr' });
   });
 
   it('keeps the server locale while pending and after rejection, preserving client state', async () => {

@@ -69,10 +69,8 @@ export type TranslationKey<TranslationValue extends Content> = {
  */
 export type Hash = string;
 
-/**
- * Just being explicit about the purpose of this type
- */
-export type Locale = string;
+/** A locale as a key: its exact spelling, which need not be one the config names. */
+export type LocaleKey = string;
 
 /**
  * Called when a translation is resolved through a runtime cache miss.

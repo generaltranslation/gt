@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { initializeI18nConfig } from '@generaltranslation/react-core/pure';
+import {
+  getI18nConfig,
+  initializeI18nConfig,
+} from '@generaltranslation/react-core/pure';
+import type { ConfiguredLocale } from 'gt-i18n/internal';
 import {
   composeLocationRewrites,
   createLocaleRewrite,
@@ -21,7 +25,8 @@ function run(rewrite: GTLocationRewriteFunction | undefined, href: string) {
 
 describe.sequential('createLocaleRewrite', () => {
   let locale = 'en';
-  const rewrite = createLocaleRewrite(() => locale);
+  // As the request's store hands a matched locale over.
+  const rewrite = createLocaleRewrite(() => locale as ConfiguredLocale);
   const input = (href: string) => run(rewrite.input, href);
   const output = (href: string) => run(rewrite.output, href);
 
@@ -116,9 +121,9 @@ describe.sequential('createLocaleRewrite', () => {
     expect(input('/brand-french/about')).toBe('/about');
     expect(input('/fr/about')).toBe('/about');
     expect(input('/en-US/about')).toBe('/about');
-    locale = 'fr';
+    locale = 'brand-french';
     expect(output('/about')).toBe('/brand-french/about');
-    locale = 'en-US';
+    locale = 'en-us';
     expect(output('/about')).toBe('/about');
   });
 
@@ -199,7 +204,7 @@ describe.sequential('getRouterLocaleRewrite', () => {
     };
     const rewrite = getRouterLocaleRewrite(
       { options: { rewrite: appRewrite }, update: vi.fn() },
-      () => 'fr'
+      () => getI18nConfig().resolveSupportedLocale('fr')
     );
 
     expect(run(rewrite.input, '/fr/legacy')).toBe('/about');
@@ -212,7 +217,7 @@ describe.sequential('getRouterLocaleRewrite', () => {
   it('is the locale rewrite alone without an app rewrite', () => {
     const rewrite = getRouterLocaleRewrite(
       { options: {}, update: vi.fn() },
-      () => 'fr'
+      () => getI18nConfig().resolveSupportedLocale('fr')
     );
 
     expect(run(rewrite.input, '/fr/about')).toBe('/about');

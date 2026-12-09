@@ -1,3 +1,4 @@
+import type { ConfiguredLocale } from 'gt-i18n/internal';
 import {
   prefixLocaleSegment,
   splitLocaleSegment,
@@ -19,7 +20,7 @@ import type {
  * `fr` locale and `/about`.
  */
 export function createLocaleRewrite(
-  getLocale: () => string
+  getResolvedLocale: () => ConfiguredLocale
 ): GTLocationRewrite {
   return {
     input: ({ url }) => {
@@ -29,7 +30,7 @@ export function createLocaleRewrite(
     // Output receives an internal pathname, so it must not strip a leading
     // locale-shaped segment: /fr/fr/about routes to /fr/about and back.
     output: ({ url }) => {
-      const pathname = prefixLocaleSegment(url.pathname, getLocale());
+      const pathname = prefixLocaleSegment(url.pathname, getResolvedLocale());
       return pathname === url.pathname
         ? undefined
         : withPathname(url, pathname);
@@ -44,9 +45,9 @@ export function createLocaleRewrite(
  */
 export function getRouterLocaleRewrite(
   router: GTIntegrableRouter,
-  getLocale: () => string
+  getResolvedLocale: () => ConfiguredLocale
 ): GTLocationRewrite {
-  const localeRewrite = createLocaleRewrite(getLocale);
+  const localeRewrite = createLocaleRewrite(getResolvedLocale);
   const appRewrite = router.options.rewrite;
   return appRewrite
     ? composeLocationRewrites([localeRewrite, appRewrite])

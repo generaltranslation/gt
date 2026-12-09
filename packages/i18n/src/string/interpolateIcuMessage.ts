@@ -1,56 +1,36 @@
+import { formatIcu } from 'generaltranslation/internal';
+import { RESERVED_NAME_PREFIX } from '@generaltranslation/icu/internal';
 import { extractVariables } from './extractVariables';
 import { formatCutoff } from './formatCutoff';
-import { formatMessage } from './formatMessage';
-import { RESERVED_NAME_PREFIX } from '@generaltranslation/icu/internal';
 import logger from '../logs/logger';
 import { createInterpolationFailureMessage } from './messages';
-import type { TranslationOptions } from '../translation-functions/types/options';
+import type { InterpolationOptions } from './interpolateMessage';
 
 /**
- * Applies string interpolation and cutoff formatting. If interpolation fails, returns `fallback()` or else the original message.
- * @param {string} message - The message to interpolate.
- * @param {TranslationOptions} options - The options to interpolate.
- * @returns {string} - The interpolated message.
+ * Applies string interpolation and cutoff formatting in `locale`, a resolved
+ * code. If interpolation fails, returns `fallback(locale)` or else the
+ * original message.
  */
-export function interpolateIcuMessage<T extends string | null | undefined>(
-  encodedMsg: T,
-  options: TranslationOptions,
-  fallback?: () => string
-): T extends string ? string : T {
-  // Return if the encoded message is null or undefined
-  if (!encodedMsg) return encodedMsg as T extends string ? string : T;
-
-  // Remove any gt related options
-  const variables = extractVariables(options);
-
+export function interpolateIcuMessage(
+  encodedMsg: string,
+  options: InterpolationOptions,
+  locale: string,
+  timeZone: string | undefined,
+  fallback?: (locale: string) => string
+): string {
   try {
-    // Interpolate the message
-    const interpolatedMessage = formatMessage(
-      encodedMsg,
-      {
-        ...variables,
+    const interpolatedMessage = formatIcu(encodedMsg, {
+      values: {
+        ...extractVariables(options),
         [RESERVED_NAME_PREFIX]: 'other',
       },
-      options.$locale
-    );
-    // Apply cutoff formatting
-    const cutoffMessage = formatCutoff(
-      interpolatedMessage,
-      options.$maxChars,
-      options.$locale
-    );
-    return cutoffMessage as T extends string ? string : T;
+      locales: locale,
+      timeZone,
+    });
+    return formatCutoff(interpolatedMessage, options.$maxChars, locale);
   } catch {
     logger.warn(createInterpolationFailureMessage(encodedMsg));
-
-    if (fallback) return fallback() as T extends string ? string : T;
-
-    // Apply cutoff formatting
-    const cutoffMessage = formatCutoff(
-      encodedMsg,
-      options.$maxChars,
-      options.$locale
-    );
-    return cutoffMessage as T extends string ? string : T;
+    if (fallback) return fallback(locale);
+    return formatCutoff(encodedMsg, options.$maxChars, locale);
   }
 }

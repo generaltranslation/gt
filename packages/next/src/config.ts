@@ -34,6 +34,7 @@ import { isValidLocale, standardizeLocale } from '@generaltranslation/format';
 import {
   localeRefreshSupported,
   rootParamStability,
+  swcPluginWasmFileName,
   turboConfigStable,
 } from './plugin/getStableNextVersionInfo';
 import { distDir, nodeRequire } from './plugin/nodeCompat';
@@ -49,7 +50,11 @@ import {
   cacheComponentsMissingLoadTranslationsError,
 } from './errors/cacheComponents';
 import { getRuntimeCredentials } from './setup/runtimeCredentials';
-import { nextLocaleCookieName } from './utils/cookies';
+import {
+  defaultLocaleRoutingEnabledCookieName,
+  defaultReferrerLocaleCookieName,
+  nextLocaleCookieName,
+} from './utils/cookies';
 import { splitMiddlewareConfig } from './middleware-dir/defaultMiddlewareConfig';
 import { createGtNextPluginDiagnostic } from './errors/diagnostics';
 
@@ -293,9 +298,10 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
 
       return false;
     })
-    .map(
-      ([key, value]) =>
-        `- Key: ${key} Next Config: ${JSON.stringify(propsRecord[key])} does not match GT Config: ${JSON.stringify(value)}`
+    .map(([key, value]) =>
+      key === 'apiKey' || key === 'devApiKey'
+        ? `- Key: ${key} Next Config does not match GT Config`
+        : `- Key: ${key} Next Config: ${JSON.stringify(propsRecord[key])} does not match GT Config: ${JSON.stringify(value)}`
     );
 
   if (conflicts.length) {
@@ -354,11 +360,11 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
   if (mergedConfig.experimentalCompilerOptions?.type === 'swc') {
     try {
       if (turboPackEnabled) {
-        const absolutePath = path.resolve(distDir, './gt_swc_plugin.wasm');
+        const absolutePath = path.resolve(distDir, swcPluginWasmFileName);
         resolvedWasmFilePath =
           './' + path.relative(process.cwd(), absolutePath).replace(/\\/g, '/');
       } else {
-        resolvedWasmFilePath = path.resolve(distDir, './gt_swc_plugin.wasm');
+        resolvedWasmFilePath = path.resolve(distDir, swcPluginWasmFileName);
       }
     } catch (error) {
       console.error(
@@ -460,10 +466,9 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
   );
 
   // Standardize locales
-  if (mergedConfig.locales) {
-    mergedConfig.locales.unshift(mergedConfig.defaultLocale);
-  }
-  mergedConfig.locales = Array.from(new Set(mergedConfig.locales));
+  mergedConfig.locales = Array.from(
+    new Set([mergedConfig.defaultLocale, ...(mergedConfig.locales ?? [])])
+  );
 
   // Standardize canonical locales
   const updatedCanonicalLocales: string[] = [];
@@ -717,10 +722,16 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
           [credentialEnvNames.projectId]: mergedConfig.projectId,
           [credentialEnvNames.apiKey]: mergedConfig.apiKey,
         }),
-      // nextConfig.env intentionally makes this available to client-boundary.tsx.
+      // nextConfig.env intentionally makes these available to client-boundary.tsx.
       ...(mergedConfig.pathRegex !== undefined && {
         _GENERALTRANSLATION_PATH_REGEX: mergedConfig.pathRegex,
       }),
+      _GENERALTRANSLATION_LOCALE_ROUTING_ENABLED_COOKIE_NAME:
+        mergedHeadersAndCookies.localeRoutingEnabledCookieName ||
+        defaultLocaleRoutingEnabledCookieName,
+      _GENERALTRANSLATION_REFERRER_LOCALE_COOKIE_NAME:
+        mergedHeadersAndCookies.referrerLocaleCookieName ||
+        defaultReferrerLocaleCookieName,
     },
     ...(turboPackEnabled &&
       !experimentalTurbopack && {

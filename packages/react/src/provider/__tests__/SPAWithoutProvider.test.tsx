@@ -52,6 +52,28 @@ describe('SPA hooks without a provider', () => {
     expect(renderToStaticMarkup(<App />)).toBe('<span>es</span>');
   });
 
+  it('saves the configured locale a requested dialect matches, and reloads on each request', () => {
+    const config = initializeI18nConfig(
+      { defaultLocale: 'en', locales: ['en', 'fr', 'es'] },
+      'SPA'
+    );
+    const reload = vi.fn();
+    createOrUpdateBrowserConditionStore({ locale: 'fr', _reload: reload });
+    let setLocale!: ReturnType<typeof useSetLocale>;
+
+    function App() {
+      setLocale = useSetLocale();
+      return null;
+    }
+
+    renderToStaticMarkup(<App />);
+    setLocale('es-MX');
+    expect(cookieValues.get(config.getLocaleCookieName())).toBe('es');
+    setLocale('es');
+    expect(cookieValues.get(config.getLocaleCookieName())).toBe('es');
+    expect(reload.mock.calls).toEqual([[{ locale: 'es' }], [{ locale: 'es' }]]);
+  });
+
   it('still requires a provider in server-render mode', () => {
     initializeI18nConfig({ defaultLocale: 'en' }, 'server-render');
 

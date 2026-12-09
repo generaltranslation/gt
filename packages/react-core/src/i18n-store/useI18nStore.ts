@@ -1,11 +1,11 @@
-import { Hash, Locale } from 'gt-i18n/internal';
+import { Hash, LocaleKey } from 'gt-i18n/internal';
 import { useGTContext } from '../context/context';
 import { I18nStore } from './I18nStore';
 import { getI18nStore } from './singleton-operations';
 import type { Content } from '@generaltranslation/format';
 
 // One object, so hooks that depend on the snapshot keep what they memoized.
-const NO_TRANSLATIONS: Record<Locale, Record<Hash, Content>> = Object.freeze(
+const NO_TRANSLATIONS: Record<LocaleKey, Record<Hash, Content>> = Object.freeze(
   {}
 );
 
@@ -15,7 +15,7 @@ export function useI18nStore(): I18nStore {
 }
 
 export function useTranslationsSnapshot(): Record<
-  Locale,
+  LocaleKey,
   Record<Hash, Content>
 > {
   const context = useGTContext();

@@ -17,11 +17,35 @@ rustup target add wasm32-wasip1
 cargo build --release --target wasm32-wasip1
 ```
 
+### Next.js compatibility
+
+A wasm plugin only loads in a host built against a compatible `swc_core`, and
+Next.js changed its plugin ABI (`swc_plugin_runner` 33 to 34) in
+16.4.0-canary.15. gt-next ships two builds of this crate and picks one from the
+installed Next.js version:
+
+| Build                       | Cargo feature           | `swc_core` | Next.js                   |
+| --------------------------- | ----------------------- | ---------- | ------------------------- |
+| `gt_swc_plugin.wasm`        | `swc-current` (default) | 79         | 16.4.0-canary.15 and up   |
+| `gt_swc_plugin_legacy.wasm` | `swc-legacy`            | 49         | 16.1.0 - 16.4.0-canary.14 |
+
+The legacy build is verified on runners 23, 24, 30 and 33 (Next.js 16.1 to
+16.4.0-canary.14) and the current build on runners 34 (16.4), 35 (16.5) and 36
+(16.6 canary). Below Next.js 16.1.0
+gt-next disables the SWC plugin and logs a warning. Build both with
+`pnpm run build:swc-plugin`, and test the legacy build with
+`cargo test --no-default-features --features swc-legacy`.
+
+When Next.js bumps its `swc_plugin_runner` again, check the compatible range at
+https://plugins.swc.rs, add or move a build, and update
+`SWC_PLUGIN_CURRENT_ABI_SUPPORT` in `src/plugin/constants.ts`.
+
 ### Testing
 
 ```bash
-# Run Rust tests
+# Run Rust tests (both builds)
 cargo test
+cargo test --no-default-features --features swc-legacy
 
 # Run all tests (JS + Rust)
 npm test

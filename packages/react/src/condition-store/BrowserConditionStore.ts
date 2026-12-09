@@ -1,9 +1,9 @@
 import { getI18nConfig } from '@generaltranslation/react-core/pure';
 import { defaultResetLocaleCookieName } from 'gt-i18n/internal/cookies';
 import {
-  LocaleCandidates,
   ConditionStoreInterface,
   type ConditionStoreParams,
+  type ConfiguredLocale,
 } from 'gt-i18n/internal';
 import { getCookieValue, setCookieValue } from './cookies';
 import {
@@ -35,24 +35,20 @@ export class BrowserConditionStore implements ConditionStoreInterface {
   private customGetLocale?: GetLocale;
 
   constructor(config: BrowserConditionStoreParams) {
-    const i18nConfig = getI18nConfig();
     this.customReload =
       config._reload ??
       (() =>
         typeof window !== 'undefined' ? window.location.reload() : undefined);
     this.customGetLocale = config._getLocale;
-    setCookieValue({
-      cookieName: i18nConfig.getLocaleCookieName(),
-      value: i18nConfig.resolveSupportedLocale(config.locale),
-    });
+    writeLocale(config.locale);
   }
 
   getLocale = (): string => {
     return getBrowserLocale(this.customGetLocale);
   };
 
-  setLocale = (locale: LocaleCandidates): void => {
-    this.updateLocale(locale);
+  setLocale = (locale: ConfiguredLocale): void => {
+    writeLocale(locale);
     setCookieValue({
       cookieName: defaultResetLocaleCookieName,
       value: 'true',
@@ -63,12 +59,8 @@ export class BrowserConditionStore implements ConditionStoreInterface {
   /**
    * Soft locale update
    */
-  updateLocale = (locale: LocaleCandidates): void => {
-    const i18nConfig = getI18nConfig();
-    setCookieValue({
-      cookieName: i18nConfig.getLocaleCookieName(),
-      value: i18nConfig.resolveSupportedLocale(locale),
-    });
+  updateLocale = (locale: ConfiguredLocale): void => {
+    writeLocale(locale);
   };
 
   /**
@@ -79,6 +71,13 @@ export class BrowserConditionStore implements ConditionStoreInterface {
   reload = (): void => {
     this.customReload({ locale: this.getLocale() });
   };
+}
+
+function writeLocale(locale: ConfiguredLocale): void {
+  setCookieValue({
+    cookieName: getI18nConfig().getLocaleCookieName(),
+    value: locale,
+  });
 }
 
 // Matching the candidates to a configured locale costs more than rendering a

@@ -1,5 +1,6 @@
 import {
   AsyncReadonlyConditionStoreInterface,
+  type ConfiguredLocale,
   createConditionStoreSingleton,
   getI18nConfig,
   parseAcceptLanguage,
@@ -11,6 +12,10 @@ import { defaultLocaleCookieName } from 'gt-i18n/internal/cookies';
 import { defaultLocaleHeaderName } from '../utils/headers';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { resolveLocaleOrDefault } from '../request/localeValidation';
+import * as react from 'react';
+
+// React 18 has no cache(); the computed key keeps bundlers from requiring the export.
+const cache: typeof react.cache | undefined = react['cache'.trim() as 'cache'];
 
 export type AsyncConditionStoreParams = {
   getLocale?: () => Promise<string>;
@@ -44,7 +49,7 @@ export const {
  */
 export class AsyncConditionStore implements AsyncReadonlyConditionStoreInterface {
   private getLocaleFn: () => Promise<string>;
-  private localeStore: AsyncLocalStorage<string>;
+  private localeStore: AsyncLocalStorage<ConfiguredLocale>;
 
   constructor({
     getLocale,
@@ -52,14 +57,16 @@ export class AsyncConditionStore implements AsyncReadonlyConditionStoreInterface
     cookieName = defaultLocaleCookieName,
     ignorePreferredLanguages = false,
   }: AsyncConditionStoreParams) {
-    this.localeStore = new AsyncLocalStorage<string>();
-    this.getLocaleFn =
-      getLocale ??
-      createDefaultGetLocale({
-        headerName,
-        cookieName,
-        ignorePreferredLanguages,
-      });
+    this.localeStore = new AsyncLocalStorage<ConfiguredLocale>();
+    const readLocale = getLocale
+      ? async () => resolveLocaleOrDefault(await getLocale())
+      : createDefaultGetLocale({
+          headerName,
+          cookieName,
+          ignorePreferredLanguages,
+        });
+    // One read per server render; outside a render, cache() calls through.
+    this.getLocaleFn = cache ? cache(readLocale) : readLocale;
   }
 
   async getLocale() {
@@ -67,10 +74,10 @@ export class AsyncConditionStore implements AsyncReadonlyConditionStoreInterface
     const registeredLocale = this.localeStore.getStore();
     if (registeredLocale) return registeredLocale;
 
-    return resolveLocaleOrDefault(await this.getLocaleFn());
+    return this.getLocaleFn();
   }
 
-  enterWith(locale: string) {
+  enterWith(locale: ConfiguredLocale) {
     this.localeStore.enterWith(locale);
   }
 }

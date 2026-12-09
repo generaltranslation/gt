@@ -23,7 +23,10 @@ export { I18nCache } from './i18n-cache/I18nCache';
 export { ConditionStore } from './condition-store/ConditionStore';
 export { markStartedInSource, tellListeners } from './setup/localeChanges';
 export type { ConditionStoreParams } from './condition-store/ConditionStore';
-export type { LocaleCandidates } from './i18n-config/I18nConfig';
+export type {
+  ConfiguredLocale,
+  LocaleCandidates,
+} from './i18n-config/I18nConfig';
 export { getI18nCache, setI18nCache } from './i18n-cache/singleton-operations';
 export { getTranslateListenerKey } from './utils/listenerKeys';
 export type { TranslateListenerLookup } from './utils/listenerKeys';
@@ -60,5 +63,5 @@ export type {
 } from './translation-functions/types/options';
 export type {
   Hash,
-  Locale,
+  LocaleKey,
 } from './i18n-cache/translations-manager/TranslationsCache';

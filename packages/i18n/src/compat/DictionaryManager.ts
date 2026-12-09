@@ -7,7 +7,7 @@ import { getI18nConfig } from '../i18n-config/singleton-operations';
 import { getI18nCache } from '../i18n-cache/singleton-operations';
 import { getRuntimeEnvironment } from '../utils/getRuntimeEnvironment';
 import { ResourceCache } from '../i18n-cache/translations-manager/ResourceCache';
-import type { Locale } from '../i18n-cache/translations-manager/TranslationsCache';
+import type { LocaleKey } from '../i18n-cache/translations-manager/TranslationsCache';
 import { DictionaryCache } from './DictionaryCache';
 import { resolveDictionaryLookupOptions } from './dictionary-helpers';
 import { DictionarySourceNotFoundError } from './DictionarySourceNotFoundError';
@@ -37,7 +37,7 @@ type DictionaryResolvers = {
  * lookupTranslationWithFallback, so they share the translation hash space.
  */
 export class DictionaryManager {
-  private dictionaries: ResourceCache<Locale, DictionaryCache>;
+  private dictionaries: ResourceCache<LocaleKey, DictionaryCache>;
   private environment = getRuntimeEnvironment();
 
   constructor({
@@ -45,7 +45,7 @@ export class DictionaryManager {
     loadDictionary,
     cacheExpiryTime,
   }: Required<DictionaryManagerParams>) {
-    this.dictionaries = new ResourceCache<Locale, DictionaryCache>({
+    this.dictionaries = new ResourceCache<LocaleKey, DictionaryCache>({
       ttl: cacheExpiryTime,
       load: async (locale) =>
         this.createDictionaryCache(locale, await loadDictionary(locale)),
@@ -62,7 +62,7 @@ export class DictionaryManager {
   }
 
   private createDictionaryCache(
-    locale: Locale,
+    locale: LocaleKey,
     init: Dictionary
   ): DictionaryCache {
     return new DictionaryCache({
@@ -72,7 +72,7 @@ export class DictionaryManager {
     });
   }
 
-  updateDictionaries(dictionarySnapshot: Record<Locale, Dictionary>): void {
+  updateDictionaries(dictionarySnapshot: Record<LocaleKey, Dictionary>): void {
     for (const locale in dictionarySnapshot) {
       const dictionaryCache = this.dictionaries.get(locale);
       if (dictionaryCache) {
@@ -197,7 +197,7 @@ export class DictionaryManager {
   }
 
   private async translateDictionaryEntry(
-    locale: Locale,
+    locale: LocaleKey,
     id: string,
     sourceEntry: DictionaryEntry
   ): Promise<string> {

@@ -1,24 +1,23 @@
 import type { ConditionStoreInterface } from '../i18n-cache/types';
-import type { LocaleCandidates } from '../i18n-config/I18nConfig';
-import { getI18nConfig } from '../i18n-config/singleton-operations';
+import type { ConfiguredLocale } from '../i18n-config/I18nConfig';
 
 export type ConditionStoreParams = {
-  locale: LocaleCandidates;
+  locale: ConfiguredLocale;
 };
 
 /** A condition store that keeps the locale in memory. */
 export class ConditionStore implements ConditionStoreInterface {
-  protected locale: string;
+  protected locale: ConfiguredLocale;
 
   constructor({ locale }: ConditionStoreParams) {
-    this.locale = getI18nConfig().resolveSupportedLocale(locale);
+    this.locale = locale;
   }
 
   getLocale = (): string => {
     return this.locale;
   };
 
-  setLocale = (locale: LocaleCandidates): void => {
-    this.locale = getI18nConfig().resolveSupportedLocale(locale);
+  setLocale = (locale: ConfiguredLocale): void => {
+    this.locale = locale;
   };
 }
