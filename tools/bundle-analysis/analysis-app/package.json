@@ -14,16 +14,16 @@
   },
   "dependencies": {
     "d3-hierarchy": "^3.1.2",
-    "react": "^19.2.4",
-    "react-dom": "^19.2.4"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@generaltranslation/icu": "workspace:*",
     "@generaltranslation/react-core": "workspace:*",
     "@types/d3-hierarchy": "^3.1.7",
     "@types/node": "catalog:",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.0.2",
     "gt-i18n": "workspace:*",
     "gt-next": "workspace:*",
