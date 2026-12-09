@@ -737,6 +737,63 @@
   - @generaltranslation/svelte-extractor@0.1.0-samsara.0
   - @generaltranslation/supported-locales@2.1.45-samsara.0
 
+## 2.29.0
+
+### Minor Changes
+
+- [#3145](https://github.com/generaltranslation/gt/pull/3145) [`bca6cde`](https://github.com/generaltranslation/gt/commit/bca6cde376fd8b27df9f97d19c6c79a31548dcd0) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - `experimentalLocalizeStaticUrls` now points image references in translated md/mdx files at the translated image. A root-relative URL of an image configured under an image `files` key is rewritten to the locale's translated file when that file exists, and left on the source image otherwise.
+
+## 2.28.8
+
+### Patch Changes
+
+- Updated dependencies [[`1629092`](https://github.com/generaltranslation/gt/commit/16290925bb73460be5c05cfb5a7ba79d9b6eb60f)]:
+  - @generaltranslation/format@0.1.13
+  - @generaltranslation/python-extractor@0.2.70
+  - generaltranslation@9.5.15
+  - @generaltranslation/vue-extractor@0.1.29
+  - @generaltranslation/supported-locales@2.1.51
+
+## 2.28.7
+
+### Patch Changes
+
+- [#3129](https://github.com/generaltranslation/gt/pull/3129) [`b7547d9`](https://github.com/generaltranslation/gt/commit/b7547d9b175143c0431fa575022d390827cb46db) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - Add PNG, JPEG, WebP, TIFF, BMP, AVIF and HEIC images as supported file types, uploaded as bytes and translated by the image translation agent
+
+- Updated dependencies [[`a812817`](https://github.com/generaltranslation/gt/commit/a81281746b2624c95c685a40bfc0ec0297f2b0b7), [`b7547d9`](https://github.com/generaltranslation/gt/commit/b7547d9b175143c0431fa575022d390827cb46db)]:
+  - @generaltranslation/format@0.1.12
+  - generaltranslation@9.5.14
+  - @generaltranslation/vue-extractor@0.1.28
+  - @generaltranslation/python-extractor@0.2.69
+  - @generaltranslation/supported-locales@2.1.50
+
+## 2.28.6
+
+### Patch Changes
+
+- [#3112](https://github.com/generaltranslation/gt/pull/3112) [`ced9ba5`](https://github.com/generaltranslation/gt/commit/ced9ba5584abbc578377862b8dce9cc157339cef) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - perf(cli): the inline content scan behind `gt validate` and `gt translate` is faster on large projects. It no longer parses files whose text names no General Translation package and never uses the global `t` tag, nor runs its full traversal on files that turn out to import none, and projects of 2,000 files or more are scanned in up to 4 worker threads unless `enableAutoJsxInjection` or `includeSourceCodeContext` is on. On a 28,000-file Next.js app the scan went from about 30 s to about 6 s with identical output. Set `GT_SCAN_THREADS=0` to scan in the main thread, or to a number to choose the thread count. A skipped file that fails to parse no longer logs a parse error. An error found more than once in a scan is reported once.
+
+- [#3112](https://github.com/generaltranslation/gt/pull/3112) [`ced9ba5`](https://github.com/generaltranslation/gt/commit/ced9ba5584abbc578377862b8dce9cc157339cef) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - fix(cli): a helper function that receives a translation function is now scanned once per kind of hook that calls it. Previously, when the same helper was called with the functions of both `useGT` and `useMessages`, only the first caller scanned was extracted, so the result depended on file order.
+
+- [#2814](https://github.com/generaltranslation/gt/pull/2814) [`4efec79`](https://github.com/generaltranslation/gt/commit/4efec7904694cdb7fa985d4d89c1a4ba2d55b328) Thanks [@Goldloli](https://github.com/Goldloli)! - fix(cli): `gt translate` honors the `dictionary` key from gt.config.json. The translate aggregation previously used only the `--dictionary` flag and otherwise auto-detected `dictionary.{js,json,ts}` in `./` and `./src`, while `gt validate` already read the configured path, so the two commands disagreed. The resolution order is now flag > config > auto-detect, matching `gt validate`.
+
+## 2.28.5
+
+### Patch Changes
+
+- [#2987](https://github.com/generaltranslation/gt/pull/2987) [`5cc2d0e`](https://github.com/generaltranslation/gt/commit/5cc2d0e20aeae715c460edafdfa2514ae1ce4ec0) Thanks [@Goldloli](https://github.com/Goldloli)! - Resolve the current branch before reading `gt-lock.json` in `gt save-local`, so the `files.gt` template is looked up and published under the branch the files belong to. Also warn, and avoid reporting a clean success, when a locale whose recorded hash already differs cannot be compared because the server has no copy of the version in the lockfile.
+
+## 2.28.4
+
+### Patch Changes
+
+- Updated dependencies [[`622199e`](https://github.com/generaltranslation/gt/commit/622199edeb5376a4667ef544f44dba1a7096ae0b)]:
+  - @generaltranslation/format@0.1.11
+  - generaltranslation@9.5.13
+  - @generaltranslation/vue-extractor@0.1.27
+  - @generaltranslation/python-extractor@0.2.68
+  - @generaltranslation/supported-locales@2.1.49
+
 ## 2.28.3
 
 ### Patch Changes

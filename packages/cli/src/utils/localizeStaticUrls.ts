@@ -1,6 +1,9 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import type { StaticLocalizationSettings } from '../types/index.js';
+import type {
+  ResolvedFiles,
+  StaticLocalizationSettings,
+} from '../types/index.js';
 import { createFileMapping } from '../formats/files/fileMapping.js';
 import micromatch from 'micromatch';
 import { unified } from 'unified';
@@ -8,14 +11,19 @@ import remarkMdx from 'remark-mdx';
 import remarkFrontmatter from 'remark-frontmatter';
 import remarkStringify from 'remark-stringify';
 import { visit } from 'unist-util-visit';
-import type { Root, Link, Literal } from 'mdast';
+import type { Root, Link, Literal, Image, Definition, Yaml } from 'mdast';
+import YAML, { isScalar } from 'yaml';
 import type { MdxJsxFlowElement, MdxJsxTextElement } from 'mdast-util-mdx-jsx';
 import { escapeHtmlInTextNodes, normalizeCJKCharacters } from 'gt-remark';
-import { parse as parseBabel } from '@babel/parser';
+import { parse as parseBabel, type ParseResult } from '@babel/parser';
+import traverseModule from '@babel/traverse';
+import type * as t from '@babel/types';
 import { parseMdxForRoundTrip, restoreAnchorIds } from './mdxAnchorSyntax.js';
 import { batchProcess, FILE_IO_CONCURRENCY } from './batchProcess.js';
+import { STATIC_ASSET_FILE_TYPES } from '../formats/files/supportedFiles.js';
 
 const { isMatch } = micromatch;
+const traverse = traverseModule.default || traverseModule;
 
 /**
  * URL-bearing JSX attributes that we localize by default. Intentionally limited
@@ -61,6 +69,119 @@ export function translationMissing(
 }
 
 /**
+ * The localized URL of a static asset configured for translation, `null` when
+ * its translation is not on disk, or `undefined` when the URL is not such an
+ * asset.
+ */
+type AssetLocalizer = (url: string) => string | null | undefined;
+
+/** Where a URL was found: a link, or (`asset`) a value only a static asset URL can localize. */
+type UrlPosition = 'markdown' | 'href' | 'asset';
+type TransformUrl = (url: string, position: UrlPosition) => string | null;
+
+function toRootRelativeUrl(filePath: string): string {
+  return '/' + path.relative(process.cwd(), filePath).split(path.sep).join('/');
+}
+
+function decodeUrlPath(urlPath: string): string {
+  try {
+    return urlPath.split('/').map(decodeURIComponent).join('/');
+  } catch {
+    return urlPath;
+  }
+}
+
+function percentEncode(char: string): string {
+  return `%${char.charCodeAt(0).toString(16).toUpperCase()}`;
+}
+
+function encodeUrlPath(urlPath: string): string {
+  return urlPath
+    .split('/')
+    .map((segment) =>
+      encodeURIComponent(segment).replace(/['()]/g, percentEncode)
+    )
+    .join('/');
+}
+
+/**
+ * Maps root-relative URLs of static assets configured for translation to the
+ * URL of the locale's translated file, wherever the file mapping puts it.
+ */
+function createAssetLocalizer(
+  sourceFiles: ResolvedFiles,
+  filesMap: Record<string, string>
+): AssetLocalizer | undefined {
+  const translatedFiles = new Map<string, string>();
+  const translatedUrls = new Set<string>();
+  for (const fileType of STATIC_ASSET_FILE_TYPES) {
+    for (const source of sourceFiles[fileType] ?? []) {
+      const translatedFile =
+        filesMap[path.relative(process.cwd(), source)] ?? filesMap[source];
+      if (translatedFile) {
+        translatedFiles.set(toRootRelativeUrl(source), translatedFile);
+        translatedUrls.add(toRootRelativeUrl(translatedFile));
+      }
+    }
+  }
+  if (translatedFiles.size === 0) return undefined;
+
+  return (url) => {
+    if (!url.startsWith('/')) return undefined;
+    const urlPath = url.split(/[?#]/)[0];
+    const decodedPath = decodeUrlPath(urlPath);
+    const translatedFile = translatedFiles.get(decodedPath);
+    if (translatedFile === undefined) {
+      // An already localized asset URL is not a page link.
+      return translatedUrls.has(decodedPath) ? null : undefined;
+    }
+    if (!fs.existsSync(translatedFile)) return null;
+    const translatedUrl = toRootRelativeUrl(translatedFile);
+    if (translatedUrl === decodedPath) return null;
+    // Quotes stay encoded so the URL is safe inside any quoted value.
+    return (
+      (decodedPath === urlPath
+        ? translatedUrl.replace(/['"]/g, percentEncode)
+        : encodeUrlPath(translatedUrl)) + url.slice(urlPath.length)
+    );
+  };
+}
+
+/**
+ * Localizes frontmatter values that are asset URLs, such as `og:image`,
+ * replacing only the value's own characters so the YAML keeps its formatting.
+ */
+function localizeFrontmatterAssetUrls(
+  frontmatter: string,
+  transformUrl: TransformUrl
+): string {
+  const doc = YAML.parseDocument(frontmatter, { prettyErrors: false });
+  if (doc.errors.length) return frontmatter;
+
+  const replacements: Array<{ start: number; end: number; text: string }> = [];
+  YAML.visit(doc, {
+    Scalar(key, node) {
+      if (key === 'key' || !isScalar(node) || !node.range) return;
+      if (typeof node.value !== 'string') return;
+      const [start, end] = node.range;
+      const raw = frontmatter.slice(start, end);
+      if (!raw.includes(node.value)) return;
+      const newUrl = transformUrl(node.value, 'asset');
+      if (!newUrl) return;
+      replacements.push({ start, end, text: raw.replace(node.value, newUrl) });
+    },
+  });
+
+  let result = frontmatter;
+  replacements
+    .sort((a, b) => b.start - a.start)
+    .forEach(({ start, end, text }) => {
+      result = result.slice(0, start) + text + result.slice(end);
+    });
+  return result;
+}
+
+/**
  * Localize URL string literals that live inside an MDX expression's raw source.
  *
  * URLs can be nested arbitrarily deep inside `{...}` expressions — e.g. an
@@ -78,113 +199,108 @@ export function translationMissing(
  * Only static string literals are localized; dynamically-computed URLs
  * (template literals, identifiers, concatenation) are left untouched — a
  * fundamental limit of static localization, not a parser shortcoming.
+ *
+ * Every other string literal is offered as an `asset`, so an asset URL is
+ * localized whichever attribute or data structure holds it.
  */
 function localizeUrlsInExpressionSource(
   source: string,
-  transformUrl: (url: string, linkType: 'markdown' | 'href') => string | null,
+  transformUrl: TransformUrl,
   urlAttributes: string[],
   rootStringIsUrl: boolean = false
 ): string {
   if (!source.trim()) return source;
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let ast: any;
-  try {
-    ast = parseBabel(source, {
+  const parse = (code: string): ParseResult<t.File> =>
+    parseBabel(code, {
       sourceType: 'module',
       errorRecovery: true,
       plugins: ['jsx', 'typescript'],
     });
+
+  // Parenthesized, the source parses as an expression, so `{ src: "/a.png" }`
+  // is an object and not a block. Sources that are not one expression fall
+  // back to parsing as written.
+  let ast: ParseResult<t.File>;
+  let offset = 1;
+  try {
+    ast = parse(`(${source}\n)`);
+    if (ast.errors?.length) throw new Error('Not a single expression');
   } catch {
-    // Dynamic / unparseable expression — leave it untouched.
-    return source;
+    offset = 0;
+    try {
+      ast = parse(source);
+    } catch {
+      // Dynamic / unparseable expression — leave it untouched.
+      return source;
+    }
   }
 
   const replacements: Array<{ start: number; end: number; text: string }> = [];
+  const visitedLiterals = new Set<number>();
+  const jsxAttributeStrings = new Set<t.StringLiteral>();
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const pushLiteralReplacement = (literal: any) => {
+  const pushLiteralReplacement = (
+    literal: t.Node | null | undefined,
+    position: UrlPosition = 'href'
+  ) => {
     if (
       !literal ||
       // A bare string at statement position is parsed by Babel as a
       // DirectiveLiteral (cf. "use strict") rather than a StringLiteral.
       (literal.type !== 'StringLiteral' &&
         literal.type !== 'DirectiveLiteral') ||
-      typeof literal.value !== 'string' ||
       typeof literal.start !== 'number' ||
       typeof literal.end !== 'number'
     ) {
       return;
     }
-    const newUrl = transformUrl(literal.value, 'href');
+    if (visitedLiterals.has(literal.start)) return;
+    visitedLiterals.add(literal.start);
+    const newUrl = transformUrl(literal.value, position);
     if (!newUrl) return;
-    // Preserve the original quote style; URLs never contain quote chars.
-    const quote = source[literal.start] === "'" ? "'" : '"';
+    const quote = source[literal.start - offset] === "'" ? "'" : '"';
+    // Babel resolves backslash escapes in a StringLiteral's value only; a
+    // DirectiveLiteral keeps them as written and a JSX attribute has none.
+    const isUnescaped =
+      literal.type === 'StringLiteral' && !jsxAttributeStrings.has(literal);
     replacements.push({
-      start: literal.start,
-      end: literal.end,
-      text: `${quote}${newUrl}${quote}`,
+      start: literal.start - offset,
+      end: literal.end - offset,
+      text: isUnescaped ? JSON.stringify(newUrl) : `${quote}${newUrl}${quote}`,
     });
   };
 
   // `href={"/docs/x"}`: the entire expression is the URL string.
   if (rootStringIsUrl) {
-    const program = ast.program;
-    const body = (program?.body ?? []) as Array<{
-      type: string;
-      expression?: unknown;
-    }>;
-    if (body.length === 1 && body[0]?.type === 'ExpressionStatement') {
+    const { body, directives } = ast.program;
+    if (body.length === 1 && body[0].type === 'ExpressionStatement') {
       pushLiteralReplacement(body[0].expression);
-    } else if (body.length === 0 && program?.directives?.length === 1) {
+    } else if (body.length === 0 && directives.length === 1) {
       // Babel parses a lone string literal as a directive, not a statement.
-      pushLiteralReplacement(program.directives[0]?.value);
+      pushLiteralReplacement(directives[0].value);
     }
   }
 
-  // Walk the AST for JSX url-attributes anywhere in the expression.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const seen = new Set<any>();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const walk = (node: any) => {
-    if (!node || typeof node !== 'object') return;
-    if (Array.isArray(node)) {
-      for (const item of node) walk(item);
-      return;
-    }
-    if (seen.has(node)) return;
-    seen.add(node);
-
-    if (
-      node.type === 'JSXAttribute' &&
-      node.name?.type === 'JSXIdentifier' &&
-      isMatch(node.name.name, urlAttributes) &&
-      node.value
-    ) {
-      if (node.value.type === 'StringLiteral') {
-        pushLiteralReplacement(node.value);
-      } else if (
-        node.value.type === 'JSXExpressionContainer' &&
-        node.value.expression?.type === 'StringLiteral'
-      ) {
-        pushLiteralReplacement(node.value.expression);
+  const offerAsAsset = ({ node }: { node: t.Node }) =>
+    pushLiteralReplacement(node, 'asset');
+  traverse(ast, {
+    noScope: true,
+    JSXAttribute({ node }) {
+      const { name, value } = node;
+      if (value?.type === 'StringLiteral') jsxAttributeStrings.add(value);
+      if (name.type !== 'JSXIdentifier' || !isMatch(name.name, urlAttributes)) {
+        return;
       }
-    }
-
-    for (const key in node) {
-      if (
-        key === 'loc' ||
-        key === 'start' ||
-        key === 'end' ||
-        key === 'range'
-      ) {
-        continue;
+      if (value?.type === 'StringLiteral') {
+        pushLiteralReplacement(value);
+      } else if (value?.type === 'JSXExpressionContainer') {
+        pushLiteralReplacement(value.expression);
       }
-      const child = node[key];
-      if (child && typeof child === 'object') walk(child);
-    }
-  };
-  walk(ast.program ?? ast);
+    },
+    StringLiteral: offerAsAsset,
+    DirectiveLiteral: offerAsAsset,
+  });
 
   if (replacements.length === 0) return source;
 
@@ -311,6 +427,8 @@ export default async function localizeStaticUrls(
         (!includeFiles || includeFiles.has(p))
     );
 
+    const localizeAsset = createAssetLocalizer(sourceFiles, filesMap);
+
     // Replace the placeholder path with the target path
     await batchProcess(
       targetFiles,
@@ -331,7 +449,8 @@ export default async function localizeStaticUrls(
           settings.options?.excludeStaticUrls,
           settings.options?.baseDomain,
           skipUntranslatedPages ? filesMap : undefined,
-          urlAttributes
+          urlAttributes,
+          localizeAsset
         );
         // Only write the file if there were changes
         if (result.hasChanges) {
@@ -349,7 +468,7 @@ interface UrlTransformResult {
   transformedUrls: Array<{
     originalPath: string;
     newPath: string;
-    type: 'markdown' | 'href';
+    type: 'markdown' | 'href' | 'asset';
   }>;
 }
 
@@ -511,18 +630,16 @@ function transformMdxUrls(
   exclude: string[] = [],
   baseDomain: string | undefined,
   localizedFiles: Record<string, string> | undefined,
-  urlAttributes: string[]
+  urlAttributes: string[],
+  localizeAsset?: AssetLocalizer
 ): UrlTransformResult {
-  const transformedUrls: Array<{
-    originalPath: string;
-    newPath: string;
-    type: 'markdown' | 'href';
-  }> = [];
+  const transformedUrls: UrlTransformResult['transformedUrls'] = [];
 
   const patternHeads = getPatternHeads(pattern);
 
   // Quick check: if the file doesn't contain any pattern, skip expensive AST parsing
   if (
+    !localizeAsset &&
     !patternHeads.some((patternHead) =>
       mdxContent.includes(patternHead.replace(/\/$/, ''))
     )
@@ -550,10 +667,18 @@ function transformMdxUrls(
   }
 
   // Helper function to transform URL based on pattern
-  const transformUrl = (
-    originalUrl: string,
-    linkType: 'markdown' | 'href'
-  ): string | null => {
+  const transformUrl: TransformUrl = (originalUrl, linkType) => {
+    // A static asset URL follows the asset's file, not the page URL pattern.
+    const assetUrl = localizeAsset?.(originalUrl);
+    if (assetUrl !== undefined || linkType === 'asset') {
+      if (!assetUrl) return null;
+      transformedUrls.push({
+        originalPath: originalUrl,
+        newPath: assetUrl,
+        type: 'asset',
+      });
+      return assetUrl;
+    }
     // For Markdown links [text](path), only process absolute-root paths starting with '/'
     // Relative markdown links should remain relative to the current page and not be localized.
     if (linkType === 'markdown') {
@@ -668,6 +793,23 @@ function transformMdxUrls(
     }
   });
 
+  if (localizeAsset) {
+    // Markdown images and reference definitions: ![alt](url), [ref]: url
+    visit(processedAst, ['image', 'definition'], (node) => {
+      const assetNode = node as Image | Definition;
+      const newUrl = assetNode.url && transformUrl(assetNode.url, 'asset');
+      if (newUrl) assetNode.url = newUrl;
+    });
+
+    visit(processedAst, 'yaml', (node) => {
+      const yamlNode = node as Yaml;
+      yamlNode.value = localizeFrontmatterAssetUrls(
+        yamlNode.value,
+        transformUrl
+      );
+    });
+  }
+
   // Visit JSX/HTML elements for href attributes: <a href="url"> or <Card href="url">
   visit(processedAst, ['mdxJsxFlowElement', 'mdxJsxTextElement'], (node) => {
     const jsxNode = node as MdxJsxFlowElement | MdxJsxTextElement;
@@ -677,11 +819,12 @@ function transformMdxUrls(
 
       // Plain string attribute value, e.g. <a href="/docs/x">
       if (typeof attr.value === 'string') {
-        if (isMatch(attr.name, urlAttributes)) {
-          const newUrl = transformUrl(attr.value, 'href');
-          if (newUrl) {
-            attr.value = newUrl;
-          }
+        const newUrl = transformUrl(
+          attr.value,
+          isMatch(attr.name, urlAttributes) ? 'href' : 'asset'
+        );
+        if (newUrl) {
+          attr.value = newUrl;
         }
         continue;
       }
@@ -843,7 +986,8 @@ function localizeStaticUrlsForFile(
   exclude: string[] = [],
   baseDomain: string | undefined,
   localizedFiles: Record<string, string> | undefined,
-  urlAttributes: string[]
+  urlAttributes: string[],
+  localizeAsset?: AssetLocalizer
 ): UrlTransformResult {
   // Use AST-based transformation for MDX files
   return transformMdxUrls(
@@ -855,7 +999,8 @@ function localizeStaticUrlsForFile(
     exclude,
     baseDomain || '',
     localizedFiles,
-    urlAttributes
+    urlAttributes,
+    localizeAsset
   );
 }
 

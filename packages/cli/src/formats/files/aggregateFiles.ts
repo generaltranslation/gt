@@ -16,7 +16,10 @@ import { readFileContent } from '../../fs/fileContent.js';
 import { Settings } from '../../types/index.js';
 import type { FileDataFormat } from '@generaltranslation/api';
 import type { FileToUpload } from 'generaltranslation';
-import { SUPPORTED_FILE_EXTENSIONS } from './supportedFiles.js';
+import {
+  IMAGE_FILE_TYPES,
+  SUPPORTED_FILE_EXTENSIONS,
+} from './supportedFiles.js';
 import { parseJson } from '../json/parseJson.js';
 import {
   parseXcstringsCatalog,
@@ -35,7 +38,11 @@ import { flattenJson } from '../json/flattenJson.js';
 import type { JSONObject } from '../../types/data/json.js';
 import YAML from 'yaml';
 import { determineLibraryForCLI } from '../../fs/determineFramework/index.js';
-import { hashStringSync, hashVersionId } from '../../utils/hash.js';
+import {
+  hashBytesSync,
+  hashStringSync,
+  hashVersionId,
+} from '../../utils/hash.js';
 import { resolveCanonicalLocale } from '../../utils/api.js';
 import { preprocessContent } from './preprocessContent.js';
 import {
@@ -408,6 +415,38 @@ export async function aggregateFiles(
     files.push(...lottieFiles);
   }
 
+  // Images are carried base64-encoded like Lottie bundles; the API versions
+  // media by the hash of its bytes, so the same image uploaded elsewhere
+  // resolves to the same version.
+  for (const fileType of IMAGE_FILE_TYPES) {
+    if (!filePaths[fileType]) continue;
+    const imageFiles = filePaths[fileType]
+      .map((filePath) => {
+        const relativePath = getRelative(filePath);
+        const content = readBinaryFileBase64(filePath);
+        if (!content) {
+          logger.warn(`Skipping ${relativePath}: file is empty or unreadable`);
+          recordWarning(
+            'skipped_file',
+            relativePath,
+            'File is empty or unreadable'
+          );
+          return null;
+        }
+        return {
+          content,
+          fileName: relativePath,
+          fileFormat: CONFIG_FILE_TYPE_TO_FILE_FORMAT[fileType],
+          ...getTransformFormatProperty(settings, fileType),
+          fileId: hashStringSync(relativePath),
+          versionId: hashBytesSync(Buffer.from(content, 'base64')),
+          locale: settings.defaultLocale,
+        } satisfies FileToUpload;
+      })
+      .filter((file) => file !== null);
+    files.push(...imageFiles);
+  }
+
   // These formats are uploaded verbatim. Their backslash escapes, format
   // specifiers, timing lines, entity escapes and line breaks must survive
   // byte-for-byte, so they skip the generic markdown-oriented preprocessing
@@ -537,7 +576,8 @@ export async function aggregateFiles(
       fileType === 'androidStrings' ||
       fileType === 'xcstrings' ||
       fileType === 'srt' ||
-      fileType === 'resx'
+      fileType === 'resx' ||
+      (IMAGE_FILE_TYPES as readonly string[]).includes(fileType)
     )
       continue;
     if (filePaths[fileType]) {
