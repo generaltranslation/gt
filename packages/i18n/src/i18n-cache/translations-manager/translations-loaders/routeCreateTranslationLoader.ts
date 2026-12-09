@@ -1,6 +1,6 @@
 import { TranslationsLoader } from './types';
 import { LoadTranslationsType } from '../../utils/getLoadTranslationsType';
-import logger from '../../../logs/logger';
+import { logger } from '../../../logs/logger';
 import { createRemoteTranslationLoader } from './createRemoteTranslationLoader';
 import { getI18nConfig } from '../../../i18n-config/singleton-operations';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';

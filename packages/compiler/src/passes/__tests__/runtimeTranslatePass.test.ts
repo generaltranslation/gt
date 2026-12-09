@@ -10,7 +10,7 @@ import {
 } from './testHelpers';
 import { initializeState } from '../../state/utils/initializeState';
 import { resolveDevHotReload } from '../../config/pluginConfig';
-import hashSource from '../../utils/calculateHash';
+import { hashSource } from '../../utils/calculateHash';
 
 const JSX_FN = 'GtInternalRuntimeTranslateJsx';
 

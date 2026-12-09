@@ -29,7 +29,7 @@ export type StaticImportSettings = StaticLocalizationSettings;
  * - Support more file types
  * - Support more complex paths
  */
-export default async function localizeStaticImports(
+export async function localizeStaticImports(
   settings: StaticImportSettings,
   includeFiles?: Set<string>
 ) {

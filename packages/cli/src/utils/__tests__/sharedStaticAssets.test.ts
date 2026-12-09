@@ -3,7 +3,8 @@ import path from 'node:path';
 import fs from 'node:fs';
 import type { Stats } from 'node:fs';
 import fg from 'fast-glob';
-import processSharedStaticAssets, {
+import {
+  processSharedStaticAssets,
   mirrorAssetsToLocales,
 } from '../sharedStaticAssets';
 import type { Settings } from '../../types/index.js';

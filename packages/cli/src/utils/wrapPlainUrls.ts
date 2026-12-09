@@ -12,7 +12,7 @@ import type { Root, Text } from 'mdast';
  * Uses remark AST parsing to identify URLs that appear in text nodes only.
  *
  */
-export default function wrapPlainUrls(content: string): string {
+export function wrapPlainUrls(content: string): string {
   const URL_REGEX =
     /https?:\/\/[^\s<>\u005b\u005d]*[^\s<>\u005b\u005d.,;:!?'"\u005d}>]/g;
   let ast: Root;

@@ -4,7 +4,7 @@ import {
   createDiagnosticMessage,
   formatDiagnosticErrorDetails,
 } from 'generaltranslation/diagnostics';
-import findFilepath from '../fs/findFilepath.js';
+import { findFilepath } from '../fs/findFilepath.js';
 import { withJsonExtension } from '../fs/config/loadConfig.js';
 import { logger } from '../console/logger.js';
 import {

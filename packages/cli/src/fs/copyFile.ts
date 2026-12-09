@@ -10,7 +10,7 @@ type CopyFileSettings = Pick<Settings, 'defaultLocale' | 'locales' | 'options'>;
  *
  * This is a naive approach, does not allow for wild cards
  */
-export default async function copyFile(settings: CopyFileSettings) {
+export async function copyFile(settings: CopyFileSettings) {
   if (!settings.options?.copyFiles || settings.options.copyFiles.length === 0) {
     return;
   }

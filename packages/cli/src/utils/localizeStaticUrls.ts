@@ -333,7 +333,7 @@ export type StaticUrlSettings = StaticLocalizationSettings;
  * - Support more file types
  * - Support more complex paths
  */
-export default async function localizeStaticUrls(
+export async function localizeStaticUrls(
   settings: StaticUrlSettings,
   targetLocales?: string[],
   includeFiles?: Set<string>

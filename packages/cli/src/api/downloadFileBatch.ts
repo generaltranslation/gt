@@ -9,7 +9,7 @@ import { validateYamlSchema } from '../formats/yaml/utils.js';
 import { mergeJson } from '../formats/json/mergeJson.js';
 import { extractJson } from '../formats/json/extractJson.js';
 import { mergeXcstringsLocale } from '../formats/xcstrings/mergeXcstrings.js';
-import mergeYaml from '../formats/yaml/mergeYaml.js';
+import { mergeYaml } from '../formats/yaml/mergeYaml.js';
 import { extractYaml } from '../formats/yaml/extractYaml.js';
 import {
   resolveMintlifyRefs,

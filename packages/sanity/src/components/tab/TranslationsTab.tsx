@@ -10,7 +10,7 @@ type TranslationTabProps = {
   };
 };
 
-const TranslationTab = (props: TranslationTabProps) => {
+export const TranslationTab = (props: TranslationTabProps) => {
   const { displayed } = props.document;
 
   return (
@@ -21,5 +21,3 @@ const TranslationTab = (props: TranslationTabProps) => {
     </BaseTranslationWrapper>
   );
 };
-
-export default TranslationTab;

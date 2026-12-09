@@ -599,6 +599,20 @@
         "typescript/no-unnecessary-type-assertion": "error",
         "typescript/no-floating-promises": "error"
       }
+    },
+    {
+      "files": ["packages/*/src/**/*.{ts,tsx,mts,cts}"],
+      "excludeFiles": [
+        "**/__tests__/**",
+        "**/__mocks__/**",
+        "packages/compiler/src/index.ts",
+        "packages/react-core-linter/src/index.ts",
+        "packages/next/src/link.ts"
+      ],
+      "plugins": ["import"],
+      "rules": {
+        "import/no-default-export": "error"
+      }
     }
   ]
 }

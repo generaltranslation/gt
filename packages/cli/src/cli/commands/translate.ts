@@ -6,12 +6,12 @@ import {
   runDownloadWorkflow,
 } from '../../workflows/download.js';
 import { createFileMapping } from '../../formats/files/fileMapping.js';
-import copyFile from '../../fs/copyFile.js';
-import flattenJsonFiles from '../../utils/flattenJsonFiles.js';
-import localizeStaticUrls from '../../utils/localizeStaticUrls.js';
-import localizeRelativeAssets from '../../utils/localizeRelativeAssets.js';
-import processAnchorIds from '../../utils/processAnchorIds.js';
-import localizeStaticImports from '../../utils/localizeStaticImports.js';
+import { copyFile } from '../../fs/copyFile.js';
+import { flattenJsonFiles } from '../../utils/flattenJsonFiles.js';
+import { localizeStaticUrls } from '../../utils/localizeStaticUrls.js';
+import { localizeRelativeAssets } from '../../utils/localizeRelativeAssets.js';
+import { processAnchorIds } from '../../utils/processAnchorIds.js';
+import { localizeStaticImports } from '../../utils/localizeStaticImports.js';
 import { postprocessMintlify } from '../../formats/files/postprocess/mintlify.js';
 import { keepUntranslatedPagePaths } from '../../formats/files/postprocess/keepUntranslatedPagePaths.js';
 import { BranchData } from '../../types/branch.js';

@@ -8,7 +8,7 @@ const generate = generateModule.default || generateModule;
 import * as t from '@babel/types';
 import fs from 'node:fs';
 import { parse } from '@babel/parser';
-import addGTIdentifierToSyntaxTree from './addGTIdentifierToSyntaxTree.js';
+import { addGTIdentifierToSyntaxTree } from './addGTIdentifierToSyntaxTree.js';
 import {
   warnHasUnwrappedExpressionSync,
   warnNestedTComponent,

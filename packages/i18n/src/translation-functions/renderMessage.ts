@@ -10,7 +10,7 @@ import {
 import { formatDiagnosticErrorDetails } from 'generaltranslation/diagnostics';
 import { getI18nConfig } from '../i18n-config/singleton-operations';
 import { createGtI18nDiagnostic } from '../logs/diagnostics';
-import logger from '../logs/logger';
+import { logger } from '../logs/logger';
 import { createBoundedHashCache } from '../utils/boundedHashCache';
 import type { LookupOptions } from './types/options';
 

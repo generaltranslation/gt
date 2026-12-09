@@ -76,7 +76,7 @@ vi.mock('../../utils/splitMintlifyLanguageRefs.js', () => ({
   splitMintlifyLanguageRefs: vi.fn(),
 }));
 vi.mock('../../utils/sharedStaticAssets.js', () => ({
-  default: vi.fn(),
+  processSharedStaticAssets: vi.fn(),
   mirrorAssetsToLocales: vi.fn(),
 }));
 vi.mock('../../console/displayTranslateSummary.js', () => ({
