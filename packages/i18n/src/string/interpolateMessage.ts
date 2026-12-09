@@ -1,10 +1,10 @@
-import type {
-  TranslationOptions,
-  NormalizedLookupOptions,
-} from '../translation-functions/types/options';
+import type { NormalizedLookupOptions } from '../translation-functions/types/options';
+import {
+  getI18nConfig,
+  isI18nConfigInitialized,
+} from '../i18n-config/singleton-operations';
 import { formatCutoff } from './formatCutoff';
 import { interpolateIcuMessage } from './interpolateIcuMessage';
-import { interpolateStringMessage } from './interpolateStringMessage';
 import type { StringFormat } from '@generaltranslation/format';
 
 /**
@@ -34,10 +34,15 @@ export function interpolateMessage({
     const fallback =
       target === source && options.$locale === sourceOptions.$locale
         ? undefined
-        : () =>
+        : (targetLocale: string) =>
             // The same variable is often missing from both: keep the reader's language.
-            routeInterpolation(source, sourceOptions, () =>
-              formatCutoff(target, options.$maxChars, options.$locale)
+            routeInterpolation(
+              source,
+              sourceOptions,
+              () => formatCutoff(target, options.$maxChars, targetLocale),
+              sourceOptions.$locale === options.$locale
+                ? targetLocale
+                : undefined
             );
     return routeInterpolation(target, options, fallback);
   }
@@ -51,23 +56,49 @@ export function interpolateMessage({
 // ----- HELPERS ----- //
 
 /**
- * Route to appropriate formatting function
+ * Route to appropriate formatting function. `locale` is the resolved code of
+ * `options.$locale`, when the caller already has it.
  */
 function routeInterpolation(
   content: string,
-  options: TranslationOptions,
-  fallback?: () => string
+  options: InterpolationOptions,
+  fallback?: (locale: string) => string,
+  locale?: string
 ): string {
-  switch (options.$format ?? 'STRING') {
-    case 'ICU':
-      return interpolateIcuMessage(content, options, fallback);
+  switch (options.$format) {
+    case 'ICU': {
+      if (!content) return content;
+      const config = isI18nConfigInitialized() ? getI18nConfig() : undefined;
+      return interpolateIcuMessage(
+        content,
+        options,
+        locale ??
+          (config
+            ? config.resolveCanonicalLocale(options.$locale)
+            : options.$locale),
+        config?.timeZone,
+        fallback
+      );
+    }
     case 'I18NEXT':
     case 'STRING':
-      return interpolateStringMessage(content, options);
+      if (options.$maxChars === undefined) return content;
+      return formatCutoff(
+        content,
+        options.$maxChars,
+        locale ?? resolveFormattingLocale(options.$locale)
+      );
     default:
       // e.g. $format: 'NONE'
       return content;
   }
+}
+
+/** The code Intl formats `locale` in: its custom mapping's code, once GT is set up. */
+function resolveFormattingLocale(locale: string): string {
+  return isI18nConfigInitialized()
+    ? getI18nConfig().resolveCanonicalLocale(locale)
+    : locale;
 }
 
 function getSourceOptions(

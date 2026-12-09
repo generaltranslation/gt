@@ -29,7 +29,10 @@ export class AsyncConditionStore implements ScopedConditionStoreInterface {
    * TODO: should this be a static function
    * */
   run<T>(locale: string, callback: () => T): T {
-    return this.store.run({ locale: resolveLocale(locale) }, callback);
+    return this.store.run(
+      { locale: getI18nConfig().resolveSupportedLocale(locale) },
+      callback
+    );
   }
 
   getLocale(): string {
@@ -37,16 +40,12 @@ export class AsyncConditionStore implements ScopedConditionStoreInterface {
     if (!store) {
       if (process.env.NODE_ENV === 'production') {
         console.warn(OUTSIDE_SCOPE_MESSAGE);
-        return resolveLocale();
+        return getI18nConfig().getDefaultLocale();
       }
       throw new Error(OUTSIDE_SCOPE_MESSAGE);
     }
-    return resolveLocale(store.locale);
+    return store.locale;
   }
 
   setLocale = (_locale: string): void => {};
-}
-
-function resolveLocale(locale?: string): string {
-  return getI18nConfig().resolveSupportedLocale(locale);
 }

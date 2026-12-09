@@ -24,6 +24,7 @@ import {
 } from '@generaltranslation/react-core/hooks';
 import {
   getGT,
+  getI18nConfig,
   getMessages,
   getReactI18nCache,
   getTranslationsSnapshot,
@@ -729,6 +730,60 @@ describe('GTProvider without translations', () => {
 
     await render({ locale: 'de' });
     expect(shown()).toBe('de:Speichern');
+  });
+
+  it.each([{}, { locale: 'de-AT' }])(
+    'matches the locale it renders only when that locale changes, given %o',
+    async (props) => {
+      await render(props);
+      const resolveSupportedLocale = vi.spyOn(
+        getI18nConfig(),
+        'resolveSupportedLocale'
+      );
+
+      await render(props);
+      await render(props);
+
+      expect(shown()).toBe('de:Speichern');
+      expect(resolveSupportedLocale).not.toHaveBeenCalled();
+    }
+  );
+
+  it('does not match its locale prop again when the store changes', async () => {
+    await render({ locale: 'de-AT' });
+    const resolveSupportedLocale = vi.spyOn(
+      getI18nConfig(),
+      'resolveSupportedLocale'
+    );
+
+    const changed = changeLocale('es');
+    await loading('es');
+    await finish('es');
+    await act(async () => changed);
+
+    expect(shown()).toBe('de:Speichern');
+    expect(resolveSupportedLocale).not.toHaveBeenCalledWith('de-AT');
+  });
+
+  it('loads the configured locale of a server-rendered provider outside it, which keeps its own', async () => {
+    function OuterLocale() {
+      return <b>{useLocale()} </b>;
+    }
+    await act(async () => {
+      root.render(
+        <GTProvider locale='fr-CA' translations={{ 'fr-CA': {} }}>
+          <OuterLocale />
+          <GTProvider fallback={<Fallback />}>
+            <Probe />
+          </GTProvider>
+        </GTProvider>
+      );
+    });
+    await loading('fr');
+    await finish('fr');
+
+    expect(shown()).toBe('fr-CA fr:Enregistrer');
+    expect(getLocale()).toBe('fr-CA');
   });
 
   it('loads a locale whose alias is the name of a property every object has', async () => {

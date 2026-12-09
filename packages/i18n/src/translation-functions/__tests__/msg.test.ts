@@ -452,6 +452,20 @@ describe('msg', () => {
     expect(mSource(cut)).toBe('ab……');
   });
 
+  it('mSource returns literal text without formatting it, and resolves the locale once to cut it', () => {
+    expect(() => mSource('Save')).toThrow(/before it has been initialized/);
+    const config = initializeI18nConfig({
+      defaultLocale: 'brand-ja',
+      locales: ['brand-ja'],
+      customMapping: { 'brand-ja': { code: 'ja' } },
+    });
+    const resolve = vi.spyOn(config, 'resolveCanonicalLocale');
+    expect(mSource('Save {name}')).toBe('Save {name}');
+    expect(resolve).not.toHaveBeenCalled();
+    expect(mSource(msg({ maxChars: 4 })`abcdef`)).toBe('ab……');
+    expect(resolve.mock.calls).toEqual([['brand-ja']]);
+  });
+
   it('createMessages reads a custom lookupTranslation', () => {
     initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr'] });
     const lookupTranslation = vi.fn(() => 'Enregistrer');
