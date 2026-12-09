@@ -1,6 +1,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import {
+  cpSync,
   existsSync,
   mkdtempSync,
   readFileSync,
@@ -249,7 +250,11 @@ const generated = mkdtempSync(join(tmpdir(), 'gt-generate-'));
 const output = join(generated, '[locale].json');
 writeFileSync(
   join(generated, 'gt.config.json'),
-  JSON.stringify({ defaultLocale: 'en', files: { gt: { output } } })
+  JSON.stringify({
+    defaultLocale: 'en',
+    src: ['app', 'static-route'].map((dir) => `${dir}/**/*.{js,jsx,ts,tsx}`),
+    files: { gt: { output } },
+  })
 );
 execFileSync(
   join(root, 'node_modules/.bin/gt'),
