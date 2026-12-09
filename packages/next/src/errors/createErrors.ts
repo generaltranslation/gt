@@ -158,7 +158,7 @@ export const nextInternalUnavailableWarning = (id: string) =>
 export const unreadableClientReferenceManifestWarning = (file: string) =>
   createGtNextPluginDiagnostic({
     severity: 'Warning',
-    whatHappened: `experimentalSplitTranslations could not read the client reference manifest ${file}`,
+    whatHappened: `experimentalSplitTranslations could not read which chunks each page loads from the client reference manifest ${file}`,
     wayOut:
       'Translations are sent from the root layout instead of with each page',
   });

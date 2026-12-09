@@ -23,7 +23,6 @@ export {
   Currency,
   DateTime,
   Derive,
-  GTProvider,
   GtInternalTranslateJsx,
   GtInternalVar,
   T,
@@ -35,6 +34,7 @@ export {
   RelativeTime,
   Var,
 } from 'gt-react';
+export { GTProvider } from './provider/SeededGTProvider';
 
 // ===== Hooks ===== //
 export {

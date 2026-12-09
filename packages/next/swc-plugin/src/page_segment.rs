@@ -1,5 +1,6 @@
 use crate::ast::function_body;
 use serde::Deserialize;
+use std::collections::HashSet;
 use swc_core::common::{SyntaxContext, DUMMY_SP};
 use swc_core::ecma::visit::{Visit, VisitWith};
 use swc_core::ecma::{ast::*, atoms::Atom};
@@ -14,7 +15,7 @@ pub struct PageSegmentsConfig {
   /// The App Router directory from the project directory: `app` or `src/app`.
   pub app_dir: String,
   /// The page files of the app directory from the project directory.
-  pub pages: Vec<String>,
+  pub pages: HashSet<String>,
   /// The `pageExtensions` of the Next.js config.
   pub page_extensions: Vec<String>,
   /// Starts the `id` of every `GtSegment`, so the build step finds the pages
@@ -75,9 +76,9 @@ fn page_id_from_project(relative: &str, config: &PageSegmentsConfig) -> Option<S
 /// The id of a page file of the App Router, as Turbopack names its entry:
 /// `app/` and its path in the app directory, without the extension.
 pub fn page_id(filename: &str, cwd: &str, config: &PageSegmentsConfig) -> Option<String> {
-  project_relative_path(filename, &config.root, cwd)
-    .filter(|relative| config.pages.contains(relative))
-    .and_then(|relative| page_id_from_project(&relative, config))
+  let relative = project_relative_path(filename, &config.root, cwd)?;
+  let id = page_id_from_project(&relative, config)?;
+  config.pages.contains(&relative).then_some(id)
 }
 
 /// The file name as the plugin receives it, with `/` separators and without
@@ -1057,7 +1058,7 @@ mod tests {
         PageSegmentsConfig {
           root: "/repo".to_string(),
           app_dir: "src/app".to_string(),
-          pages: vec!["src/app/page.tsx".to_string()],
+          pages: HashSet::from(["src/app/page.tsx".to_string()]),
           page_extensions: vec!["tsx".to_string(), "mdx".to_string()],
           id_prefix: "gt-next-page:".to_string(),
         }

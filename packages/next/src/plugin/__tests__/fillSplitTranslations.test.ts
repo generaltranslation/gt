@@ -903,9 +903,9 @@ describe('fillSplitTranslations by page', () => {
 const p0 = "/_next/static/chunks/", p1 = "server/chunks/ssr/", p2 = "static/chunks/";
 const s = [p0+"root.js",p0+"orders.js",p1+"orders.js",p2+"root.css",p2+"root.js",p2+"orders.js",p2+"orders-lazy.js"];
 const r = (...a) => { const parts = []; for (let i = 0; i < a.length; i += 2) parts.push(s.slice(a[i], a[i] + a[i + 1])); return parts.length === 1 ? parts[0] : [].concat(...parts); };
-const l = [[s[0],s[1]],[s[2]],[],[{"path":s[3],"inlined":false}],[s[4]]];
+const l = [[s[0],s[1]],[s[2]],[],[{"path":s[3],"inlined":false}]];
 const e = (id, chunks, async = false) => ({ id, name: "*", chunks, async }), n = (id, chunks, async) => ({ "*": e(id, chunks, async) });
-const m = {"moduleLoading":{"prefix":""},"clientModules":{"[project]/apps/web/app/orders/orders-client.tsx":e(60077,l[0])},"ssrModuleMapping":{"60077":n(66974,l[1])},"edgeSSRModuleMapping":{},"rscModuleMapping":{"60077":n(27570,l[2])},"edgeRscModuleMapping":{},"entryCSSFiles":{"[project]/apps/web/app/layout":l[3],"[project]/apps/web/app/orders/page":l[3]},"entryJSFiles":{"[project]/apps/web/app/layout":l[4],"[project]/apps/web/app/orders/page":r(4,3)}};
+const m = {"moduleLoading":{"prefix":""},"clientModules":{"[project]/apps/web/app/orders/orders-client.tsx":e(60077,l[0])},"ssrModuleMapping":{"60077":n(66974,l[1])},"edgeSSRModuleMapping":{},"rscModuleMapping":{"60077":n(27570,l[2])},"edgeRscModuleMapping":{},"entryCSSFiles":{"[project]/apps/web/app/layout":l[3],"[project]/apps/web/app/orders/page":l[3]},"entryJSFiles":{"[project]/apps/web/app/layout":[s[4]],"[project]/apps/web/app/orders/page":r(4,3)}};
 (globalThis.__RSC_MANIFEST ??= {})["/orders/page"] = m;
 })();
 `;
@@ -935,6 +935,19 @@ const m = {"moduleLoading":{"prefix":""},"clientModules":{"[project]/apps/web/ap
       warn.mockRestore();
     }
   );
+
+  it('fails the build on a GtSegment that no page key of a manifest in the compact form of next@16.5.1 names', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    write(ORDERS_MANIFEST, COMPACT_MANIFEST);
+    write(
+      'server/chunks/ssr/helper.js',
+      segment('app/orders/page', 'app/orders/page')
+    );
+    expect(fill).toThrow(
+      /server\/chunks\/ssr\/helper\.js wraps app\/orders\/page as a page, but it is no page of this build/
+    );
+    warn.mockRestore();
+  });
 
   it('when a client reference manifest has no entries, as under webpack, fails the build on its GtSegments and places nothing without them', () => {
     write(
