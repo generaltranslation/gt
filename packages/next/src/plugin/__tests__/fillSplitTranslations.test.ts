@@ -672,6 +672,18 @@ describe('fillSplitTranslations by page', () => {
     }
   );
 
+  // Trimmed from what next@16.5.1 with Turbopack writes for the /orders page.
+  const COMPACT_MANIFEST = `(() => {
+const p0 = "/_next/static/chunks/", p1 = "server/chunks/ssr/", p2 = "static/chunks/";
+const s = [p0+"root.js",p0+"orders.js",p1+"orders.js",p2+"root.css",p2+"root.js",p2+"orders.js",p2+"orders-lazy.js"];
+const r = (...a) => { const parts = []; for (let i = 0; i < a.length; i += 2) parts.push(s.slice(a[i], a[i] + a[i + 1])); return parts.length === 1 ? parts[0] : [].concat(...parts); };
+const l = [[s[0],s[1]],[s[2]],[],[{"path":s[3],"inlined":false}],[s[4]]];
+const e = (id, chunks, async = false) => ({ id, name: "*", chunks, async }), n = (id, chunks, async) => ({ "*": e(id, chunks, async) });
+const m = {"moduleLoading":{"prefix":""},"clientModules":{"[project]/apps/web/app/orders/orders-client.tsx":e(60077,l[0])},"ssrModuleMapping":{"60077":n(66974,l[1])},"edgeSSRModuleMapping":{},"rscModuleMapping":{"60077":n(27570,l[2])},"edgeRscModuleMapping":{},"entryCSSFiles":{"[project]/apps/web/app/layout":l[3],"[project]/apps/web/app/orders/page":l[3]},"entryJSFiles":{"[project]/apps/web/app/layout":l[4],"[project]/apps/web/app/orders/page":r(4,3)}};
+(globalThis.__RSC_MANIFEST ??= {})["/orders/page"] = m;
+})();
+`;
+
   it.each([
     [
       'with an object that is not JSON',
@@ -682,27 +694,38 @@ describe('fillSplitTranslations by page', () => {
       (code: string) => code.replace(/\};$/, ''),
     ],
     ['that assigns no manifest', () => ''],
-    [
-      'without entries, as under webpack',
-      () =>
-        `globalThis.__RSC_MANIFEST = globalThis.__RSC_MANIFEST || {};\nglobalThis.__RSC_MANIFEST["/orders/page"] = {"clientModules":{}};`,
-    ],
+    ['in the compact form of next@16.5.1', () => COMPACT_MANIFEST],
   ])(
-    'when one client reference manifest is %s, fails the build on its GtSegments and places nothing without them',
+    'when one client reference manifest is %s, warns that it cannot be read and places nothing',
     (_name, edit) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       write(ORDERS_MANIFEST, edit(read(ORDERS_MANIFEST)));
-      expect(fill).toThrow(/no page of this build/);
-      for (const file of [
-        'server/chunks/ssr/home.js',
-        ORDERS_SERVER,
-        'server/chunks/ssr/cart.js',
-      ]) {
-        write(file, '');
-      }
       fill();
       expect(read(PAGE_HASHES)).toBe(placed());
+      expect(warn).toHaveBeenCalledOnce();
+      expect(warn.mock.calls[0][0]).toContain(
+        `client reference manifest ${path.normalize(ORDERS_MANIFEST)}`
+      );
+      warn.mockRestore();
     }
   );
+
+  it('when a client reference manifest has no entries, as under webpack, fails the build on its GtSegments and places nothing without them', () => {
+    write(
+      ORDERS_MANIFEST,
+      `globalThis.__RSC_MANIFEST = globalThis.__RSC_MANIFEST || {};\nglobalThis.__RSC_MANIFEST["/orders/page"] = {"clientModules":{}};`
+    );
+    expect(fill).toThrow(/no page of this build/);
+    for (const file of [
+      'server/chunks/ssr/home.js',
+      ORDERS_SERVER,
+      'server/chunks/ssr/cart.js',
+    ]) {
+      write(file, '');
+    }
+    fill();
+    expect(read(PAGE_HASHES)).toBe(placed());
+  });
 
   it('reads every route of a client reference manifest that holds two', () => {
     const cartManifest =

@@ -11,7 +11,10 @@ import {
 } from '../provider/splitTranslationsPlaceholders';
 import { fillCompiledFile } from './fillCompiledFile';
 import { createGtNextPluginDiagnostic } from '../errors/diagnostics';
-import { runtimeHashedClientTWarning } from '../errors/createErrors';
+import {
+  runtimeHashedClientTWarning,
+  unreadableClientReferenceManifestWarning,
+} from '../errors/createErrors';
 import {
   findStaticRoutes,
   mayRenderStatically,
@@ -188,7 +191,12 @@ function readRouteManifests(distDir: string): RouteManifest[] | undefined {
     const manifests = parseClientReferenceManifests(
       fs.readFileSync(file, 'utf8')
     );
-    if (!manifests) return undefined;
+    if (!manifests) {
+      console.warn(
+        unreadableClientReferenceManifestWarning(path.relative(distDir, file))
+      );
+      return undefined;
+    }
     for (const [route, manifest] of Object.entries(manifests)) {
       routes.push({ file, route, manifest });
     }
@@ -331,11 +339,9 @@ function placePageHashes(
   filesByHash: Map<string, string[]>
 ): Map<string, string[]> {
   const routes = readRouteManifests(distDir);
-  const pageIds = routes
-    ? findPageIds(routes, pageSegments.pageExtensions)
-    : new Map<string, string>();
-  checkSegments(segments, routes ?? [], pageIds);
   if (!routes) return new Map();
+  const pageIds = findPageIds(routes, pageSegments.pageExtensions);
+  checkSegments(segments, routes, pageIds);
   // A static page is rendered once, so its seed cannot follow the request's
   // locale.
   const staticRoutes = findStaticRoutes(pageSegments);
