@@ -19,7 +19,7 @@
   "devDependencies": {
     "@vitejs/plugin-vue": "6.1.0",
     "gt": "workspace:*",
-    "typescript": "5.9.3",
+    "typescript": "catalog:",
     "vite": "8.4.0"
   }
 }

@@ -24,7 +24,7 @@
     "gt": "workspace:*",
     "svelte": "^5.59.2",
     "svelte-check": "^4.7.9",
-    "typescript": "^6.0.0",
+    "typescript": "catalog:",
     "vite": "^8.4.0"
   }
 }

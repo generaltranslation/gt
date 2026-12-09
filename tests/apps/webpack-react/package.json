@@ -23,7 +23,7 @@
     "html-webpack-plugin": "^5.6.8",
     "style-loader": "^4.0.0",
     "ts-loader": "^9.6.2",
-    "typescript": "^5",
+    "typescript": "catalog:",
     "webpack": "^5.113.0",
     "webpack-cli": "^7.3.1",
     "webpack-dev-server": "^6.1.0"

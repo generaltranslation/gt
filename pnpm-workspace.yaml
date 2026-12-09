@@ -46,7 +46,7 @@ catalog:
   # CJS declaration builds (sxzz/rolldown-plugin-dts#379, #381) and breaks react-core's .d.ts names.
   tsdown: 0.23.5
   tslib: ^2.9.1
-  typescript: ^5.9.2
+  typescript: npm:@typescript/typescript6@^6.0.2
   valibot: ^1.5.0
   vitest: ^5.1.2
 
