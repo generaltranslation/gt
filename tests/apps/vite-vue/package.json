@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "gt-vue": "workspace:*",
-    "vue": "3.5.40"
+    "vue": "3.5.46"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "6.0.8",

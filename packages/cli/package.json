@@ -133,7 +133,7 @@
     "chalk": "^5.4.1",
     "commander": "^12.1.0",
     "dotenv": "^16.4.5",
-    "enhanced-resolve": "^5.18.3",
+    "enhanced-resolve": "^5.27.1",
     "esbuild-wasm": "^0.27.7",
     "fast-glob": "^3.3.3",
     "fast-json-stable-stringify": "^2.1.0",
@@ -162,7 +162,7 @@
     "unified": "^11.0.5",
     "unist-util-visit": "^5.0.0",
     "valibot": "catalog:",
-    "yaml": "^2.8.0"
+    "yaml": "^2.9.1"
   },
   "peerDependencies": {
     "typescript": ">=5.0.0"

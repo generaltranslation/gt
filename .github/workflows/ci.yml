@@ -213,7 +213,7 @@ jobs:
   test-vue-versions:
     strategy:
       matrix:
-        vue: ['3.3.13', '3.5.40']
+        vue: ['3.3.13', '3.5.46']
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code

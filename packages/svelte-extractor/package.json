@@ -72,6 +72,6 @@
     "@generaltranslation/icu": "workspace:*",
     "fast-glob": "^3.3.3",
     "generaltranslation": "workspace:*",
-    "magic-string": "^1.4.3"
+    "magic-string": "^1.4.5"
   }
 }
