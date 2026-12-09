@@ -73,7 +73,7 @@
     "@types/node": "catalog:",
     "@types/picomatch": "^4.0.3",
     "@volar/language-core": "^2.4.31",
-    "@vue/compiler-dom": "^3.5.40",
+    "@vue/compiler-dom": "^3.5.46",
     "@vue/language-core": "^3.3.14",
     "@vue/language-plugin-pug": "^3.3.14",
     "content-tag": "^4.3.0",

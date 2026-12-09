@@ -1,8 +1,5 @@
 import { extname } from 'node:path';
-import {
-  init as initModuleLexer,
-  parse as parseModuleImports,
-} from 'es-module-lexer';
+import { parse as parseModuleImports } from 'es-module-lexer/minimal';
 import type { ParserPlugin } from '@babel/parser';
 import type { SFCBlock, TemplateCompiler } from '#vue-compiler-sfc';
 import type { RootNode } from '@vue/compiler-dom';
@@ -204,7 +201,6 @@ async function recoverMalformedModuleReferences(
   languages: ReadonlySet<StandaloneProbeLanguage>,
   localModules: LocalModuleResolver
 ): Promise<{ hasProvenance: boolean; preamble: string }> {
-  await initModuleLexer;
   let imports: ReturnType<typeof parseModuleImports>[0];
   try {
     [imports] = parseModuleImports(sourceCode);

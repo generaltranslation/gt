@@ -14,6 +14,7 @@ import {
   VITE_CONFIG_EXTENSIONS,
   VITE_CONFIG_FILES,
 } from '../config/configFiles.js';
+import { isNeverReassigned } from '../bindings.js';
 
 const traverse = traverseModule.default || traverseModule;
 
@@ -612,7 +613,11 @@ function collectAnalysisContext(ast: t.File): {
         const binding = specifierPath.scope.getBinding(
           specifierPath.node.local.name
         );
-        if (!binding || !binding.constant || hasDirectMemberMutation(binding)) {
+        if (
+          !binding ||
+          !isNeverReassigned(binding) ||
+          hasDirectMemberMutation(binding)
+        ) {
           continue;
         }
         const importedName =
@@ -684,7 +689,11 @@ function registerRequireBinding(
   const idPath = variablePath.get('id');
   if (idPath.isIdentifier()) {
     const binding = idPath.scope.getBinding(idPath.node.name);
-    if (!binding || !binding.constant || hasDirectMemberMutation(binding)) {
+    if (
+      !binding ||
+      !isNeverReassigned(binding) ||
+      hasDirectMemberMutation(binding)
+    ) {
       return;
     }
     registerHelperBinding(helpers, source, '*', binding);
@@ -700,7 +709,11 @@ function registerRequireBinding(
       : valuePath;
     if (!importedName || !localPath.isIdentifier()) continue;
     const binding = localPath.scope.getBinding(localPath.node.name);
-    if (binding?.constant && !hasDirectMemberMutation(binding)) {
+    if (
+      !!binding &&
+      isNeverReassigned(binding) &&
+      !hasDirectMemberMutation(binding)
+    ) {
       registerHelperBinding(helpers, source, importedName, binding);
     }
   }
@@ -1604,7 +1617,7 @@ function resolveImmutableBinding(
   if (
     !binding ||
     binding.kind !== 'const' ||
-    !binding.constant ||
+    !isNeverReassigned(binding) ||
     binding.constantViolations.length > 0 ||
     !binding.path.isVariableDeclarator() ||
     hasDirectMemberMutation(binding) ||
@@ -1777,7 +1790,7 @@ function isSafeConfigBinding(
   if (seen.has(binding)) return true;
   if (
     binding.kind !== 'const' ||
-    !binding.constant ||
+    !isNeverReassigned(binding) ||
     binding.constantViolations.length > 0
   ) {
     return false;

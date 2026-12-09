@@ -116,11 +116,11 @@
   "homepage": "https://generaltranslation.com/",
   "description": "CLI tool for AI-powered i18n",
   "dependencies": {
-    "@babel/generator": "^7.25.7",
-    "@babel/parser": "^7.25.7",
-    "@babel/plugin-transform-react-jsx": "^7.25.9",
-    "@babel/traverse": "^7.25.7",
-    "@babel/types": "^7.25.7",
+    "@babel/generator": "^7.29.16",
+    "@babel/parser": "^7.29.15",
+    "@babel/plugin-transform-react-jsx": "^7.29.7",
+    "@babel/traverse": "^7.29.16",
+    "@babel/types": "^7.29.15",
     "@clack/prompts": "^1.9.0",
     "@generaltranslation/api": "workspace:*",
     "@generaltranslation/auth": "workspace:*",
@@ -133,7 +133,7 @@
     "chalk": "^5.4.1",
     "commander": "^14.0.3",
     "dotenv": "^17.4.2",
-    "enhanced-resolve": "^5.18.3",
+    "enhanced-resolve": "^5.27.1",
     "esbuild-wasm": "^0.27.7",
     "fast-glob": "^3.3.3",
     "fast-json-stable-stringify": "^2.1.0",
@@ -162,7 +162,7 @@
     "unified": "^11.0.5",
     "unist-util-visit": "^5.2.0",
     "valibot": "catalog:",
-    "yaml": "^2.8.0"
+    "yaml": "^2.9.1"
   },
   "peerDependencies": {
     "typescript": ">=5.0.0"

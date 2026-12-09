@@ -115,7 +115,7 @@
     "gt-i18n": "workspace:*"
   },
   "devDependencies": {
-    "@babel/core": "^7.28.4",
+    "@babel/core": "^7.29.16",
     "@types/babel__core": "^7.20.5",
     "@types/node": "catalog:",
     "@types/react": "^19.3.3",
