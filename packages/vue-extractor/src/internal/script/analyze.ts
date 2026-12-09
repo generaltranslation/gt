@@ -3085,15 +3085,17 @@ function collectNamespaceRestMemberCandidates(
   const exports: TemplateKnownValue[] =
     namespace.source === 'gt-vue'
       ? [
-          ...[...COMPONENT_IMPORTS].map(
-            (name): TemplateKnownValue => ({ type: 'component', name })
-          ),
+          ...[...COMPONENT_IMPORTS].map((name): TemplateKnownValue => ({
+            type: 'component',
+            name,
+          })),
           { type: 'string', kind: 'msg' },
           { type: 'string', kind: 't' },
         ]
-      : [...VUE_BUILTIN_IMPORTS].map(
-          (name): TemplateKnownValue => ({ type: 'vue-builtin', name })
-        );
+      : [...VUE_BUILTIN_IMPORTS].map((name): TemplateKnownValue => ({
+          type: 'vue-builtin',
+          name,
+        }));
   return exports
     .filter((entry) => {
       const name =

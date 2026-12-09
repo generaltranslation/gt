@@ -757,13 +757,11 @@ function parseJSXElement({
 
   // Only proceed if it's <T> ...
   // TODO: i don't think this condition is needed anymore
-  if (
-    !(
-      name.type === 'JSXIdentifier' &&
-      (originalName === TRANSLATION_COMPONENT ||
-        originalName === INTERNAL_TRANSLATION_COMPONENT)
-    )
-  ) {
+  if (!(
+    name.type === 'JSXIdentifier' &&
+    (originalName === TRANSLATION_COMPONENT ||
+      originalName === INTERNAL_TRANSLATION_COMPONENT)
+  )) {
     return;
   }
 

@@ -485,7 +485,7 @@ function sortByLocaleOrder(
     const remainingItems = [...itemsWithLocale];
 
     for (const localeValue of localeOrderValues) {
-      for (let i = 0; i < remainingItems.length; ) {
+      for (let i = 0; i < remainingItems.length;) {
         const entry = remainingItems[i];
         if (entry.localeValue === localeValue) {
           orderedItems.push(entry.item);

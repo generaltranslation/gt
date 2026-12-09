@@ -456,7 +456,7 @@ export function renderImportedFiles(
       .map((key) => places.get(key)!)
       .sort((a, b) => a - b);
     const needed = [keys.length > others.length ? 1 : 0];
-    for (let first = 0; first < others.length; ) {
+    for (let first = 0; first < others.length;) {
       let last = first;
       while (others[last + 1] === others[last] + 1) last++;
       needed.push(others[first], last - first + 1);

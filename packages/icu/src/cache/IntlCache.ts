@@ -6,9 +6,9 @@ type Constructor = new (...args: any[]) => object;
  * `getCanonicalLocales`. Read from the `lib` in use, which may lack some.
  */
 type IntlConstructors = {
-  [K in keyof typeof Intl as (typeof Intl)[K] extends Constructor
-    ? K
-    : never]: (typeof Intl)[K];
+  [
+    K in keyof typeof Intl as (typeof Intl)[K] extends Constructor ? K : never
+  ]: (typeof Intl)[K];
 };
 
 /**

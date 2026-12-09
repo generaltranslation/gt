@@ -279,18 +279,16 @@ describe('GlobeBanner', () => {
 
   it('prints a progress bar that finishes before landing in order', async () => {
     const { banner, stream, terminal } = setup();
-    const bar = banner.progress(
-      (): ProgressResult => ({
-        start: (msg) => void stream.write(`bar: ${msg}\n`),
-        advance: () => {},
-        message: () => {},
-        stop: (msg) => void stream.write(`bar done: ${msg}\n`),
-        cancel: () => {},
-        error: () => {},
-        clear: () => {},
-        isCancelled: false,
-      })
-    );
+    const bar = banner.progress((): ProgressResult => ({
+      start: (msg) => void stream.write(`bar: ${msg}\n`),
+      advance: () => {},
+      message: () => {},
+      stop: (msg) => void stream.write(`bar done: ${msg}\n`),
+      cancel: () => {},
+      error: () => {},
+      clear: () => {},
+      isCancelled: false,
+    }));
     bar.start('Downloading');
     bar.stop('No files to download');
     stream.write('Done!\n');

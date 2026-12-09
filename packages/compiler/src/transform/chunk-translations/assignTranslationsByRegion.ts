@@ -277,7 +277,7 @@ function indexGraph(graph: RegionGraph): IndexedGraph {
     if (!entries.has(start)) return;
     const pending = [start];
     seen[start] = entry;
-    for (let module = pending.pop(); module !== undefined; ) {
+    for (let module = pending.pop(); module !== undefined;) {
       if (loadOf[module] !== -1) pages[loadOf[module]].push(entry);
       for (const edges of [imports[module], dynamicImports[module]]) {
         for (const next of edges) {
@@ -428,7 +428,7 @@ function findDominators(
     }
     return first;
   };
-  for (let isSettled = false; !isSettled; ) {
+  for (let isSettled = false; !isSettled;) {
     isSettled = true;
     for (let at = count - 1; at >= 0; at--) {
       const load = order[at];
@@ -514,7 +514,7 @@ function findRegions(graph: RegionGraph) {
   // The loads that can only run after each load
   const beneath = new Uint32Array(loads.length * words);
   for (let load = 0; load < loads.length; load++) {
-    for (let above = dominators[load]; above !== -1; ) {
+    for (let above = dominators[load]; above !== -1;) {
       setBit(beneath, above * words, load);
       above = dominators[above];
     }
