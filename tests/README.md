@@ -70,21 +70,22 @@ emitted chunks map back to their file, line and column.
 `next-app-router` checks gt-next's experimental `experimentalSplitTranslations`
 option with its own script (`scripts/check.mjs`), which needs no browser: it
 builds the app with the SWC compiler without the option under Turbopack, and
-with it under Turbopack (also with `hoistThreshold: 3`, and with the
-`force-static` route of `static-route/` copied into the app) and under webpack,
+with it under Turbopack (also with the `force-static` route of
+`static-route/` copied into the app) and under webpack,
 starts each build and requests `/`, `/orders` (and `/slot` when copied) in
 French, and `/orders` as a `<Link>` on `/` navigates to it. It checks that every
 `<T>` and `useGT()` message of both pages renders in French, that no payload
 carries a second locale, that the RSC payload carries every translation without
 the option and every one but those only server components render with it, and
 that the navigation leaves the root layout's translations out. Under Turbopack
-with the option, it checks that the translations only one page's client
-component uses travel with that page, in its render and in the navigation, while
-those both pages use stay with the root layout (with `hoistThreshold: 3`, they
-travel with both pages instead), as does a message the orders page renders on
-the server that a `t` passed to a client component in another file also builds,
-and that with the `force-static` route copied in, `/` and `/orders` still place
-theirs while the client `<T>` of its parallel route comes from the root layout:
+with the option, it checks that the translations a page's client components use
+travel with that page, in its render and in the navigation, that those both
+pages use travel with each of them, that the one the layout of `/orders` uses
+travels with that layout in its own seed, that a message the orders page
+renders on the server that a `t` passed to a client component in another file
+also builds stays with the root layout, and that with the `force-static` route
+copied in, `/` and `/orders` still send theirs while the client `<T>` of its
+parallel route comes from the root layout:
 
 ```bash
 pnpm --filter gt-test-next-app-router check

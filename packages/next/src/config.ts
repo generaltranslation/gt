@@ -44,10 +44,7 @@ import {
   turboConfigStable,
 } from './plugin/getStableNextVersionInfo';
 import { distDir, nodeRequire } from './plugin/nodeCompat';
-import {
-  defaultHoistThreshold,
-  fillSplitTranslations,
-} from './plugin/fillSplitTranslations';
+import { fillSplitTranslations } from './plugin/fillSplitTranslations';
 import type { PageSegments } from './plugin/layoutDynamic';
 import { PAGE_ID_PREFIX } from './provider/splitTranslationsPlaceholders';
 import { validateCompiler } from './config-dir/utils/validateCompiler';
@@ -179,22 +176,37 @@ function getTurbopackRoot(nextConfig: NextConfig): string | undefined {
     : findRootDir?.(process.cwd());
 }
 
-// The SWC plugin wraps only these files: Turbopack names files from a root
-// that Next.js or a deployment adapter can still change after this runs.
-function findPageFiles({ appDir, pageExtensions }: PageSegments): string[] {
-  const read = (directory: string): string[] =>
-    fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-      const file = path.posix.join(directory, entry.name);
-      if (entry.isDirectory()) {
-        return entry.name.startsWith('_') ? [] : read(file);
-      }
-      return pageExtensions.some(
-        (extension) => entry.name === `page.${extension}`
-      )
-        ? [file]
-        : [];
-    });
-  return read(appDir);
+// The SWC plugin wraps only these files, the pages and the layouts below a
+// root layout, whose GTProvider sends the root set: Turbopack names files from
+// a root that Next.js or a deployment adapter can still change after this runs.
+function findSegmentFiles({ appDir, pageExtensions }: PageSegments): string[] {
+  const read = (directory: string, belowLayout: boolean): string[] => {
+    const entries = fs.readdirSync(directory, { withFileTypes: true });
+    const named = (name: string) =>
+      entries
+        .filter(
+          (entry) =>
+            !entry.isDirectory() &&
+            pageExtensions.some(
+              (extension) => entry.name === `${name}.${extension}`
+            )
+        )
+        .map((entry) => path.posix.join(directory, entry.name));
+    const layouts = named('layout');
+    return [
+      ...named('page'),
+      ...(belowLayout ? layouts : []),
+      ...entries.flatMap((entry) =>
+        entry.isDirectory() && !entry.name.startsWith('_')
+          ? read(
+              path.posix.join(directory, entry.name),
+              belowLayout || layouts.length > 0
+            )
+          : []
+      ),
+    ];
+  };
+  return read(appDir, false);
 }
 
 function isThenable(value: unknown): value is PromiseLike<NextConfig> {
@@ -776,10 +788,6 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     props.experimentalSplitTranslations,
     mergedExperimentalCompilerOptions
   );
-  const { hoistThreshold = defaultHoistThreshold } =
-    typeof props.experimentalSplitTranslations === 'object'
-      ? props.experimentalSplitTranslations
-      : {};
   // experimental.turbo is deprecated in next@15.3.0.
   // Check for experimental.turbo. If we write to turbopack field, experimental fields will be ignored.
   // Yet, if there are other resolveAlias fields, we don't want to be ignored either.
@@ -815,7 +823,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
       pageSegments: {
         ...pageSegments,
         root: turbopackRoot,
-        pages: findPageFiles(pageSegments),
+        pages: findSegmentFiles(pageSegments),
         idPrefix: PAGE_ID_PREFIX,
       },
     }),
@@ -851,8 +859,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
         pageSegments && {
           ...pageSegments,
           appDir: path.resolve(metadata.projectDir, pageSegments.appDir),
-        },
-        hoistThreshold
+        }
       );
       await userCompiler.runAfterProductionCompile?.(metadata);
     },

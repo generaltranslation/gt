@@ -20,6 +20,8 @@ const CLIENT_T = '99a780efcbb529ab';
 const ORDERS_SERVER_T = '6862956fa8dc0a94';
 const ORDERS_CLIENT_T = '229506742cacee12';
 const SHARED_T = '07f79b1e4ceebb32';
+// A client <T> of the layout of /orders.
+const ORDERS_LAYOUT_T = '7e80559c41c7a4bf';
 // Hashed in a client component of /, and read at runtime by a msg() that only
 // the browser build of a client component of /orders holds.
 const USE_GT = 'dcec2ca4a53c4f6c';
@@ -67,7 +69,7 @@ const NAVIGATION_FROM_HOME = {
   'Next-Url': '/',
 };
 
-function build(bundler, split, hoistThreshold = '') {
+function build(bundler, split) {
   rmSync(distDir, { recursive: true, force: true });
   execFileSync(
     process.execPath,
@@ -79,7 +81,6 @@ function build(bundler, split, hoistThreshold = '') {
         ...process.env,
         CHECK_COMPILER: 'swc',
         CHECK_SPLIT: String(split),
-        CHECK_HOIST_THRESHOLD: String(hoistThreshold),
       },
     }
   );
@@ -222,6 +223,7 @@ check(
     CLIENT_T,
     ORDERS_SERVER_T,
     ORDERS_CLIENT_T,
+    ORDERS_LAYOUT_T,
     SHARED_T,
     USE_GT,
     ORDERS_USE_GT,
@@ -238,18 +240,17 @@ if (failed) process.exit(1);
 
 const summary = [];
 try {
-  for (const [bundler, split, hoistThreshold, withStaticRoute] of [
+  for (const [bundler, split, withStaticRoute] of [
     ['turbopack', false],
     ['turbopack', true],
-    ['turbopack', true, 3],
-    ['turbopack', true, '', true],
+    ['turbopack', true, true],
     ['webpack', true],
   ]) {
     rmSync(staticRoute, { recursive: true, force: true });
     if (withStaticRoute) {
       cpSync(join(root, 'static-route'), staticRoute, { recursive: true });
     }
-    build(bundler, split, hoistThreshold);
+    build(bundler, split);
     const [home, orders, navigation, staticPage] = await withServer((request) =>
       Promise.all([
         request('/').then(readPage),
@@ -259,11 +260,10 @@ try {
       ])
     );
     const name = `${bundler}, split ${split ? 'on' : 'off'}${
-      hoistThreshold ? `, hoistThreshold ${hoistThreshold}` : ''
-    }${withStaticRoute ? ', with a force-static route' : ''}`;
-    const byPage = split && bundler === 'turbopack';
-    // Placed with each page that uses it below the threshold.
-    const shared = hoistThreshold > 2 ? [SHARED_T, SHARED_USE_GT] : [];
+      withStaticRoute ? ', with a force-static route' : ''
+    }`;
+    const bySegment = split && bundler === 'turbopack';
+    const shared = [SHARED_T, SHARED_USE_GT];
 
     check(
       `${name}: every payload carries one locale`,
@@ -298,6 +298,7 @@ try {
       [
         ORDERS_SERVER_T,
         ORDERS_CLIENT_T,
+        ORDERS_LAYOUT_T,
         SHARED_T,
         ORDERS_USE_GT,
         ORDERS_SAVE,
@@ -317,13 +318,16 @@ try {
       `${name}: / sends ${
         !split
           ? 'every translation'
-          : byPage
-            ? 'every translation but those only servers render and those only the client components of /orders render'
+          : bySegment
+            ? 'every translation but those only servers render and those only the client components of /orders and its layout render'
             : 'every translation but those only servers render'
       }`,
       same(
         home.sent,
-        catalogWithout(...serverOnly, ...(byPage ? ordersOwn : []))
+        catalogWithout(
+          ...serverOnly,
+          ...(bySegment ? [...ordersOwn, ORDERS_LAYOUT_T] : [])
+        )
       ),
       `sent ${home.sent.join(', ')}`
     );
@@ -334,36 +338,30 @@ try {
     );
     check(
       `${name}: / and a navigation from it to /orders send every client message of /orders`,
-      [...ordersOwn, SHARED_T, SHARED_USE_GT, SHIPPED].every(
+      [...ordersOwn, ORDERS_LAYOUT_T, ...shared, SHIPPED].every(
         (hash) =>
           home.rootSet.includes(hash) || navigation.seeds.flat().includes(hash)
       )
     );
-    if (byPage) {
+    if (bySegment) {
       check(
-        `${name}: / seeds the translations only its client component uses`,
-        !home.rootSet.includes(CLIENT_T) &&
+        `${name}: / seeds the translations its client components use, and the root sends none of them`,
+        ![CLIENT_T, ...shared].some((hash) => home.rootSet.includes(hash)) &&
           same(home.seeds.flat(), [CLIENT_T, ...shared]),
         `root ${home.rootSet.join(', ')}; seeds ${home.seeds.join(' | ')}`
       );
       check(
-        `${name}: /orders and a navigation to it seed the translations only its client component uses`,
-        !orders.rootSet.includes(ORDERS_CLIENT_T) &&
-          same(orders.seeds.flat(), [...ordersOwn, ...shared]) &&
-          same(navigation.seeds.flat(), [...ordersOwn, ...shared]),
+        `${name}: /orders and a navigation to it seed the translations of its layout and of its page, each in its own seed`,
+        [orders, navigation].every(
+          ({ rootSet, seeds }) =>
+            ![...ordersOwn, ORDERS_LAYOUT_T, ...shared].some((hash) =>
+              rootSet.includes(hash)
+            ) &&
+            seeds.length === 2 &&
+            seeds.some((seed) => same(seed, [ORDERS_LAYOUT_T])) &&
+            seeds.some((seed) => same(seed, [...ordersOwn, ...shared]))
+        ),
         `seeds ${orders.seeds.join(' | ')}; navigation seeds ${navigation.seeds.join(' | ')}`
-      );
-      check(
-        shared.length
-          ? `${name}: both pages seed the translations they both use, and the root does not send them`
-          : `${name}: the root sends the translations both pages use, and no seed does`,
-        [home, orders].every(({ rootSet, seeds }) =>
-          [SHARED_T, SHARED_USE_GT].every(
-            (hash) =>
-              rootSet.includes(hash) === !shared.length &&
-              seeds.flat().includes(hash) === !!shared.length
-          )
-        )
       );
       check(
         `${name}: the root sends the translations a message built at runtime can read, and no seed does`,
@@ -375,7 +373,7 @@ try {
       );
     } else {
       check(
-        `${name}: seeds no page`,
+        `${name}: seeds no page or layout`,
         [home, orders, navigation].every(({ seeds }) => !seeds.length)
       );
     }

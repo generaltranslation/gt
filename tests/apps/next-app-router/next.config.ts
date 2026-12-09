@@ -8,16 +8,13 @@ const nextConfig: NextConfig = {
   },
 };
 
-// scripts/check.mjs sets CHECK_COMPILER, CHECK_SPLIT and CHECK_HOIST_THRESHOLD
-// to build with experimentalSplitTranslations, which needs a compiler.
+// scripts/check.mjs sets CHECK_COMPILER and CHECK_SPLIT to build with
+// experimentalSplitTranslations, which needs a compiler.
 const compiler = process.env.CHECK_COMPILER;
-const hoistThreshold = Number(process.env.CHECK_HOIST_THRESHOLD);
 
 export default withGTConfig(nextConfig, {
   ...((compiler === 'swc' || compiler === 'babel') && {
     experimentalCompilerOptions: { type: compiler },
   }),
-  experimentalSplitTranslations:
-    process.env.CHECK_SPLIT === 'true' &&
-    (hoistThreshold ? { hoistThreshold } : true),
+  experimentalSplitTranslations: process.env.CHECK_SPLIT === 'true',
 });
