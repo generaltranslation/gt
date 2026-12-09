@@ -25,7 +25,8 @@ const withheldHashes = new Set([
 
 /**
  * The translations without those of the messages only server components
- * render, and without those a page sends with its own client components.
+ * render, and without those a page or layout sends with its own client
+ * components.
  */
 export function getClientTranslations<Translation>(
   translations: Record<string, Translation>

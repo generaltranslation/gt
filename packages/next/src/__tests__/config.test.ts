@@ -60,7 +60,6 @@ vi.mock('../plugin/nodeCompat', async (importOriginal) => {
 const mockFillSplitTranslations = vi.hoisted(() => vi.fn());
 
 vi.mock('../plugin/fillSplitTranslations', () => ({
-  defaultHoistThreshold: 2,
   fillSplitTranslations: mockFillSplitTranslations,
 }));
 
@@ -589,15 +588,10 @@ describe('withGTConfig', () => {
         'experimentalSplitTranslations: Invalid type',
       ],
       [
-        'an unknown experimentalSplitTranslations key',
+        'an object experimentalSplitTranslations',
         { experimentalSplitTranslations: { enabled: true } },
-        'experimentalSplitTranslations.enabled: Invalid key',
+        'experimentalSplitTranslations: Invalid type',
       ],
-      ...[1, 2.5, '3'].map((hoistThreshold) => [
-        `a hoistThreshold of ${JSON.stringify(hoistThreshold)}`,
-        { experimentalSplitTranslations: { hoistThreshold } },
-        'experimentalSplitTranslations',
-      ]),
     ])('rejects %s in withGTConfig() props', (_case, props, issue) => {
       expect(() => withGTConfig({}, props as never)).toThrow(
         'gt-next (plugin) Error: The withGTConfig() configuration is invalid'
@@ -1328,15 +1322,13 @@ describe('withGTConfig', () => {
       expect(appHook).toHaveBeenCalledWith(metadata);
       expect(mockFillSplitTranslations).toHaveBeenCalledWith(
         '/app/.next',
-        undefined,
-        2
+        undefined
       );
       expect(ran).toEqual(['gt-next', 'app']);
     });
 
     it.each([
       ['on with true', true, undefined, true],
-      ['on with an object', { hoistThreshold: 3 }, undefined, true],
       ['off with false', false, undefined, false],
       ['off when left out', undefined, undefined, false],
       ['off with GT_SPLIT_TRANSLATIONS=true alone', undefined, 'true', false],
@@ -1460,8 +1452,7 @@ describe('withGTConfig', () => {
           expect(result).not.toHaveProperty('outputFileTracingRoot');
           expect(mockFillSplitTranslations).toHaveBeenCalledWith(
             '/app/.next',
-            undefined,
-            2
+            undefined
           );
           expect(warnings()).toEqual([expect.stringContaining(id)]);
         }
@@ -1485,19 +1476,15 @@ describe('withGTConfig', () => {
             pageExtensions: ['tsx', 'ts', 'jsx', 'js'],
             idPrefix: PAGE_ID_PREFIX,
           });
-          expect(mockFillSplitTranslations).toHaveBeenCalledWith(
-            '/app/.next',
-            {
-              appDir: path.resolve('/app', appDir),
-              pageExtensions: ['tsx', 'ts', 'jsx', 'js'],
-            },
-            2
-          );
+          expect(mockFillSplitTranslations).toHaveBeenCalledWith('/app/.next', {
+            appDir: path.resolve('/app', appDir),
+            pageExtensions: ['tsx', 'ts', 'jsx', 'js'],
+          });
           expect(warnings()).toEqual([]);
         }
       );
 
-      it('passes the SWC plugin the page files of the app directory, outside private folders', () => {
+      it('passes the SWC plugin the pages and the layouts below a root layout, outside private folders', () => {
         mockExistingFiles('app');
         const entry = (name: string, directory = false) => ({
           name,
@@ -1508,10 +1495,18 @@ describe('withGTConfig', () => {
             entry('page.tsx'),
             entry('layout.tsx'),
             entry('orders', true),
+            entry('(shop)', true),
             entry('_lib', true),
           ],
-          'app/orders': [entry('page.mdx'), entry('page.jsx')],
-          'app/_lib': [entry('page.ts')],
+          'app/orders': [
+            entry('page.mdx'),
+            entry('page.jsx'),
+            entry('layout.tsx'),
+            entry('error.tsx'),
+          ],
+          'app/(shop)': [entry('cart', true)],
+          'app/(shop)/cart': [entry('layout.js')],
+          'app/_lib': [entry('page.ts'), entry('layout.tsx')],
         };
         vi.mocked(fs.readdirSync).mockImplementation(
           ((directory: string) =>
@@ -1519,7 +1514,12 @@ describe('withGTConfig', () => {
         );
 
         expect(pageSegmentsOf(withGTConfig({}, on))).toMatchObject({
-          pages: ['app/page.tsx', 'app/orders/page.jsx'],
+          pages: [
+            'app/page.tsx',
+            'app/orders/page.jsx',
+            'app/orders/layout.tsx',
+            'app/(shop)/cart/layout.js',
+          ],
         });
       });
 
@@ -1589,21 +1589,6 @@ describe('withGTConfig', () => {
         expect(result.turbopack?.root).toBe('/b');
       });
 
-      it('passes a hoistThreshold to the build step', async () => {
-        mockExistingFiles('app');
-
-        const result = withGTConfig(
-          {},
-          withDefaultLocale({
-            ...swc,
-            experimentalSplitTranslations: { hoistThreshold: 5 },
-          })
-        );
-        await hookOf(result)!(metadata);
-
-        expect(mockFillSplitTranslations.mock.calls[0][2]).toBe(5);
-      });
-
       it('passes the pageExtensions of the Next.js config to the SWC plugin', () => {
         mockExistingFiles('app');
 
@@ -1630,8 +1615,7 @@ describe('withGTConfig', () => {
           expect(pageSegmentsOf(result)).toBeUndefined();
           expect(mockFillSplitTranslations).toHaveBeenCalledWith(
             '/app/.next',
-            undefined,
-            2
+            undefined
           );
           expect(warnings()).toEqual([]);
         }
@@ -1658,8 +1642,7 @@ describe('withGTConfig', () => {
           expect(pageSegmentsOf(result)).toBeUndefined();
           expect(mockFillSplitTranslations).toHaveBeenCalledWith(
             '/app/.next',
-            undefined,
-            2
+            undefined
           );
           expect(warnings()).toEqual([]);
         }
