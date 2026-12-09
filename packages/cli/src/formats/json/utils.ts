@@ -162,7 +162,7 @@ export function getSourceObjectOptionsArray(
   return { identifyingLocaleProperty, localeKeyJsonPath };
 }
 
-export function getSourceObjectOptionsObject(
+function getSourceObjectOptionsObject(
   defaultLocale: string,
   sourceObjectPointer: string,
   sourceObjectOptions: SourceObjectOptions

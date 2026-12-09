@@ -21,9 +21,6 @@ const config: KnipConfig = {
   rules: {
     // Catalog entries are also consumed by the ignored workspaces.
     catalog: 'off',
-    // Existing findings; raise each type to error once it reaches zero.
-    exports: 'warn',
-    types: 'warn',
   },
   workspaces: {
     '.': {

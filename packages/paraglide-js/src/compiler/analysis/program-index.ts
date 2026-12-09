@@ -35,7 +35,7 @@ export type Variable = {
 };
 
 /** `variable` is undefined for a global. */
-export type Reference = { variable: Variable | undefined; isRead: boolean };
+type Reference = { variable: Variable | undefined; isRead: boolean };
 
 export type Variables = {
   /** By name. */

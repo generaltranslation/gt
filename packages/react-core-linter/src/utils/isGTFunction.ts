@@ -4,7 +4,6 @@ import {
   GTLibrary,
   T_COMPONENT_NAME,
   VARIABLE_COMPONENT_NAMES,
-  PLURAL_COMPONENT_NAME,
   SELECT_COMPONENT_NAME,
   BRANCH_COMPONENT_NAMES,
   DERIVE_COMPONENT_NAME,
@@ -57,7 +56,7 @@ function getIdentifierName(
   return null;
 }
 
-export function isGTFunction({
+function isGTFunction({
   context,
   node,
   libs,
@@ -164,19 +163,6 @@ export function isBranchComponent({
     node,
     libs,
     targetName: SELECT_COMPONENT_NAME,
-  });
-}
-
-export function isPluralComponent({
-  context,
-  node,
-  libs,
-}: Omit<IsGTFunctionOptions, 'targetName'>): boolean {
-  return isGTFunction({
-    context,
-    node,
-    libs,
-    targetName: PLURAL_COMPONENT_NAME,
   });
 }
 

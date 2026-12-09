@@ -56,7 +56,7 @@ export type ModuleHost = {
 };
 
 /** A function's sites, read as they are reached: see `SiteList`. */
-export type CallSites = Iterable<SiteHandle> & {
+type CallSites = Iterable<SiteHandle> & {
   /** The sites in the function's own module. */
   readonly own: readonly SiteHandle[];
 };

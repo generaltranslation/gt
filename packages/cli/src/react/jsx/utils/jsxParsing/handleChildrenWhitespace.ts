@@ -46,7 +46,7 @@ const hasNonJsxWhitespace = (str: string) => {
   return false;
 };
 
-export function trimJsxStringChild(child: string) {
+function trimJsxStringChild(child: string) {
   if (!child.includes('\n') && !child.includes('\r')) {
     return child;
   }

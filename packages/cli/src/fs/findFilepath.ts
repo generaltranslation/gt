@@ -22,10 +22,7 @@ export default function findFilepath(
  * @param {string} errorMessage - The error message to throw if no paths are found.
  * @returns {string[]} - The resolved file paths.
  */
-export function findFilepaths(
-  paths: string[],
-  errorMessage: string = ''
-): string[] {
+function findFilepaths(paths: string[], errorMessage: string = ''): string[] {
   const resolvedPaths: string[] = [];
   for (const possiblePath of paths) {
     if (fs.existsSync(possiblePath)) {
@@ -54,22 +51,6 @@ export function getRelativePath(file: string, srcDirectory: string): string {
 }
 
 /**
- * Find a file in a directory based on a wildcard pattern.
- * @param {string} filePattern - The wildcard pattern to search for.
- * @param {string} file - The file to search for.
- * @returns {string} - The path to the file.
- */
-export function findFile(filePattern: string, file: string): string {
-  // Handle wildcard pattern by replacing the wildcard with the file parameter
-  const resolvedPath = filePattern.replace(/\*/, file);
-
-  if (fs.existsSync(resolvedPath) && fs.statSync(resolvedPath).isFile()) {
-    return fs.readFileSync(resolvedPath, 'utf8');
-  }
-  return '';
-}
-
-/**
  * Read a file and return the contents.
  * @param {string} filePath - The path to the file to read.
  * @returns {string} - The contents of the file.
@@ -90,24 +71,6 @@ export function readFile(filePath: string): string {
 export function readBinaryFileBase64(filePath: string): string {
   if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
     return fs.readFileSync(filePath).toString('base64');
-  }
-  return '';
-}
-
-/**
- * Find a file in a directory.
- * @param {string} dir - The directory to search in.
- * @param {string} file - The file to search for.
- * @returns {string} - The path to the file.
- */
-export function findFileInDir(dir: string, file: string): string {
-  const resolvedPath = path.join(dir, file);
-  try {
-    if (fs.existsSync(resolvedPath)) {
-      return fs.readFileSync(resolvedPath, 'utf8');
-    }
-  } catch (error) {
-    logger.error('Error finding file in directory: ' + String(error));
   }
   return '';
 }

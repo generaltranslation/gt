@@ -34,7 +34,7 @@ const FORMAT = 1;
  * Past it, the section would weigh on the lock file's reviews and merges: it
  * is kept in `FALLBACK_FILE` instead, which a CI cache can restore.
  */
-export const MAX_LOCK_BYTES = 2_000_000;
+const MAX_LOCK_BYTES = 2_000_000;
 export const FALLBACK_FILE = 'node_modules/.cache/paraglide-usage-context.json';
 
 /**

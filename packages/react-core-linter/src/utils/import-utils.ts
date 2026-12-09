@@ -32,7 +32,7 @@ export function getGTImportDecls(
  * matching `componentName`. Returns the specifier (which carries the local
  * alias) or undefined.
  */
-export function findImportedSpecifier(
+function findImportedSpecifier(
   gtImportDecls: TSESTree.ImportDeclaration[],
   componentName: string
 ): TSESTree.ImportSpecifier | undefined {

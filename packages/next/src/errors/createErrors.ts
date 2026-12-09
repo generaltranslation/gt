@@ -6,27 +6,6 @@ import {
 } from './diagnostics';
 import { BABEL_PLUGIN_SUPPORT, SWC_PLUGIN_SUPPORT } from '../plugin/constants';
 
-export const remoteTranslationsError = createGtNextDiagnostic({
-  severity: 'Error',
-  whatHappened: 'Remote translations could not be loaded',
-  fix: 'Check your project ID, API key, and network connection, then try again',
-  wayOut: 'Source content will render as a fallback',
-});
-
-export const customLoadTranslationsError = (locale: string = '') =>
-  createGtNextDiagnostic({
-    severity: 'Error',
-    whatHappened: `Locally stored translations could not be loaded${locale ? ` for "${locale}"` : ''}`,
-    fix: 'If you use loadTranslations(), make sure it returns translations for the requested locale',
-  });
-
-export const customLoadDictionaryWarning = (locale: string = '') =>
-  createGtNextDiagnostic({
-    severity: 'Warning',
-    whatHappened: `The local dictionary could not be loaded${locale ? ` for "${locale}"` : ''}`,
-    fix: 'If you use loadDictionary(), make sure it returns a dictionary for the requested locale',
-  });
-
 export const createUnresolvedNextVersionError = (error: Error) =>
   createGtNextDiagnostic({
     severity: 'Error',
@@ -41,13 +20,6 @@ export const createUnresolvedReactVersionError = (error: Error) =>
     whatHappened: 'The installed React version could not be resolved',
     fix: 'Check that react is installed in this project',
     details: error.message,
-  });
-
-export const createDictionarySubsetError = (id: string, functionName: string) =>
-  createGtNextDiagnostic({
-    severity: 'Error',
-    whatHappened: `${functionName} with id "${id}" could not read a valid dictionary subtree`,
-    fix: 'Make sure the id maps to the correct subroute of the dictionary',
   });
 
 export const unresolvedLoadDictionaryBuildError = (path: string) =>

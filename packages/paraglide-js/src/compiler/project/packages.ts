@@ -183,7 +183,7 @@ async function dependencyDirectories(
 }
 
 /** `node_modules/<name>` in `from` or a directory above it (pnpm's store layout too). */
-export async function findPackage(
+async function findPackage(
   from: string,
   name: string
 ): Promise<string | undefined> {

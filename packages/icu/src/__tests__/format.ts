@@ -9,8 +9,7 @@ import {
 } from '../index';
 import { formatIcu as formatString, type FormatIcuOptions } from '../parser';
 
-export const hostTimeZone = new Intl.DateTimeFormat().resolvedOptions()
-  .timeZone;
+const hostTimeZone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 export function formatMessageTree(
   tree: MessageTree,

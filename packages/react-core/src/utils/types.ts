@@ -6,7 +6,7 @@ import type {
 import type { GTConfig } from 'generaltranslation';
 import React from 'react';
 
-export type InjectionType = 'automatic' | 'manual';
+type InjectionType = 'automatic' | 'manual';
 
 /** What `addGTIdentifier()` records on an element of a `<T>`'s children. */
 export type GTTag = {
@@ -44,7 +44,7 @@ export type TranslatedElement = {
   d?: GTProp;
   c?: TranslatedChildren;
 };
-export type TranslatedChild = TranslatedElement | string | Variable;
+type TranslatedChild = TranslatedElement | string | Variable;
 export type TranslatedChildren = TranslatedChild | TranslatedChild[];
 
 export type RelativeTimeFormatOptions = Intl.RelativeTimeFormatOptions & {
@@ -73,7 +73,4 @@ export type RenderVariable = ({
   locales: string[];
 }) => React.ReactNode;
 
-export type Translations = {
-  [hash: string]: TranslatedChildren | null;
-};
 export type RenderMethod = NonNullable<GTConfig['renderSettings']>['method'];

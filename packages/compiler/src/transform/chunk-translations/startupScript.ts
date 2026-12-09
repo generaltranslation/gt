@@ -5,7 +5,7 @@ import { defaultLocaleCookieName } from 'gt-i18n/internal/cookies';
 import { CHUNK_TRANSLATIONS_GLOBAL } from './resolveChunkTranslations';
 
 /** What the startup script is given; `ChunkTranslationsState` in gt-react. */
-export type StartupState = {
+type StartupState = {
   /** The URL the build's files are served from */
   b: string;
   /**
@@ -126,7 +126,7 @@ function getFilterBits(key: string, size: number, probes: number): number[] {
  * without holding every key: base64 of its bits. It answers yes for every
  * key given here and, rarely, for another.
  */
-export function createKeyFilter(keys: string[]): string {
+function createKeyFilter(keys: string[]): string {
   const bytes = new Uint8Array(
     Math.max(
       MIN_FILTER_BYTES,

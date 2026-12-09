@@ -20,7 +20,7 @@ import { SELECT_COMPONENT_VALUE_PROPERTY } from '../../utils/branching-utils.js'
 
 const VALID_JSX_PROP_NAME = /^[a-zA-Z_$][a-zA-Z0-9_$-]*$/;
 
-export type BranchInfo = {
+type BranchInfo = {
   branchExpr: string;
   propName: string;
   swap: boolean;
@@ -31,7 +31,7 @@ export type BranchInfo = {
  * For equality comparisons, uses the comparison value as the prop name.
  * For negation, flips the swap flag so consequent/alternate are swapped.
  */
-export function extractBranchInfo(
+function extractBranchInfo(
   test: TSESTree.Expression,
   sourceCode: SourceCode
 ): BranchInfo {
@@ -90,7 +90,7 @@ export function extractBranchInfo(
  * Formats an expression as a JSX prop value string.
  * String values become "value", JSX/Select become {<element/>}.
  */
-export function formatAsPropValue(
+function formatAsPropValue(
   expr: TSESTree.Expression,
   branchTag: string,
   sourceCode: SourceCode
@@ -118,7 +118,7 @@ const RAW_JSX_TEXT = /^[^\s{}<>&]( *[^\s{}<>&])*$/;
  * A string becomes raw text when JSX reads that text back as the same
  * string, JSX passes through, and anything else, null included, is {expr}.
  */
-export function formatAsChildren(
+function formatAsChildren(
   expr: TSESTree.Expression,
   branchTag: string,
   sourceCode: SourceCode

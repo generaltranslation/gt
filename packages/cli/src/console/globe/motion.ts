@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
-export type BannerMode = 'animate' | 'static' | 'text';
+type BannerMode = 'animate' | 'static' | 'text';
 
 export type BannerDecision = {
   mode: BannerMode;
@@ -18,11 +18,11 @@ export type BannerStream = {
   columns?: number;
 };
 
-export const GLOBE_COLUMNS = 50;
+const GLOBE_COLUMNS = 50;
 // The animation redraws a 26-line block (globe and status line) by moving the
 // cursor up over it, so the block and the cursor's line must fit on screen.
 // The header and command output print after the globe lands and need no room.
-export const MIN_ANIMATED_ROWS = 30;
+const MIN_ANIMATED_ROWS = 30;
 const OS_CHECK_TIMEOUT_MS = 300;
 
 const isSet = (value: string | undefined): value is string =>
@@ -31,7 +31,7 @@ const isOn = (value: string | undefined) =>
   isSet(value) && !/^(0|false|no|off)$/i.test(value);
 
 /** The user-level settings file: $XDG_CONFIG_HOME/gt/config.json. */
-export function getUserConfigPath(env: NodeJS.ProcessEnv = process.env) {
+function getUserConfigPath(env: NodeJS.ProcessEnv = process.env) {
   // XDG Base Directory spec: relative XDG_* values are invalid and ignored.
   const configHome = env.XDG_CONFIG_HOME;
   return path.join(
@@ -61,7 +61,7 @@ function userConfigTurnsAnimationOff(env: NodeJS.ProcessEnv): boolean {
 }
 
 /** Reads the OS "Reduce motion" setting where that is cheap (macOS, GNOME). */
-export function systemReducesMotion(
+function systemReducesMotion(
   platform: NodeJS.Platform = process.platform
 ): boolean {
   const read = (command: string, args: string[]) => {
@@ -130,7 +130,7 @@ export function readProcessGroups(
  * (`gt … &`) must not animate: switching the terminal to raw mode stops it
  * with SIGTTOU, and it would draw over whatever the user is typing.
  */
-export function isForegroundProcess(
+function isForegroundProcess(
   platform: NodeJS.Platform = process.platform
 ): boolean {
   const groups = readProcessGroups(platform);

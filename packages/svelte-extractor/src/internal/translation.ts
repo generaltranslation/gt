@@ -815,9 +815,7 @@ function getSnippetName(node: SvelteNode): string | undefined {
 }
 
 /** Returns the attribute's value when it is a compile-time string. */
-export function getStaticString(
-  attribute: SvelteAttribute
-): string | undefined {
+function getStaticString(attribute: SvelteAttribute): string | undefined {
   const { value } = attribute;
   if (value === true) return undefined;
   if (Array.isArray(value)) {
@@ -940,7 +938,7 @@ function applyReplacements(
 }
 
 /** Whether a fragment subtree contains a component resolving to `kind`. */
-export function containsComponent(
+function containsComponent(
   value: unknown,
   bindings: GTBindings,
   kind: GTComponentKind

@@ -15,7 +15,7 @@ type NodeWithParentBody = t.Node & {
   };
 };
 
-export function determineModuleType(ast: ParseResult<t.File>) {
+function determineModuleType(ast: ParseResult<t.File>) {
   let isESM = false;
   traverse(ast, {
     ImportDeclaration() {
@@ -39,7 +39,7 @@ export type ImportItem =
       source: string;
     };
 
-export function generateImports(
+function generateImports(
   needsImport: ImportItem[],
   isESM: boolean,
   importMap: Record<string, { name: string; source: string }>
@@ -244,7 +244,7 @@ export function generateImportMap(ast: ParseResult<t.File>, pkg: string) {
   return { initialImports, importAlias };
 }
 
-export function insertImports(
+function insertImports(
   ast: ParseResult<t.File>,
   importNodes: (t.ImportDeclaration | t.VariableDeclaration)[]
 ) {

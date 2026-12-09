@@ -268,7 +268,7 @@ export type UncoveredChunkMessage = {
 };
 
 /** How many uncovered messages findUncoveredChunkMessages returns at most. */
-export const MAX_UNCOVERED_CHUNK_MESSAGES = 100;
+const MAX_UNCOVERED_CHUNK_MESSAGES = 100;
 
 /**
  * Replays every load of a build against the files the build is about to
