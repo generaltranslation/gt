@@ -24,7 +24,6 @@ const config: KnipConfig = {
     // Existing findings; raise each type to error once it reaches zero.
     dependencies: 'warn',
     devDependencies: 'warn',
-    unlisted: 'warn',
     exports: 'warn',
     types: 'warn',
   },
@@ -33,8 +32,6 @@ const config: KnipConfig = {
       project: ['**!', '!tests/seeds/**'],
       // CI runs it from the ignored tests/apps/cli-test-app workspace.
       ignoreBinaries: ['gt'],
-      // Run by tsdown through `withPackageChecks` in tsdown.preset.mts.
-      ignoreDependencies: ['@arethetypeswrong/core', 'publint'],
     },
     'packages/*': packageWorkspace,
     'packages/api': {
@@ -45,6 +42,11 @@ const config: KnipConfig = {
       ...packageProject,
       // Standalone binary entries used by scripts/build-exe.sh and scripts/prepare-binary-release.js.
       entry: ['src/bin/bin-{entry,main}.ts!'],
+    },
+    'packages/next': {
+      ...packageProject,
+      // Next.js aliases it to its own compiled copy in every bundling layer, so gt-next leaves it external.
+      ignoreDependencies: ['server-only'],
     },
     'packages/paraglide-js': {
       ...packageProject,

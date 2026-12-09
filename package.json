@@ -75,6 +75,7 @@
     "postcss": "^8.5.19",
     "publint": "^0.3.25",
     "size-limit": "^12.1.0",
+    "tsdown": "catalog:",
     "turbo": "^2.5.3",
     "tslib": "catalog:",
     "typescript": "catalog:",
