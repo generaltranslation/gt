@@ -32,12 +32,14 @@ export function parseSizeLimitOutput(text, label) {
   return entries;
 }
 
-// size-limit reports a negative size, with `passed: true`, for an entry whose path matches no file.
+// size-limit reports a path that matches no file as a negative size without its limit; a tiny file that exists can also measure negative but keeps its limit.
+const unmatched = (entry) => entry.size < 0 && entry.sizeLimit === undefined;
+
 const measured = (entry) =>
-  entry !== undefined && entry.size >= 0 ? entry.size : undefined;
+  entry !== undefined && !unmatched(entry) ? entry.size : undefined;
 
 function problem(entry) {
-  if (entry.size < 0) return 'no file matched';
+  if (unmatched(entry)) return 'no file matched';
   if (entry.passed !== false) return undefined;
   return typeof entry.sizeLimit === 'number'
     ? `over ${formatBytes(entry.sizeLimit)} limit`
@@ -90,7 +92,10 @@ export function renderSizeReport(rows) {
   const unchanged = rows.length - shown.length;
   const lines = [SIZE_REPORT_HEADING, ''];
   if (shown.length === 0) {
-    lines.push(`No bundle size changes across ${rows.length} entries.`, '');
+    lines.push(
+      `No bundle size changes across ${rows.length} ${rows.length === 1 ? 'entry' : 'entries'}.`,
+      ''
+    );
     return lines.join('\n');
   }
   lines.push('| Path | Size | Change |', '| - | -: | -: |');

@@ -11,7 +11,14 @@ import {
   SIZE_REPORT_HEADING,
 } from '../size-report.mjs';
 
-const entry = (name, size, passed = true) => ({ name, size, passed });
+const entry = (name, size, passed = true) => ({
+  name,
+  size,
+  passed,
+  sizeLimit: 100000,
+});
+
+const unmatched = (name) => ({ name, size: -16, passed: true });
 
 describe('renderSizeReport', () => {
   it('lists only entries whose size changed and counts the rest', () => {
@@ -73,19 +80,30 @@ describe('renderSizeReport', () => {
     [
       'an entry whose path matches no file',
       [entry('gone', 21923)],
-      [entry('gone', -16)],
+      [unmatched('gone')],
       '| gone | — | — ⛔ no file matched |',
     ],
     [
       'a new entry whose path matches no file',
       [],
-      [entry('typo', -16)],
+      [unmatched('typo')],
       '| typo | — | — ⛔ no file matched |',
     ],
   ])('keeps %s and fails', (_, base, head, row) => {
     const rows = compareSizes(base, head);
     expect(renderSizeReport(rows)).toContain(row);
     expect(rows.some((current) => current.problem)).toBe(true);
+  });
+
+  it('passes a matched file that measures negative after the esbuild overhead', () => {
+    const shim = [entry('shim', -15)];
+    const rows = compareSizes(shim, shim);
+    expect(rows).toEqual([
+      { name: 'shim', base: -15, head: -15, problem: undefined },
+    ]);
+    expect(renderSizeReport(rows)).toContain(
+      'No bundle size changes across 1 entry.'
+    );
   });
 
   it('marks a change too small to round as under 0.01%', () => {
