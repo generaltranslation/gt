@@ -524,7 +524,9 @@ jobs:
             gh api --method POST "repos/$REPO/issues/$PR_NUMBER/comments" -F "body=@$report" > /dev/null
           fi
 
+  # Required check. A job skipped because a dependency failed counts as passing, so this always runs and fails instead.
   run-tests:
+    if: ${{ always() }}
     needs:
       [
         lint,
@@ -537,6 +539,11 @@ jobs:
       ]
     runs-on: ubuntu-latest
     steps:
+      - name: Fail when a required job did not succeed
+        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: |
+          echo 'Required job results: ${{ toJSON(needs.*.result) }}'
+          exit 1
       - run: echo "All tests passed"
 
   preview:
