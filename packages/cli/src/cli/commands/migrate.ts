@@ -579,8 +579,10 @@ function writeTranslationFiles(
           continue;
         }
       } else if (
-        recorded?.postProcessHash &&
-        recorded.postProcessHash !== hashStringSync(local)
+        recorded?.postProcessHash
+          ? recorded.postProcessHash !== hashStringSync(local)
+          : // A file gt-lock.json does not record, such as one an earlier `gt migrate --no-upload` wrote, may hold edits.
+            !recorded && local !== content
       ) {
         replaced.push(filePath);
       }

@@ -618,6 +618,21 @@ describe('handleMigrate', () => {
     expect(readOutput('fr')).toBe('current fr');
   });
 
+  it('reports replacing edits to a file an earlier --no-upload run wrote', async () => {
+    createProject();
+    const settings = createSettings({ locales: ['fr'] } as Partial<Settings>);
+    await handleMigrate({ upload: false } as never, settings, library);
+    writeOutput('fr', 'corrected fr');
+    const warn = vi.spyOn(logger, 'warn');
+    await handleMigrate({ upload: false } as never, settings, library);
+    expect(readOutput('fr')).toBe(serializeTranslations(migratedFr));
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /replaced by the translations from the platform[\s\S]*fr\.json/
+      )
+    );
+  });
+
   it('keeps a file an earlier --no-upload run wrote and that was edited since with --save-local', async () => {
     createProject();
     const settings = createSettings({
