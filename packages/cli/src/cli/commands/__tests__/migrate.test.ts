@@ -435,6 +435,17 @@ describe('handleMigrate', () => {
     }
   );
 
+  it('keeps a carried file that changes while the migration uploads', async () => {
+    createProject();
+    writeOutput('fr', serializeTranslations(legacyTranslations.fr));
+    vi.mocked(uploadMigration).mockImplementationOnce(async () => {
+      writeOutput('fr', 'saved during the upload');
+      return { kind: 'direct', locales: ['fr'] };
+    });
+    await handleMigrate({} as never, createSettings(), library);
+    expect(readOutput('fr')).toBe('saved during the upload');
+  });
+
   it('keeps a previous translation file with an edit that cannot be carried', async () => {
     createProject();
     const edited = serializeTranslations({

@@ -387,7 +387,7 @@ function writeOrExit(
   versionId: string,
   contents: Record<string, string>,
   lockEntry: DownloadedVersionEntry | undefined,
-  carried: ReadonlySet<string>
+  carried: ReadonlyMap<string, string>
 ): void {
   try {
     writeTranslationFiles(settings, versionId, contents, lockEntry, carried);
@@ -425,14 +425,15 @@ function getRecord(
 /**
  * Takes edits in a local translation file of the previous version over its
  * downloaded translations, so they are migrated rather than lost. Returns, by
- * locale, the previous hashes whose local value differs from the download.
+ * locale, the file as read and the previous hashes whose local value differs
+ * from the download.
  */
 function carryLocalEdits(
   settings: Settings,
   legacy: LegacyCatalog,
   lockEntry: DownloadedVersionEntry | undefined
-): Map<string, string[]> {
-  const edits = new Map<string, string[]>();
+): Map<string, LocalEdits> {
+  const edits = new Map<string, LocalEdits>();
   const placeholderPaths = settings.files?.placeholderPaths;
   if (!placeholderPaths?.gt) return edits;
   for (const locale of settings.locales) {
@@ -442,7 +443,7 @@ function carryLocalEdits(
     const downloaded = legacy.translations[locale];
     const previous = downloaded && serializeTranslations(downloaded);
     if (!isEdited(local, getRecord(lockEntry, locale), previous)) {
-      if (local === previous) edits.set(locale, []);
+      if (local === previous) edits.set(locale, { local, hashes: [] });
       continue;
     }
     const translations = parseGtJson(local);
@@ -455,25 +456,27 @@ function carryLocalEdits(
       continue;
     }
     legacy.translations[locale] = { ...downloaded, ...translations };
-    edits.set(
-      locale,
-      Object.keys(translations).filter(
+    edits.set(locale, {
+      local,
+      hashes: Object.keys(translations).filter(
         (hash) =>
           !downloaded ||
           !Object.hasOwn(downloaded, hash) ||
           JSON.stringify(downloaded[hash]) !==
             JSON.stringify(translations[hash])
-      )
-    );
+      ),
+    });
   }
   return edits;
 }
 
-/** The locales whose local file can be replaced, because the migration carried every edit in it. */
+type LocalEdits = { local: string; hashes: string[] };
+
+/** By locale, the content of each local file the migration carried every edit of, so it can be replaced while unchanged. */
 function findCarriedFiles(
-  edits: Map<string, string[]>,
+  edits: Map<string, LocalEdits>,
   migration: CatalogMigration
-): Set<string> {
+): Map<string, string> {
   const currentHashes = new Map<string, string>();
   for (const [hash, match] of Object.entries(migration.matches)) {
     currentHashes.set(
@@ -481,16 +484,16 @@ function findCarriedFiles(
       hash
     );
   }
-  const carried = new Set<string>();
-  for (const [locale, edited] of edits) {
+  const carried = new Map<string, string>();
+  for (const [locale, { local, hashes }] of edits) {
     const translations = migration.locales[locale]?.translations ?? {};
     if (
-      edited.every((hash) => {
+      hashes.every((hash) => {
         const current = currentHashes.get(hash);
         return current !== undefined && Object.hasOwn(translations, current);
       })
     ) {
-      carried.add(locale);
+      carried.set(locale, local);
     }
   }
   return carried;
@@ -541,7 +544,7 @@ function writeTranslationFiles(
   versionId: string,
   contents: Record<string, string>,
   lockEntry: DownloadedVersionEntry | undefined,
-  carried: ReadonlySet<string>
+  carried: ReadonlyMap<string, string>
 ): void {
   if (!settings.files?.placeholderPaths.gt) return;
   const written: string[] = [];
@@ -552,10 +555,15 @@ function writeTranslationFiles(
     ).gt;
     if (!filePath) continue;
     const recorded = getRecord(lockEntry, locale);
-    if (fs.existsSync(filePath) && !carried.has(locale)) {
-      if (recorded && lockEntry?.versionId === versionId) continue;
+    if (fs.existsSync(filePath)) {
+      const local = fs.readFileSync(filePath, 'utf8');
+      const read = carried.get(locale);
+      if (read === undefined && recorded && lockEntry?.versionId === versionId)
+        continue;
       // A file gt-lock.json does not record may hold edits, such as to an earlier `gt migrate --no-upload`.
-      if (isEdited(fs.readFileSync(filePath, 'utf8'), recorded, content)) {
+      if (
+        read === undefined ? isEdited(local, recorded, content) : local !== read
+      ) {
         logger.warn(createLocalEditsWarning(filePath));
         continue;
       }
