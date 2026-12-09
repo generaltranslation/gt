@@ -19,6 +19,6 @@
     "@types/node": "^20.19.43",
     "gt": "workspace:*",
     "tsx": "^4.23.15",
-    "typescript": "^5"
+    "typescript": "catalog:"
   }
 }
