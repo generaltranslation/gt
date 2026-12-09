@@ -704,6 +704,7 @@ function findRegions(graph: RegionGraph) {
 /**
  * The regions assignTranslationsByRegion merges into files, for a report of
  * a build: the messages of each, and the load points that pay for it.
+ * @internal
  */
 export function listRegions(
   graph: RegionGraph

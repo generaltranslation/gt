@@ -1,26 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   parseGlobPatterns,
-  parseLocaleList,
   parseTypedLocale,
   validateLocale,
-  validateLocaleList,
 } from '../promptParsing.js';
 
 describe('prompt parsing', () => {
-  it('splits locale lists on whitespace', () => {
-    expect(parseLocaleList(' es\tfr\n de  ')).toEqual(['es', 'fr', 'de']);
-  });
-
-  it('validates locale lists', () => {
+  it('validates a locale', () => {
     expect(validateLocale('en')).toBe(true);
     expect(validateLocale('not_a_locale')).toBe(
       'Enter a valid locale (e.g., en)'
-    );
-    expect(validateLocaleList('es fr de')).toBe(true);
-    expect(validateLocaleList('')).toBe('Enter at least one locale');
-    expect(validateLocaleList('es not_a_locale')).toBe(
-      'Enter a valid locale (e.g., es fr de)'
     );
   });
 
@@ -28,7 +17,6 @@ describe('prompt parsing', () => {
     const customMapping = { french: { code: 'fr' } };
     expect(validateLocale('french')).not.toBe(true);
     expect(validateLocale('french', customMapping)).toBe(true);
-    expect(validateLocaleList('es french', customMapping)).toBe(true);
     expect(parseTypedLocale('french', customMapping)).toBe('french');
   });
 

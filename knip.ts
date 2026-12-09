@@ -32,6 +32,8 @@ const config: KnipConfig = {
   },
   workspaces: {
     '.': {
+      // Loaded with `knip --config`.
+      entry: ['knip.production.ts'],
       project: ['**', '!tests/seeds/**'],
       // CI runs it from the ignored tests/apps/cli-test-app workspace.
       ignoreBinaries: ['gt'],
