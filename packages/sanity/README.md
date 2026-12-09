@@ -126,6 +126,32 @@ semantics). The legacy `localize: false` field property is still supported. For 
 cross-document rules (e.g. slug deduplication), the plugin-level
 `ignoreFields` / `skipFields` / `dedupeFields` options remain available.
 
+## Keeping Localized Images and Files
+
+Importing a translation copies every field that was not translated from the
+source document, so an image or file swapped in for one locale is reset to the
+source's on the next import. List those fields in `skipFields` to leave them
+alone:
+
+```ts
+gtPlugin({
+  // ...
+  skipFields: [
+    {
+      fields: [
+        { property: '$..*', type: 'image' },
+        { property: '$..*', type: 'file' },
+      ],
+    },
+  ],
+});
+```
+
+`property` is a JSONPath and `type` optionally narrows it to values of that
+`_type`. A skipped field keeps the value the translated document already has,
+including inside objects and array items (matched by `_key`). It is never
+copied from the source, so it starts empty on a newly created translation.
+
 ## Preserving Edits to Translations
 
 Translated content often gets touched up in the Studio after it comes back from
