@@ -73,7 +73,7 @@ export async function downloadLegacyCatalog(
   return catalog;
 }
 
-/** Reads GTJSON content, flat or wrapped as `{ type: 'GTJSON', data }`, or undefined when it is not JSON. */
+/** Reads GTJSON content, flat or wrapped as `{ type: 'GTJSON', data }`, or undefined when it is not a JSON object. */
 export function parseGtJson(
   content: string
 ): Record<string, unknown> | undefined {
@@ -83,8 +83,10 @@ export function parseGtJson(
   } catch {
     return undefined;
   }
-  if (!isRecord(parsed)) return {};
-  if (parsed.type === 'GTJSON') return isRecord(parsed.data) ? parsed.data : {};
+  if (!isRecord(parsed)) return undefined;
+  if (parsed.type === 'GTJSON') {
+    return isRecord(parsed.data) ? parsed.data : undefined;
+  }
   return parsed;
 }
 

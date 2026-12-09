@@ -455,6 +455,26 @@ describe('handleMigrate', () => {
     expect(readOutput('fr')).toBe(content);
   });
 
+  it.each([['[]'], ['null'], ['{"type":"GTJSON","data":null}']])(
+    'migrates the downloaded translations over an edited file holding %s',
+    async (local) => {
+      createProject();
+      writeOutput('fr', local);
+      writeLockfile('version-old', {
+        fr: {
+          postProcessHash: hashStringSync(
+            serializeTranslations(legacyTranslations.fr)
+          ),
+        },
+      });
+      await handleMigrate({} as never, createSettings(), library);
+      expect(vi.mocked(uploadMigration).mock.calls[0][0].contents.fr).toBe(
+        serializeTranslations(migratedFr)
+      );
+      expect(readOutput('fr')).toBe(local);
+    }
+  );
+
   it('keeps a carried file that changes while the migration uploads', async () => {
     createProject();
     writeOutput('fr', serializeTranslations(legacyTranslations.fr));

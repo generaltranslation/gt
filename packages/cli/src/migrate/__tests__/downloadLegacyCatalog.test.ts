@@ -105,8 +105,13 @@ describe('parseGtJson', () => {
   it.each([
     ['flat', '{"a":"Save"}', { a: 'Save' }],
     ['wrapped', '{"type":"GTJSON","data":{"a":"Save"}}', { a: 'Save' }],
-    ['not an object', '["Save"]', {}],
-    ['a wrapper without a data object', '{"type":"GTJSON","data":[]}', {}],
+    ['not an object', '["Save"]', undefined],
+    ['null', 'null', undefined],
+    [
+      'a wrapper without a data object',
+      '{"type":"GTJSON","data":[]}',
+      undefined,
+    ],
     ['not JSON', '{', undefined],
   ])('reads %s content', (_name, content, expected) => {
     expect(parseGtJson(content)).toEqual(expected);
