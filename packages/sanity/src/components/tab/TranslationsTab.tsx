@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { type ReactElement } from 'react';
 import { SanityDocument } from 'sanity';
 import { BaseTranslationWrapper } from '../shared/BaseTranslationWrapper';
 import { TranslationsProvider } from '../TranslationsProvider';
@@ -10,7 +10,7 @@ type TranslationTabProps = {
   };
 };
 
-export const TranslationTab = (props: TranslationTabProps) => {
+export const TranslationTab = (props: TranslationTabProps): ReactElement => {
   const { displayed } = props.document;
 
   return (

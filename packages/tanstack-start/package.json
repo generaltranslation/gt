@@ -12,7 +12,7 @@
   ],
   "sideEffects": false,
   "peerDependencies": {
-    "@types/react": ">=18.0.0",
+    "@types/react": ">=18.2.8",
     "react": ">=16.8.0",
     "react-dom": ">=16.8.0",
     "@tanstack/react-start": ">=1.159.0",

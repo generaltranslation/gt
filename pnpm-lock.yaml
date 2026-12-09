@@ -1644,6 +1644,9 @@ importers:
       '@generaltranslation/supported-locales':
         specifier: workspace:*
         version: link:../supported-locales
+      '@types/babel__core':
+        specifier: ^7.20.5
+        version: 7.20.5
       generaltranslation:
         specifier: workspace:*
         version: link:../core
@@ -1654,9 +1657,6 @@ importers:
       '@babel/core':
         specifier: ^7.29.16
         version: 7.29.16
-      '@types/babel__core':
-        specifier: ^7.20.5
-        version: 7.20.5
       '@types/node':
         specifier: 'catalog:'
         version: 22.20.7
