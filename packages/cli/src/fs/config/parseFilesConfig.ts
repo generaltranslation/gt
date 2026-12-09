@@ -288,7 +288,8 @@ export function expandGlobPatterns(
         const placeholderPath = buildPlaceholderPathFromPattern(
           patternPath,
           absolutePath,
-          localeTag
+          localeTag,
+          locale
         );
         originalAbsolutePath = placeholderPath;
       }
@@ -305,7 +306,8 @@ const LOCALE_GROUP_PREFIX = 'gtLocale';
 function buildPlaceholderPathFromPattern(
   patternPath: string,
   absolutePath: string,
-  localeTag: string
+  localeTag: string,
+  locale: string
 ): string {
   if (!patternPath.includes(localeTag)) {
     return absolutePath;
@@ -317,11 +319,13 @@ function buildPlaceholderPathFromPattern(
   const baseRegex = micromatch.makeRe(posixPattern, {
     literalBrackets: true,
   });
-  // Named, so the groups micromatch adds for braces and extglobs are left alone.
+  // Named, so the groups micromatch adds for braces and extglobs are left
+  // alone; the locale itself, so a group takes no more of the path than it.
+  const localeSource = locale.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   let localeGroups = 0;
   const localeRegexSource = baseRegex.source.replace(
     /\\\[locale\\\]/g,
-    () => `(?<${LOCALE_GROUP_PREFIX}${localeGroups++}>[^/]+)`
+    () => `(?<${LOCALE_GROUP_PREFIX}${localeGroups++}>${localeSource})`
   );
   const flags = baseRegex.flags.includes('d')
     ? baseRegex.flags

@@ -50,4 +50,25 @@ describe('decodeElement', () => {
       )
     ).toEqual({ problems: ['unknown text style'] });
   });
+
+  it.each([
+    ['link', '<a data-gt-link--1=""></a>', 'unknown link'],
+    [
+      'text style',
+      '<span data-gt-text--1=""><br></span>',
+      'unknown text style',
+    ],
+  ])(
+    'reports a negative %s index on an element without text',
+    (_, html, problem) => {
+      expect(
+        decodeElement(
+          `Lisez <a data-gt-link-0="">doc</a>${html}`,
+          encodedParagraph()
+        )
+      ).toEqual({
+        problems: [problem],
+      });
+    }
+  );
 });

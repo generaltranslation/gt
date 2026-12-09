@@ -370,6 +370,20 @@ describe('parseFilesConfig', () => {
         '/project/docs/reference/en/readme.md',
         '/project/docs/reference/[locale]/readme.md',
       ],
+      [
+        'an extglob after it that could give up its start',
+        'docs/[locale]@(-guide|-quick-guide).md',
+        'en',
+        '/project/docs/en-quick-guide.md',
+        '/project/docs/[locale]-quick-guide.md',
+      ],
+      [
+        'a wildcard after it that could give up its start',
+        '[locale]-*.md',
+        'en',
+        '/project/en-start-guide.md',
+        '/project/[locale]-start-guide.md',
+      ],
     ])(
       'restores the [locale] placeholder for %s',
       (_case, pattern, locale, match, placeholder) => {

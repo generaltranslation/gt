@@ -195,7 +195,7 @@ function markerIndex(
   const attribute = element.attrs.find((a) => a.name.startsWith(prefix));
   if (!attribute) return null;
   const index = Number(attribute.name.slice(prefix.length));
-  return Number.isInteger(index) ? index : null;
+  return Number.isInteger(index) && index >= 0 ? index : null;
 }
 
 type Context = {
