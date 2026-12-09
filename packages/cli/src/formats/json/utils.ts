@@ -8,7 +8,6 @@ import {
   SourceObjectOptions,
 } from '../../types/index.js';
 import { flattenJson } from './flattenJson.js';
-import chalk from 'chalk';
 import path from 'node:path';
 import micromatch from 'micromatch';
 import type { JSONObject, JSONValue } from '../../types/data/json.js';
@@ -256,75 +255,4 @@ export function validateJsonSchema(
     return exitSync(1);
   }
   return jsonSchema;
-}
-
-const UNSUPPORTED_MINTLIFY_FIELDS = ['$ref'];
-
-/**
- * Recursively traverse a JSON value and collect all objects whose key
- * matches one of the unsupported field names.
- */
-function findMintlifyUnsupportedFields(
-  value: JSONValue,
-  fieldNames: string[],
-  pointer: string = ''
-): { pointer: string; field: string; fieldValue: string }[] {
-  if (value === null || typeof value !== 'object') return [];
-  if (Array.isArray(value)) {
-    const results: { pointer: string; field: string; fieldValue: string }[] =
-      [];
-    for (const [i, item] of value.entries()) {
-      results.push(
-        ...findMintlifyUnsupportedFields(item, fieldNames, `${pointer}/${i}`)
-      );
-    }
-    return results;
-  }
-  // Check if this object contains an unsupported field
-  const objectValue = value as JSONObject;
-  for (const field of fieldNames) {
-    if (typeof objectValue[field] === 'string') {
-      return [{ pointer, field, fieldValue: objectValue[field] }];
-    }
-  }
-  // Recurse into child properties
-  const results: { pointer: string; field: string; fieldValue: string }[] = [];
-  for (const [key, child] of Object.entries(objectValue)) {
-    results.push(
-      ...findMintlifyUnsupportedFields(child, fieldNames, `${pointer}/${key}`)
-    );
-  }
-  return results;
-}
-
-/**
- * Detect unsupported fields (e.g. $ref) in Mintlify docs.json files.
- * Logs a warning listing the fields found.
- */
-export function detectMintlifyUnsupportedFields(
-  json: JSONValue,
-  filePath: string
-): void {
-  const unsupported = findMintlifyUnsupportedFields(
-    json,
-    UNSUPPORTED_MINTLIFY_FIELDS
-  );
-
-  if (unsupported.length > 0) {
-    const fileName = path.basename(filePath);
-    const lines = unsupported
-      .map(
-        (u) =>
-          chalk.yellow('• ') +
-          chalk.white(
-            `${u.pointer.replace(/\//g, '.').replace(/^\./, '')}.${u.field}`
-          )
-      )
-      .join('\n');
-    logger.warn(
-      chalk.yellow(
-        `Mintlify config splitting is not yet supported. The following \`$ref\` fields were detected in \`${fileName}\` and will not be resolved:\n`
-      ) + lines
-    );
-  }
 }

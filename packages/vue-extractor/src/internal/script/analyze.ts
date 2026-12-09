@@ -83,7 +83,7 @@ const staticBindingResults = new WeakMap<
 >();
 const staticBindingsInProgress = new WeakMap<VueScriptAnalysis, Set<Binding>>();
 
-/** Creates opt-in counters for deterministic analyzer complexity tests. */
+/** @internal Creates opt-in counters for deterministic analyzer complexity tests. */
 export function createVueScriptAnalysisStats(): VueScriptAnalysisStats {
   return {
     arrayEntryVisits: 0,

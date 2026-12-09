@@ -306,6 +306,7 @@ function rollbackTranslationIdentityCache(
  * This internal seam exists so compiler/extractor parity tests can compare
  * element IDs, variable IDs, and branches before `hashSource()` deliberately
  * removes identity-only fields.
+ * @internal
  */
 export function serializeVueChildren(children: unknown): JsxChildren {
   const identityCache = createTranslationIdentityCache();

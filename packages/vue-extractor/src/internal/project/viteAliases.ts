@@ -104,6 +104,7 @@ export type VueProjectAliasConfiguration = {
  * Config files are parsed as source and are never imported or executed.
  * Dynamic aliases, regular-expression find values, and unsupported syntax are
  * ignored so alias discovery cannot make otherwise valid extraction fatal.
+ * @internal
  */
 export function resolveVueProjectAliases(
   cwd: string,

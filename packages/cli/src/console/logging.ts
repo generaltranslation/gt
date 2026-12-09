@@ -353,56 +353,6 @@ export async function promptConfirm({
   return exitIfCancelled(result, cancelMessage);
 }
 
-// Warning display functions
-export function warnVariableProp(
-  file: string,
-  attrName: string,
-  value: string
-) {
-  logger.warn(
-    `Found ${chalk.green('<T>')} component in ${chalk.cyan(file)} with variable ${attrName}: "${chalk.white(value)}". ` +
-      `Change "${attrName}" to ensure this content is translated.`
-  );
-}
-
-export function warnNoId(file: string) {
-  logger.warn(
-    `Found ${chalk.green('<T>')} component in ${chalk.cyan(file)} with no id. ` +
-      chalk.white('Add an id to ensure the content is translated.')
-  );
-}
-
-export function warnHasUnwrappedExpression(
-  file: string,
-  id: string,
-  unwrappedExpressions: string[]
-) {
-  logger.warn(
-    `${chalk.green('<T>')} with id "${id}" in ${chalk.cyan(file)} has children: ${unwrappedExpressions.join(', ')} that could change at runtime. ` +
-      chalk.white('Use a variable component like ') +
-      chalk.green('<Var>') +
-      chalk.white(' (') +
-      chalk.blue('https://generaltranslation.com/docs') +
-      chalk.white(') to translate this properly.')
-  );
-}
-
-export function warnTemplateLiteral(file: string, value: string) {
-  logger.warn(
-    `Found template literal with quasis (${value}) in ${chalk.cyan(file)}. ` +
-      chalk.white(
-        'Change the template literal to a string to ensure this content is translated.'
-      )
-  );
-}
-
-export function warnTernary(file: string) {
-  logger.warn(
-    `Found ternary expression in ${chalk.cyan(file)}. ` +
-      chalk.white('A Select component may be more appropriate here.')
-  );
-}
-
 /**
  * Helper: Log all collected files
  */
