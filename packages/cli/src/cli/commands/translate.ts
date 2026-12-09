@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import type { FileTranslationJob } from '../../workflows/steps/EnqueueStep.js';
 import { TranslateFlags } from '../../types/index.js';
 import { Settings } from '../../types/index.js';
@@ -12,33 +11,16 @@ import flattenJsonFiles from '../../utils/flattenJsonFiles.js';
 import localizeStaticUrls from '../../utils/localizeStaticUrls.js';
 import localizeRelativeAssets from '../../utils/localizeRelativeAssets.js';
 import processAnchorIds from '../../utils/processAnchorIds.js';
-import {
-  addExplicitAnchorIds,
-  extractHeadingInfo,
-} from '../../utils/addExplicitAnchorIds.js';
 import localizeStaticImports from '../../utils/localizeStaticImports.js';
 import { postprocessMintlify } from '../../formats/files/postprocess/mintlify.js';
 import { keepUntranslatedPagePaths } from '../../formats/files/postprocess/keepUntranslatedPagePaths.js';
 import { BranchData } from '../../types/branch.js';
-import {
-  getDownloadedBranchId,
-  getDownloadedMeta,
-  type DownloadMeta,
-} from '../../state/recentDownloads.js';
+import { getDownloadedMeta } from '../../state/recentDownloads.js';
 import { persistPostProcessHashes } from '../../utils/persistPostprocessHashes.js';
 import { runPublishWorkflow } from '../../workflows/publish.js';
-import {
-  STATIC_ASSET_FILE_TYPES,
-  SUPPORTED_FILE_EXTENSIONS,
-} from '../../formats/files/supportedFiles.js';
-import {
-  CONFIG_FILE_TYPE_TO_FILE_FORMAT,
-  hasNonIdentityFileFormatTransformForType,
-} from '../../formats/files/transformFormat.js';
+import { SUPPORTED_FILE_EXTENSIONS } from '../../formats/files/supportedFiles.js';
+import { hasNonIdentityFileFormatTransformForType } from '../../formats/files/transformFormat.js';
 import { getRelative } from '../../fs/findFilepath.js';
-import { readFileContent } from '../../fs/fileContent.js';
-import { readLockfile } from '../../fs/config/downloadedVersions.js';
-import { hashStringSync } from '../../utils/hash.js';
 import type { InlineLibrary } from '../../types/libraries.js';
 
 // Downloads translations that were completed
@@ -111,17 +93,6 @@ export async function postProcessTranslations(
 
   await postprocessMintlify(settings, postProcessIncludes);
 
-  // A translated asset downloaded without its pages: those on disk are localized again.
-  const revisitedPages = settings.options?.experimentalLocalizeStaticUrls
-    ? pagesOfDownloadedAssets(settings, postProcessIncludes)
-    : [];
-  const withRevisitedPages =
-    postProcessIncludes &&
-    new Set([
-      ...postProcessIncludes,
-      ...revisitedPages.map(({ page }) => page),
-    ]);
-
   // Localize static urls (/docs -> /[locale]/docs) and preserve anchor IDs for non-default locales
   // Default locale is processed earlier in the flow in base.ts
   if (settings.options?.experimentalLocalizeStaticUrls) {
@@ -129,8 +100,11 @@ export async function postProcessTranslations(
       (locale) => locale !== settings.defaultLocale
     );
     if (nonDefaultLocales.length > 0) {
-      await localizeStaticUrls(settings, nonDefaultLocales, withRevisitedPages);
-      restoreHeadingIds(settings, revisitedPages);
+      await localizeStaticUrls(
+        settings,
+        nonDefaultLocales,
+        postProcessIncludes
+      );
     }
   }
 
@@ -183,117 +157,7 @@ export async function postProcessTranslations(
   }
 
   // Record postprocessed content hashes for newly downloaded files
-  const hashed = new Map(getDownloadedMeta());
-  for (const { page, meta } of revisitedPages) {
-    if (meta) hashed.set(page, [meta]);
-  }
-  persistPostProcessHashes(settings, withRevisitedPages, hashed);
-}
-
-type RevisitedPage = {
-  page: string;
-  source: string;
-  fileType: 'md' | 'mdx';
-  /** What the page held before it was revisited. */
-  content: string;
-  /** Records the page's hash once it is rewritten. A page with a local edit has none: its recorded hash must stay. */
-  meta?: DownloadMeta;
-};
-
-/**
- * Rewriting a page re-indents the headings nested in JSX, out of where
- * Mintlify reads a custom heading ID. The anchor pass puts them back, here
- * with the IDs the page had and not its source's: the source may have changed
- * since the page was translated, and the page's links have not.
- */
-function restoreHeadingIds(settings: Settings, pages: RevisitedPage[]) {
-  for (const { page, source, fileType, content } of pages) {
-    const rewritten = readFileContent(
-      page,
-      CONFIG_FILE_TYPE_TO_FILE_FORMAT[fileType]
-    );
-    if (rewritten === content) continue;
-    const result = addExplicitAnchorIds(
-      rewritten,
-      extractHeadingInfo(content),
-      settings,
-      source,
-      page,
-      fileType
-    );
-    if (result.hasChanges) fs.writeFileSync(page, result.content, 'utf8');
-  }
-}
-
-/**
- * The pages already on disk in a locale that a translated static asset was
- * downloaded for in this run without them: they still point at the source
- * asset.
- */
-function pagesOfDownloadedAssets(
-  settings: Settings,
-  includeFiles: Set<string> | undefined
-): RevisitedPage[] {
-  const pages: RevisitedPage[] = [];
-  if (!includeFiles) return pages;
-
-  const { resolvedPaths, placeholderPaths, transformPaths, transformFormats } =
-    settings.files;
-  const assets = new Set(
-    STATIC_ASSET_FILE_TYPES.flatMap((type) => resolvedPaths[type] ?? []).map(
-      getRelative
-    )
-  );
-  const branchId = getDownloadedBranchId();
-  if (assets.size === 0 || !branchId) return pages;
-
-  const { entryMap } = readLockfile({ ...settings, _branchId: branchId });
-  const fileMapping = createFileMapping(
-    resolvedPaths,
-    placeholderPaths,
-    transformPaths,
-    transformFormats,
-    settings.locales,
-    settings.defaultLocale
-  );
-  for (const [locale, filesMap] of Object.entries(fileMapping)) {
-    const hasNewAsset = Object.entries(filesMap).some(
-      ([source, output]) => assets.has(source) && includeFiles.has(output)
-    );
-    if (!hasNewAsset) continue;
-
-    for (const fileType of ['md', 'mdx'] as const) {
-      const fileFormat = CONFIG_FILE_TYPE_TO_FILE_FORMAT[fileType];
-      for (const sourcePath of resolvedPaths[fileType] ?? []) {
-        const source = getRelative(sourcePath);
-        const page = filesMap[source];
-        if (!page || includeFiles.has(page) || !fs.existsSync(page)) continue;
-
-        const content = readFileContent(page, fileFormat);
-        const entry = entryMap.get(hashStringSync(source));
-        const isUnedited =
-          entry?.translations[locale]?.postProcessHash ===
-          hashStringSync(content);
-        pages.push({
-          page,
-          source,
-          fileType,
-          content,
-          meta:
-            entry && isUnedited
-              ? {
-                  branchId,
-                  fileId: entry.fileId,
-                  versionId: entry.versionId,
-                  locale,
-                  fileFormat,
-                }
-              : undefined,
-        });
-      }
-    }
-  }
-  return pages;
+  persistPostProcessHashes(settings, postProcessIncludes, getDownloadedMeta());
 }
 
 /**

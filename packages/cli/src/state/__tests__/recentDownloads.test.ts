@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   clearDownloaded,
-  getDownloadedBranchId,
   getDownloadedMeta,
   getNeedsPostprocessing,
   recordDownloaded,
@@ -37,11 +36,10 @@ describe('recordDownloaded', () => {
     expect(locales).toEqual(['de', 'fr']);
   });
 
-  it('records a path with its branch alone as needing postprocessing only', () => {
-    recordDownloaded('docs/fr/guide.md', { branchId: 'branch-1' });
+  it('records a path without metadata as needing postprocessing only', () => {
+    recordDownloaded('docs/fr/guide.md');
 
     expect(getNeedsPostprocessing()).toEqual(new Set(['docs/fr/guide.md']));
     expect(getDownloadedMeta().has('docs/fr/guide.md')).toBe(false);
-    expect(getDownloadedBranchId()).toBe('branch-1');
   });
 });

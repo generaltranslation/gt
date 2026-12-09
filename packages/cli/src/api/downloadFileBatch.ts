@@ -419,7 +419,8 @@ export async function downloadFileBatch(
               onReadError(download, markRequestAgain),
               outputPath
             );
-            recordDownloaded(outputPath, { branchId });
+            // No metadata: hashing the output would read all of it into memory.
+            recordDownloaded(outputPath);
           } else {
             await fs.promises.writeFile(
               outputPath,

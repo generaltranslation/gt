@@ -11,20 +11,14 @@ export type DownloadMeta = {
 };
 
 const recent = new Set<string>();
-let branchId: string | undefined;
 // A file that holds every locale (a Mintlify composite docs.json) is written once per
 // locale, so a path keeps one entry per locale rather than the last one.
 const recentMeta = new Map<string, DownloadMeta[]>();
 const remerged = new Set<string>();
 
-/** A file streamed to disk records its branch alone: metadata would have its hash taken, which reads all of it into memory. */
-export function recordDownloaded(
-  filePath: string,
-  meta: DownloadMeta | Pick<DownloadMeta, 'branchId'>
-) {
+export function recordDownloaded(filePath: string, meta?: DownloadMeta) {
   recent.add(filePath);
-  branchId = meta.branchId;
-  if (!('fileId' in meta)) return;
+  if (!meta) return;
   const metas = recentMeta.get(filePath) ?? [];
   recentMeta.set(filePath, [
     ...metas.filter((existing) => existing.locale !== meta.locale),
@@ -53,14 +47,8 @@ export function getDownloadedMeta(): Map<string, DownloadMeta[]> {
   return recentMeta;
 }
 
-/** The branch this run downloaded from. */
-export function getDownloadedBranchId(): string | undefined {
-  return branchId;
-}
-
 export function clearDownloaded() {
   recent.clear();
-  branchId = undefined;
   recentMeta.clear();
   remerged.clear();
 }
