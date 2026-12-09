@@ -96,8 +96,14 @@
     "registry": "https://registry.npmjs.org/"
   },
   "peerDependencies": {
+    "@types/react": ">=19.0.0",
     "react": ">=19.0.0",
     "react-native": ">=0.78.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/react": {
+      "optional": true
+    }
   },
   "dependencies": {
     "@formatjs/intl-datetimeformat": "^6.18.2",

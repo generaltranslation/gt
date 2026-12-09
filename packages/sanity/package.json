@@ -99,8 +99,14 @@
     "@sanity/icons": "^5.2.1",
     "@sanity/schema": "^6.9.2",
     "@sanity/ui": "^4.0.1",
+    "@types/react": "*",
     "react": ">=19.2.0",
     "sanity": "^6.9.2"
+  },
+  "peerDependenciesMeta": {
+    "@types/react": {
+      "optional": true
+    }
   },
   "sanityPlugin": {
     "verifyPackage": {
