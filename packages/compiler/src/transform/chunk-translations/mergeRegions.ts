@@ -1,7 +1,6 @@
-import * as checked from './valueAt';
-
-// Bound once: Vitest reads an import through its module object on every call, which made the region tests three times slower.
-const { float64At, int32At, uint8At, valueAt } = checked;
+// Every index in this file comes from its own loops and tables, so the reads
+// are asserted, not checked: a check per read made `intersect` too large for
+// V8 to inline into `compare`, and region assignment 15 to 20% slower.
 
 /** What mergeRegions reads. The order of the regions decides ties. */
 export type RegionMergeInput = {
@@ -99,8 +98,8 @@ export function mergeRegions({
   // costs its holders, which is no more than the largest block costs them
   let largest = 0;
   const getBound = (row: number) =>
-    (float64At(weight, row) * (requestCost + float64At(cost, row)) +
-      float64At(heldWeight, row) * (requestCost + largest)) *
+    (weight[row]! * (requestCost + cost[row]!) +
+      heldWeight[row]! * (requestCost + largest)) *
     BOUND_SLACK;
   // The blocks each load pays for, and those it holds; a block that merged
   // away or stopped paying stays listed until the list is read
@@ -108,12 +107,8 @@ export function mergeRegions({
   const holding: number[][] = Array.from(weights, () => []);
   const list = (lists: number[][], row: number, block: number) => {
     for (let word = 0; word < words; word++) {
-      for (
-        let rest = bits[row * words + word] ?? 0;
-        rest !== 0;
-        rest &= rest - 1
-      ) {
-        valueAt(lists, word * 32 + 31 - Math.clz32(rest & -rest)).push(block);
+      for (let rest = bits[row * words + word]!; rest !== 0; rest &= rest - 1) {
+        lists[word * 32 + 31 - Math.clz32(rest & -rest)]!.push(block);
       }
     }
   };
@@ -138,26 +133,23 @@ export function mergeRegions({
     candidates: ArrayLike<number>,
     length: number
   ) => {
-    const rowWeight = float64At(weight, row);
-    const rowHeld = float64At(heldWeight, row);
-    const rowCost = float64At(cost, row);
-    const rowSize = float64At(size, row);
-    const rowClass = int32At(classes, row);
+    const rowWeight = weight[row]!;
+    const rowHeld = heldWeight[row]!;
+    const rowCost = cost[row]!;
+    const rowSize = size[row]!;
+    const rowClass = classes[row]!;
     const paid = rowWeight * rowCost;
     let best = 0;
     let bestPartner = -1;
     const cannotWin = (gain: number, other: number) =>
       gain < best || (gain === best && (best === 0 || other > bestPartner));
     for (let at = 0; at < length; at++) {
-      const other = candidates[at];
-      if (other === undefined) {
-        throw new RangeError(`No candidate at index ${at} of ${length}`);
-      }
+      const other = candidates[at]!;
       if (other === row || parent[other] !== other) continue;
       if (classes[other] !== rowClass) continue;
-      const otherWeight = float64At(weight, other);
-      const otherHeld = float64At(heldWeight, other);
-      const otherCost = float64At(cost, other);
+      const otherWeight = weight[other]!;
+      const otherHeld = heldWeight[other]!;
+      const otherCost = cost[other]!;
       const total = paid + otherWeight * otherCost;
       const united = rowWeight + otherWeight;
       // The gain grows with the shared weight and shrinks with the merged
@@ -176,10 +168,10 @@ export function mergeRegions({
       const low = row < other ? row : other;
       const high = row < other ? other : row;
       shared = intersect(low, high);
-      if (float64At(heldWeight, high) > 0) {
+      if (heldWeight[high]! > 0) {
         shared += intersect(low, count + high);
       }
-      if (float64At(heldWeight, low) > 0) {
+      if (heldWeight[low]! > 0) {
         shared += intersect(high, count + low);
       }
       if (shared === 0) continue;
@@ -188,7 +180,7 @@ export function mergeRegions({
       gain =
         total +
         requestCost * shared -
-        (united - shared) * estimateSize(rowSize + float64At(size, other));
+        (united - shared) * estimateSize(rowSize + size[other]!);
       if (
         gain > best ||
         (gain === best && bestPartner !== -1 && other < bestPartner)
@@ -199,8 +191,7 @@ export function mergeRegions({
     }
     bound[row] = best;
     partner[row] = bestPartner;
-    partnerVersion[row] =
-      bestPartner === -1 ? 0 : int32At(version, bestPartner);
+    partnerVersion[row] = bestPartner === -1 ? 0 : version[bestPartner]!;
     compared[row] = 1;
   };
 
@@ -208,15 +199,15 @@ export function mergeRegions({
     const payers = low * words;
     const held = (count + low) * words;
     for (let word = 0; word < words; word++) {
-      const before = bits[payers + word] ?? 0;
-      const heldBefore = bits[held + word] ?? 0;
-      const holds = heldBefore | (bits[(count + high) * words + word] ?? 0);
-      const pays = (before | (bits[high * words + word] ?? 0)) & ~holds;
+      const before = bits[payers + word]!;
+      const heldBefore = bits[held + word]!;
+      const holds = heldBefore | bits[(count + high) * words + word]!;
+      const pays = (before | bits[high * words + word]!) & ~holds;
       for (let rest = pays & ~before; rest !== 0; rest &= rest - 1) {
-        valueAt(paying, word * 32 + 31 - Math.clz32(rest & -rest)).push(low);
+        paying[word * 32 + 31 - Math.clz32(rest & -rest)]!.push(low);
       }
       for (let rest = holds & ~heldBefore; rest !== 0; rest &= rest - 1) {
-        valueAt(holding, word * 32 + 31 - Math.clz32(rest & -rest)).push(low);
+        holding[word * 32 + 31 - Math.clz32(rest & -rest)]!.push(low);
       }
       bits[payers + word] = pays;
       bits[held + word] = holds;
@@ -225,17 +216,17 @@ export function mergeRegions({
     index(count + low);
     weight[low] = intersect(low, low);
     heldWeight[low] = intersect(count + low, count + low);
-    const lowSize = float64At(size, low) + float64At(size, high);
+    const lowSize = size[low]! + size[high]!;
     size[low] = lowSize;
     const lowCost = estimateSize(lowSize);
     cost[low] = lowCost;
     if (lowCost > largest) largest = lowCost;
-    version[low] = int32At(version, low) + 1;
+    version[low] = version[low]! + 1;
     compared[low] = 0;
     bound[low] = getBound(low);
     parent[high] = low;
-    const last = int32At(live, --liveCount);
-    const highPosition = int32At(position, high);
+    const last = live[--liveCount]!;
+    const highPosition = position[high]!;
     live[highPosition] = last;
     position[last] = highPosition;
   };
@@ -259,13 +250,13 @@ export function mergeRegions({
     ] as const) {
       for (let word = 0; word < words && listed < liveCount; word++) {
         for (
-          let rest = bits[from * words + word] ?? 0;
+          let rest = bits[from * words + word]!;
           rest !== 0;
           rest &= rest - 1
         ) {
           const load = word * 32 + 31 - Math.clz32(rest & -rest);
           for (const kind of kinds) {
-            const blocks = valueAt(kind, load);
+            const blocks = kind[load]!;
             lists.push(blocks);
             listed += blocks.length;
           }
@@ -294,7 +285,7 @@ export function mergeRegions({
 
   const run = (compareRow: (row: number) => void) => {
     for (let at = 0; at < liveCount; at++) {
-      const row = int32At(live, at);
+      const row = live[at]!;
       compared[row] = 0;
       bound[row] = getBound(row);
     }
@@ -304,15 +295,15 @@ export function mergeRegions({
       let low = -1;
       let high = -1;
       for (let at = 0; at < liveCount; at++) {
-        const row = int32At(live, at);
-        const value = float64At(bound, row);
+        const row = live[at]!;
+        const value = bound[row]!;
         if (value <= 0 || value < top) continue;
         if (value > top) {
           top = value;
           stale = -1;
           low = -1;
         }
-        const other = int32At(partner, row);
+        const other = partner[row]!;
         if (
           !compared[row] ||
           parent[other] !== other ||
@@ -344,7 +335,7 @@ export function mergeRegions({
     }
     const none: number[] = [];
     run((row) => {
-      const group = members.get(int32At(groups, row)) ?? none;
+      const group = members.get(groups[row]!) ?? none;
       compare(row, group, group.length);
     });
   }
@@ -353,7 +344,7 @@ export function mergeRegions({
   const blocks = new Int32Array(count);
   for (const [row, rowParent] of parent.entries()) {
     // A block keeps the index of its first region, so parents come first
-    blocks[row] = rowParent === row ? row : int32At(blocks, rowParent);
+    blocks[row] = rowParent === row ? row : blocks[rowParent]!;
   }
   return { blocks, comparisons };
 }
@@ -392,7 +383,7 @@ function createIntersection(
   const isUniform = weights.every((weight) => weight === unit);
   const counts = new Uint8Array(isUniform ? 1 << 16 : 0);
   for (let value = 1; value < counts.length; value++) {
-    counts[value] = uint8At(counts, value >> 1) + (value & 1);
+    counts[value] = counts[value >> 1]! + (value & 1);
   }
   const sums = new Float64Array(isUniform ? 0 : words * 4 * 256);
   for (let offset = 0; offset < sums.length; offset += 256) {
@@ -400,39 +391,36 @@ function createIntersection(
       const lowest = 31 - Math.clz32(value & -value);
       sums[offset + value] =
         (weights[(offset >> 8) * 8 + lowest] ?? 0) +
-        float64At(sums, offset + (value & (value - 1)));
+        sums[offset + (value & (value - 1))]!;
     }
   }
   /** The weight of the loads in one word of two rows. */
   const weigh = isUniform
-    ? (both: number) =>
-        (uint8At(counts, both & 0xffff) + uint8At(counts, both >>> 16)) * unit
+    ? (both: number) => (counts[both & 0xffff]! + counts[both >>> 16]!) * unit
     : (both: number, word: number) =>
-        float64At(sums, word * 1024 + (both & 0xff)) +
-        float64At(sums, word * 1024 + 256 + ((both >>> 8) & 0xff)) +
-        float64At(sums, word * 1024 + 512 + ((both >>> 16) & 0xff)) +
-        float64At(sums, word * 1024 + 768 + (both >>> 24));
+        sums[word * 1024 + (both & 0xff)]! +
+        sums[word * 1024 + 256 + ((both >>> 8) & 0xff)]! +
+        sums[word * 1024 + 512 + ((both >>> 16) & 0xff)]! +
+        sums[word * 1024 + 768 + (both >>> 24)]!;
   const intersect = (first: number, second: number) => {
     const firstOffset = first * words;
     const secondOffset = second * words;
-    const firstCount = uint8At(listedCount, first);
-    const secondCount = uint8At(listedCount, second);
+    const firstCount = listedCount[first]!;
+    const secondCount = listedCount[second]!;
     const sparse = firstCount <= secondCount ? first : second;
     const sparseCount = firstCount <= secondCount ? firstCount : secondCount;
     let sum = 0;
     if (sparseCount <= LISTED_WORDS) {
       const end = sparse * LISTED_WORDS + sparseCount;
       for (let at = sparse * LISTED_WORDS; at < end; at++) {
-        const word = int32At(listed, at);
-        const both =
-          (bits[firstOffset + word] ?? 0) & (bits[secondOffset + word] ?? 0);
+        const word = listed[at]!;
+        const both = bits[firstOffset + word]! & bits[secondOffset + word]!;
         if (both !== 0) sum += weigh(both, word);
       }
       return sum;
     }
     for (let word = 0; word < words; word++) {
-      const both =
-        (bits[firstOffset + word] ?? 0) & (bits[secondOffset + word] ?? 0);
+      const both = bits[firstOffset + word]! & bits[secondOffset + word]!;
       if (both !== 0) sum += weigh(both, word);
     }
     return sum;

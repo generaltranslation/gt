@@ -18,12 +18,6 @@ export function int32At(values: Int32Array, index: number): number {
   return value;
 }
 
-export function uint8At(values: Uint8Array, index: number): number {
-  const value = values[index];
-  if (value === undefined) throw createIndexError(values, index);
-  return value;
-}
-
 function createIndexError(values: ArrayLike<unknown>, index: number) {
   return new RangeError(`No value at index ${index} of ${values.length}`);
 }
