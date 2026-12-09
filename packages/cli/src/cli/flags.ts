@@ -77,6 +77,14 @@ export function attachMigrateFlags(command: Command, sourceHelp?: string) {
           '--no-upload',
           'Write the migrated translations to your translation files without uploading them'
         )
+        .option(
+          '--save-local',
+          'Migrate unsaved edits in your local translation files instead of the downloaded translations (default: false; configurable via options.saveLocal in gt.config.json)'
+        )
+        .option(
+          '--no-save-local',
+          'Migrate the downloaded translations and replace unsaved edits in your local translation files'
+        )
     ),
     sourceHelp
   );

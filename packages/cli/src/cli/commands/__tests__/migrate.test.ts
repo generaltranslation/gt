@@ -172,6 +172,8 @@ function createSettings(overrides: Partial<Settings> = {}): Settings {
   } as unknown as Settings;
 }
 
+const saveLocal = { options: { saveLocal: true } } as Partial<Settings>;
+
 const outputPath = (locale: string) =>
   path.join(tempDir, `public/_gt/${locale}.json`);
 const readOutput = (locale: string) =>
@@ -360,14 +362,40 @@ describe('handleMigrate', () => {
     );
   });
 
-  it('uploads but keeps a recorded translation file that has unsaved edits', async () => {
+  it('replaces unsaved edits with the platform translations without --save-local', async () => {
+    createProject();
+    writeOutput(
+      'fr',
+      serializeTranslations({ [icuHash('Save')]: 'Sauvegarder' })
+    );
+    writeLockfile('version-old', {
+      fr: {
+        postProcessHash: hashStringSync(
+          serializeTranslations(legacyTranslations.fr)
+        ),
+      },
+    });
+    const warn = vi.spyOn(logger, 'warn');
+    await handleMigrate({} as never, createSettings(), library);
+    expect(vi.mocked(uploadMigration).mock.calls[0][0].contents.fr).toBe(
+      serializeTranslations(migratedFr)
+    );
+    expect(readOutput('fr')).toBe(serializeTranslations(migratedFr));
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /replaced by the translations from the platform[\s\S]*fr\.json/
+      )
+    );
+  });
+
+  it('keeps a recorded translation file with unsaved edits it cannot read with --save-local', async () => {
     createProject();
     writeOutput('fr', 'edited fr');
     writeLockfile('version-old', {
       fr: { postProcessHash: hashStringSync('downloaded fr') },
     });
     const warn = vi.spyOn(logger, 'warn');
-    await handleMigrate({} as never, createSettings(), library);
+    await handleMigrate({} as never, createSettings(saveLocal), library);
     expect(uploadMigration).toHaveBeenCalled();
     expect(readOutput('fr')).toBe('edited fr');
     expect(warn).toHaveBeenCalledWith(
@@ -394,7 +422,7 @@ describe('handleMigrate', () => {
               }
             : {},
       });
-      await handleMigrate({} as never, createSettings(), library);
+      await handleMigrate({} as never, createSettings(saveLocal), library);
       const expected = serializeTranslations({
         ...migratedFr,
         [treeHash('Save')]: save,
@@ -417,7 +445,7 @@ describe('handleMigrate', () => {
         ),
       },
     });
-    await handleMigrate({} as never, createSettings(), library);
+    await handleMigrate({} as never, createSettings(saveLocal), library);
     const { [treeHash('Save')]: _migratedSave, ...expected } = migratedFr;
     const content = serializeTranslations(expected);
     expect(vi.mocked(uploadMigration).mock.calls[0][0].contents.fr).toBe(
@@ -438,7 +466,7 @@ describe('handleMigrate', () => {
           ),
         },
       });
-      await handleMigrate({} as never, createSettings(), library);
+      await handleMigrate({} as never, createSettings(saveLocal), library);
       expect(vi.mocked(uploadMigration).mock.calls[0][0].contents.fr).toBe(
         serializeTranslations(migratedFr)
       );
@@ -453,7 +481,7 @@ describe('handleMigrate', () => {
     });
     writeOutput('fr', older);
     writeLockfile('version-older', { fr: {} });
-    await handleMigrate({} as never, createSettings(), library);
+    await handleMigrate({} as never, createSettings(saveLocal), library);
     expect(vi.mocked(uploadMigration).mock.calls[0][0].contents.fr).toBe(
       serializeTranslations(migratedFr)
     );
@@ -467,7 +495,7 @@ describe('handleMigrate', () => {
       writeOutput('fr', 'saved during the upload');
       return true;
     });
-    await handleMigrate({} as never, createSettings(), library);
+    await handleMigrate({} as never, createSettings(saveLocal), library);
     expect(readOutput('fr')).toBe('saved during the upload');
   });
 
@@ -486,7 +514,7 @@ describe('handleMigrate', () => {
       },
     });
     const warn = vi.spyOn(logger, 'warn');
-    await handleMigrate({} as never, createSettings(), library);
+    await handleMigrate({} as never, createSettings(saveLocal), library);
     expect(readOutput('fr')).toBe(edited);
     expect(warn).toHaveBeenCalledWith(
       expect.stringContaining('could not all be carried over')
@@ -497,7 +525,11 @@ describe('handleMigrate', () => {
     createProject();
     writeOutput('fr', 'corrected fr');
     writeLockfile('version-old', { fr: {} });
-    await handleMigrate({ upload: false } as never, createSettings(), library);
+    await handleMigrate(
+      { upload: false } as never,
+      createSettings(saveLocal),
+      library
+    );
     expect(readOutput('fr')).toBe('corrected fr');
   });
 
@@ -552,13 +584,17 @@ describe('handleMigrate', () => {
 
   it('writes the files without uploading with --no-upload', async () => {
     const { queryFiles } = createProject();
-    await handleMigrate({ upload: false } as never, createSettings(), library);
+    await handleMigrate(
+      { upload: false } as never,
+      createSettings(saveLocal),
+      library
+    );
     expect(readOutput('fr')).toBe(serializeTranslations(migratedFr));
     expect(queryFiles).not.toHaveBeenCalled();
     expect(uploadMigration).not.toHaveBeenCalled();
   });
 
-  it('keeps a file gt-lock.json records for the current version, or with unrecorded changes', async () => {
+  it('keeps a file gt-lock.json records for the current version, and replaces one with unsaved edits', async () => {
     createProject();
     writeOutput('fr', 'current fr');
     writeOutput('de', 'edited de');
@@ -569,11 +605,9 @@ describe('handleMigrate', () => {
     const warn = vi.spyOn(logger, 'warn');
     await handleMigrate({ upload: false } as never, createSettings(), library);
     expect(readOutput('fr')).toBe(serializeTranslations(migratedFr));
-    expect(readOutput('de')).toBe('edited de');
+    expect(readOutput('de')).toBe(serializeTranslations(migratedDe));
     expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining(
-        `${outputPath('de')} has changes that were not uploaded`
-      )
+      expect.stringContaining(outputPath('de'))
     );
 
     writeLockfile('version-new', {
@@ -584,9 +618,12 @@ describe('handleMigrate', () => {
     expect(readOutput('fr')).toBe('current fr');
   });
 
-  it('keeps a file an earlier --no-upload run wrote and that was edited since', async () => {
+  it('keeps a file an earlier --no-upload run wrote and that was edited since with --save-local', async () => {
     createProject();
-    const settings = createSettings({ locales: ['fr'] } as Partial<Settings>);
+    const settings = createSettings({
+      locales: ['fr'],
+      ...saveLocal,
+    } as Partial<Settings>);
     await handleMigrate({ upload: false } as never, settings, library);
     expect(readOutput('fr')).toBe(serializeTranslations(migratedFr));
 
