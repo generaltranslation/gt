@@ -2,7 +2,7 @@ import { setCookie } from '@tanstack/react-start/server';
 import { getI18nConfig } from '@generaltranslation/react-core/pure';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { getCookieValue } from 'gt-i18n/internal/cookies';
-import { parseAcceptLanguage } from 'gt-i18n/internal';
+import { parseAcceptLanguage, type ConfiguredLocale } from 'gt-i18n/internal';
 import type { RequestConditions } from '../condition-store/AsyncLocalConditionStore';
 import { getLocaleFromPath } from './localeRouting';
 
@@ -39,7 +39,7 @@ export function resolveRequestConditions(
 function resolvePreferredLocale(
   request: Request,
   localeCookieName: string
-): string {
+): ConfiguredLocale {
   const localeCandidates: string[] = [];
   const cookieLocale = getCookieValue(
     request.headers.get('cookie'),

@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getI18nConfig, initializeI18nConfig } from '../../setup/i18nConfig';
+import type { ConfiguredLocale } from 'gt-i18n/internal';
 import { StoredConditionStore } from '../StoredConditionStore';
+
+// As a caller that has matched the locale hands it over.
+const configured = (locale: string) => locale as ConfiguredLocale;
 
 function resetConfig() {
   Reflect.deleteProperty(globalThis, '__generaltranslation');
@@ -46,7 +50,7 @@ describe('StoredConditionStore', () => {
     );
     const conditionStore = new MemoryConditionStore();
 
-    conditionStore.setLocale('de');
+    conditionStore.setLocale(configured('de'));
 
     expect(conditionStore.getLocale()).toBe('de');
     expect(resolveSupportedLocale.mock.calls).toEqual([[['fr-CA', 'de-DE']]]);
@@ -55,7 +59,7 @@ describe('StoredConditionStore', () => {
   it('saves each change under the configured names, and starts from them the next time', () => {
     const conditionStore = new MemoryConditionStore();
 
-    conditionStore.setLocale('fr');
+    conditionStore.setLocale(configured('fr'));
 
     expect(Object.fromEntries(saved)).toEqual({ 'app.locale': 'fr' });
     expect(new MemoryConditionStore().getLocale()).toBe('fr');
@@ -66,7 +70,7 @@ describe('StoredConditionStore', () => {
     const conditionStore = new MemoryConditionStore();
     full = true;
 
-    expect(() => conditionStore.setLocale('fr')).toThrow('full');
+    expect(() => conditionStore.setLocale(configured('fr'))).toThrow('full');
 
     expect(conditionStore.getLocale()).toBe('de');
   });

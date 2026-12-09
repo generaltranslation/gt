@@ -1,11 +1,14 @@
 import { getRequest } from '@tanstack/react-start/server';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
-import type { ConditionStoreInterface } from 'gt-i18n/internal';
+import type {
+  ConditionStoreInterface,
+  ConfiguredLocale,
+} from 'gt-i18n/internal';
 import { resolveRequestConditions } from '../functions/requestConditions';
 import type { InitializeGTParams } from '../types/InitializeGTParams';
 
 export type RequestConditions = {
-  locale: string;
+  locale: ConfiguredLocale;
 };
 
 const missingRequestScopeError = createDiagnosticMessage({
@@ -32,7 +35,7 @@ export class AsyncLocalConditionStore implements ConditionStoreInterface {
     return this.config.localeRouting === true;
   }
 
-  getLocale = (): string => this.getConditions().locale;
+  getLocale = (): ConfiguredLocale => this.getConditions().locale;
 
   setLocale = (_locale: string): void => {};
 

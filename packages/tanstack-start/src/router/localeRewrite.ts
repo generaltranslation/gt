@@ -1,3 +1,4 @@
+import type { ConfiguredLocale } from 'gt-i18n/internal';
 import {
   prefixLocaleSegment,
   splitLocaleSegment,
@@ -19,7 +20,7 @@ import type {
  * `fr` locale and `/about`.
  */
 export function createLocaleRewrite(
-  getResolvedLocale: () => string
+  getResolvedLocale: () => ConfiguredLocale
 ): GTLocationRewrite {
   return {
     input: ({ url }) => {
@@ -44,7 +45,7 @@ export function createLocaleRewrite(
  */
 export function getRouterLocaleRewrite(
   router: GTIntegrableRouter,
-  getResolvedLocale: () => string
+  getResolvedLocale: () => ConfiguredLocale
 ): GTLocationRewrite {
   const localeRewrite = createLocaleRewrite(getResolvedLocale);
   const appRewrite = router.options.rewrite;

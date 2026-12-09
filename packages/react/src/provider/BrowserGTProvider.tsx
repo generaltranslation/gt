@@ -3,6 +3,7 @@ import {
   InternalGTProvider,
   useProvidedConditionStore,
 } from '@generaltranslation/react-core/components';
+import type { ConfiguredLocale } from 'gt-i18n/internal';
 import { defaultResetLocaleCookieName } from 'gt-i18n/internal/cookies';
 import { useCallback, useEffect, useRef } from 'react';
 import type { SharedGTProviderProps } from './GTProviderProps';
@@ -23,7 +24,7 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
     [props._reload]
   );
   const writeLocale = useCallback(
-    (resolvedLocale: string) => {
+    (resolvedLocale: ConfiguredLocale) => {
       setCookieValue({
         cookieName: i18nConfig.getLocaleCookieName(),
         value: resolvedLocale,
