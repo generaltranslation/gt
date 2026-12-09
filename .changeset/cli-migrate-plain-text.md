@@ -1,0 +1,5 @@
+---
+'gt': minor
+---
+
+New `gt migrate` command, to run once after moving to tagged templates and before `gt translate`. A plain-text message, such as `t('Save')` rewritten as `` t`Save` ``, gets a new hash as a message tree, so `gt translate` would translate it again. `gt migrate` downloads the source and translations of the version your project was last translated at (the `_versionId` that `gt translate` saved in gt.config.json, or `--from-version`). It gives each plain-text message the translation of the string with the same text, context and `maxChars`, keeps the translations of entries whose hash did not change, such as dictionary entries and `<T>`, and writes them to your translation files. It then uploads them, so `gt translate` translates only messages with values, plurals or other ICU syntax, and new or edited ones. A locale that is not fully carried over is uploaded under a separate seed version that the new version builds on, so its missing messages are still translated. `--dry-run` reports what would be carried without writing or uploading, and `--no-upload` only writes the files.

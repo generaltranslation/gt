@@ -24,6 +24,12 @@ import { loadJSON } from '../fs/loadJSON.js';
 import { generateSettings } from '../config/generateSettings.js';
 import { aggregateInlineTranslations } from '../translation/stage.js';
 import { validateProject } from '../translation/validate.js';
+import { handleMigrate, type MigrateFlags } from './commands/migrate.js';
+import { displayTranslateSummary } from '../console/displayTranslateSummary.js';
+import {
+  clearWarnings,
+  setExitCodeForFailedUploads,
+} from '../state/translateWarnings.js';
 import {
   Libraries,
   InlineLibrary,
@@ -50,6 +56,7 @@ export class InlineCLI extends BaseCLI {
     this.setupValidateCommand();
     this.setupDownloadCommand();
     this.setupEnqueueCommand();
+    this.setupMigrateCommand();
   }
 
   /** Allows framework adapters to describe their own default source scope. */
@@ -94,6 +101,41 @@ export class InlineCLI extends BaseCLI {
     ).action(async (options: TranslateFlags) => {
       displayHeader('Translating project...');
       await this.handleTranslate(options);
+      logger.endCommand('Done!');
+    });
+  }
+
+  protected setupMigrateCommand(): void {
+    attachInlineTranslateFlags(
+      attachTranslateFlags(
+        this.program
+          .command('migrate')
+          .description(
+            'Carries the translations of plain-text messages to the hashes the current version of General Translation gives them, so `gt translate` does not translate them again. Run it once after upgrading, before `gt translate`.'
+          )
+          .option(
+            '--from-version <id>',
+            'The version of your messages to migrate from. Defaults to the _versionId in gt.config.json, then the version in gt-lock.json'
+          )
+          .option(
+            '--from-branch <id>',
+            'The branch ID of the version to migrate from. Defaults to the _branchId in gt.config.json'
+          )
+          .option(
+            '--no-upload',
+            'Write the migrated translations to your translation files without uploading them'
+          )
+      ),
+      this.getInlineSourceHelp()
+    ).action(async (options: MigrateFlags) => {
+      displayHeader('Migrating translations...');
+      const settings = await generateSettings(options, undefined, {
+        requireConfig: true,
+      });
+      await handleMigrate(options, settings, this.library);
+      displayTranslateSummary();
+      setExitCodeForFailedUploads();
+      clearWarnings();
       logger.endCommand('Done!');
     });
   }
