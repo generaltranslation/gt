@@ -71,7 +71,7 @@
     "lefthook": "^2.2.4",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",
-    "oxlint-tsgolint": "0.25.0",
+    "oxlint-tsgolint": "7.0.2009",
     "pkg-pr-new": "0.0.95",
     "postcss": "^8.5.34",
     "publint": "^0.3.25",
