@@ -47,10 +47,6 @@ export function withPackageChecks(
  * dependent's CJS-scoped declarations (gt-react-native reaching react-core)
  * sees two incompatible copies of each class.
  *
- * tsdown's dts.cjsReexport stubs the other direction (.d.cts re-exporting
- * .d.mts). TypeScript rejects that under node16 (TS1479) because CommonJS
- * cannot require ESM there.
- *
  * @param entries Output paths without extension, relative to the out dir.
  * @param overrides Stub source for entries that `export *` cannot cover.
  */
@@ -145,8 +141,15 @@ export function createTsdownUnbundleConfig({
     target,
     cjsDefault,
     hash: false,
-    // Keep unbundled builds tsc-like; do not inline pnpm store packages.
-    deps: { skipNodeModulesBundle: true, onlyBundle: false, ...deps },
+    // Keep unbundled builds tsc-like; do not inline any package import.
+    // resolveDepSubpath adds `.js` to subpaths of packages without an exports
+    // map (next/headers), which Node's ESM resolver needs.
+    deps: {
+      neverBundle: true,
+      resolveDepSubpath: true,
+      onlyBundle: false,
+      ...deps,
+    },
     outExtensions,
     outputOptions,
     plugins,
