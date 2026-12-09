@@ -16,7 +16,7 @@ import { DEFAULT_CACHE_EXPIRY_TIME } from './translations-manager/utils/constant
 import { TranslationsCache } from './translations-manager/TranslationsCache';
 import type {
   Hash,
-  Locale,
+  LocaleKey,
   TranslationKey,
 } from './translations-manager/TranslationsCache';
 import { guard, guardAsync, handleCacheError } from './utils/handleCacheError';
@@ -54,7 +54,7 @@ type PrefetchEntriesType<TranslationType extends Content> = (
 export type TranslationsCacheMissEvent<
   TranslationValue extends Content = Content,
 > = {
-  locale: Locale;
+  locale: LocaleKey;
   hash: Hash;
   translation: TranslationValue;
 };
@@ -79,7 +79,7 @@ class I18nCache<TranslationValue extends Content = Content> {
    * Locale-keyed cache for translations
    */
   private translations: ResourceCache<
-    Locale,
+    LocaleKey,
     TranslationsCache<TranslationValue>
   >;
 
@@ -138,7 +138,7 @@ class I18nCache<TranslationValue extends Content = Content> {
 
     // Setup locale-keyed caches
     this.translations = new ResourceCache<
-      Locale,
+      LocaleKey,
       TranslationsCache<TranslationValue>
     >({
       ttl: this.config.cacheExpiryTime,
@@ -154,7 +154,7 @@ class I18nCache<TranslationValue extends Content = Content> {
   // ========== Cache Factories ========== //
 
   private createTranslationsCache(
-    locale: Locale,
+    locale: LocaleKey,
     init: Record<Hash, TranslationValue>
   ): TranslationsCache<TranslationValue> {
     return new TranslationsCache<TranslationValue>({
@@ -183,7 +183,7 @@ class I18nCache<TranslationValue extends Content = Content> {
   // ========== Translation Updates ========== //
 
   updateTranslations(
-    translationsSnapshot: Record<Locale, Record<Hash, TranslationValue>>
+    translationsSnapshot: Record<LocaleKey, Record<Hash, TranslationValue>>
   ): void {
     for (const locale in translationsSnapshot) {
       const txCache = this.translations.get(locale);

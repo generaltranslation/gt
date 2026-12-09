@@ -1,4 +1,4 @@
-import { createGlobalSingleton, type Locale } from 'gt-i18n/internal';
+import { createGlobalSingleton, type LocaleKey } from 'gt-i18n/internal';
 import type { Dictionary } from 'gt-i18n/internal/compat';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { createContext, useContext, type Context } from 'react';
@@ -9,7 +9,7 @@ type DictionaryContextType = {
   /**
    * Dictionaries streamed from the server, keyed by locale
    */
-  dictionariesSnapshot: Record<Locale, Dictionary>;
+  dictionariesSnapshot: Record<LocaleKey, Dictionary>;
   /**
    * CompatStore syncs DictionaryManager updates with renders
    */
