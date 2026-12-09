@@ -1764,24 +1764,14 @@ mod tests {
         declare: false,
         function: Box::new(Function {
           params,
-          decorators: vec![],
-          span: DUMMY_SP,
-          ctxt: SyntaxContext::empty(),
-          body: Some(BlockStmt {
-            span: DUMMY_SP,
-            ctxt: SyntaxContext::empty(),
-            stmts: {
-              prelude.push(Stmt::Return(ReturnStmt {
-                span: DUMMY_SP,
-                arg: Some(Box::new(Expr::JSXElement(Box::new(element)))),
-              }));
-              prelude
-            },
-          }),
-          is_generator: false,
-          is_async: false,
-          type_params: None,
-          return_type: None,
+          body: Some(crate::ast::function_body({
+            prelude.push(Stmt::Return(ReturnStmt {
+              span: DUMMY_SP,
+              arg: Some(Box::new(Expr::JSXElement(Box::new(element)))),
+            }));
+            prelude
+          })),
+          ..Default::default()
         }),
       })))
     }
@@ -1829,7 +1819,7 @@ mod tests {
     fn text_child(text: &str) -> JSXElementChild {
       JSXElementChild::JSXText(JSXText {
         span: DUMMY_SP,
-        value: Atom::new(text),
+        value: Atom::new(text).into(),
         raw: Atom::new(text),
       })
     }
