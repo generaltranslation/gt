@@ -131,7 +131,7 @@
     "@generaltranslation/svelte-extractor": "workspace:*",
     "@generaltranslation/vue-extractor": "workspace:*",
     "chalk": "^5.4.1",
-    "commander": "^12.1.0",
+    "commander": "^14.0.3",
     "dotenv": "^16.4.5",
     "enhanced-resolve": "^5.18.3",
     "esbuild-wasm": "^0.27.7",
