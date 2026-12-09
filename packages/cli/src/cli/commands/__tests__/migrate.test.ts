@@ -475,6 +475,20 @@ describe('handleMigrate', () => {
     }
   );
 
+  it('does not take a file recorded for an older version as edits to the migrated one', async () => {
+    createProject();
+    const older = serializeTranslations({
+      [icuHash('Save')]: legacyTranslations.fr[icuHash('Save')],
+    });
+    writeOutput('fr', older);
+    writeLockfile('version-older', { fr: {} });
+    await handleMigrate({} as never, createSettings(), library);
+    expect(vi.mocked(uploadMigration).mock.calls[0][0].contents.fr).toBe(
+      serializeTranslations(migratedFr)
+    );
+    expect(readOutput('fr')).toBe(older);
+  });
+
   it('keeps a carried file that changes while the migration uploads', async () => {
     createProject();
     writeOutput('fr', serializeTranslations(legacyTranslations.fr));

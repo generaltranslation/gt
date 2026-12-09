@@ -237,6 +237,7 @@ export async function handleMigrate(
   const localEdits = carryLocalEdits(
     settings,
     legacy,
+    legacyVersion.versionId,
     readLockfile(settings).entryMap.get(TEMPLATE_FILE_ID)
   );
   const entries = JSON.parse(source.content) as Record<string, unknown>;
@@ -431,6 +432,7 @@ function getRecord(
 function carryLocalEdits(
   settings: Settings,
   legacy: LegacyCatalog,
+  legacyVersionId: string,
   lockEntry: DownloadedVersionEntry | undefined
 ): Map<string, LocalEdits> {
   const edits = new Map<string, LocalEdits>();
@@ -442,8 +444,17 @@ function carryLocalEdits(
     const local = fs.readFileSync(filePath, 'utf8');
     const downloaded = legacy.translations[locale];
     const previous = downloaded && serializeTranslations(downloaded);
-    if (!isEdited(local, getRecord(lockEntry, locale), previous)) {
-      if (local === previous) edits.set(locale, { local, hashes: [] });
+    const recorded = getRecord(lockEntry, locale);
+    if (local === previous) {
+      edits.set(locale, { local, hashes: [] });
+      continue;
+    }
+    // Only a file gt-lock.json records for the version being migrated holds edits to its translations.
+    if (
+      !recorded ||
+      lockEntry?.versionId !== legacyVersionId ||
+      !isEdited(local, recorded, previous)
+    ) {
       continue;
     }
     const translations = parseGtJson(local);
