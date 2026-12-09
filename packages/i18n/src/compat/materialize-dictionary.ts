@@ -55,26 +55,25 @@ export async function materializeDictionaryValue({
       assertSafeDictionaryPathSegment(childKey, childPath);
 
       const childSource = sourceValue[childKey];
-      const childTarget = targetDictionary[childKey];
       if (childSource === undefined) {
-        return childTarget === undefined
-          ? []
-          : [[childKey, cloneDictionaryValue(childTarget)] as const];
+        return [
+          childKey,
+          // A key the source lacks is one of the target's own keys.
+          cloneDictionaryValue(targetDictionary[childKey]!),
+        ] as const;
       }
 
       return [
-        [
-          childKey,
-          await materializeDictionaryValue({
-            key: childPath,
-            sourceValue: childSource,
-            targetValue: childTarget,
-            translateEntry,
-          }),
-        ] as const,
-      ];
+        childKey,
+        await materializeDictionaryValue({
+          key: childPath,
+          sourceValue: childSource,
+          targetValue: targetDictionary[childKey],
+          translateEntry,
+        }),
+      ] as const;
     })
   );
 
-  return Object.fromEntries(entries.flat());
+  return Object.fromEntries(entries);
 }

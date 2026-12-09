@@ -227,9 +227,10 @@ function toBranches<Format>(
 ): MessageBranches<Format> {
   // Object.fromEntries defines own properties, so a `__proto__` branch stays one.
   return Object.fromEntries(
-    Object.entries(options).map(([key, option]) => [
+    Object.keys(options).map((key) => [
       key,
-      toNodes(option.value, readFormat),
+      // `key` is one of `options`' own keys.
+      toNodes(options[key]!.value, readFormat),
     ])
   );
 }
@@ -267,7 +268,7 @@ export function fromMessage({
 }: Message): [ast: MessageFormatElement[], rest: MessageFormats] {
   const elements = new Map<FormattedNode, FormatElement>();
   const rest: ContextByVariable = new Map();
-  const mixed = new Map<string, MessageFormattingContext>();
+  const mixed = new Set<string>();
   forEachPlaceholder(tree, (node) => {
     if (!isFormattedNode(node)) return;
     const name = node[0];
@@ -277,11 +278,12 @@ export function fromMessage({
     elements.set(node, element);
     const other = rest.get(name);
     if (other && JSON.stringify(other) !== JSON.stringify(left)) {
-      mixed.set(name, context);
+      mixed.add(name);
     }
     rest.set(name, left);
   });
-  for (const [name, context] of mixed) rest.set(name, context);
+  // A name is only added once `own(formats, name)` found its context.
+  for (const name of mixed) rest.set(name, formats[name]!);
   return [
     fromNodes(
       tree,
@@ -421,11 +423,12 @@ function fromBranches(
 ): Record<string, PluralOrSelectOption> {
   const options: Record<string, PluralOrSelectOption> = Object.create(null);
   // A leading `offset` branch would read back as a plural's `offset:`.
-  const entries = Object.entries(branches).sort(
-    ([a], [b]) => Number(a === 'offset') - Number(b === 'offset')
+  const keys = Object.keys(branches).sort(
+    (a, b) => Number(a === 'offset') - Number(b === 'offset')
   );
-  for (const [key, branch] of entries) {
-    options[key] = { value: fromNodes(branch, write) };
+  for (const key of keys) {
+    // `key` is one of `branches`' own keys.
+    options[key] = { value: fromNodes(branches[key]!, write) };
   }
   return Object.setPrototypeOf(options, Object.prototype);
 }

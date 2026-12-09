@@ -10,9 +10,9 @@ export function encode(data: string): string {
   // Browser path.
   const bytes = new TextEncoder().encode(data);
   let binary = '';
-  bytes.forEach((byte) => {
-    binary += String.fromCharCode(byte);
-  });
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]!);
+  }
   return btoa(binary);
 }
 

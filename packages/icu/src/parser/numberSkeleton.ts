@@ -194,7 +194,8 @@ export function parseNumberSkeletonTokens(
   }
 
   return stringTokens.map((token) => {
-    const [stem = '', ...options] = token.split('/');
+    // split() returns at least one string.
+    const [stem, ...options] = token.split('/') as [string, ...string[]];
     if (options.some((option) => option.length === 0)) {
       throw new SyntaxError(`Invalid number skeleton token: ${token}.`);
     }
@@ -317,9 +318,8 @@ function unsupported(token: NumberSkeletonToken, reason: string): RangeError {
 }
 
 function onlyOption(token: NumberSkeletonToken): string {
-  const option = token.options[0];
-  if (token.options.length !== 1 || option === undefined) throw invalid(token);
-  return option;
+  if (token.options.length !== 1) throw invalid(token);
+  return token.options[0]!;
 }
 
 // `scientific/*ee/sign-always`: the digits and the sign of the exponent.
@@ -354,7 +354,8 @@ function readPrecision(token: NumberSkeletonToken): Options | undefined {
   } else if (stem === 'precision-increment') {
     precision = readIncrement(token, options.shift());
   } else if ((match = FRACTION_PRECISION.exec(stem))) {
-    const [, zeros = '', rest = ''] = match;
+    // Both groups take part in every match.
+    const [, zeros, rest] = match as RegExpExecArray & [string, string, string];
     precision = {
       ...(zeros.length > 0 && { minimumFractionDigits: zeros.length }),
       maximumFractionDigits:
@@ -375,7 +376,9 @@ function readPrecision(token: NumberSkeletonToken): Options | undefined {
       Object.assign(precision, digits);
     }
   } else if ((match = SIGNIFICANT_PRECISION.exec(stem)) && !match[3]) {
-    const [, required = '', rest = ''] = match;
+    // Both groups take part in every match.
+    const [, required, rest] = match as RegExpExecArray &
+      [string, string, string];
     precision = {
       minimumSignificantDigits: required.length,
       // No maximum is Intl's 21 digits, more than a number has.
@@ -404,7 +407,9 @@ function readFractionSignificant(
 ): Options {
   const match = SIGNIFICANT_PRECISION.exec(option);
   if (!match) throw invalid(token);
-  const [, required = '', rest = '', priority] = match;
+  // All three groups take part in every match.
+  const [, required, rest, priority] = match as RegExpExecArray &
+    [string, string, string, string];
   const unlimited = rest === '*' || rest === '+';
   if (priority) {
     if (unlimited) throw invalid(token);
@@ -435,9 +440,10 @@ function readIncrement(
   if (option === undefined || !DECIMAL_NUMBER.test(option)) {
     throw invalid(token);
   }
-  const [mantissa = '', exponent] = Math.abs(Number(option))
+  // toExponential() writes a mantissa, `e` and an exponent.
+  const [mantissa, exponent] = Math.abs(Number(option))
     .toExponential()
-    .split('e');
+    .split('e') as [string, string];
   const [whole, decimals = ''] = mantissa.split('.');
   const ownFractionDigits = decimals.length - Number(exponent);
   const dot = option.indexOf('.');

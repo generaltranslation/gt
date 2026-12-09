@@ -175,13 +175,9 @@ export function formatParsedTree<R>(
   if (typeof tree === 'string') return tree;
   const context = { icu, locales, values, formats, timeZone };
   const parts = formatNodes(visitedNodes(tree, context), context);
-  if (isSinglePart(parts)) return parts[0];
+  // A tag can render `undefined` as a part, so only the length says there is one.
+  if (parts.length === 1) return parts[0]!;
   return parts.length ? parts : '';
-}
-
-// A tag can render `undefined` as a part, so only the length says there is one.
-function isSinglePart<R>(parts: Part<R>[]): parts is [Part<R>] {
-  return parts.length === 1;
 }
 
 function formatNodes<R>(

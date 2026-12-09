@@ -70,15 +70,12 @@ export function jsonContent<Value extends object>(
   };
 }
 
-/** The request field for `content`: inline, or the upload `uploadContents()` sent its bytes to. */
+/** The request field for `content`: inline, or the upload its bytes went to under `sha256`. */
 export function contentOrUpload<Inline>(
-  content: UploadableContent<Inline>,
-  uploaded: ReadonlyMap<UploadableContent, string>
+  { inline }: UploadableContent<Inline>,
+  sha256: string | undefined
 ) {
-  const sha256 = uploaded.get(content);
-  return sha256 === undefined
-    ? { content: content.inline }
-    : { upload: { sha256 } };
+  return sha256 === undefined ? { content: inline } : { upload: { sha256 } };
 }
 
 /** Contents that go inline or by reference together, such as a file's content and its metadata. */
@@ -118,38 +115,36 @@ export function splitByUploads<Item>(
 }
 
 /**
- * The sha256 each content's bytes are uploaded under, for the contents of
- * every group the request body, `bodyBytes` before any of them, has no room
- * for inline; a content missing from the map goes inline. The bytes are PUT
- * through `createUploads` unless already stored, each PUT within `timeoutMs`
- * when the call sets one.
+ * For each content of each group, the sha256 its bytes are uploaded under, or
+ * `undefined` while the request body, `bodyBytes` before any of them, has room
+ * for its group inline. The bytes are PUT through `createUploads` unless
+ * already stored, each PUT within `timeoutMs` when the call sets one.
  */
 export async function uploadContents(
   createUploads: CreateUploads,
   groups: readonly ContentGroup[],
   bodyBytes: number,
   timeoutMs: number | undefined
-): Promise<Map<UploadableContent, string>> {
+): Promise<(string | undefined)[][]> {
   let room =
     MAX_REQUEST_BODY_BYTES - bodyBytes - groups.flat().length * REFERENCE_BYTES;
   const uploads = new Map<
     string,
     { fileFormat?: FileFormat; bytes: Uint8Array<ArrayBuffer> }
   >();
-  const hashes = new Map<UploadableContent, string>();
-  for (const group of groups) {
+  const hashes = groups.map((group) => {
     const inline = inlineBytesOf(group);
     if (inline <= room) {
       room -= inline;
-      continue;
+      return group.map(() => undefined);
     }
-    for (const content of group) {
-      const staged = content.bytes();
+    return group.map(({ bytes, fileFormat }) => {
+      const staged = bytes();
       const hash = bytesToHex(sha256(staged));
-      uploads.set(hash, { fileFormat: content.fileFormat, bytes: staged });
-      hashes.set(content, hash);
-    }
-  }
+      uploads.set(hash, { fileFormat, bytes: staged });
+      return hash;
+    });
+  });
 
   // Each group's URLs are requested right before its PUTs, so none expires
   // while earlier groups upload.

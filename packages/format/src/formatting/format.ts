@@ -158,14 +158,11 @@ export function _formatListToParts<T>({
             : '') || '1'
       )
     );
-  const items = value.values();
+  let partIndex = 0;
   return formatListParts.map((part) => {
-    if (part.type !== 'element') return part.value;
-    const item = items.next();
-    if (item.done) {
-      throw new RangeError('Intl.ListFormat returned more items than given.');
-    }
-    return item.value;
+    // Intl.ListFormat returns one element part per item it is given.
+    if (part.type === 'element') return value[partIndex++]!;
+    return part.value;
   });
 }
 

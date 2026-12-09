@@ -232,7 +232,7 @@ export function _getLocaleProperties(
     let code = _isValidLocale(locale) ? _standardizeLocale(locale) : locale;
     const codeParts = code.split('-');
     let languageCode = codeParts[0] || code;
-    let regionCode = (codeParts.length > 2 ? codeParts[2] : codeParts[1]) || '';
+    let regionCode = codeParts.length > 2 ? codeParts[2]! : codeParts[1] || '';
     let scriptCode = codeParts[3] || '';
 
     const customLocaleProperties = createCustomLocaleProperties(

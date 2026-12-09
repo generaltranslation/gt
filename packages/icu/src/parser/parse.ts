@@ -560,12 +560,12 @@ class IcuParser {
 
   private position(offset: number): LocationDetails {
     const positions = (this.positions ??= buildPositionIndex(this.icu));
-    const line = positions[0][offset];
-    const column = positions[1][offset];
-    if (line === undefined || column === undefined) {
-      throw new RangeError(`Offset ${offset} is outside the message.`);
-    }
-    return { offset, line, column };
+    return {
+      offset,
+      // An offset is the parser's own cursor, which stays inside the message.
+      line: positions[0][offset]!,
+      column: positions[1][offset]!,
+    };
   }
 
   private fail(

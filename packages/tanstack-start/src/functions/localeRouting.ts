@@ -35,18 +35,18 @@ export function splitLocaleSegment(pathname: string): {
 } {
   const match = pathname.match(/^\/([^/]+)(?=\/|$)/);
   if (!match) return { pathname };
-  const [prefix, encodedSegment = ''] = match;
 
   let segment: string;
   try {
-    segment = decodeURIComponent(encodedSegment);
+    // The group takes part in every match.
+    segment = decodeURIComponent(match[1]!);
   } catch {
     return { pathname };
   }
 
   const locale = getI18nConfig().determineLocale(segment);
   if (!locale) return { pathname };
-  return { locale, pathname: pathname.slice(prefix.length) || '/' };
+  return { locale, pathname: pathname.slice(match[0].length) || '/' };
 }
 
 /**

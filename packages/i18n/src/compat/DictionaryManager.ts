@@ -73,14 +73,15 @@ export class DictionaryManager {
   }
 
   updateDictionaries(dictionarySnapshot: Record<LocaleKey, Dictionary>): void {
-    for (const [locale, dictionary] of Object.entries(dictionarySnapshot)) {
+    for (const locale in dictionarySnapshot) {
       const dictionaryCache = this.dictionaries.get(locale);
       if (dictionaryCache) {
-        dictionaryCache.update(dictionary);
+        // `locale` is one of the snapshot's own keys, here and below.
+        dictionaryCache.update(dictionarySnapshot[locale]!);
       } else {
         this.dictionaries.set(
           locale,
-          this.createDictionaryCache(locale, dictionary)
+          this.createDictionaryCache(locale, dictionarySnapshot[locale]!)
         );
       }
     }

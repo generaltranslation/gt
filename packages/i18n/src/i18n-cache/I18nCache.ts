@@ -185,7 +185,9 @@ class I18nCache<TranslationValue extends Content = Content> {
   updateTranslations(
     translationsSnapshot: Record<LocaleKey, Record<Hash, TranslationValue>>
   ): void {
-    for (const [locale, translations] of Object.entries(translationsSnapshot)) {
+    for (const locale in translationsSnapshot) {
+      // `locale` is one of the snapshot's own keys.
+      const translations = translationsSnapshot[locale]!;
       const txCache = this.translations.get(locale);
       if (txCache) {
         txCache.update(translations);

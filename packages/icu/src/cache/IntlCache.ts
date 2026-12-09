@@ -36,8 +36,7 @@ type Tail<Tuple extends unknown[]> = Tuple extends [unknown?, ...infer Rest]
  */
 export class IntlCache<Constructors extends Record<string, Constructor>> {
   constructor(
-    // A host's Intl can lack a constructor its lib types declare.
-    private readonly constructors: Partial<Constructors>,
+    private readonly constructors: Constructors,
     // By constructor, not by its name: two copies of a package that each
     // extend this cache with their own format do not get each other's.
     private readonly instances = new WeakMap<Constructor, Map<string, object>>()
@@ -64,12 +63,8 @@ export class IntlCache<Constructors extends Record<string, Constructor>> {
         ? Object.fromEntries(names.sort().map((name) => [name, given[name]]))
         : given;
     const key = `${localesKey(locales)}|${JSON.stringify(options)}`;
-    const Constructor = this.constructors[constructor];
-    if (!Constructor) {
-      throw new TypeError(
-        `Intl.${String(constructor)} is not available in this environment.`
-      );
-    }
+    // `constructor` is a key of the constructors this cache was built with.
+    const Constructor = this.constructors[constructor]!;
     let instances = this.instances.get(Constructor);
     if (!instances) this.instances.set(Constructor, (instances = new Map()));
     let instance = instances.get(key);
