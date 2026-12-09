@@ -111,8 +111,7 @@ export function constructJsxChildren(
       state.settings.autoderive.jsx &&
       errors.every((error) => error.type === 'dynamic-content');
 
-    for (let i = 0; i < children.elements.length; i++) {
-      const child = children.elements[i];
+    for (const [i, child] of children.elements.entries()) {
       // Validate child
       if (!validateChildrenElement(child)) {
         errors.push(

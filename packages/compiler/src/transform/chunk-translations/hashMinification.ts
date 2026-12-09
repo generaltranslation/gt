@@ -246,7 +246,9 @@ export function minifyChunk(
 ): string | undefined {
   if (!code.includes(MINIFIED_ID_PLACEHOLDER)) return undefined;
   const ids = minifyHashes(
-    [...code.matchAll(PLACEHOLDER)].map((match) => match[2])
+    [...code.matchAll(PLACEHOLDER)].flatMap(({ 2: hash }) =>
+      hash === undefined ? [] : [hash]
+    )
   );
   if (!ids.size) return undefined;
   for (const [hash, id] of ids) {
@@ -311,8 +313,8 @@ export function readPlaceholders(
  */
 export function findChunkIds(code: string, ids: MinifiedIdReader): string[] {
   const found = new Set<string>();
-  for (const match of code.matchAll(ids.argument)) {
-    if (ids.hashes.has(match[2])) found.add(match[2]);
+  for (const { 2: id } of code.matchAll(ids.argument)) {
+    if (id !== undefined && ids.hashes.has(id)) found.add(id);
   }
   return sortIds([...found]);
 }
@@ -364,12 +366,17 @@ export function pickMinifiedTranslations(
     const [name, number] = readId(id);
     const runs = (lists[name] ??= []);
     const last = runs.length - 3;
+    const lastNumber = runs[last];
+    const lastPlace = runs[last + 1];
+    const lastCount = runs[last + 2];
     if (
-      last >= 0 &&
-      runs[last] + runs[last + 2] === number &&
-      runs[last + 1] + runs[last + 2] === place
+      lastNumber !== undefined &&
+      lastPlace !== undefined &&
+      lastCount !== undefined &&
+      lastNumber + lastCount === number &&
+      lastPlace + lastCount === place
     ) {
-      runs[last + 2]++;
+      runs[last + 2] = lastCount + 1;
     } else {
       runs.push(number, place, 1);
     }

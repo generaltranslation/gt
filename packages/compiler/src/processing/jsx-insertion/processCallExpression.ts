@@ -443,7 +443,7 @@ function wrapInT(
  */
 function moveKey(element: t.CallExpression, wrapper: t.CallExpression): void {
   const [, props, key] = element.arguments;
-  if (!hasKey(element)) return;
+  if (key === undefined || !hasKey(element)) return;
   // React takes a key among the props over this one, and a spread, a computed name or a helper call does not show whether it holds one
   if (
     !t.isObjectExpression(props) ||

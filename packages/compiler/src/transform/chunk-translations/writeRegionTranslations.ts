@@ -307,7 +307,11 @@ export function renderRegionTranslations(
   const getKey = (id: string) =>
     path.posix.join(assetsDir, `${REGION_FILE_PREFIX}${id}`);
   const getKeys = (ids: readonly string[]) => ids.map(getKey);
-  const locales = build.locales.filter((locale) => table[locale]);
+  const localeTables = build.locales.flatMap((locale) => {
+    const translations = table[locale];
+    return translations ? [{ locale, translations }] : [];
+  });
+  const locales = localeTables.map(({ locale }) => locale);
   const files: { fileName: string; source: string }[] = [];
   const manifest: Omit<RegionTranslationsManifest, 'assignment'> = {
     split: 'module',
@@ -343,18 +347,18 @@ export function renderRegionTranslations(
   const mapKey = path.posix.join(assetsDir, TRANSLATIONS_MAP_KEY);
   const mapHashes: Record<string, string> = {};
   const fileHashes: Record<string, Record<string, string>> = {};
-  for (const locale of locales) {
+  for (const { locale, translations } of localeTables) {
     const hashes: Record<string, string> = (fileHashes[locale] = {});
     for (const [id, messages] of assignment.files) {
       // A message is in one file, once, for the id of each chunk that reads it
       const source = JSON.stringify(
         passedIds && build.minifiedIds
           ? pickMinifiedTranslations(
-              table[locale],
+              translations,
               [...messages].flatMap((hash) => passedIds.get(hash) ?? []),
               build.minifiedIds
             )
-          : pickTranslations(table[locale], [...messages])
+          : pickTranslations(translations, [...messages])
       );
       if (isEmptyTranslations(source)) continue;
       const key = getKey(id);
@@ -399,12 +403,13 @@ export function renderRegionTranslations(
         hashes: mapHashes,
         tokens: {},
         regions: Object.fromEntries(
-          locales.map((locale) => [
+          Object.entries(fileHashes).map(([locale, hashes]) => [
             locale,
             Object.fromEntries(
-              keys.flatMap((key) =>
-                fileHashes[locale][key] ? [[key, fileHashes[locale][key]]] : []
-              )
+              keys.flatMap((key) => {
+                const hash = hashes[key];
+                return hash ? [[key, hash]] : [];
+              })
             ),
           ])
         ),
@@ -455,7 +460,7 @@ function listImportedRegions(
   demands: ReadonlyMap<string, readonly string[]>
 ): { byChunk: Map<string, string[]>; byModule: Map<string, string[]> } {
   const byChunk = new Map<string, string[]>();
-  const chunksOfModule = new Map<string, string[]>();
+  const chunksOfModule = new Map<string, [string, ...string[]]>();
   for (const chunk of chunks) {
     const ids = new Set<string>();
     const modules = new Set(Object.keys(chunk.modules));
@@ -478,10 +483,13 @@ function listImportedRegions(
       continue;
     }
     // What every chunk an import of the module can load lists
-    const [first, ...rest] = holding.map((file) => byChunk.get(file) ?? []);
+    const [first, ...rest] = holding;
+    const others = rest.map((file) => byChunk.get(file) ?? []);
     byModule.set(
       module,
-      first.filter((id) => rest.every((list) => list.includes(id)))
+      (byChunk.get(first) ?? []).filter((id) =>
+        others.every((list) => list.includes(id))
+      )
     );
   }
   return { byChunk, byModule };
@@ -563,11 +571,13 @@ export function writeRegionTranslations(
     ...(ids && { ids, moduleIds: readPlaceholders(build.hashes) }),
   });
   const sizes = getMessageSizes(table, build.hashes);
-  const sampled = build.locales.find((locale) => table[locale]);
+  const [sampled] = build.locales.flatMap<Record<string, unknown>>(
+    (locale) => table[locale] ?? []
+  );
   const samples =
     previous?.samples ??
     (sampled
-      ? sampleCompressedSizes(table[sampled], sizes).map(
+      ? sampleCompressedSizes(sampled, sizes).map(
           ({ bytes, compressed }): [number, number] => [bytes, compressed]
         )
       : []);

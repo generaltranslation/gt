@@ -87,8 +87,9 @@ export function findChunkHashes(
   ids?: MinifiedIdReader
 ): string[] {
   const found = new Set<string>();
-  for (const match of code.matchAll(ids?.argument ?? HASH_ARGUMENT)) {
-    const hash = ids ? ids.hashes.get(match[2]) : match[2];
+  for (const { 2: written } of code.matchAll(ids?.argument ?? HASH_ARGUMENT)) {
+    if (written === undefined) continue;
+    const hash = ids ? ids.hashes.get(written) : written;
     if (hash !== undefined && hashes.has(hash)) found.add(hash);
   }
   return [...found].sort();
@@ -360,14 +361,16 @@ export function readImportedFiles(
   chunk: string
 ): string[] | undefined {
   if (!lists) return [];
-  const place = lists.k.indexOf(getChunkKey(chunk));
+  const key = getChunkKey(chunk);
+  const place = lists.k.indexOf(key);
   if (place < 0) return undefined;
   const needed = lists.c[place] || [];
-  const files = needed[0] ? [lists.k[place]] : [];
+  const files = needed[0] ? [key] : [];
   for (let pair = 1; pair < needed.length; pair += 2) {
-    for (let next = 0; next < needed[pair + 1]; next++) {
-      files.push(lists.k[needed[pair] + next]);
-    }
+    const first = needed[pair];
+    const count = needed[pair + 1];
+    if (first === undefined || count === undefined) break;
+    files.push(...lists.k.slice(first, first + count));
   }
   return files;
 }
@@ -456,12 +459,18 @@ export function renderImportedFiles(
       .map((key) => places.get(key)!)
       .sort((a, b) => a - b);
     const needed = [keys.length > others.length ? 1 : 0];
-    for (let first = 0; first < others.length;) {
-      let last = first;
-      while (others[last + 1] === others[last] + 1) last++;
-      needed.push(others[first], last - first + 1);
-      first = last + 1;
+    let runStart: number | undefined;
+    let runLength = 0;
+    for (const other of others) {
+      if (runStart !== undefined && other === runStart + runLength) {
+        runLength++;
+        continue;
+      }
+      if (runStart !== undefined) needed.push(runStart, runLength);
+      runStart = other;
+      runLength = 1;
     }
+    if (runStart !== undefined) needed.push(runStart, runLength);
     c[places.get(own)!] = needed;
   }
   while (c[c.length - 1] === 0) c.pop();
@@ -596,8 +605,10 @@ export function findImportedChunks(
   const directory = path.posix.dirname(chunk.fileName);
   return [
     ...new Set(
-      [...chunk.code.matchAll(WRAPPED_IMPORT)].map(
-        (match) => resolveImportedChunk(directory, match[3], importMap).file
+      [...chunk.code.matchAll(WRAPPED_IMPORT)].flatMap(({ 3: specifier }) =>
+        specifier === undefined
+          ? []
+          : [resolveImportedChunk(directory, specifier, importMap).file]
       )
     ),
   ];
@@ -620,10 +631,11 @@ export function findImportedNames(
   for (const { fileName, code } of chunks) {
     if (!code.includes(IMPORTED_CHUNKS_PLACEHOLDER)) continue;
     const directory = path.posix.dirname(fileName);
-    for (const match of code.matchAll(WRAPPED_IMPORT)) {
+    for (const { 3: specifier } of code.matchAll(WRAPPED_IMPORT)) {
+      if (specifier === undefined) continue;
       const { name, file } = resolveImportedChunk(
         directory,
-        match[3],
+        specifier,
         importMap
       );
       if (name !== file) names.set(name, file);
