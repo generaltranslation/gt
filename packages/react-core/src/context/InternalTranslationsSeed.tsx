@@ -88,6 +88,11 @@ export function InternalTranslationsSeed({
   );
 }
 
+/** Whether a provider above gives its translations to the components here. */
+export function useHasProvider(): boolean {
+  return useContext(GTContext) !== undefined;
+}
+
 /** The translations of a provider, over those of the seeds above it. */
 export function useSeededTranslations(
   translations: TranslationsSnapshot

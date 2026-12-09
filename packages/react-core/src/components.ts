@@ -21,6 +21,7 @@ export { useProvidedConditionStore } from './context/useProvidedConditionStore';
 export type { InternalGTProviderProps } from './context/InternalGTProvider';
 export {
   InternalTranslationsSeed,
+  useHasProvider,
   useSeededTranslations,
 } from './context/InternalTranslationsSeed';
 export { SelfLoadingGTProvider } from './context/SelfLoadingGTProvider';
