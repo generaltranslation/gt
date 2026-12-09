@@ -161,7 +161,7 @@ export function _formatListToParts<T>({
   let partIndex = 0;
   return formatListParts.map((part) => {
     // Intl.ListFormat returns one element part per item it is given.
-    if (part.type === 'element') return value[partIndex++]!;
+    if (part.type === 'element') return value[partIndex++] as T;
     return part.value;
   });
 }
