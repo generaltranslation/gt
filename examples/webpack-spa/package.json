@@ -24,7 +24,7 @@
     "@types/react-dom": "^19.3.0",
     "css-loader": "^7.1.5",
     "html-webpack-plugin": "^5.6.8",
-    "oxlint": "^1.86.0",
+    "oxlint": "^1.96.0",
     "style-loader": "^4.0.0",
     "ts-loader": "^9.6.2",
     "typescript": "~6.0.3",

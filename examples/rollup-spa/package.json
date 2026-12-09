@@ -28,7 +28,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "gt": "workspace:*",
-    "oxlint": "^1.86.0",
+    "oxlint": "^1.96.0",
     "rollup": "^4.69.2",
     "rollup-plugin-livereload": "^2.0.5",
     "rollup-plugin-postcss": "^4.0.2",
