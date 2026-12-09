@@ -438,7 +438,7 @@ jobs:
           cp scripts/size-report.mjs "$out/"
           pnpm install --frozen-lockfile
           pnpm run build
-          pnpm exec size-limit --json > "$out/head.json" || true
+          pnpm exec size-limit --json > "$out/head.json" || echo "$?" > "$out/head-exit-code"
           git checkout --force --detach HEAD^1
           pnpm install --frozen-lockfile
           pnpm run build
@@ -451,12 +451,17 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           out="$RUNNER_TEMP/size"
+          mkdir -p "$out"
           status=0
           node "$out/size-report.mjs" "$out/base.json" "$out/head.json" "$out/report.md" || status=$?
           if [ ! -f "$out/report.md" ]; then
             printf '## size-limit report 📦\n\nThe bundle sizes could not be compared; see the [job log](%s).\n' "$RUN_URL" > "$out/report.md"
           fi
           cat "$out/report.md" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -eq 0 ] && [ -f "$out/head-exit-code" ]; then
+            echo "size-limit exited with code $(cat "$out/head-exit-code") on the head."
+            status=1
+          fi
           exit "$status"
 
       - name: Update size comment
@@ -466,6 +471,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
         run: |
+          set -o pipefail
           report="$RUNNER_TEMP/size/report.md"
           comment_id=$(gh api "repos/$REPO/issues/$PR_NUMBER/comments" --paginate \
             --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("## size-limit report 📦"))) | .id' | tail -n 1)

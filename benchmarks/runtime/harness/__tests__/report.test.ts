@@ -146,6 +146,10 @@ it('leaves out benchmarks and sub-rows within noise', () => {
         ['a', noise],
         ['b', noise],
       ]),
+      benchmark('Pooled', slower, [
+        ['wide one', noise],
+        ['wide two', noise],
+      ]),
     ],
     context
   );
@@ -159,6 +163,9 @@ it('leaves out benchmarks and sub-rows within noise', () => {
       '|  | ↳ regressed | **+5.0%** | +2.0% … +8.0% | slower |',
       '| 4 | Hidden regression | **+1.0%** | −2.0% … +4.0% | within noise |',
       '|  | ↳ sped up | **−20.0%** | −25.0% … −15.0% | 🟢 faster |',
+      '| 6 | Pooled | **+5.0%** | +2.0% … +8.0% | slower |',
+      '|  | ↳ wide one | **+1.0%** | −2.0% … +4.0% | within noise |',
+      '|  | ↳ wide two | **+1.0%** | −2.0% … +4.0% | within noise |',
       '',
       '2 more benchmarks within noise.',
     ].join('\n')

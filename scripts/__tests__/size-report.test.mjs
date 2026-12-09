@@ -63,12 +63,30 @@ describe('renderSizeReport', () => {
     expect(report).not.toContain('| same |');
   });
 
-  it('keeps an unchanged entry that is over its limit', () => {
+  it.each([
+    [
+      'an unchanged entry over its limit',
+      [entry('big', 4000)],
+      [{ ...entry('big', 4000, false), sizeLimit: 3000 }],
+      '| big | 4 kB | no change ⛔ over 3 kB limit |',
+    ],
+    [
+      'an entry whose path matches no file',
+      [entry('gone', 21923)],
+      [entry('gone', -16)],
+      '| gone | — | — ⛔ no file matched |',
+    ],
+  ])('keeps %s and fails', (_, base, head, row) => {
+    const rows = compareSizes(base, head);
+    expect(renderSizeReport(rows)).toContain(row);
+    expect(rows.some((current) => current.problem)).toBe(true);
+  });
+
+  it('marks a change too small to round as under 0.01%', () => {
     const report = renderSizeReport(
-      compareSizes([entry('big', 4000)], [entry('big', 4000, false)])
+      compareSizes([entry('a', 60000)], [entry('a', 60001)])
     );
-    expect(report).toContain('| big | 4 kB | ');
-    expect(report).toContain('⛔ over limit');
+    expect(report).toContain('| a | 60 kB | +1 B (+<0.01%) 🔺 |');
   });
 
   it('escapes pipes in entry names', () => {
@@ -114,11 +132,11 @@ describe('run', () => {
   it('writes the report and reports whether every entry passed', async () => {
     const paths = await files(
       JSON.stringify([entry('a', 100)]),
-      JSON.stringify([entry('a', 120, false)])
+      JSON.stringify([{ ...entry('a', 120, false), sizeLimit: 110 }])
     );
     expect(await run(paths)).toBe(false);
     expect(await readFile(paths[2], 'utf8')).toContain(
-      '| a | 120 B | +20 B (+20.00%) 🔺 ⛔ over limit |'
+      '| a | 120 B | +20 B (+20.00%) 🔺 ⛔ over 110 B limit |'
     );
   });
 

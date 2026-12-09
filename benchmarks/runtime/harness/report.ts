@@ -107,17 +107,19 @@ function isNoise(value: Estimate | undefined, threshold: number): boolean {
 }
 
 function visibleRows(summary: BenchmarkSummary, threshold: number) {
-  const measures =
-    summary.measures.length > 1
-      ? summary.measures.filter(
-          (measure) => !isNoise(measure.estimate, threshold)
-        )
-      : [];
+  if (summary.measures.length <= 1) {
+    const visible =
+      summary.error !== undefined || !isNoise(summary.headline, threshold);
+    return { visible, measures: [] };
+  }
+  const changed = summary.measures.filter(
+    (measure) => !isNoise(measure.estimate, threshold)
+  );
+  if (changed.length > 0) return { visible: true, measures: changed };
+  // A headline can clear the noise check while every sub-row's wider interval does not.
   const visible =
-    summary.error !== undefined ||
-    !isNoise(summary.headline, threshold) ||
-    measures.length > 0;
-  return { visible, measures };
+    summary.error !== undefined || !isNoise(summary.headline, threshold);
+  return { visible, measures: visible ? summary.measures : [] };
 }
 
 export function renderMarkdown(

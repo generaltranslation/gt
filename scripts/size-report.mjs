@@ -20,26 +20,30 @@ export function parseSizeLimitOutput(text, label) {
   return entries;
 }
 
+// size-limit reports a negative size, with `passed: true`, for an entry whose path matches no file.
+const measured = (entry) =>
+  entry !== undefined && entry.size >= 0 ? entry.size : undefined;
+
+function problem(entry) {
+  if (entry.size < 0) return 'no file matched';
+  if (entry.passed !== false) return undefined;
+  return typeof entry.sizeLimit === 'number'
+    ? `over ${formatBytes(entry.sizeLimit)} limit`
+    : 'over limit';
+}
+
 export function compareSizes(base, head) {
   const baseByName = new Map(base.map((entry) => [entry.name, entry]));
   const headNames = new Set(head.map((entry) => entry.name));
-  const rows = head.map((entry) => {
-    const before = baseByName.get(entry.name);
-    return {
-      name: entry.name,
-      base: before?.size,
-      head: entry.size,
-      passed: entry.passed !== false,
-    };
-  });
+  const rows = head.map((entry) => ({
+    name: entry.name,
+    base: measured(baseByName.get(entry.name)),
+    head: measured(entry),
+    problem: problem(entry),
+  }));
   for (const entry of base) {
     if (!headNames.has(entry.name)) {
-      rows.push({
-        name: entry.name,
-        base: entry.size,
-        head: undefined,
-        passed: true,
-      });
+      rows.push({ name: entry.name, base: measured(entry), head: undefined });
     }
   }
   return rows;
@@ -50,13 +54,18 @@ export function formatBytes(bytes) {
   return `${Number((bytes / 1000).toFixed(2))} kB`;
 }
 
-function formatChange({ base, head }) {
+function formatPercent(diff, base) {
+  const percent = Math.abs((diff / base) * 100);
+  return percent < 0.01 ? '<0.01%' : `${percent.toFixed(2)}%`;
+}
+
+function formatChange({ base, head, problem }) {
+  if (base === head) return 'no change';
   if (base === undefined) return 'new';
-  if (head === undefined) return 'removed';
+  if (head === undefined) return problem ? '—' : 'removed';
   const diff = head - base;
   const sign = diff > 0 ? '+' : '−';
-  const percent =
-    base === 0 ? '' : ` (${sign}${Math.abs((diff / base) * 100).toFixed(2)}%)`;
+  const percent = base === 0 ? '' : ` (${sign}${formatPercent(diff, base)})`;
   return `${sign}${formatBytes(Math.abs(diff))}${percent} ${diff > 0 ? '🔺' : '🔽'}`;
 }
 
@@ -65,7 +74,7 @@ function cell(text) {
 }
 
 export function renderSizeReport(rows) {
-  const shown = rows.filter((row) => row.base !== row.head || !row.passed);
+  const shown = rows.filter((row) => row.base !== row.head || row.problem);
   const unchanged = rows.length - shown.length;
   const lines = [SIZE_REPORT_HEADING, ''];
   if (shown.length === 0) {
@@ -75,8 +84,8 @@ export function renderSizeReport(rows) {
   lines.push('| Path | Size | Change |', '| - | -: | -: |');
   for (const row of shown) {
     const size = row.head === undefined ? '—' : formatBytes(row.head);
-    const over = row.passed ? '' : ' ⛔ over limit';
-    lines.push(`| ${cell(row.name)} | ${size} | ${formatChange(row)}${over} |`);
+    const note = row.problem ? ` ⛔ ${row.problem}` : '';
+    lines.push(`| ${cell(row.name)} | ${size} | ${formatChange(row)}${note} |`);
   }
   if (unchanged > 0) {
     lines.push(
@@ -99,7 +108,7 @@ export async function run(args) {
   const head = parseSizeLimitOutput(await readFile(headPath, 'utf8'), 'head');
   const rows = compareSizes(base, head);
   await writeFile(outPath, renderSizeReport(rows));
-  return rows.every((row) => row.passed);
+  return rows.every((row) => !row.problem);
 }
 
 if (
@@ -109,7 +118,9 @@ if (
   run(process.argv.slice(2)).then(
     (passed) => {
       if (!passed) {
-        console.error('At least one bundle is over its size limit.');
+        console.error(
+          'At least one bundle is over its size limit or matched no file.'
+        );
         process.exitCode = 1;
       }
     },
