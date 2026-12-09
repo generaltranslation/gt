@@ -4,6 +4,10 @@ import type { KnipConfig } from 'knip';
 const packageProject = {
   project: ['**!', '!**/__fixtures__/**', '!**/__tests__/**/fixtures/**'],
 };
+const packageWorkspace = {
+  ...packageProject,
+  entry: ['**/*.type-test.{ts,tsx}'],
+};
 
 const config: KnipConfig = {
   ignoreWorkspaces: [
@@ -30,10 +34,7 @@ const config: KnipConfig = {
       // CI runs it from the ignored tests/apps/cli-test-app workspace.
       ignoreBinaries: ['gt'],
     },
-    'packages/*': {
-      ...packageProject,
-      entry: ['**/*.type-test.{ts,tsx}'],
-    },
+    'packages/*': packageWorkspace,
     'packages/api': {
       ...packageProject,
       ignore: ['src/generated/**'],
@@ -42,6 +43,22 @@ const config: KnipConfig = {
       ...packageProject,
       // Standalone binary entries used by scripts/build-exe.sh and scripts/prepare-binary-release.js.
       entry: ['src/bin/bin-{entry,main}.ts!'],
+    },
+    'packages/paraglide-js': {
+      ...packageProject,
+      // Loaded by name: the Vite version-matrix and Paraglide aliases in tests, the pug plugin at runtime.
+      ignoreDependencies: [
+        'vite5',
+        'vite6',
+        'vite7',
+        'paraglide-js-1',
+        '@vue/language-plugin-pug',
+      ],
+    },
+    'packages/react-native': {
+      ...packageWorkspace,
+      // The Babel plugin injects these polyfill imports into the app entry.
+      ignoreDependencies: ['@formatjs/*'],
     },
     'packages/rrweb': {
       ...packageProject,
@@ -52,8 +69,8 @@ const config: KnipConfig = {
     },
     'packages/sanity': {
       ...packageProject,
-      // pkg-utils config and the Sanity v2 incompatibility shim referenced by sanity.json.
-      entry: ['package.config.mts', 'v2-incompatible.cjs!'],
+      // pkg-utils config, the Sanity v2 incompatibility shim referenced by sanity.json, and `sanity exec` scripts.
+      entry: ['package.config.mts', 'v2-incompatible.cjs!', 'scripts/*.ts'],
     },
     'packages/svelte': {
       ...packageProject,

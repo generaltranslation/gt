@@ -74,6 +74,7 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             packages/next/swc-plugin/target
+            packages/next/swc-plugin/target-legacy
           key: ${{ runner.os }}-cargo-tests-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('packages/next/swc-plugin/Cargo.lock') }}
 
       - name: Setup development tools
@@ -129,6 +130,7 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             packages/next/swc-plugin/target
+            packages/next/swc-plugin/target-legacy
           key: ${{ runner.os }}-cargo-tests-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('packages/next/swc-plugin/Cargo.lock') }}
 
       - name: Setup development tools
@@ -149,10 +151,6 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install
-
-      # Knip resolves workspace imports and loads tool configs through built dist output.
-      - name: Build packages
-        run: pnpm exec turbo build --filter='./packages/*'
 
       - name: Run knip
         run: pnpm knip
