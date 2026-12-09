@@ -815,6 +815,23 @@ describe('createApiClient errors', () => {
     });
   });
 
+  it('throws an ApiError when throwOnError is set on the client', async () => {
+    const throwingClient = createApiClient({
+      baseUrl: 'https://example.com',
+      fetch: async () =>
+        Response.json({ error: 'Forbidden project' }, { status: 403 }),
+      retryPolicy: 'none',
+    });
+    throwingClient.setConfig({ throwOnError: true });
+
+    const error = await throwingClient
+      .get({ url: '/test' })
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 403 });
+  });
+
   it('keeps a code this SDK does not know yet', async () => {
     const futureClient = createApiClient({
       baseUrl: 'https://example.com',
