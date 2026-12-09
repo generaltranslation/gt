@@ -3,6 +3,7 @@ import type { SanityClient, SanityDocument, Schema } from 'sanity';
 
 const queryFilesContent = vi.fn();
 const uploadTranslations = vi.fn();
+const queryFiles = vi.fn();
 const collectExistingTranslations = vi.fn();
 
 vi.mock('../../adapter/core', async () => {
@@ -18,6 +19,7 @@ vi.mock('../../adapter/core', async () => {
     projectFor: () => ({
       queryFilesContent: (...args: unknown[]) => queryFilesContent(...args),
       uploadTranslations: (...args: unknown[]) => uploadTranslations(...args),
+      queryFiles: (...args: unknown[]) => queryFiles(...args),
     }),
   };
 });
@@ -85,6 +87,15 @@ beforeEach(() => {
       };
     }
   );
+  // By default General Translation holds a finished translation for every
+  // locale asked about.
+  queryFiles.mockImplementation(async (files: object[]) => ({
+    results: files.map((file) => ({
+      ...file,
+      status: 'found',
+      completedAt: '2026-01-01T00:00:00Z',
+    })),
+  }));
   collectExistingTranslations.mockResolvedValue(new Map());
 });
 
@@ -213,14 +224,230 @@ describe('captureExistingTranslations', () => {
 
     const result = await run([doc('a', 'rev-1'), doc('b', 'rev-1')]);
 
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       capturedCount: 1,
       documentCount: 1,
-      failedCount: 1,
+      unconfirmedCount: 1,
     });
     expect(warn).toHaveBeenCalledWith(
       expect.stringContaining('b (es): not saved')
     );
     warn.mockRestore();
+  });
+
+  test('saves only the locales General Translation already holds a finished translation for', async () => {
+    // French was translated from rev-new; Spanish has not been yet, so the
+    // Spanish in Sanity still belongs to the older source.
+    queryFilesContent.mockResolvedValue({
+      results: [seedFile('a', 'rev-new')],
+    });
+    collectExistingTranslations.mockResolvedValue(
+      new Map([
+        [
+          'a',
+          [
+            { locale: 'es', content: '<html>hola</html>' },
+            { locale: 'fr', content: '<html>bonjour</html>' },
+          ],
+        ],
+      ])
+    );
+    queryFiles.mockResolvedValue({
+      results: [
+        { fileId: 'a', status: 'not_found' },
+        {
+          branchId: 'branch-1',
+          fileId: 'a',
+          versionId: 'rev-new',
+          status: 'found',
+          completedAt: '2026-01-01T00:00:00Z',
+        },
+      ],
+    });
+
+    const result = await run([doc('a', 'rev-new')], ['es', 'fr']);
+
+    expect(queryFiles).toHaveBeenCalledWith([
+      {
+        branchId: 'branch-1',
+        fileId: 'a',
+        versionId: 'rev-new',
+        locale: 'es',
+      },
+      {
+        branchId: 'branch-1',
+        fileId: 'a',
+        versionId: 'rev-new',
+        locale: 'fr',
+      },
+    ]);
+    const [files] = uploadTranslations.mock.calls[0];
+    expect(
+      files[0].translations.map((t: { locale: string }) => t.locale)
+    ).toEqual(['fr']);
+    expect(result).toMatchObject({
+      capturedCount: 1,
+      documentCount: 1,
+      skippedCount: 1,
+    });
+  });
+
+  test('saves nothing when General Translation holds a newer source that has not been translated', async () => {
+    queryFilesContent.mockResolvedValue({
+      results: [seedFile('a', 'rev-new')],
+    });
+    collectExistingTranslations.mockResolvedValue(
+      new Map([['a', [{ locale: 'es', content: '<html>hola</html>' }]]])
+    );
+    queryFiles.mockResolvedValue({
+      results: [{ fileId: 'a', status: 'not_found' }],
+    });
+
+    const result = await run([doc('a', 'rev-new')]);
+
+    expect(uploadTranslations).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      capturedCount: 0,
+      documentCount: 0,
+      skippedCount: 1,
+    });
+  });
+
+  test('does not save over a translation that is still in progress', async () => {
+    queryFilesContent.mockResolvedValue({
+      results: [seedFile('a', 'rev-new')],
+    });
+    collectExistingTranslations.mockResolvedValue(
+      new Map([['a', [{ locale: 'es', content: '<html>hola</html>' }]]])
+    );
+    queryFiles.mockResolvedValue({
+      results: [
+        {
+          branchId: 'branch-1',
+          fileId: 'a',
+          versionId: 'rev-new',
+          status: 'pending',
+        },
+      ],
+    });
+
+    const result = await run([doc('a', 'rev-new')]);
+
+    expect(uploadTranslations).not.toHaveBeenCalled();
+    expect(result.skippedCount).toBe(1);
+  });
+
+  test('counts the translations General Translation confirms it saved', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    queryFilesContent.mockResolvedValue({
+      results: [seedFile('a', 'rev-old')],
+    });
+    collectExistingTranslations.mockResolvedValue(
+      new Map([
+        [
+          'a',
+          [
+            { locale: 'es', content: '<html>hola</html>' },
+            { locale: 'fr', content: '<html>bonjour</html>' },
+          ],
+        ],
+      ])
+    );
+    uploadTranslations.mockResolvedValue({
+      summary: { total: 2, succeeded: 1, failed: 1 },
+      results: [
+        { fileId: 'a', locale: 'es', status: 'succeeded' },
+        { fileId: 'a', locale: 'fr', status: 'failed', error: 'not saved' },
+      ],
+    });
+
+    const result = await run([doc('a', 'rev-1')], ['es', 'fr']);
+
+    expect(result.capturedCount).toBe(1);
+    warn.mockRestore();
+  });
+
+  test('reports only what General Translation confirms, by document', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    queryFilesContent.mockResolvedValue({
+      results: [seedFile('a', 'rev-a'), seedFile('b', 'rev-b')],
+    });
+    collectExistingTranslations.mockResolvedValue(
+      new Map([
+        [
+          'a',
+          [
+            {
+              locale: 'es',
+              content: '<html>hola</html>',
+              document: { id: 'a-es', type: 'page' },
+            },
+          ],
+        ],
+        [
+          'b',
+          [
+            {
+              locale: 'es',
+              content: '<html>adios</html>',
+              document: { id: 'b-es', type: 'page' },
+            },
+          ],
+        ],
+      ])
+    );
+    uploadTranslations.mockResolvedValue({
+      summary: { total: 2, succeeded: 1, failed: 1 },
+      results: [
+        { fileId: 'a', locale: 'es', status: 'succeeded' },
+        { fileId: 'b', locale: 'es', status: 'failed', error: 'not saved' },
+      ],
+    });
+
+    const result = await run([doc('a', 'rev-1'), doc('b', 'rev-1')]);
+
+    expect(result).toMatchObject({
+      capturedCount: 1,
+      documentCount: 1,
+      skippedCount: 0,
+      unconfirmedCount: 1,
+    });
+    expect(result.saved).toEqual([
+      {
+        written: { id: 'a-es', type: 'page' },
+        file: { branchId: 'branch-1', fileId: 'a', versionId: 'rev-a' },
+        language: 'es',
+      },
+    ]);
+    warn.mockRestore();
+  });
+
+  test('counts a save General Translation answers under another spelling of the locale', async () => {
+    queryFilesContent.mockResolvedValue({
+      results: [seedFile('a', 'rev-old')],
+    });
+    collectExistingTranslations.mockResolvedValue(
+      new Map([
+        [
+          'a',
+          [
+            {
+              locale: 'pt-br',
+              content: '<html>olá</html>',
+              document: { id: 'a-pt', type: 'page' },
+            },
+          ],
+        ],
+      ])
+    );
+    uploadTranslations.mockResolvedValue({
+      summary: { total: 1, succeeded: 1, failed: 0 },
+      results: [{ fileId: 'a', locale: 'pt-BR', status: 'succeeded' }],
+    });
+
+    const result = await run([doc('a', 'rev-1')], ['pt-br']);
+
+    expect(result).toMatchObject({ capturedCount: 1, unconfirmedCount: 0 });
+    expect(result.saved[0].language).toBe('pt-br');
   });
 });

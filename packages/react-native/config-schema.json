@@ -295,6 +295,27 @@
         "resx": {
           "$ref": "#/$defs/resx"
         },
+        "png": {
+          "$ref": "#/$defs/png"
+        },
+        "jpeg": {
+          "$ref": "#/$defs/jpeg"
+        },
+        "webp": {
+          "$ref": "#/$defs/webp"
+        },
+        "tiff": {
+          "$ref": "#/$defs/tiff"
+        },
+        "bmp": {
+          "$ref": "#/$defs/bmp"
+        },
+        "avif": {
+          "$ref": "#/$defs/avif"
+        },
+        "heic": {
+          "$ref": "#/$defs/heic"
+        },
         "JSON": {
           "$ref": "#/$defs/json"
         },
@@ -345,6 +366,27 @@
         },
         "RESX": {
           "$ref": "#/$defs/resx"
+        },
+        "PNG": {
+          "$ref": "#/$defs/png"
+        },
+        "JPEG": {
+          "$ref": "#/$defs/jpeg"
+        },
+        "WEBP": {
+          "$ref": "#/$defs/webp"
+        },
+        "TIFF": {
+          "$ref": "#/$defs/tiff"
+        },
+        "BMP": {
+          "$ref": "#/$defs/bmp"
+        },
+        "AVIF": {
+          "$ref": "#/$defs/avif"
+        },
+        "HEIC": {
+          "$ref": "#/$defs/heic"
         }
       },
       "required": [],
@@ -1722,6 +1764,377 @@
       "additionalProperties": false,
       "description": ".NET resources (.resx) files configuration"
     },
+    "png": {
+      "type": "object",
+      "properties": {
+        "include": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/IncludePattern"
+          },
+          "minItems": 1,
+          "description": "Array of glob patterns that match the PNG images files you want to translate. Use { \"pattern\", \"publish\" } to set publishing per pattern."
+        },
+        "exclude": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Array of glob patterns that match the PNG images files you want to exclude from translation"
+        },
+        "transform": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/TransformOption"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/TransformOption"
+              }
+            }
+          ],
+          "description": "String defining a remapping of the file name. Should contain a wildcard * and [locale] placeholder. The object form rewrites file names with a regex."
+        },
+        "transformationFormat": {
+          "$ref": "#/$defs/TransformationFormat"
+        },
+        "parsingFlags": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "requiresReview": {
+          "$ref": "#/$defs/RequiresReviewConfig"
+        }
+      },
+      "required": ["include"],
+      "additionalProperties": false,
+      "description": "PNG images files configuration"
+    },
+    "jpeg": {
+      "type": "object",
+      "properties": {
+        "include": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/IncludePattern"
+          },
+          "minItems": 1,
+          "description": "Array of glob patterns that match the JPEG images files you want to translate. Use { \"pattern\", \"publish\" } to set publishing per pattern."
+        },
+        "exclude": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Array of glob patterns that match the JPEG images files you want to exclude from translation"
+        },
+        "transform": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/TransformOption"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/TransformOption"
+              }
+            }
+          ],
+          "description": "String defining a remapping of the file name. Should contain a wildcard * and [locale] placeholder. The object form rewrites file names with a regex."
+        },
+        "transformationFormat": {
+          "$ref": "#/$defs/TransformationFormat"
+        },
+        "parsingFlags": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "requiresReview": {
+          "$ref": "#/$defs/RequiresReviewConfig"
+        }
+      },
+      "required": ["include"],
+      "additionalProperties": false,
+      "description": "JPEG images files configuration"
+    },
+    "webp": {
+      "type": "object",
+      "properties": {
+        "include": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/IncludePattern"
+          },
+          "minItems": 1,
+          "description": "Array of glob patterns that match the WebP images files you want to translate. Use { \"pattern\", \"publish\" } to set publishing per pattern."
+        },
+        "exclude": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Array of glob patterns that match the WebP images files you want to exclude from translation"
+        },
+        "transform": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/TransformOption"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/TransformOption"
+              }
+            }
+          ],
+          "description": "String defining a remapping of the file name. Should contain a wildcard * and [locale] placeholder. The object form rewrites file names with a regex."
+        },
+        "transformationFormat": {
+          "$ref": "#/$defs/TransformationFormat"
+        },
+        "parsingFlags": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "requiresReview": {
+          "$ref": "#/$defs/RequiresReviewConfig"
+        }
+      },
+      "required": ["include"],
+      "additionalProperties": false,
+      "description": "WebP images files configuration"
+    },
+    "tiff": {
+      "type": "object",
+      "properties": {
+        "include": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/IncludePattern"
+          },
+          "minItems": 1,
+          "description": "Array of glob patterns that match the TIFF images files you want to translate. Use { \"pattern\", \"publish\" } to set publishing per pattern."
+        },
+        "exclude": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Array of glob patterns that match the TIFF images files you want to exclude from translation"
+        },
+        "transform": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/TransformOption"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/TransformOption"
+              }
+            }
+          ],
+          "description": "String defining a remapping of the file name. Should contain a wildcard * and [locale] placeholder. The object form rewrites file names with a regex."
+        },
+        "transformationFormat": {
+          "$ref": "#/$defs/TransformationFormat"
+        },
+        "parsingFlags": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "requiresReview": {
+          "$ref": "#/$defs/RequiresReviewConfig"
+        }
+      },
+      "required": ["include"],
+      "additionalProperties": false,
+      "description": "TIFF images files configuration"
+    },
+    "bmp": {
+      "type": "object",
+      "properties": {
+        "include": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/IncludePattern"
+          },
+          "minItems": 1,
+          "description": "Array of glob patterns that match the BMP images files you want to translate. Use { \"pattern\", \"publish\" } to set publishing per pattern."
+        },
+        "exclude": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Array of glob patterns that match the BMP images files you want to exclude from translation"
+        },
+        "transform": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/TransformOption"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/TransformOption"
+              }
+            }
+          ],
+          "description": "String defining a remapping of the file name. Should contain a wildcard * and [locale] placeholder. The object form rewrites file names with a regex."
+        },
+        "transformationFormat": {
+          "$ref": "#/$defs/TransformationFormat"
+        },
+        "parsingFlags": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "requiresReview": {
+          "$ref": "#/$defs/RequiresReviewConfig"
+        }
+      },
+      "required": ["include"],
+      "additionalProperties": false,
+      "description": "BMP images files configuration"
+    },
+    "avif": {
+      "type": "object",
+      "properties": {
+        "include": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/IncludePattern"
+          },
+          "minItems": 1,
+          "description": "Array of glob patterns that match the AVIF images files you want to translate. Use { \"pattern\", \"publish\" } to set publishing per pattern."
+        },
+        "exclude": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Array of glob patterns that match the AVIF images files you want to exclude from translation"
+        },
+        "transform": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/TransformOption"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/TransformOption"
+              }
+            }
+          ],
+          "description": "String defining a remapping of the file name. Should contain a wildcard * and [locale] placeholder. The object form rewrites file names with a regex."
+        },
+        "transformationFormat": {
+          "$ref": "#/$defs/TransformationFormat"
+        },
+        "parsingFlags": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "requiresReview": {
+          "$ref": "#/$defs/RequiresReviewConfig"
+        }
+      },
+      "required": ["include"],
+      "additionalProperties": false,
+      "description": "AVIF images files configuration"
+    },
+    "heic": {
+      "type": "object",
+      "properties": {
+        "include": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/IncludePattern"
+          },
+          "minItems": 1,
+          "description": "Array of glob patterns that match the HEIC images files you want to translate. Use { \"pattern\", \"publish\" } to set publishing per pattern."
+        },
+        "exclude": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Array of glob patterns that match the HEIC images files you want to exclude from translation"
+        },
+        "transform": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/TransformOption"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/TransformOption"
+              }
+            }
+          ],
+          "description": "String defining a remapping of the file name. Should contain a wildcard * and [locale] placeholder. The object form rewrites file names with a regex."
+        },
+        "transformationFormat": {
+          "$ref": "#/$defs/TransformationFormat"
+        },
+        "parsingFlags": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "requiresReview": {
+          "$ref": "#/$defs/RequiresReviewConfig"
+        }
+      },
+      "required": ["include"],
+      "additionalProperties": false,
+      "description": "HEIC images files configuration"
+    },
     "IncludePattern": {
       "anyOf": [
         {
@@ -1804,7 +2217,17 @@
         "JPEG",
         "jpeg",
         "MP4",
-        "mp4"
+        "mp4",
+        "WEBP",
+        "webp",
+        "TIFF",
+        "tiff",
+        "BMP",
+        "bmp",
+        "AVIF",
+        "avif",
+        "HEIC",
+        "heic"
       ],
       "type": "string",
       "description": "File format to write translations in, when it differs from the source format"

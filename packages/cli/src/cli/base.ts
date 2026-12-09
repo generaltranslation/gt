@@ -119,7 +119,10 @@ import {
   createLoadTranslationsFile,
   findLoadTranslationsFiles,
 } from '../fs/createLoadTranslationsFile.js';
-import { saveLocalEdits } from '../api/saveLocalEdits.js';
+import {
+  saveLocalEdits,
+  saveLocalEditsMessage,
+} from '../api/saveLocalEdits.js';
 import {
   hasValidCredentials,
   hasValidServiceLocales,
@@ -451,18 +454,18 @@ export class BaseCLI {
         });
         if (!hasValidCredentials(settings) || !hasValidServiceLocales(settings))
           return exitSync(1);
-        const succeeded = await saveLocalEdits(settings);
+        const outcome = await saveLocalEdits(settings);
         const failed =
-          !succeeded ||
+          !outcome.succeeded ||
           getWarnings().some((w) => w.category.startsWith('failed_'));
         displayTranslateSummary();
         clearWarnings();
         logger.endCommand(
           failed
             ? 'Some local edits could not be saved or published. See the warnings above.'
-            : 'Saved local edits'
+            : saveLocalEditsMessage(outcome)
         );
-        if (!succeeded) exitSync(1);
+        if (!outcome.succeeded) exitSync(1);
       });
   }
 

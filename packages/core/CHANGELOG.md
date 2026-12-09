@@ -674,6 +674,30 @@
 - Updated dependencies [bb107a8]
   - @generaltranslation/format@1.0.0-samsara.1
 
+## 9.5.15
+
+### Patch Changes
+
+- Updated dependencies [[`1629092`](https://github.com/generaltranslation/gt/commit/16290925bb73460be5c05cfb5a7ba79d9b6eb60f)]:
+  - @generaltranslation/format@0.1.13
+
+## 9.5.14
+
+### Patch Changes
+
+- [#3129](https://github.com/generaltranslation/gt/pull/3129) [`b7547d9`](https://github.com/generaltranslation/gt/commit/b7547d9b175143c0431fa575022d390827cb46db) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - Add PNG, JPEG, WebP, TIFF, BMP, AVIF and HEIC images as supported file types, uploaded as bytes and translated by the image translation agent
+
+- Updated dependencies [[`a812817`](https://github.com/generaltranslation/gt/commit/a81281746b2624c95c685a40bfc0ec0297f2b0b7), [`b7547d9`](https://github.com/generaltranslation/gt/commit/b7547d9b175143c0431fa575022d390827cb46db)]:
+  - @generaltranslation/format@0.1.12
+  - @generaltranslation/api@0.6.1
+
+## 9.5.13
+
+### Patch Changes
+
+- Updated dependencies [[`622199e`](https://github.com/generaltranslation/gt/commit/622199edeb5376a4667ef544f44dba1a7096ae0b)]:
+  - @generaltranslation/format@0.1.11
+
 ## 9.5.12
 
 ### Patch Changes

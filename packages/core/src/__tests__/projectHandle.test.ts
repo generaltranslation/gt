@@ -1447,6 +1447,81 @@ describe.sequential('GeneralTranslation project and organization operations', ()
       ]);
     });
 
+    describe('an image', () => {
+      // No byte here is valid UTF-8, so a text round trip would change them.
+      const imageOf = (size: number) => {
+        const bytes = new Uint8Array(size).fill(0xff);
+        bytes.set([0x52, 0x49, 0x46, 0x46, 0x00, 0x80]);
+        return { bytes, base64: Buffer.from(bytes).toString('base64') };
+      };
+      const webp = (content: string) => ({
+        content,
+        fileName: 'hero.webp',
+        fileFormat: 'WEBP' as const,
+        locale: 'en-US',
+      });
+
+      it('is sent inline as the base64 it was given', async () => {
+        const { base64 } = imageOf(1_000);
+
+        await configuredProject().uploadSourceFiles([{ source: webp(base64) }]);
+
+        expect(createFileUploads).not.toHaveBeenCalled();
+        expect(bodyOf(uploadSourceFiles).data).toEqual([
+          {
+            source: {
+              fileName: 'hero.webp',
+              fileFormat: 'WEBP',
+              locale: 'en-US',
+              content: base64,
+            },
+          },
+        ]);
+      });
+
+      it('is PUT as its bytes when no request holds it', async () => {
+        const { bytes, base64 } = imageOf(4_000_000);
+        const hash = bytesToHex(sha256(bytes));
+
+        await configuredProject().uploadSourceFiles([{ source: webp(base64) }]);
+
+        expect(bodyOf(createFileUploads)).toEqual({
+          files: [{ sha256: hash, fileFormat: 'WEBP', size: bytes.length }],
+        });
+        const [, uploadedBytes] = vi.mocked(putFileUpload).mock.calls[0];
+        expect(uploadedBytes.byteLength).toBe(bytes.length);
+        expect(bytesToHex(sha256(uploadedBytes))).toBe(hash);
+        expect(bodyOf(uploadSourceFiles).data[0]).toMatchObject({
+          source: { upload: { sha256: hash } },
+        });
+      });
+
+      it('is read back as the base64 the API returned', async () => {
+        const { base64 } = imageOf(1_000);
+        const selector = { branchId: 'branch-id', fileId: 'file-id' };
+        vi.mocked(queryFilesContent).mockResolvedValue(
+          result({
+            results: [
+              {
+                ...selector,
+                versionId: 'version-id',
+                locale: 'es-ES',
+                status: 'ready',
+                fileFormat: 'WEBP',
+                data: base64,
+              },
+            ],
+          }) as never
+        );
+
+        const { results } = await configuredProject().queryFilesContent([
+          { ...selector, locale: 'es-ES' },
+        ]);
+
+        expect(results[0].data).toBe(base64);
+      });
+    });
+
     it('sends formatMetadata inline as content while the file fits', async () => {
       const formatMetadata = { keyedMetadata: { a: { context: 'Greeting' } } };
 

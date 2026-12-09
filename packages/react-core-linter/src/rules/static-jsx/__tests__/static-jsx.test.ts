@@ -54,6 +54,10 @@ ruleTester.run('static-jsx: scope', staticJsx, {
       code: t('{`Hello ${name}`}'),
     },
     {
+      name: 'JSX comments and empty braces',
+      code: t('{/* Hero */}<h1>Hello</h1>{\n// note\n}{}'),
+    },
+    {
       name: 'self-closing T',
       code: component("import { T } from 'gt-react';", '<T />'),
     },
@@ -143,6 +147,16 @@ ruleTester.run('static-jsx: scope', staticJsx, {
       ['identifier', '{name}', '<Var>{name}</Var>'],
       ['call expression', '{getLabel()}', '<Var>{getLabel()}</Var>'],
       [
+        'identifier after a JSX comment',
+        '{/* Hero */}{name}',
+        '{/* Hero */}<Var>{name}</Var>',
+      ],
+      [
+        'identifier with a leading comment',
+        '{/* c */ name}',
+        '<Var>{/* c */ name}</Var>',
+      ],
+      [
         'inside a nested element',
         '<div>{name}</div>',
         '<div><Var>{name}</Var></div>',
@@ -199,6 +213,18 @@ ruleTester.run('static-jsx: scope', staticJsx, {
       code: t('<Select value={x} a={label}>fallback</Select>', 'T, Select'),
       output: t(
         '<Select value={x} a={<Var>{label}</Var>}>fallback</Select>',
+        'T, Select, Var'
+      ),
+      errors: errors(),
+    },
+    {
+      name: 'nested Select prop after a JSX comment in a Select prop fragment',
+      code: t(
+        '<Select value={x} a={<>{/* note */}<Select value={y} b={label}>c</Select></>}>fallback</Select>',
+        'T, Select'
+      ),
+      output: t(
+        '<Select value={x} a={<>{/* note */}<Select value={y} b={<Var>{label}</Var>}>c</Select></>}>fallback</Select>',
         'T, Select, Var'
       ),
       errors: errors(),

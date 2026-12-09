@@ -424,6 +424,32 @@
   - generaltranslation@10.0.0-samsara.0
   - gt-i18n@2.0.0-samsara.0
 
+## 1.0.48
+
+### Patch Changes
+
+- [#3142](https://github.com/generaltranslation/gt/pull/3142) [`1629092`](https://github.com/generaltranslation/gt/commit/16290925bb73460be5c05cfb5a7ba79d9b6eb60f) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - Republish packages whose previous versions failed to publish
+
+- Updated dependencies []:
+  - generaltranslation@9.5.15
+  - gt-i18n@1.0.47
+
+## 1.0.47
+
+### Patch Changes
+
+- Updated dependencies [[`a812817`](https://github.com/generaltranslation/gt/commit/a81281746b2624c95c685a40bfc0ec0297f2b0b7), [`b7547d9`](https://github.com/generaltranslation/gt/commit/b7547d9b175143c0431fa575022d390827cb46db)]:
+  - gt-i18n@1.0.46
+  - generaltranslation@9.5.14
+
+## 1.0.46
+
+### Patch Changes
+
+- Updated dependencies []:
+  - generaltranslation@9.5.13
+  - gt-i18n@1.0.45
+
 ## 1.0.45
 
 ### Patch Changes

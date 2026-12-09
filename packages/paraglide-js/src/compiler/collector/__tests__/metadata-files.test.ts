@@ -1,11 +1,13 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
-import { createCollector } from '../create.js';
+
 import { OutdirProjects } from '../outdir-projects.js';
 import { MetadataFiles } from '../metadata-files.js';
-import type { CollectContextOptions } from '../../context.js';
-import { nodeResolver } from '../../resolver/node-resolver.js';
+import { collectContext, type CollectContextOptions } from '../../context.js';
+import { readInlangProject } from '../../inlang/project.js';
+import { SourceCodeCollector } from '../../output/source-code.js';
+
 import {
   collect as collectProject,
   compileMessages,
@@ -40,33 +42,38 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** A source file whose only line uses `greeting`. */
-const usages = (file: string, line: string) => ({
+/** A source file whose only line uses `name`. */
+const usages = (file: string, line: string, name = 'greeting') => ({
   file,
   code: line,
   usages: [
     {
       target: 'message',
-      name: 'greeting',
+      name,
       kind: 'call' as const,
-      expression: 'm.greeting()',
       start: 0,
       end: 5,
       line: 1,
       column: 1,
       endLine: 1,
-      resolution: ['src/paraglide/messages.js'],
+      targetFile: '/app/src/paraglide/messages.js',
       inlangProject: 'project.inlang',
     },
   ],
 });
 
 /** The metadata files of a new project's `project.inlang`, with one usage to write. */
-async function metadataFiles(name: string) {
-  const root = await writeProject(name, {});
-  const files = new MetadataFiles(root, 0);
-  files.addProject(path.join(root, 'project.inlang'));
-  files.set('/a.ts', usages('a.ts', 'first'));
+async function metadataFiles(
+  name: string,
+  projectFiles: Record<string, string> = {},
+  maxParsedBytes?: number
+) {
+  const root = await writeProject(name, projectFiles);
+  const files = new MetadataFiles(root, 0, maxParsedBytes);
+  files.addProject(
+    (await readInlangProject(path.join(root, 'project.inlang')))!
+  );
+  files.add(usages('a.ts', 'first'));
 
   const written = () => fs.readdir(path.join(root, 'messages'));
 
@@ -75,50 +82,91 @@ async function metadataFiles(name: string) {
 
 const failure = (code: string) => Object.assign(new Error(code), { code });
 
-test('the latest analysis of each source file wins; writes are serialized', async () => {
-  const root = await writeProject('metadata-unit', {});
-  const files = new MetadataFiles(root, 0);
+/** The snippet `metadataFiles` writes for `greeting`. */
+const firstSourceCode = {
+  'a.ts': [{ before: '', target: 'first', after: '' }],
+};
 
-  files.addProject(path.join(root, 'project.inlang'));
-  files.set('/a.ts', usages('a.ts', 'first'));
-  files.set('/b.ts', usages('b.ts', 'other'));
-  files.set('/a.ts', usages('a.ts', 'second'));
-  files.set('/b.ts', undefined);
-  // Concurrent writes are serialized, and never leave a temporary file.
-  await Promise.all([files.write(), files.write(), files.write()]);
-  expect(await readSnippets(root)).toEqual(['a.ts: second']);
-  expect((await fs.readdir(path.join(root, 'messages'))).sort()).toEqual([
-    'en.json',
-    'en.metadata.json',
-  ]);
+test('writes the usages of every source file, and no temporary file', async () => {
+  const { root, files, written } = await metadataFiles('metadata-unit');
+  files.add(usages('b.ts', 'other'));
+
+  expect(await files.write()).toEqual([]);
+  expect(await readSnippets(root)).toEqual(['a.ts: first', 'b.ts: other']);
+  expect((await written()).sort()).toEqual(['en.json', 'en.metadata.json']);
 });
 
-test('a write that fails leaves no temporary file, and the next queued write succeeds', async () => {
+test('a write that fails leaves no temporary file', async () => {
   const { root, files, written } = await metadataFiles('metadata-failed-write');
   vi.spyOn(fs, 'rename').mockRejectedValueOnce(failure('EXDEV'));
 
-  const [failed, queued] = await Promise.allSettled([
-    files.write(),
-    files.write(),
-  ]);
+  await expect(files.write()).rejects.toMatchObject({ code: 'EXDEV' });
+  expect(await written()).toEqual(['en.json']);
 
-  expect(failed).toMatchObject({
-    status: 'rejected',
-    reason: { code: 'EXDEV' },
-  });
-  expect(queued).toEqual({ status: 'fulfilled', value: [] });
-  expect((await written()).sort()).toEqual(['en.json', 'en.metadata.json']);
+  // A later write is not affected.
+  expect(await files.write()).toEqual([]);
   expect(await readSnippets(root)).toEqual(['a.ts: first']);
+});
+
+test('a write that fails is reported once the others, which read the snippets kept in a temporary file, are done', async () => {
+  const root = await writeProject('metadata-failed-write-spilled', {
+    'project.inlang/settings.json': settings([
+      './messages/{locale}/common.json',
+      './messages/{locale}/auth.json',
+    ]),
+    'messages/en/common.json': JSON.stringify({ greeting: 'Hi' }),
+    'messages/en/auth.json': JSON.stringify({ login: 'Log in' }),
+  });
+  // Blocks of 1 byte: the snippet of `greeting` is in the temporary file.
+  const files = new MetadataFiles(root, 0, undefined, 1);
+  files.addProject(
+    (await readInlangProject(path.join(root, 'project.inlang')))!
+  );
+  files.add(usages('a.ts', 'first'));
+  files.add(usages('b.ts', 'second', 'login'));
+
+  // common.metadata.json is read once auth.metadata.json failed.
+  let fail!: () => void;
+  const failed = new Promise<void>((resolve) => (fail = resolve));
+  const open = fs.open.bind(fs);
+  vi.spyOn(fs, 'open').mockImplementation(async (file, flags) => {
+    const name = path.basename(String(file));
+    if (name.startsWith('auth.metadata.json.')) {
+      fail();
+      throw failure('ENOSPC');
+    }
+    if (name === 'common.metadata.json') await failed;
+
+    return open(file, flags);
+  });
+
+  // As `ContextCollector.write()`, which closes the snippets after.
+  await expect(
+    files.write().finally(() => files.close())
+  ).rejects.toMatchObject({ code: 'ENOSPC' });
+  expect(
+    await readSnippets(root, { file: 'messages/en/common.metadata.json' })
+  ).toEqual(['a.ts: first']);
 });
 
 test('a temporary file that was only partly written is removed', async () => {
   const { root, files, written } = await metadataFiles(
     'metadata-partial-write'
   );
-  const writeFile = fs.writeFile.bind(fs);
-  vi.spyOn(fs, 'writeFile').mockImplementationOnce(async (file) => {
-    await writeFile(file, '{ "greeting": ');
-    throw failure('ENOSPC');
+  const open = fs.open.bind(fs);
+  let isFirstWrite = true;
+  vi.spyOn(fs, 'open').mockImplementation(async (file, flags) => {
+    const handle = await open(file, flags);
+    if (flags !== 'w' || !isFirstWrite) return handle;
+
+    isFirstWrite = false;
+    const write = handle.write.bind(handle);
+    handle.write = (async () => {
+      await write('{ "greeting": ');
+      throw failure('ENOSPC');
+    }) as typeof handle.write;
+
+    return handle;
   });
 
   await expect(files.write()).rejects.toMatchObject({ code: 'ENOSPC' });
@@ -130,6 +178,33 @@ test('a temporary file that was only partly written is removed', async () => {
   expect(await readSnippets(root)).toEqual(['a.ts: first']);
 });
 
+test('a write that stops short is continued', async () => {
+  const { root, files } = await metadataFiles('metadata-short-write');
+  const open = fs.open.bind(fs);
+  vi.spyOn(fs, 'open').mockImplementation(async (file, flags) => {
+    const handle = await open(file, flags);
+    if (flags !== 'w') return handle;
+
+    // As at a file size limit, each write takes 3 bytes at most.
+    const write = handle.write.bind(handle);
+    handle.write = ((buffer: Buffer, offset = 0) =>
+      write(
+        buffer,
+        offset,
+        Math.min(3, buffer.length - offset)
+      )) as typeof handle.write;
+
+    return handle;
+  });
+
+  expect(await files.write()).toEqual([]);
+  expect(
+    await fs.readFile(path.join(root, 'messages/en.metadata.json'), 'utf8')
+  ).toBe(
+    `${JSON.stringify({ greeting: { sourceCode: firstSourceCode } }, null, 2)}\n`
+  );
+});
+
 test('a metadata file that cannot be read is left alone, with a warning', async () => {
   const { root, files } = await metadataFiles('metadata-unreadable');
   const file = path.join(root, 'messages/en.metadata.json');
@@ -138,11 +213,11 @@ test('a metadata file that cannot be read is left alone, with a warning', async 
   });
   await fs.writeFile(file, handWritten);
 
-  const readFile = fs.readFile.bind(fs) as (
-    ...args: unknown[]
-  ) => Promise<never>;
-  vi.spyOn(fs, 'readFile').mockImplementation((...args: unknown[]) =>
-    args[0] === file ? Promise.reject(failure('EACCES')) : readFile(...args)
+  const open = fs.open.bind(fs);
+  vi.spyOn(fs, 'open').mockImplementation((path, flags) =>
+    path === file && flags === 'r'
+      ? Promise.reject(failure('EACCES'))
+      : open(path, flags)
   );
   expect(await files.write()).toEqual([
     { file, why: 'it could not be read (EACCES)' },
@@ -277,24 +352,89 @@ test('hand-written fields survive a rewrite; snippets of removed usages do not',
   });
 });
 
-test('a collector that scans again drops the usages of files that are gone', async () => {
-  const root = await writeProject('metadata-rescan', {
-    'src/a.ts': use('./paraglide/messages.js', 'greeting'),
-    'src/b.ts': use('./paraglide/messages.js', 'greeting'),
-  });
-  const collector = createCollector(
-    {},
-    { root, logger: { warn() {}, info() {} }, resolver: nodeResolver() }
-  );
-  const scan = async () => {
-    await collector.scanAll();
-    await collector.write();
-    return Object.keys((await readMetadata(root)).greeting?.sourceCode ?? {});
-  };
+// The file is parsed member by member, as one too long to parse at once is.
+test.each([
+  [
+    'a message',
+    { sourceCode: 'Source code' },
+    { sourceCode: { context: 'A heading' } },
+  ],
+  [
+    'a group',
+    { sourceCode: { title: 'Title' } },
+    { sourceCode: { title: { context: 'A heading' } } },
+  ],
+  [
+    'a message in a group',
+    { nav: { sourceCode: 'Source code' } },
+    { nav: { sourceCode: { context: 'A link' } } },
+  ],
+])(
+  '%s named sourceCode keeps its hand-written fields in a long metadata file',
+  async (_, messages, handWritten) => {
+    const { root, files } = await metadataFiles(
+      'metadata-named-source-code',
+      {
+        'messages/en.json': JSON.stringify({ greeting: 'Hi', ...messages }),
+        'messages/en.metadata.json': JSON.stringify(handWritten),
+      },
+      1
+    );
 
-  expect(await scan()).toEqual(['src/a.ts', 'src/b.ts']);
-  await fs.rm(path.join(root, 'src/b.ts'));
-  expect(await scan()).toEqual(['src/a.ts']);
+    expect(await files.write()).toEqual([]);
+    expect(await readMetadata(root)).toEqual({
+      greeting: { sourceCode: firstSourceCode },
+      ...handWritten,
+    });
+  }
+);
+
+test('a long metadata file with invalid JSON in the sourceCode it rewrites is left alone, with a warning', async () => {
+  const invalid =
+    '{ "greeting": { "context": "Hi", "sourceCode": { "a.ts": tru } } }';
+  const { root, files } = await metadataFiles(
+    'metadata-invalid-source-code',
+    { 'messages/en.metadata.json': invalid },
+    1
+  );
+  const file = path.join(root, 'messages/en.metadata.json');
+
+  expect(await files.write()).toEqual([
+    { file, why: 'it is not a JSON object', fix: 'Fix or delete it' },
+  ]);
+  expect(await fs.readFile(file, 'utf8')).toBe(invalid);
+});
+
+test.each([
+  [
+    'while it analyzes, as a temporary file that cannot be written',
+    (error: Error) => {
+      vi.spyOn(SourceCodeCollector.prototype, 'add').mockImplementation(() => {
+        throw error;
+      });
+      return { warn: () => {}, info: () => {} };
+    },
+  ],
+  [
+    'after, as a logger',
+    (error: Error) => ({
+      warn: () => {},
+      info: () => {
+        throw error;
+      },
+    }),
+  ],
+])('a scan that fails %s deletes the snippets it kept', async (_, logger) => {
+  const root = await writeProject('metadata-failed-scan', {
+    'src/a.ts': use('./paraglide/messages.js', 'greeting'),
+  });
+  const close = vi.spyOn(SourceCodeCollector.prototype, 'close');
+  const error = new Error('failed');
+
+  await expect(collectContext({ root, logger: logger(error) })).rejects.toBe(
+    error
+  );
+  expect(close).toHaveBeenCalledTimes(1);
 });
 
 test('a metadata file that is not a JSON object is left alone, with a warning', async () => {
@@ -367,8 +507,11 @@ test("an outdir's README names its project; configured projects replace it", asy
 
   // A README that names a project that is gone, e.g. a committed outdir.
   await fs.rm(shared, { recursive: true });
-  searching.clear();
-  expect(await searching.pair(outdir, catalog)).toMatchObject({
+  const afterRemoval = new OutdirProjects({
+    configured: undefined,
+    searchDirectories: [root],
+  });
+  expect(await afterRemoval.pair(outdir, catalog)).toMatchObject({
     directory: detected,
   });
 });

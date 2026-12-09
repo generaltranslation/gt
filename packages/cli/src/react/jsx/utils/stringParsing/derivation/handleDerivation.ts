@@ -1,7 +1,11 @@
 import * as t from '@babel/types';
 import { NodePath } from '@babel/traverse';
 import { ParsingConfigOptions } from '../../../../../types/parsing.js';
-import { parseStringExpression, nodeToStrings } from '../../parseString.js';
+import {
+  parseStringExpression,
+  nodeToStrings,
+  recordUnreadFile,
+} from '../../parseString.js';
 import { StringNode } from '../../types.js';
 import { buildImportMap } from '../../buildImportMap.js';
 import { resolveImportPath } from '../../resolveImportPath.js';
@@ -815,6 +819,7 @@ function resolveFunctionInFile(
         'file read/parse error: ' + error
       )
     );
+    recordUnreadFile(filePath);
     result = null;
   }
 

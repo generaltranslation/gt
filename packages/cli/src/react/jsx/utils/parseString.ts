@@ -37,11 +37,27 @@ const processFunctionCache = new Map<string, StringNode | null>();
  */
 const resolveObjectNodeCache = new Map<string, ResolvedObject[]>();
 
+/** Files a derived value was to be read from that could not be read or parsed, until the scan takes them. */
+const unreadFiles = new Set<string>();
+
 /** For a new scan: see resetScanCaches(). */
 export function resetStringCaches(): void {
   resolveImportPathCache.clear();
   processFunctionCache.clear();
   resolveObjectNodeCache.clear();
+  unreadFiles.clear();
+}
+
+/** Records a file whose values are missing from a message, for the scan to name as skipped. */
+export function recordUnreadFile(file: string): void {
+  unreadFiles.add(file);
+}
+
+/** The files recorded since the last call. */
+export function takeUnreadFiles(): string[] {
+  const files = [...unreadFiles];
+  unreadFiles.clear();
+  return files;
 }
 
 /**
@@ -657,6 +673,7 @@ function resolveObjectNodesInFile(
     return results;
   } catch {
     resolveObjectNodeCache.set(cacheKey, []);
+    recordUnreadFile(filePath);
     return [];
   }
 }
@@ -1573,6 +1590,7 @@ function resolveFunctionInFile(
         'file read/parse error: ' + error
       )
     );
+    recordUnreadFile(filePath);
     result = null;
   }
 

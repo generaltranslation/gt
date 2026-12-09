@@ -296,6 +296,33 @@
   - gt-i18n@2.0.0-samsara.9
   - @generaltranslation/format@1.0.0-samsara.9
 
+## 0.1.31
+
+### Patch Changes
+
+- Updated dependencies [[`1629092`](https://github.com/generaltranslation/gt/commit/16290925bb73460be5c05cfb5a7ba79d9b6eb60f)]:
+  - @generaltranslation/format@0.1.13
+  - generaltranslation@9.5.15
+  - gt-i18n@1.0.47
+
+## 0.1.30
+
+### Patch Changes
+
+- Updated dependencies [[`a812817`](https://github.com/generaltranslation/gt/commit/a81281746b2624c95c685a40bfc0ec0297f2b0b7), [`b7547d9`](https://github.com/generaltranslation/gt/commit/b7547d9b175143c0431fa575022d390827cb46db)]:
+  - @generaltranslation/format@0.1.12
+  - gt-i18n@1.0.46
+  - generaltranslation@9.5.14
+
+## 0.1.29
+
+### Patch Changes
+
+- Updated dependencies [[`622199e`](https://github.com/generaltranslation/gt/commit/622199edeb5376a4667ef544f44dba1a7096ae0b)]:
+  - @generaltranslation/format@0.1.11
+  - generaltranslation@9.5.13
+  - gt-i18n@1.0.45
+
 ## 0.1.28
 
 ### Patch Changes
