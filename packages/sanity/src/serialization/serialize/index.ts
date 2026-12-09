@@ -139,7 +139,20 @@ export const BaseDocumentSerializer = (schemas: Schema) => {
 
     //we don't need to worry about PT types
     if (obj._type === 'span' || obj._type === 'block') {
-      return toHTML(obj, { components: serializers });
+      // to-html wraps a lone list item deeper than level 1 in placeholder
+      // lists, so each list item gets its own list at its level.
+      const value =
+        typeof obj.listItem === 'string'
+          ? {
+              _type: '@list',
+              _key: `${obj._key || '0'}-parent`,
+              mode: 'html',
+              level: obj.level || 1,
+              listItem: obj.listItem,
+              children: [obj],
+            }
+          : obj;
+      return toHTML(value, { components: serializers });
     }
 
     //if schema is available, encode values in the order they're declared in the schema,
