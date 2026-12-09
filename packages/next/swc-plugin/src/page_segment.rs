@@ -1,3 +1,4 @@
+use crate::ast::function_body;
 use serde::Deserialize;
 use swc_core::common::{SyntaxContext, DUMMY_SP};
 use swc_core::ecma::visit::{Visit, VisitWith};
@@ -338,21 +339,11 @@ fn segment_page(id: &str, file: &str) -> ModuleItem {
       decorators: vec![],
       pat: Pat::Ident(ident(PROPS_NAME).into()),
     }],
-    decorators: vec![],
-    span: DUMMY_SP,
-    ctxt: SyntaxContext::empty(),
-    body: Some(BlockStmt {
+    body: Some(function_body(vec![Stmt::Return(ReturnStmt {
       span: DUMMY_SP,
-      ctxt: SyntaxContext::empty(),
-      stmts: vec![Stmt::Return(ReturnStmt {
-        span: DUMMY_SP,
-        arg: Some(Box::new(Expr::JSXElement(Box::new(segment)))),
-      })],
-    }),
-    is_generator: false,
-    is_async: false,
-    type_params: None,
-    return_type: None,
+      arg: Some(Box::new(Expr::JSXElement(Box::new(segment)))),
+    })])),
+    ..Default::default()
   };
   ModuleItem::ModuleDecl(ModuleDecl::ExportDefaultDecl(ExportDefaultDecl {
     span: DUMMY_SP,

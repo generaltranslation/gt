@@ -13,7 +13,11 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import type { NextConfig } from 'next';
 import { BABEL_PLUGIN_SUPPORT, SWC_PLUGIN_SUPPORT } from '../plugin/constants';
-import { nextLocaleCookieName } from '../utils/cookies';
+import {
+  defaultLocaleRoutingEnabledCookieName,
+  defaultReferrerLocaleCookieName,
+  nextLocaleCookieName,
+} from '../utils/cookies';
 import { PAGE_ID_PREFIX } from '../provider/splitTranslationsPlaceholders';
 import { getRequireSpecifiers } from './utils/importGraph';
 
