@@ -1,5 +1,7 @@
 ---
 'gt': patch
+_:
+  author: EthanThatOneKid
 ---
 
 Extract messages from TypeScript files that use decorators, such as NestJS controllers. These files failed to parse and were skipped, as was anything a scanned file imported from one.
