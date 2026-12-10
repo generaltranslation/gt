@@ -191,6 +191,34 @@ A [link to the fenced heading](#fenced-heading) is broken.
 A localized link to a [missing page](/en-US/docs/next/missing-localized).
 `
   );
+
+  // A page that is not valid MDX
+  writeFileSync(
+    join(TEST_DIR, 'docs', 'en-US', 'next', 'guides', 'unclosed.mdx'),
+    `---
+title: Unclosed
+---
+
+<Card title="Never closed">
+`
+  );
+
+  // Sidebar links to other sections
+  writeFileSync(
+    join(TEST_DIR, 'docs', 'en-US', 'next', 'meta.json'),
+    JSON.stringify(
+      {
+        title: 'Next.js',
+        pages: [
+          './introduction',
+          '[Guides](/docs/next/guides/quickstart)',
+          '[Gone](/docs/next/missing-sidebar)',
+        ],
+      },
+      null,
+      2
+    )
+  );
 }
 
 function cleanupTestFixtures(): void {
@@ -203,46 +231,6 @@ function cleanupTestFixtures(): void {
 
 async function runTests(): Promise<void> {
   console.log('\n🧪 Running link validator tests...\n');
-
-  // Test 1: GitHub slugger behavior
-  console.log('📋 Test: GitHub slugger');
-  const GithubSlugger = (await import('github-slugger')).default;
-
-  const slugger1 = new GithubSlugger();
-  assertEqual(
-    slugger1.slug('Getting Started'),
-    'getting-started',
-    'Basic heading slug'
-  );
-
-  const slugger2 = new GithubSlugger();
-  assertEqual(
-    slugger2.slug("What's New"),
-    'whats-new',
-    'Apostrophe in heading'
-  );
-
-  const slugger3 = new GithubSlugger();
-  assertEqual(slugger3.slug('Installation'), 'installation', 'Simple word');
-
-  // Test 2: Custom [#id] extraction via regex
-  console.log('\n📋 Test: Custom heading ID extraction');
-  const customIdRegex = /\[#([^\]]+)\]\s*$/;
-
-  const match1 = 'Installation [#install]'.match(customIdRegex);
-  assert(
-    match1 !== null && match1[1] === 'install',
-    'Extracts custom ID from [#install]'
-  );
-
-  const match2 = 'CDN publishing [#cdn-publishing]'.match(customIdRegex);
-  assert(
-    match2 !== null && match2[1] === 'cdn-publishing',
-    'Extracts custom ID with hyphen'
-  );
-
-  const match3 = 'Normal Heading'.match(customIdRegex);
-  assert(match3 === null, 'No custom ID in regular heading');
 
   // Test 3: Frontmatter stripping
   console.log('\n📋 Test: Frontmatter stripping');
@@ -412,7 +400,7 @@ description: A test
     const found = errors
       .map((error) => `${error.file.split('/').pop()} ${error.link}`)
       .sort();
-    assertEqual(fileCount, 6, 'Indexes every fixture page');
+    assertEqual(fileCount, 7, 'Indexes every fixture page');
     assertEqual(
       JSON.stringify(found),
       JSON.stringify(
@@ -420,6 +408,7 @@ description: A test
           // A fenced heading is not an anchor; the fenced card is not a link.
           'examples.mdx #fenced-heading',
           'examples.mdx /en-US/docs/next/missing-localized',
+          'meta.json /docs/next/missing-sidebar',
           'quickstart.mdx #nope',
           'quickstart.mdx /docs/next/introduction#nonexistent-heading',
           'quickstart.mdx /docs/next/missing-definition',
@@ -427,9 +416,11 @@ description: A test
           't.mdx /docs/next/missing-card',
           't.mdx /docs/next/missing-related',
           't.mdx /docs/next/missing-related-page',
+          // The page is not valid MDX, so it has no link to report.
+          'unclosed.mdx ',
         ].sort()
       ),
-      'Reports exactly the broken links, anchors, cards and related pages'
+      'Reports exactly the broken links, anchors, cards, related pages, sidebar links and pages that do not parse'
     );
     assertEqual(
       errors.find((error) => error.link === '/docs/next/missing-related')?.line,

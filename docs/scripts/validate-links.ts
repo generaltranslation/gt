@@ -1,7 +1,8 @@
 /**
  * validate-links.ts
  *
- * CI script that validates all internal links in MDX content files.
+ * CI script that validates all internal links in MDX content files and in
+ * the sidebar entries of meta.json files. A page that is not valid MDX fails.
  * Parses MDX into an AST, extracts links and headings, then checks:
  *   1. Root-relative and same-origin absolute links resolve to actual files
  *   2. Anchor fragments (#heading) exist in the target file
@@ -13,8 +14,8 @@
  * Usage: node scripts/validate-links.ts [--verbose]
  */
 
-import { readFileSync, existsSync, readdirSync, statSync } from 'fs';
-import { join, relative, extname, dirname, basename, resolve, sep } from 'path';
+import { readFileSync, existsSync, readdirSync } from 'fs';
+import { join, relative, extname, resolve, sep } from 'path';
 import { fileURLToPath } from 'url';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { mdxFromMarkdown } from 'mdast-util-mdx';
@@ -83,6 +84,8 @@ interface FileInfo {
   relPath: string;
   /** Set of heading slugs in this file (lowercased, github-style) */
   headings: Set<string>;
+  /** Why the file is not valid MDX, if it is not */
+  parseError?: string;
 }
 
 interface LinkError {
@@ -107,17 +110,17 @@ interface LinkError {
 type FileIndex = Map<string, FileInfo>;
 
 /**
- * Recursively find all .mdx files in a directory.
+ * Recursively find the files in a directory that `matches` accepts.
  */
-function findMdxFiles(dir: string): string[] {
+function findFiles(dir: string, matches: (name: string) => boolean): string[] {
   const results: string[] = [];
   if (!existsSync(dir)) return results;
 
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const fullPath = join(dir, entry.name);
     if (entry.isDirectory()) {
-      results.push(...findMdxFiles(fullPath));
-    } else if (extname(entry.name) === '.mdx') {
+      results.push(...findFiles(fullPath, matches));
+    } else if (matches(entry.name)) {
       results.push(fullPath);
     }
   }
@@ -193,21 +196,8 @@ export function extractHeadings(content: string): Set<string> {
     }
   };
 
-  let tree;
-  try {
-    tree = parseBody(content);
-  } catch {
-    const headerRegex = /^#{1,6}\s+(.+)$/gm;
-    const stripped = stripFrontmatter(content);
-    let match;
-    while ((match = headerRegex.exec(stripped)) !== null) {
-      addHeading(match[1].trim());
-    }
-    return headings;
-  }
-
   // Headings inside code examples are code nodes, so they are not anchors.
-  visit(tree, 'heading', (node: any) => {
+  visit(parseBody(content), 'heading', (node: any) => {
     addHeading(collectText(node).trim());
   });
 
@@ -242,16 +232,22 @@ function buildFileIndex(root: string): FileIndex {
   const fileIndex: FileIndex = new Map();
   for (const dir of CONTENT_DIRS) {
     const absDir = join(root, dir);
-    const files = findMdxFiles(absDir);
+    const files = findFiles(absDir, (name) => extname(name) === '.mdx');
 
     for (const absPath of files) {
       // URL paths are built from `/`-separated segments on every platform.
       const relPath = relative(root, absPath).split(sep).join('/');
       const urlPath = filePathToUrlPath(relPath);
       const content = readFileSync(absPath, 'utf-8');
-      const headings = extractHeadings(content);
+      let headings = new Set<string>();
+      let parseError: string | undefined;
+      try {
+        headings = extractHeadings(content);
+      } catch (error) {
+        parseError = error instanceof Error ? error.message : String(error);
+      }
 
-      fileIndex.set(urlPath, { absPath, relPath, headings });
+      fileIndex.set(urlPath, { absPath, relPath, headings, parseError });
 
       if (VERBOSE) {
         console.log(`  indexed: ${urlPath} (${headings.size} headings)`);
@@ -310,41 +306,14 @@ export function isMachineRouteCandidate(path: string): boolean {
   );
 }
 
+type ExtractedLink = { link: string; line: number; column: number };
+
 /**
  * Extract all internal links from an MDX file.
- * Returns an array of { link, line, column } objects.
  */
-function extractLinks(
-  content: string,
-  filePath: string
-): Array<{ link: string; line: number; column: number }> {
-  const links: Array<{ link: string; line: number; column: number }> =
-    extractRelatedLinks(content);
-
-  let tree;
-  try {
-    tree = parseBody(content);
-  } catch {
-    // Fall back to regex extraction if AST parsing fails
-    if (VERBOSE) {
-      console.warn(
-        `  ⚠ AST parse failed for ${filePath}, using regex fallback`
-      );
-    }
-    const linkRegex = /\]\(([^)]+)\)/g;
-    const lines = content.split('\n');
-    for (let i = 0; i < lines.length; i++) {
-      let match;
-      while ((match = linkRegex.exec(lines[i])) !== null) {
-        const href = match[1];
-        const link = normalizeInternalLink(href);
-        if (link) {
-          links.push({ link, line: i + 1, column: match.index + 1 });
-        }
-      }
-    }
-    return links;
-  }
+function extractLinks(content: string): ExtractedLink[] {
+  const links = extractRelatedLinks(content);
+  const tree = parseBody(content);
 
   // Markdown links, inline or by reference: [text](url), and [label]: url
   visit(tree, ['link', 'definition'], (node: any) => {
@@ -384,9 +353,7 @@ function extractLinks(
 }
 
 /** The site renders each `related.links` entry in the frontmatter as a card linking to that page. */
-function extractRelatedLinks(
-  content: string
-): Array<{ link: string; line: number; column: number }> {
+function extractRelatedLinks(content: string): ExtractedLink[] {
   const frontmatter = FRONTMATTER_PATTERN.exec(content)?.[1];
   if (frontmatter === undefined) return [];
 
@@ -407,6 +374,29 @@ function extractRelatedLinks(
     const { line, col } = lineCounter.linePos(href.range[0]);
     // Line 1 is the opening `---`.
     return [{ link, line: line + 1, column: col }];
+  });
+}
+
+/** A `pages` entry of a meta.json written as `[Title](/docs/...)` is a sidebar link to another section. */
+function extractSidebarLinks(content: string): ExtractedLink[] {
+  let pages: unknown;
+  try {
+    pages = JSON.parse(content)?.pages;
+  } catch {
+    // validate-docs-structure reports a meta.json that is not valid JSON.
+    return [];
+  }
+  if (!Array.isArray(pages)) return [];
+
+  const lines = content.split('\n');
+  return pages.flatMap((page) => {
+    const href =
+      typeof page === 'string' ? /\]\(([^)]+)\)$/.exec(page)?.[1] : undefined;
+    const link = href ? normalizeInternalLink(href) : null;
+    if (!link) return [];
+    const line =
+      lines.findIndex((text) => text.includes(JSON.stringify(page))) + 1;
+    return [{ link, line, column: 1 }];
   });
 }
 
@@ -440,16 +430,15 @@ function resolveLink(urlPath: string, fileIndex: FileIndex): FileInfo | null {
 }
 
 /**
- * Validate all links in a single file.
+ * Validate the links of one file: `currentFile` is the page that same-page anchors refer to.
  */
-function validateFile(
-  { absPath, relPath }: FileInfo,
-  fileIndex: FileIndex
+function validateLinks(
+  relPath: string,
+  links: ExtractedLink[],
+  fileIndex: FileIndex,
+  currentFile?: FileInfo
 ): LinkError[] {
   const errors: LinkError[] = [];
-  const content = readFileSync(absPath, 'utf-8');
-  const links = extractLinks(content, relPath);
-  const currentFile = fileIndex.get(filePathToUrlPath(relPath));
 
   for (const { link, line, column } of links) {
     // Split into path and fragment
@@ -537,9 +526,30 @@ export function validateContent(root: string): {
   errors: LinkError[];
 } {
   const fileIndex = buildFileIndex(root);
-  const errors = [...fileIndex.values()].flatMap((info) =>
-    validateFile(info, fileIndex)
-  );
+  const errors = [...fileIndex.values()].flatMap((info) => {
+    if (info.parseError !== undefined) {
+      return [
+        {
+          file: info.relPath,
+          line: 1,
+          column: 1,
+          link: '',
+          reason: `The page is not valid MDX: ${info.parseError}`,
+        },
+      ];
+    }
+    const links = extractLinks(readFileSync(info.absPath, 'utf-8'));
+    return validateLinks(info.relPath, links, fileIndex, info);
+  });
+
+  for (const dir of CONTENT_DIRS) {
+    const isMeta = (name: string) => name === 'meta.json';
+    for (const absPath of findFiles(join(root, dir), isMeta)) {
+      const relPath = relative(root, absPath).split(sep).join('/');
+      const links = extractSidebarLinks(readFileSync(absPath, 'utf-8'));
+      errors.push(...validateLinks(relPath, links, fileIndex));
+    }
+  }
   return { fileCount: fileIndex.size, errors };
 }
 
