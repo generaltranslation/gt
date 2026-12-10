@@ -325,7 +325,17 @@ describe('extraction cache', () => {
       : []),
   ];
 
-  it.each<[string, () => void, string[]]>([
+  /** Files whose result depends on other files, which a run rescans after a file is added or deleted. */
+  const crossFileRoots = () =>
+    [
+      'src/callerA.tsx',
+      'src/callerC.tsx',
+      'src/derivePage.tsx',
+      'src/tPage.tsx',
+      'src/warn.tsx',
+    ].filter((file) => fs.existsSync(path.join(projectDir, file)));
+
+  it.each<[string, () => void, string[], boolean?]>([
     ['nothing changed', () => {}, []],
     [
       'a helper file changed',
@@ -345,11 +355,13 @@ describe('extraction cache', () => {
       'the first caller of a shared helper was deleted',
       () => fs.rmSync(path.join(projectDir, 'src/callerA.tsx')),
       [],
+      true,
     ],
     [
       'a file was added',
       () => write('src/pages/p99.tsx', page('return <T>New page</T>;')),
       ['src/pages/p99.tsx'],
+      true,
     ],
     [
       'a file was renamed',
@@ -359,6 +371,7 @@ describe('extraction cache', () => {
           path.join(projectDir, 'src/pages/p02-renamed.tsx')
         ),
       ['src/pages/p02-renamed.tsx'],
+      true,
     ],
     [
       'a type in an imported file changed the derive() variants',
@@ -369,23 +382,35 @@ describe('extraction cache', () => {
       'the file a JSX source was served from was deleted',
       () => fs.rmSync(path.join(projectDir, 'src/a-same.tsx')),
       ['src/z-same.tsx'],
+      true,
     ],
     [
       'a new file duplicates an id',
       () =>
         write('src/dup.tsx', page('return <T id="greeting">Different</T>;')),
       ['src/dup.tsx'],
+      true,
     ],
     [
       // The duplicates were left out of the served content.
       'the duplicate id was removed',
       () => fs.rmSync(path.join(projectDir, 'src/dup.tsx')),
       ['src/ids1.tsx', 'src/ids2.tsx'],
+      true,
     ],
-  ])('when %s, a warm run equals a cold run', async (_name, edit, scans) => {
-    edit();
-    await expectWarmEqualsCold([...scans, ...alwaysScanned()]);
-  });
+  ])(
+    'when %s, a warm run equals a cold run',
+    async (_name, edit, scans, changesFiles) => {
+      edit();
+      await expectWarmEqualsCold([
+        ...new Set([
+          ...scans,
+          ...alwaysScanned(),
+          ...(changesFiles ? crossFileRoots() : []),
+        ]),
+      ]);
+    }
+  );
 
   it('rescans everything when tsconfig paths change', async () => {
     write('tsconfig.json', tsconfig({ '~/*': ['./src/*'] }));
@@ -861,8 +886,115 @@ describe('the types a cached file reads', () => {
   });
 });
 
+describe('a file added where TypeScript or an import finds it', () => {
+  const rolePage = (type: string, imports = '') =>
+    fixture['src/derivePage.tsx']!.replace(
+      "import type { Role } from './types';\n",
+      imports
+    ).replace('role: Role', `role: ${type}`);
+  const withConfig = (config: Record<string, unknown>) =>
+    JSON.stringify({ ...JSON.parse(tsconfig()), ...config });
+  const withPaths = (paths: Record<string, string[]>) =>
+    JSON.parse(tsconfig(paths)).compilerOptions;
+
+  it.each<[string, Record<string, string>, string, string, string?]>([
+    [
+      'a global declaration in a dot directory the tsconfig includes',
+      {
+        'tsconfig.json': withConfig({
+          include: ['src', 'gt.d.ts', '.next/types/**/*.ts'],
+        }),
+        'src/roles.d.ts': 'interface Roles {\n  admin: true;\n}\n',
+        'src/derivePage.tsx': rolePage('keyof Roles'),
+      },
+      '.next/types/routes.d.ts',
+      'interface Roles {\n  owner: true;\n}\n',
+    ],
+    [
+      'an earlier target of an alias in a referenced tsconfig',
+      {
+        'tsconfig.json': JSON.stringify({
+          files: [],
+          references: [{ path: './tsconfig.app.json' }],
+        }),
+        'tsconfig.app.json': withConfig({
+          compilerOptions: withPaths({
+            '@roles': ['./primary/roles.ts', './fallback/roles.ts'],
+          }),
+        }),
+        'fallback/roles.ts': "export type Role = 'admin' | 'member';\n",
+        'src/derivePage.tsx': rolePage(
+          'Role',
+          "import type { Role } from '@roles';\n"
+        ),
+      },
+      'primary/roles.ts',
+      "export type Role = 'admin' | 'owner';\n",
+    ],
+    [
+      'an earlier target of an alias outside the project',
+      {
+        'app/gt.d.ts': fixture['gt.d.ts']!,
+        'app/tsconfig.json': tsconfig({
+          '@shared/*': ['../shared/primary/*', '../shared/fallback/*'],
+        }),
+        'shared/fallback/roles.ts': "export type Role = 'admin' | 'member';\n",
+        'app/src/derivePage.tsx': rolePage(
+          'Role',
+          "import type { Role } from '@shared/roles';\n"
+        ),
+      },
+      '../shared/primary/roles.ts',
+      "export type Role = 'admin' | 'owner';\n",
+      'app',
+    ],
+  ])(
+    'rescans a file that reads types when %s appears',
+    async (_name, files, added, code, cwd) => {
+      await inProject(
+        {
+          ...(cwd ? {} : { 'gt.d.ts': fixture['gt.d.ts']! }),
+          ...files,
+        },
+        async () => {
+          if (cwd) process.chdir(cwd);
+          const { warm } = await expectCachedEqualsCold(() => {
+            fs.mkdirSync(path.dirname(added), { recursive: true });
+            fs.writeFileSync(added, code);
+          });
+          expect(warm.scanned).toEqual(['src/derivePage.tsx']);
+        }
+      );
+    }
+  );
+});
+
 describe('extraction cache bookkeeping', () => {
   const helper = fixture['src/helper.ts']!;
+
+  it('rescans every file when a config that a tsconfig extends, with comments, changes', async () => {
+    await inProject(
+      {
+        ...helperProject(helper),
+        'tsconfig.json': `{\n  // shared settings\n  "extends": [\n    /* the base */ "./config/shared"\n  ],\n  ${tsconfig().slice(1)}`,
+        'config/shared.json': '{ "extends": "./base" }',
+        'config/base.json': '{ "compilerOptions": { "strict": true } }',
+      },
+      async () => {
+        const { warm } = await expectCachedEqualsCold(() =>
+          fs.writeFileSync(
+            'config/base.json',
+            '{ "compilerOptions": { "strict": false } }'
+          )
+        );
+        expect(warm.scanned).toEqual([
+          'src/callerA.tsx',
+          'src/callerC.tsx',
+          'src/helper.ts',
+        ]);
+      }
+    );
+  });
 
   it('leaves a file uncached, silently, when its imports cannot be resolved', async () => {
     const debug = vi.spyOn(logger, 'debug');

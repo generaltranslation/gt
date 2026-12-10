@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import fg from 'fast-glob';
+import JSON5 from 'json5';
 import { parse } from '@babel/parser';
-import { loadConfig } from 'tsconfig-paths';
 import {
   resolveImportTarget,
   type ResolutionMemo,
@@ -55,13 +55,6 @@ export class SourceFiles {
   }
 }
 
-const DECLARATION_FILE = /\.d\.[cm]?ts$/;
-/** Declares types for files that do not import it: a script, or a module that augments others. */
-const AMBIENT_DECLARATION = /\bdeclare\s+(?:global|module|namespace)\b/;
-const MODULE_SYNTAX = /^\s*(?:import|export)\b/m;
-const COMMONJS_SYNTAX = /\b(?:module\.exports|exports\.\w|require\s*\()/;
-/** In a config whose program includes JavaScript files. */
-const INCLUDES_JS = /"(?:allowJs|checkJs)"\s*:\s*true/;
 const LOCKFILES = [
   'pnpm-lock.yaml',
   'package-lock.json',
@@ -69,124 +62,226 @@ const LOCKFILES = [
   'bun.lock',
   'bun.lockb',
 ];
-const TSCONFIG_EXTENDS = /"extends"\s*:\s*(\[[^\]]*\]|"[^"]*")/;
+const GLOB_IGNORE = ['**/node_modules/**', '**/.git/**'];
+/** Files that an import can resolve to or a TypeScript program can include. */
+const CANDIDATE_FILES = '**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,json}';
+/** Files whose content can change what another file's extraction or types read. */
+const SOURCE_FILE = /\.(?:[cm]?[jt]sx?|json)$/;
+const GLOB_CHARACTERS = /[*?[{]/;
+
+/** What a run reads from the project's configuration, once. */
+export type ProjectInputs = {
+  /** The tsconfig and jsconfig files with what they extend and reference, package.json files and lockfiles. */
+  configs: string[];
+  /** Directories outside the working directory, or under a dot directory, whose files a config includes or maps imports to. */
+  roots: string[];
+};
+
+export const isInNodeModules = (file: string) =>
+  file.split(path.sep).includes('node_modules');
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function readJson5(code: string): Record<string, unknown> | undefined {
+  try {
+    const value: unknown = JSON5.parse(code.replace(/^﻿/, ''));
+    return isObject(value) ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const strings = (value: unknown): string[] =>
+  (Array.isArray(value) ? value : [value]).filter(
+    (item): item is string => typeof item === 'string'
+  );
+
+function ancestors(dir: string): string[] {
+  const dirs = [dir];
+  while (path.dirname(dirs.at(-1)!) !== dirs.at(-1)) {
+    dirs.push(path.dirname(dirs.at(-1)!));
+  }
+  return dirs;
+}
+
+/** The file a tsconfig `extends` names, as TypeScript finds it, with links followed. */
+function extendedConfig(dir: string, target: string): string | undefined {
+  const candidates = (base: string) => [
+    base,
+    `${base}.json`,
+    path.join(base, 'tsconfig.json'),
+  ];
+  const found = (
+    target.startsWith('.') || path.isAbsolute(target)
+      ? candidates(path.resolve(dir, target))
+      : ancestors(dir).flatMap((ancestor) =>
+          candidates(path.join(ancestor, 'node_modules', target))
+        )
+  ).find((file) => fs.statSync(file, { throwIfNoEntry: false })?.isFile());
+  return found && fs.realpathSync(found);
+}
+
+/** The directory whose files a path pattern can match. */
+function staticRoot(pattern: string): string {
+  const segments = pattern.split(path.sep);
+  const glob = segments.findIndex((segment) => GLOB_CHARACTERS.test(segment));
+  if (glob !== -1) return segments.slice(0, glob).join(path.sep) || path.sep;
+  return path.extname(pattern) ? path.dirname(pattern) : pattern;
+}
 
 /**
- * The files whose content changes how every file resolves or types: the
- * tsconfig and jsconfig files with what they extend, package.json and
- * lockfiles, declaration files, and TypeScript files, or JavaScript files
- * where a config includes them, that declare types for files that do not
- * import them.
+ * Reads the files whose content changes how every file resolves or types:
+ * the tsconfig and jsconfig files with what they extend and reference,
+ * package.json files and lockfiles; and the directories past the project's
+ * own files whose files those configs include or map imports to.
  */
-function projectInputs(files: SourceFiles): string[] {
+export function readProjectInputs(files: SourceFiles): ProjectInputs {
   const cwd = process.cwd();
-  const inputs = new Set<string>();
-  const ignore = ['**/node_modules/**'];
-  for (const file of fg.sync(
-    ['**/{tsconfig,jsconfig}*.json', '**/package.json'],
-    { cwd, absolute: true, ignore }
-  )) {
-    inputs.add(file);
-  }
-  for (let dir = cwd; ; dir = path.dirname(dir)) {
-    for (const name of ['tsconfig.json', 'jsconfig.json', 'package.json']) {
-      if (dir !== cwd && fs.existsSync(path.join(dir, name))) {
-        inputs.add(path.join(dir, name));
-      }
-    }
-    for (const name of LOCKFILES) {
+  const inputs = new Set(
+    fg.sync(['**/{tsconfig,jsconfig}*.json', '**/package.json'], {
+      cwd,
+      absolute: true,
+      ignore: GLOB_IGNORE,
+    })
+  );
+  for (const dir of ancestors(cwd)) {
+    for (const name of dir === cwd
+      ? LOCKFILES
+      : ['tsconfig.json', 'jsconfig.json', 'package.json', ...LOCKFILES]) {
       if (fs.existsSync(path.join(dir, name))) inputs.add(path.join(dir, name));
     }
-    if (path.dirname(dir) === dir) break;
   }
-  const configs = [...inputs].filter((file) =>
+  const visited = new Set<string>();
+  const patterns: string[] = [];
+  const bases = new Set<string>();
+  const targets: string[] = [];
+  const queue = [...inputs].filter((file) =>
     /^[tj]sconfig.*\.json$/.test(path.basename(file))
   );
-  while (configs.length) {
-    const config = configs.pop()!;
-    const extended = TSCONFIG_EXTENDS.exec(files.read(config)?.code ?? '');
-    if (!extended) continue;
-    let targets: unknown;
-    try {
-      targets = JSON.parse(extended[1]!);
-    } catch {
-      continue;
+  for (const config of queue) {
+    if (visited.has(config)) continue;
+    visited.add(config);
+    inputs.add(config);
+    const json = readJson5(files.read(config)?.code ?? '');
+    if (!json) continue;
+    const dir = path.dirname(config);
+    for (const target of strings(json.extends)) {
+      const extended = extendedConfig(dir, target);
+      if (extended) queue.push(extended);
     }
-    for (const target of [targets].flat()) {
-      if (typeof target !== 'string' || !target.startsWith('.')) continue;
-      const file = path.resolve(path.dirname(config), target);
-      const withExtension = file.endsWith('.json') ? file : `${file}.json`;
-      if (!inputs.has(withExtension) && fs.existsSync(withExtension)) {
-        inputs.add(withExtension);
-        configs.push(withExtension);
+    for (const reference of Array.isArray(json.references)
+      ? json.references
+      : []) {
+      if (!isObject(reference) || typeof reference.path !== 'string') continue;
+      const referenced = path.resolve(dir, reference.path);
+      queue.push(
+        referenced.endsWith('.json')
+          ? referenced
+          : path.join(referenced, 'tsconfig.json')
+      );
+    }
+    for (const pattern of [...strings(json.include), ...strings(json.files)]) {
+      patterns.push(path.resolve(dir, pattern));
+    }
+    const options = isObject(json.compilerOptions) ? json.compilerOptions : {};
+    bases.add(dir);
+    if (typeof options.baseUrl === 'string') {
+      bases.add(path.resolve(dir, options.baseUrl));
+    }
+    for (const root of strings(options.typeRoots)) {
+      patterns.push(path.resolve(dir, root));
+    }
+    if (isObject(options.paths)) {
+      for (const mapped of Object.values(options.paths)) {
+        targets.push(...strings(mapped));
       }
     }
   }
-  const readsJs = [...inputs].some(
-    (file) =>
-      path.basename(file).startsWith('jsconfig') ||
-      INCLUDES_JS.test(files.read(file)?.code ?? '')
-  );
-  const sources = readsJs
-    ? '**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'
-    : '**/*.{ts,tsx,mts,cts}';
-  for (const file of fg.sync(sources, { cwd, absolute: true, ignore })) {
-    const code = files.read(file)?.code ?? '';
-    const script = !MODULE_SYNTAX.test(code);
+  for (const base of bases) {
+    for (const target of targets) patterns.push(path.resolve(base, target));
+  }
+  const roots = new Set<string>();
+  for (const pattern of patterns) {
+    const root = staticRoot(pattern);
+    const relative = path.relative(cwd, root);
     if (
-      /\.[cm]?jsx?$/.test(file)
-        ? script && !COMMONJS_SYNTAX.test(code)
-        : DECLARATION_FILE.test(file) ||
-          AMBIENT_DECLARATION.test(code) ||
-          script
+      !isInNodeModules(root) &&
+      (path.isAbsolute(relative) ||
+        relative.split(path.sep).some((segment) => segment.startsWith('.')))
     ) {
-      inputs.add(file);
+      roots.add(root);
     }
   }
-  return [...inputs];
+  return {
+    configs: [...inputs].filter((file) => fs.existsSync(file)),
+    roots: [...roots],
+  };
 }
 
 /** Changes whenever something every file's extraction reads changes. */
 export function computeFingerprint(
   settings: unknown,
+  configs: readonly string[],
   files: SourceFiles
 ): string {
-  const inputs = projectInputs(files)
+  const inputs = configs
     .map((file) => [toLockPath(file), files.read(file)?.hash ?? null])
     .sort(([a], [b]) => String(a).localeCompare(String(b)));
   return hashText(JSON.stringify({ settings, inputs }));
 }
 
-/** Marks an unresolved `/// <reference path>`, which resolves relative to its file only. */
-const REFERENCE_PREFIX = '///';
-/** Files whose content can change what another file's extraction or types read. */
-const SOURCE_FILE = /\.(?:[cm]?[jt]sx?|json)$/;
-const RESOLVED_EXTENSIONS = [
-  '.tsx',
-  '.ts',
-  '.jsx',
-  '.js',
-  '.mts',
-  '.cts',
-  '.mjs',
-  '.cjs',
-  '.d.ts',
-  '.d.mts',
-  '.d.cts',
-];
-/** A file's extension, both parts of a declaration file's. */
-const EXTENSION = /(?:\.d)?\.[cm]?ts$|\.[^.]*$/;
+/**
+ * The files an import could resolve to or a TypeScript program could
+ * include, as found when the run started: one added or deleted can change
+ * what any file imports or what its types read.
+ */
+export class FileSet {
+  private readonly globbed: string[];
+  private readonly listings = new Map<string, string[]>();
 
-export type FileImports = {
-  /** The project files the file imports, as lockfile paths. */
-  imports: string[];
-  /** Specifiers that resolve to no file, which a new file could resolve. */
-  unresolved: string[];
-  /** Where a new file would change what a specifier resolves to: the earlier targets of a tsconfig `paths` alias, as lockfile paths. */
-  probes?: string[];
-  /** The files that could take the place of an import or a probe, if any exist. */
-  shadows?: string;
-};
+  constructor(roots: readonly string[]) {
+    const cwd = process.cwd();
+    const found = new Set<string>();
+    for (const root of [cwd, ...roots]) {
+      for (const file of fg.sync(CANDIDATE_FILES, {
+        cwd: root,
+        absolute: true,
+        ignore: GLOB_IGNORE,
+      })) {
+        found.add(file);
+      }
+    }
+    found.delete(path.join(cwd, 'gt-lock.json'));
+    this.globbed = [...found].map(toLockPath);
+  }
+
+  /** A key for the files, with the files next to each of `imports` outside the working directory. */
+  key(imports: Iterable<string>): string {
+    const dirs = new Set<string>();
+    for (const key of imports) {
+      if (key.startsWith('../') || path.isAbsolute(key)) {
+        dirs.add(path.dirname(fromLockPath(key)));
+      }
+    }
+    const listed = [...dirs].flatMap((dir) => {
+      let names = this.listings.get(dir);
+      if (!names) {
+        try {
+          names = fs.readdirSync(dir);
+        } catch {
+          names = [];
+        }
+        this.listings.set(dir, names);
+      }
+      return names.map((name) => toLockPath(path.join(dir, name)));
+    });
+    return hashText(
+      JSON.stringify([...new Set([...this.globbed, ...listed])].sort())
+    );
+  }
+}
 
 /** What a scan found a file imports: specifiers it resolved, and files TypeScript resolved imports to. */
 export type ScannedImports = {
@@ -194,13 +289,9 @@ export type ScannedImports = {
   targets: readonly string[];
 };
 
-type PathsConfig = { baseUrl: string; patterns: [string, string[]][] } | null;
-
 /** Resolves the project files a file imports, which its types and followed functions read. */
 export class ImportGraph {
   private readonly resolved = new Map<string, string | null>();
-  private readonly listings = new Map<string, string[]>();
-  private readonly pathsConfigs = new Map<string, PathsConfig>();
   private readonly memo: ResolutionMemo = { configs: new Map() };
 
   constructor(
@@ -209,15 +300,15 @@ export class ImportGraph {
   ) {}
 
   /**
-   * What `file` imports: by the specifiers its syntax tree names, parsed
-   * here unless given, and by `resolved`, those its scan resolved. Undefined
-   * when it cannot be read or parsed.
+   * The project files `file` imports, as lockfile paths: by the specifiers
+   * its syntax tree names, parsed here unless given, and by what its scan
+   * resolved. Undefined when it cannot be read or parsed.
    */
   importsOf(
     file: string,
     named: ImportSpecifiers | undefined,
     { resolved, targets }: ScannedImports
-  ): FileImports | undefined {
+  ): string[] | undefined {
     const source = this.files.read(file);
     if (!source) return;
     let specifiers = named;
@@ -233,37 +324,23 @@ export class ImportGraph {
         return;
       }
     }
-    const found = this.resolveAll(
+    return this.resolveAll(
       file,
       [...(specifiers?.specifiers ?? []), ...resolved],
       specifiers?.references ?? [],
       targets
     );
-    return {
-      ...found,
-      ...withShadows(this.shadowsOf(found.imports, found.probes ?? [])),
-    };
   }
 
   /** `imports` with what the scan of `file` found it imports. */
   withScanned(
     file: string,
-    imports: FileImports,
+    imports: readonly string[],
     { resolved, targets }: ScannedImports
-  ): FileImports {
-    if (!resolved.length && !targets.length) return imports;
-    const found = this.resolveAll(file, resolved, [], targets);
-    const merged = {
-      imports: union(imports.imports, found.imports),
-      unresolved: union(imports.unresolved, found.unresolved),
-      probes: union(imports.probes ?? [], found.probes ?? []),
-    };
-    return {
-      imports: merged.imports,
-      unresolved: merged.unresolved,
-      ...(merged.probes.length && { probes: merged.probes }),
-      ...withShadows(this.shadowsOf(merged.imports, merged.probes)),
-    };
+  ): string[] {
+    return [
+      ...new Set([...imports, ...this.resolveAll(file, resolved, [], targets)]),
+    ].sort();
   }
 
   private resolveAll(
@@ -271,204 +348,42 @@ export class ImportGraph {
     specifiers: readonly string[],
     references: readonly string[],
     targets: readonly string[]
-  ): Omit<FileImports, 'shadows'> {
+  ): string[] {
     const imports = new Set<string>();
-    const unresolved = new Set<string>();
-    const probes = new Set<string>();
-    for (const target of targets) {
-      if (this.isProjectFile(target)) imports.add(toLockPath(target));
-    }
-    const resolutions = [
-      ...[...new Set(specifiers)].map((specifier) => {
-        for (const probe of this.probesOf(file, specifier)) {
-          probes.add(toLockPath(probe));
-        }
-        return [specifier, this.resolve(file, specifier), false] as const;
-      }),
-      ...references.map(
-        (specifier) =>
-          [specifier, this.resolveReference(file, specifier), true] as const
-      ),
-    ];
-    for (const [specifier, target, reference] of resolutions) {
-      if (target === null) {
-        unresolved.add(
-          reference ? `${REFERENCE_PREFIX}${specifier}` : specifier
-        );
-      } else if (target) {
+    const add = (target: string | null) => {
+      if (
+        target &&
+        path.isAbsolute(target) &&
+        SOURCE_FILE.test(target) &&
+        !isInNodeModules(target)
+      ) {
         imports.add(toLockPath(target));
       }
-    }
-    return {
-      imports: [...imports].sort(),
-      unresolved: [...unresolved].sort(),
-      ...(probes.size && { probes: [...probes].sort() }),
     };
-  }
-
-  /** Whether each of `specifiers` still resolves to no file from `file`. */
-  stillUnresolved(file: string, specifiers: readonly string[]): boolean {
-    return specifiers.every((specifier) =>
-      specifier.startsWith(REFERENCE_PREFIX)
-        ? this.resolveReference(
-            file,
-            specifier.slice(REFERENCE_PREFIX.length)
-          ) === null
-        : this.resolve(file, specifier) === null
-    );
-  }
-
-  /** A key for the files that could shadow `imports`, or fill `probes`, were they added or removed. */
-  shadowsOf(
-    imports: readonly string[],
-    probes: readonly string[]
-  ): string | undefined {
-    const shadows = imports.map((key) => {
-      const target = fromLockPath(key);
-      const names = this.candidates(target);
-      if (path.basename(target).startsWith('index.')) {
-        names.push(
-          ...this.candidates(path.dirname(target)).map((name) => `../${name}`)
-        );
-      }
-      return names;
-    });
-    for (const key of probes) {
-      const probe = fromLockPath(key);
-      shadows.push([
-        ...this.candidates(probe, true),
-        ...this.candidates(path.join(probe, 'index'), true).map(
-          (name) => `index/${name}`
-        ),
-      ]);
+    for (const target of targets) add(target);
+    for (const specifier of new Set(specifiers)) {
+      add(this.resolve(file, specifier));
     }
-    return shadows.some((names) => names.length)
-      ? hashText(JSON.stringify(shadows))
-      : undefined;
+    for (const reference of references) {
+      const target = path.resolve(path.dirname(file), reference);
+      if (fs.existsSync(target)) add(target);
+    }
+    return [...imports].sort();
   }
 
-  /**
-   * The project file a specifier resolves to, null when it resolves to
-   * nothing, or undefined for a package or built-in module, which the
-   * fingerprint covers.
-   */
-  private resolve(file: string, specifier: string): string | null | undefined {
+  private resolve(file: string, specifier: string): string | null {
     const key = `${path.dirname(file)}\0${specifier}`;
-    if (!this.resolved.has(key)) {
-      this.resolved.set(
-        key,
-        resolveImportTarget(
-          file,
-          specifier,
-          this.parsingOptions,
-          new Map(),
-          this.memo
-        )
+    let target = this.resolved.get(key);
+    if (target === undefined) {
+      target = resolveImportTarget(
+        file,
+        specifier,
+        this.parsingOptions,
+        new Map(),
+        this.memo
       );
+      this.resolved.set(key, target);
     }
-    const target = this.resolved.get(key) ?? null;
-    if (target === null) return null;
-    return this.isProjectFile(target) ? target : undefined;
+    return target;
   }
-
-  private isProjectFile(target: string): boolean {
-    return (
-      path.isAbsolute(target) &&
-      SOURCE_FILE.test(target) &&
-      !target.split(path.sep).includes('node_modules')
-    );
-  }
-
-  private resolveReference(file: string, specifier: string): string | null {
-    const target = path.resolve(path.dirname(file), specifier);
-    return fs.existsSync(target) ? target : null;
-  }
-
-  /** Every target a tsconfig `paths` pattern, or the match-all one the resolver adds, maps `specifier` to: an added file there could take its place. */
-  private probesOf(file: string, specifier: string): string[] {
-    if (specifier.startsWith('.') || path.isAbsolute(specifier)) return [];
-    const dir = path.dirname(file);
-    if (!this.pathsConfigs.has(dir)) {
-      const config = loadConfig(dir);
-      this.pathsConfigs.set(
-        dir,
-        config.resultType === 'success'
-          ? {
-              baseUrl: config.absoluteBaseUrl,
-              patterns: Object.entries({
-                '*': ['*'],
-                ...config.paths,
-              }),
-            }
-          : null
-      );
-    }
-    const config = this.pathsConfigs.get(dir);
-    if (!config) return [];
-    return config.patterns.flatMap(([pattern, targets]) => {
-      const star = pattern.indexOf('*');
-      const [prefix, suffix] =
-        star === -1
-          ? [pattern, '']
-          : [pattern.slice(0, star), pattern.slice(star + 1)];
-      if (
-        star === -1
-          ? specifier !== pattern
-          : !specifier.startsWith(prefix) ||
-            !specifier.endsWith(suffix) ||
-            specifier.length < prefix.length + suffix.length
-      ) {
-        return [];
-      }
-      const matched = specifier.slice(
-        prefix.length,
-        specifier.length - suffix.length
-      );
-      return targets.map((target) =>
-        path.resolve(config.baseUrl, target.replace('*', matched))
-      );
-    });
-  }
-
-  /**
-   * The names next to `target` that a specifier resolving to it could
-   * resolve to instead; with `self`, `target` itself too, for a path that
-   * names no file yet.
-   */
-  private candidates(target: string, self = false): string[] {
-    const dir = path.dirname(target);
-    const base = path.basename(target);
-    const stem = base.replace(EXTENSION, '');
-    if (!this.listings.has(dir)) {
-      let names: string[] = [];
-      try {
-        names = fs.readdirSync(dir);
-      } catch {
-        names = [];
-      }
-      this.listings.set(dir, names);
-    }
-    const stems = self ? [stem, base] : [stem];
-    return this.listings
-      .get(dir)!
-      .filter(
-        (name) =>
-          (self || name !== base) &&
-          stems.some(
-            (candidate) =>
-              name === candidate ||
-              (name.startsWith(`${candidate}.`) &&
-                RESOLVED_EXTENSIONS.includes(name.slice(candidate.length)))
-          )
-      )
-      .sort();
-  }
-}
-
-function union(a: readonly string[], b: readonly string[]): string[] {
-  return [...new Set([...a, ...b])].sort();
-}
-
-function withShadows(shadows: string | undefined): { shadows?: string } {
-  return shadows === undefined ? {} : { shadows };
 }

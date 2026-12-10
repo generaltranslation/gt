@@ -28,14 +28,15 @@ import { TEMPLATE_FILE_ID } from '../../utils/constants.js';
 import { calculateHashes } from '../postProcess.js';
 import type { ImportSpecifiers } from './importSpecifiers.js';
 import {
+  FileSet,
   ImportGraph,
   SourceFiles,
   computeFingerprint,
   fromLockPath,
   fromPortablePath,
+  readProjectInputs,
   toLockPath,
   toPortablePath,
-  type FileImports,
 } from './cacheInputs.js';
 
 const CACHE_VERSION = 1;
@@ -61,8 +62,10 @@ type CachedEntry =
       metadata?: Record<string, unknown>;
     };
 
-type FileRecord = Partial<FileImports> & {
+type FileRecord = {
   hash: string;
+  /** The project files the file imports, as lockfile paths. */
+  imports?: string[];
   /** Present on a file whose scan is cached: the updates it gave, in order. */
   entries?: CachedEntry[];
   /** Of the sources of `entries`, which a hash does not wholly determine. */
@@ -76,9 +79,11 @@ type FileRecord = Partial<FileImports> & {
   warningsFromTranslate?: true;
 };
 
-type ExtractionCacheSection = {
+export type ExtractionCacheSection = {
   version: number;
   fingerprint: string;
+  /** Of the files an import could resolve to when the writing run started. */
+  fileSet?: string;
   /** The version of the source GTJSON file the writing run gave. */
   sourceVersionId?: string;
   /** By lockfile path. */
@@ -153,10 +158,12 @@ export class ExtractionCache {
   private readonly files = new SourceFiles();
   private readonly graph: ImportGraph;
   private readonly fingerprint: string;
+  private readonly fileSet: FileSet;
+  /** Whether no file was added or deleted since the writing run, so that every import resolves as it did. */
+  private readonly sameFiles: boolean;
   private readonly previous: Record<string, FileRecord>;
   private readonly previousVersionId: string | undefined;
   private readonly next = new Map<string, FileRecord>();
-  private readonly checked = new Map<string, boolean>();
   /** The hashes of the text the scans of this run read, by absolute path. */
   private readonly readHashes = new Map<string, Set<string>>();
   /** By file: the specifiers the scans resolved from it. */
@@ -177,7 +184,13 @@ export class ExtractionCache {
     parsingOptions: ParsingConfigOptions
   ) {
     this.graph = new ImportGraph(parsingOptions, this.files);
-    this.fingerprint = computeFingerprint(settings, this.files);
+    const project = readProjectInputs(this.files);
+    this.fingerprint = computeFingerprint(
+      settings,
+      project.configs,
+      this.files
+    );
+    this.fileSet = new FileSet(project.roots);
     const section = readLockSection(EXTRACTION_CACHE_KEY) as
       | Partial<ExtractionCacheSection>
       | undefined;
@@ -197,6 +210,10 @@ export class ExtractionCache {
       usable && typeof section.sourceVersionId === 'string'
         ? section.sourceVersionId
         : undefined;
+    this.sameFiles =
+      usable &&
+      section.fileSet ===
+        this.fileSet.key(importsOf(Object.values(this.previous)));
   }
 
   /**
@@ -311,6 +328,7 @@ export class ExtractionCache {
     const section: ExtractionCacheSection = {
       version: CACHE_VERSION,
       fingerprint: this.fingerprint,
+      fileSet: this.fileSet.key(importsOf(this.next.values())),
       sourceVersionId: gtJsonVersionId(
         hashes,
         hashes.filter((hash) => effectiveReview.get(hash))
@@ -331,6 +349,7 @@ export class ExtractionCache {
     if (record.closure === undefined) {
       return this.files.read(file)?.hash === record.hash;
     }
+    if (!this.sameFiles) return false;
     const closure = this.closureOf(toLockPath(file), this.previous);
     return (
       closure !== undefined &&
@@ -339,21 +358,10 @@ export class ExtractionCache {
     );
   }
 
-  /** Whether a file's record matches the file and what its imports resolve to now. */
+  /** Whether a file is as its record hashed it. */
   private isUnchanged(key: string): boolean {
-    let unchanged = this.checked.get(key);
-    if (unchanged === undefined) {
-      const record = this.previous[key];
-      const file = fromLockPath(key);
-      unchanged =
-        !!record &&
-        this.files.read(file)?.hash === record.hash &&
-        this.graph.shadowsOf(record.imports ?? [], record.probes ?? []) ===
-          record.shadows &&
-        this.graph.stillUnresolved(file, record.unresolved ?? []);
-      this.checked.set(key, unchanged);
-    }
-    return unchanged;
+    const record = this.previous[key];
+    return !!record && this.files.read(fromLockPath(key))?.hash === record.hash;
   }
 
   /** `key` and the files it imports, directly or not, by their `records`; undefined if one has none. */
@@ -560,18 +568,19 @@ export class ExtractionCache {
       };
       const previous = this.previous[file];
       const imports =
+        this.sameFiles &&
         previous?.imports &&
         !this.specifiers.has(absolute) &&
         this.isUnchanged(file)
-          ? this.graph.withScanned(absolute, importsOfRecord(previous), scanned)
+          ? this.graph.withScanned(absolute, previous.imports, scanned)
           : this.graph.importsOf(
               absolute,
               this.specifiers.get(absolute),
               scanned
             );
       if (!hash || !imports) return undefined;
-      this.merge(file, { hash, ...importsOfRecord(imports) });
-      queue.push(...imports.imports);
+      this.merge(file, { hash, imports });
+      queue.push(...imports);
     }
     const closure = this.closureOf(key, this.next);
     return closure && closureKey(closure, this.files);
@@ -585,7 +594,7 @@ export class ExtractionCache {
       const previous = this.previous[file]!;
       this.merge(file, {
         hash: previous.hash,
-        ...(previous.imports && importsOfRecord(previous)),
+        ...(previous.imports && { imports: previous.imports }),
       });
     }
   }
@@ -627,23 +636,16 @@ function isFileRecord(record: unknown): record is FileRecord {
       (entries) => Array.isArray(entries) && entries.every(isCachedEntry)
     ) &&
     optional(record.imports, isStrings) &&
-    optional(record.unresolved, isStrings) &&
-    optional(record.probes, isStrings) &&
     optional(record.warnings, isStrings) &&
-    [record.shadows, record.sources, record.closure, record.warningsFor].every(
-      (value) => optional(value, isString)
+    [record.sources, record.closure, record.warningsFor].every((value) =>
+      optional(value, isString)
     ) &&
     optional(record.warningsFromTranslate, (value) => value === true)
   );
 }
 
-function importsOfRecord(record: Partial<FileImports>): FileImports {
-  return {
-    imports: record.imports ?? [],
-    unresolved: record.unresolved ?? [],
-    ...(record.probes?.length && { probes: record.probes }),
-    ...(record.shadows && { shadows: record.shadows }),
-  };
+function importsOf(records: Iterable<FileRecord>): string[] {
+  return [...records].flatMap((record) => record.imports ?? []);
 }
 
 function addAll(
