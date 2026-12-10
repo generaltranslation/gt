@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import nodePath from 'node:path';
 import { Updates } from 'generaltranslation';
 import { extractFromSvelteModule } from '@generaltranslation/svelte-extractor/integration';
@@ -38,7 +37,12 @@ import {
 } from '../jsx/utils/jsxParsing/autoInsertion.js';
 import { INTERNAL_TRANSLATION_COMPONENT } from '../jsx/utils/constants.js';
 import { resetTypeCheckers } from '../jsx/utils/typeChecker.js';
-import { takeCrossFileRead } from '../jsx/utils/crossFileReads.js';
+import {
+  readSourceFile,
+  takeCrossFileRead,
+  takeReadHashes,
+  traceReads,
+} from '../jsx/utils/crossFileReads.js';
 import traverseModule from '@babel/traverse';
 const traverse = traverseModule.default || traverseModule;
 
@@ -50,6 +54,8 @@ export type ScanContext = {
   parsingOptions: ParsingConfigOptions;
   /** Gives each file the result it has when scanned alone, which the extraction cache keeps. */
   isolated?: boolean;
+  /** Records what each file's scan read, which the extraction cache keys its result by. */
+  traceReads?: boolean;
 };
 
 export type ScanResult = {
@@ -62,6 +68,8 @@ export type ScanResult = {
   parseErrors: string[];
   /** Whether the scan read another file or a type, so its result depends on the files the scanned ones import. */
   crossFile: boolean;
+  /** With `traceReads`: the hashes of the text this thread read of each file since its last result. */
+  readHashes?: Record<string, string[]>;
 };
 
 /** The functions this thread has followed a tag into since the scan started. */
@@ -81,7 +89,14 @@ export function resetScan(): void {
  */
 export async function scanFiles(
   files: readonly string[],
-  { pkg, validate, parsingFlags, parsingOptions, isolated }: ScanContext
+  {
+    pkg,
+    validate,
+    parsingFlags,
+    parsingOptions,
+    isolated,
+    traceReads: tracing,
+  }: ScanContext
 ): Promise<ScanResult> {
   const updates: Updates = [];
   const errors: string[] = [];
@@ -96,6 +111,7 @@ export async function scanFiles(
   // A scan that threw, as a thread's does where a message needs a type, did not finish its queue.
   helperFollower.pending.length = 0;
   takeUnreadFiles();
+  traceReads(!!tracing);
 
   // Auto JSX injection extracts from files that reference no GT package.
   const skipUnrelatedFiles = !parsingFlags.enableAutoJsxInjection;
@@ -103,7 +119,7 @@ export async function scanFiles(
   for (const file of files) {
     takeCrossFileRead();
     if (isolated) helperFollower.followed.clear();
-    const code = fs.readFileSync(file, 'utf8');
+    const code = readSourceFile(file);
     // Such a file holds no message. A file that reads a derived value from it names it as skipped.
     if (skipUnrelatedFiles && !mayHaveTranslationEntryPoints(code, pkgs)) {
       continue;
@@ -261,5 +277,6 @@ export async function scanFiles(
     skippedFiles,
     parseErrors,
     crossFile,
+    ...(tracing && { readHashes: takeReadHashes() }),
   };
 }

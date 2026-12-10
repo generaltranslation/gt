@@ -2,7 +2,11 @@ import type * as TS from 'typescript';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { noteCrossFileRead } from './crossFileReads.js';
+import {
+  isTracingReads,
+  noteCrossFileRead,
+  noteSourceText,
+} from './crossFileReads.js';
 
 /**
  * `no-typescript`: the project has no `typescript` package.
@@ -399,12 +403,29 @@ function createProgram(
   // Project references are left out so imports resolve to source, not to
   // the referenced project's build output, which may not exist. allowJs
   // keeps a JavaScript file in a TypeScript-only project from being dropped.
-  return ts.createProgram({
+  const program = ts.createProgram({
     rootNames,
     options: { ...options, allowJs: true, noEmit: true },
     host,
   });
+  if (isTracingReads()) {
+    for (const sourceFile of program.getSourceFiles()) {
+      if (
+        notedSourceFiles.has(sourceFile) ||
+        program.isSourceFileFromExternalLibrary(sourceFile) ||
+        program.isSourceFileDefaultLibrary(sourceFile)
+      ) {
+        continue;
+      }
+      notedSourceFiles.add(sourceFile);
+      noteSourceText(sourceFile.fileName, sourceFile.text);
+    }
+  }
+  return program;
 }
+
+/** The files of a program whose text was recorded, which a fallback program shares with the next one. */
+const notedSourceFiles = new WeakSet<TS.SourceFile>();
 
 function findProject(
   ts: typeof TS,

@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -27,14 +28,22 @@ import {
 } from '../extractionCache.js';
 
 const scanned: string[] = [];
+/** Runs around the scan of each file, as an editor saving files during a run would. */
+const scanHooks: {
+  before?: (file: string) => void;
+  after?: (file: string) => void;
+} = {};
 vi.mock('../../../react/parse/scanFiles.js', async (importOriginal) => {
   const actual =
     await importOriginal<typeof import('../../../react/parse/scanFiles.js')>();
   return {
     ...actual,
-    scanFiles: vi.fn((files: readonly string[], context) => {
+    scanFiles: vi.fn(async (files: readonly string[], context) => {
       scanned.push(...files);
-      return actual.scanFiles(files, context);
+      for (const file of files) scanHooks.before?.(file);
+      const result = await actual.scanFiles(files, context);
+      for (const file of files) scanHooks.after?.(file);
+      return result;
     }),
   };
 });
@@ -659,6 +668,51 @@ describe('a helper behind a re-export that does not parse', () => {
       }
     );
   });
+});
+
+describe('a file edited during extraction', () => {
+  afterEach(() => {
+    delete scanHooks.before;
+  });
+
+  it.each([
+    ['a file', 'src/callerA.tsx'],
+    ['a helper it reads', 'lib/helper.ts'],
+  ])(
+    'saves nothing for %s changed between hashing and scanning',
+    async (_name, edited) => {
+      const project = {
+        ...helperProject(fixture['src/helper.ts']!),
+        'lib/helper.ts': fixture['src/helper.ts']!,
+        'src/callerA.tsx': page(
+          "return greet(t, 'a');",
+          "import { greet } from '../lib/helper';"
+        ),
+      };
+      await inProject(project, async () => {
+        const original = fs.readFileSync(edited, 'utf8');
+        scanHooks.before = (file) => {
+          if (!file.endsWith('callerA.tsx')) return;
+          fs.writeFileSync(
+            edited,
+            original
+              .replace("greet(t, 'a')", "[greet(t, 'a'), t`Extra`]")
+              .replace('Hello', 'Hey')
+          );
+        };
+        const first = await run({ cache: { write: true } });
+        delete scanHooks.before;
+        fs.writeFileSync(edited, original);
+
+        const cold = await run({});
+        const served = [...first.result.updates, ...cold.result.updates];
+        const warm = await run({
+          cache: { write: true, loadSourceContent: servedContent(served) },
+        });
+        expect(normalize(warm.result)).toEqual(normalize(cold.result));
+      });
+    }
+  );
 });
 
 describe('extraction cache bookkeeping', () => {

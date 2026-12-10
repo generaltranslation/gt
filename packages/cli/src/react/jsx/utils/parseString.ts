@@ -4,13 +4,13 @@ import { ParsingConfigOptions } from '../../../types/parsing.js';
 import { StringNode } from './types.js';
 import { buildImportMap } from './buildImportMap.js';
 import { resolveImportPath } from './resolveImportPath.js';
+import { readSourceFile } from './crossFileReads.js';
 import {
   memoizedRead,
   recordUnreadFile,
   type MemoizedRead,
 } from './memoizedReads.js';
 import { parse } from '@babel/parser';
-import fs from 'node:fs';
 import {
   warnDeriveFunctionNoResultsSync,
   warnFunctionNotFoundSync,
@@ -562,7 +562,7 @@ function readObjectNodesInFile(
   parsingOptions: ParsingConfigOptions
 ): ResolvedObject[] {
   try {
-    const code = fs.readFileSync(filePath, 'utf8');
+    const code = readSourceFile(filePath);
     const ast = parse(code, {
       sourceType: 'module',
       plugins: ['jsx', 'typescript'],
@@ -1299,7 +1299,7 @@ function readFunctionInFile(
   let result: StringNode | null = null;
 
   try {
-    const code = fs.readFileSync(filePath, 'utf8');
+    const code = readSourceFile(filePath);
     const ast = parse(code, {
       sourceType: 'module',
       plugins: ['jsx', 'typescript'],

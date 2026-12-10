@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import nodePath from 'node:path';
 import { parse } from '@babel/parser';
 import traverseModule from '@babel/traverse';
@@ -8,6 +7,7 @@ import { isGTMessageImportSource } from 'generaltranslation/internal';
 import type { MessageTreeHashMetadata } from 'generaltranslation/id';
 import type { ParsingConfigOptions } from '../../../../../types/parsing.js';
 import { resolveImportPath } from '../../resolveImportPath.js';
+import { readSourceFile } from '../../crossFileReads.js';
 import { getSourceParserPlugins } from '../../sourceParserPlugins.js';
 import { getImportedName } from './imports.js';
 import type { TagOptions } from './types.js';
@@ -458,7 +458,7 @@ function findExport(
 
 function parseFile(file: string, follower: HelperFollower): t.File | undefined {
   try {
-    return parse(fs.readFileSync(file, 'utf8'), {
+    return parse(readSourceFile(file), {
       sourceType: 'module',
       plugins: getSourceParserPlugins(file),
     });

@@ -24,6 +24,7 @@ import type {
   ResolvedGTParsingFlags,
 } from '../../types/parsing.js';
 import { createClients } from '../../utils/api.js';
+import { hashText } from '../../utils/hash.js';
 import { TEMPLATE_FILE_ID } from '../../utils/constants.js';
 import { calculateHashes } from '../postProcess.js';
 import {
@@ -32,9 +33,8 @@ import {
   computeFingerprint,
   fromLockPath,
   fromPortablePath,
-  toPortablePath,
-  hashText,
   toLockPath,
+  toPortablePath,
   type FileImports,
 } from './cacheInputs.js';
 
@@ -155,6 +155,8 @@ export class ExtractionCache {
   private readonly previousVersionId: string | undefined;
   private readonly next = new Map<string, FileRecord>();
   private readonly checked = new Map<string, boolean>();
+  /** The hashes of the text the scans of this run read, by absolute path. */
+  private readonly readHashes = new Map<string, Set<string>>();
   private readonly warningsFor = hashText(
     JSON.stringify([process.cwd(), chalk.level])
   );
@@ -263,7 +265,15 @@ export class ExtractionCache {
       return code === undefined || mayHaveTranslationEntryPoints(code, pkgs);
     });
     const scanned = new Map<string, ScanResult>();
-    for (const [index, result] of (await scan(stale)).entries()) {
+    const results = await scan(stale);
+    for (const result of results) {
+      for (const [file, hashes] of Object.entries(result.readHashes ?? {})) {
+        const known = this.readHashes.get(file) ?? new Set();
+        for (const hash of hashes) known.add(hash);
+        this.readHashes.set(file, known);
+      }
+    }
+    for (const [index, result] of results.entries()) {
       const file = stale[index]!;
       await calculateHashes(result.updates);
       this.record(file, result);
@@ -458,6 +468,7 @@ export class ExtractionCache {
     const hash = this.files.read(file)?.hash;
     if (
       !hash ||
+      !this.readAsHashed(file) ||
       result.errors.length ||
       result.parseErrors.length ||
       result.skippedFiles.length
@@ -501,6 +512,10 @@ export class ExtractionCache {
         logCacheFailure(error);
       }
       if (!closure) return;
+      const files = this.closureOf(key, this.next) ?? [];
+      if (!files.every((file) => this.readAsHashed(fromLockPath(file)))) {
+        return;
+      }
     }
     this.merge(key, {
       hash,
@@ -513,6 +528,18 @@ export class ExtractionCache {
         ...(!this.validate && { warningsFromTranslate: true as const }),
       }),
     });
+  }
+
+  /**
+   * Whether the scans read `file` as it is hashed here, if they read it: a
+   * file saved between the two would have its result kept under the hash of
+   * text the result does not come from.
+   */
+  private readAsHashed(file: string): boolean {
+    const read = this.readHashes.get(path.resolve(file));
+    if (!read) return true;
+    const hash = this.files.read(file)?.hash;
+    return read.size === 1 && hash !== undefined && read.has(hash);
   }
 
   /** Records the imports of `key` and of the files it imports, and gives the key of that closure. */

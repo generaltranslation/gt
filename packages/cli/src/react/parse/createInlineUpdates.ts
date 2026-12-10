@@ -47,6 +47,7 @@ export async function createInlineUpdates(
     parsingFlags,
     parsingOptions,
     isolated: !needsOneThread,
+    traceReads: !!cache,
   };
   const scan = async (targets: readonly string[]) => {
     const threads = needsOneThread ? 0 : scanThreads(targets.length);

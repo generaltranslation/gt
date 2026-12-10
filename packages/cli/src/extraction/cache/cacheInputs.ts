@@ -1,13 +1,9 @@
-import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import fg from 'fast-glob';
 import { resolveImportPath } from '../../react/jsx/utils/resolveImportPath.js';
 import type { ParsingConfigOptions } from '../../types/parsing.js';
-
-export function hashText(text: string): string {
-  return createHash('sha256').update(text).digest('hex').slice(0, 16);
-}
+import { hashText } from '../../utils/hash.js';
 
 /** A relative path as the lockfile writes it on every platform: with forward slashes. */
 export function toPortablePath(file: string, sep = path.sep): string {

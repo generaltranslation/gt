@@ -6,7 +6,6 @@ import generateModule from '@babel/generator';
 const generate = generateModule.default || generateModule;
 
 import * as t from '@babel/types';
-import fs from 'node:fs';
 import { parse } from '@babel/parser';
 import { addGTIdentifierToSyntaxTree } from './addGTIdentifierToSyntaxTree.js';
 import {
@@ -75,6 +74,7 @@ import {
   nodeToStrings,
   resetStringCaches,
 } from '../parseString.js';
+import { readSourceFile } from '../crossFileReads.js';
 import {
   memoizedRead,
   noteGuardHit,
@@ -1129,7 +1129,7 @@ function readFunctionInFile({
 
   let result: MultiplicationNode | null | undefined = undefined;
   try {
-    const code = fs.readFileSync(filePath, 'utf8');
+    const code = readSourceFile(filePath);
     const ast = parse(code, {
       sourceType: 'module',
       plugins: ['jsx', 'typescript'],
