@@ -153,7 +153,7 @@ export class TranslationsCache<TranslationValue extends Content> {
     key: TranslationKey<T>
   ): T | undefined {
     const cacheKey = this.getCacheKey(key);
-    const table = Object.hasOwn(this.cache, cacheKey) ? this.cache : this.base;
+    const table = owns(this.cache, cacheKey) ? this.cache : this.base;
     return table[cacheKey] as T | undefined;
   }
 
@@ -206,10 +206,7 @@ export class TranslationsCache<TranslationValue extends Content> {
   public addMissing(other: TranslationsCache<TranslationValue>): void {
     for (const table of [other.cache, other.base]) {
       for (const hash of Object.keys(table)) {
-        if (
-          !Object.hasOwn(this.base, hash) &&
-          !Object.hasOwn(this.cache, hash)
-        ) {
+        if (!owns(this.base, hash) && !owns(this.cache, hash)) {
           this.cache[hash] = table[hash]!;
         }
       }
@@ -334,6 +331,11 @@ export class TranslationsCache<TranslationValue extends Content> {
       }
     }
   }
+}
+
+/** `Object.hasOwn`, which JavaScriptCore before iOS 15.4 lacks. */
+function owns(table: object, hash: Hash): boolean {
+  return Object.prototype.hasOwnProperty.call(table, hash);
 }
 
 /**

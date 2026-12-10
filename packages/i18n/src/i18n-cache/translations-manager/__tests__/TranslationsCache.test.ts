@@ -170,12 +170,37 @@ describe('TranslationsCache', () => {
     expect(cache.getInternalCache()).toEqual({ [key.hash]: null });
   });
 
+  it('reads and merges its tables on engines without Object.hasOwn', () => {
+    const held = makeKey('Hello', { $format: 'JSX' });
+    const missing = makeKey('Thanks', { $format: 'JSX' });
+    const hasOwn = Object.hasOwn;
+    // JavaScriptCore before iOS 15.4, which React Native can still run on.
+    Reflect.deleteProperty(Object, 'hasOwn');
+    try {
+      const other = new TranslationsCache<Content>({
+        base: { [missing.hash]: 'Merci' },
+        translateMany: mockTranslateMany,
+      });
+      const cache = new TranslationsCache<Content>({
+        base: { [held.hash]: 'Bonjour' },
+        translateMany: mockTranslateMany,
+      });
+      cache.update({ [held.hash]: null });
+      cache.addMissing(other);
+
+      expect(cache.get(held)).toBeNull();
+      expect(cache.get(missing)).toBe('Merci');
+    } finally {
+      Object.hasOwn = hasOwn;
+    }
+  });
+
   it('addMissing() adds only the entries the cache lacks, so a snapshot copies its table once', () => {
     const shared = makeKey('Hello', { $format: 'JSX' });
     const written = makeKey('Goodbye', { $format: 'JSX' });
     const missing = makeKey('Thanks', { $format: 'JSX' });
     let copies = 0;
-    const bonjour = new Proxy<Content>(
+    const bonjour = new Proxy(
       { t: 'p', c: 'Bonjour' },
       {
         ownKeys(target) {
