@@ -1101,6 +1101,7 @@ describe('extraction cache bookkeeping', () => {
     ['entries that are not a list', { entries: {} }],
     ['an entry without a hash', { entries: [{ group: 0 }] }],
     ['imports that are not paths', { imports: [1] }],
+    ['an unknown data format', { format: 'XML' }],
     ['no hash', { hash: undefined }],
   ])('reads a record with %s as missing', async (_name, change) => {
     await inProject(helperProject(helper), async () => {

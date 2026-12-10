@@ -1,7 +1,6 @@
 import path from 'node:path';
 import chalk from 'chalk';
 import type { Updates } from 'generaltranslation';
-import { hashSource } from 'generaltranslation/id';
 import { logger } from '../../console/logger.js';
 import {
   EXTRACTION_CACHE_KEY,
@@ -55,6 +54,8 @@ type CachedEntry =
   | string
   | {
       hash: string;
+      /** When not the format of the file's first update. */
+      format?: DataFormat;
       /** The derive group of the file the update belongs to. */
       group?: number;
       /** When not the scanned file's own path, with forward slashes; null when the update had none. */
@@ -68,6 +69,8 @@ type FileRecord = {
   imports?: string[];
   /** Present on a file whose scan is cached: the updates it gave, in order. */
   entries?: CachedEntry[];
+  /** The data format of the first of `entries`. */
+  format?: DataFormat;
   /** Of the sources of `entries`, which a hash does not wholly determine. */
   sources?: string;
   /** Of the files the file imports, directly or not, with their hashes. */
@@ -420,6 +423,7 @@ export class ExtractionCache {
     for (const entry of record.entries!) {
       const {
         hash,
+        format = record.format,
         group,
         filePaths: portablePaths,
         metadata: fields = {},
@@ -441,23 +445,8 @@ export class ExtractionCache {
         continue;
       }
       const source = content?.[hash];
-      if (source === undefined) return undefined;
-      const dataFormat = DATA_FORMATS.find(
-        (format) =>
-          hashSource({
-            source: source as never,
-            ...(typeof fields.context === 'string' && {
-              context: fields.context,
-            }),
-            ...(typeof fields.maxChars === 'number' && {
-              maxChars: fields.maxChars,
-            }),
-            ...(fields.requiresReview === true && { requiresReview: true }),
-            dataFormat: format,
-          }) === hash
-      );
-      if (!dataFormat) return undefined;
-      updates.push({ dataFormat, source, metadata } as Updates[number]);
+      if (source === undefined || !format) return undefined;
+      updates.push({ dataFormat: format, source, metadata } as Updates[number]);
     }
     if (
       !this.validate &&
@@ -490,6 +479,7 @@ export class ExtractionCache {
     }
     const ownPaths = JSON.stringify([path.relative(process.cwd(), file)]);
     const groups = new Map<string, number>();
+    const format = result.updates[0]?.dataFormat;
     const entries = result.updates.map((update): CachedEntry => {
       const {
         hash: entryHash,
@@ -506,6 +496,7 @@ export class ExtractionCache {
         groups.set(staticId, group);
       }
       const entry = {
+        ...(update.dataFormat !== format && { format: update.dataFormat }),
         ...(group !== undefined && { group }),
         ...(JSON.stringify(filePaths) !== ownPaths && {
           filePaths: filePaths?.map((file) => toPortablePath(file)) ?? null,
@@ -533,6 +524,7 @@ export class ExtractionCache {
     this.merge(key, {
       hash,
       entries,
+      ...(format && { format }),
       sources: sourcesKey(result.updates.map((update) => update.source)),
       ...(closure && { closure }),
       ...(result.warnings.length && {
@@ -616,11 +608,15 @@ const optional = (value: unknown, check: (value: unknown) => boolean) =>
 
 const isString = (value: unknown) => typeof value === 'string';
 
+const isDataFormat = (value: unknown) =>
+  DATA_FORMATS.includes(value as DataFormat);
+
 function isCachedEntry(entry: unknown): entry is CachedEntry {
   if (typeof entry === 'string') return true;
   return (
     isObject(entry) &&
     typeof entry.hash === 'string' &&
+    optional(entry.format, isDataFormat) &&
     optional(entry.group, Number.isInteger) &&
     optional(entry.filePaths, (paths) => paths === null || isStrings(paths)) &&
     optional(entry.metadata, isObject)
@@ -635,6 +631,7 @@ function isFileRecord(record: unknown): record is FileRecord {
       record.entries,
       (entries) => Array.isArray(entries) && entries.every(isCachedEntry)
     ) &&
+    optional(record.format, isDataFormat) &&
     optional(record.imports, isStrings) &&
     optional(record.warnings, isStrings) &&
     [record.sources, record.closure, record.warningsFor].every((value) =>
