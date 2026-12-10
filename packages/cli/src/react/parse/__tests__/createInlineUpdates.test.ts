@@ -564,6 +564,17 @@ describe('skipping files with no translation entry points', () => {
     ]);
   });
 
+  test('a declaration file is read as one, where a const needs no initializer', async () => {
+    const skippedFiles: string[] = [];
+    await scanCode(
+      'components.d.ts',
+      "import type { T } from 'gt-react';\nexport const Translation: typeof T;",
+      skippedFiles
+    );
+
+    expect(skippedFiles).toEqual([]);
+  });
+
   // gt generate keeps saved translations, and --check fails, for a skipped file.
   describe('a file that does not parse', () => {
     const UNFINISHED = 'export const unfinished =';

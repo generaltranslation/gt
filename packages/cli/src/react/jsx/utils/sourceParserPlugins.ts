@@ -6,7 +6,8 @@ import type { ParserPlugin } from '@babel/parser';
  */
 export function getSourceParserPlugins(file: string): ParserPlugin[] {
   const plugins: ParserPlugin[] = [
-    'typescript',
+    // A declaration file may declare a const with no initializer.
+    ['typescript', { dts: /\.d\.[cm]?ts$/.test(file) }],
     'decorators-legacy',
     'decoratorAutoAccessors',
   ];
