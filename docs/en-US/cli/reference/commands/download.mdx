@@ -17,7 +17,7 @@ npx gt download
 
 1. Reads `gt.config.json` to determine the file configuration.
 2. Reads staged version data when `stageTranslations` is enabled; otherwise collects and hashes files to determine what to download.
-3. Polls the General Translation API for completed translations.
+3. Asks the General Translation API once which translations are complete.
 4. Saves translation files to the output paths in your config.
 5. Runs the same postprocessing as [`gt translate`](/docs/cli/reference/commands/translate): Mintlify docs updates when the project uses them, and configured Markdown, MDX, and JSON rewrites, such as static URL localization and JSON flattening, on the files this run downloaded.
 
@@ -35,7 +35,7 @@ Files that are still processing are skipped. Re-run `gt download` to fetch them 
 | `-c, --config <path>` | Path to the config file. | `string` | Yes | `gt.config.json` |
 | `--default-locale <locale>` | Source locale for the project. | `string` | Yes | `en` |
 | `--locales <locales...>` | Extra target locales, appended to config locales. | `string[]` | Yes | — |
-| `--timeout <seconds>` | Wait timeout in seconds. | `number` | Yes | `900` |
+| `--timeout <seconds>` | Accepted but has no effect: `download` does not wait. | `number` | Yes | `900` |
 | `--dry-run` | Parse and validate without calling the API. | `boolean` | Yes | `false` |
 | `--force` | Invalidate cached translations and re-translate. | `boolean` | Yes | `false` |
 | `--force-download` | Overwrite local files, bypassing `gt-lock.json` checks. | `boolean` | Yes | `false` |
@@ -66,7 +66,7 @@ npx gt download
 ## Other notes [#notes]
 
 - When `stageTranslations` is enabled, `download` reads the staged version data; otherwise it collects and hashes files to determine what to download.
-- `download` polls the API until translations are ready or the `--timeout` is reached, so it can run in a later CI job than [`gt enqueue`](/docs/cli/reference/commands/enqueue).
+- `download` does not wait for translations: it downloads the ones that are complete and reports the rest. It can run in a later CI job than [`gt enqueue`](/docs/cli/reference/commands/enqueue); run it again until nothing is left.
 - A staged file remains staged in `gt-lock.json` until every configured locale has been downloaded.
 - A download that includes an inline GTJSON template needs the `_versionId` that staging wrote to `gt.config.json`, unless [`omitConfigIds`](/docs/cli/reference/config#omit-config-ids) is `true`. File-only projects, including Lottie-only projects, do not need it.
 - `download` runs postprocessing in `gt` 2.26.8 and later. Earlier releases only save the downloaded files.
