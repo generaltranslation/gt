@@ -394,7 +394,8 @@ function mergeExtractionCache(
   if (
     ours.version !== theirs.version ||
     ours.fingerprint !== theirs.fingerprint ||
-    ours.fileSet !== theirs.fileSet
+    ours.fileSet !== theirs.fileSet ||
+    ours.globals !== theirs.globals
   ) {
     return ours;
   }

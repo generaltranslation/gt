@@ -33,6 +33,7 @@ import {
   computeFingerprint,
   fromLockPath,
   fromPortablePath,
+  globalDeclarationsKey,
   isObject,
   readProjectInputs,
   toLockPath,
@@ -76,6 +77,8 @@ type FileRecord = {
   sources?: string;
   /** Of the files the file imports, directly or not, with their hashes. */
   closure?: string;
+  /** Present when the scan read types, which any file declaring global types can change. */
+  types?: true;
   warnings?: string[];
   /** The directory and colors the warnings were written with. */
   warningsFor?: string;
@@ -88,6 +91,8 @@ export type ExtractionCacheSection = {
   fingerprint: string;
   /** Of the files an import could resolve to when the writing run started. */
   fileSet?: string;
+  /** Of the files that can declare types for every file, when a file read types. */
+  globals?: string;
   /** The version of the source GTJSON file the writing run gave. */
   sourceVersionId?: string;
   /** By lockfile path. */
@@ -163,6 +168,9 @@ export class ExtractionCache {
   private readonly graph: ImportGraph;
   private readonly fingerprint: string;
   private readonly fileSet: FileSet;
+  private readonly allowJs: boolean;
+  private globals: string | undefined;
+  private readonly previousGlobals: string | undefined;
   /** Whether no file was added or deleted since the writing run, so that every import resolves as it did. */
   private readonly sameFiles: boolean;
   private readonly previous: Record<string, FileRecord>;
@@ -195,6 +203,7 @@ export class ExtractionCache {
       this.files
     );
     this.fileSet = new FileSet(project.roots);
+    this.allowJs = project.allowJs;
     const section = readLockSection(EXTRACTION_CACHE_KEY) as
       | Partial<ExtractionCacheSection>
       | undefined;
@@ -213,6 +222,10 @@ export class ExtractionCache {
     this.previousVersionId =
       usable && typeof section.sourceVersionId === 'string'
         ? section.sourceVersionId
+        : undefined;
+    this.previousGlobals =
+      usable && typeof section.globals === 'string'
+        ? section.globals
         : undefined;
     this.sameFiles =
       usable &&
@@ -324,10 +337,18 @@ export class ExtractionCache {
       );
     }
     const hashes = [...effectiveReview.keys()].sort();
+    const typed = [...this.next.values()].some((record) => record.types);
+    // A scan that read a file other than as hashed here may have read other declarations.
+    const globals =
+      typed &&
+      [...this.readHashes.keys()].every((file) => this.readAsHashed(file))
+        ? this.globalsKey()
+        : undefined;
     const section: ExtractionCacheSection = {
       version: CACHE_VERSION,
       fingerprint: this.fingerprint,
       fileSet: this.fileSet.key(importsOf(this.next.values())),
+      ...(globals && { globals }),
       sourceVersionId: gtJsonVersionId(
         hashes,
         hashes.filter((hash) => effectiveReview.get(hash))
@@ -345,11 +366,23 @@ export class ExtractionCache {
       if (record.warningsFor !== this.warningsFor) return false;
       if (this.validate && record.warningsFromTranslate) return false;
     }
+    if (record.types && this.globalsKey() !== this.previousGlobals) {
+      return false;
+    }
     if (record.closure === undefined) return this.isUnchanged(toLockPath(file));
     const closure = this.sameFiles
       ? this.closureOf(toLockPath(file), this.previous)
       : undefined;
     return !!closure && closureKey(closure, this.files) === record.closure;
+  }
+
+  private globalsKey(): string {
+    this.globals ??= globalDeclarationsKey(
+      this.fileSet.files,
+      this.allowJs,
+      this.files
+    );
+    return this.globals;
   }
 
   /** Whether a file is as its record hashed it. */
@@ -518,6 +551,7 @@ export class ExtractionCache {
       ...(format && { format }),
       sources: sourcesKey(result.updates.map((update) => update.source)),
       ...(closure && { closure }),
+      ...(result.reads?.types && { types: true as const }),
       ...(result.warnings.length && {
         warnings: result.warnings,
         warningsFor: this.warningsFor,
@@ -624,7 +658,9 @@ function isFileRecord(record: unknown): record is FileRecord {
     [record.sources, record.closure, record.warningsFor].every((value) =>
       optional(value, isString)
     ) &&
-    optional(record.warningsFromTranslate, (value) => value === true)
+    [record.warningsFromTranslate, record.types].every((value) =>
+      optional(value, (flag) => flag === true)
+    )
   );
 }
 

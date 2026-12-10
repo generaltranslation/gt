@@ -20,6 +20,9 @@ const typeImports = new Map<string, Set<string>>();
 /** Whether extraction read something since the last take that it cannot record. */
 let untracked = false;
 
+/** Whether extraction read types since the last take. */
+let readTypes = false;
+
 /** What extraction read since the last take, which the extraction cache keys results by. */
 export type FileReads = {
   /** The hashes of the text read of each file: more than one when a file changed while it was read. */
@@ -28,6 +31,8 @@ export type FileReads = {
   resolutions: Record<string, string[]>;
   /** The files whose types each file reads, as TypeScript resolves them. */
   typeImports: Record<string, string[]>;
+  /** Whether extraction read types, which any file declaring global types can change. */
+  types?: true;
   untracked?: true;
 };
 
@@ -73,6 +78,10 @@ export function noteTypeImport(file: string, target: string): void {
   if (tracing) add(typeImports, path.resolve(file), path.resolve(target));
 }
 
+export function noteTypesRead(): void {
+  if (tracing) readTypes = true;
+}
+
 /** Records that extraction read types without knowing which files they come from. */
 export function noteUntrackedRead(): void {
   if (tracing) untracked = true;
@@ -97,8 +106,10 @@ export function takeFileReads(): FileReads {
     hashes: take(readHashes),
     resolutions: take(resolutions),
     typeImports: take(typeImports),
+    ...(readTypes && { types: true as const }),
     ...(untracked && { untracked: true as const }),
   };
+  readTypes = false;
   untracked = false;
   return reads;
 }

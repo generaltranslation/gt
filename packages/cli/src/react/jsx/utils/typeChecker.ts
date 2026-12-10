@@ -9,6 +9,7 @@ import {
   noteResolution,
   noteSourceText,
   noteTypeImport,
+  noteTypesRead,
   noteUntrackedRead,
 } from './crossFileReads.js';
 
@@ -466,6 +467,7 @@ function noteTypeDependencies(
   program: TS.Program,
   sourceFile: TS.SourceFile
 ): void {
+  noteTypesRead();
   const internals = program as TS.Program & ProgramInternals;
   if (typeof internals.forEachResolvedModule !== 'function') {
     noteUntrackedRead();

@@ -68,6 +68,12 @@ const CANDIDATE_FILES = '**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,json}';
 /** Files whose content can change what another file's extraction or types read. */
 const SOURCE_FILE = /\.(?:[cm]?[jt]sx?|json)$/;
 const GLOB_CHARACTERS = /[*?[{]/;
+const TYPESCRIPT_FILE = /\.[cm]?tsx?$/;
+const JAVASCRIPT_FILE = /\.[cm]?jsx?$/;
+/** A top-level import or export, without which a file is a script whose declarations are global. */
+const MODULE_SYNTAX = /^(?:import|export)\b(?!\s*[(.])/m;
+const GLOBAL_DECLARATION =
+  /\bdeclare\s+(?:global|module|namespace)\b|\/\/\/\s*<reference\b/;
 
 /** What a run reads from the project's configuration, once. */
 export type ProjectInputs = {
@@ -75,6 +81,8 @@ export type ProjectInputs = {
   configs: string[];
   /** Directories outside the working directory, or under a dot directory, whose files a config includes or maps imports to. */
   roots: string[];
+  /** Whether a config lets a program include JavaScript files. */
+  allowJs: boolean;
 };
 
 const isInNodeModules = (file: string) =>
@@ -215,6 +223,7 @@ export function readProjectInputs(files: SourceFiles): ProjectInputs {
   const visited = new Set<string>();
   const patterns: string[] = [];
   const pathOptions = new Map<string, PathOptions>();
+  let allowJs = false;
   const queue = [...inputs].filter((file) =>
     /^[tj]sconfig.*\.json$/.test(path.basename(file))
   );
@@ -241,6 +250,7 @@ export function readProjectInputs(files: SourceFiles): ProjectInputs {
       patterns.push(path.resolve(dir, pattern));
     }
     const options = compilerOptions(json);
+    if (options.allowJs === true) allowJs = true;
     for (const root of strings(options.typeRoots)) {
       patterns.push(path.resolve(dir, root));
     }
@@ -269,6 +279,7 @@ export function readProjectInputs(files: SourceFiles): ProjectInputs {
   return {
     configs: [...inputs].filter((file) => fs.existsSync(file)),
     roots: [...roots],
+    allowJs,
   };
 }
 
@@ -290,7 +301,8 @@ export function computeFingerprint(
  * what any file imports or what its types read.
  */
 export class FileSet {
-  private readonly globbed: string[];
+  /** As lockfile paths. */
+  readonly files: string[];
   private readonly listings = new Map<string, string[]>();
 
   constructor(roots: readonly string[]) {
@@ -306,7 +318,7 @@ export class FileSet {
       }
     }
     found.delete(path.join(cwd, 'gt-lock.json'));
-    this.globbed = [...found].map(toLockPath);
+    this.files = [...found].map(toLockPath);
   }
 
   /** A key for the files, with the files next to each of `imports` the glob does not reach: outside the working directory or in a dot directory. */
@@ -339,9 +351,33 @@ export class FileSet {
       return names.map((name) => toLockPath(path.join(dir, name)));
     });
     return hashText(
-      JSON.stringify([...new Set([...this.globbed, ...listed])].sort())
+      JSON.stringify([...new Set([...this.files, ...listed])].sort())
     );
   }
+}
+
+/**
+ * A key for the text of the files of `files` that can declare types for
+ * every file of a program: scripts, and files with global declarations,
+ * module augmentations or references. A file is counted on its syntax
+ * alone, so some that declare nothing are counted too.
+ */
+export function globalDeclarationsKey(
+  files: readonly string[],
+  allowJs: boolean,
+  sources: SourceFiles
+): string {
+  const declarations = files.flatMap((key) => {
+    if (!TYPESCRIPT_FILE.test(key) && !(allowJs && JAVASCRIPT_FILE.test(key))) {
+      return [];
+    }
+    const source = sources.read(fromLockPath(key));
+    return source &&
+      (!MODULE_SYNTAX.test(source.code) || GLOBAL_DECLARATION.test(source.code))
+      ? [[key, source.hash]]
+      : [];
+  });
+  return hashText(JSON.stringify(declarations));
 }
 
 /** What a scan found a file imports: specifiers it resolved, and files TypeScript resolved imports to. */

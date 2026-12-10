@@ -639,6 +639,7 @@ describe('mergeGtLockJson with the extraction cache', () => {
   it.each([
     ['inputs', { fingerprint: 'f2' }],
     ['files', { fileSet: 's2' }],
+    ['global declarations', { globals: 'g2' }],
   ])(
     'keeps only ours when the sides were extracted with different %s',
     (_name, change) => {
