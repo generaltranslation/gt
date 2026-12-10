@@ -14,13 +14,14 @@
  */
 
 import { readFileSync, existsSync, readdirSync, statSync } from 'fs';
-import { join, relative, extname, dirname, basename, resolve } from 'path';
+import { join, relative, extname, dirname, basename, resolve, sep } from 'path';
 import { fileURLToPath } from 'url';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { mdxFromMarkdown } from 'mdast-util-mdx';
 import { mdxjs } from 'micromark-extension-mdxjs';
 import { visit } from 'unist-util-visit';
 import GithubSlugger from 'github-slugger';
+import { parse as parseYaml } from 'yaml';
 
 // ─── Configuration ──────────────────────────────────────────────────────────
 
@@ -103,7 +104,7 @@ interface LinkError {
  * Maps a URL path (e.g. "/docs/next/introduction") to its FileInfo.
  * Built once at startup for fast lookups.
  */
-const fileIndex = new Map<string, FileInfo>();
+type FileIndex = Map<string, FileInfo>;
 
 /**
  * Recursively find all .mdx files in a directory.
@@ -133,7 +134,7 @@ function findMdxFiles(dir: string): string[] {
  * The locale segment (e.g. en-US) is stripped since links don't require it.
  * Index files (index.mdx) map to the directory path.
  */
-function filePathToUrlPath(relPath: string): string {
+export function filePathToUrlPath(relPath: string): string {
   // Remove .mdx extension
   const urlPath = relPath.replace(/\.mdx$/, '');
 
@@ -160,7 +161,7 @@ function filePathToUrlPath(relPath: string): string {
 /**
  * Strip YAML frontmatter from MDX content.
  */
-function stripFrontmatter(content: string): string {
+export function stripFrontmatter(content: string): string {
   if (content.startsWith('---')) {
     const endIdx = content.indexOf('---', 3);
     if (endIdx !== -1) {
@@ -177,17 +178,11 @@ function stripFrontmatter(content: string): string {
  * Extract heading slugs from MDX content using GitHub-style slugging.
  * Supports custom heading IDs via [#id] syntax (e.g. ## My Heading [#custom-id]).
  */
-function extractHeadings(content: string): Set<string> {
+export function extractHeadings(content: string): Set<string> {
   const slugger = new GithubSlugger();
   const headings = new Set<string>();
-  const stripped = stripFrontmatter(content);
 
-  // Use regex to reliably extract headings, including custom [#id] syntax
-  const headerRegex = /^#{1,6}\s+(.+)$/gm;
-  let match;
-  while ((match = headerRegex.exec(stripped)) !== null) {
-    const headingText = match[1].trim();
-
+  const addHeading = (headingText: string): void => {
     // Check for custom ID: ## Heading text [#custom-id]
     const customIdMatch = headingText.match(/\[#([^\]]+)\]\s*$/);
     if (customIdMatch) {
@@ -197,9 +192,35 @@ function extractHeadings(content: string): Set<string> {
     } else {
       headings.add(slugger.slug(headingText));
     }
+  };
+
+  let tree;
+  try {
+    tree = parseBody(content);
+  } catch {
+    const headerRegex = /^#{1,6}\s+(.+)$/gm;
+    const stripped = stripFrontmatter(content);
+    let match;
+    while ((match = headerRegex.exec(stripped)) !== null) {
+      addHeading(match[1].trim());
+    }
+    return headings;
   }
 
+  // Headings inside code examples are code nodes, so they are not anchors.
+  visit(tree, 'heading', (node: any) => {
+    addHeading(collectText(node).trim());
+  });
+
   return headings;
+}
+
+// The frontmatter is masked because YAML such as `title: "<T>"` is not valid MDX.
+function parseBody(content: string) {
+  return fromMarkdown(stripFrontmatter(content), {
+    extensions: [mdxjs()],
+    mdastExtensions: [mdxFromMarkdown()],
+  });
 }
 
 /**
@@ -218,13 +239,15 @@ function collectText(node: any): string {
 /**
  * Build the file index: scan all content directories and map URL paths to file info.
  */
-function buildFileIndex(): void {
+function buildFileIndex(root: string): FileIndex {
+  const fileIndex: FileIndex = new Map();
   for (const dir of CONTENT_DIRS) {
-    const absDir = join(CONTENT_ROOT, dir);
+    const absDir = join(root, dir);
     const files = findMdxFiles(absDir);
 
     for (const absPath of files) {
-      const relPath = relative(CONTENT_ROOT, absPath);
+      // URL paths are built from `/`-separated segments on every platform.
+      const relPath = relative(root, absPath).split(sep).join('/');
       const urlPath = filePathToUrlPath(relPath);
       const content = readFileSync(absPath, 'utf-8');
       const headings = extractHeadings(content);
@@ -236,6 +259,7 @@ function buildFileIndex(): void {
       }
     }
   }
+  return fileIndex;
 }
 
 // ─── Link Extraction & Validation ───────────────────────────────────────────
@@ -295,14 +319,12 @@ function extractLinks(
   content: string,
   filePath: string
 ): Array<{ link: string; line: number; column: number }> {
-  const links: Array<{ link: string; line: number; column: number }> = [];
+  const links: Array<{ link: string; line: number; column: number }> =
+    extractRelatedLinks(content);
 
   let tree;
   try {
-    tree = fromMarkdown(content, {
-      extensions: [mdxjs()],
-      mdastExtensions: [mdxFromMarkdown()],
-    });
+    tree = parseBody(content);
   } catch {
     // Fall back to regex extraction if AST parsing fails
     if (VERBOSE) {
@@ -338,28 +360,55 @@ function extractLinks(
     }
   });
 
-  // Also check for links in JSX href attributes (e.g. <a href="/..."> or <Card href="/...">)
-  // We use regex on the raw content for this since mdast doesn't expose JSX attrs easily
-  const jsxHrefRegex = /href=["']([^"']+)["']/g;
-  const lines = content.split('\n');
-  for (let i = 0; i < lines.length; i++) {
-    let match;
-    while ((match = jsxHrefRegex.exec(lines[i])) !== null) {
-      const href = match[1];
-      const link = normalizeInternalLink(href);
+  // JSX href attributes (e.g. <a href="/..."> or <Card href="/...">) in the rendered body; code examples are code nodes, not elements.
+  visit(tree, ['mdxJsxFlowElement', 'mdxJsxTextElement'], (node: any) => {
+    for (const attribute of node.attributes ?? []) {
+      if (
+        attribute.type !== 'mdxJsxAttribute' ||
+        attribute.name !== 'href' ||
+        typeof attribute.value !== 'string'
+      ) {
+        continue;
+      }
+      const link = normalizeInternalLink(attribute.value);
       if (link) {
-        // Avoid duplicates with AST-extracted links on same line
-        const alreadyFound = links.some(
-          (l) => l.line === i + 1 && l.link === link
-        );
-        if (!alreadyFound) {
-          links.push({ link, line: i + 1, column: match.index + 1 });
-        }
+        links.push({
+          link,
+          line: node.position?.start?.line ?? 0,
+          column: node.position?.start?.column ?? 0,
+        });
       }
     }
-  }
+  });
 
   return links;
+}
+
+/** The site renders each `related.links` entry in the frontmatter as a card linking to that page. */
+function extractRelatedLinks(
+  content: string
+): Array<{ link: string; line: number; column: number }> {
+  const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(content)?.[1];
+  if (frontmatter === undefined) return [];
+
+  let parsed: any;
+  try {
+    parsed = parseYaml(frontmatter);
+  } catch {
+    // validate-docs-structure reports frontmatter that is not valid YAML.
+    return [];
+  }
+  const hrefs: unknown = parsed?.related?.links;
+  if (!Array.isArray(hrefs)) return [];
+
+  const lines = frontmatter.split('\n');
+  return hrefs.flatMap((href) => {
+    const link = typeof href === 'string' ? normalizeInternalLink(href) : null;
+    if (!link) return [];
+    // Line 1 is the opening `---`.
+    const line = lines.findIndex((text) => text.includes(href)) + 2;
+    return [{ link, line, column: 1 }];
+  });
 }
 
 /**
@@ -379,7 +428,7 @@ export function stripLocale(urlPath: string): string {
  * Tries the path as-is, then with locale stripped.
  * Returns the FileInfo if found, or null.
  */
-function resolveLink(urlPath: string): FileInfo | null {
+function resolveLink(urlPath: string, fileIndex: FileIndex): FileInfo | null {
   // Direct match
   if (fileIndex.has(urlPath)) return fileIndex.get(urlPath)!;
 
@@ -394,7 +443,10 @@ function resolveLink(urlPath: string): FileInfo | null {
 /**
  * Validate all links in a single file.
  */
-function validateFile(absPath: string, relPath: string): LinkError[] {
+function validateFile(
+  { absPath, relPath }: FileInfo,
+  fileIndex: FileIndex
+): LinkError[] {
   const errors: LinkError[] = [];
   const content = readFileSync(absPath, 'utf-8');
   const links = extractLinks(content, relPath);
@@ -441,11 +493,11 @@ function validateFile(absPath: string, relPath: string): LinkError[] {
     if (isGeneratedDocPage(pathPart)) continue;
 
     // Resolve the path
-    const target = resolveLink(pathPart);
+    const target = resolveLink(pathPart, fileIndex);
     if (!target) {
       // Check if it's a known non-MDX route (e.g. /pricing, /dashboard)
       // We only validate links that point into our content dirs
-      const topSegment = pathPart.split('/').filter(Boolean)[0];
+      const topSegment = stripLocale(pathPart).split('/').filter(Boolean)[0];
       if (topSegment && CONTENT_DIRS.includes(topSegment)) {
         errors.push({
           file: relPath,
@@ -480,26 +532,26 @@ function validateFile(absPath: string, relPath: string): LinkError[] {
   return errors;
 }
 
+/** Validates every internal link in the content under `root`, which holds the `docs/` directory. */
+export function validateContent(root: string): {
+  fileCount: number;
+  errors: LinkError[];
+} {
+  const fileIndex = buildFileIndex(root);
+  const errors = [...fileIndex.values()].flatMap((info) =>
+    validateFile(info, fileIndex)
+  );
+  return { fileCount: fileIndex.size, errors };
+}
+
 // ─── Main ───────────────────────────────────────────────────────────────────
 
 function main(): void {
   console.log('🔗 Link Validator — Scanning content files...\n');
 
-  // Step 1: Build file index
-  console.log('📁 Building file index...');
-  buildFileIndex();
-  console.log(`   Found ${fileIndex.size} content files.\n`);
+  const { fileCount, errors: allErrors } = validateContent(CONTENT_ROOT);
+  console.log(`   Checked ${fileCount} content files.\n`);
 
-  // Step 2: Validate all content files
-  console.log('🔍 Validating links in content files...');
-  const allErrors: LinkError[] = [];
-
-  for (const [urlPath, info] of fileIndex) {
-    const fileErrors = validateFile(info.absPath, info.relPath);
-    allErrors.push(...fileErrors);
-  }
-
-  // Step 3: Report
   console.log('');
   if (allErrors.length === 0) {
     console.log('✅ All links are valid!\n');

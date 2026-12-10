@@ -10,10 +10,14 @@
 import { mkdirSync, writeFileSync, rmSync, existsSync } from 'fs';
 import { join } from 'path';
 import {
+  filePathToUrlPath,
   isGeneratedDocPage,
   isGeneratedMachineRoute,
   isMachineRouteCandidate,
   normalizeInternalLink,
+  stripFrontmatter,
+  stripLocale,
+  validateContent,
 } from './validate-links.ts';
 
 // ─── Test Harness ───────────────────────────────────────────────────────────
@@ -60,8 +64,6 @@ function setupTestFixtures(): void {
   mkdirSync(join(TEST_DIR, 'docs', 'en-US', 'next', 'guides'), {
     recursive: true,
   });
-  mkdirSync(join(TEST_DIR, 'blog', 'en-US'), { recursive: true });
-  mkdirSync(join(TEST_DIR, 'devlog', 'en-US'), { recursive: true });
 
   // docs/en-US/next/introduction.mdx
   writeFileSync(
@@ -144,31 +146,43 @@ Decode with decodeMsg.
 `
   );
 
-  // blog post
+  // A page whose frontmatter is not valid MDX, with a rendered card and related links
   writeFileSync(
-    join(TEST_DIR, 'blog', 'en-US', 'my-post.mdx'),
+    join(TEST_DIR, 'docs', 'en-US', 'next', 'api', 't.mdx'),
     `---
-title: My Post
+title: "<T>"
+related:
+  links:
+    - /docs/next/introduction
+    - /docs/next/missing-related
 ---
 
-## Introduction
+## Overview
 
-Read the [docs](/docs/next/introduction).
+<Card href="/docs/next/missing-card" title="Missing" />
 
-Read [broken docs](/docs/nonexistent-lib).
+<Card href="/docs/next/introduction" title="Introduction" />
 `
   );
 
-  // devlog
+  // A page whose only "broken" link and extra heading sit inside a code example
   writeFileSync(
-    join(TEST_DIR, 'devlog', 'en-US', 'v1.mdx'),
+    join(TEST_DIR, 'docs', 'en-US', 'next', 'guides', 'examples.mdx'),
     `---
-title: v1.0
+title: Examples
 ---
 
-## What's New
+## Real Heading
 
-Check [the api](/docs/next/api/msg#decodemsg).
+\`\`\`mdx
+## Fenced Heading
+
+<Card href="/docs/next/in-a-code-example" />
+\`\`\`
+
+A [link to the fenced heading](#fenced-heading) is broken.
+
+A localized link to a [missing page](/en-US/docs/next/missing-localized).
 `
   );
 }
@@ -178,13 +192,6 @@ function cleanupTestFixtures(): void {
     rmSync(TEST_DIR, { recursive: true });
   }
 }
-
-// ─── Import the validator internals ─────────────────────────────────────────
-// We'll test by running the script against our fixture directory.
-// For unit tests of internal functions, we'd need to refactor to exports.
-// For now, we test via subprocess execution.
-
-import { execSync } from 'child_process';
 
 // ─── Tests ──────────────────────────────────────────────────────────────────
 
@@ -240,29 +247,17 @@ description: A test
 
 ## Real Heading`;
 
-  const fmEnd = contentWithFm.indexOf('---', 3);
-  const stripped =
-    '\n'.repeat(contentWithFm.slice(0, fmEnd + 3).split('\n').length - 1) +
-    contentWithFm.slice(fmEnd + 3);
+  const stripped = stripFrontmatter(contentWithFm);
   assert(!stripped.includes('title:'), 'Frontmatter content removed');
   assert(stripped.includes('## Real Heading'), 'Real heading preserved');
+  assertEqual(
+    stripped.split('\n').length,
+    contentWithFm.split('\n').length,
+    'Line numbers preserved'
+  );
 
   // Test 4: File path to URL path conversion
   console.log('\n📋 Test: File path → URL path');
-  // Simulating the logic
-  function filePathToUrlPath(relPath: string): string {
-    const urlPath = relPath.replace(/\.mdx$/, '');
-    const segments = urlPath.split('/');
-    const localePattern = /^[a-z]{2}(-[A-Z]{2})?$/;
-    if (segments.length >= 2 && localePattern.test(segments[1])) {
-      segments.splice(1, 1);
-    }
-    if (segments[segments.length - 1] === 'index') {
-      segments.pop();
-    }
-    return '/' + segments.join('/');
-  }
-
   assertEqual(
     filePathToUrlPath('docs/en-US/next/introduction.mdx'),
     '/docs/next/introduction',
@@ -274,27 +269,13 @@ description: A test
     'Index file maps to directory'
   );
   assertEqual(
-    filePathToUrlPath('blog/en-US/my-post.mdx'),
-    '/blog/my-post',
-    'Blog post path'
-  );
-  assertEqual(
-    filePathToUrlPath('devlog/en-US/v1.mdx'),
-    '/devlog/v1',
-    'Devlog path'
+    filePathToUrlPath('docs/en-US/overview/(frameworks)/index.mdx'),
+    '/docs/overview',
+    'Route groups are not part of the URL'
   );
 
   // Test 5: Locale stripping
   console.log('\n📋 Test: Locale stripping');
-  function stripLocale(urlPath: string): string {
-    const segments = urlPath.split('/').filter(Boolean);
-    const localePattern = /^[a-z]{2}(-[A-Z]{2})?$/;
-    if (segments.length >= 1 && localePattern.test(segments[0])) {
-      return '/' + segments.slice(1).join('/');
-    }
-    return urlPath;
-  }
-
   assertEqual(
     stripLocale('/en-US/docs/next/intro'),
     '/docs/next/intro',
@@ -410,25 +391,36 @@ description: A test
     'Reports an unknown machine route under the reference pages'
   );
 
-  // Test 8: Fixture setup
-  console.log('\n📋 Test: Fixture setup');
+  // Test 8: Validation of a fixture tree
+  console.log('\n📋 Test: Fixture validation');
   setupTestFixtures();
 
   try {
-    // Verify fixture files exist
-    assert(
-      existsSync(join(TEST_DIR, 'docs', 'en-US', 'next', 'introduction.mdx')),
-      'Fixture: introduction.mdx exists'
-    );
-    assert(
-      existsSync(
-        join(TEST_DIR, 'docs', 'en-US', 'next', 'guides', 'quickstart.mdx')
+    const { fileCount, errors } = validateContent(TEST_DIR);
+    const found = errors
+      .map((error) => `${error.file.split('/').pop()} ${error.link}`)
+      .sort();
+    assertEqual(fileCount, 6, 'Indexes every fixture page');
+    assertEqual(
+      JSON.stringify(found),
+      JSON.stringify(
+        [
+          // A fenced heading is not an anchor; the fenced card is not a link.
+          'examples.mdx #fenced-heading',
+          'examples.mdx /en-US/docs/next/missing-localized',
+          'quickstart.mdx #nope',
+          'quickstart.mdx /docs/next/introduction#nonexistent-heading',
+          'quickstart.mdx /docs/next/nonexistent',
+          't.mdx /docs/next/missing-card',
+          't.mdx /docs/next/missing-related',
+        ].sort()
       ),
-      'Fixture: quickstart.mdx exists'
+      'Reports exactly the broken links, anchors, cards and related pages'
     );
-
-    console.log(
-      '\n  ℹ️  Full repository validation runs via: node scripts/validate-links.ts'
+    assertEqual(
+      errors.find((error) => error.link === '/docs/next/missing-related')?.line,
+      6,
+      'Reports a related link at its frontmatter line'
     );
   } finally {
     cleanupTestFixtures();
