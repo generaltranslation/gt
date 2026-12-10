@@ -600,6 +600,55 @@ describe('mergeGtLockJson with paraglide-js usage context', () => {
   });
 });
 
+describe('mergeGtLockJson with the extraction cache', () => {
+  const section = (
+    files: Record<string, unknown>,
+    fingerprint = 'f1',
+    sourceVersionId = 'v'
+  ) => ({ version: 1, fingerprint, sourceVersionId, files });
+  const merge = (base: unknown, ours: unknown, theirs: unknown) => {
+    const withSection = (value: unknown) =>
+      json({
+        version: 2,
+        branchId: 'branch-main',
+        entries: [],
+        ...(value !== undefined && { extractionCache: value }),
+      });
+    const result = mergeGtLockJson(
+      withSection(base),
+      withSection(ours),
+      withSection(theirs)
+    );
+    return result.ok ? JSON.parse(result.content).extractionCache : result;
+  };
+
+  it("keeps each file's record unless both sides changed it differently", () => {
+    const base = section({ a: 'a0', b: 'b0', c: 'c0', d: 'd0' });
+    const ours = section(
+      { a: 'a1', b: 'b0', c: 'c1', d: 'd1', e: 'e1' },
+      'f1',
+      'v1'
+    );
+    const theirs = section({ a: 'a0', b: 'b2', c: 'c2', d: 'd1' }, 'f1', 'v2');
+
+    expect(merge(base, ours, theirs)).toEqual(
+      section({ a: 'a1', b: 'b2', d: 'd1', e: 'e1' }, 'f1', 'v1')
+    );
+  });
+
+  it('keeps only ours when the sides were extracted with different inputs', () => {
+    const ours = section({ a: 'a1' }, 'f2');
+    expect(merge(section({}), ours, section({ b: 'b1' }))).toEqual(ours);
+  });
+
+  it('keeps a section only one side has, and reads one it cannot parse as none', () => {
+    const only = section({ a: 'a1' });
+    expect(merge(undefined, undefined, only)).toEqual(only);
+    expect(merge(undefined, { version: 1 }, only)).toEqual(only);
+    expect(merge(undefined, undefined, undefined)).toBeUndefined();
+  });
+});
+
 function lock({
   branchId = 'branch-main',
   entries = [],

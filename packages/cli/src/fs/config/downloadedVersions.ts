@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { logger } from '../../console/logger.js';
+import { formatDiagnosticErrorDetails } from 'generaltranslation/diagnostics';
 import { stringifyJson } from '../stringifyJson.js';
 import type { Settings } from '../../types/index.js';
 
@@ -11,6 +12,12 @@ const GT_LOCK_FILE = 'gt-lock.json';
  * next run: a cache, each entry valid only for the content hash it holds.
  */
 export const USAGE_CONTEXT_KEY = 'paraglide-usage-context';
+
+/** What the gt CLI keeps of each source file's extraction for its next run. */
+export const EXTRACTION_CACHE_KEY = 'extractionCache';
+
+/** Sections other tools and caches own, which every write of the lockfile keeps. */
+const CARRIED_KEYS = [USAGE_CONTEXT_KEY, EXTRACTION_CACHE_KEY];
 
 // ── V2 types (internal working format) ──────────────────────────────
 
@@ -169,9 +176,10 @@ export function readLockfile(settings: Settings): {
         data = convertV1ToV2(originalV1, branchId);
       }
 
-      // Kept for paraglide-js, whose cache it is: see `mergeUsageContext`.
-      if (raw && typeof raw === 'object' && USAGE_CONTEXT_KEY in raw) {
-        Object.assign(data, { [USAGE_CONTEXT_KEY]: raw[USAGE_CONTEXT_KEY] });
+      for (const key of CARRIED_KEYS) {
+        if (raw && typeof raw === 'object' && key in raw) {
+          Object.assign(data, { [key]: raw[key] });
+        }
       }
     }
   } catch (error) {
@@ -210,6 +218,49 @@ export function writeLockfile(
     }
   } catch (error) {
     logger.error(`An error occurred while updating ${GT_LOCK_FILE}: ${error}`);
+  }
+}
+
+/** The `key` section of the lockfile, or undefined when there is none. */
+export function readLockSection(key: string): unknown {
+  try {
+    const raw = JSON.parse(
+      fs.readFileSync(path.join(process.cwd(), GT_LOCK_FILE), 'utf8')
+    );
+    return raw && typeof raw === 'object' ? raw[key] : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Sets the `key` section of the lockfile, leaving every other section as it
+ * is. A lockfile that does not parse, as one with merge conflicts, is left
+ * alone.
+ */
+export function writeLockSection(key: string, value: unknown): void {
+  const filepath = path.join(process.cwd(), GT_LOCK_FILE);
+  const original = fs.existsSync(filepath)
+    ? fs.readFileSync(filepath, 'utf8')
+    : undefined;
+  let data: Record<string, unknown> = { version: 2, branchId: '', entries: [] };
+  if (original !== undefined) {
+    try {
+      data = JSON.parse(original);
+    } catch {
+      return;
+    }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+  }
+  try {
+    fs.writeFileSync(
+      filepath,
+      stringifyJson({ ...data, [key]: value }, original)
+    );
+  } catch (error) {
+    logger.error(
+      `An error occurred while updating ${GT_LOCK_FILE}: ${formatDiagnosticErrorDetails(error)}`
+    );
   }
 }
 
