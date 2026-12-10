@@ -61,7 +61,8 @@ export type RequestResult<
 > = Promise<
   ThrowOnError extends true
     ? { data: ValueOf<TData>; request: Request; response: Response }
-    : (
+    : // A success has no `error` key and a failure no `data` key, so `'error' in result` tells them apart.
+      (
         | { data: ValueOf<TData>; error: undefined }
         | { data: undefined; error: ValueOf<TError> }
       ) & {
@@ -122,8 +123,11 @@ function buildUrl(
       search.append(name, String(item));
     }
   }
-  const pathname = url.replace(/\{(\w+)\}/g, (_, name: string) =>
-    encodeURIComponent(String(path[name]))
+  // A placeholder without a value stays: a raw URL may hold braces of its own.
+  const pathname = url.replace(/\{(\w+)\}/g, (placeholder, name: string) =>
+    path[name] === undefined
+      ? placeholder
+      : encodeURIComponent(String(path[name]))
   );
   const queryString = search.toString();
   return (
@@ -206,9 +210,10 @@ export function createSdkClient(config: SdkClientConfig): Client {
       response = await config.fetch(sent);
       const body = await readBody(response);
       if (response.ok) {
-        return { data: body, error: undefined, request: sent, response };
+        return { data: body, request: sent, response };
       }
-      error = body;
+      // A failed response whose body is `null` or `false` still gives a truthy error.
+      error = body || {};
     } catch (thrown) {
       // No response: a network failure, a timeout or an abort keeps its own error.
       if (options.throwOnError && !response) throw thrown;
@@ -217,7 +222,7 @@ export function createSdkClient(config: SdkClientConfig): Client {
     if (options.throwOnError && response) {
       throw ApiError.fromResponse(error, response);
     }
-    return { data: undefined, error, request: sent, response };
+    return { error, request: sent, response };
   }) as RequestFn;
 
   const method =

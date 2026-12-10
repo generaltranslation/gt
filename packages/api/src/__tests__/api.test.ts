@@ -2018,8 +2018,42 @@ describe('the SDK client', () => {
     expect(requests[0]?.headers.get('Content-Type')).toBe('application/json');
   });
 
-  it('gives a failed response without a body a truthy error', async () => {
-    const { client } = createClient(() => new Response(null, { status: 404 }));
+  it('gives a success no error key and a failure no data key', async () => {
+    const success = await createClient(() =>
+      Response.json({ ok: true })
+    ).client.get({ url: '/test' });
+    const failure = await createClient(() =>
+      Response.json({ error: 'gone' }, { status: 404 })
+    ).client.get({ url: '/test' });
+
+    expect(Object.keys(success).sort()).toEqual([
+      'data',
+      'request',
+      'response',
+    ]);
+    expect(Object.keys(failure).sort()).toEqual([
+      'error',
+      'request',
+      'response',
+    ]);
+  });
+
+  it('keeps braces in a URL that have no path value', async () => {
+    const { client, requests } = createClient(() => Response.json({}));
+
+    await client.send({ method: 'GET', url: '/v2/projects?name={release}' });
+
+    expect(requests[0]?.url).toBe(
+      'https://example.com/v2/projects?name={release}'
+    );
+  });
+
+  it.each([
+    ['no body', null],
+    ['the JSON body null', 'null'],
+    ['the JSON body false', 'false'],
+  ])('gives a failed response with %s a truthy error', async (_, body) => {
+    const { client } = createClient(() => new Response(body, { status: 404 }));
 
     const result = await client.get({ url: '/test' });
 
