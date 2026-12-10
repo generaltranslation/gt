@@ -9,6 +9,7 @@ import {
 import { StringNode } from '../../types.js';
 import { buildImportMap } from '../../buildImportMap.js';
 import { resolveImportPath } from '../../resolveImportPath.js';
+import { getSourceParserPlugins } from '../../sourceParserPlugins.js';
 import { parse } from '@babel/parser';
 import fs from 'node:fs';
 import {
@@ -594,7 +595,7 @@ function resolveFunctionInFile(
     const code = fs.readFileSync(filePath, 'utf8');
     const ast = parse(code, {
       sourceType: 'module',
-      plugins: ['jsx', 'typescript'],
+      plugins: getSourceParserPlugins(filePath),
     });
 
     traverse(ast, {

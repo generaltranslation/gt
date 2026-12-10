@@ -212,6 +212,20 @@ export const warnInvalidIcuSync = (
     )
   );
 
+export const sourceParseErrorSync = (
+  file: string,
+  error: unknown,
+  location?: string
+): string =>
+  withLocation(
+    file,
+    createDiagnosticMessage({
+      whatHappened: 'File could not be parsed',
+      details: formatDiagnosticErrorDetails(error),
+    }),
+    location
+  );
+
 export const warnTernarySync = (file: string, location?: string): string =>
   withLocation(
     file,
