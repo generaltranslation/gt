@@ -2,7 +2,8 @@ import { setCookie } from '@tanstack/react-start/server';
 import { getI18nConfig } from '@generaltranslation/react-core/pure';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { getCookieValue } from 'gt-i18n/internal/cookies';
-import { parseAcceptLanguage, type ConfiguredLocale } from 'gt-i18n/internal';
+import type { ConfiguredLocale } from 'gt-i18n/internal';
+import { parseAcceptLanguage } from 'gt-i18n/internal/request';
 import type { RequestConditions } from '../condition-store/AsyncLocalConditionStore';
 import { getLocaleFromPath } from './localeRouting';
 

@@ -15,11 +15,11 @@ import {
 } from '@generaltranslation/api';
 import {
   apiVersionHeaders,
-  resolveServiceLocale,
   writeInBatches,
   type ApiClientSettings,
   type BatchWriteResponse,
 } from './apiClient';
+import { resolveServiceLocale } from './resolveServiceLocale';
 import type { CustomMapping } from '@generaltranslation/format';
 import { noScopeIdProvidedError } from '../logging/errors';
 import {

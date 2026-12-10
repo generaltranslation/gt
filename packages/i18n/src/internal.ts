@@ -43,7 +43,6 @@ export { createConditionStoreSingleton } from './condition-store/createCondition
 export { createGlobalSingleton } from './globals/createGlobalSingleton';
 export { getRuntimeEnvironment } from './utils/getRuntimeEnvironment';
 export { hashContent } from './utils/hashContent';
-export { parseAcceptLanguage } from './utils/request';
 
 export type {
   I18nCacheConstructorParams,
