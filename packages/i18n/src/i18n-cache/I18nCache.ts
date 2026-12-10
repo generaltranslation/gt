@@ -23,6 +23,7 @@ import { guard, guardAsync, handleCacheError } from './utils/handleCacheError';
 import { getI18nConfig } from '../i18n-config/singleton-operations';
 import { tellOfLoadedLocale } from '../setup/localeChanges';
 import { getRuntimeEnvironment } from '../utils/getRuntimeEnvironment';
+import { copyJson } from '../utils/copyJson';
 
 /**
  * Default translation timeout in milliseconds for a runtime translation request
@@ -84,6 +85,21 @@ class I18nCache<TranslationValue extends Content = Content> {
   >;
 
   /**
+   * The table a custom loader last returned for each locale, and the copy of
+   * it that caches built from it share: a loader that returns the same table
+   * again is not copied again.
+   */
+  private lastLoaded = new Map<
+    LocaleKey,
+    {
+      table: Readonly<Record<Hash, TranslationValue>>;
+      base: Readonly<Record<Hash, TranslationValue>>;
+    }
+  >();
+
+  private remembersLoadedTables: boolean;
+
+  /**
    * Creates a locale-bound translateMany for runtime translation
    */
   private createTranslateMany: CreateTranslateMany;
@@ -113,9 +129,13 @@ class I18nCache<TranslationValue extends Content = Content> {
     };
 
     // Create cache miss handlers
+    const loadTranslationsType = getLoadTranslationsType(params);
+    // The remote loaders parse a new table on every load, and a locale that never expires is not loaded again.
+    this.remembersLoadedTables =
+      loadTranslationsType === 'custom' && this.config.cacheExpiryTime !== null;
     const loadTranslations = routeCreateTranslationLoader({
       loadTranslations: params.loadTranslations,
-      type: getLoadTranslationsType(params),
+      type: loadTranslationsType,
       remoteTranslationLoaderParams: {
         cacheUrl: params.cacheUrl,
         projectId: params.projectId,
@@ -143,7 +163,10 @@ class I18nCache<TranslationValue extends Content = Content> {
     >({
       ttl: this.config.cacheExpiryTime,
       load: async (locale) =>
-        this.createTranslationsCache(locale, await loadTranslations(locale)),
+        this.createTranslationsCache(
+          locale,
+          this.copyLoadedTable(locale, await loadTranslations(locale))
+        ),
       // What a snapshot supplied and the loader did not is kept.
       onReplace: (replaced, loaded) => loaded.addMissing(replaced),
       // A store that rendered the source in this locale until now has listeners to tell.
@@ -153,12 +176,27 @@ class I18nCache<TranslationValue extends Content = Content> {
 
   // ========== Cache Factories ========== //
 
+  private copyLoadedTable(
+    locale: LocaleKey,
+    loaded: Readonly<Record<Hash, TranslationValue>> | null | undefined
+  ): Readonly<Record<Hash, TranslationValue>> {
+    const last = this.lastLoaded.get(locale);
+    if (loaded && last?.table === loaded) return last.base;
+    const base = copyJson(loaded ?? {});
+    if (this.remembersLoadedTables && loaded && typeof loaded === 'object') {
+      this.lastLoaded.set(locale, { table: loaded, base });
+    } else {
+      this.lastLoaded.delete(locale);
+    }
+    return base;
+  }
+
   private createTranslationsCache(
     locale: LocaleKey,
-    init: Record<Hash, TranslationValue> | null | undefined
+    base: Readonly<Record<Hash, TranslationValue>>
   ): TranslationsCache<TranslationValue> {
     return new TranslationsCache<TranslationValue>({
-      init,
+      base,
       translateMany: this.createTranslateMany(locale),
       batchConfig: this.config.batchConfig,
       onMiss: (hash, translation) =>
@@ -180,6 +218,14 @@ class I18nCache<TranslationValue extends Content = Content> {
     return this.config.cacheExpiryTime;
   }
 
+  /**
+   * Stays the same object while the locale's translations stay cached, and
+   * changes when they are loaded again or replaced: `undefined` while none are.
+   */
+  getCachedTranslationsVersion(locale: string): object | undefined {
+    return this.translations.get(locale);
+  }
+
   // ========== Translation Updates ========== //
 
   updateTranslations(
@@ -194,7 +240,7 @@ class I18nCache<TranslationValue extends Content = Content> {
       } else {
         this.translations.set(
           locale,
-          this.createTranslationsCache(locale, translations)
+          this.createTranslationsCache(locale, copyJson(translations))
         );
       }
     }

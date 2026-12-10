@@ -5,21 +5,6 @@ import { hashContent } from '../../../utils/hashContent';
 import { LookupOptions } from '../../../translation-functions/types/options';
 import type { Content } from '@generaltranslation/format';
 
-// Lets a test stand in front of the table a cache makes of what it is given.
-const tables = vi.hoisted(() => ({
-  wrap: undefined as ((table: object) => object) | undefined,
-}));
-vi.mock('../../../utils/copyJson', async (importOriginal) => {
-  const { copyJson } =
-    await importOriginal<typeof import('../../../utils/copyJson')>();
-  return {
-    copyJson: (value: object) => {
-      const copy = copyJson(value);
-      return tables.wrap ? tables.wrap(copy) : copy;
-    },
-  };
-});
-
 // Helper to build a key and hash for test messages
 function makeKey<T extends Content>(
   content: T,
@@ -57,7 +42,7 @@ describe('TranslationsCache', () => {
   it('get() returns cached translation when init is pre-populated', () => {
     const { content, options, hash } = makeKey('Hello');
     const cache = new TranslationsCache({
-      init: { [hash]: 'Bonjour' },
+      base: { [hash]: 'Bonjour' },
       translateMany: mockTranslateMany,
     });
 
@@ -69,7 +54,7 @@ describe('TranslationsCache', () => {
   it('get() returns undefined on cache miss', () => {
     const { content, options } = makeKey('Hello');
     const cache = new TranslationsCache({
-      init: {},
+      base: {},
       translateMany: mockTranslateMany,
     });
 
@@ -84,7 +69,7 @@ describe('TranslationsCache', () => {
     );
 
     const cache = new TranslationsCache({
-      init: {},
+      base: {},
       translateMany: mockTranslateMany,
     });
 
@@ -104,7 +89,7 @@ describe('TranslationsCache', () => {
     );
 
     const cache = new TranslationsCache({
-      init: {},
+      base: {},
       translateMany: mockTranslateMany,
     });
 
@@ -129,7 +114,7 @@ describe('TranslationsCache', () => {
     } satisfies Content;
     const { options, hash } = makeKey(content, { $format: 'JSX' });
     const cache = new TranslationsCache({
-      init: { [hash]: cachedTranslation },
+      base: { [hash]: cachedTranslation },
       translateMany: mockTranslateMany,
     });
 
@@ -147,8 +132,9 @@ describe('TranslationsCache', () => {
     const held = makeKey('Hello');
     const added = makeKey('Goodbye');
     const operations: string[] = [];
-    tables.wrap = (table) =>
-      new Proxy(table, {
+    const base = new Proxy<Record<string, string>>(
+      { [held.hash]: 'Bonjour' },
+      {
         ownKeys(target) {
           operations.push('ownKeys');
           return Reflect.ownKeys(target);
@@ -157,18 +143,91 @@ describe('TranslationsCache', () => {
           operations.push(`get ${String(hash)}`);
           return Reflect.get(target, hash, receiver);
         },
-      });
+      }
+    );
     const cache = new TranslationsCache<string>({
-      init: { [held.hash]: 'Bonjour' },
+      base,
       translateMany: mockTranslateMany,
     });
-    tables.wrap = undefined;
 
     cache.update({ [added.hash]: 'Au revoir' });
 
     expect(operations).toEqual([]);
     expect(cache.get(held)).toBe('Bonjour');
     expect(cache.get(added)).toBe('Au revoir');
+  });
+
+  it('get() returns a null written over an entry of the table it was given', () => {
+    const key = makeKey('Hello', { $format: 'JSX' });
+    const cache = new TranslationsCache<Content>({
+      base: { [key.hash]: 'Bonjour' },
+      translateMany: mockTranslateMany,
+    });
+
+    cache.update({ [key.hash]: null });
+
+    expect(cache.get(key)).toBeNull();
+    expect(cache.getInternalCache()).toEqual({ [key.hash]: null });
+  });
+
+  it('reads and merges its tables on engines without Object.hasOwn', () => {
+    const held = makeKey('Hello', { $format: 'JSX' });
+    const missing = makeKey('Thanks', { $format: 'JSX' });
+    const hasOwn = Object.getOwnPropertyDescriptor(Object, 'hasOwn')!;
+    // JavaScriptCore before iOS 15.4, which React Native can still run on.
+    Reflect.deleteProperty(Object, 'hasOwn');
+    try {
+      const other = new TranslationsCache<Content>({
+        base: { [missing.hash]: 'Merci' },
+        translateMany: mockTranslateMany,
+      });
+      const cache = new TranslationsCache<Content>({
+        base: { [held.hash]: 'Bonjour' },
+        translateMany: mockTranslateMany,
+      });
+      cache.update({ [held.hash]: null });
+      cache.addMissing(other);
+
+      expect(cache.get(held)).toBeNull();
+      expect(cache.get(missing)).toBe('Merci');
+    } finally {
+      Object.defineProperty(Object, 'hasOwn', hasOwn);
+    }
+  });
+
+  it('addMissing() adds only the entries the cache lacks, so a snapshot copies its table once', () => {
+    const shared = makeKey('Hello', { $format: 'JSX' });
+    const written = makeKey('Goodbye', { $format: 'JSX' });
+    const missing = makeKey('Thanks', { $format: 'JSX' });
+    let copies = 0;
+    const bonjour = new Proxy(
+      { t: 'p', c: 'Bonjour' },
+      {
+        ownKeys(target) {
+          copies++;
+          return Reflect.ownKeys(target);
+        },
+      }
+    );
+    const other = new TranslationsCache<Content>({
+      base: { [shared.hash]: 'Salut', [missing.hash]: 'Merci' },
+      translateMany: mockTranslateMany,
+    });
+    other.update({ [written.hash]: 'Adieu', [missing.hash]: 'Merci bien' });
+    const cache = new TranslationsCache<Content>({
+      base: { [shared.hash]: bonjour },
+      translateMany: mockTranslateMany,
+    });
+    cache.update({ [written.hash]: 'Au revoir' });
+
+    cache.addMissing(other);
+
+    expect(cache.getInternalCache()).toEqual({
+      [shared.hash]: { t: 'p', c: 'Bonjour' },
+      [written.hash]: 'Au revoir',
+      [missing.hash]: 'Merci bien',
+    });
+    expect(copies).toBe(1);
   });
 
   // ===== NEW BEHAVIOR TESTS ===== //
@@ -185,7 +244,7 @@ describe('TranslationsCache', () => {
     );
 
     const cache = new TranslationsCache({
-      init: {},
+      base: {},
       translateMany: mockTranslateMany,
     });
 
@@ -216,7 +275,7 @@ describe('TranslationsCache', () => {
     );
 
     const cache = new TranslationsCache({
-      init: {},
+      base: {},
       translateMany: mockTranslateMany,
     });
 
@@ -241,7 +300,7 @@ describe('TranslationsCache', () => {
       ])
     );
     const intervalCache = new TranslationsCache({
-      init: {},
+      base: {},
       translateMany: mockTranslateMany,
       batchConfig: { batchInterval: 10 },
     });
@@ -266,7 +325,7 @@ describe('TranslationsCache', () => {
       ])
     );
     const sizeCache = new TranslationsCache({
-      init: {},
+      base: {},
       translateMany: mockTranslateMany,
       batchConfig: { maxBatchSize: 2 },
     });
@@ -296,7 +355,7 @@ describe('TranslationsCache', () => {
     );
 
     const intervalCache = new TranslationsCache({
-      init: {},
+      base: {},
       translateMany: mockTranslateMany,
       batchConfig: { batchInterval: 0 },
     });
@@ -320,7 +379,7 @@ describe('TranslationsCache', () => {
     );
 
     const sizeCache = new TranslationsCache({
-      init: {},
+      base: {},
       translateMany: mockTranslateMany,
       batchConfig: { maxBatchSize: 0.5, maxConcurrentRequests: 0.5 },
     });
@@ -345,7 +404,7 @@ describe('TranslationsCache', () => {
     );
 
     const cache = new TranslationsCache({
-      init: {},
+      base: {},
       translateMany: mockTranslateMany,
     });
 
@@ -370,7 +429,7 @@ describe('TranslationsCache', () => {
     mockTranslateMany.mockRejectedValue(new Error('API error'));
 
     const cache = new TranslationsCache({
-      init: {},
+      base: {},
       translateMany: mockTranslateMany,
     });
 
@@ -387,7 +446,7 @@ describe('TranslationsCache', () => {
     });
 
     const cache = new TranslationsCache({
-      init: {},
+      base: {},
       translateMany: mockTranslateMany,
     });
 
@@ -404,7 +463,7 @@ describe('TranslationsCache', () => {
     );
 
     const cache = new TranslationsCache({
-      init: {},
+      base: {},
       translateMany: mockTranslateMany,
     });
 
