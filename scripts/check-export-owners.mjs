@@ -15,15 +15,17 @@ import { getPackageName } from './check-reexports.mjs';
 export const duplicateExceptions = [
   {
     packageName: '@generaltranslation/api',
-    subpaths: ['.', './internal'],
+    subpaths: ['.', './internal/runtime'],
     names: [
+      'API_VERSION',
       'DEFAULT_TIMEOUT_MS',
       'MAX_REQUEST_BODY_BYTES',
       'createBatches',
       'jsonByteLength',
+      'translateContent',
     ],
     reason:
-      'Users import these from the root; generaltranslation/runtime imports them from /internal, which loads without the generated API client.',
+      'Users import these from the root; generaltranslation/runtime imports them from /internal/runtime, which reaches one operation and no retry.',
   },
   {
     packageName: 'generaltranslation',

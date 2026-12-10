@@ -16,13 +16,14 @@ import { fetchFileDownload } from '../operations/fileDownloads';
 import { putFileUpload } from '../operations/fileUploads';
 import { paginate } from '../client/paginate';
 import { createRetryingFetch } from '../transport/retry';
-import { fetchTranslateContent } from '../runtime/translateContent';
+import { createDirectApiClient } from '../client/createDirectApiClient';
 import {
+  listBranches,
   listProjects,
   pluginInfo,
   queryJobs,
   translateContent,
-} from '../generated/sdk.gen';
+} from '../generated';
 import {
   createTimeoutFetch,
   DEFAULT_TIMEOUT_MS,
@@ -510,7 +511,7 @@ describe('createApiClient', () => {
     }
   );
 
-  it('configures the generated client URL and auth headers', async () => {
+  it('configures the client URL and auth headers', async () => {
     let request: Request | undefined;
     const fetchMock = vi
       .fn<typeof fetch>()
@@ -824,23 +825,6 @@ describe('createApiClient errors', () => {
       code: 'permission_missing',
       message: 'Forbidden project',
     });
-  });
-
-  it('throws an ApiError when throwOnError is set on the client', async () => {
-    const throwingClient = createApiClient({
-      baseUrl: 'https://example.com',
-      fetch: async () =>
-        Response.json({ error: 'Forbidden project' }, { status: 403 }),
-      retryPolicy: 'none',
-    });
-    throwingClient.setConfig({ throwOnError: true });
-
-    const error = await throwingClient
-      .get({ url: '/test' })
-      .catch((caught: unknown) => caught);
-
-    expect(error).toBeInstanceOf(ApiError);
-    expect(error).toMatchObject({ status: 403 });
   });
 
   it('keeps a code this SDK does not know yet', async () => {
@@ -1716,9 +1700,10 @@ describe('awaitJobs', () => {
       retryPolicy: 'none',
     });
 
+    // A success that does not decode is an ApiError with its status.
     await expect(
       awaitJobs(client, 'project-id', jobIds101, { timeoutSeconds: 0.05 })
-    ).rejects.toThrow(SyntaxError);
+    ).rejects.toMatchObject({ name: 'ApiError', status: 200 });
   });
 
   it("keeps sibling batches' statuses when a custom fetch rejects the poll's timeout with its own error", async () => {
@@ -1931,24 +1916,7 @@ describe('paginate', () => {
   });
 });
 
-describe('fetchTranslateContent', () => {
-  const body = {
-    targetLocale: 'es',
-    sourceLocale: 'en',
-    metadata: {},
-    requests: [{ source: 'Hello' }],
-  };
-  const translated = {
-    summary: { total: 1, succeeded: 1, failed: 0 },
-    results: [
-      {
-        status: 'succeeded',
-        translation: 'Hola',
-        locale: 'es',
-        dataFormat: 'STRING',
-      },
-    ],
-  };
+describe('the SDK client', () => {
   const recordRequests = (respond: () => Response) => {
     const requests: Request[] = [];
     const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
@@ -1957,129 +1925,91 @@ describe('fetchTranslateContent', () => {
     });
     return { requests, fetchMock };
   };
-  const describeRequest = async (request: Request | undefined) => ({
-    url: request?.url,
-    method: request?.method,
-    headers: Array.from(request?.headers ?? []).sort(),
-    body: await request?.text(),
+  const createClient = (respond: () => Response) => {
+    const { requests, fetchMock } = recordRequests(respond);
+    const client = createApiClient({
+      apiKey: 'secret',
+      // A trailing slash, which the request URL must not double.
+      baseUrl: 'https://example.com/',
+      fetch: fetchMock,
+      retryPolicy: 'none',
+    });
+    return { client, requests };
+  };
+
+  it('escapes path values and repeats an array query parameter', async () => {
+    const { client, requests } = createClient(() =>
+      Response.json({ items: [], nextCursor: null })
+    );
+
+    await listBranches({
+      client,
+      path: { projectId: 'proj/1' },
+      query: { name: ['main', 'a b'], limit: 5, cursor: undefined },
+    });
+
+    expect(requests[0]?.url).toBe(
+      'https://example.com/v2/projects/proj%2F1/branches?name=main&name=a+b&limit=5'
+    );
+    expect(requests[0]?.method).toBe('GET');
+    // A request without a body declares no content type.
+    expect(requests[0]?.headers.has('Content-Type')).toBe(false);
+  });
+
+  it('sends a JSON body with the content type the operation sets', async () => {
+    const { client, requests } = createClient(() => Response.json({}));
+
+    await translateContent({
+      client,
+      path: { projectId: 'project-1' },
+      body: { targetLocale: 'es', metadata: {}, requests: [{ source: 'Hi' }] },
+    });
+
+    expect(requests[0]?.method).toBe('POST');
+    expect(requests[0]?.headers.get('Content-Type')).toBe('application/json');
+    expect(await requests[0]?.json()).toEqual({
+      targetLocale: 'es',
+      metadata: {},
+      requests: [{ source: 'Hi' }],
+    });
+  });
+
+  it('removes a client header when a call sets it to null', async () => {
+    const { client, requests } = createClient(() => Response.json({}));
+
+    await client.get({ url: '/test', headers: { Authorization: null } });
+
+    expect(requests[0]?.headers.has('Authorization')).toBe(false);
+    expect(requests[0]?.headers.get('gt-api-version')).toBe(API_VERSION);
   });
 
   it.each([
-    ['an API key', { apiKey: 'secret' }],
-    [
-      'a user token',
-      {
-        userTokenProvider: {
-          getAccessToken: async () => 'user-token',
-          refreshAccessToken: async () => undefined,
-        },
-      },
-    ],
+    ['a failed response', 404],
+    ['a success', 200],
   ])(
-    'sends the request the generated translateContent sends, with %s',
-    async (_, auth) => {
-      const generated = recordRequests(() => Response.json(translated));
-      const lean = recordRequests(() => Response.json(translated));
-      // A trailing slash and a project ID that needs encoding, where the two could differ.
-      const config = { baseUrl: 'https://example.com/', ...auth };
-
-      const { data } = await translateContent({
-        client: createApiClient({
-          ...config,
-          fetch: generated.fetchMock,
-          retryPolicy: 'none',
-        }),
-        body,
-        path: { projectId: 'proj/1' },
-        throwOnError: true,
-      });
-      const result = await fetchTranslateContent({
-        ...config,
-        fetch: lean.fetchMock,
-        timeoutMs: 1_000,
-        projectId: 'proj/1',
-        body,
-      });
-
-      expect(result).toEqual(data);
-      expect(await describeRequest(lean.requests[0])).toEqual(
-        await describeRequest(generated.requests[0])
+    'leaves the body of %s unread and sends a raw body as it is with parseAs stream',
+    async (_, status) => {
+      const { client, requests } = createClient(
+        () => new Response('not json', { status })
       );
-      expect(lean.requests).toHaveLength(1);
+
+      const result = await client.request({
+        method: 'POST',
+        url: '/raw',
+        body: 'a=1',
+        headers: { 'Content-Type': 'text/plain' },
+        parseAs: 'stream',
+      });
+
+      expect(await requests[0]?.text()).toBe('a=1');
+      expect(result.response?.bodyUsed).toBe(false);
+      expect(await result.response?.text()).toBe('not json');
+      expect(result.error).toBeUndefined();
     }
   );
 
-  it('throws the ApiError the generated translateContent throws', async () => {
-    const forbidden = () =>
-      Response.json(
-        { error: 'Forbidden', code: 'permission_missing' },
-        { status: 403 }
-      );
-    const config = { apiKey: 'secret', baseUrl: 'https://example.com' };
-
-    const generatedError = await translateContent({
-      client: createApiClient({
-        ...config,
-        fetch: recordRequests(forbidden).fetchMock,
-        retryPolicy: 'none',
-      }),
-      body,
-      path: { projectId: 'project-1' },
-      throwOnError: true,
-    }).catch((error: unknown) => error);
-    const leanError = await fetchTranslateContent({
-      ...config,
-      fetch: recordRequests(forbidden).fetchMock,
-      timeoutMs: 1_000,
-      projectId: 'project-1',
-      body,
-    }).catch((error: unknown) => error);
-
-    expect(leanError).toBeInstanceOf(ApiError);
-    expect(leanError).toEqual(generatedError);
-    expect(leanError).toMatchObject({
-      status: 403,
-      code: 'permission_missing',
-      message: 'Forbidden',
-    });
-  });
-
-  it('throws the ApiError of the generated path for a success that does not decode', async () => {
-    const malformed = () =>
-      new Response('{', {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    const config = { apiKey: 'secret', baseUrl: 'https://example.com' };
-
-    // Core unwrapped a generated result this way before it called the lean path.
-    const generated = await translateContent({
-      client: createApiClient({
-        ...config,
-        fetch: recordRequests(malformed).fetchMock,
-        retryPolicy: 'none',
-      }),
-      body,
-      path: { projectId: 'project-1' },
-    });
-    const leanError = await fetchTranslateContent({
-      ...config,
-      fetch: recordRequests(malformed).fetchMock,
-      timeoutMs: 1_000,
-      projectId: 'project-1',
-      body,
-    }).catch((error: unknown) => error);
-
-    expect(generated.data).toBeUndefined();
-    expect(leanError).toBeInstanceOf(ApiError);
-    expect(leanError).toEqual(
-      ApiError.fromResponse(generated.error, generated.response)
-    );
-    expect(leanError).toMatchObject({ status: 200 });
-  });
-
   it('keeps the status and the 429 delay when the error body cannot be read', async () => {
-    const { fetchMock } = recordRequests(
+    const { client } = createClient(
       () =>
         new Response(
           new ReadableStream({
@@ -2090,44 +2020,34 @@ describe('fetchTranslateContent', () => {
     );
 
     await expect(
-      fetchTranslateContent({
-        apiKey: 'secret',
-        baseUrl: 'https://example.com',
-        fetch: fetchMock,
-        timeoutMs: 1_000,
-        projectId: 'project-1',
-        body,
-      })
+      client.get({ url: '/test', throwOnError: true })
     ).rejects.toMatchObject({
       name: 'ApiError',
       status: 429,
       retryAfterMs: 2000,
     });
   });
+});
 
-  it('refreshes the user token once after a 401', async () => {
-    const authHeaders: Array<string | null> = [];
-    const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
-      authHeaders.push(new Request(input, init).headers.get('Authorization'));
-      return authHeaders.length === 1
-        ? new Response('expired', { status: 401 })
-        : Response.json(translated);
-    });
-    const refreshAccessToken = vi.fn().mockResolvedValue('fresh-token');
-
-    await fetchTranslateContent({
+describe('createDirectApiClient', () => {
+  it('sends a request once, where createApiClient would retry it', async () => {
+    const unavailable = vi.fn<typeof fetch>(
+      async () => new Response('unavailable', { status: 503 })
+    );
+    const client = createDirectApiClient({
+      apiKey: 'secret',
       baseUrl: 'https://example.com',
-      fetch: fetchMock,
+      fetch: unavailable,
       timeoutMs: 1_000,
-      projectId: 'project-1',
-      body,
-      userTokenProvider: {
-        getAccessToken: async () => 'stale-token',
-        refreshAccessToken,
-      },
     });
 
-    expect(authHeaders).toEqual(['Bearer stale-token', 'Bearer fresh-token']);
-    expect(refreshAccessToken).toHaveBeenCalledOnce();
+    const result = await client.get({ url: '/test' });
+
+    expect(unavailable).toHaveBeenCalledOnce();
+    expect(result.response?.status).toBe(503);
+    const [input, init] = unavailable.mock.calls[0] ?? [];
+    const request = new Request(input ?? '', init);
+    expect(request.headers.get('Authorization')).toBe('Bearer secret');
+    expect(request.headers.get('gt-api-version')).toBe(API_VERSION);
   });
 });

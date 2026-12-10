@@ -1,5 +1,5 @@
-import type { Client } from '../generated/client';
-import { queryJobs } from '../generated/sdk.gen';
+import type { Client } from '../client/sdkClient';
+import { queryJobs } from '../generated/sdk/queryJobs.gen';
 import type { QueryJobsResponse } from '../generated/types.gen';
 import {
   createBatches,

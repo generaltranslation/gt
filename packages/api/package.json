@@ -23,14 +23,14 @@
         "default": "./dist/index.mjs"
       }
     },
-    "./internal": {
+    "./internal/runtime": {
       "require": {
-        "types": "./dist/internal.d.cts",
-        "default": "./dist/internal.cjs"
+        "types": "./dist/internal-runtime.d.cts",
+        "default": "./dist/internal-runtime.cjs"
       },
       "import": {
-        "types": "./dist/internal.d.mts",
-        "default": "./dist/internal.mjs"
+        "types": "./dist/internal-runtime.d.mts",
+        "default": "./dist/internal-runtime.mjs"
       }
     },
     "./spec/openapi.json": "./spec/openapi.json"

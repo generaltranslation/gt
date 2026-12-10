@@ -1,7 +1,7 @@
 import { describe, expectTypeOf, it } from 'vitest';
 
-import type { Client } from '../../generated/client';
-import { getProject, listOrgs, listProjects } from '../../generated/sdk.gen';
+import type { Client } from '../sdkClient';
+import { getProject, listOrgs, listProjects } from '../../generated';
 import type {
   ListOrgsResponse,
   ListProjectsResponse,

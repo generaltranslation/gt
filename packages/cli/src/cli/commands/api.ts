@@ -407,20 +407,12 @@ export async function handleApiCommand(
   const body = options.input
     ? readInput(options.input, dependencies)
     : undefined;
-  let rawResponse: Response | undefined;
-
-  client.interceptors.response.use((response) => {
-    // Keep a clone because the generated client consumes non-2xx bodies.
-    rawResponse = response.clone();
-    return response;
-  });
-
   const result = await client
     .request({
       body,
-      bodySerializer: () => body,
       headers,
       method,
+      // Leaves the body unread, whatever the status, for the output below.
       parseAs: 'stream',
       throwOnError: false,
       url: normalizedEndpoint,
@@ -437,13 +429,14 @@ export async function handleApiCommand(
       )
     );
 
+  const rawResponse = result.response;
   if (!rawResponse) {
     fail(
       createDiagnosticMessage({
         source: 'gt',
         severity: 'Error',
         whatHappened: 'The API request did not return a response',
-        details: formatDiagnosticErrorDetails(result?.error),
+        details: formatDiagnosticErrorDetails(result.error),
       }),
       dependencies
     );

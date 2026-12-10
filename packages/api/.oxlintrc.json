@@ -9,7 +9,12 @@
   "ignorePatterns": ["src/generated/"],
   "overrides": [
     {
-      "files": ["src/transport/**/*.ts", "src/runtime/**/*.ts"],
+      "files": [
+        "src/internal-runtime.ts",
+        "src/client/sdkClient.ts",
+        "src/client/createDirectApiClient.ts",
+        "src/transport/**/*.ts"
+      ],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -17,14 +22,13 @@
             "patterns": [
               {
                 "group": [
+                  "**/retry",
+                  "**/createApiClient",
+                  "**/operations/**",
                   "**/generated",
-                  "**/generated/client",
-                  "**/generated/client/**",
-                  "**/generated/sdk.gen",
-                  "**/client/**",
-                  "**/operations/**"
+                  "**/generated/index"
                 ],
-                "message": "transport/ and runtime/ load without the generated client: generaltranslation/runtime reaches them through @generaltranslation/api/internal. Import generated types from generated/types.gen."
+                "message": "generaltranslation/runtime loads these modules through @generaltranslation/api/internal/runtime, which must reach one operation and no retry. Import an operation from its own file under generated/sdk/, and types from generated/types.gen."
               }
             ]
           }

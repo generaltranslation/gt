@@ -18,7 +18,7 @@ const forbiddenSpecifiers = new Set([
   'generaltranslation/runtime',
   'generaltranslation/api',
   '@generaltranslation/api',
-  '@generaltranslation/api/internal',
+  '@generaltranslation/api/internal/runtime',
   '@generaltranslation/icu',
 ]);
 

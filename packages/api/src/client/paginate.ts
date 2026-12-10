@@ -1,4 +1,4 @@
-import type { Client } from '../generated/client';
+import type { Client } from './sdkClient';
 
 type Page<Item> = { items: Item[]; nextCursor: string | null };
 

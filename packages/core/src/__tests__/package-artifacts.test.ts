@@ -24,7 +24,7 @@ const projectPath = '/v2/projects/{projectId}/files/query';
 const config = `{ apiKey: 'key', baseUrl: 'https://example.test', projectId: 'project', localeConfig: { defaultLocale: 'en' } }`;
 const allowedRuntimePackages = [
   'generaltranslation',
-  '@generaltranslation/api/internal',
+  '@generaltranslation/api/internal/runtime',
   '@generaltranslation/format',
   '@generaltranslation/icu',
   '@noble/hashes',

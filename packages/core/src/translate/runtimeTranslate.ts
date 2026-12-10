@@ -4,13 +4,15 @@ import type {
   TranslateContentData,
   TranslateContentResponse,
 } from '@generaltranslation/api';
-// The entry that loads without the generated API client, which the bundles that translate at run time then leave out.
+// The entry that reaches one operation and a client without retry, which keeps the rest of the SDK out of the bundles that translate at run time.
 import {
+  API_VERSION,
   createBatches,
-  fetchTranslateContent,
+  createDirectApiClient,
   jsonByteLength,
   MAX_REQUEST_BODY_BYTES,
-} from '@generaltranslation/api/internal';
+  translateContent,
+} from '@generaltranslation/api/internal/runtime';
 import type { Content } from '@generaltranslation/format';
 import type { TranslateManyResult } from '../types-dir/api/translateMany';
 import type { TranslationResult } from '../types-dir/api/translate';
@@ -97,6 +99,13 @@ export async function translateEntries(
     };
   }
 
+  // Translation requests are not retried.
+  const client = createDirectApiClient({
+    apiKey: call.apiKey,
+    userTokenProvider: call.userTokenProvider,
+    baseUrl: call.baseUrl,
+    timeoutMs: call.timeoutMs,
+  });
   const envelope = {
     targetLocale: call.targetLocale,
     sourceLocale: call.sourceLocale,
@@ -111,17 +120,17 @@ export async function translateEntries(
   // The API returns one result per request, in request order. A call with no entries still sends its one request.
   const responses = await Promise.all(
     (groups.length > 0 ? groups : [[]]).map(async (group) => {
-      // Translation requests are not retried.
-      const { results } = await fetchTranslateContent({
-        apiKey: call.apiKey,
-        userTokenProvider: call.userTokenProvider,
-        baseUrl: call.baseUrl,
-        timeoutMs: call.timeoutMs,
-        projectId: call.projectId,
+      const {
+        data: { results },
+      } = await translateContent({
         body: {
           ...envelope,
           requests: group.map(([, request]) => request),
         },
+        client,
+        headers: { 'gt-api-version': API_VERSION },
+        path: { projectId: call.projectId },
+        throwOnError: true,
       });
       return group.flatMap(([hash], index) => {
         const result = results[index];

@@ -24,6 +24,6 @@ export type { UserTokenProvider } from './transport/userToken';
 // Type-only on purpose: it shadows the generated `ApiVersion` value from `export *` below.
 export type { ApiVersion } from './generated/types.gen';
 export * from './generated';
-export type { Client } from './generated/client';
+export type { Client } from './client/sdkClient';
 export { DEFAULT_TIMEOUT_MS } from './transport/transport';
 export type { RetryPolicy } from './transport/transport';
