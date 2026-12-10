@@ -1268,7 +1268,7 @@ describe('extraction cache bookkeeping', () => {
 });
 
 describe('a dry run', () => {
-  it('calls no API, scanning what it would load from it', async () => {
+  it('skips the cache and calls no API', async () => {
     const settings = {
       projectId: 'p',
       apiKey: 'k',
@@ -1281,11 +1281,14 @@ describe('a dry run', () => {
     await inProject(helperProject(fixture['src/helper.ts']!), async () => {
       await run({ cache: { write: true } });
       const cold = await run({});
-      const dryRun = await run({
-        cache: resolveExtractionCacheOptions({ dryRun: true }, settings, true),
-      });
+      const cache = resolveExtractionCacheOptions(
+        { dryRun: true },
+        settings,
+        true
+      );
+      expect(cache).toBeUndefined();
+      const dryRun = await run({ cache });
       expect(normalize(dryRun.result)).toEqual(normalize(cold.result));
-      expect(dryRun.scanned).toEqual(['src/callerA.tsx', 'src/callerC.tsx']);
     });
     expect(fetch).not.toHaveBeenCalled();
     fetch.mockRestore();
@@ -1327,4 +1330,27 @@ describe('paths in the lock', () => {
       expect(fromPortablePath('src/two/helper.ts', sep)).toBe(file);
     }
   );
+});
+
+describe('the data format in the lock', () => {
+  it("is the file's most common one, with each other entry naming its own", async () => {
+    await inProject(
+      {
+        'gt.d.ts': fixture['gt.d.ts']!,
+        'tsconfig.json': tsconfig(),
+        'src/mixed.tsx': page(
+          'return [t`Title`, <T>First</T>, <T>Second</T>];'
+        ),
+      },
+      async () => {
+        await expectCachedEqualsCold();
+        const record = JSON.parse(fs.readFileSync('gt-lock.json', 'utf8'))
+          .extractionCache.files['src/mixed.tsx'];
+        expect(record.format).toBe('JSX');
+        expect(
+          record.entries.filter((entry: unknown) => typeof entry !== 'string')
+        ).toEqual([expect.objectContaining({ format: 'MESSAGE_TREE' })]);
+      }
+    );
+  });
 });

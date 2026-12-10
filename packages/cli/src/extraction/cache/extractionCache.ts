@@ -56,7 +56,7 @@ type CachedEntry =
   | string
   | {
       hash: string;
-      /** When not the format of the file's first update. */
+      /** When not the file's `format`. */
       format?: DataFormat;
       /** The derive group of the file the update belongs to. */
       group?: number;
@@ -71,7 +71,7 @@ type FileRecord = {
   imports?: string[];
   /** Present on a file whose scan is cached: the updates it gave, in order. */
   entries?: CachedEntry[];
-  /** The data format of the first of `entries`. */
+  /** The most common data format of `entries`. */
   format?: DataFormat;
   /** Of the sources of `entries`, which a hash does not wholly determine. */
   sources?: string;
@@ -124,15 +124,16 @@ export function resolveExtractionCacheOptions(
   settings: Settings,
   needsContent: boolean
 ): ExtractionCacheOptions | undefined {
-  if (options.extractionCache === false) return undefined;
+  // A dry run calls no API and writes nothing, so a command that needs content gains nothing from the cache.
+  if (options.extractionCache === false || (needsContent && options.dryRun)) {
+    return undefined;
+  }
   return {
     write: !options.dryRun && !options.check,
     requiresReview: settings.requiresReview,
-    // A dry run calls no API, so it scans the files whose content it would load.
-    ...(needsContent &&
-      !options.dryRun && {
-        loadSourceContent: createSourceContentLoader(settings),
-      }),
+    ...(needsContent && {
+      loadSourceContent: createSourceContentLoader(settings),
+    }),
   };
 }
 
@@ -504,7 +505,14 @@ export class ExtractionCache {
     }
     const ownPaths = JSON.stringify([path.relative(process.cwd(), file)]);
     const groups = new Map<string, number>();
-    const format = result.updates[0]?.dataFormat;
+    const formatCounts = new Map<DataFormat, number>();
+    for (const { dataFormat } of result.updates) {
+      formatCounts.set(dataFormat, (formatCounts.get(dataFormat) ?? 0) + 1);
+    }
+    const format = [...formatCounts].reduce<[DataFormat, number] | undefined>(
+      (most, entry) => (!most || entry[1] > most[1] ? entry : most),
+      undefined
+    )?.[0];
     const entries = result.updates.map((update): CachedEntry => {
       const {
         hash: entryHash,
