@@ -1,5 +1,9 @@
 /**
- * Validate that MDX files do not render unsafe HTML elements.
+ * Validate that MDX files render no unsafe HTML elements and run no code.
+ *
+ * The site compiles these pages in its production build, so an import, an
+ * export or an expression in a page is code that runs there. Review is still
+ * what decides whether a page is safe; this stops the forms a review can miss.
  *
  * The validator parses MDX instead of scanning its source text so literal
  * examples inside fenced and inline code remain valid documentation.
@@ -20,9 +24,28 @@ const CONTENT_ROOT = resolve(import.meta.dirname, '..', '..');
 const CONTENT_DIRS = ['docs'];
 const UNSAFE_TAGS = new Set(['script', 'iframe', 'object', 'embed', 'style']);
 
+interface Estree {
+  body: {
+    type: string;
+    expression?: {
+      type: string;
+      elements?: ({ type: string; value?: unknown } | null)[];
+    };
+  }[];
+}
+
+interface AstAttribute {
+  type: string;
+  name?: string;
+  value?: string | { data?: { estree?: Estree } } | null;
+}
+
 interface AstNode {
   type: string;
   name?: string | null;
+  url?: string;
+  attributes?: AstAttribute[];
+  data?: { estree?: Estree };
   position?: {
     start: {
       line: number;
@@ -32,17 +55,35 @@ interface AstNode {
 }
 
 export interface UnsafeHtmlFinding {
-  tag: string;
+  /** What the page contains, worded to follow "must not contain". */
+  found: string;
   line: number;
   column: number;
 }
 
+// Browsers ignore whitespace and control characters inside a URL scheme.
+function isJavascriptUrl(url: string): boolean {
+  return /^javascript:/i.test(url.replace(/[\s\u0000-\u001f]/g, ''));
+}
+
+// `items={['npm', 'pnpm']}` is data; any other expression is code.
+function isStringArray(estree: Estree | undefined): boolean {
+  const expression =
+    estree?.body.length === 1 ? estree.body[0].expression : undefined;
+  return (
+    expression?.type === 'ArrayExpression' &&
+    (expression.elements ?? []).every(
+      (element) =>
+        element?.type === 'Literal' && typeof element.value === 'string'
+    )
+  );
+}
+
 /**
- * Find unsafe elements that MDX parses as markup.
+ * Find what a page must not contain: unsafe elements, code, and javascript: URLs.
  *
  * Code and inlineCode nodes are never inspected because their contents render
- * as text. JSX and raw HTML nodes are inspected because they can render into
- * the resulting page.
+ * as text.
  */
 export function findUnsafeHtml(source: string): UnsafeHtmlFinding[] {
   const tree = fromMarkdown(stripFrontmatter(source), {
@@ -53,18 +94,43 @@ export function findUnsafeHtml(source: string): UnsafeHtmlFinding[] {
 
   visit(tree, (node) => {
     const candidate = node as AstNode;
-
-    if (
-      (candidate.type === 'mdxJsxFlowElement' ||
-        candidate.type === 'mdxJsxTextElement') &&
-      candidate.name &&
-      UNSAFE_TAGS.has(candidate.name.toLowerCase())
-    ) {
+    const add = (found: string): void => {
       findings.push({
-        tag: candidate.name.toLowerCase(),
+        found,
         line: candidate.position?.start.line ?? 1,
         column: candidate.position?.start.column ?? 1,
       });
+    };
+
+    if (candidate.type === 'mdxjsEsm') {
+      add('an import or export');
+    } else if (
+      candidate.type === 'mdxFlowExpression' ||
+      candidate.type === 'mdxTextExpression'
+    ) {
+      // A comment, `{/* ... */}`, parses to a program with no statements.
+      if (candidate.data?.estree?.body.length !== 0) add('a {expression}');
+    } else if (candidate.url !== undefined && isJavascriptUrl(candidate.url)) {
+      add('a javascript: URL');
+    } else if (
+      candidate.type === 'mdxJsxFlowElement' ||
+      candidate.type === 'mdxJsxTextElement'
+    ) {
+      const tag = candidate.name?.toLowerCase();
+      if (tag && UNSAFE_TAGS.has(tag)) add(`<${tag}> elements`);
+
+      for (const attribute of candidate.attributes ?? []) {
+        if (attribute.type === 'mdxJsxExpressionAttribute') {
+          add('a {...spread} attribute');
+        } else if (typeof attribute.value === 'string') {
+          if (isJavascriptUrl(attribute.value)) add('a javascript: URL');
+        } else if (
+          attribute.value &&
+          !isStringArray(attribute.value.data?.estree)
+        ) {
+          add(`an expression in the ${attribute.name} attribute`);
+        }
+      }
     }
   });
 
@@ -102,7 +168,7 @@ function main(): void {
         findingCount++;
         console.error(
           `::error file=${relativePath},line=${finding.line},col=${finding.column}::` +
-            `MDX files must not render <${finding.tag}> elements.`
+            `MDX files must not contain ${finding.found}.`
         );
       }
     } catch (error) {
@@ -116,7 +182,7 @@ function main(): void {
 
   if (findingCount > 0 || parseErrorCount > 0) {
     console.error(
-      `\nUnsafe HTML validation failed with ${findingCount} unsafe element(s)` +
+      `\nUnsafe HTML validation failed with ${findingCount} finding(s)` +
         ` and ${parseErrorCount} parse error(s).`
     );
     process.exit(1);

@@ -19,15 +19,14 @@ A maintainer will review your PR. CI checks will run automatically to validate y
 
 `docs/` is the `gt-docs` package in this repository's pnpm workspace. Run `pnpm install` from the repository root, then run the validators from anywhere in the repository:
 
-| Command                                          | What it checks                                                                        |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------- |
-| `pnpm --filter gt-docs test`                     | Unit tests for the validators                                                         |
-| `pnpm --filter gt-docs validate`                 | Every validator below                                                                 |
-| `pnpm --filter gt-docs validate:links`           | Every internal link, anchor and sidebar link in the docs, and that each page parses   |
-| `pnpm --filter gt-docs validate:unsafe-html`     | `<script>`, `<iframe>`, `<object>`, `<embed>`, and `<style>` elements                 |
-| `pnpm --filter gt-docs validate:javascript-urls` | `javascript:` URLs                                                                    |
-| `pnpm --filter gt-docs validate:structure`       | Each `meta.json` lists the pages and folders beside it, and each page has frontmatter |
-| `pnpm --filter gt-docs typecheck`                | The validation scripts themselves                                                     |
+| Command                                      | What it checks                                                                                                                                         |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm --filter gt-docs test`                 | Unit tests for the validators                                                                                                                          |
+| `pnpm --filter gt-docs validate`             | Every validator below                                                                                                                                  |
+| `pnpm --filter gt-docs validate:links`       | Every internal link, anchor and sidebar link in the docs, and that each page parses                                                                    |
+| `pnpm --filter gt-docs validate:unsafe-html` | `<script>`, `<iframe>`, `<object>`, `<embed>`, and `<style>` elements, `javascript:` URLs, and code in a page: `import`, `export`, and `{expressions}` |
+| `pnpm --filter gt-docs validate:structure`   | Each `meta.json` lists the pages and folders beside it, and each page has frontmatter                                                                  |
+| `pnpm --filter gt-docs typecheck`            | The validation scripts themselves                                                                                                                      |
 
 CI runs `test` and `typecheck` in `.github/workflows/ci.yml` and `validate` in `.github/workflows/docs.yml`. The site that renders the docs lives in a separate repository, so there is no local preview here.
 
