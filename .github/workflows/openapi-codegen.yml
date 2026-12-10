@@ -5,6 +5,7 @@ on:
     types: [opened, synchronize, reopened]
     paths:
       - 'packages/api/spec/openapi.json'
+      - 'packages/api/spec/openapi.public.json'
       - 'packages/api/src/generated/**'
       - 'packages/api/openapi-ts.config.ts'
       - 'packages/api/scripts/**'
@@ -62,7 +63,7 @@ jobs:
           # PAT so the bot commit triggers CI; GITHUB_TOKEN pushes don't fire workflow events.
           PUSH_TOKEN: ${{ steps.gt-app-token.outputs.token }}
         run: |
-          git add packages/api/src/generated packages/api/spec/openapi.json
+          git add packages/api/src/generated packages/api/spec/openapi.json packages/api/spec/openapi.public.json
           if git diff --cached --quiet; then
             echo 'Generated SDK is already current.'
             exit 0
