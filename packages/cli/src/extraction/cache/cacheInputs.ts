@@ -3,7 +3,10 @@ import path from 'node:path';
 import fg from 'fast-glob';
 import { parse } from '@babel/parser';
 import { loadConfig } from 'tsconfig-paths';
-import { resolveImportTarget } from '../../react/jsx/utils/resolveImportPath.js';
+import {
+  resolveImportTarget,
+  type ResolutionMemo,
+} from '../../react/jsx/utils/resolveImportPath.js';
 import { getSourceParserPlugins } from '../../react/jsx/utils/sourceParserPlugins.js';
 import type { ParsingConfigOptions } from '../../types/parsing.js';
 import { hashText } from '../../utils/hash.js';
@@ -198,6 +201,7 @@ export class ImportGraph {
   private readonly resolved = new Map<string, string | null>();
   private readonly listings = new Map<string, string[]>();
   private readonly pathsConfigs = new Map<string, PathsConfig>();
+  private readonly memo: ResolutionMemo = { configs: new Map() };
 
   constructor(
     private readonly parsingOptions: ParsingConfigOptions,
@@ -353,7 +357,13 @@ export class ImportGraph {
     if (!this.resolved.has(key)) {
       this.resolved.set(
         key,
-        resolveImportTarget(file, specifier, this.parsingOptions, new Map())
+        resolveImportTarget(
+          file,
+          specifier,
+          this.parsingOptions,
+          new Map(),
+          this.memo
+        )
       );
     }
     const target = this.resolved.get(key) ?? null;
