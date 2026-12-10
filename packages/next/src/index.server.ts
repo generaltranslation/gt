@@ -18,13 +18,13 @@ export { withGTStaticProps } from './pages-dir/withGTStaticProps';
 export type { WithGTStaticProps } from './pages-dir/withGTStaticProps';
 
 // ===== Components ===== //
+export { ClientGTSegment as GTSegment } from './provider/ClientGTSegment';
 export {
   Select,
   Currency,
   DateTime,
   Derive,
   GTProvider,
-  GTSegment,
   GtInternalTranslateJsx,
   GtInternalVar,
   T,
