@@ -2304,7 +2304,13 @@
         "AVIF",
         "avif",
         "HEIC",
-        "heic"
+        "heic",
+        "GIF",
+        "gif",
+        "MP3",
+        "mp3",
+        "WEBM",
+        "webm"
       ],
       "type": "string",
       "description": "File format to write translations in, when it differs from the source format"
