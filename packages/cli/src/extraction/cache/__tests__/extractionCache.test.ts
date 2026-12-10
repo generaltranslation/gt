@@ -961,6 +961,21 @@ describe('a file added where TypeScript or an import finds it', () => {
       "export type Role = 'admin' | 'owner';\n",
       'app',
     ],
+    [
+      'a file beside the directory of an index outside the project',
+      {
+        'app/gt.d.ts': fixture['gt.d.ts']!,
+        'app/tsconfig.json': tsconfig(),
+        'shared/roles/index.ts': "export type Role = 'admin' | 'member';\n",
+        'app/src/derivePage.tsx': rolePage(
+          'Role',
+          "import type { Role } from '../../shared/roles';\n"
+        ),
+      },
+      '../shared/roles.ts',
+      "export type Role = 'admin' | 'owner';\n",
+      'app',
+    ],
   ])(
     'rescans a file that reads types when %s appears',
     async (_name, files, added, code, cwd) => {
