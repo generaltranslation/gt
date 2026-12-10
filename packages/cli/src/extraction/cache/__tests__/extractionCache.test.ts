@@ -1019,6 +1019,17 @@ describe('a file added where TypeScript or an import finds it', () => {
       'src/plugin.d.ts',
       'export {};\ndeclare global {\n  interface Roles {\n    owner: true;\n  }\n}\n',
     ],
+    [
+      'a commented global declaration in a file that was a module',
+      {
+        'tsconfig.json': tsconfig(),
+        'src/roles.d.ts': 'interface Roles {\n  admin: true;\n}\n',
+        'src/plugin.d.ts': 'export {};\n',
+        'src/derivePage.tsx': rolePage('keyof Roles'),
+      },
+      'src/plugin.d.ts',
+      'export {};\ndeclare /* shared */ global {\n  interface Roles {\n    owner: true;\n  }\n}\n',
+    ],
   ])(
     'rescans a file that reads types when %s appears',
     async (_name, files, added, code, cwd) => {

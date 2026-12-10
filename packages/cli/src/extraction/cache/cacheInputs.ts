@@ -93,8 +93,8 @@ const TYPESCRIPT_FILE = /\.[cm]?tsx?$/;
 const JAVASCRIPT_FILE = /\.[cm]?jsx?$/;
 /** A top-level import or export, without which a file is a script whose declarations are global. */
 const MODULE_SYNTAX = /^(?:import|export)\b(?!\s*[(.])/m;
-const GLOBAL_DECLARATION =
-  /\bdeclare\s+(?:global|module|namespace)\b|\/\/\/\s*<reference\b/;
+/** Every global declaration, augmentation and ambient module starts with `declare`, which a comment can follow. */
+const GLOBAL_DECLARATION = /\bdeclare\b|\/\/\/\s*<reference\b/;
 
 /** What a run reads from the project's configuration, once. */
 export type ProjectInputs = {
