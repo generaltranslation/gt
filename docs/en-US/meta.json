@@ -1,0 +1,12 @@
+{
+  "pages": [
+    "./overview",
+    "./platform",
+    "./cli",
+    "./react",
+    "./vue",
+    "./node",
+    "./python",
+    "./integrations"
+  ]
+}

@@ -1,0 +1,70 @@
+---
+
+title: Organization settings
+
+description: Manage Organization members, roles, invitations, and default settings. Reference for Organization settings.
+
+---
+
+General Translation accounts use **Organizations** as the main workspace for projects and team members. Most users work within a single Organization.
+
+For larger teams, **Enterprises** provide an optional layer above Organizations. Enterprises can manage multiple Organizations and centralize member management. If your account is not part of an Enterprise, Enterprise sections won't appear in your sidebar.
+
+## Inviting new members [#inviting-new-members]
+
+Organization admins can invite new members by email from **Organization > Members**.
+
+Invitees receive a link to join the Organization. The link expires after 7 days.
+
+Invitations require a Starter or Enterprise plan. Free Organizations see an upgrade prompt instead of the invitation controls.
+
+For Enterprise accounts, members added at the Enterprise level can access all managed Organizations.
+
+## Member roles [#member-roles]
+
+The **Organization > Members** page shows everyone with access to your Organization. Roles control what members can see and do.
+
+- **Admin** has full access to all Organization settings, projects, members, billing, and translations. Admins can delete the Organization.
+- **Developer** has technical access to projects, including API keys, GitHub integration, Locadex, and usage data.
+- **Editor** can manage project files, queue file translations, and read, edit, and review translations.
+- **Member** can view the Organization but has no specific permissions by default.
+
+For a detailed breakdown, see [roles and permissions](/docs/platform/dashboard/reference/roles-and-permissions).
+
+## Usage and billing [#usage-billing]
+
+Open **Organization > Billing > Usage** to switch between **Tokens** and **Agent**. The page opens to the current billing period when one is available, or the last 30 days otherwise. You can also select the last 7 days or a custom range of up to 100 days.
+
+- **Tokens** shows total and daily input-token usage with target-locale and service-type breakdowns.
+- **Agent** shows total and daily Organization-wide LCU usage.
+
+The page also lists recent translation records with input and output token counts and recent Agent workflow records with trace IDs. When the Organization has multiple projects, the project selector filters token metrics and translation records. Agent totals remain Organization-wide.
+
+Manage an Organization-owned plan, credit balance, and invoices from **Organization > Billing**. Choose **Breakdown** on an invoice to review its line items and quantities. Enterprise-managed Organizations use **Enterprise > Billing** for these instead. To estimate translation cost for a project, every Organization uses **Organization > Billing > API Rates**; an Enterprise-managed Organization needs **View billing** on both the Organization and its Enterprise. [Contact us](https://generaltranslation.com/enterprise/contact) if you're interested in Enterprise plans for larger teams with complex localization needs.
+
+## Connections [#connections]
+
+Open **Organization > Connections** to manage external accounts and services authorized for the Organization. Use **Add connection** to authorize GitHub or provision Organization-managed Google shared drive access. Connections created by project-first flows, such as Storyblok and Webflow, also appear here.
+
+Connections show their current status and the project integrations or workflow targets that depend on them. Google shared drive provisioning requires Organization admin access. GitHub connection access follows the role's GitHub integration permission.
+
+## SSO and SCIM [#sso-scim]
+
+Admins can configure single sign-on (SSO) under **Organization > Settings > SSO / SCIM** on the Enterprise plan. The Dashboard supports OpenID Connect (OIDC) and Security Assertion Markup Language (SAML) providers.
+
+For SAML, choose **Metadata URL**, **Upload XML**, or **Manual Configuration**. Metadata configuration reads the identity provider (IdP) entity ID and sign-in URL from the XML. Manual configuration requires the **IdP SSO URL**, **IdP Certificate**, and exact **IdP Entity ID**; assertions with a different issuer are rejected.
+
+The same page configures System for Cross-domain Identity Management (SCIM) provisioning and SCIM group role mappings. Disabling SCIM is asynchronous. While the connection is being decommissioned, the page shows **Continue disabling**, a new SCIM connection cannot be created, and sign-in through the affected connection is blocked. Changing a SCIM group role mapping requires confirmation because the change can remove your own access to SCIM management.
+
+## Other settings [#other-settings]
+
+Open **Organization > Billing > Plans** to review available plans. Use **Organization > Billing** to manage the plan, credits, and invoices. (See [Managing billing](/docs/platform/dashboard/guides/managing-billing)).
+
+Use **Organization > Members** to invite members and manage roles.
+
+The Organization settings area includes these pages:
+
+- Use **Organization > Settings > General** to update the Organization name.
+- Use **Organization > Settings > Access** to configure access policies.
+- Use **Organization > Settings > SSO / SCIM** to configure single sign-on and user provisioning.
+- Use **Organization > Settings > Audit Logs** to browse and download audit events or configure continuous S3 delivery. (See [Audit Logs](/docs/platform/dashboard/reference/audit-logs)).

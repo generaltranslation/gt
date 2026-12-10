@@ -1,0 +1,163 @@
+---
+
+title: Managing billing
+description: How to manage plans, usage-based pricing, prepaid credits, and auto-reload.
+related:
+  links:
+    - /docs/platform/dashboard/guides/reviewing-translations
+    - /docs/platform/dashboard/guides/defining-context-for-translations
+    - /docs/platform/dashboard/guides/adding-annotations
+    - /docs/platform/dashboard/guides/using-ask-ai
+
+---
+
+Usage records live on **Organization > Billing > Usage**. Compare plans under **Organization > Billing > Plans**. Credit balances, reload settings, and invoices live on **Organization > Billing**.
+
+## Before you start [#before-start]
+
+You need **View billing** access to open **Billing**, **API Rates**, and **Plans**. Upgrades, payment methods, credit purchases, and auto-reload require **Update billing** access. Downgrades require **Manage Projects & plan** access.
+
+The default **Admin** role has these permissions. The default **Developer**, **Editor**, and **Member** roles do not. (See [Roles and permissions](/docs/platform/dashboard/reference/roles-and-permissions)).
+
+## Plans [#plans]
+
+Start for free. Add a payment method to turn on usage-based billing:
+
+- **Starter — $0/month.** For individuals and small teams. There is no monthly fee; you pay only for what you use. Includes unlimited users, projects, and languages, plus the [Translation Editor](/docs/platform/dashboard/guides/reviewing-translations), [annotations](/docs/platform/dashboard/guides/adding-annotations), project integrations, and the [Locadex](/docs/platform/locadex/quickstart) AI agent.
+- **Enterprise — custom.** For larger teams with complex localization needs. Everything in Starter, plus forward-deployed localization engineers, custom workflows for any file format or framework, and enterprise-grade security, SLAs, and support.
+
+Each free Organization gets 5M platform credits over a rolling 30-day window. Adding a payment method switches the Organization to usage-based billing; API request-rate limits still apply. When an eligible Organization adds its first payment method, it receives a one-time signup credit grant.
+
+<Callout type="info">
+  **Startup founders:** If your company is backed by Y Combinator, a16z, or a16z speedrun, or banks with Mercury, Rho, or Slash, or you are a founder at The Residency, you can [apply for partner credits](#partner-credits).
+</Callout>
+
+## Usage-based billing [#usage]
+
+You pay per workflow: cost is based on the number of input tokens, workflow type (build time, runtime, or development), file format, and any context you provide. Google Slides, Lottie, and SVG also have separate **Layout Processing** charges based on slides, transitions, or graphics.
+
+Review consumption under **Organization > Billing > Usage**. Switch between **Tokens** and **Agent**. The page opens to the current billing period when one is available, or the last 30 days otherwise. You can also select the last 7 days or a custom date range of up to 100 days.
+
+- **Tokens** shows total and daily input tokens with breakdowns by target locale and service type.
+- **Agent** shows total and daily Organization-wide LCU usage.
+
+The page also lists recent translation records with input and output token counts and recent Agent workflow records with trace IDs. When the Organization has multiple projects, the project selector filters token metrics and translation records. Agent totals remain Organization-wide.
+
+To estimate what translation costs for a project at your Organization's rates, open **Organization > Billing > API Rates** and choose the project. Choose **Files** or **Live** and a content format to see the cost per 1,000 input tokens, with the context surcharge and total for each target locale.
+
+### How usage is metered [#usage-metering]
+
+- **Translation workflows** are metered by input tokens, workflow type, and file format.
+- **Ask AI** is measured at the model provider's list-price token cost and converted to **Locadex Compute Units (LCUs)** when an Organization has a billing account. A free Organization without a billing account draws from the same rolling allowance as free translations.
+- **Google Slides** adds a per-slide **Layout Processing** charge to its translation workflow.
+- **Lottie** adds a **Layout Processing** charge based on the animation's number of animated properties (transitions).
+- **SVG** adds a per-graphic **Layout Processing** charge to its translation workflow.
+- **Platform Context** adds a surcharge based on input tokens and the amount of context provided.
+- **Locadex** agent runs are metered in **Locadex Compute Units (LCUs)**. An LCU measures the resources an agent uses to run end to end.
+
+Layout Processing charges have no context surcharge. (See the [usage rates](https://generaltranslation.com/pricing/usage) page for current rates and calculation examples).
+
+## Invoice history [#invoices]
+
+When invoices are available, **Organization > Billing** shows each invoice's date, description, status, and amount. Choose **Breakdown** to review line items and quantities, or **View** to open the hosted invoice when one is available.
+
+<Callout type="info">
+  **Enterprise-managed Organizations:** Cost and invoice data are managed at Enterprise scope. Open **Enterprise > Billing** to review them.
+</Callout>
+
+## How the credit balance works [#credits]
+
+Your **credit balance** is a prepaid wallet for platform usage, shown on **Organization > Billing** and denominated in dollars ($1 = 1M credits). The balance is split into buckets:
+
+- **Purchased** — credits you purchased.
+- **Granted** — any one-time signup credit.
+- **Included with plan** — any credits included with your plan.
+
+Before a billable workflow starts, the platform checks that enough credits are available. It then charges the metered usage; some workflows reserve an estimate and reconcile it after completion. Under the standard [Credit Terms](https://generaltranslation.com/legal/credit-terms), purchased credits expire no later than one year after purchase or issuance and are non-refundable, except where law or your governing agreement or Order provides otherwise.
+
+### Apply for partner credits [#partner-credits]
+
+Eligible companies with a partner redemption code can apply from **Organization > Billing**:
+
+1. If the Organization has no payment method yet, choose **Add payment method** and add a card and billing address. (See [Upgrade to Starter](#to-starter)).
+2. Choose **Redeem Code** next to the credit balance.
+3. Enter the **Redemption code** supplied by the partner, then choose **Continue**.
+4. Confirm the **Company name** and enter **Your LinkedIn profile URL**, such as `linkedin.com/in/your-name`.
+5. Describe how you plan to use General Translation.
+6. Choose **Submit application**. If the application is approved, the credits are added and you receive a confirmation email.
+
+You need **Update billing** access to apply. Until billing setup is complete, **Redeem Code** opens a **Complete billing setup** message instead of the code form. Applications are reviewed against the eligibility criteria shown in the dialog, including a valid payment method, less than $500 in lifetime General Translation spend, and one partner credit grant per company. Enterprise-managed Organizations cannot use the Organization-level redemption flow.
+
+Current programs:
+
+| Program | Credits | Valid for |
+| --- | --- | --- |
+| [Y Combinator](https://generaltranslation.com/enterprise/contact/yc) | $10,000 | 24 months |
+| [a16z](https://generaltranslation.com/enterprise/contact/a16z) | $5,000 | 12 months |
+| [a16z speedrun](https://generaltranslation.com/enterprise/contact/speedrun) | $5,000 | 12 months |
+| [Mercury](https://generaltranslation.com/enterprise/contact/mercury) | $2,000 | 6 months |
+| [Rho](https://generaltranslation.com/enterprise/contact/rho) | $2,000 | 6 months |
+| [Slash](https://generaltranslation.com/enterprise/contact/slash) | $2,000 | 6 months |
+| [The Residency](https://generaltranslation.com/enterprise/contact/residency) | $1,000 | 12 months |
+
+Y Combinator founders apply with the form on the [Y Combinator offer page](https://generaltranslation.com/enterprise/contact/yc) instead of **Redeem Code**.
+
+Credits expire at the end of the validity period, counted from activation, and cannot be combined with another partner credit offer. Standard usage charges apply once credits are used up or expire. Mercury and Slash customers can also find the offer in the [Mercury perks](https://mercury.com/perks/general-translation) and [Slash perks](https://www.slash.com/earn/perks/general-translation) portals. The application dialog shows the grant amount and expiration period for the recognized code.
+
+### Buying credits [#buying-credits]
+
+Choose **Buy Credits** on **Organization > Billing** and enter an **Amount** to charge to your default payment method. The dialog shows the allowed range for your plan (the Starter minimum is $10).
+
+### Auto-reload and Usage Limits [#auto-reload]
+
+Auto-reload keeps your balance topped up automatically when your balance falls below a certain threshold. It is off by default. To turn on, choose **Auto Reload** on **Organization > Billing**, turn on **Enable Auto Reload**, and set:
+
+- **Minimum Balance** — when your balance goes below this, a reload is triggered.
+- **Reload to** — the target balance to bring your credits back up to.
+- **Usage Limit** (optional) — a hard cap on total usage spend per billing period.
+
+When usage reaches the limit you've set, billing is blocked even with auto-reload on.
+
+To raise or remove a Usage Limit, open **Organization > Billing**, choose **Auto Reload**, and change **Usage Limit**. A reached limit can block API access even when your credit balance is positive.
+
+### Billing alerts
+
+The billing contact receives email alerts before usage pauses:
+
+- **Auto-reload off:** a balance warning after 80% of the loaded credit balance is used, followed by a depleted-balance alert at $0.
+- **Auto-reload on with a Usage Limit:** a warning at 80% of the limit, followed by a limit-reached alert at 100%.
+
+Balance alerts link to **Organization > Billing**, where you can buy credits or turn on auto-reload. Usage Limit alerts show the cap and billing-period reset date, and link to the setting so you can raise or remove it.
+
+### When your balance runs out [#running-out]
+
+What happens at $0 depends on auto-reload:
+
+- **Auto-reload off (default):** billable workflows pause when their estimated cost exceeds your available balance. Buy more credits to resume them. API access can take about a minute to return after credits are available. Your card is never charged for an automatic credit refill.
+- **Auto-reload on:** your card is charged automatically to refill to your Reload to target amount. A Usage Limit, if set, still applies as a hard cap.
+
+### When API access is blocked [#api-access]
+
+When billing stops API access, the credit balance on **Organization > Billing** or **Enterprise > Billing** shows a notice with the reason:
+
+- **Free Organization:** choose **Add payment method** to start usage-based billing. (See [Upgrade to Starter](#to-starter)).
+- **Starter or Enterprise account without billing set up:** contact support.
+- **Empty credit balance:** buy credits. (See [When your balance runs out](#running-out)).
+- **Failed payment:** choose **Update payment method**. This requires **Update billing** access.
+- **Usage Limit reached:** raise or remove **Usage Limit**. (See [Auto-reload and Usage Limits](#auto-reload)).
+- **Billing contract ended:** contact support to reactivate billing.
+- **No reason given:** contact support.
+
+## Upgrading your plan [#upgrading]
+
+### Upgrade to Starter [#to-starter]
+
+Because Starter has no monthly fee, upgrading is simply adding a payment method. On **Organization > Billing**, choose **Add payment method** and add a card and billing address.
+
+Upgrading replaces the free rolling allowance with usage-based billing and unlocks Locadex workflows, team invites, auto-reload, annotations, version branching, project integrations, and unlimited projects. Endpoint request-rate limits still apply.
+
+### Upgrade to Enterprise [#to-enterprise]
+
+Enterprise plans include custom pricing and terms for larger teams, including: custom integrations, a custom SLA, forward-deployed engineers, and enterprise security and support.
+
+Join teams like Ramp, Cursor, and Profound. [Contact](https://generaltranslation.com/enterprise) the General Translation team to set up an Enterprise plan.

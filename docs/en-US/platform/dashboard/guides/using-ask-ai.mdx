@@ -1,0 +1,46 @@
+---
+
+title: Using Ask AI
+description: How to use Ask AI to answer product questions, open cited docs, and follow navigation suggestions.
+related:
+  links:
+    - /docs/platform/dashboard/guides/reviewing-translations
+    - /docs/platform/dashboard/guides/defining-context-for-translations
+    - /docs/platform/dashboard/guides/adding-annotations
+    - /docs/platform/dashboard/guides/managing-billing
+
+---
+
+Ask AI is a Beta, read-only assistant available from authenticated Dashboard pages. It uses the current documentation and your Dashboard location to answer questions without changing your data or settings.
+
+## Ask a question [#ask-question]
+
+1. Click **Ask AI** in the Dashboard header next to search.
+2. Choose a suggested question or enter your own.
+3. Open cited documentation links to verify details or follow a suggested Dashboard link.
+
+Ask AI can explain General Translation, search the docs, list projects in the current Organization, and help you find Dashboard pages. It cannot edit settings, create resources, or run automations.
+
+Ask AI responds in the language of your latest message. It focuses on General Translation and localization; it may answer one brief unrelated question in a chat, then redirects later off-topic requests.
+
+Only links to `generaltranslation.com` and its subdomains are clickable in responses. Labels for other links remain visible as plain text.
+
+## Use page context [#page-context]
+
+Suggested questions change with the page you are viewing. Ask AI also uses the current workspace and setup progress to make its answers more relevant.
+
+On desktop, the page remains available beside the assistant while you chat. On mobile, the assistant fills the screen and closes when you follow a suggested Dashboard link.
+
+## Revisit chats [#recent-chats]
+
+Click the **Recent chats** history icon in the panel header to open a saved conversation. Use the **New chat** icon when you want to start a separate conversation.
+
+Chats are scoped to your user and current workspace. Switching Organizations starts a different workspace conversation.
+
+## Usage and billing [#usage-billing]
+
+Ask AI is available on every plan. When an Organization has a billing account, usage is measured at the model provider's list-price token cost and converted to [Locadex Compute Units (LCUs)](/docs/platform/dashboard/guides/managing-billing#usage-metering). A free Organization without a billing account draws from the same rolling allowance as free translations. Enterprise workspaces require an active billing account.
+
+Your available credit balance or free allowance is the usage ceiling. Ask AI has no separate daily message or spending limit. Short per-minute limits prevent bursts. If a request is blocked, the panel explains whether to wait briefly, add credits, or review billing.
+
+AI responses may be inaccurate. Confirm important instructions against the cited documentation before making changes.

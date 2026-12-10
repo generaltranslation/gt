@@ -1,0 +1,117 @@
+---
+
+title: Key concepts
+description: "Understand the core concepts behind General Translation, including internationalization, localization, translation, locales, and context."
+
+---
+
+General Translation localizes your product into any language. This page defines the core concepts behind that process, in plain language.
+
+## Internationalization, localization, and translation [#i18n-l10n]
+
+These three terms are related but distinct. Getting them straight helps make the docs easier to follow.
+
+### Internationalization (i18n)
+
+Internationalization, also written **i18n**, is the process of preparing a codebase so that it can support multiple locales and handle locale-aware details like dates and numbers, plurals, currencies, and layout (for example, with languages that read right-to-left).
+
+This is done with an internationalization library such as [`gt-react`](/docs/react/react-quickstart) for React apps or [`gt-next`](/docs/react/nextjs-quickstart) for Next.js, which handles this work for you.
+
+Internationalization is distinct from translating content or components. It prepares the codebase to support translations and localization.
+
+### Translation
+
+Translation means converting content from one language or dialect into another. Each language is identified by a [locale code](#locales).
+
+*Example: translating* `es` *(Spanish) into* `en-US` *(US English) rewrites Spanish content into US English. Translating the same source into* `en-GB` *produces British English instead. When the source and target share a language and writing system, such as* `en-GB` *and* `en-US`*, translation is a regional adaptation: the wording stays the same, and only spelling, regional vocabulary, grammar, punctuation, and date, number, and unit conventions change.*
+
+```js
+gt.translate('Tenemos un ascensor', 'en-US'); // "We have an elevator"
+gt.translate('Tenemos un ascensor', 'en-GB'); // "We have a lift"
+gt.translate('We have a lift', 'en-US'); // "We have an elevator"
+```
+
+### Localization (l10n)
+
+Localization, also written **l10n**, is the process of adapting a product for a particular locale. At General Translation, we use localization as an umbrella term for the whole workflow: internationalization, translation, and the tooling that ties them together. We've built the full localization stack to handle this entire workflow.
+
+Localization can also go beyond language. Depending on the locale, it may mean accepting payments in a different currency, formatting dates and numbers differently, and following local regulations.
+
+## Locales and locale codes [#locales]
+
+A **locale** is a language or dialect. A **locale code** is a standardized way to refer to a locale. Throughout these docs, "locale" usually means the locale code.
+
+*Example:* `en-US` *is a locale code for English as spoken in the United States.*
+
+Locale codes tell General Translation what language a source file is written in, what language to translate into, and how to format locale-aware values like dates, numbers, and currency.
+
+### How locale codes work
+
+General Translation uses the **BCP 47** language tag standard. A locale code combines up to three subtags separated by `-`:
+
+- **Language** (required): the primary language, such as `en` for English or `zh` for Chinese.
+- **Script** (optional): the writing system, such as `Hant` for Traditional Chinese characters.
+- **Region** (optional): the country or region, such as `US` for the United States.
+
+Codes can be general or specific:
+
+- `zh` is Chinese.
+- `zh-Hant` is Chinese written with Traditional characters.
+- `zh-Hant-HK` is Chinese written with Traditional characters, as spoken in Hong Kong.
+
+(See [Understanding locale codes](/docs/platform/core/guides/locale-codes) for the full breakdown and a searchable [Supported locales](/docs/platform/dashboard/reference/supported-locales) list).
+
+### Source and target locales
+
+- The **source locale** is the language your content is written in (also called the default locale).
+- A **target locale** is a language you translate into.
+
+Most projects have one source locale and one or more target locales.
+
+## Translation context [#context]
+
+**Context** tells the AI how to interpret and translate your product. Good context is what makes translations reflect your brand, product, and voice instead of reading like generic machine output.
+
+Context helps General Translation:
+
+- Preserve brand and product names that should never be translated.
+- Resolve ambiguous words — for example, whether "cells" means rooms, phones, bacteria, or spreadsheet cells.
+- Keep terminology and style consistent across your Organization and projects.
+
+General Translation applies context through **Context Groups**, which combine two parts:
+
+- **Glossary** defines key terms: product names, feature names, and technical terms that need consistent treatment.
+- **Custom Prompts** define style and tone: audience, formality, conventions, and formatting.
+
+(See [Defining context for translations](/docs/platform/dashboard/guides/defining-context-for-translations) to set this up).
+
+## Static and dynamic content [#content]
+
+Understanding the difference between static and dynamic content helps you decide what should be translated.
+
+- **Static content** never changes: raw text and strings a developer can read in the source code, such as "Welcome to my app!". A good rule of thumb is that any text you can read directly in the source is static — even strings that are only rendered conditionally. Static content is translated unless it is a proper noun.
+- **Dynamic content** can change at runtime based on the user, environment, or data: a user's name, email, or account balance. You cannot know its value by reading the source alone. When dynamic content resolves to a finite set of known cases — a count that is singular or plural, or a value like *active* vs. *archived* — General Translation can branch on it and generate a correct translation for each case, using logical components like [`<Plural>`](/docs/react/reference/components/plural) and [`<Branch>`](/docs/react/reference/components/branch), or [`<Derive>`](/docs/react/reference/components/derive) to catalog every possible value and translate each variant. See [Handling plurals and branches](/docs/react/guides/handling-plurals-and-branches).
+
+
+
+### Variables and formatting
+
+In the i18n libraries, you wrap dynamic values in the [`<Var>`](/docs/react/reference/components/var) component so they stay the same across every language:
+
+```jsx
+import { T, Var } from 'gt-next';
+
+<T>
+  Hello, <Var>{name}</Var>!
+</T>;
+```
+
+This has two benefits: you generate one translation like `¡Hola, {name}!` instead of a separate translation for every possible name, and the name itself is never rewritten into a translated form.
+
+For values that should be reformatted but not translated — such as prices, dates, and numbers — use the formatting components ([`<Currency>`](/docs/react/reference/components/currency), [`<DateTime>`](/docs/react/reference/components/datetime), and [`<Num>`](/docs/react/reference/components/num)) instead. All of [`<Var>`](/docs/react/reference/components/var), [`<Currency>`](/docs/react/reference/components/currency), [`<DateTime>`](/docs/react/reference/components/datetime), and [`<Num>`](/docs/react/reference/components/num) are available in `gt-next`, `gt-react`, and `gt-react-native`.
+
+### Private information
+
+[`<Var>`](/docs/react/reference/components/var) is also how you keep private information — names, emails, addresses, or a Social Security Number — out of translations. Content wrapped in [`<Var>`](/docs/react/reference/components/var) is rendered as-is and is never sent to the General Translation API.
+
+*Note: the exceptions are a nested* [`<T>`](/docs/react/reference/components/t) *inside a* [`<Var>`](/docs/react/reference/components/var) *(whose children are translated) or data you send to the API yourself from within a* [`<Var>`](/docs/react/reference/components/var) *(for example, a fetch call). Neither is the intended use of* [`<Var>`](/docs/react/reference/components/var)*.*

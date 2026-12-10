@@ -12,7 +12,7 @@ import type {
 /**
  * Get a CLI wizard session
  *
- * Get credentials for a completed CLI wizard session or its current waiting status.
+ * Get credentials for a completed CLI wizard session or its current waiting status. Returning 200 consumes and deletes the session so subsequent GET or DELETE requests return 404.
  *
  * @deprecated
  */

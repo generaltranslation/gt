@@ -16,6 +16,8 @@
   "ignorePatterns": [
     ".changeset/*.md",
     ".changeset/pre/*.md",
+    "docs/en-US/**",
+    "docs/DOCS-SKILL.md",
     "examples/next-chatbot/lib/db/migrations/**",
     "tests/seeds/*",
     "tests/apps/compiler-cli-parity/**",

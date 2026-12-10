@@ -12,7 +12,7 @@ import type {
 /**
  * Get file status
  *
- * Get a source file's metadata and the translation state of each locale. Requires `project:files:read`.
+ * Get a source file's metadata and the translation and review state of each locale. Requires `project:files:read`.
  */
 export const getFileStatus = <ThrowOnError extends boolean = false>(
   options: Options<GetFileStatusData, ThrowOnError>

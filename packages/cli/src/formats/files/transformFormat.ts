@@ -108,6 +108,9 @@ const FILE_FORMAT_EXTENSIONS = {
   BMP: 'bmp',
   AVIF: 'avif',
   HEIC: 'heic',
+  GIF: 'gif',
+  MP3: 'mp3',
+  WEBM: 'webm',
 } as const satisfies Record<FileFormat, string>;
 
 /**

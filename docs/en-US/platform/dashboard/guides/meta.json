@@ -1,0 +1,13 @@
+{
+  "title": "Guides",
+  "description": "Browse how-to Guides for using the General Translation Dashboard.",
+  "pages": [
+    "./defining-context-for-translations",
+    "./uploading-files",
+    "./reviewing-translations",
+    "./adding-annotations",
+    "./using-ask-ai",
+    "./managing-billing",
+    "./managing-audit-logs"
+  ]
+}

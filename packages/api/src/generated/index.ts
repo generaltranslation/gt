@@ -68,6 +68,11 @@ export { uploadTranslations } from './sdk/uploadTranslations.gen';
 export { upsertAssets } from './sdk/upsertAssets.gen';
 export { upsertContextCustomPrompts } from './sdk/upsertContextCustomPrompts.gen';
 export { upsertContextGlossary } from './sdk/upsertContextGlossary.gen';
+export { webflowPanelInfo } from './sdk/webflowPanelInfo.gen';
+export { webflowPanelLinkSite } from './sdk/webflowPanelLinkSite.gen';
+export { webflowPanelSiteResources } from './sdk/webflowPanelSiteResources.gen';
+export { webflowPanelStatus } from './sdk/webflowPanelStatus.gen';
+export { webflowPanelTranslate } from './sdk/webflowPanelTranslate.gen';
 export { workspacePluginInfo } from './sdk/workspacePluginInfo.gen';
 export { workspacePluginStatus } from './sdk/workspacePluginStatus.gen';
 export { workspacePluginTranslate } from './sdk/workspacePluginTranslate.gen';
@@ -350,6 +355,7 @@ export {
   type ReorderContextGroupErrors,
   type ReorderContextGroupResponse,
   type ReorderContextGroupResponses,
+  type ReviewUser,
   RuntimeFileFormat,
   type SetContextGlossaryTranslationData,
   type SetContextGlossaryTranslationError,
@@ -374,6 +380,7 @@ export {
   type TranslateFilesErrors,
   type TranslateFilesResponse,
   type TranslateFilesResponses,
+  type TranslationReview,
   type UnassignContextGroupData,
   type UnassignContextGroupError,
   type UnassignContextGroupErrors,
@@ -434,6 +441,31 @@ export {
   type UpsertContextGlossaryErrors,
   type UpsertContextGlossaryResponse,
   type UpsertContextGlossaryResponses,
+  type WebflowPanelInfoData,
+  type WebflowPanelInfoError,
+  type WebflowPanelInfoErrors,
+  type WebflowPanelInfoResponse,
+  type WebflowPanelInfoResponses,
+  type WebflowPanelLinkSiteData,
+  type WebflowPanelLinkSiteError,
+  type WebflowPanelLinkSiteErrors,
+  type WebflowPanelLinkSiteResponse,
+  type WebflowPanelLinkSiteResponses,
+  type WebflowPanelSiteResourcesData,
+  type WebflowPanelSiteResourcesError,
+  type WebflowPanelSiteResourcesErrors,
+  type WebflowPanelSiteResourcesResponse,
+  type WebflowPanelSiteResourcesResponses,
+  type WebflowPanelStatusData,
+  type WebflowPanelStatusError,
+  type WebflowPanelStatusErrors,
+  type WebflowPanelStatusResponse,
+  type WebflowPanelStatusResponses,
+  type WebflowPanelTranslateData,
+  type WebflowPanelTranslateError,
+  type WebflowPanelTranslateErrors,
+  type WebflowPanelTranslateResponse,
+  type WebflowPanelTranslateResponses,
   type WorkspacePluginInfoData,
   type WorkspacePluginInfoError,
   type WorkspacePluginInfoErrors,

@@ -1,0 +1,9 @@
+{
+  "title": "Locadex",
+  "description": "Use Locadex, the AI agent which connects your codebase, translations, and content sources. It’s the fastest way to run full-stack localization.",
+  "pages": [
+    "./quickstart",
+    "./guides",
+    "./reference"
+  ]
+}
