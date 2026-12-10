@@ -31,6 +31,8 @@ import {
   SourceFiles,
   computeFingerprint,
   fromLockPath,
+  fromPortablePath,
+  toPortablePath,
   hashText,
   toLockPath,
   type FileImports,
@@ -54,7 +56,7 @@ type CachedEntry =
       hash: string;
       /** The derive group of the file the update belongs to. */
       group?: number;
-      /** When not the scanned file's own path; null when the update had none. */
+      /** When not the scanned file's own path, with forward slashes; null when the update had none. */
       filePaths?: string[] | null;
       metadata?: Record<string, unknown>;
     };
@@ -396,9 +398,14 @@ export class ExtractionCache {
       const {
         hash,
         group,
-        filePaths = ownPaths,
+        filePaths: portablePaths,
         metadata: fields = {},
       } = typeof entry === 'string' ? { hash: entry } : entry;
+      const filePaths =
+        portablePaths === undefined
+          ? ownPaths
+          : portablePaths &&
+            portablePaths.map((file) => fromPortablePath(file));
       const metadata = {
         ...(filePaths && { filePaths }),
         ...fields,
@@ -477,7 +484,7 @@ export class ExtractionCache {
       const entry = {
         ...(group !== undefined && { group }),
         ...(JSON.stringify(filePaths) !== ownPaths && {
-          filePaths: filePaths ?? null,
+          filePaths: filePaths?.map((file) => toPortablePath(file)) ?? null,
         }),
         ...(Object.keys(metadata).length && { metadata }),
       };

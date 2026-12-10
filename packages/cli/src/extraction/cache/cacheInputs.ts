@@ -9,9 +9,19 @@ export function hashText(text: string): string {
   return createHash('sha256').update(text).digest('hex').slice(0, 16);
 }
 
+/** A relative path as the lockfile writes it on every platform: with forward slashes. */
+export function toPortablePath(file: string, sep = path.sep): string {
+  return file.split(sep).join('/');
+}
+
+/** A path the lockfile wrote, with this platform's separators. */
+export function fromPortablePath(file: string, sep = path.sep): string {
+  return file.split('/').join(sep);
+}
+
 /** How the lockfile names a file: relative to the working directory, with forward slashes. */
 export function toLockPath(file: string): string {
-  return path.relative(process.cwd(), file).split(path.sep).join('/');
+  return toPortablePath(path.relative(process.cwd(), file));
 }
 
 export function fromLockPath(key: string): string {

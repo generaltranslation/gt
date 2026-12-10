@@ -19,6 +19,7 @@ import type {
   ParsingConfigOptions,
   ResolvedGTParsingFlags,
 } from '../../../types/parsing.js';
+import { fromPortablePath, toPortablePath } from '../cacheInputs.js';
 import {
   resolveExtractionCacheOptions,
   type ExtractionCacheOptions,
@@ -581,4 +582,15 @@ describe('extraction cache bookkeeping', () => {
       expect(warm.scanned).toEqual(['src/callerA.tsx']);
     });
   });
+});
+
+describe('paths in the lock', () => {
+  it.each([path.posix.sep, path.win32.sep])(
+    'are written with forward slashes and read back with %s',
+    (sep) => {
+      const file = ['src', 'two', 'helper.ts'].join(sep);
+      expect(toPortablePath(file, sep)).toBe('src/two/helper.ts');
+      expect(fromPortablePath('src/two/helper.ts', sep)).toBe(file);
+    }
+  );
 });
