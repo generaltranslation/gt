@@ -27,6 +27,7 @@ export type DebugInfo = {
     ignoreFields: unknown[];
     dedupeFields: unknown[];
     skipFields: unknown[];
+    preserveFields: unknown[];
     additionalStopTypes: string[];
   };
   /**
@@ -96,6 +97,7 @@ export function buildDebugInfo({
       ignoreFields: pluginConfig.getIgnoreFields(),
       dedupeFields: pluginConfig.getDedupeFields(),
       skipFields: pluginConfig.getSkipFields(),
+      preserveFields: pluginConfig.getPreserveFields(),
       additionalStopTypes: pluginConfig.getAdditionalStopTypes(),
     },
     translations,

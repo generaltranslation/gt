@@ -124,33 +124,35 @@ can also be set on a custom type definition's `options` to exclude every
 occurrence of that type (matching the native plugins' "field or type"
 semantics). The legacy `localize: false` field property is still supported. For id-based or
 cross-document rules (e.g. slug deduplication), the plugin-level
-`ignoreFields` / `skipFields` / `dedupeFields` options remain available.
+`ignoreFields` / `preserveFields` / `skipFields` / `dedupeFields` options remain
+available.
 
 ## Keeping Localized Images and Files
 
 Importing a translation copies every field that was not translated from the
 source document, so an image or file swapped in for one locale is reset to the
-source's on the next import. List those fields in `skipFields` to leave them
+source's on the next import. List those fields in `ignoreFields` to leave them
 alone:
 
 ```ts
 gtPlugin({
   // ...
-  skipFields: [
-    {
-      fields: [
-        { property: '$..*', type: 'image' },
-        { property: '$..*', type: 'file' },
-      ],
-    },
-  ],
+  ignoreFields: [{ fields: [{ property: '$..asset', type: 'reference' }] }],
 });
 ```
 
 `property` is a JSONPath and `type` optionally narrows it to values of that
-`_type`. A skipped field keeps the value the translated document already has,
-including inside objects and array items (matched by `_key`). It is never
-copied from the source, so it starts empty on a newly created translation.
+`_type`. Three options take these rules, and none of the fields they match is
+translated:
+
+| Option           | New translation or newly added block | Translation already has a value |
+| ---------------- | ------------------------------------ | ------------------------------- |
+| `ignoreFields`   | copies the source's value            | keeps the translation's value   |
+| `preserveFields` | copies the source's value            | copies the source's value       |
+| `skipFields`     | leaves the field empty               | keeps the translation's value   |
+
+Values inside array items are matched by `_key`. A `skipFields` match is still
+sent for translation, but the result is not written.
 
 ## Preserving Edits to Translations
 
