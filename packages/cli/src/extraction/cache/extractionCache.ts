@@ -27,6 +27,7 @@ import { createClients } from '../../utils/api.js';
 import { hashText } from '../../utils/hash.js';
 import { TEMPLATE_FILE_ID } from '../../utils/constants.js';
 import { calculateHashes } from '../postProcess.js';
+import type { ImportSpecifiers } from './importSpecifiers.js';
 import {
   ImportGraph,
   SourceFiles,
@@ -157,6 +158,10 @@ export class ExtractionCache {
   private readonly checked = new Map<string, boolean>();
   /** The hashes of the text the scans of this run read, by absolute path. */
   private readonly readHashes = new Map<string, Set<string>>();
+  /** By file: the specifiers the scans resolved from it. */
+  private readonly resolutions = new Map<string, Set<string>>();
+  /** By file: the specifiers named in the files this run scanned. */
+  private readonly specifiers = new Map<string, ImportSpecifiers>();
   private readonly warningsFor = hashText(
     JSON.stringify([process.cwd(), chalk.level])
   );
@@ -267,10 +272,10 @@ export class ExtractionCache {
     const scanned = new Map<string, ScanResult>();
     const results = await scan(stale);
     for (const result of results) {
-      for (const [file, hashes] of Object.entries(result.readHashes ?? {})) {
-        const known = this.readHashes.get(file) ?? new Set();
-        for (const hash of hashes) known.add(hash);
-        this.readHashes.set(file, known);
+      addAll(this.readHashes, result.reads?.hashes);
+      addAll(this.resolutions, result.reads?.resolutions);
+      for (const [file, specifiers] of Object.entries(result.imports ?? {})) {
+        this.specifiers.set(path.resolve(file), specifiers);
       }
     }
     for (const [index, result] of results.entries()) {
@@ -341,7 +346,8 @@ export class ExtractionCache {
       unchanged =
         !!record &&
         this.files.read(file)?.hash === record.hash &&
-        this.graph.shadowsOf(record.imports ?? []) === record.shadows &&
+        this.graph.shadowsOf(record.imports ?? [], record.probes ?? []) ===
+          record.shadows &&
         this.graph.stillUnresolved(file, record.unresolved ?? []);
       this.checked.set(key, unchanged);
     }
@@ -547,15 +553,26 @@ export class ExtractionCache {
     const queue = [key];
     for (const file of queue) {
       if (this.next.get(file)?.imports) continue;
-      const hash = this.files.read(fromLockPath(file))?.hash;
-      const imports = this.graph.importsOf(fromLockPath(file));
+      const absolute = path.resolve(fromLockPath(file));
+      const hash = this.files.read(absolute)?.hash;
+      const resolved = [...(this.resolutions.get(absolute) ?? [])];
+      const previous = this.previous[file];
+      const imports =
+        previous?.imports &&
+        !this.specifiers.has(absolute) &&
+        this.isUnchanged(file)
+          ? this.graph.withResolved(
+              absolute,
+              importsOfRecord(previous),
+              resolved
+            )
+          : this.graph.importsOf(
+              absolute,
+              this.specifiers.get(absolute),
+              resolved
+            );
       if (!hash || !imports) return undefined;
-      this.merge(file, {
-        hash,
-        imports: imports.imports,
-        ...(imports.unresolved.length && { unresolved: imports.unresolved }),
-        ...(imports.shadows && { shadows: imports.shadows }),
-      });
+      this.merge(file, { hash, ...importsOfRecord(imports) });
       queue.push(...imports.imports);
     }
     const closure = this.closureOf(key, this.next);
@@ -567,12 +584,10 @@ export class ExtractionCache {
     this.next.set(key, { ...this.previous[key]!, ...this.next.get(key) });
     for (const file of this.closureOf(key, this.previous) ?? []) {
       if (file === key || this.next.get(file)?.imports) continue;
-      const { hash, imports, unresolved, shadows } = this.previous[file]!;
+      const previous = this.previous[file]!;
       this.merge(file, {
-        hash,
-        ...(imports && { imports }),
-        ...(unresolved && { unresolved }),
-        ...(shadows && { shadows }),
+        hash: previous.hash,
+        ...(previous.imports && importsOfRecord(previous)),
       });
     }
   }
@@ -621,12 +636,34 @@ function isFileRecord(record: unknown): record is FileRecord {
     ) &&
     optional(record.imports, isStrings) &&
     optional(record.unresolved, isStrings) &&
+    optional(record.probes, isStrings) &&
     optional(record.warnings, isStrings) &&
     [record.shadows, record.sources, record.closure, record.warningsFor].every(
       (value) => optional(value, isString)
     ) &&
     optional(record.warningsFromTranslate, (value) => value === true)
   );
+}
+
+function importsOfRecord(record: Partial<FileImports>): FileImports {
+  return {
+    imports: record.imports ?? [],
+    unresolved: record.unresolved ?? [],
+    ...(record.probes?.length && { probes: record.probes }),
+    ...(record.shadows && { shadows: record.shadows }),
+  };
+}
+
+function addAll(
+  into: Map<string, Set<string>>,
+  values: Record<string, readonly string[]> | undefined
+): void {
+  for (const [file, items] of Object.entries(values ?? {})) {
+    const key = path.resolve(file);
+    const known = into.get(key) ?? new Set();
+    for (const item of items) known.add(item);
+    into.set(key, known);
+  }
 }
 
 function entryHash(entry: CachedEntry): string {

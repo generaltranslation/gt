@@ -715,6 +715,48 @@ describe('a file edited during extraction', () => {
   );
 });
 
+describe('the imports a cached file depends on', () => {
+  const caller = (specifier: string, name: string) =>
+    page(`return greet(t, '${name}');`, `import { greet } from ${specifier};`);
+  const welcome = fixture['src/helper.ts']!.replace('Hello', 'Welcome');
+
+  it.each([
+    ['a comment', "/* the helper */ './helper'"],
+    ['an escape', "'./hel\\u0070er'"],
+  ])('include one whose specifier has %s', async (_name, specifier) => {
+    await inProject(
+      {
+        ...helperProject(fixture['src/helper.ts']!),
+        'src/callerA.tsx': caller(specifier, 'a'),
+      },
+      async () => {
+        const { warm } = await expectCachedEqualsCold(() =>
+          fs.writeFileSync('src/helper.ts', welcome)
+        );
+        expect(warm.scanned).toContain('src/callerA.tsx');
+      }
+    );
+  });
+
+  it('include a file added to an earlier target of a paths alias', async () => {
+    await inProject(
+      {
+        ...helperProject(fixture['src/helper.ts']!),
+        'tsconfig.json': tsconfig({ '@lib/*': ['./one/*', './two/*'] }),
+        'two/helper.ts': fixture['src/helper.ts']!,
+        'src/callerA.tsx': caller("'@lib/helper'", 'a'),
+      },
+      async () => {
+        const { warm } = await expectCachedEqualsCold(() => {
+          fs.mkdirSync('one');
+          fs.writeFileSync('one/helper.ts', welcome);
+        });
+        expect(warm.scanned).toContain('src/callerA.tsx');
+      }
+    );
+  });
+});
+
 describe('extraction cache bookkeeping', () => {
   const helper = fixture['src/helper.ts']!;
 

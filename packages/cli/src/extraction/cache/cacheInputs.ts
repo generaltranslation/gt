@@ -1,9 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import fg from 'fast-glob';
-import { resolveImportPath } from '../../react/jsx/utils/resolveImportPath.js';
+import { parse } from '@babel/parser';
+import { loadConfig } from 'tsconfig-paths';
+import { resolveImportTarget } from '../../react/jsx/utils/resolveImportPath.js';
+import { getSourceParserPlugins } from '../../react/jsx/utils/sourceParserPlugins.js';
 import type { ParsingConfigOptions } from '../../types/parsing.js';
 import { hashText } from '../../utils/hash.js';
+import { importSpecifiers, type ImportSpecifiers } from './importSpecifiers.js';
 
 /** A relative path as the lockfile writes it on every platform: with forward slashes. */
 export function toPortablePath(file: string, sep = path.sep): string {
@@ -137,12 +141,6 @@ export function computeFingerprint(
   return hashText(JSON.stringify({ settings, inputs }));
 }
 
-/**
- * Module specifiers in a file. It over-approximates, also finding specifiers
- * in comments and strings, since a missed import would go unchecked.
- */
-const SPECIFIER = /\b(?:from|import|require)\s*\(?\s*(['"`])([^'"`$\n]+)\1/g;
-const REFERENCE = /<reference\s+path\s*=\s*(['"])([^'"\n]+)\1/g;
 /** Marks an unresolved `/// <reference path>`, which resolves relative to its file only. */
 const REFERENCE_PREFIX = '///';
 /** Files whose content can change what another file's extraction or types read. */
@@ -163,51 +161,115 @@ export type FileImports = {
   imports: string[];
   /** Specifiers that resolve to no file, which a new file could resolve. */
   unresolved: string[];
-  /** The files that could take the place of an import, if any exist. */
+  /** Where a new file would change what a specifier resolves to: the earlier targets of a tsconfig `paths` alias, as lockfile paths. */
+  probes?: string[];
+  /** The files that could take the place of an import or a probe, if any exist. */
   shadows?: string;
 };
+
+type PathsConfig = { baseUrl: string; patterns: [string, string[]][] } | null;
 
 /** Resolves the project files a file imports, which its types and followed functions read. */
 export class ImportGraph {
   private readonly resolved = new Map<string, string | null>();
   private readonly listings = new Map<string, string[]>();
+  private readonly pathsConfigs = new Map<string, PathsConfig>();
 
   constructor(
     private readonly parsingOptions: ParsingConfigOptions,
     private readonly files: SourceFiles
   ) {}
 
-  importsOf(file: string): FileImports | undefined {
+  /**
+   * What `file` imports: by the specifiers its syntax tree names, parsed
+   * here unless given, and by `resolved`, those its scan resolved. Undefined
+   * when it cannot be read or parsed.
+   */
+  importsOf(
+    file: string,
+    named: ImportSpecifiers | undefined,
+    resolved: readonly string[] = []
+  ): FileImports | undefined {
     const source = this.files.read(file);
     if (!source) return;
-    const imports = new Set<string>();
-    const unresolved = new Set<string>();
-    if (!file.endsWith('.json')) {
-      for (const [specifier, reference] of [
-        ...[...source.code.matchAll(SPECIFIER)].map(
-          (match) => [match[2]!, false] as const
-        ),
-        ...[...source.code.matchAll(REFERENCE)].map(
-          (match) => [match[2]!, true] as const
-        ),
-      ]) {
-        const target = reference
-          ? this.resolveReference(file, specifier)
-          : this.resolve(file, specifier);
-        if (target === null) {
-          unresolved.add(
-            reference ? `${REFERENCE_PREFIX}${specifier}` : specifier
-          );
-        } else if (target && SOURCE_FILE.test(target)) {
-          imports.add(toLockPath(target));
-        }
+    let specifiers = named;
+    if (!specifiers && !file.endsWith('.json')) {
+      try {
+        specifiers = importSpecifiers(
+          parse(source.code, {
+            sourceType: 'module',
+            plugins: getSourceParserPlugins(file),
+          })
+        );
+      } catch {
+        return;
       }
     }
-    const sortedImports = [...imports].sort();
+    const found = this.resolveAll(
+      file,
+      [...(specifiers?.specifiers ?? []), ...resolved],
+      specifiers?.references ?? []
+    );
     return {
-      imports: sortedImports,
+      ...found,
+      ...withShadows(this.shadowsOf(found.imports, found.probes ?? [])),
+    };
+  }
+
+  /** `imports` with what `resolved`, specifiers of `file` its scan resolved, add. */
+  withResolved(
+    file: string,
+    imports: FileImports,
+    resolved: readonly string[]
+  ): FileImports {
+    if (!resolved.length) return imports;
+    const found = this.resolveAll(file, resolved, []);
+    const merged = {
+      imports: union(imports.imports, found.imports),
+      unresolved: union(imports.unresolved, found.unresolved),
+      probes: union(imports.probes ?? [], found.probes ?? []),
+    };
+    return {
+      imports: merged.imports,
+      unresolved: merged.unresolved,
+      ...(merged.probes.length && { probes: merged.probes }),
+      ...withShadows(this.shadowsOf(merged.imports, merged.probes)),
+    };
+  }
+
+  private resolveAll(
+    file: string,
+    specifiers: readonly string[],
+    references: readonly string[]
+  ): Omit<FileImports, 'shadows'> {
+    const imports = new Set<string>();
+    const unresolved = new Set<string>();
+    const probes = new Set<string>();
+    const targets = [
+      ...[...new Set(specifiers)].map((specifier) => {
+        for (const probe of this.probesOf(file, specifier)) {
+          probes.add(toLockPath(probe));
+        }
+        return [specifier, this.resolve(file, specifier), false] as const;
+      }),
+      ...references.map(
+        (specifier) =>
+          [specifier, this.resolveReference(file, specifier), true] as const
+      ),
+    ];
+    for (const [specifier, target, reference] of targets) {
+      if (target === null) {
+        unresolved.add(
+          reference ? `${REFERENCE_PREFIX}${specifier}` : specifier
+        );
+      } else if (target && SOURCE_FILE.test(target)) {
+        imports.add(toLockPath(target));
+      }
+    }
+    return {
+      imports: [...imports].sort(),
       unresolved: [...unresolved].sort(),
-      ...withShadows(this.shadowsOf(sortedImports)),
+      ...(probes.size && { probes: [...probes].sort() }),
     };
   }
 
@@ -223,8 +285,11 @@ export class ImportGraph {
     );
   }
 
-  /** A key for the files that could shadow `imports` were they added or removed. */
-  shadowsOf(imports: readonly string[]): string | undefined {
+  /** A key for the files that could shadow `imports`, or fill `probes`, were they added or removed. */
+  shadowsOf(
+    imports: readonly string[],
+    probes: readonly string[]
+  ): string | undefined {
     const shadows = imports.map((key) => {
       const target = fromLockPath(key);
       const names = this.candidates(target);
@@ -235,6 +300,15 @@ export class ImportGraph {
       }
       return names;
     });
+    for (const key of probes) {
+      const probe = fromLockPath(key);
+      shadows.push([
+        ...this.candidates(probe, true),
+        ...this.candidates(path.join(probe, 'index'), true).map(
+          (name) => `index/${name}`
+        ),
+      ]);
+    }
     return shadows.some((names) => names.length)
       ? hashText(JSON.stringify(shadows))
       : undefined;
@@ -250,7 +324,7 @@ export class ImportGraph {
     if (!this.resolved.has(key)) {
       this.resolved.set(
         key,
-        resolveImportPath(file, specifier, this.parsingOptions, new Map())
+        resolveImportTarget(file, specifier, this.parsingOptions, new Map())
       );
     }
     const target = this.resolved.get(key) ?? null;
@@ -266,8 +340,58 @@ export class ImportGraph {
     return fs.existsSync(target) ? target : null;
   }
 
-  /** The names next to `target` that a specifier resolving to it could resolve to instead. */
-  private candidates(target: string): string[] {
+  /** Every target a tsconfig `paths` pattern, or the match-all one the resolver adds, maps `specifier` to: an added file there could take its place. */
+  private probesOf(file: string, specifier: string): string[] {
+    if (specifier.startsWith('.') || path.isAbsolute(specifier)) return [];
+    const dir = path.dirname(file);
+    if (!this.pathsConfigs.has(dir)) {
+      const config = loadConfig(dir);
+      this.pathsConfigs.set(
+        dir,
+        config.resultType === 'success'
+          ? {
+              baseUrl: config.absoluteBaseUrl,
+              patterns: Object.entries({
+                '*': ['*'],
+                ...config.paths,
+              }),
+            }
+          : null
+      );
+    }
+    const config = this.pathsConfigs.get(dir);
+    if (!config) return [];
+    return config.patterns.flatMap(([pattern, targets]) => {
+      const star = pattern.indexOf('*');
+      const [prefix, suffix] =
+        star === -1
+          ? [pattern, '']
+          : [pattern.slice(0, star), pattern.slice(star + 1)];
+      if (
+        star === -1
+          ? specifier !== pattern
+          : !specifier.startsWith(prefix) ||
+            !specifier.endsWith(suffix) ||
+            specifier.length < prefix.length + suffix.length
+      ) {
+        return [];
+      }
+      const matched = specifier.slice(
+        prefix.length,
+        specifier.length - suffix.length
+      );
+      return targets.map((target) =>
+        path.resolve(config.baseUrl, target.replace('*', matched))
+      );
+    });
+  }
+
+  /**
+   * The names next to `target` that a specifier resolving to it could
+   * resolve to instead; with `self`, `target` itself too, for a path that
+   * names no file yet.
+   */
+  private candidates(target: string, self = false): string[] {
     const dir = path.dirname(target);
     const base = path.basename(target);
     const stem = base.slice(0, base.length - path.extname(base).length);
@@ -280,17 +404,25 @@ export class ImportGraph {
       }
       this.listings.set(dir, names);
     }
+    const stems = self ? [stem, base] : [stem];
     return this.listings
       .get(dir)!
       .filter(
         (name) =>
-          name !== base &&
-          (name === stem ||
-            (name.startsWith(`${stem}.`) &&
-              RESOLVED_EXTENSIONS.includes(name.slice(stem.length))))
+          (self || name !== base) &&
+          stems.some(
+            (candidate) =>
+              name === candidate ||
+              (name.startsWith(`${candidate}.`) &&
+                RESOLVED_EXTENSIONS.includes(name.slice(candidate.length)))
+          )
       )
       .sort();
   }
+}
+
+function union(a: readonly string[], b: readonly string[]): string[] {
+  return [...new Set([...a, ...b])].sort();
 }
 
 function withShadows(shadows: string | undefined): { shadows?: string } {

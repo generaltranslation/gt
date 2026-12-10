@@ -40,9 +40,14 @@ import { resetTypeCheckers } from '../jsx/utils/typeChecker.js';
 import {
   readSourceFile,
   takeCrossFileRead,
-  takeReadHashes,
+  takeFileReads,
   traceReads,
+  type FileReads,
 } from '../jsx/utils/crossFileReads.js';
+import {
+  importSpecifiers,
+  type ImportSpecifiers,
+} from '../../extraction/cache/importSpecifiers.js';
 import traverseModule from '@babel/traverse';
 const traverse = traverseModule.default || traverseModule;
 
@@ -68,8 +73,10 @@ export type ScanResult = {
   parseErrors: string[];
   /** Whether the scan read another file or a type, so its result depends on the files the scanned ones import. */
   crossFile: boolean;
-  /** With `traceReads`: the hashes of the text this thread read of each file since its last result. */
-  readHashes?: Record<string, string[]>;
+  /** With `traceReads`: what this thread read since its last result. */
+  reads?: FileReads;
+  /** With `traceReads`: what each scanned file imports, by file. */
+  imports?: Record<string, ImportSpecifiers>;
 };
 
 /** The functions this thread has followed a tag into since the scan started. */
@@ -103,6 +110,7 @@ export async function scanFiles(
   const warnings: Set<string> = new Set();
   const skippedFiles: string[] = [];
   const parseErrors: string[] = [];
+  const imports: Record<string, ImportSpecifiers> = {};
   let crossFile = false;
 
   const pkgs = GT_LIBRARIES_UPSTREAM[pkg];
@@ -141,6 +149,7 @@ export async function scanFiles(
       continue;
     }
     const { importAliases, translationComponentPaths } = pathsAndAliases;
+    if (tracing) imports[file] = importSpecifiers(ast);
 
     const stringParsingConfig: ParsingConfig = {
       file,
@@ -277,6 +286,6 @@ export async function scanFiles(
     skippedFiles,
     parseErrors,
     crossFile,
-    ...(tracing && { readHashes: takeReadHashes() }),
+    ...(tracing && { reads: takeFileReads(), imports }),
   };
 }
