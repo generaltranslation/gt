@@ -1,8 +1,11 @@
 import type { CreateFileUploadsResponse } from '../generated';
-import type { ApiClientConfig } from './client';
-import { ApiError } from './errors';
-import { createRetryingFetch } from './retry';
-import { createTimeoutFetch, resolveTransportOptions } from './transport';
+import type { ApiClientConfig } from '../client/createApiClient';
+import { ApiError } from '../transport/errors';
+import { createRetryingFetch } from '../transport/retry';
+import {
+  createTimeoutFetch,
+  resolveTransportOptions,
+} from '../transport/transport';
 
 type PresignedFileUpload = NonNullable<
   CreateFileUploadsResponse['files'][number]['upload']

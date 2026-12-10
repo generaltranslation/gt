@@ -16,9 +16,14 @@ export const duplicateExceptions = [
   {
     packageName: '@generaltranslation/api',
     subpaths: ['.', './internal'],
-    names: ['DEFAULT_TIMEOUT_MS'],
+    names: [
+      'DEFAULT_TIMEOUT_MS',
+      'MAX_REQUEST_BODY_BYTES',
+      'createBatches',
+      'jsonByteLength',
+    ],
     reason:
-      'Users import DEFAULT_TIMEOUT_MS from the root; generaltranslation/runtime imports it from /internal, which loads without the generated API client.',
+      'Users import these from the root; generaltranslation/runtime imports them from /internal, which loads without the generated API client.',
   },
   {
     packageName: 'generaltranslation',

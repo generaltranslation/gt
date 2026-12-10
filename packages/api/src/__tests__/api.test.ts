@@ -2,23 +2,32 @@ import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { API_VERSION } from '../apiVersion';
-import { awaitJobs } from '../awaitJobs';
-import { createBatches, DEFAULT_BATCH_SIZE, processBatches } from '../batch';
-import { createApiClient } from '../client';
-import type { ApiClientConfig } from '../client';
-import { ApiError, isTransientApiError } from '../errors';
-import { fetchFileDownload } from '../fileDownloads';
-import { putFileUpload } from '../fileUploads';
-import { paginate } from '../paginate';
-import { createRetryingFetch } from '../retry';
-import { postTranslateContent } from '../runtimeTranslate';
-import { listProjects, pluginInfo, queryJobs } from '../../generated/sdk.gen';
+import { API_VERSION } from '../transport/apiVersion';
+import { awaitJobs } from '../operations/awaitJobs';
+import {
+  createBatches,
+  DEFAULT_BATCH_SIZE,
+  processBatches,
+} from '../transport/batch';
+import { createApiClient } from '../client/createApiClient';
+import type { ApiClientConfig } from '../client/createApiClient';
+import { ApiError, isTransientApiError } from '../transport/errors';
+import { fetchFileDownload } from '../operations/fileDownloads';
+import { putFileUpload } from '../operations/fileUploads';
+import { paginate } from '../client/paginate';
+import { createRetryingFetch } from '../transport/retry';
+import { fetchTranslateContent } from '../runtime/translateContent';
+import {
+  listProjects,
+  pluginInfo,
+  queryJobs,
+  translateContent,
+} from '../generated/sdk.gen';
 import {
   createTimeoutFetch,
   DEFAULT_TIMEOUT_MS,
   resolveTransportOptions,
-} from '../transport';
+} from '../transport/transport';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -1935,98 +1944,166 @@ describe('paginate', () => {
   });
 });
 
-describe('generated client SSE omission', () => {
-  it('creates an API client without an sse property', () => {
-    const client = createApiClient({
-      baseUrl: 'https://example.com',
-      fetch: vi.fn<typeof fetch>(),
-    });
-
-    expect('sse' in client).toBe(false);
-    expect(client.sse).toBeUndefined();
-  });
-});
-
-describe('postTranslateContent', () => {
-  it('drops a trailing slash, encodes projectId, and sends auth and version headers', async () => {
-    let request: Request | undefined;
-    const fetchMock = vi
-      .fn<typeof fetch>()
-      .mockImplementation(async (input, init) => {
-        request = new Request(input, init);
-        return Response.json({
-          summary: { total: 1, succeeded: 1, failed: 0 },
-          results: [
-            {
-              status: 'succeeded',
-              translation: 'Hola',
-              locale: 'es',
-              dataFormat: 'STRING',
-            },
-          ],
-        });
-      });
-
-    const results = await postTranslateContent({
-      apiKey: 'secret',
-      baseUrl: 'https://example.com/',
-      projectId: 'proj/1',
-      timeoutMs: 1_000,
-      envelope: { targetLocale: 'es', sourceLocale: 'en', metadata: {} },
-      requests: [{ source: 'Hello' }],
-      fetch: fetchMock,
-    });
-
-    expect(request?.url).toBe(
-      'https://example.com/v2/projects/proj%2F1/translate'
-    );
-    expect(request?.method).toBe('POST');
-    expect(request?.headers.get('Authorization')).toBe('Bearer secret');
-    expect(request?.headers.get('gt-api-version')).toBe(API_VERSION);
-    expect(request?.headers.get('Content-Type')).toBe('application/json');
-    expect(results).toEqual([
+describe('fetchTranslateContent', () => {
+  const body = {
+    targetLocale: 'es',
+    sourceLocale: 'en',
+    metadata: {},
+    requests: [{ source: 'Hello' }],
+  };
+  const translated = {
+    summary: { total: 1, succeeded: 1, failed: 0 },
+    results: [
       {
         status: 'succeeded',
         translation: 'Hola',
         locale: 'es',
         dataFormat: 'STRING',
       },
-    ]);
+    ],
+  };
+  const recordRequests = (respond: () => Response) => {
+    const requests: Request[] = [];
+    const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+      requests.push(new Request(input, init));
+      return respond();
+    });
+    return { requests, fetchMock };
+  };
+  const describeRequest = async (request: Request | undefined) => ({
+    url: request?.url,
+    method: request?.method,
+    headers: Array.from(request?.headers ?? []).sort(),
+    body: await request?.text(),
   });
 
-  it('refreshes user tokens once after a 401 and throws ApiError on failures', async () => {
-    const authHeaders: Array<string | null> = [];
-    const fetchMock = vi
-      .fn<typeof fetch>()
-      .mockImplementation(async (input, init) => {
-        authHeaders.push(new Request(input, init).headers.get('Authorization'));
-        return authHeaders.length === 1
-          ? new Response('expired', { status: 401 })
-          : Response.json(
-              { error: 'Forbidden', code: 'permission_missing' },
-              { status: 403 }
-            );
-      });
-    const refreshAccessToken = vi.fn().mockResolvedValue('fresh-token');
-
-    await expect(
-      postTranslateContent({
-        baseUrl: 'https://example.com',
-        projectId: 'project-1',
-        timeoutMs: 1_000,
-        envelope: { targetLocale: 'es', sourceLocale: 'en', metadata: {} },
-        requests: [],
-        fetch: fetchMock,
+  it.each([
+    ['an API key', { apiKey: 'secret' }],
+    [
+      'a user token',
+      {
         userTokenProvider: {
-          getAccessToken: async () => 'stale-token',
-          refreshAccessToken,
+          getAccessToken: async () => 'user-token',
+          refreshAccessToken: async () => undefined,
         },
-      })
-    ).rejects.toMatchObject({
-      name: 'ApiError',
+      },
+    ],
+  ])(
+    'sends the request the generated translateContent sends, with %s',
+    async (_, auth) => {
+      const generated = recordRequests(() => Response.json(translated));
+      const lean = recordRequests(() => Response.json(translated));
+      // A trailing slash and a project ID that needs encoding, where the two could differ.
+      const config = { baseUrl: 'https://example.com/', ...auth };
+
+      const { data } = await translateContent({
+        client: createApiClient({
+          ...config,
+          fetch: generated.fetchMock,
+          retryPolicy: 'none',
+        }),
+        body,
+        path: { projectId: 'proj/1' },
+        throwOnError: true,
+      });
+      const result = await fetchTranslateContent({
+        ...config,
+        fetch: lean.fetchMock,
+        timeoutMs: 1_000,
+        projectId: 'proj/1',
+        body,
+      });
+
+      expect(result).toEqual(data);
+      expect(await describeRequest(lean.requests[0])).toEqual(
+        await describeRequest(generated.requests[0])
+      );
+      expect(lean.requests).toHaveLength(1);
+    }
+  );
+
+  it('throws the ApiError the generated translateContent throws', async () => {
+    const forbidden = () =>
+      Response.json(
+        { error: 'Forbidden', code: 'permission_missing' },
+        { status: 403 }
+      );
+    const config = { apiKey: 'secret', baseUrl: 'https://example.com' };
+
+    const generatedError = await translateContent({
+      client: createApiClient({
+        ...config,
+        fetch: recordRequests(forbidden).fetchMock,
+        retryPolicy: 'none',
+      }),
+      body,
+      path: { projectId: 'project-1' },
+      throwOnError: true,
+    }).catch((error: unknown) => error);
+    const leanError = await fetchTranslateContent({
+      ...config,
+      fetch: recordRequests(forbidden).fetchMock,
+      timeoutMs: 1_000,
+      projectId: 'project-1',
+      body,
+    }).catch((error: unknown) => error);
+
+    expect(leanError).toBeInstanceOf(ApiError);
+    expect(leanError).toEqual(generatedError);
+    expect(leanError).toMatchObject({
       status: 403,
       code: 'permission_missing',
       message: 'Forbidden',
+    });
+  });
+
+  it('keeps the status and the 429 delay when the error body cannot be read', async () => {
+    const { fetchMock } = recordRequests(
+      () =>
+        new Response(
+          new ReadableStream({
+            start: (controller) => controller.error(new Error('reset')),
+          }),
+          { status: 429, headers: { 'Retry-After': '2' } }
+        )
+    );
+
+    await expect(
+      fetchTranslateContent({
+        apiKey: 'secret',
+        baseUrl: 'https://example.com',
+        fetch: fetchMock,
+        timeoutMs: 1_000,
+        projectId: 'project-1',
+        body,
+      })
+    ).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 429,
+      retryAfterMs: 2000,
+    });
+  });
+
+  it('refreshes the user token once after a 401', async () => {
+    const authHeaders: Array<string | null> = [];
+    const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+      authHeaders.push(new Request(input, init).headers.get('Authorization'));
+      return authHeaders.length === 1
+        ? new Response('expired', { status: 401 })
+        : Response.json(translated);
+    });
+    const refreshAccessToken = vi.fn().mockResolvedValue('fresh-token');
+
+    await fetchTranslateContent({
+      baseUrl: 'https://example.com',
+      fetch: fetchMock,
+      timeoutMs: 1_000,
+      projectId: 'project-1',
+      body,
+      userTokenProvider: {
+        getAccessToken: async () => 'stale-token',
+        refreshAccessToken,
+      },
     });
 
     expect(authHeaders).toEqual(['Bearer stale-token', 'Bearer fresh-token']);

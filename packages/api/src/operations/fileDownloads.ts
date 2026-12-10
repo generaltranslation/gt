@@ -1,10 +1,10 @@
-import { ApiError } from './errors';
-import { createRetryingFetch } from './retry';
+import { ApiError } from '../transport/errors';
+import { createRetryingFetch } from '../transport/retry';
 import {
   createTimeoutFetch,
   DEFAULT_TIMEOUT_MS,
   resolveTransportOptions,
-} from './transport';
+} from '../transport/transport';
 
 /**
  * Passes `body` through and fails when no chunk arrives for `idleMs`. The

@@ -7,7 +7,6 @@ on:
       - 'packages/api/spec/openapi.json'
       - 'packages/api/src/generated/**'
       - 'packages/api/openapi-ts.config.ts'
-      - 'packages/api/scripts/**'
 
 permissions:
   contents: read

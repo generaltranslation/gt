@@ -142,7 +142,7 @@ describe('validateRepository', () => {
       (group) => group.name === 'API_VERSION'
     );
     const repositoryRoot = await createRepository({
-      'packages/api/src/wrappers/apiVersion.ts':
+      'packages/api/src/transport/apiVersion.ts':
         "export const API_VERSION = '2026-10-08.v1' satisfies ApiVersion;\n",
       'packages/consumer/src/index.ts':
         "export const pinned = '2026-10-08.v1';\n",

@@ -39,8 +39,8 @@
     "build": "tsdown",
     "build:clean": "sh ../../scripts/clean.sh && pnpm run build",
     "build:release": "pnpm run build:clean",
-    "codegen": "openapi-ts && node scripts/strip-sse-client.js && oxfmt src/generated spec/openapi.json",
-    "format": "oxfmt --check src scripts openapi-ts.config.ts tsdown.config.mts package.json tsconfig.json spec/openapi.json",
+    "codegen": "openapi-ts && oxfmt src/generated spec/openapi.json",
+    "format": "oxfmt --check src openapi-ts.config.ts tsdown.config.mts package.json tsconfig.json spec/openapi.json",
     "lint": "oxlint src",
     "test": "vitest run --typecheck",
     "typecheck": "tsc --noEmit"

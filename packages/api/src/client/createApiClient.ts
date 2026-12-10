@@ -1,15 +1,18 @@
 import { createClient as createGeneratedClient } from '../generated/client';
 import type { Client } from '../generated/client';
-import { API_VERSION } from './apiVersion';
-import { ApiError } from './errors';
-import { createRetryingFetch } from './retry';
+import { API_VERSION } from '../transport/apiVersion';
+import { ApiError } from '../transport/errors';
+import { createRetryingFetch } from '../transport/retry';
 import {
   createCompressingFetch,
   createTimeoutFetch,
   resolveTransportOptions,
-} from './transport';
-import type { TransportOptions } from './transport';
-import { createUserTokenFetch, type UserTokenProvider } from './userToken';
+} from '../transport/transport';
+import type { TransportOptions } from '../transport/transport';
+import {
+  createUserTokenFetch,
+  type UserTokenProvider,
+} from '../transport/userToken';
 
 export type ApiClientConfig = Partial<TransportOptions> & {
   apiKey?: string;

@@ -6,5 +6,30 @@
     "node": true,
     "shared-node-browser": true
   },
-  "ignorePatterns": ["src/generated/"]
+  "ignorePatterns": ["src/generated/"],
+  "overrides": [
+    {
+      "files": ["src/transport/**/*.ts", "src/runtime/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/generated",
+                  "**/generated/client",
+                  "**/generated/client/**",
+                  "**/generated/sdk.gen",
+                  "**/client/**",
+                  "**/operations/**"
+                ],
+                "message": "transport/ and runtime/ load without the generated client: generaltranslation/runtime reaches them through @generaltranslation/api/internal. Import generated types from generated/types.gen."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
 }
