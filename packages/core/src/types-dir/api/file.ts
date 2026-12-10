@@ -10,8 +10,8 @@ import { Updates } from './enqueueFiles';
  * base64-encoded, so the usual UTF-8 encode/decode steps are skipped and the
  * bytes reach the API unaltered.
  *
- * LOTTIE qualifies because it is a zip bundle, and the image formats and MP4
- * because they are media. Apple's `.strings` and
+ * LOTTIE qualifies because it is a zip bundle, and the image, video and audio
+ * formats because they are media. Apple's `.strings` and
  * `.stringsdict` do not: they are text in whichever encoding Xcode wrote, and
  * the client decodes that to UTF-8 before upload and restores it on write, so
  * only the client ever handles their bytes.
@@ -26,6 +26,9 @@ const BINARY_FILE_FORMATS: ReadonlySet<FileFormat> = new Set<FileFormat>([
   'BMP',
   'AVIF',
   'HEIC',
+  'GIF',
+  'MP3',
+  'WEBM',
 ]);
 
 /**

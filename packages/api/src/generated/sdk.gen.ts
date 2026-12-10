@@ -209,6 +209,21 @@ import type {
   UpsertContextGlossaryData,
   UpsertContextGlossaryErrors,
   UpsertContextGlossaryResponses,
+  WebflowPanelInfoData,
+  WebflowPanelInfoErrors,
+  WebflowPanelInfoResponses,
+  WebflowPanelLinkSiteData,
+  WebflowPanelLinkSiteErrors,
+  WebflowPanelLinkSiteResponses,
+  WebflowPanelSiteResourcesData,
+  WebflowPanelSiteResourcesErrors,
+  WebflowPanelSiteResourcesResponses,
+  WebflowPanelStatusData,
+  WebflowPanelStatusErrors,
+  WebflowPanelStatusResponses,
+  WebflowPanelTranslateData,
+  WebflowPanelTranslateErrors,
+  WebflowPanelTranslateResponses,
   WorkspacePluginInfoData,
   WorkspacePluginInfoErrors,
   WorkspacePluginInfoResponses,
@@ -554,9 +569,169 @@ export const workspacePluginInfo = <ThrowOnError extends boolean = false>(
   });
 
 /**
+ * Webflow panel info
+ *
+ * The GT projects a Webflow site is linked to or could be.
+ */
+export const webflowPanelInfo = <ThrowOnError extends boolean = false>(
+  options: Options<WebflowPanelInfoData, ThrowOnError>
+): RequestResult<
+  WebflowPanelInfoResponses,
+  WebflowPanelInfoErrors,
+  ThrowOnError
+> =>
+  options.client.post<
+    WebflowPanelInfoResponses,
+    WebflowPanelInfoErrors,
+    ThrowOnError
+  >({
+    security: [
+      {
+        key: 'WebflowIdentityToken',
+        scheme: 'bearer',
+        type: 'http',
+      },
+    ],
+    url: '/v1/integrations/webflow-panel/info',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
+
+/**
+ * Link a Webflow site
+ *
+ * Link the site the panel is open on to a GT project.
+ */
+export const webflowPanelLinkSite = <ThrowOnError extends boolean = false>(
+  options: Options<WebflowPanelLinkSiteData, ThrowOnError>
+): RequestResult<
+  WebflowPanelLinkSiteResponses,
+  WebflowPanelLinkSiteErrors,
+  ThrowOnError
+> =>
+  options.client.post<
+    WebflowPanelLinkSiteResponses,
+    WebflowPanelLinkSiteErrors,
+    ThrowOnError
+  >({
+    security: [
+      {
+        key: 'WebflowIdentityToken',
+        scheme: 'bearer',
+        type: 'http',
+      },
+    ],
+    url: '/v1/integrations/webflow-panel/link-site',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
+
+/**
+ * Translate Webflow content
+ *
+ * Queue translations of pages, components and CMS items.
+ */
+export const webflowPanelTranslate = <ThrowOnError extends boolean = false>(
+  options: Options<WebflowPanelTranslateData, ThrowOnError>
+): RequestResult<
+  WebflowPanelTranslateResponses,
+  WebflowPanelTranslateErrors,
+  ThrowOnError
+> =>
+  options.client.post<
+    WebflowPanelTranslateResponses,
+    WebflowPanelTranslateErrors,
+    ThrowOnError
+  >({
+    security: [
+      {
+        key: 'WebflowIdentityToken',
+        scheme: 'bearer',
+        type: 'http',
+      },
+    ],
+    url: '/v1/integrations/webflow-panel/translate',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
+
+/**
+ * Webflow translation status
+ *
+ * Per-locale translation status of pages, components and CMS items.
+ */
+export const webflowPanelStatus = <ThrowOnError extends boolean = false>(
+  options: Options<WebflowPanelStatusData, ThrowOnError>
+): RequestResult<
+  WebflowPanelStatusResponses,
+  WebflowPanelStatusErrors,
+  ThrowOnError
+> =>
+  options.client.post<
+    WebflowPanelStatusResponses,
+    WebflowPanelStatusErrors,
+    ThrowOnError
+  >({
+    security: [
+      {
+        key: 'WebflowIdentityToken',
+        scheme: 'bearer',
+        type: 'http',
+      },
+    ],
+    url: '/v1/integrations/webflow-panel/status',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
+
+/**
+ * List Webflow site resources
+ *
+ * Every page, component and CMS item GT can translate on the site.
+ */
+export const webflowPanelSiteResources = <ThrowOnError extends boolean = false>(
+  options: Options<WebflowPanelSiteResourcesData, ThrowOnError>
+): RequestResult<
+  WebflowPanelSiteResourcesResponses,
+  WebflowPanelSiteResourcesErrors,
+  ThrowOnError
+> =>
+  options.client.post<
+    WebflowPanelSiteResourcesResponses,
+    WebflowPanelSiteResourcesErrors,
+    ThrowOnError
+  >({
+    security: [
+      {
+        key: 'WebflowIdentityToken',
+        scheme: 'bearer',
+        type: 'http',
+      },
+    ],
+    url: '/v1/integrations/webflow-panel/site-resources',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
+
+/**
  * Get file status
  *
- * Get a source file's metadata and the translation state of each locale. Requires `project:files:read`.
+ * Get a source file's metadata and the translation and review state of each locale. Requires `project:files:read`.
  */
 export const getFileStatus = <ThrowOnError extends boolean = false>(
   options: Options<GetFileStatusData, ThrowOnError>
@@ -2483,7 +2658,7 @@ export const deleteCliWizardSession = <ThrowOnError extends boolean = false>(
 /**
  * Get a CLI wizard session
  *
- * Get credentials for a completed CLI wizard session or its current waiting status.
+ * Get credentials for a completed CLI wizard session or its current waiting status. Returning 200 consumes and deletes the session so subsequent GET or DELETE requests return 404.
  *
  * @deprecated
  */
