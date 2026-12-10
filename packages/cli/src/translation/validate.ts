@@ -6,11 +6,8 @@ import { Updates } from 'generaltranslation';
 import { logger } from '../console/logger.js';
 import { sourceParseErrorSync } from '../console/index.js';
 
-import { createUpdates } from './parse.js';
-import { createInlineUpdates } from '../react/parse/createInlineUpdates.js';
+import { createInlineUpdatesForLibrary, createUpdates } from './parse.js';
 import { InlineLibrary, Libraries } from '../types/libraries.js';
-import { extractInlineFromProject } from './extractInline.js';
-import type { PrimaryInlineExtractor } from '@generaltranslation/vue-extractor/integration';
 
 // Types for programmatic validation API
 export type ValidationLevel = 'error' | 'warning';
@@ -50,25 +47,14 @@ function scanForValidation(
   skippedFiles: string[]
 ): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
   if (files && files.length > 0) {
-    const extractPrimary: PrimaryInlineExtractor | undefined =
-      pkg === Libraries.GT_VUE
-        ? undefined
-        : (primaryFiles) =>
-            createInlineUpdates(
-              pkg,
-              true,
-              primaryFiles,
-              settings.files.gtJson.parsingFlags,
-              settings.parsingOptions,
-              skippedFiles
-            );
-    return extractInlineFromProject(
+    return createInlineUpdatesForLibrary(
       pkg,
       files,
+      true,
       settings.files.gtJson.parsingFlags,
       settings.parsingOptions,
-      extractPrimary,
-      settings.tsconfig || undefined
+      settings.tsconfig || undefined,
+      skippedFiles
     );
   }
 
