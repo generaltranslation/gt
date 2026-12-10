@@ -15,7 +15,9 @@ import type { SharedGTProviderProps } from './GTProviderProps';
  * locale's translations, but server components still load all of them into
  * the cache. With the fallback, a client component outside every `<GTSegment>`
  * would render translated on the server and as source text in the browser,
- * and fail to hydrate.
+ * and fail to hydrate. Once `I18nStore` is development only, production reads
+ * only the provider's translations anyway, and this class should be removed
+ * from production builds with it.
  */
 class ServerI18nStore extends I18nStore {
   getTranslateSnapshot: I18nStore['getTranslateSnapshot'] = (
