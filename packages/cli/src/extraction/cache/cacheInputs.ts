@@ -123,6 +123,65 @@ function extendedConfig(dir: string, target: string): string | undefined {
   return found && fs.realpathSync(found);
 }
 
+function extendedConfigs(dir: string, json: Record<string, unknown>): string[] {
+  return strings(json.extends).flatMap(
+    (target) => extendedConfig(dir, target) ?? []
+  );
+}
+
+const compilerOptions = (json: Record<string, unknown>) =>
+  isObject(json.compilerOptions) ? json.compilerOptions : {};
+
+/** A tsconfig's `baseUrl` and `paths`, with what it extends, each resolved from the file that sets it. */
+type PathOptions = {
+  baseUrl?: string;
+  paths?: { targets: string[]; dir: string };
+};
+
+function readPathOptions(
+  config: string,
+  files: SourceFiles,
+  memo: Map<string, PathOptions>
+): PathOptions {
+  const known = memo.get(config);
+  if (known) return known;
+  const options: PathOptions = {};
+  memo.set(config, options);
+  const json = readJson5(files.read(config)?.code ?? '');
+  if (!json) return options;
+  const dir = path.dirname(config);
+  for (const extended of extendedConfigs(dir, json)) {
+    Object.assign(options, readPathOptions(extended, files, memo));
+  }
+  const own = compilerOptions(json);
+  if (typeof own.baseUrl === 'string') {
+    options.baseUrl = path.resolve(dir, own.baseUrl);
+  }
+  if (isObject(own.paths)) {
+    options.paths = {
+      targets: Object.values(own.paths).flatMap(strings),
+      dir,
+    };
+  }
+  return options;
+}
+
+const isWithin = (dir: string, file: string) => {
+  const relative = path.relative(dir, file);
+  return !relative.startsWith('..') && !path.isAbsolute(relative);
+};
+
+/** The nearest directory holding `dir` that is a git repository or a workspace root. */
+function repositoryRoot(dir: string, files: SourceFiles): string | undefined {
+  return ancestors(dir).find(
+    (ancestor) =>
+      fs.existsSync(path.join(ancestor, '.git')) ||
+      fs.existsSync(path.join(ancestor, 'pnpm-workspace.yaml')) ||
+      readJson5(files.read(path.join(ancestor, 'package.json'))?.code ?? '')
+        ?.workspaces !== undefined
+  );
+}
+
 /** The directory whose files a path pattern can match. */
 function staticRoot(pattern: string): string {
   const segments = pattern.split(path.sep);
@@ -155,8 +214,7 @@ export function readProjectInputs(files: SourceFiles): ProjectInputs {
   }
   const visited = new Set<string>();
   const patterns: string[] = [];
-  const bases = new Set<string>();
-  const targets: string[] = [];
+  const pathOptions = new Map<string, PathOptions>();
   const queue = [...inputs].filter((file) =>
     /^[tj]sconfig.*\.json$/.test(path.basename(file))
   );
@@ -167,10 +225,7 @@ export function readProjectInputs(files: SourceFiles): ProjectInputs {
     const json = readJson5(files.read(config)?.code ?? '');
     if (!json) continue;
     const dir = path.dirname(config);
-    for (const target of strings(json.extends)) {
-      const extended = extendedConfig(dir, target);
-      if (extended) queue.push(extended);
-    }
+    queue.push(...extendedConfigs(dir, json));
     for (const reference of Array.isArray(json.references)
       ? json.references
       : []) {
@@ -185,26 +240,23 @@ export function readProjectInputs(files: SourceFiles): ProjectInputs {
     for (const pattern of [...strings(json.include), ...strings(json.files)]) {
       patterns.push(path.resolve(dir, pattern));
     }
-    const options = isObject(json.compilerOptions) ? json.compilerOptions : {};
-    bases.add(dir);
-    if (typeof options.baseUrl === 'string') {
-      bases.add(path.resolve(dir, options.baseUrl));
-    }
+    const options = compilerOptions(json);
     for (const root of strings(options.typeRoots)) {
       patterns.push(path.resolve(dir, root));
     }
-    if (isObject(options.paths)) {
-      for (const mapped of Object.values(options.paths)) {
-        targets.push(...strings(mapped));
-      }
+    const { baseUrl, paths } = readPathOptions(config, files, pathOptions);
+    for (const target of paths?.targets ?? []) {
+      patterns.push(path.resolve(baseUrl ?? paths!.dir, target));
     }
   }
-  for (const base of bases) {
-    for (const target of targets) patterns.push(path.resolve(base, target));
-  }
+  const repository = repositoryRoot(cwd, files);
   const roots = new Set<string>();
   for (const pattern of patterns) {
-    const root = staticRoot(pattern);
+    let root = staticRoot(pattern);
+    if (repository && !isWithin(repository, root)) {
+      if (!isWithin(root, repository)) continue;
+      root = repository;
+    }
     const relative = path.relative(cwd, root);
     if (
       !isInNodeModules(root) &&

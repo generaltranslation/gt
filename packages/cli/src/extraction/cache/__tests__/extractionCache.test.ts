@@ -997,6 +997,36 @@ describe('a file added where TypeScript or an import finds it', () => {
   );
 });
 
+describe('a paths alias of a referenced tsconfig', () => {
+  it.each([
+    ['from the tsconfig that declares it', { '@workspace/*': ['../../*'] }],
+    ['no further than the repository', { '@up/*': ['../../../../*'] }],
+  ])('is resolved %s', async (_name, paths) => {
+    await inProject(
+      {
+        'outer/inner/repo/pnpm-workspace.yaml': "packages:\n  - 'apps/*'\n",
+        'outer/inner/repo/tsconfig.json': JSON.stringify({
+          files: [],
+          references: [{ path: './apps/web' }],
+        }),
+        'outer/inner/repo/apps/web/gt.d.ts': fixture['gt.d.ts']!,
+        'outer/inner/repo/apps/web/tsconfig.json': tsconfig(paths),
+        'outer/inner/repo/apps/web/src/derivePage.tsx':
+          fixture['src/derivePage.tsx']!,
+        'outer/inner/repo/apps/web/src/types.ts':
+          "export type Role = 'admin' | 'member';\n",
+      },
+      async (dir) => {
+        process.chdir('outer/inner/repo/apps/web');
+        const { warm } = await expectCachedEqualsCold(() =>
+          fs.writeFileSync(path.join(dir, 'outer/unrelated.ts'), '')
+        );
+        expect(warm.scanned).toEqual([]);
+      }
+    );
+  });
+});
+
 describe('a linked workspace package', () => {
   it('is read again when its source changes', async () => {
     await inProject(
