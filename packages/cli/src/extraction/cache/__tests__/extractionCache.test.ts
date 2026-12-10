@@ -504,9 +504,9 @@ describe('extraction cache', () => {
       )
     ).toBeUndefined();
     expect(
-      resolveExtractionCacheOptions({ dryRun: true }, settings, true)
+      resolveExtractionCacheOptions({ dryRun: false }, settings, true)
     ).toEqual({
-      write: false,
+      write: true,
       requiresReview: true,
       loadSourceContent: expect.any(Function),
     });
@@ -901,6 +901,31 @@ describe('extraction cache bookkeeping', () => {
       });
       expect(warm.scanned).toEqual(['src/callerA.tsx']);
     });
+  });
+});
+
+describe('a dry run', () => {
+  it('calls no API, scanning what it would load from it', async () => {
+    const settings = {
+      projectId: 'p',
+      apiKey: 'k',
+      baseUrl: 'https://api.example',
+      files: { gtJson: {} },
+    } as unknown as Parameters<typeof resolveExtractionCacheOptions>[1];
+    const fetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValue(new Error('offline'));
+    await inProject(helperProject(fixture['src/helper.ts']!), async () => {
+      await run({ cache: { write: true } });
+      const cold = await run({});
+      const dryRun = await run({
+        cache: resolveExtractionCacheOptions({ dryRun: true }, settings, true),
+      });
+      expect(normalize(dryRun.result)).toEqual(normalize(cold.result));
+      expect(dryRun.scanned).toEqual(['src/callerA.tsx', 'src/callerC.tsx']);
+    });
+    expect(fetch).not.toHaveBeenCalled();
+    fetch.mockRestore();
   });
 });
 

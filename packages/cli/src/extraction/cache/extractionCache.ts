@@ -114,9 +114,11 @@ export function resolveExtractionCacheOptions(
   return {
     write: !options.dryRun && !options.check,
     requiresReview: settings.requiresReview,
-    ...(needsContent && {
-      loadSourceContent: createSourceContentLoader(settings),
-    }),
+    // A dry run calls no API, so it scans the files whose content it would load.
+    ...(needsContent &&
+      !options.dryRun && {
+        loadSourceContent: createSourceContentLoader(settings),
+      }),
   };
 }
 
