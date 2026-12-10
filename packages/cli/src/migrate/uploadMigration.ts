@@ -122,7 +122,7 @@ async function uploadTranslations(
 export async function uploadMigration(
   upload: MigrationUpload
 ): Promise<boolean> {
-  const { source, contents } = upload;
+  const { source } = upload;
   const seedVersionId = getSeedVersionId(source.versionId);
   let failed = await uploadSource(upload, {
     ...source,
