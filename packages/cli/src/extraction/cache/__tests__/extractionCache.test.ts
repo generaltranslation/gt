@@ -615,6 +615,32 @@ describe('extraction with and without the cache', () => {
   );
 });
 
+describe('a derive function whose JSX has an unwrapped expression', () => {
+  it('is an error for each caller', async () => {
+    const caller = (text: string) =>
+      page(
+        `return <T>${text} <Derive>{label()}</Derive></T>;`,
+        "import { label } from './labels';"
+      );
+    await inProject(
+      {
+        'gt.d.ts': fixture['gt.d.ts']!,
+        'tsconfig.json': tsconfig(),
+        'src/labels.tsx':
+          'declare const dynamic: string;\nexport const label = () => <strong>{dynamic}</strong>;\n',
+        'src/a.tsx': caller('Hello'),
+        'src/b.tsx': caller('Welcome'),
+      },
+      async () => {
+        const { cold } = await expectCachedEqualsCold(() =>
+          fs.rmSync('src/a.tsx')
+        );
+        expect(cold.result.errors).toHaveLength(1);
+      }
+    );
+  });
+});
+
 describe('two derive functions from one file in a message', () => {
   it('give the same result whichever file is scanned first', async () => {
     const imports = "import { first, second } from './labels';";
@@ -793,6 +819,17 @@ describe('the types a cached file reads', () => {
         'src/derivePage.tsx': derivePage('GlobalRole', ''),
       },
       'src/globals.js',
+    ],
+    [
+      'in a file that a global declaration imports',
+      {
+        'src/roles.ts': "export type Role = 'admin' | 'member';\n",
+        'src/roles.js': 'export const roles = [];\n',
+        'src/ambient.d.ts':
+          "import type { Role } from './roles.js';\ndeclare global {\n  type GlobalRole = Role;\n}\n",
+        'src/derivePage.tsx': derivePage('GlobalRole', ''),
+      },
+      'src/roles.ts',
     ],
     [
       'from a script added since',

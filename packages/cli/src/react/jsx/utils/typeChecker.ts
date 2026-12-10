@@ -453,7 +453,7 @@ function augmentsModules(file: TS.SourceFile): boolean {
 /** By program, the files whose imports were recorded and the files that declare types for every file. */
 const tracedPrograms = new WeakMap<
   TS.Program,
-  { files: Set<TS.SourceFile>; globals: string[] }
+  { files: Set<TS.SourceFile>; globals: TS.SourceFile[] }
 >();
 
 /**
@@ -484,15 +484,15 @@ function noteTypeDependencies(
           (file) =>
             isProjectFile(file) &&
             (!ts.isExternalModule(file) || augmentsModules(file))
-        )
-        .map((file) => file.fileName),
+        ),
     };
     tracedPrograms.set(program, traced);
   }
-  for (const global of traced.globals) {
-    noteTypeImport(sourceFile.fileName, global);
-  }
   const queue = [sourceFile];
+  for (const global of traced.globals) {
+    noteTypeImport(sourceFile.fileName, global.fileName);
+    queue.push(global);
+  }
   for (const file of queue) {
     if (traced.files.has(file)) continue;
     traced.files.add(file);
