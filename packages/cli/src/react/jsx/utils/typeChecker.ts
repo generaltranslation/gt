@@ -459,8 +459,8 @@ const tracedPrograms = new WeakMap<
 
 /**
  * Records the files types in `sourceFile` can come from as the program
- * resolves them: what it imports, directly or not, and the scripts and
- * module augmentations that declare types for every file.
+ * resolves them: what it imports, directly or not, and the scripts, module
+ * augmentations and UMD namespace exports that declare types for every file.
  */
 function noteTypeDependencies(
   ts: typeof TS,
@@ -482,7 +482,9 @@ function noteTypeDependencies(
         .filter(
           (file) =>
             isProjectFile(program, file) &&
-            (!ts.isExternalModule(file) || augmentsModules(file))
+            (!ts.isExternalModule(file) ||
+              augmentsModules(file) ||
+              file.statements.some(ts.isNamespaceExportDeclaration))
         ),
     };
     tracedPrograms.set(program, traced);

@@ -864,7 +864,35 @@ describe('the types a cached file reads', () => {
       },
       'src/globals.js',
     ],
-  ])('change when they change %s', async (_name, files, edited) => {
+    [
+      'from a namespace export',
+      {
+        'src/shared.d.ts':
+          "export as namespace Shared;\nexport type Role = 'admin' | 'member';\n",
+        'src/derivePage.tsx': derivePage('Shared.Role', ''),
+      },
+      'src/shared.d.ts',
+    ],
+    [
+      'in a file that a namespace export re-exports from',
+      {
+        'src/variants.ts': "export type Role = 'admin' | 'member';\n",
+        'src/shared.d.ts':
+          "export as namespace Shared;\nexport type { Role } from './variants';\n",
+        'src/derivePage.tsx': derivePage('Shared.Role', ''),
+      },
+      'src/variants.ts',
+    ],
+    [
+      'from a module that starts exporting a namespace',
+      {
+        'src/shared.d.ts': "export type Role = 'admin' | 'member';\n",
+        'src/derivePage.tsx': derivePage('Shared.Role', ''),
+      },
+      'src/shared.d.ts',
+      "export as namespace Shared;\nexport type Role = 'admin' | 'owner';\n",
+    ],
+  ])('change when they change %s', async (_name, files, edited, written?) => {
     await inProject(
       {
         'gt.d.ts': fixture['gt.d.ts']!,
@@ -875,9 +903,10 @@ describe('the types a cached file reads', () => {
         const { warm } = await expectCachedEqualsCold(() =>
           fs.writeFileSync(
             edited,
-            edited.endsWith('.js')
-              ? "/** @typedef {'admin' | 'owner'} GlobalRole */\n"
-              : "export type Role = 'admin' | 'owner';\n"
+            written ??
+              (fs.existsSync(edited)
+                ? fs.readFileSync(edited, 'utf8').replace('member', 'owner')
+                : "/** @typedef {'admin' | 'owner'} GlobalRole */\n")
           )
         );
         expect(warm.scanned).toContain('src/derivePage.tsx');
