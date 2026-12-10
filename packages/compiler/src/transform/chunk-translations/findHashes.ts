@@ -23,7 +23,12 @@ const PINNED = new RegExp(
   `${HASH_KEY}(?!\\s*,\\s*["']?\\$_t(?:ree)?["']?\\s*:)`,
   'g'
 );
-const LITERALS = new RegExp(`(?=(${STRING}|${TEMPLATE_HEAD}))`, 'g');
+// A quote that an odd run of backslashes escapes starts no literal: read from
+// there, each escaped quote of a long string would re-read the rest of it.
+const LITERALS = new RegExp(
+  `(?<!(?<!\\\\)\\\\(?:\\\\\\\\)*)(?=(${STRING}|${TEMPLATE_HEAD}))`,
+  'g'
+);
 // What can precede a template only when no message reader tags it: punctuation,
 // a block, a string, an escape, or a reserved word such as `return` (never
 // `of`, `await` or `yield`, which a minifier may use as a tag's name)

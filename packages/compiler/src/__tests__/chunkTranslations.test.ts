@@ -604,6 +604,17 @@ export const { a } = await import(\`./a.js\`);`,
       ).toEqual(['Save', "it's"]);
     });
 
+    it('reads no literal from a quote a backslash escapes', () => {
+      expect(
+        findMessageReaders(
+          `p('it\\'s \\'a\\' \\\\');q("say \\"hi\\" \\\\\\"");r\`a\\\`b\${c}\``
+        )
+      ).toEqual({
+        texts: new Set(["it's 'a' \\", 'say "hi" \\"']),
+        heads: new Set(['a`b']),
+      });
+    });
+
     it.each([
       ['a name in any script', 'props.译`Hi ${x}`'],
       ['a property named like a keyword', 'a.return`Hi ${x}`'],
