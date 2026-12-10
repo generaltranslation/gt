@@ -14,12 +14,21 @@ const readHashes = new Map<string, Set<string>>();
 /** The specifiers extraction resolved since the last take, by the file they are written in. */
 const resolutions = new Map<string, Set<string>>();
 
+/** The files TypeScript resolved imports to since the last take, by the file they are written in. */
+const typeImports = new Map<string, Set<string>>();
+
+/** Whether extraction read something since the last take that it cannot record. */
+let untracked = false;
+
 /** What extraction read since the last take, which the extraction cache keys results by. */
 export type FileReads = {
   /** The hashes of the text read of each file: more than one when a file changed while it was read. */
   hashes: Record<string, string[]>;
   /** The specifiers resolved from each file. */
   resolutions: Record<string, string[]>;
+  /** The files whose types each file reads, as TypeScript resolves them. */
+  typeImports: Record<string, string[]>;
+  untracked?: true;
 };
 
 export function noteCrossFileRead(): void {
@@ -59,6 +68,16 @@ export function noteResolution(file: string, specifier: string): void {
   if (tracing) add(resolutions, path.resolve(file), specifier);
 }
 
+/** Records that types read in `file` come from `target`. */
+export function noteTypeImport(file: string, target: string): void {
+  if (tracing) add(typeImports, path.resolve(file), path.resolve(target));
+}
+
+/** Records that extraction read types without knowing which files they come from. */
+export function noteUntrackedRead(): void {
+  if (tracing) untracked = true;
+}
+
 function add(map: Map<string, Set<string>>, key: string, value: string) {
   const values = map.get(key) ?? new Set();
   values.add(value);
@@ -74,5 +93,12 @@ export function takeFileReads(): FileReads {
     map.clear();
     return taken;
   };
-  return { hashes: take(readHashes), resolutions: take(resolutions) };
+  const reads: FileReads = {
+    hashes: take(readHashes),
+    resolutions: take(resolutions),
+    typeImports: take(typeImports),
+    ...(untracked && { untracked: true as const }),
+  };
+  untracked = false;
+  return reads;
 }

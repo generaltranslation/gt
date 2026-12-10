@@ -56,6 +56,9 @@ const DECLARATION_FILE = /\.d\.[cm]?ts$/;
 /** Declares types for files that do not import it: a script, or a module that augments others. */
 const AMBIENT_DECLARATION = /\bdeclare\s+(?:global|module|namespace)\b/;
 const MODULE_SYNTAX = /^\s*(?:import|export)\b/m;
+const COMMONJS_SYNTAX = /\b(?:module\.exports|exports\.\w|require\s*\()/;
+/** In a config whose program includes JavaScript files. */
+const INCLUDES_JS = /"(?:allowJs|checkJs)"\s*:\s*true/;
 const LOCKFILES = [
   'pnpm-lock.yaml',
   'package-lock.json',
@@ -68,8 +71,9 @@ const TSCONFIG_EXTENDS = /"extends"\s*:\s*(\[[^\]]*\]|"[^"]*")/;
 /**
  * The files whose content changes how every file resolves or types: the
  * tsconfig and jsconfig files with what they extend, package.json and
- * lockfiles, declaration files, and TypeScript files that declare types for
- * files that do not import them.
+ * lockfiles, declaration files, and TypeScript files, or JavaScript files
+ * where a config includes them, that declare types for files that do not
+ * import them.
  */
 function projectInputs(files: SourceFiles): string[] {
   const cwd = process.cwd();
@@ -80,20 +84,6 @@ function projectInputs(files: SourceFiles): string[] {
     { cwd, absolute: true, ignore }
   )) {
     inputs.add(file);
-  }
-  for (const file of fg.sync('**/*.{ts,tsx,mts,cts}', {
-    cwd,
-    absolute: true,
-    ignore,
-  })) {
-    const code = files.read(file)?.code ?? '';
-    if (
-      DECLARATION_FILE.test(file) ||
-      AMBIENT_DECLARATION.test(code) ||
-      !MODULE_SYNTAX.test(code)
-    ) {
-      inputs.add(file);
-    }
   }
   for (let dir = cwd; ; dir = path.dirname(dir)) {
     for (const name of ['tsconfig.json', 'jsconfig.json', 'package.json']) {
@@ -106,7 +96,9 @@ function projectInputs(files: SourceFiles): string[] {
     }
     if (path.dirname(dir) === dir) break;
   }
-  const configs = [...inputs].filter((file) => file.endsWith('config.json'));
+  const configs = [...inputs].filter((file) =>
+    /^[tj]sconfig.*\.json$/.test(path.basename(file))
+  );
   while (configs.length) {
     const config = configs.pop()!;
     const extended = TSCONFIG_EXTENDS.exec(files.read(config)?.code ?? '');
@@ -125,6 +117,27 @@ function projectInputs(files: SourceFiles): string[] {
         inputs.add(withExtension);
         configs.push(withExtension);
       }
+    }
+  }
+  const readsJs = [...inputs].some(
+    (file) =>
+      path.basename(file).startsWith('jsconfig') ||
+      INCLUDES_JS.test(files.read(file)?.code ?? '')
+  );
+  const sources = readsJs
+    ? '**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'
+    : '**/*.{ts,tsx,mts,cts}';
+  for (const file of fg.sync(sources, { cwd, absolute: true, ignore })) {
+    const code = files.read(file)?.code ?? '';
+    const script = !MODULE_SYNTAX.test(code);
+    if (
+      /\.[cm]?jsx?$/.test(file)
+        ? script && !COMMONJS_SYNTAX.test(code)
+        : DECLARATION_FILE.test(file) ||
+          AMBIENT_DECLARATION.test(code) ||
+          script
+    ) {
+      inputs.add(file);
     }
   }
   return [...inputs];
@@ -154,7 +167,12 @@ const RESOLVED_EXTENSIONS = [
   '.cts',
   '.mjs',
   '.cjs',
+  '.d.ts',
+  '.d.mts',
+  '.d.cts',
 ];
+/** A file's extension, both parts of a declaration file's. */
+const EXTENSION = /(?:\.d)?\.[cm]?ts$|\.[^.]*$/;
 
 export type FileImports = {
   /** The project files the file imports, as lockfile paths. */
@@ -165,6 +183,12 @@ export type FileImports = {
   probes?: string[];
   /** The files that could take the place of an import or a probe, if any exist. */
   shadows?: string;
+};
+
+/** What a scan found a file imports: specifiers it resolved, and files TypeScript resolved imports to. */
+export type ScannedImports = {
+  resolved: readonly string[];
+  targets: readonly string[];
 };
 
 type PathsConfig = { baseUrl: string; patterns: [string, string[]][] } | null;
@@ -188,7 +212,7 @@ export class ImportGraph {
   importsOf(
     file: string,
     named: ImportSpecifiers | undefined,
-    resolved: readonly string[] = []
+    { resolved, targets }: ScannedImports
   ): FileImports | undefined {
     const source = this.files.read(file);
     if (!source) return;
@@ -208,7 +232,8 @@ export class ImportGraph {
     const found = this.resolveAll(
       file,
       [...(specifiers?.specifiers ?? []), ...resolved],
-      specifiers?.references ?? []
+      specifiers?.references ?? [],
+      targets
     );
     return {
       ...found,
@@ -216,14 +241,14 @@ export class ImportGraph {
     };
   }
 
-  /** `imports` with what `resolved`, specifiers of `file` its scan resolved, add. */
-  withResolved(
+  /** `imports` with what the scan of `file` found it imports. */
+  withScanned(
     file: string,
     imports: FileImports,
-    resolved: readonly string[]
+    { resolved, targets }: ScannedImports
   ): FileImports {
-    if (!resolved.length) return imports;
-    const found = this.resolveAll(file, resolved, []);
+    if (!resolved.length && !targets.length) return imports;
+    const found = this.resolveAll(file, resolved, [], targets);
     const merged = {
       imports: union(imports.imports, found.imports),
       unresolved: union(imports.unresolved, found.unresolved),
@@ -240,12 +265,16 @@ export class ImportGraph {
   private resolveAll(
     file: string,
     specifiers: readonly string[],
-    references: readonly string[]
+    references: readonly string[],
+    targets: readonly string[]
   ): Omit<FileImports, 'shadows'> {
     const imports = new Set<string>();
     const unresolved = new Set<string>();
     const probes = new Set<string>();
-    const targets = [
+    for (const target of targets) {
+      if (this.isProjectFile(target)) imports.add(toLockPath(target));
+    }
+    const resolutions = [
       ...[...new Set(specifiers)].map((specifier) => {
         for (const probe of this.probesOf(file, specifier)) {
           probes.add(toLockPath(probe));
@@ -257,12 +286,12 @@ export class ImportGraph {
           [specifier, this.resolveReference(file, specifier), true] as const
       ),
     ];
-    for (const [specifier, target, reference] of targets) {
+    for (const [specifier, target, reference] of resolutions) {
       if (target === null) {
         unresolved.add(
           reference ? `${REFERENCE_PREFIX}${specifier}` : specifier
         );
-      } else if (target && SOURCE_FILE.test(target)) {
+      } else if (target) {
         imports.add(toLockPath(target));
       }
     }
@@ -329,10 +358,15 @@ export class ImportGraph {
     }
     const target = this.resolved.get(key) ?? null;
     if (target === null) return null;
-    return path.isAbsolute(target) &&
+    return this.isProjectFile(target) ? target : undefined;
+  }
+
+  private isProjectFile(target: string): boolean {
+    return (
+      path.isAbsolute(target) &&
+      SOURCE_FILE.test(target) &&
       !target.split(path.sep).includes('node_modules')
-      ? target
-      : undefined;
+    );
   }
 
   private resolveReference(file: string, specifier: string): string | null {
@@ -394,7 +428,7 @@ export class ImportGraph {
   private candidates(target: string, self = false): string[] {
     const dir = path.dirname(target);
     const base = path.basename(target);
-    const stem = base.slice(0, base.length - path.extname(base).length);
+    const stem = base.replace(EXTENSION, '');
     if (!this.listings.has(dir)) {
       let names: string[] = [];
       try {

@@ -160,6 +160,8 @@ export class ExtractionCache {
   private readonly readHashes = new Map<string, Set<string>>();
   /** By file: the specifiers the scans resolved from it. */
   private readonly resolutions = new Map<string, Set<string>>();
+  /** By file: the files TypeScript resolved its imports to. */
+  private readonly typeImports = new Map<string, Set<string>>();
   /** By file: the specifiers named in the files this run scanned. */
   private readonly specifiers = new Map<string, ImportSpecifiers>();
   private readonly warningsFor = hashText(
@@ -274,6 +276,7 @@ export class ExtractionCache {
     for (const result of results) {
       addAll(this.readHashes, result.reads?.hashes);
       addAll(this.resolutions, result.reads?.resolutions);
+      addAll(this.typeImports, result.reads?.typeImports);
       for (const [file, specifiers] of Object.entries(result.imports ?? {})) {
         this.specifiers.set(path.resolve(file), specifiers);
       }
@@ -510,6 +513,7 @@ export class ExtractionCache {
         : entryHash!;
     });
     let closure: string | undefined;
+    if (result.reads?.untracked) return;
     if (result.crossFile) {
       try {
         closure = this.trackImports(key);
@@ -555,21 +559,20 @@ export class ExtractionCache {
       if (this.next.get(file)?.imports) continue;
       const absolute = path.resolve(fromLockPath(file));
       const hash = this.files.read(absolute)?.hash;
-      const resolved = [...(this.resolutions.get(absolute) ?? [])];
+      const scanned = {
+        resolved: [...(this.resolutions.get(absolute) ?? [])],
+        targets: [...(this.typeImports.get(absolute) ?? [])],
+      };
       const previous = this.previous[file];
       const imports =
         previous?.imports &&
         !this.specifiers.has(absolute) &&
         this.isUnchanged(file)
-          ? this.graph.withResolved(
-              absolute,
-              importsOfRecord(previous),
-              resolved
-            )
+          ? this.graph.withScanned(absolute, importsOfRecord(previous), scanned)
           : this.graph.importsOf(
               absolute,
               this.specifiers.get(absolute),
-              resolved
+              scanned
             );
       if (!hash || !imports) return undefined;
       this.merge(file, { hash, ...importsOfRecord(imports) });

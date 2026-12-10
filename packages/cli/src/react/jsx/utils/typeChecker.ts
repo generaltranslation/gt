@@ -5,7 +5,10 @@ import { pathToFileURL } from 'node:url';
 import {
   isTracingReads,
   noteCrossFileRead,
+  noteResolution,
   noteSourceText,
+  noteTypeImport,
+  noteUntrackedRead,
 } from './crossFileReads.js';
 
 /**
@@ -179,6 +182,8 @@ function getTypeAt(
       }
     );
   }
+  // The compiler process does not say which files a type comes from.
+  noteUntrackedRead();
   try {
     return (
       getNativeType(typescript, fileName, start, end) ?? {
@@ -299,6 +304,9 @@ function getClassicType(
 ): CheckedType | undefined {
   const program = getProgram(ts, fileName);
   const sourceFile = program.getSourceFile(fileName);
+  if (sourceFile && isTracingReads()) {
+    noteTypeDependencies(ts, program, sourceFile);
+  }
   const node = sourceFile && findNode(ts, sourceFile, start, end);
   if (!node) return;
   const checker = program.getTypeChecker();
@@ -422,6 +430,82 @@ function createProgram(
     }
   }
   return program;
+}
+
+/** The parts of the program that TypeScript does not type publicly. */
+type ProgramInternals = {
+  forEachResolvedModule?: (
+    callback: (
+      resolution: {
+        resolvedModule?: { resolvedFileName: string };
+      },
+      specifier: string
+    ) => void,
+    file: TS.SourceFile
+  ) => void;
+};
+
+function augmentsModules(file: TS.SourceFile): boolean {
+  const { moduleAugmentations } = file as { moduleAugmentations?: unknown };
+  return !Array.isArray(moduleAugmentations) || moduleAugmentations.length > 0;
+}
+
+/** By program, the files whose imports were recorded and the files that declare types for every file. */
+const tracedPrograms = new WeakMap<
+  TS.Program,
+  { files: Set<TS.SourceFile>; globals: string[] }
+>();
+
+/**
+ * Records the files types in `sourceFile` can come from as the program
+ * resolves them: what it imports, directly or not, and the scripts and
+ * module augmentations that declare types for every file.
+ */
+function noteTypeDependencies(
+  ts: typeof TS,
+  program: TS.Program,
+  sourceFile: TS.SourceFile
+): void {
+  const internals = program as TS.Program & ProgramInternals;
+  if (typeof internals.forEachResolvedModule !== 'function') {
+    noteUntrackedRead();
+    return;
+  }
+  const isProjectFile = (file: TS.SourceFile) =>
+    !program.isSourceFileFromExternalLibrary(file) &&
+    !program.isSourceFileDefaultLibrary(file);
+  let traced = tracedPrograms.get(program);
+  if (!traced) {
+    traced = {
+      files: new Set(),
+      globals: program
+        .getSourceFiles()
+        .filter(
+          (file) =>
+            isProjectFile(file) &&
+            (!ts.isExternalModule(file) || augmentsModules(file))
+        )
+        .map((file) => file.fileName),
+    };
+    tracedPrograms.set(program, traced);
+  }
+  for (const global of traced.globals) {
+    noteTypeImport(sourceFile.fileName, global);
+  }
+  const queue = [sourceFile];
+  for (const file of queue) {
+    if (traced.files.has(file)) continue;
+    traced.files.add(file);
+    internals.forEachResolvedModule(({ resolvedModule }, specifier) => {
+      noteResolution(file.fileName, specifier);
+      const target =
+        resolvedModule &&
+        program.getSourceFile(resolvedModule.resolvedFileName);
+      if (!target || !isProjectFile(target)) return;
+      noteTypeImport(file.fileName, target.fileName);
+      queue.push(target);
+    }, file);
+  }
 }
 
 /** The files of a program whose text was recorded, which a fallback program shares with the next one. */

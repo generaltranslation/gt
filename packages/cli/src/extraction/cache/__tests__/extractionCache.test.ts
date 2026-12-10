@@ -757,6 +757,72 @@ describe('the imports a cached file depends on', () => {
   });
 });
 
+describe('the types a cached file reads', () => {
+  const derivePage = (role: string, imports: string) =>
+    fixture['src/derivePage.tsx']!.replace(
+      "import type { Role } from './types';\n",
+      imports
+    ).replace('role: Role', `role: ${role}`);
+  const tsconfigWithJs = JSON.stringify({
+    ...JSON.parse(tsconfig()),
+    compilerOptions: {
+      ...JSON.parse(tsconfig()).compilerOptions,
+      allowJs: true,
+    },
+  });
+
+  it.each([
+    [
+      'from the file TypeScript resolves an import to',
+      {
+        'src/roles.ts': "export type Role = 'admin' | 'member';\n",
+        'src/roles.js': 'export const roles = [];\n',
+        'src/derivePage.tsx': derivePage(
+          'Role',
+          "import type { Role } from './roles.js';\n"
+        ),
+      },
+      'src/roles.ts',
+    ],
+    [
+      'from a script that declares them for every file',
+      {
+        'tsconfig.json': tsconfigWithJs,
+        'src/globals.js': "/** @typedef {'admin' | 'member'} GlobalRole */\n",
+        'src/derivePage.tsx': derivePage('GlobalRole', ''),
+      },
+      'src/globals.js',
+    ],
+    [
+      'from a script added since',
+      {
+        'tsconfig.json': tsconfigWithJs,
+        'src/derivePage.tsx': derivePage('GlobalRole', ''),
+      },
+      'src/globals.js',
+    ],
+  ])('change when they change %s', async (_name, files, edited) => {
+    await inProject(
+      {
+        'gt.d.ts': fixture['gt.d.ts']!,
+        'tsconfig.json': tsconfig(),
+        ...files,
+      },
+      async () => {
+        const { warm } = await expectCachedEqualsCold(() =>
+          fs.writeFileSync(
+            edited,
+            edited.endsWith('.js')
+              ? "/** @typedef {'admin' | 'owner'} GlobalRole */\n"
+              : "export type Role = 'admin' | 'owner';\n"
+          )
+        );
+        expect(warm.scanned).toContain('src/derivePage.tsx');
+      }
+    );
+  });
+});
+
 describe('extraction cache bookkeeping', () => {
   const helper = fixture['src/helper.ts']!;
 
