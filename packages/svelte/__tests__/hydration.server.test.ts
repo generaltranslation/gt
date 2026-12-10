@@ -9,6 +9,7 @@ import {
 } from '../src/runtime/config';
 import Greeting from './fixtures/Greeting.svelte';
 import Harness from './fixtures/Harness.svelte';
+import Strings from './fixtures/Strings.svelte';
 import { hashOf, setupGT, withoutComments } from './helpers';
 
 const greetingHash = hashOf('Greeting.svelte');
@@ -194,6 +195,18 @@ describe('<GTProvider> translations on the server', () => {
     await loadTranslations('fr');
     // The first request renders, and sends the browser, what it loaded.
     expect(html(first)).toBe('Bonjour <b class="x" title="Bold">Ada</b>');
+  });
+
+  it('renders the strings a request changed after loading them', async () => {
+    const { hashSource } = await import('generaltranslation/id');
+    const hello = hashSource({ source: 'Hello, {name}!', dataFormat: 'ICU' });
+    setupGT({ fr: { [hello]: 'Bonjour, {name} !' } });
+    const gt = await loadTranslations('fr');
+    gt.translations[hello] = 'Salut, {name} !';
+    const body = render(Harness, {
+      props: { component: Strings, ...gt } as never,
+    }).body;
+    expect(withoutComments(body)).toContain('<p class="gt">Salut, Ada !</p>');
   });
 
   it('adds translations again after other translations replaced them', () => {

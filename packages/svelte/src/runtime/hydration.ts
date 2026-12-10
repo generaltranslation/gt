@@ -24,6 +24,8 @@ export function rememberCachedTranslations(
   locale: string,
   translations: Translations
 ): void {
+  // Strings are cheap to add back, and the request may have changed them.
+  if (!hasObject(translations)) return;
   const cache = getI18nCache();
   const cached = cache.getCachedTranslationsVersion(locale);
   if (cached === undefined) return;
@@ -61,4 +63,12 @@ export function hasCachedTranslations(
     entry.version === (versions.get(locale) ?? 0) &&
     cache.getCachedTranslationsVersion(locale) === entry.cached
   );
+}
+
+function hasObject(translations: Translations): boolean {
+  for (const key in translations) {
+    const value = translations[key];
+    if (typeof value === 'object' && value !== null) return true;
+  }
+  return false;
 }
