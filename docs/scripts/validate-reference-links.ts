@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { mdxFromMarkdown } from 'mdast-util-mdx';
 import { mdxjs } from 'micromark-extension-mdxjs';
+import { parse as parseYaml } from 'yaml';
 
 const CONTENT_ROOT = resolve(import.meta.dirname, '..', '..');
 const CONTENT_DIRECTORIES = ['docs'];
@@ -109,19 +110,20 @@ function readFrontmatterTitle(source: string): string | null {
   const closing = closingMatch.exec(source);
   if (!closing) return null;
 
-  const titleMatch = source
-    .slice(0, closing.index)
-    .match(/^title:\s*(.+?)\s*$/m);
-  if (!titleMatch) return null;
-
-  const title = titleMatch[1].trim();
-  if (
-    (title.startsWith('"') && title.endsWith('"')) ||
-    (title.startsWith("'") && title.endsWith("'"))
-  ) {
-    return title.slice(1, -1);
+  let frontmatter: unknown;
+  try {
+    frontmatter = parseYaml(
+      source.slice(source.indexOf('\n') + 1, closing.index)
+    );
+  } catch {
+    // validate-docs-structure reports frontmatter that is not valid YAML.
+    return null;
   }
-  return title;
+  const title =
+    typeof frontmatter === 'object' && frontmatter !== null
+      ? Reflect.get(frontmatter, 'title')
+      : undefined;
+  return typeof title === 'string' ? title.trim() : null;
 }
 
 function pathToUrl(path: string): string {
@@ -584,7 +586,10 @@ export function findUnlinkedReferenceSymbols(
   walkInlineCode(tree, [], (node, ancestors) => {
     if (
       ancestors.some(
-        (ancestor) => ancestor.type === 'heading' || ancestor.type === 'link'
+        (ancestor) =>
+          ancestor.type === 'heading' ||
+          ancestor.type === 'link' ||
+          ancestor.type === 'linkReference'
       )
     ) {
       return;

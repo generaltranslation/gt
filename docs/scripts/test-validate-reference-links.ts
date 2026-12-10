@@ -151,6 +151,12 @@ const skippedCases = [
     source: '[`useGT()`](/docs/react/reference/hooks/use-gt)',
   },
   {
+    name: 'existing reference-style link',
+    path: 'docs/en-US/react/guides/example.mdx',
+    source:
+      '[`useGT()`][use-gt]\n\n[use-gt]: /docs/react/reference/hooks/use-gt\n',
+  },
+  {
     name: 'self-link',
     path: 'docs/en-US/react/reference/hooks/use-gt.mdx',
     source: 'Call `useGT()` in a component.',
