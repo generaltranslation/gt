@@ -84,12 +84,13 @@ class I18nCache<TranslationValue extends Content = Content> {
   >;
 
   /**
-   * The cache built from each table the loader returned: a loader that returns
-   * the same table again gets that cache back instead of another deep copy.
+   * The table a custom loader last returned for each locale, and the cache built
+   * from it: a loader that returns the same table again gets that cache back
+   * instead of another deep copy.
    */
-  private loadedFrom = new WeakMap<
-    object,
-    { locale: LocaleKey; cache: TranslationsCache<TranslationValue> }
+  private lastLoaded = new Map<
+    LocaleKey,
+    { table: unknown; cache: TranslationsCache<TranslationValue> }
   >();
 
   /**
@@ -122,9 +123,10 @@ class I18nCache<TranslationValue extends Content = Content> {
     };
 
     // Create cache miss handlers
+    const loadTranslationsType = getLoadTranslationsType(params);
     const loadTranslations = routeCreateTranslationLoader({
       loadTranslations: params.loadTranslations,
-      type: getLoadTranslationsType(params),
+      type: loadTranslationsType,
       remoteTranslationLoaderParams: {
         cacheUrl: params.cacheUrl,
         projectId: params.projectId,
@@ -153,11 +155,12 @@ class I18nCache<TranslationValue extends Content = Content> {
       ttl: this.config.cacheExpiryTime,
       load: async (locale) => {
         const loaded = await loadTranslations(locale);
-        const reused = loaded ? this.loadedFrom.get(loaded) : undefined;
-        if (reused?.locale === locale) return reused.cache;
+        const last = this.lastLoaded.get(locale);
+        if (loaded && last?.table === loaded) return last.cache;
         const cache = this.createTranslationsCache(locale, loaded);
-        if (typeof loaded === 'object' && loaded) {
-          this.loadedFrom.set(loaded, { locale, cache });
+        // The remote loaders parse a new table on every load, so holding theirs would only cost memory.
+        if (loadTranslationsType === 'custom') {
+          this.lastLoaded.set(locale, { table: loaded, cache });
         }
         return cache;
       },
