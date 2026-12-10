@@ -977,6 +977,40 @@ describe('a file added where TypeScript or an import finds it', () => {
       'app',
     ],
     [
+      'a file beside a directory import outside the project',
+      {
+        'app/gt.d.ts': fixture['gt.d.ts']!,
+        'app/tsconfig.json': tsconfig(),
+        'shared/index.ts': "export type Role = 'admin' | 'member';\n",
+        'app/src/derivePage.tsx': rolePage(
+          'Role',
+          "import type { Role } from '../../shared';\n"
+        ),
+      },
+      '../shared.ts',
+      "export type Role = 'admin' | 'owner';\n",
+      'app',
+    ],
+    [
+      'an earlier alias target beside a nested workspace in one checkout',
+      {
+        '.git': 'gitdir: elsewhere\n',
+        'app/pnpm-workspace.yaml': "packages:\n  - '.'\n",
+        'app/gt.d.ts': fixture['gt.d.ts']!,
+        'app/tsconfig.json': tsconfig({
+          '@roles': ['../shared/roles.ts', './src/fallback.ts'],
+        }),
+        'app/src/fallback.ts': "export type Role = 'admin' | 'member';\n",
+        'app/src/derivePage.tsx': rolePage(
+          'Role',
+          "import type { Role } from '@roles';\n"
+        ),
+      },
+      '../shared/roles.ts',
+      "export type Role = 'admin' | 'owner';\n",
+      'app',
+    ],
+    [
       'a file beside a dot directory whose package.json names its types',
       {
         'tsconfig.json': tsconfig(),

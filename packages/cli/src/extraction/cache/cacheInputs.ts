@@ -202,14 +202,17 @@ const isWithin = (dir: string, file: string) => {
   return !relative.startsWith('..') && !path.isAbsolute(relative);
 };
 
-/** The nearest directory holding `dir` that is a git repository or a workspace root. */
+/** The git checkout holding `dir`, or else the nearest workspace root, since a nested workspace can map imports to its checkout's other directories. */
 function repositoryRoot(dir: string, files: SourceFiles): string | undefined {
-  return ancestors(dir).find(
-    (ancestor) =>
-      fs.existsSync(path.join(ancestor, '.git')) ||
-      fs.existsSync(path.join(ancestor, 'pnpm-workspace.yaml')) ||
-      readJson5(files.read(path.join(ancestor, 'package.json'))?.code ?? '')
-        ?.workspaces !== undefined
+  const dirs = ancestors(dir);
+  return (
+    dirs.find((ancestor) => fs.existsSync(path.join(ancestor, '.git'))) ??
+    dirs.find(
+      (ancestor) =>
+        fs.existsSync(path.join(ancestor, 'pnpm-workspace.yaml')) ||
+        readJson5(files.read(path.join(ancestor, 'package.json'))?.code ?? '')
+          ?.workspaces !== undefined
+    )
   );
 }
 
@@ -344,6 +347,7 @@ export class FileSet {
     const cwd = process.cwd();
     const roots = new Set<string>();
     const shallowRoots = new Set<string>();
+    const levelRoots = new Set<string>();
     for (const key of imports) {
       const file = fromLockPath(key);
       if (isWithin(cwd, file)) {
@@ -365,6 +369,8 @@ export class FileSet {
             !isWithin(subtree, os.homedir()))
       ) {
         roots.add(subtree);
+        // A file beside the subtree, such as shared.ts beside shared/, can take over the import.
+        levelRoots.add(common);
       } else {
         shallowRoots.add(path.dirname(path.dirname(file)));
       }
@@ -373,6 +379,7 @@ export class FileSet {
       ...this.files,
       ...[...roots].flatMap((root) => this.glob(root)),
       ...[...shallowRoots].flatMap((root) => this.glob(root, 2)),
+      ...[...levelRoots].flatMap((root) => this.glob(root, 1)),
     ]);
     return hashText(JSON.stringify([...files].sort()));
   }
