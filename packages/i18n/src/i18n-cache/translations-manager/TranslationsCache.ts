@@ -109,7 +109,10 @@ export type TranslateMany = (
  *   locale parameter embedded if you wish to use the locale code.
  */
 export class TranslationsCache<TranslationValue extends Content> {
-  private cache: Record<Hash, TranslationValue>;
+  /** Shared with every cache built from the same loaded table, so never changed. */
+  private base: Readonly<Record<Hash, TranslationValue>>;
+  /** What this cache added to `base`, which takes precedence over it. */
+  private cache: Record<Hash, TranslationValue> = {};
   private pendingTranslations = new Map<Hash, Promise<TranslationValue>>();
   private queue: Array<QueueEntry<TranslationValue>> = [];
   private batchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -121,23 +124,21 @@ export class TranslationsCache<TranslationValue extends Content> {
   /**
    * Constructor
    * @param {Object} params - The parameters for the cache
-   * @param {Record<Hash, TranslationValue>} params.init - The initial cache
+   * @param {Record<Hash, TranslationValue>} params.base - The initial translations, which the cache reads and never changes
    * @param {Function} params.fallback - Get the fallback value for a cache miss
    */
   constructor({
-    init,
+    base,
     translateMany,
     onMiss,
     batchConfig,
   }: {
-    init: Record<Hash, TranslationValue> | null | undefined;
+    base: Readonly<Record<Hash, TranslationValue>>;
     translateMany: TranslateMany;
     batchConfig?: TranslationBatchConfig;
     onMiss?: TranslationsCacheMissCallback<TranslationValue>;
   }) {
-    // update() merges into this table, so it is a copy no caller holds, and
-    // gt-svelte tells a reloaded locale by its values being new objects.
-    this.cache = copyJson(init ?? {});
+    this.base = base;
     this.translateMany = translateMany;
     this.batchConfig = normalizeBatchConfig(batchConfig);
     this.onMiss = onMiss;
@@ -152,7 +153,7 @@ export class TranslationsCache<TranslationValue extends Content> {
     key: TranslationKey<T>
   ): T | undefined {
     const cacheKey = this.getCacheKey(key);
-    return this.cache[cacheKey] as T | undefined;
+    return (this.cache[cacheKey] ?? this.base[cacheKey]) as T | undefined;
   }
 
   /**
@@ -179,7 +180,7 @@ export class TranslationsCache<TranslationValue extends Content> {
   }
 
   public getInternalCache(): Record<Hash, TranslationValue> {
-    return copyJson(this.cache);
+    return Object.assign(copyJson(this.base), copyJson(this.cache));
   }
 
   private getCacheKey(key: TranslationKey<TranslationValue>): Hash {
@@ -202,7 +203,13 @@ export class TranslationsCache<TranslationValue extends Content> {
 
   /** Adds the entries of another cache that this one lacks. */
   public addMissing(other: TranslationsCache<TranslationValue>): void {
-    this.cache = Object.assign({}, other.cache, this.cache);
+    this.cache = Object.assign(
+      {},
+      other.base,
+      other.cache,
+      this.base,
+      this.cache
+    );
   }
 
   public update(translations: Record<Hash, TranslationValue>): void {

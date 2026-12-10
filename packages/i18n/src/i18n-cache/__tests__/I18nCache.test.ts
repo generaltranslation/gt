@@ -1001,7 +1001,7 @@ describe('I18nCache', () => {
       expect(newTable).not.toBe(loaded);
     });
 
-    it('caches runtime translations across reloads of the same table without changing it', async () => {
+    it('sends no runtime translation of an earlier load after a reload of the same table', async () => {
       const runtimeMessage = 'Runtime {name}';
       const table = { [expectedHash]: translatedString };
       translateMany.mockResolvedValue(
@@ -1015,18 +1015,44 @@ describe('I18nCache', () => {
       await settle(
         cache.lookupTranslationWithFallback('fr', runtimeMessage, icu)
       );
-      const reloaded = await cache.getLookupTranslation('fr');
 
-      expect(reloaded(runtimeMessage, icu)).toBe('Exécution {name}');
+      expect(await cache.loadTranslations('fr')).toEqual(table);
       expect(table).toEqual({ [expectedHash]: translatedString });
     });
 
-    it('finds nothing while a reload fails, then keeps runtime translations when the retry returns the same table', async () => {
-      const runtimeMessage = 'Runtime {name}';
+    it("restores the loader's translations after a snapshot replaced them, when the reload returns the same table", async () => {
       const table = { [expectedHash]: translatedString };
-      translateMany.mockResolvedValue(
-        translated({ [icuHash(runtimeMessage)]: 'Exécution {name}' })
-      );
+      const cache = createCache({
+        cacheExpiryTime: 60_000,
+        loadTranslations: vi.fn().mockResolvedValue(table),
+      });
+      await cache.loadTranslations('fr');
+
+      cache.updateTranslations({ fr: { [expectedHash]: 'Salut {name} !' } });
+      vi.advanceTimersByTime(60_001);
+
+      expect(await cache.loadTranslations('fr')).toEqual(table);
+    });
+
+    it('keeps the latest snapshot value of a key the loader omits, when the reload returns the same table', async () => {
+      const cache = createCache({
+        cacheExpiryTime: 60_000,
+        loadTranslations: vi
+          .fn()
+          .mockResolvedValue({ [expectedHash]: translatedString }),
+      });
+      await cache.loadTranslations('fr');
+      cache.updateTranslations({ fr: { snapshotOnly: 'old' } });
+      vi.advanceTimersByTime(60_001);
+
+      cache.updateTranslations({ fr: { snapshotOnly: 'new' } });
+      await cache.ensureTranslations('fr');
+
+      expect((await cache.loadTranslations('fr')).snapshotOnly).toBe('new');
+    });
+
+    it('finds nothing while a reload fails, then loads the same table again', async () => {
+      const table = { [expectedHash]: translatedString };
       const loadTranslations = vi
         .fn()
         .mockResolvedValueOnce(table)
@@ -1034,15 +1060,12 @@ describe('I18nCache', () => {
         .mockResolvedValue(table);
       const cache = createCache({ cacheExpiryTime: 0, loadTranslations });
 
-      await settle(
-        cache.lookupTranslationWithFallback('fr', runtimeMessage, icu)
-      );
+      await cache.getLookupTranslation('fr');
       const failed = await cache.getLookupTranslation('fr');
       const retried = await cache.getLookupTranslation('fr');
 
       expect(failed(message, lookupOptions)).toBeUndefined();
       expect(loadTranslations).toHaveBeenCalledTimes(3);
-      expect(retried(runtimeMessage, icu)).toBe('Exécution {name}');
       expect(retried(message, lookupOptions)).toBe(translatedString);
     });
 

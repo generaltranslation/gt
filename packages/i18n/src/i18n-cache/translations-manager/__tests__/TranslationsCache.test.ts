@@ -57,7 +57,7 @@ describe('TranslationsCache', () => {
   it('get() returns cached translation when init is pre-populated', () => {
     const { content, options, hash } = makeKey('Hello');
     const cache = new TranslationsCache({
-      init: { [hash]: 'Bonjour' },
+      base: { [hash]: 'Bonjour' },
       translateMany: mockTranslateMany,
     });
 
@@ -69,7 +69,7 @@ describe('TranslationsCache', () => {
   it('get() returns undefined on cache miss', () => {
     const { content, options } = makeKey('Hello');
     const cache = new TranslationsCache({
-      init: {},
+      base: {},
       translateMany: mockTranslateMany,
     });
 
@@ -84,7 +84,7 @@ describe('TranslationsCache', () => {
     );
 
     const cache = new TranslationsCache({
-      init: {},
+      base: {},
       translateMany: mockTranslateMany,
     });
 
@@ -104,7 +104,7 @@ describe('TranslationsCache', () => {
     );
 
     const cache = new TranslationsCache({
-      init: {},
+      base: {},
       translateMany: mockTranslateMany,
     });
 
@@ -129,7 +129,7 @@ describe('TranslationsCache', () => {
     } satisfies Content;
     const { options, hash } = makeKey(content, { $format: 'JSX' });
     const cache = new TranslationsCache({
-      init: { [hash]: cachedTranslation },
+      base: { [hash]: cachedTranslation },
       translateMany: mockTranslateMany,
     });
 
@@ -159,7 +159,7 @@ describe('TranslationsCache', () => {
         },
       });
     const cache = new TranslationsCache<string>({
-      init: { [held.hash]: 'Bonjour' },
+      base: { [held.hash]: 'Bonjour' },
       translateMany: mockTranslateMany,
     });
     tables.wrap = undefined;
@@ -185,7 +185,7 @@ describe('TranslationsCache', () => {
     );
 
     const cache = new TranslationsCache({
-      init: {},
+      base: {},
       translateMany: mockTranslateMany,
     });
 
@@ -216,7 +216,7 @@ describe('TranslationsCache', () => {
     );
 
     const cache = new TranslationsCache({
-      init: {},
+      base: {},
       translateMany: mockTranslateMany,
     });
 
@@ -241,7 +241,7 @@ describe('TranslationsCache', () => {
       ])
     );
     const intervalCache = new TranslationsCache({
-      init: {},
+      base: {},
       translateMany: mockTranslateMany,
       batchConfig: { batchInterval: 10 },
     });
@@ -266,7 +266,7 @@ describe('TranslationsCache', () => {
       ])
     );
     const sizeCache = new TranslationsCache({
-      init: {},
+      base: {},
       translateMany: mockTranslateMany,
       batchConfig: { maxBatchSize: 2 },
     });
@@ -296,7 +296,7 @@ describe('TranslationsCache', () => {
     );
 
     const intervalCache = new TranslationsCache({
-      init: {},
+      base: {},
       translateMany: mockTranslateMany,
       batchConfig: { batchInterval: 0 },
     });
@@ -320,7 +320,7 @@ describe('TranslationsCache', () => {
     );
 
     const sizeCache = new TranslationsCache({
-      init: {},
+      base: {},
       translateMany: mockTranslateMany,
       batchConfig: { maxBatchSize: 0.5, maxConcurrentRequests: 0.5 },
     });
@@ -345,7 +345,7 @@ describe('TranslationsCache', () => {
     );
 
     const cache = new TranslationsCache({
-      init: {},
+      base: {},
       translateMany: mockTranslateMany,
     });
 
@@ -370,7 +370,7 @@ describe('TranslationsCache', () => {
     mockTranslateMany.mockRejectedValue(new Error('API error'));
 
     const cache = new TranslationsCache({
-      init: {},
+      base: {},
       translateMany: mockTranslateMany,
     });
 
@@ -387,7 +387,7 @@ describe('TranslationsCache', () => {
     });
 
     const cache = new TranslationsCache({
-      init: {},
+      base: {},
       translateMany: mockTranslateMany,
     });
 
@@ -404,7 +404,7 @@ describe('TranslationsCache', () => {
     );
 
     const cache = new TranslationsCache({
-      init: {},
+      base: {},
       translateMany: mockTranslateMany,
     });
 
