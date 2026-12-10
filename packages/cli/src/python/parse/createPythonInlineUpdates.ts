@@ -20,7 +20,8 @@ import {
 export async function createPythonInlineUpdates(
   filePatterns: string[] | undefined,
   /** Receives each file that could not be fully parsed, a matched one or a module read for it: messages of its are missing from the updates. */
-  skippedFiles: string[]
+  skippedFiles: string[],
+  excludes: string[] = DEFAULT_PYTHON_SRC_EXCLUDES
 ): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
   const updates: Updates = [];
   const errors: string[] = [];
@@ -30,7 +31,7 @@ export async function createPythonInlineUpdates(
   const patterns = filePatterns || DEFAULT_PYTHON_SRC_PATTERNS;
   const files = matchFiles(process.cwd(), [
     ...patterns,
-    ...DEFAULT_PYTHON_SRC_EXCLUDES.map((p) => `!${p}`),
+    ...excludes.map((p) => `!${p}`),
   ]);
 
   startExtraction();
