@@ -414,7 +414,9 @@ describe('harvestHash', () => {
       Ada: 'Adele',
       Projects: 'Projets',
     };
-    expect([...collectMarkedTextIds(events)].sort()).toEqual([3, 7]);
+    expect([...collectMarkedTextIds(events)].sort((a, b) => a - b)).toEqual([
+      3, 7,
+    ]);
     return harvestHash(events, ['en', 'fr'], {
       source: 'en',
       loadTranslations: async () => dict,
@@ -436,7 +438,17 @@ describe('harvestHash', () => {
       // the same node gets re-added under a plain element
       mutation([{ node: text(7, 'Ada'), parentId: 5 }]),
     ];
-    expect([...collectMarkedTextIds(events)].sort()).toEqual([3, 7]);
+    expect([...collectMarkedTextIds(events)].sort((a, b) => a - b)).toEqual([
+      3, 7,
+    ]);
+    const dict: TranslationDict = { greet: null, Ada: 'Adele' };
+    return harvestHash(events, ['en', 'fr'], {
+      source: 'en',
+      loadTranslations: async () => dict,
+      hashMessage: (m: string) => m,
+    }).then((overlay) => {
+      expect(overlay.fr).toEqual({});
+    });
   });
 
   it('combines <T> content with bare gt() strings when hashMessage is given', () => {

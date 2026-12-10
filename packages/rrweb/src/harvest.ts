@@ -399,7 +399,16 @@ export async function harvestHash(
   const hashNodes = collectHashNodes(events);
   // Recorded text is only needed for the `gt()`-string lookup (hashMessage path).
   const recorded = opts.hashMessage ? collectRecordedText(events) : null;
-  const markedText = opts.hashMessage ? collectMarkedTextIds(events) : null;
+  // Text the bare-string fallback must leave alone: every text node of a marked `<T>`
+  // (variables, unchanged leaves and skipped entries too, not just the ones it translates),
+  // plus text added later under a marked ancestor, found via mutation parents. The same
+  // for every locale.
+  const covered = opts.hashMessage
+    ? new Set([
+        ...hashNodes.flatMap((node) => node.textNodes.map((t) => t.id)),
+        ...collectMarkedTextIds(events),
+      ])
+    : null;
   const overlay: LocaleTextOverlay = {};
   for (const target of targets) {
     let dict: TranslationDict | null = null;
@@ -414,13 +423,7 @@ export async function harvestHash(
     }
     // `<T>` content first (precise, wins), then fill bare `gt()` text.
     const bag = overlayFromDict(hashNodes, dict);
-    if (recorded && opts.hashMessage) {
-      // Include variables, unchanged leaves, and skipped marked entries, not just bag keys.
-      // Text added later under a marked ancestor is covered via mutation parents.
-      const covered = new Set([
-        ...hashNodes.flatMap((node) => node.textNodes.map((t) => t.id)),
-        ...(markedText ?? []),
-      ]);
+    if (recorded && covered && opts.hashMessage) {
       Object.assign(
         bag,
         stringOverlay(recorded, covered, dict, opts.hashMessage)
