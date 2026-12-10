@@ -21,7 +21,7 @@ export interface ClientMeta {}
 type Method = 'DELETE' | 'GET' | 'PATCH' | 'POST' | 'PUT';
 
 type RequestOptions<ThrowOnError extends boolean = boolean> = {
-  /** A plain value is sent as JSON; a string or bytes is sent as it is. */
+  /** A string or bytes is sent as it is. Anything else is sent as JSON, a `Blob` or a stream included. */
   body?: unknown;
   /** Added to the client's headers. A `null` value removes the client's header. */
   headers?: HeadersInit | Record<string, unknown>;
