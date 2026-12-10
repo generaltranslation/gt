@@ -6,11 +6,13 @@ import { defaultRuntimeApiUrl } from 'generaltranslation/internal';
  * - CUSTOM: use a custom runtime API URL
  * - DISABLED: no runtime API translation
  */
-export enum TranslationApiType {
-  GT = 'gt',
-  CUSTOM = 'custom',
-  DISABLED = 'disabled',
-}
+export const TranslationApiType = {
+  GT: 'gt',
+  CUSTOM: 'custom',
+  DISABLED: 'disabled',
+} as const;
+export type TranslationApiType =
+  (typeof TranslationApiType)[keyof typeof TranslationApiType];
 
 /**
  * Based on the configurtion return the runtime translation type

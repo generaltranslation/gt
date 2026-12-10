@@ -7,7 +7,7 @@ import {
   PLURAL_CONTROL_PROPS,
 } from '../../utils/constants/gt/constants';
 import { isPluralComponent } from '../../utils/constants/gt/helpers';
-import { OTHER_IDENTIFIERS_ENUM } from '../../utils/constants/other/constants';
+import { OTHER_IDENTIFIERS } from '../../utils/constants/other/constants';
 import { REACT_FUNTIONS } from '../../utils/constants/react/constants';
 import { isReactJsxFunction } from '../../utils/constants/resolveIdentifier/isReactJsxFunction';
 import {
@@ -357,11 +357,13 @@ function needsVarWrapping(exprPath: NodePath<t.Expression>): boolean {
     return false;
   }
   if (exprPath.isIdentifier()) {
-    return ![
-      OTHER_IDENTIFIERS_ENUM.UNDEFINED,
-      OTHER_IDENTIFIERS_ENUM.NAN,
-      OTHER_IDENTIFIERS_ENUM.INFINITY,
-    ].includes(exprPath.node.name as OTHER_IDENTIFIERS_ENUM);
+    return !(
+      [
+        OTHER_IDENTIFIERS.UNDEFINED,
+        OTHER_IDENTIFIERS.NAN,
+        OTHER_IDENTIFIERS.INFINITY,
+      ] as string[]
+    ).includes(exprPath.node.name);
   }
   if (exprPath.isCallExpression() && isJsxCallPath(exprPath)) {
     return false;

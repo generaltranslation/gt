@@ -8,12 +8,14 @@ import { defaultCacheUrl } from 'generaltranslation/internal';
  * - CUSTOM: use a custom translations loader
  * - DISABLED: no translations loading
  */
-export enum LoadTranslationsType {
-  GT_REMOTE = 'gt-remote',
-  REMOTE = 'remote',
-  CUSTOM = 'custom',
-  DISABLED = 'disabled',
-}
+export const LoadTranslationsType = {
+  GT_REMOTE: 'gt-remote',
+  REMOTE: 'remote',
+  CUSTOM: 'custom',
+  DISABLED: 'disabled',
+} as const;
+export type LoadTranslationsType =
+  (typeof LoadTranslationsType)[keyof typeof LoadTranslationsType];
 
 /**
  * Based on the configurtion return the load translations type

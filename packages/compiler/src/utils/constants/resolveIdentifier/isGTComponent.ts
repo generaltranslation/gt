@@ -42,14 +42,16 @@ export function isUserVariableComponent(
   firstArgPath: NodePath<t.Expression>
 ): boolean {
   const name = resolveFirstArgGTName(firstArgPath);
-  return [
-    GT_COMPONENT_TYPES.Var,
-    GT_COMPONENT_TYPES.Num,
-    GT_COMPONENT_TYPES.Currency,
-    GT_COMPONENT_TYPES.DateTime,
-    GT_COMPONENT_TYPES.RelativeTime,
-    GT_COMPONENT_TYPES.N,
-  ].includes((name ?? '') as GT_COMPONENT_TYPES);
+  return (
+    [
+      GT_COMPONENT_TYPES.Var,
+      GT_COMPONENT_TYPES.Num,
+      GT_COMPONENT_TYPES.Currency,
+      GT_COMPONENT_TYPES.DateTime,
+      GT_COMPONENT_TYPES.RelativeTime,
+      GT_COMPONENT_TYPES.N,
+    ] as string[]
+  ).includes(name ?? '');
 }
 
 /** Check if first arg is Select, Plural or Ordinal */

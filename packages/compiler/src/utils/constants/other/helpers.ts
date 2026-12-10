@@ -9,7 +9,7 @@ import {
  * Checks if the string is an other identifier
  */
 export function isOtherIdentifier(name: string): name is OtherIdentifier {
-  return OTHER_IDENTIFIERS.includes(name as OtherIdentifier);
+  return Object.values(OTHER_IDENTIFIERS).includes(name as OtherIdentifier);
 }
 
 /**

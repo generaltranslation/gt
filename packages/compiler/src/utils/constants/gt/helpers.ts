@@ -24,11 +24,13 @@ export function isGTComponent(name: string): name is GT_COMPONENT_TYPES {
  */
 export function isTranslationComponent(
   name: string
-): name is GT_COMPONENT_TYPES.T {
-  return [
-    GT_COMPONENT_TYPES.T,
-    GT_COMPONENT_TYPES.GtInternalTranslateJsx,
-  ].includes(name as GT_COMPONENT_TYPES);
+): name is typeof GT_COMPONENT_TYPES.T {
+  return (
+    [
+      GT_COMPONENT_TYPES.T,
+      GT_COMPONENT_TYPES.GtInternalTranslateJsx,
+    ] as string[]
+  ).includes(name);
 }
 
 /**
