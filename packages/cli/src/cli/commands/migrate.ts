@@ -294,7 +294,7 @@ export async function handleMigrate(
     // A seed can no longer become the previous version of a version that exists.
     if (current?.status === 'found') {
       logger.info(
-        'This version of your messages is already uploaded, so there is nothing to migrate. Run `gt translate` to translate it.'
+        'This version of your messages is already uploaded, so there is nothing to migrate. Run `gt translate` if it is not translated yet.'
       );
       return migration;
     }
@@ -476,7 +476,7 @@ function logMigration(migration: CatalogMigration, total: number): void {
         createDiagnosticMessage({
           source: 'gt',
           severity: 'Warning',
-          whatHappened: `${result.rejected.length} previous ${locale} translation(s) cannot be carried over, so they are translated again`,
+          whatHappened: `${result.rejected.length} previous ${locale} translation(s) cannot be carried over`,
           details: result.rejected.map(
             ({ hash, reason }) => `${hash}: ${reason}`
           ),
