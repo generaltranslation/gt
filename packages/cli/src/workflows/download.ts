@@ -97,66 +97,56 @@ export async function runDownloadWorkflow({
     skipped: new Map<string, FileProperties>(),
   };
 
-  // Step 1: Poll translation jobs if jobData exists
+  // Step 1: Poll translation jobs, or the staged files when there are no jobs
   let pollTimedOut = false;
-  if (jobData) {
-    const pollStep = new PollTranslationJobsStep(api, inlineLibrary);
-    const pollResult = await pollStep.run({
-      fileTracker,
-      fileQueryData,
-      jobData,
-      timeoutDuration,
-      forceRetranslation,
-    });
+  const pollStep = new PollTranslationJobsStep(api, inlineLibrary);
+  const pollResult = await pollStep.run({
+    fileTracker,
+    fileQueryData,
+    jobData,
+    timeoutDuration,
+    forceRetranslation,
+  });
 
-    if (pollResult.fileTracker.failed.size > 0) {
-      const failures: string[] = [];
-      for (const [, value] of pollResult.fileTracker.failed) {
-        const fileName =
-          value.fileName === TEMPLATE_FILE_NAME
-            ? `<${getInlineElementsLabel(inlineLibrary)}>`
-            : value.fileName;
-        const reason = createDiagnosticMessage({
-          whatHappened: `Failed to translate for locale ${value.locale}`,
-          details: value.failureReason,
-        });
-        failures.push(`- ${fileName}: ${reason}`);
-        recordWarning('failed_translation', fileName, reason);
-      }
-      const failureMessage = createDiagnosticMessage({
-        source: 'gt',
-        severity: 'Error',
-        whatHappened: `${pollResult.fileTracker.failed.size} file(s) failed to translate`,
-        details: `\n${failures.join('\n')}`,
+  if (pollResult.fileTracker.failed.size > 0) {
+    const failures: string[] = [];
+    for (const [, value] of pollResult.fileTracker.failed) {
+      const fileName =
+        value.fileName === TEMPLATE_FILE_NAME
+          ? `<${getInlineElementsLabel(inlineLibrary)}>`
+          : value.fileName;
+      const reason = createDiagnosticMessage({
+        whatHappened: `Failed to translate for locale ${value.locale}`,
+        details: value.failureReason,
       });
-      logger.error(failureMessage);
-
-      // If all files failed translation, exit early
-      if (pollResult.fileTracker.completed.size === 0) {
-        return false;
-      }
+      failures.push(`- ${fileName}: ${reason}`);
+      recordWarning('failed_translation', fileName, reason);
     }
+    const failureMessage = createDiagnosticMessage({
+      source: 'gt',
+      severity: 'Error',
+      whatHappened: `${pollResult.fileTracker.failed.size} file(s) failed to translate`,
+      details: `\n${failures.join('\n')}`,
+    });
+    logger.error(failureMessage);
 
-    // Even if polling timed out, still download whatever completed successfully
-    if (!pollResult.success) {
-      pollTimedOut = true;
-      if (pollResult.fileTracker.completed.size > 0) {
-        logger.warn(
-          chalk.yellow(
-            `Timed out, but ${pollResult.fileTracker.completed.size} translation(s) completed successfully. Downloading completed files...`
-          )
-        );
-      } else {
-        return false;
-      }
+    // If all files failed translation, exit early
+    if (pollResult.fileTracker.completed.size === 0) {
+      return false;
     }
-  } else {
-    for (const file of fileQueryData) {
-      // Staging - assume all files are completed
-      fileTracker.completed.set(
-        `${file.branchId}:${file.fileId}:${file.versionId}:${file.locale}`,
-        file
+  }
+
+  // Even if polling timed out, still download whatever completed successfully
+  if (!pollResult.success) {
+    pollTimedOut = true;
+    if (pollResult.fileTracker.completed.size > 0) {
+      logger.warn(
+        chalk.yellow(
+          `Timed out, but ${pollResult.fileTracker.completed.size} translation(s) completed successfully. Downloading completed files...`
+        )
       );
+    } else {
+      return false;
     }
   }
 
@@ -219,13 +209,20 @@ async function clearCompletedLocaleDirs({
 
   if (translatedFiles.size === 0) return;
 
+  const pendingFiles = new Set(
+    Array.from(fileTracker.inProgress.values())
+      .map((file) => resolveOutputPath(file.fileName, file.locale))
+      .filter((filePath): filePath is string => filePath !== null)
+  );
+
   const cwd = path.dirname(options.config);
 
   await clearLocaleDirs(
     translatedFiles,
     locales,
     options.options?.clearLocaleDirsExclude,
-    cwd
+    cwd,
+    pendingFiles
   );
 }
 
