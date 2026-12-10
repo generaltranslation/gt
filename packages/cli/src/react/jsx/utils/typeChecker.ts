@@ -1,4 +1,5 @@
 import type * as TS from 'typescript';
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -420,8 +421,7 @@ function createProgram(
     for (const sourceFile of program.getSourceFiles()) {
       if (
         notedSourceFiles.has(sourceFile) ||
-        program.isSourceFileFromExternalLibrary(sourceFile) ||
-        program.isSourceFileDefaultLibrary(sourceFile)
+        !isProjectFile(program, sourceFile)
       ) {
         continue;
       }
@@ -471,9 +471,6 @@ function noteTypeDependencies(
     noteUntrackedRead();
     return;
   }
-  const isProjectFile = (file: TS.SourceFile) =>
-    !program.isSourceFileFromExternalLibrary(file) &&
-    !program.isSourceFileDefaultLibrary(file);
   let traced = tracedPrograms.get(program);
   if (!traced) {
     traced = {
@@ -482,7 +479,7 @@ function noteTypeDependencies(
         .getSourceFiles()
         .filter(
           (file) =>
-            isProjectFile(file) &&
+            isProjectFile(program, file) &&
             (!ts.isExternalModule(file) || augmentsModules(file))
         ),
     };
@@ -500,7 +497,7 @@ function noteTypeDependencies(
       const target =
         resolvedModule &&
         program.getSourceFile(resolvedModule.resolvedFileName);
-      const projectFile = !!target && isProjectFile(target);
+      const projectFile = !!target && isProjectFile(program, target);
       // A package import changes only with an install, which the fingerprint covers.
       if (projectFile || specifier.startsWith('.')) {
         noteResolution(file.fileName, specifier);
@@ -509,6 +506,25 @@ function noteTypeDependencies(
       noteTypeImport(file.fileName, target.fileName);
       queue.push(target);
     }, file);
+  }
+}
+
+/**
+ * Whether a file of the program is the project's own source: a linked
+ * workspace package is, though TypeScript calls it external, while files
+ * that live in node_modules change only with an install, which the
+ * fingerprint covers.
+ */
+function isProjectFile(program: TS.Program, file: TS.SourceFile): boolean {
+  if (program.isSourceFileDefaultLibrary(file)) return false;
+  if (!program.isSourceFileFromExternalLibrary(file)) return true;
+  try {
+    return !fs
+      .realpathSync(file.fileName)
+      .split(/[\\/]/)
+      .includes('node_modules');
+  } catch {
+    return false;
   }
 }
 

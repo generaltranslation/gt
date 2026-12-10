@@ -969,6 +969,50 @@ describe('a file added where TypeScript or an import finds it', () => {
   );
 });
 
+describe('a linked workspace package', () => {
+  it('is read again when its source changes', async () => {
+    await inProject(
+      {
+        'gt.d.ts': fixture['gt.d.ts']!,
+        'tsconfig.json': JSON.stringify({
+          ...JSON.parse(tsconfig()),
+          compilerOptions: {
+            ...JSON.parse(tsconfig()).compilerOptions,
+            allowJs: true,
+            checkJs: true,
+          },
+        }),
+        'packages/shared-roles/package.json': JSON.stringify({
+          name: 'shared-roles',
+          types: './index.ts',
+        }),
+        'packages/shared-roles/index.ts':
+          "export type Role = 'admin' | 'member';\n",
+        'src/roles.js':
+          "/** @typedef {import('shared-roles').Role} SharedRole */\nexport {};\n",
+        'src/derivePage.tsx': fixture['src/derivePage.tsx']!.replace(
+          "import type { Role } from './types';",
+          "import type { SharedRole as Role } from './roles.js';"
+        ),
+      },
+      async () => {
+        fs.mkdirSync('node_modules');
+        fs.symlinkSync(
+          path.resolve('packages/shared-roles'),
+          'node_modules/shared-roles'
+        );
+        const { warm } = await expectCachedEqualsCold(() =>
+          fs.writeFileSync(
+            'packages/shared-roles/index.ts',
+            "export type Role = 'admin' | 'owner';\n"
+          )
+        );
+        expect(warm.scanned).toEqual(['src/derivePage.tsx']);
+      }
+    );
+  });
+});
+
 describe('extraction cache bookkeeping', () => {
   const helper = fixture['src/helper.ts']!;
 
