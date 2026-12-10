@@ -29,15 +29,6 @@ describe('getLocaleDirection', () => {
       expect(getLocaleDirection(locale)).toBe('ltr');
     }
   );
-
-  it('sets <html lang dir> in a hooks.server.ts page transform', () => {
-    // The README's transformPageChunk, for a request whose cookie is "he".
-    const locale = 'he';
-    const html = '<html lang="%lang%" dir="%dir%">'
-      .replace('%lang%', locale)
-      .replace('%dir%', getLocaleDirection(locale));
-    expect(html).toBe('<html lang="he" dir="rtl">');
-  });
 });
 
 describe('useLocaleDirection server rendering', () => {

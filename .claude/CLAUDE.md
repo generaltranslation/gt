@@ -69,6 +69,7 @@ Turbo tasks: `build`, `test`, `lint`, `lint:fix`, `format`, `format:fix`, `trans
 - Test files: `*.test.ts` / `*.spec.ts` using Vitest.
 - Build outputs go to `dist/`. Change source files and rebuild instead of editing `dist/` directly.
 - Do not use default exports.
+- Do not use `enum`. When every use is in a typed position, write a string-literal union (`type TranslationApiType = 'gt' | 'custom' | 'disabled'`) and the literals themselves; it ships nothing. When the values are compared against untyped strings, iterated or checked for membership, declare an `as const` object and derive the union from it (`(typeof Libraries)[keyof typeof Libraries]`). Tests that cover a user's own enums are the exception.
 - Files directly in `packages/*/src/` are reserved for package entry points (the source of an `exports`, `main`, `module`, `types`, or `bin` entry in `package.json`, including files a `bin` shim imports). Put every other module in a subdirectory. `pnpm check:src-entry-points` (part of `pnpm lint`) enforces this.
 - The function returned by `useGT()` or `getGT()` is named `t` (`const t = useGT()`, `const t = await getGT()`), never `gt`, in code, tests, fixtures, examples and docs; a parameter or prop that receives it is `t` too.
 - Names follow `GLOSSARY.md`: read it before naming or renaming an identifier, option, type, file or diagnostic for what gets translated or how it is rendered (a message, its tree, formats, values, content), and use its term wherever it lists another under _Avoid_.

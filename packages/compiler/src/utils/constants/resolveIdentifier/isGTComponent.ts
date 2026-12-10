@@ -3,6 +3,15 @@ import * as t from '@babel/types';
 import { isGTImportSource, isPluralComponent } from '../gt/helpers';
 import { GT_COMPONENT_TYPES } from '../gt/constants';
 
+const USER_VARIABLE_COMPONENT_NAMES: ReadonlySet<string> = new Set([
+  GT_COMPONENT_TYPES.Var,
+  GT_COMPONENT_TYPES.Num,
+  GT_COMPONENT_TYPES.Currency,
+  GT_COMPONENT_TYPES.DateTime,
+  GT_COMPONENT_TYPES.RelativeTime,
+  GT_COMPONENT_TYPES.N,
+]);
+
 /**
  * Given a NodePath to the first argument of a jsx() call (the component identifier),
  * resolve it to its original imported name from a GT source.
@@ -42,14 +51,7 @@ export function isUserVariableComponent(
   firstArgPath: NodePath<t.Expression>
 ): boolean {
   const name = resolveFirstArgGTName(firstArgPath);
-  return [
-    GT_COMPONENT_TYPES.Var,
-    GT_COMPONENT_TYPES.Num,
-    GT_COMPONENT_TYPES.Currency,
-    GT_COMPONENT_TYPES.DateTime,
-    GT_COMPONENT_TYPES.RelativeTime,
-    GT_COMPONENT_TYPES.N,
-  ].includes((name ?? '') as GT_COMPONENT_TYPES);
+  return name !== null && USER_VARIABLE_COMPONENT_NAMES.has(name);
 }
 
 /** Check if first arg is Select, Plural or Ordinal */

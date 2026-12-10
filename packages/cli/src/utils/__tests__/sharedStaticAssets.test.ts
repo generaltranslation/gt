@@ -306,19 +306,37 @@ describe('processSharedStaticAssets', () => {
     const mdxFile = '/project/docs/api/index.mdx';
     const mdFile = '/project/docs/api/guide.md';
 
-    it('reads the MDX and MD files that exist', async () => {
+    it('points the MDX and MD files that exist at the moved asset', async () => {
       vi.mocked(fg.sync).mockReturnValue([ASSET]);
       existing(mdxFile, mdFile);
-      vi.mocked(fs.promises.readFile).mockResolvedValue(
-        '# Documentation\n\n![Image](./img/picture1.png)'
-      );
+      vi.mocked(fs.promises.readFile).mockImplementation((async (
+        file: string
+      ) => {
+        if (file === mdxFile)
+          return '# Reference\n\n![Image](img/picture1.png)';
+        if (file === mdFile) return '# Guide\n\n![Image](img/picture1.png)';
+        throw new Error(`Unexpected read: ${file}`);
+      }) as never);
 
       await processSharedStaticAssets(
         settingsWith(sharedConfig(), { mdx: [mdxFile], md: [mdFile] })
       );
 
-      expect(fs.promises.readFile).toHaveBeenCalledWith(mdxFile, 'utf8');
-      expect(fs.promises.readFile).toHaveBeenCalledWith(mdFile, 'utf8');
+      expect(vi.mocked(fs.promises.writeFile).mock.calls).toEqual(
+        expect.arrayContaining([
+          [
+            mdxFile,
+            '# Reference\n\n![Image](/shared/docs/api/img/picture1.png)',
+            'utf8',
+          ],
+          [
+            mdFile,
+            '# Guide\n\n![Image](/shared/docs/api/img/picture1.png)',
+            'utf8',
+          ],
+        ])
+      );
+      expect(fs.promises.writeFile).toHaveBeenCalledTimes(2);
     });
 
     it.each([

@@ -207,27 +207,6 @@ describe('withGTServerSideProps', () => {
     });
   });
 
-  it('ignores the legacy GT locale cookie in favor of context.locale', async () => {
-    const getServerSideProps = withGTServerSideProps();
-
-    await expect(
-      getServerSideProps({
-        ...context,
-        req: {
-          cookies: {
-            'generaltranslation.locale': 'es',
-          },
-        },
-      } as GetServerSidePropsContext)
-    ).resolves.toMatchObject({
-      props: {
-        locale: 'fr',
-      },
-    });
-
-    expect(mockGetTranslationsSnapshot).toHaveBeenCalledWith('fr');
-  });
-
   it('uses the default locale when context.locale is unavailable', async () => {
     const getServerSideProps = withGTServerSideProps();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

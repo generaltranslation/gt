@@ -103,7 +103,10 @@ describe('runtime translation requests', () => {
       },
     };
 
-    const result = await runtime.translateMany(sources, options);
+    const result = await runtime.translateMany(sources, {
+      ...options,
+      modelProvider: 'OPENAI',
+    });
 
     const [input, init] = fetchMock.mock.calls[0];
     const request = new Request(input, init);
@@ -118,7 +121,7 @@ describe('runtime translation requests', () => {
       requests: [sources.greeting],
       targetLocale: 'es',
       sourceLocale: 'en',
-      metadata: {},
+      metadata: { modelProvider: 'OPENAI' },
     });
     expect(result).toEqual({ greeting: { success: true, ...translated } });
   });
@@ -196,10 +199,12 @@ describe('runtime translation requests', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(4);
     for (const call of [0, 1, 2, 3]) {
-      expect(await requestBody(call)).toMatchObject({
+      const body = await requestBody(call);
+      expect(body).toMatchObject({
         sourceLocale: 'fr-FR',
         targetLocale: 'en-GB',
       });
+      expect(body.metadata).toEqual({});
     }
   });
 
@@ -389,25 +394,14 @@ describe('runtime translation requests', () => {
     const source: Content = ['Welcome ', { t: 'strong', c: ['John'] }];
 
     await runtime.translateMany(
-      [{ source, metadata: { dataFormat: 'JSX' } }],
+      [{ source, metadata: { id: 'custom-id', dataFormat: 'JSX' } }],
       options
     );
 
     expect((await requestBody()).requests[0]).toEqual({
-      source,
-      metadata: { dataFormat: 'JSX' },
+      source: ['Welcome ', { t: 'strong', c: ['John'] }],
+      metadata: { id: 'custom-id', dataFormat: 'JSX' },
     });
-  });
-
-  it('sends custom id metadata without using it to match results', async () => {
-    await runtime.translateMany(
-      [{ source: 'Hello', metadata: { id: 'custom-id', dataFormat: 'ICU' } }],
-      options
-    );
-
-    expect((await requestBody()).requests).toEqual([
-      { source: 'Hello', metadata: { id: 'custom-id', dataFormat: 'ICU' } },
-    ]);
   });
 
   it('sends a document apart from the same text without a file format', async () => {
@@ -571,12 +565,6 @@ describe('runtime translation requests', () => {
       'Bearer getter-key'
     );
     expect(reads).toBe(1);
-  });
-
-  it('sends only the model provider in request metadata', async () => {
-    await runtime.translateMany([], { ...options, modelProvider: 'OPENAI' });
-
-    expect((await requestBody()).metadata).toEqual({ modelProvider: 'OPENAI' });
   });
 
   it('propagates network errors', async () => {

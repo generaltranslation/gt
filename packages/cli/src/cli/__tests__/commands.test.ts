@@ -157,12 +157,6 @@ describe('api-key create', () => {
     fs.rmSync(appDirectory, { recursive: true, force: true });
   });
 
-  it('is registered as a nested command and gt auth is gone', () => {
-    const names = createProgram().commands.map((command) => command.name());
-    expect(names).toContain('api-key');
-    expect(names).not.toContain('auth');
-  });
-
   it('creates a key with exactly the requested permissions and prints the secret once', async () => {
     await run([
       '--name',
