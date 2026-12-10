@@ -197,8 +197,6 @@ const writeLockfile = (
       entries: [{ fileId: TEMPLATE_FILE_ID, versionId, translations }],
     })
   );
-const readLockfileJson = () =>
-  JSON.parse(fs.readFileSync(path.join(tempDir, 'gt-lock.json'), 'utf8'));
 
 beforeEach(() => {
   tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gt-migrate-command-'));
@@ -219,13 +217,9 @@ afterEach(() => {
 });
 
 describe('handleMigrate', () => {
-  it('downloads the pinned version, uploads the migrated translations and then writes them', async () => {
+  it('downloads the pinned version and uploads the migrated translations without writing translation files', async () => {
     const { queryFilesContent } = createProject();
-    vi.mocked(uploadMigration).mockImplementationOnce(async () => {
-      // Files are written only after the upload
-      expect(fs.existsSync(outputPath('fr'))).toBe(false);
-      return true;
-    });
+    writeOutput('fr', 'local fr');
     const migration = await handleMigrate(
       {} as never,
       createSettings(),
@@ -260,14 +254,12 @@ describe('handleMigrate', () => {
       de: serializeTranslations(migratedDe),
     });
     expect(branchData.currentBranch.id).toBe('branch-1');
-    // Written as `gt translate` downloads: sorted keys, 2-space indent
-    expect(readOutput('fr')).toBe(serializeTranslations(migratedFr));
-    expect(readOutput('de')).toBe(serializeTranslations(migratedDe));
+    expect(readOutput('fr')).toBe('local fr');
+    expect(fs.existsSync(outputPath('de'))).toBe(false);
   });
 
-  it('writes and uploads nothing when the current version is already uploaded', async () => {
+  it('uploads nothing when the current version is already uploaded', async () => {
     const { queryFiles } = createProject({ currentVersion: 'found' });
-    writeOutput('fr', '{"full":"translation"}');
     const info = vi.spyOn(logger, 'info');
     await handleMigrate({} as never, createSettings(), library);
     expect(queryFiles).toHaveBeenCalledWith([
@@ -281,10 +273,9 @@ describe('handleMigrate', () => {
       expect.stringContaining('already uploaded')
     );
     expect(uploadMigration).not.toHaveBeenCalled();
-    expect(readOutput('fr')).toBe('{"full":"translation"}');
   });
 
-  it('writes nothing when the upload failed', async () => {
+  it('reports no success when the upload failed', async () => {
     createProject();
     vi.mocked(uploadMigration).mockImplementationOnce(async () => {
       recordWarning('failed_upload', TEMPLATE_FILE_NAME, 'rejected');
@@ -293,7 +284,6 @@ describe('handleMigrate', () => {
     const success = vi.spyOn(logger, 'success');
     await handleMigrate({} as never, createSettings(), library);
     expect(success).not.toHaveBeenCalled();
-    expect(fs.existsSync(outputPath('fr'))).toBe(false);
   });
 
   it('uploads nothing when no previous translation can be carried', async () => {
@@ -324,20 +314,6 @@ describe('handleMigrate', () => {
     expect(uploadMigration).not.toHaveBeenCalled();
   });
 
-  it('writes nothing with --no-upload when no translation file is configured', async () => {
-    createProject();
-    const warn = vi.spyOn(logger, 'warn');
-    await handleMigrate(
-      { upload: false } as never,
-      createSettings({ files: undefined } as Partial<Settings>),
-      library
-    );
-    expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining('No local translation file path is configured')
-    );
-    expect(fs.existsSync(path.join(tempDir, 'public'))).toBe(false);
-  });
-
   it('migrates from the latest version on the server when nothing pins one', async () => {
     const { queryFilesContent } = createProject({
       head: { versionId: 'version-head', branchId: 'branch-main' },
@@ -361,7 +337,7 @@ describe('handleMigrate', () => {
     );
   });
 
-  it('replaces unsaved edits with the platform translations without --save-local', async () => {
+  it('migrates the downloaded translations over unsaved edits without --save-local', async () => {
     createProject();
     writeOutput(
       'fr',
@@ -374,31 +350,9 @@ describe('handleMigrate', () => {
         ),
       },
     });
-    const warn = vi.spyOn(logger, 'warn');
     await handleMigrate({} as never, createSettings(), library);
     expect(vi.mocked(uploadMigration).mock.calls[0][0].contents.fr).toBe(
       serializeTranslations(migratedFr)
-    );
-    expect(readOutput('fr')).toBe(serializeTranslations(migratedFr));
-    expect(warn).toHaveBeenCalledWith(
-      expect.stringMatching(
-        /replaced by the translations from the platform[\s\S]*fr\.json/
-      )
-    );
-  });
-
-  it('keeps a recorded translation file with unsaved edits it cannot read with --save-local', async () => {
-    createProject();
-    writeOutput('fr', 'edited fr');
-    writeLockfile('version-old', {
-      fr: { postProcessHash: hashStringSync('downloaded fr') },
-    });
-    const warn = vi.spyOn(logger, 'warn');
-    await handleMigrate({} as never, createSettings(saveLocal), library);
-    expect(uploadMigration).toHaveBeenCalled();
-    expect(readOutput('fr')).toBe('edited fr');
-    expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining('has changes that were not uploaded')
     );
   });
 
@@ -422,14 +376,9 @@ describe('handleMigrate', () => {
             : {},
       });
       await handleMigrate({} as never, createSettings(saveLocal), library);
-      const expected = serializeTranslations({
-        ...migratedFr,
-        [treeHash('Save')]: save,
-      });
       expect(vi.mocked(uploadMigration).mock.calls[0][0].contents.fr).toBe(
-        expected
+        serializeTranslations({ ...migratedFr, [treeHash('Save')]: save })
       );
-      expect(readOutput('fr')).toBe(expected);
     }
   );
 
@@ -446,14 +395,12 @@ describe('handleMigrate', () => {
     });
     await handleMigrate({} as never, createSettings(saveLocal), library);
     const { [treeHash('Save')]: _migratedSave, ...expected } = migratedFr;
-    const content = serializeTranslations(expected);
     expect(vi.mocked(uploadMigration).mock.calls[0][0].contents.fr).toBe(
-      content
+      serializeTranslations(expected)
     );
-    expect(readOutput('fr')).toBe(content);
   });
 
-  it.each([['[]'], ['null'], ['{"type":"GTJSON","data":null}']])(
+  it.each([['[]'], ['null'], ['{"type":"GTJSON","data":null}'], ['edited fr']])(
     'migrates the downloaded translations over an edited file holding %s',
     async (local) => {
       createProject();
@@ -469,39 +416,49 @@ describe('handleMigrate', () => {
       expect(vi.mocked(uploadMigration).mock.calls[0][0].contents.fr).toBe(
         serializeTranslations(migratedFr)
       );
-      expect(readOutput('fr')).toBe(local);
     }
   );
 
   it('does not take a file recorded for an older version as edits to the migrated one', async () => {
     createProject();
-    const older = serializeTranslations({
-      [icuHash('Save')]: legacyTranslations.fr[icuHash('Save')],
-    });
-    writeOutput('fr', older);
+    writeOutput(
+      'fr',
+      serializeTranslations({
+        [icuHash('Save')]: legacyTranslations.fr[icuHash('Save')],
+      })
+    );
     writeLockfile('version-older', { fr: {} });
     await handleMigrate({} as never, createSettings(saveLocal), library);
     expect(vi.mocked(uploadMigration).mock.calls[0][0].contents.fr).toBe(
       serializeTranslations(migratedFr)
     );
-    expect(readOutput('fr')).toBe(older);
   });
 
-  it('carries local edits from the gt-lock.json entry of the --from-branch branch', async () => {
+  const branchADownload = serializeTranslations({
+    ...legacyTranslations.fr,
+    [icuHash('Save')]: 'Sauvegarder',
+  });
+
+  it.each([
+    [
+      'carries local edits from the --from-branch entry of gt-lock.json',
+      {},
+      { ...migratedFr, [treeHash('Save')]: 'Sauvegarder' },
+    ],
+    [
+      'does not take a file gt-lock.json records as downloaded on another branch as edits',
+      { fr: { postProcessHash: hashStringSync(branchADownload) } },
+      migratedFr,
+    ],
+  ])('%s', async (_name, branchARecord, expected) => {
     createProject();
-    writeOutput(
-      'fr',
-      serializeTranslations({
-        ...legacyTranslations.fr,
-        [icuHash('Save')]: 'Sauvegarder',
-      })
-    );
+    writeOutput('fr', branchADownload);
     fs.writeFileSync(
       path.join(tempDir, 'gt-lock.json'),
       JSON.stringify({
         version: 1,
         entries: {
-          'branch-a': { [TEMPLATE_FILE_ID]: { 'version-a': {} } },
+          'branch-a': { [TEMPLATE_FILE_ID]: { 'version-a': branchARecord } },
           'branch-b': {
             [TEMPLATE_FILE_ID]: {
               'version-old': {
@@ -525,31 +482,20 @@ describe('handleMigrate', () => {
       library
     );
     expect(vi.mocked(uploadMigration).mock.calls[0][0].contents.fr).toBe(
-      serializeTranslations({
-        ...migratedFr,
-        [treeHash('Save')]: 'Sauvegarder',
-      })
+      serializeTranslations(expected)
     );
   });
 
-  it('keeps a carried file that changes while the migration uploads', async () => {
+  it('rejects a local edit that is not a string and carries the valid ones', async () => {
     createProject();
-    writeOutput('fr', serializeTranslations(legacyTranslations.fr));
-    vi.mocked(uploadMigration).mockImplementationOnce(async () => {
-      writeOutput('fr', 'saved during the upload');
-      return true;
-    });
-    await handleMigrate({} as never, createSettings(saveLocal), library);
-    expect(readOutput('fr')).toBe('saved during the upload');
-  });
-
-  it('keeps a previous translation file with an edit that cannot be carried', async () => {
-    createProject();
-    const edited = serializeTranslations({
-      ...legacyTranslations.fr,
-      [icuHash('Hello, {name}')]: 'Salut, {name}',
-    });
-    writeOutput('fr', edited);
+    writeOutput(
+      'fr',
+      serializeTranslations({
+        ...legacyTranslations.fr,
+        [icuHash('Save')]: 5,
+        [icuHash('Cancel', { context: 'button' })]: 'Annuler',
+      })
+    );
     writeLockfile('version-old', {
       fr: {
         postProcessHash: hashStringSync(
@@ -559,22 +505,52 @@ describe('handleMigrate', () => {
     });
     const warn = vi.spyOn(logger, 'warn');
     await handleMigrate({} as never, createSettings(saveLocal), library);
-    expect(readOutput('fr')).toBe(edited);
+    expect(vi.mocked(uploadMigration).mock.calls[0][0].contents).toEqual({
+      fr: serializeTranslations({
+        [treeHash('Cancel', { context: 'button' })]: 'Annuler',
+      }),
+      de: serializeTranslations(migratedDe),
+    });
     expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining('could not all be carried over')
+      expect.stringMatching(
+        new RegExp(
+          `1 previous fr translation\\(s\\) cannot be carried over[\\s\\S]*${treeHash('Save')}: the local translation of a string is not a string`
+        )
+      )
     );
   });
 
-  it('keeps a differing file whose gt-lock.json record has no hash', async () => {
+  it('warns about local edits to messages the migration does not carry', async () => {
     createProject();
-    writeOutput('fr', 'corrected fr');
-    writeLockfile('version-old', { fr: {} });
-    await handleMigrate(
-      { upload: false } as never,
-      createSettings(saveLocal),
-      library
+    writeOutput(
+      'fr',
+      serializeTranslations({
+        ...legacyTranslations.fr,
+        [icuHash('Save')]: 'Sauvegarder',
+        [icuHash('Hello, {name}')]: 'Salut, {name}',
+      })
     );
-    expect(readOutput('fr')).toBe('corrected fr');
+    writeLockfile('version-old', {
+      fr: {
+        postProcessHash: hashStringSync(
+          serializeTranslations(legacyTranslations.fr)
+        ),
+      },
+    });
+    const warn = vi.spyOn(logger, 'warn');
+    await handleMigrate({} as never, createSettings(saveLocal), library);
+    expect(vi.mocked(uploadMigration).mock.calls[0][0].contents.fr).toBe(
+      serializeTranslations({
+        ...migratedFr,
+        [treeHash('Save')]: 'Sauvegarder',
+      })
+    );
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining(
+        `${outputPath('fr')} has 1 edit(s) to messages that are translated again`
+      )
+    );
   });
 
   it('reports why the latest version could not be looked up', async () => {
@@ -624,95 +600,6 @@ describe('handleMigrate', () => {
     expect(Object.keys(migration?.matches ?? {})).toHaveLength(2);
     expect(fs.existsSync(path.join(tempDir, 'public'))).toBe(false);
     expect(uploadMigration).not.toHaveBeenCalled();
-  });
-
-  it('writes the files without uploading with --no-upload', async () => {
-    const { queryFiles } = createProject();
-    await handleMigrate(
-      { upload: false } as never,
-      createSettings(saveLocal),
-      library
-    );
-    expect(readOutput('fr')).toBe(serializeTranslations(migratedFr));
-    expect(queryFiles).not.toHaveBeenCalled();
-    expect(uploadMigration).not.toHaveBeenCalled();
-  });
-
-  it('keeps a file gt-lock.json records for the current version, and replaces one with unsaved edits', async () => {
-    createProject();
-    writeOutput('fr', 'current fr');
-    writeOutput('de', 'edited de');
-    writeLockfile('version-old', {
-      fr: { postProcessHash: hashStringSync('current fr') },
-      de: { postProcessHash: hashStringSync('downloaded de') },
-    });
-    const warn = vi.spyOn(logger, 'warn');
-    await handleMigrate({ upload: false } as never, createSettings(), library);
-    expect(readOutput('fr')).toBe(serializeTranslations(migratedFr));
-    expect(readOutput('de')).toBe(serializeTranslations(migratedDe));
-    expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining(outputPath('de'))
-    );
-
-    writeLockfile('version-new', {
-      fr: { postProcessHash: hashStringSync('current fr') },
-    });
-    writeOutput('fr', 'current fr');
-    await handleMigrate({ upload: false } as never, createSettings(), library);
-    expect(readOutput('fr')).toBe('current fr');
-  });
-
-  it('reports replacing edits to a file an earlier --no-upload run wrote', async () => {
-    createProject();
-    const settings = createSettings({ locales: ['fr'] } as Partial<Settings>);
-    await handleMigrate({ upload: false } as never, settings, library);
-    writeOutput('fr', 'corrected fr');
-    const warn = vi.spyOn(logger, 'warn');
-    await handleMigrate({ upload: false } as never, settings, library);
-    expect(readOutput('fr')).toBe(serializeTranslations(migratedFr));
-    expect(warn).toHaveBeenCalledWith(
-      expect.stringMatching(
-        /replaced by the translations from the platform[\s\S]*fr\.json/
-      )
-    );
-  });
-
-  it('keeps a file an earlier --no-upload run wrote and that was edited since with --save-local', async () => {
-    createProject();
-    const settings = createSettings({
-      locales: ['fr'],
-      ...saveLocal,
-    } as Partial<Settings>);
-    await handleMigrate({ upload: false } as never, settings, library);
-    expect(readOutput('fr')).toBe(serializeTranslations(migratedFr));
-
-    writeOutput('fr', 'corrected fr');
-    const warn = vi.spyOn(logger, 'warn');
-    await handleMigrate({ upload: false } as never, settings, library);
-    expect(readOutput('fr')).toBe('corrected fr');
-    expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining(
-        `${outputPath('fr')} has changes that were not uploaded`
-      )
-    );
-  });
-
-  it('drops the old version record of a file it rewrites from gt-lock.json', async () => {
-    createProject();
-    writeOutput('fr', 'downloaded fr');
-    writeLockfile('version-old', {
-      fr: { postProcessHash: hashStringSync('downloaded fr') },
-      de: { postProcessHash: hashStringSync('downloaded de') },
-    });
-    await handleMigrate(
-      { upload: false } as never,
-      createSettings({ locales: ['fr'] } as Partial<Settings>),
-      library
-    );
-    // `--save-local` would otherwise read the rewritten fr file as edits to version-old
-    expect(readLockfileJson().entries[0].translations).toEqual({
-      de: { postProcessHash: hashStringSync('downloaded de') },
-    });
   });
 
   it('does nothing when the messages did not change since the pinned version', async () => {

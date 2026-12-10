@@ -45,53 +45,39 @@ export async function downloadLegacyCatalog(
     return undefined;
   };
   const sourceContent = await read(source);
-  const sourceData =
-    sourceContent === undefined ? undefined : parseGtJson(sourceContent);
-  if (sourceData === undefined) return undefined;
-  const catalog: LegacyCatalog = { source: sourceData, translations: {} };
-  for (const [index, result] of translations.entries()) {
-    // The results follow the request, one translation per locale.
-    const locale = locales[index]!;
-    let content: string | undefined;
-    try {
-      content = await read(result);
-    } catch (error) {
-      logger.warn(
-        createUnreadableTranslationWarning(
-          locale,
-          formatDiagnosticErrorDetails(error)
-        )
-      );
-      continue;
-    }
-    if (content === undefined) continue;
-    const data = parseGtJson(content);
-    if (data === undefined) {
-      logger.warn(createUnreadableTranslationWarning(locale));
-    } else {
-      catalog.translations[locale] = data;
-    }
-  }
+  if (sourceContent === undefined) return undefined;
+  const catalog: LegacyCatalog = {
+    source: parseGtJson(sourceContent),
+    translations: {},
+  };
+  await Promise.all(
+    translations.map(async (result, index) => {
+      // The results follow the request, one translation per locale.
+      const locale = locales[index]!;
+      let content: string | undefined;
+      try {
+        content = await read(result);
+      } catch (error) {
+        logger.warn(
+          createUnreadableTranslationWarning(
+            locale,
+            formatDiagnosticErrorDetails(error)
+          )
+        );
+        return;
+      }
+      if (content !== undefined) {
+        catalog.translations[locale] = parseGtJson(content);
+      }
+    })
+  );
   return catalog;
 }
 
-/** Reads GTJSON content, flat or wrapped as `{ type: 'GTJSON', data }`, or undefined when it is not a JSON object. */
-export function parseGtJson(
-  content: string
-): Record<string, unknown> | undefined {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(content);
-  } catch {
-    return undefined;
-  }
-  if (!isRecord(parsed)) return undefined;
-  if (parsed.type === 'GTJSON') {
-    return isRecord(parsed.data) ? parsed.data : undefined;
-  }
-  return parsed;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+/** Reads GTJSON content, flat or wrapped as `{ type: 'GTJSON', data }`. */
+export function parseGtJson(content: string): Record<string, unknown> {
+  const parsed = JSON.parse(content) as Record<string, unknown>;
+  return parsed.type === 'GTJSON'
+    ? (parsed.data as Record<string, unknown>)
+    : parsed;
 }

@@ -57,18 +57,18 @@ describe('downloadLegacyCatalog', () => {
     ).toEqual({ source, translations: { fr } });
   });
 
-  it.each([
-    ['pending', { status: 'pending', data: null }],
-    ['not valid JSON', { status: 'ready', data: '{"a": ' }],
-  ])('leaves out a translation that is %s', async (_name, result) => {
-    const client = project([
-      { status: 'ready', data: JSON.stringify(source) },
-      result,
-    ]);
-    expect(
-      await downloadLegacyCatalog(client as never, { versionId: 'v' }, ['fr'])
-    ).toEqual({ source, translations: {} });
-  });
+  it.each([['pending', { status: 'pending', data: null }]])(
+    'leaves out a translation that is %s',
+    async (_name, result) => {
+      const client = project([
+        { status: 'ready', data: JSON.stringify(source) },
+        result,
+      ]);
+      expect(
+        await downloadLegacyCatalog(client as never, { versionId: 'v' }, ['fr'])
+      ).toEqual({ source, translations: {} });
+    }
+  );
 
   it('leaves out a translation whose download link fails', async () => {
     const client = {
@@ -87,32 +87,24 @@ describe('downloadLegacyCatalog', () => {
     ).toEqual({ source, translations: {} });
   });
 
-  it.each([
-    ['not found', { status: 'not_found' }],
-    ['not valid JSON', { status: 'ready', data: 'not json' }],
-  ])('is undefined when the source is %s', async (_name, result) => {
-    expect(
-      await downloadLegacyCatalog(
-        project([result]) as never,
-        { versionId: 'v' },
-        []
-      )
-    ).toBeUndefined();
-  });
+  it.each([['not found', { status: 'not_found' }]])(
+    'is undefined when the source is %s',
+    async (_name, result) => {
+      expect(
+        await downloadLegacyCatalog(
+          project([result]) as never,
+          { versionId: 'v' },
+          []
+        )
+      ).toBeUndefined();
+    }
+  );
 });
 
 describe('parseGtJson', () => {
   it.each([
     ['flat', '{"a":"Save"}', { a: 'Save' }],
     ['wrapped', '{"type":"GTJSON","data":{"a":"Save"}}', { a: 'Save' }],
-    ['not an object', '["Save"]', undefined],
-    ['null', 'null', undefined],
-    [
-      'a wrapper without a data object',
-      '{"type":"GTJSON","data":[]}',
-      undefined,
-    ],
-    ['not JSON', '{', undefined],
   ])('reads %s content', (_name, content, expected) => {
     expect(parseGtJson(content)).toEqual(expected);
   });

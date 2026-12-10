@@ -62,7 +62,7 @@ export function attachMigrateFlags(command: Command, sourceHelp?: string) {
         )
         .option(
           '--dry-run',
-          'Download and report what would be carried over, without writing or uploading anything',
+          'Download and report what would be carried over, without uploading anything',
           false
         )
         .option(
@@ -74,16 +74,12 @@ export function attachMigrateFlags(command: Command, sourceHelp?: string) {
           'The branch ID of the version to migrate from. Defaults to the _branchId in gt.config.json, then the branch in gt-lock.json'
         )
         .option(
-          '--no-upload',
-          'Write the migrated translations to your translation files without uploading them'
-        )
-        .option(
           '--save-local',
           'Migrate unsaved edits in your local translation files instead of the downloaded translations (default: false; configurable via options.saveLocal in gt.config.json)'
         )
         .option(
           '--no-save-local',
-          'Migrate the downloaded translations and replace unsaved edits in your local translation files'
+          'Migrate the downloaded translations, not unsaved edits in your local translation files'
         )
     ),
     sourceHelp

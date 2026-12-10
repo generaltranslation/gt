@@ -49,11 +49,16 @@ export type CatalogMigration = {
   locales: Record<string, LocaleMigration>;
 };
 
-/** Carries legacy translations to the current hashes of the entries whose hash did not change and of plain-text message trees. */
+/**
+ * Carries legacy translations to the current hashes of the entries whose hash did not change and of plain-text message trees.
+ *
+ * @param edited - By locale, the legacy hashes whose translation comes from a local file rather than the platform, checked as the platform checks an upload.
+ */
 export function migrateCatalog(
   current: CurrentCatalog,
   legacy: LegacyCatalog,
-  locales: string[]
+  locales: string[],
+  edited: ReadonlyMap<string, ReadonlySet<string>>
 ): CatalogMigration {
   // Keyed by hashes and locales from downloaded data, so without a prototype.
   const matches: Record<string, EntryMatch> = Object.create(null);
@@ -74,7 +79,7 @@ export function migrateCatalog(
     const legacyTranslations = Object.hasOwn(legacy.translations, locale)
       ? legacy.translations[locale]
       : undefined;
-    const canonicalLocale = resolveCanonicalLocale(locale);
+    const editedHashes = edited.get(locale);
     const result: LocaleMigration = {
       translations: Object.create(null),
       missing: [],
@@ -83,23 +88,35 @@ export function migrateCatalog(
     for (const [hash, match] of matched) {
       const legacyHash = match.kind === 'plain-text' ? match.legacyHash : hash;
       const value =
-        isRecord(legacyTranslations) &&
-        Object.hasOwn(legacyTranslations, legacyHash)
+        legacyTranslations && Object.hasOwn(legacyTranslations, legacyHash)
           ? legacyTranslations[legacyHash]
           : undefined;
       if (value == null) {
         result.missing.push(hash);
         continue;
       }
-      const converted = convertTranslation(
-        match,
-        current.entries[hash],
-        Object.hasOwn(current.metadata, hash)
-          ? current.metadata[hash]
-          : undefined,
-        value,
-        canonicalLocale
-      );
+      const source = current.entries[hash];
+      const problem = editedHashes?.has(legacyHash)
+        ? checkEdit(
+            match,
+            source,
+            Object.hasOwn(current.metadata, hash)
+              ? current.metadata[hash]
+              : undefined,
+            value,
+            locale
+          )
+        : undefined;
+      if (problem !== undefined) {
+        result.rejected.push({ hash, reason: problem });
+        continue;
+      }
+      if (match.kind === 'same-hash') {
+        result.translations[hash] = value;
+        continue;
+      }
+      // The platform translated an ICU string, and a local edit was checked to be a string.
+      const converted = convertPlainText(value as string, source);
       if ('reason' in converted) {
         result.rejected.push({ hash, reason: converted.reason });
       } else {
@@ -163,73 +180,62 @@ export function isPlainIcuText(text: string): boolean {
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+/** The text of an ICU translation of a plain-text message, which the platform checks as a message tree on upload. */
+function convertPlainText(
+  value: string,
+  source: unknown
+): { translation: string } | { reason: string } {
+  // The platform rejects an empty translation of a message tree that is not empty, and with it the whole locale.
+  if (value === '' && source !== '') {
+    return { reason: 'the legacy translation is empty' };
+  }
+  // Text without ICU syntax reads as itself.
+  if (!/[{}'<]/.test(value)) return { translation: value };
+  try {
+    const message = icuToMessage(value);
+    if (
+      Object.keys(message.formats).length > 0 ||
+      typeof message.tree !== 'string'
+    ) {
+      return {
+        reason: 'the legacy translation has ICU syntax its source does not',
+      };
+    }
+    return { translation: message.tree };
+  } catch {
+    return { reason: 'the legacy translation is not a valid ICU string' };
+  }
 }
 
-function convertTranslation(
+/** Why a translation from a local file would make the platform reject its locale, or undefined when it fits its source. */
+function checkEdit(
   match: EntryMatch,
   source: unknown,
   metadata: CatalogEntryMetadata | undefined,
   value: unknown,
   locale: string
-): { translation: unknown } | { reason: string } {
-  const isTree =
-    match.kind === 'plain-text' || metadata?.dataFormat === 'MESSAGE_TREE';
-  // The platform rejects an empty translation of a message tree that is not empty, and with it the whole locale.
-  if (isTree && value === '' && source !== '') {
-    return { reason: 'the legacy translation is empty' };
-  }
-  if (match.kind === 'plain-text') {
+): string | undefined {
+  if (match.kind === 'plain-text' || typeof source === 'string') {
     if (typeof value !== 'string') {
-      return { reason: 'the legacy translation is not an ICU string' };
-    }
-    // Text without ICU syntax reads as itself, and plain text fits a plain-text source.
-    if (!/[{}'<]/.test(value)) return { translation: value };
-    try {
-      const message = icuToMessage(value);
-      if (
-        Object.keys(message.formats).length > 0 ||
-        typeof message.tree !== 'string'
-      ) {
-        return {
-          reason: 'the legacy translation has ICU syntax its source does not',
-        };
-      }
-      return { translation: message.tree };
-    } catch {
-      return { reason: 'the legacy translation is not a valid ICU string' };
+      return 'the local translation of a string is not a string';
     }
   }
-  if (isTree) {
-    return checkTree(source as MessageTree, value, locale);
-  }
-  if (typeof source === 'string' && typeof value !== 'string') {
-    return { reason: 'the legacy translation of a string is not a string' };
-  }
-  return { translation: value };
-}
-
-/** Checks a translation of a message tree as the platform does on upload. */
-function checkTree(
-  source: MessageTree,
-  translation: unknown,
-  locale: string
-): { translation: unknown } | { reason: string } {
-  if (!isMessageTree(translation)) {
-    return { reason: 'the translation is not a message tree' };
+  if (metadata?.dataFormat !== 'MESSAGE_TREE') return undefined;
+  if (value === '' && source !== '') return 'the local translation is empty';
+  if (!isMessageTree(value)) {
+    return 'the local translation is not a message tree';
   }
   let problem: string | undefined;
   try {
     problem = checkTranslation(
-      source,
-      { tree: translation, formats: {} },
-      { locale }
+      source as MessageTree,
+      { tree: value, formats: {} },
+      { locale: resolveCanonicalLocale(locale) }
     );
   } catch (error) {
     problem = error instanceof Error ? error.message : String(error);
   }
   return problem === undefined
-    ? { translation }
-    : { reason: `the translation does not fit its source: ${problem}` };
+    ? undefined
+    : `the local translation does not fit its source: ${problem}`;
 }

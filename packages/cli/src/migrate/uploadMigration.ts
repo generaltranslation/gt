@@ -20,7 +20,7 @@ export type MigrationUpload = {
   settings: Pick<Settings, 'defaultLocale'>;
   branchData: BranchData;
   source: FileToUpload;
-  /** Each locale's migrated translations, serialized as they are written locally. */
+  /** Each locale's migrated translations, serialized. */
   contents: Record<string, string>;
 };
 
@@ -38,7 +38,7 @@ export function getSeedVersionId(versionId: string): string {
   return hashStringSync(`gt-migrate-seed:${versionId}`);
 }
 
-/** The content of a translation file, as `gt migrate` and `gt translate` write it locally. */
+/** The content of a translation file, as `gt translate` writes it locally. */
 export function serializeTranslations(
   translations: Record<string, unknown>
 ): string {
