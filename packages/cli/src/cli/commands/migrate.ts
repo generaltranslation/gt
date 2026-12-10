@@ -95,18 +95,13 @@ const createReplacedEditsWarning = (filePaths: string[]) =>
     severity: 'Warning',
     whatHappened:
       'Unsaved edits in your translation files were replaced by the translations from the platform',
-    why: 'Like `gt translate`, `gt migrate` keeps the platform translations unless you pass --save-local',
+    why: '`gt migrate`, like `gt translate`, keeps the platform translations unless you pass --save-local',
     details: filePaths,
   });
 
 const noOutputWarning = createMigrateWarning(
   'No local translation file path is configured, so nothing was written',
   'Set files.gt.output in gt.config.json, or run `gt migrate` without --no-upload'
-);
-
-const notUploadedFailedWarning = createMigrateWarning(
-  'The migrated translations were not uploaded',
-  'Check the warnings above, then run `gt migrate` again before `gt translate`'
 );
 
 const unfinishedSeedError = createMigrateError(
@@ -356,7 +351,6 @@ export async function handleMigrate(
         contents,
       }))
     ) {
-      logger.warn(notUploadedFailedWarning);
       return migration;
     }
   } catch (error) {

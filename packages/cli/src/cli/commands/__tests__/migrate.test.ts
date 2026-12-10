@@ -290,12 +290,8 @@ describe('handleMigrate', () => {
       recordWarning('failed_upload', TEMPLATE_FILE_NAME, 'rejected');
       return false;
     });
-    const warn = vi.spyOn(logger, 'warn');
     const success = vi.spyOn(logger, 'success');
     await handleMigrate({} as never, createSettings(), library);
-    expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining('were not uploaded')
-    );
     expect(success).not.toHaveBeenCalled();
     expect(fs.existsSync(outputPath('fr'))).toBe(false);
   });
