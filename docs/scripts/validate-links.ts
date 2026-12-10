@@ -369,8 +369,8 @@ function extractRelatedLinks(content: string): ExtractedLink[] {
     if (!isScalar(href) || typeof href.value !== 'string' || !href.range) {
       return [];
     }
-    const link = normalizeInternalLink(href.value);
-    if (!link) return [];
+    // A card is built from the target page, so every entry has to be a path on the site.
+    const link = normalizeInternalLink(href.value) ?? href.value;
     const { line, col } = lineCounter.linePos(href.range[0]);
     // Line 1 is the opening `---`.
     return [{ link, line: line + 1, column: col }];
@@ -392,8 +392,9 @@ function extractSidebarLinks(content: string): ExtractedLink[] {
   return pages.flatMap((page) => {
     const href =
       typeof page === 'string' ? /\]\(([^)]+)\)$/.exec(page)?.[1] : undefined;
-    const link = href ? normalizeInternalLink(href) : null;
-    if (!link) return [];
+    // A sidebar may link to another site; anything else has to be a path on this one.
+    if (href === undefined || /^https?:\/\//i.test(href)) return [];
+    const link = normalizeInternalLink(href) ?? href;
     const line =
       lines.findIndex((text) => text.includes(JSON.stringify(page))) + 1;
     return [{ link, line, column: 1 }];
@@ -465,8 +466,17 @@ function validateLinks(
       continue;
     }
 
-    // External links (shouldn't reach here, but guard)
-    if (!pathPart.startsWith('/')) continue;
+    // Links in the page body are internal by now; a related or sidebar link may be anything.
+    if (!pathPart.startsWith('/')) {
+      errors.push({
+        file: relPath,
+        line,
+        column,
+        link,
+        reason: `"${pathPart}" is not a root-relative path such as /docs/react/quickstart.`,
+      });
+      continue;
+    }
     if (isGeneratedMachineRoute(pathPart)) continue;
     if (isMachineRouteCandidate(pathPart)) {
       errors.push({

@@ -816,7 +816,7 @@ MDX files are executed during the site build, so never use these patterns in doc
 - `on*=` event handler attributes.
 - `javascript:` URLs.
 
-CI rejects `<script>`, `<iframe>`, `<object>`, `<embed>`, and `<style>` elements, `javascript:` URLs, and code in a page (`import`, `export`, and `{expressions}`; an MDX comment and a string array such as `<Tabs items={['npm', 'pnpm']}>` are allowed); it does not check the other patterns above, so avoid them yourself. CI also validates every `meta.json` (entries and sidebar links must resolve, and every navigable child must be listed exactly once), every page's frontmatter (valid YAML with a non-empty `title` and, when present, a string `description`), and internal links and anchors, and it fails a page that is not valid MDX.
+CI rejects `<script>`, `<iframe>`, `<object>`, `<embed>`, and `<style>` elements, `javascript:` URLs, and code in a page (`import`, `export`, and `{expressions}`; an MDX comment and a string array such as `<Tabs items={['npm', 'pnpm']}>` are allowed); it does not check `<form>` tags or `on*=` attributes, so avoid them yourself. CI also validates every `meta.json` (entries and sidebar links must resolve, and every navigable child must be listed exactly once), every page's frontmatter (valid YAML with a non-empty `title` and, when present, a string `description`), and internal links and anchors, and it fails a page that is not valid MDX.
 
 
 

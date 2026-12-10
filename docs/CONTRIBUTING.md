@@ -67,4 +67,4 @@ MDX files are executed during the site build, so never use these in docs pages:
 - `on*=` event handler attributes (e.g. `onclick`, `onerror`)
 - `javascript:` URLs
 
-CI rejects the `<script>`, `<iframe>`, `<object>`, `<embed>`, and `<style>` elements and `javascript:` URLs. It does not check `import`/`export` statements, `<form>` tags, or `on*=` attributes, so avoid them yourself.
+CI rejects `import` and `export` statements, `{expressions}`, the `<script>`, `<iframe>`, `<object>`, `<embed>`, and `<style>` elements, and `javascript:` URLs. It does not check `<form>` tags or `on*=` attributes, so avoid them yourself.

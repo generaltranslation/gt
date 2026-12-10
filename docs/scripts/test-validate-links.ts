@@ -161,6 +161,7 @@ related:
     - /docs/next/introduction
     - /docs/next/missing-related-page
     - /docs/next/missing-related
+    - javascript:alert(1)
 ---
 
 ## Overview
@@ -213,6 +214,8 @@ title: Unclosed
           './introduction',
           '[Guides](/docs/next/guides/quickstart)',
           '[Gone](/docs/next/missing-sidebar)',
+          '[Relative](docs/next/introduction)',
+          '[Elsewhere](https://example.com/docs)',
         ],
       },
       null,
@@ -409,6 +412,8 @@ description: A test
           'examples.mdx #fenced-heading',
           'examples.mdx /en-US/docs/next/missing-localized',
           'meta.json /docs/next/missing-sidebar',
+          // A sidebar link to another site is not checked.
+          'meta.json docs/next/introduction',
           'quickstart.mdx #nope',
           'quickstart.mdx /docs/next/introduction#nonexistent-heading',
           'quickstart.mdx /docs/next/missing-definition',
@@ -416,6 +421,7 @@ description: A test
           't.mdx /docs/next/missing-card',
           't.mdx /docs/next/missing-related',
           't.mdx /docs/next/missing-related-page',
+          't.mdx javascript:alert(1)',
           // The page is not valid MDX, so it has no link to report.
           'unclosed.mdx ',
         ].sort()
