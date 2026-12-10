@@ -92,7 +92,10 @@ export function resolveLegacyVersion(
 ): LegacyVersion | undefined {
   const branchId = options.fromBranch ?? settings._branchId ?? undefined;
   if (options.fromVersion) {
-    return { versionId: options.fromVersion, branchId };
+    return {
+      versionId: options.fromVersion,
+      branchId: branchId ?? findRecordedBranch(settings, options.fromVersion),
+    };
   }
   // gt.config.json pins a version of its own branch only.
   if (
@@ -115,6 +118,31 @@ export function resolveLegacyVersion(
     versionId: entry.versionId,
     branchId: branchId ?? (lockfile.data.branchId || undefined),
   };
+}
+
+/** The branch gt-lock.json records a version of the messages on. */
+function findRecordedBranch(
+  settings: Settings,
+  versionId: string
+): string | undefined {
+  const { data, originalV1 } = readLockfile({
+    ...settings,
+    _branchId: undefined,
+  });
+  if (originalV1) {
+    return Object.keys(originalV1.entries).find((branch) =>
+      Object.hasOwn(
+        originalV1.entries[branch]?.[TEMPLATE_FILE_ID] ?? {},
+        versionId
+      )
+    );
+  }
+  return data.entries.some(
+    (entry) =>
+      entry.fileId === TEMPLATE_FILE_ID && entry.versionId === versionId
+  )
+    ? data.branchId || undefined
+    : undefined;
 }
 
 /** The latest version of the messages on a branch, or on the default branch. */

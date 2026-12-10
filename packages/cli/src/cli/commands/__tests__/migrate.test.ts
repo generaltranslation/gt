@@ -671,6 +671,48 @@ describe('resolveLegacyVersion', () => {
     ).toEqual({ versionId: 'v-flag', branchId: 'b-flag' });
   });
 
+  it('takes the branch of --from-version from gt-lock.json when none is set', () => {
+    const settings = createSettings({
+      _versionId: undefined,
+      _branchId: undefined,
+    } as Partial<Settings>);
+    expect(
+      resolveLegacyVersion({ fromVersion: 'version-lock' }, settings)
+    ).toEqual({
+      versionId: 'version-lock',
+      branchId: undefined,
+    });
+    writeLockfile('version-lock', {});
+    expect(
+      resolveLegacyVersion({ fromVersion: 'version-lock' }, settings)
+    ).toEqual({
+      versionId: 'version-lock',
+      branchId: 'branch-lock',
+    });
+    expect(
+      resolveLegacyVersion({ fromVersion: 'version-other' }, settings)
+    ).toEqual({
+      versionId: 'version-other',
+      branchId: undefined,
+    });
+    fs.writeFileSync(
+      path.join(tempDir, 'gt-lock.json'),
+      JSON.stringify({
+        version: 1,
+        entries: {
+          'branch-a': { [TEMPLATE_FILE_ID]: { 'version-a': {} } },
+          'branch-b': { [TEMPLATE_FILE_ID]: { 'version-b': {} } },
+        },
+      })
+    );
+    expect(
+      resolveLegacyVersion({ fromVersion: 'version-b' }, settings)
+    ).toEqual({
+      versionId: 'version-b',
+      branchId: 'branch-b',
+    });
+  });
+
   it('does not pair --from-branch with a version recorded for another branch', () => {
     writeLockfile('version-lock', {});
     expect(
