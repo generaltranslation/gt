@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { logger } from '../../console/logger.js';
-import { formatDiagnosticErrorDetails } from 'generaltranslation/diagnostics';
 import { stringifyJson } from '../stringifyJson.js';
 import type { Settings } from '../../types/index.js';
 
@@ -310,10 +309,8 @@ export function writeLockSection(key: string, value: unknown): void {
       filepath,
       stringifyJson({ ...data, [key]: value }, original)
     );
-  } catch (error) {
-    logger.debug(
-      `Could not update the ${key} section of ${GT_LOCK_FILE}: ${formatDiagnosticErrorDetails(error)}`
-    );
+  } catch {
+    // The section is a cache, which a later run rebuilds.
   }
 }
 

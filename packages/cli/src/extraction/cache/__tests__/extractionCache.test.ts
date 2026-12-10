@@ -1087,7 +1087,8 @@ describe('extraction cache bookkeeping', () => {
     );
   });
 
-  it('runs without a cache when gt-lock.json cannot be read or written', async () => {
+  it('runs without a cache, silently, when gt-lock.json cannot be read or written', async () => {
+    const debug = vi.spyOn(logger, 'debug');
     await inProject(helperProject(helper), async () => {
       fs.mkdirSync('gt-lock.json');
       const cold = await run({});
@@ -1095,6 +1096,8 @@ describe('extraction cache bookkeeping', () => {
       expect(normalize(warm.result)).toEqual(normalize(cold.result));
       expect(fs.statSync('gt-lock.json').isDirectory()).toBe(true);
     });
+    expect(debug).not.toHaveBeenCalled();
+    debug.mockRestore();
   });
 
   it.each<[string, unknown]>([
