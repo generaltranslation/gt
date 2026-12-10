@@ -240,26 +240,30 @@ export function readLockSection(key: string): unknown {
  */
 export function writeLockSection(key: string, value: unknown): void {
   const filepath = path.join(process.cwd(), GT_LOCK_FILE);
-  const original = fs.existsSync(filepath)
-    ? fs.readFileSync(filepath, 'utf8')
-    : undefined;
-  let data: Record<string, unknown> = { version: 2, branchId: '', entries: [] };
-  if (original !== undefined) {
-    try {
-      data = JSON.parse(original);
-    } catch {
-      return;
-    }
-    if (!data || typeof data !== 'object' || Array.isArray(data)) return;
-  }
   try {
+    const original = fs.existsSync(filepath)
+      ? fs.readFileSync(filepath, 'utf8')
+      : undefined;
+    let data: Record<string, unknown> = {
+      version: 2,
+      branchId: '',
+      entries: [],
+    };
+    if (original !== undefined) {
+      try {
+        data = JSON.parse(original);
+      } catch {
+        return;
+      }
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+    }
     fs.writeFileSync(
       filepath,
       stringifyJson({ ...data, [key]: value }, original)
     );
   } catch (error) {
-    logger.error(
-      `An error occurred while updating ${GT_LOCK_FILE}: ${formatDiagnosticErrorDetails(error)}`
+    logger.debug(
+      `Could not update the ${key} section of ${GT_LOCK_FILE}: ${formatDiagnosticErrorDetails(error)}`
     );
   }
 }

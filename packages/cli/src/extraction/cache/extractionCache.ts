@@ -172,10 +172,19 @@ export class ExtractionCache {
     const usable =
       section?.version === CACHE_VERSION &&
       section.fingerprint === this.fingerprint &&
-      !!section.files &&
-      typeof section.files === 'object';
-    this.previous = usable ? section.files! : {};
-    this.previousVersionId = usable ? section.sourceVersionId : undefined;
+      isObject(section.files);
+    // A user can edit gt-lock.json, so a record of another shape reads as none.
+    this.previous = usable
+      ? Object.fromEntries(
+          Object.entries(section.files!).filter(([, record]) =>
+            isFileRecord(record)
+          )
+        )
+      : {};
+    this.previousVersionId =
+      usable && typeof section.sourceVersionId === 'string'
+        ? section.sourceVersionId
+        : undefined;
   }
 
   /**
@@ -196,18 +205,23 @@ export class ExtractionCache {
     ) {
       return undefined;
     }
-    return new ExtractionCache(
-      options,
-      validate,
-      {
-        version: CACHE_VERSION,
-        cli: PACKAGE_VERSION,
-        pkg,
-        parsingFlags,
-        parsingOptions,
-      },
-      parsingOptions
-    );
+    try {
+      return new ExtractionCache(
+        options,
+        validate,
+        {
+          version: CACHE_VERSION,
+          cli: PACKAGE_VERSION,
+          pkg,
+          parsingFlags,
+          parsingOptions,
+        },
+        parsingOptions
+      );
+    } catch (error) {
+      logCacheFailure(error);
+      return undefined;
+    }
   }
 
   /**
@@ -221,7 +235,13 @@ export class ExtractionCache {
   ): Promise<ScanResult[]> {
     const fresh = files.filter((file) => {
       const record = this.previous[toLockPath(file)];
-      return !!record?.entries && this.isFresh(file, record);
+      if (!record?.entries) return false;
+      try {
+        return this.isFresh(file, record);
+      } catch (error) {
+        logCacheFailure(error);
+        return false;
+      }
     });
     const content =
       fresh.length && this.options.loadSourceContent && !this.validate
@@ -465,8 +485,16 @@ export class ExtractionCache {
         ? { hash: entryHash!, ...entry }
         : entryHash!;
     });
-    const closure = result.crossFile ? this.trackImports(key) : undefined;
-    if (result.crossFile && !closure) return;
+    let closure: string | undefined;
+    if (result.crossFile) {
+      try {
+        closure = this.trackImports(key);
+      } catch (error) {
+        // As a malformed tsconfig.json makes resolving imports throw.
+        logCacheFailure(error);
+      }
+      if (!closure) return;
+    }
     this.merge(key, {
       hash,
       entries,
@@ -518,6 +546,53 @@ export class ExtractionCache {
   private merge(key: string, record: FileRecord): void {
     this.next.set(key, { ...this.next.get(key), ...record });
   }
+}
+
+function logCacheFailure(error: unknown): void {
+  logger.debug(
+    `The extraction cache skipped a step: ${formatDiagnosticErrorDetails(error)}`
+  );
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+const isStrings = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string');
+
+const optional = (value: unknown, check: (value: unknown) => boolean) =>
+  value === undefined || check(value);
+
+const isString = (value: unknown) => typeof value === 'string';
+
+function isCachedEntry(entry: unknown): entry is CachedEntry {
+  if (typeof entry === 'string') return true;
+  return (
+    isObject(entry) &&
+    typeof entry.hash === 'string' &&
+    optional(entry.group, Number.isInteger) &&
+    optional(entry.filePaths, (paths) => paths === null || isStrings(paths)) &&
+    optional(entry.metadata, isObject)
+  );
+}
+
+function isFileRecord(record: unknown): record is FileRecord {
+  return (
+    isObject(record) &&
+    typeof record.hash === 'string' &&
+    optional(
+      record.entries,
+      (entries) => Array.isArray(entries) && entries.every(isCachedEntry)
+    ) &&
+    optional(record.imports, isStrings) &&
+    optional(record.unresolved, isStrings) &&
+    optional(record.warnings, isStrings) &&
+    [record.shadows, record.sources, record.closure, record.warningsFor].every(
+      (value) => optional(value, isString)
+    ) &&
+    optional(record.warningsFromTranslate, (value) => value === true)
+  );
 }
 
 function entryHash(entry: CachedEntry): string {

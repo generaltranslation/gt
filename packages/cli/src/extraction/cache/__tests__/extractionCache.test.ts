@@ -174,12 +174,62 @@ async function run({
   const files = [
     ...new Set(
       scanned.map((file) =>
-        path.relative(projectDir, file).split(path.sep).join('/')
+        path.relative(process.cwd(), file).split(path.sep).join('/')
       )
     ),
   ].sort();
   return { result, scanned: files };
 }
+
+/** Runs `body` with a new project of `files` as the working directory. */
+async function inProject(
+  files: Record<string, string>,
+  body: (dir: string) => Promise<void>
+) {
+  const dir = fs.realpathSync(
+    fs.mkdtempSync(path.join(os.tmpdir(), 'gt-extraction-cache-'))
+  );
+  const previousCwd = process.cwd();
+  for (const [file, code] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), code);
+  }
+  process.chdir(dir);
+  try {
+    await body(dir);
+  } finally {
+    process.chdir(previousCwd);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** A cold run, then two warm runs (the first writes the cache, the second reads it), all compared. */
+async function expectCachedEqualsCold(
+  edit?: () => void,
+  options: { validate?: boolean } = {}
+) {
+  const first = await run({ ...options, cache: { write: true } });
+  edit?.();
+  const cold = await run(options);
+  const warm = await run({
+    ...options,
+    cache: {
+      write: true,
+      loadSourceContent: servedContent(first.result.updates),
+    },
+  });
+  expect(normalize(warm.result)).toEqual(normalize(cold.result));
+  return { cold, warm };
+}
+
+/** A small project whose files call a helper in another file. */
+const helperProject = (helper: string) => ({
+  'gt.d.ts': fixture['gt.d.ts']!,
+  'tsconfig.json': tsconfig(),
+  'src/helper.ts': helper,
+  'src/callerA.tsx': fixture['src/callerA.tsx']!,
+  'src/callerC.tsx': fixture['src/callerC.tsx']!,
+});
 
 /** The files a warm run reads with the parser: those that name a GT package. */
 const parsedFiles = (files: string[]) =>
@@ -487,5 +537,48 @@ describe('scanFiles with isolated files', () => {
     resetScan();
     await scanFiles([callerA], context);
     expect((await scanFiles([callerC], context)).updates).toEqual([]);
+  });
+});
+
+describe('extraction cache bookkeeping', () => {
+  const helper = fixture['src/helper.ts']!;
+
+  it('leaves a file uncached when its imports cannot be resolved', async () => {
+    await inProject(helperProject(helper), async () => {
+      await expectCachedEqualsCold(() =>
+        fs.writeFileSync('tsconfig.json', '{ "compilerOptions": ')
+      );
+      const again = await run({ cache: { write: true } });
+      expect(again.scanned).toEqual(['src/callerA.tsx', 'src/callerC.tsx']);
+    });
+  });
+
+  it('runs without a cache when gt-lock.json cannot be read or written', async () => {
+    await inProject(helperProject(helper), async () => {
+      fs.mkdirSync('gt-lock.json');
+      const cold = await run({});
+      const warm = await run({ cache: { write: true } });
+      expect(normalize(warm.result)).toEqual(normalize(cold.result));
+      expect(fs.statSync('gt-lock.json').isDirectory()).toBe(true);
+    });
+  });
+
+  it.each<[string, unknown]>([
+    ['entries that are not a list', { entries: {} }],
+    ['an entry without a hash', { entries: [{ group: 0 }] }],
+    ['imports that are not paths', { imports: [1] }],
+    ['no hash', { hash: undefined }],
+  ])('reads a record with %s as missing', async (_name, change) => {
+    await inProject(helperProject(helper), async () => {
+      const { warm } = await expectCachedEqualsCold(() => {
+        const lock = JSON.parse(fs.readFileSync('gt-lock.json', 'utf8'));
+        Object.assign(
+          lock.extractionCache.files['src/callerA.tsx'],
+          change as object
+        );
+        fs.writeFileSync('gt-lock.json', JSON.stringify(lock));
+      });
+      expect(warm.scanned).toEqual(['src/callerA.tsx']);
+    });
   });
 });
