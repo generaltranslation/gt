@@ -28,6 +28,6 @@ export const INVALID_IDENTIFIERS = [
   OTHER_IDENTIFIERS.WINDOW,
   OTHER_IDENTIFIERS.DOCUMENT,
   OTHER_IDENTIFIERS.GLOBAL,
-];
+] as const;
 
 export type InvalidIdentifier = (typeof INVALID_IDENTIFIERS)[number];

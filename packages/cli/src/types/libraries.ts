@@ -14,7 +14,6 @@ export const Libraries = {
   GT_FLASK: 'gt-flask',
   GT_FASTAPI: 'gt-fastapi',
 } as const;
-export type Libraries = (typeof Libraries)[keyof typeof Libraries];
 
 /**
  * A list of all the libraries that support the CLI

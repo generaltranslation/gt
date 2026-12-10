@@ -2,17 +2,11 @@ import { defaultRuntimeApiUrl } from 'generaltranslation/internal';
 
 /**
  * Runtime API translation type
- * - GT: use the default runtime API URL {@link defaultRuntimeApiUrl}
- * - CUSTOM: use a custom runtime API URL
- * - DISABLED: no runtime API translation
+ * - gt: use the default runtime API URL {@link defaultRuntimeApiUrl}
+ * - custom: use a custom runtime API URL
+ * - disabled: no runtime API translation
  */
-export const TranslationApiType = {
-  GT: 'gt',
-  CUSTOM: 'custom',
-  DISABLED: 'disabled',
-} as const;
-export type TranslationApiType =
-  (typeof TranslationApiType)[keyof typeof TranslationApiType];
+export type TranslationApiType = 'gt' | 'custom' | 'disabled';
 
 /**
  * Based on the configurtion return the runtime translation type
@@ -29,10 +23,10 @@ export function getTranslationApiType(params: {
     params.runtimeUrl === defaultRuntimeApiUrl;
 
   if (usesDefaultRuntimeUrl && params.projectId && params.apiKey) {
-    return TranslationApiType.GT;
+    return 'gt';
   } else if (params.runtimeUrl && !usesDefaultRuntimeUrl) {
-    return TranslationApiType.CUSTOM;
+    return 'custom';
   } else {
-    return TranslationApiType.DISABLED;
+    return 'disabled';
   }
 }

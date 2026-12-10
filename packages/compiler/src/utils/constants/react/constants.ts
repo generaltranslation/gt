@@ -6,8 +6,10 @@ export const REACT_FUNTIONS = {
   jsxs: 'jsxs',
   jsxDEV: 'jsxDEV',
 } as const;
-export const REACT_FUNCTION_VALUES = Object.values(REACT_FUNTIONS);
-export type ReactFunction = (typeof REACT_FUNCTION_VALUES)[number];
+export type ReactFunction =
+  (typeof REACT_FUNTIONS)[keyof typeof REACT_FUNTIONS];
+export const REACT_FUNCTION_VALUES: readonly ReactFunction[] =
+  Object.values(REACT_FUNTIONS);
 
 /**
  * Special React components
@@ -20,8 +22,8 @@ export const REACT_COMPONENTS = {
   SuspenseList: 'SuspenseList',
   ViewTransition: 'ViewTransition',
 } as const;
-export const REACT_COMPONENT_VALUES = Object.values(REACT_COMPONENTS);
-export type ReactComponent = (typeof REACT_COMPONENT_VALUES)[number];
+export type ReactComponent =
+  (typeof REACT_COMPONENTS)[keyof typeof REACT_COMPONENTS];
 
 /**
  * React import sources

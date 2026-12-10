@@ -3,19 +3,16 @@ import { defaultCacheUrl } from 'generaltranslation/internal';
 
 /**
  * Loader translations type
- * - GT_REMOTE: use the default remote store URL {@link defaultCacheUrl}
- * - REMOTE: use a custom remote store URL
- * - CUSTOM: use a custom translations loader
- * - DISABLED: no translations loading
+ * - gt-remote: use the default remote store URL {@link defaultCacheUrl}
+ * - remote: use a custom remote store URL
+ * - custom: use a custom translations loader
+ * - disabled: no translations loading
  */
-export const LoadTranslationsType = {
-  GT_REMOTE: 'gt-remote',
-  REMOTE: 'remote',
-  CUSTOM: 'custom',
-  DISABLED: 'disabled',
-} as const;
 export type LoadTranslationsType =
-  (typeof LoadTranslationsType)[keyof typeof LoadTranslationsType];
+  | 'gt-remote'
+  | 'remote'
+  | 'custom'
+  | 'disabled';
 
 /**
  * Based on the configurtion return the load translations type
@@ -28,15 +25,15 @@ export function getLoadTranslationsType(config: {
   loadTranslations?: TranslationsLoader;
 }): LoadTranslationsType {
   if (config.loadTranslations) {
-    return LoadTranslationsType.CUSTOM;
+    return 'custom';
   } else if (
     (config.cacheUrl === undefined || config.cacheUrl === defaultCacheUrl) &&
     config.projectId
   ) {
-    return LoadTranslationsType.GT_REMOTE;
+    return 'gt-remote';
   } else if (config.cacheUrl) {
-    return LoadTranslationsType.REMOTE;
+    return 'remote';
   } else {
-    return LoadTranslationsType.DISABLED;
+    return 'disabled';
   }
 }

@@ -341,6 +341,12 @@ function hasOpaqueGTChild(childrenPath: NodePath<t.Expression>): boolean {
   return isOpaque(childrenPath);
 }
 
+const LITERAL_IDENTIFIER_NAMES: ReadonlySet<string> = new Set([
+  OTHER_IDENTIFIERS.UNDEFINED,
+  OTHER_IDENTIFIERS.NAN,
+  OTHER_IDENTIFIERS.INFINITY,
+]);
+
 function needsVarWrapping(exprPath: NodePath<t.Expression>): boolean {
   if (exprPath.isStringLiteral()) return false;
   if (exprPath.isNumericLiteral()) return false;
@@ -357,13 +363,7 @@ function needsVarWrapping(exprPath: NodePath<t.Expression>): boolean {
     return false;
   }
   if (exprPath.isIdentifier()) {
-    return !(
-      [
-        OTHER_IDENTIFIERS.UNDEFINED,
-        OTHER_IDENTIFIERS.NAN,
-        OTHER_IDENTIFIERS.INFINITY,
-      ] as string[]
-    ).includes(exprPath.node.name);
+    return !LITERAL_IDENTIFIER_NAMES.has(exprPath.node.name);
   }
   if (exprPath.isCallExpression() && isJsxCallPath(exprPath)) {
     return false;
