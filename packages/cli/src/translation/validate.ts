@@ -30,7 +30,12 @@ async function runValidation(
   pkg: InlineLibrary,
   files: string[] | undefined,
   useExtractionCache: boolean
-): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
+): Promise<{
+  updates: Updates;
+  errors: string[];
+  warnings: string[];
+  saveExtractionCache?: () => void;
+}> {
   if (files && files.length > 0) {
     const extractPrimary: PrimaryInlineExtractor | undefined =
       pkg === Libraries.GT_VUE
@@ -154,12 +159,8 @@ export async function validateProject(
   pkg: InlineLibrary,
   files?: string[]
 ): Promise<void> {
-  const { updates, errors, warnings } = await runValidation(
-    settings,
-    pkg,
-    files,
-    true
-  );
+  const { updates, errors, warnings, saveExtractionCache } =
+    await runValidation(settings, pkg, files, true);
 
   if (warnings.length > 0) {
     logger.warn(
@@ -201,4 +202,5 @@ export async function validateProject(
       )
     );
   }
+  saveExtractionCache?.();
 }

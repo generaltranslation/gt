@@ -595,6 +595,7 @@ describe('gt download', () => {
 describe('gt generate', () => {
   const upToDate = 'Translation files are up to date.';
   let root: string;
+  const saveExtractionCache = vi.fn();
   const file = (locale: string) => path.join(root, `${locale}.json`);
   const read = (locale: string) =>
     JSON.parse(fs.readFileSync(file(locale), 'utf8'));
@@ -603,10 +604,13 @@ describe('gt generate', () => {
     vi.mocked(aggregateInlineTranslations).mockImplementation(
       async (_options, _settings, _library, skippedFiles) => {
         skippedFiles?.push(...skipped);
-        return Object.entries(source).map(([hash, content]) => ({
-          source: content,
-          metadata: { hash },
-        })) as never;
+        return {
+          updates: Object.entries(source).map(([hash, content]) => ({
+            source: content,
+            metadata: { hash },
+          })) as never,
+          saveExtractionCache,
+        };
       }
     );
   }
@@ -632,6 +636,7 @@ describe('gt generate', () => {
     await generate();
     fs.writeFileSync(file('de'), JSON.stringify({ a: 'Speichern' }));
     vi.mocked(logger.step).mockClear();
+    saveExtractionCache.mockClear();
   });
 
   afterEach(() => {
@@ -681,6 +686,14 @@ describe('gt generate', () => {
       }
       expect(read('en')).toEqual({ a: 'Save' });
       expect(read('de')).toEqual({ a: 'Speichern' });
+    }
+  );
+
+  it.each([[[]], [['--check']]])(
+    'saves the extraction cache once generate %j succeeds',
+    async (flags) => {
+      await generate(...flags);
+      expect(saveExtractionCache).toHaveBeenCalledOnce();
     }
   );
 
@@ -801,6 +814,7 @@ describe('gt generate', () => {
 
     await expect(generate()).rejects.toThrow('exit 1');
 
+    expect(saveExtractionCache).not.toHaveBeenCalled();
     expect(fs.readFileSync(file('de'), 'utf8')).toBe(broken);
     expect(vi.mocked(logger.error).mock.calls.flat().join('\n')).toContain(
       path.relative(process.cwd(), file('de'))

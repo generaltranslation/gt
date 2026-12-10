@@ -45,7 +45,9 @@ export async function handleStage(
     reactComponents,
     inlineLibrary,
     publishMap,
+    saveExtractionCache,
   } = await collectFiles(options, settings, library);
+  saveExtractionCache();
 
   // Point at dashboard review setup when uploading review-gated content
   await warnManualReviewSetup(settings, allFiles);

@@ -39,6 +39,7 @@ describe.each<InlineLibrary>(['gt-vue', 'gt-react'])(
         reactComponents: 0,
         inlineLibrary,
         publishMap: new Map(),
+        saveExtractionCache: () => {},
       });
       vi.mocked(runEnqueueWorkflow).mockResolvedValue([]);
     });

@@ -31,11 +31,12 @@ export async function handleEnqueue(
   }
 
   // Collect the data for all files we need to enqueue
-  const { files, inlineLibrary } = await collectFiles(
+  const { files, inlineLibrary, saveExtractionCache } = await collectFiles(
     options,
     settings,
     library
   );
+  saveExtractionCache();
 
   // Point at dashboard review setup when uploading review-gated content
   await warnManualReviewSetup(settings, files);

@@ -54,11 +54,11 @@ export async function handleDownload(
     inlineLibrary = resolveInlineLibrary(library);
     fileVersionData = getStagedEntriesFromLockfile(settings);
   } else {
-    const { files, inlineLibrary: collectedInlineLibrary } = await collectFiles(
-      options,
-      settings,
-      library
-    );
+    const {
+      files,
+      inlineLibrary: collectedInlineLibrary,
+      saveExtractionCache,
+    } = await collectFiles(options, settings, library);
     inlineLibrary = collectedInlineLibrary;
     // _versionId is only written by stage when an inline GTJSON template was
     // staged, so demand it only when a GTJSON is part of this download —
@@ -73,6 +73,7 @@ export async function handleDownload(
     ) {
       return logErrorAndExit(noVersionIdError);
     }
+    saveExtractionCache();
     fileVersionData = convertToFileTranslationData(files);
   }
 

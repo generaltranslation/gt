@@ -172,6 +172,7 @@ async function run({
     [],
     cache
   );
+  result.saveExtractionCache();
   const files = [
     ...new Set(
       scanned.map((file) =>
@@ -580,6 +581,32 @@ describe('extraction cache bookkeeping', () => {
         fs.writeFileSync('gt-lock.json', JSON.stringify(lock));
       });
       expect(warm.scanned).toEqual(['src/callerA.tsx']);
+    });
+  });
+});
+
+describe('saving the cache', () => {
+  it('waits until the command saves it', async () => {
+    await inProject(helperProject(fixture['src/helper.ts']!), async () => {
+      const result = await createUpdates(
+        {} as TranslateFlags,
+        SRC,
+        undefined,
+        Libraries.GT_NEXT,
+        false,
+        parsingFlags,
+        parsingOptions,
+        [],
+        { write: true }
+      );
+      expect(fs.existsSync('gt-lock.json')).toBe(false);
+      result.saveExtractionCache();
+      expect(
+        Object.keys(
+          JSON.parse(fs.readFileSync('gt-lock.json', 'utf8')).extractionCache
+            .files
+        )
+      ).toContain('src/callerA.tsx');
     });
   });
 });

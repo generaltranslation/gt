@@ -46,7 +46,13 @@ export async function createUpdates(
   skippedFiles: string[] = [],
   /** Reuses and saves extraction results in gt-lock.json; without it every file is scanned. */
   extractionCache?: ExtractionCacheOptions
-): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
+): Promise<{
+  updates: Updates;
+  errors: string[];
+  warnings: string[];
+  /** Saves what the run extracted in gt-lock.json, for a command that finished without failing. */
+  saveExtractionCache: () => void;
+}> {
   // Only the JavaScript extractor below reads and writes the cache.
   const cache =
     extractionCache && pkg !== Libraries.GT_VUE && !isPythonLibrary(pkg)
@@ -192,13 +198,17 @@ export async function createUpdates(
   );
 
   // A run that exits on its errors saves nothing.
-  if (
+  const saves =
     cache &&
     extractionCache?.write &&
-    (errors.length === 0 || (!validate && options.ignoreErrors))
-  ) {
-    cache.write(updates);
-  }
-
-  return { updates, errors, warnings };
+    (errors.length === 0 || (!validate && options.ignoreErrors));
+  const extracted = updates;
+  return {
+    updates,
+    errors,
+    warnings,
+    saveExtractionCache: () => {
+      if (saves) cache.write(extracted);
+    },
+  };
 }

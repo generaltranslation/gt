@@ -37,12 +37,15 @@ export async function collectFiles(
   reactComponents: number;
   inlineLibrary?: InlineLibrary;
   publishMap: Map<string, boolean>;
+  /** Saves what was extracted in gt-lock.json, once the command has not failed. */
+  saveExtractionCache: () => void;
 }> {
   // Aggregate files
   const { files, publishMap } = await aggregateFiles(settings);
 
   // Parse for React components
   let reactComponents = 0;
+  let saveExtractionCache = () => {};
   const inlineLibrary = resolveInlineLibrary(library);
   const extractionLibrary = isInlineLibrary(library)
     ? library
@@ -50,11 +53,13 @@ export async function collectFiles(
       ? Libraries.GT_VUE
       : undefined;
   if (extractionLibrary) {
-    const updates = await aggregateInlineTranslations(
+    const extracted = await aggregateInlineTranslations(
       options,
       settings,
       extractionLibrary
     );
+    const { updates } = extracted;
+    saveExtractionCache = extracted.saveExtractionCache;
     if (updates.length > 0) {
       if (!settings.publish && !settings.files?.placeholderPaths.gt) {
         logErrorAndExit(invalidConfigurationError);
@@ -117,5 +122,11 @@ export async function collectFiles(
       }
     }
   }
-  return { files, reactComponents, inlineLibrary, publishMap };
+  return {
+    files,
+    reactComponents,
+    inlineLibrary,
+    publishMap,
+    saveExtractionCache,
+  };
 }

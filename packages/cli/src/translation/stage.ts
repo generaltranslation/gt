@@ -16,7 +16,11 @@ export async function aggregateInlineTranslations(
   library: InlineLibrary,
   /** Receives each source file that could not be parsed. */
   skippedFiles?: string[]
-): Promise<Updates> {
+): Promise<{
+  updates: Updates;
+  /** Saves what was extracted in gt-lock.json, once the command has not failed. */
+  saveExtractionCache: () => void;
+}> {
   // Resolve the dictionary path: --dictionary flag, then the `dictionary`
   // key from gt.config.json, then auto-detection (mirrors `gt validate`).
   const dictionary =
@@ -32,17 +36,18 @@ export async function aggregateInlineTranslations(
     ]);
 
   // ---- CREATING UPDATES ---- //
-  const { updates, errors, warnings } = await createUpdates(
-    options,
-    settings.src,
-    dictionary,
-    library,
-    false,
-    settings.files.gtJson.parsingFlags,
-    settings.parsingOptions,
-    skippedFiles,
-    resolveExtractionCacheOptions(options, settings, true)
-  );
+  const { updates, errors, warnings, saveExtractionCache } =
+    await createUpdates(
+      options,
+      settings.src,
+      dictionary,
+      library,
+      false,
+      settings.files.gtJson.parsingFlags,
+      settings.parsingOptions,
+      skippedFiles,
+      resolveExtractionCacheOptions(options, settings, true)
+    );
 
   if (warnings.length > 0) {
     logger.warn(
@@ -87,8 +92,7 @@ export async function aggregateInlineTranslations(
         )}. Are you sure you're running this command in the right directory?`
       )
     );
-    return updates;
   }
 
-  return updates;
+  return { updates, saveExtractionCache };
 }

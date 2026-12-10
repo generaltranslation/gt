@@ -33,7 +33,9 @@ export async function handleSetupProject(
     files: allFiles,
     reactComponents,
     inlineLibrary,
+    saveExtractionCache,
   } = await collectFiles(options, settings, library);
+  saveExtractionCache();
 
   // Dry run
   if (options.dryRun) {
