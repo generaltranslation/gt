@@ -153,10 +153,12 @@ class I18nCache<TranslationValue extends Content = Content> {
       ttl: this.config.cacheExpiryTime,
       load: async (locale) => {
         const loaded = await loadTranslations(locale);
-        const reused = loaded && this.loadedFrom.get(loaded);
+        const reused = loaded ? this.loadedFrom.get(loaded) : undefined;
         if (reused?.locale === locale) return reused.cache;
         const cache = this.createTranslationsCache(locale, loaded);
-        if (loaded) this.loadedFrom.set(loaded, { locale, cache });
+        if (typeof loaded === 'object' && loaded) {
+          this.loadedFrom.set(loaded, { locale, cache });
+        }
         return cache;
       },
       // What a snapshot supplied and the loader did not is kept.
