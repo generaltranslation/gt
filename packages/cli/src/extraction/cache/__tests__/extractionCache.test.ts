@@ -892,6 +892,15 @@ describe('the types a cached file reads', () => {
       'src/shared.d.ts',
       "export as namespace Shared;\nexport type Role = 'admin' | 'owner';\n",
     ],
+    [
+      'from a module that starts exporting a namespace after a comment ending in a carriage return',
+      {
+        'src/shared.d.ts': "export type Role = 'admin' | 'member';\n",
+        'src/derivePage.tsx': derivePage('Shared.Role', ''),
+      },
+      'src/shared.d.ts',
+      "export as // UMD\rnamespace Shared;\nexport type Role = 'admin' | 'owner';\n",
+    ],
   ])('change when they change %s', async (_name, files, edited, written?) => {
     await inProject(
       {

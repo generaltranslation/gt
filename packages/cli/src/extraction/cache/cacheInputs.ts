@@ -95,7 +95,7 @@ const JAVASCRIPT_FILE = /\.[cm]?jsx?$/;
 const MODULE_SYNTAX = /^(?:import|export)\b(?!\s*[(.])/m;
 /** Every global declaration, augmentation and ambient module starts with `declare`, which a comment can follow, except a UMD module's `export as namespace`. */
 const GLOBAL_DECLARATION =
-  /\bdeclare\b|\/\/\/\s*<reference\b|\bas(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/[^\n]*\n)+namespace\b/;
+  /\bdeclare\b|\/\/\/\s*<reference\b|\bas(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/[^\n\r\u2028\u2029]*[\n\r\u2028\u2029])+namespace\b/;
 
 /** What a run reads from the project's configuration, once. */
 export type ProjectInputs = {
