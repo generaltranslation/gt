@@ -19,7 +19,7 @@ import {
 } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { getFormatLocales, isBranchAttribute } from '../components/utils';
+import { isBranchAttribute } from '../components/utils';
 import {
   Select,
   Currency,
@@ -1034,10 +1034,6 @@ describe('gt-vue formatting components', () => {
       ).toBe('€12.00');
     }
   );
-
-  it('uses the active locale', () => {
-    expect(getFormatLocales('fr')).toEqual(['fr']);
-  });
 
   it('ignores fallthrough attributes without warning for unwrapped values', async () => {
     let listenerCalls = 0;

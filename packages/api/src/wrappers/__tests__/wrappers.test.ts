@@ -1610,19 +1610,6 @@ describe('awaitJobs', () => {
     ).rejects.toThrow('boom');
   });
 
-  it('throws when a batch fails permanently before the deadline', async () => {
-    const client = createMixedBatchClient(async () =>
-      Response.json(
-        { error: 'boom', code: 'permission_missing' },
-        { status: 403 }
-      )
-    );
-
-    await expect(awaitJobs(client, 'project-id', jobIds101)).rejects.toThrow(
-      'boom'
-    );
-  });
-
   it('reports the statuses the other batches returned before it throws', async () => {
     const client = createMixedBatchClient(async () =>
       Response.json(

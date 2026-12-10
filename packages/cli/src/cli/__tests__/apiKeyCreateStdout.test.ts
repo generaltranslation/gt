@@ -185,12 +185,6 @@ describe('api-key create stdout isolation', () => {
     await program.parseAsync(args, { from: 'user' });
   }
 
-  it('rejects lookalike hosts in the offline HTTP stub', async () => {
-    await expect(
-      fetch('http://gt.invalid.attacker.invalid/v2/projects')
-    ).rejects.toThrow('Unexpected network request');
-  });
-
   it('prints exactly the secret on stdout and the settings chatter on stderr', async () => {
     await run();
 

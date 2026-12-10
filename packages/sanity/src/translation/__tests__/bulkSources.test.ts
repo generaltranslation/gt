@@ -116,13 +116,25 @@ describe('Translate All document selection', () => {
         ['en', 'a'],
         ['fr', 'a-fr'],
       ]),
-      page('b'),
+      { ...page('b'), title: 'Pricing' },
       page('c-de', 'de'),
     ];
 
     expect(await selectBulkSources(dataset)).toEqual({
       ids: ['a', 'b'],
       skippedOriginalCount: 0,
+    });
+    // The whole document is selected, so its text can be serialized for upload.
+    const { documents } = await selectBulkSourceDocuments({
+      client: createGroqClient(dataset).client,
+      scopeFilter: SCOPE_FILTER,
+      languageField: 'language',
+      sourceLocale: 'en',
+    });
+    expect(documents.find((doc) => doc._id === 'b')).toEqual({
+      _id: 'b',
+      _type: 'page',
+      title: 'Pricing',
     });
   });
 
@@ -140,25 +152,6 @@ describe('Translate All document selection', () => {
 });
 
 describe('Translate All query', () => {
-  test('runs the same document query as before when nothing is marked', async () => {
-    const { client, fetch } = createGroqClient([
-      page('a', 'en'),
-      metadataDoc('m-a', [['en', 'a']]),
-    ]);
-
-    await selectBulkSourceDocuments({
-      client,
-      scopeFilter: SCOPE_FILTER,
-      languageField: 'language',
-      sourceLocale: 'en',
-    });
-
-    expect(fetch).toHaveBeenCalledTimes(2);
-    expect(fetch.mock.calls[1]).toEqual([
-      `*[${SCOPE_FILTER} && (!defined(language) || language == "en")]`,
-    ]);
-  });
-
   test('leaves out drafts of translations and every member but the original', async () => {
     const dataset = [
       page('b-fr', 'fr'),

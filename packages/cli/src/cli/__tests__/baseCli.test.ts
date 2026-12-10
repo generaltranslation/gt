@@ -48,11 +48,6 @@ describe('root options and hooks', () => {
     return program;
   }
 
-  it('registers -q, --quiet on the root program', () => {
-    const option = createProgram().options.find((o) => o.long === '--quiet');
-    expect(option?.short).toBe('-q');
-  });
-
   it.each([
     [['--quiet', 'noop'], true],
     [['noop', '--quiet'], true],

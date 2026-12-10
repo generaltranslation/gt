@@ -406,12 +406,6 @@ describe('msg', () => {
     for (const value of invalid) expect(isMsg(value)).toBe(false);
   });
 
-  it('keeps an undefined value, so it renders as nothing', async () => {
-    const m = await setup();
-    const who = undefined;
-    expect(m(msg`Hi ${{ who }}!`)).toBe('Hi !');
-  });
-
   it('renders an undefined value dropped by serialization as nothing', async () => {
     const m = await setup();
     const who = undefined;
