@@ -173,7 +173,7 @@ describe('TranslationsCache', () => {
   it('reads and merges its tables on engines without Object.hasOwn', () => {
     const held = makeKey('Hello', { $format: 'JSX' });
     const missing = makeKey('Thanks', { $format: 'JSX' });
-    const hasOwn = Object.hasOwn;
+    const hasOwn = Object.getOwnPropertyDescriptor(Object, 'hasOwn')!;
     // JavaScriptCore before iOS 15.4, which React Native can still run on.
     Reflect.deleteProperty(Object, 'hasOwn');
     try {
@@ -191,7 +191,7 @@ describe('TranslationsCache', () => {
       expect(cache.get(held)).toBeNull();
       expect(cache.get(missing)).toBe('Merci');
     } finally {
-      Object.hasOwn = hasOwn;
+      Object.defineProperty(Object, 'hasOwn', hasOwn);
     }
   });
 
