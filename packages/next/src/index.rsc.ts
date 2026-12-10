@@ -7,6 +7,7 @@ initializeGTServer();
 export { Currency } from './variables/Currency';
 export { DateTime } from './variables/DateTime';
 export { GTProvider } from './provider/GTProvider';
+export { GTSegment } from './provider/GTSegment';
 export { N } from './variables/N';
 export { Num } from './variables/Num';
 export { Ordinal } from './branches/Ordinal';

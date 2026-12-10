@@ -24,6 +24,7 @@ export {
   DateTime,
   Derive,
   GTProvider,
+  GTSegment,
   GtInternalTranslateJsx,
   GtInternalVar,
   T,

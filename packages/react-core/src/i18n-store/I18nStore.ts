@@ -114,6 +114,31 @@ export class LoadedI18nStore extends I18nStore {
   updateTranslations = (): void => undefined;
 }
 
+/** Reads from the shared cache only what it translated itself, so a provider holding part of a locale does not render what other providers put there. */
+export class PartialI18nStore extends I18nStore {
+  private ownTranslations = new Set<string>();
+
+  constructor() {
+    super();
+    this.subscribeToTranslationEvents((lookup) =>
+      this.ownTranslations.add(getTranslateListenerKey(lookup))
+    );
+  }
+
+  getTranslateSnapshot = <T extends Content>(
+    lookup: TranslateLookup<T>,
+    translationsSnapshot: Record<LocaleKey, Record<Hash, Content>> = {}
+  ): TranslateSnapshot<T> =>
+    lookupTranslation(translationsSnapshot, lookup) ??
+    (this.ownTranslations.has(getTranslateListenerKey(lookup))
+      ? getReactI18nCache().lookupTranslation<T>(
+          lookup.locale,
+          lookup.content,
+          lookup.options
+        )
+      : undefined);
+}
+
 class SourceOnlyI18nStore extends I18nStore {
   getTranslateSnapshot = (): undefined => undefined;
   translate = async (): Promise<void> => undefined;

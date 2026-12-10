@@ -15,7 +15,12 @@ import { flushSync } from 'react-dom';
 import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { T, Var } from '@generaltranslation/react-core/components';
+import {
+  GTSegment,
+  T,
+  Var,
+  type GTSegmentProps,
+} from '@generaltranslation/react-core/components';
 import {
   useGT,
   useLocale,
@@ -1133,5 +1138,144 @@ describe('GTProvider without translations', () => {
 
       expect(conditionStore.getLocale()).toBe('de');
     });
+  });
+});
+
+describe('GTSegment', () => {
+  const helloKey = hashSource({ source: 'Hello', dataFormat: 'MESSAGE_TREE' });
+  const de = { [key]: 'Speichern', [helloKey]: 'Hallo' };
+  let root: Root | undefined;
+  let container: HTMLDivElement;
+  const shown = () =>
+    Array.from(container.querySelectorAll('output'), (o) => o.textContent);
+
+  function SaveAndHello() {
+    const t = useGT();
+    return <output>{`${t`Save`}|${t`Hello`}`}</output>;
+  }
+
+  function initialize() {
+    Reflect.deleteProperty(
+      Reflect.get(globalThis, '__generaltranslation'),
+      'i18n'
+    );
+    initializeGTSRAClient({
+      defaultLocale: 'en',
+      locales: ['en', 'de', 'fr'],
+      loadTranslations: async () => de,
+    });
+  }
+
+  const render = (node: ReactNode) =>
+    act(async () => {
+      root ??= createRoot(container);
+      root.render(node);
+    });
+
+  beforeEach(() => {
+    initialize();
+    container = document.createElement('div');
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  });
+
+  afterEach(async () => {
+    await act(async () => root?.unmount());
+    root = undefined;
+    vi.unstubAllGlobals();
+  });
+
+  it('adds its translations to the provider’s and an outer segment’s, for its locale only', async () => {
+    await render(
+      <GTProvider locale='de' translations={{ de: { [key]: 'Speichern' } }}>
+        <SaveAndHello />
+        <GTSegment locale='de' translations={{ [helloKey]: 'Hallo' }}>
+          <SaveAndHello />
+          <GTSegment locale='de' translations={{ [key]: 'Sichern' }}>
+            <SaveAndHello />
+          </GTSegment>
+          <GTSegment locale='fr' translations={{ [key]: 'Enregistrer' }}>
+            <SaveAndHello />
+          </GTSegment>
+        </GTSegment>
+      </GTProvider>
+    );
+
+    expect(shown()).toEqual([
+      'Speichern|Hello',
+      'Speichern|Hallo',
+      'Sichern|Hallo',
+      'Speichern|Hallo',
+    ]);
+  });
+
+  it('renders on the server only what a partial provider and its segments hold, so the browser hydrates it', async () => {
+    const tree = (Provider: typeof GTProvider) => (
+      <Provider locale='de' translations={{ de: {} }} _partialTranslations>
+        <GTSegment locale='de' translations={{ [key]: 'Speichern' }}>
+          <SaveAndHello />
+        </GTSegment>
+      </Provider>
+    );
+    // A server's cache holds the whole locale once a server component has loaded it.
+    await getReactI18nCache().loadTranslations('de');
+    container.innerHTML = renderToString(tree(ServerGTProvider));
+    expect(shown()).toEqual(['Speichern|Hello']);
+
+    initialize();
+    const onRecoverableError = vi.fn();
+    await act(async () => {
+      root = hydrateRoot(container, tree(GTProvider), { onRecoverableError });
+    });
+
+    expect(onRecoverableError).not.toHaveBeenCalled();
+    expect(shown()).toEqual(['Speichern|Hello']);
+  });
+
+  it('keeps its translations to its children, so a part mounted later outside it renders what the server did', async () => {
+    const tree = (later: boolean) => (
+      <GTProvider locale='de' translations={{ de: {} }}>
+        <GTSegment locale='de' translations={{ [key]: 'Speichern' }}>
+          <SaveAndHello />
+        </GTSegment>
+        {later && <SaveAndHello />}
+      </GTProvider>
+    );
+    await render(tree(false));
+    await render(tree(true));
+
+    expect(shown()).toEqual(['Speichern|Hello', 'Save|Hello']);
+  });
+
+  it('renders only what a partial provider holds, though a full provider put the whole locale in the cache', async () => {
+    await render(
+      <GTProvider locale='de' translations={{ de }}>
+        <SaveAndHello />
+      </GTProvider>
+    );
+    expect(shown()).toEqual(['Speichern|Hallo']);
+
+    await render(
+      <GTProvider
+        key='partial'
+        locale='de'
+        translations={{ de: {} }}
+        _partialTranslations
+      >
+        <GTSegment locale='de' translations={{ [key]: 'Sichern' }}>
+          <SaveAndHello />
+        </GTSegment>
+      </GTProvider>
+    );
+
+    expect(shown()).toEqual(['Sichern|Hello']);
+  });
+
+  it.each([
+    [{ translations: {} }, 'rendered without a locale'],
+    [{ locale: 'de', translations: {} }, 'rendered outside a <GTProvider>'],
+  ])('throws when %j is rendered alone', (props, error) => {
+    expect(() =>
+      renderToString(<GTSegment {...(props as GTSegmentProps)} />)
+    ).toThrow(error);
   });
 });

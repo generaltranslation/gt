@@ -1,4 +1,8 @@
-import { I18nStore, getI18nConfig } from '@generaltranslation/react-core/pure';
+import {
+  I18nStore,
+  PartialI18nStore,
+  getI18nConfig,
+} from '@generaltranslation/react-core/pure';
 import {
   InternalGTProvider,
   useProvidedConditionStore,
@@ -53,7 +57,7 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
     });
   }, [i18nConfig, locale, props.translations, syncConditions]);
 
-  const i18nStore = useI18nStore();
+  const i18nStore = useI18nStore(props._partialTranslations);
 
   return (
     <InternalGTProvider
@@ -65,10 +69,12 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
   );
 }
 
-function useI18nStore(): I18nStore {
+function useI18nStore(partialTranslations: boolean | undefined): I18nStore {
   const i18nStoreRef = useRef<I18nStore | null>(null);
   if (i18nStoreRef.current == null) {
-    i18nStoreRef.current = new I18nStore();
+    i18nStoreRef.current = partialTranslations
+      ? new PartialI18nStore()
+      : new I18nStore();
   }
   return i18nStoreRef.current;
 }

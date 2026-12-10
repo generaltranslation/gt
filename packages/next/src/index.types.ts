@@ -40,6 +40,7 @@ import {
   useLocaleSelector as _useLocaleSelector,
 } from 'gt-react';
 import { GTProvider as _GTProvider } from 'gt-react';
+import type { GTProviderProps, GTSegmentProps } from './utils/types';
 import { getTranslationsSnapshot } from '@generaltranslation/react-core/pure';
 import {
   date,
@@ -76,8 +77,17 @@ import {
  * @returns {JSX.Element} The provider component for General Translation context.
  */
 export function GTProvider(
-  _: Partial<Parameters<typeof _GTProvider>[0]>
+  _: Partial<Parameters<typeof _GTProvider>[0]> &
+    Pick<GTProviderProps, 'clientTranslations'>
 ): React.ReactNode {
+  throw new Error(typesFileError);
+}
+
+/**
+ * Sends its children `translations`, the request locale's for one part of the app such as a route, on top of those its `<GTProvider>` holds.
+ * Render it from a server component, such as the route's `layout.tsx`.
+ */
+export function GTSegment(_: GTSegmentProps): React.ReactNode {
   throw new Error(typesFileError);
 }
 

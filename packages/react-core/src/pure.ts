@@ -40,7 +40,11 @@ export {
   type ReactI18nCacheParams,
 } from './i18n-cache/ReactI18nCache';
 export { setI18nStore } from './i18n-store/singleton-operations';
-export { I18nStore, sourceOnlyI18nStore } from './i18n-store/I18nStore';
+export {
+  I18nStore,
+  PartialI18nStore,
+  sourceOnlyI18nStore,
+} from './i18n-store/I18nStore';
 export { getI18nConfig, initializeI18nConfig } from './setup/i18nConfig';
 export {
   getConditionStore,
