@@ -1,19 +1,19 @@
 /**
  * A list of all the libraries names supported by the CLI
  */
-export enum Libraries {
-  GT_REACT = 'gt-react',
-  GT_NEXT = 'gt-next',
-  GT_REACT_NATIVE = 'gt-react-native',
-  GT_NODE = 'gt-node',
-  GT_I18N = 'gt-i18n',
-  GT_REACT_CORE = '@generaltranslation/react-core',
-  GT_TANSTACK_START = 'gt-tanstack-start',
-  GT_VUE = 'gt-vue',
-  GT_SVELTE = 'gt-svelte',
-  GT_FLASK = 'gt-flask',
-  GT_FASTAPI = 'gt-fastapi',
-}
+export const Libraries = {
+  GT_REACT: 'gt-react',
+  GT_NEXT: 'gt-next',
+  GT_REACT_NATIVE: 'gt-react-native',
+  GT_NODE: 'gt-node',
+  GT_I18N: 'gt-i18n',
+  GT_REACT_CORE: '@generaltranslation/react-core',
+  GT_TANSTACK_START: 'gt-tanstack-start',
+  GT_VUE: 'gt-vue',
+  GT_SVELTE: 'gt-svelte',
+  GT_FLASK: 'gt-flask',
+  GT_FASTAPI: 'gt-fastapi',
+} as const;
 
 /**
  * A list of all the libraries that support the CLI
