@@ -465,27 +465,8 @@ function warnUncarriedEdits(
   edits: LocalEdits[],
   migration: CatalogMigration
 ): void {
-  const currentHashes = new Map<string, string>();
-  for (const [hash, match] of Object.entries(migration.matches)) {
-    if (match.kind === 'same-hash') currentHashes.set(hash, hash);
-    else {
-      for (const { legacyHash } of match.legacyKeys) {
-        currentHashes.set(legacyHash, hash);
-      }
-    }
-  }
-  for (const { locale, filePath, hashes } of edits) {
-    const result = migration.locales[locale];
-    const translations = result?.translations ?? {};
-    // A rejected edit already has its own warning.
-    const rejected = new Set(result?.rejected.map(({ hash }) => hash));
-    const uncarried = hashes.filter((hash) => {
-      const current = currentHashes.get(hash);
-      return (
-        current === undefined ||
-        (!Object.hasOwn(translations, current) && !rejected.has(current))
-      );
-    }).length;
+  for (const { locale, filePath } of edits) {
+    const uncarried = migration.locales[locale]?.uncarriedEdits.length ?? 0;
     if (uncarried > 0) {
       logger.warn(createUncarriedEditsWarning(filePath, uncarried));
     }

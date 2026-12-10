@@ -221,6 +221,7 @@ describe('migrateCatalog', () => {
       translations: { [treeHash('Save')]: 'Enregistrer' },
       missing: [],
       rejected: [],
+      uncarriedEdits: [],
     });
   });
 
@@ -356,6 +357,7 @@ describe('migrateCatalog', () => {
         translations: { [treeHash(text)]: fr },
         missing: [],
         rejected: [],
+        uncarriedEdits: [],
       });
     }
   );
@@ -399,6 +401,7 @@ describe('migrateCatalog', () => {
       rejected: [
         { hash: treeHash(text), reason: 'the legacy translation is empty' },
       ],
+      uncarriedEdits: [],
     });
   });
 
@@ -436,6 +439,40 @@ describe('migrateCatalog', () => {
     });
     expect(migration.locales.ja.missing).toEqual([treeHash('Save')]);
   });
+
+  it.each([
+    ['the STRING edit', [stringHash('Save')], 'Sauver', []],
+    [
+      'the ICU edit over the STRING edit',
+      [icuHash('Save'), stringHash('Save')],
+      'Enregistrer',
+      [stringHash('Save')],
+    ],
+  ])(
+    'takes %s when the legacy source has the text as ICU and STRING',
+    (_name, editedHashes, carried, uncarriedEdits) => {
+      const migration = migrateCatalog(
+        treeCatalog([{ source: 'Save' }]),
+        {
+          source: { [icuHash('Save')]: 'Save', [stringHash('Save')]: 'Save' },
+          translations: {
+            fr: {
+              [icuHash('Save')]: 'Enregistrer',
+              [stringHash('Save')]: 'Sauver',
+            },
+          },
+        },
+        ['fr'],
+        new Map([['fr', new Set(editedHashes)]])
+      );
+      expect(migration.locales.fr).toEqual({
+        translations: { [treeHash('Save')]: carried },
+        missing: [],
+        rejected: [],
+        uncarriedEdits,
+      });
+    }
+  );
 
   it('does not match a message whose legacy entry has other text', () => {
     // A legacy key is a hash, so check the text it holds as well.
@@ -570,6 +607,7 @@ describe('migrateCatalog', () => {
       translations: {},
       missing: [jsxHash],
       rejected: [],
+      uncarriedEdits: [],
     });
   });
 
@@ -595,11 +633,13 @@ describe('migrateCatalog', () => {
       translations: { [treeHash('Save')]: 'Speichern' },
       missing: [treeHash('Cancel')],
       rejected: [],
+      uncarriedEdits: [],
     });
     expect(locales.ja).toEqual({
       translations: {},
       missing: [treeHash('Save'), treeHash('Cancel')],
       rejected: [],
+      uncarriedEdits: [],
     });
   });
 
@@ -731,6 +771,7 @@ describe('migrateCatalog', () => {
             reason: 'the local translation of a string is not a string',
           },
         ],
+        uncarriedEdits: [],
       });
     }
   );
@@ -763,6 +804,7 @@ describe('migrateCatalog', () => {
       translations: {},
       missing: [],
       rejected: [{ hash, reason: 'the local translation is empty' }],
+      uncarriedEdits: [],
     });
   });
 

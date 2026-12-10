@@ -46,6 +46,8 @@ type LocaleMigration = {
   missing: string[];
   /** Legacy translations that cannot be carried, with the reason. */
   rejected: RejectedTranslation[];
+  /** Legacy hashes edited in a local file whose translation is neither carried nor rejected. */
+  uncarriedEdits: string[];
 };
 
 export type CatalogMigration = {
@@ -90,18 +92,25 @@ export function migrateCatalog(
       translations: Object.create(null),
       missing: [],
       rejected: [],
+      uncarriedEdits: [],
     };
+    const used = new Set<string>();
     const translationOf = (legacyHash: string) =>
       legacyTranslations && Object.hasOwn(legacyTranslations, legacyHash)
         ? legacyTranslations[legacyHash]
         : undefined;
     for (const [hash, match] of matched) {
-      // A legacy source can hold a plain-text message as both ICU and STRING, translated in different locales.
+      // A legacy source can hold a plain-text message as both ICU and STRING, translated in different locales; a local edit wins.
       const legacyKey =
         match.kind === 'plain-text'
-          ? match.legacyKeys.find(
+          ? (match.legacyKeys.find(
+              ({ legacyHash }) =>
+                editedHashes?.has(legacyHash) &&
+                translationOf(legacyHash) != null
+            ) ??
+            match.legacyKeys.find(
               ({ legacyHash }) => translationOf(legacyHash) != null
-            )
+            ))
           : undefined;
       const legacyHash = legacyKey?.legacyHash ?? hash;
       const value = translationOf(legacyHash);
@@ -109,6 +118,7 @@ export function migrateCatalog(
         result.missing.push(hash);
         continue;
       }
+      used.add(legacyHash);
       const source = current.entries[hash];
       const problem = editedHashes?.has(legacyHash)
         ? checkEdit(
@@ -141,6 +151,9 @@ export function migrateCatalog(
         result.translations[hash] = converted.translation;
       }
     }
+    result.uncarriedEdits = [...(editedHashes ?? [])].filter(
+      (legacyHash) => !used.has(legacyHash)
+    );
     migrated[locale] = result;
   }
   return { matches, unmatched, locales: migrated };
