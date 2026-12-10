@@ -214,8 +214,7 @@ describe('migrateCatalog', () => {
     expect(migration.matches).toEqual({
       [treeHash('Save')]: {
         kind: 'plain-text',
-        legacyHash: icuHash('Save'),
-        legacyFormat: 'ICU',
+        legacyKeys: [{ legacyHash: icuHash('Save'), legacyFormat: 'ICU' }],
       },
     });
     expect(migration.locales.fr).toEqual({
@@ -348,8 +347,9 @@ describe('migrateCatalog', () => {
       expect(migration.matches).toEqual({
         [treeHash(text)]: {
           kind: 'plain-text',
-          legacyHash: stringHash(text),
-          legacyFormat: 'STRING',
+          legacyKeys: [
+            { legacyHash: stringHash(text), legacyFormat: 'STRING' },
+          ],
         },
       });
       expect(migration.locales.fr).toEqual({
@@ -402,7 +402,7 @@ describe('migrateCatalog', () => {
     });
   });
 
-  it('prefers the ICU entry when the legacy source has the text as ICU and STRING', () => {
+  it('takes the ICU translation, else the STRING one, when the legacy source has the text as both', () => {
     const migration = migrateCatalog(
       treeCatalog([{ source: 'Save' }]),
       {
@@ -412,21 +412,29 @@ describe('migrateCatalog', () => {
             [icuHash('Save')]: 'Enregistrer',
             [stringHash('Save')]: 'Sauvegarder',
           },
+          de: { [stringHash('Save')]: 'Speichern' },
+          ja: {},
         },
       },
-      ['fr'],
+      ['fr', 'de', 'ja'],
       noEdits
     );
     expect(migration.matches).toEqual({
       [treeHash('Save')]: {
         kind: 'plain-text',
-        legacyHash: icuHash('Save'),
-        legacyFormat: 'ICU',
+        legacyKeys: [
+          { legacyHash: icuHash('Save'), legacyFormat: 'ICU' },
+          { legacyHash: stringHash('Save'), legacyFormat: 'STRING' },
+        ],
       },
     });
     expect(migration.locales.fr.translations).toEqual({
       [treeHash('Save')]: 'Enregistrer',
     });
+    expect(migration.locales.de.translations).toEqual({
+      [treeHash('Save')]: 'Speichern',
+    });
+    expect(migration.locales.ja.missing).toEqual([treeHash('Save')]);
   });
 
   it('does not match a message whose legacy entry has other text', () => {
@@ -956,7 +964,10 @@ export function App({ orderId, count }: { orderId: string; count: number }) {
     const expected = Object.fromEntries(
       legacyPlainText.map(([text, options, legacyHash]) => [
         treeHash(text, options),
-        { kind: 'plain-text', legacyHash, legacyFormat: 'ICU' },
+        {
+          kind: 'plain-text',
+          legacyKeys: [{ legacyHash, legacyFormat: 'ICU' }],
+        },
       ])
     );
     for (const hash of dictionaryHashes) expected[hash] = { kind: 'same-hash' };

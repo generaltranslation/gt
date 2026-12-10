@@ -30,10 +30,12 @@ export type LegacyCatalog = {
 const legacyFormats = ['ICU', 'STRING'] as const;
 type LegacyFormat = (typeof legacyFormats)[number];
 
-/** A current entry under its legacy hash, or a plain-text message tree that was the string `legacyHash`. */
+type LegacyKey = { legacyHash: string; legacyFormat: LegacyFormat };
+
+/** A current entry under its legacy hash, or a plain-text message tree that was each of `legacyKeys`, in order of preference. */
 type EntryMatch =
   | { kind: 'same-hash' }
-  | { kind: 'plain-text'; legacyHash: string; legacyFormat: LegacyFormat };
+  | { kind: 'plain-text'; legacyKeys: LegacyKey[] };
 
 type RejectedTranslation = { hash: string; reason: string };
 
@@ -89,12 +91,20 @@ export function migrateCatalog(
       missing: [],
       rejected: [],
     };
+    const translationOf = (legacyHash: string) =>
+      legacyTranslations && Object.hasOwn(legacyTranslations, legacyHash)
+        ? legacyTranslations[legacyHash]
+        : undefined;
     for (const [hash, match] of matched) {
-      const legacyHash = match.kind === 'plain-text' ? match.legacyHash : hash;
-      const value =
-        legacyTranslations && Object.hasOwn(legacyTranslations, legacyHash)
-          ? legacyTranslations[legacyHash]
+      // A legacy source can hold a plain-text message as both ICU and STRING, translated in different locales.
+      const legacyKey =
+        match.kind === 'plain-text'
+          ? match.legacyKeys.find(
+              ({ legacyHash }) => translationOf(legacyHash) != null
+            )
           : undefined;
+      const legacyHash = legacyKey?.legacyHash ?? hash;
+      const value = translationOf(legacyHash);
       if (value == null) {
         result.missing.push(hash);
         continue;
@@ -115,7 +125,7 @@ export function migrateCatalog(
         result.rejected.push({ hash, reason: problem });
         continue;
       }
-      if (match.kind === 'same-hash') {
+      if (legacyKey === undefined) {
         result.translations[hash] = value;
         continue;
       }
@@ -123,7 +133,7 @@ export function migrateCatalog(
       const converted = convertPlainText(
         value as string,
         source,
-        match.legacyFormat
+        legacyKey.legacyFormat
       );
       if ('reason' in converted) {
         result.rejected.push({ hash, reason: converted.reason });
@@ -144,6 +154,7 @@ function matchEntry(
 ): EntryMatch | undefined {
   // The hash covers the source and options, minus fields it ignores.
   if (Object.hasOwn(legacy.source, hash)) return { kind: 'same-hash' };
+  const legacyKeys: LegacyKey[] = [];
   for (const legacyFormat of legacyFormats) {
     const legacyHash = getLegacyPlainTextHash(
       hash,
@@ -156,10 +167,10 @@ function matchEntry(
       Object.hasOwn(legacy.source, legacyHash) &&
       legacy.source[legacyHash] === source
     ) {
-      return { kind: 'plain-text', legacyHash, legacyFormat };
+      legacyKeys.push({ legacyHash, legacyFormat });
     }
   }
-  return undefined;
+  return legacyKeys.length > 0 ? { kind: 'plain-text', legacyKeys } : undefined;
 }
 
 /** The hash a plain-text message tree had as an ICU or STRING message, or undefined when its hash is not that of its own source and options. */

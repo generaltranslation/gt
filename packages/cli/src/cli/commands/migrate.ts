@@ -467,10 +467,12 @@ function warnUncarriedEdits(
 ): void {
   const currentHashes = new Map<string, string>();
   for (const [hash, match] of Object.entries(migration.matches)) {
-    currentHashes.set(
-      match.kind === 'plain-text' ? match.legacyHash : hash,
-      hash
-    );
+    if (match.kind === 'same-hash') currentHashes.set(hash, hash);
+    else {
+      for (const { legacyHash } of match.legacyKeys) {
+        currentHashes.set(legacyHash, hash);
+      }
+    }
   }
   for (const { locale, filePath, hashes } of edits) {
     const result = migration.locales[locale];
