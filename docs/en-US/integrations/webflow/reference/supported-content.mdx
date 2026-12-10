@@ -1,0 +1,29 @@
+---
+
+title: Supported content
+description: Reference for the Webflow pages, components, and CMS fields General Translation translates, copies, or leaves unchanged. API reference for Webflow supported content.
+
+---
+
+General Translation translates a site's pages, components, and CMS items from the primary locale into the site's secondary locales. It writes only to secondary locales and never publishes.
+
+## Content handling [#content-handling]
+
+| Content | Handling |
+| --- | --- |
+| Page and component text | Translated. Layout, styles, classes, and links are not changed. |
+| CMS plain text and rich text fields | Translated. |
+| CMS image and multi-image fields | Alt text is translated. |
+| CMS slug field | Left as it is in each locale, so URLs differ only by their locale prefix. |
+| Other CMS fields (links, numbers, dates, switches, colors, options, files, references) | Copied from the primary locale. |
+| Ecommerce collections | Not translated. |
+
+## Locales [#locales]
+
+A language is offered as a target only when the site has it as a secondary locale under **Site settings > Localization**. General Translation does not add, remove, or change Webflow locales.
+
+The site's primary locale must be the same language as the project's source locale.
+
+## Edits made in Webflow [#webflow-edits]
+
+Text you change in a secondary locale in Webflow is kept the next time that content is translated. **Retranslate from scratch** replaces it.
