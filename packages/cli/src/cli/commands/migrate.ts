@@ -244,7 +244,10 @@ export async function handleMigrate(
         settings,
         legacy,
         legacyVersion.versionId,
-        readLockfile(settings).entryMap.get(TEMPLATE_FILE_ID)
+        readLockfile({
+          ...settings,
+          _branchId: legacyVersion.branchId ?? settings._branchId,
+        }).entryMap.get(TEMPLATE_FILE_ID)
       )
     : new Map<string, LocalEdits>();
   const entries = JSON.parse(source.content) as Record<string, unknown>;

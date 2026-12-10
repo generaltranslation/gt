@@ -487,6 +487,51 @@ describe('handleMigrate', () => {
     expect(readOutput('fr')).toBe(older);
   });
 
+  it('carries local edits from the gt-lock.json entry of the --from-branch branch', async () => {
+    createProject();
+    writeOutput(
+      'fr',
+      serializeTranslations({
+        ...legacyTranslations.fr,
+        [icuHash('Save')]: 'Sauvegarder',
+      })
+    );
+    fs.writeFileSync(
+      path.join(tempDir, 'gt-lock.json'),
+      JSON.stringify({
+        version: 1,
+        entries: {
+          'branch-a': { [TEMPLATE_FILE_ID]: { 'version-a': {} } },
+          'branch-b': {
+            [TEMPLATE_FILE_ID]: {
+              'version-old': {
+                fr: {
+                  postProcessHash: hashStringSync(
+                    serializeTranslations(legacyTranslations.fr)
+                  ),
+                },
+              },
+            },
+          },
+        },
+      })
+    );
+    await handleMigrate(
+      { fromVersion: 'version-old', fromBranch: 'branch-b' } as never,
+      createSettings({
+        _branchId: 'branch-a',
+        ...saveLocal,
+      } as Partial<Settings>),
+      library
+    );
+    expect(vi.mocked(uploadMigration).mock.calls[0][0].contents.fr).toBe(
+      serializeTranslations({
+        ...migratedFr,
+        [treeHash('Save')]: 'Sauvegarder',
+      })
+    );
+  });
+
   it('keeps a carried file that changes while the migration uploads', async () => {
     createProject();
     writeOutput('fr', serializeTranslations(legacyTranslations.fr));
