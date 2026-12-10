@@ -1,7 +1,6 @@
 import path from 'node:path';
 import chalk from 'chalk';
 import type { Updates } from 'generaltranslation';
-import { formatDiagnosticErrorDetails } from 'generaltranslation/diagnostics';
 import { hashSource } from 'generaltranslation/id';
 import { logger } from '../../console/logger.js';
 import {
@@ -229,8 +228,7 @@ export class ExtractionCache {
         },
         parsingOptions
       );
-    } catch (error) {
-      logCacheFailure(error);
+    } catch {
       return undefined;
     }
   }
@@ -249,8 +247,7 @@ export class ExtractionCache {
       if (!record?.entries) return false;
       try {
         return this.isFresh(file, record);
-      } catch (error) {
-        logCacheFailure(error);
+      } catch {
         return false;
       }
     });
@@ -385,10 +382,7 @@ export class ExtractionCache {
       const tryLoad = async (versionId: string | undefined) => {
         try {
           return await load(versionId);
-        } catch (error) {
-          logger.debug(
-            `The extraction cache could not load the source content: ${formatDiagnosticErrorDetails(error)}`
-          );
+        } catch {
           return undefined;
         }
       };
@@ -517,9 +511,8 @@ export class ExtractionCache {
     if (result.crossFile) {
       try {
         closure = this.trackImports(key);
-      } catch (error) {
+      } catch {
         // As a malformed tsconfig.json makes resolving imports throw.
-        logCacheFailure(error);
       }
       if (!closure) return;
       const files = this.closureOf(key, this.next) ?? [];
@@ -598,12 +591,6 @@ export class ExtractionCache {
   private merge(key: string, record: FileRecord): void {
     this.next.set(key, { ...this.next.get(key), ...record });
   }
-}
-
-function logCacheFailure(error: unknown): void {
-  logger.debug(
-    `The extraction cache skipped a step: ${formatDiagnosticErrorDetails(error)}`
-  );
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

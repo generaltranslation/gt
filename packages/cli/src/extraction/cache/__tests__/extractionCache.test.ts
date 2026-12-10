@@ -20,6 +20,7 @@ import type {
   ParsingConfigOptions,
   ResolvedGTParsingFlags,
 } from '../../../types/parsing.js';
+import { logger } from '../../../console/logger.js';
 import { fromPortablePath, toPortablePath } from '../cacheInputs.js';
 import {
   resolveExtractionCacheOptions,
@@ -826,7 +827,8 @@ describe('the types a cached file reads', () => {
 describe('extraction cache bookkeeping', () => {
   const helper = fixture['src/helper.ts']!;
 
-  it('leaves a file uncached when its imports cannot be resolved', async () => {
+  it('leaves a file uncached, silently, when its imports cannot be resolved', async () => {
+    const debug = vi.spyOn(logger, 'debug');
     await inProject(helperProject(helper), async () => {
       await expectCachedEqualsCold(() =>
         fs.writeFileSync('tsconfig.json', '{ "compilerOptions": ')
@@ -834,6 +836,28 @@ describe('extraction cache bookkeeping', () => {
       const again = await run({ cache: { write: true } });
       expect(again.scanned).toEqual(['src/callerA.tsx', 'src/callerC.tsx']);
     });
+    expect(debug).not.toHaveBeenCalled();
+    debug.mockRestore();
+  });
+
+  it('scans, silently, when the recorded version is not served', async () => {
+    const debug = vi.spyOn(logger, 'debug');
+    await inProject(helperProject(helper), async () => {
+      await run({ cache: { write: true } });
+      const cold = await run({});
+      const warm = await run({
+        cache: {
+          write: true,
+          loadSourceContent: async () => {
+            throw new Error('404 Not Found');
+          },
+        },
+      });
+      expect(normalize(warm.result)).toEqual(normalize(cold.result));
+      expect(warm.scanned).toEqual(['src/callerA.tsx', 'src/callerC.tsx']);
+    });
+    expect(debug).not.toHaveBeenCalled();
+    debug.mockRestore();
   });
 
   it('reports a helper that does not parse for every caller', async () => {
