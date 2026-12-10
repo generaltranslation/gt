@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import fg from 'fast-glob';
 import JSON5 from 'json5';
@@ -62,7 +63,27 @@ const LOCKFILES = [
   'bun.lock',
   'bun.lockb',
 ];
-const GLOB_IGNORE = ['**/node_modules/**', '**/.git/**'];
+/** Directories of tools and build output, which hold no file an import resolves to; `.next/types` is globbed when a tsconfig includes it. */
+const TOOL_DIRECTORIES = [
+  '.git',
+  '.next',
+  '.turbo',
+  '.cache',
+  '.vercel',
+  '.output',
+  '.nuxt',
+  '.svelte-kit',
+  '.expo',
+  '.yarn',
+  '.pnpm-store',
+  '.idea',
+  '.vscode',
+  '.husky',
+];
+const GLOB_IGNORE = [
+  '**/node_modules/**',
+  ...TOOL_DIRECTORIES.map((dir) => `**/${dir}/**`),
+];
 /** Files that an import can resolve to or a TypeScript program can include. */
 const CANDIDATE_FILES = '**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,json}';
 /** Files whose content can change what another file's extraction or types read. */
@@ -83,6 +104,8 @@ export type ProjectInputs = {
   roots: string[];
   /** Whether a config lets a program include JavaScript files. */
   allowJs: boolean;
+  /** The git repository or workspace holding the working directory. */
+  repository: string | undefined;
 };
 
 const isInNodeModules = (file: string) =>
@@ -280,6 +303,7 @@ export function readProjectInputs(files: SourceFiles): ProjectInputs {
     configs: [...inputs].filter((file) => fs.existsSync(file)),
     roots: [...roots],
     allowJs,
+    repository,
   };
 }
 
@@ -303,56 +327,73 @@ export function computeFingerprint(
 export class FileSet {
   /** As lockfile paths. */
   readonly files: string[];
-  private readonly listings = new Map<string, string[]>();
+  private readonly globs = new Map<string, string[]>();
 
-  constructor(roots: readonly string[]) {
+  constructor(
+    roots: readonly string[],
+    private readonly repository: string | undefined
+  ) {
     const cwd = process.cwd();
-    const found = new Set<string>();
-    for (const root of [cwd, ...roots]) {
-      for (const file of fg.sync(CANDIDATE_FILES, {
-        cwd: root,
-        absolute: true,
-        ignore: GLOB_IGNORE,
-      })) {
-        found.add(file);
-      }
-    }
-    found.delete(path.join(cwd, 'gt-lock.json'));
-    this.files = [...found].map(toLockPath);
+    const found = new Set([cwd, ...roots].flatMap((root) => this.glob(root)));
+    found.delete(toLockPath(path.join(cwd, 'gt-lock.json')));
+    this.files = [...found];
   }
 
-  /** A key for the files, with the files next to each of `imports` the glob does not reach: outside the working directory or in a dot directory. */
+  /** A key for the files, with those around each of `imports` that the project's glob does not reach. */
   key(imports: Iterable<string>): string {
-    const dirs = new Set<string>();
+    const cwd = process.cwd();
+    const roots = new Set<string>();
+    const shallowRoots = new Set<string>();
     for (const key of imports) {
-      if (
-        key.startsWith('../') ||
-        path.isAbsolute(key) ||
-        key.split('/').some((part) => part.startsWith('.') && part !== '..')
-      ) {
-        const dir = path.dirname(fromLockPath(key));
-        dirs.add(dir);
-        // A file beside an index's directory can take over its import.
-        if (path.basename(key).startsWith('index.')) {
-          dirs.add(path.dirname(dir));
+      const file = fromLockPath(key);
+      if (isWithin(cwd, file)) {
+        if (key.split('/').some((part) => TOOL_DIRECTORIES.includes(part))) {
+          roots.add(path.dirname(file));
         }
+        continue;
+      }
+      // The subtree holding the import, where a new file can take it over.
+      const common = ancestors(cwd).find((dir) => isWithin(dir, file));
+      const subtree =
+        common &&
+        path.join(common, path.relative(common, file).split(path.sep)[0]!);
+      if (
+        subtree &&
+        (this.repository
+          ? isWithin(this.repository, subtree)
+          : common !== path.parse(common).root &&
+            !isWithin(subtree, os.homedir()))
+      ) {
+        roots.add(subtree);
+      } else {
+        shallowRoots.add(path.dirname(path.dirname(file)));
       }
     }
-    const listed = [...dirs].flatMap((dir) => {
-      let names = this.listings.get(dir);
-      if (!names) {
-        try {
-          names = fs.readdirSync(dir);
-        } catch {
-          names = [];
-        }
-        this.listings.set(dir, names);
-      }
-      return names.map((name) => toLockPath(path.join(dir, name)));
-    });
-    return hashText(
-      JSON.stringify([...new Set([...this.files, ...listed])].sort())
-    );
+    const files = new Set([
+      ...this.files,
+      ...[...roots].flatMap((root) => this.glob(root)),
+      ...[...shallowRoots].flatMap((root) => this.glob(root, 2)),
+    ]);
+    return hashText(JSON.stringify([...files].sort()));
+  }
+
+  private glob(root: string, deep = Infinity): string[] {
+    const memo = `${deep}\0${root}`;
+    let files = this.globs.get(memo);
+    if (!files) {
+      files = fg
+        .sync(CANDIDATE_FILES, {
+          cwd: root,
+          absolute: true,
+          dot: true,
+          deep,
+          ignore: GLOB_IGNORE,
+          suppressErrors: true,
+        })
+        .map(toLockPath);
+      this.globs.set(memo, files);
+    }
+    return files;
   }
 }
 
@@ -390,6 +431,7 @@ export type ScannedImports = {
 export class ImportGraph {
   private readonly resolved = new Map<string, string | null>();
   private readonly memo: ResolutionMemo = { configs: new Map() };
+  private readonly manifests = new Map<string, boolean>();
 
   constructor(
     private readonly parsingOptions: ParsingConfigOptions,
@@ -449,12 +491,19 @@ export class ImportGraph {
     const imports = new Set<string>();
     const add = (target: string | null) => {
       if (
-        target &&
-        path.isAbsolute(target) &&
-        SOURCE_FILE.test(target) &&
-        !isInNodeModules(target)
+        !target ||
+        !path.isAbsolute(target) ||
+        !SOURCE_FILE.test(target) ||
+        isInNodeModules(target)
       ) {
-        imports.add(toLockPath(target));
+        return;
+      }
+      imports.add(toLockPath(target));
+      for (const manifest of this.manifestsBetween(
+        path.dirname(file),
+        target
+      )) {
+        imports.add(toLockPath(manifest));
       }
     };
     for (const target of targets) add(target);
@@ -466,6 +515,24 @@ export class ImportGraph {
       if (fs.existsSync(target)) add(target);
     }
     return [...imports].sort();
+  }
+
+  /** The package.json files that resolution can read from `dir` to `target`: in the directories that hold the target but not `dir`. */
+  private manifestsBetween(dir: string, target: string): string[] {
+    const manifests: string[] = [];
+    let current = path.dirname(target);
+    while (!isWithin(current, dir) && !isInNodeModules(current)) {
+      const manifest = path.join(current, 'package.json');
+      let exists = this.manifests.get(manifest);
+      if (exists === undefined) {
+        exists = fs.existsSync(manifest);
+        this.manifests.set(manifest, exists);
+      }
+      if (exists) manifests.push(manifest);
+      if (path.dirname(current) === current) break;
+      current = path.dirname(current);
+    }
+    return manifests;
   }
 
   private resolve(file: string, specifier: string): string | null {

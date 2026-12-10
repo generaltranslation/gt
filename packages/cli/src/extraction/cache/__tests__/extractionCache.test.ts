@@ -977,6 +977,38 @@ describe('a file added where TypeScript or an import finds it', () => {
       'app',
     ],
     [
+      'a file beside a dot directory whose package.json names its types',
+      {
+        'tsconfig.json': tsconfig(),
+        'src/.generated/roles/package.json': '{ "types": "./types.d.ts" }',
+        'src/.generated/roles/types.d.ts':
+          "export type Role = 'admin' | 'member';\n",
+        'src/derivePage.tsx': rolePage(
+          'Role',
+          "import type { Role } from './.generated/roles';\n"
+        ),
+      },
+      'src/.generated/roles.ts',
+      "export type Role = 'admin' | 'owner';\n",
+    ],
+    [
+      'another types file named in the package.json of a dot directory',
+      {
+        'tsconfig.json': tsconfig(),
+        'src/.generated/roles/package.json': '{ "types": "./types.d.ts" }',
+        'src/.generated/roles/types.d.ts':
+          "export type Role = 'admin' | 'member';\n",
+        'src/.generated/roles/next.d.ts':
+          "export type Role = 'admin' | 'owner';\n",
+        'src/derivePage.tsx': rolePage(
+          'Role',
+          "import type { Role } from './.generated/roles';\n"
+        ),
+      },
+      'src/.generated/roles/package.json',
+      '{ "types": "./next.d.ts" }',
+    ],
+    [
       'a global declaration in a file that was a module',
       {
         'tsconfig.json': tsconfig(),

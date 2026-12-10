@@ -202,7 +202,7 @@ export class ExtractionCache {
       project.configs,
       this.files
     );
-    this.fileSet = new FileSet(project.roots);
+    this.fileSet = new FileSet(project.roots, project.repository);
     this.allowJs = project.allowJs;
     const section = readLockSection(EXTRACTION_CACHE_KEY) as
       | Partial<ExtractionCacheSection>
