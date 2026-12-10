@@ -77,7 +77,7 @@ export type ProjectInputs = {
   roots: string[];
 };
 
-export const isInNodeModules = (file: string) =>
+const isInNodeModules = (file: string) =>
   file.split(path.sep).includes('node_modules');
 
 export function isObject(value: unknown): value is Record<string, unknown> {
