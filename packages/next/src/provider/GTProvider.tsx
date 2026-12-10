@@ -5,13 +5,17 @@ import { getReactI18nCache } from '@generaltranslation/react-core/pure';
 import { getI18nConfig, type LocaleKey } from 'gt-i18n/internal';
 
 /** The props the client GTProvider receives from the RSC GTProvider. */
-export async function getGTProviderProps(locale: LocaleKey) {
+export async function getGTProviderProps(
+  locale: LocaleKey,
+  disableProviderStreaming = false
+) {
   const i18nCache = getReactI18nCache();
   const i18nConfig = getI18nConfig();
   const translationRequired = i18nConfig.requiresTranslation({ locale });
-  const translations = translationRequired
-    ? await i18nCache.loadTranslations(locale)
-    : {};
+  const translations =
+    !disableProviderStreaming && translationRequired
+      ? await i18nCache.loadTranslations(locale)
+      : {};
   return {
     supportsLocaleRefresh:
       process.env._GENERALTRANSLATION_LOCALE_REFRESH_SUPPORTED === 'true',
@@ -20,9 +24,14 @@ export async function getGTProviderProps(locale: LocaleKey) {
   };
 }
 
-export async function GTProvider({ children }: GTProviderProps) {
+export async function GTProvider({
+  children,
+  disableProviderStreaming,
+}: GTProviderProps) {
   return (
-    <Client_GTProvider {...await getGTProviderProps(await getLocale())}>
+    <Client_GTProvider
+      {...await getGTProviderProps(await getLocale(), disableProviderStreaming)}
+    >
       {children}
     </Client_GTProvider>
   );

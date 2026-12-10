@@ -1,0 +1,166 @@
+---
+
+title: Reviewing and editing translations
+description: How to review translations, make manual edits, and compare locales in the Dashboard.
+related:
+  links:
+    - /docs/platform/dashboard/guides/uploading-files
+    - /docs/platform/dashboard/guides/defining-context-for-translations
+    - /docs/platform/dashboard/guides/adding-annotations
+    - /docs/platform/dashboard/guides/managing-billing
+
+---
+
+Use the Dashboard editor to inspect generated translations, compare target locales side by side, and make precise corrections without starting a new translation job.
+
+## Basic review workflow [#basic-review-workflow]
+
+1. Open your project in the Dashboard.
+2. Go to the **Translations** page.
+3. Choose **Files** or **Components**.
+4. Select or search for the content you want to review.
+5. Choose the branch and locale(s).
+6. Edit translations inline as needed.
+7. Use annotations, history, download, and source visibility tools as needed.
+
+## Approve translations [#approve-translations]
+
+<Callout type="info">
+  Translation approval requires an Enterprise plan. Approving a translation requires **Review & approve translations** (`translations:review:write`). Members with that permission, or who can update the project (`project:write`), can open **Project > Reviews**.
+</Callout>
+
+Completed translations are approved automatically until a member who can update the project turns **Auto approve translations** off under **Project > Settings > Review Settings**. Changing that setting does not change existing approvals, and reviews that are already open stay on **Project > Reviews** until they are finished. That page also sets which branches need review and who reviews which translations. (See [Review settings](/docs/platform/dashboard/reference/project-settings#review)).
+
+### Work through open reviews
+
+1. Open **Project > Reviews**.
+2. Choose **Open** or **Completed**.
+3. Filter by locale and, when multiple branches are listed, by branch. Members who can update the project can also filter **Open** by **Reviewable by** and **Completed** by **Completed by**. Use **Search files** to match file names.
+4. Select a review on the **Open** tab. It opens in the review editor for that language.
+5. For a file, click **Approve**. For **Components**, click **Approve** or **Approve all**, or click a **Needs review** indicator to approve a single component, then click **Save**. Approving the current file moves you to the next open item in that language.
+
+Click an **Approved** indicator, or **Unapprove**, to remove an approval.
+
+On a file, **Approve** and **Approve all** save that file's unsaved edits first. If the save does not complete, the approval does not change. **Unapprove** does not save edits. On **Components**, approving or unapproving is an unsaved change like an edit: click **Save** to save your edits and then the approval changes. If the edits fail to save, the approval changes are not saved.
+
+On **Components**, open **Filter** to show only entries that are **Needs review** or **Approved**.
+
+### Review one language
+
+When files or components still need approval, **Review translations** appears under the file or component list on **Project > Translations**, with a count. Open it to work through one language on the selected branch:
+
+1. Choose the language. Each language shows how many items still need review.
+2. Open a file or **Components**.
+3. Edit the translation if needed, then click **Approve**. For **Components**, also click **Save**.
+4. Choose **All translations** to return to the full editor.
+
+The queue lists only items that still need review in that language. If you cannot update the project, it also leaves out reviews held by another reviewer who may still review them. History, download, upload, and side-by-side locales stay in the full editor, where **Approve all** and **Unapprove all** apply to every reviewable locale or component in view.
+
+In the one-language review, your edits are checked for issues when you save. If the check finds any before the save goes through, the save is held and the side rail opens **Checks**, which lists each issue and marks it under the translation. Click an issue to jump to its entry. Fix the entry and save again, or click **Save anyway**. Approving a file runs the same check on its unsaved edits; for **Components**, the check runs when you click **Save**. When the check takes too long or cannot run, your edits save as usual, and issues found afterward can still appear under **Checks**. The check uses platform credits from the free allowance or your credit balance. (See [Usage-based billing](/docs/platform/dashboard/guides/managing-billing#usage)).
+
+### How approval works
+
+Approving a file approves that translation for the locale. A components file is approved for a locale only when every component that requires review in that locale is approved. While **Auto approve translations** is off, removing an approval reopens the review task only if its branch matches the current review settings.
+
+## Assign open reviews [#assign-reviews]
+
+<Callout type="info">
+  Translation approval requires an Enterprise plan. Members who can update the project (`project:write`) assign reviews and change review settings. Members with **Review & approve translations** (`translations:review:write`) can open **Project > Reviews** to claim or release a review.
+</Callout>
+
+Open **Project > Settings > Review Settings** and turn **Auto approve translations** off. **Assign automatically** appears only then, and it stays off until you turn it on. Click **Save** to keep that change.
+
+When **Assign automatically** is on, each new open review goes to the reviewer with the fewest open reviews they can still review on that branch. Members who can update the project are never assigned this way. If no reviewer qualifies, the review stays unassigned. When a finished review opens again, a reviewer who can still review that translation keeps it.
+
+On **Project > Reviews**, the **Assignee** column shows who holds each open review you can see.
+
+Members who can update the project see every open review for the project's current target locales. They can choose another reviewer who may review that translation, or **Unassigned**. Reviewers who may review that translation are listed first, and reviewers who can also update the project are grouped under **Admins**. The menu keeps the current assignee even after they can no longer review it.
+
+Other members see the open reviews they may review that are unassigned, assigned to them, or still assigned to someone who can no longer review that translation. They do not see a review held by another reviewer who may still review it. **Claim** takes an unassigned review. **Release** returns your review to the unassigned list. A review still held by someone who can no longer review it shows their name, and only a member who can update the project can change that assignee. The same **Claim** and **Release** actions appear on the open file in the one-language review.
+
+On the **Completed** tab, members who can update the project see every completed review. Other members see only the reviews they finished.
+
+Claiming, releasing, or choosing an assignee records `translation.review_assigned` in [Audit Logs](/docs/platform/dashboard/reference/audit-logs#event-records).
+
+## Browse and find translation content [#browse-find-translation]
+
+**Choose one or more locales** to view (in the top right). Component, keyed-file, and structured-file views can compare selected translations side by side. Raw file views show one target locale at a time. The source column shows the open file's source locale, which can differ from the project default.
+
+Use **Search** to filter the current view by:
+
+- File name
+- Component name
+- Key
+- Source text
+- Translated text
+
+Select between two views (in the top left):
+
+- **Files** for Markdown, JSON, gettext, Apple String Catalogs, .NET resource files, Lottie, SVG, and other file-based content.
+- **Components** for React and JSX projects where strings live in UI components.
+
+From any project page, you can also press `⌘K` on macOS or `Ctrl+K` on Windows to search across files and components. Search requires **Read translations** permission and starts after you type at least two characters. Search results link directly to the matching entry. If search fails, click **Try again**; if your access changed, refresh the page.
+
+### Context and string search
+
+The editor and the one-language review page have a side rail with **Context** and **String search**; the one-language review also has **Checks**. **Context** requires **Read Org context** permission and opens on the **Glossary** tab.
+
+**Glossary** shows terms from the Context Groups assigned to the project. With a file open, it starts with the terms that appear **In this file**; open **Full glossary** to search every term. Choose a term to show only the entries in the open file that use it. Choose **Find in other strings** to search the project for that term, or **Open in glossary** to edit it in its Context Group.
+
+**Custom prompts** lists each Custom Prompt those Context Groups apply to the locales in view. One with no locale applies to every language. One for a single locale appears only when that locale is in view. Each entry shows its name, its description when it has one, and the instruction text.
+
+**String search** finds the same source text, and its translations, across the project. Select text in the open file and click **String search**, or type a word or phrase of 2 to 200 characters. Results show the source text, its translations for the locales in view, and links to matching files. String search requires **Read translations** permission.
+
+When a translation does not reuse the same words, the editor can highlight the matching phrase. Highlighting uses platform credits from the free allowance or your credit balance; results still appear when highlighting is unavailable. (See [Usage-based billing](/docs/platform/dashboard/guides/managing-billing#usage)).
+
+## Edit translations inline [#edit-translations-inline]
+
+Click a translation cell to edit it. Edits are drafts until you click **Save**. Approving a file also saves that file's unsaved edits.
+
+Use inline editing when you want to make precise manual changes to the existing translation.
+
+- JSON, YAML, and Apple `.strings` files show one row per key.
+- PO and POT sources show each gettext entry and the target locale's plural forms.
+- Android `strings.xml` files show strings, string-array items, and the target locale's plural quantities. Resources marked `translatable="false"` are omitted.
+- HTML translations show one row per translatable text run and for the `alt`, `title`, `placeholder`, `label`, `aria-label`, and `aria-description` attributes. Inline markup in a text run is drawn as brackets around the formatted words, while `script`, `style`, and `template` content is omitted. Keep the translation between the matching brackets so bold, italic, underline, links, and code stay with those words. Hover a bracketed span to see the formatting. Images and line breaks appear as labels.
+- Apple String Catalogs (`.xcstrings`) show one row per key, with a field for each plural or device variation of the target locale. Keys marked as not translatable are omitted. Saving updates only that locale in the catalog.
+- `.stringsdict` files show one row per key, with fields for each plural form or width variant and for a format string that contains text.
+- .NET `.resx` and `.resw` files show one row per string resource that has a value.
+- SRT subtitles show one row per cue that has text, with its number and timing. A translation whose cues do not line up with the source cannot be edited in this view.
+
+When an HTML source file has a preview URL, each row includes **preview**, which opens that page and asks the browser to jump to the row's text. A translation cell includes its own **preview** when that translation has a preview URL, and opens the translated page the same way. Set `metadata.previewUrl` to an `http` or `https` URL when you [upload the source file](/docs/platform/openapi/reference/files/upload-source-files), or set it on a source file or a translation with [Update files](/docs/platform/openapi/reference/files/update-files).
+
+Use **Raw** to inspect the underlying content. The Raw view is editable for JSON, YAML, and `.strings` translations, and read-only for HTML, PO, POT, Android, `.xcstrings`, `.stringsdict`, `.resx`, `.resw`, and SRT files. SVG files open directly in the editable raw editor and must remain well-formed XML. Use **Search in file** to find text within the open file.
+
+Select text in the Raw editor to choose **Annotate selection**, when annotations are available for the locale, or **String search** to see how that text is translated across the project. Other views offer **String search** for selected text.
+
+*Note: inline edits update the current translation and do not create a new entry in version history. A new version history entry is created only when source edits are sent for translation.*
+
+## Use file tools to review [#use-file-tools]
+
+File tools help you inspect, compare, and export translated content. They are located underneath an open filename.
+
+Click **History** to inspect translations from previous source versions. Use it to:
+
+- Compare translation state across source versions
+- Open a prior source version and its translations
+- Confirm when a translated file changed
+
+History loads in pages for files with many versions. Search by tag, message, or version ID, then press `Enter` or leave the search field to apply it across the full history. Click **Load more** to fetch older results.
+
+You can also:
+
+- **Download** translated output
+- **Upload** files to overwrite existing translations, which requires **Edit translations**
+- Show or hide source content
+- Filter by [annotation labels](/docs/platform/dashboard/guides/adding-annotations)
+
+**Upload** lists the locales the open file is already translated into and leaves out the file's source locale. A regional variant of the source locale, such as `en-GB` for an `en` source, is listed when the file has a translation in it. Keys that are not in the source file are rejected.
+
+Lottie downloads are complete binary `.lottie` files with the translated animation reassembled into the original bundle.
+
+SVG downloads are UTF-8 XML documents.
+
+## Track review with annotations [#track-review-annotations]
+
+Annotation indicators appear inside each cell: click to open the annotation panel for that entry and locale. Read more about [Annotations](/docs/platform/dashboard/guides/adding-annotations).

@@ -53,6 +53,15 @@ describe('base64 utils', () => {
     );
   });
 
+  // Media bytes are not UTF-8, so encoding or decoding them as text would change them.
+  it.each(['GIF', 'MP3', 'WEBM'] as const)(
+    'preserves %s payloads',
+    (fileFormat) => {
+      expect(encodeFileContent('/9j/4AAQ', fileFormat)).toBe('/9j/4AAQ');
+      expect(decodeFileContent('/9j/4AAQ', fileFormat)).toBe('/9j/4AAQ');
+    }
+  );
+
   it('decodes content without a file format as text', () => {
     expect(decodeFileContent(encode('hello'))).toBe('hello');
   });

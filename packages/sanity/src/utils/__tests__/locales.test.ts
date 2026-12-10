@@ -24,29 +24,18 @@ describe('resolveTargetLocales', () => {
     ]);
   });
 
-  test('drops repeated targets and keeps first-seen order', () => {
-    expect(resolveTargetLocales('en-US', ['fr-FR', 'de-DE', 'fr-FR'])).toEqual([
-      'fr-FR',
-      'de-DE',
-    ]);
-  });
-
-  test('never yields a language list with duplicates', () => {
-    const supportedLanguages = [
-      'en-US',
-      ...resolveTargetLocales('en-US', [
-        'de-DE',
-        'en-US',
-        'es-ES',
+  test.each([
+    ['without the source locale', ['fr-FR', 'de-DE', 'fr-FR']],
+    ['with the source locale', ['fr-FR', 'en-US', 'de-DE', 'fr-FR']],
+  ])(
+    'drops repeated targets and keeps first-seen order, %s',
+    (_name, locales) => {
+      expect(resolveTargetLocales('en-US', locales)).toEqual([
         'fr-FR',
-        'ja-JP',
-        'ko-KR',
-        'en-GB',
         'de-DE',
-      ]),
-    ];
-    expect(supportedLanguages).toEqual([...new Set(supportedLanguages)]);
-  });
+      ]);
+    }
+  );
 
   test('tolerates an empty or missing locales list', () => {
     expect(resolveTargetLocales('en-US', [])).toEqual([]);

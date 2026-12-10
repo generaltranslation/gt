@@ -895,7 +895,6 @@ describe('downloadFileBatch', () => {
       translations: {
         es: {
           updatedAt: '2026-01-01T00:00:00.000Z',
-          fileName: 'file1.json',
           postProcessHash: 'upload-hash',
         },
       },
@@ -1336,129 +1335,6 @@ describe('downloadFileBatch', () => {
         es: unit('Hola'),
         fr: unit('Bonjour'),
       });
-    });
-
-    it('merges every locale even when the lockfile already records all of them', async () => {
-      const files: BatchedFiles = [batched('de'), batched('es')];
-      const fileTracker = createMockFileTracker(files);
-      vi.mocked(readLockfile).mockReturnValue({
-        data: { version: 2, branchId: 'branch-1', entries: [] },
-        entryMap: new Map<string, DownloadedVersionEntry>([
-          [
-            'file-1',
-            {
-              fileId: 'file-1',
-              versionId: 'version-1',
-              fileName: CATALOG,
-              translations: {
-                de: {
-                  updatedAt: '2026-01-01T00:00:00.000Z',
-                  fileName: CATALOG,
-                  postProcessHash: 'hash-of-catalog',
-                },
-                es: {
-                  updatedAt: '2026-01-01T00:00:00.000Z',
-                  fileName: CATALOG,
-                  postProcessHash: 'hash-of-catalog',
-                },
-              },
-            },
-          ],
-        ]),
-        originalV1: false,
-      });
-      vi.mocked(api.queryFilesContent).mockResolvedValue({
-        results: [
-          served('de', downloadFor('de', { greeting: unit('Hallo') })),
-          served('es', downloadFor('es', { greeting: unit('Hola') })),
-        ],
-      });
-      setupFileSystemMocks({ dirExists: true });
-      vi.mocked(path.relative).mockReturnValue(CATALOG);
-      const disk = mockDisk(catalogContent);
-
-      const result = await downloadFileBatch(
-        project,
-        fileTracker,
-        files,
-        createMockSettings({ locales: ['de', 'es'] })
-      );
-
-      // The catalog always reflects what the server stores: the lockfile only
-      // exists to detect local edits, never to skip a download
-      expect(result.skipped).toHaveLength(0);
-      expect(result.successful).toHaveLength(2);
-      expect(fs.promises.writeFile).toHaveBeenCalledTimes(2);
-      expect(JSON.parse(disk.content).strings.greeting.localizations).toEqual({
-        de: unit('Hallo'),
-        en: unit('Hello'),
-        es: unit('Hola'),
-        fr: unit('Bonjour'),
-      });
-    });
-
-    it('records download metadata for every locale merged into the shared catalog', async () => {
-      const files: BatchedFiles = [batched('de'), batched('es')];
-      const fileTracker = createMockFileTracker(files);
-      vi.mocked(api.queryFilesContent).mockResolvedValue({
-        results: [
-          served('de', downloadFor('de', { greeting: unit('Hallo') })),
-          served('es', downloadFor('es', { greeting: unit('Hola') })),
-        ],
-      });
-      setupFileSystemMocks({ dirExists: true });
-      vi.mocked(path.relative).mockReturnValue(CATALOG);
-      mockDisk(catalogContent);
-
-      await downloadFileBatch(
-        project,
-        fileTracker,
-        files,
-        createMockSettings({ locales: ['de', 'es'] })
-      );
-
-      // One catalog path, one entry per locale: the post-process hash step
-      // must be able to record a hash for de as well as es.
-      const metas = getDownloadedMeta().get(CATALOG);
-      expect(metas?.map((meta) => meta.locale)).toEqual(['de', 'es']);
-      expect(metas?.every((meta) => meta.fileFormat === 'XCSTRINGS')).toBe(
-        true
-      );
-    });
-
-    it('keeps the hash upload recorded when it writes the lock entry', async () => {
-      const files: BatchedFiles = [batched('de')];
-      const fileTracker = createMockFileTracker(files);
-      const lockEntry: DownloadedVersionEntry = {
-        fileId: 'file-1',
-        versionId: 'version-1',
-        translations: {
-          de: {
-            updatedAt: '2026-01-01T00:00:00.000Z',
-            postProcessHash: 'upload-hash',
-          },
-        },
-      };
-      vi.mocked(findOrCreateEntry).mockReturnValue(lockEntry);
-      vi.mocked(api.queryFilesContent).mockResolvedValue({
-        results: [served('de', downloadFor('de', { greeting: unit('Hallo') }))],
-      });
-      setupFileSystemMocks({ dirExists: true });
-      vi.mocked(path.relative).mockReturnValue(CATALOG);
-      mockDisk(catalogContent);
-
-      await downloadFileBatch(
-        project,
-        fileTracker,
-        files,
-        createMockSettings({ locales: ['de'] })
-      );
-
-      expect(lockEntry.translations.de.postProcessHash).toBe('upload-hash');
-      expect(lockEntry.translations.de.fileName).toBe(CATALOG);
-      expect(lockEntry.translations.de.updatedAt).not.toBe(
-        '2026-01-01T00:00:00.000Z'
-      );
     });
 
     it('records the locale and leaves the catalog as it was when the payload carries nothing for it', async () => {

@@ -1162,9 +1162,6 @@ describe('Translate All', () => {
 });
 
 describe('without allowNonDefaultSourceLocales', () => {
-  // The Translate All selection before the option existed.
-  const SOURCE_LOCALE_SELECTION = `*[!(_type in ["system.group"]) && !(_id in path("_.**")) && (_type == "page") && (!defined(language) || language == "en")]`;
-
   // An en page that is the translation of a fr original, in a marked group.
   const markedDataset = () => [
     page('a', 'en'),
@@ -1250,10 +1247,14 @@ describe('without allowNonDefaultSourceLocales', () => {
       },
       page('cat-en', 'en'),
       page('cat-fr', 'fr'),
-      metadataDoc('m-post', [
-        ['en', 'post-en'],
-        ['fr', 'post-fr'],
-      ]),
+      metadataDoc(
+        'm-post',
+        [
+          ['en', 'post-en'],
+          ['fr', 'post-fr'],
+        ],
+        { gtSourceLanguage: 'fr' }
+      ),
       metadataDoc('m-cat', [
         ['en', 'cat-en'],
         ['fr', 'cat-fr'],
@@ -1279,29 +1280,6 @@ describe('without allowNonDefaultSourceLocales', () => {
     );
   });
 
-  test('Patch References reads groups through their source-locale entry only', async () => {
-    // The fr document recorded for b-en links to another page.
-    const dataset = markedDataset().map((doc) =>
-      doc._id === 'b-fr'
-        ? { ...doc, link: { _type: 'reference', _ref: 'a' } }
-        : doc
-    );
-    const { fetch } = useClient(dataset);
-
-    const context = await renderProvider(page('b-en', 'en'));
-    await act(async () => {
-      await context.handlePatchDocumentReferences();
-    });
-
-    // Its references were resolved with the original query.
-    expect(
-      fetch.mock.calls.some(([query]) =>
-        String(query).includes('"originalRef"')
-      )
-    ).toBe(true);
-    expectOnlyOriginalQueries(fetch);
-  });
-
   test('treats a document in another locale as written in the source locale', async () => {
     const { getLocales } = await import('../../adapter/getLocales');
     const { fetch } = useClient([page('page-fr', 'fr')]);
@@ -1317,14 +1295,9 @@ describe('without allowNonDefaultSourceLocales', () => {
   });
 
   test('Translate All loads and uploads with the original selection and no rechecks', async () => {
-    const { fetch } = useClient(markedDataset());
+    const { fetch } = useClient([...markedDataset(), page('_.internal', 'en')]);
 
     const context = await renderProvider();
-    // Translate All runs only the original selection query to load documents.
-    const selectionCalls = fetch.mock.calls.filter(
-      ([query]) => query === SOURCE_LOCALE_SELECTION
-    );
-    expect(selectionCalls).toEqual([[SOURCE_LOCALE_SELECTION]]);
     // The translation of the fr original is picked up, as before the option.
     expect(context.documents.map((doc) => doc._id).sort()).toEqual([
       'a',

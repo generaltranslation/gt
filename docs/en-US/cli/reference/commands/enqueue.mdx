@@ -1,0 +1,54 @@
+---
+
+title: gt enqueue
+description: Queue uploaded files for General Translation without downloading results. API reference for the gt enqueue command.
+
+---
+
+Queues previously uploaded files for translation and returns immediately, without waiting for or downloading the results. Pair it with [`gt upload`](/docs/cli/reference/commands/upload) and [`gt download`](/docs/cli/reference/commands/download) to split translation across CI stages. See [Manage translations](/docs/cli/guides/managing-translations#split).
+
+*Note: Requires a project ID and [saved login or explicit tooling key](/docs/cli/guides/configuring#credentials), with permissions for the requested operations.*
+
+```bash
+npx gt enqueue
+```
+
+## How it works [#how-it-works]
+
+1. Reads `gt.config.json` to determine which files to translate.
+2. Identifies the previously uploaded files by their content hashes.
+3. Sends them to the General Translation API for translation.
+4. Exits immediately without waiting for translations to complete.
+
+To download the results once they are ready, run [`gt download`](/docs/cli/reference/commands/download).
+
+## Flags [#flags]
+
+`enqueue` accepts the same flags as [`gt translate`](/docs/cli/reference/commands/translate#flags). The flags most commonly used with it are below; the linked reference above lists the complete set.
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `--api-key <key>` | Explicit tooling key override. | `string` | Yes | `GT_API_KEY`, otherwise login |
+| `--project-id <id>` | project ID. | `string` | Yes | `GT_PROJECT_ID` |
+| `-c, --config <path>` | Path to the config file. | `string` | Yes | `gt.config.json` |
+| `--locales <locales...>` | Extra target locales, appended to config locales. | `string[]` | Yes | — |
+| `--default-locale <locale>` | Source locale for the project. | `string` | Yes | `en` |
+| `--timeout <seconds>` | Request timeout in seconds. | `number` | Yes | `900` |
+| `--dry-run` | Parse and validate without calling the API. | `boolean` | Yes | `false` |
+
+## Example [#example]
+
+```bash
+# Stage 1: upload source files
+npx gt upload
+
+# Stage 2: enqueue the uploaded files for translation
+npx gt enqueue
+
+# Stage 3: download the results once they are ready
+npx gt download
+```
+
+## Other notes [#notes]
+
+Splitting [`upload`](/docs/cli/reference/commands/upload), `enqueue`, and [`download`](/docs/cli/reference/commands/download) is useful in CI/CD pipelines where each step runs in a separate stage or job. Because `enqueue` returns immediately, the download step can run in a later job once translations complete.

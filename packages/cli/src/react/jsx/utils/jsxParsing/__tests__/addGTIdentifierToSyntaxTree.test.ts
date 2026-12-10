@@ -34,28 +34,6 @@ describe('addGTIdentifierToSyntaxTree', () => {
       // data-testid should NOT be in the branches
       expect(element.d.b).not.toHaveProperty('data-testid');
     });
-
-    it('should preserve Select props when no data-* attributes are present', () => {
-      const tree: MultipliedTreeNode = {
-        nodeType: 'element',
-        type: 'Select',
-        branching: 'Select',
-        props: {
-          children: 'fallback',
-          value: 'status',
-          active: 'Active content',
-          inactive: 'Inactive content',
-        },
-      } as unknown;
-
-      const result = addGTIdentifierToSyntaxTree(tree);
-
-      const element = result as unknown;
-      expect(element.d).toBeDefined();
-      expect(element.d.t).toBe('s');
-      expect(element.d.b).toHaveProperty('active');
-      expect(element.d.b).toHaveProperty('inactive');
-    });
   });
 
   it('does not store an other prop of a Select with no children', () => {

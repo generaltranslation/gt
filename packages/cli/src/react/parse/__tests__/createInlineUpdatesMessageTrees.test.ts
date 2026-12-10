@@ -1511,7 +1511,9 @@ ${
     (name) => expectInlineEntries(nextHost, cases[name])
   );
 
-  describe.each(hosts)('with %s', (_name, host) => {
+  // nextHost runs every case above.
+  const otherHosts = hosts.filter(([, host]) => host !== nextHost);
+  describe.each(otherHosts)('with %s', (_name, host) => {
     it.each([
       'a function declaration',
       'a named import',

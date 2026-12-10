@@ -7,6 +7,7 @@ export default defineConfig(
       'src/index.ts',
       'src/internal-compat.ts',
       'src/internal-cookies.ts',
+      'src/internal-request.ts',
       'src/internal-string.ts',
       'src/internal.ts',
     ]).map((config) => ({

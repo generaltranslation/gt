@@ -97,6 +97,16 @@
         "default": "./dist/internal-cookies.mjs"
       }
     },
+    "./internal/request": {
+      "require": {
+        "types": "./dist/internal-request.d.cts",
+        "default": "./dist/internal-request.cjs"
+      },
+      "import": {
+        "types": "./dist/internal-request.d.mts",
+        "default": "./dist/internal-request.mjs"
+      }
+    },
     "./internal/string": {
       "require": {
         "types": "./dist/internal-string.d.cts",

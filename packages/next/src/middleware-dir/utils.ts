@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import type { GTIntl } from '@generaltranslation/format';
 import { NextURL } from 'next/dist/server/web/next-url';
-import { parseAcceptLanguage } from 'gt-i18n/internal';
+import { parseAcceptLanguage } from 'gt-i18n/internal/request';
 import {
   getDynamicSegmentType,
   type PathConfig,

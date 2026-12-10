@@ -1,0 +1,117 @@
+---
+
+title: Global options
+description: Control output, compatibility checks, and command help across the General Translation CLI. API reference for global CLI options.
+
+---
+
+Global options apply to the `gt` command and its subcommands. `--quiet` and `--version` can appear before or after a subcommand.
+
+## Overview [#overview]
+
+```bash
+npx gt [global options] <command>
+```
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`--skip-version-check`](#skip-version-check) | Skip the monorepo package-version consistency check. | `boolean` | Yes | `false` |
+| [`--suppress-id-compatibility-warning`](#suppress-id-warning) | Hide the React package ID compatibility warning. | `boolean` | Yes | `false` |
+| [`-q, --quiet`](#quiet) | Suppress informational logs. | `boolean` | Yes | `false` |
+| [`-h, --help`](#help) | Display help for the current command. | `boolean` | Yes | `false` |
+| [`-V, --version`](#version) | Print the CLI version and exit. | `boolean` | Yes | `false` |
+
+## `--skip-version-check` [#skip-version-check]
+
+**Type** `boolean` · **Optional** · **Default** `false`
+
+Skips the consistency check for General Translation packages in a monorepo. Other validation still runs. To skip the check for every command, set [`skipVersionCheck`](/docs/cli/reference/config#skip-version-check) in `gt.config.json`.
+
+The check compares the version ranges that workspace packages declare for the General Translation runtime packages the command supports. It starts from the nearest directory that contains a lockfile:
+
+- With a `packages` list in `pnpm-workspace.yaml`, only those workspaces are compared. An empty list compares nothing.
+- Otherwise, with a `workspaces` field in the root `package.json`, only those workspaces are compared.
+- With neither, every `package.json` under that directory is compared, except in `node_modules`.
+
+A pattern that starts with `!` excludes the workspaces it matches. A specifier that is not a semver range, such as `workspace:*`, is left out of the comparison.
+
+<Callout type="info">
+  **Changed in v2.28.3:** The check reads the declared workspaces. Earlier releases compared every package under the lockfile directory.
+</Callout>
+
+## `--suppress-id-compatibility-warning` [#suppress-id-warning]
+
+**Type** `boolean` · **Optional** · **Default** `false`
+
+Hides the warning about incompatible React package ID behavior. It does not change package versions or translation behavior.
+
+## `-q, --quiet` [#quiet]
+
+**Type** `boolean` · **Optional** · **Default** `false`
+
+Suppresses banners, progress spinners, and informational logs. Warnings and errors remain visible. This does not suppress command data: [`gt api-key create`](/docs/cli/reference/commands/api-key-create) still writes the new secret to stdout.
+
+When `GT_LOG_FORMAT` is `json` or `agent`, quiet mode raises the console log level to `warn`. It does not lower a more restrictive `GT_LOG_LEVEL`, such as `error`.
+
+It also works on nested subcommands, in any position.
+
+```bash
+npx gt translate --quiet
+npx gt git setup --quiet
+```
+
+*Note: Quiet mode suppresses logs, not interaction. Prompts still run, so pass the options a command needs when running it non-interactively.*
+
+## `-h, --help` [#help]
+
+**Type** `boolean` · **Optional** · **Default** `false`
+
+Displays usage, options, and available subcommands without running the command.
+
+```bash
+npx gt translate --help
+```
+
+## `-V, --version` [#version]
+
+**Type** `boolean` · **Optional** · **Default** `false`
+
+Prints the CLI version to stdout and exits without running a command. No banner is printed.
+
+```bash
+npx gt --version
+```
+
+Requires `gt` 2.26.12 or later. Earlier releases reject the flag as an unknown option.
+
+## API environment variable [#api-url]
+
+`GT_API_URL` sets the API origin for every command. It overrides [`baseUrl`](/docs/cli/reference/config#base-url) in `gt.config.json`; when neither is set, the CLI uses `https://api.gtx.dev`. An empty value is treated as unset.
+
+```bash
+GT_API_URL=https://api.example.com npx gt translate
+```
+
+## Logging environment variables [#logging]
+
+These environment variables configure CLI logging. They apply to every command.
+
+| Variable | Description | Values | Default |
+| --- | --- | --- | --- |
+| `GT_LOG_LEVEL` | Minimum level printed to the console. | `debug`, `info`, `warn`, `error` | `info` |
+| `GT_LOG_FORMAT` | Console output format. | `default`, `json`, `agent` | `default` in a terminal; `agent` in CI or when stdout is not a terminal |
+| `GT_LOG_FILE` | Write a full log to this file path. | File path | — |
+
+`default` is the interactive display, including the ASCII banner and the CLI version line. `json` writes one JSON log object per line. `agent` writes plain timestamped `LEVEL: message` lines, with no color and no banner. The banner is also omitted for `json`.
+
+Since `gt` 2.26.10, an unset `GT_LOG_FORMAT` uses `agent` when stdout is not a terminal, and when `CI` is nonempty and is neither `false` nor `0`. Set `GT_LOG_FORMAT=default` to keep the interactive display in those environments.
+
+`GT_LOG_FILE` is an explicit debug-capture opt-in, and [`--quiet`](#quiet) does not affect it. Silence the console and still keep a complete log on disk:
+
+```bash
+GT_LOG_FILE=gt.log npx gt translate --quiet
+```
+
+For [`gt api-key create`](/docs/cli/reference/commands/api-key-create), diagnostics go to stderr. The secret is raw stdout even with JSON logging and is never captured by `GT_LOG_FILE`.
+
+*Note: An invalid `GT_LOG_FORMAT` or `GT_LOG_LEVEL` value stops the command with an error.*

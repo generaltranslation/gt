@@ -2172,8 +2172,6 @@
     },
     "TransformationFormat": {
       "enum": [
-        "GTJSON",
-        "gtjson",
         "JSON",
         "json",
         "YAML",
@@ -2198,8 +2196,6 @@
         "twilio_content_json",
         "LOTTIE",
         "lottie",
-        "SVG",
-        "svg",
         "XCSTRINGS",
         "xcstrings",
         "DOT_STRINGS",
@@ -2216,8 +2212,6 @@
         "png",
         "JPEG",
         "jpeg",
-        "MP4",
-        "mp4",
         "WEBP",
         "webp",
         "TIFF",

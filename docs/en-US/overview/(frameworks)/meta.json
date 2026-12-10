@@ -1,0 +1,17 @@
+{
+  "title": "Frameworks",
+  "pages": [
+    "[React](/docs/react/react-quickstart)",
+    "[React SPA](/docs/react/react-spa-quickstart)",
+    "[Next.js App Router](/docs/react/nextjs-quickstart)",
+    "[Next.js Pages Router](/docs/react/nextjs-pages-router-quickstart)",
+    "[TanStack Start](/docs/react/tanstack-start-quickstart)",
+    "[React Router](/docs/react/react-router-quickstart)",
+    "[React Native](/docs/react/react-native-quickstart)",
+    "[Vue](/docs/vue/quickstart)",
+    "[Node.js](/docs/node/quickstart)",
+    "[Python](/docs/python/quickstart)",
+    "[CLI](/docs/cli/quickstart)",
+    "[JSON](/docs/cli/reference/formats/json-files)"
+  ]
+}

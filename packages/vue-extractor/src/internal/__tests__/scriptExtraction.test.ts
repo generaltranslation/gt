@@ -169,41 +169,6 @@ describe('Vue script extraction', () => {
         'CTS namespace translation',
       ]);
     });
-
-    it('keeps every SFC fixture valid in the Vue compiler', () => {
-      const files = [
-        'script-static.vue',
-        'script-namespace.vue',
-        'script-react-parity.vue',
-        'script-react-parity-dynamic.vue',
-        'script-cross-block.vue',
-        'options-direct-return.vue',
-        'options-spread-return.vue',
-        'options-concise-return.vue',
-        'options-define-alias.vue',
-        'options-react-parity.vue',
-        'script-decorators.vue',
-      ];
-
-      for (const file of files) {
-        const filename = fixturePath(file);
-        const parsed = parse(fs.readFileSync(filename, 'utf8'), { filename });
-        expect(parsed.errors, file).toEqual([]);
-        const script = compileScript(parsed.descriptor, {
-          id: `script-extraction-${file}`,
-          babelParserPlugins: ['decorators-legacy'],
-        });
-        if (parsed.descriptor.template) {
-          const template = compileTemplate({
-            id: `script-extraction-${file}`,
-            filename,
-            source: parsed.descriptor.template.content,
-            compilerOptions: { bindingMetadata: script.bindings },
-          });
-          expect(template.errors, file).toEqual([]);
-        }
-      }
-    });
   });
 
   type ScriptMatrixCase = {

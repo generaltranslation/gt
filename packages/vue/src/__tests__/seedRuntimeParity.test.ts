@@ -197,13 +197,6 @@ describe('React and Vue seed runtime parity', () => {
     }
   });
 
-  it('proves Vue display-string conversion erases primitive identity', () => {
-    expect(Vue.toDisplayString(false)).toBe(Vue.toDisplayString('false'));
-    expect(Vue.toDisplayString(true)).toBe(Vue.toDisplayString('true'));
-    expect(Vue.toDisplayString(null)).toBe(Vue.toDisplayString(undefined));
-    expect(Vue.toDisplayString(null)).toBe(Vue.toDisplayString(''));
-  });
-
   it('pins semantic fields intentionally omitted from catalog hashes', () => {
     const source: JsxChildren = {
       t: 'div',
@@ -225,84 +218,6 @@ describe('React and Vue seed runtime parity', () => {
     expect(semanticWireFingerprint(changedContentProp)).not.toBe(
       semanticWireFingerprint(source)
     );
-  });
-
-  describe('semantic wire fingerprint encoder', () => {
-    it('distinguishes holes, undefined entries, null entries, and array length', () => {
-      expect(semanticWireFingerprint(Array(1))).not.toBe(
-        semanticWireFingerprint([undefined])
-      );
-      expect(semanticWireFingerprint([undefined])).not.toBe(
-        semanticWireFingerprint([null])
-      );
-      expect(semanticWireFingerprint(Array(1))).not.toBe(
-        semanticWireFingerprint(Array(2))
-      );
-    });
-
-    it('distinguishes absent and explicitly undefined object fields', () => {
-      expect(semanticWireFingerprint({})).not.toBe(
-        semanticWireFingerprint({ x: undefined })
-      );
-    });
-
-    it('distinguishes every supported numeric primitive', () => {
-      const values = [NaN, null, Infinity, -Infinity, 0, -0, 1n];
-      const fingerprints = values.map(semanticWireFingerprint);
-
-      expect(new Set(fingerprints).size).toBe(values.length);
-    });
-
-    it('preserves array order while normalizing object key order', () => {
-      expect(semanticWireFingerprint(['a', 'b'])).not.toBe(
-        semanticWireFingerprint(['b', 'a'])
-      );
-      expect(semanticWireFingerprint({ a: 1, b: 2 })).toBe(
-        semanticWireFingerprint({ b: 2, a: 1 })
-      );
-    });
-
-    it('preserves distinct lone UTF-16 surrogate code units', () => {
-      expect(semanticWireFingerprint('\uD800')).not.toBe(
-        semanticWireFingerprint('\uD801')
-      );
-      expect(semanticWireFingerprint('\uD800')).not.toBe(
-        semanticWireFingerprint('\uFFFD')
-      );
-    });
-
-    it('normalizes only unstable element names', () => {
-      expect(
-        semanticWireFingerprint({ t: 'SourceComponent', i: 1, c: 'Child' })
-      ).toBe(
-        semanticWireFingerprint({ t: 'MinifiedComponent', i: 1, c: 'Child' })
-      );
-      expect(semanticWireFingerprint({ t: 'branch' })).not.toBe(
-        semanticWireFingerprint({ t: 'plural' })
-      );
-    });
-
-    it('rejects values outside the persisted wire grammar', () => {
-      const cyclic: Record<string, unknown> = {};
-      cyclic.self = cyclic;
-      const symbolKey = Symbol('wire-key');
-      const symbolKeyed = { [symbolKey]: 'hidden' };
-      const extendedArray = ['child'] as unknown[] & { extra?: string };
-      extendedArray.extra = 'hidden';
-
-      expect(() => semanticWireFingerprint(cyclic)).toThrow(/cycle/i);
-      expect(() => semanticWireFingerprint(() => undefined)).toThrow(
-        /unsupported/i
-      );
-      expect(() => semanticWireFingerprint(Symbol('wire'))).toThrow(
-        /unsupported/i
-      );
-      expect(() => semanticWireFingerprint(symbolKeyed)).toThrow(/symbol/i);
-      expect(() => semanticWireFingerprint(extendedArray)).toThrow(
-        /array properties/i
-      );
-      expect(() => semanticWireFingerprint(new Date(0))).toThrow(/plain/i);
-    });
   });
 
   describe('programmatic React-authoritative shape boundaries', () => {

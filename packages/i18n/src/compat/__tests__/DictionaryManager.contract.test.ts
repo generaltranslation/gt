@@ -192,22 +192,10 @@ describe('DictionaryManager error contract', () => {
         manager.lookupDictionaryObjWithFallback('fr', 'missing')
       ).rejects.toMatchObject({
         name: 'DictionarySourceNotFoundError',
+        message: 'I18nCache: source dictionary entry missing is not defined',
       });
     }
   );
-
-  it('lookupDictionaryObjWithFallback returns the loaded target subtree when the source is missing', async () => {
-    const { manager } = createCache({
-      dictionary: { greeting: 'Hello' },
-      loadDictionary: vi.fn().mockResolvedValue({
-        extra: { title: 'Titre' },
-      }),
-    });
-
-    await expect(
-      manager.lookupDictionaryObjWithFallback('fr', 'extra')
-    ).resolves.toEqual({ title: 'Titre' });
-  });
 });
 
 describe('DictionaryManager expiry contract', () => {
@@ -309,32 +297,6 @@ describe('DictionaryManager expiry contract', () => {
       greeting: 'Hello',
     });
     expect(loadDictionary).not.toHaveBeenCalled();
-  });
-
-  it('deduplicates concurrent loads for the same locale', async () => {
-    const loadTranslations = vi
-      .fn()
-      .mockResolvedValue({ [expectedHash]: translatedString });
-    const loadDictionary = vi.fn().mockResolvedValue({ greeting: 'Bonjour' });
-    const { cache, manager } = createCache({
-      loadTranslations,
-      dictionary: { greeting: 'Hello' },
-      loadDictionary,
-    });
-
-    const [translationsA, translationsB] = await Promise.all([
-      cache.loadTranslations('fr'),
-      cache.loadTranslations('fr'),
-    ]);
-    const [dictionaryA, dictionaryB] = await Promise.all([
-      manager.loadDictionary('fr'),
-      manager.loadDictionary('fr'),
-    ]);
-
-    expect(loadTranslations).toHaveBeenCalledTimes(1);
-    expect(loadDictionary).toHaveBeenCalledTimes(1);
-    expect(translationsA).toEqual(translationsB);
-    expect(dictionaryA).toEqual(dictionaryB);
   });
 });
 

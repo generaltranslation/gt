@@ -1,0 +1,514 @@
+---
+
+title: Configuration
+description: Configure the General Translation CLI with the gt.config.json file. API reference for gt.config.json.
+
+---
+
+The `gt.config.json` file configures what the CLI translates and where results are saved. Place it at the root of your project; since `gt` 2.23.0, the CLI does not read `src/gt.config.json` unless you pass `--config src/gt.config.json`. Create it with [`gt init`](/docs/cli/reference/commands/init) or [`gt configure`](/docs/cli/reference/commands/configure), or write it by hand.
+
+*Note: Add the [JSON Schema](https://assets.gtx.dev/config-schema.json) with a `$schema` key for editor validation and autocompletion. The published schema lags some valid file keys, including `pot`, `html`, `txt`, `twilioContentJson`, `lottie`, `dotStrings`, `dotStringsdict`, `androidStrings`, `xcstrings`, `srt`, and `resx`, and also omits `fonts` and `omitConfigIds`. Editors may flag unsupported schema fields until the schema is refreshed.*
+
+## Options [#options]
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`projectId`](#project-id) | project used for API and translation workflows. | `string` | Yes | `GT_PROJECT_ID` |
+| [`baseUrl`](#base-url) | Base URL for General Translation API requests. | `string` | Yes | `https://api.gtx.dev` |
+| [`defaultLocale`](#default-locale) | Locale your source content is written in. | `string` | Yes | `en` |
+| [`locales`](#locales) | Target locales to translate into. | `string[]` | Yes | — |
+| [`files`](#files) | Which files to translate and where to save them. | `object` | Yes | — |
+| [`fonts`](#fonts) | Font files to make available to Lottie translation jobs. | `object` | Yes | — |
+| [`publish`](#publish) | Publish translated files to the CDN. | `boolean` | Yes | `false` |
+| [`stageTranslations`](#stage) | Use the staged workflow before downloading translations. | `boolean` | Yes | `false` |
+| [`omitConfigIds`](#omit-config-ids) | Keep generated version and branch IDs out of this file. | `boolean` | Yes | `false` |
+| [`requiresReview`](#requires-review) | Default review-gating policy for all translated files. | `boolean` | Yes | `false` |
+| [`src`](#src) | Glob patterns for source files scanned for inline content. | `string[]` | Yes | Framework-specific |
+| [`dictionary`](#dictionary) | Path to a dictionary file. | `string` | Yes | — |
+| [`branchOptions`](#branch-options) | Branch-based translation tracking settings. | `object` | Yes | — |
+| [`customMapping`](#custom-mapping) | Locale aliases and property overrides. | `object` | Yes | — |
+| [`options.docsUrlPattern`](#docs-url-pattern) | URL pattern or patterns used to place locale codes in documentation links. | `string \| string[]` | Yes | `/[locale]` |
+| [`options.experimentalLocalizeStaticUrls`](#localize-static-urls) | Localize static URLs in translated Markdown and MDX files. | `boolean \| object` | Yes | `false` |
+| [`options.saveLocal`](#save-local) | Detect and submit local translation edits before enqueueing. | `boolean` | Yes | `false` |
+| [`skipVersionCheck`](#skip-version-check) | Skip the monorepo package-version consistency check for every command. | `boolean` | Yes | `false` |
+
+## `projectId` [#project-id]
+
+**Type** `string` · **Optional** · **Default** `GT_PROJECT_ID`
+
+The project used for API and translation workflows. Login does not select it: bind the project here or through the environment. A `--project-id` flag overrides the environment value. When the config includes `projectId`, disagreement with either the flag or the resolved environment ID fails validation; [`gt init`](/docs/cli/reference/commands/init) and [`gt configure`](/docs/cli/reference/commands/configure) instead replace it with `--project-id`. Environment resolution also recognizes supported framework prefixes, not only `GT_PROJECT_ID`. (See [authentication and environment loading](/docs/cli/guides/configuring#credentials)).
+
+```json title="gt.config.json"
+{
+  "projectId": "project-id"
+}
+```
+
+## `baseUrl` [#base-url]
+
+**Type** `string` · **Optional** · **Default** `https://api.gtx.dev`
+
+The API origin used by CLI requests, including [`gt api`](/docs/cli/reference/commands/api). Set this only when the project should always use a custom General Translation API endpoint.
+
+The [`GT_API_URL`](/docs/cli/reference/global-options#api-url) environment variable overrides this value for every command. An empty value is treated as unset.
+
+```json title="gt.config.json"
+{
+  "baseUrl": "https://api.gtx.dev"
+}
+```
+
+<Callout type="info">
+  **Changed in v2.26.1:** `GT_API_URL` overrides `baseUrl` for every command, not only [`gt login`](/docs/cli/reference/commands/login).
+</Callout>
+
+## `defaultLocale` [#default-locale]
+
+**Type** `string` · **Optional** · **Default** `en`
+
+The locale your source content is written in. This is the locale the CLI translates from, and the fallback locale when you use `gt-next`, `gt-react`, or `gt-vue`.
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en"
+}
+```
+
+## `locales` [#locales]
+
+**Type** `string[]` · **Optional** · **Default** —
+
+The target locales to translate into. See [supported locales](/docs/platform/dashboard/reference/supported-locales) for accepted codes. Framework initializers that accept a locale list also use these as the locales your app supports.
+
+```json title="gt.config.json"
+{
+  "locales": ["fr", "es", "ja"]
+}
+```
+
+## `files` [#files]
+
+**Type** `object` · **Optional** · **Default** —
+
+An object with one key per file type to translate. Each type maps to an object of settings. See [File formats](/docs/cli/reference/formats/gt-jsx-files) for per-type guidance.
+
+### Supported file types
+
+| Key | File type | Reference |
+| --- | --- | --- |
+| `gt` | General Translation files for `gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, and `gt-vue`. | [GT](/docs/cli/reference/formats/gt-jsx-files) |
+| `json` | JSON files. | [JSON](/docs/cli/reference/formats/json-files) |
+| `yaml` | YAML files (`.yaml` and `.yml`). | [YAML](/docs/cli/reference/formats/yaml-files) |
+| `ts` | TypeScript files. | [TypeScript and JavaScript](/docs/cli/reference/formats/ts-js-files) |
+| `js` | JavaScript files. | [TypeScript and JavaScript](/docs/cli/reference/formats/ts-js-files) |
+| `pot` | PO/POT gettext files. | [PO / POT](/docs/cli/reference/formats/po-pot-files) |
+| `twilioContentJson` | Twilio Content JSON templates. | — |
+| `mdx` | MDX files. | [MDX and Markdown](/docs/cli/reference/formats/mdx-md-files) |
+| `md` | Markdown files. | [MDX and Markdown](/docs/cli/reference/formats/mdx-md-files) |
+| `html` | HTML files. | [HTML](/docs/cli/reference/formats/html-files) |
+| `txt` | Plain text files. | [.txt](/docs/cli/reference/formats/plain-text-files) |
+| `xcstrings` | Apple String Catalogs (`.xcstrings`). | [.xcstrings](/docs/cli/reference/formats/xcstrings-files) |
+| `dotStrings` | `.strings` tables, one per locale in a `.lproj` directory. | [.strings](/docs/cli/reference/formats/dot-strings-files) |
+| `dotStringsdict` | `.stringsdict` plural files, one per locale in a `.lproj` directory. | [.stringsdict](/docs/cli/reference/formats/dot-stringsdict-files) |
+| `androidStrings` | Android `strings.xml` resource files. | [strings.xml](/docs/cli/reference/formats/android-strings-files) |
+| `resx` | .NET resource files (`.resx`, and `.resw` with the same schema). | [.resx](/docs/cli/reference/formats/resx-files) |
+| `srt` | SubRip subtitle files (`.srt`). | [SRT](/docs/cli/reference/formats/srt-files) |
+| `lottie` | dotLottie animation files (`.lottie`). | [Lottie](/docs/cli/reference/formats/lottie-files) |
+| `png` | PNG images (`.png`). | [PNG](/docs/cli/reference/formats/png-files) |
+| `jpeg` | JPEG images (`.jpg`, `.jpeg`). | [JPEG](/docs/cli/reference/formats/jpeg-files) |
+| `webp` | WebP images (`.webp`). | [WebP](/docs/cli/reference/formats/webp-files) |
+| `tiff` | TIFF images (`.tif`, `.tiff`). | [TIFF](/docs/cli/reference/formats/tiff-files) |
+| `bmp` | BMP images (`.bmp`). | [BMP](/docs/cli/reference/formats/bmp-files) |
+| `avif` | AVIF images (`.avif`). | [AVIF](/docs/cli/reference/formats/avif-files) |
+| `heic` | HEIC images (`.heic`, `.heif`). | [HEIC](/docs/cli/reference/formats/heic-files) |
+
+`dotStrings` and `dotStringsdict` require `gt` 2.18.1 or later, `androidStrings` requires `gt` 2.19.0 or later, `xcstrings` requires `gt` 2.21.0 or later, `srt` requires `gt` 2.22.2 or later, `resx` requires `gt` 2.23.1 or later, and the image keys (`png`, `jpeg`, `webp`, `tiff`, `bmp`, `avif`, and `heic`) require `gt` 2.28.7 or later.
+
+<Callout type="info">
+  **Changed in v2.18.1:** The Apple file keys changed from `strings` and `stringsdict` to `dotStrings` and `dotStringsdict`. The earlier keys are not recognized in current releases.
+</Callout>
+
+### File type keys
+
+Each file type accepts the following keys.
+
+- `include` — an array of glob patterns matching files to translate. Use the `[locale]` placeholder: the CLI replaces it with `defaultLocale` to find source files, and with each target code to save translations. Required for every type except `gt`.
+- `exclude` — an array of glob patterns to skip. The `[locale]` placeholder is optional here; use `[locales]` to exclude a path across all locales.
+- `transform` — remaps output file names. A string with a `*` wildcard remaps the extension (for example `*.[locale].json`). An object with `match` and `replace` supports regex capture groups and the locale placeholders in [Locale placeholders](#locale-placeholders).
+- `transformationFormat` — outputs translated files in a different format than the source. For example, `pot` sources with `"transformationFormat": "PO"` produce `.po` files.
+- `requiresReview` — gates translated files behind human review. Accepts `true`/`false`, or an object with `include` and `exclude` glob arrays where `exclude` takes precedence.
+- `output` — for `gt` files only, the local save path with a `[locale]` placeholder, such as `public/i18n/[locale].json`. Library apps that enable **Preserve local edits** without top-level CDN publishing use this path. (See [Locadex preserve local edits](#locadex-requirements)).
+- `parsingFlags` — options for one file type. For `gt` files, these flags control inline content parsing. See [`autoderive`](/docs/cli/guides/using-autoderive) and [automatic JSX injection](/docs/cli/guides/using-auto-jsx). For `json` files, `includeSourceCodeContext` collects Paraglide JS source context. (See [JSON](/docs/cli/reference/formats/json-files#source-context)).
+
+```json title="gt.config.json"
+{
+  "files": {
+    "gt": {
+      "output": "public/i18n/[locale].json"
+    },
+    "mdx": {
+      "include": ["content/docs/[locale]/**/*.mdx"],
+      "transform": "*.[locale].mdx"
+    },
+    "json": {
+      "include": ["resources/[locale]/**/*.json"],
+      "exclude": ["resources/[locale]/exclude/**/*.json"]
+    }
+  }
+}
+```
+
+### Locale placeholders [#locale-placeholders]
+
+The `replace` value of an object `transform` accepts `{...}` placeholders that expand to properties of the target locale. Unrecognized names are left in the output as literal text.
+
+| Placeholder | Description | Example for `pt-BR` |
+| --- | --- | --- |
+| `{locale}` | The locale exactly as written in [`locales`](#locales). `{localeCode}` is an alias. | `pt-BR` |
+| `{localeName}` | English name of the locale, including its region. | `Brazilian Portuguese` |
+| `{localeNativeName}` | Native name of the locale, including its region. | `português (Brasil)` |
+| `{languageCode}` | Language subtag on its own. | `pt` |
+| `{regionCode}` | Region subtag on its own. | `BR` |
+| `{scriptCode}` | Script subtag on its own. | `Latn` |
+| `{minimizedCode}` | Shortest unambiguous form of the tag. | `pt` |
+| `{maximizedCode}` | Fully expanded tag, including script. | `pt-Latn-BR` |
+| `{emoji}` | Flag emoji associated with the locale. | 🇧🇷 |
+
+The remaining [`LocaleProperties`](/docs/platform/core/reference/types/locale-properties) fields are also accepted by name, including `languageName`, `nativeLanguageName`, `regionName`, `nativeRegionName`, `scriptName`, `nativeScriptName`, `nameWithRegionCode`, `nativeNameWithRegionCode`, `maximizedName`, `nativeMaximizedName`, `minimizedName`, and `nativeMinimizedName`.
+
+`{locale}` uses the spelling from your configuration rather than the canonical BCP-47 form, so a locale configured as `fr-ca` produces `fr-ca` and not `fr-CA`. This matches the `[locale]` placeholder in `include`, `exclude`, and `output`, so file paths and localized URLs agree. Use `{minimizedCode}`, `{maximizedCode}`, or `{regionCode}` when you need a normalized tag instead.
+
+The one exception is [`androidStrings`](/docs/cli/reference/formats/android-strings-files), where both placeholders expand to an Android resource directory qualifier — `fr-CA` becomes `fr-rCA` — because Android fails the build on a `values-*` directory name it cannot parse.
+
+```json title="gt.config.json"
+{
+  "files": {
+    "json": {
+      "include": ["locales/[locale]/**/*.json"],
+      "transform": {
+        "match": "locales/(.*)/(.*)\\.json",
+        "replace": "locales/{locale}/$2.{languageCode}.json"
+      }
+    }
+  }
+}
+```
+
+## `fonts` [#fonts]
+
+**Type** `object` · **Optional** · **Default** —
+
+Font files to upload before translation jobs run. Use `include` and optional `exclude` globs that resolve from the project root. Match `.ttf` and `.otf` files; the CLI reads them as binary data and uploads them as persistent Organization assets for Lottie layout processing.
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `include` | Glob patterns for fonts to upload. | `string[]` | No | — |
+| `exclude` | Glob patterns to omit from the matches. | `string[]` | Yes | `[]` |
+
+```json title="gt.config.json"
+{
+  "fonts": {
+    "include": ["public/fonts/**/*.{ttf,otf}"],
+    "exclude": ["public/fonts/legacy/**"]
+  }
+}
+```
+
+The CLI syncs matching fonts before [`gt stage`](/docs/cli/reference/commands/stage), [`gt upload`](/docs/cli/reference/commands/upload), [`gt enqueue`](/docs/cli/reference/commands/enqueue), and [`gt translate`](/docs/cli/reference/commands/translate) runs that enqueue new work. When `stageTranslations` is enabled, [`gt translate`](/docs/cli/reference/commands/translate) only downloads the staged version and does not sync fonts. A failed font sync emits a warning but does not stop translation; Lottie processing continues with fallback fonts. Fonts are Organization assets, so font sync needs credentials with `org:assets:write`: a [saved login](/docs/cli/guides/configuring#credentials) whose [role](/docs/platform/dashboard/reference/roles-and-permissions) can upload Organization assets, or an Organization API key with [**Organization assets**](/docs/platform/dashboard/reference/api-keys#create-organization-keys) enabled. Project API keys cannot upload fonts, so their font sync fails with that warning. (See [Upsert Organization assets](/docs/platform/openapi/reference/versions/2026-03-06.v1/organizations/upsert-assets) for the `POST /v2/project/assets` route the CLI calls, including font validation and storage behavior).
+
+## `publish` [#publish]
+
+**Type** `boolean` · **Optional** · **Default** `false`
+
+When `true`, translated files are published to the General Translation CDN after [`translate`](/docs/cli/reference/commands/translate), [`upload`](/docs/cli/reference/commands/upload), or [`save-local`](/docs/cli/reference/commands/save-local). Lottie translations remain available through API and CLI downloads only; setting `publish` does not make `.lottie` files available from the CDN. See [CDN publishing](#cdn-publishing) for per-file and per-command control.
+
+```json title="gt.config.json"
+{
+  "publish": true
+}
+```
+
+## `stageTranslations` [#stage]
+
+**Type** `boolean` · **Optional** · **Default** `false`
+
+When `true`, the CLI downloads only versions submitted with [`gt stage`](/docs/cli/reference/commands/stage). The CLI sets this automatically the first time you run [`gt stage`](/docs/cli/reference/commands/stage). Use the staged workflow for human review and for asynchronous formats such as [Lottie](/docs/cli/reference/formats/lottie-files); the project's [review settings](/docs/platform/dashboard/reference/project-settings#review) determine whether completed translations also require approval.
+
+## `omitConfigIds` [#omit-config-ids]
+
+**Type** `boolean` · **Optional** · **Default** `false`
+
+When `true`, translation commands do not persist the generated `_versionId` and `_branchId` fields in `gt.config.json`. Successful staging removes existing values. This reduces config-file conflicts when branches produce different translation versions.
+
+[`gt git setup`](/docs/cli/reference/commands/git-setup) can enable this setting and configure structured merge drivers for `gt-lock.json` and generated GTJSON files.
+
+```json title="gt.config.json"
+{
+  "omitConfigIds": true
+}
+```
+
+<Callout type="warn">
+  With CDN publishing enabled, omitting config IDs means remote cache and CDN consumers may load the latest available translations instead of a pinned version. The CLI warns when both settings are enabled.
+</Callout>
+
+### Version history
+
+| Version | Changes |
+| --- | --- |
+| `2.14.53` | Added `omitConfigIds` and the [`gt git setup`](/docs/cli/reference/commands/git-setup) workflow. |
+
+## `requiresReview` [#requires-review]
+
+**Type** `boolean` · **Optional** · **Default** `false`
+
+The project-wide default for review gating: when `true`, translated artifacts require approval before the client uses them. This must be a boolean — use the per-file [`files.<type>.requiresReview`](#files) key (which accepts a boolean or `{ include, exclude }` globs) for glob-scoped overrides. A per-file policy takes precedence; files matching neither an `include` nor `exclude` glob fall back to this top-level default.
+
+```json title="gt.config.json"
+{
+  "requiresReview": true
+}
+```
+
+## `src` [#src]
+
+**Type** `string[]` · **Optional** · **Default** Framework-specific source globs
+
+An array of glob patterns for source files scanned for inline content. React-family projects scan JavaScript and TypeScript under `src`, `app`, `pages`, and `components` by default. Vue projects also scan root `*.vue` files plus JavaScript, TypeScript, and Vue files in conventional Vue and Nuxt directories such as `composables`, `layouts`, `plugins`, `server`, `stores`, `utils`, and `views`.
+
+```json title="gt.config.json"
+{
+  "src": [
+    "src/**/*.{js,jsx,ts,tsx}",
+    "app/**/*.{js,jsx,ts,tsx}",
+    "pages/**/*.{js,jsx,ts,tsx}",
+    "components/**/*.{js,jsx,ts,tsx}"
+  ]
+}
+```
+
+## `dictionary` [#dictionary]
+
+**Type** `string` · **Optional** · **Default** —
+
+The relative path to a dictionary file. When omitted, the CLI looks for `dictionary.[json|ts|js]` in `./src` and `./`.
+
+```json title="gt.config.json"
+{
+  "dictionary": "./dictionary.json"
+}
+```
+
+## `branchOptions` [#branch-options]
+
+**Type** `object` · **Optional** · **Default** —
+
+Configures branch-based translation tracking. See [Tracking translations by branch](/docs/cli/guides/branching). CLI flags take precedence over these values.
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `enabled` | Enable branching for the project. | `boolean` | Yes | `false` |
+| `currentBranch` | Override the detected branch name. | `string` | Yes | — |
+| `autoDetectBranches` | Detect incoming and checked-out branch relationships. | `boolean` | Yes | `true` |
+| `remoteName` | Git remote used for branch detection. | `string` | Yes | `origin` |
+
+```json title="gt.config.json"
+{
+  "branchOptions": {
+    "enabled": true,
+    "currentBranch": "my-feature-branch",
+    "autoDetectBranches": true,
+    "remoteName": "origin"
+  }
+}
+```
+
+## `customMapping` [#custom-mapping]
+
+**Type** `object` · **Optional** · **Default** —
+
+Aliases a locale to a different code, and optionally overrides its properties. For example, alias `cn` to the official code `zh`.
+
+When you use an alias, set `defaultLocale` and entries in `locales` to the alias name (`cn`), not the canonical name (`zh`).
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "cn",
+  "locales": ["cn", "fr", "en"],
+  "customMapping": {
+    "cn": {
+      "code": "zh",
+      "name": "Mandarin"
+    }
+  }
+}
+```
+
+## `options.docsUrlPattern` [#docs-url-pattern]
+
+**Type** `string | string[]` · **Optional** · **Default** `/[locale]`
+
+Sets where the CLI inserts the locale when it localizes documentation URLs. Every pattern must contain `[locale]`, such as `/docs/[locale]`.
+
+Use an array when one site serves documentation from several URL prefixes. The CLI matches each URL against the part of every pattern before `[locale]`, then uses the longest matching prefix.
+
+```json title="gt.config.json"
+{
+  "options": {
+    "docsUrlPattern": ["/docs/[locale]", "/ai/docs/[locale]"],
+    "experimentalLocalizeStaticUrls": true
+  }
+}
+```
+
+With this configuration, `/docs/guide` becomes `/docs/es/guide`, while `/ai/docs/guide` becomes `/ai/docs/es/guide` for Spanish. A URL outside both prefixes is unchanged.
+
+The `/[locale]` default applies to static URL localization. [`options.mintlify.localizeRedirects`](/docs/integrations/mintlify/reference/config#localized-redirects) requires this key explicitly; when it is absent, the CLI warns and does not add localized redirects.
+
+### Version history
+
+| Version | Changes |
+| --- | --- |
+| `2.26.3` | Added arrays of URL patterns and longest-prefix matching. |
+
+## `options.experimentalLocalizeStaticUrls` [#localize-static-urls]
+
+**Type** `boolean | { skipUntranslatedPages?: boolean; attributes?: string[] }` · **Optional** · **Default** `false`
+
+Localizes static URLs in translated Markdown and MDX files. Set it under the top-level `options` object, or pass the `--experimental-localize-static-urls` flag to [`gt translate`](/docs/cli/reference/commands/translate#experimental) or [`gt download`](/docs/cli/reference/commands/download) for one run.
+
+Use [`options.docsUrlPattern`](#docs-url-pattern) to control where locale codes are inserted.
+
+- `true` adds the target locale to every matching static URL.
+- `{ "skipUntranslatedPages": true }` keeps a link on the source locale when its source page exists but no translated page exists. Links to generated pages without a source Markdown or MDX file, such as OpenAPI reference pages, are still localized.
+- `attributes` adds JSX attribute names or glob patterns whose URLs should be localized. The CLI always localizes `href`. Patterns apply to direct string values and static string literals in expression values, including JSX nested inside expressions.
+
+Use `skipUntranslatedPages` for sites such as Mintlify, where a missing localized page returns a 404.
+
+Avoid patterns that match asset attributes such as `src`. Shared assets usually do not have locale-prefixed copies, so rewriting them can create broken URLs.
+
+Images configured under an image key, such as [`png`](/docs/cli/reference/formats/png-files) or [`jpeg`](/docs/cli/reference/formats/jpeg-files), are handled separately and need no `attributes` entry. A root-relative URL to a configured image is rewritten to the locale's translated file when that file exists, and left on the source image otherwise.
+
+The CLI updates these image references:
+
+- Markdown images, reference definitions, and links, such as `![Alt](/images/a.png)`.
+- String attributes on any HTML or JSX element, such as `<img src="/images/a.png" />`.
+- String literals in JSX expression values, including arrays and objects, such as `src={"/images/a.png"}`.
+- Frontmatter values.
+
+The CLI does not update relative paths, external URLs, URLs built at runtime, or URLs in an MDX `export`. References are updated only in the files a run downloads; pass [`--force-download`](/docs/cli/reference/commands/download#flags) to update pages that were downloaded before their images finished.
+
+```json title="gt.config.json"
+{
+  "options": {
+    "experimentalLocalizeStaticUrls": {
+      "skipUntranslatedPages": true,
+      "attributes": ["href*"]
+    }
+  }
+}
+```
+
+### Version history [#localize-static-urls-version-history]
+
+| Version | Changes |
+| --- | --- |
+| `2.29.0` | Added rewriting of URLs to translated images. |
+| `2.25.0` | Added configurable JSX attribute names and glob patterns. |
+| `2.21.5` | Added the `skipUntranslatedPages` object form. |
+
+## `options.saveLocal` [#save-local]
+
+**Type** `boolean` · **Optional** · **Default** `false`
+
+Detects edits in previously downloaded local translation files and submits their diffs before [`gt translate`](/docs/cli/reference/commands/translate) or [`gt stage`](/docs/cli/reference/commands/stage) enqueues new work. Set it under the top-level `options` object. The `--save-local` and `--no-save-local` flags override this setting for one run.
+
+```json title="gt.config.json"
+{
+  "options": {
+    "saveLocal": true
+  }
+}
+```
+
+### Version history
+
+| Version | Changes |
+| --- | --- |
+| `2.20.3` | Local edits became opt-in; set this key to `true` or pass `--save-local` to enable the step. |
+
+## `skipVersionCheck` [#skip-version-check]
+
+**Type** `boolean` · **Optional** · **Default** `false`
+
+Set this top-level key to `true` to skip the monorepo package-version consistency check for every command. Other validation still runs. To skip the check for one command, pass [`--skip-version-check`](/docs/cli/reference/global-options#skip-version-check), which also describes what the check compares.
+
+```json title="gt.config.json"
+{
+  "skipVersionCheck": true
+}
+```
+
+## CDN publishing [#cdn-publishing]
+
+By default the CLI does not publish to the CDN. When the CDN is enabled in your project settings, you can control publishing globally, per file, or per command.
+
+- **Global:** set top-level [`publish`](#publish) to `true`, or pass `--publish` to [`translate`](/docs/cli/reference/commands/translate), [`upload`](/docs/cli/reference/commands/upload), or [`save-local`](/docs/cli/reference/commands/save-local).
+- **GT files only:** set `publish: true` under `files.gt`.
+- **Per file:** in an `include` array, replace a glob string with an object of `pattern` and `publish` to opt matched files in or out.
+
+```json title="gt.config.json"
+{
+  "files": {
+    "json": {
+      "include": [
+        { "pattern": "locales/[locale]/*.json", "publish": true },
+        { "pattern": "locales/[locale]/internal/**/*.json", "publish": false }
+      ]
+    }
+  }
+}
+```
+
+For any file, the CLI resolves publishing in this order: an explicit `"publish": false` opt-out, then an explicit `"publish": true` opt-in, then the global `publish` setting. If no publish configuration exists at any level, the publish step is skipped.
+
+## Locadex preserve local edits [#locadex-requirements]
+
+When **Preserve local edits** is enabled for an app that depends on a General Translation library, such as `gt-next` or `gt-react`, set top-level `"publish": true` or `files.gt.output`. Locadex checks `gt.config.json` before translation. File-only projects, including Mintlify docs sites, can leave both unset. A library app without top-level CDN publishing stores its GTJSON translations at `files.gt.output`:
+
+```json title="gt.config.json"
+{
+  "files": {
+    "gt": {
+      "output": "public/i18n/[locale].json"
+    }
+  }
+}
+```
+
+Per-file publish settings and `files.gt.publish` do not satisfy the library-app check.
+
+## Example configuration [#example]
+
+```json title="gt.config.json"
+{
+  "$schema": "https://assets.gtx.dev/config-schema.json",
+  "defaultLocale": "en",
+  "locales": ["fr", "es"],
+  "files": {
+    "gt": {
+      "output": "public/i18n/[locale].json"
+    },
+    "mdx": {
+      "include": ["content/docs/[locale]/**/*.mdx"],
+      "transform": "*.[locale].mdx"
+    },
+    "json": {
+      "include": ["resources/[locale]/**/*.json"],
+      "exclude": ["resources/[locale]/exclude/**/*.json"]
+    }
+  }
+}
+```
+
+A single [`gt translate`](/docs/cli/reference/commands/translate) run with this config translates the MDX files under `content/docs/en` (saved to `content/docs/fr` and `content/docs/es` as `.fr.mdx` and `.es.mdx`), the JSON files under `resources/en` (excluding `resources/en/exclude`), and any inline [`<T>`](/docs/react/reference/components/t) components and dictionary entries. GT translations are saved to `public/i18n/fr.json` and `public/i18n/es.json`.

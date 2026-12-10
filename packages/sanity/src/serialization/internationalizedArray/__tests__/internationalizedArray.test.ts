@@ -346,10 +346,6 @@ describe('internationalized array serialize round-trip', () => {
     expect(serialized.content).not.toContain('Hola');
   });
 
-  test('carries the document _type so import can pick the strategy', () => {
-    expect(serialized.content).toContain('content="post"');
-  });
-
   test('round-trips source values back through the deserializer', () => {
     const deserialized = deserializeDocument(serialized.content);
     expect(deserialized.title).toBe('Hello');

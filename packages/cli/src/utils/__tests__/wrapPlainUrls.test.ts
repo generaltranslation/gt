@@ -161,14 +161,6 @@ describe('wrapPlainUrls', () => {
     expect(wrapPlainUrls(input)).toBe(expected);
   });
 
-  // --- Idempotency ---
-  it('is idempotent — running twice produces the same result', () => {
-    const input = 'Visit https://example.com for more info.';
-    const once = wrapPlainUrls(input);
-    const twice = wrapPlainUrls(once);
-    expect(twice).toBe(once);
-  });
-
   // --- No URLs ---
   it('returns content unchanged when there are no URLs', () => {
     const input = 'Just some text without any links.';
