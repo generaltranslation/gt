@@ -2092,9 +2092,15 @@ export type WebflowPanelInfoErrors = {
   /**
    * Authentication is missing or invalid. When the Webflow account is not linked to GT, the body also has `linked: false` and the `linkUrl` to link it.
    */
-  401: ErrorResponse & {
-    code?: 'unauthenticated' | 'super_user_grant_revoked';
-  };
+  401:
+    | (ErrorResponse & {
+        code?: 'unauthenticated' | 'super_user_grant_revoked';
+      })
+    | (ErrorResponse & {
+        code?: 'unauthenticated';
+        linked: false;
+        linkUrl: string;
+      });
   /**
    * The caller is authenticated but not allowed to perform this operation or access the requested resource.
    */
@@ -2104,9 +2110,14 @@ export type WebflowPanelInfoErrors = {
   /**
    * The requested resource was not found. When no GT organization has connected the site, the body also has `connected: false`.
    */
-  404: ErrorResponse & {
-    code?: 'not_found';
-  };
+  404:
+    | (ErrorResponse & {
+        code?: 'not_found';
+      })
+    | (ErrorResponse & {
+        code?: 'not_found';
+        connected: false;
+      });
   /**
    * The request conflicts with existing data or the current state of the project or organization.
    */
@@ -2204,9 +2215,15 @@ export type WebflowPanelLinkSiteErrors = {
   /**
    * Authentication is missing or invalid. When the Webflow account is not linked to GT, the body also has `linked: false` and the `linkUrl` to link it.
    */
-  401: ErrorResponse & {
-    code?: 'unauthenticated' | 'super_user_grant_revoked';
-  };
+  401:
+    | (ErrorResponse & {
+        code?: 'unauthenticated' | 'super_user_grant_revoked';
+      })
+    | (ErrorResponse & {
+        code?: 'unauthenticated';
+        linked: false;
+        linkUrl: string;
+      });
   /**
    * The caller is authenticated but not allowed to perform this operation or access the requested resource.
    */
@@ -2220,9 +2237,14 @@ export type WebflowPanelLinkSiteErrors = {
   /**
    * The requested resource was not found. When no GT organization has connected the site, the body also has `connected: false`.
    */
-  404: ErrorResponse & {
-    code?: 'not_found';
-  };
+  404:
+    | (ErrorResponse & {
+        code?: 'not_found';
+      })
+    | (ErrorResponse & {
+        code?: 'not_found';
+        connected: false;
+      });
   /**
    * The request conflicts with existing data or the current state of the project or organization.
    */
@@ -2311,9 +2333,15 @@ export type WebflowPanelTranslateErrors = {
   /**
    * Authentication is missing or invalid. When the Webflow account is not linked to GT, the body also has `linked: false` and the `linkUrl` to link it.
    */
-  401: ErrorResponse & {
-    code?: 'unauthenticated' | 'super_user_grant_revoked';
-  };
+  401:
+    | (ErrorResponse & {
+        code?: 'unauthenticated' | 'super_user_grant_revoked';
+      })
+    | (ErrorResponse & {
+        code?: 'unauthenticated';
+        linked: false;
+        linkUrl: string;
+      });
   /**
    * The caller is authenticated but not allowed to perform this operation or access the requested resource.
    */
@@ -2327,9 +2355,14 @@ export type WebflowPanelTranslateErrors = {
   /**
    * The requested resource was not found. When no GT organization has connected the site, the body also has `connected: false`.
    */
-  404: ErrorResponse & {
-    code?: 'not_found';
-  };
+  404:
+    | (ErrorResponse & {
+        code?: 'not_found';
+      })
+    | (ErrorResponse & {
+        code?: 'not_found';
+        connected: false;
+      });
   /**
    * The request conflicts with existing data or the current state of the project or organization.
    */
@@ -2445,9 +2478,15 @@ export type WebflowPanelStatusErrors = {
   /**
    * Authentication is missing or invalid. When the Webflow account is not linked to GT, the body also has `linked: false` and the `linkUrl` to link it.
    */
-  401: ErrorResponse & {
-    code?: 'unauthenticated' | 'super_user_grant_revoked';
-  };
+  401:
+    | (ErrorResponse & {
+        code?: 'unauthenticated' | 'super_user_grant_revoked';
+      })
+    | (ErrorResponse & {
+        code?: 'unauthenticated';
+        linked: false;
+        linkUrl: string;
+      });
   /**
    * The caller is authenticated but not allowed to perform this operation or access the requested resource.
    */
@@ -2461,9 +2500,14 @@ export type WebflowPanelStatusErrors = {
   /**
    * The requested resource was not found. When no GT organization has connected the site, the body also has `connected: false`.
    */
-  404: ErrorResponse & {
-    code?: 'not_found';
-  };
+  404:
+    | (ErrorResponse & {
+        code?: 'not_found';
+      })
+    | (ErrorResponse & {
+        code?: 'not_found';
+        connected: false;
+      });
   /**
    * The request conflicts with existing data or the current state of the project or organization.
    */
@@ -2551,9 +2595,15 @@ export type WebflowPanelSiteResourcesErrors = {
   /**
    * Authentication is missing or invalid. When the Webflow account is not linked to GT, the body also has `linked: false` and the `linkUrl` to link it.
    */
-  401: ErrorResponse & {
-    code?: 'unauthenticated' | 'super_user_grant_revoked';
-  };
+  401:
+    | (ErrorResponse & {
+        code?: 'unauthenticated' | 'super_user_grant_revoked';
+      })
+    | (ErrorResponse & {
+        code?: 'unauthenticated';
+        linked: false;
+        linkUrl: string;
+      });
   /**
    * The caller is authenticated but not allowed to perform this operation or access the requested resource.
    */
@@ -2567,9 +2617,14 @@ export type WebflowPanelSiteResourcesErrors = {
   /**
    * The requested resource was not found. When no GT organization has connected the site, the body also has `connected: false`.
    */
-  404: ErrorResponse & {
-    code?: 'not_found';
-  };
+  404:
+    | (ErrorResponse & {
+        code?: 'not_found';
+      })
+    | (ErrorResponse & {
+        code?: 'not_found';
+        connected: false;
+      });
   /**
    * The request conflicts with existing data or the current state of the project or organization.
    */

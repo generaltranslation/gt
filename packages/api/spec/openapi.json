@@ -8500,21 +8500,49 @@
                   }
                 },
                 "schema": {
-                  "allOf": [
+                  "anyOf": [
                     {
-                      "$ref": "#/components/schemas/ErrorResponse"
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "unauthenticated",
+                                "super_user_grant_revoked"
+                              ]
+                            }
+                          }
+                        }
+                      ]
                     },
                     {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "enum": [
-                            "unauthenticated",
-                            "super_user_grant_revoked"
-                          ]
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": ["unauthenticated"]
+                            },
+                            "linked": {
+                              "type": "boolean",
+                              "enum": [false]
+                            },
+                            "linkUrl": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["linked", "linkUrl"]
                         }
-                      }
+                      ]
                     }
                   ]
                 }
@@ -8577,18 +8605,43 @@
                   }
                 },
                 "schema": {
-                  "allOf": [
+                  "anyOf": [
                     {
-                      "$ref": "#/components/schemas/ErrorResponse"
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": ["not_found"]
+                            }
+                          }
+                        }
+                      ]
                     },
                     {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "enum": ["not_found"]
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": ["not_found"]
+                            },
+                            "connected": {
+                              "type": "boolean",
+                              "enum": [false]
+                            }
+                          },
+                          "required": ["connected"]
                         }
-                      }
+                      ]
                     }
                   ]
                 }
@@ -8950,21 +9003,49 @@
                   }
                 },
                 "schema": {
-                  "allOf": [
+                  "anyOf": [
                     {
-                      "$ref": "#/components/schemas/ErrorResponse"
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "unauthenticated",
+                                "super_user_grant_revoked"
+                              ]
+                            }
+                          }
+                        }
+                      ]
                     },
                     {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "enum": [
-                            "unauthenticated",
-                            "super_user_grant_revoked"
-                          ]
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": ["unauthenticated"]
+                            },
+                            "linked": {
+                              "type": "boolean",
+                              "enum": [false]
+                            },
+                            "linkUrl": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["linked", "linkUrl"]
                         }
-                      }
+                      ]
                     }
                   ]
                 }
@@ -9053,18 +9134,43 @@
                   }
                 },
                 "schema": {
-                  "allOf": [
+                  "anyOf": [
                     {
-                      "$ref": "#/components/schemas/ErrorResponse"
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": ["not_found"]
+                            }
+                          }
+                        }
+                      ]
                     },
                     {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "enum": ["not_found"]
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": ["not_found"]
+                            },
+                            "connected": {
+                              "type": "boolean",
+                              "enum": [false]
+                            }
+                          },
+                          "required": ["connected"]
                         }
-                      }
+                      ]
                     }
                   ]
                 }
@@ -9615,21 +9721,49 @@
                   }
                 },
                 "schema": {
-                  "allOf": [
+                  "anyOf": [
                     {
-                      "$ref": "#/components/schemas/ErrorResponse"
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "unauthenticated",
+                                "super_user_grant_revoked"
+                              ]
+                            }
+                          }
+                        }
+                      ]
                     },
                     {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "enum": [
-                            "unauthenticated",
-                            "super_user_grant_revoked"
-                          ]
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": ["unauthenticated"]
+                            },
+                            "linked": {
+                              "type": "boolean",
+                              "enum": [false]
+                            },
+                            "linkUrl": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["linked", "linkUrl"]
                         }
-                      }
+                      ]
                     }
                   ]
                 }
@@ -9718,18 +9852,43 @@
                   }
                 },
                 "schema": {
-                  "allOf": [
+                  "anyOf": [
                     {
-                      "$ref": "#/components/schemas/ErrorResponse"
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": ["not_found"]
+                            }
+                          }
+                        }
+                      ]
                     },
                     {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "enum": ["not_found"]
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": ["not_found"]
+                            },
+                            "connected": {
+                              "type": "boolean",
+                              "enum": [false]
+                            }
+                          },
+                          "required": ["connected"]
                         }
-                      }
+                      ]
                     }
                   ]
                 }
@@ -10206,21 +10365,49 @@
                   }
                 },
                 "schema": {
-                  "allOf": [
+                  "anyOf": [
                     {
-                      "$ref": "#/components/schemas/ErrorResponse"
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "unauthenticated",
+                                "super_user_grant_revoked"
+                              ]
+                            }
+                          }
+                        }
+                      ]
                     },
                     {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "enum": [
-                            "unauthenticated",
-                            "super_user_grant_revoked"
-                          ]
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": ["unauthenticated"]
+                            },
+                            "linked": {
+                              "type": "boolean",
+                              "enum": [false]
+                            },
+                            "linkUrl": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["linked", "linkUrl"]
                         }
-                      }
+                      ]
                     }
                   ]
                 }
@@ -10309,18 +10496,43 @@
                   }
                 },
                 "schema": {
-                  "allOf": [
+                  "anyOf": [
                     {
-                      "$ref": "#/components/schemas/ErrorResponse"
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": ["not_found"]
+                            }
+                          }
+                        }
+                      ]
                     },
                     {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "enum": ["not_found"]
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": ["not_found"]
+                            },
+                            "connected": {
+                              "type": "boolean",
+                              "enum": [false]
+                            }
+                          },
+                          "required": ["connected"]
                         }
-                      }
+                      ]
                     }
                   ]
                 }
@@ -10711,21 +10923,49 @@
                   }
                 },
                 "schema": {
-                  "allOf": [
+                  "anyOf": [
                     {
-                      "$ref": "#/components/schemas/ErrorResponse"
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "unauthenticated",
+                                "super_user_grant_revoked"
+                              ]
+                            }
+                          }
+                        }
+                      ]
                     },
                     {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "enum": [
-                            "unauthenticated",
-                            "super_user_grant_revoked"
-                          ]
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": ["unauthenticated"]
+                            },
+                            "linked": {
+                              "type": "boolean",
+                              "enum": [false]
+                            },
+                            "linkUrl": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["linked", "linkUrl"]
                         }
-                      }
+                      ]
                     }
                   ]
                 }
@@ -10814,18 +11054,43 @@
                   }
                 },
                 "schema": {
-                  "allOf": [
+                  "anyOf": [
                     {
-                      "$ref": "#/components/schemas/ErrorResponse"
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": ["not_found"]
+                            }
+                          }
+                        }
+                      ]
                     },
                     {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "string",
-                          "enum": ["not_found"]
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": ["not_found"]
+                            },
+                            "connected": {
+                              "type": "boolean",
+                              "enum": [false]
+                            }
+                          },
+                          "required": ["connected"]
                         }
-                      }
+                      ]
                     }
                   ]
                 }
