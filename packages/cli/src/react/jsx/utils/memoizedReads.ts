@@ -5,6 +5,7 @@ type Reports = {
   errors: string[];
   warnings: string[];
   skippedFiles: string[];
+  unwrappedExpressions: string[];
   unreadFiles: string[];
 };
 
@@ -16,6 +17,7 @@ export type ReadOutputs = {
   errors: string[];
   warnings: Set<string>;
   skippedFiles: string[];
+  unwrappedExpressions: string[];
 };
 
 /** Files a derived value was to be read from that could not be read or parsed, until the scan takes them. */
@@ -64,6 +66,7 @@ export function memoizedRead<T>(
       errors: [],
       warnings: new Set(),
       skippedFiles: [],
+      unwrappedExpressions: [],
     };
     const unread: string[] = [];
     const guardHitsBefore = guardHits;
@@ -80,15 +83,23 @@ export function memoizedRead<T>(
         errors: recorded.errors,
         warnings: [...recorded.warnings],
         skippedFiles: recorded.skippedFiles,
+        unwrappedExpressions: recorded.unwrappedExpressions,
         unreadFiles: unread,
       },
     };
     if (guardHits === guardHitsBefore) cache.set(key, memo);
   }
-  const { errors, warnings, skippedFiles, unreadFiles: unread } = memo.reports;
+  const {
+    errors,
+    warnings,
+    skippedFiles,
+    unwrappedExpressions,
+    unreadFiles: unread,
+  } = memo.reports;
   outputs.errors?.push(...errors);
   for (const warning of warnings) outputs.warnings?.add(warning);
   outputs.skippedFiles?.push(...skippedFiles);
+  outputs.unwrappedExpressions?.push(...unwrappedExpressions);
   for (const file of unread) recordUnreadFile(file);
   return memo.value;
 }
