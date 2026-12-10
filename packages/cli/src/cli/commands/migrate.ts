@@ -80,6 +80,13 @@ const unfinishedSeedError = createMigrateError(
   'Pass the version your project was translated at before with --from-version'
 );
 
+const createAmbiguousBranchError = (versionId: string, branches: string[]) =>
+  createMigrateError(
+    `gt-lock.json records version ${versionId} of your messages on several branches, which can hold different translations`,
+    'Pass the branch to migrate from with --from-branch',
+    branches
+  );
+
 const createLegacySourceNotFoundError = (versionId: string) =>
   createMigrateError(
     `The previous version of your messages (${versionId}) was not found or could not be read`,
@@ -120,7 +127,7 @@ export function resolveLegacyVersion(
   };
 }
 
-/** The branch gt-lock.json records a version of the messages on. */
+/** The branch gt-lock.json records a version of the messages on, and stops when it records it on several. */
 function findRecordedBranch(
   settings: Settings,
   versionId: string
@@ -130,12 +137,16 @@ function findRecordedBranch(
     _branchId: undefined,
   });
   if (originalV1) {
-    return Object.keys(originalV1.entries).find((branch) =>
+    const branches = Object.keys(originalV1.entries).filter((branch) =>
       Object.hasOwn(
         originalV1.entries[branch]?.[TEMPLATE_FILE_ID] ?? {},
         versionId
       )
     );
+    if (branches.length > 1) {
+      return logErrorAndExit(createAmbiguousBranchError(versionId, branches));
+    }
+    return branches[0];
   }
   return data.entries.some(
     (entry) =>

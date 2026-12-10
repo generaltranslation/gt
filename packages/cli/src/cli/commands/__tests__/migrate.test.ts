@@ -713,6 +713,32 @@ describe('resolveLegacyVersion', () => {
     });
   });
 
+  it('stops when gt-lock.json records --from-version on several branches', () => {
+    fs.writeFileSync(
+      path.join(tempDir, 'gt-lock.json'),
+      JSON.stringify({
+        version: 1,
+        entries: {
+          staging: { [TEMPLATE_FILE_ID]: { 'version-shared': {} } },
+          main: { [TEMPLATE_FILE_ID]: { 'version-shared': {} } },
+        },
+      })
+    );
+    const settings = createSettings({
+      _versionId: undefined,
+      _branchId: undefined,
+    } as Partial<Settings>);
+    expect(() =>
+      resolveLegacyVersion({ fromVersion: 'version-shared' }, settings)
+    ).toThrow(/several branches[\s\S]*--from-branch/);
+    expect(
+      resolveLegacyVersion(
+        { fromVersion: 'version-shared', fromBranch: 'main' },
+        settings
+      )
+    ).toEqual({ versionId: 'version-shared', branchId: 'main' });
+  });
+
   it('does not pair --from-branch with a version recorded for another branch', () => {
     writeLockfile('version-lock', {});
     expect(
