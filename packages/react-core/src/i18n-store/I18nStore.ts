@@ -114,14 +114,6 @@ export class LoadedI18nStore extends I18nStore {
   updateTranslations = (): void => undefined;
 }
 
-/** The store of a server render, which reads only its provider's translations: the shared cache holds what any request loaded, which the browser hydrates without. */
-export class ServerI18nStore extends I18nStore {
-  getTranslateSnapshot = <T extends Content>(
-    lookup: TranslateLookup<T>,
-    translationsSnapshot: Record<LocaleKey, Record<Hash, Content>> = {}
-  ): TranslateSnapshot<T> => lookupTranslation(translationsSnapshot, lookup);
-}
-
 class SourceOnlyI18nStore extends I18nStore {
   getTranslateSnapshot = (): undefined => undefined;
   translate = async (): Promise<void> => undefined;

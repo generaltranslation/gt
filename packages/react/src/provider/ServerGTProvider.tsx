@@ -1,7 +1,18 @@
-import { ServerI18nStore } from '@generaltranslation/react-core/pure';
+import {
+  I18nStore,
+  lookupTranslation,
+} from '@generaltranslation/react-core/pure';
 import { InternalGTProvider } from '@generaltranslation/react-core/components';
 import { useRef } from 'react';
 import type { SharedGTProviderProps } from './GTProviderProps';
+
+/** Reads only its provider's translations: the shared server cache holds what any request loaded, which the browser hydrates without. */
+class ServerI18nStore extends I18nStore {
+  getTranslateSnapshot: I18nStore['getTranslateSnapshot'] = (
+    lookup,
+    translationsSnapshot = {}
+  ) => lookupTranslation(translationsSnapshot, lookup);
+}
 
 /**
  * Consumes snapshot from server
