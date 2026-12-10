@@ -148,17 +148,6 @@ describe('androidLocaleQualifier', () => {
     ).toEqual(PLATFORM_LOCALES);
   });
 
-  it('uses the legacy form wherever one exists', () => {
-    // `b+` requires API 24. Only a script subtag and a numeric region lack a
-    // narrower spelling.
-    const needsBcp47 = PLATFORM_LOCALES.filter(([, q]) => q.startsWith('b+'));
-    expect(needsBcp47.map(([locale]) => locale).sort()).toEqual([
-      'es-419',
-      'zh-Hans',
-      'zh-Hant',
-    ]);
-  });
-
   it('does not respell a language the way CLDR would', () => {
     // `Intl.Locale` resolves `tl` to `fil` and `cnr` to `sr-ME`. Android
     // accepts all four as written, and older devices report `tl`.

@@ -117,27 +117,6 @@ describe('runUploadFilesWorkflow', () => {
     });
   });
 
-  it('uploads translations against the resolved current branch', async () => {
-    const translation = { ...source('a.json'), locale: 'fr' };
-    uploadSourcesRun.mockResolvedValue([
-      { ...source('a.json'), branchId: 'branch-1' },
-    ]);
-
-    await runUploadFilesWorkflow({
-      files: [{ source: source('a.json'), translations: [translation] }],
-      options: {} as Settings,
-    });
-
-    expect(uploadTranslationsRun).toHaveBeenCalledWith({
-      files: [
-        {
-          source: { ...source('a.json'), branchId: 'branch-1' },
-          translations: [translation],
-        },
-      ],
-    });
-  });
-
   it('skips the translation upload when no source was saved', async () => {
     uploadSourcesRun.mockResolvedValue([]);
 

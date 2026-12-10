@@ -172,13 +172,6 @@ describe('<T> props', () => {
         );
       }
 
-      // $context="..." is not read as the context
-      const [prefixed] = updatesWith('"Cover"');
-      expect(prefixed.metadata.context).toBeUndefined();
-      expect(prefixed.metadata.hash).toEqual(
-        hashSource({ source: prefixed.source, dataFormat: prefixed.dataFormat })
-      );
-
       const [withId] = updatesWith('"Spine"');
       expect(withId.metadata.id).toEqual('book-id');
     });

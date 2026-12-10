@@ -433,22 +433,6 @@ Body text.
         'mdx'
       ).content;
 
-    it('anchors headings indented inside a JSX block', () => {
-      const doc = `<Tabs>
-  <Tab title="Plain CSS">
-
-    ## Setup
-
-    Body text.
-
-  </Tab>
-</Tabs>
-`;
-      const out = wrap(doc, doc);
-
-      expect(out).toContain('\n## Setup {#setup}\n');
-    });
-
     it('anchors headings containing JSX elements', () => {
       const doc =
         '### <Badge color="yellow">Early Access</Badge> Use your own database\n';

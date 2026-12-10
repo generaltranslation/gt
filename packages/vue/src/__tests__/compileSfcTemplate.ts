@@ -6,11 +6,10 @@ import { expect } from 'vitest';
 // pay for loading the SFC compiler.
 /** Compiles a template through the same SFC compiler used by Vue tooling. */
 export function compileSfcTemplate(
-  template: string,
-  comments = true
+  template: string
 ): ReturnType<typeof Vue.compile> {
   const result = compileTemplate({
-    compilerOptions: { comments, mode: 'function' },
+    compilerOptions: { comments: true, mode: 'function' },
     filename: 'TestFixture.vue',
     id: 'test-fixture',
     source: template,

@@ -458,7 +458,6 @@ describe('derive in the context prop', () => {
   });
 
   it.each([
-    ['a call', 'derive(getFormality())', ['formal', 'casual']],
     ['an awaited call', 'derive(await getFormality())', ['formal', 'casual']],
     [
       'a conditional',

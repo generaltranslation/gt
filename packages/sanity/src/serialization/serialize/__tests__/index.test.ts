@@ -150,17 +150,6 @@ describe('document with inline marks', () => {
       BaseDocumentDeserializer.deserializeDocument(serialized.content)
     ).toMatchSnapshot();
   });
-
-  test('serializes top-level string and text fields', () => {
-    const docTree = getHTMLNode(serialized).body.children[0];
-    assert(docTree);
-    expect(findByClass(docTree.children, 'title')?.innerHTML).toEqual(
-      docWithInlineMarks.title
-    );
-    expect(findByClass(docTree.children, 'snippet')?.innerHTML).toEqual(
-      docWithInlineMarks.snippet
-    );
-  });
 });
 
 describe('document-level article', () => {

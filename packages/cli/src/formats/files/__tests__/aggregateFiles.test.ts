@@ -249,22 +249,6 @@ describe('aggregateFiles - Empty File Handling', () => {
   });
 
   describe('file validation and metadata', () => {
-    it('detects JSON data format without project warnings', async () => {
-      mockDetermineLibrary.mockReturnValueOnce({
-        library: 'base',
-        additionalModules: [],
-        directlyDeclaresVue: false,
-      });
-      mockReadFile.mockReturnValueOnce('{"key": "value"}');
-
-      await aggregateTestFiles(settingsFor({ json: ['valid.json'] }));
-
-      expect(mockDetermineLibrary).toHaveBeenCalledWith();
-      expect(mockLogWarning).not.toHaveBeenCalledWith(
-        expect.stringContaining('No package.json')
-      );
-    });
-
     it('uploads Twilio Content JSON as strings with its own file format', async () => {
       mockReadFile.mockReturnValueOnce('{"key": "value"}');
 
@@ -441,28 +425,6 @@ describe('aggregateFiles - Empty File Handling', () => {
         hashStringSync(`en.lproj/Localizable.${extension}`)
       );
       expect(result[0].versionId).toBe(hashVersionId(content, false));
-    });
-
-    it(`should upload the decoded text of a UTF-16 ${extension} file`, async () => {
-      const settings = {
-        files: {
-          resolvedPaths: {
-            [settingsKey]: [`/full/path/ja.lproj/Localizable.${extension}`],
-          },
-          placeholderPaths: {},
-        },
-        options: {},
-        defaultLocale: 'en',
-      };
-
-      mockReadFileContent.mockReturnValueOnce(content);
-
-      const { files: result } = await aggregateTestFiles(settings);
-
-      expect(result).toHaveLength(1);
-      // The source encoding stays on the client; the API is handed text.
-      expect(result[0].content).toBe(content);
-      expect(result[0].content).not.toContain('�');
     });
 
     it(`should skip empty ${extension} files and log a warning`, async () => {

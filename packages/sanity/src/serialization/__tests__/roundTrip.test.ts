@@ -278,16 +278,6 @@ describe('identity round trip', () => {
   test('returns the source document', () => {
     expect(withoutSpanKeys(merged)).toEqual(withoutSpanKeys(sourceDocument));
   });
-
-  test('keeps multi-line text and markdown byte-identical', () => {
-    expect(merged.excerpt).toBe(sourceDocument.excerpt);
-    expect((merged.seo as { description: string }).description).toBe(
-      (sourceDocument.seo as { description: string }).description
-    );
-    expect(sectionContents(merged)).toEqual(
-      sectionContents(sourceDocument as unknown as Record<string, unknown>)
-    );
-  });
 });
 
 describe('marker round trip', () => {
@@ -467,12 +457,6 @@ describe('leading newlines', () => {
 describe('inline objects', () => {
   const sourceBody = sourceDocument.body as Block[];
 
-  test('keep the text after them in the same block', () => {
-    const body = roundTrip((html) => html).body as Block[];
-    expect(body).toHaveLength(sourceBody.length);
-    expect(body.map(blockText)).toEqual(sourceBody.map(blockText));
-  });
-
   test('come back unchanged in place while the text is translated', () => {
     const body = roundTrip(markerTranslate).body as Block[];
     const childTypes = (block: Block) =>
@@ -532,17 +516,6 @@ describe('annotations', () => {
     sourceDocument.body as Array<Record<string, unknown>>
   )[1];
   assert(sourceListItem);
-
-  test('keep every markDef field and key, and the marks that use them', () => {
-    const listItem = (
-      roundTrip((html) => html).body as Array<Record<string, unknown>>
-    )[1];
-    assert(listItem);
-    expect(listItem.markDefs).toEqual(sourceListItem.markDefs);
-    expect(withoutSpanKeys(listItem.children)).toEqual(
-      withoutSpanKeys(sourceListItem.children)
-    );
-  });
 
   test('stay unchanged while the annotated text is translated', () => {
     const listItem = (

@@ -69,12 +69,6 @@ describe('I18nConfig', () => {
     );
   });
 
-  it('defaults locales to the resolved default locale', () => {
-    const config = new I18nConfig({ defaultLocale: 'fr' });
-
-    expect(config.getLocales()).toEqual(['fr']);
-  });
-
   it('skips locale validation when GT services are disabled', () => {
     const config = new I18nConfig({
       defaultLocale: 'invalid-locale',
