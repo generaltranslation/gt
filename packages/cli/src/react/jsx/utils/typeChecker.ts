@@ -497,11 +497,15 @@ function noteTypeDependencies(
     if (traced.files.has(file)) continue;
     traced.files.add(file);
     internals.forEachResolvedModule(({ resolvedModule }, specifier) => {
-      noteResolution(file.fileName, specifier);
       const target =
         resolvedModule &&
         program.getSourceFile(resolvedModule.resolvedFileName);
-      if (!target || !isProjectFile(target)) return;
+      const projectFile = !!target && isProjectFile(target);
+      // A package import changes only with an install, which the fingerprint covers.
+      if (projectFile || specifier.startsWith('.')) {
+        noteResolution(file.fileName, specifier);
+      }
+      if (!target || !projectFile) return;
       noteTypeImport(file.fileName, target.fileName);
       queue.push(target);
     }, file);
