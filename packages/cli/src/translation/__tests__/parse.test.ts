@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { createUpdates } from '../parse.js';
 import { validateProject } from '../validate.js';
 import { logger } from '../../console/logger.js';
@@ -181,6 +181,9 @@ describe('gt validate with file arguments', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
 
   it.each([Libraries.GT_FLASK, Libraries.GT_FASTAPI])(
     'reads the files of a %s project with the Python extractor',
@@ -216,7 +219,6 @@ describe('gt validate with file arguments', () => {
       expect(error.mock.calls.join('\n')).toContain(
         'app.py: File could not be parsed'
       );
-      for (const spy of [exit, error]) spy.mockRestore();
     }
   );
 });
