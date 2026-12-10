@@ -126,6 +126,11 @@ Same page [broken anchor](#nope) doesn't.
 Link with locale [works too](/en-US/docs/next/introduction).
 
 External-looking [link](/pricing) should not be validated.
+
+A reference-style [link][intro] works; one to a [missing page][gone] doesn't.
+
+[intro]: /docs/next/introduction
+[gone]: /docs/next/missing-definition
 `
   );
 
@@ -154,6 +159,7 @@ title: "<T>"
 related:
   links:
     - /docs/next/introduction
+    - /docs/next/missing-related-page
     - /docs/next/missing-related
 ---
 
@@ -254,6 +260,12 @@ description: A test
     stripped.split('\n').length,
     contentWithFm.split('\n').length,
     'Line numbers preserved'
+  );
+  assert(
+    !stripFrontmatter(
+      '---\ntitle: "The --- separator"\n---\n\n## Real Heading'
+    ).includes('separator'),
+    'Three dashes inside a value do not end the frontmatter'
   );
 
   // Test 4: File path to URL path conversion
@@ -410,17 +422,19 @@ description: A test
           'examples.mdx /en-US/docs/next/missing-localized',
           'quickstart.mdx #nope',
           'quickstart.mdx /docs/next/introduction#nonexistent-heading',
+          'quickstart.mdx /docs/next/missing-definition',
           'quickstart.mdx /docs/next/nonexistent',
           't.mdx /docs/next/missing-card',
           't.mdx /docs/next/missing-related',
+          't.mdx /docs/next/missing-related-page',
         ].sort()
       ),
       'Reports exactly the broken links, anchors, cards and related pages'
     );
     assertEqual(
       errors.find((error) => error.link === '/docs/next/missing-related')?.line,
-      6,
-      'Reports a related link at its frontmatter line'
+      7,
+      'Reports a related link at its own frontmatter line'
     );
   } finally {
     cleanupTestFixtures();

@@ -21,7 +21,7 @@ import { mdxFromMarkdown } from 'mdast-util-mdx';
 import { mdxjs } from 'micromark-extension-mdxjs';
 import { visit } from 'unist-util-visit';
 import GithubSlugger from 'github-slugger';
-import { parse as parseYaml } from 'yaml';
+import { LineCounter, isScalar, isSeq, parseDocument } from 'yaml';
 
 // ─── Configuration ──────────────────────────────────────────────────────────
 
@@ -158,20 +158,19 @@ export function filePathToUrlPath(relPath: string): string {
   return '/' + segments.join('/');
 }
 
+// The closing delimiter is a line of its own, so `---` inside a value does not end the frontmatter.
+const FRONTMATTER_PATTERN = /^---\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?=\r?\n|$)/;
+
 /**
- * Strip YAML frontmatter from MDX content.
+ * Blank out the YAML frontmatter of MDX content, keeping its line count so positions stay correct.
  */
 export function stripFrontmatter(content: string): string {
-  if (content.startsWith('---')) {
-    const endIdx = content.indexOf('---', 3);
-    if (endIdx !== -1) {
-      // Preserve line count with empty lines so positions stay correct
-      const frontmatter = content.slice(0, endIdx + 3);
-      const lineCount = frontmatter.split('\n').length - 1;
-      return '\n'.repeat(lineCount) + content.slice(endIdx + 3);
-    }
-  }
-  return content;
+  const frontmatter = FRONTMATTER_PATTERN.exec(content)?.[0];
+  if (frontmatter === undefined) return content;
+  return (
+    '\n'.repeat(frontmatter.split('\n').length - 1) +
+    content.slice(frontmatter.length)
+  );
 }
 
 /**
@@ -347,8 +346,8 @@ function extractLinks(
     return links;
   }
 
-  // Walk AST for markdown links: [text](url)
-  visit(tree, 'link', (node: any) => {
+  // Markdown links, inline or by reference: [text](url), and [label]: url
+  visit(tree, ['link', 'definition'], (node: any) => {
     const href: string = node.url || '';
     const link = normalizeInternalLink(href);
     if (link) {
@@ -388,26 +387,26 @@ function extractLinks(
 function extractRelatedLinks(
   content: string
 ): Array<{ link: string; line: number; column: number }> {
-  const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(content)?.[1];
+  const frontmatter = FRONTMATTER_PATTERN.exec(content)?.[1];
   if (frontmatter === undefined) return [];
 
-  let parsed: any;
-  try {
-    parsed = parseYaml(frontmatter);
-  } catch {
-    // validate-docs-structure reports frontmatter that is not valid YAML.
-    return [];
-  }
-  const hrefs: unknown = parsed?.related?.links;
-  if (!Array.isArray(hrefs)) return [];
+  // validate-docs-structure reports frontmatter that is not valid YAML.
+  const lineCounter = new LineCounter();
+  const hrefs = parseDocument(frontmatter, { lineCounter }).getIn(
+    ['related', 'links'],
+    true
+  );
+  if (!isSeq(hrefs)) return [];
 
-  const lines = frontmatter.split('\n');
-  return hrefs.flatMap((href) => {
-    const link = typeof href === 'string' ? normalizeInternalLink(href) : null;
+  return hrefs.items.flatMap((href) => {
+    if (!isScalar(href) || typeof href.value !== 'string' || !href.range) {
+      return [];
+    }
+    const link = normalizeInternalLink(href.value);
     if (!link) return [];
+    const { line, col } = lineCounter.linePos(href.range[0]);
     // Line 1 is the opening `---`.
-    const line = lines.findIndex((text) => text.includes(href)) + 2;
-    return [{ link, line, column: 1 }];
+    return [{ link, line: line + 1, column: col }];
   });
 }
 

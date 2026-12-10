@@ -14,6 +14,7 @@ import { fromMarkdown } from 'mdast-util-from-markdown';
 import { mdxFromMarkdown } from 'mdast-util-mdx';
 import { mdxjs } from 'micromark-extension-mdxjs';
 import { visit } from 'unist-util-visit';
+import { stripFrontmatter } from './validate-links.ts';
 
 const CONTENT_ROOT = resolve(import.meta.dirname, '..', '..');
 const CONTENT_DIRS = ['docs'];
@@ -37,17 +38,6 @@ export interface UnsafeHtmlFinding {
   tag: string;
   line: number;
   column: number;
-}
-
-function stripFrontmatter(source: string): string {
-  if (!source.startsWith('---')) return source;
-
-  const endIndex = source.indexOf('---', 3);
-  if (endIndex === -1) return source;
-
-  const frontmatter = source.slice(0, endIndex + 3);
-  const lineCount = frontmatter.split('\n').length - 1;
-  return '\n'.repeat(lineCount) + source.slice(endIndex + 3);
 }
 
 /**
