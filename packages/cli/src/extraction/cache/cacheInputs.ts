@@ -257,12 +257,21 @@ export class FileSet {
     this.globbed = [...found].map(toLockPath);
   }
 
-  /** A key for the files, with the files next to each of `imports` outside the working directory. */
+  /** A key for the files, with the files next to each of `imports` the glob does not reach: outside the working directory or in a dot directory. */
   key(imports: Iterable<string>): string {
     const dirs = new Set<string>();
     for (const key of imports) {
-      if (key.startsWith('../') || path.isAbsolute(key)) {
-        dirs.add(path.dirname(fromLockPath(key)));
+      if (
+        key.startsWith('../') ||
+        path.isAbsolute(key) ||
+        key.split('/').some((part) => part.startsWith('.') && part !== '..')
+      ) {
+        const dir = path.dirname(fromLockPath(key));
+        dirs.add(dir);
+        // A file beside an index's directory can take over its import.
+        if (path.basename(key).startsWith('index.')) {
+          dirs.add(path.dirname(dir));
+        }
       }
     }
     const listed = [...dirs].flatMap((dir) => {

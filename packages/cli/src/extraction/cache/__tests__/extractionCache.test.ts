@@ -911,6 +911,19 @@ describe('a file added where TypeScript or an import finds it', () => {
       'interface Roles {\n  owner: true;\n}\n',
     ],
     [
+      'a file beside an index in a dot directory',
+      {
+        'src/.generated/roles/index.ts':
+          "export type Role = 'admin' | 'member';\n",
+        'src/derivePage.tsx': rolePage(
+          'Role',
+          "import type { Role } from './.generated/roles';\n"
+        ),
+      },
+      'src/.generated/roles.ts',
+      "export type Role = 'admin' | 'owner';\n",
+    ],
+    [
       'an earlier target of an alias in a referenced tsconfig',
       {
         'tsconfig.json': JSON.stringify({
