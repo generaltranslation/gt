@@ -83,11 +83,11 @@ import {
 import {
   apiVersionHeaders,
   resolveApiClientSettings,
-  resolveServiceLocale,
   writeInBatches,
   type ApiClientSettings,
   type BatchWriteResponse,
 } from './apiClient';
+import { resolveServiceLocale } from './resolveServiceLocale';
 import { createDiagnosticMessage } from '../logging/diagnostics';
 import type { GTProjectConfig } from './clientConfig';
 import { GTRuntime } from '../runtime';

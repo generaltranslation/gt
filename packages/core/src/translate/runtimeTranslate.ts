@@ -1,27 +1,20 @@
-import {
-  createApiClient,
-  createBatches,
+import type {
   ErrorCode,
-  jsonByteLength,
-  MAX_REQUEST_BODY_BYTES,
-  translateContent,
-  type ModelProvider,
-  type TranslateContentData,
-  type TranslateContentResponse,
+  ModelProvider,
+  TranslateContentData,
+  TranslateContentResponse,
 } from '@generaltranslation/api';
-import type { Content } from '@generaltranslation/format';
+import { postTranslateContent } from '@generaltranslation/api/internal';
 import type { TranslateManyResult } from '../types-dir/api/translateMany';
 import type { TranslationResult } from '../types-dir/api/translate';
-import type { EntryMetadata, TranslateManyEntry } from '../types-dir/api/entry';
-import { apiVersionHeaders } from '../client/apiClient';
+import type { TranslateManyEntry } from '../types-dir/api/entry';
 import type { GTCredentials } from '../client/clientConfig';
 import { hashSource } from '../id/hashSource';
-import { unwrapApiResult } from './utils/unwrapApiResult';
 
 type RuntimeTranslationResult = TranslateContentResponse['results'][number];
 type RuntimeRequest = TranslateContentData['body']['requests'][number];
-// A request with the hash its result is returned under.
-type HashedRequest = [hash: string, request: RuntimeRequest];
+
+const INTERNAL_ERROR_CODE = 'internal_error' satisfies ErrorCode;
 
 // The generated schema types translations as JsonValue; the service returns
 // the content type matching each entry's dataFormat.
@@ -67,10 +60,7 @@ export async function translateEntries(
 
   // normalize and map from requests to requests record
   const hashOrder: string[] | undefined = isArray ? [] : undefined;
-  const requestsObject: Record<
-    string,
-    { source: Content; metadata?: EntryMetadata }
-  > = {};
+  const requestsObject: Record<string, RuntimeRequest> = {};
 
   const entries: [string | undefined, TranslateManyEntry][] = isArray
     ? requests.map((r) => [undefined, r])
@@ -93,52 +83,32 @@ export async function translateEntries(
     hashOrder?.push(hash);
     requestsObject[hash] = {
       source,
-      metadata: metadata,
+      metadata,
     };
   }
 
-  const client = createApiClient({
+  const hashedRequests = Object.entries(requestsObject);
+  const results = await postTranslateContent({
     apiKey: call.apiKey,
     userTokenProvider: call.userTokenProvider,
     baseUrl: call.baseUrl,
-    // Translation requests are not retried.
-    retryPolicy: 'none',
+    projectId: call.projectId,
     timeoutMs: call.timeoutMs,
+    envelope: {
+      targetLocale: call.targetLocale,
+      sourceLocale: call.sourceLocale,
+      metadata: { modelProvider: call.modelProvider },
+    },
+    requests: hashedRequests.map(([, request]) => request),
   });
-  const envelope = {
-    targetLocale: call.targetLocale,
-    sourceLocale: call.sourceLocale,
-    metadata: { modelProvider: call.modelProvider },
-  } satisfies Omit<TranslateContentData['body'], 'requests'>;
-  const groups = createBatches<HashedRequest>(
-    Object.entries(requestsObject),
-    Infinity,
-    MAX_REQUEST_BODY_BYTES - jsonByteLength({ ...envelope, requests: [] }),
-    ([, request]) => jsonByteLength(request)
-  );
-  // The API returns one result per request, in request order. A call with no entries still sends its one request.
-  const responses = await Promise.all(
-    (groups.length > 0 ? groups : [[]]).map(async (group) => {
-      const { results } = unwrapApiResult(
-        await translateContent({
-          body: {
-            ...envelope,
-            requests: group.map(([, request]) => request),
-          },
-          client,
-          headers: apiVersionHeaders(),
-          path: { projectId: call.projectId },
-        })
-      );
-      return group.flatMap(([hash], index) => {
-        const result = results[index];
-        return result ? [[hash, toTranslationResult(result)] as const] : [];
-      });
-    })
-  );
-  const response: Record<string, TranslationResult> = Object.fromEntries(
-    responses.flat()
-  );
+  const response: Record<string, TranslationResult> = {};
+  for (let index = 0; index < hashedRequests.length; index++) {
+    const entry = hashedRequests[index];
+    const result = results[index];
+    if (entry && result) {
+      response[entry[0]] = toTranslationResult(result);
+    }
+  }
 
   // If input was an array, map the record response back to an array in input order
   if (hashOrder) {
@@ -147,7 +117,7 @@ export async function translateEntries(
         response[hash] ?? {
           success: false,
           error: 'No translation returned',
-          code: ErrorCode.INTERNAL_ERROR,
+          code: INTERNAL_ERROR_CODE,
         }
     );
   }
