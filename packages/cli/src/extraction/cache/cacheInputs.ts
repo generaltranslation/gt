@@ -80,7 +80,7 @@ export type ProjectInputs = {
 export const isInNodeModules = (file: string) =>
   file.split(path.sep).includes('node_modules');
 
-function isObject(value: unknown): value is Record<string, unknown> {
+export function isObject(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 

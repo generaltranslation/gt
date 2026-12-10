@@ -33,6 +33,7 @@ import {
   computeFingerprint,
   fromLockPath,
   fromPortablePath,
+  isObject,
   readProjectInputs,
   toLockPath,
   toPortablePath,
@@ -266,12 +267,7 @@ export class ExtractionCache {
   ): Promise<ScanResult[]> {
     const fresh = files.filter((file) => {
       const record = this.previous[toLockPath(file)];
-      if (!record?.entries) return false;
-      try {
-        return this.isFresh(file, record);
-      } catch {
-        return false;
-      }
+      return !!record?.entries && this.isFresh(file, record);
     });
     const content =
       fresh.length && this.options.loadSourceContent && !this.validate
@@ -349,16 +345,11 @@ export class ExtractionCache {
       if (record.warningsFor !== this.warningsFor) return false;
       if (this.validate && record.warningsFromTranslate) return false;
     }
-    if (record.closure === undefined) {
-      return this.files.read(file)?.hash === record.hash;
-    }
-    if (!this.sameFiles) return false;
-    const closure = this.closureOf(toLockPath(file), this.previous);
-    return (
-      closure !== undefined &&
-      closure.every((key) => this.isUnchanged(key)) &&
-      closureKey(closure, this.files) === record.closure
-    );
+    if (record.closure === undefined) return this.isUnchanged(toLockPath(file));
+    const closure = this.sameFiles
+      ? this.closureOf(toLockPath(file), this.previous)
+      : undefined;
+    return !!closure && closureKey(closure, this.files) === record.closure;
   }
 
   /** Whether a file is as its record hashed it. */
@@ -470,6 +461,7 @@ export class ExtractionCache {
     const hash = this.files.read(file)?.hash;
     if (
       !hash ||
+      result.reads?.untracked ||
       !this.readAsHashed(file) ||
       result.errors.length ||
       result.parseErrors.length ||
@@ -508,7 +500,6 @@ export class ExtractionCache {
         : entryHash!;
     });
     let closure: string | undefined;
-    if (result.reads?.untracked) return;
     if (result.crossFile) {
       try {
         closure = this.trackImports(key);
@@ -552,7 +543,7 @@ export class ExtractionCache {
     const queue = [key];
     for (const file of queue) {
       if (this.next.get(file)?.imports) continue;
-      const absolute = path.resolve(fromLockPath(file));
+      const absolute = fromLockPath(file);
       const hash = this.files.read(absolute)?.hash;
       const scanned = {
         resolved: [...(this.resolutions.get(absolute) ?? [])],
@@ -594,10 +585,6 @@ export class ExtractionCache {
   private merge(key: string, record: FileRecord): void {
     this.next.set(key, { ...this.next.get(key), ...record });
   }
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
 const isStrings = (value: unknown): value is string[] =>
