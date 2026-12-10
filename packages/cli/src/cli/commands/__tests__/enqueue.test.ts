@@ -44,6 +44,25 @@ describe.each<InlineLibrary>(['gt-vue', 'gt-react'])(
       vi.mocked(runEnqueueWorkflow).mockResolvedValue([]);
     });
 
+    it('saves the extraction cache only once the enqueue succeeds', async () => {
+      const saveExtractionCache = vi.fn();
+      vi.mocked(collectFiles).mockResolvedValue({
+        files: [],
+        reactComponents: 0,
+        inlineLibrary,
+        publishMap: new Map(),
+        saveExtractionCache,
+      });
+      vi.mocked(runEnqueueWorkflow).mockRejectedValueOnce(new Error('down'));
+      await expect(
+        handleEnqueue(options, settings, inlineLibrary)
+      ).rejects.toThrow('down');
+      expect(saveExtractionCache).not.toHaveBeenCalled();
+
+      await handleEnqueue(options, settings, inlineLibrary);
+      expect(saveExtractionCache).toHaveBeenCalledTimes(1);
+    });
+
     it('preserves the selected inline framework through logging', async () => {
       await handleEnqueue(options, settings, inlineLibrary);
 

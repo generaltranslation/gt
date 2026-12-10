@@ -47,7 +47,6 @@ export async function handleStage(
     publishMap,
     saveExtractionCache,
   } = await collectFiles(options, settings, library);
-  saveExtractionCache();
 
   // Point at dashboard review setup when uploading review-gated content
   await warnManualReviewSetup(settings, allFiles);
@@ -126,6 +125,7 @@ export async function handleStage(
       _branchId: null,
     });
   }
+  saveExtractionCache();
 
   return {
     fileVersionData,

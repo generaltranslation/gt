@@ -36,10 +36,16 @@ export async function handleEnqueue(
     settings,
     library
   );
-  saveExtractionCache();
 
   // Point at dashboard review setup when uploading review-gated content
   await warnManualReviewSetup(settings, files);
 
-  return runEnqueueWorkflow({ files, options, settings, inlineLibrary });
+  const result = await runEnqueueWorkflow({
+    files,
+    options,
+    settings,
+    inlineLibrary,
+  });
+  saveExtractionCache();
+  return result;
 }

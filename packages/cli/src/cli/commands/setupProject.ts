@@ -35,7 +35,6 @@ export async function handleSetupProject(
     inlineLibrary,
     saveExtractionCache,
   } = await collectFiles(options, settings, library);
-  saveExtractionCache();
 
   // Dry run
   if (options.dryRun) {
@@ -72,6 +71,7 @@ export async function handleSetupProject(
       ])
     );
   }
+  saveExtractionCache();
   return {
     fileVersionData,
     branchData,

@@ -50,6 +50,7 @@ export async function handleDownload(
   // Collect the hashes for all files we need to download
   let fileVersionData: FileTranslationData;
   let inlineLibrary: InlineLibrary | undefined;
+  let saveCache = () => {};
   if (settings.stageTranslations) {
     inlineLibrary = resolveInlineLibrary(library);
     fileVersionData = getStagedEntriesFromLockfile(settings);
@@ -73,7 +74,7 @@ export async function handleDownload(
     ) {
       return logErrorAndExit(noVersionIdError);
     }
-    saveExtractionCache();
+    saveCache = saveExtractionCache;
     fileVersionData = convertToFileTranslationData(files);
   }
 
@@ -91,4 +92,5 @@ export async function handleDownload(
     forceRetranslation: false, // force is not applicable for downloading staged translations
     forceDownload: options.force || options.forceDownload,
   });
+  saveCache();
 }
