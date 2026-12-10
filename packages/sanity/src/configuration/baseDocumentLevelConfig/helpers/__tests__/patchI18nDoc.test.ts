@@ -298,6 +298,118 @@ describe('patchI18nDoc', () => {
     });
   });
 
+  describe('ignoreFields and preserveFields on re-import', () => {
+    const asset = (ref: string) => ({ _type: 'reference', _ref: ref });
+    const media = (key: string, caption: string, ref?: string) => ({
+      _key: key,
+      _type: 'media',
+      caption,
+      ...(ref ? { image: { _type: 'mediaImage', asset: asset(ref) } } : {}),
+    });
+    const assets = [{ fields: [{ property: '$..asset', type: 'reference' }] }];
+    const source = {
+      _id: 'doc-1',
+      _type: 'page',
+      title: 'Whitepaper',
+      sku: 'EN-2',
+      hero: { _type: 'mediaImage', alt: 'Agents', asset: asset('hero-en') },
+      sections: [media('a', 'One', 'a-en'), media('b', 'Two', 'b-en')],
+    };
+    const translatedFields = {
+      title: 'Livre blanc révisé',
+      hero: { _type: 'mediaImage', alt: 'Agents révisés' },
+      sections: [
+        {
+          _key: 'a',
+          _type: 'media',
+          caption: 'Un',
+          image: { _type: 'mediaImage' },
+        },
+        {
+          _key: 'b',
+          _type: 'media',
+          caption: 'Deux',
+          image: { _type: 'mediaImage' },
+        },
+      ],
+    };
+    const existing = {
+      _id: 'drafts.doc-1-fr',
+      _type: 'page',
+      title: 'Livre blanc',
+      sku: 'FR-1',
+      hero: { _type: 'mediaImage', alt: 'Agents', asset: asset('hero-fr') },
+      sections: [media('c', 'Extra', 'c-fr'), media('a', 'Un', 'a-fr')],
+    };
+
+    const reimport = async (
+      ignoreFields: { fields: { property: string; type?: string }[] }[],
+      preserveFields: { fields: { property: string; type?: string }[] }[]
+    ) => {
+      vi.spyOn(pluginConfig, 'getIgnoreFields').mockReturnValue(ignoreFields);
+      vi.spyOn(pluginConfig, 'getPreserveFields').mockReturnValue(
+        preserveFields
+      );
+      vi.spyOn(pluginConfig, 'getSkipFields').mockReturnValue([]);
+      vi.spyOn(pluginConfig, 'getDedupeFields').mockReturnValue([]);
+      const commit = vi.fn().mockResolvedValue({});
+      const patch = vi.fn().mockReturnValue({ commit });
+      const snapshot = structuredClone(existing);
+      await patchI18nDoc(
+        'doc-1',
+        'drafts.doc-1-fr',
+        source,
+        BaseDocumentMerger.documentLevelMerge(
+          translatedFields,
+          source as unknown as SanityDocument
+        ),
+        translatedFields,
+        { patch } as unknown as SanityClient,
+        existing
+      );
+      expect(existing).toEqual(snapshot);
+      return patch.mock.calls[0]![1].set as Record<string, unknown>;
+    };
+
+    test('ignoreFields leaves the values the translation already has', async () => {
+      const set = await reimport(
+        [...assets, { fields: [{ property: '$.sku' }] }],
+        []
+      );
+
+      expect(set.title).toBe('Livre blanc révisé');
+      expect(set.sku).toBe('FR-1');
+      expect(set.hero).toEqual({
+        _type: 'mediaImage',
+        alt: 'Agents révisés',
+        asset: asset('hero-fr'),
+      });
+      expect(set.sections).toEqual([
+        media('a', 'Un', 'a-fr'),
+        media('b', 'Deux', 'b-en'),
+      ]);
+    });
+
+    test('preserveFields always copies the source value', async () => {
+      const set = await reimport(
+        [],
+        [...assets, { fields: [{ property: '$.sku' }] }]
+      );
+
+      expect(set.title).toBe('Livre blanc révisé');
+      expect(set.sku).toBe('EN-2');
+      expect(set.hero).toEqual({
+        _type: 'mediaImage',
+        alt: 'Agents révisés',
+        asset: asset('hero-en'),
+      });
+      expect(set.sections).toEqual([
+        media('a', 'Un', 'a-en'),
+        media('b', 'Deux', 'b-en'),
+      ]);
+    });
+  });
+
   test('keeps the translation locale when languageField is custom', async () => {
     vi.spyOn(pluginConfig, 'getIgnoreFields').mockReturnValue([]);
     vi.spyOn(pluginConfig, 'getSkipFields').mockReturnValue([]);

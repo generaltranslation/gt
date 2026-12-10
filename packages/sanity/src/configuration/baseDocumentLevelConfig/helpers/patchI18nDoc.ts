@@ -48,7 +48,14 @@ export async function patchI18nDoc(
     sourceDocumentId,
     cleanedSourceDocument,
     cleanedMerge,
-    pluginConfig.getIgnoreFields()
+    [...pluginConfig.getIgnoreFields(), ...pluginConfig.getPreserveFields()]
+  );
+  deleteMatchingFields(
+    sourceDocumentId,
+    appliedDocument,
+    pluginConfig.getIgnoreFields(),
+    existingDocument,
+    cleanedSourceDocument
   );
   deleteMatchingFields(
     sourceDocumentId,

@@ -14,6 +14,7 @@ import {
 import type {
   DedupeFields,
   IgnoreFields,
+  PreserveFields,
   SkipFields,
   TranslateDocumentFilter,
   FieldLevelTranslationMode,
@@ -129,6 +130,7 @@ export type GTPluginConfig = Omit<
   ignoreFields?: IgnoreFields[];
   dedupeFields?: DedupeFields[];
   skipFields?: SkipFields[];
+  preserveFields?: PreserveFields[];
   languageField?: string;
   translateDocuments?: TranslateDocumentFilter[] | string[];
   secretsNamespace?: string;
@@ -209,6 +211,7 @@ export const gtPlugin = definePlugin<GTPluginConfig>(
     ignoreFields,
     dedupeFields,
     skipFields,
+    preserveFields,
     translateDocuments,
     secretsNamespace = SECRETS_NAMESPACE,
     additionalStopTypes = [],
@@ -282,7 +285,8 @@ export const gtPlugin = definePlugin<GTPluginConfig>(
         preserveExistingTranslations,
       },
       allowNonDefaultSourceLocales,
-      previewUrl ?? null
+      previewUrl ?? null,
+      preserveFields || []
     );
     gt.setConfig({
       sourceLocale: resolvedSourceLocale,
