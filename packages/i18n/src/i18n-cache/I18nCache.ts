@@ -84,6 +84,15 @@ class I18nCache<TranslationValue extends Content = Content> {
   >;
 
   /**
+   * The cache built from each table the loader returned: a loader that returns
+   * the same table again gets that cache back instead of another deep copy.
+   */
+  private loadedFrom = new WeakMap<
+    object,
+    { locale: LocaleKey; cache: TranslationsCache<TranslationValue> }
+  >();
+
+  /**
    * Creates a locale-bound translateMany for runtime translation
    */
   private createTranslateMany: CreateTranslateMany;
@@ -142,8 +151,14 @@ class I18nCache<TranslationValue extends Content = Content> {
       TranslationsCache<TranslationValue>
     >({
       ttl: this.config.cacheExpiryTime,
-      load: async (locale) =>
-        this.createTranslationsCache(locale, await loadTranslations(locale)),
+      load: async (locale) => {
+        const loaded = await loadTranslations(locale);
+        const reused = loaded && this.loadedFrom.get(loaded);
+        if (reused?.locale === locale) return reused.cache;
+        const cache = this.createTranslationsCache(locale, loaded);
+        if (loaded) this.loadedFrom.set(loaded, { locale, cache });
+        return cache;
+      },
       // What a snapshot supplied and the loader did not is kept.
       onReplace: (replaced, loaded) => loaded.addMissing(replaced),
       // A store that rendered the source in this locale until now has listeners to tell.
