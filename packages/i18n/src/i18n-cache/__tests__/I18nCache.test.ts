@@ -1021,6 +1021,31 @@ describe('I18nCache', () => {
       expect(table).toEqual({ [expectedHash]: translatedString });
     });
 
+    it('finds nothing while a reload fails, then keeps runtime translations when the retry returns the same table', async () => {
+      const runtimeMessage = 'Runtime {name}';
+      const table = { [expectedHash]: translatedString };
+      translateMany.mockResolvedValue(
+        translated({ [icuHash(runtimeMessage)]: 'Exécution {name}' })
+      );
+      const loadTranslations = vi
+        .fn()
+        .mockResolvedValueOnce(table)
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValue(table);
+      const cache = createCache({ cacheExpiryTime: 0, loadTranslations });
+
+      await settle(
+        cache.lookupTranslationWithFallback('fr', runtimeMessage, icu)
+      );
+      const failed = await cache.getLookupTranslation('fr');
+      const retried = await cache.getLookupTranslation('fr');
+
+      expect(failed(message, lookupOptions)).toBeUndefined();
+      expect(loadTranslations).toHaveBeenCalledTimes(3);
+      expect(retried(runtimeMessage, icu)).toBe('Exécution {name}');
+      expect(retried(message, lookupOptions)).toBe(translatedString);
+    });
+
     it('cacheExpiryTime: null never expires translations', async () => {
       const loadTranslations = vi
         .fn()
