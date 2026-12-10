@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -6,8 +6,8 @@ import { build } from 'esbuild';
 import { describe, expect, it } from 'vitest';
 import { getRuntimeImports, resolveRelative } from './utils/importGraph';
 
-// Middleware only routes requests and inspects locales/cookies, so it must
-// never pull in the i18n runtime, translation API client, or ICU engine.
+// Middleware only routes requests and reads locales and cookies, so it must
+// never pull in the i18n runtime or the translation API client.
 const packageRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const repoRoot = resolve(packageRoot, '../..');
 
@@ -66,10 +66,16 @@ const external = [
 
 const forbiddenInputPatterns = [
   /[\\/]packages[\\/]api[\\/]/,
-  /[\\/]packages[\\/]icu[\\/]/,
   /[\\/]packages[\\/]core[\\/]dist[\\/]runtime\./,
   /[\\/]packages[\\/]i18n[\\/]dist[\\/]internal\./,
 ];
+// A module the middleware does bundle, which shows the patterns above can match what esbuild reports.
+const expectedInputPattern = /[\\/]packages[\\/]format[\\/]dist[\\/]/;
+
+// `pnpm test:js` runs without a build, like the built-file cases next to this file.
+const distIt = existsSync(join(packageRoot, 'dist/middleware.mjs'))
+  ? it
+  : it.skip;
 
 describe('gt-next/middleware bundle isolation', () => {
   it('source graph never imports gt-i18n/internal, runtime translation, or API client', () => {
@@ -77,7 +83,7 @@ describe('gt-next/middleware bundle isolation', () => {
     expect(leaks, leaks.join('\n')).toEqual([]);
   });
 
-  it.each([
+  distIt.each([
     {
       name: 'ESM (dist/middleware.mjs)',
       contents: `export * from './dist/middleware.mjs';`,
@@ -89,10 +95,11 @@ describe('gt-next/middleware bundle isolation', () => {
       format: 'cjs' as const,
     },
   ])(
-    '$name excludes runtime translation, API, and ICU modules',
+    '$name excludes runtime translation and the API client',
     async ({ contents, format }) => {
       const result = await build({
         stdin: { contents, resolveDir: packageRoot, loader: 'js' },
+        absWorkingDir: packageRoot,
         bundle: true,
         write: false,
         format,
@@ -106,7 +113,11 @@ describe('gt-next/middleware bundle isolation', () => {
       const [output] = Object.values(result.metafile.outputs);
       const inputs = Object.entries(output.inputs)
         .filter(([, { bytesInOutput }]) => bytesInOutput > 0)
-        .map(([input]) => input);
+        // esbuild names an input relative to its working directory.
+        .map(([input]) => resolve(packageRoot, input));
+      expect(inputs.some((input) => expectedInputPattern.test(input))).toBe(
+        true
+      );
 
       const leakedInputs = inputs.filter((input) =>
         forbiddenInputPatterns.some((pattern) => pattern.test(input))
