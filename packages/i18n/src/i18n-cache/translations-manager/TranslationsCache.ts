@@ -153,7 +153,8 @@ export class TranslationsCache<TranslationValue extends Content> {
     key: TranslationKey<T>
   ): T | undefined {
     const cacheKey = this.getCacheKey(key);
-    return (this.cache[cacheKey] ?? this.base[cacheKey]) as T | undefined;
+    const table = Object.hasOwn(this.cache, cacheKey) ? this.cache : this.base;
+    return table[cacheKey] as T | undefined;
   }
 
   /**
@@ -203,13 +204,16 @@ export class TranslationsCache<TranslationValue extends Content> {
 
   /** Adds the entries of another cache that this one lacks. */
   public addMissing(other: TranslationsCache<TranslationValue>): void {
-    this.cache = Object.assign(
-      {},
-      other.base,
-      other.cache,
-      this.base,
-      this.cache
-    );
+    for (const table of [other.cache, other.base]) {
+      for (const hash of Object.keys(table)) {
+        if (
+          !Object.hasOwn(this.base, hash) &&
+          !Object.hasOwn(this.cache, hash)
+        ) {
+          this.cache[hash] = table[hash]!;
+        }
+      }
+    }
   }
 
   public update(translations: Record<Hash, TranslationValue>): void {
