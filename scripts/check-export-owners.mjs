@@ -14,6 +14,13 @@ import { getPackageName } from './check-reexports.mjs';
 // The same declaration exported from more than one subpath of a package.
 export const duplicateExceptions = [
   {
+    packageName: '@generaltranslation/api',
+    subpaths: ['.', './internal'],
+    names: ['DEFAULT_TIMEOUT_MS'],
+    reason:
+      'Users import DEFAULT_TIMEOUT_MS from the root; generaltranslation/runtime imports it from /internal, which loads without the generated API client.',
+  },
+  {
     packageName: 'generaltranslation',
     subpaths: ['.', './internal'],
     names: [

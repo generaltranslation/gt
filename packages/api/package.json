@@ -23,13 +23,23 @@
         "default": "./dist/index.mjs"
       }
     },
+    "./internal": {
+      "require": {
+        "types": "./dist/internal.d.cts",
+        "default": "./dist/internal.cjs"
+      },
+      "import": {
+        "types": "./dist/internal.d.mts",
+        "default": "./dist/internal.mjs"
+      }
+    },
     "./spec/openapi.json": "./spec/openapi.json"
   },
   "scripts": {
     "build": "tsdown",
     "build:clean": "sh ../../scripts/clean.sh && pnpm run build",
     "build:release": "pnpm run build:clean",
-    "codegen": "openapi-ts && node scripts/restore-sse-event-types.js && oxfmt src/generated spec/openapi.json",
+    "codegen": "openapi-ts && node scripts/strip-sse-client.js && oxfmt src/generated spec/openapi.json",
     "format": "oxfmt --check src scripts openapi-ts.config.ts tsdown.config.mts package.json tsconfig.json spec/openapi.json",
     "lint": "oxlint src",
     "test": "vitest run --typecheck",

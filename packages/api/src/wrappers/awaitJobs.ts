@@ -2,7 +2,7 @@ import type { Client } from '../generated/client';
 import { queryJobs } from '../generated/sdk.gen';
 import type { QueryJobsResponse } from '../generated/types.gen';
 import { createBatches, DEFAULT_BATCH_SIZE, processBatches } from './batch';
-import { API_VERSION } from './client';
+import { API_VERSION } from './apiVersion';
 import { ApiError, isTransientApiError } from './errors';
 // Per-poll cap so a hung connection fails fast instead of eating the whole deadline.
 import { DEFAULT_TIMEOUT_MS as MAX_POLL_TIMEOUT_MS } from './transport';

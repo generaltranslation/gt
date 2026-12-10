@@ -1,6 +1,6 @@
 import { ApiError } from './errors';
+import { createRetryingFetch } from './retry';
 import {
-  createRetryingFetch,
   createTimeoutFetch,
   DEFAULT_TIMEOUT_MS,
   resolveTransportOptions,

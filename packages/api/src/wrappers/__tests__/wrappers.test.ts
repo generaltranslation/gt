@@ -2,17 +2,19 @@ import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { API_VERSION } from '../apiVersion';
 import { awaitJobs } from '../awaitJobs';
 import { createBatches, DEFAULT_BATCH_SIZE, processBatches } from '../batch';
-import { API_VERSION, createApiClient } from '../client';
+import { createApiClient } from '../client';
 import type { ApiClientConfig } from '../client';
 import { ApiError, isTransientApiError } from '../errors';
 import { fetchFileDownload } from '../fileDownloads';
 import { putFileUpload } from '../fileUploads';
 import { paginate } from '../paginate';
+import { createRetryingFetch } from '../retry';
+import { postTranslateContent } from '../runtimeTranslate';
 import { listProjects, pluginInfo, queryJobs } from '../../generated/sdk.gen';
 import {
-  createRetryingFetch,
   createTimeoutFetch,
   DEFAULT_TIMEOUT_MS,
   resolveTransportOptions,
@@ -1930,5 +1932,104 @@ describe('paginate', () => {
     await expect(paginate(listProjects, { client }).next()).rejects.toEqual(
       new ApiError('nope', 403)
     );
+  });
+});
+
+describe('generated client SSE omission', () => {
+  it('creates an API client without an sse property', () => {
+    const client = createApiClient({
+      baseUrl: 'https://example.com',
+      fetch: vi.fn<typeof fetch>(),
+    });
+
+    expect('sse' in client).toBe(false);
+    expect(client.sse).toBeUndefined();
+  });
+});
+
+describe('postTranslateContent', () => {
+  it('normalizes trailing slashes, encodes projectId, and sends auth and version headers', async () => {
+    let request: Request | undefined;
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockImplementation(async (input, init) => {
+        request = new Request(input, init);
+        return Response.json({
+          summary: { total: 1, succeeded: 1, failed: 0 },
+          results: [
+            {
+              status: 'succeeded',
+              translation: 'Hola',
+              locale: 'es',
+              dataFormat: 'STRING',
+            },
+          ],
+        });
+      });
+
+    const results = await postTranslateContent({
+      apiKey: 'secret',
+      baseUrl: 'https://example.com///',
+      projectId: 'proj/1',
+      timeoutMs: 1_000,
+      envelope: { targetLocale: 'es', sourceLocale: 'en', metadata: {} },
+      requests: [{ source: 'Hello' }],
+      fetch: fetchMock,
+    });
+
+    expect(request?.url).toBe(
+      'https://example.com/v2/projects/proj%2F1/translate'
+    );
+    expect(request?.method).toBe('POST');
+    expect(request?.headers.get('Authorization')).toBe('Bearer secret');
+    expect(request?.headers.get('gt-api-version')).toBe(API_VERSION);
+    expect(request?.headers.get('Content-Type')).toBe('application/json');
+    expect(results).toEqual([
+      {
+        status: 'succeeded',
+        translation: 'Hola',
+        locale: 'es',
+        dataFormat: 'STRING',
+      },
+    ]);
+  });
+
+  it('refreshes user tokens once after a 401 and throws ApiError on failures', async () => {
+    const authHeaders: Array<string | null> = [];
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockImplementation(async (input, init) => {
+        authHeaders.push(new Request(input, init).headers.get('Authorization'));
+        return authHeaders.length === 1
+          ? new Response('expired', { status: 401 })
+          : Response.json(
+              { error: 'Forbidden', code: 'permission_missing' },
+              { status: 403 }
+            );
+      });
+    const refreshAccessToken = vi.fn().mockResolvedValue('fresh-token');
+
+    await expect(
+      postTranslateContent({
+        baseUrl: 'https://example.com',
+        projectId: 'project-1',
+        timeoutMs: 1_000,
+        envelope: { targetLocale: 'es', sourceLocale: 'en', metadata: {} },
+        requests: [],
+        fetch: fetchMock,
+        userTokenProvider: {
+          getAccessToken: async () => 'stale-token',
+          refreshAccessToken,
+        },
+      })
+    ).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 403,
+      code: 'permission_missing',
+      message: 'Forbidden',
+    });
+
+    expect(authHeaders).toEqual(['Bearer stale-token', 'Bearer fresh-token']);
+    expect(refreshAccessToken).toHaveBeenCalledOnce();
   });
 });

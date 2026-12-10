@@ -10,15 +10,8 @@ describe('ApiClientConfig', () => {
   });
 });
 
-declare const client: Client;
-
 describe('Client', () => {
-  it('types server-sent events with the type argument of client.sse calls', () => {
-    void client.sse.get<{ value: string }>({
-      url: '/events',
-      onSseEvent: (event) => {
-        expectTypeOf(event.data).toEqualTypeOf<{ value: string }>();
-      },
-    });
+  it('omits the unused server-sent-events client', () => {
+    expectTypeOf<Client['sse']>().toEqualTypeOf<undefined>();
   });
 });

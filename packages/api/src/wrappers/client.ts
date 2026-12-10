@@ -1,22 +1,15 @@
 import { createClient as createGeneratedClient } from '../generated/client';
 import type { Client } from '../generated/client';
-import type { ApiVersion } from '../generated/types.gen';
+import { API_VERSION } from './apiVersion';
 import { ApiError } from './errors';
+import { createRetryingFetch } from './retry';
 import {
-  callerSignal,
   createCompressingFetch,
-  createRetryingFetch,
   createTimeoutFetch,
   resolveTransportOptions,
 } from './transport';
 import type { TransportOptions } from './transport';
-
-export const API_VERSION = '2026-10-08.v1' satisfies ApiVersion;
-
-export type UserTokenProvider = {
-  getAccessToken: () => Promise<string>;
-  refreshAccessToken: () => Promise<string | undefined>;
-};
+import { createUserTokenFetch, type UserTokenProvider } from './userToken';
 
 export type ApiClientConfig = Partial<TransportOptions> & {
   apiKey?: string;
@@ -28,32 +21,6 @@ export type ApiClientConfig = Partial<TransportOptions> & {
   compression?: boolean;
   userTokenProvider?: UserTokenProvider;
 };
-
-/** Attaches the user's bearer token and retries once with a refreshed token after a 401. */
-function createUserTokenFetch(
-  fetchImplementation: typeof fetch,
-  provider: UserTokenProvider
-): typeof fetch {
-  return async (input, init) => {
-    const request = new Request(input, init);
-    const signal = callerSignal(input, init) ?? request.signal;
-    if (request.headers.has('Authorization'))
-      return fetchImplementation(request, { signal });
-    request.headers.set(
-      'Authorization',
-      `Bearer ${await provider.getAccessToken()}`
-    );
-
-    const response = await fetchImplementation(request.clone(), { signal });
-    if (response.status !== 401) return response;
-
-    const refreshedAccessToken = await provider.refreshAccessToken();
-    if (!refreshedAccessToken) return response;
-    await response.body?.cancel();
-    request.headers.set('Authorization', `Bearer ${refreshedAccessToken}`);
-    return fetchImplementation(request, { signal });
-  };
-}
 
 export function createApiClient(config: ApiClientConfig): Client {
   const headers = new Headers({
