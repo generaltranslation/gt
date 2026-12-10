@@ -142,8 +142,7 @@ gtPlugin({
 ```
 
 `property` is a JSONPath and `type` optionally narrows it to values of that
-`_type`. Three options take these rules, and none of the fields they match is
-translated:
+`_type`. Three options take these rules:
 
 | Option           | New translation or newly added block | Translation already has a value |
 | ---------------- | ------------------------------------ | ------------------------------- |
@@ -151,8 +150,9 @@ translated:
 | `preserveFields` | copies the source's value            | copies the source's value       |
 | `skipFields`     | leaves the field empty               | keeps the translation's value   |
 
-Values inside array items are matched by `_key`. A `skipFields` match is still
-sent for translation, but the result is not written.
+Values inside array items are matched by `_key`. `ignoreFields` and
+`preserveFields` matches are not sent for translation. `skipFields` matches are
+sent, but the result is not written.
 
 ## Preserving Edits to Translations
 
