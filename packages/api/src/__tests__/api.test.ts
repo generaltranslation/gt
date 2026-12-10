@@ -2057,6 +2057,40 @@ describe('fetchTranslateContent', () => {
     });
   });
 
+  it('throws the ApiError of the generated path for a success that does not decode', async () => {
+    const malformed = () =>
+      new Response('{', {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    const config = { apiKey: 'secret', baseUrl: 'https://example.com' };
+
+    // Core unwrapped a generated result this way before it called the lean path.
+    const generated = await translateContent({
+      client: createApiClient({
+        ...config,
+        fetch: recordRequests(malformed).fetchMock,
+        retryPolicy: 'none',
+      }),
+      body,
+      path: { projectId: 'project-1' },
+    });
+    const leanError = await fetchTranslateContent({
+      ...config,
+      fetch: recordRequests(malformed).fetchMock,
+      timeoutMs: 1_000,
+      projectId: 'project-1',
+      body,
+    }).catch((error: unknown) => error);
+
+    expect(generated.data).toBeUndefined();
+    expect(leanError).toBeInstanceOf(ApiError);
+    expect(leanError).toEqual(
+      ApiError.fromResponse(generated.error, generated.response)
+    );
+    expect(leanError).toMatchObject({ status: 200 });
+  });
+
   it('keeps the status and the 429 delay when the error body cannot be read', async () => {
     const { fetchMock } = recordRequests(
       () =>

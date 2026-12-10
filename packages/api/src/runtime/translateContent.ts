@@ -77,5 +77,10 @@ export async function fetchTranslateContent({
       response
     );
   }
-  return (await response.json()) as TranslateContentResponse;
+  try {
+    return (await response.json()) as TranslateContentResponse;
+  } catch (error) {
+    // A success whose body does not decode is an ApiError with its status, as it is through the generated client.
+    throw ApiError.fromResponse(error, response);
+  }
 }
