@@ -161,7 +161,8 @@ async function run({
   flags?: ResolvedGTParsingFlags;
 }) {
   scanned.length = 0;
-  const result = await createUpdates(
+  const skippedFiles: string[] = [];
+  const updates = await createUpdates(
     { ignoreErrors: true } as TranslateFlags,
     SRC,
     undefined,
@@ -169,10 +170,20 @@ async function run({
     validate,
     flags,
     parsingOptions,
-    [],
+    skippedFiles,
     cache
   );
-  result.saveExtractionCache();
+  updates.saveExtractionCache();
+  const result = {
+    ...updates,
+    skippedFiles: [
+      ...new Set(
+        skippedFiles.map((file) =>
+          path.relative(process.cwd(), file).split(path.sep).join('/')
+        )
+      ),
+    ].sort(),
+  };
   const files = [
     ...new Set(
       scanned.map((file) =>
@@ -240,9 +251,10 @@ const parsedFiles = (files: string[]) =>
   );
 
 /** Everything a run gives, in a form two runs compare by. */
-function normalize(result: Awaited<ReturnType<typeof createUpdates>>) {
+function normalize(result: Awaited<ReturnType<typeof run>>['result']) {
   return JSON.parse(
     JSON.stringify({
+      skippedFiles: result.skippedFiles,
       updates: result.updates,
       byHash: [...result.updates].sort((a, b) =>
         String(a.metadata.hash).localeCompare(String(b.metadata.hash))
@@ -553,6 +565,20 @@ describe('extraction cache bookkeeping', () => {
       const again = await run({ cache: { write: true } });
       expect(again.scanned).toEqual(['src/callerA.tsx', 'src/callerC.tsx']);
     });
+  });
+
+  it('reports a helper that does not parse for every caller', async () => {
+    await inProject(
+      helperProject(
+        'export function greet(t, name) {\n  return t`Hi ${{ name }`;\n'
+      ),
+      async () => {
+        const { warm } = await expectCachedEqualsCold(() =>
+          fs.rmSync('src/callerA.tsx')
+        );
+        expect(warm.result.skippedFiles).toEqual(['src/helper.ts']);
+      }
+    );
   });
 
   it('runs without a cache when gt-lock.json cannot be read or written', async () => {

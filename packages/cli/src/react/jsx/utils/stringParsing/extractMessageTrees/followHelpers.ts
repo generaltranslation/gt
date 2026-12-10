@@ -494,8 +494,12 @@ function loadExportSummary(
       }
     }
     follower.exportSummaries.set(file, summary);
+    return summary ?? undefined;
   }
-  return follower.exportSummaries.get(file) ?? undefined;
+  const summary = follower.exportSummaries.get(file);
+  // Every caller names the file it cannot follow into, not only the first.
+  if (!summary) follower.skippedFiles.push(file);
+  return summary ?? undefined;
 }
 
 /** The traversed program of a file that exports a followed function. */
@@ -508,6 +512,7 @@ function loadProgram(
     const cached = programs.get(file)!;
     programs.delete(file);
     programs.set(file, cached);
+    if (!cached) follower.skippedFiles.push(file);
     return cached ?? undefined;
   }
   let program: NodePath<t.Program> | null = null;
