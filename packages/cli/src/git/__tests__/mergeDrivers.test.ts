@@ -636,10 +636,17 @@ describe('mergeGtLockJson with the extraction cache', () => {
     );
   });
 
-  it('keeps only ours when the sides were extracted with different inputs', () => {
-    const ours = section({ a: 'a1' }, 'f2');
-    expect(merge(section({}), ours, section({ b: 'b1' }))).toEqual(ours);
-  });
+  it.each([
+    ['inputs', { fingerprint: 'f2' }],
+    ['files', { fileSet: 's2' }],
+  ])(
+    'keeps only ours when the sides were extracted with different %s',
+    (_name, change) => {
+      const ours = { ...section({ a: 'a1' }), fileSet: 's1', ...change };
+      const theirs = { ...section({ b: 'b1' }), fileSet: 's1' };
+      expect(merge(section({}), ours, theirs)).toEqual(ours);
+    }
+  );
 
   it('keeps a section only one side has, and reads one it cannot parse as none', () => {
     const only = section({ a: 'a1' });

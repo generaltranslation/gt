@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import stringify from 'fast-json-stable-stringify';
+import type { ExtractionCacheSection as FullExtractionCacheSection } from '../extraction/cache/extractionCache.js';
 import {
   EXTRACTION_CACHE_KEY,
   USAGE_CONTEXT_KEY,
@@ -32,11 +33,8 @@ type UsageContext = {
   files: Record<string, string>;
 };
 
-type ExtractionCacheSection = {
-  version: number;
-  fingerprint: string;
-  sourceVersionId?: string;
-  /** By project-relative path: what extraction gave the file. */
+/** What a merge reads of the section: each file's record is kept or dropped whole. */
+type ExtractionCacheSection = Omit<FullExtractionCacheSection, 'files'> & {
   files: Record<string, unknown>;
 };
 
@@ -395,7 +393,8 @@ function mergeExtractionCache(
   if (!ours || !theirs) return ours ?? theirs;
   if (
     ours.version !== theirs.version ||
-    ours.fingerprint !== theirs.fingerprint
+    ours.fingerprint !== theirs.fingerprint ||
+    ours.fileSet !== theirs.fileSet
   ) {
     return ours;
   }
