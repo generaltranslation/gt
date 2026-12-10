@@ -21,7 +21,6 @@ export async function getGTProviderProps(
       process.env._GENERALTRANSLATION_LOCALE_REFRESH_SUPPORTED === 'true',
     locale,
     translations: { [locale]: translations },
-    ...(disableProviderStreaming && { _partialTranslations: true }),
   };
 }
 

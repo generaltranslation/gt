@@ -53,14 +53,7 @@ export function Client_GTProvider({
   supportsLocaleRefresh: boolean;
 }) {
   const reload = useAppRouterReload(supportsLocaleRefresh, props.locale);
-  // A provider keeps its I18nStore for its life, so switching to or from partial translations mounts a new one.
-  return (
-    <GTProvider
-      key={props._partialTranslations ? 'partial' : 'full'}
-      {...props}
-      _reload={reload}
-    />
-  );
+  return <GTProvider {...props} _reload={reload} />;
 }
 
 /**

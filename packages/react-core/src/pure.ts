@@ -42,7 +42,7 @@ export {
 export { setI18nStore } from './i18n-store/singleton-operations';
 export {
   I18nStore,
-  PartialI18nStore,
+  ServerI18nStore,
   sourceOnlyI18nStore,
 } from './i18n-store/I18nStore';
 export { getI18nConfig, initializeI18nConfig } from './setup/i18nConfig';

@@ -52,7 +52,7 @@ describe('ServerGTProvider dev hot reload', () => {
     );
   });
 
-  it('keeps a partial provider’s later boundaries to what it holds, though a miss it translates is in the cache', async () => {
+  it('keeps later boundaries to what the provider holds, though a miss it translates is in the cache', async () => {
     vi.stubEnv('NODE_ENV', 'development');
     const config = {
       defaultLocale: 'en',
@@ -77,11 +77,7 @@ describe('ServerGTProvider dev hot reload', () => {
     const html = await new Promise<string>((resolve, reject) => {
       let written = '';
       const { pipe } = renderToPipeableStream(
-        <ServerGTProvider
-          locale='fr'
-          translations={{ fr: {} }}
-          _partialTranslations
-        >
+        <ServerGTProvider locale='fr' translations={{ fr: {} }}>
           <T>Hello</T>
           <Suspense fallback={null}>
             <Later />

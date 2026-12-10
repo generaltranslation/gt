@@ -15,12 +15,7 @@ import { flushSync } from 'react-dom';
 import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  GTSegment,
-  T,
-  Var,
-  type GTSegmentProps,
-} from '@generaltranslation/react-core/components';
+import { GTSegment, T, Var } from '@generaltranslation/react-core/components';
 import {
   useGT,
   useLocale,
@@ -1208,9 +1203,9 @@ describe('GTSegment', () => {
     ]);
   });
 
-  it('renders on the server only what a partial provider and its segments hold, so the browser hydrates it', async () => {
+  it('renders on the server only what its provider and segments hold, so the browser hydrates it', async () => {
     const tree = (Provider: typeof GTProvider) => (
-      <Provider locale='de' translations={{ de: {} }} _partialTranslations>
+      <Provider locale='de' translations={{ de: {} }}>
         <GTSegment locale='de' translations={{ [key]: 'Speichern' }}>
           <SaveAndHello />
         </GTSegment>
@@ -1246,36 +1241,9 @@ describe('GTSegment', () => {
     expect(shown()).toEqual(['Speichern|Hello', 'Save|Hello']);
   });
 
-  it('renders only what a partial provider holds, though a full provider put the whole locale in the cache', async () => {
-    await render(
-      <GTProvider locale='de' translations={{ de }}>
-        <SaveAndHello />
-      </GTProvider>
-    );
-    expect(shown()).toEqual(['Speichern|Hallo']);
-
-    await render(
-      <GTProvider
-        key='partial'
-        locale='de'
-        translations={{ de: {} }}
-        _partialTranslations
-      >
-        <GTSegment locale='de' translations={{ [key]: 'Sichern' }}>
-          <SaveAndHello />
-        </GTSegment>
-      </GTProvider>
-    );
-
-    expect(shown()).toEqual(['Sichern|Hello']);
-  });
-
-  it.each([
-    [{ translations: {} }, 'rendered without a locale'],
-    [{ locale: 'de', translations: {} }, 'rendered outside a <GTProvider>'],
-  ])('throws when %j is rendered alone', (props, error) => {
+  it('throws when rendered outside a GTProvider', () => {
     expect(() =>
-      renderToString(<GTSegment {...(props as GTSegmentProps)} />)
-    ).toThrow(error);
+      renderToString(<GTSegment locale='de' translations={{}} />)
+    ).toThrow('outside of a <GTProvider>');
   });
 });

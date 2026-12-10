@@ -66,7 +66,6 @@ describe('GTProvider', () => {
         },
       },
     });
-    expect(element.props).not.toHaveProperty('_partialTranslations');
   });
 
   it('sends client components no translations with disableProviderStreaming', async () => {
@@ -81,7 +80,6 @@ describe('GTProvider', () => {
     expect(element.props).toMatchObject({
       locale: 'fr',
       translations: { fr: {} },
-      _partialTranslations: true,
     });
   });
 

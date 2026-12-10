@@ -22,8 +22,6 @@ export type SharedGTProviderProps = Omit<
      * @default true
      */
     _syncConditions?: boolean;
-    /** @internal Whether `translations` holds only part of the locale, with `<GTSegment>`s adding the rest. */
-    _partialTranslations?: boolean;
   };
 
 /**

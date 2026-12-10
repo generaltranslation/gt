@@ -125,38 +125,6 @@ describe('Client_GTProvider', () => {
     globalThis.IS_REACT_ACT_ENVIRONMENT = false;
   });
 
-  it('mounts a new provider when the server switches it to or from partial translations', async () => {
-    const mounts: boolean[] = [];
-    const original = mockGTProvider.getMockImplementation()!;
-    mockGTProvider.mockImplementation(
-      (props: {
-        children?: React.ReactNode;
-        _partialTranslations?: boolean;
-      }) => {
-        React.useState(() => mounts.push(props._partialTranslations ?? false));
-        return props.children;
-      }
-    );
-    const { Client_GTProvider } = await import('../client-boundary');
-    const root = createRoot(document.createElement('div'));
-    roots.push(root);
-    for (const partial of [false, false, true, true, false]) {
-      await act(async () =>
-        root.render(
-          <Client_GTProvider
-            supportsLocaleRefresh
-            locale='fr'
-            translations={{ fr: {} }}
-            _partialTranslations={partial}
-          />
-        )
-      );
-    }
-    mockGTProvider.mockImplementation(original);
-
-    expect(mounts).toEqual([false, true, false]);
-  });
-
   it.each([false, true])(
     'uses the version fallback for condition updates (supported: %s)',
     async (supportsLocaleRefresh) => {
