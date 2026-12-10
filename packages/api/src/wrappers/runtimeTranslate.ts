@@ -53,7 +53,9 @@ export async function postTranslateContent({
       : createUserTokenFetch(timeoutFetch, userTokenProvider);
   const send = createCompressingFetch(authFetch);
 
-  const url = `${baseUrl.replace(/\/+$/, '')}/v2/projects/${encodeURIComponent(projectId)}/translate`;
+  // One trailing slash is dropped, as the generated client does for the same `baseUrl`.
+  const base = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
+  const url = `${base}/v2/projects/${encodeURIComponent(projectId)}/translate`;
   const groups = createBatches(
     requests,
     Infinity,

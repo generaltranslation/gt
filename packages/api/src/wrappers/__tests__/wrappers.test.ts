@@ -1948,7 +1948,7 @@ describe('generated client SSE omission', () => {
 });
 
 describe('postTranslateContent', () => {
-  it('normalizes trailing slashes, encodes projectId, and sends auth and version headers', async () => {
+  it('drops a trailing slash, encodes projectId, and sends auth and version headers', async () => {
     let request: Request | undefined;
     const fetchMock = vi
       .fn<typeof fetch>()
@@ -1969,7 +1969,7 @@ describe('postTranslateContent', () => {
 
     const results = await postTranslateContent({
       apiKey: 'secret',
-      baseUrl: 'https://example.com///',
+      baseUrl: 'https://example.com/',
       projectId: 'proj/1',
       timeoutMs: 1_000,
       envelope: { targetLocale: 'es', sourceLocale: 'en', metadata: {} },
