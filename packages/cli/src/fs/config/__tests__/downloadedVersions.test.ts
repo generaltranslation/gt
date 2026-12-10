@@ -364,6 +364,33 @@ describe('readLockfile / writeLockfile', () => {
     }
   );
 
+  describe('a section written after the lockfile was read', () => {
+    it.each([
+      ['v2', { version: 2, branchId: 'brc_main', entries: [] }],
+      ['v1', { version: 1, entries: { brc_main: {} } }],
+    ])('survives writing back a %s lockfile', (_name, lock) => {
+      writeLockFile({
+        ...lock,
+        extractionCache: { version: 1, fingerprint: 'old' },
+        'paraglide-usage-context': { version: 1, fingerprint: 'old' },
+      });
+      const { data, originalV1 } = readLockfile(settings('brc_main'));
+
+      writeLockSection('extractionCache', { version: 1, fingerprint: 'new' });
+      writeLockfile(data, originalV1);
+
+      expect(readLockFile().extractionCache).toEqual({
+        version: 1,
+        fingerprint: 'new',
+      });
+      expect(readLockFile()['paraglide-usage-context']).toEqual({
+        version: 1,
+        fingerprint: 'old',
+      });
+      expect(fs.readdirSync(tempDir)).toEqual(['gt-lock.json']);
+    });
+  });
+
   describe('writeLockSection', () => {
     it('sets one section and keeps the others', () => {
       writeLockFile({

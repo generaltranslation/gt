@@ -202,6 +202,7 @@ export function writeLockfile(
   try {
     const filepath = path.join(process.cwd(), GT_LOCK_FILE);
     fs.mkdirSync(path.dirname(filepath), { recursive: true });
+    const carried = readCarriedSections(filepath);
 
     // V1 format can't represent the staged flag — upgrade to V2 if any entries are staged
     if (originalV1 && !data.entries.some((e) => e.staged)) {
@@ -212,12 +213,60 @@ export function writeLockfile(
           [data.branchId]: convertV2ToV1Branch(data),
         },
       };
-      fs.writeFileSync(filepath, stringifyJson(mergedV1));
+      writeAtomically(filepath, stringifyJson(withSections(mergedV1, carried)));
     } else {
-      fs.writeFileSync(filepath, stringifyJson(data));
+      writeAtomically(filepath, stringifyJson(withSections(data, carried)));
     }
   } catch (error) {
     logger.error(`An error occurred while updating ${GT_LOCK_FILE}: ${error}`);
+  }
+}
+
+/**
+ * The sections other tools own, as the lockfile holds them now: another
+ * writer may have changed them since this one read it. Undefined when the
+ * file does not parse.
+ */
+function readCarriedSections(
+  filepath: string
+): Record<string, unknown> | undefined {
+  let raw: unknown;
+  try {
+    raw = fs.existsSync(filepath)
+      ? JSON.parse(fs.readFileSync(filepath, 'utf8'))
+      : {};
+  } catch {
+    return undefined;
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  return Object.fromEntries(
+    Object.entries(raw).filter(([key]) => CARRIED_KEYS.includes(key))
+  );
+}
+
+/** `lock` with the `carried` sections in place of its own, when they could be read. */
+function withSections<T extends object>(
+  lock: T,
+  carried: Record<string, unknown> | undefined
+): T {
+  if (!carried) return lock;
+  return {
+    ...Object.fromEntries(
+      Object.entries(lock).filter(([key]) => !CARRIED_KEYS.includes(key))
+    ),
+    ...carried,
+  } as T;
+}
+
+/** Replaces a file at once, so a reader or another writer never sees it half written. */
+function writeAtomically(filepath: string, text: string): void {
+  const temporary = `${filepath}.${process.pid}-${Date.now()}.tmp`;
+  try {
+    fs.writeFileSync(temporary, text);
+    fs.renameSync(temporary, filepath);
+  } catch (error) {
+    fs.rmSync(temporary, { force: true });
+    throw error;
   }
 }
 
@@ -257,7 +306,7 @@ export function writeLockSection(key: string, value: unknown): void {
       }
       if (!data || typeof data !== 'object' || Array.isArray(data)) return;
     }
-    fs.writeFileSync(
+    writeAtomically(
       filepath,
       stringifyJson({ ...data, [key]: value }, original)
     );
