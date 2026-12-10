@@ -6,7 +6,6 @@ import { extractFromSvelteModule } from '@generaltranslation/svelte-extractor/in
 import { parse } from '@babel/parser';
 import {
   parseTranslationComponent,
-  resetFileOutputs,
   resetScanCaches,
 } from '../jsx/utils/jsxParsing/parseJsx.js';
 import type {
@@ -19,7 +18,7 @@ import {
   mayHaveTranslationEntryPoints,
 } from '../jsx/utils/getPathsAndAliases.js';
 import { getSourceParserPlugins } from '../jsx/utils/sourceParserPlugins.js';
-import { takeUnreadFiles } from '../jsx/utils/parseString.js';
+import { takeUnreadFiles } from '../jsx/utils/memoizedReads.js';
 import { extractMessageTrees } from '../jsx/utils/stringParsing/extractMessageTrees/index.js';
 import {
   createHelperFollower,
@@ -49,7 +48,7 @@ export type ScanContext = {
   validate: boolean;
   parsingFlags: ResolvedGTParsingFlags;
   parsingOptions: ParsingConfigOptions;
-  /** Gives each file the result it has when scanned alone, as the extraction cache needs. */
+  /** Gives each file the result it has when scanned alone, which the extraction cache keeps. */
   isolated?: boolean;
 };
 
@@ -103,11 +102,7 @@ export async function scanFiles(
 
   for (const file of files) {
     takeCrossFileRead();
-    if (isolated) {
-      resetFileOutputs();
-      helperFollower.followed.clear();
-      helperFollower.importedParameters.clear();
-    }
+    if (isolated) helperFollower.followed.clear();
     const code = fs.readFileSync(file, 'utf8');
     // Such a file holds no message. A file that reads a derived value from it names it as skipped.
     if (skipUnrelatedFiles && !mayHaveTranslationEntryPoints(code, pkgs)) {

@@ -40,9 +40,9 @@ export type HelperFollower = {
   followed: Map<string, Set<string>>;
   /**
    * The parameter an imported function receives an argument in, by resolved
-   * export and argument position, so a followed one is not traversed again.
+   * export and argument position, so that its file is not traversed again.
    */
-  importedParameters: Map<string, { paramKey: string; followable: boolean }>;
+  importedParameters: Map<string, ImportedParameter>;
   /** Parameters whose uses are extracted once their file's types load. */
   pending: FollowedParameter[];
   /** Receives each file a function could not be followed into, more than once when it is read again: its messages are missing from the updates. */
@@ -50,6 +50,15 @@ export type HelperFollower = {
 };
 
 type ExportSummary = { names: Set<string>; stars: string[] };
+
+type ImportedParameter = {
+  param: Binding;
+  paramKey: string;
+  file: string;
+  followable: boolean;
+  /** The files finding the parameter could not read, which every caller names. */
+  skippedFiles: string[];
+};
 
 const maxCachedPrograms = 8;
 
@@ -112,10 +121,11 @@ export function followTagArgument(
   if (imported) {
     const key = getOptionsKey();
     if (key === undefined) return true;
-    if (follower.followed.get(imported.paramKey)?.has(key)) {
-      return imported.followable;
-    }
+    follower.skippedFiles.push(...imported.skippedFiles);
+    queueParameter(imported, key, options, optionsFile, follower);
+    return imported.followable;
   }
+  const skippedBefore = follower.skippedFiles.length;
   const found = findBindingFunction(binding, file, follower, new Set());
   if (!found) return false;
   const param = getParameter(found.fn, index);
@@ -125,25 +135,33 @@ export function followTagArgument(
   if (param === null) return followable;
   const key = getOptionsKey();
   if (key === undefined) return true;
-  const paramKey = `${toPathKey(found.file)}\0${param.identifier.start}`;
+  const parameter: ImportedParameter = {
+    param,
+    paramKey: `${toPathKey(found.file)}\0${param.identifier.start}`,
+    file: found.file,
+    followable,
+    skippedFiles: follower.skippedFiles.slice(skippedBefore),
+  };
   if (importKey) {
-    follower.importedParameters.set(`${importKey}\0${index}`, {
-      paramKey,
-      followable,
-    });
+    follower.importedParameters.set(`${importKey}\0${index}`, parameter);
   }
-  const followedOptions = follower.followed.get(paramKey) ?? new Set();
-  if (!followedOptions.has(key)) {
-    followedOptions.add(key);
-    follower.followed.set(paramKey, followedOptions);
-    follower.pending.push({
-      binding: param,
-      options,
-      optionsFile,
-      file: found.file,
-    });
-  }
+  queueParameter(parameter, key, options, optionsFile, follower);
   return followable;
+}
+
+/** Queues the uses of a parameter for a tag configured as `key`, unless they already are. */
+function queueParameter(
+  { param, paramKey, file }: ImportedParameter,
+  key: string,
+  options: TagOptions | undefined,
+  optionsFile: string,
+  follower: HelperFollower
+): void {
+  const followedOptions = follower.followed.get(paramKey) ?? new Set();
+  if (followedOptions.has(key)) return;
+  followedOptions.add(key);
+  follower.followed.set(paramKey, followedOptions);
+  follower.pending.push({ binding: param, options, optionsFile, file });
 }
 
 /**

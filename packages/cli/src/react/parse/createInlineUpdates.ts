@@ -36,17 +36,18 @@ export async function createInlineUpdates(
   // Use the provided app directory or default to the current directory
   const files = matchFiles(process.cwd(), filePatterns || DEFAULT_SRC_PATTERNS);
 
+  // In these modes what a file reached through an import yields depends on which caller reaches it first.
+  const needsOneThread =
+    parsingFlags.enableAutoJsxInjection ||
+    parsingFlags.includeSourceCodeContext;
+  // With or without the cache, so that both give the same result.
   const context: ScanContext = {
     pkg,
     validate,
     parsingFlags,
     parsingOptions,
-    isolated: !!cache,
+    isolated: !needsOneThread,
   };
-  // In these modes what a file reached through an import yields depends on which caller reaches it first.
-  const needsOneThread =
-    parsingFlags.enableAutoJsxInjection ||
-    parsingFlags.includeSourceCodeContext;
   const scan = async (targets: readonly string[]) => {
     const threads = needsOneThread ? 0 : scanThreads(targets.length);
     return threads > 0

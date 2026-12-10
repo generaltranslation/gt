@@ -554,6 +554,113 @@ describe('scanFiles with isolated files', () => {
   });
 });
 
+describe('extraction with and without the cache', () => {
+  const derivePage = (text: string) =>
+    page(
+      `return <T>${text} <Derive>{label()}</Derive></T>;`,
+      "import { label } from './labels';"
+    );
+  const stringPage = (text: string) =>
+    page(
+      `return t\`${text} \${derive(label())}\`;`,
+      "import { label } from './labels';"
+    );
+
+  it.each([
+    [
+      'a derive function that is not an arrow function',
+      "export const label = function () {\n  return 'Hi';\n};\n",
+      derivePage,
+    ],
+    [
+      'a derive function in a file that does not parse',
+      'export const label = (',
+      derivePage,
+    ],
+    [
+      'a derived string function in a file that does not parse',
+      'export const label = (',
+      stringPage,
+    ],
+  ])(
+    'gives the same result for two callers of %s',
+    async (_name, labels, caller) => {
+      await inProject(
+        {
+          'gt.d.ts': fixture['gt.d.ts']!,
+          'tsconfig.json': tsconfig(),
+          'src/labels.ts': labels,
+          'src/a.tsx': caller('Hello'),
+          'src/b.tsx': caller('Welcome'),
+        },
+        async () => {
+          const off = await run({});
+          const on = await run({ cache: { write: true } });
+          expect(normalize(on.result)).toEqual(normalize(off.result));
+          const warm = await run({ cache: { write: true } });
+          expect(normalize(warm.result)).toEqual(normalize(off.result));
+        }
+      );
+    }
+  );
+});
+
+describe('two derive functions from one file in a message', () => {
+  it('give the same result whichever file is scanned first', async () => {
+    const imports = "import { first, second } from './labels';";
+    await inProject(
+      {
+        'gt.d.ts': fixture['gt.d.ts']!,
+        'tsconfig.json': tsconfig(),
+        'src/labels.ts':
+          "export const first = () => 'one';\nexport const second = () => 'two';\n",
+        'src/a.tsx': page(
+          'return <T>A <Derive>{second()}</Derive></T>;',
+          imports
+        ),
+        'src/b.tsx': page(
+          'return <T>B <Derive>{first()}</Derive> <Derive>{second()}</Derive></T>;',
+          imports
+        ),
+      },
+      async () => {
+        const { warm } = await expectCachedEqualsCold(() =>
+          fs.appendFileSync('src/b.tsx', '\n')
+        );
+        expect(warm.scanned).toEqual(['src/b.tsx']);
+        expect(warm.result.warnings).toEqual([]);
+      }
+    );
+  });
+});
+
+describe('a helper behind a re-export that does not parse', () => {
+  it('is named as skipped by each caller', async () => {
+    const caller = (name: string) =>
+      page(`return greet(t, '${name}');`, "import { greet } from './lib';");
+    await inProject(
+      {
+        'gt.d.ts': fixture['gt.d.ts']!,
+        'tsconfig.json': tsconfig(),
+        'src/lib/index.ts':
+          "export * from './broken';\nexport * from './helper';\n",
+        'src/lib/broken.ts': 'export const = ;\n',
+        'src/lib/helper.ts': fixture['src/helper.ts']!,
+        'src/callerA.tsx': caller('a'),
+        'src/callerC.tsx': caller('c'),
+      },
+      async () => {
+        const off = await run({});
+        expect(off.result.skippedFiles).toEqual(['src/lib/broken.ts']);
+        const { warm } = await expectCachedEqualsCold(() =>
+          fs.rmSync('src/callerA.tsx')
+        );
+        expect(warm.result.skippedFiles).toEqual(['src/lib/broken.ts']);
+      }
+    );
+  });
+});
+
 describe('extraction cache bookkeeping', () => {
   const helper = fixture['src/helper.ts']!;
 
