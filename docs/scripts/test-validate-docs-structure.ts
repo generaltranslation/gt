@@ -126,6 +126,24 @@ assertEqual(
   'rejects a bare React component title'
 );
 
+const commentedComponentTitle = new Map(repositoryFiles);
+commentedComponentTitle.set(
+  componentPath,
+  (commentedComponentTitle.get(componentPath) ?? '').replace(
+    'title: "<T>"',
+    'title: "<T>" # the component'
+  )
+);
+assertEqual(
+  hasFinding(
+    validateDocsStructure(commentedComponentTitle),
+    componentPath,
+    'title must use a quoted component tag'
+  ),
+  false,
+  'reads a component title followed by a YAML comment'
+);
+
 const incompleteComponentDescription = new Map(repositoryFiles);
 incompleteComponentDescription.set(
   componentPath,

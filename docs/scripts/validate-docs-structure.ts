@@ -176,17 +176,15 @@ function getFrontmatterValue(content: string, key: string): string | undefined {
   const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(content)?.[1];
   if (!frontmatter) return undefined;
 
-  const match = new RegExp(`^${key}:\\s*(.+?)\\s*$`, 'm').exec(frontmatter);
-  const value = match?.[1];
-  if (!value) return undefined;
-
-  if (
-    (value.startsWith('"') && value.endsWith('"')) ||
-    (value.startsWith("'") && value.endsWith("'"))
-  ) {
-    return value.slice(1, -1);
+  let parsed: unknown;
+  try {
+    parsed = parseYaml(frontmatter);
+  } catch {
+    // findFrontmatterIssue reports frontmatter that is not valid YAML.
+    return undefined;
   }
-  return value;
+  const value = isRecord(parsed) ? parsed[key] : undefined;
+  return typeof value === 'string' ? value : undefined;
 }
 
 // The site rejects a page whose frontmatter does not parse or lacks a title.
