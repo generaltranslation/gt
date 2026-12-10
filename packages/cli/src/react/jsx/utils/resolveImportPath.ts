@@ -3,6 +3,7 @@ import type { ParsingConfigOptions } from '../../../types/parsing.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import resolve from 'resolve';
+import { noteCrossFileRead } from './crossFileReads.js';
 import enhancedResolve from 'enhanced-resolve';
 import type { FileSystem } from 'enhanced-resolve';
 const { ResolverFactory } = enhancedResolve;
@@ -60,6 +61,7 @@ export function resolveImportPath(
   parsingOptions: ParsingConfigOptions,
   resolveImportPathCache: Map<string, string | null>
 ): string | null {
+  noteCrossFileRead();
   // Check cache first
   const cacheKey = `${currentFile}::${importPath}`;
   if (resolveImportPathCache.has(cacheKey)) {

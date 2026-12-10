@@ -44,6 +44,11 @@ export function resetDerivationCaches(): void {
   processFunctionCache.clear();
 }
 
+/** For a file scanned as if alone: see resetFileOutputs(). */
+export function resetDerivedFunctions(): void {
+  processFunctionCache.clear();
+}
+
 /**
  * Extracts content if an expression is derivable (statically analyzable) or uses derive()
  * Returns a Node representing the parsed expression

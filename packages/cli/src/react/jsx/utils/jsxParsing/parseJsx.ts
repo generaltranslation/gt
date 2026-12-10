@@ -69,11 +69,13 @@ import { SURROUNDING_LINE_COUNT } from '../../../../utils/constants.js';
 import {
   handleDerivation,
   resetDerivationCaches,
+  resetDerivedFunctions,
 } from '../stringParsing/derivation/handleDerivation.js';
 import {
   parseStringExpression,
   nodeToStrings,
   resetStringCaches,
+  resetStringOutputs,
 } from '../parseString.js';
 
 // Handle CommonJS/ESM interop
@@ -157,6 +159,17 @@ export function resetScanCaches(): void {
   resetDerivationCaches();
   resetStringCaches();
   resetSourceCodeCache();
+}
+
+/**
+ * Forgets what the scan reported for functions resolved in other files, which
+ * it otherwise reports at their first caller only, so that the next file's
+ * result is the one it has when scanned alone.
+ */
+export function resetFileOutputs(): void {
+  processFunctionCache.clear();
+  resetDerivedFunctions();
+  resetStringOutputs();
 }
 
 /**

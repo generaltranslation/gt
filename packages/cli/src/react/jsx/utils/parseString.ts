@@ -4,6 +4,7 @@ import { ParsingConfigOptions } from '../../../types/parsing.js';
 import { StringNode } from './types.js';
 import { buildImportMap } from './buildImportMap.js';
 import { resolveImportPath } from './resolveImportPath.js';
+import { noteCrossFileRead } from './crossFileReads.js';
 import { parse } from '@babel/parser';
 import fs from 'node:fs';
 import {
@@ -48,8 +49,16 @@ export function resetStringCaches(): void {
   unreadFiles.clear();
 }
 
+/** For a file scanned as if alone: see resetFileOutputs(). */
+export function resetStringOutputs(): void {
+  processFunctionCache.clear();
+  resolveObjectNodeCache.clear();
+  unreadFiles.clear();
+}
+
 /** Records a file whose values are missing from a message, for the scan to name as skipped. */
 export function recordUnreadFile(file: string): void {
+  noteCrossFileRead();
   unreadFiles.add(file);
 }
 

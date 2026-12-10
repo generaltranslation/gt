@@ -2,6 +2,7 @@ import type * as TS from 'typescript';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { noteCrossFileRead } from './crossFileReads.js';
 
 /**
  * `no-typescript`: the project has no `typescript` package.
@@ -155,6 +156,7 @@ function getTypeAt(
   end: number
 ): CheckedType | { issue: TypeIssue } {
   if (!readsTypes) throw new Error(`Types of ${file} are not read here`);
+  noteCrossFileRead();
   const fileName = path.resolve(file);
   const typescript = typescriptByDirectory.get(path.dirname(fileName));
   if (typescript === undefined) {
