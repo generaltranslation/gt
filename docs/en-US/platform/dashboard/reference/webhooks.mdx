@@ -68,7 +68,7 @@ Every webhook delivery is an HTTP POST with a JSON body:
 
 The top-level `id` is a stable event identifier you can use to deduplicate deliveries.
 
-The top-level `object` is always `event`. The resource discriminator at `data.object.object` is `translated_file` or `translation_job`, depending on the event type. JSON field names use camelCase; event types and resource discriminator values use snake_case.
+The top-level `object` is always `event`. The resource discriminator at `data.object.object` is `translated_file`, `translation_job`, or `locadex_automation_run`, depending on the event type. JSON field names use camelCase; event types and resource discriminator values use snake_case.
 
 `createdAt` is when the event record was created. The resource fields in `data.object` are captured at event creation and reused for retries and manual replays, even if the resource changes afterward.
 
@@ -86,10 +86,10 @@ For `translation_job.completed`, the resource contains only the job identifier a
 
 ## Send events to Slack [#slack-workflows]
 
-A Slack workflow that starts from a webhook can post events to a channel, with no code on your side.
+A Slack workflow that starts from a webhook can post events to a channel, with no code on your side. These workflows need a paid Slack plan, and workspace admins can restrict who creates them.
 
 1. In Slack, create a workflow and choose **From a webhook** as the trigger.
-2. Add a variable for each field you want to use in the message. Variable keys must match the flattened keys described below, such as `type` or `data_object_message`.
+2. Add a variable for each field you want to use in the message. Variable keys must match the flattened keys described below, such as `type` or `data_object_message`. Slack fails a workflow run when the request omits one of its variables, so use only keys that every event type the endpoint subscribes to includes, or give each event type its own workflow and endpoint.
 3. Add a **Send a message to a channel** step and insert the variables into the message.
 4. Publish the workflow and copy its web request URL. It starts with `https://hooks.slack.com/triggers/`.
 5. In the Dashboard, [create a webhook](#create-webhook) with that URL as the endpoint URL. A **Slack** badge appears next to the URL when it is recognized.
