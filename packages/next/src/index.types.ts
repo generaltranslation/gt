@@ -78,7 +78,7 @@ import {
  */
 export function GTProvider(
   _: Partial<Parameters<typeof _GTProvider>[0]> &
-    Pick<GTProviderProps, 'clientTranslations'>
+    Pick<GTProviderProps, 'disableProviderStreaming'>
 ): React.ReactNode {
   throw new Error(typesFileError);
 }

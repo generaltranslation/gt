@@ -69,12 +69,12 @@ describe('GTProvider', () => {
     expect(element.props).not.toHaveProperty('_partialTranslations');
   });
 
-  it('sends client components no translations with clientTranslations={false}', async () => {
+  it('sends client components no translations with disableProviderStreaming', async () => {
     const { GTProvider } = await import('../GTProvider');
 
     const element = await GTProvider({
       children: 'content',
-      clientTranslations: false,
+      disableProviderStreaming: true,
     });
 
     expect(mockLoadTranslations).not.toHaveBeenCalled();

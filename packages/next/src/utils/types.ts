@@ -4,10 +4,10 @@ import { ReactNode } from 'react';
 export type GTProviderProps = {
   children?: ReactNode;
   /**
-   * Whether to send client components the locale's translations. With `false`, `<GTSegment>`s send each part of the app its own; server components read every translation either way.
-   * @default true
+   * Send client components none of the locale's translations, so `<GTSegment>`s send each part of the app its own; server components read every translation either way.
+   * @default false
    */
-  clientTranslations?: boolean;
+  disableProviderStreaming?: boolean;
 };
 
 export type GTSegmentProps = Omit<ClientGTSegmentProps, 'locale'>;
