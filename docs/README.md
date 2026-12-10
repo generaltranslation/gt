@@ -1,6 +1,6 @@
 # Documentation
 
-This directory holds the English source of the General Translation documentation on this branch, in `en-US/`. [generaltranslation.com/docs](https://generaltranslation.com/docs) switches to it when `samsara` merges to `main`.
+This directory holds the English source of the General Translation documentation, in `en-US/`. [generaltranslation.com/docs](https://generaltranslation.com/docs) is built from it.
 
 The documentation is licensed under [CC BY 4.0](./LICENSE.md).
 
