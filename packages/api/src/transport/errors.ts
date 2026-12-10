@@ -21,7 +21,7 @@ export class ApiError extends Error {
 
   /** Builds the error for a failed response from its decoded body. */
   static fromResponse(body: unknown, response: Response): ApiError {
-    // `||`: an empty error body is ''.
+    // `||`: an empty text body gives ''.
     // statusText is empty for HTTP/2 and many proxies, so end with the code.
     const message =
       messageOf(body, response) ||

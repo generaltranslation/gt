@@ -407,16 +407,9 @@ export async function handleApiCommand(
   const body = options.input
     ? readInput(options.input, dependencies)
     : undefined;
-  const result = await client
-    .request({
-      body,
-      headers,
-      method,
-      // Leaves the body unread, whatever the status, for the output below.
-      parseAs: 'stream',
-      throwOnError: false,
-      url: normalizedEndpoint,
-    })
+  // The response as it arrived, body unread, whatever its status.
+  const rawResponse = await client
+    .send({ body, headers, method, url: normalizedEndpoint })
     .catch((error) =>
       fail(
         createDiagnosticMessage({
@@ -428,19 +421,6 @@ export async function handleApiCommand(
         dependencies
       )
     );
-
-  const rawResponse = result.response;
-  if (!rawResponse) {
-    fail(
-      createDiagnosticMessage({
-        source: 'gt',
-        severity: 'Error',
-        whatHappened: 'The API request did not return a response',
-        details: formatDiagnosticErrorDetails(result.error),
-      }),
-      dependencies
-    );
-  }
 
   if (options.include) writeResponseMetadata(rawResponse, writeStdout);
   const responseBody = Buffer.from(await rawResponse.arrayBuffer());

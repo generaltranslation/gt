@@ -1987,26 +1987,48 @@ describe('the SDK client', () => {
     ['a failed response', 404],
     ['a success', 200],
   ])(
-    'leaves the body of %s unread and sends a raw body as it is with parseAs stream',
+    'send() gives the response of %s unread, and sends a raw body as it is',
     async (_, status) => {
       const { client, requests } = createClient(
         () => new Response('not json', { status })
       );
 
-      const result = await client.request({
+      const response = await client.send({
         method: 'POST',
-        url: '/raw',
+        // No leading slash: it must not continue the host name.
+        url: 'raw',
         body: 'a=1',
         headers: { 'Content-Type': 'text/plain' },
-        parseAs: 'stream',
       });
 
+      expect(requests[0]?.url).toBe('https://example.com/raw');
       expect(await requests[0]?.text()).toBe('a=1');
-      expect(result.response?.bodyUsed).toBe(false);
-      expect(await result.response?.text()).toBe('not json');
-      expect(result.error).toBeUndefined();
+      expect(response.status).toBe(status);
+      expect(response.bodyUsed).toBe(false);
+      expect(await response.text()).toBe('not json');
     }
   );
+
+  it('sends a bigint in a JSON body as its digits', async () => {
+    const { client, requests } = createClient(() => Response.json({}));
+
+    await client.post({ url: '/test', body: { size: 2n ** 64n } });
+
+    expect(await requests[0]?.text()).toBe('{"size":"18446744073709551616"}');
+    expect(requests[0]?.headers.get('Content-Type')).toBe('application/json');
+  });
+
+  it('gives a failed response without a body a truthy error', async () => {
+    const { client } = createClient(() => new Response(null, { status: 404 }));
+
+    const result = await client.get({ url: '/test' });
+
+    expect(result.data).toBeUndefined();
+    expect(result.error).toEqual({});
+    await expect(
+      client.get({ url: '/test', throwOnError: true })
+    ).rejects.toMatchObject({ name: 'ApiError', status: 404 });
+  });
 
   it('keeps the status and the 429 delay when the error body cannot be read', async () => {
     const { client } = createClient(

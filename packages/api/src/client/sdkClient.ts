@@ -21,18 +21,11 @@ export interface ClientMeta {}
 type Method = 'DELETE' | 'GET' | 'PATCH' | 'POST' | 'PUT';
 
 type RequestOptions<ThrowOnError extends boolean = boolean> = {
-  /** A plain value is sent as JSON; a string, bytes or a stream is sent as it is. */
+  /** A plain value is sent as JSON; a string or bytes is sent as it is. */
   body?: unknown;
   /** Added to the client's headers. A `null` value removes the client's header. */
   headers?: HeadersInit | Record<string, unknown>;
   method: Method | 'HEAD' | 'OPTIONS';
-  /**
-   * `'stream'` leaves the response body unread, whatever the status: `data` is
-   * the body of a success, and `response` holds the rest.
-   *
-   * @default 'json'
-   */
-  parseAs?: 'json' | 'stream';
   path?: Record<string, unknown>;
   query?: Record<string, unknown>;
   signal?: AbortSignal | null;
@@ -102,6 +95,11 @@ export type Client = {
   post: MethodFn;
   put: MethodFn;
   request: RequestFn;
+  /**
+   * Sends the request and resolves to the response as it arrived, body unread,
+   * whatever its status. Rejects when the request gets no response.
+   */
+  send: (options: Omit<RequestOptions, 'throwOnError'>) => Promise<Response>;
 };
 
 export type SdkClientConfig = {
@@ -130,6 +128,8 @@ function buildUrl(
   const queryString = search.toString();
   return (
     (baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl) +
+    // Without the slash, `v2/orgs` would continue the host name of a base URL that is only an origin.
+    (pathname.startsWith('/') ? '' : '/') +
     pathname +
     (queryString && `?${queryString}`)
   );
@@ -151,17 +151,22 @@ function buildHeaders(
   return headers;
 }
 
+// Only types every runtime has: React Native has no global ReadableStream to test against.
 const isRawBody = (body: unknown): body is BodyInit =>
   typeof body === 'string' ||
   body instanceof ArrayBuffer ||
-  ArrayBuffer.isView(body) ||
-  body instanceof Blob ||
-  body instanceof ReadableStream;
+  ArrayBuffer.isView(body);
+
+// JSON has no bigint; the API reads one as its decimal digits.
+const toJson = (body: unknown) =>
+  JSON.stringify(body, (_key, value: unknown) =>
+    typeof value === 'bigint' ? value.toString() : value
+  );
 
 async function readBody(response: Response): Promise<unknown> {
   const text = await response.text();
-  // Some servers answer 200 or 204 with no body at all.
-  if (!text) return response.ok ? {} : text;
+  // Some servers answer with no body at all; `{}` keeps `error` truthy for a failed response.
+  if (!text) return {};
   try {
     return JSON.parse(text);
   } catch (error) {
@@ -173,38 +178,37 @@ async function readBody(response: Response): Promise<unknown> {
 
 /** A client for the generated SDK functions: one JSON request per call over `config.fetch`. */
 export function createSdkClient(config: SdkClientConfig): Client {
+  const buildRequest = (options: RequestOptions): Request => {
+    const headers = buildHeaders(config.headers, options.headers);
+    if (options.body === undefined) headers.delete('Content-Type');
+    // The API reads JSON; a raw body is taken to be JSON unless the call says otherwise.
+    else if (!headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json');
+    }
+    return new Request(buildUrl(config.baseUrl, options), {
+      method: options.method,
+      headers,
+      body:
+        options.body === undefined || isRawBody(options.body)
+          ? options.body
+          : toJson(options.body),
+      signal: options.signal,
+    });
+  };
+
   // The conditional result type is checked where a call names `ThrowOnError`, not in this body.
   const request = (async (options: RequestOptions) => {
     let sent: Request | undefined;
     let response: Response | undefined;
     let error: unknown;
     try {
-      const headers = buildHeaders(config.headers, options.headers);
-      if (options.body === undefined) headers.delete('Content-Type');
-      // The API reads JSON; a raw body is taken to be JSON unless the call says otherwise.
-      else if (!headers.has('Content-Type')) {
-        headers.set('Content-Type', 'application/json');
-      }
-      sent = new Request(buildUrl(config.baseUrl, options), {
-        method: options.method,
-        headers,
-        body:
-          options.body === undefined || isRawBody(options.body)
-            ? options.body
-            : JSON.stringify(options.body),
-        signal: options.signal,
-      });
+      sent = buildRequest(options);
       response = await config.fetch(sent);
-      if (options.parseAs !== 'stream') {
-        const body = await readBody(response);
-        if (response.ok) {
-          return { data: body, error: undefined, request: sent, response };
-        }
-        error = body;
-      } else if (response.ok) {
-        const data = response.body;
-        return { data, error: undefined, request: sent, response };
+      const body = await readBody(response);
+      if (response.ok) {
+        return { data: body, error: undefined, request: sent, response };
       }
+      error = body;
     } catch (thrown) {
       // No response: a network failure, a timeout or an abort keeps its own error.
       if (options.throwOnError && !response) throw thrown;
@@ -228,5 +232,6 @@ export function createSdkClient(config: SdkClientConfig): Client {
     post: method('POST'),
     put: method('PUT'),
     request,
+    send: async (options) => config.fetch(buildRequest(options)),
   };
 }

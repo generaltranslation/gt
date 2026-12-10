@@ -20,7 +20,11 @@ export default defineConfig({
     module: {
       resolve: (id, { file }) =>
         id === SDK_CLIENT && file.finalPath
-          ? path.relative(path.dirname(file.finalPath), sdkClientPath)
+          ? // A module specifier has forward slashes on Windows too.
+            path
+              .relative(path.dirname(file.finalPath), sdkClientPath)
+              .split(path.sep)
+              .join('/')
           : undefined,
     },
   },
