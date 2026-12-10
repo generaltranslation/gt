@@ -34,8 +34,16 @@ const treeHash = (source: unknown, options: object = {}) =>
     ...options,
     dataFormat: 'MESSAGE_TREE',
   });
+type LegacyFormat = Parameters<typeof getLegacyPlainTextHash>[3];
+const formatHash = (
+  dataFormat: LegacyFormat,
+  source: string,
+  options: object = {}
+) => hashSource({ source, ...options, dataFormat });
 const icuHash = (source: string, options: object = {}) =>
-  hashSource({ source, ...options, dataFormat: 'ICU' });
+  formatHash('ICU', source, options);
+const stringHash = (source: string, options: object = {}) =>
+  formatHash('STRING', source, options);
 
 /** A current catalog of message trees, keyed by their real hashes. */
 function treeCatalog(
@@ -99,44 +107,76 @@ describe('getLegacyPlainTextHash', () => {
       const { requiresReview: _requiresReview, ...metadata } =
         options as Record<string, unknown>;
       expect(
-        getLegacyPlainTextHash(hash, source, { ...TREE, ...metadata })
+        getLegacyPlainTextHash(hash, source, { ...TREE, ...metadata }, 'ICU')
       ).toBe(legacyHash);
     }
   );
 
-  it('finds the requiresReview a message set, which GTJSON metadata does not record', () => {
-    const hash = treeHash('Delete account', { requiresReview: true });
-    expect(getLegacyPlainTextHash(hash, 'Delete account', TREE)).toBe(
-      icuHash('Delete account', { requiresReview: true })
+  it.each([
+    ['plain text', 'Save', {}],
+    ['a context', 'Save', { context: 'button' }],
+    ['maxChars', 'Read more about pricing', { maxChars: 12 }],
+    ['braces', 'Press {Enter}', {}],
+    ['a tag', '<b>Hi</b>', {}],
+    ['a doubled apostrophe', "It''s", {}],
+  ])('gives the STRING hash of a message with %s', (_name, source, options) => {
+    const hash = getLegacyPlainTextHash(
+      treeHash(source, options),
+      source,
+      { ...TREE, ...options },
+      'STRING'
     );
+    expect(hash).toBe(hashSource({ source, ...options, dataFormat: 'STRING' }));
+    expect(hash).not.toBe(icuHash(source, options));
   });
 
-  it.each([
+  it.each(['ICU', 'STRING'] as const)(
+    'finds the requiresReview a message set, which GTJSON metadata does not record (%s)',
+    (format) => {
+      const hash = treeHash('Delete account', { requiresReview: true });
+      expect(getLegacyPlainTextHash(hash, 'Delete account', TREE, format)).toBe(
+        formatHash(format, 'Delete account', { requiresReview: true })
+      );
+    }
+  );
+
+  const notPlainText: [string, unknown, CatalogEntryMetadata | undefined][] = [
     ['an ICU string', 'Save', { dataFormat: 'ICU' }],
     ['JSX', 'Save', { dataFormat: 'JSX' }],
     ['no metadata', 'Save', undefined],
     ['a tree with values', ['Hello, ', ['name'], '!'], TREE],
-    ['text with braces', 'Press {Enter}', TREE],
-    ['text with a tag', '<b>Hi</b>', TREE],
-    ['text with a doubled apostrophe', "It''s", TREE],
-  ])('is undefined for %s', (_name, source, metadata) => {
+  ];
+  it.each([
+    ...notPlainText.flatMap(([name, source, metadata]) =>
+      (['ICU', 'STRING'] as const).map(
+        (format) => [name, source, metadata, format] as const
+      )
+    ),
+    ['text with braces', 'Press {Enter}', TREE, 'ICU'] as const,
+    ['text with a tag', '<b>Hi</b>', TREE, 'ICU'] as const,
+    ['text with a doubled apostrophe', "It''s", TREE, 'ICU'] as const,
+  ])('is undefined for %s as %s', (_name, source, metadata, format) => {
     expect(
-      getLegacyPlainTextHash(treeHash(source), source, metadata)
+      getLegacyPlainTextHash(treeHash(source), source, metadata, format)
     ).toBeUndefined();
   });
 
-  it('is undefined when the hash is not the hash of the source and options', () => {
-    expect(
-      getLegacyPlainTextHash('0123456789abcdef', 'Save', TREE)
-    ).toBeUndefined();
-    expect(
-      getLegacyPlainTextHash(
-        treeHash('Save', { context: 'button' }),
-        'Save',
-        TREE
-      )
-    ).toBeUndefined();
-  });
+  it.each(['ICU', 'STRING'] as const)(
+    'is undefined when the hash is not the hash of the source and options (%s)',
+    (format) => {
+      expect(
+        getLegacyPlainTextHash('0123456789abcdef', 'Save', TREE, format)
+      ).toBeUndefined();
+      expect(
+        getLegacyPlainTextHash(
+          treeHash('Save', { context: 'button' }),
+          'Save',
+          TREE,
+          format
+        )
+      ).toBeUndefined();
+    }
+  );
 });
 
 describe('isPlainIcuText', () => {
@@ -172,7 +212,11 @@ describe('migrateCatalog', () => {
       noEdits
     );
     expect(migration.matches).toEqual({
-      [treeHash('Save')]: { kind: 'plain-text', legacyHash: icuHash('Save') },
+      [treeHash('Save')]: {
+        kind: 'plain-text',
+        legacyHash: icuHash('Save'),
+        legacyFormat: 'ICU',
+      },
     });
     expect(migration.locales.fr).toEqual({
       translations: { [treeHash('Save')]: 'Enregistrer' },
@@ -280,6 +324,109 @@ describe('migrateCatalog', () => {
     expect(migration.locales.fr.rejected).toEqual([
       { hash: treeHash('Save'), reason: expect.stringContaining(reason) },
     ]);
+  });
+
+  it.each([
+    [
+      'Can I do i18n without {translation} files?',
+      "Puis-je faire de l'i18n sans fichiers {translation} ?",
+    ],
+    ["Write <T> in 'quotes'", "Écrivez <T> entre 'guillemets'"],
+  ])(
+    'carries the STRING message %j and its translation as text',
+    (text, fr) => {
+      const current = treeCatalog([{ source: text }]);
+      const migration = migrateCatalog(
+        current,
+        {
+          source: { [stringHash(text)]: text },
+          translations: { fr: { [stringHash(text)]: fr } },
+        },
+        ['fr'],
+        noEdits
+      );
+      expect(migration.matches).toEqual({
+        [treeHash(text)]: {
+          kind: 'plain-text',
+          legacyHash: stringHash(text),
+          legacyFormat: 'STRING',
+        },
+      });
+      expect(migration.locales.fr).toEqual({
+        translations: { [treeHash(text)]: fr },
+        missing: [],
+        rejected: [],
+      });
+    }
+  );
+
+  it.each([
+    ['ICU', "l'app"],
+    ['STRING', "l''app"],
+  ] as const)(
+    "reads the legacy translation l''app of a %s message as %j",
+    (format, text) => {
+      const legacyHash = formatHash(format, 'Open the app');
+      const migration = migrateCatalog(
+        treeCatalog([{ source: 'Open the app' }]),
+        {
+          source: { [legacyHash]: 'Open the app' },
+          translations: { fr: { [legacyHash]: "Ouvrir l''app" } },
+        },
+        ['fr'],
+        noEdits
+      );
+      expect(migration.locales.fr.translations).toEqual({
+        [treeHash('Open the app')]: `Ouvrir ${text}`,
+      });
+    }
+  );
+
+  it('leaves out an empty legacy translation of a STRING message', () => {
+    const text = 'Press {Enter}';
+    const migration = migrateCatalog(
+      treeCatalog([{ source: text }]),
+      {
+        source: { [stringHash(text)]: text },
+        translations: { fr: { [stringHash(text)]: '' } },
+      },
+      ['fr'],
+      noEdits
+    );
+    expect(migration.locales.fr).toEqual({
+      translations: {},
+      missing: [],
+      rejected: [
+        { hash: treeHash(text), reason: 'the legacy translation is empty' },
+      ],
+    });
+  });
+
+  it('prefers the ICU entry when the legacy source has the text as ICU and STRING', () => {
+    const migration = migrateCatalog(
+      treeCatalog([{ source: 'Save' }]),
+      {
+        source: { [icuHash('Save')]: 'Save', [stringHash('Save')]: 'Save' },
+        translations: {
+          fr: {
+            [icuHash('Save')]: 'Enregistrer',
+            [stringHash('Save')]: 'Sauvegarder',
+          },
+        },
+      },
+      ['fr'],
+      noEdits
+    );
+    expect(migration.matches).toEqual({
+      [treeHash('Save')]: {
+        kind: 'plain-text',
+        legacyHash: icuHash('Save'),
+        legacyFormat: 'ICU',
+      },
+    });
+    expect(migration.locales.fr.translations).toEqual({
+      [treeHash('Save')]: 'Enregistrer',
+    });
   });
 
   it('does not match a message whose legacy entry has other text', () => {
@@ -547,20 +694,25 @@ describe('migrateCatalog', () => {
     }
   );
 
-  it.each([[5], [['x']]])(
-    'rejects a local translation %j of a plain-text message and carries the rest',
-    (value) => {
+  it.each([
+    [5, 'ICU'],
+    [['x'], 'ICU'],
+    [5, 'STRING'],
+    [['x'], 'STRING'],
+  ] as const)(
+    'rejects a local translation %j of a plain-text %s message and carries the rest',
+    (value, format) => {
+      const save = formatHash(format, 'Save');
+      const cancel = formatHash(format, 'Cancel');
       const current = treeCatalog([{ source: 'Save' }, { source: 'Cancel' }]);
       const { locales } = migrateCatalog(
         current,
         {
-          source: { [icuHash('Save')]: 'Save', [icuHash('Cancel')]: 'Cancel' },
-          translations: {
-            fr: { [icuHash('Save')]: value, [icuHash('Cancel')]: 'Annuler' },
-          },
+          source: { [save]: 'Save', [cancel]: 'Cancel' },
+          translations: { fr: { [save]: value, [cancel]: 'Annuler' } },
         },
         ['fr'],
-        edits('fr', icuHash('Save'))
+        edits('fr', save)
       );
       expect(locales.fr).toEqual({
         translations: { [treeHash('Cancel')]: 'Annuler' },
@@ -804,7 +956,7 @@ export function App({ orderId, count }: { orderId: string; count: number }) {
     const expected = Object.fromEntries(
       legacyPlainText.map(([text, options, legacyHash]) => [
         treeHash(text, options),
-        { kind: 'plain-text', legacyHash },
+        { kind: 'plain-text', legacyHash, legacyFormat: 'ICU' },
       ])
     );
     for (const hash of dictionaryHashes) expected[hash] = { kind: 'same-hash' };

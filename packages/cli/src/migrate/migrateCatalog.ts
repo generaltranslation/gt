@@ -26,10 +26,14 @@ export type LegacyCatalog = {
   translations: Record<string, Record<string, unknown> | undefined>;
 };
 
-/** A current entry under its legacy hash, or a plain-text message tree that was the ICU string `legacyHash`. */
+/** The formats a plain-text message had before it was a message tree. */
+const legacyFormats = ['ICU', 'STRING'] as const;
+type LegacyFormat = (typeof legacyFormats)[number];
+
+/** A current entry under its legacy hash, or a plain-text message tree that was the string `legacyHash`. */
 type EntryMatch =
   | { kind: 'same-hash' }
-  | { kind: 'plain-text'; legacyHash: string };
+  | { kind: 'plain-text'; legacyHash: string; legacyFormat: LegacyFormat };
 
 type RejectedTranslation = { hash: string; reason: string };
 
@@ -115,8 +119,12 @@ export function migrateCatalog(
         result.translations[hash] = value;
         continue;
       }
-      // The platform translated an ICU string, and a local edit was checked to be a string.
-      const converted = convertPlainText(value as string, source);
+      // The platform translated a string, and a local edit was checked to be one.
+      const converted = convertPlainText(
+        value as string,
+        source,
+        match.legacyFormat
+      );
       if ('reason' in converted) {
         result.rejected.push({ hash, reason: converted.reason });
       } else {
@@ -136,25 +144,35 @@ function matchEntry(
 ): EntryMatch | undefined {
   // The hash covers the source and options, minus fields it ignores.
   if (Object.hasOwn(legacy.source, hash)) return { kind: 'same-hash' };
-  const legacyHash = getLegacyPlainTextHash(hash, source, metadata);
-  if (
-    legacyHash !== undefined &&
-    Object.hasOwn(legacy.source, legacyHash) &&
-    legacy.source[legacyHash] === source
-  ) {
-    return { kind: 'plain-text', legacyHash };
+  for (const legacyFormat of legacyFormats) {
+    const legacyHash = getLegacyPlainTextHash(
+      hash,
+      source,
+      metadata,
+      legacyFormat
+    );
+    if (
+      legacyHash !== undefined &&
+      Object.hasOwn(legacy.source, legacyHash) &&
+      legacy.source[legacyHash] === source
+    ) {
+      return { kind: 'plain-text', legacyHash, legacyFormat };
+    }
   }
   return undefined;
 }
 
-/** The hash a plain-text message tree had as an ICU string, or undefined when its hash is not that of its own source and options. */
+/** The hash a plain-text message tree had as an ICU or STRING message, or undefined when its hash is not that of its own source and options. */
 export function getLegacyPlainTextHash(
   hash: string,
   source: unknown,
-  metadata: CatalogEntryMetadata | undefined
+  metadata: CatalogEntryMetadata | undefined,
+  legacyFormat: LegacyFormat
 ): string | undefined {
   if (metadata?.dataFormat !== 'MESSAGE_TREE') return undefined;
-  if (typeof source !== 'string' || !isPlainIcuText(source)) return undefined;
+  if (typeof source !== 'string') return undefined;
+  // A STRING message reads as its own text, as a plain-text tree does; an ICU one only without ICU syntax.
+  if (legacyFormat === 'ICU' && !isPlainIcuText(source)) return undefined;
   // GTJSON metadata records the effective review setting, so the hash tells whether the message set one.
   for (const requiresReview of [false, true]) {
     const options = {
@@ -164,7 +182,7 @@ export function getLegacyPlainTextHash(
       ...(requiresReview && { requiresReview }),
     };
     if (hashSource({ ...options, dataFormat: 'MESSAGE_TREE' }) === hash) {
-      return hashSource({ ...options, dataFormat: 'ICU' });
+      return hashSource({ ...options, dataFormat: legacyFormat });
     }
   }
   return undefined;
@@ -180,17 +198,20 @@ export function isPlainIcuText(text: string): boolean {
   }
 }
 
-/** The text of an ICU translation of a plain-text message, which the platform checks as a message tree on upload. */
+/** The text of an ICU or STRING translation of a plain-text message, which the platform checks as a message tree on upload. */
 function convertPlainText(
   value: string,
-  source: unknown
+  source: unknown,
+  legacyFormat: LegacyFormat
 ): { translation: string } | { reason: string } {
   // The platform rejects an empty translation of a message tree that is not empty, and with it the whole locale.
   if (value === '' && source !== '') {
     return { reason: 'the legacy translation is empty' };
   }
-  // Text without ICU syntax reads as itself.
-  if (!/[{}'<]/.test(value)) return { translation: value };
+  // A STRING translation, and ICU text without ICU syntax, read as themselves.
+  if (legacyFormat === 'STRING' || !/[{}'<]/.test(value)) {
+    return { translation: value };
+  }
   try {
     const message = icuToMessage(value);
     if (

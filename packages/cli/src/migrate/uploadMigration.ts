@@ -83,29 +83,34 @@ async function uploadSource(
   return failures(results);
 }
 
-/** Uploads translations without gt-lock.json: `gt translate` downloads the current version itself. */
+/**
+ * Uploads translations without gt-lock.json: `gt translate` downloads the
+ * current version itself. Each locale goes in its own request, because the
+ * platform saves a request's locales one after another before it answers.
+ */
 async function uploadTranslations(
   { project, source, contents, branchData }: MigrationUpload,
-  versionId: string,
-  locales: string[]
+  versionId: string
 ): Promise<string[]> {
   const branchId = branchData.currentBranch.id;
-  const { results } = await project.uploadTranslations([
-    {
-      source: { ...source, versionId, branchId },
-      translations: locales.map((locale) => ({
-        fileName: source.fileName,
-        fileFormat: source.fileFormat,
-        fileId: source.fileId,
-        versionId,
-        branchId,
-        locale,
-        // The locales are the keys of `contents`.
-        content: contents[locale]!,
-      })),
-    },
-  ]);
-  return failures(results);
+  const failed: string[] = [];
+  for (const [locale, content] of Object.entries(contents)) {
+    const { results } = await project.uploadTranslations([
+      {
+        source: { ...source, versionId, branchId },
+        translations: [
+          {
+            fileName: source.fileName,
+            fileFormat: source.fileFormat,
+            locale,
+            content,
+          },
+        ],
+      },
+    ]);
+    failed.push(...failures(results));
+  }
+  return failed;
 }
 
 /**
@@ -124,11 +129,7 @@ export async function uploadMigration(
     versionId: seedVersionId,
   });
   if (failed.length === 0) {
-    failed = await uploadTranslations(
-      upload,
-      seedVersionId,
-      Object.keys(contents)
-    );
+    failed = await uploadTranslations(upload, seedVersionId);
   }
   // Uploaded even when it exists, so the current version follows the seed and ends as the branch head.
   if (failed.length === 0) failed = await uploadSource(upload, source);

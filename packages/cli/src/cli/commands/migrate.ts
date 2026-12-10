@@ -496,7 +496,7 @@ function logMigration(migration: CatalogMigration, total: number): void {
   logger.info(
     [
       `${total} entries in your code:`,
-      `  ${plainText} plain-text messages matched their previous ICU string`,
+      `  ${plainText} plain-text messages matched their previous ICU or STRING message`,
       `  ${matched.length - plainText} entries kept their hash`,
       `  ${migration.unmatched.length} entries are new or changed and need translation`,
     ].join('\n')
