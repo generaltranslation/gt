@@ -13,7 +13,7 @@ If you've found an error in our docs or have a suggestion, we're open to contrib
 
 Until `samsara` ships, docs pull requests target `samsara` and need the `samsara` label; the **Prerelease label** check fails without it. If you can't add labels, ask a maintainer to add it. (See [Prerelease Branches](../CONTRIBUTING.md#prerelease-branches).)
 
-A maintainer will review your PR. CI checks will run automatically to validate your changes.
+A maintainer will review your PR. CI checks will run automatically to validate your changes. Merged changes under `en-US/` are published to [generaltranslation.com/docs](https://generaltranslation.com/docs) on the next site deploy, which the merge triggers.
 
 ## Development environment
 
@@ -71,14 +71,3 @@ MDX files are executed during the site build, so never use these in docs pages:
 - `javascript:` URLs
 
 CI rejects the `<script>`, `<iframe>`, `<object>`, `<embed>`, and `<style>` elements and `javascript:` URLs. It does not check `import`/`export` statements, `<form>` tags, or `on*=` attributes, so avoid them yourself.
-
-## Carrying over fixes from content
-
-Until `samsara` ships, fixes to the current (v11) docs still land in [generaltranslation/content](https://github.com/generaltranslation/content). Carry them over on a branch off `samsara`, from the root of this repository:
-
-```sh
-git -C <content clone> fetch origin
-git -C <content clone> diff <last carried SHA>..origin/main -- docs/en-US ':(exclude)docs/en-US/platform/openapi/reference' ':(exclude)docs/en-US/platform/openapi/openapi*.json' | git apply -3
-```
-
-The last carried SHA is the one in the newest commit subject containing `content@` (`git log --format=%s -- docs/en-US | grep -m1 'content@'`, which matches subjects only); the import commit is the first. Resolve any conflicts, then commit as `docs: carry over content@<short sha>`, using the short SHA of the content `origin/main` you diffed to.

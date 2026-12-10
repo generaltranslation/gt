@@ -6,7 +6,8 @@ on:
       - 'docs/**'
       - '.github/workflows/docs.yml'
   push:
-    branches: [main]
+    # The site builds its docs from samsara until samsara merges to main.
+    branches: [samsara, main]
     paths:
       - 'docs/en-US/**'
 
