@@ -595,6 +595,22 @@ describe('skipping files with no translation entry points', () => {
       logged.mockRestore();
     });
 
+    const validate = (file: string) => {
+      vi.mocked(matchFiles).mockReturnValue([file]);
+      return getValidateJson(
+        {
+          files: { gtJson: { parsingFlags: {} } },
+          parsingOptions,
+        } as Parameters<typeof getValidateJson>[0],
+        Libraries.GT_NEXT,
+        [file]
+      );
+    };
+    const parseError = {
+      level: 'error',
+      message: expect.stringMatching(/^File could not be parsed\./),
+    };
+
     // Babel gives a syntax error a location, and a scope it cannot build none.
     test.each([
       ['a syntax error', UNFINISHED],
@@ -605,25 +621,89 @@ describe('skipping files with no translation entry points', () => {
         `broken-${name.replaceAll(' ', '-')}.ts`
       );
       fs.writeFileSync(file, `import { t } from 'gt-i18n';\n${code}`);
-      vi.mocked(matchFiles).mockReturnValue([file]);
+
+      expect(await validate(file)).toEqual({ [file]: [parseError] });
+    });
+
+    // As gt generate --check fails for every file the scan could not read.
+    test.each([
+      [
+        'a function a tag is passed to',
+        `import { useGT } from 'gt-next';
+import { labels } from './lib';
+export function Page() {
+  const t = useGT();
+  return labels(t);
+}`,
+        'export const labels = (t: (s: TemplateStringsArray) => string) => t`Label`;',
+      ],
+      [
+        'a function in <Derive>',
+        `import { T, Derive } from 'gt-next';
+import { getName } from './lib';
+export const Page = () => <T>Hello <Derive>{getName()}</Derive></T>;`,
+        "export const getName = () => 'Ada';",
+      ],
+      [
+        'a function in derive()',
+        `import { T, derive } from 'gt-next';
+import { getTone } from './lib';
+export const Page = () => <T context={derive(getTone())}>Hello</T>;`,
+        "export function getTone() {\n  return 'formal';\n}",
+      ],
+      [
+        'a function that a derive() function calls',
+        `import { T, derive } from 'gt-next';
+import { getTone } from './lib';
+function getLocalTone() {
+  return getTone();
+}
+export const Page = () => <T context={derive(getLocalTone())}>Hello</T>;`,
+        "export function getTone() {\n  return 'formal';\n}",
+      ],
+      [
+        'an object in derive()',
+        `import { T, derive } from 'gt-next';
+import { TONES } from './lib';
+export const Page = ({ kind }: { kind: 'a' | 'b' }) => (
+  <T context={derive(TONES[kind])}>Hello</T>
+);`,
+        "export const TONES = { a: 'warm', b: 'cool' };",
+      ],
+    ])(
+      'is an error in gt validate, once, when reached through %s',
+      async (name, page, lib) => {
+        const dir = path.join(projectDir, name.replaceAll(/\W/g, '-'));
+        fs.mkdirSync(dir);
+        fs.writeFileSync(path.join(dir, 'lib.ts'), `${lib}\n${UNFINISHED}`);
+        const file = path.join(dir, 'page.tsx');
+        fs.writeFileSync(file, page);
+
+        const result = await validate(file);
+
+        expect(
+          result[path.join(fs.realpathSync(dir), 'lib.ts')]?.filter(
+            ({ level }) => level === 'error'
+          )
+        ).toEqual([parseError]);
+      }
+    );
+
+    test('is an error in gt validate when it is the JSON dictionary of a whole-project run', async () => {
+      const dictionary = path.join(projectDir, 'dictionary.json');
+      fs.writeFileSync(dictionary, '{ "a": ');
+      vi.mocked(matchFiles).mockReturnValue([]);
 
       expect(
         await getValidateJson(
           {
+            dictionary,
             files: { gtJson: { parsingFlags: {} } },
             parsingOptions,
           } as Parameters<typeof getValidateJson>[0],
-          Libraries.GT_NEXT,
-          [file]
+          Libraries.GT_NEXT
         )
-      ).toEqual({
-        [file]: [
-          {
-            level: 'error',
-            message: expect.stringMatching(/^File could not be parsed\. /),
-          },
-        ],
-      });
+      ).toEqual({ [dictionary]: [parseError] });
     });
 
     test('is not one when its text names no GT package, since it holds no message', async () => {

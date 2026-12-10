@@ -4,6 +4,7 @@ import { findFilepath } from '../fs/findFilepath.js';
 import { Options, Settings } from '../types/index.js';
 import { Updates } from 'generaltranslation';
 import { logger } from '../console/logger.js';
+import { sourceParseErrorSync } from '../console/index.js';
 
 import { createUpdates } from './parse.js';
 import { createInlineUpdates } from '../react/parse/createInlineUpdates.js';
@@ -29,6 +30,25 @@ async function runValidation(
   pkg: InlineLibrary,
   files?: string[]
 ): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
+  const skippedFiles: string[] = [];
+  const result = await scanForValidation(settings, pkg, files, skippedFiles);
+
+  // A skipped file's messages were not checked, so it fails validation as it fails `gt generate --check`.
+  const reported = new Set(
+    result.errors.map((error) => parseFileFromMessage(stripAnsi(error)).file)
+  );
+  for (const file of new Set(skippedFiles)) {
+    if (!reported.has(file)) result.errors.push(sourceParseErrorSync(file));
+  }
+  return result;
+}
+
+function scanForValidation(
+  settings: Options & Settings,
+  pkg: InlineLibrary,
+  files: string[] | undefined,
+  skippedFiles: string[]
+): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
   if (files && files.length > 0) {
     const extractPrimary: PrimaryInlineExtractor | undefined =
       pkg === Libraries.GT_VUE
@@ -40,8 +60,7 @@ async function runValidation(
               primaryFiles,
               settings.files.gtJson.parsingFlags,
               settings.parsingOptions,
-              // Validation reports errors and warnings; it prunes nothing.
-              []
+              skippedFiles
             );
     return extractInlineFromProject(
       pkg,
@@ -73,7 +92,8 @@ async function runValidation(
     pkg,
     true,
     settings.files.gtJson.parsingFlags,
-    settings.parsingOptions
+    settings.parsingOptions,
+    skippedFiles
   );
 }
 
