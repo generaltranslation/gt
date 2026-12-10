@@ -160,6 +160,42 @@ describe('<GTProvider> translations on the server', () => {
     expect(html(first)).toBe('Bonjour <b class="x" title="Bold">Ada</b>');
   });
 
+  it("renders the loader's translations again after a request rendered its own, when the reload returns the same table", async () => {
+    const table = { ...catalog(100), [greetingHash]: greeting('Salut') };
+    setupGT({}, async () => table);
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+    expect(html(await loadTranslations('fr'))).toBe(
+      'Salut <b class="x" title="Bold">Ada</b>'
+    );
+    // An older request renders the translations it was given.
+    expect(html({ locale: 'fr', translations: catalog(100) })).toBe(
+      'Bonjour <b class="x" title="Bold">Ada</b>'
+    );
+    clock.mockReturnValue(now + 10 * 60_000);
+    expect(html(await loadTranslations('fr'))).toBe(
+      'Salut <b class="x" title="Bold">Ada</b>'
+    );
+  });
+
+  it('renders translations it was given after a reload of the same table dropped them', async () => {
+    const { [greetingHash]: _greeting, ...table } = catalog(100);
+    setupGT({}, async () => table);
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+    await loadTranslations('fr');
+    html({
+      locale: 'fr',
+      translations: { [greetingHash]: greeting('Bonjour') },
+    });
+    const first = await loadTranslations('fr');
+    // Another request reloads the locale after it expired.
+    clock.mockReturnValue(now + 10 * 60_000);
+    await loadTranslations('fr');
+    // The first request renders, and sends the browser, what it loaded.
+    expect(html(first)).toBe('Bonjour <b class="x" title="Bold">Ada</b>');
+  });
+
   it('adds translations again after other translations replaced them', () => {
     setupGT();
     const first = {
