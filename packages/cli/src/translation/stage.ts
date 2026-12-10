@@ -8,9 +8,10 @@ import { logger } from '../console/logger.js';
 
 import { createUpdates } from './parse.js';
 import { InlineLibrary } from '../types/libraries.js';
+import { resolveExtractionCacheOptions } from '../extraction/cache/extractionCache.js';
 
 export async function aggregateInlineTranslations(
-  options: TranslateFlags,
+  options: TranslateFlags & { check?: boolean },
   settings: Settings,
   library: InlineLibrary,
   /** Receives each source file that could not be parsed. */
@@ -39,7 +40,8 @@ export async function aggregateInlineTranslations(
     false,
     settings.files.gtJson.parsingFlags,
     settings.parsingOptions,
-    skippedFiles
+    skippedFiles,
+    resolveExtractionCacheOptions(options, settings, true)
   );
 
   if (warnings.length > 0) {

@@ -9,6 +9,7 @@ import { createUpdates } from './parse.js';
 import { createInlineUpdates } from '../react/parse/createInlineUpdates.js';
 import { InlineLibrary, Libraries } from '../types/libraries.js';
 import { extractInlineFromProject } from './extractInline.js';
+import { resolveExtractionCacheOptions } from '../extraction/cache/extractionCache.js';
 import type { PrimaryInlineExtractor } from '@generaltranslation/vue-extractor/integration';
 
 // Types for programmatic validation API
@@ -27,7 +28,8 @@ export type ValidationResult = Record<string, ValidationMessage[]>;
 async function runValidation(
   settings: Options & Settings,
   pkg: InlineLibrary,
-  files?: string[]
+  files: string[] | undefined,
+  useExtractionCache: boolean
 ): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
   if (files && files.length > 0) {
     const extractPrimary: PrimaryInlineExtractor | undefined =
@@ -73,7 +75,11 @@ async function runValidation(
     pkg,
     true,
     settings.files.gtJson.parsingFlags,
-    settings.parsingOptions
+    settings.parsingOptions,
+    [],
+    useExtractionCache
+      ? resolveExtractionCacheOptions(settings, settings, false)
+      : undefined
   );
 }
 
@@ -115,7 +121,8 @@ export async function getValidateJson(
     | typeof Libraries.GT_VUE,
   files?: string[]
 ): Promise<ValidationResult> {
-  const { errors, warnings } = await runValidation(settings, pkg, files);
+  // A library call reads and writes no gt-lock.json.
+  const { errors, warnings } = await runValidation(settings, pkg, files, false);
 
   const result: ValidationResult = {};
 
@@ -150,7 +157,8 @@ export async function validateProject(
   const { updates, errors, warnings } = await runValidation(
     settings,
     pkg,
-    files
+    files,
+    true
   );
 
   if (warnings.length > 0) {

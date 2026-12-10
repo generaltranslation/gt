@@ -60,7 +60,8 @@ describe('aggregateInlineTranslations dictionary resolution', () => {
       {},
       {},
       // skippedFiles, which these calls do not collect
-      undefined
+      undefined,
+      expect.objectContaining({ write: true })
     );
     expect(findFilepath).not.toHaveBeenCalled();
   });
@@ -81,7 +82,8 @@ describe('aggregateInlineTranslations dictionary resolution', () => {
       {},
       {},
       // skippedFiles, which these calls do not collect
-      undefined
+      undefined,
+      expect.objectContaining({ write: true })
     );
     expect(findFilepath).not.toHaveBeenCalled();
   });
@@ -99,7 +101,8 @@ describe('aggregateInlineTranslations dictionary resolution', () => {
       {},
       {},
       // skippedFiles, which these calls do not collect
-      undefined
+      undefined,
+      expect.objectContaining({ write: true })
     );
   });
 });

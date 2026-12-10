@@ -1,0 +1,491 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+import type { Updates } from 'generaltranslation';
+import { createUpdates } from '../../../translation/parse.js';
+import { resetScan, scanFiles } from '../../../react/parse/scanFiles.js';
+import { Libraries } from '../../../types/libraries.js';
+import type { TranslateFlags } from '../../../types/index.js';
+import type {
+  ParsingConfigOptions,
+  ResolvedGTParsingFlags,
+} from '../../../types/parsing.js';
+import {
+  resolveExtractionCacheOptions,
+  type ExtractionCacheOptions,
+  type SourceContentLoader,
+} from '../extractionCache.js';
+
+const scanned: string[] = [];
+vi.mock('../../../react/parse/scanFiles.js', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../../../react/parse/scanFiles.js')>();
+  return {
+    ...actual,
+    scanFiles: vi.fn((files: readonly string[], context) => {
+      scanned.push(...files);
+      return actual.scanFiles(files, context);
+    }),
+  };
+});
+
+const i18nEntry = path.resolve(
+  import.meta.dirname,
+  '../../../../../i18n/src/index'
+);
+const parsingOptions: ParsingConfigOptions = { conditionNames: [] };
+const parsingFlags = {
+  autoderive: false,
+  includeSourceCodeContext: false,
+  enableAutoJsxInjection: false,
+} as ResolvedGTParsingFlags;
+const SRC = ['src/**/*.{ts,tsx}'];
+
+const tsconfig = (paths: Record<string, string[]> = {}) =>
+  JSON.stringify({
+    compilerOptions: {
+      strict: true,
+      jsx: 'preserve',
+      paths: { 'gt-*': ['./gt.d.ts'], '@/*': ['./src/*'], ...paths },
+    },
+    include: ['src', 'gt.d.ts'],
+  });
+
+const page = (body: string, imports = '') =>
+  `import { T, Derive, useGT, derive, msg } from 'gt-next';\n${imports}\nexport function Page() {\n  const t = useGT();\n  ${body}\n}\n`;
+
+/** A few dozen files covering what extraction reads within and across files. */
+const fixture: Record<string, string> = {
+  'gt.d.ts': `export * from '${i18nEntry}';\nimport type { GT } from '${i18nEntry}';\nexport declare function useGT(): GT;\nexport declare function getGT(): Promise<GT>;\nexport declare function T(props: Record<string, unknown>): unknown;\nexport declare function Derive(props: Record<string, unknown>): unknown;\n`,
+  'tsconfig.json': tsconfig(),
+  'src/types.ts': "export type Role = 'admin' | 'member';\n",
+  'src/derivePage.tsx': `import { useGT, derive } from 'gt-next';\nimport type { Role } from './types';\nexport function P({ role }: { role: Role }) {\n  const t = useGT();\n  return t\`Signed in as \${derive(role)}\`;\n}\n`,
+  'src/helper.ts': `import type { GT } from 'gt-next';\nexport function greet(t: GT, name: string) {\n  return t\`Hello, \${{ name }}!\`;\n}\n`,
+  'src/callerA.tsx': page(
+    "return greet(t, 'a');",
+    "import { greet } from './helper';"
+  ),
+  'src/callerC.tsx': page(
+    "return greet(t, 'c');",
+    "import { greet } from './helper';"
+  ),
+  'src/labels.ts':
+    "export function getSubject(kind: string) {\n  return kind === 'a' ? 'the boy' : 'the girl';\n}\n",
+  'src/tPage.tsx': page(
+    "return <T>Hello <Derive>{getSubject('a')}</Derive>, welcome.</T>;",
+    "import { getSubject } from '@/labels';"
+  ),
+  'src/ids1.tsx': page('return <T id="greeting">Hello there</T>;'),
+  'src/ids2.tsx': page('return <T id="greeting">Hello there</T>;'),
+  'src/review.tsx': page(
+    'return [<T requiresReview>Check this</T>, <T requiresReview={false}>No check</T>, t({ context: \'button\', maxChars: 10 })`Save`, <T context="menu" maxChars={12}>Open</T>];'
+  ),
+  'src/warn.tsx': page(
+    'return t`Value ${anything}`;',
+    'declare const anything: any;'
+  ),
+  'src/bad.tsx': page(
+    'return <T>{someVar}</T>;',
+    'declare const someVar: string;'
+  ),
+  'src/plain.ts': 'export const answer = 42;\n',
+  'src/a-same.tsx': page('return <T><b>Bold</b> text</T>;'),
+  'src/z-same.tsx': page('return <T><i>Bold</i> text</T>;'),
+  'src/msg.ts':
+    "import { msg } from 'gt-next';\nexport const m = msg`Registered message`;\n",
+  ...Object.fromEntries(
+    Array.from({ length: 16 }, (_, index) => [
+      `src/pages/p${String(index).padStart(2, '0')}.tsx`,
+      page(`return [<T>Page ${index}</T>, t\`Title ${index}\`];`),
+    ])
+  ),
+};
+
+let projectDir: string;
+const initialCwd = process.cwd();
+
+function write(file: string, code: string) {
+  const target = path.join(projectDir, file);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, code);
+}
+
+beforeAll(() => {
+  projectDir = fs.realpathSync(
+    fs.mkdtempSync(path.join(os.tmpdir(), 'gt-extraction-cache-'))
+  );
+  for (const [file, code] of Object.entries(fixture)) write(file, code);
+  process.chdir(projectDir);
+});
+
+afterAll(() => {
+  process.chdir(initialCwd);
+  fs.rmSync(projectDir, { recursive: true, force: true });
+});
+
+beforeEach(() => {
+  scanned.length = 0;
+});
+
+const lockPath = () => path.join(projectDir, 'gt-lock.json');
+
+/** What a GT project serves for the source GTJSON a run uploaded. */
+function servedContent(updates: Updates): SourceContentLoader {
+  const content = JSON.parse(
+    JSON.stringify(
+      Object.fromEntries(
+        updates.map((update) => [update.metadata.hash, update.source])
+      )
+    )
+  ) as Record<string, unknown>;
+  return async () => content;
+}
+
+async function run({
+  cache,
+  validate = false,
+  flags = parsingFlags,
+}: {
+  cache?: ExtractionCacheOptions;
+  validate?: boolean;
+  flags?: ResolvedGTParsingFlags;
+}) {
+  scanned.length = 0;
+  const result = await createUpdates(
+    { ignoreErrors: true } as TranslateFlags,
+    SRC,
+    undefined,
+    Libraries.GT_NEXT,
+    validate,
+    flags,
+    parsingOptions,
+    [],
+    cache
+  );
+  const files = [
+    ...new Set(
+      scanned.map((file) =>
+        path.relative(projectDir, file).split(path.sep).join('/')
+      )
+    ),
+  ].sort();
+  return { result, scanned: files };
+}
+
+/** The files a warm run reads with the parser: those that name a GT package. */
+const parsedFiles = (files: string[]) =>
+  files.filter((file) =>
+    fs.readFileSync(path.join(projectDir, file), 'utf8').includes('gt-next')
+  );
+
+/** Everything a run gives, in a form two runs compare by. */
+function normalize(result: Awaited<ReturnType<typeof createUpdates>>) {
+  return JSON.parse(
+    JSON.stringify({
+      updates: result.updates,
+      byHash: [...result.updates].sort((a, b) =>
+        String(a.metadata.hash).localeCompare(String(b.metadata.hash))
+      ),
+      errors: result.errors,
+      warnings: result.warnings,
+    })
+  );
+}
+
+describe('extraction cache', () => {
+  let previous: Updates = [];
+
+  /** Runs warm and cold over the project as it is now and compares them. */
+  async function expectWarmEqualsCold(
+    expectedScans: string[],
+    flags = parsingFlags
+  ) {
+    const cold = await run({ flags });
+    const warm = await run({
+      flags,
+      cache: { write: true, loadSourceContent: servedContent(previous) },
+    });
+    previous = warm.result.updates;
+    expect(normalize(warm.result)).toEqual(normalize(cold.result));
+    expect(warm.scanned).toEqual([...expectedScans].sort());
+    return warm;
+  }
+
+  it('a first run scans every file and matches a run without the cache', async () => {
+    const cold = await run({});
+    expect(cold.result.errors.length).toBeGreaterThan(0);
+    expect(cold.result.warnings.length).toBeGreaterThan(0);
+    expect(fs.existsSync(lockPath())).toBe(false);
+
+    const first = await run({ cache: { write: true } });
+    expect(normalize(first.result)).toEqual(normalize(cold.result));
+    expect(first.scanned).toContain('src/callerC.tsx');
+    previous = first.result.updates;
+    const lock = JSON.parse(fs.readFileSync(lockPath(), 'utf8'));
+    expect(lock.extractionCache.version).toBe(1);
+    expect(lock.extractionCache.files['src/bad.tsx']).toBeUndefined();
+    expect(lock.extractionCache.files['src/plain.ts']).toBeUndefined();
+    expect(lock.extractionCache.files['src/callerA.tsx'].imports).toEqual([
+      'gt.d.ts',
+      'src/helper.ts',
+    ]);
+  });
+
+  /**
+   * Files scanned on every run: one with an error, and one whose <T> has the
+   * hash of an earlier file's with other tags, whose source is never served.
+   */
+  const alwaysScanned = () => [
+    'src/bad.tsx',
+    ...(fs.existsSync(path.join(projectDir, 'src/a-same.tsx'))
+      ? ['src/z-same.tsx']
+      : []),
+  ];
+
+  it.each<[string, () => void, string[]]>([
+    ['nothing changed', () => {}, []],
+    [
+      'a helper file changed',
+      () =>
+        write(
+          'src/helper.ts',
+          fixture['src/helper.ts']!.replace('Hello', 'Welcome')
+        ),
+      ['src/helper.ts', 'src/callerA.tsx', 'src/callerC.tsx'],
+    ],
+    [
+      'a root changed',
+      () => write('src/pages/p01.tsx', page('return <T>Page one</T>;')),
+      ['src/pages/p01.tsx'],
+    ],
+    [
+      'the first caller of a shared helper was deleted',
+      () => fs.rmSync(path.join(projectDir, 'src/callerA.tsx')),
+      [],
+    ],
+    [
+      'a file was added',
+      () => write('src/pages/p99.tsx', page('return <T>New page</T>;')),
+      ['src/pages/p99.tsx'],
+    ],
+    [
+      'a file was renamed',
+      () =>
+        fs.renameSync(
+          path.join(projectDir, 'src/pages/p02.tsx'),
+          path.join(projectDir, 'src/pages/p02-renamed.tsx')
+        ),
+      ['src/pages/p02-renamed.tsx'],
+    ],
+    [
+      'a type in an imported file changed the derive() variants',
+      () => write('src/types.ts', "export type Role = 'admin' | 'owner';\n"),
+      ['src/derivePage.tsx'],
+    ],
+    [
+      'the file a JSX source was served from was deleted',
+      () => fs.rmSync(path.join(projectDir, 'src/a-same.tsx')),
+      ['src/z-same.tsx'],
+    ],
+    [
+      'a new file duplicates an id',
+      () =>
+        write('src/dup.tsx', page('return <T id="greeting">Different</T>;')),
+      ['src/dup.tsx'],
+    ],
+    [
+      // The duplicates were left out of the served content.
+      'the duplicate id was removed',
+      () => fs.rmSync(path.join(projectDir, 'src/dup.tsx')),
+      ['src/ids1.tsx', 'src/ids2.tsx'],
+    ],
+  ])('when %s, a warm run equals a cold run', async (_name, edit, scans) => {
+    edit();
+    await expectWarmEqualsCold([...scans, ...alwaysScanned()]);
+  });
+
+  it('rescans everything when tsconfig paths change', async () => {
+    write('tsconfig.json', tsconfig({ '~/*': ['./src/*'] }));
+    const warm = await expectWarmEqualsCold(
+      parsedFiles((await run({})).scanned)
+    );
+    expect(warm.scanned).toContain('src/pages/p00.tsx');
+  });
+
+  it('rescans everything when the parsing flags change', async () => {
+    const flags = { ...parsingFlags, autoderive: true };
+    const all = parsedFiles((await run({ flags })).scanned);
+    await expectWarmEqualsCold(all, flags);
+    await expectWarmEqualsCold(alwaysScanned(), flags);
+    await expectWarmEqualsCold(all);
+  });
+
+  it('scans the roots whose entries the served content lacks', async () => {
+    const page3 = previous.filter((update) =>
+      update.metadata.filePaths?.includes('src/pages/p03.tsx')
+    );
+    expect(page3.length).toBeGreaterThan(0);
+    const hashes = new Set(page3.map((update) => update.metadata.hash));
+    previous = previous.filter((update) => !hashes.has(update.metadata.hash));
+    await expectWarmEqualsCold([...alwaysScanned(), 'src/pages/p03.tsx']);
+  });
+
+  it('asks for the branch head when the recorded version lacks entries', async () => {
+    const versions: (string | undefined)[] = [];
+    const served = servedContent(previous);
+    write('src/pages/p04.tsx', page('return <T>Page four</T>;'));
+    await run({ cache: { write: true, loadSourceContent: served } });
+    const cold = await run({});
+    const warm = await run({
+      cache: {
+        write: true,
+        loadSourceContent: async (versionId) => {
+          versions.push(versionId);
+          return versionId ? {} : served(undefined);
+        },
+      },
+    });
+    expect(versions).toEqual([
+      JSON.parse(fs.readFileSync(lockPath(), 'utf8')).extractionCache
+        .sourceVersionId,
+      undefined,
+    ]);
+    expect(normalize(warm.result)).toEqual(normalize(cold.result));
+    expect(warm.scanned).toEqual([...alwaysScanned(), 'src/pages/p04.tsx']);
+    previous = warm.result.updates;
+  });
+
+  it('scans every root with entries when no content can be loaded', async () => {
+    const loader = vi.fn(async () => undefined);
+    const { files } = JSON.parse(fs.readFileSync(lockPath(), 'utf8'))
+      .extractionCache as { files: Record<string, { entries?: unknown[] }> };
+    const cold = await run({});
+    const warm = await run({
+      cache: { write: true, loadSourceContent: loader },
+    });
+    expect(normalize(warm.result)).toEqual(normalize(cold.result));
+    expect(warm.scanned).toEqual(
+      parsedFiles(cold.scanned).filter(
+        (file) => files[file]?.entries?.length !== 0
+      )
+    );
+    expect(loader).toHaveBeenCalledTimes(2);
+    previous = warm.result.updates;
+  });
+
+  it('validates offline with the same results as without the cache, and writes nothing on errors', async () => {
+    await run({
+      cache: { write: true, loadSourceContent: servedContent(previous) },
+    });
+    const lock = fs.readFileSync(lockPath(), 'utf8');
+    const cold = await run({ validate: true });
+    const warm = await run({ validate: true, cache: { write: true } });
+    expect(warm.result.errors).toEqual(cold.result.errors);
+    expect(warm.result.warnings).toEqual(cold.result.warnings);
+    expect(warm.result.updates.length).toBe(cold.result.updates.length);
+    expect(
+      warm.result.updates.map((update) => [
+        update.metadata.hash,
+        update.metadata.id,
+      ])
+    ).toEqual(
+      cold.result.updates.map((update) => [
+        update.metadata.hash,
+        update.metadata.id,
+      ])
+    );
+    // A record written by translate with a skipped-message warning is an error in validate.
+    expect(warm.scanned).toEqual(['src/bad.tsx', 'src/warn.tsx']);
+    expect(fs.readFileSync(lockPath(), 'utf8')).toBe(lock);
+  });
+
+  it('neither reads nor writes the cache without its options', async () => {
+    const lock = fs.readFileSync(lockPath(), 'utf8');
+    const result = await run({});
+    expect(result.scanned).toContain('src/pages/p00.tsx');
+    expect(fs.readFileSync(lockPath(), 'utf8')).toBe(lock);
+  });
+
+  it('is off with --no-extraction-cache and writes nothing under --dry-run', () => {
+    const settings = {
+      projectId: 'p',
+      apiKey: 'k',
+      baseUrl: 'https://api.example',
+      requiresReview: true,
+    } as unknown as Parameters<typeof resolveExtractionCacheOptions>[1];
+    expect(
+      resolveExtractionCacheOptions(
+        { extractionCache: false } as TranslateFlags,
+        settings,
+        true
+      )
+    ).toBeUndefined();
+    expect(
+      resolveExtractionCacheOptions({ dryRun: true }, settings, true)
+    ).toEqual({
+      write: false,
+      requiresReview: true,
+      loadSourceContent: expect.any(Function),
+    });
+    expect(
+      resolveExtractionCacheOptions({ check: true }, settings, false)
+    ).toEqual({ write: false, requiresReview: true });
+  });
+
+  it('is off when the code around each message is extracted', async () => {
+    const lock = fs.readFileSync(lockPath(), 'utf8');
+    const flags = { ...parsingFlags, includeSourceCodeContext: true };
+    const all = parsedFiles((await run({ flags })).scanned);
+    const warm = await run({ flags, cache: { write: true } });
+    expect(parsedFiles(warm.scanned)).toEqual(all);
+    expect(fs.readFileSync(lockPath(), 'utf8')).toBe(lock);
+  });
+});
+
+describe('scanFiles with isolated files', () => {
+  /** A scan result without the random ids of derive groups. */
+  const comparable = (result: Awaited<ReturnType<typeof scanFiles>>) =>
+    JSON.parse(
+      JSON.stringify(result, (key, value) =>
+        key === 'staticId' ? undefined : value
+      )
+    );
+  const context = {
+    pkg: Libraries.GT_NEXT,
+    validate: false,
+    parsingFlags,
+    parsingOptions,
+  };
+
+  it('gives each file the result it has when scanned alone', async () => {
+    write('src/callerA.tsx', fixture['src/callerA.tsx']!);
+    const callerA = path.join(projectDir, 'src/callerA.tsx');
+    const callerC = path.join(projectDir, 'src/callerC.tsx');
+    const isolated = { ...context, isolated: true };
+
+    resetScan();
+    const alone = await scanFiles([callerC], isolated);
+    expect(alone.updates.length).toBe(1);
+    expect(alone.crossFile).toBe(true);
+
+    resetScan();
+    await scanFiles([callerA], isolated);
+    expect(comparable(await scanFiles([callerC], isolated))).toEqual(
+      comparable(alone)
+    );
+
+    // Without isolation a thread reports a followed helper at its first caller only.
+    resetScan();
+    await scanFiles([callerA], context);
+    expect((await scanFiles([callerC], context)).updates).toEqual([]);
+  });
+});

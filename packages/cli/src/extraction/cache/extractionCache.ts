@@ -1,0 +1,537 @@
+import path from 'node:path';
+import chalk from 'chalk';
+import type { Updates } from 'generaltranslation';
+import { formatDiagnosticErrorDetails } from 'generaltranslation/diagnostics';
+import { hashSource } from 'generaltranslation/id';
+import { logger } from '../../console/logger.js';
+import {
+  EXTRACTION_CACHE_KEY,
+  readLockSection,
+  readLockfile,
+  writeLockSection,
+} from '../../fs/config/downloadedVersions.js';
+import { gtJsonVersionId } from '../../formats/files/gtJsonVersionId.js';
+import { PACKAGE_VERSION } from '../../generated/version.js';
+import { mayHaveTranslationEntryPoints } from '../../react/jsx/utils/getPathsAndAliases.js';
+import type { ScanContext, ScanResult } from '../../react/parse/scanFiles.js';
+import type { Settings, TranslateFlags } from '../../types/index.js';
+import {
+  GT_LIBRARIES_UPSTREAM,
+  type GTLibrary,
+} from '../../types/libraries.js';
+import type {
+  ParsingConfigOptions,
+  ResolvedGTParsingFlags,
+} from '../../types/parsing.js';
+import { createClients } from '../../utils/api.js';
+import { TEMPLATE_FILE_ID } from '../../utils/constants.js';
+import { calculateHashes } from '../postProcess.js';
+import {
+  ImportGraph,
+  SourceFiles,
+  computeFingerprint,
+  fromLockPath,
+  hashText,
+  toLockPath,
+  type FileImports,
+} from './cacheInputs.js';
+
+const CACHE_VERSION = 1;
+
+type DataFormat = Updates[number]['dataFormat'];
+const DATA_FORMATS: DataFormat[] = [
+  'JSX',
+  'MESSAGE_TREE',
+  'ICU',
+  'STRING',
+  'I18NEXT',
+];
+
+/** An update a file's scan gave: its hash, or the hash and what the hash does not determine. */
+type CachedEntry =
+  | string
+  | {
+      hash: string;
+      /** The derive group of the file the update belongs to. */
+      group?: number;
+      /** When not the scanned file's own path; null when the update had none. */
+      filePaths?: string[] | null;
+      metadata?: Record<string, unknown>;
+    };
+
+type FileRecord = Partial<FileImports> & {
+  hash: string;
+  /** Present on a file whose scan is cached: the updates it gave, in order. */
+  entries?: CachedEntry[];
+  /** Of the sources of `entries`, which a hash does not wholly determine. */
+  sources?: string;
+  /** Of the files the file imports, directly or not, with their hashes. */
+  closure?: string;
+  warnings?: string[];
+  /** The directory and colors the warnings were written with. */
+  warningsFor?: string;
+  /** A message skipped with a warning here is an error in `gt validate`. */
+  warningsFromTranslate?: true;
+};
+
+type ExtractionCacheSection = {
+  version: number;
+  fingerprint: string;
+  /** The version of the source GTJSON file the writing run gave. */
+  sourceVersionId?: string;
+  /** By lockfile path. */
+  files: Record<string, FileRecord>;
+};
+
+/** Reads the source GTJSON file the project serves: at a version, or the branch head. */
+export type SourceContentLoader = (
+  versionId: string | undefined
+) => Promise<Record<string, unknown> | undefined>;
+
+export type ExtractionCacheOptions = {
+  /** Whether the run may save what it extracted. */
+  write: boolean;
+  /** Where the content of cached entries comes from, when the command needs it. */
+  loadSourceContent?: SourceContentLoader;
+  /** The config's `requiresReview`, which the source version id depends on. */
+  requiresReview?: boolean;
+};
+
+/**
+ * The extraction cache options of a command, or undefined when the command
+ * runs with `--no-extraction-cache`.
+ */
+export function resolveExtractionCacheOptions(
+  options: Pick<TranslateFlags, 'extractionCache' | 'dryRun'> & {
+    check?: boolean;
+  },
+  settings: Settings,
+  needsContent: boolean
+): ExtractionCacheOptions | undefined {
+  if (options.extractionCache === false) return undefined;
+  return {
+    write: !options.dryRun && !options.check,
+    requiresReview: settings.requiresReview,
+    ...(needsContent && {
+      loadSourceContent: createSourceContentLoader(settings),
+    }),
+  };
+}
+
+function createSourceContentLoader(
+  settings: Settings
+): SourceContentLoader | undefined {
+  if (!settings.apiKey && !settings.userTokenProvider) return undefined;
+  const { project } = createClients(settings);
+  if (!project) return undefined;
+  return async (versionId) => {
+    const branchId = readLockfile(settings).data.branchId;
+    const response = await project.getFileContent(TEMPLATE_FILE_ID, {
+      ...(branchId && { branchId }),
+      ...(versionId && { versionId }),
+    });
+    if (typeof response.data !== 'string') return undefined;
+    const content: unknown = JSON.parse(response.data);
+    return content && typeof content === 'object' && !Array.isArray(content)
+      ? (content as Record<string, unknown>)
+      : undefined;
+  };
+}
+
+/**
+ * Keeps, in gt-lock.json, what extraction gave each source file, keyed by
+ * the hashes of the file and of the files it imports, so that a run scans
+ * only the files that changed. The lock holds entry hashes; their content is
+ * the project's source GTJSON file, and a file whose entries it lacks is
+ * scanned.
+ */
+export class ExtractionCache {
+  private readonly files = new SourceFiles();
+  private readonly graph: ImportGraph;
+  private readonly fingerprint: string;
+  private readonly previous: Record<string, FileRecord>;
+  private readonly previousVersionId: string | undefined;
+  private readonly next = new Map<string, FileRecord>();
+  private readonly checked = new Map<string, boolean>();
+  private readonly warningsFor = hashText(
+    JSON.stringify([process.cwd(), chalk.level])
+  );
+  private content: Promise<Record<string, unknown> | undefined> | undefined;
+
+  private constructor(
+    private readonly options: ExtractionCacheOptions,
+    private readonly validate: boolean,
+    settings: unknown,
+    parsingOptions: ParsingConfigOptions
+  ) {
+    this.graph = new ImportGraph(parsingOptions, this.files);
+    this.fingerprint = computeFingerprint(settings, this.files);
+    const section = readLockSection(EXTRACTION_CACHE_KEY) as
+      | Partial<ExtractionCacheSection>
+      | undefined;
+    const usable =
+      section?.version === CACHE_VERSION &&
+      section.fingerprint === this.fingerprint &&
+      !!section.files &&
+      typeof section.files === 'object';
+    this.previous = usable ? section.files! : {};
+    this.previousVersionId = usable ? section.sourceVersionId : undefined;
+  }
+
+  /**
+   * Opens the cache for one run, or gives undefined where extraction reads
+   * what the cache cannot key: the code around each message, and files
+   * that only auto JSX injection extracts from.
+   */
+  static open(
+    options: ExtractionCacheOptions,
+    pkg: GTLibrary,
+    validate: boolean,
+    parsingFlags: ResolvedGTParsingFlags,
+    parsingOptions: ParsingConfigOptions
+  ): ExtractionCache | undefined {
+    if (
+      parsingFlags.includeSourceCodeContext ||
+      parsingFlags.enableAutoJsxInjection
+    ) {
+      return undefined;
+    }
+    return new ExtractionCache(
+      options,
+      validate,
+      {
+        version: CACHE_VERSION,
+        cli: PACKAGE_VERSION,
+        pkg,
+        parsingFlags,
+        parsingOptions,
+      },
+      parsingOptions
+    );
+  }
+
+  /**
+   * The scan results of `files`, in file order: a cached file's from its
+   * record, the others' from `scan`, which gets them each scanned alone.
+   */
+  async extract(
+    files: readonly string[],
+    context: ScanContext,
+    scan: (files: readonly string[]) => Promise<ScanResult[]>
+  ): Promise<ScanResult[]> {
+    const fresh = files.filter((file) => {
+      const record = this.previous[toLockPath(file)];
+      return !!record?.entries && this.isFresh(file, record);
+    });
+    const content =
+      fresh.length && this.options.loadSourceContent && !this.validate
+        ? await this.loadContent(fresh)
+        : undefined;
+    const cached = new Map<string, ScanResult>();
+    for (const file of fresh) {
+      const result = this.replay(file, content);
+      if (result) cached.set(file, result);
+    }
+
+    const pkgs = GT_LIBRARIES_UPSTREAM[context.pkg];
+    const stale = files.filter((file) => {
+      if (cached.has(file)) return false;
+      const code = this.files.read(file)?.code;
+      // As scanFiles does, without reading the file again in a thread.
+      return code === undefined || mayHaveTranslationEntryPoints(code, pkgs);
+    });
+    const scanned = new Map<string, ScanResult>();
+    for (const [index, result] of (await scan(stale)).entries()) {
+      const file = stale[index]!;
+      await calculateHashes(result.updates);
+      this.record(file, result);
+      scanned.set(file, result);
+    }
+    for (const file of cached.keys()) this.carry(toLockPath(file));
+
+    logger.info(
+      `Extracted ${stale.length} of ${files.length} files (${cached.size} unchanged)`
+    );
+    return files.flatMap((file) => {
+      const result = cached.get(file) ?? scanned.get(file);
+      return result ? [result] : [];
+    });
+  }
+
+  /** Saves what this run extracted, with the source version of its `updates`, in gt-lock.json. */
+  write(updates: Updates): void {
+    const effectiveReview = new Map<string, boolean>();
+    for (const { metadata } of updates) {
+      if (!metadata.hash) continue;
+      effectiveReview.set(
+        metadata.hash,
+        (metadata.requiresReview ?? this.options.requiresReview) === true
+      );
+    }
+    const hashes = [...effectiveReview.keys()].sort();
+    const section: ExtractionCacheSection = {
+      version: CACHE_VERSION,
+      fingerprint: this.fingerprint,
+      sourceVersionId: gtJsonVersionId(
+        hashes,
+        hashes.filter((hash) => effectiveReview.get(hash))
+      ),
+      files: Object.fromEntries(
+        [...this.next.entries()].sort(([a], [b]) => (a < b ? -1 : 1))
+      ),
+    };
+    writeLockSection(EXTRACTION_CACHE_KEY, section);
+  }
+
+  /** Whether a cached file and every file it imports are as when it was scanned. */
+  private isFresh(file: string, record: FileRecord): boolean {
+    if (record.warnings?.length) {
+      if (record.warningsFor !== this.warningsFor) return false;
+      if (this.validate && record.warningsFromTranslate) return false;
+    }
+    if (record.closure === undefined) {
+      return this.files.read(file)?.hash === record.hash;
+    }
+    const closure = this.closureOf(toLockPath(file), this.previous);
+    return (
+      closure !== undefined &&
+      closure.every((key) => this.isUnchanged(key)) &&
+      closureKey(closure, this.files) === record.closure
+    );
+  }
+
+  /** Whether a file's record matches the file and what its imports resolve to now. */
+  private isUnchanged(key: string): boolean {
+    let unchanged = this.checked.get(key);
+    if (unchanged === undefined) {
+      const record = this.previous[key];
+      const file = fromLockPath(key);
+      unchanged =
+        !!record &&
+        this.files.read(file)?.hash === record.hash &&
+        this.graph.shadowsOf(record.imports ?? []) === record.shadows &&
+        this.graph.stillUnresolved(file, record.unresolved ?? []);
+      this.checked.set(key, unchanged);
+    }
+    return unchanged;
+  }
+
+  /** `key` and the files it imports, directly or not, by their `records`; undefined if one has none. */
+  private closureOf(
+    key: string,
+    records: Record<string, FileRecord> | Map<string, FileRecord>
+  ): string[] | undefined {
+    const get = (file: string) =>
+      records instanceof Map ? records.get(file) : records[file];
+    const closure = new Set([key]);
+    for (const file of closure) {
+      const record = get(file);
+      if (!record) return undefined;
+      for (const imported of record.imports ?? []) closure.add(imported);
+    }
+    return [...closure].sort();
+  }
+
+  /** Loads the content of the source GTJSON file once, at the recorded version or else the branch head. */
+  private loadContent(
+    fresh: readonly string[]
+  ): Promise<Record<string, unknown> | undefined> {
+    const load = this.options.loadSourceContent!;
+    this.content ??= (async () => {
+      const needed = fresh.flatMap(
+        (file) => this.previous[toLockPath(file)]?.entries?.map(entryHash) ?? []
+      );
+      const tryLoad = async (versionId: string | undefined) => {
+        try {
+          return await load(versionId);
+        } catch (error) {
+          logger.debug(
+            `The extraction cache could not load the source content: ${formatDiagnosticErrorDetails(error)}`
+          );
+          return undefined;
+        }
+      };
+      const atVersion = this.previousVersionId
+        ? await tryLoad(this.previousVersionId)
+        : undefined;
+      if (atVersion && needed.every((hash) => hash in atVersion)) {
+        return atVersion;
+      }
+      const head = await tryLoad(undefined);
+      return atVersion || head ? { ...head, ...atVersion } : undefined;
+    })();
+    return this.content;
+  }
+
+  /** A cached file's scan result, or undefined when `content` cannot give its entries. */
+  private replay(
+    file: string,
+    content: Record<string, unknown> | undefined
+  ): ScanResult | undefined {
+    const record = this.previous[toLockPath(file)]!;
+    const ownPaths = [path.relative(process.cwd(), file)];
+    const groups = `derive-temp-id-${toLockPath(file)}-`;
+    const updates: Updates = [];
+    for (const entry of record.entries!) {
+      const {
+        hash,
+        group,
+        filePaths = ownPaths,
+        metadata: fields = {},
+      } = typeof entry === 'string' ? { hash: entry } : entry;
+      const metadata = {
+        ...(filePaths && { filePaths }),
+        ...fields,
+        ...(group !== undefined && { staticId: `${groups}${group}` }),
+        hash,
+      };
+      if (this.validate) {
+        // Validation reads only hashes and ids, so it needs no content.
+        updates.push({ dataFormat: 'JSX', source: null, metadata });
+        continue;
+      }
+      const source = content?.[hash];
+      if (source === undefined) return undefined;
+      const dataFormat = DATA_FORMATS.find(
+        (format) =>
+          hashSource({
+            source: source as never,
+            ...(typeof fields.context === 'string' && {
+              context: fields.context,
+            }),
+            ...(typeof fields.maxChars === 'number' && {
+              maxChars: fields.maxChars,
+            }),
+            ...(fields.requiresReview === true && { requiresReview: true }),
+            dataFormat: format,
+          }) === hash
+      );
+      if (!dataFormat) return undefined;
+      updates.push({ dataFormat, source, metadata } as Updates[number]);
+    }
+    if (
+      !this.validate &&
+      sourcesKey(updates.map((update) => update.source)) !== record.sources
+    ) {
+      return undefined;
+    }
+    return {
+      updates,
+      errors: [],
+      warnings: record.warnings ?? [],
+      skippedFiles: [],
+      parseErrors: [],
+      crossFile: !!record.closure,
+    };
+  }
+
+  /** Records a file's fresh scan, unless it failed, so a later run can reuse it. */
+  private record(file: string, result: ScanResult): void {
+    const key = toLockPath(file);
+    const hash = this.files.read(file)?.hash;
+    if (
+      !hash ||
+      result.errors.length ||
+      result.parseErrors.length ||
+      result.skippedFiles.length
+    ) {
+      return;
+    }
+    const ownPaths = JSON.stringify([path.relative(process.cwd(), file)]);
+    const groups = new Map<string, number>();
+    const entries = result.updates.map((update): CachedEntry => {
+      const {
+        hash: entryHash,
+        staticId,
+        filePaths,
+        ...fields
+      } = update.metadata;
+      const metadata = Object.fromEntries(
+        Object.entries(fields).filter(([, value]) => value !== undefined)
+      );
+      let group: number | undefined;
+      if (staticId) {
+        group = groups.get(staticId) ?? groups.size;
+        groups.set(staticId, group);
+      }
+      const entry = {
+        ...(group !== undefined && { group }),
+        ...(JSON.stringify(filePaths) !== ownPaths && {
+          filePaths: filePaths ?? null,
+        }),
+        ...(Object.keys(metadata).length && { metadata }),
+      };
+      return Object.keys(entry).length
+        ? { hash: entryHash!, ...entry }
+        : entryHash!;
+    });
+    const closure = result.crossFile ? this.trackImports(key) : undefined;
+    if (result.crossFile && !closure) return;
+    this.merge(key, {
+      hash,
+      entries,
+      sources: sourcesKey(result.updates.map((update) => update.source)),
+      ...(closure && { closure }),
+      ...(result.warnings.length && {
+        warnings: result.warnings,
+        warningsFor: this.warningsFor,
+        ...(!this.validate && { warningsFromTranslate: true as const }),
+      }),
+    });
+  }
+
+  /** Records the imports of `key` and of the files it imports, and gives the key of that closure. */
+  private trackImports(key: string): string | undefined {
+    const queue = [key];
+    for (const file of queue) {
+      if (this.next.get(file)?.imports) continue;
+      const hash = this.files.read(fromLockPath(file))?.hash;
+      const imports = this.graph.importsOf(fromLockPath(file));
+      if (!hash || !imports) return undefined;
+      this.merge(file, {
+        hash,
+        imports: imports.imports,
+        ...(imports.unresolved.length && { unresolved: imports.unresolved }),
+        ...(imports.shadows && { shadows: imports.shadows }),
+      });
+      queue.push(...imports.imports);
+    }
+    const closure = this.closureOf(key, this.next);
+    return closure && closureKey(closure, this.files);
+  }
+
+  /** Keeps a cached file's record, and the records of the files it imports, under what this run found. */
+  private carry(key: string): void {
+    this.next.set(key, { ...this.previous[key]!, ...this.next.get(key) });
+    for (const file of this.closureOf(key, this.previous) ?? []) {
+      if (file === key || this.next.get(file)?.imports) continue;
+      const { hash, imports, unresolved, shadows } = this.previous[file]!;
+      this.merge(file, {
+        hash,
+        ...(imports && { imports }),
+        ...(unresolved && { unresolved }),
+        ...(shadows && { shadows }),
+      });
+    }
+  }
+
+  private merge(key: string, record: FileRecord): void {
+    this.next.set(key, { ...this.next.get(key), ...record });
+  }
+}
+
+function entryHash(entry: CachedEntry): string {
+  return typeof entry === 'string' ? entry : entry.hash;
+}
+
+function sourcesKey(sources: readonly unknown[]): string {
+  return hashText(JSON.stringify(sources));
+}
+
+function closureKey(closure: readonly string[], files: SourceFiles): string {
+  return hashText(
+    JSON.stringify(
+      closure.map((key) => [key, files.read(fromLockPath(key))?.hash ?? null])
+    )
+  );
+}

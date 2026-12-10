@@ -51,6 +51,8 @@ export type Options = {
   experimentalLocalizeRelativeAssets?: boolean;
   experimentalAddHeaderAnchorIds?: AdditionalOptions['experimentalAddHeaderAnchorIds'];
   docsImportRewrites?: AdditionalOptions['docsImportRewrites'];
+  /** False with --no-extraction-cache. */
+  extractionCache?: boolean;
 };
 
 export type MintlifyOptions = InferInput<typeof MintlifyOptionsSchema>;
@@ -91,6 +93,8 @@ export type TranslateFlags = SharedFlags & {
   excludeStaticUrls?: string[];
   excludeStaticImports?: string[];
   docsImportRewrites?: AdditionalOptions['docsImportRewrites'];
+  /** False with --no-extraction-cache. */
+  extractionCache?: boolean;
 };
 
 export type WrapOptions = {

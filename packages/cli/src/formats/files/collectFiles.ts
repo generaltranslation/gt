@@ -8,7 +8,7 @@ import { invalidConfigurationError } from '../../console/index.js';
 import { aggregateFiles } from './aggregateFiles.js';
 import { aggregateInlineTranslations } from '../../translation/stage.js';
 import type { FileToUpload, Updates } from 'generaltranslation';
-import { hashStringSync } from '../../utils/hash.js';
+import { gtJsonVersionId } from './gtJsonVersionId.js';
 import { TEMPLATE_FILE_NAME, TEMPLATE_FILE_ID } from '../../utils/constants.js';
 import {
   isInlineLibrary,
@@ -94,21 +94,13 @@ export async function collectFiles(
       reactComponents = updates.length;
       // Version identity includes which components effectively require
       // review, so config-only review changes produce a new source version.
-      // When nothing requires review this reduces to the legacy key-only
-      // hash, keeping existing projects' version IDs stable.
       const sortedKeys = Object.keys(fileData).sort();
       const reviewRequiredKeys = sortedKeys.filter(
         (key) =>
           (fileMetadata[key] as { requires_review?: boolean })
             ?.requires_review === true
       );
-      const versionId = reviewRequiredKeys.length
-        ? hashStringSync(
-            JSON.stringify(sortedKeys) +
-              '\u0000requiresReview\u0000' +
-              JSON.stringify(reviewRequiredKeys)
-          )
-        : hashStringSync(JSON.stringify(sortedKeys));
+      const versionId = gtJsonVersionId(sortedKeys, reviewRequiredKeys);
       files.push({
         fileName: TEMPLATE_FILE_NAME,
         content: JSON.stringify(fileData),

@@ -20,6 +20,10 @@ import {
 } from '../types/libraries.js';
 import { extractInlineFromProject } from './extractInline.js';
 import type { PrimaryInlineExtractor } from '@generaltranslation/vue-extractor/integration';
+import {
+  ExtractionCache,
+  type ExtractionCacheOptions,
+} from '../extraction/cache/extractionCache.js';
 
 /**
  * Searches for gt-react or gt-next dictionary files and creates updates for them,
@@ -39,8 +43,21 @@ export async function createUpdates(
   parsingFlags: ResolvedGTParsingFlags,
   parsingOptions: ParsingConfigOptions,
   /** Receives each file the scan could not fully read. */
-  skippedFiles: string[] = []
+  skippedFiles: string[] = [],
+  /** Reuses and saves extraction results in gt-lock.json; without it every file is scanned. */
+  extractionCache?: ExtractionCacheOptions
 ): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
+  // Only the JavaScript extractor below reads and writes the cache.
+  const cache =
+    extractionCache && pkg !== Libraries.GT_VUE && !isPythonLibrary(pkg)
+      ? ExtractionCache.open(
+          extractionCache,
+          pkg,
+          validate,
+          parsingFlags,
+          parsingOptions
+        )
+      : undefined;
   let updates: Updates = [];
   let errors: string[] = [];
   let warnings: string[] = [];
@@ -101,7 +118,8 @@ export async function createUpdates(
                 primaryPatterns,
                 parsingFlags,
                 parsingOptions,
-                skippedFiles
+                skippedFiles,
+                cache
               );
   const {
     updates: newUpdates,
@@ -172,6 +190,15 @@ export async function createUpdates(
   updates = updates.filter(
     (update) => !update.metadata.id || !duplicateIds.has(update.metadata.id)
   );
+
+  // A run that exits on its errors saves nothing.
+  if (
+    cache &&
+    extractionCache?.write &&
+    (errors.length === 0 || (!validate && options.ignoreErrors))
+  ) {
+    cache.write(updates);
+  }
 
   return { updates, errors, warnings };
 }
