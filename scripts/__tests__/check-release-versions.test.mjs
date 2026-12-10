@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
-  isVersionCurrentForLatest,
   parseRemoteTagTargets,
   run,
   validateReleaseVersions,
@@ -73,20 +72,6 @@ function createMockFetch(packagesByName) {
     };
   };
 }
-
-describe('isVersionCurrentForLatest', () => {
-  test('returns true when version equals or exceeds npm latest', () => {
-    expect(isVersionCurrentForLatest('2.28.7', '2.28.7')).toBe(true);
-    expect(isVersionCurrentForLatest('2.28.7', '2.28.6')).toBe(true);
-  });
-
-  test('returns false when superseded, missing latest, or prerelease mismatch', () => {
-    expect(isVersionCurrentForLatest('2.28.6', '2.28.7')).toBe(false);
-    expect(isVersionCurrentForLatest('2.28.7', '')).toBe(false);
-    expect(isVersionCurrentForLatest('2.28.7', undefined)).toBe(false);
-    expect(isVersionCurrentForLatest('2.28.7-next.0', '2.28.6')).toBe(false);
-  });
-});
 
 describe('parseRemoteTagTargets', () => {
   test('prefers peeled annotated tag SHAs over tag object SHAs', () => {

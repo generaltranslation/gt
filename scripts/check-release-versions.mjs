@@ -8,12 +8,12 @@ function runGit(args, cwd) {
   return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 }
 
-export function parseStableVersion(version) {
+function parseStableVersion(version) {
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
   return match?.slice(1).map(Number);
 }
 
-export function compareVersions(left, right) {
+function compareVersions(left, right) {
   const leftParts = parseStableVersion(left);
   const rightParts = parseStableVersion(right);
 
@@ -25,13 +25,6 @@ export function compareVersions(left, right) {
     }
   }
   return 0;
-}
-
-export function isVersionCurrentForLatest(version, latest) {
-  if (!latest) return false;
-  const comparison = compareVersions(version, latest);
-  if (comparison !== undefined) return comparison >= 0;
-  return version === latest;
 }
 
 export function parseRemoteTagTargets(output) {
@@ -57,7 +50,7 @@ export function parseRemoteTagTargets(output) {
   return targets;
 }
 
-export function findTagsPointingAtCommit(
+function findTagsPointingAtCommit(
   headSha,
   candidateTags,
   { cwd = process.cwd(), remote = 'origin', git = runGit } = {}
