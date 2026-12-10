@@ -177,7 +177,8 @@ jobs:
 
           if [ -n "$published_packages" ] && echo "$published_packages" | jq -e 'any(.[]; .name == "gt")' > /dev/null; then
             echo "should_release_bin=true" >> $GITHUB_OUTPUT
-          elif is_current_latest && npm view "gt@${version}" version > /dev/null 2>&1 && ! binaries_uploaded; then
+          # Recover npm's latest only, so a dist-tag that was moved back also holds the latest binaries back.
+          elif [ "$version" = "$latest_version" ] && ! binaries_uploaded; then
             # A previous run published gt but failed before its binaries
             # reached R2; finish it on this run.
             echo "should_release_bin=true" >> $GITHUB_OUTPUT
@@ -300,7 +301,8 @@ jobs:
 
           if [ -n "$published_packages" ] && echo "$published_packages" | jq -e 'any(.[]; .name == "gtx-cli")' > /dev/null; then
             echo "should_release_bin=true" >> $GITHUB_OUTPUT
-          elif is_current_latest && npm view "gtx-cli@${version}" version > /dev/null 2>&1 && ! binaries_uploaded; then
+          # Recover npm's latest only, so a dist-tag that was moved back also holds the latest binaries back.
+          elif [ "$version" = "$latest_version" ] && ! binaries_uploaded; then
             # A previous run published gtx-cli but failed before its binaries
             # reached R2; finish it on this run.
             echo "should_release_bin=true" >> $GITHUB_OUTPUT
