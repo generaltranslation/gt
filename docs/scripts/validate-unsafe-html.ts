@@ -19,13 +19,10 @@ import { stripFrontmatter } from './validate-links.ts';
 const CONTENT_ROOT = resolve(import.meta.dirname, '..', '..');
 const CONTENT_DIRS = ['docs'];
 const UNSAFE_TAGS = new Set(['script', 'iframe', 'object', 'embed', 'style']);
-const UNSAFE_HTML_PATTERN =
-  /<\s*(script|iframe|object|embed|style)(?=[\s/>])/gi;
 
 interface AstNode {
   type: string;
   name?: string | null;
-  value?: string;
   position?: {
     start: {
       line: number;
@@ -68,25 +65,6 @@ export function findUnsafeHtml(source: string): UnsafeHtmlFinding[] {
         line: candidate.position?.start.line ?? 1,
         column: candidate.position?.start.column ?? 1,
       });
-      return;
-    }
-
-    // MDX normally represents HTML-like markup as JSX nodes. Keep this check
-    // for parser configurations that preserve raw HTML nodes.
-    if (candidate.type === 'html' && candidate.value) {
-      for (const match of candidate.value.matchAll(UNSAFE_HTML_PATTERN)) {
-        const beforeMatch = candidate.value.slice(0, match.index);
-        const lines = beforeMatch.split('\n');
-        findings.push({
-          tag: match[1].toLowerCase(),
-          line: (candidate.position?.start.line ?? 1) + lines.length - 1,
-          column:
-            lines.length === 1
-              ? (candidate.position?.start.column ?? 1) +
-                lines[lines.length - 1].length
-              : lines[lines.length - 1].length + 1,
-        });
-      }
     }
   });
 

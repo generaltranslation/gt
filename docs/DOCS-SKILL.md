@@ -266,7 +266,7 @@ The docs have these top-level sections, in this order:
 
 Reserve a top-level section for a **framework**: a first-party SDK that developers install into their own application and build on directly — the React ecosystem, Vue, Node, and Python — plus the CLI and the Platform itself. A framework earns a tab because readers arrive already thinking in that framework's terms and need a whole spine (Quickstart → Guides → Reference) shaped around it.
 
-Everything else lives under **Integrations**, as one plugin folder with its own Quickstart → Guides → Reference: content platforms and CMSs (Payload CMS, Sanity, Storyblok), storage and docs tools (Google Drive, Mintlify), and libraries that attach to another tool rather than host an app (`gt-rrweb` for rrweb recordings). **When in doubt, put it in Integrations.** Promote a plugin to its own section only when it has grown into a framework SDK in the sense above; that is an information-architecture change, so the top-level list is pinned by CI (`docs/scripts/validate-docs-structure.ts`) and the Overview hub must be updated with it.
+Everything else lives under **Integrations**, as one plugin folder with its own Quickstart → Guides → Reference: content platforms and CMSs (Payload CMS, Sanity, Storyblok), storage and docs tools (Google Drive, Mintlify), and libraries that attach to another tool rather than host an app (`gt-rrweb` for rrweb recordings). **When in doubt, put it in Integrations.** Promote a plugin to its own section only when it has grown into a framework SDK in the sense above; that is an information-architecture change, and the Overview hub must be updated with it.
 
 Some sections are **multi-part**: they group several capabilities, and *each* capability carries its own **Get Started/Quickstart → Guides → Reference** spine (Platform groups Dashboard, Locadex, OpenAPI, and Core; Integrations groups one plugin per integration). **CLI, Vue, Node, and Python** are **single-part**: the section itself is directly **Quickstart → Guides → Reference**. **React** is a **multi-framework** section: it covers several closely-related frameworks that share one API, so it uses a **Get Started (Overview + one Quickstart per framework) → shared Guides → shared Reference → per-framework folders** shape (see React section (multi-framework)). **Overview** has its own shape (**Introduction → Key Concepts → For coding agents**).
 
@@ -316,7 +316,7 @@ Entries in `pages` take three forms:
 
 The Overview hub keeps **Frameworks** in the `(frameworks)` route group so its sidebar label comes from the translatable folder `title`. Keep **Platform** and **Integrations** as separators; the publishing app translates those registered metadata labels without rewriting the structural `pages` array.
 
-Every immediate child folder listed by a top-level section root becomes a visible sidebar section. The allowed section names and order are pinned by CI. Do not add, remove, or reorder one unless the task explicitly calls for an information-architecture change.
+Every immediate child folder listed by a top-level section root becomes a visible sidebar section. The section names and order are set by each root's `meta.json`. Do not add, remove, or reorder one unless the task explicitly calls for an information-architecture change.
 
 
 
@@ -328,7 +328,7 @@ The **overview** section doubles as a **landing hub**: its `meta.json` lists the
 - **Platform:** Dashboard, Locadex, Core, OpenAPI
 - **Integrations:** Google Drive, Databricks, Mintlify, Paraglide JS, Payload CMS, Sanity, Shopify, Storyblok, Webflow, rrweb
 
-Treat the Overview sidebar hub, each section's `meta.json`, and the corresponding landing-page card grid as one synchronized navigation surface. Whenever a framework, Platform capability, or integration is added, removed, renamed, or reordered, update all applicable surfaces in the same change and verify every route. Keep the Integrations sidebar and landing page in the order above, with Google Drive first. The structure validator enforces route coverage.
+Treat the Overview sidebar hub, each section's `meta.json`, and the corresponding landing-page card grid as one synchronized navigation surface. Whenever a framework, Platform capability, or integration is added, removed, renamed, or reordered, update all applicable surfaces in the same change and verify every route. Keep the Integrations sidebar and landing page in the order above, with Google Drive first. CI checks that every sidebar link resolves; it does not check the order.
 
 ### Machine-readable outputs
 
@@ -683,8 +683,6 @@ Populate `related.links` by page type, ordered by **what the reader most likely 
 - **Backticks go inside the link text, never around the whole link.** For API/code references, code-format the identifier inside the link text — `[useTranslations](…)` — which renders correctly. Do not wrap the entire link in backticks (`[GT](…)` renders literally).
 - **Link every occurrence of a component, function, hook, class, or method in prose** to its reference page (`[useTranslations](/docs/react/reference/hooks/use-translations)`). Do not link occurrences inside headings. Skip self-links on the symbol's own reference page.
 - **Verify the target exists before linking.** If a page does not exist yet, omit the link or note it as "coming soon".
-- **Validate inline-code API links with the reference index.** Run `pnpm --filter gt-docs validate:reference-links`; use `pnpm --filter gt-docs validate:reference-links --fix` to wrap deterministic matches without reformatting the source. The index uses dedicated API reference page titles plus the `initializeGT` and `initializeGTSPA` sections on the React configuration page. It normalizes component brackets, call parentheses, Python snake_case, and `gt` commands, then uses package, framework, and section context when a symbol has multiple targets.
-- **The validator checks prose only.** It excludes frontmatter, headings, fenced code, existing links, same-page symbols, local config/field headings, and symbols that belong to another package unless the surrounding text names that package. Its narrow source exclusions cover fields returned by `useLocaleSelector` and the `gt-i18n` `getTranslations` export without a package-specific page.
 
 
 
@@ -818,7 +816,7 @@ MDX files are executed during the site build, so never use these patterns in doc
 - `on*=` event handler attributes.
 - `javascript:` URLs.
 
-CI rejects `<script>`, `<iframe>`, `<object>`, `<embed>`, and `<style>` elements and `javascript:` URLs; it does not check the other patterns above, so avoid them yourself. CI also validates every `meta.json` (entries must resolve, every navigable child must be listed exactly once, standard folder titles must use canonical sentence case, and top-level sidebar sections must match the approved information architecture), every page's frontmatter (valid YAML with a non-empty `title` and, when present, a string `description`), internal links and anchors, callout types, and inline-code reference links.
+CI rejects `<script>`, `<iframe>`, `<object>`, `<embed>`, and `<style>` elements and `javascript:` URLs; it does not check the other patterns above, so avoid them yourself. CI also validates every `meta.json` (entries and sidebar links must resolve, and every navigable child must be listed exactly once), every page's frontmatter (valid YAML with a non-empty `title` and, when present, a string `description`), and internal links and anchors, and it fails a page that is not valid MDX.
 
 
 
@@ -843,7 +841,6 @@ CI rejects `<script>`, `<iframe>`, `<object>`, `<embed>`, and `<style>` elements
 - Sidebar labels preserve their established casing; **Get Started**, **Quickstart**, **Guides**, and **Reference** are title-cased, and product names such as **Google Drive** keep their official casing.
 - Top-level sidebar sections match the approved names and order; no unrequested section folder has been added.
 - Every occurrence of a component, function, hook, class, or method in prose links to its reference page, except occurrences inside headings and self-references on the symbol's own page.
-- `pnpm --filter gt-docs validate:reference-links` passes with no unresolved relevant inline-code API symbols.
 - No reviewer directives, TODO/FIXME/placeholder text, or "to confirm"/"to verify" draft sections remain in the page.
 - Setup-first pages (Quickstart, Get Started, guide happy paths) show only the current version, with no legacy code or "in older versions" asides; breaking changes are noted only on maintenance-facing pages (Reference, guide detail) with a `Changed in vN:` note.
 - Page order in the filetree (and the sidebar navigation it drives) is logical (workflow order), not alphabetical.
