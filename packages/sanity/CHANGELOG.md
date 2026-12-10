@@ -1,5 +1,11 @@
 # gt-sanity
 
+## 4.1.0
+
+### Minor Changes
+
+- [#3274](https://github.com/generaltranslation/gt/pull/3274) [`a1be5fc`](https://github.com/generaltranslation/gt/commit/a1be5fc4cf4b23b4f6e614dcfbdf5f502a7ebb69) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - `ignoreFields` no longer resets a field to the source document's value when importing over an existing translation: the translated document keeps the value it has, and the source's value is copied only where it has none, such as on a new translation or a newly added block. The new `preserveFields` option keeps the previous behavior and copies the source's value on every import.
+
 ## 4.0.41
 
 ### Patch Changes
