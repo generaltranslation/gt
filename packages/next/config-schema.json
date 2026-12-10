@@ -2249,8 +2249,6 @@
     },
     "TransformationFormat": {
       "enum": [
-        "GTJSON",
-        "gtjson",
         "JSON",
         "json",
         "YAML",
@@ -2275,8 +2273,6 @@
         "twilio_content_json",
         "LOTTIE",
         "lottie",
-        "SVG",
-        "svg",
         "XCSTRINGS",
         "xcstrings",
         "DOT_STRINGS",
@@ -2293,8 +2289,6 @@
         "png",
         "JPEG",
         "jpeg",
-        "MP4",
-        "mp4",
         "WEBP",
         "webp",
         "TIFF",
@@ -2304,13 +2298,7 @@
         "AVIF",
         "avif",
         "HEIC",
-        "heic",
-        "GIF",
-        "gif",
-        "MP3",
-        "mp3",
-        "WEBM",
-        "webm"
+        "heic"
       ],
       "type": "string",
       "description": "File format to write translations in, when it differs from the source format"
