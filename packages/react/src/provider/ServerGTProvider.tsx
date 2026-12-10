@@ -6,7 +6,17 @@ import { InternalGTProvider } from '@generaltranslation/react-core/components';
 import { useRef } from 'react';
 import type { SharedGTProviderProps } from './GTProviderProps';
 
-/** Reads only its provider's translations: the shared server cache holds what any request loaded, which the browser hydrates without. */
+/**
+ * Reads only its provider's translations, without the base store's fallback to
+ * the shared translations cache. On the server that cache holds every
+ * translation any request loaded, while the browser's holds only what its
+ * providers were sent. For example, gt-next's
+ * `<GTProvider disableProviderStreaming>` sends client components none of the
+ * locale's translations, but server components still load all of them into
+ * the cache. With the fallback, a client component outside every `<GTSegment>`
+ * would render translated on the server and as source text in the browser,
+ * and fail to hydrate.
+ */
 class ServerI18nStore extends I18nStore {
   getTranslateSnapshot: I18nStore['getTranslateSnapshot'] = (
     lookup,
