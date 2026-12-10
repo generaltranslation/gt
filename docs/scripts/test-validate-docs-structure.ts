@@ -1,0 +1,128 @@
+import { resolve } from 'node:path';
+
+import {
+  collectDocsFiles,
+  validateDocsStructure,
+  type StructureFinding,
+} from './validate-docs-structure.ts';
+
+const DOCS_ROOT = resolve(import.meta.dirname, '..', 'en-US');
+
+let passed = 0;
+let failed = 0;
+
+function assertEqual<T>(actual: T, expected: T, message: string): void {
+  if (actual === expected) {
+    passed++;
+    console.log(`  ✅ ${message}`);
+  } else {
+    failed++;
+    console.log(`  ❌ ${message}`);
+    console.log(`     Expected: ${JSON.stringify(expected)}`);
+    console.log(`     Actual:   ${JSON.stringify(actual)}`);
+  }
+}
+
+function hasFinding(
+  findings: readonly StructureFinding[],
+  file: string,
+  message: string
+): boolean {
+  return findings.some(
+    (finding) => finding.file === file && finding.message.includes(message)
+  );
+}
+
+function replaceMeta(
+  files: ReadonlyMap<string, string>,
+  path: string,
+  update: (meta: Record<string, unknown>) => void
+): Map<string, string> {
+  const copy = new Map(files);
+  const parsed: unknown = JSON.parse(copy.get(path) ?? '');
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new TypeError(`${path} must contain a JSON object.`);
+  }
+  update(parsed as Record<string, unknown>);
+  copy.set(path, JSON.stringify(parsed));
+  return copy;
+}
+
+console.log('\nDocumentation structure validator\n');
+
+const repositoryFiles = collectDocsFiles(DOCS_ROOT);
+
+const staleEntry = replaceMeta(
+  repositoryFiles,
+  'node/guides/meta.json',
+  (meta) => {
+    (meta.pages as string[]).push('./missing-page');
+  }
+);
+assertEqual(
+  hasFinding(
+    validateDocsStructure(staleEntry),
+    'node/guides/meta.json',
+    'Pages entry "./missing-page" does not resolve'
+  ),
+  true,
+  'rejects an unresolved pages entry'
+);
+
+const unlistedPage = new Map(repositoryFiles);
+unlistedPage.set('node/guides/unlisted.mdx', '');
+assertEqual(
+  hasFinding(
+    validateDocsStructure(unlistedPage),
+    'node/guides/meta.json',
+    'Navigable child "./unlisted" is missing from pages'
+  ),
+  true,
+  'rejects a page omitted from folder metadata'
+);
+
+assertEqual(
+  hasFinding(
+    validateDocsStructure(repositoryFiles),
+    'platform/openapi/meta.json',
+    'Pages entry "./reference" does not resolve'
+  ),
+  false,
+  'accepts the generated OpenAPI reference entry'
+);
+
+const frontmatterPath = 'node/guides/frontmatter.mdx';
+for (const [frontmatter, message] of [
+  ['title: "Unclosed', 'Frontmatter must be valid YAML'],
+  [
+    'description: No title.',
+    'Frontmatter must define a non-empty string title',
+  ],
+  [
+    'title: Page\ndescription: [a, b]',
+    'Frontmatter description must be a string',
+  ],
+] as const) {
+  const withFrontmatter = replaceMeta(
+    repositoryFiles,
+    'node/guides/meta.json',
+    (meta) => {
+      (meta.pages as string[]).push('./frontmatter');
+    }
+  );
+  withFrontmatter.set(frontmatterPath, `---\n${frontmatter}\n---\n\nBody.\n`);
+  assertEqual(
+    hasFinding(
+      validateDocsStructure(withFrontmatter),
+      frontmatterPath,
+      message
+    ),
+    true,
+    `rejects frontmatter: ${message}`
+  );
+}
+
+console.log(`\n${passed} passed, ${failed} failed\n`);
+if (failed > 0) {
+  throw new Error(`${failed} documentation structure validator test(s) failed`);
+}

@@ -66,6 +66,7 @@
     "gt-bundle-example-vite-react",
     "gt-bundle-example-vite-vue",
     "gt-test-vite-chunk-translations",
-    "electron-example"
+    "electron-example",
+    "gt-docs"
   ]
 }

@@ -42,6 +42,8 @@ const config: KnipConfig = {
       // Pinned at the root to keep one postcss instance across peer-dependency resolutions (#1944).
       ignoreDependencies: ['postcss'],
     },
+    // Run from the gt-docs package scripts with node.
+    docs: { entry: ['scripts/*.ts!'] },
     'packages/*': packageWorkspace,
     'packages/api': {
       ...packageProject,
