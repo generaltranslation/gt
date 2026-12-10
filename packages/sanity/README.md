@@ -149,8 +149,9 @@ gtPlugin({
 
 `property` is a JSONPath and `type` optionally narrows it to values of that
 `_type`. A skipped field keeps the value the translated document already has,
-including inside objects and array items (matched by `_key`). It is never
-copied from the source, so it starts empty on a newly created translation.
+including inside objects and array items (matched by `_key`). Where the
+translated document has no value yet, such as a new translation or a newly added
+block, the source's value is copied.
 
 ## Preserving Edits to Translations
 

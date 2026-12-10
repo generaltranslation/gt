@@ -154,7 +154,25 @@ describe('patchI18nDoc', () => {
       expect(set.sections).toEqual([
         { _key: 'a', _type: 'cta', label: 'Télécharger', asset: file('a-fr') },
         { _key: 'b', _type: 'media', image: image('b-fr') },
-        { _key: 'c', _type: 'cta', label: 'Nouveau' },
+        { _key: 'c', _type: 'cta', label: 'Nouveau', asset: file('c-en') },
+      ]);
+    });
+
+    test('copies a skipped value from the source when the translation has none', async () => {
+      const set = await reimport(
+        [...assets, { property: '$.subtitle' }],
+        { ...page.source, subtitle: 'Report' },
+        { ...page.translatedFields, subtitle: 'Rapport' },
+        { title: 'Livre blanc' }
+      );
+
+      expect(set.subtitle).toBe('Report');
+      expect(set.heroImage).toEqual(image('image-en'));
+      expect(set.hero).toMatchObject({ image: image('hero-en') });
+      expect(set.sections).toEqual([
+        { _key: 'a', _type: 'cta', label: 'Télécharger', asset: file('a-en') },
+        { _key: 'b', _type: 'media', image: image('b-en') },
+        { _key: 'c', _type: 'cta', label: 'Nouveau', asset: file('c-en') },
       ]);
     });
 

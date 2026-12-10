@@ -101,19 +101,23 @@ function counterpartValue(
 const pathSegments = (path: string): string[] =>
   JSONPath.toPathArray(path).slice(1);
 
-/** Deletes matching fields, or gives each the value `keepFrom` holds in the same place. */
+/** Gives each matching field the value the first `keepFrom` document holds in the same place, or deletes it. */
 export function deleteMatchingFields(
   documentId: string,
   document: Record<string, unknown>,
   fields: FieldMatcher[],
-  keepFrom?: Record<string, unknown>
+  ...keepFrom: (Record<string, unknown> | undefined)[]
 ): void {
+  const sources = keepFrom.filter((source) => source !== undefined);
   const arrayRemovals: Array<{ parent: unknown[]; index: number }> = [];
 
   forEachMatchingField(documentId, document, fields, (result) => {
-    const kept = keepFrom
-      ? counterpartValue(document, keepFrom, pathSegments(result.path))
-      : undefined;
+    const segments = pathSegments(result.path);
+    let kept: unknown;
+    for (const source of sources) {
+      kept = counterpartValue(document, source, segments);
+      if (kept !== undefined) break;
+    }
     if (kept !== undefined) {
       (result.parent as Record<string, unknown>)[result.parentProperty] =
         structuredClone(kept);
@@ -133,23 +137,25 @@ export function deleteMatchingFields(
     parent.splice(index, 1);
   }
 
-  if (!keepFrom) return;
-  // Fields only `keepFrom` has never match above.
+  if (sources.length === 0) return;
+  // Fields only a `keepFrom` document has never match above.
   const filled: Array<{ parent: Record<string, unknown>; property: string }> =
     [];
-  forEachMatchingField(documentId, keepFrom, fields, (result) => {
-    const parent = counterpartValue(
-      keepFrom,
-      document,
-      pathSegments(result.path).slice(0, -1)
-    );
-    if (isRecord(parent) && !Object.hasOwn(parent, result.parentProperty)) {
-      parent[result.parentProperty] = structuredClone(result.value);
-      filled.push({ parent, property: result.parentProperty });
-    }
-  });
+  for (const source of sources) {
+    forEachMatchingField(documentId, source, fields, (result) => {
+      const parent = counterpartValue(
+        source,
+        document,
+        pathSegments(result.path).slice(0, -1)
+      );
+      if (isRecord(parent) && !Object.hasOwn(parent, result.parentProperty)) {
+        parent[result.parentProperty] = structuredClone(result.value);
+        filled.push({ parent, property: result.parentProperty });
+      }
+    });
+  }
 
-  // A positional rule can select a different array item in `keepFrom`.
+  // A positional rule can select a different array item in a `keepFrom` document.
   const selected = new Map<unknown, Set<string>>();
   forEachMatchingField(documentId, document, fields, (result) => {
     const properties = selected.get(result.parent) ?? new Set<string>();
@@ -184,6 +190,9 @@ export function applyDocuments(
     JSONPointer.set(mergedDocument, result.pointer, result.value);
   });
 
+  // Skipped fields keep the source document's value
+  deleteMatchingFields(documentId, mergedDocument, skip, sourceDocument);
+
   // Restore de-duped fields from the source document with a deterministic locale suffix.
   forEachMatchingField(documentId, sourceDocument, dedupe, (result) => {
     JSONPointer.set(
@@ -192,9 +201,6 @@ export function applyDocuments(
       dedupeFieldValue(result.value, localeId)
     );
   });
-
-  // Remove skip fields from merged document
-  deleteMatchingFields(documentId, mergedDocument, skip);
 
   return mergedDocument;
 }

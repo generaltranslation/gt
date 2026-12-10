@@ -63,4 +63,57 @@ describe('createI18nDocAndPatchMetadata', () => {
       }),
     ]);
   });
+
+  test('copies skipped fields from the source into a new translation', async () => {
+    const image = (ref: string) => ({
+      _type: 'image',
+      asset: { _type: 'reference', _ref: ref },
+    });
+    const slug = { _type: 'slug', current: 'hello' };
+    const page = {
+      ...source,
+      subtitle: 'Report',
+      heroImage: image('image-en'),
+      hero: { _type: 'hero', heading: 'Agents', image: image('hero-en') },
+      seo: { _type: 'seo', slug },
+    };
+    vi.spyOn(pluginConfig, 'getSkipFields').mockReturnValue([
+      {
+        fields: [
+          { property: '$..*', type: 'image' },
+          { property: '$.subtitle' },
+          { property: '$.seo' },
+        ],
+      },
+    ]);
+    vi.spyOn(pluginConfig, 'getDedupeFields').mockReturnValue([
+      { fields: [{ property: '$..slug', type: 'slug' }] },
+    ]);
+    const { client, create } = createGroqClient([page, group]);
+
+    await createI18nDocAndPatchMetadata(
+      page,
+      {
+        _id: 'page',
+        _type: 'page',
+        title: 'Hallo',
+        subtitle: 'Bericht',
+        hero: { _type: 'hero', heading: 'Agenten', image: image('hero-en') },
+      },
+      'de',
+      client,
+      group,
+      'page'
+    );
+
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Hallo',
+        subtitle: 'Report',
+        heroImage: image('image-en'),
+        hero: { _type: 'hero', heading: 'Agenten', image: image('hero-en') },
+        seo: { _type: 'seo', slug: { _type: 'slug', current: 'hello-de' } },
+      })
+    );
+  });
 });
