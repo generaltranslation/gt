@@ -69,8 +69,8 @@ export type BaseWithGTConfigProps = MiddlewareConfig &
      * or `template` file exporting `dynamic` other than the literal `'auto'`
      * or `'force-dynamic'`, which can make it static. A component loaded
      * with `next/dynamic` from a server component is sent with the page or
-     * layout that loads it. A webpack build, `next dev`, a static export, and
-     * a build with `cacheComponents` or `experimental.useCache` wrap nothing.
+     * layout that loads it. A webpack build, `next dev` and a static export
+     * wrap nothing, and a file with a `'use cache'` function is not wrapped.
      *
      * Known limitation: an unhashed client `<T>` can also lose its
      * translation when a compiled `<T>` with the same content is sent with

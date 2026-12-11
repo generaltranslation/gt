@@ -128,6 +128,28 @@ fn has_directive(module: &Module) -> bool {
     .any(|directive| directive != "use strict")
 }
 
+/// Finds a `"use cache"` statement in any function: Next.js gives a cached
+/// page or layout its props in its own way, which a wrapper would hide.
+#[derive(Default)]
+struct CacheDirectives {
+  found: bool,
+}
+
+impl Visit for CacheDirectives {
+  fn visit_expr_stmt(&mut self, statement: &ExprStmt) {
+    if let Expr::Lit(Lit::Str(directive)) = &*statement.expr {
+      self.found |= directive.value.to_string_lossy().starts_with("use cache");
+    }
+    statement.visit_children_with(self);
+  }
+}
+
+fn has_cached_function(module: &Module) -> bool {
+  let mut directives = CacheDirectives::default();
+  module.visit_with(&mut directives);
+  directives.found
+}
+
 const DYNAMIC: &str = "dynamic";
 
 fn is_dynamic(name: &ModuleExportName) -> bool {
@@ -416,7 +438,7 @@ fn wrap_page(module: &mut Module, filename: &str, cwd: &str, config: &PageSegmen
   let Some(id) = page_id(filename, cwd, config) else {
     return;
   };
-  if has_directive(module) || may_be_static(module) {
+  if has_directive(module) || has_cached_function(module) || may_be_static(module) {
     return;
   }
   let Some((index, replacement)) =
@@ -828,6 +850,17 @@ mod tests {
     for (code_before, filename, config) in [
       (format!("'use client';\n{page}"), PAGE, app()),
       (format!("\"use server\";\n{page}"), PAGE, app()),
+      (format!("'use cache';\n{page}"), PAGE, app()),
+      (
+        "export default async function Page() { 'use cache'; return <p />; }".to_string(),
+        PAGE,
+        app(),
+      ),
+      (
+        "async function load() { 'use cache: remote'; return 1; }\nexport default function Page() { return <p />; }".to_string(),
+        PAGE,
+        app(),
+      ),
       (
         page.to_string(),
         "/repo/apps/web/app/layout.tsx",
