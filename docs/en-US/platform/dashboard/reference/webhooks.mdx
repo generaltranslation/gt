@@ -1,0 +1,240 @@
+---
+
+title: Webhooks
+description: Configure webhook endpoints, verify signatures, and handle translation events from General Translation. Reference for webhooks.
+
+---
+
+Webhooks send translation events to your backend as signed HTTP POST requests. Use them to trigger your own workflows when files or jobs change.
+
+*Note: webhooks require an Enterprise plan.*
+
+## Create a webhook [#create-webhook]
+
+1. Go to **Organization > Developer > Webhooks**.
+2. Click **Add endpoint**.
+3. Enter the endpoint URL where you want to receive events. The URL must use HTTPS.
+4. Select the event types you want to subscribe to.
+5. Click **Create endpoint**.
+
+After creating the endpoint, open the webhook detail page and copy the signing secret. Use this secret to verify that incoming requests are from General Translation.
+
+You can create up to **5 webhook endpoints** per Organization.
+
+## Event types [#event-types]
+
+Each endpoint can subscribe to one or more event types. You can update subscriptions from the webhook detail page.
+
+- `translated_file.completed` fires when a translated file is completed and ready to download.
+- `translated_file.edited` fires when a translated file is manually edited by a user in the translation editor.
+- `translated_file.approved` fires when a reviewer approves a translated file.
+- `translated_file.unapproved` fires when a reviewer removes the approval from a translated file.
+- `translation_job.completed` fires when a translation job completes.
+- `locadex.automation_run.completed` fires when a Locadex automation run finishes, with or without changes.
+- `locadex.automation_run.failed` fires when a Locadex automation run fails.
+- `locadex.automation_run.needs_attention` fires when a Locadex automation run stops on a problem a person must resolve.
+
+When you add or edit an endpoint, expand **Payload** under an event type to see an example of what that event sends.
+
+## Payload format [#payload-format]
+
+Every webhook delivery is an HTTP POST with a JSON body:
+
+```json
+{
+  "id": "evt_xxx",
+  "object": "event",
+  "type": "translated_file.completed",
+  "createdAt": "2026-04-30T12:00:00.000Z",
+  "apiVersion": "2026-03-06.v1",
+  "data": {
+    "object": {
+      "object": "translated_file",
+      "id": "trf_xxx",
+      "orgId": "org_xxx",
+      "projectId": "project_xxx",
+      "branchId": "branch_xxx",
+      "sourceFileId": "src_xxx",
+      "fileId": "file_xxx",
+      "versionId": "ver_xxx",
+      "locale": "fr",
+      "fileFormat": "JSON",
+      "dataFormat": null,
+      "completedAt": "2026-04-30T12:00:00.000Z"
+    }
+  }
+}
+```
+
+The top-level `id` is a stable event identifier you can use to deduplicate deliveries.
+
+The top-level `object` is always `event`. The resource discriminator at `data.object.object` is `translated_file`, `translation_job`, or `locadex_automation_run`, depending on the event type. JSON field names use camelCase; event types and resource discriminator values use snake_case.
+
+`createdAt` is when the event record was created. The resource fields in `data.object` are captured at event creation and reused for retries and manual replays, even if the resource changes afterward.
+
+For `translated_file.edited`, the resource has the same fields as the completed-file example but uses `editedAt` instead of `completedAt`.
+
+For `translation_job.completed`, the resource contains only the job identifier and completion time:
+
+```json
+{
+  "object": "translation_job",
+  "jobId": "job_xxx",
+  "completedAt": "2026-04-30T12:00:00.000Z"
+}
+```
+
+## Send events to Slack [#slack-workflows]
+
+A Slack workflow that starts from a webhook can post events to a channel, with no code on your side. These workflows need a paid Slack plan, and workspace admins can restrict who creates them.
+
+1. In Slack, create a workflow and choose **From a webhook** as the trigger.
+2. Add a variable for each field you want to use in the message. Variable keys must match the flattened keys described below, such as `type` or `data_object_message`. Slack fails a workflow run when the request omits one of its variables, so use only keys that every event type the endpoint subscribes to includes, or give each event type its own workflow and endpoint.
+3. Add a **Send a message to a channel** step and insert the variables into the message.
+4. Publish the workflow and copy its web request URL. It starts with `https://hooks.slack.com/triggers/`.
+5. In the Dashboard, [create a webhook](#create-webhook) with that URL as the endpoint URL. A **Slack** badge appears next to the URL when it is recognized.
+
+Slack workflows can only read top-level keys, so deliveries to a Slack workflow URL use flattened keys. Each nested key is joined to its parents with underscores: `data.object.message` becomes `data_object_message`. Top-level keys such as `id` and `type` are unchanged.
+
+```json
+{
+  "id": "evt_xxx",
+  "object": "event",
+  "type": "locadex.automation_run.failed",
+  "createdAt": "2026-04-30T12:00:00.000Z",
+  "apiVersion": "2026-03-06.v1",
+  "data_object_object": "locadex_automation_run",
+  "data_object_id": "lwf_xxx",
+  "data_object_automationName": "Translate docs",
+  "data_object_status": "failed",
+  "data_object_message": "The repository could not be cloned.",
+  "data_object_repository": "acme/docs",
+  "data_object_branch": "main",
+  "data_object_pullRequestNumber": null
+}
+```
+
+The example is shortened. Expand **Payload sent to Slack** under an event type in the Dashboard to see every key.
+
+A field with no value is sent as `null` and appears blank in the Slack message.
+
+Only workflow URLs are supported. Slack incoming webhook URLs, which start with `https://hooks.slack.com/services/`, accept only Slack's own message format and reject these events.
+
+## Verify signatures [#verify-signatures]
+
+Every webhook request includes three headers:
+
+- `webhook-id` is the event ID, such as `evt_xxx`.
+- `webhook-timestamp` is the Unix timestamp, in seconds, when the request was sent.
+- `webhook-signature` is the `v1,<base64-hmac>` signature.
+
+The signature follows the [Standard Webhooks](https://www.standardwebhooks.com/) convention.
+
+To verify a request:
+
+1. Concatenate `{webhook-id}.{webhook-timestamp}.{raw request body}`.
+2. Base64-decode the secret after removing the `whsec_` prefix to get the signing key.
+3. Compute HMAC-SHA256 over the concatenated string using the decoded signing key.
+4. Base64-encode the result.
+5. Compare it against the signature value after the `v1,` prefix.
+6. Check that the timestamp is within 5 minutes of the current time to prevent replay attacks.
+
+### Example: Node.js
+
+```js
+import crypto from "crypto";
+
+function verifyWebhook(payload, headers, secret) {
+  const msgId = headers["webhook-id"];
+  const timestamp = headers["webhook-timestamp"];
+  const signature = headers["webhook-signature"];
+
+  const now = Math.floor(Date.now() / 1000);
+  if (Math.abs(now - parseInt(timestamp)) > 300) {
+    throw new Error("Timestamp too old");
+  }
+
+  const signingKey = Buffer.from(secret.replace("whsec_", ""), "base64");
+  const signedContent = `${msgId}.${timestamp}.${payload}`;
+  const expected = crypto
+    .createHmac("sha256", signingKey)
+    .update(signedContent)
+    .digest("base64");
+
+  const received = signature.split(",")[1];
+  if (!crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(received))) {
+    throw new Error("Invalid signature");
+  }
+
+  return JSON.parse(payload);
+}
+```
+
+You can also use the [Standard Webhooks](https://www.standardwebhooks.com/) library for your language, which handles verification automatically.
+
+## Handle retries and delivery [#handle-retries-delivery]
+
+Webhooks use **at-least-once delivery**.
+
+If your endpoint does not return a `2xx` response within 10 seconds, the delivery is retried with exponential backoff for up to **10 attempts**.
+
+You can manually retry a failed delivery from **Organization > Developer > Webhook Events** in the Dashboard. Select the event in the list, then hover over a row under **Delivery attempts** and click **Retry**. If the Dashboard cannot confirm the retry, refresh the page before trying again.
+
+Expand a failed attempt to inspect its **Error** field. For a non-`2xx` response, the error includes the HTTP status and may include a sanitized excerpt of the endpoint's response body. General Translation reads up to 4,096 bytes from the response and stores at most 500 characters for diagnostics.
+
+## View events and delivery attempts [#view-events]
+
+1. Go to **Organization > Developer > Webhook Events**.
+2. Select an event from the list of events triggered in your Organization.
+3. Review **Delivery attempts** for that event.
+
+Click **Load more** to fetch older events. If the list fails to load, click **Try again**; events already shown may be out of date until it succeeds.
+
+Each attempt shows a status, endpoint URL, and timestamp. Expand an attempt with a recorded outcome to see whether it was **Automatic** or **Manual**, its round-trip latency, and an **Error** summary for transport failures such as connection errors or timeouts. Pending attempts without a recorded outcome cannot be expanded.
+
+Automatic retries appear as **Automatic** deliveries. Retries started from the Dashboard appear as **Manual**.
+
+## Handle duplicate events [#handle-duplicate-events]
+
+Because delivery is at least once, your endpoint may receive the same event more than once. Use the `id` field in the payload to deduplicate.
+
+```js
+app.post("/webhooks/gt", (req, res) => {
+  const eventId = req.body.id;
+
+  if (alreadyProcessed(eventId)) {
+    return res.status(200).send("OK");
+  }
+
+  // Process the event...
+  markProcessed(eventId);
+  res.status(200).send("OK");
+});
+```
+
+## Manage endpoints [#manage-endpoints]
+
+From **Organization > Developer > Webhooks**, you can:
+
+- Enable or disable an endpoint without deleting it
+- Update the subscribed event types
+- Reveal the signing secret
+- Delete the endpoint
+
+From **Organization > Developer > Webhook Events**, you can view delivery history, inspect individual attempts, and retry failed deliveries.
+
+## Best practices [#best-practices]
+
+- Respond quickly with a `2xx` response, then process the event asynchronously.
+- Verify the `webhook-signature` header before trusting the payload.
+- Store processed event IDs and skip duplicates.
+- Use HTTPS for production webhook endpoints.
+- Monitor **Organization > Developer > Webhook Events** for persistent delivery failures.
+
+## Permissions [#permissions]
+
+Managing webhook endpoints and retrying deliveries requires the `org:webhooks:write` permission.
+
+Viewing events and delivery attempts requires `org:webhooks:read`.
+
+By default, the **Admin** and **Developer** roles have both permissions. (See [roles and permissions](/docs/platform/dashboard/reference/roles-and-permissions) for details).

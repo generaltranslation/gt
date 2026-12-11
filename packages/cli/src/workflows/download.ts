@@ -240,15 +240,15 @@ function prepareFileQueryData(
 ): FileProperties[] {
   const fileQueryData: FileProperties[] = [];
 
-  for (const fileId in fileVersionData) {
+  for (const [fileId, fileVersion] of Object.entries(fileVersionData)) {
     for (const locale of locales) {
       fileQueryData.push({
-        versionId: fileVersionData[fileId].versionId,
-        fileName: fileVersionData[fileId].fileName,
+        versionId: fileVersion.versionId,
+        fileName: fileVersion.fileName,
         fileId,
         locale,
         branchId: branchData.currentBranch.id,
-        componentCount: fileVersionData[fileId].componentCount,
+        componentCount: fileVersion.componentCount,
       });
     }
   }

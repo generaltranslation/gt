@@ -1,6 +1,6 @@
 {
   "name": "@generaltranslation/vue-extractor",
-  "version": "1.0.0-samsara.7",
+  "version": "12.0.0-samsara.17",
   "description": "Vue source code extraction for General Translation",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -70,30 +70,30 @@
     "i18n"
   ],
   "dependencies": {
-    "@babel/parser": "^7.25.7",
-    "@babel/traverse": "^7.25.7",
-    "@babel/types": "^7.25.7",
+    "@babel/parser": "^7.29.15",
+    "@babel/traverse": "^7.29.16",
+    "@babel/types": "^7.29.15",
     "@generaltranslation/format": "workspace:*",
-    "@vue/shared": "^3.5.0",
-    "enhanced-resolve": "^5.18.3",
+    "@vue/shared": "^3.5.46",
+    "enhanced-resolve": "^5.27.1",
     "entities": "^7.0.1",
-    "es-module-lexer": "^2.3.1",
+    "es-module-lexer": "^3.0.5",
     "fast-glob": "^3.3.3",
     "generaltranslation": "workspace:*",
-    "semver": "^7.8.5",
+    "semver": "^7.8.6",
     "tsconfig-paths": "^4.2.0",
-    "yaml": "^2.8.0"
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@types/babel__traverse": "^7.20.6",
     "@types/node": "catalog:",
-    "@types/semver": "^7.7.1",
-    "@vue/compiler-dom": "^3.5.0",
-    "@vue/compiler-sfc": "^3.5.0",
+    "@types/semver": "^7.8.0",
+    "@vue/compiler-dom": "^3.5.46",
+    "@vue/compiler-sfc": "^3.5.46",
     "tsdown": "catalog:",
     "typescript": "catalog:",
-    "vue": "^3.5.0",
-    "vite": "^7.1.7",
+    "vue": "^3.5.46",
+    "vite": "^7.3.8",
     "vitest": "catalog:"
   }
 }

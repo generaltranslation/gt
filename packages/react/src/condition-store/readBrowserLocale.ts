@@ -1,8 +1,8 @@
 import { getCookieValue } from './cookies';
 import { oncePerTask } from './oncePerTask';
 
-// globalThis: Node before 21 has no navigator.
 const navigatorLocales = oncePerTask<readonly string[]>(
+  // oxlint-disable-next-line typescript/no-unnecessary-condition -- Node before 21 has no navigator, which lib.dom declares.
   () => globalThis.navigator?.languages ?? []
 );
 

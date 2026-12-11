@@ -286,10 +286,10 @@ export function overlayFromDict(
   for (const node of hashNodes) {
     const leaves = flattenEntry(dict[node.hash]);
     if (!leaves || leaves.length !== node.textNodes.length) continue;
-    for (let i = 0; i < leaves.length; i++) {
-      const leaf = leaves[i];
+    for (const [i, leaf] of leaves.entries()) {
       if ('variable' in leaf) continue; // keep the recorded variable value
       const target = node.textNodes[i];
+      if (target === undefined) continue;
       if (leaf.text && leaf.text !== target.text && leaf.text.trim())
         bag[target.id] = leaf.text;
     }
@@ -410,6 +410,7 @@ export async function harvestLocales(
       ? readCookie(options.localeCookieName)
       : undefined) ??
     locales[0];
+  if (source === undefined) return {};
 
   return harvestHash(events, locales, {
     source,

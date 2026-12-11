@@ -45,7 +45,9 @@ export function createCompilerPlugin(
   // The compiler spreads options over its defaults, so an explicit undefined
   // would erase a default.
   const definedSettings = Object.fromEntries(
-    Object.entries(compilerSettings).filter(([, value]) => value !== undefined)
+    Object.entries<unknown>(compilerSettings).filter(
+      ([, value]) => value !== undefined
+    )
   );
 
   const plugin = gtCompiler({

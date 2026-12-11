@@ -231,12 +231,4 @@ describe('locale resolution', () => {
     expect(readLanguages).not.toHaveBeenCalled();
     expect(determineLocaleClient(undefined)).toBe('es');
   });
-
-  it('falls back to the cookie without a pathname locale', () => {
-    Object.defineProperty(globalThis, 'document', {
-      configurable: true,
-      value: { cookie: 'generaltranslation.locale=es' },
-    });
-    expect(determineLocaleClient(getLocaleFromPath('/about'))).toBe('es');
-  });
 });

@@ -9,7 +9,7 @@ import {
 } from '../i18n-cache/singleton-operations';
 import { createGlobalSingleton } from '../globals/createGlobalSingleton';
 import { createGtI18nDiagnostic } from '../logs/diagnostics';
-import logger from '../logs/logger';
+import { logger } from '../logs/logger';
 
 type LocaleListener = (locale: string) => void;
 

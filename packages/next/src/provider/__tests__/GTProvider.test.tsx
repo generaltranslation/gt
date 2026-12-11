@@ -15,12 +15,14 @@ const {
   mockLoadTranslations,
   mockClientGTProvider,
   mockPlaceholder,
+  mockClientGTSegment,
 } = vi.hoisted(() => ({
   mockPlaceholder: { filled: '__gt_next_server_only_hashes_q7Zk2W__[]' },
   mockGetI18nConfig: vi.fn(),
   mockGetLocale: vi.fn(),
   mockLoadTranslations: vi.fn(),
   mockClientGTProvider: vi.fn(),
+  mockClientGTSegment: vi.fn(),
 }));
 
 vi.mock('gt-i18n/internal', () => ({
@@ -39,6 +41,7 @@ vi.mock('@generaltranslation/react-core/pure', () => ({
 
 vi.mock('../../utils/client-boundary', () => ({
   Client_GTProvider: mockClientGTProvider,
+  Client_GTSegment: mockClientGTSegment,
 }));
 
 // The literal as a build with experimentalSplitTranslations leaves it.
@@ -112,6 +115,39 @@ describe('GTProvider', () => {
       fr: { '2222222222222222': 'Client' },
     });
     expect(loaded).toEqual(catalog);
+  });
+
+  it('sends client components no translations with disableProviderStreaming', async () => {
+    const { GTProvider } = await import('../GTProvider');
+
+    const element = await GTProvider({
+      children: 'content',
+      disableProviderStreaming: true,
+    });
+
+    expect(mockLoadTranslations).not.toHaveBeenCalled();
+    expect(element.props).toMatchObject({
+      locale: 'fr',
+      translations: { fr: {} },
+    });
+  });
+
+  it('renders the client GTSegment with the request locale', async () => {
+    const { GTSegment } = await import('../GTSegment');
+
+    const element = await GTSegment({
+      children: 'content',
+      translations: { hash: 'Salut' },
+    });
+
+    expect(element).toMatchObject({
+      type: mockClientGTSegment,
+      props: {
+        children: 'content',
+        locale: 'fr',
+        translations: { hash: 'Salut' },
+      },
+    });
   });
 
   it.each([

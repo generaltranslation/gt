@@ -1,6 +1,6 @@
 import { Command, InvalidArgumentError } from 'commander';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
-import findFilepath from '../fs/findFilepath.js';
+import { findFilepath } from '../fs/findFilepath.js';
 import {
   DEFAULT_GIT_REMOTE_NAME,
   DEFAULT_TIMEOUT_SECONDS,

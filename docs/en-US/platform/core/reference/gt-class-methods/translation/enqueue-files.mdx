@@ -1,0 +1,178 @@
+---
+
+title: enqueueFiles
+description: Queue uploaded source files for translation into one or more target locales. API reference for enqueueFiles.
+
+---
+
+Queues translation jobs for previously uploaded source files. It takes file references and creates up to one translation job for each source-file and target-locale pair that still requires work.
+
+## Overview [#overview]
+
+Call `enqueueFiles` with the file references returned by [`uploadSourceFiles`](/docs/platform/core/reference/gt-class-methods/translation/upload-source-files) and an options object listing the target locales.
+
+```typescript
+const gt = new GT({ projectId: 'your-project-id', apiKey: 'your-api-key' });
+
+const result = await gt.enqueueFiles(fileRefs, {
+  sourceLocale: 'en',
+  targetLocales: ['es', 'fr', 'de'],
+});
+```
+
+Signature:
+
+```typescript
+enqueueFiles(
+  files: FileReferenceIds[],
+  options: EnqueueFilesOptions
+): Promise<EnqueueFilesResult>
+```
+
+*Note: `enqueueFiles` requires an API key (including the deprecated `devApiKey` alias), plus `projectId` on the GT instance. You can only enqueue files after they have been uploaded.*
+
+## How it works [#how-it-works]
+
+- **Asynchronous jobs.** Translation jobs run asynchronously. Monitor progress with [`queryFileData`](/docs/platform/core/reference/gt-class-methods/translation/query-file-data), or wait for completion with [`awaitJobs`](/docs/platform/core/reference/gt-class-methods/translation/await-jobs).
+- **Up to one job per file and locale.** The response `jobData` is keyed by job ID. A source-file and target-locale pair that is already complete in the requested output format does not create a new job unless forced.
+- **Per-file source locale.** Each file is translated from the locale stored at upload. A requested target that is the same dialect as that file's source locale is skipped for that file. A base language matches each of its regional variants, so `en` matches both `en-US` and `en-GB`. Two regional variants, such as `en-US` and `en-GB`, do not match. When every requested target is skipped for every file, the call fails instead of returning an empty job list.
+- **Versioning.** File references include `branchId` for versioning with branch support.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`files`](#files) | File reference IDs from previously uploaded files. | `FileReferenceIds[]` | No | — |
+| [`options`](#options) | Configuration options for the translation job. | [`EnqueueFilesOptions`](/docs/platform/core/reference/types/enqueue-files-options) | No | — |
+
+### `files`
+
+**Type** `FileReferenceIds[]` · **Required**
+
+The file references to enqueue:
+
+```typescript
+type FileReferenceIds = {
+  fileId: string;
+  versionId: string;
+  branchId?: string;
+  fileName?: string;
+  fileFormat?: FileFormat;
+  transformFormat?: FileFormat; // output format requested for generated translations
+  dataFormat?: DataFormat;
+};
+```
+
+| Field | Description | Type | Optional |
+| --- | --- | --- | --- |
+| `fileId` | Unique file identifier. | `string` | No |
+| `versionId` | Version identifier. | `string` | No |
+| `branchId` | Branch identifier. | `string` | Yes |
+| `fileName` | File name. | `string` | Yes |
+| `fileFormat` | File format. | [`FileFormat`](/docs/platform/core/reference/types/file-format) | Yes |
+| `transformFormat` | Output format requested for generated translations. | [`FileFormat`](/docs/platform/core/reference/types/file-format) | Yes |
+| `dataFormat` | Data format within the file (ICU, I18NEXT, JSX, STRING). | [`DataFormat`](/docs/platform/core/reference/types/data-format) | Yes |
+
+### `options`
+
+**Type** [`EnqueueFilesOptions`](/docs/platform/core/reference/types/enqueue-files-options) · **Required**
+
+Configuration for the translation job:
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `sourceLocale` | Updates the project's default locale when it differs. It does not change the locale a file is translated from. | `string` | Yes | instance `sourceLocale` |
+| `targetLocales` | Target locales to translate into. | `string[]` | No | — |
+| `modelProvider` | Enterprise-only model provider: `ANTHROPIC`, `OPENAI`, `XAI`, or `GOOGLE`. | `string` | Yes | — |
+| `force` | Invalidate cached translations and force re-translation even if translations already exist. | `boolean` | Yes | — |
+| `timeout` | Request timeout in milliseconds. | `number` | Yes | — |
+
+Unsupported `modelProvider` values reject before fetch. (See [accepted providers and entitlements](/docs/platform/core/reference/types/enqueue-files-options#modelprovider)).
+
+*Note: `requireApproval` was an 8.x-only option and is not present in 9.0.*
+
+## Returns [#returns]
+
+**Type** `Promise<EnqueueFilesResult>`
+
+Resolves to an `EnqueueFilesResult` containing job information and processing details:
+
+```typescript
+type EnqueueFilesResult = {
+  jobData: {
+    [jobId: string]: {
+      sourceFileId: string;
+      fileId: string;
+      versionId: string;
+      branchId: string;
+      targetLocale: string;
+      projectId: string;
+      force: boolean;
+      modelProvider?: string;
+    };
+  };
+  locales: string[]; // target locales
+  message: string; // human-readable summary; wording may change
+};
+```
+
+The `jobData` record is keyed by job ID, with each value describing a single translation job.
+
+## Examples [#examples]
+
+```typescript title="index.ts"
+import { GT } from 'generaltranslation';
+import type { FileUpload } from 'generaltranslation/types';
+
+const fileContents = '{"greeting":"Hello"}';
+const filePath = 'en.json';
+
+// (1) Create a GT instance
+const targetLocales = ['es', 'fr', 'de'];
+const gt = new GT({
+  projectId: 'your-project-id',
+  apiKey: 'your-api-key',
+});
+
+// (2) Upload the file
+const fileUpload: FileUpload = {
+  content: fileContents,
+  fileName: filePath,
+  fileFormat: 'JSON' as const,
+  locale: 'en',
+};
+const files = [{ source: fileUpload }];
+const { uploadedFiles } = await gt.uploadSourceFiles(files, { sourceLocale: 'en' });
+
+// (3) Enqueue the file translation job
+const enqueueResult = await gt.enqueueFiles(uploadedFiles, {
+  sourceLocale: 'en',
+  targetLocales: targetLocales,
+});
+
+console.log(`Created ${Object.keys(enqueueResult.jobData).length} translation jobs`);
+
+// (4) Wait for all jobs, then stop on incomplete or unsuccessful results.
+const { fileId, versionId, branchId } = uploadedFiles[0];
+const result = await gt.awaitJobs(enqueueResult, { timeoutSeconds: 300 });
+if (!result.complete || result.jobs.some((job) => job.status !== 'completed')) {
+  throw new Error('Translations are not ready to download');
+}
+// No new jobs can mean the requested translations were already complete.
+
+// (5) Download the files
+const downloadResult = await gt.downloadFileBatch(
+  targetLocales.map((locale) => ({
+    fileId,
+    versionId,
+    branchId,
+    locale,
+  }))
+);
+```
+
+## Notes [#notes]
+
+- File content must be uploaded first with [`uploadSourceFiles`](/docs/platform/core/reference/gt-class-methods/translation/upload-source-files).
+- Translation jobs are asynchronous — use [`queryFileData`](/docs/platform/core/reference/gt-class-methods/translation/query-file-data) or [`awaitJobs`](/docs/platform/core/reference/gt-class-methods/translation/await-jobs) to monitor progress.
+- File references include `branchId` for versioning with branch support.

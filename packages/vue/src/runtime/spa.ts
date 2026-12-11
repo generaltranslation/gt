@@ -146,11 +146,11 @@ function createSupportedLocaleResolver(
   return (locale) => {
     // File and directory placeholders use the spelling from gt.config.json.
     // Preserve it even when a cookie differs only by BCP-47 casing.
-    const exactIndex = configuredLocales.findIndex(
+    const exactLocale = configuredLocales.find(
       (configuredLocale) =>
         configuredLocale.toLowerCase() === locale.toLowerCase()
     );
-    if (exactIndex !== -1) return configuredLocales[exactIndex];
+    if (exactLocale !== undefined) return exactLocale;
 
     return intl.determineLocale(locale) ?? defaultLocale;
   };

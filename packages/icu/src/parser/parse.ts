@@ -562,8 +562,9 @@ class IcuParser {
     const positions = (this.positions ??= buildPositionIndex(this.icu));
     return {
       offset,
-      line: positions[0][offset],
-      column: positions[1][offset],
+      // An offset is the parser's own cursor, which stays inside the message.
+      line: positions[0][offset]!,
+      column: positions[1][offset]!,
     };
   }
 

@@ -4,21 +4,30 @@ import {
   GTOutputFileConfigSchema,
 } from 'generaltranslation/config-schema';
 import { FileFormat } from '@generaltranslation/api';
+import { isSupportedFileFormatTransform } from 'generaltranslation/internal';
 import {
   FILE_EXT_TO_EXT_LABEL,
   SUPPORTED_FILE_EXTENSIONS,
 } from '../formats/files/supportedFiles.js';
-import { FILE_FORMAT_TO_CONFIG_FILE_TYPE } from '../formats/files/transformFormat.js';
+import {
+  CONFIG_FILE_TYPE_TO_FILE_FORMAT,
+  FILE_FORMAT_TO_CONFIG_FILE_TYPE,
+} from '../formats/files/transformFormat.js';
 import { SUPPORTED_FRAMEWORKS } from '../types/index.js';
 import { GT_CONFIG_SCHEMA_URL } from '../utils/constants.js';
 
-// The CLI upper-cases transformationFormat, so lowercase names work too.
+const SOURCE_FILE_FORMATS = Object.values(CONFIG_FILE_TYPE_TO_FILE_FORMAT);
+
+// The formats that some supported file type can be written as. The CLI upper-cases transformationFormat, so lowercase names work too.
 const TransformationFormatSchema = v.pipe(
   v.picklist(
-    Object.values(FileFormat).flatMap((format) => [
-      format,
-      format.toLowerCase(),
-    ])
+    Object.values(FileFormat)
+      .filter((format) =>
+        SOURCE_FILE_FORMATS.some((source) =>
+          isSupportedFileFormatTransform(source, format)
+        )
+      )
+      .flatMap((format) => [format, format.toLowerCase()])
   ),
   v.description(
     'File format to write translations in, when it differs from the source format'
@@ -203,7 +212,9 @@ export const FilesOptionsSchema = v.pipe(
         ]
       )
     ) as {
-      [K in keyof typeof FILE_FORMAT_TO_CONFIG_FILE_TYPE]: (typeof optionalFileTypeSchemas)[(typeof FILE_FORMAT_TO_CONFIG_FILE_TYPE)[K]];
+      [
+        K in keyof typeof FILE_FORMAT_TO_CONFIG_FILE_TYPE
+      ]: (typeof optionalFileTypeSchemas)[(typeof FILE_FORMAT_TO_CONFIG_FILE_TYPE)[K]];
     }),
   }),
   v.description(
@@ -697,7 +708,7 @@ export const GTConfigFileLoadSchema = v.looseObject({
   defaultLocale: v.optional(GTConfigFileSchema.entries.defaultLocale),
 });
 
-/** Subschemas used in several places, emitted once under $defs in the JSON Schema. */
+/** @internal Subschemas used in several places, emitted once under $defs in the JSON Schema by scripts/generate-config-schema.js. */
 export const GTConfigFileSchemaDefinitions = {
   ...fileTypeSchemas,
   IncludePattern: IncludePatternSchema,

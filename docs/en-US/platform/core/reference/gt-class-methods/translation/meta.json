@@ -1,0 +1,21 @@
+{
+  "title": "Translation",
+  "description": "Browse Core Translation pages.",
+  "pages": [
+    "./translate",
+    "./translate-many",
+    "./upload-source-files",
+    "./upload-fonts",
+    "./upload-translations",
+    "./enqueue-files",
+    "./await-jobs",
+    "./check-job-status",
+    "./query-file-data",
+    "./query-source-file",
+    "./download-file",
+    "./download-file-batch",
+    "./setup-project",
+    "./get-project-data",
+    "./create-tag"
+  ]
+}

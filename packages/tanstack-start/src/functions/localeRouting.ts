@@ -38,7 +38,8 @@ export function splitLocaleSegment(pathname: string): {
 
   let segment: string;
   try {
-    segment = decodeURIComponent(match[1]);
+    // The group takes part in every match.
+    segment = decodeURIComponent(match[1]!);
   } catch {
     return { pathname };
   }

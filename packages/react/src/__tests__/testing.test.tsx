@@ -43,13 +43,15 @@ describe('gt-react/testing', () => {
     expect(`${t`Save`}|${m(save)}`).toBe('Save|Save');
   });
 
-  it('keeps rendering source text when the app sets GT up and wraps itself in a provider', () => {
+  it('keeps rendering source text when the app sets GT up and wraps itself in a provider and segment', () => {
     initializeGT({ defaultLocale: 'fr' });
 
     expect(
       renderToString(
         <GTProvider>
-          <Probe />
+          <testing.GTSegment locale='fr' translations={{}}>
+            <Probe />
+          </testing.GTSegment>
         </GTProvider>
       ).replace(/<!-- -->/g, '')
     ).toBe('Save|Save|Save');

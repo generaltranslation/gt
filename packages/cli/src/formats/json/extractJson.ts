@@ -129,8 +129,7 @@ export function extractJson(
       }
 
       // For each target item, use the default locale's key position
-      for (let i = 0; i < targetEntries.length; i++) {
-        const [, { sourceItem }] = targetEntries[i];
+      for (const [i, [targetKey, { sourceItem }]] of targetEntries.entries()) {
         // Extract values at the include paths
         const extractedValues = flattenJsonWithStringFilter(
           sourceItem,
@@ -138,8 +137,7 @@ export function extractJson(
         );
 
         // Use default locale key
-        const outputKey =
-          i < defaultKeys.length ? defaultKeys[i] : targetEntries[i][0];
+        const outputKey = defaultKeys[i] ?? targetKey;
         (compositeResult[sourceObjectPointer] as JSONObject)[outputKey] =
           extractedValues;
       }

@@ -15,13 +15,13 @@
     "gt-svelte": "workspace:*"
   },
   "devDependencies": {
-    "@sveltejs/adapter-node": "^5.5.7",
-    "@sveltejs/kit": "^2.70.3",
+    "@sveltejs/adapter-node": "^5.5.8",
+    "@sveltejs/kit": "^2.70.4",
     "@sveltejs/vite-plugin-svelte": "^6.2.4",
     "gt": "workspace:*",
-    "svelte": "^5.57.2",
-    "svelte-check": "^4.7.7",
+    "svelte": "^5.59.2",
+    "svelte-check": "^4.7.9",
     "typescript": "catalog:",
-    "vite": "^7.3.1"
+    "vite": "^7.3.8"
   }
 }

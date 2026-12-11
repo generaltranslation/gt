@@ -325,14 +325,15 @@ export async function collectAndSendUserEditDiffs(
       const { results: contentResults } =
         await project.queryFilesContent(translatedFiles);
       contentResults.forEach((result, index) => {
+        const f = translatedFiles[index];
         if (
+          !f ||
           result.status !== 'ready' ||
           typeof result.data !== 'string' ||
           !result.fileFormat
         ) {
           return;
         }
-        const f = translatedFiles[index];
         serverPayloadByKey.set(
           `${f.branchId}:${f.fileId}:${f.versionId}:${f.locale}`,
           { data: result.data, fileFormat: result.fileFormat }
@@ -510,6 +511,7 @@ export async function collectAndSendUserEditDiffs(
   const { results } = await project.overwriteTranslations(collectedDiffs);
   results.forEach((result, index) => {
     const edit = collectedDiffs[index];
+    if (!edit) return;
     if (result.status !== 'failed') {
       saveResults.saved.push(edit);
       return;

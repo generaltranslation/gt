@@ -11,11 +11,13 @@ vi.mock('../../utils/api.js', () => ({
   requireProject: () => ({}),
 }));
 vi.mock('../../workflows/steps/BranchStep.js', () => ({
-  BranchStep: vi.fn(() => ({
-    run: vi.fn(async () => ({
-      currentBranch: { id: 'branch-1', name: 'main' },
-    })),
-  })),
+  BranchStep: vi.fn(function () {
+    return {
+      run: vi.fn(async () => ({
+        currentBranch: { id: 'branch-1', name: 'main' },
+      })),
+    };
+  }),
 }));
 vi.mock('../../formats/files/aggregateFiles.js', () => ({
   aggregateFiles: vi.fn(async () => ({

@@ -135,10 +135,10 @@ async function inPool<T>(
   limit: number,
   run: (item: T) => Promise<void>
 ) {
-  let next = 0;
+  const queue = items.values();
   await Promise.all(
     Array.from({ length: Math.min(limit, items.length) }, async () => {
-      while (next < items.length) await run(items[(next += 1) - 1]);
+      for (const item of queue) await run(item);
     })
   );
 }
@@ -318,8 +318,9 @@ async function sendTranslations(
   }
   if (!uploads.length) return sent;
   const { results } = await batch.gt.uploadTranslations(uploads);
-  results.forEach((result, index) => {
-    if (result.status === 'failed') uploaded[index].error = result.error;
+  uploaded.forEach((outcome, index) => {
+    const result = results[index];
+    if (result?.status === 'failed') outcome.error = result.error;
   });
   return sent;
 }
@@ -728,9 +729,12 @@ export async function finishTranslation({
         : []
     )
   );
-  const byFile = new Map<string, TranslationJob[]>();
-  for (const job of jobs)
-    byFile.set(job.fileId, [...(byFile.get(job.fileId) ?? []), job]);
+  const byFile = new Map<string, [TranslationJob, ...TranslationJob[]]>();
+  for (const job of jobs) {
+    const fileJobs = byFile.get(job.fileId);
+    if (fileJobs) fileJobs.push(job);
+    else byFile.set(job.fileId, [job]);
+  }
 
   const results: DocumentResult<TranslateResult>[] = [];
   // Documents are saved a few at a time, and one document's locales one

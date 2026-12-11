@@ -213,7 +213,7 @@ describe.concurrent('executable bootstrap', () => {
       expect(result.status, result.stderr).toBe(0);
       expect(result.stdout).toBe(`${SECRET}\n`);
       // DOTENV_KEY without a vault: dotenv warns once per env file.
-      expect(result.stderr.match(/\[WARN\]/g)).toHaveLength(3);
+      expect(result.stderr.match(/⚠/g)).toHaveLength(3);
       expect(result.stderr).toContain('missing a .env.vault');
       expect(result.stderr).not.toContain(SECRET);
       expect(result.requests).toHaveLength(1);
@@ -229,7 +229,7 @@ describe.concurrent('executable bootstrap', () => {
 
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toBe(`${SECRET}\n`);
-    expect(result.stderr.match(/\[WARN\]/g)).toHaveLength(3);
+    expect(result.stderr.match(/⚠/g)).toHaveLength(3);
     expect(result.stderr).not.toContain(SECRET);
     expect(result.requests).toHaveLength(1);
   });
@@ -243,7 +243,7 @@ describe.concurrent('executable bootstrap', () => {
 
     expect(result.status).toBe(1);
     expect(result.stdout).toBe('');
-    expect(result.stderr.match(/\[WARN\]/g)).toHaveLength(3);
+    expect(result.stderr.match(/⚠/g)).toHaveLength(3);
     expect(result.stderr).toContain("required option '--name <name>'");
     expect(result.stderr).not.toContain('AssertionError');
     expect(result.requests).toEqual([]);
@@ -261,7 +261,7 @@ describe.concurrent('executable bootstrap', () => {
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain('Signed out successfully.');
     expect(result.stdout).not.toContain('[dotenv');
-    expect(result.stderr).not.toContain('[WARN]');
+    expect(result.stderr).not.toContain('⚠');
     expect(result.stderr).not.toContain('Signed out successfully.');
     expect(result.requests).toEqual([]);
   });

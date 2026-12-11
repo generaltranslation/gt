@@ -601,7 +601,7 @@ export function getVariable(hole: unknown): [name: string, value: unknown] {
   if (keys.length !== 1) {
     throw new Error(createInvalidPlaceholderError(hole, keys));
   }
-  return [keys[0], (hole as Record<string, unknown>)[keys[0]]];
+  return [keys[0]!, (hole as Record<string, unknown>)[keys[0]!]];
 }
 
 function choice<UsesDyn extends boolean>(

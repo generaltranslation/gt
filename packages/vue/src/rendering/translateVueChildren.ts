@@ -67,11 +67,14 @@ type BranchSourceInput = {
   wireLiteral?: BranchWireLiteral;
 };
 
-type SelectedBranchSource = {
+type SourceBranch = {
+  /** Semantic wire shape, independent from Vue slot arrays. */
   cardinality: SourceCardinality;
   nodes: SourceNode[];
-  /** Absent for named slots and defaults, which are already node collections. */
+  /** Truthiness before Vue normalizes a primitive attribute into a text node. */
   scalarTruthy?: boolean;
+  /** Boolean/null value preserved independently from its empty render nodes. */
+  wireLiteral?: BranchWireLiteral;
 };
 
 /** Prevents text on opposite sides of an ignored Vue comment from merging. */
@@ -93,13 +96,7 @@ type NormalizedRootChildren = {
 };
 
 type SourceElement = {
-  branches: Record<string, SourceNode[]>;
-  /** Semantic wire shape for each branch, independent from Vue slot arrays. */
-  branchCardinalities: Record<string, SourceCardinality>;
-  /** Truthiness before Vue normalizes primitive attributes into text nodes. */
-  branchScalarTruthiness: Record<string, boolean>;
-  /** Boolean/null values preserved independently from empty render nodes. */
-  branchWireLiterals: Record<string, BranchWireLiteral>;
+  branches: Record<string, SourceBranch>;
   children: SourceNode[];
   /** React-compatible scalar/array shape of the authored children. */
   childrenCardinality: SourceCardinality;
@@ -309,6 +306,7 @@ function rollbackTranslationIdentityCache(
  * This internal seam exists so compiler/extractor parity tests can compare
  * element IDs, variable IDs, and branches before `hashSource()` deliberately
  * removes identity-only fields.
+ * @internal
  */
 export function serializeVueChildren(children: unknown): JsxChildren {
   const identityCache = createTranslationIdentityCache();
@@ -502,9 +500,6 @@ function visitChildren(
   );
   const source: SourceElement = {
     branches: {},
-    branchCardinalities: {},
-    branchScalarTruthiness: {},
-    branchWireLiterals: {},
     children: sourceChildren,
     childrenCardinality: childrenShape.cardinality,
     childrenTruthy: childrenShape.truthy,
@@ -518,17 +513,13 @@ function visitChildren(
   };
 
   if (transformation === 'select' || transformation === 'plural') {
-    const branches = getBranches(
+    source.branches = getBranches(
       children,
       transformation,
       id,
       identity,
       identityRender
     );
-    source.branches = branches.nodes;
-    source.branchCardinalities = branches.cardinalities;
-    source.branchScalarTruthiness = branches.scalarTruthiness;
-    source.branchWireLiterals = branches.wireLiterals;
   }
   return [source];
 }
@@ -666,12 +657,7 @@ function getBranches(
   branchElementId: number,
   identity: string,
   identityRender: TranslationIdentityRender
-): {
-  cardinalities: Record<string, SourceCardinality>;
-  nodes: Record<string, SourceNode[]>;
-  scalarTruthiness: Record<string, boolean>;
-  wireLiterals: Record<string, BranchWireLiteral>;
-} {
+): Record<string, SourceBranch> {
   const inputs = Object.create(null) as Record<string, BranchSourceInput>;
   if (isSlots(vnode.children)) {
     for (const [key, slot] of Object.entries(vnode.children)) {
@@ -751,41 +737,28 @@ function getBranches(
       },
     ]);
   }
-  const nodes: Record<string, SourceNode[]> = Object.fromEntries(
-    acceptedInputs.map(([key, input]) => [
+  return Object.fromEntries(
+    acceptedInputs.map(([key, input]): [string, SourceBranch] => [
       key,
-      getBranchRenderNodes(
-        input,
-        branchElementId,
-        identity,
-        key,
-        identityRender
-      ),
+      {
+        cardinality:
+          input.scalarTruthy === undefined
+            ? (input.cardinality ??
+              getNormalizedChildrenShape(input.value, input.slotWrapped)
+                .cardinality)
+            : 'scalar',
+        nodes: getBranchRenderNodes(
+          input,
+          branchElementId,
+          identity,
+          key,
+          identityRender
+        ),
+        scalarTruthy: input.scalarTruthy,
+        wireLiteral: input.wireLiteral,
+      },
     ])
   );
-  return {
-    cardinalities: Object.fromEntries(
-      acceptedInputs.map(([key, input]) => [
-        key,
-        input.scalarTruthy === undefined
-          ? (input.cardinality ??
-            getNormalizedChildrenShape(input.value, input.slotWrapped)
-              .cardinality)
-          : 'scalar',
-      ])
-    ),
-    nodes,
-    scalarTruthiness: Object.fromEntries(
-      acceptedInputs.flatMap(([key, input]) =>
-        input.scalarTruthy === undefined ? [] : [[key, input.scalarTruthy]]
-      )
-    ),
-    wireLiterals: Object.fromEntries(
-      acceptedInputs.flatMap(([key, input]) =>
-        input.wireLiteral === undefined ? [] : [[key, input.wireLiteral]]
-      )
-    ),
-  };
 }
 
 /**
@@ -947,9 +920,7 @@ function serializeNode(
   }
   if (node.transformation === 'select' || node.transformation === 'plural') {
     const branches = Object.entries(node.branches)
-      .map(
-        ([key, branch]) => [key, serializeBranch(node, key, branch)] as const
-      )
+      .map(([key, branch]) => [key, serializeBranch(branch)] as const)
       // An empty default slot renders as the fallback, but is no content to
       // store, as for React's children.
       .filter(
@@ -983,15 +954,9 @@ function serializeNode(
  *
  * Branch wire literals render empty but remain distinct persisted values.
  */
-function serializeBranch(
-  node: SourceElement,
-  key: string,
-  branch: SourceNode[]
-): JsxChildren {
-  if (Object.hasOwn(node.branchWireLiterals, key)) {
-    return node.branchWireLiterals[key];
-  }
-  return serializeNodesWithCardinality(branch, node.branchCardinalities[key]);
+function serializeBranch(branch: SourceBranch): JsxChildren {
+  if (branch.wireLiteral !== undefined) return branch.wireLiteral;
+  return serializeNodesWithCardinality(branch.nodes, branch.cardinality);
 }
 
 /**
@@ -1251,15 +1216,11 @@ function isOrdinal(vnode: VNode): boolean {
 function getSelectedSourceBranch(
   source: SourceElement,
   branch: string
-): SelectedBranchSource {
-  if (!Object.hasOwn(source.branches, branch)) {
-    return { cardinality: 'array', nodes: [] };
-  }
-  return {
-    cardinality: source.branchCardinalities[branch],
-    nodes: source.branches[branch],
-    scalarTruthy: source.branchScalarTruthiness[branch],
-  };
+): SourceBranch {
+  const selected = Object.hasOwn(source.branches, branch)
+    ? source.branches[branch]
+    : undefined;
+  return selected ?? { cardinality: 'array', nodes: [] };
 }
 
 /** Returns the scalar/array shape for legacy call sites without raw input. */

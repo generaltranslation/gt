@@ -2,7 +2,7 @@ import { formatIcu } from 'generaltranslation/internal';
 import { RESERVED_NAME_PREFIX } from '@generaltranslation/icu/internal';
 import { extractVariables } from './extractVariables';
 import { formatCutoff } from './formatCutoff';
-import logger from '../logs/logger';
+import { logger } from '../logs/logger';
 import { createInterpolationFailureMessage } from './messages';
 import type { InterpolationOptions } from './interpolateMessage';
 

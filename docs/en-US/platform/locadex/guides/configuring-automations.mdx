@@ -1,0 +1,93 @@
+---
+
+title: Configuring Locadex automations
+description: How to configure Locadex automation templates, triggers, branches, pull request behavior, and commands.
+related:
+  links:
+    - /docs/platform/locadex/guides/auto-merging-prs
+    - /docs/platform/locadex/guides/managing-languages
+    - /docs/platform/locadex/guides/viewing-automation-activity
+    - /docs/platform/locadex/guides/adding-environment-variables
+
+---
+
+Use automation settings to control what Locadex changes, when it runs, and how it creates or updates pull requests.
+
+Locadex has three templates. Each automation can run when a pull request changes, when a commit is pushed, or manually.
+
+## Choose a template [#choose-template]
+
+Open **Project > Automations**. Under **Start with a template**, choose:
+
+- **Generate code** for code internationalization.
+  - Set when Locadex should wrap your source code with internationalization library calls such as `t()` or the `T` component.
+- **Generate translations and push** for content updates.
+  - Set when Locadex should translate new or updated source content into target languages.
+- **Keep locales in sync** for locale updates.
+  - Set when Locadex should update files in your project if languages are added or removed. A manual run lets you choose the source and target locales.
+
+Choose a configured automation from this page to edit it. You can also use **Organization > Locadex > Automations** to search and manage automations across projects.
+
+### Static checks during code generation
+
+A **Generate code** automation runs lint rules on the files it edits and feeds the results back to the agent. In files that already import General Translation, the `user-facing-object` rule warns when hardcoded text reaches the interface through an object or constant — for example, `{labels.save}` or a value destructured from a configuration object.
+
+Locadex resolves the warning by translating the string at its source: [`<T>`](/docs/react/reference/components/t) for JSX content, or a string translation API such as [`useGT`](/docs/react/reference/hooks/use-gt) or [`msg`](/docs/react/reference/functions/msg) for strings held in props and objects.
+
+## Configure an automation [#configure-automation]
+
+### Edit the trigger
+
+Set **Run when** to one of three triggers:
+
+- **A pull request changes** runs when a relevant pull request is opened, reopened, or marked ready for review. New commits cancel any in-progress run but do not start another; comment `/locadex` when the pull request is ready to process again.
+- **A commit is pushed** runs when commits are pushed to the target branch. If more commits arrive during a run, Locadex queues another run that starts after the current run finishes and covers the new changes.
+- **Started manually** runs only when you click **Run now**.
+
+New **Generate code** and **Generate translations and push** automations default to **A pull request changes**. **Keep locales in sync** defaults to **Started manually**.
+
+### Edit target branch and prefix
+
+Set **Target branch** to the branch Locadex starts from and opens pull requests against. Automatic triggers monitor this branch for changes. Manual runs use it as the branch Locadex checks out when you click **Run now**. Most projects use `main`.
+
+Set **Created branch prefix** for branches created by Locadex. The default is:
+
+```txt
+locadex/
+```
+
+Use a stable prefix so Locadex branches are easy to find in GitHub.
+
+### Edit PR settings
+
+Use the toggles to control how Locadex creates and manages pull requests:
+
+- **Auto-merge** merges Locadex pull requests automatically when checks pass. (See [Auto-merging Locadex PRs](/docs/platform/locadex/guides/auto-merging-prs)).
+- **Changed files only** limits the **Generate code** relevance check to changed lines instead of the full contents of modified files. Translation and locale synchronization automations do not use this filter, and documentation frameworks skip the relevance check.
+- **Preserve local edits** keeps manual edits to files Locadex generated earlier.
+
+### How Locadex manages pull requests
+
+Locadex keeps one open pull request per working branch and automation so repeated runs do not create duplicate PRs:
+
+- **Draft and ready states:** Locadex opens a new PR as a draft, keeps it in draft while the run works, and marks it ready for review when the run finishes. If a PR is already ready for review, Locadex leaves it ready. Locadex never overrides a human change to draft state or auto-merge, and it preserves commits a person pushes to the working branch.
+- **Manual Dashboard runs:** clicking **Run now** for a **Generate code** or **Generate translations and push** automation joins that automation's existing branch stream and PR (using the automation's saved settings) when a matching automation is configured for the repository, instead of creating a separate manual branch. **Keep locales in sync** runs still open their own branch. Manual Dashboard runs pass `--force-download` to [`gt translate`](/docs/cli/reference/commands/translate), which pulls updated Dashboard and applied Context translations into your repository even when source files have not changed. Automations are designed to run hands-free on commits or PRs; use **Run now** for one-off refreshes or after fixing configuration gaps.
+- **Merging or closing mid-run:** if a Locadex PR merges while a run is still in progress, the branch stream stays open so the active run updates onto the latest target branch and opens a new PR only if unmerged changes remain. When a person closes a Locadex PR without merging, active and queued runs on that stream stop.
+- **PR-triggered automations:** when triggered by a pull request, Locadex comments on the triggering PR with a link to the separate Locadex PR when it creates one.
+
+The text boxes at the bottom of the page provide additional customization:
+
+- **Pull request title** sets the title used for Locadex pull requests.
+- **Pull request description** sets the pull request body.
+- **Commit message** sets the message used for Locadex commits.
+
+### Add commands
+
+Use commands to run steps such as setup or validation on your project. Use commands to install dependencies, build your project, lint generated changes, or run project-specific checks. Commands can be run before or after Locadex processes files:
+
+- **Pre-process command** runs before Locadex processes files. For example, run `npm run build`.
+- **Post-process command** runs after Locadex processes files. For example, run `npm run typecheck`.
+
+Commands run from the repository root and inside the [Locadex VM image](/docs/platform/locadex/reference/vm-image). If an automation fails because a package, script, or binary is missing, add a pre-process command.
+
+If any checks fail, [auto-merge](/docs/platform/locadex/guides/auto-merging-prs) will not run.

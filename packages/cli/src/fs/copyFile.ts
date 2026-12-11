@@ -10,7 +10,7 @@ type CopyFileSettings = Pick<Settings, 'defaultLocale' | 'locales' | 'options'>;
  *
  * This is a naive approach, does not allow for wild cards
  */
-export default async function copyFile(settings: CopyFileSettings) {
+export async function copyFile(settings: CopyFileSettings) {
   if (!settings.options?.copyFiles || settings.options.copyFiles.length === 0) {
     return;
   }
@@ -43,8 +43,8 @@ export default async function copyFile(settings: CopyFileSettings) {
   );
 
   // Copy each file to the target locale
-  for (const sourcePath in copyFiles) {
-    for (const targetPath of copyFiles[sourcePath]) {
+  for (const [sourcePath, targetPaths] of Object.entries(copyFiles)) {
+    for (const targetPath of targetPaths) {
       // Ensure the target directory exists
       const targetDir = path.dirname(targetPath);
       await fs.promises.mkdir(targetDir, { recursive: true });

@@ -6,7 +6,6 @@ import {
   createBranch,
   createFileUploads,
   createProject,
-  createProjectApiKey,
   ErrorCode,
   getProject,
   listBranches,
@@ -40,7 +39,6 @@ vi.mock('@generaltranslation/api', async (importOriginal) => ({
   createBranch: vi.fn(),
   createFileUploads: vi.fn(),
   createProject: vi.fn(),
-  createProjectApiKey: vi.fn(),
   getProject: vi.fn(),
   listBranches: vi.fn(),
   listOrgs: vi.fn(),
@@ -134,7 +132,7 @@ function jobsFetch(statusOf: (id: string) => Record<string, unknown>) {
   return { fetch, requests };
 }
 
-describe.sequential('GeneralTranslation project and organization operations', () => {
+describe('GeneralTranslation project and organization operations', () => {
   beforeEach(() => {
     vi.resetAllMocks();
   });
@@ -2213,32 +2211,5 @@ describe.sequential('GeneralTranslation project and organization operations', ()
     expect(
       vi.mocked(listOrgs).mock.calls.map(([options]) => options.query)
     ).toEqual([{ cursor: undefined }, { cursor: 'next' }]);
-  });
-
-  it('creates a project API key with exactly the requested permissions', async () => {
-    vi.mocked(createProjectApiKey).mockResolvedValue(
-      result({
-        id: 'key-id',
-        name: 'Dev',
-        key: 'gtx-secret',
-        permissions: ['project:translations:generate' as const],
-        createdAt: '2026-01-01T00:00:00.000Z',
-        lastUsedAt: null,
-      })
-    );
-    const adapter = account();
-
-    const apiKey = await adapter.project('project-id').createApiKey({
-      name: 'Dev',
-      permissions: ['project:translations:generate'],
-    });
-
-    expect(apiKey.key).toBe('gtx-secret');
-    expect(createProjectApiKey).toHaveBeenCalledWith(
-      expect.objectContaining({
-        path: { projectId: 'project-id' },
-        body: { name: 'Dev', permissions: ['project:translations:generate'] },
-      })
-    );
   });
 });

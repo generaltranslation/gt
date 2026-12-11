@@ -156,6 +156,7 @@ export function isSourceFile(
   );
 }
 
+/** @internal Exported for tests. */
 export async function parseSource(
   file: string,
   code: string,

@@ -33,8 +33,13 @@ export function gtPreprocess(): PreprocessorGroup {
         filename,
       });
       if (!result) return;
-      if (result.errors.length > 0) {
-        throw createPreprocessError(result.errors, content, filename);
+      const [firstError, ...otherErrors] = result.errors;
+      if (firstError !== undefined) {
+        throw createPreprocessError(
+          [firstError, ...otherErrors],
+          content,
+          filename
+        );
       }
       return { code: result.code, map: result.map };
     },
@@ -55,26 +60,24 @@ type PreprocessError = Error & {
  * shows its code frame.
  */
 function createPreprocessError(
-  errors: SvelteExtractionError[],
+  errors: [SvelteExtractionError, ...SvelteExtractionError[]],
   content: string,
   filename: string | undefined
 ): PreprocessError {
   const original = getOriginalSource(content, filename);
-  const locations = errors.map((error) =>
-    original.locate(error.location.offset)
-  );
   const message = errors
-    .map((error, index) =>
-      createDiagnosticMessage({
+    .map((error) => {
+      const location = original.locate(error.location.offset);
+      return createDiagnosticMessage({
         source: 'gt-svelte (preprocess)',
         severity: 'Error',
         whatHappened: error.whatHappened,
         fix: error.fix,
-        details: `${filename ?? '<unknown>'}:${locations[index].line}:${locations[index].column + 1}`,
-      })
-    )
+        details: `${filename ?? '<unknown>'}:${location.line}:${location.column + 1}`,
+      });
+    })
     .join('\n');
-  const [start] = locations;
+  const start = original.locate(errors[0].location.offset);
   return Object.assign(new Error(message), {
     ...(filename !== undefined && { filename }),
     start,

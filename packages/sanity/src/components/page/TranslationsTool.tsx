@@ -455,7 +455,7 @@ const TranslationsToolContent: React.FC = () => {
   );
 };
 
-const TranslationsTool: React.FC = () => {
+export const TranslationsTool: React.FC = () => {
   return (
     <BaseTranslationWrapper showContainer={false}>
       <TranslationsProvider>
@@ -464,5 +464,3 @@ const TranslationsTool: React.FC = () => {
     </BaseTranslationWrapper>
   );
 };
-
-export default TranslationsTool;

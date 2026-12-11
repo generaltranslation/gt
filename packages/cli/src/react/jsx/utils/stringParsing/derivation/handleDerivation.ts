@@ -94,10 +94,10 @@ export function handleDerivation({
         };
       }
       // derive() had no resolvable results
-      const code =
-        expr.arguments.length > 0
-          ? generate(expr.arguments[0]).code
-          : 'no arguments';
+      const firstArgument = expr.arguments[0];
+      const code = firstArgument
+        ? generate(firstArgument).code
+        : 'no arguments';
       errors.push(
         warnDeriveFunctionNoResultsSync(
           file,
@@ -120,8 +120,7 @@ export function handleDerivation({
   // Handle template literals
   if (t.isTemplateLiteral(expr)) {
     const parts: StringNode[] = [];
-    for (let index = 0; index < expr.quasis.length; index++) {
-      const quasi = expr.quasis[index];
+    for (const [index, quasi] of expr.quasis.entries()) {
       const text = quasi.value.cooked ?? quasi.value.raw ?? '';
       if (text) {
         parts.push({ type: 'text', text });
@@ -160,8 +159,9 @@ export function handleDerivation({
     if (parts.length === 0) {
       return { type: 'text', text: '' };
     }
-    if (parts.length === 1) {
-      return parts[0];
+    const [onlyPart] = parts;
+    if (parts.length === 1 && onlyPart) {
+      return onlyPart;
     }
     return { type: 'sequence', nodes: parts };
   }
@@ -564,8 +564,9 @@ function resolveFunctionCallFromBinding(
     return null;
   }
 
-  if (branches.length === 1) {
-    return branches[0];
+  const [onlyBranch] = branches;
+  if (branches.length === 1 && onlyBranch) {
+    return onlyBranch;
   }
 
   return { type: 'choice', nodes: branches };
@@ -720,8 +721,9 @@ function resolveFunctionInFile(
             },
           });
 
-          if (branches.length === 1) {
-            result = branches[0];
+          const [onlyBranch] = branches;
+          if (branches.length === 1 && onlyBranch) {
+            result = onlyBranch;
           } else if (branches.length > 1) {
             result = { type: 'choice', nodes: branches };
           }
@@ -802,8 +804,9 @@ function resolveFunctionInFile(
             });
           }
 
-          if (branches.length === 1) {
-            result = branches[0];
+          const [onlyBranch] = branches;
+          if (branches.length === 1 && onlyBranch) {
+            result = onlyBranch;
           } else if (branches.length > 1) {
             result = { type: 'choice', nodes: branches };
           }

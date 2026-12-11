@@ -15,7 +15,7 @@ const entry = (name, path, limit, options = {}) => ({
 
 const nodeEntry = (name, path, limit, options = {}) =>
   entry(name, path, limit, {
-    modifyEsbuildConfig: nodePlatform,
+    modifyRolldownConfig: nodePlatform,
     ...options,
   });
 
@@ -96,7 +96,11 @@ const reactNativeNode = (name, file) =>
 module.exports = [
   core('generaltranslation', 'index'),
   core('generaltranslation/api', 'api'),
-  core('generaltranslation/runtime', 'runtime'),
+  entry(
+    'generaltranslation/runtime',
+    'packages/core/dist/runtime.mjs',
+    '10 kB'
+  ),
   core('generaltranslation/id', 'id'),
   core('generaltranslation/internal', 'internal'),
   entry(
@@ -127,6 +131,11 @@ module.exports = [
   i18n('gt-i18n/internal', 'internal'),
   i18n('gt-i18n/internal/compat', 'internal-compat'),
   i18n('gt-i18n/internal/cookies', 'internal-cookies'),
+  entry(
+    'gt-i18n/internal/request',
+    'packages/i18n/dist/internal-request.mjs',
+    '2 kB'
+  ),
   i18n('gt-i18n/internal/string', 'internal-string'),
 
   reactCore('@generaltranslation/react-core/pure', 'pure'),
@@ -176,7 +185,7 @@ module.exports = [
   nextNode('gt-next/compat (rsc)', 'compat.rsc', '85 kB'),
   nextNode('gt-next/compat (server)', 'compat.server', '85 kB'),
   nextNode('gt-next/compat/server', 'compat/server', '85 kB'),
-  nextNode('gt-next/middleware', 'middleware', '57 kB'),
+  nextNode('gt-next/middleware', 'middleware', '35 kB'),
   next('gt-next/link', 'link', '65 kB'),
   nextNode('gt-next/internal/_dictionary', 'internal/_dictionary'),
   nextNode(

@@ -111,7 +111,7 @@ const gtState = {
   translations: {},
 };
 
-describe.sequential('setupRouterGTIntegration client', () => {
+describe('setupRouterGTIntegration client', () => {
   beforeEach(() => {
     Reflect.deleteProperty(globalThis, '__generaltranslation');
     initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr', 'zh'] });

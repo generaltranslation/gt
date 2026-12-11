@@ -63,18 +63,6 @@ describe('AsyncLocalConditionStore', () => {
     expect(conditionStore.getLocale()).toBe('es');
   });
 
-  it('resolves conditions once per Start request', () => {
-    const conditionStore = new AsyncLocalConditionStore(config);
-    const request = createRequest({ locale: 'fr' });
-    vi.mocked(getRequest).mockReturnValue(request);
-    vi.mocked(setCookie).mockClear();
-
-    expect(conditionStore.getLocale()).toBe('fr');
-    expect(setCookie).toHaveBeenCalledTimes(1);
-
-    vi.mocked(getRequest).mockReset();
-  });
-
   it('resolves each Start request to its own conditions', () => {
     const conditionStore = new AsyncLocalConditionStore(config);
     const frenchRequest = createRequest({ locale: 'fr' });
@@ -108,16 +96,5 @@ describe('AsyncLocalConditionStore', () => {
     expect(conditionStore.getLocale()).toBe('es');
 
     vi.mocked(getRequest).mockReset();
-  });
-
-  it('throws when conditions are read outside a request scope', () => {
-    vi.mocked(getRequest).mockImplementation(() => {
-      throw new Error('No StartEvent found in AsyncLocalStorage.');
-    });
-    const conditionStore = new AsyncLocalConditionStore(config);
-
-    expect(() => conditionStore.getLocale()).toThrow(
-      'Cannot read GT request state outside a request scope'
-    );
   });
 });

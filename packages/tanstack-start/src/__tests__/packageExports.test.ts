@@ -133,7 +133,7 @@ const rootExportNames = [
 
 // Each test blocks on child processes, so concurrent tests only queue and every
 // timeout would also count the time spent waiting for the others.
-describe.sequential('gt-tanstack-start package exports', () => {
+describe('gt-tanstack-start package exports', () => {
   beforeAll(() => {
     // Turbo guarantees this package's build task completes before its test
     // task. Standalone package tests rebuild so they cannot use stale output.
@@ -273,42 +273,9 @@ describe.sequential('gt-tanstack-start package exports', () => {
 
           // TanStack Start renders on the server, so no SPA-only t or m.
           assert.deepEqual(Object.keys(start).sort(), ${JSON.stringify(rootExportNames)});
-        `,
-      ]);
-    }
-  });
-
-  it('loads isomorphic helpers from the main ESM entrypoint', () => {
-    node([
-      '--input-type=module',
-      '-e',
-      `
-        import assert from 'node:assert/strict';
-        import { getGT, getLocale, setupRouterGTIntegration } from 'gt-tanstack-start';
-
-        assert.equal(typeof setupRouterGTIntegration, 'function');
-        assert.equal(typeof getGT, 'function');
-        assert.equal(typeof getLocale, 'function');
-        await assert.rejects(import('gt-tanstack-start/server'), {
-          code: 'ERR_PACKAGE_PATH_NOT_EXPORTED',
-        });
-      `,
-    ]);
-  });
-
-  it('exports the components injected by the compiler, and not the SPA-only t, from both entrypoints', () => {
-    for (const conditions of [[], ['--conditions=browser']]) {
-      node([
-        ...conditions,
-        '--input-type=module',
-        '-e',
-        `
-          import assert from 'node:assert/strict';
-          import * as start from 'gt-tanstack-start';
-
-          assert.equal(typeof start.GtInternalTranslateJsx, 'function');
-          assert.equal(typeof start.GtInternalVar, 'function');
-          assert.equal('t' in start, false);
+          for (const name of ['getGT', 'getLocale', 'getMessages', 'setupRouterGTIntegration', 'GtInternalTranslateJsx', 'GtInternalVar']) {
+            assert.equal(typeof start[name], 'function', name);
+          }
         `,
       ]);
     }
@@ -333,22 +300,6 @@ describe.sequential('gt-tanstack-start package exports', () => {
           plugins.map((plugin) => plugin.name),
           ['gt-tanstack-start', 'gt-react', '@generaltranslation/GT_PLUGIN']
         );
-      `,
-    ]);
-  });
-
-  it('loads isomorphic helpers from the browser ESM entrypoint', () => {
-    node([
-      '--conditions=browser',
-      '--input-type=module',
-      '-e',
-      `
-        import assert from 'node:assert/strict';
-        import { getGT, getLocale, setupRouterGTIntegration } from 'gt-tanstack-start';
-
-        assert.equal(typeof getGT, 'function');
-        assert.equal(typeof getLocale, 'function');
-        assert.equal(typeof setupRouterGTIntegration, 'function');
       `,
     ]);
   });

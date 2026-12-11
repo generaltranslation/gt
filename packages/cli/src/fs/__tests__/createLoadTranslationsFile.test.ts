@@ -73,6 +73,9 @@ describe('createLoadTranslationsFile', () => {
     const content = fs.readFileSync(filePath, 'utf-8');
     expect(content).toContain('import(`./_gt/${locale}.json`)');
     expect(content).not.toContain('public/_gt');
+    expect(
+      fs.readFileSync(path.join(tmpDir, 'src', '_gt', 'es.json'), 'utf8')
+    ).toBe('{}');
   });
 
   it('prefixes nested Vite paths with ./ when loadTranslations.js is at the project root', async () => {
@@ -124,23 +127,6 @@ describe('createLoadTranslationsFile', () => {
       fs.readFileSync(path.join(translationsPath, 'es.json'), 'utf-8')
     );
     expect(content).toEqual({});
-  });
-
-  it('creates locale JSON files in Vite translations directory', async () => {
-    fs.mkdirSync(path.join(tmpDir, 'src'), { recursive: true });
-
-    await createLoadTranslationsFile({
-      appDirectory: tmpDir,
-      translationsDir: DEFAULT_VITE_TRANSLATIONS_DIR,
-      defaultLocale: 'en',
-      locales: ['es'],
-    });
-
-    const translationsPath = path.resolve(
-      tmpDir,
-      DEFAULT_VITE_TRANSLATIONS_DIR
-    );
-    expect(fs.existsSync(path.join(translationsPath, 'es.json'))).toBe(true);
   });
 
   it('creates missing locale files on reruns without changing existing translations or the loader', async () => {

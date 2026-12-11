@@ -1,0 +1,15 @@
+{
+  "title": "Reference",
+  "description": "Browse Reference pages for the General Translation Dashboard.",
+  "pages": [
+    "./api-keys",
+    "./api-reference",
+    "./webhooks",
+    "./outbound-ip-addresses",
+    "./organization-settings",
+    "./roles-and-permissions",
+    "./audit-logs",
+    "./project-settings",
+    "./supported-locales"
+  ]
+}

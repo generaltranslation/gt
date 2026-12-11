@@ -7,7 +7,7 @@ type TestGlobal = typeof globalThis & {
   __generaltranslation?: unknown;
 };
 
-describe.sequential('gt-node/compat', () => {
+describe('gt-node/compat', () => {
   beforeEach(() => {
     Reflect.deleteProperty(globalThis as TestGlobal, '__generaltranslation');
     initializeGT({

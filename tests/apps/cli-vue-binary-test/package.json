@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@vue/compiler-sfc": "^3.5.0",
+    "@vue/compiler-sfc": "^3.5.46",
     "gt-vue": "workspace:*",
-    "vue": "^3.5.0"
+    "vue": "^3.5.46"
   }
 }

@@ -38,8 +38,7 @@ function findPropertyValue(
   object: t.ObjectExpression,
   name: string
 ): t.Node | null | undefined {
-  for (let i = object.properties.length - 1; i >= 0; i--) {
-    const property = object.properties[i];
+  for (const property of [...object.properties].reverse()) {
     const key = getPropertyName(property);
     if (key === undefined) return null;
     if (key === name) {
@@ -80,17 +79,16 @@ function getStaticPluginOption(
   call: t.CallExpression,
   name: string
 ): string | null | undefined {
-  if (call.arguments.length === 0) return undefined;
   const [options] = call.arguments;
+  if (!options) return undefined;
   if (call.arguments.length !== 1 || options.type !== 'ObjectExpression') {
     return null;
   }
   const names = options.properties.map(getPropertyName);
   if (names.includes(undefined)) return null;
   // The last duplicate key wins at runtime.
-  const index = names.lastIndexOf(name);
-  if (index === -1) return undefined;
-  const option = options.properties[index];
+  const option = options.properties[names.lastIndexOf(name)];
+  if (!option) return undefined;
   return option.type === 'ObjectProperty' &&
     option.value.type === 'StringLiteral'
     ? option.value.value

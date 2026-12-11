@@ -257,7 +257,9 @@ export async function loadTypeScript(file: string): Promise<void> {
       const main = await load('typescript');
       // TypeScript 6 and earlier are CommonJS, which import() puts on default.
       const ts = (main.default ?? main) as typeof TS;
-      const [major, minor] = ts.versionMajorMinor.split('.').map(Number);
+      const [major = 0, minor = 0] = ts.versionMajorMinor
+        .split('.')
+        .map(Number);
       loaded =
         typeof ts.createProgram === 'function'
           ? { kind: 'classic', ts }

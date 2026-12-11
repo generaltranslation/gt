@@ -1,6 +1,6 @@
 import { DictionaryEntry, DictionaryMetadata } from '../../types/data.js';
 
-export default function getEntryAndMetadata(value: DictionaryEntry): {
+export function getEntryAndMetadata(value: DictionaryEntry): {
   entry: string;
   metadata?: DictionaryMetadata;
 } {

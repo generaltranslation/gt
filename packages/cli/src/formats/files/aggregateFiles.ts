@@ -32,7 +32,7 @@ import {
   shouldResolveRefs,
 } from '../../utils/resolveMintlifyRefs.js';
 import { storeRefMap } from '../../state/mintlifyRefMap.js';
-import parseYaml from '../yaml/parseYaml.js';
+import { parseYaml } from '../yaml/parseYaml.js';
 import { validateYamlSchema } from '../yaml/utils.js';
 import { flattenJson } from '../json/flattenJson.js';
 import type { JSONObject } from '../../types/data/json.js';

@@ -28,7 +28,9 @@ import { fillCount } from '../../plurals/fillCount';
 import type { GTTag, TaggedElement, TranslatedChildren } from '../../types';
 
 function gtTag(node: unknown): GTTag {
-  return (node as TaggedElement).props['data-_gt'];
+  const tag = (node as TaggedElement).props['data-_gt'];
+  if (!tag) throw new Error('The node has no GT tag.');
+  return tag;
 }
 
 function gtBranches(node: unknown) {

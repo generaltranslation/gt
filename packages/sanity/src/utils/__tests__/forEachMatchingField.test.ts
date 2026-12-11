@@ -24,7 +24,7 @@ describe('forEachMatchingField', () => {
     forEachMatchingField('doc-1', doc, fields, cb);
 
     expect(cb).toHaveBeenCalledTimes(1);
-    expect(cb.mock.calls[0][0].value).toBe('hello-world');
+    expect(cb.mock.calls[0]?.[0].value).toBe('hello-world');
   });
 
   test('calls callback for nested field', () => {
@@ -35,7 +35,7 @@ describe('forEachMatchingField', () => {
     forEachMatchingField('doc-1', doc, fields, cb);
 
     expect(cb).toHaveBeenCalledTimes(1);
-    expect(cb.mock.calls[0][0].value).toBe('notes');
+    expect(cb.mock.calls[0]?.[0].value).toBe('notes');
   });
 
   test('calls callback for recursive descent path', () => {
@@ -44,8 +44,10 @@ describe('forEachMatchingField', () => {
     forEachMatchingField('doc-1', doc, fields, cb);
 
     expect(cb).toHaveBeenCalledTimes(2);
-    expect(cb.mock.calls[0][0].value).toBe('Card A');
-    expect(cb.mock.calls[1][0].value).toBe('Banner B');
+    expect(cb.mock.calls.map(([match]) => match.value)).toEqual([
+      'Card A',
+      'Banner B',
+    ]);
   });
 
   // An entry without a documentId applies to every document, as in the tests above.
@@ -71,7 +73,7 @@ describe('forEachMatchingField', () => {
     forEachMatchingField('doc-1', doc, fields, cb);
 
     expect(cb).toHaveBeenCalledTimes(1);
-    expect(cb.mock.calls[0][0].value._type).toBe('seoConfig');
+    expect(cb.mock.calls[0]?.[0].value._type).toBe('seoConfig');
   });
 
   test('filters by type — non-matching _type', () => {
@@ -92,7 +94,7 @@ describe('forEachMatchingField', () => {
     forEachMatchingField('doc-1', doc, fields, cb);
 
     expect(cb).toHaveBeenCalledTimes(1);
-    expect(cb.mock.calls[0][0].value._key).toBe('a');
+    expect(cb.mock.calls[0]?.[0].value._key).toBe('a');
   });
 
   test('skips entry with no fields array', () => {
@@ -143,7 +145,7 @@ describe('forEachMatchingField', () => {
     forEachMatchingField('doc-1', doc, fields, cb);
 
     expect(cb).toHaveBeenCalledTimes(1);
-    expect(cb.mock.calls[0][0].pointer).toBe('/metadata/seo/title');
+    expect(cb.mock.calls[0]?.[0].pointer).toBe('/metadata/seo/title');
   });
 });
 

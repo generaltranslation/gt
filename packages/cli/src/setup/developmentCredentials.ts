@@ -211,7 +211,7 @@ async function resolveNewProject(
   const orgId = await session.answer('--org-id', {
     explicit: options.orgId,
     // One organization is not a choice between options.
-    configured: orgs.length === 1 ? orgs[0].id : undefined,
+    configured: orgs.length === 1 ? orgs[0]?.id : undefined,
     hint: `Accessible organizations for --org-id:${orgList}`,
     ask: () =>
       promptSelect({
@@ -351,7 +351,7 @@ export async function provisionDevelopmentCredentials(
   const apiKey = await requireProject({ ...settings, projectId })
     .createApiKey({
       name: DEVELOPMENT_KEY_NAME,
-      permissions: [ProjectApiKeyPermission['PROJECT:TRANSLATIONS:GENERATE']],
+      permissions: [ProjectApiKeyPermission.PROJECT_TRANSLATIONS_GENERATE],
     })
     .catch(
       explainCreationFailure((error) =>

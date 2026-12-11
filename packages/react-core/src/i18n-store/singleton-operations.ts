@@ -13,6 +13,7 @@ const i18nStoreSingleton = createGlobalSingleton<I18nStore>({
 
 export const getI18nStore = i18nStoreSingleton.get;
 export const setI18nStore = i18nStoreSingleton.set;
+/** @internal Exported for tests. */
 export const isI18nStoreInitialized = i18nStoreSingleton.isInitialized;
 
 function createI18nStoreNotInitializedError(): Error {
