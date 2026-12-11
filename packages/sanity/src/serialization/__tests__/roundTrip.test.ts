@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { Schema } from '@sanity/schema';
-import { SanityDocument, TypedObject } from 'sanity';
+import type { SanityClient, SanityDocument, TypedObject } from 'sanity';
 import {
   afterEach,
   assert,
@@ -12,6 +12,7 @@ import {
   vi,
 } from 'vitest';
 import { pluginConfig } from '../../adapter/core';
+import { patchI18nDoc } from '../../configuration/baseDocumentLevelConfig/helpers/patchI18nDoc';
 import { attachGTData } from '../data';
 import { deserializeDocument, serializeDocument } from '../../utils/serialize';
 import { BaseDocumentMerger } from '../BaseDocumentMerger';
@@ -294,6 +295,114 @@ describe('marker round trip', () => {
         (content) => MARKER + content
       )
     );
+  });
+});
+
+describe('field rules on re-import', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  async function reimport(
+    fields: Record<string, unknown>,
+    existing: Record<string, unknown>
+  ) {
+    const source = {
+      _id: 'post',
+      _type: 'roundTripPost',
+      ...fields,
+    } as SanityDocument;
+    const { content } = serializeDocument(source, schema, 'en');
+    const translated = deserializeDocument(markerTranslate(content));
+    const patch = vi.fn().mockReturnValue({ commit: vi.fn() });
+    await patchI18nDoc(
+      source._id,
+      'drafts.post-fr',
+      source,
+      BaseDocumentMerger.documentLevelMerge(translated, source),
+      translated,
+      { patch } as unknown as SanityClient,
+      { _id: 'drafts.post-fr', _type: source._type, ...existing }
+    );
+    const call = patch.mock.calls[0];
+    assert(call);
+    return { content, set: call[1].set as Record<string, unknown> };
+  }
+
+  test.each(['getIgnoreFields', 'getSkipFields'] as const)(
+    '%s restores only the matched asset and its missing wrapper on surviving blocks',
+    async (option) => {
+      vi.spyOn(pluginConfig, option).mockReturnValue([
+        { fields: [{ property: '$..asset', type: 'reference' }] },
+      ]);
+      const section = { _key: 'a', _type: 'markdownBlock', content: 'Hello' };
+      const image = {
+        _type: 'image',
+        asset: { _type: 'reference', _ref: 'image-fr' },
+      };
+      const { set } = await reimport(
+        { sections: [section] },
+        {
+          sections: [
+            { ...section, _key: 'removed', image },
+            { ...section, image: { ...image, alt: 'stale' } },
+          ],
+        }
+      );
+      expect(set.sections).toEqual([
+        { ...section, content: MARKER + 'Hello', image },
+      ]);
+    }
+  );
+
+  test('does not leave an empty wrapper when a positional rule no longer selects the block', async () => {
+    vi.spyOn(pluginConfig, 'getSkipFields').mockReturnValue([
+      { fields: [{ property: '$.sections[0].image.asset' }] },
+    ]);
+    const first = { _key: 'a', _type: 'markdownBlock', content: 'A' };
+    const second = { _key: 'b', _type: 'markdownBlock', content: 'B' };
+    const { set } = await reimport(
+      { sections: [second, first] },
+      {
+        sections: [
+          { ...first, image: { _type: 'image', asset: { _ref: 'fr' } } },
+          second,
+        ],
+      }
+    );
+    expect(set.sections).toEqual([
+      { ...second, content: MARKER + 'B' },
+      { ...first, content: MARKER + 'A' },
+    ]);
+  });
+
+  test.each([
+    ['getIgnoreFields', 'manuel'],
+    ['getPreserveFields', 'one'],
+  ] as const)(
+    '%s keeps the translated neighbor of an excluded tag',
+    async (option, first) => {
+      vi.spyOn(pluginConfig, option).mockReturnValue([
+        { fields: [{ property: '$.tags[0]' }] },
+      ]);
+      const { content, set } = await reimport(
+        { tags: ['one', 'two'] },
+        { tags: ['manuel', 'ancien'] }
+      );
+      expect(content).not.toContain('one');
+      expect(set.tags).toEqual([first, MARKER + 'two']);
+    }
+  );
+
+  test('restores multiple excluded tags in source order, not rule order', async () => {
+    vi.spyOn(pluginConfig, 'getPreserveFields').mockReturnValue([
+      { fields: [{ property: '$.tags[2]' }, { property: '$.tags[0]' }] },
+    ]);
+    const { set } = await reimport(
+      { tags: ['one', 'two', 'three', 'four'] },
+      {}
+    );
+    expect(set.tags).toEqual(['one', MARKER + 'two', 'three', MARKER + 'four']);
   });
 });
 

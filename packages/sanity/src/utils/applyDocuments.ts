@@ -70,11 +70,14 @@ export function forEachMatchingField(
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** The value `counterpart` holds where `segments` point in `document`, matching keyed array items by `_key`. */
+type FieldLocation = { parent: Record<string, unknown>; property: string };
+
+/** Match array items by key; only the fill pass may create missing object parents. */
 function counterpartValue(
   document: Record<string, unknown>,
   counterpart: Record<string, unknown>,
-  segments: string[]
+  segments: string[],
+  created?: FieldLocation[]
 ): unknown {
   let node: unknown = document;
   let other: unknown = counterpart;
@@ -88,8 +91,15 @@ function counterpartValue(
         : other[Number(segment)];
       node = item;
     } else if (isRecord(node) && isRecord(other)) {
-      other = other[segment];
       node = node[segment];
+      if (!Object.hasOwn(other, segment)) {
+        if (!created || !isRecord(node) || segment === '__proto__')
+          return undefined;
+        other[segment] =
+          typeof node._type === 'string' ? { _type: node._type } : {};
+        created.push({ parent: other, property: segment });
+      }
+      other = other[segment];
     } else {
       return undefined;
     }
@@ -139,14 +149,15 @@ export function deleteMatchingFields(
 
   if (sources.length === 0) return;
   // Fields only a `keepFrom` document has never match above.
-  const filled: Array<{ parent: Record<string, unknown>; property: string }> =
-    [];
+  const filled: FieldLocation[] = [];
+  const created: FieldLocation[] = [];
   for (const source of sources) {
     forEachMatchingField(documentId, source, fields, (result) => {
       const parent = counterpartValue(
         source,
         document,
-        pathSegments(result.path).slice(0, -1)
+        pathSegments(result.path).slice(0, -1),
+        created
       );
       if (isRecord(parent) && !Object.hasOwn(parent, result.parentProperty)) {
         parent[result.parentProperty] = structuredClone(result.value);
@@ -164,6 +175,15 @@ export function deleteMatchingFields(
   });
   for (const { parent, property } of filled) {
     if (!selected.get(parent)?.has(property)) delete parent[property];
+  }
+  for (const { parent, property } of created.reverse()) {
+    const wrapper = parent[property];
+    if (
+      isRecord(wrapper) &&
+      Object.keys(wrapper).every((key) => key === '_type')
+    ) {
+      delete parent[property];
+    }
   }
 }
 
@@ -185,10 +205,29 @@ export function applyDocuments(
     mergedDocument[key] = value;
   }
 
-  // Restore ignored fields from source document
+  // Export removes excluded strings, so insert them in source order before applying localized overrides.
+  const omitted = new Map<unknown[], Map<number, string>>();
   forEachMatchingField(documentId, sourceDocument, ignore, (result) => {
+    if (Array.isArray(result.parent) && typeof result.value === 'string') {
+      const array = counterpartValue(
+        sourceDocument,
+        mergedDocument,
+        pathSegments(result.path).slice(0, -1)
+      );
+      if (Array.isArray(array) && array.length < result.parent.length) {
+        const entries = omitted.get(array) ?? new Map<number, string>();
+        entries.set(Number(result.parentProperty), result.value);
+        omitted.set(array, entries);
+        return;
+      }
+    }
     JSONPointer.set(mergedDocument, result.pointer, result.value);
   });
+  for (const [array, entries] of omitted) {
+    for (const [index, value] of [...entries].sort(([a], [b]) => a - b)) {
+      array.splice(index, 0, value);
+    }
+  }
 
   // Restore de-duped fields from the source document with a deterministic locale suffix.
   forEachMatchingField(documentId, sourceDocument, dedupe, (result) => {
