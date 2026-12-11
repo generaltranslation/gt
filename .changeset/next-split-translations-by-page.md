@@ -28,3 +28,7 @@ A `page` file that can make its page static keeps only the pages at its own URL 
 A webpack build sends nothing with a page or layout, and `next dev` wraps none. Neither does a static export (`output: 'export'`), which renders every page without a request. A file with a `'use cache'` function is not wrapped, because Next.js passes a cached page or layout its props in its own way.
 
 Known limitation: a client `<T>` the GT compiler does not hash (`T` reached through a re-export or a local alias, or rendered with `createElement`) can render its source text when a compiled `<T>` with the same content is sent with another page or layout.
+
+Known limitation: an element a page hands to a component outside it, such as a toast host in a layout, is translated in the locale it was shown in; if the locale changes while it is still on screen, it shows its source text until that page renders again.
+
+Known limitation: inside a page or layout, the translations the build placed with it take precedence over those of a `<GTSegment>` rendered around it.

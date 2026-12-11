@@ -4,8 +4,14 @@ import * as React from 'react';
 import type { Content } from '@generaltranslation/format';
 import { useHasProvider } from '@generaltranslation/react-core/components';
 import { getReactI18nCache } from '@generaltranslation/react-core/pure';
-import type { Hash, LocaleKey } from 'gt-i18n/internal';
+import {
+  createGlobalSingleton,
+  type Hash,
+  type LocaleKey,
+} from 'gt-i18n/internal';
 import { GTSegment } from 'gt-react';
+import { createGtNextDiagnostic } from '../errors/diagnostics';
+import { use } from './use';
 
 /** The translations the build placed with a page or layout, in the locale it renders. */
 export type SegmentSeed = {
@@ -15,17 +21,28 @@ export type SegmentSeed = {
 
 type Translations = Record<LocaleKey, Record<Hash, Content>>;
 
-// React 18 has no use(), and loads this module without ever rendering a seed.
-const use = (seed: Promise<SegmentSeed>) =>
-  (
-    React as unknown as {
-      use: (seed: Promise<SegmentSeed>) => SegmentSeed;
-    }
-  ).use(seed);
+const pendingSeedsContextSingleton = /* @__PURE__ */ createGlobalSingleton<
+  React.Context<Promise<SegmentSeed>[]>
+>({
+  namespace: 'gtNext',
+  key: 'pendingSeedsContext',
+  notInitialized: () =>
+    createGtNextDiagnostic({
+      severity: 'Error',
+      whatHappened:
+        'Cannot read the pending seeds context before it has been initialized',
+    }),
+});
 
-const PendingSeedsContext = /* @__PURE__ */ React.createContext<
-  Promise<SegmentSeed>[]
->([]);
+// One context for the ESM and CommonJS builds of gt-next, as react-core's GTContext is.
+function getPendingSeedsContext(): React.Context<Promise<SegmentSeed>[]> {
+  if (!pendingSeedsContextSingleton.isInitialized()) {
+    pendingSeedsContextSingleton.set(
+      React.createContext<Promise<SegmentSeed>[]>([])
+    );
+  }
+  return pendingSeedsContextSingleton.get();
+}
 
 /**
  * Gives the client components below it the translations of a page or layout.
@@ -40,6 +57,7 @@ export function Client_TranslationsSeed({
   seed: Promise<SegmentSeed>;
   children?: React.ReactNode;
 }) {
+  const PendingSeedsContext = getPendingSeedsContext();
   const pending = React.useContext(PendingSeedsContext);
   const seeds = React.useMemo(() => [...pending, seed], [pending, seed]);
   const hasProvider = useHasProvider();
@@ -82,7 +100,7 @@ export function useSegmentSeeds<Given extends Translations | undefined>(
   locale: string | undefined,
   translations: Given
 ): Given {
-  const pending = React.useContext(PendingSeedsContext);
+  const pending = React.useContext(getPendingSeedsContext());
   const seeds = translations === undefined ? [] : pending.map(use);
   // A seed resolves to one object for good, so `pending` stands for `seeds`.
   return React.useMemo(() => {

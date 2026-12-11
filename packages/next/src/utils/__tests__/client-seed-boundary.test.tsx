@@ -57,6 +57,8 @@ const { Client_TranslationsSeed, useSegmentSeeds } =
   await import('../client-seed-boundary');
 const { GTProvider: SeededGTProvider } =
   await import('../../provider/SeededGTProvider');
+const { GTProvider: CompatGTProvider } =
+  await import('../../compat/SeededGTProvider');
 
 const SAVE = hashSource({ source: 'Save', dataFormat: 'MESSAGE_TREE' });
 
@@ -238,6 +240,22 @@ describe('Client_TranslationsSeed', () => {
     expect(shown()).toEqual(['Save', 'Save']);
   });
 
+  it('gives its translations to the /compat GTProvider below it', () => {
+    container.innerHTML = renderOnServer(
+      <Client_TranslationsSeed seed={arrived(french)}>
+        <CompatGTProvider
+          locale='fr'
+          translations={{ fr: {} }}
+          dictionaries={{}}
+        >
+          <Save />
+        </CompatGTProvider>
+      </Client_TranslationsSeed>
+    );
+
+    expect(shown()).toEqual(['Enregistrer']);
+  });
+
   it('lets a provider given no translations, which loads its own, wait for no seed', async () => {
     function Probe() {
       return <output>{String(useSegmentSeeds('fr', undefined))}</output>;
@@ -250,5 +268,22 @@ describe('Client_TranslationsSeed', () => {
     );
 
     expect(shown()).toEqual(['undefined']);
+  });
+
+  it('hands its seed to a provider that another copy of the module renders, as the ESM and CommonJS builds are', async () => {
+    vi.resetModules();
+    const copy = await import('../client-seed-boundary');
+    function Probe() {
+      const seeded = copy.useSegmentSeeds('fr', { fr: {} });
+      return <output>{String(seeded.fr[SAVE])}</output>;
+    }
+
+    await render(
+      <Client_TranslationsSeed seed={arrived(french)}>
+        <Probe />
+      </Client_TranslationsSeed>
+    );
+
+    expect(shown()).toEqual(['Enregistrer']);
   });
 });

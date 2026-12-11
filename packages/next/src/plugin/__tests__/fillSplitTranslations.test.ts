@@ -785,6 +785,20 @@ describe('fillSplitTranslations by page', () => {
       expect(read(PAGE_HASHES)).toBe(WITHOUT_ORDERS_LAYOUT);
     });
 
+    it('places nothing with a layout above a static page that loads no client file, in a folder named with %5F', () => {
+      writeRoute(
+        '/orders/_archive/page',
+        { 'app/layout': [], 'app/orders/layout': [ORDERS_LAYOUT] },
+        [LAYOUT_SERVER]
+      );
+      write(
+        'project/app/orders/%5Farchive/page.tsx',
+        "export const dynamic = 'force-static';"
+      );
+      fillSplitTranslations(distDir, pageSegments());
+      expect(read(PAGE_HASHES)).toBe(WITHOUT_ORDERS_LAYOUT);
+    });
+
     it('places nothing with a layout above a page that may render statically, nor with that page', () => {
       write(
         'project/app/orders/client/page.tsx',
@@ -1021,6 +1035,20 @@ const m = {"moduleLoading":{"prefix":""},"clientModules":{"[project]/apps/web/ap
     [
       'assign a manifest that is not an object',
       () => 'globalThis.__RSC_MANIFEST = 1;',
+    ],
+    [
+      'assign a route null',
+      () => 'globalThis.__RSC_MANIFEST = { "/orders/page": null };',
+    ],
+    [
+      'assign entry chunk lists that are not lists of strings',
+      () =>
+        `globalThis.__RSC_MANIFEST = { "/orders/page": { entryJSFiles: { "${PROJECT}app/layout": [1] } } };`,
+    ],
+    [
+      'assign entry chunk lists that are not an object',
+      () =>
+        'globalThis.__RSC_MANIFEST = { "/orders/page": { entryJSFiles: [] } };',
     ],
   ])(
     'when client reference manifests %s, warns once that the first cannot be read and places nothing',

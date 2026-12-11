@@ -6,7 +6,8 @@
 import { initializeGT } from './setup/initGT';
 initializeGT();
 
-export { GTProvider, type GTProviderProps } from 'gt-react/compat';
+export { GTProvider } from './compat/SeededGTProvider';
+export type { GTProviderProps } from 'gt-react/compat';
 export {
   withGTServerSideProps,
   withGTStaticProps,

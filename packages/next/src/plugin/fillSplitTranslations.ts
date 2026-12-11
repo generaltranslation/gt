@@ -145,26 +145,54 @@ function checkSegments(
 
 const MANIFEST_TIMEOUT_MS = 5_000;
 
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** The entry chunk lists of a route's manifest, copied out of its realm. */
+function copyManifest(manifest: unknown): ClientReferenceManifest {
+  if (!isObject(manifest)) throw new TypeError('not a manifest');
+  const { entryJSFiles } = manifest;
+  if (entryJSFiles === undefined) return {};
+  if (!isObject(entryJSFiles)) throw new TypeError('not an entry list');
+  return {
+    entryJSFiles: Object.fromEntries(
+      Object.entries(entryJSFiles).map(([entry, files]) => {
+        if (
+          !Array.isArray(files) ||
+          !files.every((file) => typeof file === 'string')
+        ) {
+          throw new TypeError('not a chunk list');
+        }
+        return [entry, [...files]];
+      })
+    ),
+  };
+}
+
 /**
  * The manifests a client reference manifest file assigns, read as Next.js
  * reads them, by running the file in a context of its own: undefined when
- * it throws, times out or assigns none.
+ * it throws, times out, or assigns none or one of another shape.
  */
 function readClientReferenceManifests(
   code: string
 ): Record<string, ClientReferenceManifest> | undefined {
-  const context: { __RSC_MANIFEST?: unknown } = {};
   try {
+    const context: { __RSC_MANIFEST?: unknown } = {};
     vm.runInNewContext(code, context, { timeout: MANIFEST_TIMEOUT_MS });
+    const manifests = context.__RSC_MANIFEST;
+    if (!isObject(manifests) || !Object.keys(manifests).length) {
+      return undefined;
+    }
+    return Object.fromEntries(
+      Object.entries(manifests).map(([route, manifest]) => [
+        route,
+        copyManifest(manifest),
+      ])
+    );
   } catch {
     return undefined;
   }
-  const manifests = context.__RSC_MANIFEST;
-  return typeof manifests === 'object' &&
-    manifests !== null &&
-    Object.keys(manifests).length
-    ? (manifests as Record<string, ClientReferenceManifest>)
-    : undefined;
 }
 
 // A route whose chunk lists cannot be read could load any chunk, so then no
