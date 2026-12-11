@@ -1,5 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { createUpdates } from '../parse.js';
+import { validateProject } from '../validate.js';
+import { logger } from '../../console/logger.js';
 import { createInlineUpdates } from '../../react/parse/createInlineUpdates.js';
 import { createPythonInlineUpdates } from '../../python/parse/createPythonInlineUpdates.js';
 import { Libraries } from '../../types/libraries.js';
@@ -171,6 +173,52 @@ describe('createUpdates', () => {
         skippedFiles
       );
       expect(createInlineUpdates).not.toHaveBeenCalled();
+    }
+  );
+});
+
+describe('gt validate with file arguments', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each([Libraries.GT_FLASK, Libraries.GT_FASTAPI])(
+    'reads the files of a %s project with the Python extractor',
+    async (library) => {
+      vi.mocked(createPythonInlineUpdates).mockImplementation(
+        async (_patterns, skippedFiles) => {
+          skippedFiles.push('app.py');
+          return { updates: [], errors: [], warnings: [] };
+        }
+      );
+      const exit = vi.spyOn(process, 'exit').mockImplementation(() => {
+        throw new Error('exit');
+      });
+      const error = vi.spyOn(logger, 'error').mockImplementation(() => {});
+
+      await expect(
+        validateProject(
+          {
+            files: { gtJson: { parsingFlags: {} } },
+            parsingOptions: {},
+          } as Parameters<typeof validateProject>[0],
+          library,
+          ['app.py']
+        )
+      ).rejects.toThrow('exit');
+
+      expect(createPythonInlineUpdates).toHaveBeenCalledWith(
+        ['app.py'],
+        expect.any(Array)
+      );
+      expect(createInlineUpdates).not.toHaveBeenCalled();
+      expect(exit).toHaveBeenCalledWith(1);
+      expect(error.mock.calls.join('\n')).toContain(
+        'app.py: File could not be parsed'
+      );
     }
   );
 });

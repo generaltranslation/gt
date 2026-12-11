@@ -21,6 +21,40 @@ import {
 import { extractInlineFromProject } from './extractInline.js';
 import type { PrimaryInlineExtractor } from '@generaltranslation/vue-extractor/integration';
 
+/** Scans `src` for inline content with the extractor of `pkg`. */
+export function createInlineUpdatesForLibrary(
+  pkg: InlineLibrary,
+  src: string[] | undefined,
+  validate: boolean,
+  parsingFlags: ResolvedGTParsingFlags,
+  parsingOptions: ParsingConfigOptions,
+  tsconfig: string | undefined,
+  skippedFiles: string[]
+): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
+  const extractPrimary: PrimaryInlineExtractor | undefined =
+    pkg === Libraries.GT_VUE
+      ? undefined
+      : (primaryPatterns) =>
+          isPythonLibrary(pkg)
+            ? createPythonInlineUpdates(primaryPatterns, skippedFiles)
+            : createInlineUpdates(
+                pkg,
+                validate,
+                primaryPatterns,
+                parsingFlags,
+                parsingOptions,
+                skippedFiles
+              );
+  return extractInlineFromProject(
+    pkg,
+    src,
+    parsingFlags,
+    parsingOptions,
+    extractPrimary,
+    tsconfig
+  );
+}
+
 /**
  * Searches for gt-react or gt-next dictionary files and creates updates for them,
  * as well as inline updates for <T> tags and useGT()/getGT() calls
@@ -89,31 +123,18 @@ export async function createUpdates(
     }
   }
   // Scan through project for translatable content
-  const extractPrimary: PrimaryInlineExtractor | undefined =
-    pkg === Libraries.GT_VUE
-      ? undefined
-      : (primaryPatterns) =>
-          isPythonLibrary(pkg)
-            ? createPythonInlineUpdates(primaryPatterns, skippedFiles)
-            : createInlineUpdates(
-                pkg,
-                validate,
-                primaryPatterns,
-                parsingFlags,
-                parsingOptions,
-                skippedFiles
-              );
   const {
     updates: newUpdates,
     errors: newErrors,
     warnings: newWarnings,
-  } = await extractInlineFromProject(
+  } = await createInlineUpdatesForLibrary(
     pkg,
     src,
+    validate,
     parsingFlags,
     parsingOptions,
-    extractPrimary,
-    options.tsconfig || undefined
+    options.tsconfig || undefined,
+    skippedFiles
   );
 
   errors = [...errors, ...newErrors];
