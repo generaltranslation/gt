@@ -344,11 +344,17 @@ describe('runDownloadWorkflow', () => {
     expect(downloadFileBatch).toHaveBeenCalledTimes(1);
   });
 
-  it.each([
-    ['fails when its translation is missing', [], false],
-    [
-      'succeeds when its translation exists',
-      [
+  it('fails without clearing the locale of a job missing from the status response', async () => {
+    const jobs = [
+      { jobId: 'job-fr', status: 'completed' },
+      { jobId: 'job-nb', status: 'unknown' },
+    ] satisfies JobResult[];
+    vi.mocked(api.awaitJobs).mockImplementation(async (_jobIds, options) => {
+      options?.onPoll?.(jobs);
+      return { complete: true, jobs };
+    });
+    vi.mocked(api.queryFileData).mockResolvedValue({
+      translatedFiles: [
         {
           branchId: 'branch-1',
           fileId: 'file-1',
@@ -357,30 +363,22 @@ describe('runDownloadWorkflow', () => {
           completedAt: '2026-01-01T00:00:00.000Z',
         },
       ],
-      true,
-    ],
-  ])(
-    'checks a job missing from the status response: %s',
-    async (_name, translatedFiles, expected) => {
-      vi.mocked(api.awaitJobs).mockImplementation(async (_jobIds, options) => {
-        const jobs = [{ jobId: 'job-fr', status: 'unknown' as const }];
-        options?.onPoll?.(jobs);
-        return { complete: true, jobs };
-      });
-      vi.mocked(api.queryFileData).mockResolvedValue({ translatedFiles });
+    });
 
-      const result = await runDownloadWorkflow({
-        fileVersionData,
-        jobData: enqueueLocales(['fr']),
-        branchData,
-        locales: ['fr'],
-        timeoutDuration: 1,
-        resolveOutputPath: (_sourcePath, locale) => `messages/${locale}.json`,
-        options: settings,
-        forceRetranslation: true,
-      });
+    const result = await runDownloadWorkflow({
+      fileVersionData,
+      jobData: enqueueLocales(['fr', 'nb']),
+      branchData,
+      locales: ['fr', 'nb'],
+      timeoutDuration: 1,
+      resolveOutputPath: (_sourcePath, locale) => `messages/${locale}.json`,
+      options: settings,
+      forceRetranslation: true,
+    });
 
-      expect(result).toBe(expected);
-    }
-  );
+    expect(result).toBe(false);
+    expect([...vi.mocked(clearLocaleDirs).mock.calls[0][0]]).toEqual([
+      'messages/fr.json',
+    ]);
+  });
 });
