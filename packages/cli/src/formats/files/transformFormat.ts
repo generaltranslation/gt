@@ -111,6 +111,7 @@ const FILE_FORMAT_EXTENSIONS = {
   GIF: 'gif',
   MP3: 'mp3',
   WEBM: 'webm',
+  PDF: 'pdf',
 } as const satisfies Record<FileFormat, string>;
 
 /**

@@ -153,6 +153,7 @@ export const FileFormat = {
   GIF: 'GIF',
   MP3: 'MP3',
   WEBM: 'WEBM',
+  PDF: 'PDF',
 } as const;
 
 export type FileFormat = (typeof FileFormat)[keyof typeof FileFormat];
