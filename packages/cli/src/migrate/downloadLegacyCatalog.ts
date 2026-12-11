@@ -77,7 +77,7 @@ export async function downloadLegacyCatalog(
 /** Reads GTJSON content, flat or wrapped as `{ type: 'GTJSON', data }`. */
 export function parseGtJson(content: string): Record<string, unknown> {
   const parsed = JSON.parse(content) as Record<string, unknown>;
-  return parsed.type === 'GTJSON'
+  return parsed?.type === 'GTJSON'
     ? (parsed.data as Record<string, unknown>)
     : parsed;
 }

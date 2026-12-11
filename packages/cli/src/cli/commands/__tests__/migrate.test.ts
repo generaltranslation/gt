@@ -400,9 +400,18 @@ describe('handleMigrate', () => {
     );
   });
 
-  it.each([['[]'], ['null'], ['{"type":"GTJSON","data":null}'], ['edited fr']])(
-    'migrates the downloaded translations over an edited file holding %s',
-    async (local) => {
+  it.each([
+    ['edited fr', /is not valid JSON/],
+    ['[]', /does not hold translations by hash/],
+    ['null', /does not hold translations by hash/],
+    ['{"type":"GTJSON","data":null}', /does not hold translations by hash/],
+    [
+      '{"unknown":"inconnu"}',
+      /has 1 hash\(es\) that version version-old does not/,
+    ],
+  ])(
+    'stops before uploading when --save-local cannot read an edited file holding %s',
+    async (local, error) => {
       createProject();
       writeOutput('fr', local);
       writeLockfile('version-old', {
@@ -412,10 +421,10 @@ describe('handleMigrate', () => {
           ),
         },
       });
-      await handleMigrate({} as never, createSettings(saveLocal), library);
-      expect(vi.mocked(uploadMigration).mock.calls[0][0].contents.fr).toBe(
-        serializeTranslations(migratedFr)
-      );
+      await expect(
+        handleMigrate({} as never, createSettings(saveLocal), library)
+      ).rejects.toThrow(error);
+      expect(uploadMigration).not.toHaveBeenCalled();
     }
   );
 
