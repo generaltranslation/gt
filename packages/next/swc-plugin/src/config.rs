@@ -1,4 +1,5 @@
 use crate::logging::LogLevel;
+use crate::page_segment::PageSegmentsConfig;
 use serde::Deserialize;
 
 // For plugin configuration and settings
@@ -46,6 +47,8 @@ pub struct PluginConfig {
   #[serde(default)]
   pub autoderive_jsx: bool,
   #[serde(default)]
+  pub page_segments: Option<PageSegmentsConfig>,
+  #[serde(default)]
   pub split_translations: bool,
 }
 
@@ -57,6 +60,7 @@ impl Default for PluginConfig {
       filename: None,
       disable_build_checks: false,
       autoderive_jsx: false,
+      page_segments: None,
       split_translations: false,
     }
   }

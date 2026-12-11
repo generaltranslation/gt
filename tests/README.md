@@ -69,11 +69,21 @@ emitted chunks map back to their file, line and column.
 
 `next-app-router` checks gt-next's experimental `experimentalSplitTranslations`
 option with its own script (`scripts/check.mjs`), which needs no browser: it
-builds the app with the SWC compiler, with and without the option, once with
-Turbopack and once with webpack, starts each build and requests the page in
-French. It checks that the server and the client `<T>` render in French, and
-that the RSC payload carries every translation without the option and every
-one but that of the server `<T>` with it:
+builds the app with the SWC compiler without the option under Turbopack, and
+with it under Turbopack (also with the `force-static` route of
+`static-route/` copied into the app) and under webpack,
+starts each build and requests `/`, `/orders` (and `/slot` when copied) in
+French, and `/orders` as a `<Link>` on `/` navigates to it. It checks that every
+`<T>` of both pages renders in French, that no payload carries a second locale,
+that the RSC payload carries every translation without the option and every one
+but those of server `<T>` with it, and that the navigation leaves the root
+layout's translations out. Under Turbopack with the option, it checks that the
+translations a page's client components use travel with that page, in its
+render and in the navigation, that the one both pages use travels with each of
+them, that the one the layout of `/orders` uses travels with that layout in
+its own seed, and that with the `force-static` route copied in, `/` and
+`/orders` still send theirs while the client `<T>` of its parallel route comes
+from the root layout:
 
 ```bash
 pnpm --filter gt-test-next-app-router check

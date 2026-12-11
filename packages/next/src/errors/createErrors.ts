@@ -147,6 +147,40 @@ export const unreadableSourceMapWarning = (file: string) =>
       'experimentalSplitTranslations filled the code and left the source map as it was',
   });
 
+export const nextInternalUnavailableWarning = (id: string) =>
+  createGtNextPluginDiagnostic({
+    severity: 'Warning',
+    whatHappened: `experimentalSplitTranslations could not load ${id} from this version of Next.js`,
+    wayOut:
+      'Translations are sent from the root layout instead of with each page',
+  });
+
+export const unreadableClientReferenceManifestWarning = (file: string) =>
+  createGtNextPluginDiagnostic({
+    severity: 'Warning',
+    whatHappened: `experimentalSplitTranslations could not read which chunks each page loads from the client reference manifest ${file}`,
+    wayOut:
+      'Translations are sent from the root layout instead of with each page',
+  });
+
+export const splitTranslationsProviderStreamingWarning = createGtNextDiagnostic(
+  {
+    severity: 'Warning',
+    whatHappened:
+      'GTProvider sends client components none of the translations that experimentalSplitTranslations left for the root layout',
+    why: 'disableProviderStreaming is set on a GTProvider in a build with experimentalSplitTranslations',
+    fix: 'Use either disableProviderStreaming or experimentalSplitTranslations, not both',
+  }
+);
+
+export const runtimeHashedClientTWarning = (file: string) =>
+  createGtNextPluginDiagnostic({
+    severity: 'Warning',
+    whatHappened: `experimentalSplitTranslations sends client components every translation in this build`,
+    why: `${file} holds a <T> that is hashed when it renders, which can match any translation`,
+    fix: 'Keep <Derive>, derive() and autoderived content out of the <T> of client components',
+  });
+
 export const customGetLocaleUnresolvedWarning = createGtNextDiagnostic({
   whatHappened: 'Custom getLocale() could not be resolved',
   wayOut: 'gt-next will fall back to default locale detection',

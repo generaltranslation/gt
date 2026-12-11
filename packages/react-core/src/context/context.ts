@@ -61,6 +61,11 @@ export function useGTContext(): GTContextType | undefined {
   throw new Error(createMissingGTProviderError());
 }
 
+/** Whether a GTProvider is above the component that calls it. */
+export function useHasProvider(): boolean {
+  return useContext(getGTContext()) !== undefined;
+}
+
 function createMissingGTProviderError(): string {
   return createDiagnosticMessage({
     source: '@generaltranslation/react-core',

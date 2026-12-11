@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
@@ -8,15 +8,58 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = join(root, '.next');
+// Copied into the app for one build: its force-static page keeps its routes' pages
+// from placing, and no other.
+const staticRoute = join(root, 'app/slot');
 const next = createRequire(import.meta.url).resolve('next/dist/bin/next');
 const catalog = JSON.parse(
   readFileSync(join(root, 'public/_gt/fr.json'), 'utf8')
 );
 const SERVER_T = '3a426e18bfa643bd';
 const CLIENT_T = '99a780efcbb529ab';
+const ORDERS_SERVER_T = '6862956fa8dc0a94';
+const ORDERS_CLIENT_T = '229506742cacee12';
+const SHARED_T = '07f79b1e4ceebb32';
+// A client <T> of the layout of /orders.
+const ORDERS_LAYOUT_T = '7e80559c41c7a4bf';
+// A client <T> of a parallel route beside the force-static page of static-route/.
+const PANEL_T = 'c673c3355f145c38';
+// What /slot renders: Next.js prerenders it without a request, so in the
+// default locale.
+const STATIC_PAGE_TEXT = 'A page Next.js renders statically';
+const PANEL_TEXT =
+  'This paragraph is translated in a parallel route beside a static page.';
+// useGT() hashes at runtime, so its translation is always the root's.
+const USE_GT = 'dcec2ca4a53c4f6c';
+// Text no French payload may hold: a payload carries one locale.
+const chineseTexts = Object.values(
+  JSON.parse(readFileSync(join(root, 'public/_gt/zh.json'), 'utf8'))
+).map((entry) => (typeof entry === 'string' ? entry : [entry.c].flat()[0]));
 const SERVER_TEXT = 'Ce paragraphe est traduit dans un composant serveur React';
-const CLIENT_TEXT = catalog[CLIENT_T]?.c;
 const READY_MS = 30_000;
+// What next@16.2.9 sends when a <Link> on / navigates to /orders: the root
+// layout stays, so only the segments below it are rendered.
+const NAVIGATION_FROM_HOME = {
+  RSC: '1',
+  'Next-Router-State-Tree': encodeURIComponent(
+    JSON.stringify([
+      '',
+      {
+        children: [
+          'orders',
+          { children: ['__PAGE__', {}, null, null, 0] },
+          null,
+          'refetch',
+          0,
+        ],
+      },
+      null,
+      null,
+      16,
+    ])
+  ),
+  'Next-Url': '/',
+};
 
 function build(bundler, split) {
   rmSync(distDir, { recursive: true, force: true });
@@ -43,26 +86,40 @@ async function getFreePort() {
   return port;
 }
 
-async function fetchFrenchPage() {
+async function withServer(requests) {
   const port = await getFreePort();
   const server = spawn(process.execPath, [next, 'start', '-p', String(port)], {
     cwd: root,
     stdio: ['ignore', 'ignore', 'inherit'],
   });
+  const request = async (
+    path,
+    headers = {},
+    signal = AbortSignal.timeout(READY_MS)
+  ) => {
+    const response = await fetch(`http://localhost:${port}${path}`, {
+      headers: { 'Accept-Language': 'fr', ...headers },
+      signal,
+    });
+    if (!response.ok) throw new Error(`${path} returned ${response.status}`);
+    return response.text();
+  };
   try {
     const deadline = Date.now() + READY_MS;
     for (;;) {
       try {
-        const response = await fetch(`http://localhost:${port}/`, {
-          headers: { 'Accept-Language': 'fr' },
-          signal: AbortSignal.timeout(Math.max(0, deadline - Date.now())),
-        });
-        return await response.text();
+        await request(
+          '/',
+          {},
+          AbortSignal.timeout(Math.max(0, deadline - Date.now()))
+        );
+        break;
       } catch (error) {
         if (server.exitCode !== null || Date.now() > deadline) throw error;
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
     }
+    return await requests(request);
   } finally {
     server.kill();
     if (server.exitCode === null) await once(server, 'exit');
@@ -78,15 +135,54 @@ function removeScripts(html) {
   return html;
 }
 
+/**
+ * The French translations in an RSC payload: the root's `translations` prop,
+ * and the `{ locale, translations }` each seed resolves to.
+ */
+function readTranslations(payload) {
+  const found = [];
+  for (const match of payload.matchAll(
+    /"translations":\{"fr":|"locale":"fr","translations":(?!\{"fr":)/g
+  )) {
+    const start = match.index + match[0].length;
+    let depth = 0;
+    let inString = false;
+    for (let index = start; index < payload.length; index++) {
+      const character = payload[index];
+      if (inString) {
+        if (character === '\\') index++;
+        else if (character === '"') inString = false;
+      } else if (character === '"') inString = true;
+      else if (character === '{') depth++;
+      else if (character === '}' && --depth === 0) {
+        found.push(Object.keys(JSON.parse(payload.slice(start, index + 1))));
+        break;
+      }
+    }
+  }
+  const rootIndex = found.findIndex((hashes) => hashes.includes(USE_GT));
+  return {
+    rootSet: found[rootIndex] ?? [],
+    seeds: found.filter((_, index) => index !== rootIndex),
+  };
+}
+
+function readPayload(payload) {
+  return {
+    ...readTranslations(payload),
+    sent: Object.keys(catalog).filter((hash) => payload.includes(`"${hash}":`)),
+    otherLocale: chineseTexts.some((text) => payload.includes(text)),
+  };
+}
+
 function readPage(html) {
-  const payload = [
-    ...html.matchAll(/self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g),
-  ]
-    .map((match) => JSON.parse(match[1]))
-    .join('');
   return {
     markup: removeScripts(html),
-    sent: Object.keys(catalog).filter((hash) => payload.includes(`"${hash}":`)),
+    ...readPayload(
+      [...html.matchAll(/self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g)]
+        .map((match) => JSON.parse(match[1]))
+        .join('')
+    ),
   };
 }
 
@@ -99,6 +195,9 @@ function check(name, passed, detail = '') {
 }
 
 const same = (a, b) => [...a].sort().join() === [...b].sort().join();
+const text = (hash) => catalog[hash]?.c;
+const catalogWithout = (...hashes) =>
+  Object.keys(catalog).filter((hash) => !hashes.includes(hash));
 
 if (existsSync(distDir)) {
   console.error(
@@ -106,49 +205,149 @@ if (existsSync(distDir)) {
   );
   process.exit(1);
 }
+if (existsSync(staticRoute)) {
+  console.error(
+    `${staticRoute} exists, and this check copies a fixture into it. Move it away first.`
+  );
+  process.exit(1);
+}
 
 check(
-  'the catalog holds the server and the client <T>',
-  SERVER_T in catalog && CLIENT_T in catalog
+  'the catalog holds every <T> of both pages',
+  [
+    SERVER_T,
+    CLIENT_T,
+    ORDERS_SERVER_T,
+    ORDERS_CLIENT_T,
+    ORDERS_LAYOUT_T,
+    SHARED_T,
+  ].every((hash) => hash in catalog)
 );
 if (failed) process.exit(1);
 
 const summary = [];
 try {
-  for (const bundler of ['turbopack', 'webpack']) {
-    for (const split of [true, false]) {
-      build(bundler, split);
-      const { markup, sent } = readPage(await fetchFrenchPage());
-      const name = `${bundler}, split ${split ? 'on' : 'off'}`;
+  for (const [bundler, split, withStaticRoute] of [
+    ['turbopack', false],
+    ['turbopack', true],
+    ['turbopack', true, true],
+    ['webpack', true],
+  ]) {
+    rmSync(staticRoute, { recursive: true, force: true });
+    if (withStaticRoute) {
+      cpSync(join(root, 'static-route'), staticRoute, { recursive: true });
+    }
+    build(bundler, split);
+    const [home, orders, navigation, staticPage] = await withServer((request) =>
+      Promise.all([
+        request('/').then(readPage),
+        request('/orders').then(readPage),
+        request('/orders', NAVIGATION_FROM_HOME).then(readPayload),
+        withStaticRoute ? request('/slot').then(readPage) : readPage(''),
+      ])
+    );
+    const name = `${bundler}, split ${split ? 'on' : 'off'}${
+      withStaticRoute ? ', with a force-static route' : ''
+    }`;
+    const bySegment = split && bundler === 'turbopack';
+
+    check(
+      `${name}: every payload carries one locale`,
+      [home, orders, navigation, staticPage].every(
+        ({ otherLocale }) => !otherLocale
+      )
+    );
+    if (withStaticRoute) {
       check(
-        `${name}: renders the server <T> in French`,
-        markup.includes(SERVER_TEXT)
+        `${name}: / sends from the root the client <T> of a parallel route beside a force-static page, which /slot does not seed`,
+        home.rootSet.includes(PANEL_T) && !staticPage.seeds.length,
+        `root ${home.rootSet.join(', ')}; /slot seeds ${staticPage.seeds.join(' | ')}`
       );
       check(
-        `${name}: renders the client <T> in French`,
-        markup.includes(CLIENT_TEXT)
-      );
-      check(
-        `${name}: sends client components the translation of the client <T>`,
-        sent.includes(CLIENT_T)
-      );
-      const expected = Object.keys(catalog).filter(
-        (hash) => !split || hash !== SERVER_T
-      );
-      check(
-        split
-          ? `${name}: sends every translation but that of the server <T>`
-          : `${name}: sends every translation`,
-        same(sent, expected),
-        `sent ${sent.join(', ')}`
-      );
-      summary.push(
-        `${name}: ${sent.length} of ${Object.keys(catalog).length} catalog entries in the RSC payload`
+        `${name}: /slot renders its force-static page and the client <T> of its parallel route, in the default locale`,
+        [STATIC_PAGE_TEXT, PANEL_TEXT].every((expected) =>
+          staticPage.markup.includes(expected)
+        )
       );
     }
+
+    check(
+      `${name}: renders every <T> of / in French`,
+      home.markup.includes(SERVER_TEXT) &&
+        [CLIENT_T, SHARED_T].every((hash) => home.markup.includes(text(hash)))
+    );
+    check(
+      `${name}: renders every <T> of /orders in French`,
+      [ORDERS_SERVER_T, ORDERS_CLIENT_T, ORDERS_LAYOUT_T, SHARED_T].every(
+        (hash) => orders.markup.includes(text(hash))
+      )
+    );
+
+    const serverOnly = split ? [SERVER_T, ORDERS_SERVER_T] : [];
+    check(
+      `${name}: / sends ${
+        !split
+          ? 'every translation'
+          : bySegment
+            ? 'every translation but those of server <T> and of the client <T> of /orders and its layout'
+            : 'every translation but those of server <T>'
+      }`,
+      same(
+        home.sent,
+        catalogWithout(
+          ...serverOnly,
+          ...(bySegment ? [ORDERS_CLIENT_T, ORDERS_LAYOUT_T] : [])
+        )
+      ),
+      `sent ${home.sent.join(', ')}`
+    );
+    check(
+      `${name}: a navigation from / to /orders leaves the root's translations out`,
+      !navigation.rootSet.length,
+      `root ${navigation.rootSet.join(', ')}`
+    );
+    check(
+      `${name}: / and a navigation from it to /orders send every client <T> of /orders`,
+      [ORDERS_CLIENT_T, ORDERS_LAYOUT_T, SHARED_T].every(
+        (hash) =>
+          home.rootSet.includes(hash) || navigation.seeds.flat().includes(hash)
+      )
+    );
+    if (bySegment) {
+      check(
+        `${name}: / seeds the translations its client components use, and the root sends neither`,
+        [CLIENT_T, SHARED_T].every((hash) => !home.rootSet.includes(hash)) &&
+          same(home.seeds.flat(), [CLIENT_T, SHARED_T]),
+        `root ${home.rootSet.join(', ')}; seeds ${home.seeds.join(' | ')}`
+      );
+      check(
+        `${name}: /orders and a navigation to it seed the translations of its layout and of its page, each in its own seed`,
+        [orders, navigation].every(
+          ({ rootSet, seeds }) =>
+            ![ORDERS_CLIENT_T, ORDERS_LAYOUT_T, SHARED_T].some((hash) =>
+              rootSet.includes(hash)
+            ) &&
+            seeds.length === 2 &&
+            seeds.some((seed) => same(seed, [ORDERS_LAYOUT_T])) &&
+            seeds.some((seed) => same(seed, [ORDERS_CLIENT_T, SHARED_T]))
+        ),
+        `seeds ${orders.seeds.join(' | ')}; navigation seeds ${navigation.seeds.join(' | ')}`
+      );
+    } else {
+      check(
+        `${name}: seeds no page or layout`,
+        [home, orders, navigation].every(({ seeds }) => !seeds.length)
+      );
+    }
+    summary.push(
+      `${name}: catalog entries of ${Object.keys(catalog).length} in the RSC payload of / ${home.sent.length}, of /orders ${orders.sent.length}, of a navigation from / to /orders ${navigation.sent.length}${
+        withStaticRoute ? `, of /slot ${staticPage.sent.length}` : ''
+      }`
+    );
   }
 } finally {
   rmSync(distDir, { recursive: true, force: true });
+  rmSync(staticRoute, { recursive: true, force: true });
 }
 
 console.log(`\n${summary.join('\n')}`);

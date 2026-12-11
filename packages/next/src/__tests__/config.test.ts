@@ -18,6 +18,7 @@ import {
   defaultReferrerLocaleCookieName,
   nextLocaleCookieName,
 } from '../utils/cookies';
+import { PAGE_ID_PREFIX } from '../provider/splitTranslationsPlaceholders';
 import { getRequireSpecifiers } from './utils/importGraph';
 
 // ---- Mocks ---- //
@@ -26,6 +27,7 @@ vi.mock('fs', () => ({
   default: {
     existsSync: vi.fn(() => false),
     readFileSync: vi.fn(() => '{}'),
+    readdirSync: vi.fn(() => []),
   },
 }));
 
@@ -40,10 +42,25 @@ const mockVersionInfo = vi.hoisted(() => ({
 
 vi.mock('../plugin/getStableNextVersionInfo', () => mockVersionInfo);
 
-const mockFillServerOnlyHashes = vi.hoisted(() => vi.fn());
+const unavailableModules = vi.hoisted(() => new Set<string>());
 
-vi.mock('../plugin/fillServerOnlyHashes', () => ({
-  fillServerOnlyHashes: mockFillServerOnlyHashes,
+vi.mock('../plugin/nodeCompat', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../plugin/nodeCompat')>();
+  return {
+    ...actual,
+    nodeRequire: (id: string) => {
+      if (unavailableModules.has(id)) {
+        throw new Error(`Cannot find module '${id}'`);
+      }
+      return actual.nodeRequire(id);
+    },
+  };
+});
+
+const mockFillSplitTranslations = vi.hoisted(() => vi.fn());
+
+vi.mock('../plugin/fillSplitTranslations', () => ({
+  fillSplitTranslations: mockFillSplitTranslations,
 }));
 
 // The default render settings are derived from NODE_ENV when the config
@@ -566,7 +583,12 @@ describe('withGTConfig', () => {
       ['string locales', { locales: 'fr' }, 'locales: Invalid type'],
       ['a null pathRegex', { pathRegex: null }, 'pathRegex: Invalid type'],
       [
-        'a non-boolean experimentalSplitTranslations',
+        'a string experimentalSplitTranslations',
+        { experimentalSplitTranslations: 'true' },
+        'experimentalSplitTranslations: Invalid type',
+      ],
+      [
+        'an object experimentalSplitTranslations',
         { experimentalSplitTranslations: { enabled: true } },
         'experimentalSplitTranslations: Invalid type',
       ],
@@ -1283,7 +1305,7 @@ describe('withGTConfig', () => {
         await Promise.resolve();
         ran.push('app');
       });
-      mockFillServerOnlyHashes.mockImplementation(() => ran.push('gt-next'));
+      mockFillSplitTranslations.mockImplementation(() => ran.push('gt-next'));
 
       const result = withGTConfig(
         {
@@ -1298,7 +1320,10 @@ describe('withGTConfig', () => {
 
       expect(result.compiler).toHaveProperty('removeConsole', true);
       expect(appHook).toHaveBeenCalledWith(metadata);
-      expect(mockFillServerOnlyHashes).toHaveBeenCalledWith('/app/.next');
+      expect(mockFillSplitTranslations).toHaveBeenCalledWith(
+        '/app/.next',
+        undefined
+      );
       expect(ran).toEqual(['gt-next', 'app']);
     });
 
@@ -1387,6 +1412,257 @@ describe('withGTConfig', () => {
       expect(
         buildParams({ ...swc, experimentalSplitTranslations: true })
       ).not.toHaveProperty('experimentalSplitTranslations');
+    });
+
+    describe('per page', () => {
+      const on = {
+        ...swc,
+        defaultLocale: 'en',
+        experimentalSplitTranslations: true,
+      } as const;
+      const pageSegmentsOf = (config: NextConfig) =>
+        (
+          config.experimental?.swcPlugins?.[0]?.[1] as {
+            pageSegments?: unknown;
+          }
+        )?.pageSegments;
+      // The directory of the monorepo's lockfile, the root Next.js finds.
+      const lockfileRoot = path.resolve(
+        fileURLToPath(import.meta.url),
+        '../../../../..'
+      );
+
+      beforeEach(() => {
+        vi.stubEnv('TURBOPACK', '1');
+        vi.stubEnv('NODE_ENV', 'production');
+        vi.stubEnv('NEXT_PRIVATE_OUTPUT_TRACE_ROOT', '');
+        unavailableModules.clear();
+      });
+
+      it.each(['next/dist/lib/find-root', 'next/dist/server/config-shared'])(
+        'wraps no page, pins no root and warns when Next.js has no %s',
+        async (id) => {
+          mockExistingFiles('app');
+          unavailableModules.add(id);
+
+          const result = withGTConfig({}, on);
+          await hookOf(result)!(metadata);
+
+          expect(pageSegmentsOf(result)).toBeUndefined();
+          expect(result).not.toHaveProperty('outputFileTracingRoot');
+          expect(mockFillSplitTranslations).toHaveBeenCalledWith(
+            '/app/.next',
+            undefined
+          );
+          expect(warnings()).toEqual([expect.stringContaining(id)]);
+        }
+      );
+
+      it.each([
+        ['app', ['app', 'src/app']],
+        ['src/app', ['src/app']],
+      ])(
+        'has the SWC plugin wrap the pages of %s, and the build step place them',
+        async (appDir, directories) => {
+          mockExistingFiles(...directories);
+
+          const result = withGTConfig({}, on);
+          await hookOf(result)!(metadata);
+
+          expect(pageSegmentsOf(result)).toEqual({
+            appDir,
+            root: lockfileRoot,
+            pages: [],
+            pageExtensions: ['tsx', 'ts', 'jsx', 'js'],
+            idPrefix: PAGE_ID_PREFIX,
+          });
+          expect(mockFillSplitTranslations).toHaveBeenCalledWith('/app/.next', {
+            appDir: path.resolve('/app', appDir),
+            pageExtensions: ['tsx', 'ts', 'jsx', 'js'],
+          });
+          expect(warnings()).toEqual([]);
+        }
+      );
+
+      it('passes the SWC plugin the pages and the layouts with a page below them, below a root layout and outside private folders', () => {
+        mockExistingFiles('app');
+        const entry = (name: string, directory = false) => ({
+          name,
+          isDirectory: () => directory,
+        });
+        const directories: Record<string, ReturnType<typeof entry>[]> = {
+          app: [
+            entry('page.tsx'),
+            entry('layout.tsx'),
+            entry('orders', true),
+            entry('(shop)', true),
+            entry('_lib', true),
+          ],
+          'app/orders': [
+            entry('page.mdx'),
+            entry('page.jsx'),
+            entry('layout.tsx'),
+            entry('error.tsx'),
+          ],
+          'app/(shop)': [entry('cart', true), entry('widgets', true)],
+          'app/(shop)/cart': [entry('layout.js'), entry('page.tsx')],
+          // an ordinary module named layout, with no page below it
+          'app/(shop)/widgets': [entry('layout.tsx')],
+          'app/_lib': [entry('page.ts'), entry('layout.tsx')],
+        };
+        vi.mocked(fs.readdirSync).mockImplementation(
+          ((directory: string) =>
+            directories[directory] ?? []) as unknown as typeof fs.readdirSync
+        );
+
+        expect(pageSegmentsOf(withGTConfig({}, on))).toMatchObject({
+          pages: [
+            'app/page.tsx',
+            'app/orders/page.jsx',
+            'app/orders/layout.tsx',
+            'app/(shop)/cart/page.tsx',
+            'app/(shop)/cart/layout.js',
+          ],
+        });
+      });
+
+      it.each<[name: string, nextConfig: NextConfig, root: string]>([
+        [
+          'the directory of the lockfile, as Next.js finds it',
+          {},
+          lockfileRoot,
+        ],
+        ['a turbopack.root alone', { turbopack: { root: '/ws' } }, '/ws'],
+        [
+          'a relative outputFileTracingRoot alone',
+          { outputFileTracingRoot: 'ws' },
+          path.resolve('ws'),
+        ],
+        [
+          'both roots set to one directory',
+          { outputFileTracingRoot: '/ws', turbopack: { root: '/ws/' } },
+          '/ws',
+        ],
+      ])(
+        'pins turbopack.root and outputFileTracingRoot to %s, and passes it to the SWC plugin',
+        (_name, nextConfig, root) => {
+          mockExistingFiles('app');
+
+          const result = withGTConfig(nextConfig, on);
+
+          expect(pageSegmentsOf(result)).toMatchObject({ root });
+          expect(result.outputFileTracingRoot).toBe(root);
+          expect(result.turbopack?.root).toBe(root);
+        }
+      );
+
+      it.each<[name: string, nextConfig: NextConfig]>([
+        ['no root', {}],
+        ['turbopack.root set to the app', { turbopack: { root: '/repo/app' } }],
+        [
+          'both roots set to its value',
+          { outputFileTracingRoot: '/repo', turbopack: { root: '/repo' } },
+        ],
+      ])(
+        'wraps no page and keeps the roots when a deployment sets NEXT_PRIVATE_OUTPUT_TRACE_ROOT, with %s',
+        (_name, nextConfig) => {
+          mockExistingFiles('app');
+          vi.stubEnv('NEXT_PRIVATE_OUTPUT_TRACE_ROOT', '/repo');
+
+          const result = withGTConfig(nextConfig, on);
+
+          expect(pageSegmentsOf(result)).toBeUndefined();
+          expect(result.outputFileTracingRoot).toBe(
+            nextConfig.outputFileTracingRoot
+          );
+          expect(result.turbopack?.root).toBe(nextConfig.turbopack?.root);
+        }
+      );
+
+      it('wraps no page and keeps both roots when they differ', () => {
+        mockExistingFiles('app');
+
+        const result = withGTConfig(
+          { outputFileTracingRoot: '/a', turbopack: { root: '/b' } },
+          on
+        );
+
+        expect(pageSegmentsOf(result)).toBeUndefined();
+        expect(result.outputFileTracingRoot).toBe('/a');
+        expect(result.turbopack?.root).toBe('/b');
+      });
+
+      it('passes the pageExtensions of the Next.js config to the SWC plugin', () => {
+        mockExistingFiles('app');
+
+        const result = withGTConfig({ pageExtensions: ['page.tsx'] }, on);
+
+        expect(pageSegmentsOf(result)).toMatchObject({
+          pageExtensions: ['page.tsx'],
+        });
+      });
+
+      it.each([
+        ['under webpack and in next start', undefined, 'production'],
+        ['in next dev', '1', 'development'],
+      ])(
+        'wraps no page and places nothing %s, without a warning',
+        async (_name, turbopack, nodeEnv) => {
+          mockExistingFiles('app');
+          vi.stubEnv('TURBOPACK', turbopack);
+          vi.stubEnv('NODE_ENV', nodeEnv);
+
+          const result = withGTConfig({}, on);
+          await hookOf(result)!(metadata);
+
+          expect(pageSegmentsOf(result)).toBeUndefined();
+          expect(mockFillSplitTranslations).toHaveBeenCalledWith(
+            '/app/.next',
+            undefined
+          );
+          expect(warnings()).toEqual([]);
+        }
+      );
+
+      it.each([
+        ['cacheComponents', { cacheComponents: true }],
+        ['experimental.useCache', { experimental: { useCache: true } }],
+        [
+          'experimental.cacheComponents',
+          { experimental: { cacheComponents: true } },
+        ],
+      ])(
+        'wraps no page and places nothing with %s, without a warning',
+        async (_name, nextConfig) => {
+          mockExistingFiles('app', LOAD_TRANSLATIONS);
+
+          const result = withGTConfig(nextConfig, {
+            ...on,
+            loadTranslationsPath: LOAD_TRANSLATIONS,
+          });
+          await hookOf(result)!(metadata);
+
+          expect(pageSegmentsOf(result)).toBeUndefined();
+          expect(mockFillSplitTranslations).toHaveBeenCalledWith(
+            '/app/.next',
+            undefined
+          );
+          expect(warnings()).toEqual([]);
+        }
+      );
+
+      it('wraps no page and pins no root when the option is off', () => {
+        mockExistingFiles('app');
+
+        const result = withGTConfig(
+          {},
+          withDefaultLocale({ ...swc, experimentalSplitTranslations: false })
+        );
+
+        expect(pageSegmentsOf(result)).toBeUndefined();
+        expect(result).not.toHaveProperty('outputFileTracingRoot');
+        expect(result.turbopack).not.toHaveProperty('root');
+      });
     });
   });
 

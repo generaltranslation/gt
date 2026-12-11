@@ -20,7 +20,7 @@ pub fn jsx_text_value(text: &JSXText) -> Cow<'_, str> {
 
 /// A function's body. Newer swc_core versions give it its own node, older
 /// versions a block statement.
-#[cfg(all(test, feature = "swc-current"))]
+#[cfg(feature = "swc-current")]
 pub fn function_body(stmts: Vec<Stmt>) -> FunctionBody {
   FunctionBody {
     span: swc_core::common::DUMMY_SP,
@@ -30,7 +30,7 @@ pub fn function_body(stmts: Vec<Stmt>) -> FunctionBody {
 
 /// A function's body. Newer swc_core versions give it its own node, older
 /// versions a block statement.
-#[cfg(all(test, not(feature = "swc-current")))]
+#[cfg(not(feature = "swc-current"))]
 pub fn function_body(stmts: Vec<Stmt>) -> BlockStmt {
   BlockStmt {
     span: swc_core::common::DUMMY_SP,

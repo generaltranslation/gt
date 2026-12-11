@@ -10,6 +10,7 @@ const {
   mockPathname,
   mockRefreshServerComponents,
   mockReloadBrowserPage,
+  mockUseSegmentSeeds,
 } = vi.hoisted(() => ({
   mockGetI18nConfig: vi.fn(),
   mockGTProvider: vi.fn(
@@ -19,6 +20,10 @@ const {
   mockPathname: vi.fn(),
   mockRefreshServerComponents: vi.fn(),
   mockReloadBrowserPage: vi.fn(),
+  mockUseSegmentSeeds: vi.fn(
+    (_locale: string, translations?: object) =>
+      translations && { ...translations, seeded: true }
+  ),
 }));
 
 vi.mock('gt-i18n/internal', async (importOriginal) => ({
@@ -26,9 +31,18 @@ vi.mock('gt-i18n/internal', async (importOriginal) => ({
   getI18nConfig: mockGetI18nConfig,
 }));
 
-vi.mock('gt-react', () => ({
+vi.mock('gt-react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('gt-react')>()),
   GTProvider: mockGTProvider,
   LocaleSelector: () => null,
+}));
+
+vi.mock('../client-seed-boundary', () => ({
+  useSegmentSeeds: mockUseSegmentSeeds,
+}));
+
+vi.mock('gt-react/compat', () => ({
+  GTProvider: mockGTProvider,
 }));
 
 vi.mock('next/navigation', () => ({
@@ -196,6 +210,73 @@ describe('Client_GTProvider', () => {
       expectSync({ [supportsLocaleRefresh ? 'refresh' : 'reload']: 1 });
     }
   );
+
+  it.each([
+    ['GTProvider', () => import('../client-boundary'), 'true', true],
+    [
+      'the /compat GTProvider',
+      () => import('../../compat/client-boundary'),
+      'true',
+      true,
+    ],
+    ['GTProvider', () => import('../client-boundary'), 'false', false],
+  ])(
+    'passes %s the translations of the seeds above it only when the build splits translations (%#)',
+    async (_name, load, split, seeded) => {
+      vi.stubEnv('_GENERALTRANSLATION_SPLIT_TRANSLATIONS', split);
+      const { Client_GTProvider } = await load();
+      const translations = { fr: { root: 'Racine' } };
+      const root = createRoot(document.createElement('div'));
+      roots.push(root);
+      await act(async () =>
+        root.render(
+          <Client_GTProvider
+            supportsLocaleRefresh
+            locale='fr'
+            translations={translations}
+          />
+        )
+      );
+
+      expect(mockGTProvider.mock.calls.at(-1)![0].translations).toEqual(
+        seeded ? { ...translations, seeded: true } : translations
+      );
+    }
+  );
+
+  it.each([
+    ['the browser entry', () => import('../../index.client'), 'true', true],
+    ['the server entry', () => import('../../index.server'), 'true', true],
+    ['the browser entry', () => import('../../index.client'), 'false', false],
+  ])(
+    'passes the GTProvider of %s the translations of the seeds above it only when the build splits translations (%#)',
+    async (_name, load, split, seeded) => {
+      vi.stubEnv('_GENERALTRANSLATION_SPLIT_TRANSLATIONS', split);
+      const { GTProvider } = await load();
+      const translations = { fr: { own: 'Propre' } };
+      const root = createRoot(document.createElement('div'));
+      roots.push(root);
+      await act(async () =>
+        root.render(<GTProvider locale='fr' translations={translations} />)
+      );
+
+      expect(mockGTProvider.mock.calls.at(-1)![0].translations).toEqual(
+        seeded ? { ...translations, seeded: true } : translations
+      );
+    }
+  );
+
+  it('leaves a GTProvider without translations to load its own', async () => {
+    vi.stubEnv('_GENERALTRANSLATION_SPLIT_TRANSLATIONS', 'true');
+    const { GTProvider } = await import('../../index.client');
+    const root = createRoot(document.createElement('div'));
+    roots.push(root);
+    await act(async () => root.render(<GTProvider locale='fr' />));
+
+    expect(mockGTProvider.mock.calls.at(-1)![0]).not.toHaveProperty(
+      'translations'
+    );
+  });
 
   it('does not refresh excluded paths when the routing cookie is stale', async () => {
     await mount({ locale: 'en-GB' });

@@ -30,7 +30,8 @@
     "./dist/compat.server.*",
     "./dist/compat.rsc.*",
     "./dist/compat.client.*",
-    "./dist/compat/server.*"
+    "./dist/compat/server.*",
+    "./dist/internal/_segment.rsc.*"
   ],
   "dependencies": {
     "@generaltranslation/compiler": "workspace:*",
@@ -238,6 +239,26 @@
       "default": {
         "types": "./dist/internal/_getLocale.d.ts",
         "default": "./dist/internal/_getLocale.js"
+      }
+    },
+    "./internal/_segment": {
+      "react-server": {
+        "import": {
+          "types": "./dist/internal/_segment.rsc.d.mts",
+          "default": "./dist/internal/_segment.rsc.mjs"
+        },
+        "default": {
+          "types": "./dist/internal/_segment.rsc.d.ts",
+          "default": "./dist/internal/_segment.rsc.js"
+        }
+      },
+      "import": {
+        "types": "./dist/internal/_segment.d.mts",
+        "default": "./dist/internal/_segment.mjs"
+      },
+      "default": {
+        "types": "./dist/internal/_segment.d.ts",
+        "default": "./dist/internal/_segment.js"
       }
     }
   },
