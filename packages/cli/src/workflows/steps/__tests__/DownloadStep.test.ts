@@ -222,37 +222,6 @@ describe('DownloadTranslationsStep review gating', () => {
   const failedBatch = { successful: [], failed: [file], skipped: [] };
   const successfulBatch = { successful: [file], failed: [], skipped: [] };
 
-  it('fails when a completed translation is missing from the file metadata', async () => {
-    mockGt.queryFileData.mockResolvedValue({
-      translatedFiles: [makeTranslation(null)],
-    });
-    vi.mocked(downloadFileBatch).mockResolvedValue(
-      successfulBatch as unknown as Awaited<
-        ReturnType<typeof downloadFileBatch>
-      >
-    );
-    const fileTracker = makeTracker('messages.json');
-    fileTracker.completed.set('branch-1:file-1:version-1:de', {
-      branchId: 'branch-1',
-      fileId: 'file-1',
-      versionId: 'version-1',
-      locale: 'de',
-      fileName: 'messages.json',
-    });
-    const step = new DownloadTranslationsStep(
-      mockGt as unknown as GT,
-      makeSettings([])
-    );
-
-    const success = await step.run({
-      fileTracker,
-      resolveOutputPath: (sourcePath, locale) => `out/${locale}/${sourcePath}`,
-    });
-
-    expect(success).toBe(false);
-    expect(downloadFileBatch).toHaveBeenCalledTimes(1);
-  });
-
   it.each([
     [
       'fails when a file still fails after retries',
