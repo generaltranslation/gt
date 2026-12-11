@@ -1,6 +1,6 @@
 {
   "name": "gt",
-  "version": "12.0.0-samsara.17",
+  "version": "12.0.0-samsara.18",
   "main": "dist/index.js",
   "bin": "bin/main.js",
   "files": [

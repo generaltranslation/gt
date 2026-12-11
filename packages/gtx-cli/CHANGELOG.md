@@ -1,5 +1,21 @@
 # gtx-cli
 
+## 12.0.0-samsara.18
+
+### Patch Changes
+
+- Updated dependencies [8525f79]
+- Updated dependencies [9f98f4f]
+- Updated dependencies [4604ac9]
+- Updated dependencies [289b5c0]
+- Updated dependencies [4604ac9]
+- Updated dependencies [9863807]
+- Updated dependencies [d09371d]
+- Updated dependencies [5cc0c24]
+- Updated dependencies [1336e43]
+- Updated dependencies [b3d67d4]
+  - gt@12.0.0-samsara.18
+
 ## 12.0.0-samsara.17
 
 ### Major Changes

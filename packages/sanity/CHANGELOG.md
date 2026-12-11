@@ -1,5 +1,19 @@
 # gt-sanity
 
+## 12.0.0-samsara.18
+
+### Minor Changes
+
+- a1be5fc: `ignoreFields` no longer resets a field to the source document's value when importing over an existing translation: the translated document keeps the value it has, and the source's value is copied only where it has none, such as on a new translation or a newly added block. The new `preserveFields` option keeps the previous behavior and copies the source's value on every import.
+
+### Patch Changes
+
+- e4eac56: `skipFields` now keeps the translated document's own value when importing over an existing translation, at any depth. Before, a skipped field nested in an object or array item was removed from the translated document instead of being left alone.
+- Updated dependencies [8525f79]
+  - @generaltranslation/api@12.0.0-samsara.18
+  - generaltranslation@12.0.0-samsara.18
+  - @generaltranslation/format@12.0.0-samsara.18
+
 ## 12.0.0-samsara.17
 
 ### Major Changes
