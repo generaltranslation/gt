@@ -21,7 +21,11 @@ import type {
   ResolvedGTParsingFlags,
 } from '../../../types/parsing.js';
 import { logger } from '../../../console/logger.js';
-import { fromPortablePath, toPortablePath } from '../cacheInputs.js';
+import {
+  changedSince,
+  fromPortablePath,
+  toPortablePath,
+} from '../cacheInputs.js';
 import {
   resolveExtractionCacheOptions,
   type ExtractionCacheOptions,
@@ -1229,6 +1233,24 @@ describe('a file added where TypeScript or an import finds it', () => {
         expect(warm.scanned).toEqual(['src/derivePage.tsx']);
       }
     );
+  });
+});
+
+describe('a directory first globbed after the scans started', () => {
+  const scansStarted = 1_700_000_000_126;
+  it.each([
+    ['after the scans started', scansStarted + 0.4, true],
+    ['rounded down to 10 ms, as exFAT does', 1_700_000_000_120, true],
+    ['rounded down to two seconds, as FAT does', 1_700_000_000_000, true],
+    ['gone', undefined, true],
+    ['well before the scans started', scansStarted - 500.5, false],
+    [
+      'on a whole second well before the scans started',
+      1_699_999_990_000,
+      false,
+    ],
+  ])('counts as changed when modified %s', (_name, mtimeMs, changed) => {
+    expect(changedSince(mtimeMs, scansStarted)).toBe(changed);
   });
 });
 

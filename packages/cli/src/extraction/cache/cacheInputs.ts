@@ -476,10 +476,13 @@ function modifiedAt(dir: string): number | undefined {
 }
 
 /** Whether a modification time is after `time`, or may be. */
-function changedSince(mtimeMs: number | undefined, time: number): boolean {
+export function changedSince(
+  mtimeMs: number | undefined,
+  time: number
+): boolean {
   if (mtimeMs === undefined) return true;
-  // A file system that keeps whole seconds, or two as FAT does, may date a change after `time` earlier than it.
-  return mtimeMs >= (mtimeMs % 1000 === 0 ? time - 2000 : time);
+  // File systems round modification times down, to two seconds on FAT and 10 ms on exFAT, and Linux dates them by a clock that lags by a tick.
+  return mtimeMs >= time - (mtimeMs % 1000 === 0 ? 2000 : 20);
 }
 
 /**
