@@ -172,9 +172,7 @@ export class ExtractionCache {
   private readonly graph: ImportGraph;
   private readonly fingerprint: string;
   /** What only files that read other files depend on, read before any scan of this run. */
-  private projectInputs:
-    | { configs: string; fileSet: FileSet; allowJs: boolean }
-    | undefined;
+  private projectInputs: ProjectState | null | undefined;
   private globals: string | undefined;
   private readonly previousGlobals: string | undefined;
   private readonly previousFileSet: string | undefined;
@@ -232,25 +230,34 @@ export class ExtractionCache {
         : undefined;
   }
 
-  /** Reads the configs and the file set, which globbing the project makes slow, once and only when a file reads other files. */
-  private project(): { configs: string; fileSet: FileSet; allowJs: boolean } {
-    this.projectInputs ??= (() => {
-      const project = readProjectInputs(this.files);
-      return {
-        configs: configsKey(project.configs, this.files),
-        fileSet: new FileSet(project.roots, project.repository),
-        allowJs: project.allowJs,
-      };
-    })();
-    return this.projectInputs;
+  /**
+   * Reads the configs and the file set, which globbing the project makes
+   * slow, once and only when a file reads other files. Undefined when the
+   * project cannot be globbed, which leaves those files uncached.
+   */
+  private project(): ProjectState | undefined {
+    this.projectInputs ??=
+      attempt((): ProjectState => {
+        const project = readProjectInputs(this.files);
+        return {
+          configs: configsKey(project.configs, this.files),
+          fileSet: new FileSet(project.roots, project.repository),
+          allowJs: project.allowJs,
+        };
+      }) ?? null;
+    return this.projectInputs ?? undefined;
   }
 
   /** Whether no file was added or deleted since the writing run, so that every import resolves as it did. */
   private get sameFiles(): boolean {
+    const project = this.project();
     this.sameFilesValue ??=
+      !!project &&
       this.previousFileSet !== undefined &&
       this.previousFileSet ===
-        this.project().fileSet.key(importsOf(Object.values(this.previous)));
+        attempt(() =>
+          project.fileSet.key(importsOf(Object.values(this.previous)))
+        );
     return this.sameFilesValue;
   }
 
@@ -368,12 +375,13 @@ export class ExtractionCache {
         ? this.globalsKey()
         : undefined;
     const project = this.projectInputs;
+    const fileSet =
+      project &&
+      attempt(() => project.fileSet.key(importsOf(this.next.values())));
     const section: ExtractionCacheSection = {
       version: CACHE_VERSION,
       fingerprint: this.fingerprint,
-      ...(project && {
-        fileSet: project.fileSet.key(importsOf(this.next.values())),
-      }),
+      ...(fileSet && { fileSet }),
       ...(globals && { globals }),
       sourceVersionId: gtJsonVersionId(
         hashes,
@@ -392,7 +400,11 @@ export class ExtractionCache {
       if (record.warningsFor !== this.warningsFor) return false;
       if (this.validate && record.warningsFromTranslate) return false;
     }
-    if (record.types && this.globalsKey() !== this.previousGlobals) {
+    if (
+      record.types &&
+      (this.previousGlobals === undefined ||
+        this.globalsKey() !== this.previousGlobals)
+    ) {
       return false;
     }
     const key = toLockPath(file);
@@ -403,13 +415,20 @@ export class ExtractionCache {
       : this.closureOf(key, this.previous);
     return (
       !!closure &&
-      closureKey(closure, this.files, this.project().configs) === record.closure
+      // sameFiles holds only when the project was read.
+      closureKey(closure, this.files, this.project()!.configs) ===
+        record.closure
     );
   }
 
-  private globalsKey(): string {
-    const { fileSet, allowJs } = this.project();
-    this.globals ??= globalDeclarationsKey(fileSet.files, allowJs, this.files);
+  private globalsKey(): string | undefined {
+    const project = this.project();
+    if (!project) return undefined;
+    this.globals ??= globalDeclarationsKey(
+      project.fileSet.files,
+      project.allowJs,
+      this.files
+    );
     return this.globals;
   }
 
@@ -575,11 +594,8 @@ export class ExtractionCache {
           reads = this.graph
             .dependenciesOf(result.reads)
             .filter((file) => file !== key);
-          closure = closureKey(
-            [key, ...reads],
-            this.files,
-            this.project().configs
-          );
+          const configs = this.project()?.configs;
+          closure = configs && closureKey([key, ...reads], this.files, configs);
         } else {
           closure = this.trackImports(key);
         }
@@ -648,7 +664,8 @@ export class ExtractionCache {
       queue.push(...imports);
     }
     const closure = this.closureOf(key, this.next);
-    return closure && closureKey(closure, this.files, this.project().configs);
+    const configs = this.project()?.configs;
+    return closure && configs && closureKey(closure, this.files, configs);
   }
 
   /** Keeps a cached file's record, and the records of the files it imports, under what this run found. */
@@ -711,6 +728,16 @@ function isFileRecord(record: unknown): record is FileRecord {
       optional(value, (flag) => flag === true)
     )
   );
+}
+
+type ProjectState = { configs: string; fileSet: FileSet; allowJs: boolean };
+
+function attempt<T>(read: () => T): T | undefined {
+  try {
+    return read();
+  } catch {
+    return undefined;
+  }
 }
 
 function importsOf(records: Iterable<FileRecord>): string[] {

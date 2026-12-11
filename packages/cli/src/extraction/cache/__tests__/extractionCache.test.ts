@@ -1338,6 +1338,18 @@ describe('extraction cache bookkeeping', () => {
     );
   });
 
+  it('runs as without the cache when the project cannot be globbed', async () => {
+    await inProject(helperProject(helper), async () => {
+      fs.mkdirSync('other/locked', { recursive: true });
+      fs.chmodSync('other/locked', 0o000);
+      try {
+        await expectCachedEqualsCold();
+      } finally {
+        fs.chmodSync('other/locked', 0o755);
+      }
+    });
+  });
+
   it('leaves a file uncached, silently, when its imports cannot be resolved', async () => {
     const debug = vi.spyOn(logger, 'debug');
     await inProject(helperProject(helper), async () => {
