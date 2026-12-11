@@ -57,6 +57,8 @@ const { Client_TranslationsSeed, useSegmentSeeds } =
   await import('../client-seed-boundary');
 const { GTProvider: SeededGTProvider } =
   await import('../../provider/SeededGTProvider');
+const { GTProvider: CompatGTProvider } =
+  await import('../../compat/SeededGTProvider');
 
 const SAVE = hashSource({ source: 'Save', dataFormat: 'MESSAGE_TREE' });
 
@@ -236,6 +238,22 @@ describe('Client_TranslationsSeed', () => {
     );
 
     expect(shown()).toEqual(['Save', 'Save']);
+  });
+
+  it('gives its translations to the /compat GTProvider below it', () => {
+    container.innerHTML = renderOnServer(
+      <Client_TranslationsSeed seed={arrived(french)}>
+        <CompatGTProvider
+          locale='fr'
+          translations={{ fr: {} }}
+          dictionaries={{}}
+        >
+          <Save />
+        </CompatGTProvider>
+      </Client_TranslationsSeed>
+    );
+
+    expect(shown()).toEqual(['Enregistrer']);
   });
 
   it('lets a provider given no translations, which loads its own, wait for no seed', async () => {
