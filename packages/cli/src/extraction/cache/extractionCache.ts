@@ -178,6 +178,7 @@ export class ExtractionCache {
   private readonly previousGlobals: string | undefined;
   private readonly previousFileSet: string | undefined;
   private sameFilesValue: boolean | undefined;
+  private previousImportsKey: string | undefined;
   private readonly previous: Record<string, FileRecord>;
   private readonly previousVersionId: string | undefined;
   private readonly next = new Map<string, FileRecord>();
@@ -264,22 +265,24 @@ export class ExtractionCache {
         !Object.keys(this.previous).length ||
         Object.values(this.previous).some((record) => record.closure);
       const project = needed ? this.project() : undefined;
-      this.fileSetState =
-        (project &&
-          attempt(() => new FileSet(project.roots, project.repository))) ??
-        null;
+      const fileSet =
+        project &&
+        attempt(() => new FileSet(project.roots, project.repository));
+      this.fileSetState = fileSet ?? null;
+      // Globbed before any scan, the directories of imports the lock records need no check for later changes.
+      this.previousImportsKey =
+        fileSet &&
+        attempt(() => fileSet.key(importsOf(Object.values(this.previous))));
     }
     return this.fileSetState ?? undefined;
   }
 
   /** Whether no file was added or deleted since the writing run, so that every import resolves as it did. */
   private get sameFiles(): boolean {
-    const fileSet = this.fileSet();
     this.sameFilesValue ??=
-      !!fileSet &&
+      !!this.fileSet() &&
       this.previousFileSet !== undefined &&
-      this.previousFileSet ===
-        attempt(() => fileSet.key(importsOf(Object.values(this.previous))));
+      this.previousFileSet === this.previousImportsKey;
     return this.sameFilesValue;
   }
 

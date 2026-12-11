@@ -1166,6 +1166,34 @@ describe('a file added where TypeScript or an import finds it', () => {
       );
     }
   );
+
+  it('saves the file set for an import outside the project the lock records, though its directory changed just before the run', async () => {
+    const rolePage = page(
+      'return <T>Signed in as <Derive>{getRole()}</Derive></T>;',
+      "import { getRole } from '../../shared/roles';"
+    );
+    await inProject(
+      {
+        'app/gt.d.ts': fixture['gt.d.ts']!,
+        'app/tsconfig.json': tsconfig(),
+        'shared/roles/index.ts':
+          "export function getRole() {\n  return 'member';\n}\n",
+        'app/src/derivePage.tsx': page('return t`Signed in`;'),
+      },
+      async () => {
+        process.chdir('app');
+        await run({ validate: true, cache: { write: true } });
+        fs.writeFileSync('src/derivePage.tsx', rolePage);
+        await run({ validate: true, cache: { write: true } });
+        fs.writeFileSync('../shared/build.stamp', '');
+        fs.rmSync('../shared/build.stamp');
+        await run({ validate: true, cache: { write: true } });
+
+        const warm = await run({ validate: true, cache: { write: true } });
+        expect(warm.scanned).toEqual([]);
+      }
+    );
+  });
 });
 
 describe('a paths alias of a referenced tsconfig', () => {
