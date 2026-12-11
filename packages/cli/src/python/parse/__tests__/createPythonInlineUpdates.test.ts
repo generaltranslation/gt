@@ -109,7 +109,7 @@ describe('createPythonInlineUpdates', () => {
   it('reads a file named exactly whatever the default excludes, and only Python files', async () => {
     // The default excludes prune what a glob finds: here, the test file.
     mockMatchFiles.mockImplementation((_cwd, patterns) =>
-      patterns.some((pattern) => pattern.startsWith('!'))
+      patterns.includes('!venv/**')
         ? ['/app/app.py', '/app/README.md']
         : ['/app/app.py', '/app/README.md', '/app/tests/test_app.py']
     );
@@ -117,12 +117,21 @@ describe('createPythonInlineUpdates', () => {
     mockExtract.mockReturnValue({ results: [], errors: [], warnings: [] });
 
     await createPythonInlineUpdates(
-      ['app.py', 'README.md', 'tests/test_app.py', 'lib/**/*.py'],
+      [
+        'app.py',
+        'README.md',
+        'tests/test_app.py',
+        'lib/**/*.py',
+        '!generated/**',
+      ],
       []
     );
 
+    // The caller's own exclude still applies to the files named exactly.
     expect(mockMatchFiles.mock.calls.map(([, patterns]) => patterns)).toEqual(
-      expect.arrayContaining([['app.py', 'README.md', 'tests/test_app.py']])
+      expect.arrayContaining([
+        ['app.py', 'README.md', 'tests/test_app.py', '!generated/**'],
+      ])
     );
     expect(mockExtract.mock.calls.map(([, file]) => file)).toEqual([
       '/app/app.py',

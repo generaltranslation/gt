@@ -34,10 +34,12 @@ export async function createPythonInlineUpdates(
     ...patterns,
     ...DEFAULT_PYTHON_SRC_EXCLUDES.map((p) => `!${p}`),
   ]);
-  // The default excludes prune what a glob finds, not a file named exactly, as in `gt validate tests/test_app.py`.
+  // The default excludes prune what a glob finds, not a file named exactly, as in `gt validate tests/test_app.py`; the caller's own excludes prune both.
   const named = matchFiles(
     cwd,
-    patterns.filter((pattern) => !fg.isDynamicPattern(pattern))
+    patterns.filter(
+      (pattern) => pattern.startsWith('!') || !fg.isDynamicPattern(pattern)
+    )
   );
   const files = [...new Set([...matched, ...named])].filter((file) =>
     file.endsWith('.py')
