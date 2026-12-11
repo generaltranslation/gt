@@ -9,6 +9,7 @@ import {
 } from '../../inspect.js';
 import { extractFromVueProject } from '../../project.js';
 import { isVueSfcSource } from '../project/inspectVueProject.js';
+import { classifyVueSource } from '../project/vueSourceClassification.js';
 import {
   parseLocalDependencyPath,
   readJavaScriptPackageManifest,
@@ -1449,6 +1450,41 @@ describe('isVueSfcSource', () => {
     ],
   ])('preserves a legacy module with %s', (_name, source) => {
     expect(isVueSfcSource(source)).toBe(false);
+  });
+
+  it.each([
+    [
+      'an unterminated HTML comment before a template',
+      '<!-- note\n<template><T>Message</T></template>',
+    ],
+    [
+      'an unterminated block comment before a script',
+      '/* note\n<script setup>const message = 1;</script>',
+    ],
+    ['an unterminated template start tag', '<template class="app"'],
+    ['a standard block tag name at the end of the file', '<template'],
+    [
+      'a standard block tag name at the end of the file after text',
+      'Copyright 2026 <template',
+    ],
+    ['an unterminated custom start tag', '<i18n locale="en"'],
+  ])('reads %s as an SFC that cannot be parsed', (_name, source) => {
+    expect(isVueSfcSource(source)).toBe(true);
+    expect(classifyVueSource(source)).toBe('broken-sfc');
+  });
+
+  it('keeps a module whose JSX attribute stops the block tag scanner', () => {
+    expect(
+      classifyVueSource("<template title={`It's ready`} />; export default 1;")
+    ).toBe('non-sfc');
+  });
+
+  it('reads a complete legacy module behind a closed comment as a module', () => {
+    expect(
+      classifyVueSource(
+        '<!-- license -->\nconst message = 1;\nexport default message;'
+      )
+    ).toBe('non-sfc');
   });
 });
 

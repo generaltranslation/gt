@@ -452,7 +452,7 @@ const context = ref('one');
     );
   });
 
-  it('returns no partial catalog when one selected source has an extraction error', async () => {
+  it('keeps the catalog of readable sources when one selected source has an extraction error', async () => {
     const root = createVueFixture({
       'src/Good.vue': translatableSfc('Valid message'),
       'src/Bad.vue': `<script setup lang="ts">
@@ -466,8 +466,11 @@ const context = ref('dynamic');
 
     const output = await extractFromVueProject({ cwd: root });
 
-    expect(output.updates).toEqual([]);
     expect(output.errors.join('\n')).toContain('dynamic context');
+    expect(output.updates.map((update) => update.source)).toEqual([
+      'Valid message',
+    ]);
+    expect(output.updates[0]!.metadata.filePaths).toEqual(['src/Good.vue']);
   });
 
   it('allows one child Vue app to use a centrally located explicit Vite config', async () => {
@@ -1406,6 +1409,42 @@ describe('project extraction orchestration parity', () => {
     expect(output.errors.join('\n')).toContain('src/Lost.vue');
     expect(output.errors.join('\n')).toContain('matched file disappeared');
   });
+
+  it.each([
+    [
+      'an unterminated HTML comment',
+      '<!-- unterminated note\n<template><T>Broken message</T></template>',
+    ],
+    ['an unterminated template start tag', '<template class="app"'],
+    ['a standard block tag name at the end of the file', '<template'],
+    [
+      'a standard block tag name at the end of the file after text',
+      'Copyright 2026 <template',
+    ],
+    ['an unterminated custom start tag', '<i18n locale="en"'],
+  ])(
+    'reports a Vue SFC with %s and keeps the readable file',
+    async (_name, source) => {
+      const root = createVueProject({
+        'src/Good.vue': translatableSfc('Good message'),
+        'src/Broken.vue': source,
+      });
+
+      const output = await extractFromVueProject({ cwd: root });
+
+      expect(output.errors.join('\n')).toContain('src/Broken.vue');
+      expect(output.errors.join('\n')).toContain(
+        'Could not parse a gt-vue single-file component'
+      );
+      expect(output.errors.join('\n')).not.toContain('src/Good.vue');
+      // The CLI rewrites every locale file from these updates, so the source
+      // messages of the readable file must survive a sibling's parse error.
+      expect(output.updates.map((update) => update.source)).toEqual([
+        'Good message',
+      ]);
+      expect(output.warnings).toEqual([]);
+    }
+  );
 
   function createVueProject(files: Record<string, string>): string {
     return createLinkedProject({

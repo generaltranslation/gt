@@ -4,6 +4,7 @@ import { parseScriptAst } from '../script/parser.js';
 export type VueSourceClassification =
   | 'definitive-sfc'
   | 'ambiguous-standard-tag-jsx'
+  | 'broken-sfc'
   | 'non-sfc';
 
 const STANDARD_SFC_BLOCKS = new Set(['template', 'script', 'style']);
@@ -15,6 +16,9 @@ const STANDARD_SFC_BLOCKS = new Set(['template', 'script', 'style']);
  * file as an SFC would hide Babel-valid legacy modules from the existing
  * parser. A complete JavaScript module wins even when its first JSX expression
  * uses a standard SFC tag; lone standard-tag expressions remain Vue blocks.
+ * A file that opens like an SFC and cannot be read to its end is reported as
+ * `broken-sfc` instead of passing for a script module, so a caller can fail on
+ * it rather than drop its messages.
  */
 export function isVueSfcSource(source: string): boolean {
   return classifyVueSource(source) !== 'non-sfc';
@@ -30,14 +34,29 @@ export function classifyVueSource(source: string): VueSourceClassification {
   };
   while (remainder) {
     const afterPrelude = stripLeadingSfcPrelude(remainder);
-    if (afterPrelude === undefined) return 'non-sfc';
+    if (afterPrelude === undefined) {
+      return readJavaScriptClassification() === 'module'
+        ? 'non-sfc'
+        : 'broken-sfc';
+    }
     remainder = afterPrelude;
     if (!remainder) return 'non-sfc';
 
     const openingTag = readLeadingBlockTag(remainder);
     if (!openingTag) {
-      if (readJavaScriptClassification() === 'module') return 'non-sfc';
-      const nextBlock = findNextBlockStart(remainder);
+      // A complete module wins even when its tag scanner stops early: Babel
+      // accepts quote-heavy JSX attributes this scanner reads as unterminated.
+      const javascriptClassification = readJavaScriptClassification();
+      if (javascriptClassification === 'module') return 'non-sfc';
+      // A standard or custom block tag that never reaches `>` is an SFC that
+      // cannot be read, while compiler-tolerated text keeps looking for a block.
+      if (
+        startsWithStandardBlockTag(remainder) ||
+        startsWithUnterminatedBlockTag(remainder)
+      ) {
+        return 'broken-sfc';
+      }
+      const nextBlock = findNextBlockStart(remainder, 1);
       if (nextBlock < 0) return 'non-sfc';
       remainder = remainder.slice(nextBlock);
       continue;
@@ -142,16 +161,42 @@ function classifyJavaScriptModule(
   return 'invalid';
 }
 
-/** Finds the next possible top-level block after compiler-tolerated text. */
-function findNextBlockStart(source: string): number {
-  return source.search(/<[A-Za-z][A-Za-z0-9._-]*(?=[\s/>])/);
+/**
+ * A block tag name and the boundary that ends it. End of input counts as a
+ * boundary so a tag name that ends the file is still recognized as a tag.
+ */
+const BLOCK_TAG_START = '<([A-Za-z][A-Za-z0-9._-]*)(?=[\\s/>]|$)';
+
+/** Reads the name of a leading block tag, terminated or not. */
+function readLeadingTagName(source: string): string | undefined {
+  return new RegExp(`^${BLOCK_TAG_START}`).exec(source)?.[1];
+}
+
+/** Finds the next possible top-level block at or after `from`, if any. */
+function findNextBlockStart(source: string, from: number): number {
+  const match = new RegExp(BLOCK_TAG_START).exec(source.slice(from));
+  return match ? match.index + from : -1;
+}
+
+/**
+ * Reports a leading block tag whose opening `>` is missing, including one that
+ * ends at EOF right after its name.
+ */
+function startsWithUnterminatedBlockTag(source: string): boolean {
+  return readLeadingTagName(source) !== undefined;
+}
+
+/** Reports a standard block tag whose opening `>` was never reached. */
+function startsWithStandardBlockTag(source: string): boolean {
+  const name = readLeadingTagName(source);
+  return name !== undefined && STANDARD_SFC_BLOCKS.has(name.toLowerCase());
 }
 
 /** Reads one complete opening block tag while respecting quoted attributes. */
 function readLeadingBlockTag(
   source: string
 ): { end: number; name: string; selfClosing: boolean } | undefined {
-  const nameMatch = /^<([A-Za-z][A-Za-z0-9._-]*)(?=[\s/>])/.exec(source);
+  const nameMatch = new RegExp(`^${BLOCK_TAG_START}`).exec(source);
   if (!nameMatch) return undefined;
 
   let quote: '"' | "'" | undefined;

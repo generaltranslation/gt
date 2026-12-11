@@ -264,14 +264,25 @@ export async function extractFromVueProject(
 
   const updates = results.map(addCatalogHash);
   deduplicateProjectUpdates(updates);
+  // A file that cannot be read keeps its error, but it must not discard the
+  // messages read from the files that could. The CLI rewrites every locale
+  // file from the returned updates, so an empty list would erase the
+  // translations of the healthy files too (gt generate filters each locale
+  // down to these keys).
   return {
-    updates: errors.length > 0 ? [] : updates,
+    updates,
     errors,
     warnings: [...warnings],
   };
 }
 
-/** Excludes script modules whose filename happens to end in `.vue`. */
+/**
+ * Excludes script modules whose filename happens to end in `.vue`.
+ *
+ * A file that opens like an SFC and cannot be read to its end stays in the
+ * pass, so extraction reports its parse error instead of dropping its
+ * messages as if it were never a component.
+ */
 async function filterVueSourceFiles(
   files: readonly string[],
   sourceByFile: Map<string, string>
