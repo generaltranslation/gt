@@ -97,7 +97,7 @@ const createUnreadableLocalFileError = (
 ) =>
   createMigrateError(
     `${filePath} ${problem}, so its local edits cannot be migrated`,
-    'Fix the file, or run `gt migrate` without --save-local to migrate the platform translations instead',
+    'Fix the file, or run `gt migrate --no-save-local` to migrate the platform translations instead',
     details
   );
 
