@@ -236,15 +236,18 @@ export class ExtractionCache {
    * project cannot be globbed, which leaves those files uncached.
    */
   private project(): ProjectState | undefined {
-    this.projectInputs ??=
-      attempt((): ProjectState => {
-        const project = readProjectInputs(this.files);
-        return {
-          configs: configsKey(project.configs, this.files),
-          fileSet: new FileSet(project.roots, project.repository),
-          allowJs: project.allowJs,
-        };
-      }) ?? null;
+    // A failed read stays failed for the run: a later one would see files added after the scan.
+    if (this.projectInputs === undefined) {
+      this.projectInputs =
+        attempt((): ProjectState => {
+          const project = readProjectInputs(this.files);
+          return {
+            configs: configsKey(project.configs, this.files),
+            fileSet: new FileSet(project.roots, project.repository),
+            allowJs: project.allowJs,
+          };
+        }) ?? null;
+    }
     return this.projectInputs ?? undefined;
   }
 
@@ -377,6 +380,7 @@ export class ExtractionCache {
     const project = this.projectInputs;
     const fileSet =
       project &&
+      [...this.next.values()].some((record) => record.closure) &&
       attempt(() => project.fileSet.key(importsOf(this.next.values())));
     const section: ExtractionCacheSection = {
       version: CACHE_VERSION,

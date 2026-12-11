@@ -1219,7 +1219,7 @@ describe('extraction cache bookkeeping', () => {
     );
   });
 
-  it('reads no file set on an unchanged run where no file reads other files', async () => {
+  it('reads no file set and leaves the lock as it was on an unchanged run where no file reads other files', async () => {
     await inProject(
       {
         'gt.d.ts': fixture['gt.d.ts']!,
@@ -1228,13 +1228,11 @@ describe('extraction cache bookkeeping', () => {
       },
       async () => {
         await run({ validate: true, cache: { write: true } });
-        const lock = () =>
-          JSON.parse(fs.readFileSync('gt-lock.json', 'utf8')).extractionCache;
-        expect(lock().fileSet).toEqual(expect.any(String));
+        const written = fs.readFileSync('gt-lock.json', 'utf8');
+        expect(JSON.parse(written).extractionCache.fileSet).toBeUndefined();
         const warm = await run({ validate: true, cache: { write: true } });
         expect(warm.scanned).toEqual([]);
-        expect(lock().fileSet).toBeUndefined();
-        expect(Object.keys(lock().files)).toEqual(['src/alone.tsx']);
+        expect(fs.readFileSync('gt-lock.json', 'utf8')).toBe(written);
       }
     );
   });
