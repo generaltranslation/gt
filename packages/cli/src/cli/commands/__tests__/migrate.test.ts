@@ -304,6 +304,26 @@ describe('handleMigrate', () => {
     expect(uploadMigration).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['uploads', 'a translation', 'Sauvegarder', true],
+    ['uploads nothing for', 'the source text', 'Save', false],
+  ])(
+    '%s %s a --save-local file holds only under the current hash when no message changed its hash',
+    async (_verb, _name, local, uploads) => {
+      createProject({
+        translations: { fr: { [icuHash('Save')]: 'Enregistrer' } },
+      });
+      writeOutput('fr', serializeTranslations({ [treeHash('Save')]: local }));
+      writeLockfile('version-old', { fr: {} });
+      await handleMigrate({} as never, createSettings(saveLocal), library);
+      expect(vi.mocked(uploadMigration).mock.calls[0]?.[0].contents).toEqual(
+        uploads
+          ? { fr: serializeTranslations({ [treeHash('Save')]: local }) }
+          : undefined
+      );
+    }
+  );
+
   it('migrates from the latest version on the server when nothing pins one', async () => {
     const { queryFilesContent } = createProject({
       head: { versionId: 'version-head', branchId: 'branch-main' },

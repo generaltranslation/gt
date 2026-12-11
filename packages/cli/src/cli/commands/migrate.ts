@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { UserAuthError } from '@generaltranslation/auth';
 import {
   createDiagnosticMessage,
@@ -296,11 +297,12 @@ export async function handleMigrate(
     return migration;
   }
 
-  // An entry that kept its hash is reused from the previous version by `gt translate` anyway.
+  // An entry that kept its hash is reused from the previous version by `gt translate` anyway, unless a local file edited it.
   if (
     Object.values(migration.matches).every(
       (match) => match.kind === 'same-hash'
-    )
+    ) &&
+    !carriesLocalEdit(localEdits, migration, current.entries)
   ) {
     logger.info(
       'No plain-text message or <T> changed its hash, so there is nothing to migrate.'
@@ -570,6 +572,24 @@ function getRecordedDownloads(
     }
   }
   return downloads;
+}
+
+/** Whether the migration carries a local edit under its current hash, which the previous version on the platform lacks. */
+function carriesLocalEdit(
+  localEdits: LocalEdits[],
+  migration: CatalogMigration,
+  entries: Record<string, unknown>
+): boolean {
+  return localEdits.some(({ locale, edits }) => {
+    const translations = migration.locales[locale]?.translations ?? {};
+    // `gt generate` writes the source text under a key it adds, which is no edit.
+    return edits.some(
+      ([hash, edit]) =>
+        Object.hasOwn(translations, hash) &&
+        (edit === 'changed' ||
+          !isDeepStrictEqual(translations[hash], entries[hash]))
+    );
+  });
 }
 
 /** Warns about each edited file with edits the migration could not carry. */
