@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { handleTranslate, postProcessTranslations } from '../translate.js';
 import type { Settings, TranslateFlags } from '../../../types/index.js';
 import flattenJsonFiles from '../../../utils/flattenJsonFiles.js';
@@ -98,18 +98,27 @@ describe('postProcessTranslations', () => {
 });
 
 describe('handleTranslate', () => {
-  it('exits with code 1 when translations are missing', async () => {
-    vi.mocked(runDownloadWorkflow).mockResolvedValue(false);
-
-    await handleTranslate(
-      { timeout: 1 } as TranslateFlags,
-      makeSettings(),
-      {},
-      undefined,
-      undefined
-    );
-
-    expect(process.exitCode).toBe(1);
+  afterEach(() => {
     process.exitCode = undefined;
   });
+
+  it.each([
+    [false, 1],
+    [true, undefined],
+  ])(
+    'sets exit code %s → %s from the download result',
+    async (downloaded, exitCode) => {
+      vi.mocked(runDownloadWorkflow).mockResolvedValue(downloaded);
+
+      await handleTranslate(
+        { timeout: 1 } as TranslateFlags,
+        makeSettings(),
+        {},
+        undefined,
+        undefined
+      );
+
+      expect(process.exitCode).toBe(exitCode);
+    }
+  );
 });

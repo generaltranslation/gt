@@ -183,15 +183,21 @@ describe('handleDownload GTJSON versionId guard', () => {
     }
   );
 
-  it('exits with code 1 when translations are missing', async () => {
-    vi.mocked(runDownloadWorkflow).mockResolvedValue(false);
+  it.each([
+    [false, 1],
+    [true, undefined],
+  ])(
+    'sets exit code %s → %s from the download result',
+    async (downloaded, exitCode) => {
+      vi.mocked(runDownloadWorkflow).mockResolvedValue(downloaded);
 
-    await handleDownload(
-      options,
-      settings({ stageTranslations: true }),
-      'gt-react'
-    );
+      await handleDownload(
+        options,
+        settings({ stageTranslations: true }),
+        'gt-react'
+      );
 
-    expect(process.exitCode).toBe(1);
-  });
+      expect(process.exitCode).toBe(exitCode);
+    }
+  );
 });
