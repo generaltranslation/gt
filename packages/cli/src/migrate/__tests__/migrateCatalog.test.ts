@@ -21,14 +21,17 @@ import {
   migrateCatalog,
   type CatalogEntryMetadata,
   type CurrentCatalog,
+  type LocalEdit,
 } from '../migrateCatalog.js';
 
 vi.mock('../../fs/matchFiles.js', () => ({ matchFiles: vi.fn() }));
 
 const TREE: CatalogEntryMetadata = { dataFormat: 'MESSAGE_TREE' };
-const noEdits = new Map<string, ReadonlySet<string>>();
+const noEdits = new Map<string, ReadonlyMap<string, LocalEdit>>();
 const edits = (locale: string, ...hashes: string[]) =>
-  new Map([[locale, new Set(hashes)]]);
+  new Map([
+    [locale, new Map(hashes.map((hash) => [hash, 'changed' as LocalEdit]))],
+  ]);
 const treeHash = (source: unknown, options: object = {}) =>
   hashSource({
     source: source as string,
@@ -434,7 +437,7 @@ describe('migrateCatalog', () => {
           },
         },
         ['fr'],
-        new Map([['fr', new Set(editedHashes)]])
+        edits('fr', ...editedHashes)
       );
       expect(migration.locales.fr).toEqual({
         translations: { [treeHash('Save')]: carried },

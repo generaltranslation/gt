@@ -25,6 +25,7 @@ import {
   type CatalogEntryMetadata,
   type CatalogMigration,
   type LegacyTranslations,
+  type LocalEdit,
 } from '../../migrate/migrateCatalog.js';
 import {
   downloadLegacyTranslations,
@@ -287,7 +288,7 @@ export async function handleMigrate(
     current,
     legacy,
     settings.locales,
-    new Map(localEdits.map(({ locale, hashes }) => [locale, new Set(hashes)]))
+    new Map(localEdits.map(({ locale, edits }) => [locale, new Map(edits)]))
   );
   logMigration(migration, Object.keys(current.entries).length);
   warnUncarriedEdits(localEdits, migration);
@@ -447,7 +448,11 @@ function toCurrentCatalog(source: FileToUpload) {
   };
 }
 
-type LocalEdits = { locale: string; filePath: string; hashes: string[] };
+type LocalEdits = {
+  locale: string;
+  filePath: string;
+  edits: [string, LocalEdit][];
+};
 
 /**
  * Takes an edited local translation file of the previous version in place of
@@ -516,12 +521,13 @@ function carryLocalEdits(
     edits.push({
       locale,
       filePath,
-      hashes: Object.keys(translations).filter(
-        (hash) =>
-          !downloaded ||
-          !Object.hasOwn(downloaded, hash) ||
-          JSON.stringify(downloaded[hash]) !==
-            JSON.stringify(translations[hash])
+      edits: Object.keys(translations).flatMap((hash): [string, LocalEdit][] =>
+        !downloaded || !Object.hasOwn(downloaded, hash)
+          ? [[hash, 'added']]
+          : JSON.stringify(downloaded[hash]) !==
+              JSON.stringify(translations[hash])
+            ? [[hash, 'changed']]
+            : []
       ),
     });
   }

@@ -43,6 +43,9 @@ type EntryMatch =
   | { kind: 'plain-text'; legacyKeys: LegacyKey[] }
   | { kind: 'jsx'; legacyHash: string };
 
+/** How a local file edited a legacy translation: changed the downloaded value, or added a key the download lacks. */
+export type LocalEdit = 'changed' | 'added';
+
 type RejectedTranslation = { hash: string; reason: string };
 
 type LocaleMigration = {
@@ -67,13 +70,13 @@ export type CatalogMigration = {
  * Carries legacy translations to the current hashes of the entries whose hash did not change, of plain-text message trees, and of `<T>` entries whose unnamed variables lost their legacy names.
  * Each legacy hash is computed from the current source, so a translation under it was made for that source.
  *
- * @param edited - By locale, the legacy hashes whose translation comes from a local file rather than the platform, checked as the platform checks an upload.
+ * @param edited - By locale, the legacy hashes whose translation comes from a local file rather than the platform, checked as the platform checks an upload, each as a value the file changed or a key it added.
  */
 export function migrateCatalog(
   current: CurrentCatalog,
   legacy: LegacyTranslations,
   locales: string[],
-  edited: ReadonlyMap<string, ReadonlySet<string>>
+  edited: ReadonlyMap<string, ReadonlyMap<string, LocalEdit>>
 ): CatalogMigration {
   // Keyed by hashes and locales from downloaded data, so without a prototype.
   const matches: Record<string, EntryMatch> = Object.create(null);
@@ -112,17 +115,20 @@ export function migrateCatalog(
         const value = translationOf(candidate.legacyHash);
         return value == null ? [] : [{ ...candidate, value }];
       });
-      // A local edit wins, even one that keeps the source text; then, since `gt generate` writes the source text for a message it has no translation of, a key holding anything else.
-      const translated = available.filter(
-        ({ carry, value }) =>
-          !isDeepStrictEqual(
-            value,
-            carry === 'JSX' ? toLegacyJsx(source as JsxChildren) : source
-          )
-      );
+      const isSourceText = ({ carry, value }: (typeof available)[number]) =>
+        isDeepStrictEqual(
+          value,
+          carry === 'JSX' ? toLegacyJsx(source as JsxChildren) : source
+        );
+      // `gt generate` writes the source text for a message it has no translation of, so a key it added with that text is no edit, and loses to a key holding anything else.
       const chosen =
-        available.find(({ legacyHash }) => editedHashes?.has(legacyHash)) ??
-        translated[0] ??
+        available.find((candidate) => {
+          const edit = editedHashes?.get(candidate.legacyHash);
+          return (
+            edit === 'changed' || (edit === 'added' && !isSourceText(candidate))
+          );
+        }) ??
+        available.find((candidate) => !isSourceText(candidate)) ??
         available[0];
       if (!chosen) {
         result.missing.push(hash);
@@ -179,7 +185,7 @@ export function migrateCatalog(
         result.translations[hash] = converted.translation;
       }
     }
-    result.uncarriedEdits = [...(editedHashes ?? [])].filter(
+    result.uncarriedEdits = [...(editedHashes?.keys() ?? [])].filter(
       (legacyHash) => !used.has(legacyHash)
     );
     migrated[locale] = result;

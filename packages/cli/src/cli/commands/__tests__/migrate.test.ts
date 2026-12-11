@@ -66,6 +66,8 @@ const treeHash = (source: string, options: object = {}) =>
   hashSource({ source, ...options, dataFormat: 'MESSAGE_TREE' });
 const icuHash = (source: string, options: object = {}) =>
   hashSource({ source, ...options, dataFormat: 'ICU' });
+const stringHash = (source: string) =>
+  hashSource({ source, dataFormat: 'STRING' });
 
 const library = 'gt-react' as SupportedLibraries;
 let tempDir: string;
@@ -377,6 +379,38 @@ describe('handleMigrate', () => {
       serializeTranslations(migratedFr)
     );
   });
+
+  it.each([
+    [
+      'the translation over a key the local file added with the source text',
+      { [stringHash('Save')]: 'Sauver' },
+      { [stringHash('Save')]: 'Sauver', [icuHash('Save')]: 'Save' },
+      'Sauver',
+    ],
+    [
+      'a key the local file added with a translation',
+      { [stringHash('Save')]: 'Sauver' },
+      { [stringHash('Save')]: 'Sauver', [icuHash('Save')]: 'Enregistrer' },
+      'Enregistrer',
+    ],
+    [
+      'a downloaded value the local file changed to the source text',
+      { [icuHash('Save')]: 'Enregistrer', [stringHash('Save')]: 'Sauver' },
+      { [icuHash('Save')]: 'Save', [stringHash('Save')]: 'Sauver' },
+      'Save',
+    ],
+  ])(
+    'uploads %s with --save-local',
+    async (_name, downloaded, local, carried) => {
+      createProject({ translations: { fr: downloaded } });
+      writeOutput('fr', serializeTranslations(local));
+      writeLockfile('version-old', { fr: {} });
+      await handleMigrate({} as never, createSettings(saveLocal), library);
+      expect(vi.mocked(uploadMigration).mock.calls[0][0].contents.fr).toBe(
+        serializeTranslations({ [treeHash('Save')]: carried })
+      );
+    }
+  );
 
   it('migrates a translation removed from the previous translation file as removed', async () => {
     createProject();
