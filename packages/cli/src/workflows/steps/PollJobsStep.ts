@@ -166,15 +166,14 @@ export class PollTranslationJobsStep {
         const fileProperties = filePropertiesMap.get(fileKey);
         if (!fileProperties) continue;
 
-        if (job.status === 'completed') {
+        // A job missing from the status response is checked like a completed one, so the download step fails the run if its translation doesn't exist.
+        if (job.status === 'completed' || job.status === 'unknown') {
           fileTracker.completed.set(fileKey, fileProperties);
         } else if (job.status === 'failed') {
           fileTracker.failed.set(fileKey, {
             ...fileProperties,
             failureReason: job.error?.message ?? undefined,
           });
-        } else if (job.status === 'unknown') {
-          fileTracker.skipped.set(fileKey, fileProperties);
         } else {
           continue;
         }

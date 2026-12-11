@@ -343,4 +343,44 @@ describe('runDownloadWorkflow', () => {
     expect(result).toBe(false);
     expect(downloadFileBatch).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    ['fails when its translation is missing', [], false],
+    [
+      'succeeds when its translation exists',
+      [
+        {
+          branchId: 'branch-1',
+          fileId: 'file-1',
+          versionId: 'version-1',
+          locale: 'fr',
+          completedAt: '2026-01-01T00:00:00.000Z',
+        },
+      ],
+      true,
+    ],
+  ])(
+    'checks a job missing from the status response: %s',
+    async (_name, translatedFiles, expected) => {
+      vi.mocked(api.awaitJobs).mockImplementation(async (_jobIds, options) => {
+        const jobs = [{ jobId: 'job-fr', status: 'unknown' as const }];
+        options?.onPoll?.(jobs);
+        return { complete: true, jobs };
+      });
+      vi.mocked(api.queryFileData).mockResolvedValue({ translatedFiles });
+
+      const result = await runDownloadWorkflow({
+        fileVersionData,
+        jobData: enqueueLocales(['fr']),
+        branchData,
+        locales: ['fr'],
+        timeoutDuration: 1,
+        resolveOutputPath: (_sourcePath, locale) => `messages/${locale}.json`,
+        options: settings,
+        forceRetranslation: true,
+      });
+
+      expect(result).toBe(expected);
+    }
+  );
 });
