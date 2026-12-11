@@ -2,6 +2,7 @@ import { Command } from 'commander';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import type { Content } from '@generaltranslation/format';
 import { BaseCLI } from './base.js';
 import { SupportedLibraries, TranslateFlags, Options } from '../types/index.js';
 import {
@@ -31,6 +32,38 @@ import {
 } from '../types/libraries.js';
 
 type GenerateFlags = TranslateFlags & { check?: boolean };
+
+/**
+ * The scan's file order differs between operating systems, so `data` takes the saved file's key order, and a run changes only the lines of messages that changed.
+ * A message the saved file lacks goes after the message before it in the scan, since `data` lists saved messages first when a source file could not be parsed.
+ */
+function keepKeyOrder<T>(
+  saved: Record<string, unknown>,
+  data: Record<string, T>,
+  scanned: Record<string, unknown>
+): Record<string, T> {
+  const added = new Map<string | undefined, string[]>();
+  let previous: string | undefined;
+  for (const key of new Set([...Object.keys(scanned), ...Object.keys(data)])) {
+    if (!Object.hasOwn(data, key)) continue;
+    if (Object.hasOwn(saved, key)) {
+      previous = key;
+      continue;
+    }
+    const after = added.get(previous);
+    if (after) after.push(key);
+    else added.set(previous, [key]);
+  }
+  const order = added.get(undefined) ?? [];
+  for (const key of Object.keys(saved)) {
+    if (!Object.hasOwn(data, key)) continue;
+    order.push(key);
+    // A loop, since spreading a large group into push() overflows the call stack.
+    for (const next of added.get(key) ?? []) order.push(next);
+  }
+  // `order` holds only keys of `data`.
+  return Object.fromEntries(order.map((key) => [key, data[key]!]));
+}
 
 /**
  * Stand in for a CLI tool that does any sort of inline content translations
@@ -166,7 +199,7 @@ export class InlineCLI extends BaseCLI {
     }
 
     // Convert updates to the proper data format
-    const newData: Record<string, unknown> = {};
+    const newData: Record<string, Content> = {};
     for (const update of updates) {
       const { source, metadata } = update;
       const { hash } = metadata;
@@ -229,7 +262,10 @@ export class InlineCLI extends BaseCLI {
               };
         // Compared as the JSON that would be saved: an extractor's objects can differ from a parsed file in ways saving removes.
         if (!isDeepStrictEqual(saved, JSON.parse(JSON.stringify(data)))) {
-          outdated.push([file, data]);
+          outdated.push([
+            file,
+            saved ? keepKeyOrder(saved, data, newData) : data,
+          ]);
         }
       }
       const outdatedPaths = outdated.map(([file]) =>

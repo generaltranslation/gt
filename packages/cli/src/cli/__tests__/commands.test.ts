@@ -795,6 +795,43 @@ describe('gt generate', () => {
     expect(fs.readFileSync(file('de'), 'utf8')).toBe(compact);
   });
 
+  it('keeps the saved key order, and puts a new message after the one before it in the scan', async () => {
+    setSource({ a: 'Save', b: 'Cancel', c: 'Close' });
+    await generate();
+    fs.writeFileSync(
+      file('de'),
+      JSON.stringify({ a: 'Speichern', b: 'Abbrechen', c: 'Schließen' })
+    );
+    // As when another operating system lists the source files in a different order.
+    setSource({ s: 'Start', c: 'Close', n: 'New', a: 'Save' });
+
+    await generate();
+
+    expect(Object.entries(read('en'))).toEqual([
+      ['s', 'Start'],
+      ['a', 'Save'],
+      ['c', 'Close'],
+      ['n', 'New'],
+    ]);
+    expect(Object.entries(read('de'))).toEqual([
+      ['s', 'Start'],
+      ['a', 'Speichern'],
+      ['c', 'Schließen'],
+      ['n', 'New'],
+    ]);
+  });
+
+  it('puts a new message after the one before it in the scan, when a source file could not be scanned', async () => {
+    setSource({ a: 'Save', b: 'Cancel' });
+    await generate();
+    setSource({ a: 'Save', n: 'New', b: 'Cancel' }, ['src/x.ts']);
+
+    await generate();
+
+    expect(Object.keys(read('en'))).toEqual(['a', 'n', 'b']);
+    expect(Object.keys(read('de'))).toEqual(['a', 'n', 'b']);
+  });
+
   it('refuses to generate over a locale file that is not valid JSON', async () => {
     const broken = '{ "a": "Speichern", }';
     fs.writeFileSync(file('de'), broken);
