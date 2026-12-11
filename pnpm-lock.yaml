@@ -2019,6 +2019,9 @@ importers:
 
   tests/apps/compiler-cli-parity:
     dependencies:
+      '@generaltranslation/react-core':
+        specifier: workspace:*
+        version: link:../../../packages/react-core
       gt-react:
         specifier: workspace:*
         version: link:../../../packages/react

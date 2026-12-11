@@ -172,14 +172,16 @@ function processJsxElement({
     canonicalName === PLURAL_COMPONENT ||
     canonicalName === DERIVE_COMPONENT
   ) {
+    let elementPath = path;
     if (!insideAutoT) {
       // Root-level opaque component — wrap in _T
       const tWrapper = createTWrapper([path.node], tLocalName);
       processedNodes.add(tWrapper);
       path.replaceWith(tWrapper);
+      elementPath = path.get('children')[0] as NodePath<t.JSXElement>;
     }
     processOpaqueComponentProps({
-      path,
+      path: elementPath,
       insideAutoT: true,
       importAliases,
       processedNodes,

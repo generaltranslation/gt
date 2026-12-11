@@ -24,6 +24,7 @@ import { JsxCalleeInfo } from './processImportDeclaration';
  */
 interface JsxInsertionState extends TransformState {
   processedNodes: WeakSet<t.Node>;
+  insertedVars: WeakSet<t.Node>;
   calleeInfo: JsxCalleeInfo;
   /** Depth counter: when > 0, we are inside a user Var/Num/Currency/DateTime — skip all transforms */
   insideUserVarDepth: number;
@@ -43,6 +44,7 @@ export function processCallExpression(
   const jsxState: JsxInsertionState = {
     ...state,
     processedNodes: new WeakSet<t.Node>(),
+    insertedVars: new WeakSet<t.Node>(),
     calleeInfo,
     insideUserVarDepth: 0,
   };
@@ -234,6 +236,7 @@ function processSingleChild({
       state.calleeInfo
     );
     state.processedNodes.add(wrapped);
+    state.insertedVars.add(wrapped);
     childPath.replaceWith(wrapped);
   }
 }
@@ -431,12 +434,16 @@ function markDescendantJsxCalls({
   jsxCallPath: NodePath<t.CallExpression>;
   state: JsxInsertionState;
 }): void {
-  const childrenPropPath = getChildrenPropPath(jsxCallPath);
-  if (!childrenPropPath) return;
-  const valuePath = childrenPropPath.get('value');
-  if (valuePath.isExpression()) {
-    walkAndMark({ exprPath: valuePath, state });
-  }
+  jsxCallPath.traverse({
+    CallExpression(callPath) {
+      // JSX inside an inserted _Var is left for the top-level visitor, as in the CLI.
+      if (state.insertedVars.has(callPath.node)) {
+        callPath.skip();
+        return;
+      }
+      if (isJsxCallPath(callPath)) state.processedNodes.add(callPath.node);
+    },
+  });
 }
 
 function processOpaqueComponentProps({
@@ -498,7 +505,7 @@ function processOpaqueComponentProps({
         }
       }
       state.processedNodes.add(valuePath.node);
-      walkAndMark({ exprPath: valuePath, state });
+      markDescendantJsxCalls({ jsxCallPath: valuePath, state });
     } else if (insideAutoT && needsVarWrapping(valuePath)) {
       const callee = state.calleeInfo.singleCallee ?? REACT_FUNTIONS.jsx;
       const wrapped = wrapInVar(
@@ -507,6 +514,7 @@ function processOpaqueComponentProps({
         state.calleeInfo
       );
       state.processedNodes.add(wrapped);
+      state.insertedVars.add(wrapped);
       valuePath.replaceWith(wrapped);
     }
   }
@@ -524,29 +532,4 @@ function isControlProp(
     return PLURAL_CONTROL_PROPS.has(propName);
   }
   return false;
-}
-
-function walkAndMark({
-  exprPath,
-  state,
-}: {
-  exprPath: NodePath<t.Expression>;
-  state: JsxInsertionState;
-}): void {
-  if (exprPath.isCallExpression() && isJsxCallPath(exprPath)) {
-    state.processedNodes.add(exprPath.node);
-    const childrenPropPath = getChildrenPropPath(exprPath);
-    if (childrenPropPath) {
-      const valuePath = childrenPropPath.get('value');
-      if (valuePath.isExpression()) {
-        walkAndMark({ exprPath: valuePath, state });
-      }
-    }
-  } else if (exprPath.isArrayExpression()) {
-    for (const elPath of exprPath.get('elements')) {
-      if (elPath.isExpression()) {
-        walkAndMark({ exprPath: elPath, state });
-      }
-    }
-  }
 }
