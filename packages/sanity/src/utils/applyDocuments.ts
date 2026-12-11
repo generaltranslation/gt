@@ -7,6 +7,7 @@ export function forEachMatchingField(
   document: Record<string, unknown>,
   fields: FieldMatcher[],
   callback: (result: {
+    path: string;
     pointer: string;
     value: unknown;
     parent: Record<string, unknown> | unknown[];
@@ -38,6 +39,7 @@ export function forEachMatchingField(
         if (results && results.length > 0) {
           results.forEach(
             (result: {
+              path: string;
               pointer: string;
               value: unknown;
               parent: Record<string, unknown> | unknown[];
@@ -65,15 +67,61 @@ export function forEachMatchingField(
   }
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** The value `counterpart` holds where `segments` point in `document`, matching keyed array items by `_key`. */
+function counterpartValue(
+  document: Record<string, unknown>,
+  counterpart: Record<string, unknown>,
+  segments: string[]
+): unknown {
+  let node: unknown = document;
+  let other: unknown = counterpart;
+  for (const segment of segments) {
+    if (Array.isArray(node) && Array.isArray(other)) {
+      const item: unknown = node[Number(segment)];
+      other = isRecord(item)
+        ? other.find(
+            (otherItem) => isRecord(otherItem) && otherItem._key === item._key
+          )
+        : other[Number(segment)];
+      node = item;
+    } else if (isRecord(node) && isRecord(other)) {
+      other = other[segment];
+      node = node[segment];
+    } else {
+      return undefined;
+    }
+    if (other === undefined) return undefined;
+  }
+  return other;
+}
+
+const pathSegments = (path: string): string[] =>
+  JSONPath.toPathArray(path).slice(1);
+
+/** Gives each matching field the value the first `keepFrom` document holds in the same place, or deletes it. */
 export function deleteMatchingFields(
   documentId: string,
   document: Record<string, unknown>,
-  fields: FieldMatcher[]
+  fields: FieldMatcher[],
+  ...keepFrom: (Record<string, unknown> | undefined)[]
 ): void {
+  const sources = keepFrom.filter((source) => source !== undefined);
   const arrayRemovals: Array<{ parent: unknown[]; index: number }> = [];
 
   forEachMatchingField(documentId, document, fields, (result) => {
-    if (Array.isArray(result.parent)) {
+    const segments = pathSegments(result.path);
+    let kept: unknown;
+    for (const source of sources) {
+      kept = counterpartValue(document, source, segments);
+      if (kept !== undefined) break;
+    }
+    if (kept !== undefined) {
+      (result.parent as Record<string, unknown>)[result.parentProperty] =
+        structuredClone(kept);
+    } else if (Array.isArray(result.parent)) {
       arrayRemovals.push({
         parent: result.parent,
         index: Number(result.parentProperty),
@@ -87,6 +135,35 @@ export function deleteMatchingFields(
   arrayRemovals.sort((a, b) => b.index - a.index);
   for (const { parent, index } of arrayRemovals) {
     parent.splice(index, 1);
+  }
+
+  if (sources.length === 0) return;
+  // Fields only a `keepFrom` document has never match above.
+  const filled: Array<{ parent: Record<string, unknown>; property: string }> =
+    [];
+  for (const source of sources) {
+    forEachMatchingField(documentId, source, fields, (result) => {
+      const parent = counterpartValue(
+        source,
+        document,
+        pathSegments(result.path).slice(0, -1)
+      );
+      if (isRecord(parent) && !Object.hasOwn(parent, result.parentProperty)) {
+        parent[result.parentProperty] = structuredClone(result.value);
+        filled.push({ parent, property: result.parentProperty });
+      }
+    });
+  }
+
+  // A positional rule can select a different array item in a `keepFrom` document.
+  const selected = new Map<unknown, Set<string>>();
+  forEachMatchingField(documentId, document, fields, (result) => {
+    const properties = selected.get(result.parent) ?? new Set<string>();
+    properties.add(result.parentProperty);
+    selected.set(result.parent, properties);
+  });
+  for (const { parent, property } of filled) {
+    if (!selected.get(parent)?.has(property)) delete parent[property];
   }
 }
 

@@ -143,8 +143,12 @@ export class PollTranslationJobsStep {
             ...fileProperties,
             failureReason: job.error ?? undefined,
           });
-        } else if (job.status === 'not_found' || job.status === 'unknown') {
-          fileTracker.skipped.set(fileKey, fileProperties);
+        } else if (job.status === 'not_found') {
+          fileTracker.failed.set(fileKey, {
+            ...fileProperties,
+            failureReason:
+              'The server did not return this translation job. Run the command again.',
+          });
         } else {
           continue;
         }
