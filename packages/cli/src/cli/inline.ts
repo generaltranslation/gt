@@ -207,7 +207,7 @@ export class InlineCLI extends BaseCLI {
     });
 
     const skippedFiles: string[] = [];
-    const updates = await aggregateInlineTranslations(
+    const { updates, saveExtractionCache } = await aggregateInlineTranslations(
       initOptions,
       settings,
       this.getInlineLibrary(),
@@ -302,6 +302,7 @@ export class InlineCLI extends BaseCLI {
       );
       if (outdated.length === 0) {
         logger.step('Translation files are up to date.');
+        saveExtractionCache();
         return;
       }
       if (initOptions.check) {
@@ -322,6 +323,7 @@ export class InlineCLI extends BaseCLI {
       logger.error(noFilesError);
       exitSync(1);
     }
+    saveExtractionCache();
   }
 
   protected async handleValidate(

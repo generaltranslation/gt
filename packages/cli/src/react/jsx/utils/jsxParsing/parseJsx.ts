@@ -6,7 +6,6 @@ import generateModule from '@babel/generator';
 const generate = generateModule.default || generateModule;
 
 import * as t from '@babel/types';
-import fs from 'node:fs';
 import { parse } from '@babel/parser';
 import { addGTIdentifierToSyntaxTree } from './addGTIdentifierToSyntaxTree.js';
 import {
@@ -76,6 +75,12 @@ import {
   nodeToStrings,
   resetStringCaches,
 } from '../parseString.js';
+import { readSourceFile } from '../crossFileReads.js';
+import {
+  memoizedRead,
+  noteGuardHit,
+  type MemoizedRead,
+} from '../memoizedReads.js';
 
 // Handle CommonJS/ESM interop
 const traverse = traverseModule.default || traverseModule;
@@ -149,7 +154,10 @@ const resolveImportPathCache = new Map<string, string | null>();
  * Key: `${filePath}::${functionName}::${argIndex}`
  * Value: boolean indicating whether the function was found and processed
  */
-const processFunctionCache = new Map<string, MultiplicationNode | null>();
+const processFunctionCache = new Map<
+  string,
+  MemoizedRead<MultiplicationNode | null>
+>();
 
 /** Forgets what an earlier scan in this process read from other files: a file may have changed or moved, and a scan reports each file it could not read itself. */
 export function resetScanCaches(): void {
@@ -963,6 +971,7 @@ function resolveDeriveFunctionInvocationFromBinding({
   }) {
     const cacheKey = `${filename}::${functionName}`;
     if (state.callStack.includes(cacheKey)) {
+      noteGuardHit();
       output.errors.push(
         warnRecursiveFunctionCallSync(config.file, functionName)
       );
@@ -1084,24 +1093,44 @@ function processFunctionInFile({
   filePath: string;
   functionName: string;
 }): MultiplicationNode | null {
-  // Create a custom key for the function call
-  const cacheKey = `${filePath}::${functionName}`;
-  // Check cache first to avoid redundant parsing
-  if (processFunctionCache.has(cacheKey)) {
-    return processFunctionCache.get(cacheKey) ?? null;
-  }
+  return memoizedRead(
+    processFunctionCache,
+    `${filePath}::${functionName}`,
+    output,
+    (recorded) =>
+      readFunctionInFile({
+        config,
+        state,
+        output: { ...output, ...recorded },
+        filePath,
+        functionName,
+      })
+  );
+}
 
+function readFunctionInFile({
+  config,
+  state,
+  output,
+  filePath,
+  functionName,
+}: {
+  config: ConfigOptions;
+  state: StateTracker;
+  output: OutputCollector;
+  filePath: string;
+  functionName: string;
+}): MultiplicationNode | null {
   // Prevent infinite loops from circular re-exports
   if (state.visited && state.visited.has(filePath)) {
+    noteGuardHit();
     return null;
   }
-  if (state.visited) {
-    state.visited.add(filePath);
-  }
+  state.visited?.add(filePath);
 
   let result: MultiplicationNode | null | undefined = undefined;
   try {
-    const code = fs.readFileSync(filePath, 'utf8');
+    const code = readSourceFile(filePath);
     const ast = parse(code, {
       sourceType: 'module',
       plugins: getSourceParserPlugins(filePath),
@@ -1254,14 +1283,11 @@ function processFunctionInFile({
         }
       }
     }
-
-    // Mark this function search as processed in the cache
-    processFunctionCache.set(cacheKey, result !== undefined ? result : null);
   } catch {
-    // Still mark as processed to avoid retrying failed parses
-    processFunctionCache.set(cacheKey, null);
     output.skippedFiles.push(filePath);
   }
+  // A file is skipped only while it is being read, so a second function from it is read too.
+  state.visited?.delete(filePath);
   return result !== undefined ? result : null;
 }
 

@@ -18,13 +18,16 @@ const temporaryDirectories: string[] = [];
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(aggregateInlineTranslations).mockResolvedValue([
-    {
-      dataFormat: 'STRING',
-      source: 'Vue message',
-      metadata: { hash: 'vue-hash' },
-    },
-  ]);
+  vi.mocked(aggregateInlineTranslations).mockResolvedValue({
+    updates: [
+      {
+        dataFormat: 'STRING',
+        source: 'Vue message',
+        metadata: { hash: 'vue-hash' },
+      },
+    ],
+    saveExtractionCache: () => {},
+  });
 });
 
 afterEach(() => {

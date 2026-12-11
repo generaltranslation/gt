@@ -11,6 +11,11 @@ export function hashStringSync(string: string): string {
   return hash.digest('hex');
 }
 
+/** A short hash of text, which the extraction cache keys files and results by. */
+export function hashText(text: string): string {
+  return hashStringSync(text).slice(0, 16);
+}
+
 /**
  * Computes a file content version hash. When the file's effective
  * requiresReview policy is true, the policy is mixed into the hash so

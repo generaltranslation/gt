@@ -962,6 +962,9 @@ importers:
       gt-remark:
         specifier: workspace:*
         version: link:../remark
+      json5:
+        specifier: ^2.2.3
+        version: 2.2.3
       jsonpath-plus:
         specifier: ^10.4.0
         version: 10.4.0

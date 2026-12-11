@@ -8,6 +8,7 @@ import { sourceParseErrorSync } from '../console/index.js';
 
 import { createInlineUpdatesForLibrary, createUpdates } from './parse.js';
 import { InlineLibrary, Libraries } from '../types/libraries.js';
+import { resolveExtractionCacheOptions } from '../extraction/cache/extractionCache.js';
 
 // Types for programmatic validation API
 export type ValidationLevel = 'error' | 'warning';
@@ -25,10 +26,22 @@ export type ValidationResult = Record<string, ValidationMessage[]>;
 async function runValidation(
   settings: Options & Settings,
   pkg: InlineLibrary,
-  files?: string[]
-): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
+  files: string[] | undefined,
+  useExtractionCache: boolean
+): Promise<{
+  updates: Updates;
+  errors: string[];
+  warnings: string[];
+  saveExtractionCache?: () => void;
+}> {
   const skippedFiles: string[] = [];
-  const result = await scanForValidation(settings, pkg, files, skippedFiles);
+  const result = await scanForValidation(
+    settings,
+    pkg,
+    files,
+    skippedFiles,
+    useExtractionCache
+  );
 
   // A skipped file's messages were not checked, so it fails validation as it fails `gt generate --check`.
   const reported = new Set(
@@ -44,8 +57,14 @@ function scanForValidation(
   settings: Options & Settings,
   pkg: InlineLibrary,
   files: string[] | undefined,
-  skippedFiles: string[]
-): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
+  skippedFiles: string[],
+  useExtractionCache: boolean
+): Promise<{
+  updates: Updates;
+  errors: string[];
+  warnings: string[];
+  saveExtractionCache?: () => void;
+}> {
   if (files && files.length > 0) {
     return createInlineUpdatesForLibrary(
       pkg,
@@ -54,7 +73,8 @@ function scanForValidation(
       settings.files.gtJson.parsingFlags,
       settings.parsingOptions,
       settings.tsconfig || undefined,
-      skippedFiles
+      skippedFiles,
+      undefined
     );
   }
 
@@ -79,7 +99,10 @@ function scanForValidation(
     true,
     settings.files.gtJson.parsingFlags,
     settings.parsingOptions,
-    skippedFiles
+    skippedFiles,
+    useExtractionCache
+      ? resolveExtractionCacheOptions(settings, settings, false)
+      : undefined
   );
 }
 
@@ -121,7 +144,8 @@ export async function getValidateJson(
     | typeof Libraries.GT_VUE,
   files?: string[]
 ): Promise<ValidationResult> {
-  const { errors, warnings } = await runValidation(settings, pkg, files);
+  // A library call reads and writes no gt-lock.json.
+  const { errors, warnings } = await runValidation(settings, pkg, files, false);
 
   const result: ValidationResult = {};
 
@@ -153,11 +177,8 @@ export async function validateProject(
   pkg: InlineLibrary,
   files?: string[]
 ): Promise<void> {
-  const { updates, errors, warnings } = await runValidation(
-    settings,
-    pkg,
-    files
-  );
+  const { updates, errors, warnings, saveExtractionCache } =
+    await runValidation(settings, pkg, files, true);
 
   if (warnings.length > 0) {
     logger.warn(
@@ -199,4 +220,5 @@ export async function validateProject(
       )
     );
   }
+  saveExtractionCache?.();
 }
