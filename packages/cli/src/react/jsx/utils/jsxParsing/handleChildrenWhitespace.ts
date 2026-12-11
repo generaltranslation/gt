@@ -11,73 +11,26 @@ import {
   WhitespaceMultiplicationNode,
 } from './types.js';
 
-// JSX whitespace characters (space, tab, newline, carriage return)
-// Does NOT include non-breaking space (U+00A0) which should be preserved
-const isJsxWhitespace = (char: string) => {
-  return char === ' ' || char === '\t' || char === '\n' || char === '\r';
-};
-
-const trimJsxWhitespace = (
-  str: string,
-  side: 'start' | 'end' | 'both' = 'both'
-) => {
-  let start = 0;
-  let end = str.length;
-
-  if (side === 'start' || side === 'both') {
-    while (start < end && isJsxWhitespace(str[start])) {
-      start++;
-    }
-  }
-
-  if (side === 'end' || side === 'both') {
-    while (end > start && isJsxWhitespace(str[end - 1])) {
-      end--;
-    }
-  }
-
-  return str.slice(start, end);
-};
-
-const hasNonJsxWhitespace = (str: string) => {
-  for (const char of str) {
-    if (!isJsxWhitespace(char)) return true;
-  }
-  return false;
-};
-
+// Must match cleanJSXElementLiteralChild in @babel/types, or extracted keys miss at run time
 export function trimJsxStringChild(child: string) {
   if (!child.includes('\n') && !child.includes('\r')) {
     return child;
   }
 
-  // Normalize line endings to \n for consistency across platforms
-  let result = child.replace(/\r\n|\r/g, '\n');
+  const lines = child.split(/\r\n|\n|\r/);
+  let lastNonEmptyLine = 0;
+  lines.forEach((line, i) => {
+    if (/[^ \t]/.test(line)) lastNonEmptyLine = i;
+  });
 
-  // Collapse multiple spaces/tabs into a single space (but not nbsp)
-  result = result.replace(/[\t ]+/g, ' ');
-
-  let newResult = '';
-  let newline = false;
-  for (const char of result) {
-    if (char === '\n') {
-      if (hasNonJsxWhitespace(newResult)) newResult += ' ';
-      else newResult = '';
-      newline = true;
-      continue;
-    }
-    if (!newline) {
-      newResult += char;
-      continue;
-    }
-    if (isJsxWhitespace(char)) continue;
-    newResult += char;
-    newline = false;
-  }
-  if (newline) newResult = trimJsxWhitespace(newResult, 'end');
-  result = newResult;
-  // Collapse multiple spaces/tabs into a single space (but not nbsp)
-  result = result.replace(/[\t ]+/g, ' ');
+  let result = '';
+  lines.forEach((line, i) => {
+    let trimmedLine = line.replace(/\t/g, ' ');
+    if (i !== 0) trimmedLine = trimmedLine.replace(/^[ ]+/, '');
+    if (i !== lines.length - 1) trimmedLine = trimmedLine.replace(/[ ]+$/, '');
+    if (!trimmedLine) return;
+    result += i === lastNonEmptyLine ? trimmedLine : trimmedLine + ' ';
+  });
   return result;
 }
 
