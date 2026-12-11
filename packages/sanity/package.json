@@ -63,24 +63,24 @@
     "@generaltranslation/format": "workspace:*",
     "@portabletext/block-tools": "^6.0.9",
     "@portabletext/to-html": "^6.0.0",
-    "@sanity/document-internationalization": "^6.3.2",
+    "@sanity/document-internationalization": "^7.0.2",
+    "@sanity/icons": "^5.4.0",
     "@sanity/incompatible-plugin": "^1.0.5",
+    "@sanity/language-filter": "^6.0.1",
+    "@sanity/ui": "^4.4.14",
     "generaltranslation": "workspace:*",
     "jsonpath-plus": "^10.4.0",
     "jsonpointer": "^5.0.1",
     "lodash.merge": "^4.6.2",
-    "sanity-plugin-internationalized-array": "^5.3.11"
+    "sanity-plugin-internationalized-array": "^6.0.2"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
     "@portabletext/types": "^4.0.3",
     "@sanity/browserslist-config": "^1.0.5",
-    "@sanity/icons": "^5.4.0",
-    "@sanity/language-filter": "^5.0.25",
     "@sanity/pkg-utils": "^14.3.4",
     "@sanity/plugin-kit": "^10.1.1",
-    "@sanity/schema": "^6.26.0",
-    "@sanity/ui": "^4.4.14",
+    "@sanity/schema": "^7.0.0",
     "@types/lodash.merge": "^4.6.9",
     "@types/node": "catalog:",
     "@types/react": "^19.3.3",
@@ -91,17 +91,15 @@
     "publint": "^0.3.25",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "sanity": "^6.26.0",
+    "sanity": "^7.0.0",
     "styled-components": "^6.7.0",
     "typescript": "catalog:"
   },
   "peerDependencies": {
-    "@sanity/icons": "^5.2.1",
-    "@sanity/schema": "^6.9.2",
-    "@sanity/ui": "^4.0.1",
+    "@sanity/schema": "^6.27.0 || ^7.0.0",
     "@types/react": "*",
-    "react": ">=19.2.0",
-    "sanity": "^6.9.2"
+    "react": "^19.2.2",
+    "sanity": "^6.27.0 || ^7.0.0"
   },
   "peerDependenciesMeta": {
     "@types/react": {
@@ -118,6 +116,6 @@
     }
   },
   "engines": {
-    "node": ">=22.12"
+    "node": ">=22.21"
   }
 }
