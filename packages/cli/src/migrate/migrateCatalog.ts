@@ -78,7 +78,7 @@ export function migrateCatalog(
   legacy: LegacyTranslations,
   locales: string[],
   edited: ReadonlyMap<string, ReadonlyMap<string, LocalEdit>>,
-  keepEmpty = false
+  keepEmpty: boolean
 ): CatalogMigration {
   // Keyed by hashes and locales from downloaded data, so without a prototype.
   const matches: Record<string, EntryMatch> = Object.create(null);

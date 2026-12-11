@@ -287,7 +287,8 @@ export async function handleMigrate(
     current,
     legacy,
     settings.locales,
-    new Map(localEdits.map(({ locale, edits }) => [locale, new Map(edits)]))
+    new Map(localEdits.map(({ locale, edits }) => [locale, new Map(edits)])),
+    false
   );
   logMigration(migration, Object.keys(current.entries).length);
   warnUncarriedEdits(localEdits, migration);

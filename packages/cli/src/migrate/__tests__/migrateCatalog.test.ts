@@ -211,7 +211,8 @@ describe('migrateCatalog', () => {
       current,
       { fr: { [icuHash('Save')]: 'Enregistrer' } },
       ['fr'],
-      noEdits
+      noEdits,
+      false
     );
     expect(migration.matches).toEqual({
       [treeHash('Save')]: {
@@ -248,7 +249,8 @@ describe('migrateCatalog', () => {
         ),
       },
       ['fr'],
-      noEdits
+      noEdits,
+      false
     );
     expect(migration.locales.fr.translations).toEqual({
       [treeHash('Save')]: 'Enregistrer 0',
@@ -267,7 +269,8 @@ describe('migrateCatalog', () => {
         fr: { [legacyHash]: "Enregistrer l''ébauche '{'brouillon'}'" },
       },
       ['fr'],
-      noEdits
+      noEdits,
+      false
     );
     expect(migration.locales.fr.translations).toEqual({
       [treeHash('Save the draft')]: "Enregistrer l'ébauche {brouillon}",
@@ -286,7 +289,8 @@ describe('migrateCatalog', () => {
       current,
       { fr: { [icuHash('Save')]: value } },
       ['fr'],
-      noEdits
+      noEdits,
+      false
     );
     expect(migration.locales.fr.translations).toEqual({
       [treeHash('Save')]: text,
@@ -308,7 +312,8 @@ describe('migrateCatalog', () => {
       current,
       { fr: { [icuHash('Save')]: value } },
       ['fr'],
-      noEdits
+      noEdits,
+      false
     );
     expect(migration.locales.fr.translations).toEqual({});
     expect(migration.locales.fr.rejected).toEqual([
@@ -330,7 +335,8 @@ describe('migrateCatalog', () => {
         current,
         { fr: { [stringHash(text)]: fr } },
         ['fr'],
-        noEdits
+        noEdits,
+        false
       );
       expect(migration.matches).toEqual({
         [treeHash(text)]: {
@@ -360,7 +366,8 @@ describe('migrateCatalog', () => {
         treeCatalog([{ source: 'Open the app' }]),
         { fr: { [legacyHash]: "Ouvrir l''app" } },
         ['fr'],
-        noEdits
+        noEdits,
+        false
       );
       expect(migration.locales.fr.translations).toEqual({
         [treeHash('Open the app')]: `Ouvrir ${text}`,
@@ -374,7 +381,8 @@ describe('migrateCatalog', () => {
       treeCatalog([{ source: text }]),
       { fr: { [stringHash(text)]: '' } },
       ['fr'],
-      noEdits
+      noEdits,
+      false
     );
     expect(migration.locales.fr).toEqual({
       translations: {},
@@ -417,7 +425,8 @@ describe('migrateCatalog', () => {
         ja: {},
       },
       ['fr', 'de', 'ja'],
-      noEdits
+      noEdits,
+      false
     );
     expect(migration.matches).toEqual({
       [treeHash('Save')]: {
@@ -457,7 +466,8 @@ describe('migrateCatalog', () => {
           },
         },
         ['fr'],
-        edits('fr', ...editedHashes)
+        edits('fr', ...editedHashes),
+        false
       );
       expect(migration.locales.fr).toEqual({
         translations: { [treeHash('Save')]: carried },
@@ -476,7 +486,8 @@ describe('migrateCatalog', () => {
         fr: { [icuHash('Save')]: 'Enregistrer', [treeHash('Save')]: 'Save' },
       },
       ['fr'],
-      noEdits
+      noEdits,
+      false
     );
     expect(migration.locales.fr.translations).toEqual({
       [treeHash('Save')]: 'Enregistrer',
@@ -504,7 +515,8 @@ describe('migrateCatalog', () => {
       treeCatalog([{ source: 'Save' }]),
       { fr },
       ['fr'],
-      noEdits
+      noEdits,
+      false
     );
     expect(migration.locales.fr.translations).toEqual({
       [treeHash('Save')]: carried,
@@ -516,7 +528,8 @@ describe('migrateCatalog', () => {
       treeCatalog([{ source: 'Teams' }]),
       { fr: { [icuHash('Teams')]: 'Teams', [stringHash('Teams')]: 'Équipes' } },
       ['fr'],
-      edits('fr', icuHash('Teams'))
+      edits('fr', icuHash('Teams')),
+      false
     );
     expect(migration.locales.fr.translations).toEqual({
       [treeHash('Teams')]: 'Teams',
@@ -533,7 +546,8 @@ describe('migrateCatalog', () => {
         treeCatalog([{ source: 'Save' }]),
         { fr: { [hash]: 'Save' } },
         ['fr'],
-        new Map([['fr', new Map([[hash, 'added' as LocalEdit]])]])
+        new Map([['fr', new Map([[hash, 'added' as LocalEdit]])]]),
+        false
       );
       expect(migration.locales.fr).toEqual({
         translations: {},
@@ -549,7 +563,8 @@ describe('migrateCatalog', () => {
       treeCatalog([{ source: 'Save' }]),
       { fr: { [stringHash('Save')]: { text: 'Enregistrer' } } },
       ['fr'],
-      noEdits
+      noEdits,
+      false
     );
     expect(migration.locales.fr.rejected).toEqual([
       {
@@ -574,7 +589,8 @@ describe('migrateCatalog', () => {
         },
       },
       ['fr'],
-      noEdits
+      noEdits,
+      false
     );
     expect(migration.matches).toEqual({});
     expect(migration.unmatched).toEqual([
@@ -599,7 +615,8 @@ describe('migrateCatalog', () => {
         fr: { [dictionaryHash]: 'Bienvenue, {name}', [jsxHash]: 'Partagé' },
       },
       ['fr'],
-      noEdits
+      noEdits,
+      false
     );
     expect(migration.matches).toEqual({
       [dictionaryHash]: { kind: 'same-hash' },
@@ -620,7 +637,8 @@ describe('migrateCatalog', () => {
       },
       { fr: JSON.parse('{"__proto__":"Salut"}') },
       ['fr'],
-      noEdits
+      noEdits,
+      false
     );
     expect(Object.keys(migration.matches)).toEqual(['__proto__']);
     expect(
@@ -637,7 +655,8 @@ describe('migrateCatalog', () => {
       },
       { fr: { [jsxHash]: null } },
       ['fr'],
-      noEdits
+      noEdits,
+      false
     );
     expect(locales.fr).toEqual({
       translations: {},
@@ -660,7 +679,8 @@ describe('migrateCatalog', () => {
       current,
       legacy,
       ['fr', 'de', 'ja'],
-      noEdits
+      noEdits,
+      false
     );
     expect(locales.de).toEqual({
       translations: { [treeHash('Save')]: 'Speichern' },
@@ -691,7 +711,8 @@ describe('migrateCatalog', () => {
         [locale]: { [pluralHash]: translation, [icuHash('Save')]: 'X' },
       },
       [locale],
-      edited
+      edited,
+      false
     ).locales[locale];
 
   it.each([
@@ -776,7 +797,8 @@ describe('migrateCatalog', () => {
         current,
         { fr: { [save]: value, [cancel]: 'Annuler' } },
         ['fr'],
-        edits('fr', save)
+        edits('fr', save),
+        false
       );
       expect(locales.fr).toEqual({
         translations: { [treeHash('Cancel')]: 'Annuler' },
@@ -801,7 +823,8 @@ describe('migrateCatalog', () => {
       },
       { fr: { [hash]: { a: 1 } } },
       ['fr'],
-      edits('fr', hash)
+      edits('fr', hash),
+      false
     );
     expect(locales.fr.rejected).toEqual([
       { hash, reason: 'the local translation of a string is not a string' },
@@ -814,7 +837,8 @@ describe('migrateCatalog', () => {
       treeCatalog([{ source: 'Save' }]),
       { fr: { [hash]: '' } },
       ['fr'],
-      edits('fr', hash)
+      edits('fr', hash),
+      false
     );
     expect(locales.fr).toEqual({
       translations: {},
@@ -839,7 +863,8 @@ describe('migrateCatalog', () => {
         treeCatalog([{ source }]),
         { french: { [hash]: lacksMany } },
         ['french'],
-        edits('french', hash)
+        edits('french', hash),
+        false
       );
     } finally {
       configureCustomMapping(undefined);
@@ -858,7 +883,8 @@ describe('migrateCatalog', () => {
       treeCatalog([{ source }]),
       { 'not a locale': { [hash]: source } },
       ['not a locale'],
-      edits('not a locale', hash)
+      edits('not a locale', hash),
+      false
     );
     expect(migration.locales['not a locale'].rejected).toEqual([
       {
@@ -885,7 +911,8 @@ describe('migrateCatalog on <T>', () => {
         { entries: { [hash]: current }, metadata: { [hash]: JSX } },
         { fr: { [legacyHash]: fr } },
         ['fr'],
-        noEdits
+        noEdits,
+        false
       ),
     };
   };
@@ -922,7 +949,8 @@ describe('migrateCatalog on <T>', () => {
         fr: { [legacyHash]: ['Salut ', { i: 1, k: '_gt_value_1', v: 'v' }] },
       },
       ['fr'],
-      noEdits
+      noEdits,
+      false
     );
     expect(migration.locales.fr.translations).toEqual({
       [hash]: ['Salut ', { i: 1, v: 'v' }],
@@ -940,7 +968,8 @@ describe('migrateCatalog on <T>', () => {
         de: { [hash]: ['Hallo ', { i: 1, v: 'v' }] },
       },
       ['fr', 'de'],
-      noEdits
+      noEdits,
+      false
     );
     expect(migration.locales.fr.translations).toEqual({
       [hash]: ['Salut ', { i: 1, v: 'v' }],
@@ -1268,7 +1297,8 @@ describe('migrateCatalog on <T>', () => {
       },
       {},
       [],
-      noEdits
+      noEdits,
+      false
     );
     expect(migration.unmatched).toEqual([jsxHash(source)]);
   });
@@ -1462,7 +1492,8 @@ export function Jsx({ name, count, total, date, code, amount, status }: any) {
       current,
       { fr: legacyFr, de: legacyDe },
       ['fr', 'de'],
-      noEdits
+      noEdits,
+      false
     );
 
     const expected = Object.fromEntries(
@@ -1513,7 +1544,8 @@ export function Jsx({ name, count, total, date, code, amount, status }: any) {
       current,
       { fr: legacyFr },
       ['fr'],
-      noEdits
+      noEdits,
+      false
     );
     const legacyJsxHashes = [
       '95740571c1dcbdd5', // Hi <Var>
@@ -1559,7 +1591,8 @@ export function Jsx({ name, count, total, date, code, amount, status }: any) {
       current,
       { fr: legacyFr },
       ['fr'],
-      noEdits
+      noEdits,
+      false
     );
     expect(migration.unmatched).toEqual([]);
     expect(Object.keys(migration.locales.fr.translations)).toHaveLength(
