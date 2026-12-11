@@ -386,6 +386,26 @@ describe('split by page', () => {
       '6666666666666666': 'Panier',
     });
   });
+
+  it('warns once that a GTProvider with disableProviderStreaming sends none of the translations the build left for the root', async () => {
+    vi.stubEnv('_GENERALTRANSLATION_SPLIT_TRANSLATIONS', 'true');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+      warn.mockRestore();
+    });
+    const { GTProvider } = await import('../GTProvider');
+    const { splitTranslationsProviderStreamingWarning } =
+      await import('../../errors/createErrors');
+
+    await GTProvider({ children: 'content' });
+    await GTProvider({ children: 'content', disableProviderStreaming: true });
+    await GTProvider({ children: 'content', disableProviderStreaming: true });
+
+    expect(warn.mock.calls).toEqual([
+      [splitTranslationsProviderStreamingWarning],
+    ]);
+  });
 });
 
 describe('gt-next/internal/_segment in server components', () => {

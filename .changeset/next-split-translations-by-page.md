@@ -21,6 +21,8 @@ A page or layout gives its translations to the client components below it as `<G
 
 The build reads which client chunks each page loads from the client reference manifests the way Next.js does, so it works with the manifests of Next.js 16.5 as with earlier ones. When it cannot read one, it warns, naming the file, and sends nothing with a page or layout.
 
+`<GTProvider disableProviderStreaming>` sends client components none of the translations the build leaves with the root layout, such as those of `msg` templates or of lazily loaded chunks, so they render their source text. gt-next warns once when a `GTProvider` sets it in a build with this option: use one or the other.
+
 A `page` file that can make its page static keeps only the pages at its own URL in the root layout's set, while a `layout`, `default` or `template` file keeps every page below it there. The build warns, naming the file, when a client `<T>` hashed as it renders makes it send every translation, and when it cannot load the Next.js internals it reads to find the pages and layouts, in which case it wraps none.
 
 A webpack build sends nothing with a page or layout, and `next dev` wraps none. Neither does a static export (`output: 'export'`), which renders every page without a request, nor a build whose Next.js config sets `cacheComponents` or `experimental.useCache`.
