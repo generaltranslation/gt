@@ -251,4 +251,21 @@ describe('Client_TranslationsSeed', () => {
 
     expect(shown()).toEqual(['undefined']);
   });
+
+  it('hands its seed to a provider that another copy of the module renders, as the ESM and CommonJS builds are', async () => {
+    vi.resetModules();
+    const copy = await import('../client-seed-boundary');
+    function Probe() {
+      const seeded = copy.useSegmentSeeds('fr', { fr: {} });
+      return <output>{String(seeded.fr[SAVE])}</output>;
+    }
+
+    await render(
+      <Client_TranslationsSeed seed={arrived(french)}>
+        <Probe />
+      </Client_TranslationsSeed>
+    );
+
+    expect(shown()).toEqual(['Enregistrer']);
+  });
 });
