@@ -810,6 +810,20 @@ const m = {"moduleLoading":{"prefix":""},"clientModules":{"[project]/apps/web/ap
       'assign a manifest that is not an object',
       () => 'globalThis.__RSC_MANIFEST = 1;',
     ],
+    [
+      'assign a route null',
+      () => 'globalThis.__RSC_MANIFEST = { "/orders/page": null };',
+    ],
+    [
+      'assign entry chunk lists that are not lists of strings',
+      () =>
+        `globalThis.__RSC_MANIFEST = { "/orders/page": { entryJSFiles: { "${PROJECT}app/layout": [1] } } };`,
+    ],
+    [
+      'assign entry chunk lists that are not an object',
+      () =>
+        'globalThis.__RSC_MANIFEST = { "/orders/page": { entryJSFiles: [] } };',
+    ],
   ])(
     'when client reference manifests %s, warns once that the first cannot be read and places nothing',
     (_name, edit) => {
