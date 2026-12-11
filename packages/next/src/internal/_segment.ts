@@ -1,9 +1,9 @@
-import type { GtSegmentProps } from '../provider/PlacedSegment';
+import type { PlacedTranslationsProps } from '../provider/PlacedTranslations';
 
 /**
  * A page that client code imports renders without the translations of its
  * seed.
  */
-export function GtSegment({ children }: GtSegmentProps) {
+export function PlacedTranslations({ children }: PlacedTranslationsProps) {
   return children;
 }

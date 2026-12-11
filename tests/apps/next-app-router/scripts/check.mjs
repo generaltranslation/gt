@@ -153,10 +153,15 @@ function removeScripts(html) {
   return html;
 }
 
-/** The `translations` props in an RSC payload: the root's, then the seeds'. */
+/**
+ * The French translations in an RSC payload: the root's `translations` prop,
+ * and the `{ locale, translations }` each seed resolves to.
+ */
 function readTranslations(payload) {
   const found = [];
-  for (const match of payload.matchAll(/"translations":\{"fr":/g)) {
+  for (const match of payload.matchAll(
+    /"translations":\{"fr":|"locale":"fr","translations":(?!\{"fr":)/g
+  )) {
     const start = match.index + match[0].length;
     let depth = 0;
     let inString = false;

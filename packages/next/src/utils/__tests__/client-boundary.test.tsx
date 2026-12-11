@@ -10,7 +10,7 @@ const {
   mockPathname,
   mockRefreshServerComponents,
   mockReloadBrowserPage,
-  mockUseSeededTranslations,
+  mockUseSegmentSeeds,
 } = vi.hoisted(() => ({
   mockGetI18nConfig: vi.fn(),
   mockGTProvider: vi.fn(
@@ -20,10 +20,10 @@ const {
   mockPathname: vi.fn(),
   mockRefreshServerComponents: vi.fn(),
   mockReloadBrowserPage: vi.fn(),
-  mockUseSeededTranslations: vi.fn((translations: object) => ({
-    ...translations,
-    seeded: true,
-  })),
+  mockUseSegmentSeeds: vi.fn(
+    (_locale: string, translations?: object) =>
+      translations && { ...translations, seeded: true }
+  ),
 }));
 
 vi.mock('gt-i18n/internal', async (importOriginal) => ({
@@ -37,8 +37,8 @@ vi.mock('gt-react', async (importOriginal) => ({
   LocaleSelector: () => null,
 }));
 
-vi.mock('@generaltranslation/react-core/components', () => ({
-  useSeededTranslations: mockUseSeededTranslations,
+vi.mock('../client-seed-boundary', () => ({
+  useSegmentSeeds: mockUseSegmentSeeds,
 }));
 
 vi.mock('gt-react/compat', () => ({

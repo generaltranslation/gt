@@ -163,6 +163,16 @@ export const unreadableClientReferenceManifestWarning = (file: string) =>
       'Translations are sent from the root layout instead of with each page',
   });
 
+export const splitTranslationsProviderStreamingWarning = createGtNextDiagnostic(
+  {
+    severity: 'Warning',
+    whatHappened:
+      'GTProvider sends client components none of the translations that experimentalSplitTranslations left for the root layout',
+    why: 'disableProviderStreaming is set on a GTProvider in a build with experimentalSplitTranslations',
+    fix: 'Use either disableProviderStreaming or experimentalSplitTranslations, not both',
+  }
+);
+
 export const runtimeHashedClientTWarning = (file: string) =>
   createGtNextPluginDiagnostic({
     severity: 'Warning',

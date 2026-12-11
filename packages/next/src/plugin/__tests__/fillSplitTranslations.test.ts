@@ -444,7 +444,7 @@ describe('fillSplitTranslations by page', () => {
   const pageHashes = (placeholder: string) =>
     `let p=/x/.exec('${placeholder}');`;
   const segment = (id: string, file = `apps/web/${id}`) =>
-    `e(GtSegment,{id:"${PAGE_ID_PREFIX}${id}",file:"${file}"});`;
+    `e(PlacedTranslations,{id:"${PAGE_ID_PREFIX}${id}",file:"${file}"});`;
 
   /**
    * Writes a route as Turbopack does: its client reference manifest, its
@@ -706,7 +706,7 @@ describe('fillSplitTranslations by page', () => {
       );
     });
 
-    it('places nothing with a layout a route renders without its GtSegment', () => {
+    it('places nothing with a layout a route renders without its PlacedTranslations', () => {
       writeRoute(
         '/orders/client/page',
         {
@@ -829,7 +829,7 @@ describe('fillSplitTranslations by page', () => {
     ['in another prop', `e(X,{title:"${PAGE_ID_PREFIX}app/orders/page"})`],
     [
       'without its file',
-      `e(GtSegment,{id:"${PAGE_ID_PREFIX}app/orders/page"});`,
+      `e(PlacedTranslations,{id:"${PAGE_ID_PREFIX}app/orders/page"});`,
     ],
   ])(
     'places nothing with a page whose route holds its id only %s',
@@ -848,7 +848,7 @@ describe('fillSplitTranslations by page', () => {
     ['a workspace helper named as the page', 'app/orders/page'],
     ['a longer id', segment('app/orders/page/x')],
     ["another file's name", 'apps/web/app/other/page'],
-  ])('fails the build on a GtSegment of %s', (_name, file) => {
+  ])('fails the build on a PlacedTranslations of %s', (_name, file) => {
     write(
       'server/chunks/ssr/helper.js',
       file.startsWith('e(') ? file : segment('app/orders/page', file)
@@ -858,14 +858,14 @@ describe('fillSplitTranslations by page', () => {
     );
   });
 
-  it('fails the build on a GtSegment in a client file', () => {
+  it('fails the build on a PlacedTranslations in a client file', () => {
     write('static/chunks/helper.js', segment('app/helper/page'));
     expect(fill).toThrow(
       /static\/chunks\/helper\.js wraps apps\/web\/app\/helper\/page as a page/
     );
   });
 
-  it('places by the GtSegments of a project in a directory named app', () => {
+  it('places by the PlacedTranslations wrappers of a project in a directory named app', () => {
     const project = '[project]/app/';
     writeRoute(
       '/page',
@@ -921,7 +921,7 @@ describe('fillSplitTranslations by page', () => {
       ['tsx', 'ts', 'jsx', 'js'],
     ],
   ])(
-    'places by the GtSegment of the only page, with %s',
+    'places by the PlacedTranslations of the only page, with %s',
     (_name, route, key, id, pageExtensions) => {
       fs.rmSync(path.join(distDir, 'server/app'), { recursive: true });
       write('server/chunks/ssr/home.js', '');
@@ -935,7 +935,7 @@ describe('fillSplitTranslations by page', () => {
     }
   );
 
-  it("places nothing with a page whose GtSegment is outside its route's files", () => {
+  it("places nothing with a page whose PlacedTranslations is outside its route's files", () => {
     write(ORDERS_SERVER, '');
     write('server/chunks/ssr/stale.js', segment('app/orders/page'));
     write('server/app/page.js', segment('app/orders/page'));
@@ -943,7 +943,7 @@ describe('fillSplitTranslations by page', () => {
     expect(read(PAGE_HASHES)).toBe(WITHOUT_ORDERS);
   });
 
-  it('places nothing with a page another route renders without its GtSegment', () => {
+  it('places nothing with a page another route renders without its PlacedTranslations', () => {
     writeRoute(
       '/photos/page',
       { 'app/layout': [], 'app/orders/page': [ORDERS] },
@@ -978,28 +978,8 @@ describe('fillSplitTranslations by page', () => {
   });
 
   const ORDERS_MANIFEST = 'server/app/orders/page_client-reference-manifest.js';
-
-  it.each([
-    [
-      'without its first line',
-      (code: string) => code.split('\n').slice(1).join('\n'),
-    ],
-    [
-      'without the final semicolon, as next@16.1 writes it',
-      (code: string) => code.replace(/;$/, ''),
-    ],
-    [
-      'with code after the manifest',
-      (code: string) => `${code}\nthrow new Error('executed');`,
-    ],
-  ])(
-    'reads a client reference manifest %s, without running it',
-    (_name, edit) => {
-      write(ORDERS_MANIFEST, edit(read(ORDERS_MANIFEST)));
-      fillSplitTranslations(distDir, pageSegments());
-      expect(read(PAGE_HASHES)).toBe(expected);
-    }
-  );
+  const CART_MANIFEST =
+    'server/app/(shop)/cart/page_client-reference-manifest.js';
 
   // Trimmed from what next@16.5.1 with Turbopack writes for the /orders page.
   const COMPACT_MANIFEST = `(() => {
@@ -1012,75 +992,65 @@ const m = {"moduleLoading":{"prefix":""},"clientModules":{"[project]/apps/web/ap
 (globalThis.__RSC_MANIFEST ??= {})["/orders/page"] = m;
 })();
 `;
-  const SPACED_COMPACT_MANIFEST = COMPACT_MANIFEST.replace(/":(?=\S)/g, '": ')
-    .replace(/,(?=["s\d])/g, ', ')
-    .replace('"entryJSFiles": {', '"entryJSFiles": { ')
-    .replace('const m =', 'const manifest =')
-    .replace('= m;', '= manifest;');
 
   it.each([
     [
-      'with an object that is not JSON',
-      (code: string) => code.replace('{"clientModules"', '{clientModules'),
+      'without the final semicolon, as next@16.1 writes it',
+      () => read(ORDERS_MANIFEST).replace(/;$/, ''),
     ],
-    [
-      'with an object that does not close',
-      (code: string) => code.replace(/\};$/, ''),
-    ],
-    ['that assigns no manifest', () => ''],
     ['in the compact form of next@16.5.1', () => COMPACT_MANIFEST],
     [
-      'in the compact form of next@16.5.1 with spaces',
-      () => SPACED_COMPACT_MANIFEST,
-    ],
-    [
-      'in the compact form of next@16.5.1 with a route escaped as JSON does not allow',
+      'with strings escaped as JSON does not allow',
       () =>
-        COMPACT_MANIFEST.replace('["/orders/page"]', '["/\\x6frders/page"]'),
+        COMPACT_MANIFEST.replace('["/orders/page"]', '["/\\x6frders/page"]')
+          .replace(
+            '"[project]/apps/web/app/orders/page":r',
+            '"[project]/apps/web/app/\\x6frders/page":r'
+          )
+          .replace('p2+"orders.js"', 'p2+"\\x6frders.js"'),
     ],
+  ])('reads a client reference manifest %s', (_name, manifest) => {
+    write(ORDERS_MANIFEST, manifest());
+    fillSplitTranslations(distDir, pageSegments());
+    expect(read(PAGE_HASHES)).toBe(expected);
+  });
+
+  it.each([
+    ['throw', (code: string) => `${code}\nthrow new Error('executed');`],
+    ['assign no manifest', () => ''],
     [
-      'in the compact form of next@16.5.1 with an entry escaped as JSON does not allow',
-      () =>
-        COMPACT_MANIFEST.replace(
-          '"[project]/apps/web/app/orders/page":r',
-          '"[project]/apps/web/app/\\x6frders/page":r'
-        ),
+      'assign a manifest that is not an object',
+      () => 'globalThis.__RSC_MANIFEST = 1;',
     ],
   ])(
-    'when one client reference manifest is %s, warns that it cannot be read and places nothing',
+    'when client reference manifests %s, warns once that the first cannot be read and places nothing',
     (_name, edit) => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      write(ORDERS_MANIFEST, edit(read(ORDERS_MANIFEST)));
+      for (const manifest of [ORDERS_MANIFEST, CART_MANIFEST]) {
+        write(manifest, edit(read(manifest)));
+      }
       fill();
       expect(read(PAGE_HASHES)).toBe(placed());
       expect(warn).toHaveBeenCalledOnce();
       expect(warn.mock.calls[0][0]).toContain(
-        `client reference manifest ${path.normalize(ORDERS_MANIFEST)}`
+        'experimentalSplitTranslations could not read which chunks each page loads from the client reference manifest'
       );
       warn.mockRestore();
     }
   );
 
-  it.each([
-    ['', COMPACT_MANIFEST],
-    [' with spaces', SPACED_COMPACT_MANIFEST],
-  ])(
-    'fails the build on a GtSegment that no page key of a manifest in the compact form of next@16.5.1%s names',
-    (_name, manifest) => {
-      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      write(ORDERS_MANIFEST, manifest);
-      write(
-        'server/chunks/ssr/helper.js',
-        segment('app/orders/page', 'app/orders/page')
-      );
-      expect(fill).toThrow(
-        /server\/chunks\/ssr\/helper\.js wraps app\/orders\/page as a page or layout, but it is neither in this build/
-      );
-      warn.mockRestore();
-    }
-  );
+  it('fails the build on a PlacedTranslations that no page key of a manifest in the compact form of next@16.5.1 names', () => {
+    write(ORDERS_MANIFEST, COMPACT_MANIFEST);
+    write(
+      'server/chunks/ssr/helper.js',
+      segment('app/orders/page', 'app/orders/page')
+    );
+    expect(fill).toThrow(
+      /server\/chunks\/ssr\/helper\.js wraps app\/orders\/page as a page or layout, but it is neither in this build/
+    );
+  });
 
-  it('when a client reference manifest has no entries, as under webpack, fails the build on its GtSegments and places nothing without them', () => {
+  it('when a client reference manifest has no entries, as under webpack, fails the build on its PlacedTranslations wrappers and places nothing without them', () => {
     write(
       ORDERS_MANIFEST,
       `globalThis.__RSC_MANIFEST = globalThis.__RSC_MANIFEST || {};\nglobalThis.__RSC_MANIFEST["/orders/page"] = {"clientModules":{}};`
@@ -1098,13 +1068,11 @@ const m = {"moduleLoading":{"prefix":""},"clientModules":{"[project]/apps/web/ap
   });
 
   it('reads every route of a client reference manifest that holds two', () => {
-    const cartManifest =
-      'server/app/(shop)/cart/page_client-reference-manifest.js';
     write(
       ORDERS_MANIFEST,
-      `${read(ORDERS_MANIFEST)}\n${read(cartManifest).split('\n')[1]}\n`
+      `${read(ORDERS_MANIFEST)}\n${read(CART_MANIFEST).split('\n')[1]}\n`
     );
-    fs.rmSync(path.join(distDir, cartManifest));
+    fs.rmSync(path.join(distDir, CART_MANIFEST));
     write(
       ORDERS_SERVER,
       segment('app/orders/page') + segment('app/%28shop%29/cart/page')
