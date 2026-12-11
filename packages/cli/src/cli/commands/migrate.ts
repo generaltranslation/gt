@@ -484,11 +484,19 @@ function carryLocalEdits(
     }
     const local = fs.readFileSync(filePath, 'utf8');
     const downloaded = legacy[locale];
+    const localHash = hashStringSync(local);
     // A file as gt translate downloaded it, for any branch or version, holds no edits.
     if (
-      downloads.has(`${locale}:${hashStringSync(local)}`) ||
+      downloads.has(`${locale}:${localHash}`) ||
       (downloaded && local === serializeTranslations(downloaded))
     ) {
+      // The download of this very version stands in for one that failed.
+      if (
+        !downloaded &&
+        lockEntry.translations[locale]?.postProcessHash === localHash
+      ) {
+        legacy[locale] = parseGtJson(local);
+      }
       continue;
     }
     // --save-local asked for these edits, and once the migration is uploaded a rerun cannot carry them.

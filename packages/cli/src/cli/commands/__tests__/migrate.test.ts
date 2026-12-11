@@ -412,6 +412,21 @@ describe('handleMigrate', () => {
     }
   );
 
+  it("takes a file gt-lock.json records as the version's download when that download fails", async () => {
+    createProject({ translations: { fr: legacyTranslations.fr } });
+    const de = serializeTranslations(legacyTranslations.de);
+    writeOutput('de', de);
+    writeLockfile('version-old', {
+      fr: {},
+      de: { postProcessHash: hashStringSync(de) },
+    });
+    await handleMigrate({} as never, createSettings(saveLocal), library);
+    expect(vi.mocked(uploadMigration).mock.calls[0][0].contents).toEqual({
+      fr: serializeTranslations(migratedFr),
+      de: serializeTranslations(migratedDe),
+    });
+  });
+
   it('migrates a translation removed from the previous translation file as removed', async () => {
     createProject();
     const { [icuHash('Save')]: _save, ...withoutSave } = legacyTranslations.fr;
