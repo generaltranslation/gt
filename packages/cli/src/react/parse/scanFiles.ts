@@ -105,6 +105,10 @@ export async function scanFiles(
     if (skipUnrelatedFiles && !mayHaveTranslationEntryPoints(code, pkgs)) {
       continue;
     }
+    // Babel keeps every path and scope in two module-wide WeakMaps, and V8 can keep the dead entries of one that grows while it marks.
+    traverse.cache.clear();
+    // A program kept past the clear gets its scopes built again, and each use of a tag in them is then found twice.
+    helperFollower.programs.clear();
     // V8 ends a garbage collection cycle from an event loop task, and here the previous file's tree is unreachable.
     await yieldToEventLoop();
     let ast;
