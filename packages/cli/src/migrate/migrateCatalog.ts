@@ -173,7 +173,8 @@ export function migrateCatalog(
         if (translation === undefined) {
           result.rejected.push({
             hash,
-            reason: 'the legacy translation has a variable its source does not',
+            reason:
+              'the legacy translation has a variable or a branch that does not fit its source',
           });
         } else {
           result.translations[hash] = translation;

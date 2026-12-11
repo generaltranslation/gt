@@ -292,27 +292,48 @@ function carryPlural(target: Node, source: Node, locale: string): Node {
   return withBranches(target, source, branches, locale);
 }
 
+// The legacy renderer took the branch of the value from each side, and the translation's children when it had none.
 function carrySelect(target: Node, source: Node, locale: string): Node {
+  const targetBranches = branchesOf(target);
   const sourceBranches = branchesOf(source);
-  return fromLegacyBranch({
-    ...target,
-    ...(target.c !== undefined && { c: carryUnpaired(target.c) }),
-    d: {
-      ...(isNode(target.d) ? target.d : {}),
-      b: Object.fromEntries(
-        Object.entries(branchesOf(target)).map(([key, branch]) => [
-          key,
-          carryChildren(
-            branch,
-            Object.hasOwn(sourceBranches, key)
-              ? sourceBranches[key]
-              : sourceBranches.other,
-            locale
-          ),
-        ])
-      ),
-    },
-  });
+  const legacy = (value: string | undefined): Pairing => {
+    const content =
+      value !== undefined && Object.hasOwn(targetBranches, value)
+        ? targetBranches[value]
+        : target.c;
+    if (content == null) return undefined;
+    const sourceKey =
+      value !== undefined && Object.hasOwn(sourceBranches, value)
+        ? value
+        : 'other';
+    return {
+      target: content,
+      source: Object.hasOwn(sourceBranches, sourceKey) ? sourceKey : undefined,
+    };
+  };
+  // undefined stands for every value neither side has a branch for.
+  const values = [
+    ...new Set([
+      ...Object.keys(targetBranches),
+      ...Object.keys(sourceBranches),
+    ]),
+    undefined,
+  ];
+  const candidate = new Map<string, NonNullable<Pairing>>();
+  for (const value of values) {
+    if (value === 'other') continue;
+    const pairing = legacy(value);
+    if (pairing) candidate.set(value ?? 'other', pairing);
+  }
+  const branches = fitBranches(
+    values,
+    legacy,
+    (value, keys) =>
+      value !== undefined && keys.includes(value) ? value : 'other',
+    sourceBranches,
+    candidate
+  );
+  return withBranches(target, source, branches, locale);
 }
 
 function bindVariable(node: Node, variables: Node[]): Node {

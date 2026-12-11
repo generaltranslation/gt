@@ -962,7 +962,8 @@ describe('migrateCatalog on <T>', () => {
       rejected: [
         {
           hash,
-          reason: 'the legacy translation has a variable its source does not',
+          reason:
+            'the legacy translation has a variable or a branch that does not fit its source',
         },
       ],
       uncarriedEdits: [],
@@ -1179,7 +1180,36 @@ describe('migrateCatalog on <T>', () => {
     });
   });
 
+  const selectOf = (t: 'b' | 's', b: object, c?: string) => [
+    {
+      t: t === 'b' ? 'Branch' : 'Select',
+      i: 1,
+      d: { t, b },
+      ...(c !== undefined && { c }),
+    },
+    ' ',
+    { i: 4, ...(t === 'b' && { k: '_gt_n_4' }), v: 'n' },
+  ];
+
+  it('moves the fallback of a <Branch> to the other branch of its <Select>', () => {
+    const source = { open: 'Open', closed: 'Closed' };
+    const { hash, migration } = migrateJsx(
+      selectOf('s', source),
+      selectOf('b', source),
+      selectOf('b', { open: 'Ouvert' }, 'Fermé')
+    );
+    expect(migration.locales.fr.translations).toEqual({
+      [hash]: selectOf('s', { open: 'Ouvert', other: 'Fermé' }),
+    });
+  });
+
   it.each([
+    [
+      'a <Branch> whose other branch and fallback differ',
+      selectOf('s', { open: 'Open' }),
+      selectOf('b', { open: 'Open' }),
+      selectOf('b', { open: 'Ouvert', other: 'Autre' }, 'Fermé'),
+    ],
     [
       'a plural whose legacy source branch for 0 the current renderer never pairs in the locale',
       pluralOf({
