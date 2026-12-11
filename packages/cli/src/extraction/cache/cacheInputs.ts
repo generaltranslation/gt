@@ -415,21 +415,28 @@ export class FileSet {
     const memo = `${deep}\0${root}`;
     let glob = this.globs.get(memo);
     if (!glob) {
-      const found = fg.sync(CANDIDATE_FILES, {
-        cwd: root,
-        absolute: true,
-        dot: true,
-        deep,
-        ignore: GLOB_IGNORE,
-        suppressErrors: true,
-      });
+      const list = () =>
+        fg.sync(CANDIDATE_FILES, {
+          cwd: root,
+          absolute: true,
+          dot: true,
+          deep,
+          ignore: GLOB_IGNORE,
+          suppressErrors: true,
+        });
+      const found = list();
       const directories = directoriesOf(root, found);
       const scansStarted = this.scansStarted;
       let changed: () => boolean;
       if (scansStarted === undefined) {
         const times = directories.map(modifiedAt);
+        let result: boolean | undefined;
+        // A directory also changes for files that are not candidates, such as gt-lock.json when it is replaced.
         changed = () =>
-          directories.some((dir, index) => modifiedAt(dir) !== times[index]);
+          (result ??=
+            directories.some(
+              (dir, index) => modifiedAt(dir) !== times[index]
+            ) && !sameList(list(), found));
       } else {
         // Globbed during or after the scans, it may hold a file they did not see.
         const late = directories.some((dir) =>
@@ -450,6 +457,12 @@ type Glob = {
   /** Whether a directory of the glob changed since it was taken, or since the scans started for one taken after. */
   changed: () => boolean;
 };
+
+function sameList(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  const known = new Set(b);
+  return a.every((file) => known.has(file));
+}
 
 /** `root` and every directory between it and one of `files`. */
 function directoriesOf(root: string, files: readonly string[]): string[] {

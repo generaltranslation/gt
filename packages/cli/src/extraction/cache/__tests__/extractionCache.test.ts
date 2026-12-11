@@ -298,14 +298,18 @@ describe('extraction cache', () => {
     return warm;
   }
 
-  it('a first run scans every file and matches a run without the cache', async () => {
-    const cold = await run({});
-    expect(cold.result.errors.length).toBeGreaterThan(0);
-    expect(cold.result.warnings.length).toBeGreaterThan(0);
-    expect(fs.existsSync(lockPath())).toBe(false);
+  let uncached: Awaited<ReturnType<typeof run>>['result'];
 
+  it('a run without the cache writes no lock', async () => {
+    uncached = (await run({})).result;
+    expect(uncached.errors.length).toBeGreaterThan(0);
+    expect(uncached.warnings.length).toBeGreaterThan(0);
+    expect(fs.existsSync(lockPath())).toBe(false);
+  });
+
+  it('a first run scans every file and matches a run without the cache', async () => {
     const first = await run({ cache: { write: true } });
-    expect(normalize(first.result)).toEqual(normalize(cold.result));
+    expect(normalize(first.result)).toEqual(normalize(uncached));
     expect(first.scanned).toContain('src/callerC.tsx');
     previous = first.result.updates;
     const lock = JSON.parse(fs.readFileSync(lockPath(), 'utf8'));
@@ -1231,6 +1235,35 @@ describe('a file added where TypeScript or an import finds it', () => {
         const warm = await run({ validate: true, cache: { write: true } });
         expect(normalize(warm.result)).toEqual(normalize(cold.result));
         expect(warm.scanned).toEqual(['src/derivePage.tsx']);
+      }
+    );
+  });
+});
+
+describe('a lockfile replaced during a run', () => {
+  afterEach(() => {
+    delete scanHooks.after;
+  });
+
+  it('keeps the file set, as gt stage does when it saves its entries before the cache', async () => {
+    await inProject(
+      {
+        ...helperProject(fixture['src/helper.ts']!),
+        'src/plain.tsx': page('return t`Plain`;'),
+      },
+      async () => {
+        scanHooks.after = () => {
+          if (!fs.existsSync('gt-lock.json')) return;
+          fs.copyFileSync('gt-lock.json', 'gt-lock.json.tmp');
+          fs.renameSync('gt-lock.json.tmp', 'gt-lock.json');
+        };
+        await run({ validate: true, cache: { write: true } });
+        fs.writeFileSync('src/plain.tsx', page('return t`Edited`;'));
+        const edited = await run({ validate: true, cache: { write: true } });
+        expect(edited.scanned).toEqual(['src/plain.tsx']);
+
+        const warm = await run({ validate: true, cache: { write: true } });
+        expect(warm.scanned).toEqual([]);
       }
     );
   });
