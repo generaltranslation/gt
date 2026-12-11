@@ -34,7 +34,7 @@ Once `stageTranslations` is enabled, [`translate`](/docs/cli/reference/commands/
 | `-c, --config <path>` | Path to the config file. | `string` | Yes | `gt.config.json` |
 | `--locales <locales...>` | Extra target locales, appended to config locales. | `string[]` | Yes | — |
 | `--default-locale <locale>` | Source locale for the project. | `string` | Yes | `en` |
-| `--dry-run` | Parse and validate without uploading or enqueuing translations. | `boolean` | Yes | `false` |
+| `--dry-run` | Collect files without uploading or enqueuing translations. The command still enables `stageTranslations` in your config. | `boolean` | Yes | `false` |
 | `--save-local, --no-save-local` | Enable or disable saving local edits before enqueuing. Overrides [`options.saveLocal`](/docs/cli/reference/config#save-local). | `boolean` | Yes | `false` |
 | `--tag [value]` | Tag the run; auto-resolves from git when no value is given. | `string` | Yes | — |
 | `-m, --message <message>` | Message attached to the translation tag. | `string` | Yes | — |

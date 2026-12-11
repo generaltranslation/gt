@@ -64,7 +64,7 @@ npx gt translate --locales de it
 
 ## Validate without translating [#validate]
 
-Pass `--dry-run` to parse and validate your project without calling the API. This is useful for catching errors in CI before a real run.
+With `stageTranslations` off, pass `--dry-run` to collect files without queuing translation jobs. If staging is enabled, [`gt translate`](/docs/cli/reference/commands/translate) downloads staged translations even with this flag. Use [`gt stage --dry-run`](/docs/cli/reference/commands/stage) to preview the files you would stage.
 
 ```bash
 npx gt translate --dry-run
@@ -74,8 +74,8 @@ npx gt translate --dry-run
 
 By default, the CLI only translates content whose source has changed, preserves local edits, and can reuse a matching translation from an earlier version of the same file — not only the most recent version. A segment is translated again when its source text changes. To change that behavior:
 
-- `--force` re-translates all content and overwrites existing translations. Local changes are lost and you are charged for the new translations.
-- `--force-download` re-downloads translations and overwrites local changes without re-translating.
+- `--force` requests fresh translations when `stageTranslations` is off. These can overwrite local edits. When staging is on, this flag only forces the download.
+- `--force-download` overwrites local files with available translations. With staging off, [`gt translate`](/docs/cli/reference/commands/translate) still queues new or changed content. To download existing translations only, run [`gt download --force-download`](/docs/cli/reference/commands/download).
 
 ```bash
 npx gt translate --force
