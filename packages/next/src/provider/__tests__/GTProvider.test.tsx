@@ -283,7 +283,7 @@ describe('split by page', () => {
 
   it('waits for neither the locale nor the catalog, so it blocks no prerender', async () => {
     mockGetLocale.mockReturnValue(new Promise(() => {}));
-    const { GtSegment } = await import('../GtSegment');
+    const { GtSegment } = await import('../PlacedSegment');
 
     const element = GtSegment({
       id: 'gt-next-page:app/orders/page',
