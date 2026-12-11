@@ -133,10 +133,12 @@ describe('createUpdates', () => {
       patterns,
       parsingFlags,
       parsingOptions,
-      skippedFiles
+      skippedFiles,
+      // No extraction cache without its options.
+      undefined
     );
     // The same list, so what the extractor adds reaches the caller.
-    expect(vi.mocked(createInlineUpdates).mock.lastCall?.at(-1)).toBe(
+    expect(vi.mocked(createInlineUpdates).mock.lastCall?.[5]).toBe(
       skippedFiles
     );
     expect(createPythonInlineUpdates).not.toHaveBeenCalled();

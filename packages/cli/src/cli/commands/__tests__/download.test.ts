@@ -74,6 +74,7 @@ describe('handleDownload GTJSON versionId guard', () => {
       files: [gtjsonFile],
       reactComponents: 1,
       publishMap: new Map(),
+      saveExtractionCache: () => {},
     });
   });
 
@@ -119,6 +120,7 @@ describe('handleDownload GTJSON versionId guard', () => {
       reactComponents: 1,
       inlineLibrary: 'gt-vue',
       publishMap: new Map(),
+      saveExtractionCache: () => {},
     });
 
     await handleDownload(options, settings({ omitConfigIds: true }), 'gt-vue');

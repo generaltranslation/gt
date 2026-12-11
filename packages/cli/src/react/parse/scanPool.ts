@@ -99,7 +99,7 @@ function chunksOf(files: readonly string[]): string[][] {
 
 /**
  * Scans `files` in the main thread and gives the results in file order, one
- * per chunk, yielding to the event loop between chunks.
+ * per file, yielding to the event loop between chunks.
  */
 export async function scanFilesInMainThread(
   files: readonly string[],
@@ -107,7 +107,7 @@ export async function scanFilesInMainThread(
 ): Promise<ScanResult[]> {
   const results: ScanResult[] = [];
   for (const chunk of chunksOf(files)) {
-    results.push(await scanFiles(chunk, context));
+    for (const file of chunk) results.push(await scanFiles([file], context));
     await yieldToEventLoop();
   }
 
@@ -116,10 +116,10 @@ export async function scanFilesInMainThread(
 
 /**
  * Scans `files` in `threads` worker threads and gives the results in file
- * order. A chunk whose thread fails, e.g. for want of memory, and a file a
- * thread could not scan are scanned in the main thread, which alone reads
- * types and where an error fails the scan. It scans them in file order while
- * the threads go on with later chunks.
+ * order, one per file. A chunk whose thread fails, e.g. for want of memory,
+ * and a file a thread could not scan are scanned in the main thread, which
+ * alone reads types and where an error fails the scan. It scans them in file
+ * order while the threads go on with later chunks.
  */
 export async function scanFilesInThreads(
   files: readonly string[],
@@ -191,8 +191,7 @@ export async function scanFilesInThreads(
     for (const [index, chunk] of chunks.entries()) {
       const fromThread = await responses[index];
       if (!fromThread) {
-        scanned.push(await scanFiles(chunk, context));
-        await yieldToEventLoop();
+        scanned.push(...(await scanFilesInMainThread(chunk, context)));
         continue;
       }
       for (const [fileIndex, file] of chunk.entries()) {

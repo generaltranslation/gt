@@ -4,9 +4,14 @@ import { ParsingConfigOptions } from '../../../types/parsing.js';
 import { StringNode } from './types.js';
 import { buildImportMap } from './buildImportMap.js';
 import { resolveImportPath } from './resolveImportPath.js';
+import { readSourceFile } from './crossFileReads.js';
+import {
+  memoizedRead,
+  recordUnreadFile,
+  type MemoizedRead,
+} from './memoizedReads.js';
 import { getSourceParserPlugins } from './sourceParserPlugins.js';
 import { parse } from '@babel/parser';
-import fs from 'node:fs';
 import {
   sourceParseErrorSync,
   warnFunctionNotFoundSync,
@@ -31,34 +36,21 @@ const resolveImportPathCache = new Map<string, string | null>();
 /**
  * Cache for processed functions to avoid re-parsing the same files.
  */
-const processFunctionCache = new Map<string, StringNode | null>();
+const processFunctionCache = new Map<string, MemoizedRead<StringNode | null>>();
 
 /**
  * Cache for resolved object nodes to avoid re-parsing the same files.
  */
-const resolveObjectNodeCache = new Map<string, ResolvedObject[]>();
-
-/** Files a derived value was to be read from that could not be read or parsed, until the scan takes them. */
-const unreadFiles = new Set<string>();
+const resolveObjectNodeCache = new Map<
+  string,
+  MemoizedRead<ResolvedObject[]>
+>();
 
 /** For a new scan: see resetScanCaches(). */
 export function resetStringCaches(): void {
   resolveImportPathCache.clear();
   processFunctionCache.clear();
   resolveObjectNodeCache.clear();
-  unreadFiles.clear();
-}
-
-/** Records a file whose values are missing from a message, for the scan to name as skipped. */
-export function recordUnreadFile(file: string): void {
-  unreadFiles.add(file);
-}
-
-/** The files recorded since the last call. */
-export function takeUnreadFiles(): string[] {
-  const files = [...unreadFiles];
-  unreadFiles.clear();
-  return files;
 }
 
 /**
@@ -560,13 +552,18 @@ function resolveObjectNodesInFile(
   name: string,
   parsingOptions: ParsingConfigOptions
 ): ResolvedObject[] {
-  const cacheKey = `${filePath}::${name}`;
-  if (resolveObjectNodeCache.has(cacheKey)) {
-    return resolveObjectNodeCache.get(cacheKey)!;
-  }
+  return memoizedRead(resolveObjectNodeCache, `${filePath}::${name}`, {}, () =>
+    readObjectNodesInFile(filePath, name, parsingOptions)
+  );
+}
 
+function readObjectNodesInFile(
+  filePath: string,
+  name: string,
+  parsingOptions: ParsingConfigOptions
+): ResolvedObject[] {
   try {
-    const code = fs.readFileSync(filePath, 'utf8');
+    const code = readSourceFile(filePath);
     const ast = parse(code, {
       sourceType: 'module',
       plugins: getSourceParserPlugins(filePath),
@@ -670,10 +667,8 @@ function resolveObjectNodesInFile(
       },
     });
 
-    resolveObjectNodeCache.set(cacheKey, results);
     return results;
   } catch {
-    resolveObjectNodeCache.set(cacheKey, []);
     recordUnreadFile(filePath);
     return [];
   }
@@ -1280,16 +1275,32 @@ function resolveFunctionInFile(
   warnings: Set<string>,
   errors: string[]
 ): StringNode | null {
-  // Check cache first
-  const cacheKey = `${filePath}::${functionName}`;
-  if (processFunctionCache.has(cacheKey)) {
-    return processFunctionCache.get(cacheKey) ?? null;
-  }
+  return memoizedRead(
+    processFunctionCache,
+    `${filePath}::${functionName}`,
+    { warnings, errors },
+    (recorded) =>
+      readFunctionInFile(
+        filePath,
+        functionName,
+        parsingOptions,
+        recorded.warnings,
+        recorded.errors
+      )
+  );
+}
 
+function readFunctionInFile(
+  filePath: string,
+  functionName: string,
+  parsingOptions: ParsingConfigOptions,
+  warnings: Set<string>,
+  errors: string[]
+): StringNode | null {
   let result: StringNode | null = null;
 
   try {
-    const code = fs.readFileSync(filePath, 'utf8');
+    const code = readSourceFile(filePath);
     const ast = parse(code, {
       sourceType: 'module',
       plugins: getSourceParserPlugins(filePath),
@@ -1594,8 +1605,6 @@ function resolveFunctionInFile(
     result = null;
   }
 
-  // Cache the result
-  processFunctionCache.set(cacheKey, result);
   return result;
 }
 

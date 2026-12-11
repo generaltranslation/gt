@@ -1,17 +1,18 @@
 import * as t from '@babel/types';
 import { NodePath } from '@babel/traverse';
 import { ParsingConfigOptions } from '../../../../../types/parsing.js';
+import { parseStringExpression, nodeToStrings } from '../../parseString.js';
 import {
-  parseStringExpression,
-  nodeToStrings,
+  memoizedRead,
   recordUnreadFile,
-} from '../../parseString.js';
+  type MemoizedRead,
+} from '../../memoizedReads.js';
 import { StringNode } from '../../types.js';
 import { buildImportMap } from '../../buildImportMap.js';
 import { resolveImportPath } from '../../resolveImportPath.js';
+import { readSourceFile } from '../../crossFileReads.js';
 import { getSourceParserPlugins } from '../../sourceParserPlugins.js';
 import { parse } from '@babel/parser';
-import fs from 'node:fs';
 import {
   warnFunctionNotFoundSync,
   sourceParseErrorSync,
@@ -38,7 +39,7 @@ const resolveImportPathCache = new Map<string, string | null>();
  * Key: `${filePath}::${functionName}`
  * Value: Node result or null
  */
-const processFunctionCache = new Map<string, StringNode | null>();
+const processFunctionCache = new Map<string, MemoizedRead<StringNode | null>>();
 
 /** For a new scan: see resetScanCaches(). */
 export function resetDerivationCaches(): void {
@@ -584,16 +585,32 @@ function resolveFunctionInFile(
   errors: string[],
   warnings: Set<string>
 ): StringNode | null {
-  // Check cache first
-  const cacheKey = `${filePath}::${functionName}`;
-  if (processFunctionCache.has(cacheKey)) {
-    return processFunctionCache.get(cacheKey) ?? null;
-  }
+  return memoizedRead(
+    processFunctionCache,
+    `${filePath}::${functionName}`,
+    { errors, warnings },
+    (recorded) =>
+      readFunctionInFile(
+        filePath,
+        functionName,
+        parsingOptions,
+        recorded.errors,
+        recorded.warnings
+      )
+  );
+}
 
+function readFunctionInFile(
+  filePath: string,
+  functionName: string,
+  parsingOptions: ParsingConfigOptions,
+  errors: string[],
+  warnings: Set<string>
+): StringNode | null {
   let result: StringNode | null = null;
 
   try {
-    const code = fs.readFileSync(filePath, 'utf8');
+    const code = readSourceFile(filePath);
     const ast = parse(code, {
       sourceType: 'module',
       plugins: getSourceParserPlugins(filePath),
@@ -822,7 +839,5 @@ function resolveFunctionInFile(
     result = null;
   }
 
-  // Cache the result
-  processFunctionCache.set(cacheKey, result);
   return result;
 }

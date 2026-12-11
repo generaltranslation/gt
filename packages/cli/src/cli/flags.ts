@@ -31,9 +31,17 @@ export function attachSharedFlags(command: Command) {
   return command;
 }
 
+/** Lets a command that extracts from source files use the cache in gt-lock.json. */
+function attachExtractionCacheFlag(command: Command) {
+  return command.option(
+    '--experimental-extraction-cache',
+    'Save extraction results in gt-lock.json and rescan only the source files that changed'
+  );
+}
+
 export function attachTranslateFlags(command: Command) {
   attachDefaultLocaleFlag(
-    attachSharedFlags(command).option(
+    attachSharedFlags(attachExtractionCacheFlag(command)).option(
       '--version-id <id>',
       'General Translation version ID'
     )
@@ -168,7 +176,7 @@ function attachInlineContentParsingFlags(
 export function attachValidateFlags(command: Command, sourceHelp?: string) {
   return attachInlineContentParsingFlags(
     attachDefaultLocaleFlag(
-      command.option(
+      attachExtractionCacheFlag(command).option(
         '-c, --config <path>',
         'Filepath to config file, by default gt.config.json',
         findFilepath(['gt.config.json'])

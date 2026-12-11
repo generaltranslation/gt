@@ -139,6 +139,7 @@
     "fflate": "^0.8.2",
     "generaltranslation": "workspace:*",
     "gt-remark": "workspace:*",
+    "json5": "^2.2.3",
     "jsonpath-plus": "^10.4.0",
     "jsonpointer": "^5.0.1",
     "micromatch": "^4.0.8",

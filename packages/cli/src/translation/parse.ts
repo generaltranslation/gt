@@ -20,6 +20,10 @@ import {
 } from '../types/libraries.js';
 import { extractInlineFromProject } from './extractInline.js';
 import type { PrimaryInlineExtractor } from '@generaltranslation/vue-extractor/integration';
+import {
+  ExtractionCache,
+  type ExtractionCacheOptions,
+} from '../extraction/cache/extractionCache.js';
 
 /** Scans `src` for inline content with the extractor of `pkg`. */
 export function createInlineUpdatesForLibrary(
@@ -29,7 +33,8 @@ export function createInlineUpdatesForLibrary(
   parsingFlags: ResolvedGTParsingFlags,
   parsingOptions: ParsingConfigOptions,
   tsconfig: string | undefined,
-  skippedFiles: string[]
+  skippedFiles: string[],
+  cache: ExtractionCache | undefined
 ): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
   const extractPrimary: PrimaryInlineExtractor | undefined =
     pkg === Libraries.GT_VUE
@@ -43,7 +48,8 @@ export function createInlineUpdatesForLibrary(
                 primaryPatterns,
                 parsingFlags,
                 parsingOptions,
-                skippedFiles
+                skippedFiles,
+                cache
               );
   return extractInlineFromProject(
     pkg,
@@ -73,8 +79,27 @@ export async function createUpdates(
   parsingFlags: ResolvedGTParsingFlags,
   parsingOptions: ParsingConfigOptions,
   /** Receives each file the scan could not fully read. */
-  skippedFiles: string[] = []
-): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
+  skippedFiles: string[] = [],
+  /** Reuses and saves extraction results in gt-lock.json; without it every file is scanned. */
+  extractionCache?: ExtractionCacheOptions
+): Promise<{
+  updates: Updates;
+  errors: string[];
+  warnings: string[];
+  /** Saves what the run extracted in gt-lock.json, for a command that finished without failing. */
+  saveExtractionCache: () => void;
+}> {
+  // Only the JavaScript extractor below reads and writes the cache.
+  const cache =
+    extractionCache && pkg !== Libraries.GT_VUE && !isPythonLibrary(pkg)
+      ? ExtractionCache.open(
+          extractionCache,
+          pkg,
+          validate,
+          parsingFlags,
+          parsingOptions
+        )
+      : undefined;
   let updates: Updates = [];
   let errors: string[] = [];
   let warnings: string[] = [];
@@ -134,7 +159,8 @@ export async function createUpdates(
     parsingFlags,
     parsingOptions,
     options.tsconfig || undefined,
-    skippedFiles
+    skippedFiles,
+    cache
   );
 
   errors = [...errors, ...newErrors];
@@ -194,5 +220,18 @@ export async function createUpdates(
     (update) => !update.metadata.id || !duplicateIds.has(update.metadata.id)
   );
 
-  return { updates, errors, warnings };
+  // A run that exits on its errors saves nothing.
+  const saves =
+    cache &&
+    extractionCache?.write &&
+    (errors.length === 0 || (!validate && options.ignoreErrors));
+  const extracted = updates;
+  return {
+    updates,
+    errors,
+    warnings,
+    saveExtractionCache: () => {
+      if (saves) cache.write(extracted);
+    },
+  };
 }

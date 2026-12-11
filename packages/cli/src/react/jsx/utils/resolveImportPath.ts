@@ -1,11 +1,40 @@
-import { createMatchPath, loadConfig } from 'tsconfig-paths';
+import {
+  createMatchPath,
+  loadConfig,
+  type ConfigLoaderResult,
+} from 'tsconfig-paths';
 import type { ParsingConfigOptions } from '../../../types/parsing.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import resolve from 'resolve';
+import { noteCrossFileRead, noteResolution } from './crossFileReads.js';
 import enhancedResolve from 'enhanced-resolve';
-import type { FileSystem } from 'enhanced-resolve';
-const { ResolverFactory } = enhancedResolve;
+import type { FileSystem, Resolver } from 'enhanced-resolve';
+const { ResolverFactory, CachedInputFileSystem } = enhancedResolve;
+
+const EXTENSIONS = ['.tsx', '.ts', '.jsx', '.js'];
+const MAIN_FIELDS = ['module', 'main'];
+
+/** What one run's resolutions share: the tsconfig of each directory and a resolver that reads each path once. */
+export type ResolutionMemo = {
+  configs: Map<string, ConfigLoaderResult>;
+  resolver?: Resolver;
+};
+
+function createResolver(
+  parsingOptions: ParsingConfigOptions,
+  fileSystem: FileSystem
+): Resolver {
+  return ResolverFactory.createResolver({
+    useSyncFileSystemCalls: true,
+    fileSystem,
+    extensions: EXTENSIONS,
+    // Include 'development' condition to resolve to source files in monorepos
+    conditionNames: parsingOptions.conditionNames, // defaults to ['browser', 'module', 'import', 'require', 'default']. See generateSettings.ts for more details
+    exportsFields: ['exports'],
+    mainFields: MAIN_FIELDS,
+  });
+}
 
 function resolveExistingPath(
   filePath: string | undefined,
@@ -60,6 +89,24 @@ export function resolveImportPath(
   parsingOptions: ParsingConfigOptions,
   resolveImportPathCache: Map<string, string | null>
 ): string | null {
+  noteCrossFileRead();
+  noteResolution(currentFile, importPath);
+  return resolveImportTarget(
+    currentFile,
+    importPath,
+    parsingOptions,
+    resolveImportPathCache
+  );
+}
+
+/** As resolveImportPath(), for a caller that is not extracting a file. */
+export function resolveImportTarget(
+  currentFile: string,
+  importPath: string,
+  parsingOptions: ParsingConfigOptions,
+  resolveImportPathCache: Map<string, string | null>,
+  memo?: ResolutionMemo
+): string | null {
   // Check cache first
   const cacheKey = `${currentFile}::${importPath}`;
   if (resolveImportPathCache.has(cacheKey)) {
@@ -67,13 +114,17 @@ export function resolveImportPath(
   }
 
   const basedir = path.dirname(currentFile);
-  const extensions = ['.tsx', '.ts', '.jsx', '.js'];
-  const mainFields = ['module', 'main'];
+  const extensions = EXTENSIONS;
+  const mainFields = MAIN_FIELDS;
 
   let result: string | null = null;
 
   // 1. Try tsconfig-paths resolution first (handles TypeScript path mapping)
-  const tsConfigResult = loadConfig(basedir);
+  let tsConfigResult = memo?.configs.get(basedir);
+  if (!tsConfigResult) {
+    tsConfigResult = loadConfig(basedir);
+    memo?.configs.set(basedir, tsConfigResult);
+  }
   if (tsConfigResult.resultType === 'success') {
     const matchPath = createMatchPath(
       tsConfigResult.absoluteBaseUrl,
@@ -118,15 +169,12 @@ export function resolveImportPath(
 
   // 2. Try enhanced-resolve (handles package.json exports field and modern resolution)
   try {
-    const resolver = ResolverFactory.createResolver({
-      useSyncFileSystemCalls: true,
-      fileSystem: fs as unknown as FileSystem,
-      extensions,
-      // Include 'development' condition to resolve to source files in monorepos
-      conditionNames: parsingOptions.conditionNames, // defaults to ['browser', 'module', 'import', 'require', 'default']. See generateSettings.ts for more details
-      exportsFields: ['exports'],
-      mainFields,
-    });
+    const resolver = memo
+      ? (memo.resolver ??= createResolver(
+          parsingOptions,
+          new CachedInputFileSystem(fs, Infinity) as unknown as FileSystem
+        ))
+      : createResolver(parsingOptions, fs as unknown as FileSystem);
 
     const resolved = resolver.resolveSync({}, basedir, importPath);
     if (resolved) {
