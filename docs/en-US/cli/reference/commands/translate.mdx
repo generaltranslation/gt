@@ -30,7 +30,7 @@ When [`includeSourceCodeContext`](/docs/cli/reference/formats/json-files#source-
   **Changed in v2.27.3:** A source file is uploaded inline when its decoded content is at most 20MB (20,000,000 bytes) and the inline files in that request, including their format metadata, stay within 90 × 1024 × 1024 bytes. A larger file is uploaded to storage and sent by reference. A non-media file over 150MB is rejected.
 </Callout>
 
-By default, the CLI does not sync local translation edits before starting new work. Pass `--save-local` to sync them, `--force` to re-translate everything, or `--force-download` to re-download without re-translating.
+When `stageTranslations` is enabled, `gt translate` only downloads staged translations. To sync local edits before queuing work, pass `--save-local` to the command that stages the files.
 
 ## Flags [#flags]
 
@@ -43,8 +43,8 @@ By default, the CLI does not sync local translation edits before starting new wo
 | `--default-locale <locale>` | Source locale for the project. | `string` | Yes | `en` |
 | `--locales <locales...>` | Extra target locales, appended to config locales. | `string[]` | Yes | — |
 | `--timeout <seconds>` | Translation wait timeout in seconds. | `number` | Yes | `900` |
-| `--dry-run` | Parse and validate without calling the API. | `boolean` | Yes | `false` |
-| `--force` | Re-translate all content, overwriting existing translations. | `boolean` | Yes | `false` |
+| `--dry-run` | With `stageTranslations` off, collect files without uploading or queuing work. With staging on, the download still runs. | `boolean` | Yes | `false` |
+| `--force` | Request fresh translations when staging is off. When staging is on, download existing translations again. | `boolean` | Yes | `false` |
 | `--force-download` | Re-download all translations, overwriting local changes. | `boolean` | Yes | `false` |
 | `--save-local, --no-save-local` | Enable or disable saving local edits before enqueuing. | `boolean` | Yes | `false` |
 | `--publish` | Publish translations to the CDN. | `boolean` | Yes | `false` |
@@ -85,7 +85,7 @@ These apply when scanning source code in `gt-next`, `gt-react`, `gt-react-native
 # Translate the configured project using saved login or an explicit tooling key
 npx gt translate
 
-# Parse and validate the project without calling the API
+# Preview files without submitting jobs (stageTranslations disabled)
 npx gt translate --dry-run
 
 # Save translations locally and publish them to the CDN for runtime loading
@@ -100,7 +100,7 @@ npx gt translate --tag v2.1.0 -m "Added checkout page translations"
 - **Content sources:** the CLI uses framework-specific defaults. React-family projects scan `src`, `app`, `pages`, and `components`; Vue projects also cover root `.vue` files and conventional Vue and Nuxt directories. Override them with `--src` or the [`src`](/docs/cli/reference/config#src) config key.
 - **Dictionary:** when `--dictionary` is not set, the CLI looks for `dictionary.[json|ts|js]` in `./src` and `./`.
 - **Local edits:** local-edit syncing is off by default. Pass `--save-local` for one run or set [`options.saveLocal`](/docs/cli/reference/config#save-local) to `true`.
-- **Overwriting:** `--force` overwrites all existing translations and bills for new ones; `--force-download` overwrites local edits with the latest translations without re-translating.
+- **Overwriting:** `--force-download` can overwrite local edits. With staging off, `gt translate` still queues new or changed content. Use [`gt download --force-download`](/docs/cli/reference/commands/download) for a download-only run.
 - **Lottie:** translate animations with [`gt stage`](/docs/cli/reference/commands/stage), then re-run [`gt download`](/docs/cli/reference/commands/download) until every locale is ready. See the [Lottie format reference](/docs/cli/reference/formats/lottie-files).
 - **Tagging:** tagging is non-blocking — if tag creation fails, the run continues. Pass `--tag` with no value to use the current git commit hash and message.
 - **Publishing:** enable the CDN in your project settings before using `--publish`. If the CDN is not enabled, the run translates successfully but the publish step fails with a warning.

@@ -212,6 +212,20 @@ export const warnInvalidIcuSync = (
     )
   );
 
+/** `error` is what the parser threw; a Babel syntax error carries its `loc`. */
+export const sourceParseErrorSync = (file: string, error?: unknown): string => {
+  const loc = (error as { loc?: { line: number; column: number } } | undefined)
+    ?.loc;
+  return withLocation(
+    file,
+    createDiagnosticMessage({
+      whatHappened: 'File could not be parsed',
+      details: formatDiagnosticErrorDetails(error),
+    }),
+    loc && `${loc.line}:${loc.column}`
+  );
+};
+
 export const warnTernarySync = (file: string, location?: string): string =>
   withLocation(
     file,

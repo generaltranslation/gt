@@ -10,11 +10,13 @@ import {
   mayHaveTranslationEntryPoints,
 } from '../../jsx/utils/getPathsAndAliases.js';
 import { parse } from '@babel/parser';
+import { getSourceParserPlugins } from '../../jsx/utils/sourceParserPlugins.js';
 import { scanFilesInThreads, scanThreads } from '../scanPool.js';
 import { extractMessageTrees } from '../../jsx/utils/stringParsing/extractMessageTrees/index.js';
 import { createHelperFollower } from '../../jsx/utils/stringParsing/extractMessageTrees/followHelpers.js';
 import { matchFiles } from '../../../fs/matchFiles.js';
 import { logger } from '../../../console/logger.js';
+import { getValidateJson } from '../../../translation/validate.js';
 import { hashSource } from 'generaltranslation/id';
 import type {
   ResolvedGTParsingFlags,
@@ -404,7 +406,10 @@ describe('skipping files with no translation entry points', () => {
     let filesWithContent = 0;
     for (const file of files) {
       const code = fs.readFileSync(file, 'utf8');
-      const ast = parseCode(code);
+      const ast = parse(code, {
+        sourceType: 'module',
+        plugins: getSourceParserPlugins(file),
+      });
       const found = getPathsAndAliases(ast, pkgs);
       const output = { updates: [], errors: [], warnings: new Set<string>() };
       await extractMessageTrees(
@@ -559,6 +564,17 @@ describe('skipping files with no translation entry points', () => {
     ]);
   });
 
+  test('a declaration file is read as one, where a const needs no initializer', async () => {
+    const skippedFiles: string[] = [];
+    await scanCode(
+      'components.d.ts',
+      "import type { T } from 'gt-react';\nexport const Translation: typeof T;",
+      skippedFiles
+    );
+
+    expect(skippedFiles).toEqual([]);
+  });
+
   // gt generate keeps saved translations, and --check fails, for a skipped file.
   describe('a file that does not parse', () => {
     const UNFINISHED = 'export const unfinished =';
@@ -577,6 +593,117 @@ describe('skipping files with no translation entry points', () => {
         expect.stringContaining('broken-gt.ts')
       );
       logged.mockRestore();
+    });
+
+    const validate = (file: string) => {
+      vi.mocked(matchFiles).mockReturnValue([file]);
+      return getValidateJson(
+        {
+          files: { gtJson: { parsingFlags: {} } },
+          parsingOptions,
+        } as Parameters<typeof getValidateJson>[0],
+        Libraries.GT_NEXT,
+        [file]
+      );
+    };
+    const parseError = {
+      level: 'error',
+      message: expect.stringMatching(/^File could not be parsed\./),
+    };
+
+    // Babel gives a syntax error a location, and a scope it cannot build none.
+    test.each([
+      ['a syntax error', UNFINISHED],
+      ['a duplicate declaration', "import { a } from './a';\nconst a = 1;"],
+    ])('is an error in gt validate, under the file: %s', async (name, code) => {
+      const file = path.join(
+        projectDir,
+        `broken-${name.replaceAll(' ', '-')}.ts`
+      );
+      fs.writeFileSync(file, `import { t } from 'gt-i18n';\n${code}`);
+
+      expect(await validate(file)).toEqual({ [file]: [parseError] });
+    });
+
+    // As gt generate --check fails for every file the scan could not read.
+    test.each([
+      [
+        'a function a tag is passed to',
+        `import { useGT } from 'gt-next';
+import { labels } from './lib';
+export function Page() {
+  const t = useGT();
+  return labels(t);
+}`,
+        'export const labels = (t: (s: TemplateStringsArray) => string) => t`Label`;',
+      ],
+      [
+        'a function in <Derive>',
+        `import { T, Derive } from 'gt-next';
+import { getName } from './lib';
+export const Page = () => <T>Hello <Derive>{getName()}</Derive></T>;`,
+        "export const getName = () => 'Ada';",
+      ],
+      [
+        'a function in derive()',
+        `import { T, derive } from 'gt-next';
+import { getTone } from './lib';
+export const Page = () => <T context={derive(getTone())}>Hello</T>;`,
+        "export function getTone() {\n  return 'formal';\n}",
+      ],
+      [
+        'a function that a derive() function calls',
+        `import { T, derive } from 'gt-next';
+import { getTone } from './lib';
+function getLocalTone() {
+  return getTone();
+}
+export const Page = () => <T context={derive(getLocalTone())}>Hello</T>;`,
+        "export function getTone() {\n  return 'formal';\n}",
+      ],
+      [
+        'an object in derive()',
+        `import { T, derive } from 'gt-next';
+import { TONES } from './lib';
+export const Page = ({ kind }: { kind: 'a' | 'b' }) => (
+  <T context={derive(TONES[kind])}>Hello</T>
+);`,
+        "export const TONES = { a: 'warm', b: 'cool' };",
+      ],
+    ])(
+      'is an error in gt validate, once, when reached through %s',
+      async (name, page, lib) => {
+        const dir = path.join(projectDir, name.replaceAll(/\W/g, '-'));
+        fs.mkdirSync(dir);
+        fs.writeFileSync(path.join(dir, 'lib.ts'), `${lib}\n${UNFINISHED}`);
+        const file = path.join(dir, 'page.tsx');
+        fs.writeFileSync(file, page);
+
+        const result = await validate(file);
+
+        expect(
+          result[path.join(fs.realpathSync(dir), 'lib.ts')]?.filter(
+            ({ level }) => level === 'error'
+          )
+        ).toEqual([parseError]);
+      }
+    );
+
+    test('is an error in gt validate when it is the JSON dictionary of a whole-project run', async () => {
+      const dictionary = path.join(projectDir, 'dictionary.json');
+      fs.writeFileSync(dictionary, '{ "a": ');
+      vi.mocked(matchFiles).mockReturnValue([]);
+
+      expect(
+        await getValidateJson(
+          {
+            dictionary,
+            files: { gtJson: { parsingFlags: {} } },
+            parsingOptions,
+          } as Parameters<typeof getValidateJson>[0],
+          Libraries.GT_NEXT
+        )
+      ).toEqual({ [dictionary]: [parseError] });
     });
 
     test('is not one when its text names no GT package, since it holds no message', async () => {
@@ -659,6 +786,41 @@ describe('choosing threads', () => {
   ])('scans in one thread with %o', async (parsingFlags) => {
     await scanWith(parsingFlags);
     expect(scanFilesInThreads).not.toHaveBeenCalled();
+  });
+});
+
+describe('files with TypeScript decorators', () => {
+  const fixture = (file: string) =>
+    path.join(__dirname, '__fixtures__/decorators', file);
+
+  test('are scanned, as are the decorated files they import from', async () => {
+    const result = await scan(Libraries.GT_NEXT, [
+      fixture('controller.ts'),
+      fixture('page.tsx'),
+    ]);
+
+    expect(result.warnings).toEqual([]);
+    expect(result.errors).toEqual([]);
+    expect(
+      result.updates.map((update) => [
+        update.source,
+        update.metadata.context ?? null,
+      ])
+    ).toEqual([
+      ['Inbox', null],
+      ['Opened', null],
+      ['We went to the beach today', null],
+      ['We went to the park today', null],
+      ['Label from a file with a decorated class', null],
+      [['Hello ', { t: 'Derive', i: 1, c: 'the boy' }, ', welcome.'], null],
+      [['Hello ', { t: 'Derive', i: 1, c: 'the girl' }, ', welcome.'], null],
+      ['Imported', 'formal'],
+      ['Imported', 'casual'],
+      ['Local', 'formal'],
+      ['Local', 'casual'],
+      ['Object', 'warm'],
+      ['Object', 'cool'],
+    ]);
   });
 });
 
