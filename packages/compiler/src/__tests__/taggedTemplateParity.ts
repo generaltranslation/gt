@@ -1122,9 +1122,10 @@ export function compareWithRust(
       });
       return;
     }
-    const rustTemplates = result.hashes.map(
-      (hash): Template => ({ hash, head: null })
-    );
+    const rustTemplates = result.hashes.map((hash): Template => ({
+      hash,
+      head: null,
+    }));
     try {
       attachHeads(rustTemplates, result.code);
     } catch (error) {
