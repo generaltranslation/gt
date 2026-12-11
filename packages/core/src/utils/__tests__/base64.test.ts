@@ -53,8 +53,8 @@ describe('base64 utils', () => {
     );
   });
 
-  // Media bytes are not UTF-8, so encoding or decoding them as text would change them.
-  it.each(['GIF', 'MP3', 'WEBM'] as const)(
+  // Binary payloads may contain invalid UTF-8, so decoding them as text would change them.
+  it.each(['GIF', 'MP3', 'WEBM', 'PDF'] as const)(
     'preserves %s payloads',
     (fileFormat) => {
       expect(encodeFileContent('/9j/4AAQ', fileFormat)).toBe('/9j/4AAQ');
