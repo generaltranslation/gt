@@ -158,16 +158,22 @@ describe('scanning in threads', () => {
   );
 
   test('the main thread yields to the event loop between chunks', async () => {
+    // Files that reach the parser yield before parsing, hiding the chunk boundary.
+    const unparsed = Array<string>(65).fill(fixture('entry-points/plain.tsx'));
     let filesScannedAtFirstYield = -1;
     setImmediate(() => {
       filesScannedAtFirstYield = vi.mocked(scanFiles).mock.calls.length;
     });
 
+    await scanFilesInMainThread(unparsed, context);
+
+    expect(filesScannedAtFirstYield).toBe(64);
+  });
+
+  test('the main thread returns one result per file matching a single pass', async () => {
     const results = await scanFilesInMainThread(files, context);
 
-    // One result per file, and a yield after the first chunk of 64.
-    expect(results.length).toBe(files.length);
-    expect(filesScannedAtFirstYield).toBe(64);
+    expect(results).toHaveLength(files.length);
     expect(await collectScanResults(results)).toEqual(await serialScan());
   });
 
