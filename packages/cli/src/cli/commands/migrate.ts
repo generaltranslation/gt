@@ -1,6 +1,9 @@
 import fs from 'node:fs';
 import { UserAuthError } from '@generaltranslation/auth';
-import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
+import {
+  createDiagnosticMessage,
+  formatDiagnosticErrorDetails,
+} from 'generaltranslation/diagnostics';
 import { workflowFailureMessage } from '../../console/index.js';
 import { logger } from '../../console/logger.js';
 import { exitSync, logErrorAndExit } from '../../console/logging.js';
@@ -85,6 +88,17 @@ const createAmbiguousBranchError = (versionId: string, branches: string[]) =>
     `gt-lock.json records version ${versionId} of your messages on several branches, which can hold different translations`,
     'Pass the branch to migrate from with --from-branch',
     branches
+  );
+
+const createUnreadableLocalFileError = (
+  filePath: string,
+  problem: string,
+  details?: string[]
+) =>
+  createMigrateError(
+    `${filePath} ${problem}, so its local edits cannot be migrated`,
+    'Fix the file, or run `gt migrate` without --save-local to migrate the platform translations instead',
+    details
   );
 
 const createLegacySourceNotFoundError = (versionId: string) =>
@@ -404,21 +418,43 @@ function carryLocalEdits(
     ) {
       continue;
     }
+    // --save-local asked for these edits, and once the migration is uploaded a rerun cannot carry them.
     let translations: Record<string, unknown>;
     try {
       translations = parseGtJson(local);
-    } catch {
-      continue;
+    } catch (error) {
+      const details = formatDiagnosticErrorDetails(error);
+      return logErrorAndExit(
+        createUnreadableLocalFileError(
+          filePath,
+          'is not valid JSON',
+          details ? [details] : undefined
+        )
+      );
     }
     if (
       typeof translations !== 'object' ||
       translations === null ||
-      Array.isArray(translations) ||
-      !Object.keys(translations).every((hash) =>
-        Object.hasOwn(legacy.source, hash)
-      )
+      Array.isArray(translations)
     ) {
-      continue;
+      return logErrorAndExit(
+        createUnreadableLocalFileError(
+          filePath,
+          'does not hold translations by hash'
+        )
+      );
+    }
+    const unknown = Object.keys(translations).filter(
+      (hash) => !Object.hasOwn(legacy.source, hash)
+    );
+    if (unknown.length > 0) {
+      return logErrorAndExit(
+        createUnreadableLocalFileError(
+          filePath,
+          `has ${unknown.length} hash(es) that version ${legacyVersionId} does not`,
+          unknown
+        )
+      );
     }
     legacy.translations[locale] = translations;
     edits.push({
