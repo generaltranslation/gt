@@ -1,5 +1,123 @@
 # generaltranslation
 
+## 12.0.0-samsara.17
+
+### Major Changes
+
+- 03cd970: **Breaking:** the API client is regenerated with `@hey-api/openapi-ts` 0.99.
+
+  - Permission enum keys no longer contain colons. For example, `ProjectApiKeyPermission['PROJECT:WRITE']` is now `ProjectApiKeyPermission.PROJECT_WRITE`, and `OrgApiKeyPermission` changes the same way. The string values are unchanged.
+  - Without `throwOnError`, a successful response whose body can't be decoded now resolves to `{ error }` instead of rejecting.
+  - Request `Options` take an optional third type parameter for the response type.
+
+  To migrate, replace bracket access on permission enums with the underscore keys.
+
+- 568b308: **Breaking:** the SDK functions of `@generaltranslation/api` (also exported from `generaltranslation/api`) run on a small client written for this API, not on the fetch client that `@hey-api/openapi-ts` generates. `createApiClient()` returns it. Calling an SDK function with it is unchanged: `listProjects({ client })`, the `{ data, error, response }` result and `throwOnError` work as before. What the old client had beyond that is gone:
+
+  - `client.sse`, `client.interceptors`, `client.getConfig()`, `client.setConfig()`, `client.buildUrl()`, and the `connect`, `head`, `options` and `trace` methods. For a method without a helper, call `client.request({ method: 'HEAD', url })`. In place of an interceptor, wrap the `fetch` you pass to `createApiClient({ fetch })`.
+  - A client-wide `throwOnError`. Pass `throwOnError: true` to the call.
+  - The per-call `baseUrl`, `fetch` and `auth` options, which are now ignored: a call uses its client's. For another API URL, transport or key, create a second client with `createApiClient()`; for one call's credentials, pass the `Authorization` header in `headers`.
+  - The request options `bodySerializer`, `querySerializer`, `responseStyle`, `responseTransformer`, `requestValidator`, `responseValidator`, `security`, and the `RequestInit` fields other than `signal`. A body that is a string or bytes is sent as it is, so `bodySerializer: () => body` becomes `body`. Any other value is sent as JSON, a `Blob` or a stream included: pass `await blob.arrayBuffer()`.
+  - `parseAs`. A call returns the decoded JSON body. For the response as it arrived, body unread whatever its status, call `client.send({ method, url, headers, body })`; it replaces `parseAs: 'stream'`, which read the body of a failed response.
+  - With `throwOnError: true`, a successful response whose body is not JSON throws an `ApiError` with the response's status. It threw the `SyntaxError`.
+
+  `generaltranslation/runtime` sends its translation requests through the same client without the retry code, so the bundles that translate at run time (`gt-i18n`, `gt-react`, `gt-next`, `gt-node` and the other frameworks) no longer contain the generated client or its server-sent-events code.
+
+- 0a1d1aa: The published OpenAPI specification now holds only the public API: internal operations and the `UserBearerAuth` and `GoogleIdentityToken` security schemes are left out.
+
+  - `@generaltranslation/api/spec/openapi.json` is now the public specification. The SDK is still generated from the full contract, so its functions are unchanged. The file on disk moved to `spec/openapi.public.json`: a tool that takes a filename and was given `node_modules/@generaltranslation/api/spec/openapi.json` should be given `require.resolve('@generaltranslation/api/spec/openapi.json')` instead.
+  - `generaltranslation/api/openapi.json` is now the public specification.
+  - `gt api --list` and `gt api --spec` show only public operations, so `gt api --spec createOrgApiKey` now reports that no operation matches. A raw request such as `gt api /v2/orgs/<orgId>/api-keys --method POST` still works; internal endpoints are only gone from `--list`, `--spec` and the exported JSON.
+
+- b6ff9c3: **Breaking:** the library has no default locale any more. `defaultDefaultLocale` is removed from `@generaltranslation/format/internal`, and nothing falls back to English.
+
+  `generaltranslation`:
+
+  - A formatting helper that is given no locale formats in the host's, as the `Intl` formatters do and as it already did for the time zone: `formatNum()`, `formatCurrency()`, `formatDateTime()`, `formatList()`, `formatListToParts()`, `formatRelativeTime()`, `formatRelativeTimeFromDate()`, `formatCutoff()`, `formatIcu()`, `formatMessageTree()` and `getPluralForm()`. A `GTIntl` created without `defaultLocale` has the host's too.
+  - `translate()` and `translateMany()` throw `Cannot translate without a source locale` when neither `sourceLocale` nor the instance's `localeConfig.defaultLocale` names one. They used to send `en`.
+
+  `@generaltranslation/format`:
+
+  - `getLocaleName(locale)` and `getLocaleProperties(locale)` without a display locale name the locale in itself: `getLocaleName('fr-FR')` is `français (France)`, where it was `French (France)`. Pass the display locale for another: `getLocaleName('fr-FR', 'en')`.
+  - When the runtime has display names in none of the locales asked for, each name is its own code: `getLocaleProperties('la-VA')` has the region name `VA` and the script name `Latn`. `Intl.DisplayNames` would pick the language of the host there, which differs between a server and a browser.
+  - `getRegionProperties(region, defaultLocale)` requires the locale to name the region in.
+  - English is no longer a last resort behind the display locale that is given.
+  - `CutoffFormat` without a locale uses the terminators of no language (`und`).
+
+  The `gt` CLI keeps naming locales in English in its prompts and in the `{localeName}` placeholders of file transforms, now as an explicit choice (`LOCALE_NAME_LANGUAGE`).
+
+- 5854cdd: **Breaking:** translation can no longer be turned off at runtime. The condition store keeps only the locale, and content always renders in it. To show the source text, render the default locale.
+
+  - `enableI18n` in `gt.config.json` and in `withGTConfig()` from `gt-next`: removed. Delete it; translation is always on. It is gone from `GTConfig` and `GTConfigSchema` in `generaltranslation`, from the hosted schema at https://assets.gtx.dev/config-schema.json, and from the `config-schema.json` of `gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, `gt-vue` and `gt-svelte`, so an editor that validates `gt.config.json` against its `$schema` reports it as an unknown key, and `withGTConfig({ enableI18n })` is a type error. Loading a `gt.config.json` that still has it does not fail: the CLI, `gt-next` and the other loaders accept unknown keys and ignore this one.
+  - `useEnableI18n()` and `useSetEnableI18n()` from `gt-react`, `gt-react-native`, `gt-tanstack-start` and `@generaltranslation/react-core/hooks`: removed.
+  - `getEnableI18n()` from `gt-tanstack-start`: removed.
+  - `setEnableI18n()` from `gt-i18n/internal`: removed. `onLocaleChange()` listeners are no longer told when translation is turned on or off. They still hear each locale change, and once when the starting locale's translations arrive after the store started in source text.
+  - `enableI18n` prop of `<GTProvider>`: removed. `<GTProvider enableI18n={false}>` becomes `<GTProvider locale={defaultLocale}>`, which renders source text unless the provider is given `translations` with entries for the default locale; leave those out to guarantee source text.
+  - `enableI18n` and `_getEnableI18n` options of `initializeGTSPA()` from `gt-react/spa` and of `createOrUpdateBrowserConditionStore()` from `gt-react`: removed. Delete them. A `_reload` callback now receives `{ locale }`, without `enableI18n`.
+  - `enableI18nCookieName` option of `initializeGT()` from `gt-react` and `gt-react-native`, of `initializeGTSPA()` from `gt-react/spa`, of `ReactI18nConfig`, and of the `gt-tanstack-start` plugin: removed. `ReactI18nConfig.getEnableI18nCookieName()` is removed too.
+  - `headersAndCookies.enableI18nCookieName` option of `withGTConfig()` from `gt-next`: removed.
+  - `defaultEnableI18nCookieName` from `gt-i18n/internal/cookies`: removed. The `generaltranslation.enable-i18n` cookie is no longer read or written, and the chunk translations startup script of `@generaltranslation/compiler` no longer reads it.
+  - `withGTServerSideProps()` from `gt-next` no longer returns an `enableI18n` prop.
+  - `gt-i18n/internal`: `getGT({ locale, enableI18n })` → `getGT({ locale })`, and the same for `getMessages()`, `loadCreateGTParams()`, `createTx()` and `getTranslationsInternal()` from `gt-i18n/internal/compat`. `getEnableI18n` is removed from `CreateGTParams`, `renderCachedMessage()` no longer takes `enabled`, and condition stores no longer have `getEnableI18n()` or `setEnableI18n()`, nor take `enableI18n`.
+  - `@generaltranslation/react-core`: `enableI18n` and `setEnableI18n` props of `InternalGTProvider` and the `enableI18n` prop of `SelfLoadingGTProvider`: removed. The RSC `T` and `Tx` and the `Resolved…Props` types no longer take `_enableI18n`. `getFormatLocales({ locale, enableI18n })` from `@generaltranslation/react-core/pure` → `getFormatLocales(locale)`.
+  - gt-node's internal `AsyncConditionStore` no longer has `getEnableI18n()` or `setEnableI18n()`.
+  - `@generaltranslation/react-core-linter`: `translation-function-placement` no longer checks `getEnableI18n()`.
+
+- 9c0ad37: **Breaking:** a config has to name its `defaultLocale`. GT no longer assumes that source text is written in English when the config says nothing.
+
+  - `initializeGT()` of every package, `initializeGTSPA()`, `createGT()` of `gt-vue` and `gtPlugin()` of `gt-sanity` throw an error that says so when the config has no `defaultLocale`. Their types require it, and so does the `GTConfig` type and the schema of `gt.config.json`.
+  - `withGTConfig()` of `gt-next` takes it from its options or from `gt.config.json`, and fails the build when neither names it. A module that imports `gt-next` outside a build that went through `withGTConfig()`, as a unit test does, is no longer set up with English: what needs a locale there says that GT is not initialized.
+  - `mSource()` formats in the config's default locale, so it needs GT set up first. A message can still be written with `msg()` before that.
+  - The `/testing` entries of `gt-react` and `gt-react-native` no longer set themselves up when they are imported. Call their `initializeGT({ defaultLocale })` once, in the setup file of the tests.
+  - The Babel plugin of `gt-react-native` adds no `Intl` polyfill when it finds no locale to add the data of. It used to add them with the data of English.
+  - `gtPlugin()` of `gt-sanity` requires `sourceLocale` or `defaultLocale` in its type too.
+  - A config file that lacks a required key is reported as `key: Required, but missing`.
+
+  To migrate, add `"defaultLocale"`, the locale your source text is written in, to `gt.config.json` or to the config you pass in.
+
+- d933cfb: Every General Translation package now releases under one shared version number, starting at 12.0.0. A package whose number jumps, such as `gt` from 3 to 12, has no extra changes because of the jump.
+
+### Patch Changes
+
+- 8de189a: Sync the SDK with the current GT API contract, so it matches the published OpenAPI specification.
+
+  - `FileFormat` gains `GIF`, `MP3` and `WEBM`. `isBinaryFileFormat()` is true for them, and the CLI writes them as `.gif`, `.mp3` and `.webm`. They are not file types that `gt.config.json` translates.
+  - The config schema's `transformationFormat` now lists only the formats that a supported file type can be written as. It no longer offers `GTJSON`, `SVG` and `MP4`, which the CLI rejected for every file type.
+  - Each translation in a file status response has `reviews`, its review tasks; a translation found by a file query has it too.
+  - Adds the internal Webflow panel operations. Their 401 and 404 error types carry the `linked`, `linkUrl` and `connected` fields those responses send.
+
+- 67eeb1d: Fixes found by checking every array and record lookup (`noUncheckedIndexedAccess`):
+
+  - `@generaltranslation/icu`: a message tree over a fractional `maxNodes` reports the branch that exceeded it; its error path held `undefined`.
+  - `@generaltranslation/compiler`: a `<T>` helper call with no arguments reports "Missing parameters" where it threw a `TypeError`, and a source map with segments past the end of the code no longer gets `NaN` columns.
+  - `generaltranslation`: when the API returns fewer file results than requested, the error says so.
+  - `gt`: a `files` pattern with a brace group or an extglob beside `[locale]`, such as `docs/{api,reference}/[locale]/*.md`, keeps each section's own path; it replaced the section name with the locale too, so two sections could write to one file. A `[locale]` in a file name followed by a wildcard, such as `[locale]-*.md`, keeps the rest of the name; it kept only the last part, so `en-start-guide.md` and `en-setup-guide.md` both wrote to `fr-guide.md`. Source and translated path lists of different lengths, and a Mintlify reference with an empty JSON pointer, no longer crash or write under a key named `undefined`. `gt project status` reports a missing job as an error message.
+  - `gt-react`: an entry in the `localStorage` translation cache that is not an object with a numeric `exp` counts as expired.
+
+- 03cd970: Update runtime dependencies within the Node versions each package already supports: `@noble/hashes` 2.4, `open` 11, `openid-client` 6.9, Babel 7.29.16, `web-tree-sitter` 0.27, `magic-string` 1.4.5, the `mdast-util-*` packages, and `parse5` 8.
+- a8cafdf: **Breaking:** the build tools follow `t`, `m` and `initializeGTSPA()` to `gt-react/spa`.
+
+  - `experimentalSplitTranslations` finds the `initializeGTSPA` that starts the app in an import from `gt-react/spa`, and no longer in one from `gt-react`.
+  - The compiler precomputes a `t` imported from `gt-react/spa`, and the CLI extracts it.
+  - `gt init` writes `import { initializeGTSPA } from 'gt-react/spa'` into a Vite app's entry.
+
+  To migrate, import the three from `gt-react/spa`.
+
+- 1754055: From `main` (gt 2.28.7): add PNG, JPEG, WebP, TIFF, BMP, AVIF and HEIC images as supported file types, uploaded as bytes and translated by the image translation agent. `FileFormat` gains `WEBP`, `TIFF`, `BMP`, `AVIF` and `HEIC` (#3129).
+- Updated dependencies [03cd970]
+- Updated dependencies [568b308]
+- Updated dependencies [0a1d1aa]
+- Updated dependencies [8de189a]
+- Updated dependencies [57f0acb]
+- Updated dependencies [95bec0c]
+- Updated dependencies [67eeb1d]
+- Updated dependencies [b6ff9c3]
+- Updated dependencies [d933cfb]
+- Updated dependencies [1754055]
+  - @generaltranslation/api@12.0.0-samsara.17
+  - @generaltranslation/format@12.0.0-samsara.17
+  - @generaltranslation/icu@12.0.0-samsara.17
+
 ## 10.0.0-samsara.14
 
 ### Patch Changes

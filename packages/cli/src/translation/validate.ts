@@ -4,13 +4,11 @@ import { findFilepath } from '../fs/findFilepath.js';
 import { Options, Settings } from '../types/index.js';
 import { Updates } from 'generaltranslation';
 import { logger } from '../console/logger.js';
+import { sourceParseErrorSync } from '../console/index.js';
 
-import { createUpdates } from './parse.js';
-import { createInlineUpdates } from '../react/parse/createInlineUpdates.js';
+import { createInlineUpdatesForLibrary, createUpdates } from './parse.js';
 import { InlineLibrary, Libraries } from '../types/libraries.js';
-import { extractInlineFromProject } from './extractInline.js';
 import { resolveExtractionCacheOptions } from '../extraction/cache/extractionCache.js';
-import type { PrimaryInlineExtractor } from '@generaltranslation/vue-extractor/integration';
 
 // Types for programmatic validation API
 export type ValidationLevel = 'error' | 'warning';
@@ -36,27 +34,47 @@ async function runValidation(
   warnings: string[];
   saveExtractionCache?: () => void;
 }> {
+  const skippedFiles: string[] = [];
+  const result = await scanForValidation(
+    settings,
+    pkg,
+    files,
+    skippedFiles,
+    useExtractionCache
+  );
+
+  // A skipped file's messages were not checked, so it fails validation as it fails `gt generate --check`.
+  const reported = new Set(
+    result.errors.map((error) => parseFileFromMessage(stripAnsi(error)).file)
+  );
+  for (const file of new Set(skippedFiles)) {
+    if (!reported.has(file)) result.errors.push(sourceParseErrorSync(file));
+  }
+  return result;
+}
+
+function scanForValidation(
+  settings: Options & Settings,
+  pkg: InlineLibrary,
+  files: string[] | undefined,
+  skippedFiles: string[],
+  useExtractionCache: boolean
+): Promise<{
+  updates: Updates;
+  errors: string[];
+  warnings: string[];
+  saveExtractionCache?: () => void;
+}> {
   if (files && files.length > 0) {
-    const extractPrimary: PrimaryInlineExtractor | undefined =
-      pkg === Libraries.GT_VUE
-        ? undefined
-        : (primaryFiles) =>
-            createInlineUpdates(
-              pkg,
-              true,
-              primaryFiles,
-              settings.files.gtJson.parsingFlags,
-              settings.parsingOptions,
-              // Validation reports errors and warnings; it prunes nothing.
-              []
-            );
-    return extractInlineFromProject(
+    return createInlineUpdatesForLibrary(
       pkg,
       files,
+      true,
       settings.files.gtJson.parsingFlags,
       settings.parsingOptions,
-      extractPrimary,
-      settings.tsconfig || undefined
+      settings.tsconfig || undefined,
+      skippedFiles,
+      undefined
     );
   }
 
@@ -81,7 +99,7 @@ async function runValidation(
     true,
     settings.files.gtJson.parsingFlags,
     settings.parsingOptions,
-    [],
+    skippedFiles,
     useExtractionCache
       ? resolveExtractionCacheOptions(settings, settings, false)
       : undefined
@@ -100,12 +118,12 @@ function parseFileFromMessage(msg: string): { file: string; message: string } {
     return { file: file.trim(), message: message.trim() };
   }
 
-  // Fallback: find the last ": " pattern (handles Windows paths like C:\...)
-  const lastColonSpace = msg.lastIndexOf(': ');
-  if (lastColonSpace > 0) {
+  // Fallback: the first ": " ends the file path; the message may hold more of them.
+  const colonSpace = msg.indexOf(': ');
+  if (colonSpace > 0) {
     return {
-      file: msg.substring(0, lastColonSpace).trim(),
-      message: msg.substring(lastColonSpace + 2).trim(),
+      file: msg.substring(0, colonSpace).trim(),
+      message: msg.substring(colonSpace + 2).trim(),
     };
   }
 

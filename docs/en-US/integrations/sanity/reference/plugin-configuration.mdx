@@ -44,9 +44,10 @@ gtPlugin({
 | [`autoPublish`](#auto-publish) | Initial state of publishing after import. | `boolean` | Yes | `false` |
 | [`preserveExistingTranslations`](#preserve-existing-translations) | Initial state of the **Save local edits** toggle. | `boolean` | Yes | `false` |
 | [`previewUrl`](#preview-url) | Site pages that show each document and translation, for preview links. | `PreviewUrlConfig` | Yes | — |
-| [`ignoreFields`](#ignore-fields) | Fields copied from the source without translating. | `FieldMatcher[]` | Yes | `[]` |
+| [`ignoreFields`](#ignore-fields) | Fields copied from the source once, then left as the translation has them. | `FieldMatcher[]` | Yes | `[]` |
+| [`preserveFields`](#preserve-fields) | Fields copied from the source on every import. | `FieldMatcher[]` | Yes | `[]` |
 | [`dedupeFields`](#dedupe-fields) | Fields copied from the source and made unique per locale. | `FieldMatcher[]` | Yes | `[]` |
-| [`skipFields`](#skip-fields) | Fields removed from translated documents. | `FieldMatcher[]` | Yes | `[]` |
+| [`skipFields`](#skip-fields) | Fields the import never writes to translated documents. | `FieldMatcher[]` | Yes | `[]` |
 | [`additionalStopTypes`](#additional-stop-types) | Extra schema types to preserve without translating. | `string[]` | Yes | `[]` |
 | [`additionalSerializers`](#additional-serializers) | Custom HTML serializers for marks and block types. | `Partial<PortableTextHtmlComponents>` | Yes | `{}` |
 | [`additionalDeserializers`](#additional-deserializers) | Custom HTML deserializers. | `CustomDeserializers` | Yes | `{}` |
@@ -467,7 +468,7 @@ When no document types can be resolved, the helper logs a warning and returns no
 
 ## Field matchers [#field-matchers]
 
-`ignoreFields`, `dedupeFields`, and `skipFields` each take an array of `FieldMatcher` objects. A matcher targets fields by a JSONPath `property` expression and, optionally, restricts to one source document by `documentId`. To exclude a field everywhere it appears, prefer marking it in the schema with the [schema exclusion options](#schema-exclusion).
+`ignoreFields`, `preserveFields`, `dedupeFields`, and `skipFields` each take an array of `FieldMatcher` objects. A matcher targets fields by a JSONPath `property` expression and, optionally, restricts to one source document by `documentId`. To exclude a field everywhere it appears, prefer marking it in the schema with the [schema exclusion options](#schema-exclusion).
 
 ```ts
 type FieldMatcher = {
@@ -479,21 +480,55 @@ type FieldMatcher = {
 };
 ```
 
+None of the fields these options match is translated. In document-level translation, the options differ in what a matched field holds after an import:
+
+| Option | New translation or newly added block | Translation already has a value |
+| --- | --- | --- |
+| `ignoreFields` | Copies the source value | Keeps the translation's value |
+| `preserveFields` | Copies the source value | Copies the source value |
+| `dedupeFields` | Copies the source value with the locale appended | Keeps the translation's value |
+| `skipFields` | Leaves the field empty | Keeps the translation's value |
+
+Values inside array items are matched to the translated document by `_key`.
+
 ### `ignoreFields` [#ignore-fields]
 
 **Type** `FieldMatcher[]` · **Optional** · **Default** `[]`
 
-Fields copied from the source document to the translated document without being sent to the translation API. Use for values that should stay identical across locales, such as categories or tags.
+Fields that are not sent to the translation API. A new translated document, or a block added to the source after the last import, gets the source document's value. After that, imports leave the field as it is on the translated document. Use for values that each locale can replace, such as images and file downloads.
+
+<Callout type="info">
+  **Changed in v4.1.0:** `ignoreFields` no longer resets a field to the source value when importing over an existing translation. To keep copying the source value on every import, move the rule to [`preserveFields`](#preserve-fields).
+</Callout>
 
 ```ts
 gtPlugin({
   sourceLocale: 'en',
   locales: ['es'],
   ignoreFields: [
+    // Keep each locale's own images and files
+    { fields: [{ property: '$..asset', type: 'reference' }] },
+    // Keep the locale's own tags only for one document
+    { documentId: 'homepage', fields: [{ property: '$.tags' }] },
+  ],
+});
+```
+
+Matching the asset reference, not the whole image or file object, keeps the object's other fields, such as alt text, in translation.
+
+### `preserveFields` [#preserve-fields]
+
+**Type** `FieldMatcher[]` · **Optional** · **Default** `[]` · **Added in** v4.1.0
+
+Fields that are not sent to the translation API and are copied from the source document on every import. Use for values that should stay identical across locales, such as categories or tags. A change to the source value reaches each translated document on its next import, and replaces any value edited there.
+
+```ts
+gtPlugin({
+  sourceLocale: 'en',
+  locales: ['es'],
+  preserveFields: [
     // Copy category unchanged for all documents
     { fields: [{ property: '$.category' }] },
-    // Copy tags unchanged only for one document
-    { documentId: 'homepage', fields: [{ property: '$.tags' }] },
   ],
 });
 ```
@@ -519,7 +554,7 @@ For a slug field, the plugin updates the slug object's `current` value. If an ed
 
 **Type** `FieldMatcher[]` · **Optional** · **Default** `[]`
 
-Fields removed entirely from translated documents.
+Fields the import never writes to a translated document. A new translated document is created without them, and a later import keeps the value the translated document already has. Use for values editors set by hand in each locale.
 
 ```ts
 gtPlugin({
@@ -556,7 +591,7 @@ Setting an exclusion option on a custom type definition's `options` excludes eve
 
 `gt-sanity` augments Sanity's schema option types (the `GTSchemaFieldOptions` interface) so `options.gt` type-checks on any field definition.
 
-*Note: schema exclusion marks a field by name and type; for rules that target a specific document by ID or transform values per locale, use [`ignoreFields`, `skipFields`, and `dedupeFields`](#field-matchers).*
+*Note: schema exclusion marks a field by name and type; for rules that target a specific document by ID or transform values per locale, use [`ignoreFields`, `preserveFields`, `skipFields`, and `dedupeFields`](#field-matchers).*
 
 ## Serialization [#serialization]
 
@@ -692,7 +727,8 @@ export default defineConfig({
       singletonMapping: (id, locale) => `${id}_${locale}`,
 
       // Field behavior
-      ignoreFields: [{ fields: [{ property: '$.category' }] }],
+      ignoreFields: [{ fields: [{ property: '$..asset', type: 'reference' }] }],
+      preserveFields: [{ fields: [{ property: '$.category' }] }],
       dedupeFields: [{ fields: [{ property: '$.slug', type: 'slug' }] }],
       skipFields: [{ fields: [{ property: '$.internalNotes' }] }],
 

@@ -162,6 +162,7 @@ related:
     - /docs/next/missing-related-page
     - /docs/next/missing-related
     - javascript:alert(1)
+    - //example.com/some-page
 ---
 
 ## Overview
@@ -215,7 +216,9 @@ title: Unclosed
           '[Guides](/docs/next/guides/quickstart)',
           '[Gone](/docs/next/missing-sidebar)',
           '[Relative](docs/next/introduction)',
+          '[Parentheses](docs/next/guide(v2))',
           '[Elsewhere](https://example.com/docs)',
+          '[Own site](https://generaltranslation.com/docs/next/missing-absolute)',
         ],
       },
       null,
@@ -411,8 +414,10 @@ description: A test
           // A fenced heading is not an anchor; the fenced card is not a link.
           'examples.mdx #fenced-heading',
           'examples.mdx /en-US/docs/next/missing-localized',
+          'meta.json /docs/next/missing-absolute',
           'meta.json /docs/next/missing-sidebar',
           // A sidebar link to another site is not checked.
+          'meta.json docs/next/guide(v2)',
           'meta.json docs/next/introduction',
           'quickstart.mdx #nope',
           'quickstart.mdx /docs/next/introduction#nonexistent-heading',
@@ -420,6 +425,7 @@ description: A test
           'quickstart.mdx /docs/next/nonexistent',
           't.mdx /docs/next/missing-card',
           't.mdx /docs/next/missing-related',
+          't.mdx //example.com/some-page',
           't.mdx /docs/next/missing-related-page',
           't.mdx javascript:alert(1)',
           // The page is not valid MDX, so it has no link to report.

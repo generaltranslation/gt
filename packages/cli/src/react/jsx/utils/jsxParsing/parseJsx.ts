@@ -59,6 +59,7 @@ import {
   autoInsertJsxComponents,
 } from './autoInsertion.js';
 import { GTLibrary } from '../../../../types/libraries.js';
+import { getSourceParserPlugins } from '../sourceParserPlugins.js';
 import path from 'node:path';
 import {
   extractSourceCode,
@@ -1132,7 +1133,7 @@ function readFunctionInFile({
     const code = readSourceFile(filePath);
     const ast = parse(code, {
       sourceType: 'module',
-      plugins: ['jsx', 'typescript'],
+      plugins: getSourceParserPlugins(filePath),
     });
 
     const pathsResult = getPathsAndAliases(ast, config.pkgs);

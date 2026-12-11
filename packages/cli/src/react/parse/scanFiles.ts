@@ -48,12 +48,13 @@ import {
   importSpecifiers,
   type ImportSpecifiers,
 } from '../../extraction/cache/importSpecifiers.js';
+import { sourceParseErrorSync } from '../../console/index.js';
 import traverseModule from '@babel/traverse';
 const traverse = traverseModule.default || traverseModule;
 
 export type ScanContext = {
   pkg: GTLibrary;
-  /** As in `gt validate`: a message that cannot be extracted is an error. */
+  /** As in `gt validate`: a message that cannot be extracted, or a file that cannot be parsed, is an error. */
   validate: boolean;
   parsingFlags: ResolvedGTParsingFlags;
   parsingOptions: ParsingConfigOptions;
@@ -144,7 +145,7 @@ export async function scanFiles(
       // can parse some files whose scopes it cannot build.
       pathsAndAliases = getPathsAndAliases(ast, pkgs);
     } catch (error) {
-      parseErrors.push(`Error parsing file ${file}: ${error}`);
+      (validate ? errors : parseErrors).push(sourceParseErrorSync(file, error));
       skippedFiles.push(file);
       continue;
     }

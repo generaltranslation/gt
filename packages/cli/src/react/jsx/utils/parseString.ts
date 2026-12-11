@@ -10,9 +10,10 @@ import {
   recordUnreadFile,
   type MemoizedRead,
 } from './memoizedReads.js';
+import { getSourceParserPlugins } from './sourceParserPlugins.js';
 import { parse } from '@babel/parser';
 import {
-  warnDeriveFunctionNoResultsSync,
+  sourceParseErrorSync,
   warnFunctionNotFoundSync,
   warnDeriveNonConstVariableSync,
   warnDeriveUnresolvableValueSync,
@@ -565,7 +566,7 @@ function readObjectNodesInFile(
     const code = readSourceFile(filePath);
     const ast = parse(code, {
       sourceType: 'module',
-      plugins: ['jsx', 'typescript'],
+      plugins: getSourceParserPlugins(filePath),
     });
 
     const results: ResolvedObject[] = [];
@@ -1302,7 +1303,7 @@ function readFunctionInFile(
     const code = readSourceFile(filePath);
     const ast = parse(code, {
       sourceType: 'module',
-      plugins: ['jsx', 'typescript'],
+      plugins: getSourceParserPlugins(filePath),
     });
 
     traverse(ast, {
@@ -1599,13 +1600,7 @@ function readFunctionInFile(
     });
   } catch (error) {
     // File read or parse error - return null
-    warnings.add(
-      warnDeriveFunctionNoResultsSync(
-        filePath,
-        functionName,
-        'file read/parse error: ' + error
-      )
-    );
+    warnings.add(sourceParseErrorSync(filePath, error));
     recordUnreadFile(filePath);
     result = null;
   }
