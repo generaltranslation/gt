@@ -18,3 +18,5 @@ export { InternalRegionSelector } from './components/helpers/InternalRegionSelec
 export { InternalGTProvider } from './context/InternalGTProvider';
 export type { InternalGTProviderProps } from './context/InternalGTProvider';
 export { I18nStore } from './i18n-store/I18nStore';
+export { GTSegment } from './context/GTSegment';
+export type { GTSegmentProps } from './context/GTSegment';

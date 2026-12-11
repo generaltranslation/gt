@@ -34,6 +34,10 @@ export function LocaleSelector() {
 export function RegionSelector() {
   return failClientComponent('RegionSelector');
 }
+export function GTSegment() {
+  return failClientComponent('GTSegment');
+}
+export type { GTSegmentProps } from '@generaltranslation/react-core/components';
 
 // ===== Components ===== //
 export {
