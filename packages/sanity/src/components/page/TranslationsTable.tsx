@@ -1,6 +1,7 @@
 import React from 'react';
 import { Badge, Box, Card, Flex, Spinner, Stack, Text } from '@sanity/ui';
-import { Preview, useSchema, type SanityDocument } from 'sanity';
+import { useSchema, type SanityDocument } from 'sanity';
+import { Preview } from 'sanity/_dangerously_use_private_internals_that_do_not_follow_semver/lazy';
 import { useIntentLink } from 'sanity/router';
 import { LanguageStatus } from '../shared/LanguageStatus';
 import { resolveLanguageStatusState } from '../../utils/languageStatusState';

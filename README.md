@@ -38,7 +38,7 @@ Visit [https://generaltranslation.com/docs](https://generaltranslation.com/docs)
 | [gt-vue](packages/vue)                                              | Lightweight i18n for Vue                        |
 | [gt-i18n](packages/i18n)                                            | Pure JavaScript i18n library                    |
 | [gt](packages/cli)                                                  | CLI tool for continuous localization            |
-| [gt-sanity](packages/sanity)                                        | Plugin for Sanity Studio v3                     |
+| [gt-sanity](packages/sanity)                                        | Plugin for Sanity Studio v6 and v7              |
 | [generaltranslation](packages/core)                                 | Core TypeScript library (internal)              |
 | [@generaltranslation/compiler](packages/compiler)                   | Build plugin for webpack, Vite, Rollup, esbuild |
 | [@generaltranslation/react-core-linter](packages/react-core-linter) | ESLint plugin for React Core integration        |

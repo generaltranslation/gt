@@ -3,6 +3,7 @@ import type { GTConfig } from 'generaltranslation';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { GTIntl } from 'generaltranslation/internal';
 import { formatLocaleLabel } from './utils/localeDisplay';
+import { lazy } from 'react';
 import { definePlugin } from 'sanity';
 import { route } from 'sanity/router';
 import { translateAction } from './actions/translateAction';
@@ -24,12 +25,17 @@ import {
 } from './schema/fieldLevelConfig';
 import type { GTFieldLevelLocalizationConfig } from './schema/fieldLevelConfig';
 import './schema/schemaOptions';
-import { TranslationsTool } from './components/page/TranslationsTool';
 import { documentInternationalization } from '@sanity/document-internationalization';
 import type { CustomDeserializers } from './serialization/types';
 import type { PreviewUrlConfig } from './translation/previewUrls';
 import { resolveTargetLocales } from './utils/locales';
 import { SECRETS_NAMESPACE } from './utils/shared';
+
+// The tool imports Studio internals that must stay out of the Studio's initial load.
+const TranslationsTool = lazy(async () => {
+  const module = await import('./components/page/TranslationsTool');
+  return { default: module.TranslationsTool };
+});
 
 // ===== Document Internationalization ===== //
 export {
