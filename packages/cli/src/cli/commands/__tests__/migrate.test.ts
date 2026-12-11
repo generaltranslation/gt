@@ -405,10 +405,15 @@ describe('handleMigrate', () => {
       createProject({ translations: { fr: downloaded } });
       writeOutput('fr', serializeTranslations(local));
       writeLockfile('version-old', { fr: {} });
-      await handleMigrate({} as never, createSettings(saveLocal), library);
+      const migration = await handleMigrate(
+        {} as never,
+        createSettings(saveLocal),
+        library
+      );
       expect(vi.mocked(uploadMigration).mock.calls[0][0].contents.fr).toBe(
         serializeTranslations({ [treeHash('Save')]: carried })
       );
+      expect(migration?.locales.fr?.uncarriedEdits).toEqual([]);
     }
   );
 

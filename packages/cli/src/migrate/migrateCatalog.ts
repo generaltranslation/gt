@@ -121,6 +121,15 @@ export function migrateCatalog(
           carry === 'JSX' ? toLegacyJsx(source as JsxChildren) : source
         );
       // `gt generate` writes the source text for a message it has no translation of, so a key it added with that text is no edit, and loses to a key holding anything else.
+      // Not an edit to reapply, whatever is chosen.
+      for (const candidate of available) {
+        if (
+          editedHashes?.get(candidate.legacyHash) === 'added' &&
+          isSourceText(candidate)
+        ) {
+          used.add(candidate.legacyHash);
+        }
+      }
       const chosen =
         available.find((candidate) => {
           const edit = editedHashes?.get(candidate.legacyHash);
