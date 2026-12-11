@@ -1,10 +1,15 @@
 import path from 'node:path';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { postProcessTranslations } from '../translate.js';
-import type { Settings } from '../../../types/index.js';
+import { handleTranslate, postProcessTranslations } from '../translate.js';
+import type { Settings, TranslateFlags } from '../../../types/index.js';
 import flattenJsonFiles from '../../../utils/flattenJsonFiles.js';
 import { postprocessMintlify } from '../../../formats/files/postprocess/mintlify.js';
 import { persistPostProcessHashes } from '../../../utils/persistPostprocessHashes.js';
+import { runDownloadWorkflow } from '../../../workflows/download.js';
+
+vi.mock('../../../workflows/download.js', () => ({
+  runDownloadWorkflow: vi.fn(),
+}));
 
 vi.mock('../../../utils/flattenJsonFiles.js', () => ({
   default: vi.fn(),
@@ -89,5 +94,22 @@ describe('postProcessTranslations', () => {
       new Set(['locales/fr/messages.json']),
       expect.anything()
     );
+  });
+});
+
+describe('handleTranslate', () => {
+  it('exits with code 1 when translations are missing', async () => {
+    vi.mocked(runDownloadWorkflow).mockResolvedValue(false);
+
+    await handleTranslate(
+      { timeout: 1 } as TranslateFlags,
+      makeSettings(),
+      {},
+      undefined,
+      undefined
+    );
+
+    expect(process.exitCode).toBe(1);
+    process.exitCode = undefined;
   });
 });

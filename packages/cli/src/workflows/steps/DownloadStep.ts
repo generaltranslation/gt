@@ -186,6 +186,7 @@ export class DownloadTranslationsStep {
               `Failed to download for locale ${f.locale}`
             );
           }
+          return false;
         }
       } else if (missingCount > 0) {
         this.spinner?.stop(

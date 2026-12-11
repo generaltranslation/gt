@@ -214,6 +214,31 @@ describe('DownloadTranslationsStep review gating', () => {
     expect(fileTracker.skipped.size).toBe(0);
   });
 
+  it('fails when a file still fails to download after retries', async () => {
+    vi.useFakeTimers();
+    mockGt.queryFileData.mockResolvedValue({
+      translatedFiles: [makeTranslation(null)],
+    });
+    vi.mocked(downloadFileBatch).mockResolvedValue({
+      successful: [],
+      failed: [{ inputPath: 'messages.json', locale: 'fr' }],
+      skipped: [],
+    } as unknown as Awaited<ReturnType<typeof downloadFileBatch>>);
+    const step = new DownloadTranslationsStep(
+      mockGt as unknown as GT,
+      makeSettings([])
+    );
+
+    const result = step.run({
+      fileTracker: makeTracker('messages.json'),
+      resolveOutputPath: (sourcePath, locale) => `out/${locale}/${sourcePath}`,
+    });
+    await vi.runAllTimersAsync();
+
+    expect(await result).toBe(false);
+    vi.useRealTimers();
+  });
+
   it('always downloads GTJSON regardless of approval state', async () => {
     const { success, fileTracker } = await runStep(TEMPLATE_FILE_NAME, null, [
       TEMPLATE_FILE_NAME,

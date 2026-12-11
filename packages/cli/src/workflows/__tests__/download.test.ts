@@ -274,7 +274,7 @@ describe('runDownloadWorkflow', () => {
       ],
     });
 
-    await runDownloadWorkflow({
+    const result = await runDownloadWorkflow({
       fileVersionData: {
         'file-1': { versionId: 'version-1', fileName: TEMPLATE_FILE_NAME },
       },
@@ -288,6 +288,7 @@ describe('runDownloadWorkflow', () => {
       forceRetranslation: true,
     });
 
+    expect(result).toBe(false);
     expect(getWarnings()).toEqual([
       {
         category: 'failed_translation',

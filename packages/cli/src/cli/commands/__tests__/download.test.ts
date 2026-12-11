@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FileToUpload } from 'generaltranslation/types';
 import type { Settings, TranslateFlags } from '../../../types/index.js';
 import { createMockSettings } from '../../../api/__mocks__/settings.js';
@@ -75,6 +75,10 @@ describe('handleDownload GTJSON versionId guard', () => {
       reactComponents: 1,
       publishMap: new Map(),
     });
+  });
+
+  afterEach(() => {
+    process.exitCode = undefined;
   });
 
   it('does not require _versionId when config ids are omitted (regression)', async () => {
@@ -178,4 +182,16 @@ describe('handleDownload GTJSON versionId guard', () => {
       );
     }
   );
+
+  it('exits with code 1 when translations are missing', async () => {
+    vi.mocked(runDownloadWorkflow).mockResolvedValue(false);
+
+    await handleDownload(
+      options,
+      settings({ stageTranslations: true }),
+      'gt-react'
+    );
+
+    expect(process.exitCode).toBe(1);
+  });
 });
