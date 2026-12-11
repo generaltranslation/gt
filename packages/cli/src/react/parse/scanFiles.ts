@@ -70,7 +70,7 @@ export function resetScan(): void {
   helperFollower = undefined;
 }
 
-/** Lets timers and I/O of the caller run: a scan seldom waits for anything. */
+/** Lets what waits on the event loop run, the caller's timers and I/O and V8's garbage collection tasks: a scan seldom waits for anything. */
 export const yieldToEventLoop = () =>
   new Promise<void>((resolve) => setImmediate(resolve));
 
