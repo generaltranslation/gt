@@ -301,7 +301,7 @@ describe('fillSplitTranslations by page', () => {
   const pageHashes = (placeholder: string) =>
     `let p=/x/.exec('${placeholder}');`;
   const segment = (id: string, file = `apps/web/${id}`) =>
-    `e(GtSegment,{id:"${PAGE_ID_PREFIX}${id}",file:"${file}"});`;
+    `e(PlacedTranslations,{id:"${PAGE_ID_PREFIX}${id}",file:"${file}"});`;
 
   /**
    * Writes a route as Turbopack does: its client reference manifest, its
@@ -494,7 +494,7 @@ describe('fillSplitTranslations by page', () => {
       );
     });
 
-    it('places nothing with a layout a route renders without its GtSegment', () => {
+    it('places nothing with a layout a route renders without its PlacedTranslations', () => {
       writeRoute(
         '/orders/client/page',
         {
@@ -617,7 +617,7 @@ describe('fillSplitTranslations by page', () => {
     ['in another prop', `e(X,{title:"${PAGE_ID_PREFIX}app/orders/page"})`],
     [
       'without its file',
-      `e(GtSegment,{id:"${PAGE_ID_PREFIX}app/orders/page"});`,
+      `e(PlacedTranslations,{id:"${PAGE_ID_PREFIX}app/orders/page"});`,
     ],
   ])(
     'places nothing with a page whose route holds its id only %s',
@@ -636,7 +636,7 @@ describe('fillSplitTranslations by page', () => {
     ['a workspace helper named as the page', 'app/orders/page'],
     ['a longer id', segment('app/orders/page/x')],
     ["another file's name", 'apps/web/app/other/page'],
-  ])('fails the build on a GtSegment of %s', (_name, file) => {
+  ])('fails the build on a PlacedTranslations of %s', (_name, file) => {
     write(
       'server/chunks/ssr/helper.js',
       file.startsWith('e(') ? file : segment('app/orders/page', file)
@@ -646,14 +646,14 @@ describe('fillSplitTranslations by page', () => {
     );
   });
 
-  it('fails the build on a GtSegment in a client file', () => {
+  it('fails the build on a PlacedTranslations in a client file', () => {
     write('static/chunks/helper.js', segment('app/helper/page'));
     expect(fill).toThrow(
       /static\/chunks\/helper\.js wraps apps\/web\/app\/helper\/page as a page/
     );
   });
 
-  it('places by the GtSegments of a project in a directory named app', () => {
+  it('places by the PlacedTranslations wrappers of a project in a directory named app', () => {
     const project = '[project]/app/';
     writeRoute(
       '/page',
@@ -709,7 +709,7 @@ describe('fillSplitTranslations by page', () => {
       ['tsx', 'ts', 'jsx', 'js'],
     ],
   ])(
-    'places by the GtSegment of the only page, with %s',
+    'places by the PlacedTranslations of the only page, with %s',
     (_name, route, key, id, pageExtensions) => {
       fs.rmSync(path.join(distDir, 'server/app'), { recursive: true });
       write('server/chunks/ssr/home.js', '');
@@ -723,7 +723,7 @@ describe('fillSplitTranslations by page', () => {
     }
   );
 
-  it("places nothing with a page whose GtSegment is outside its route's files", () => {
+  it("places nothing with a page whose PlacedTranslations is outside its route's files", () => {
     write(ORDERS_SERVER, '');
     write('server/chunks/ssr/stale.js', segment('app/orders/page'));
     write('server/app/page.js', segment('app/orders/page'));
@@ -731,7 +731,7 @@ describe('fillSplitTranslations by page', () => {
     expect(read(PAGE_HASHES)).toBe(WITHOUT_ORDERS);
   });
 
-  it('places nothing with a page another route renders without its GtSegment', () => {
+  it('places nothing with a page another route renders without its PlacedTranslations', () => {
     writeRoute(
       '/photos/page',
       { 'app/layout': [], 'app/orders/page': [ORDERS] },
@@ -853,7 +853,7 @@ const m = {"moduleLoading":{"prefix":""},"clientModules":{"[project]/apps/web/ap
     ['', COMPACT_MANIFEST],
     [' with spaces', SPACED_COMPACT_MANIFEST],
   ])(
-    'fails the build on a GtSegment that no page key of a manifest in the compact form of next@16.5.1%s names',
+    'fails the build on a PlacedTranslations that no page key of a manifest in the compact form of next@16.5.1%s names',
     (_name, manifest) => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       write(ORDERS_MANIFEST, manifest);
@@ -868,7 +868,7 @@ const m = {"moduleLoading":{"prefix":""},"clientModules":{"[project]/apps/web/ap
     }
   );
 
-  it('when a client reference manifest has no entries, as under webpack, fails the build on its GtSegments and places nothing without them', () => {
+  it('when a client reference manifest has no entries, as under webpack, fails the build on its PlacedTranslations wrappers and places nothing without them', () => {
     write(
       ORDERS_MANIFEST,
       `globalThis.__RSC_MANIFEST = globalThis.__RSC_MANIFEST || {};\nglobalThis.__RSC_MANIFEST["/orders/page"] = {"clientModules":{}};`

@@ -260,9 +260,9 @@ describe('split by page', () => {
       getLocales: () => ['en', 'fr', 'zh'],
       requiresTranslation: vi.fn().mockReturnValue(true),
     });
-    const { GtSegment } = await import('../PlacedSegment');
+    const { PlacedTranslations } = await import('../PlacedTranslations');
 
-    const element = await GtSegment({
+    const element = await PlacedTranslations({
       id: 'gt-next-page:app/orders/page',
       children: 'page',
     });
@@ -285,18 +285,24 @@ describe('split by page', () => {
   });
 
   it('renders a page the build placed nothing with alone', async () => {
-    const { GtSegment } = await import('../PlacedSegment');
+    const { PlacedTranslations } = await import('../PlacedTranslations');
 
     expect(
-      await GtSegment({ id: 'gt-next-page:app/page', children: 'page' })
+      await PlacedTranslations({
+        id: 'gt-next-page:app/page',
+        children: 'page',
+      })
     ).toBe('page');
     expect(mockGetLookupTranslation).not.toHaveBeenCalled();
   });
 
   it('seeds a page in a locale that needs no translation, so a locale change keeps it mounted', async () => {
-    const { GtSegment } = await import('../PlacedSegment');
+    const { PlacedTranslations } = await import('../PlacedTranslations');
     const render = () =>
-      GtSegment({ id: 'gt-next-page:app/orders/page', children: 'page' });
+      PlacedTranslations({
+        id: 'gt-next-page:app/orders/page',
+        children: 'page',
+      });
     const translated = await render();
     mockGetLocale.mockResolvedValue('en');
     mockGetI18nConfig.mockReturnValue({
@@ -315,9 +321,9 @@ describe('split by page', () => {
 
   it('seeds nothing that a catalog which failed to load resolves to', async () => {
     mockGetLookupTranslation.mockResolvedValue((content: unknown) => content);
-    const { GtSegment } = await import('../PlacedSegment');
+    const { PlacedTranslations } = await import('../PlacedTranslations');
 
-    const element = await GtSegment({
+    const element = await PlacedTranslations({
       id: 'gt-next-page:app/orders/page',
       children: 'page',
     });
@@ -329,9 +335,9 @@ describe('split by page', () => {
     mockGetLookupTranslation.mockResolvedValue(
       (_content: unknown, options: { $_hash: string }) => options.$_hash
     );
-    const { GtSegment } = await import('../PlacedSegment');
+    const { PlacedTranslations } = await import('../PlacedTranslations');
 
-    const element = await GtSegment({
+    const element = await PlacedTranslations({
       id: 'gt-next-page:app/orders/page',
       children: 'page',
     });
@@ -347,14 +353,14 @@ describe('split by page', () => {
 
   it('sends with the root and the seeds every translation it sent before', async () => {
     const { getGTProviderProps } = await import('../GTProvider');
-    const { GtSegment } = await import('../PlacedSegment');
+    const { PlacedTranslations } = await import('../PlacedTranslations');
 
     const root = (await getGTProviderProps('fr')).translations.fr;
     const seeds = await Promise.all(
       ['app/orders/page', 'app/%28shop%29/cart/page'].map(
         async (page) =>
-          (await GtSegment({ id: `gt-next-page:${page}` })).props.translations
-            .fr
+          (await PlacedTranslations({ id: `gt-next-page:${page}` })).props
+            .translations.fr
       )
     );
 

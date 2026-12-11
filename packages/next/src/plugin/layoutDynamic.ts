@@ -92,8 +92,8 @@ function rendersWith(
 /**
  * The route paths of the page, layout, default and template files of the app
  * directory that may make the pages they render static, symlinks followed.
- * GtSegment reads the request, so a page it wraps renders without one only
- * when such a file says so.
+ * PlacedTranslations reads the request, so a page it wraps renders without one
+ * only when such a file says so.
  */
 export function findStaticRoutes({
   appDir,

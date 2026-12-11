@@ -9,7 +9,7 @@ import { getPageHashes } from './splitTranslations';
 // The lookup of a catalog that failed to load returns the content it is given.
 const FAILED_LOAD: Content = [];
 
-export type GtSegmentProps = {
+export type PlacedTranslationsProps = {
   /** The id the SWC plugin gives the page or layout it wraps. */
   id: string;
   /** The file the SWC plugin wrapped, which the build matches to its entry. */
@@ -21,7 +21,10 @@ export type GtSegmentProps = {
  * Sends the client components of a page or layout the translations the build
  * placed with it instead of with the root GTProvider.
  */
-export async function GtSegment({ id, children }: GtSegmentProps) {
+export async function PlacedTranslations({
+  id,
+  children,
+}: PlacedTranslationsProps) {
   const hashes = getPageHashes(id);
   if (!hashes) return children;
   // Seeded in every locale, so a locale change keeps the page mounted.

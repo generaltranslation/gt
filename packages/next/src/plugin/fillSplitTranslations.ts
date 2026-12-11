@@ -86,7 +86,7 @@ function segmentPattern(encodedId: string, entry: string): RegExp | undefined {
   return new RegExp(`\\bid:\\s*(["'])${id}\\1,\\s*file:\\s*(["'])${file}\\2`);
 }
 
-/** The id and file props of every GtSegment the SWC plugin wrote. */
+/** The id and file props of every PlacedTranslations the SWC plugin wrote. */
 const SEGMENT = new RegExp(
   `\\bid:\\s*(["'])${escapeRegExp(PAGE_ID_PREFIX)}([\\w%/.-]*)\\1,\\s*file:\\s*(["'])([\\w%/.-]*)\\3`,
   'g'
@@ -102,10 +102,10 @@ const findSegments = (compiledFile: string, code: string): Segment[] =>
   }));
 
 /**
- * Throws unless every GtSegment wraps the page or layout entry of the route
- * manifests that it names: otherwise the SWC plugin read a file name from a
- * root other than the one withGTConfig() pinned, and may have wrapped a
- * module that is neither.
+ * Throws unless every PlacedTranslations wraps the page or layout entry of the
+ * route manifests that it names: otherwise the SWC plugin read a file name
+ * from a root other than the one withGTConfig() pinned, and may have wrapped
+ * a module that is neither.
  */
 function checkSegments(
   segments: Segment[],
@@ -334,8 +334,9 @@ function findAppEntries(
 }
 
 /**
- * The pages and layouts whose GtSegment is in the server files of every route
- * that renders them: the route's entry and the files its trace lists.
+ * The pages and layouts whose PlacedTranslations is in the server files of
+ * every route that renders them: the route's entry and the files its trace
+ * lists.
  */
 function findWrappedSegments(
   distDir: string,
@@ -530,8 +531,8 @@ function placeSegmentHashes(
 /**
  * Writes into the placeholders of the compiled server files the <T> hashes in
  * server output that no browser output holds, and, when the SWC plugin
- * wrapped the pages and layouts of this build in GtSegment, those each of
- * them sends itself.
+ * wrapped the pages and layouts of this build in PlacedTranslations, those
+ * each of them sends itself.
  */
 export function fillSplitTranslations(
   distDir: string,
