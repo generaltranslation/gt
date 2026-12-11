@@ -419,11 +419,22 @@ describe('handleMigrate', () => {
   );
 
   it.each([
-    ['takes', 'branch-old', serializeTranslations(migratedDe)],
-    ['does not take', 'branch-other', undefined],
+    [
+      'takes',
+      'branch-old',
+      {
+        fr: serializeTranslations(migratedFr),
+        de: serializeTranslations(migratedDe),
+      },
+    ],
+    [
+      'does not take',
+      'branch-other',
+      { fr: serializeTranslations(migratedFr) },
+    ],
   ])(
     "%s a file gt-lock.json records on %s as the version's download when that download fails",
-    async (_, recordedBranch, de) => {
+    async (_, recordedBranch, contents) => {
       createProject({ translations: { fr: legacyTranslations.fr } });
       const local = serializeTranslations(legacyTranslations.de);
       writeOutput('de', local);
@@ -433,7 +444,9 @@ describe('handleMigrate', () => {
         recordedBranch
       );
       await handleMigrate({} as never, createSettings(saveLocal), library);
-      expect(vi.mocked(uploadMigration).mock.calls[0][0].contents.de).toBe(de);
+      expect(vi.mocked(uploadMigration).mock.calls[0][0].contents).toEqual(
+        contents
+      );
     }
   );
 
