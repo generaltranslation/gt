@@ -36,8 +36,8 @@ Files that are still processing are skipped. Re-run `gt download` to fetch them 
 | `--default-locale <locale>` | Source locale for the project. | `string` | Yes | `en` |
 | `--locales <locales...>` | Extra target locales, appended to config locales. | `string[]` | Yes | — |
 | `--timeout <seconds>` | Accepted but has no effect: `download` does not wait. | `number` | Yes | `900` |
-| `--dry-run` | Parse and validate without calling the API. | `boolean` | Yes | `false` |
-| `--force` | Invalidate cached translations and re-translate. | `boolean` | Yes | `false` |
+| `--dry-run` | Still contacts the API and downloads available translations. | `boolean` | Yes | `false` |
+| `--force` | Same as `--force-download`. Downloads existing translations again without queuing new translations. | `boolean` | Yes | `false` |
 | `--force-download` | Overwrite local files, bypassing `gt-lock.json` checks. | `boolean` | Yes | `false` |
 | `--save-local, --no-save-local` | Accepted by the shared flag parser, but does not save edits during a download-only run. | `boolean` | Yes | `false` |
 | `--publish` | Publish translations to the CDN. | `boolean` | Yes | `false` |
