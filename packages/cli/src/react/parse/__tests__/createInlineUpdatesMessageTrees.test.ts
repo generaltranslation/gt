@@ -1483,6 +1483,280 @@ ${
         't`Signed in as ${derive(role)}`',
       ],
     },
+    'closures in a lookup table, chosen by a dynamic key': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return labels[kind](t);',
+          "declare const kind: 'shipped' | 'pending';\nconst labels = {\n  shipped: (t: GT) => t`Shipped`,\n  pending: (t: GT) => t({ context: 'status' })`Pending`,\n};"
+        ),
+      }),
+      inline: ['t`Shipped`', "t({ context: 'status' })`Pending`"],
+    },
+    'only the closure a static key chooses': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return labels.shipped(t);',
+          'const labels = {\n  shipped: (t: GT) => t`Shipped`,\n  pending: (t: GT) => t`Pending`,\n};'
+        ),
+      }),
+      inline: ['t`Shipped`'],
+    },
+    'a closure called optionally': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return labels[kind]?.(t);',
+          'declare const kind: string;\nconst labels: Partial<Record<string, (t: GT) => string>> = {\n  shipped: (t) => t`Shipped`,\n};'
+        ),
+      }),
+      inline: ['t`Shipped`'],
+    },
+    'closures that pass t to another lookup table': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return outer[kind](t);',
+          "declare const kind: 'a';\nconst inner = { a: (t: GT) => t`Inner` };\nconst outer = { a: (t: GT) => inner.a(t) };"
+        ),
+      }),
+      inline: ['t`Inner`'],
+    },
+    'label fields called through .map()': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return columns.map((column) => column.label(t));',
+          "const columns = [\n  { key: 'name', label: (t: GT) => t`Name` },\n  { key: 'email', label: (t: GT) => t`Email` },\n];"
+        ),
+      }),
+      inline: ['t`Name`', 't`Email`'],
+    },
+    'label fields destructured in a for...of loop': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'const labels: string[] = [];\n  for (const { label } of columns) labels.push(label(t));\n  return labels;',
+          'const columns = [{ label: (t: GT) => t`Name` }];'
+        ),
+      }),
+      inline: ['t`Name`'],
+    },
+    'a destructured object argument': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "return renderHeader({ t, title: 'x' });",
+          'function renderHeader({ t, title }: { t: GT; title: string }) {\n  return [title, t`Header`];\n}'
+        ),
+      }),
+      inline: ['t`Header`'],
+    },
+    'a field of an object argument, also holding a configured tag': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "return [renderHeader({ t }), renderHeader({ t: t({ context: 'page' }) })];",
+          'function renderHeader(options: { t: GT }) {\n  return options.t`Header`;\n}'
+        ),
+      }),
+      inline: ['t`Header`', "t({ context: 'page' })`Header`"],
+    },
+    'a callback that a helper calls with t': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nfunction useLabel(render: (t: GT) => string) {\n  const t = useGT();\n  return render(t);\n}\nexport function Component() {\n  return useLabel((t) => t`Rendered`);\n}\n",
+      }),
+      inline: ['t`Rendered`'],
+    },
+    'a callback passed down a recursive helper': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return pick((tr: GT) => tr`Picked`, t);',
+          'declare const deeper: boolean;\nfunction pick(render: (t: GT) => string, t: GT): string {\n  return deeper ? pick(render, t) : render(t);\n}'
+        ),
+      }),
+      inline: ['t`Picked`'],
+    },
+    'a default callback when a call passes none, and spread callbacks': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nconst args = [(tr: GT) => tr`Spread`];\nfunction useLabel(render: (t: GT) => string = (t) => t`Default`) {\n  const t = useGT();\n  return render(t);\n}\nexport function Component() {\n  return [useLabel(), useLabel(undefined), useLabel((tr) => tr`Custom`), useLabel(...args)];\n}\n",
+      }),
+      inline: ['t`Default`', 't`Custom`', 't`Spread`'],
+    },
+    'a default callback when a forwarded callback can be undefined': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nfunction useLabel(render: (t: GT) => string = (t) => t`Default`) {\n  const t = useGT();\n  return render(t);\n}\nfunction useForward(cb?: (t: GT) => string) {\n  return useLabel(cb);\n}\nfunction useOptions(options: { label?: (t: GT) => string }) {\n  return useLabel(options.label);\n}\nexport function Component() {\n  return [useForward(), useForward((tr) => tr`Custom`), useOptions({}), useOptions({ label: (tr) => tr`Option` })];\n}\n",
+      }),
+      inline: ['t`Default`', 't`Custom`', 't`Option`'],
+    },
+    'a default callback when a spread passes undefined': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nfunction useLabel(render: (t: GT) => string = (t) => t`Default`) {\n  const t = useGT();\n  return render(t);\n}\nexport function Component() {\n  return [useLabel(...[undefined]), useLabel(...[,])];\n}\n",
+      }),
+      inline: ['t`Default`'],
+    },
+    'a default label prop when an element omits it': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nconst defaultLabel = (t: GT) => t`Default`;\nfunction Field({ label = defaultLabel }: { label?: (t: GT) => string }) {\n  const t = useGT();\n  return <span>{label(t)}</span>;\n}\nexport const fields = [<Field />, <Field label={(t) => t`Custom`} />];\n",
+      }),
+      inline: ['t`Default`', 't`Custom`'],
+    },
+    'a label prop that a spread passes': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nconst defaultLabel = (t: GT) => t`Default`;\nfunction Field({ label = defaultLabel }: { label?: (t: GT) => string }) {\n  const t = useGT();\n  return <span>{label(t)}</span>;\n}\nconst props = { label: (t: GT) => t`Custom` };\nexport const field = <Field {...props} />;\n",
+      }),
+      inline: ['t`Custom`'],
+    },
+    'a default callback when an options default is passed an object without the field':
+      {
+        files: () => ({
+          'page.tsx':
+            "import { useGT, type GT } from 'gt-next';\nconst local = (t: GT) => t`Local`;\nfunction useLabel(render: (t: GT) => string = (t) => t`Fallback`) {\n  const t = useGT();\n  return render(t);\n}\nfunction useOptions(opts: { label?: (t: GT) => string } = { label: local }) {\n  return useLabel(opts.label);\n}\nexport function Component() {\n  return useOptions({});\n}\n",
+        }),
+        // Local is extra: the options default is added whenever opts.label can be undefined.
+        inline: ['t`Local`', 't`Fallback`'],
+      },
+    'a default in a local destructuring that is forwarded': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nconst local = (t: GT) => t`Local`;\nfunction useLabel(render: (t: GT) => string = (t) => t`Fallback`) {\n  const t = useGT();\n  return render(t);\n}\nfunction Field(props: { label?: (t: GT) => string }) {\n  const { label = local } = props;\n  return <span>{useLabel(label)}</span>;\n}\nexport const field = <Field />;\n",
+      }),
+      inline: ['t`Local`'],
+    },
+    'a field read from an object literal that spreads it': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nfunction useLabel(render: (t: GT) => string = (t) => t`Fallback`) {\n  const t = useGT();\n  return render(t);\n}\nconst props = { label: (t: GT) => t`Custom` };\nexport function Component() {\n  return useLabel({ ...props }.label);\n}\n",
+      }),
+      inline: ['t`Custom`'],
+    },
+    'a label prop of an element with a closing tag': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nfunction Field({ label }: { label: (t: GT) => string; children: string }) {\n  const t = useGT();\n  return <span>{label(t)}</span>;\n}\nexport type FieldType = typeof Field;\nexport const field = <Field label={(t) => t`Email`}>child</Field>;\n",
+      }),
+      inline: ['t`Email`'],
+    },
+    'a label prop that a component calls with t': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nfunction Field({ label }: { label: (t: GT) => string }) {\n  const t = useGT();\n  return <span>{label(t)}</span>;\n}\nexport const field = <Field label={(t) => t`Email`} />;\n",
+      }),
+      inline: ['t`Email`'],
+    },
+    'a hook that returns { t } from a variable': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT } from 'gt-next';\nfunction useCreateForm() {\n  const t = useGT();\n  return { t, fields: [] };\n}\nexport function Form() {\n  const { t } = useCreateForm();\n  return t`Create`;\n}\n",
+      }),
+      inline: ['t`Create`'],
+    },
+    'a hook that returns { t: useGT() }, renamed and read as a field': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT } from 'gt-next';\nconst useCreateForm = () => ({ t: useGT() });\nexport function Form() {\n  const { t: translate } = useCreateForm();\n  const form = useCreateForm();\n  return [translate`Renamed`, form.t({ context: 'form' })`Field`];\n}\n",
+      }),
+      inline: ['t`Renamed`', "t({ context: 'form' })`Field`"],
+    },
+    'an awaited getGT() returned from a helper': {
+      files: () => ({
+        'page.tsx':
+          "import { getGT } from 'gt-next/server';\nasync function loadPage() {\n  return { t: await getGT() };\n}\nexport async function Page() {\n  const { t } = await loadPage();\n  return t({ context: 'page' })`Server`;\n}\n",
+      }),
+      inline: ["t({ context: 'page' })`Server`"],
+    },
+    'fields of a table that another table reads': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return labels[kind](t);',
+          "declare const kind: 'a' | 'b';\nconst shared = { a: (t: GT) => t`A`, b: (t: GT) => t`B` };\nconst labels = { a: shared.a, b: shared.b };"
+        ),
+      }),
+      inline: ['t`A`', 't`B`'],
+    },
+    'table fields that each call of a helper passes': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nconst labels = { a: (t: GT) => t`A`, b: (t: GT) => t`B` };\nfunction useLabel(render: (t: GT) => string) {\n  const t = useGT();\n  return render(t);\n}\nexport function Component() {\n  return [useLabel(labels.a), useLabel(labels.b)];\n}\n",
+      }),
+      inline: ['t`A`', 't`B`'],
+    },
+    'only the array element a literal index chooses': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return labels[0](t);',
+          'const labels = [(t: GT) => t`First`, (t: GT) => t`Second`];'
+        ),
+      }),
+      inline: ['t`First`'],
+    },
+    'every array element when a spread comes before the index': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return labels[1](t);',
+          'const more = [(t: GT) => t`More`];\nconst labels = [...more, (t: GT) => t`Second`];'
+        ),
+      }),
+      inline: ['t`More`', 't`Second`'],
+    },
+    'the element after an empty spread at the index': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return labels[0](t);',
+          'const more: ((t: GT) => string)[] = [];\nconst labels = [...more, (tr: GT) => tr`Fallback`];'
+        ),
+      }),
+      inline: ['t`Fallback`'],
+    },
+    'each configured tag with the callback of its own call': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          "return [render(t({ context: 'a' }), (x) => x`A`), render(t({ context: 'b' }), (x) => x`B`)];",
+          'function render(tr: GT, label: (t: GT) => string) {\n  return label(tr);\n}'
+        ),
+      }),
+      inline: ["t({ context: 'a' })`A`", "t({ context: 'b' })`B`"],
+    },
+    'the callbacks of each call that passes the same tag': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return [render(t, (x) => x`A`), render(t, (x) => x`B`)];',
+          'function render(tr: GT, label: (t: GT) => string) {\n  return label(tr);\n}'
+        ),
+      }),
+      inline: ['t`A`', 't`B`'],
+    },
+    'a field that overrides a spread default': {
+      files: (host) => ({
+        'page.tsx': withTag(
+          host,
+          'return labels.label(t);',
+          'const defaults = { label: (t: GT) => t`Old` };\nconst labels = { ...defaults, label: (t: GT) => t`New` };'
+        ),
+      }),
+      inline: ['t`New`'],
+    },
+    'a callback after a spread argument': {
+      files: () => ({
+        'page.tsx':
+          "import { useGT, type GT } from 'gt-next';\nfunction useLabel(a: number, b: number, render: (t: GT) => string) {\n  const t = useGT();\n  return [a, b, render(t)];\n}\nexport function Component() {\n  return useLabel(...[1, 2], (tr) => tr`Label`);\n}\n",
+      }),
+      inline: ['t`Label`'],
+    },
   };
 
   async function expectInlineEntries(host: Host, testCase: Case) {
@@ -1518,9 +1792,271 @@ ${
       'a function declaration',
       'a named import',
       'message helpers and derive() in another file',
+      'closures in a lookup table, chosen by a dynamic key',
     ])('extracts %s like inline messages', (name) =>
       expectInlineEntries(host, cases[name])
     );
+  });
+
+  it('hashes a message reached through a lookup table with its options', async () => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () =>
+      cases['closures in a lookup table, chosen by a dynamic key'].files(
+        nextHost,
+        ''
+      )
+    );
+
+    expect(treeUpdates(result).map((u) => u.metadata.hash)).toEqual([
+      hashSource({ source: 'Shipped', dataFormat: 'MESSAGE_TREE' }),
+      hashSource({
+        source: 'Pending',
+        dataFormat: 'MESSAGE_TREE',
+        context: 'status',
+      }),
+    ]);
+  });
+
+  it.each([
+    [
+      'a local function named t',
+      "import { useGT } from 'gt-next';\nfunction t(strings: TemplateStringsArray) {\n  return strings.join('');\n}\nt`Not translated`;\nexport function Page() {\n  const translate = useGT();\n  return translate`Translated`;\n}\n",
+    ],
+    [
+      'a callback parameter named t that receives something else',
+      "import { useGT, type GT } from 'gt-next';\ndeclare const format: GT;\nconst labels = { a: (t: GT) => t`Not translated` };\nexport function Page() {\n  const t = useGT();\n  labels.a(format);\n  return t`Translated`;\n}\n",
+    ],
+    [
+      'the result of a helper that only returns what it is given',
+      "import { useGT, type GT } from 'gt-next';\ndeclare const format: GT;\nconst identity = <T,>(value: T) => value;\nexport function Page() {\n  const t = useGT();\n  identity(t);\n  identity(format)`Not translated`;\n  return t`Translated`;\n}\n",
+    ],
+    [
+      'another field of what a hook returns',
+      "import { useGT, type GT } from 'gt-next';\ndeclare const format: GT;\nconst useForm = () => ({ t: useGT(), label: format });\nexport function Page() {\n  const form = useForm();\n  form.label`Not translated`;\n  return form.t`Translated`;\n}\n",
+    ],
+  ])('does not follow %s', async (_name, code) => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': code,
+    }));
+
+    expect(treeUpdates(result).map((u) => u.source)).toEqual(['Translated']);
+  });
+
+  it('pairs a configured tag only with its own call when another call passes an unknown callback', async () => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(
+        nextHost,
+        "return [render(t({ context: 'a' }), external), render(t({ context: 'b' }), (x) => x`B`)];",
+        'declare const external: (t: GT) => string;\nfunction render(tr: GT, label: (t: GT) => string) {\n  return label(tr);\n}'
+      ),
+    }));
+
+    expect(
+      treeUpdates(result).map((u) => [u.source, u.metadata.context])
+    ).toEqual([['B', 'b']]);
+    expect(
+      result.warnings.filter((w) => w.includes('Could not follow this use'))
+    ).toHaveLength(1);
+  });
+
+  it.each([
+    [
+      'a call',
+      'declare function external(): ((t: GT) => string) | undefined;\nfunction useLabel(render: (t: GT) => string = (x) => x`Fallback`) {\n  return render(useGT());\n}\nexport const label = () => useLabel(external());\n',
+    ],
+    [
+      'a JSX spread',
+      'declare const props: { label?: (t: GT) => string };\nfunction Field({ label = (x) => x`Fallback` }: { label?: (t: GT) => string }) {\n  return <span>{label(useGT())}</span>;\n}\nexport const field = <Field {...props} />;\n',
+    ],
+    [
+      'a computed field after a spread',
+      'declare const key: string;\nconst base = { label: (x: GT) => x`Base` };\nconst props = { ...base, [key]: undefined };\nfunction useLabel(render: (t: GT) => string = (x) => x`Fallback`) {\n  return render(useGT());\n}\nexport const label = () => useLabel(props.label);\n',
+      ['Base', 'Fallback'],
+    ],
+    [
+      'a JSX spread of a computed field',
+      'declare const key: string;\nconst base = { label: (x: GT) => x`Base` };\nfunction Field({ label = (x) => x`Fallback` }: { label?: (t: GT) => string }) {\n  return <span>{label(useGT())}</span>;\n}\nexport const field = <Field {...base} {...{ [key]: undefined }} />;\n',
+      ['Base', 'Fallback'],
+    ],
+  ])(
+    'extracts the default and warns when %s passes an unknown callback',
+    async (_name, code, sources = ['Fallback']) => {
+      const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+        'page.tsx': `import { useGT, type GT } from 'gt-next';\n${code}`,
+      }));
+
+      expect(
+        treeUpdates(result)
+          .map((u) => u.source)
+          .sort()
+      ).toEqual(sources);
+      expect(
+        result.warnings.filter((w) => w.includes('Could not follow this use'))
+      ).toHaveLength(1);
+    }
+  );
+
+  const field =
+    'function Field({ label = (x) => x`Fallback`, children = () => "" }: { id?: string; label?: (t: GT) => string; children?: (t: GT) => string }) {\n  return <span>{children(useGT())}{label(useGT())}</span>;\n}\n';
+  it.each([
+    [
+      'a prop that a rest pattern leaves out',
+      "const source = { id: 'x', label: (x: GT) => x`Removed` };\nconst { label, ...otherProps } = source;\nexport const field = <Field {...otherProps} />;\n",
+      ['Fallback'],
+    ],
+    [
+      'JSX children after a spread children prop',
+      'const props = { children: (x: GT) => x`Spread` };\nexport const field = (\n  <Field {...props}>\n    {(x) => x`Actual`}\n  </Field>\n);\n',
+      ['Actual', 'Fallback'],
+    ],
+    [
+      'a computed key that names the field after a spread',
+      "const key = 'label';\nconst base = { label: (x: GT) => x`Base` };\nconst props = { ...base, [key]: undefined };\nexport const field = <Field {...props} />;\n",
+      ['Fallback'],
+    ],
+  ])('extracts only what runs for %s', async (_name, code, sources) => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': `import { useGT, type GT } from 'gt-next';\n${field}${code}`,
+    }));
+
+    expect(
+      treeUpdates(result)
+        .map((u) => u.source)
+        .sort()
+    ).toEqual(sources);
+    expect(result.warnings).toEqual([]);
+  });
+
+  it('reports invalid options of a configured alias once, at the t() call', async () => {
+    const { dir, result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': withTag(nextHost, 'const tag = t();\n  return tag`Save`;'),
+    }));
+
+    const configuredLine =
+      fs
+        .readFileSync(path.join(dir, 'page.tsx'), 'utf8')
+        .split('\n')
+        .findIndex((line) => line.includes('const tag = t()')) + 1;
+    const skipped = [...result.warnings, ...result.errors];
+    expect(skipped).toHaveLength(1);
+    expect(skipped[0]).toContain(`page.tsx (${configuredLine}:`);
+  });
+
+  it('warns about a tag returned from a function whose calls it cannot follow', async () => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': [
+        "import { useGT } from 'gt-next';",
+        'export function useExported() {',
+        '  const t = useGT();',
+        '  return { t };',
+        '}',
+        'function useLocal() {',
+        '  return useGT();',
+        '}',
+        'register(useLocal);',
+        'declare function register(hook: unknown): void;',
+      ].join('\n'),
+    }));
+
+    expect(treeUpdates(result)).toEqual([]);
+    const untracked = result.warnings.filter((w) =>
+      w.includes('Could not follow this use')
+    );
+    expect(untracked.map((w) => w.match(/\((\d+):\d+\)/)?.[1])).toEqual([
+      '4',
+      '7',
+    ]);
+  });
+
+  describe('stops on recursive helpers', () => {
+    it.each([
+      [
+        'wrapping the tag on every call',
+        'function walk(value: unknown, depth: number): void {\n  if (depth) walk({ parent: value }, depth - 1);\n}',
+        'walk(t, 3);',
+      ],
+      [
+        'wrapping it in two fields on every call',
+        'function walk(value: unknown, depth: number): void {\n  if (depth) {\n    walk({ a: value }, depth - 1);\n    walk({ b: { c: value } }, depth - 1);\n  }\n}',
+        'walk(t, 3);',
+      ],
+      [
+        'wrapping it in ten fields on every call, past the step cap',
+        `function walk(value: unknown): void {\n${Array.from({ length: 10 }, (_, i) => `  walk({ f${i}: value });`).join('\n')}\n}`,
+        'walk(t);',
+      ],
+      [
+        'wrapping it in each other',
+        'function a(value: unknown, depth: number): void {\n  if (depth) b({ x: value }, depth - 1);\n}\nfunction b(value: unknown, depth: number): void {\n  if (depth) a({ y: [value] }, depth - 1);\n  if (depth) a({ y: value }, depth - 1);\n}',
+        'a(t, 3);',
+      ],
+      [
+        'returning it wrapped',
+        'function wrap(value: unknown, depth: number): unknown {\n  return depth ? wrap({ inner: value }, depth - 1) : value;\n}',
+        'wrap(t, 3);',
+      ],
+      [
+        'unwrapping it on every call',
+        'function unwrap(value: any, depth: number): void {\n  if (depth) unwrap({ next: value.next }, depth - 1);\n}',
+        'unwrap({ next: t }, 3);',
+      ],
+      [
+        'passing callbacks to themselves',
+        "function each(render: (t: GT) => string, t: GT): string {\n  return each((tr) => render(tr), t) + labels[kind](t);\n}\ndeclare const kind: 'a' | 'b';\nconst labels: Record<string, (t: GT) => string> = { a: (t) => labels.b(t), b: (t) => labels.a(t) };",
+        'each((tr) => tr`Each`, t);',
+      ],
+    ])(
+      '%s',
+      async (_name, declarations, body) => {
+        const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+          'page.tsx': withTag(
+            nextHost,
+            `${body}\n  return t\`Done\`;`,
+            declarations
+          ),
+        }));
+
+        expect(treeUpdates(result).map((u) => u.source)).toContain('Done');
+      },
+      10_000
+    );
+  });
+
+  it('warns about an object holding the tag that escapes the file', async () => {
+    const { result } = await extractProject(Libraries.GT_NEXT, () => ({
+      'page.tsx': [
+        "import { useGT, type GT } from 'gt-next';",
+        'declare function external(options: unknown): void;',
+        'declare const outside: (t: GT) => string;',
+        'export function useForm() {',
+        '  const t = useGT();',
+        '  const form = { t };',
+        '  return form;',
+        '}',
+        'export function Page() {',
+        '  const t = useGT();',
+        '  const options = { t };',
+        '  external(options);',
+        '  let labels = { a: (tr: GT) => tr`Old` };',
+        '  labels = { a: (tr: GT) => tr`New` };',
+        '  const columns = [{ label: (tr: GT) => tr`Local` }, { label: outside }];',
+        '  columns.map((column) => column.label(t));',
+        '  return labels.a(t);',
+        '}',
+      ].join('\n'),
+    }));
+
+    expect(treeUpdates(result).map((u) => u.source)).toEqual(
+      expect.arrayContaining(['Local', 'Old'])
+    );
+    const untracked = result.warnings.filter((w) =>
+      w.includes('Could not follow this use')
+    );
+    expect(untracked.map((w) => w.match(/\((\d+):\d+\)/)?.[1])).toEqual([
+      '7',
+      '12',
+      '16',
+      '17',
+    ]);
   });
 
   it("records the helper's file as the file of its messages", async () => {
@@ -2620,7 +3156,6 @@ ${
           '(Math.random() ? helpers.label : helpers.label)(t);',
           'getNavLabels(...args, t);',
           'rest(t);',
-          'destructured({ t });',
           'notAFunction(t);',
           'Translate(t);',
           'return getNavLabels(t);',
@@ -2633,7 +3168,6 @@ ${
           'declare const helpers: { label(t: GT): string };',
           'declare const args: GT[];',
           'function rest(...all: GT[]) {\n  return all[0]`Rest`;\n}',
-          'function destructured({ t }: { t: GT }) {\n  return t`Destructured`;\n}',
         ].join('\n')
       ),
       'nav.ts': nav(
@@ -2653,16 +3187,15 @@ ${
       w.includes('Could not follow this use')
     );
     expect(untracked.map((w) => w.match(/\((\d+):\d+\)/)?.[1])).toEqual([
+      '13',
+      '14',
+      '15',
       '16',
       '17',
       '18',
       '19',
       '20',
       '21',
-      '22',
-      '23',
-      '24',
-      '25',
     ]);
   });
 });

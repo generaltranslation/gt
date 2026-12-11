@@ -21,6 +21,7 @@ import { formatLocation } from './diagnostics.js';
 import type { HelperFollower } from './followHelpers.js';
 import {
   processFollowedParameters,
+  maxFollowSteps,
   processHookReference,
   processTagBinding,
 } from './followTags.js';
@@ -39,7 +40,8 @@ const traverse = traverseModule.default || traverseModule;
  * `const t = useGT()` / `const t = await getGT()` result, including const
  * aliases (`const tr = t`) and configured tags (`const save = t({ ... })`).
  * A useGT() or getGT() tag is also followed into the functions it is passed
- * to, in this file or an imported one.
+ * to, in this file or an imported one, and within a file through the objects,
+ * returns, lookup tables and callbacks that carry it.
  * Messages that are not statically analyzable are skipped with a warning, and
  * so are uses of a tag that cannot be followed.
  */
@@ -134,10 +136,11 @@ export async function extractMessageTrees(
           importedName === T_REGISTRATION_FUNCTION ||
           importedName === MSG_REGISTRATION_FUNCTION
         ) {
-          processTagBinding(binding, undefined, {
+          processTagBinding(binding, [], undefined, {
             config,
             output,
             isMsg: importedName === MSG_REGISTRATION_FUNCTION,
+            budget: { left: maxFollowSteps },
           });
         } else if (
           importedName === INLINE_TRANSLATION_HOOK ||

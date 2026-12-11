@@ -8,8 +8,12 @@ import type { ParsingConfig, ParsingOutput } from '../types.js';
 import { loadTypeScript } from '../../typeChecker.js';
 import { NonStaticMessageError, formatLocation } from './diagnostics.js';
 import {
+  bindPattern,
   followTagArgument,
+  getCallOf,
   getConfiguredTagKey,
+  getFunctionBinding,
+  getKeyName,
   unconfiguredTagKey,
   type HelperFollower,
 } from './followHelpers.js';
@@ -21,8 +25,9 @@ import type { TagOptions } from './types.js';
 
 /**
  * Where a tag's messages are written to. `follower` is set for a tag that
- * useGT() or getGT() returns, which is followed into the functions it is
- * passed to; `isMsg` also extracts literal calls, as in `msg('Save')`.
+ * useGT() or getGT() returns, which is followed through the objects, returns
+ * and functions it is passed in; `isMsg` also extracts literal calls, as in
+ * `msg('Save')`.
  */
 export type TagContext = {
   config: ParsingConfig;
@@ -33,11 +38,21 @@ export type TagContext = {
   optionsFile?: string;
   /** The `t({ ... })` call that configured the tag, where its options are reported. */
   configuredAt?: t.Node;
-  /** Bindings being processed, which `var` redeclarations can make cyclic. */
-  aliasPath?: ReadonlySet<Binding>;
+  /** Bindings and returning functions being processed, which `var` redeclarations and recursion can make cyclic. */
+  aliasPath?: ReadonlySet<Binding | t.Node>;
+  /** The function the tag entered through a parameter, whose returns go back only to the calls that passed it. */
+  enteredThrough?: t.Function;
+  /** The call in this file that passed the tag into `enteredThrough`, whose arguments its parameters hold. */
+  enteredAt?: NodePath;
+  /** Steps left for following one useGT() or getGT() tag, shared by everything it reaches, so a recursive helper stops. */
+  budget: { left: number };
 };
 
-/** Follows `const t = useGT()` / `const t = await getGT()` to the t binding. */
+/** Bounds the property path a tag is followed at, which a recursive helper can grow. */
+const maxKeys = 8;
+export const maxFollowSteps = 100_000;
+
+/** Follows the tag a useGT() or getGT() call creates, as in `const t = useGT()`. */
 export function processHookReference(
   hookRef: NodePath,
   config: ParsingConfig,
@@ -51,42 +66,16 @@ export function processHookReference(
     warnUntrackedTag(hookRef.node, config, output);
     return;
   }
-  // await getGT(), useGT() as GT, (await getGT())!
-  const created = unwrapTypeExpressions(call, true);
-  const declarator = created.parentPath;
-  // helper(useGT())
-  if (
-    declarator &&
-    followTagArgument(
-      declarator,
-      created.node,
-      undefined,
-      config.file,
-      config.file,
-      follower,
-      () => unconfiguredTagKey
-    )
-  ) {
-    return;
-  }
-  // useGT()('Hello')
-  if (declarator && warnStringCall(declarator, created.node, config, output)) {
-    return;
-  }
-  const binding =
-    declarator?.isVariableDeclarator() && t.isIdentifier(declarator.node.id)
-      ? declarator.scope.getBinding(declarator.node.id.name)
-      : undefined;
-  if (!binding) {
-    warnUntrackedTag(call.node, config, output);
-    return;
-  }
-  processTagBinding(binding, undefined, {
+  const context = {
     config,
     output,
     isMsg: false,
     follower,
-  });
+    budget: { left: maxFollowSteps },
+  };
+  if (!followTag(call, [], undefined, context)) {
+    warnUntrackedTag(call.node, config, output);
+  }
 }
 
 /**
@@ -104,22 +93,27 @@ export async function processFollowedParameters(
     next = follower.pending.shift()
   ) {
     await loadTypeScript(next.file);
-    processTagBinding(next.binding, next.options, {
+    processTagBinding(next.binding, next.keys, next.options, {
       config: { ...config, file: next.file },
       output,
       isMsg: false,
       follower,
       optionsFile: next.optionsFile,
+      enteredThrough: next.fn,
+      enteredAt: next.site,
+      budget: next.budget,
     });
   }
 }
 
 /**
- * Processes every use of a t/msg binding. `options` is set when the binding
- * is a configured tag, as in `const save = t({ context })`.
+ * Processes every use of a t/msg binding, or of a binding that holds the tag
+ * at the property path `keys`. `options` is set when the tag is configured,
+ * as in `const save = t({ context })`.
  */
 export function processTagBinding(
   binding: Binding,
+  keys: string[],
   options: TagOptions | undefined,
   context: TagContext
 ): void {
@@ -131,110 +125,175 @@ export function processTagBinding(
   }
   // Exported declarations count as references, so they warn below.
   for (const ref of binding.referencePaths) {
-    processTagReference(ref, options, { ...context, aliasPath });
+    if (!followTag(ref, keys, options, { ...context, aliasPath })) {
+      warnUntrackedTag(ref.node, config, output);
+    }
   }
 }
 
-function processTagReference(
+/**
+ * Extracts the messages of the tag that `ref` holds at `keys`. Returns false
+ * when this use cannot be followed.
+ */
+function followTag(
   ref: NodePath,
+  keys: string[],
   configuredOptions: TagOptions | undefined,
   context: TagContext
-): void {
+): boolean {
   const { config, output, isMsg, follower } = context;
   const optionsFile = context.optionsFile ?? config.file;
   const parent = ref.parentPath;
+  const optionsKey = () =>
+    getOptionsKey(
+      configuredOptions,
+      context.configuredAt ?? ref.node,
+      optionsFile,
+      context
+    );
+  const extract = (
+    tagged: NodePath<t.TaggedTemplateExpression>,
+    options: TagOptions | undefined,
+    file: string
+  ) => {
+    const tagKey = optionsKey();
+    // Invalid options were reported where the tag was configured.
+    if (tagKey === undefined) return;
+    const key = `${config.file}\0${tagged.node.start}\0${tagKey}`;
+    if (follower?.extracted.has(key)) return;
+    follower?.extracted.add(key);
+    processMessage(tagged, options, file, config, output);
+  };
   // `typeof t` in a type has no runtime use.
-  if (parent?.isTSTypeQuery()) return;
-  if (parent?.isTaggedTemplateExpression() && parent.node.tag === ref.node) {
-    // t`...`
-    processMessage(parent, configuredOptions, optionsFile, config, output);
-    return;
-  }
-  // t('Hello')
-  if (!isMsg && parent && warnStringCall(parent, ref.node, config, output)) {
-    return;
-  }
   if (
-    !configuredOptions &&
-    parent?.isCallExpression() &&
-    parent.node.callee === ref.node
+    !parent ||
+    parent.isTSTypeQuery() ||
+    keys.length > maxKeys ||
+    --context.budget.left < 0
   ) {
-    const outer = parent.parentPath;
-    if (outer?.isTaggedTemplateExpression() && outer.node.tag === parent.node) {
-      // t({ ...options })`...`
-      processMessage(outer, parent.node.arguments, config.file, config, output);
-      return;
+    return true;
+  }
+  if (!keys.length) {
+    if (parent.isTaggedTemplateExpression() && parent.node.tag === ref.node) {
+      // t`...`
+      extract(parent, configuredOptions, optionsFile);
+      return true;
     }
-    // msg('Save')
-    if (isMsg && processMsgCall(parent, config, output)) return;
-    // const save = t({ ...options }), const save = t({ ...options })!
-    const configured = unwrapTypeExpressions(parent);
-    const alias = getAliasBinding(configured.parentPath, configured.node);
-    if (alias) {
+    // t('Hello')
+    if (!isMsg && warnStringCall(parent, ref.node, config, output)) {
+      return true;
+    }
+    if (
+      !configuredOptions &&
+      parent.isCallExpression() &&
+      parent.node.callee === ref.node
+    ) {
+      const outer = parent.parentPath;
+      if (
+        outer?.isTaggedTemplateExpression() &&
+        outer.node.tag === parent.node
+      ) {
+        // t({ ...options })`...`
+        extract(outer, parent.node.arguments, config.file);
+        return true;
+      }
+      // msg('Save')
+      if (isMsg && processMsgCall(parent, config, output)) return true;
       // A configured tag is never configured again, so its aliases start a new path.
-      processTagBinding(alias, parent.node.arguments, {
+      return followTag(parent, [], parent.node.arguments, {
         ...context,
         optionsFile: config.file,
         configuredAt: parent.node,
         aliasPath: undefined,
       });
-      return;
-    }
-    // helper(t({ ...options })), helper(t({ ...options })!)
-    if (
-      follower &&
-      configured.parentPath &&
-      followTagArgument(
-        configured.parentPath,
-        configured.node,
-        parent.node.arguments,
-        config.file,
-        config.file,
-        follower,
-        () =>
-          getOptionsKey(
-            parent.node.arguments,
-            parent.node,
-            config.file,
-            context
-          )
-      )
-    ) {
-      return;
     }
   }
-  const argument = unwrapTypeExpressions(ref);
-  // const translate = t, const translate = t as GT
-  const alias = getAliasBinding(argument.parentPath, argument.node);
-  if (alias) {
-    processTagBinding(alias, configuredOptions, context);
-    return;
+  // await getGT(), t as GT, t!
+  const value = unwrapTypeExpressions(ref, true);
+  const holder = value.parentPath;
+  if (!holder) return false;
+  if (holder.isVariableDeclarator() && holder.node.init === value.node) {
+    // const translate = t, const { t } = useForm()
+    const bound = bindPattern(holder.get('id'), keys);
+    for (const [binding, rest] of bound ?? []) {
+      processTagBinding(binding, rest, configuredOptions, context);
+    }
+    return !!bound;
   }
-  // helper(t), helper(t as GT)
   if (
     follower &&
-    argument.parentPath &&
+    keys.length &&
+    (holder.isMemberExpression() || holder.isOptionalMemberExpression()) &&
+    holder.node.object === value.node
+  ) {
+    // form.t
+    const [key, ...rest] = keys;
+    return (
+      getKeyName(holder.node.property, holder.node.computed) !== key ||
+      followTag(holder, rest, configuredOptions, context)
+    );
+  }
+  if (
+    follower &&
+    holder.isObjectProperty() &&
+    holder.node.value === value.node &&
+    holder.parentPath.isObjectExpression()
+  ) {
+    // { t }, { t: useGT() }
+    const key = getKeyName(holder.node.key, holder.node.computed);
+    return (
+      key !== undefined &&
+      followTag(holder.parentPath, [key, ...keys], configuredOptions, context)
+    );
+  }
+  const returnedFrom = holder.isReturnStatement()
+    ? holder.getFunctionParent()
+    : holder.isArrowFunctionExpression() && holder.node.body === value.node
+      ? holder
+      : undefined;
+  if (follower && returnedFrom) {
+    // return t, () => ({ t })
+    return followReturn(returnedFrom, keys, configuredOptions, context);
+  }
+  // helper(t), labels[kind](t), helper({ t }), helper(t({ ...options }))
+  if (
+    follower &&
     followTagArgument(
-      argument.parentPath,
-      argument.node,
+      holder,
+      value.node,
+      keys,
       configuredOptions,
-      optionsFile,
-      config.file,
-      follower,
-      () =>
-        getOptionsKey(
-          configuredOptions,
-          context.configuredAt ?? ref.node,
-          optionsFile,
-          context
-        )
+      { ...context, follower },
+      optionsKey
     )
   ) {
-    return;
+    return true;
   }
   // useCallback(..., [t]) only lists the tag as a dependency.
-  if (isHookDependency(ref)) return;
-  warnUntrackedTag(ref.node, config, output);
+  return isHookDependency(ref);
+}
+
+/**
+ * Follows a tag that `fn` returns at `keys` to the calls of `fn` in this file.
+ * Returns false when `fn` is used other than by calling it.
+ */
+function followReturn(
+  fn: NodePath,
+  keys: string[],
+  options: TagOptions | undefined,
+  context: TagContext
+): boolean {
+  if (fn.node === context.enteredThrough) return false;
+  if (context.aliasPath?.has(fn.node)) return true;
+  const calls = getFunctionBinding(fn)?.referencePaths.map(getCallOf);
+  if (!calls?.every(Boolean)) return false;
+  const aliasPath = new Set(context.aliasPath).add(fn.node);
+  for (const call of calls) {
+    if (!followTag(call!, keys, options, { ...context, aliasPath })) {
+      warnUntrackedTag(call!.node, context.config, context.output);
+    }
+  }
+  return true;
 }
 
 /** The argument position of each React hook's dependency array. */
@@ -302,24 +361,6 @@ function getOptionsKey(
     if (!(error instanceof NonStaticMessageError)) throw error;
     reportSkippedMessage(error, file, config, output);
   }
-}
-
-/**
- * Binding of `const alias = <init>` (or `let`/`var`) when `path` is that
- * declarator; processTagBinding warns where the alias is reassigned.
- */
-function getAliasBinding(
-  path: NodePath | null | undefined,
-  init: t.Node
-): Binding | undefined {
-  if (
-    !path?.isVariableDeclarator() ||
-    path.node.init !== init ||
-    !t.isIdentifier(path.node.id)
-  ) {
-    return;
-  }
-  return path.scope.getBinding(path.node.id.name);
 }
 
 /** Warns when `path` calls `callee`, a translation function, with a string. */
