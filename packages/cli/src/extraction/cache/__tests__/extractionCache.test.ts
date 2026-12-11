@@ -25,6 +25,7 @@ import {
   changedSince,
   fromPortablePath,
   toPortablePath,
+  writtenAfter,
 } from '../cacheInputs.js';
 import {
   resolveExtractionCacheOptions,
@@ -1240,6 +1241,23 @@ describe('a file added where TypeScript or an import finds it', () => {
   });
 });
 
+describe('a file in a directory changed since its glob', () => {
+  const globbed = 1_700_000_000_126;
+  it.each([
+    ['in a later millisecond', globbed + 1.3, true],
+    ['rounded down to 10 ms, as exFAT does', 1_700_000_000_120, true],
+    ['rounded down to two seconds, as FAT does', 1_700_000_000_000, true],
+    ['gone', undefined, true],
+    ['in the millisecond of the glob', globbed + 0.4, false],
+    ['before the glob', globbed - 3.7, false],
+  ])(
+    'counts as written after it when written %s',
+    (_name, ctimeMs, written) => {
+      expect(writtenAfter(ctimeMs, globbed)).toBe(written);
+    }
+  );
+});
+
 describe('a lockfile replaced during a run', () => {
   afterEach(() => {
     delete scanHooks.after;
@@ -1286,47 +1304,60 @@ describe('a directory first globbed after the scans started', () => {
     expect(changedSince(mtimeMs, scansStarted)).toBe(changed);
   });
 
-  it('rescans a file whose import outside the project was removed and restored during its scan', async () => {
-    const rolePage = page(
-      'return <T>Signed in as <Derive>{getRole()}</Derive></T>;',
-      "import { getRole } from '../../shared/roles';"
-    );
-    const owner = "export function getRole() {\n  return 'owner';\n}\n";
-    await inProject(
-      {
-        'app/gt.d.ts': fixture['gt.d.ts']!,
-        'app/tsconfig.json': tsconfig(),
-        'shared/roles.ts': owner,
-        'shared/roles/index.ts':
-          "export function getRole() {\n  return 'member';\n}\n",
-        'app/src/derivePage.tsx': page('return t`Signed in`;'),
-      },
-      async () => {
-        process.chdir('app');
-        await run({ validate: true, cache: { write: true } });
-        fs.writeFileSync('src/derivePage.tsx', rolePage);
-        await run({ validate: true, cache: { write: true } });
-        scanHooks.before = () => fs.rmSync('../shared/roles.ts');
-        scanHooks.after = () => {
-          // File times come from the real clock, so the restore waits out the millisecond of the glob.
-          const later = Date.now() + 2;
-          while (Date.now() < later);
-          fs.writeFileSync('../shared/roles.ts', owner);
-        };
-        try {
+  it.each([
+    ['a file', false],
+    ['a symlink', true],
+  ])(
+    'rescans a file whose import outside the project, %s, was removed and restored during its scan',
+    async (_name, linked) => {
+      const rolePage = page(
+        'return <T>Signed in as <Derive>{getRole()}</Derive></T>;',
+        "import { getRole } from '../../shared/roles';"
+      );
+      const owner = "export function getRole() {\n  return 'owner';\n}\n";
+      await inProject(
+        {
+          'app/gt.d.ts': fixture['gt.d.ts']!,
+          'app/tsconfig.json': tsconfig(),
+          ...(linked
+            ? { 'shared/owner.ts': owner }
+            : { 'shared/roles.ts': owner }),
+          'shared/roles/index.ts':
+            "export function getRole() {\n  return 'member';\n}\n",
+          'app/src/derivePage.tsx': page('return t`Signed in`;'),
+        },
+        async () => {
+          const restore = () =>
+            linked
+              ? fs.symlinkSync('owner.ts', '../shared/roles.ts')
+              : fs.writeFileSync('../shared/roles.ts', owner);
+          process.chdir('app');
+          if (linked) restore();
           await run({ validate: true, cache: { write: true } });
-        } finally {
-          delete scanHooks.before;
-          delete scanHooks.after;
-        }
+          fs.writeFileSync('src/derivePage.tsx', rolePage);
+          await run({ validate: true, cache: { write: true } });
+          scanHooks.before = () => fs.rmSync('../shared/roles.ts');
+          scanHooks.after = () => {
+            // File times come from the real clock, so the restore waits out the millisecond of the glob.
+            const later = Date.now() + 2;
+            while (Date.now() < later);
+            restore();
+          };
+          try {
+            await run({ validate: true, cache: { write: true } });
+          } finally {
+            delete scanHooks.before;
+            delete scanHooks.after;
+          }
 
-        const cold = await run({ validate: true });
-        const warm = await run({ validate: true, cache: { write: true } });
-        expect(normalize(warm.result)).toEqual(normalize(cold.result));
-        expect(warm.scanned).toEqual(['src/derivePage.tsx']);
-      }
-    );
-  });
+          const cold = await run({ validate: true });
+          const warm = await run({ validate: true, cache: { write: true } });
+          expect(normalize(warm.result)).toEqual(normalize(cold.result));
+          expect(warm.scanned).toEqual(['src/derivePage.tsx']);
+        }
+      );
+    }
+  );
 });
 
 describe('a paths alias of a referenced tsconfig', () => {

@@ -437,7 +437,8 @@ export class FileSet {
           const moved = new Set(
             directories.filter((dir, index) => modifiedAt(dir) !== times[index])
           );
-          const relisted = moved.size ? list() : found;
+          if (!moved.size) return (result = false);
+          const relisted = list();
           // A directory also changes for a file that is not a candidate, as gt-lock.json is, or for one removed and restored.
           result =
             !sameList(relisted, found) ||
@@ -491,10 +492,10 @@ function directoriesOf(root: string, files: readonly string[]): string[] {
   return [...directories];
 }
 
-/** When a file was last written, renamed or created, or undefined if it is gone. */
+/** When a file, or the link that names it, was last written, renamed or created, or undefined if it is gone. */
 function createdAt(file: string): number | undefined {
   try {
-    return fs.statSync(file).ctimeMs;
+    return fs.lstatSync(file).ctimeMs;
   } catch {
     return undefined;
   }
@@ -519,11 +520,19 @@ export function changedSince(
   return mtimeMs >= time - (mtimeMs % 1000 === 0 ? 2000 : 20);
 }
 
-/** Whether a file was written after `time`, the start of a glob that found it: a file written in the same millisecond reads as found as it is. */
-function writtenAfter(ctimeMs: number | undefined, time: number): boolean {
+/**
+ * Whether a file was written after `time`, the start of a glob that found
+ * it, or may have been. A time rounded as FAT or exFAT rounds is read as
+ * `changedSince` reads one; another written in the millisecond of `time`
+ * reads as found as it is.
+ */
+export function writtenAfter(
+  ctimeMs: number | undefined,
+  time: number
+): boolean {
   if (ctimeMs === undefined) return true;
-  return ctimeMs % 1000 === 0
-    ? ctimeMs >= time - 2000
+  return ctimeMs % 10 === 0
+    ? changedSince(ctimeMs, time)
     : Math.floor(ctimeMs) > time;
 }
 
