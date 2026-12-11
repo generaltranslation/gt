@@ -106,45 +106,42 @@ export function fromLegacyJsx(children: unknown): unknown {
   );
 }
 
-/** Adds `value` under `key`, or null when the key already stands for another value. */
-function addUnique<T>(map: Map<string, T | null>, key: string, value: T): void {
-  const other = map.get(key);
-  map.set(
-    key,
-    other === undefined || isDeepStrictEqual(other, value) ? value : null
-  );
+/** The one of `variables` that `matches`, or undefined when none or several do. */
+function only(variables: Node[], matches: (variable: Node) => boolean) {
+  const found = variables.filter(matches);
+  return found.length === 1 ? found[0] : undefined;
 }
 
 /**
  * A legacy translation as samsara writes it, with each variable replaced by
  * the source variable it stood for, as samsara writes that. A variable binds
- * within the branching elements around it, by its id when the source variable
- * there has its name, else by its name, as the legacy renderer found it.
- * Undefined when a variable stands for no source variable, or for two.
+ * within the branching elements around it, by its name and id together, else
+ * by its name, as the legacy renderer found it, else by its id. Undefined
+ * when a variable stands for no source variable, or for several.
  */
 export function carryLegacyJsxTranslation(
   translation: unknown,
   legacySource: unknown
 ): JsxChildren | undefined {
-  const byName = new Map<string, Node | null>();
-  const byId = new Map<string, Node | null>();
+  const scopes = new Map<string, Node[]>();
   mapJsx(legacySource, (node, scope) => {
     if (!isVariable(node)) return node;
-    if (typeof node.k === 'string')
-      addUnique(byName, `${scope}|${node.k}`, node);
-    if (typeof node.i === 'number') addUnique(byId, `${scope}|${node.i}`, node);
+    const variables = scopes.get(scope) ?? [];
+    // A variable in several branches is one variable.
+    if (!variables.some((variable) => isDeepStrictEqual(variable, node))) {
+      variables.push(node);
+    }
+    scopes.set(scope, variables);
     return node;
   });
   return mapJsx(translation, (node, scope) => {
     if (!isVariable(node)) return fromLegacyBranch(node);
-    const sameId =
-      typeof node.i === 'number' ? byId.get(`${scope}|${node.i}`) : undefined;
+    const variables = scopes.get(scope) ?? [];
     const variable =
-      typeof node.k !== 'string'
-        ? sameId
-        : sameId?.k === node.k
-          ? sameId
-          : byName.get(`${scope}|${node.k}`);
-    return variable ? fromLegacyVariable(variable) : undefined;
+      typeof node.k === 'string'
+        ? (only(variables, ({ k, i }) => k === node.k && i === node.i) ??
+          only(variables, ({ k }) => k === node.k))
+        : only(variables, ({ i }) => i === node.i);
+    return variable && fromLegacyVariable(variable);
   }) as JsxChildren | undefined;
 }

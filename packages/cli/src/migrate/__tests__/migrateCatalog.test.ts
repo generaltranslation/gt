@@ -1010,6 +1010,30 @@ describe('migrateCatalog on <T>', () => {
     ]);
   });
 
+  it('binds a variable by its name and id together when each alone stands for two', () => {
+    const item = { i: 2, k: 'item', v: 'v' };
+    const plural = (other: unknown[]) => ({
+      t: 'Plural',
+      i: 1,
+      d: { t: 'p', b: { one: ['One ', item], other } },
+    });
+    const current = plural([
+      { i: 2, v: 'n' },
+      ' ',
+      { i: 3, k: 'item', v: 'v' },
+    ]);
+    const { hash, migration } = migrateJsx(
+      current,
+      plural([
+        { i: 2, k: '_gt_n_2', v: 'n' },
+        ' ',
+        { i: 3, k: 'item', v: 'v' },
+      ]),
+      plural([{ i: 2, k: '_gt_n_2', v: 'n' }, ' ', { i: 3, k: 'item', v: 'v' }])
+    );
+    expect(migration.locales.fr.translations).toEqual({ [hash]: current });
+  });
+
   it('keeps a name the author chose that starts with _gt_', () => {
     const current = [
       { i: 1, k: '_gt_user', v: 'v' },
