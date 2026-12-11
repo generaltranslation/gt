@@ -492,10 +492,13 @@ function directoriesOf(root: string, files: readonly string[]): string[] {
   return [...directories];
 }
 
-/** When a file, or the link that names it, was last written, renamed or created, or undefined if it is gone. */
+/** When a file, or the link that names it, was last written, renamed or created, or undefined if it or its target is gone. */
 function createdAt(file: string): number | undefined {
   try {
-    return fs.lstatSync(file).ctimeMs;
+    const entry = fs.lstatSync(file);
+    return entry.isSymbolicLink()
+      ? Math.max(entry.ctimeMs, fs.statSync(file).ctimeMs)
+      : entry.ctimeMs;
   } catch {
     return undefined;
   }

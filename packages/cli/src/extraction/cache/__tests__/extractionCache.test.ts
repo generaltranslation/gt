@@ -1305,11 +1305,17 @@ describe('a directory first globbed after the scans started', () => {
   });
 
   it.each([
-    ['a file', false],
-    ['a symlink', true],
-  ])(
+    ['a file', 'file'],
+    ['a symlink', 'link'],
+    ['the target of a symlink', 'target'],
+  ] as const)(
     'rescans a file whose import outside the project, %s, was removed and restored during its scan',
-    async (_name, linked) => {
+    async (_name, removed) => {
+      const linked = removed !== 'file';
+      const target =
+        removed === 'target'
+          ? '../shared/owner.generated'
+          : '../shared/roles.ts';
       const rolePage = page(
         'return <T>Signed in as <Derive>{getRole()}</Derive></T>;',
         "import { getRole } from '../../shared/roles';"
@@ -1320,23 +1326,23 @@ describe('a directory first globbed after the scans started', () => {
           'app/gt.d.ts': fixture['gt.d.ts']!,
           'app/tsconfig.json': tsconfig(),
           ...(linked
-            ? { 'shared/owner.ts': owner }
+            ? { 'shared/owner.generated': owner }
             : { 'shared/roles.ts': owner }),
           'shared/roles/index.ts':
             "export function getRole() {\n  return 'member';\n}\n",
           'app/src/derivePage.tsx': page('return t`Signed in`;'),
         },
         async () => {
+          const link = () =>
+            fs.symlinkSync('owner.generated', '../shared/roles.ts');
           const restore = () =>
-            linked
-              ? fs.symlinkSync('owner.ts', '../shared/roles.ts')
-              : fs.writeFileSync('../shared/roles.ts', owner);
+            removed === 'link' ? link() : fs.writeFileSync(target, owner);
           process.chdir('app');
-          if (linked) restore();
+          if (linked) link();
           await run({ validate: true, cache: { write: true } });
           fs.writeFileSync('src/derivePage.tsx', rolePage);
           await run({ validate: true, cache: { write: true } });
-          scanHooks.before = () => fs.rmSync('../shared/roles.ts');
+          scanHooks.before = () => fs.rmSync(target);
           scanHooks.after = () => {
             // File times come from the real clock, so the restore waits out the millisecond of the glob.
             const later = Date.now() + 2;
