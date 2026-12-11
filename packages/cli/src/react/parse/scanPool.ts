@@ -41,6 +41,13 @@ const MB = 1024 * 1024;
  */
 const THREAD_HEAP_MB = 512;
 
+/**
+ * The young generation a scan thread may grow to, in MB. Without a limit it
+ * follows the host's memory, 192 MB on a 128 GB host, and fills with syntax
+ * trees that are garbage one file later.
+ */
+const THREAD_YOUNG_MB = 16;
+
 /** What a thread is planned to take in all, about: its heap, the parser's buffers, native memory. */
 const THREAD_MEMORY = (THREAD_HEAP_MB + 256) * MB;
 
@@ -139,7 +146,10 @@ export async function scanFilesInThreads(
       try {
         worker = new Worker(workerUrl, {
           workerData,
-          resourceLimits: { maxOldGenerationSizeMb: heapMb },
+          resourceLimits: {
+            maxOldGenerationSizeMb: heapMb,
+            maxYoungGenerationSizeMb: THREAD_YOUNG_MB,
+          },
         });
       } catch {
         // Threads cannot start here, e.g. under Node's permission model.
