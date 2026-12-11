@@ -93,6 +93,8 @@ function counterpartValue(
     } else if (isRecord(node) && isRecord(other)) {
       node = node[segment];
       if (!Object.hasOwn(other, segment)) {
+        // Sanity's shallow set leaves omitted top-level fields intact.
+        if (other === counterpart) return undefined;
         if (!created || !isRecord(node) || segment === '__proto__')
           return undefined;
         other[segment] =

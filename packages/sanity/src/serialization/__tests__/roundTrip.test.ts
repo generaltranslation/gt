@@ -330,7 +330,7 @@ describe('field rules on re-import', () => {
   }
 
   test.each(['getIgnoreFields', 'getSkipFields'] as const)(
-    '%s restores only the matched asset and its missing wrapper on surviving blocks',
+    '%s restores missing image wrappers only inside fields being replaced',
     async (option) => {
       vi.spyOn(pluginConfig, option).mockReturnValue([
         { fields: [{ property: '$..asset', type: 'reference' }] },
@@ -343,12 +343,14 @@ describe('field rules on re-import', () => {
       const { set } = await reimport(
         { sections: [section] },
         {
+          hero: { ...image, alt: 'Photo locale', crop: { top: 0.2 } },
           sections: [
             { ...section, _key: 'removed', image },
             { ...section, image: { ...image, alt: 'stale' } },
           ],
         }
       );
+      expect(set).not.toHaveProperty('hero');
       expect(set.sections).toEqual([
         { ...section, content: MARKER + 'Hello', image },
       ]);
