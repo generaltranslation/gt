@@ -9,7 +9,8 @@ import type {
 import { initializeGTClient } from './setup/initGT.client';
 initializeGTClient();
 
-export { GTProvider, type GTProviderProps } from 'gt-react/compat';
+export { GTProvider } from './compat/SeededGTProvider';
+export type { GTProviderProps } from 'gt-react/compat';
 
 export type { WithGTServerSideProps, WithGTStaticProps } from './compat/pages';
 // Declared and not exported, as in the root entry.
