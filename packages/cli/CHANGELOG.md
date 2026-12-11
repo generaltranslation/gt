@@ -1,5 +1,11 @@
 # gtx-cli
 
+## 2.29.1
+
+### Patch Changes
+
+- [#3279](https://github.com/generaltranslation/gt/pull/3279) [`289b5c0`](https://github.com/generaltranslation/gt/commit/289b5c0e35da0edae959f6b59394aea8a81c7094) Thanks [@kevinwu98](https://github.com/kevinwu98)! - `gt translate` and `gt download` now exit with code 1 when any locale fails to translate, times out or is missing from the download, so CI no longer treats a partial run as a success. Completed translations are still downloaded, and translations awaiting review approval are still skipped without failing.
+
 ## 2.29.0
 
 ### Minor Changes
