@@ -5,6 +5,8 @@ import wireFormatCases from '../../../../test-fixtures/message-tree-wire-format.
 import parityCases from '../../../../test-fixtures/tagged-template-hashes.json';
 import fs from 'node:fs';
 import {
+  CALLBACK_CASES,
+  CALLBACK_HEADER,
   compareWithRust,
   curatedSamples,
   FIXTURE,
@@ -341,6 +343,28 @@ describe('taggedTemplateHashInjectionPass', () => {
     const output = await compile('t`Hi ${{ _gt_user }}`;\nt`Save`;');
     expect(injectedHashes(output)).toEqual([
       hashSource({ source: 'Save', dataFormat: 'MESSAGE_TREE' }),
+    ]);
+  });
+
+  it.each(CALLBACK_CASES)(
+    'follows a t passed to a function of its file only where every call passes one: %s',
+    (_, body, hashed) => {
+      const { templates } = runBabel(`${CALLBACK_HEADER}${body}\n`);
+      expect(templates.map((template) => template.hash !== null)).toEqual(
+        hashed
+      );
+    }
+  );
+
+  it('maps arguments past an erased `this` parameter', async () => {
+    const output = await compile(
+      'function format(this: void, raw: any, tr: any) { return [raw`Raw`, tr`Tr`]; }\n' +
+        'export function C() { const t = useGT(); return format(String.raw, t); }',
+      undefined,
+      HOOK_HELPERS
+    );
+    expect(injectedHashes(output)).toEqual([
+      hashSource({ source: 'Tr', dataFormat: 'MESSAGE_TREE' }),
     ]);
   });
 

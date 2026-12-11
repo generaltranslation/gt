@@ -1,8 +1,16 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -27,6 +35,8 @@ const ORDERS_LAYOUT_T = '7e80559c41c7a4bf';
 const USE_GT = 'dcec2ca4a53c4f6c';
 const ORDERS_USE_GT = '93b72f7a2f8eaa28';
 const ORDERS_SAVE = '3638c6269a914b05';
+// Built by a callback in the same file as the useGT() whose t it is passed.
+const ORDERS_PACKED = '979b1a54c88b455f';
 const SHARED_USE_GT = '1b4b6064dabee028';
 const ORDERS_SERVER_USE_GT = '3605bcd087c0fb6c';
 // Hashed in the orders page, and built at runtime by a t passed to a client
@@ -238,6 +248,7 @@ check(
     USE_GT,
     ORDERS_USE_GT,
     ORDERS_SAVE,
+    ORDERS_PACKED,
     SHARED_USE_GT,
     ORDERS_SERVER_USE_GT,
     SHIPPED,
@@ -245,6 +256,30 @@ check(
     RETURNED,
     GET_GT,
   ].every((hash) => hash in catalog)
+);
+// A message the compiler hashes but the CLI does not extract renders untranslated.
+const generated = mkdtempSync(join(tmpdir(), 'gt-generate-'));
+const output = join(generated, '[locale].json');
+writeFileSync(
+  join(generated, 'gt.config.json'),
+  JSON.stringify({
+    defaultLocale: 'en',
+    src: ['app', 'static-route'].map((dir) => `${dir}/**/*.{js,jsx,ts,tsx}`),
+    files: { gt: { output } },
+  })
+);
+execFileSync(
+  join(root, 'node_modules/.bin/gt'),
+  ['generate', '-c', join(generated, 'gt.config.json'), '--omit-config-ids'],
+  { cwd: root, stdio: 'ignore' }
+);
+const extracted = JSON.parse(readFileSync(join(generated, 'en.json'), 'utf8'));
+rmSync(generated, { recursive: true });
+const unextracted = Object.keys(catalog).filter((hash) => !(hash in extracted));
+check(
+  'the CLI extracts every message the catalog translates',
+  unextracted.length === 0,
+  unextracted.join(', ')
 );
 if (failed) process.exit(1);
 
@@ -318,6 +353,7 @@ try {
         SHARED_T,
         ORDERS_USE_GT,
         ORDERS_SAVE,
+        ORDERS_PACKED,
         SHARED_USE_GT,
         ORDERS_SERVER_USE_GT,
         SHIPPED,
@@ -329,7 +365,12 @@ try {
     const serverOnly = split
       ? [SERVER_T, ORDERS_SERVER_T, ORDERS_SERVER_USE_GT, GET_GT]
       : [];
-    const ordersOwn = [ORDERS_CLIENT_T, ORDERS_USE_GT, ORDERS_SAVE];
+    const ordersOwn = [
+      ORDERS_CLIENT_T,
+      ORDERS_USE_GT,
+      ORDERS_SAVE,
+      ORDERS_PACKED,
+    ];
     check(
       `${name}: / sends ${
         !split

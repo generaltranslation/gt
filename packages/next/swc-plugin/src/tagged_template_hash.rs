@@ -1,24 +1,70 @@
 use crate::ast::js_number_to_string as js_number;
 use crate::hash::JsxHasher;
-use std::{cell::Cell, collections::HashMap};
+use std::{
+  cell::{Cell, RefCell},
+  collections::HashMap,
+};
+use swc_core::atoms::Atom;
 use swc_core::common::{util::take::Take, Mark, SyntaxContext, DUMMY_SP};
 use swc_core::ecma::ast::*;
 use swc_core::ecma::visit::{Visit, VisitMut, VisitMutWith, VisitWith};
 
-// Port of the compiler's injectTaggedTemplateHash for `msg` and `const t =
-// useGT()` / `getGT()`; a template it cannot hash exactly as Babel does is left
-// to the runtime.
+// Port of the compiler's injectTaggedTemplateHash for `msg`, `const t =
+// useGT()` / `getGT()` and a parameter each call in the file passes such a `t`;
+// a template it cannot hash exactly as Babel does is left to the runtime.
 
 const SOURCES: [&str; 3] = ["gt-next", "gt-next/server", "gt-i18n"];
 const HELPERS: [&str; 11] = [
   "useGT", "getGT", "msg", "plural", "ordinal", "select", "num", "date", "time", "part", "n",
 ];
 
+#[derive(Default)]
 struct Scan {
   unresolved: SyntaxContext,
   imports: HashMap<Id, &'static str>,
   hooks: Vec<(Id, Id)>,
   count: Cell<usize>,
+  /// Every occurrence of each name, and each binding or assignment of it.
+  seen: HashMap<Id, usize>,
+  bound: HashMap<Id, usize>,
+  /// The occurrences of a name that a call site analysis can read.
+  uses: HashMap<Id, Vec<Use>>,
+  params: HashMap<Id, (usize, usize)>,
+  functions: Vec<Function>,
+  /// The keys of each object literal a name holds, and whether in an array.
+  objects: HashMap<Id, (Vec<Vec<Atom>>, bool)>,
+  eval: bool,
+  /// Settled answers of receives_t, by parameter.
+  proven_t: RefCell<HashMap<Id, bool>>,
+}
+
+/// The parameters receives_t is proving or has assumed, in visit order, and the
+/// earliest of them an open proof assumes holds a `t`.
+#[derive(Default)]
+struct Proof {
+  pending: Vec<Id>,
+  low: usize,
+}
+
+/// How a function is reached: by its name, or by a key of an object literal.
+enum Function {
+  Named(Id),
+  Key(Id, Atom),
+}
+
+enum Use {
+  Call(Vec<Option<Id>>),
+  /// `x.key`, called with its arguments, or `x.map((item) => …)` with its item.
+  Member(Atom, Option<Vec<Option<Id>>>, Option<Id>),
+}
+
+impl Use {
+  fn arg(&self, index: usize) -> Option<&Id> {
+    match self {
+      Use::Call(args) | Use::Member(_, Some(args), _) => args.get(index)?.as_ref(),
+      _ => None,
+    }
+  }
 }
 
 enum Node {
@@ -42,9 +88,7 @@ pub fn inject_tagged_template_hashes(program: &mut Program, unresolved_mark: Mar
   }
   let mut scan = Scan {
     unresolved: SyntaxContext::empty().apply_mark(unresolved_mark),
-    imports: HashMap::new(),
-    hooks: Vec::new(),
-    count: Cell::new(0),
+    ..Default::default()
   };
   program.visit_with(&mut scan);
   let hooks = std::mem::take(&mut scan.hooks);
@@ -74,6 +118,44 @@ fn ident(expr: &Expr) -> Option<&Ident> {
 
 fn callee(call: &CallExpr) -> Option<&Ident> {
   ident(call.callee.as_expr()?)
+}
+
+fn ident_args(args: &[ExprOrSpread]) -> Vec<Option<Id>> {
+  let plain = args.iter().take_while(|arg| arg.spread.is_none());
+  plain
+    .map(|arg| ident(&arg.expr).map(Ident::to_id))
+    .collect()
+}
+
+fn member(expr: &Expr) -> Option<(&Ident, &Atom)> {
+  let member = expr.unwrap_parens().as_member()?;
+  Some((ident(&member.obj)?, &member.prop.as_ident()?.sym))
+}
+
+fn static_key(key: &PropName) -> Option<Atom> {
+  match key {
+    PropName::Ident(id) => Some(id.sym.clone()),
+    PropName::Str(s) => Some(s.value.as_str()?.into()),
+    _ => None,
+  }
+}
+
+/// The keys and values of an object literal whose values cannot read `this`,
+/// which a call by key would set to the object.
+fn this_free_props(expr: &Expr) -> Option<Vec<(Atom, &Expr)>> {
+  let props = &expr.unwrap_parens().as_object()?.props;
+  props
+    .iter()
+    .map(|prop| {
+      let kv = prop.as_prop()?.as_key_value()?;
+      match kv.value.unwrap_parens() {
+        Expr::Lit(_) | Expr::Tpl(_) | Expr::Arrow(_) | Expr::JSXElement(_) => {
+          Some((static_key(&kv.key)?, &*kv.value))
+        }
+        _ => None,
+      }
+    })
+    .collect()
 }
 
 fn plain_args(args: &[ExprOrSpread]) -> Option<Vec<&Expr>> {
@@ -193,6 +275,149 @@ impl Scan {
     self.imports.get(&id.to_id()).copied()
   }
 
+  /// Whether a parameter only ever holds a `t`: its function is called only in
+  /// this file, and each call passes a `t` in its place. A recursive call may
+  /// pass a parameter still being proven; each group of parameters that assume
+  /// one another is settled together, as in Tarjan's algorithm.
+  fn receives_t(&self, id: &Id, proof: &mut Proof) -> bool {
+    if self.imports.get(id) == Some(&"t") {
+      return true;
+    }
+    let Some(&(function, index)) = self.params.get(id) else {
+      return false;
+    };
+    if self.eval || self.bound.get(id) != Some(&1) {
+      return false;
+    }
+    if let Some(&settled) = self.proven_t.borrow().get(id) {
+      return settled;
+    }
+    if let Some(open) = proof.pending.iter().position(|p| p == id) {
+      proof.low = proof.low.min(open);
+      return true;
+    }
+    let at = proof.pending.len();
+    proof.pending.push(id.clone());
+    let outer = std::mem::replace(&mut proof.low, at);
+    let passed = self
+      .call_sites(&self.functions[function])
+      .is_some_and(|sites| {
+        !sites.is_empty()
+          && sites.iter().all(|site| {
+            site
+              .arg(index)
+              .is_some_and(|arg| self.receives_t(arg, proof))
+          })
+      });
+    if proof.low == at {
+      let mut proven = self.proven_t.borrow_mut();
+      proven.extend(proof.pending.drain(at..).map(|done| (done, passed)));
+    }
+    proof.low = proof.low.min(outer);
+    passed
+  }
+
+  /// Each use of a name, when every occurrence besides its declaration is one.
+  fn uses_only(&self, id: &Id) -> Option<&[Use]> {
+    let uses = self.uses.get(id).map_or(&[][..], Vec::as_slice);
+    (self.seen.get(id) == Some(&(uses.len() + 1))).then_some(uses)
+  }
+
+  /// Every call of a function, or None when it may be reached another way.
+  fn call_sites(&self, function: &Function) -> Option<Vec<&Use>> {
+    let (holder, key) = match function {
+      Function::Named(id) => {
+        let uses = self.uses_only(id)?;
+        let calls = uses.iter().all(|u| matches!(u, Use::Call(_)));
+        return calls.then(|| uses.iter().collect());
+      }
+      Function::Key(holder, key) => (holder, key),
+    };
+    let (keys, array) = self.objects.get(holder)?;
+    let mut holders = vec![holder.clone()];
+    if *array {
+      holders = self
+        .uses_only(holder)?
+        .iter()
+        .map(|u| match u {
+          Use::Member(name, _, Some(item)) if name == "map" || name == "forEach" => {
+            Some(item.clone())
+          }
+          _ => None,
+        })
+        .collect::<Option<_>>()?;
+    }
+    let mut sites = Vec::new();
+    for holder in &holders {
+      for site in self.uses_only(holder)? {
+        let Use::Member(name, call, _) = site else {
+          return None;
+        };
+        if keys.iter().any(|k| !k.contains(name)) || (name == key && call.is_none()) {
+          return None;
+        }
+        if name == key {
+          sites.push(site);
+        }
+      }
+    }
+    Some(sites)
+  }
+
+  fn add_use(&mut self, id: &Ident, site: Use) {
+    self.uses.entry(id.to_id()).or_default().push(site);
+  }
+
+  fn add_function<'a>(&mut self, function: Function, params: impl Iterator<Item = &'a Pat>) {
+    let index = self.functions.len();
+    self.functions.push(function);
+    // TypeScript erases a `this` parameter, so it takes no argument.
+    let mut params = params.peekable();
+    params.next_if(|pat| pat.as_ident().is_some_and(|id| id.sym == "this"));
+    for (i, pat) in params.enumerate() {
+      if let Pat::Ident(id) = pat {
+        self.params.insert(id.to_id(), (index, i));
+      }
+    }
+  }
+
+  fn add_declared(&mut self, id: &Ident, init: &Expr) {
+    let named = Function::Named(id.to_id());
+    let (objects, array): (Vec<&Expr>, bool) = match init.unwrap_parens() {
+      Expr::Arrow(arrow) => return self.add_function(named, arrow.params.iter()),
+      Expr::Fn(f) if f.ident.is_none() => {
+        return self.add_function(named, f.function.params.iter().map(|p| &p.pat))
+      }
+      Expr::Array(array) => {
+        let elems = array
+          .elems
+          .iter()
+          .map(|e| Some(&*e.as_ref().filter(|e| e.spread.is_none())?.expr));
+        let Some(elems) = elems.collect() else {
+          return;
+        };
+        (elems, true)
+      }
+      object => (vec![object], false),
+    };
+    let Some(objects) = objects
+      .into_iter()
+      .map(this_free_props)
+      .collect::<Option<Vec<_>>>()
+    else {
+      return;
+    };
+    for (key, value) in objects.iter().flatten() {
+      if let Expr::Arrow(arrow) = value.unwrap_parens() {
+        self.add_function(Function::Key(id.to_id(), key.clone()), arrow.params.iter());
+      }
+    }
+    let keys = objects
+      .iter()
+      .map(|props| props.iter().map(|(key, _)| key.clone()).collect());
+    self.objects.insert(id.to_id(), (keys.collect(), array));
+  }
+
   /// The hash of a template, and whether its tag is a `t` whose holes add no
   /// text before the first value: a `part` hole could.
   fn hash(&self, template: &TaggedTpl) -> Option<(String, bool)> {
@@ -200,7 +425,13 @@ impl Scan {
       Expr::Call(call) => (callee(call)?, Some(plain_args(&call.args)?)),
       tag => (tag.as_ident()?, None),
     };
-    let is_t = match self.helper(tag)? {
+    let kind = self.helper(tag);
+    let kind = kind.or_else(|| {
+      self
+        .receives_t(&tag.to_id(), &mut Proof::default())
+        .then_some("t")
+    });
+    let is_t = match kind? {
       "t" => !template
         .tpl
         .exprs
@@ -405,13 +636,90 @@ impl Visit for Scan {
     }
   }
 
+  fn visit_ident(&mut self, id: &Ident) {
+    *self.seen.entry(id.to_id()).or_default() += 1;
+    self.eval |= id.sym == "eval" && id.ctxt == self.unresolved;
+  }
+
+  fn visit_binding_ident(&mut self, id: &BindingIdent) {
+    *self.bound.entry(id.to_id()).or_default() += 1;
+    id.visit_children_with(self);
+  }
+
+  fn visit_update_expr(&mut self, update: &UpdateExpr) {
+    if let Some(id) = ident(&update.arg) {
+      *self.bound.entry(id.to_id()).or_default() += 1;
+    }
+    update.visit_children_with(self);
+  }
+
+  fn visit_fn_decl(&mut self, decl: &FnDecl) {
+    *self.bound.entry(decl.ident.to_id()).or_default() += 1;
+    let params = decl.function.params.iter().map(|p| &p.pat);
+    self.add_function(Function::Named(decl.ident.to_id()), params);
+    decl.visit_children_with(self);
+  }
+
+  // An export is one more occurrence, which no call site analysis reads.
+  fn visit_export_decl(&mut self, export: &ExportDecl) {
+    let names: Vec<&Ident> = match &export.decl {
+      Decl::Fn(f) => vec![&f.ident],
+      Decl::Var(var) => var
+        .decls
+        .iter()
+        .filter_map(|d| Some(&d.name.as_ident()?.id))
+        .collect(),
+      _ => vec![],
+    };
+    names.into_iter().for_each(|id| self.visit_ident(id));
+    export.visit_children_with(self);
+  }
+
+  fn visit_call_expr(&mut self, call: &CallExpr) {
+    if let Some(callee) = call.callee.as_expr() {
+      if let Some(id) = ident(callee) {
+        self.add_use(id, Use::Call(ident_args(&call.args)));
+      } else if let Some((holder, name)) = member(callee) {
+        let item = match call.args.as_slice() {
+          [ExprOrSpread { spread: None, expr }] => expr
+            .unwrap_parens()
+            .as_arrow()
+            .filter(|arrow| arrow.params.len() <= 2)
+            .and_then(|arrow| Some(arrow.params.first()?.as_ident()?.to_id())),
+          _ => None,
+        };
+        self.add_use(
+          holder,
+          Use::Member(name.clone(), Some(ident_args(&call.args)), item),
+        );
+      }
+    }
+    for arg in call.args.iter().filter(|arg| arg.spread.is_none()) {
+      if let Some((holder, name)) = member(&arg.expr) {
+        self.add_use(holder, Use::Member(name.clone(), None, None));
+      }
+    }
+    call.visit_children_with(self);
+  }
+
+  fn visit_jsx_expr_container(&mut self, container: &JSXExprContainer) {
+    if let JSXExpr::Expr(expr) = &container.expr {
+      if let Some((holder, name)) = member(expr) {
+        self.add_use(holder, Use::Member(name.clone(), None, None));
+      }
+    }
+    container.visit_children_with(self);
+  }
+
   fn visit_var_decl(&mut self, decl: &VarDecl) {
     for declarator in &decl.decls {
-      let (Pat::Ident(id), VarDeclKind::Const, Some(init)) =
-        (&declarator.name, decl.kind, &declarator.init)
-      else {
+      let (Pat::Ident(id), Some(init)) = (&declarator.name, &declarator.init) else {
         continue;
       };
+      self.add_declared(id, init);
+      if decl.kind != VarDeclKind::Const {
+        continue;
+      }
       let init = init.unwrap_parens();
       let init = init.as_await_expr().map_or(init, |a| a.arg.unwrap_parens());
       if let Some(hook) = init.as_call().and_then(callee) {

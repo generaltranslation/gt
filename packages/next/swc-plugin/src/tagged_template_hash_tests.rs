@@ -147,6 +147,24 @@ fn marks_only_a_t_whose_head_starts_its_message() {
   );
 }
 
+/// A t that every call of a function in its file passes is marked as the t it is; the
+/// compiler's CALLBACK_CASES, in the parity corpus, cover each shape against Babel.
+#[test]
+fn marks_a_t_passed_to_a_function_of_its_file() {
+  assert_output(
+    "import { useGT } from 'gt-next';\nconst labels = { packed: (t) => t`Packed today` };\nfunction C() { const t = useGT(); return labels.packed(t); }",
+    "import { useGT } from 'gt-next';\nconst labels = { packed: (t) => t({ $_hash: \"979b1a54c88b455f\", $_t: 1 })`Packed today` };\nfunction C() { const t = useGT(); return labels.packed(t); }",
+  );
+}
+
+#[test]
+fn maps_arguments_past_an_erased_this_parameter() {
+  check(
+    "import { useGT } from 'gt-next';\nfunction format(this: void, raw: any, tr: any) { return [raw`Raw`, tr`Tr`]; }\nexport function C() { const t = useGT(); return format(String.raw, t); }",
+    &[None, Some("f9dc5cbef2c29878")],
+  );
+}
+
 /// The shared wire-format fixtures, as the compiler's fixture parity test runs them.
 #[test]
 fn wire_format_fixtures() {
