@@ -14,6 +14,7 @@ import { parse } from '@babel/parser';
 import fs from 'node:fs';
 import {
   warnFunctionNotFoundSync,
+  sourceParseErrorSync,
   warnDeriveFunctionNoResultsSync,
   warnDeriveFunctionNotWrappedSync,
 } from '../../../../../console/index.js';
@@ -816,13 +817,7 @@ function resolveFunctionInFile(
     });
   } catch (error) {
     // File read or parse error - return null
-    errors.push(
-      warnDeriveFunctionNoResultsSync(
-        filePath,
-        functionName,
-        'file read/parse error: ' + error
-      )
-    );
+    errors.push(sourceParseErrorSync(filePath, error));
     recordUnreadFile(filePath);
     result = null;
   }

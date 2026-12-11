@@ -8,7 +8,7 @@ import { getSourceParserPlugins } from './sourceParserPlugins.js';
 import { parse } from '@babel/parser';
 import fs from 'node:fs';
 import {
-  warnDeriveFunctionNoResultsSync,
+  sourceParseErrorSync,
   warnFunctionNotFoundSync,
   warnDeriveNonConstVariableSync,
   warnDeriveUnresolvableValueSync,
@@ -1589,13 +1589,7 @@ function resolveFunctionInFile(
     });
   } catch (error) {
     // File read or parse error - return null
-    warnings.add(
-      warnDeriveFunctionNoResultsSync(
-        filePath,
-        functionName,
-        'file read/parse error: ' + error
-      )
-    );
+    warnings.add(sourceParseErrorSync(filePath, error));
     recordUnreadFile(filePath);
     result = null;
   }

@@ -113,10 +113,7 @@ export async function scanFiles(
       // can parse some files whose scopes it cannot build.
       pathsAndAliases = getPathsAndAliases(ast, pkgs);
     } catch (error) {
-      const loc = (error as { loc?: { line: number; column: number } })?.loc;
-      (validate ? errors : parseErrors).push(
-        sourceParseErrorSync(file, error, loc && `${loc.line}:${loc.column}`)
-      );
+      (validate ? errors : parseErrors).push(sourceParseErrorSync(file, error));
       skippedFiles.push(file);
       continue;
     }
