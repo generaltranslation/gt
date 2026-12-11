@@ -981,6 +981,35 @@ describe('migrateCatalog on <T>', () => {
     }
   );
 
+  it('binds a name two variables share by their ids', () => {
+    const current = [
+      { t: 'p', i: 1, c: ['Hi ', { i: 2, k: 'name', v: 'v' }] },
+      {
+        t: 'p',
+        i: 3,
+        c: ['Bye ', { i: 4, k: 'name', v: 'v' }, { i: 5, v: 'n' }],
+      },
+    ];
+    const legacy = structuredClone(current);
+    legacy[1]!.c[2] = { i: 5, k: '_gt_n_5', v: 'n' };
+    const { hash, migration } = migrateJsx(current, legacy, [
+      { t: 'p', i: 1, c: ['Salut ', { i: 2, k: 'name', v: 'v' }] },
+      {
+        t: 'p',
+        i: 3,
+        c: [
+          'Au revoir ',
+          { i: 4, k: 'name', v: 'v' },
+          { i: 5, k: '_gt_n_5', v: 'n' },
+        ],
+      },
+    ]);
+    expect(migration.locales.fr.translations[hash]).toEqual([
+      { t: 'p', i: 1, c: ['Salut ', current[0]!.c[1]] },
+      { t: 'p', i: 3, c: ['Au revoir ', current[1]!.c[1], current[1]!.c[2]] },
+    ]);
+  });
+
   it('keeps a name the author chose that starts with _gt_', () => {
     const current = [
       { i: 1, k: '_gt_user', v: 'v' },
