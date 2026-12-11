@@ -26,7 +26,7 @@ export type SourceCodeOptions = {
   blockSize?: number;
 };
 
-/** For each message that is used, the source code around its usages. */
+/** @internal For each message that is used, the source code around its usages. */
 export function sourceCodeByMessage(
   sourceFiles: readonly FileUsages[],
   options: SourceCodeOptions

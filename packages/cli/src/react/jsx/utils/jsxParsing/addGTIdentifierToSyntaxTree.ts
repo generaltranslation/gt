@@ -119,7 +119,7 @@ function constructGTProp(
  * @param startingIndex - The starting index for GT IDs
  * @returns The tree with GT identifiers added
  */
-export default function addGTIdentifierToSyntaxTree(
+export function addGTIdentifierToSyntaxTree(
   tree: MultipliedTreeNode,
   startingIndex = 0,
   gtVariableNames?: Set<string>

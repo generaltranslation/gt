@@ -49,7 +49,7 @@ vi.mock('gt-react/compat', () => ({
 
 import { getTranslations } from '../compat.client';
 
-describe.sequential('gt-tanstack-start/compat (browser)', () => {
+describe('gt-tanstack-start/compat (browser)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockIsDictionaryManagerInitialized.mockReturnValue(false);

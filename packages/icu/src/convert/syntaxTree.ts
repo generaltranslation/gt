@@ -229,7 +229,8 @@ function toBranches<Format>(
   return Object.fromEntries(
     Object.keys(options).map((key) => [
       key,
-      toNodes(options[key].value, readFormat),
+      // `key` is one of `options`' own keys.
+      toNodes(options[key]!.value, readFormat),
     ])
   );
 }
@@ -281,7 +282,8 @@ export function fromMessage({
     }
     rest.set(name, left);
   });
-  for (const name of mixed) rest.set(name, formats[name]);
+  // A name is only added once `own(formats, name)` found its context.
+  for (const name of mixed) rest.set(name, formats[name]!);
   return [
     fromNodes(
       tree,
@@ -425,7 +427,8 @@ function fromBranches(
     (a, b) => Number(a === 'offset') - Number(b === 'offset')
   );
   for (const key of keys) {
-    options[key] = { value: fromNodes(branches[key], write) };
+    // `key` is one of `branches`' own keys.
+    options[key] = { value: fromNodes(branches[key]!, write) };
   }
   return Object.setPrototypeOf(options, Object.prototype);
 }

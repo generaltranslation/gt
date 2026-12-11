@@ -1,6 +1,6 @@
 {
   "name": "gt-i18n",
-  "version": "2.0.0-samsara.15",
+  "version": "12.0.0-samsara.17",
   "description": "Pure JS i18n library for General Translation",
   "main": "dist/index.cjs",
   "module": "dist/index.mjs",
@@ -95,6 +95,16 @@
       "import": {
         "types": "./dist/internal-cookies.d.mts",
         "default": "./dist/internal-cookies.mjs"
+      }
+    },
+    "./internal/request": {
+      "require": {
+        "types": "./dist/internal-request.d.cts",
+        "default": "./dist/internal-request.cjs"
+      },
+      "import": {
+        "types": "./dist/internal-request.d.mts",
+        "default": "./dist/internal-request.mjs"
       }
     },
     "./internal/string": {

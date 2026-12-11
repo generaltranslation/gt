@@ -72,7 +72,7 @@ jobs:
           key: ${{ runner.os }}-cargo-scale-bench-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('packages/next/swc-plugin/Cargo.lock') }}
 
       - name: Setup development tools
-        uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5
         with:
           cache: true
 

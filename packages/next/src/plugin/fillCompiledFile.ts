@@ -19,9 +19,10 @@ function findMapFile(
   if (/^data:/i.test(url)) return undefined;
   // webpack writes a map it publishes elsewhere beside the file
   if (/^[a-z][\w+.-]*:/i.test(url)) return `${file}.map`;
+  const [mapPath = ''] = url.split(/[?#]/);
   let decoded: string;
   try {
-    decoded = decodeURIComponent(url.split(/[?#]/)[0]);
+    decoded = decodeURIComponent(mapPath);
   } catch {
     return undefined;
   }

@@ -7,8 +7,6 @@ import {
   withPackageChecks,
 } from '../../tsdown.preset.mts';
 
-const neverBundle = [/^server-only$/, /^gt-next\/internal\/_getLocale$/];
-
 // The import condition of each typed export gets a .d.mts stub.
 const esmDeclarationStubsPlugin = createEsmDeclarationStubsPlugin(
   [
@@ -42,9 +40,6 @@ export default defineConfig(
         format: 'cjs',
         cjsDefault: false,
         dts: true,
-        deps: {
-          neverBundle,
-        },
         outExtensions: () => ({ js: '.js', dts: '.d.ts' }),
         plugins: [
           createUseClientBoundaryPlugin({
@@ -67,9 +62,6 @@ export default defineConfig(
       ...createTsdownUnbundleConfig({
         format: 'esm',
         clean: false,
-        deps: {
-          neverBundle,
-        },
         outExtensions: () => ({ js: '.mjs', dts: '.d.ts' }),
         // Server-only modules use require() for lazy loading. Don't emit rolldown's
         // `createRequire`-from-`node:module` shim: it's statically reachable from

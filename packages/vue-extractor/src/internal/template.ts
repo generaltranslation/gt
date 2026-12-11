@@ -2567,7 +2567,7 @@ function getSlotLayout(
   ) {
     addVueError(
       context,
-      defaultChildren[0].loc,
+      defaultChildren[0]?.loc,
       'Found more than one default slot definition inside a gt-vue translation',
       'Use a single default slot'
     );
@@ -3025,7 +3025,7 @@ function normalizeTemplateBindingNames(sourceName: string): Set<string> {
     letter.toUpperCase()
   );
   const pascalized = camelized
-    ? camelized[0].toUpperCase() + camelized.slice(1)
+    ? camelized.charAt(0).toUpperCase() + camelized.slice(1)
     : camelized;
   return new Set([sourceName, camelized, pascalized]);
 }
@@ -5604,7 +5604,10 @@ function appendSerializedChild(
 }
 
 function collapseChildren(children: JsxChild[]): JsxChildren {
-  return children.length === 1 ? children[0] : children;
+  const [onlyChild, otherChild] = children;
+  return onlyChild !== undefined && otherChild === undefined
+    ? onlyChild
+    : children;
 }
 
 function unionSets(first: Set<string>, second: Set<string>): Set<string> {

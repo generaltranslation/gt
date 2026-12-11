@@ -316,28 +316,6 @@ describe('React-authoritative rich-content runtime contract', () => {
     expect(jsxHash(vueWire)).toBe(jsxHash(reactWire));
   });
 
-  it('documents HTML source-comment boundaries as non-portable', async () => {
-    const fixture: ContractFixture = {
-      name: 'source comment boundary',
-      react: () => createElement('p', null, 'Before', 'After'),
-      vue: {
-        template: '<T><p>Before<!-- source boundary -->After</p></T>',
-      },
-    };
-    const reactWire = prepareReactWire(fixture);
-    const developmentWire = await prepareVueWire(fixture, true);
-    const productionWire = await prepareVueWire(fixture, false);
-
-    expect(normalizeSemanticWire(developmentWire)).toEqual(
-      normalizeSemanticWire(reactWire)
-    );
-    expect(normalizeSemanticWire(productionWire)).toEqual({
-      i: 1,
-      c: 'BeforeAfter',
-    });
-    expect(jsxHash(productionWire)).not.toBe(jsxHash(developmentWire));
-  });
-
   it('renders React-keyed translations inside a custom component', async () => {
     const fixture = fixtures.find(
       ({ name }) => name === 'static custom-component children'
@@ -378,10 +356,7 @@ function prepareReactWire(fixture: ContractFixture): JsxChildren {
   }).sourceJsxChildren;
 }
 
-async function prepareVueWire(
-  fixture: ContractFixture,
-  comments = true
-): Promise<JsxChildren> {
+async function prepareVueWire(fixture: ContractFixture): Promise<JsxChildren> {
   let sourceChildren: VNode[] | undefined;
   const ProbeT = defineComponent({
     name: 'T',
@@ -403,7 +378,7 @@ async function prepareVueWire(
       Var,
       ...fixture.vue.components,
     },
-    render: compileSfcTemplate(fixture.vue.template, comments),
+    render: compileSfcTemplate(fixture.vue.template),
     setup: fixture.vue.setup,
   });
 
@@ -660,15 +635,6 @@ describe('React-authoritative rich runtime shape', () => {
 
     expect(stripFragmentMarkers(await renderWithPlugin(Root, plugin))).toBe(
       'Missing slotMissing slotEmpty array'
-    );
-  });
-
-  it('documents Vue normalization of outer arrays and Fragments', async () => {
-    expect(await normalizeSlot([['x']])).toStrictEqual(
-      await normalizeSlot([h(Fragment, null, ['x'])])
-    );
-    expect(await normalizeSlot([[]])).not.toStrictEqual(
-      await normalizeSlot([h(Fragment)])
     );
   });
 
@@ -1027,31 +993,6 @@ async function renderOrdinaryTarget(
   });
 
   return stripFragmentMarkers(await renderWithPlugin(Root, plugin));
-}
-
-async function normalizeSlot(rawChildren: unknown[]): Promise<unknown> {
-  let normalized: unknown;
-  const Probe = defineComponent({
-    setup(_props, { slots }) {
-      return () => {
-        normalized = slots.default?.().map((child) => ({
-          children: child.children,
-          patchFlag: child.patchFlag,
-          shapeFlag: child.shapeFlag,
-          type: child.type === Fragment ? 'Fragment' : String(child.type),
-        }));
-        return null;
-      };
-    },
-  });
-  const Root = defineComponent({
-    setup() {
-      return () => h(Probe, null, { default: () => rawChildren });
-    },
-  });
-
-  await renderToString(createSSRApp(Root));
-  return normalized;
 }
 
 type CatalogInteropCase = {

@@ -1,6 +1,6 @@
 {
   "name": "gt-rrweb",
-  "version": "1.0.0-samsara.3",
+  "version": "12.0.0-samsara.17",
   "description": "Record a product walkthrough once with rrweb and replay it per-locale using General Translation's own published translations",
   "main": "dist/index.cjs",
   "module": "dist/index.mjs",
@@ -14,10 +14,14 @@
     "@rrweb/record": ">=2.0.0",
     "@rrweb/replay": ">=2.0.0",
     "@rrweb/types": ">=2.0.0",
+    "@types/react": ">=18.2.6",
     "react": ">=18.0.0",
     "react-dom": ">=18.0.0"
   },
   "peerDependenciesMeta": {
+    "@types/react": {
+      "optional": true
+    },
     "@rrweb/record": {
       "optional": true
     },
@@ -51,14 +55,14 @@
   },
   "homepage": "https://generaltranslation.com/",
   "devDependencies": {
-    "@rrweb/record": "^2.1.1",
-    "@rrweb/replay": "^2.1.1",
-    "@rrweb/types": "^2.1.1",
+    "@rrweb/record": "^2.3.1",
+    "@rrweb/replay": "^2.3.1",
+    "@rrweb/types": "^2.3.1",
     "@types/node": "catalog:",
     "@types/react": ">=18.0.0 <20.0.0",
     "@types/react-dom": ">=18.0.0 <20.0.0",
     "morphdom": "^2.7.5",
-    "playwright-core": "^1.64.1",
+    "playwright-core": "^1.65.2",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

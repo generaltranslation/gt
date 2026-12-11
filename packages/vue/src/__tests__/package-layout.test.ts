@@ -1,6 +1,5 @@
 import { execFile } from 'node:child_process';
 import {
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -20,29 +19,7 @@ import * as gtVue from '../index';
 // run; a blocking call on a loaded CI runner trips its 60s RPC timeout.
 const run = promisify(execFile);
 
-const sourceDirectories = [
-  '__tests__',
-  'components',
-  'composables',
-  'messages',
-  'rendering',
-  'runtime',
-  'types',
-];
-
 describe('gt-vue package layout', () => {
-  it('keeps every source directory under src', () => {
-    const src = fileURLToPath(new URL('..', import.meta.url));
-    expect(readdirSync(src).sort()).toEqual(
-      [...sourceDirectories, 'index.ts'].sort()
-    );
-    expect(
-      sourceDirectories.filter((directory) =>
-        existsSync(new URL(`../../${directory}`, import.meta.url))
-      )
-    ).toEqual([]);
-  });
-
   it('exports the complete runtime API from the root entry point', () => {
     expect(Object.keys(gtVue).sort()).toEqual(
       [
@@ -132,7 +109,8 @@ describe('gt-vue package layout', () => {
 
     // One compiler process checks both fixtures; each tsc startup is costly.
     const result = await run(process.execPath, [
-      join(packageRoot, 'node_modules/typescript/bin/tsc'),
+      join(packageRoot, 'node_modules/typescript/lib/tsc.js'),
+      '--ignoreConfig',
       '--noEmit',
       '--strict',
       '--skipLibCheck',

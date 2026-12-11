@@ -20,6 +20,7 @@ export function displayNamesIn(
   const key = JSON.stringify(locales);
   let supported = supportedLocales.get(key);
   if (!supported) {
+    // oxlint-disable-next-line no-restricted-properties -- a static read builds no instance
     supported = Intl.DisplayNames.supportedLocalesOf(
       locales.filter((locale): locale is string => Boolean(locale))
     );

@@ -1,5 +1,6 @@
 import { decode, encode } from '@jridgewell/sourcemap-codec';
 import MagicString, { type SourceMap } from 'magic-string';
+import { valueAt } from './valueAt';
 
 /**
  * `code.replace(pattern, replacer)`: how a rewrite of a chunk's code replaces
@@ -74,9 +75,13 @@ export function trackReplacements(code: string): {
     let grown = 0;
     let earlier = 0;
     for (const range of found) {
-      for (; earlier < replacements.length; earlier++) {
-        const { start, end, content } = replacements[earlier];
-        if (start + grown + content.length > range.start) break;
+      for (
+        let replacement = replacements[earlier];
+        replacement &&
+        replacement.start + grown + replacement.content.length <= range.start;
+        replacement = replacements[++earlier]
+      ) {
+        const { start, end, content } = replacement;
         grown += content.length - (end - start);
       }
       const next = replacements[earlier];
@@ -115,8 +120,8 @@ export function generateReplacementsMap(
   return edited.generateMap({ hires: 'boundary', source: file });
 }
 
-function getLineStarts(code: string): number[] {
-  const starts = [0];
+function getLineStarts(code: string): [number, ...number[]] {
+  const starts: [number, ...number[]] = [0];
   for (
     let at = code.indexOf('\n');
     at !== -1;
@@ -140,7 +145,7 @@ const CODE_START: Position = { line: 0, column: 0 };
 function createPositionMover(
   code: string,
   replacements: readonly Replacement[]
-): (position: Position) => Position & { isReplaced: boolean } {
+): (position: Position) => (Position & { isReplaced: boolean }) | undefined {
   const lineStarts = getLineStarts(code);
   let replaced = '';
   let copied = 0;
@@ -152,18 +157,32 @@ function createPositionMover(
   let grown = 0;
   let next = 0;
   let line = 0;
+  let movedLineStart = movedLineStarts[0];
   return (position) => {
-    const at = lineStarts[position.line] + position.column;
-    for (; next < replacements.length; next++) {
-      const { start, end, content } = replacements[next];
-      if (end > at) break;
+    const lineStart = lineStarts[position.line];
+    // A line of the map past the end of the code has nothing to move
+    if (lineStart === undefined) return undefined;
+    const at = lineStart + position.column;
+    for (
+      let replacement = replacements[next];
+      replacement && replacement.end <= at;
+      replacement = replacements[++next]
+    ) {
+      const { start, end, content } = replacement;
       grown += content.length - (end - start);
     }
     const around = replacements[next];
     const isReplaced = around !== undefined && around.start < at;
     const movedTo = isReplaced ? around.start + grown : at + grown;
-    while (movedLineStarts[line + 1] <= movedTo) line++;
-    return { line, column: movedTo - movedLineStarts[line], isReplaced };
+    for (
+      let nextStart = movedLineStarts[line + 1];
+      nextStart !== undefined && nextStart <= movedTo;
+      nextStart = movedLineStarts[line + 1]
+    ) {
+      line++;
+      movedLineStart = nextStart;
+    }
+    return { line, column: movedTo - movedLineStart, isReplaced };
   };
 }
 
@@ -178,7 +197,7 @@ function moveSectionMappings(
   movedOffset: Position
 ): string {
   const lines = decode(mappings);
-  const moved: typeof lines = lines.map(() => []);
+  const moved: typeof lines = [];
   let previous: { index: number; column: number; isWritten: boolean } = {
     index: -1,
     column: -1,
@@ -190,11 +209,12 @@ function moveSectionMappings(
         line: offset.line + index,
         column: index ? segment[0] : offset.column + segment[0],
       });
+      if (!position) continue;
       const line = position.line - movedOffset.line;
       const column =
         line === 0 ? position.column - movedOffset.column : position.column;
       while (moved.length <= line) moved.push([]);
-      const written = moved[line];
+      const written = valueAt(moved, line);
       const movedSegment = [...segment] as typeof segment;
       movedSegment[0] = column;
       let isWritten = true;
@@ -264,7 +284,7 @@ export function moveSourceMapFile(
     ...map,
     // Sections are in the order of their offsets, as `move` takes positions
     sections: sections.map((section) => {
-      const { line, column } = move(section.offset);
+      const { line, column } = move(section.offset) ?? section.offset;
       const offset = { line, column };
       return {
         ...section,

@@ -37,8 +37,9 @@ const isCountVariable = (child: unknown): boolean =>
 
 type RenderTranslatedChildrenArgs = {
   source: TaggedChildren;
-  target: TranslatedChildren;
-  locales: string[];
+  /** Absent when the translation has no branch for the value. */
+  target: TranslatedChildren | undefined;
+  locales: [string, ...string[]];
   /** The `n` of the nearest `<Plural>`, which a count variable shows. */
   count?: number | bigint;
 };
@@ -58,7 +59,7 @@ function createRenderTranslatedChildren({
   }: {
     sourceElement: TaggedElement;
     targetElement: TranslatedElement;
-    locales: string[];
+    locales: [string, ...string[]];
     count?: number | bigint;
   }): React.ReactNode {
     // Get props and generaltranslation
@@ -73,9 +74,10 @@ function createRenderTranslatedChildren({
         if (
           unprocessedTargetGT[minifiedName as keyof typeof HTML_CONTENT_PROPS]
         ) {
-          translatedProps[fullName] = unprocessedTargetGT[
-            minifiedName as keyof typeof HTML_CONTENT_PROPS
-          ] as string;
+          translatedProps[fullName] =
+            unprocessedTargetGT[
+              minifiedName as keyof typeof HTML_CONTENT_PROPS
+            ];
         }
       });
     }
@@ -90,7 +92,7 @@ function createRenderTranslatedChildren({
       const ordinal = sourceGT.transformation === 'ordinal';
       const targetBranches = targetElement.d?.b || {};
       const key = selectPluralKey(n, locales, targetBranches, ordinal);
-      const target = targetBranches[key] as TranslatedChildren;
+      const target = targetBranches[key];
       return renderTranslatedChildren({
         source: getPluralBranch(
           n,
@@ -110,7 +112,7 @@ function createRenderTranslatedChildren({
       const { value } = sourceProps;
       const targetBranches = targetElement.d?.b || {};
       const key = selectBranchKey(value, targetBranches);
-      const target = targetBranches[key] as TranslatedChildren;
+      const target = targetBranches[key];
       return renderTranslatedChildren({
         source: getBranch(
           value,
@@ -128,7 +130,7 @@ function createRenderTranslatedChildren({
       return React.createElement(React.Fragment, {
         key: sourceElement.props.key,
         children: renderTranslatedChildren({
-          source: sourceProps.children as TaggedChildren,
+          source: sourceProps.children,
           target: targetElement.c,
           locales,
           count,
@@ -137,7 +139,7 @@ function createRenderTranslatedChildren({
     }
 
     // other
-    if (sourceProps?.children && targetElement?.c) {
+    if (sourceProps.children && targetElement.c) {
       return React.cloneElement(sourceElement, {
         ...sourceProps,
         ...translatedProps,
@@ -277,9 +279,7 @@ function createRenderTranslatedChildren({
         }
 
         // Render element (targetChild is a TranslatedElement)
-        const matchingSourceElement = findMatchingSourceElement(
-          targetChild as TranslatedElement
-        );
+        const matchingSourceElement = findMatchingSourceElement(targetChild);
         if (!matchingSourceElement) return null;
         return (
           <React.Fragment key={`element_${index}`}>
@@ -304,7 +304,7 @@ function createRenderTranslatedChildren({
         if (targetType === 'element') {
           return renderTranslatedElement({
             sourceElement: source,
-            targetElement: target as TranslatedElement,
+            targetElement: target,
             locales,
             count,
           });

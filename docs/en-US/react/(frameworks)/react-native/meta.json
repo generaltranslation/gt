@@ -1,0 +1,10 @@
+{
+  "title": "React Native",
+  "description": "Explore the React Native-specific setup for General Translation, including initialization, the provider, polyfills, and troubleshooting.",
+  "pages": [
+    "./index",
+    "./setup",
+    "./plugin",
+    "./troubleshooting"
+  ]
+}

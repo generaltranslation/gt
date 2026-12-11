@@ -9,10 +9,13 @@ import { loadDictionaries } from './dictionaries';
  * loads the translations and dictionaries for the current locale and streams
  * them to client components. Render it instead of GTProvider from 'gt-next'.
  */
-export async function GTProvider({ children }: GTProviderProps) {
+export async function GTProvider({
+  children,
+  disableProviderStreaming,
+}: GTProviderProps) {
   const locale = await getLocale();
   const [props, dictionaries] = await Promise.all([
-    getGTProviderProps(locale),
+    getGTProviderProps(locale, disableProviderStreaming),
     loadDictionaries(locale),
   ]);
   return (

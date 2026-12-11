@@ -49,7 +49,7 @@ function resetSingletons() {
   }
 }
 
-describe.sequential('server translation functions', () => {
+describe('server translation functions', () => {
   beforeEach(() => {
     resetSingletons();
     initializeI18nConfig(config);

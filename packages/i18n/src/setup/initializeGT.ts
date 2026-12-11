@@ -10,7 +10,7 @@ import type {
 } from '../i18n-config/I18nConfig';
 import { initializeI18nConfig } from '../i18n-config/singleton-operations';
 import { createGtI18nDiagnostic } from '../logs/diagnostics';
-import logger from '../logs/logger';
+import { logger } from '../logs/logger';
 import { markStartedInSource } from './localeChanges';
 
 export type InitializeGTParams = I18nConfigParams &

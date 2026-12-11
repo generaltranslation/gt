@@ -3,12 +3,12 @@ import {
   type ConfiguredLocale,
   createConditionStoreSingleton,
   getI18nConfig,
-  parseAcceptLanguage,
 } from 'gt-i18n/internal';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { cookies, headers } from 'next/headers';
 import { noLocalesCouldBeDeterminedWarning } from '../errors/ssg';
 import { defaultLocaleCookieName } from 'gt-i18n/internal/cookies';
+import { parseAcceptLanguage } from 'gt-i18n/internal/request';
 import { defaultLocaleHeaderName } from '../utils/headers';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { resolveLocaleOrDefault } from '../request/localeValidation';

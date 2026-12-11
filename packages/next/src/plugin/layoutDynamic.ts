@@ -31,7 +31,7 @@ const HARMLESS_DYNAMIC = [
 export function layoutMayMakeStatic(code: string): boolean {
   if (EXPORT_ALL.test(code) || DYNAMIC_LETTER_ESCAPE.test(code)) return true;
   const harmless = HARMLESS_DYNAMIC.flatMap((pattern) =>
-    Array.from(code.matchAll(pattern), (match) => [
+    Array.from(code.matchAll(pattern), (match): [number, number] => [
       match.index,
       match.index + match[0].length,
     ])

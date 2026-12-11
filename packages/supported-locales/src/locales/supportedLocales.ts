@@ -1,4 +1,4 @@
-const supportedLocales = {
+export const supportedLocales = {
   af: ['af'], // Afrikaans
   am: ['am'], // Amharic
   ar: [
@@ -192,5 +192,3 @@ const supportedLocales = {
 } as {
   [language: string]: string[];
 };
-
-export default supportedLocales;

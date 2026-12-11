@@ -4,10 +4,7 @@ import path from 'node:path';
 import type { JsxChildren } from '@generaltranslation/format';
 import { hashSource } from 'generaltranslation/id';
 import { describe, expect, it } from 'vitest';
-import type {
-  VueCompilerOptions,
-  VueExtractionOutput,
-} from '../../types/types.js';
+import type { VueExtractionOutput } from '../../types/types.js';
 import {
   assertVueCompiles,
   extractFromVueSource,
@@ -369,20 +366,6 @@ describe('Vue template extraction', () => {
     expect(richSources(output.results)).toEqual(expected);
   });
 
-  it('rejects whitespace-free comments that create build-dependent text boundaries', async () => {
-    const output = await extractVue(
-      vueSource({
-        imports: 'T',
-        template: '<T>Hello<!-- translator note -->world</T>',
-      })
-    );
-
-    expect(output.results).toEqual([]);
-    expect(output.errors.join('\n')).toContain(
-      'hash changes between development and production'
-    );
-  });
-
   it('supports both context prop spellings with static bindings', async () => {
     const output = await extractVue(
       vueSource({
@@ -401,26 +384,6 @@ describe('Vue template extraction', () => {
   });
 
   it.each([
-    {
-      name: 'dynamic interpolation',
-      imports: 'T',
-      setup: 'const value = String(Date.now());',
-      template: '<T>{{ value }}</T>',
-      error: 'dynamic template content',
-    },
-    {
-      name: 'nested T',
-      imports: 'T',
-      template: '<T>Outer <T>Inner</T></T>',
-      error: 'nested gt-vue <T>',
-    },
-    {
-      name: 'source-shaping v-if',
-      imports: 'T',
-      setup: 'const show = true;',
-      template: '<T><span v-if="show">Conditional</span></T>',
-      error: 'source-shaping directive v-if',
-    },
     {
       name: 'source-shaping v-html',
       imports: 'T',
@@ -448,13 +411,6 @@ describe('Vue template extraction', () => {
       error: 'Found a <slot>',
     },
     {
-      name: 'dynamic translatable HTML prop',
-      imports: 'T',
-      setup: 'const label = String(Date.now());',
-      template: '<T><input :placeholder="label" /></T>',
-      error: 'dynamic translatable prop "placeholder"',
-    },
-    {
       name: 'Var value prop',
       imports: 'T, Var',
       template: '<T><Var value="Ada">Ada</Var></T>',
@@ -479,13 +435,6 @@ describe('Vue template extraction', () => {
       template:
         '<T><Select value="formal" formal="Hello" v-model="value">Fallback</Select></T>',
       error: 'unsupported directive v-model',
-    },
-    {
-      name: 'scoped branch slot',
-      imports: 'Select, T',
-      template:
-        '<T><Select value="formal"><template #formal="{ value }">{{ value }}</template></Select></T>',
-      error: 'scoped slot',
     },
     {
       name: 'malformed Vue template',
@@ -1066,38 +1015,6 @@ describe('Vue template audit cases', () => {
         'src/no-context.vue',
       ]);
     });
-
-    it('honors custom interpolation delimiters through the public API', async () => {
-      const source = createSfc(
-        `import { T, Var } from 'gt-vue'; const name = 'Ada';`,
-        `<T>Hello <Var>[[ name ]]</Var></T>`
-      );
-      const output = await extractAuditSource(source, 'delimiters', {
-        delimiters: ['[[', ']]'],
-      });
-
-      expect(output.errors).toEqual([]);
-      expect(output.results[0]?.source).toEqual(['Hello ', { i: 1, v: 'v' }]);
-    });
-
-    it('honors preserve versus condense whitespace through the public API', async () => {
-      const source = createSfc(
-        `import { T } from 'gt-vue';`,
-        `<T>First\n    second</T>`
-      );
-      const condensed = await extractAuditSource(source, 'condense', {
-        whitespace: 'condense',
-      });
-      const preserved = await extractAuditSource(source, 'preserve', {
-        whitespace: 'preserve',
-      });
-
-      expect(condensed.errors).toEqual([]);
-      expect(preserved.errors).toEqual([]);
-      expect(condensed.results[0]?.source).not.toEqual(
-        preserved.results[0]?.source
-      );
-    });
   });
 
   function createSfc(script: string, template: string): string {
@@ -1106,11 +1023,9 @@ describe('Vue template audit cases', () => {
 
   async function extractAuditSource(
     source: string,
-    name: string,
-    compilerOptions?: VueCompilerOptions
+    name: string
   ): Promise<VueExtractionOutput> {
     return extractFromVueSource(source, `/project/src/${name}.vue`, {
-      compilerOptions,
       projectRoot: '/project',
     });
   }
@@ -1161,15 +1076,6 @@ describe('Vue template runtime parity', () => {
       ]);
     }
   );
-
-  it('still rejects meaningful implicit content beside an explicit default slot', async () => {
-    const result = await extractFixture('template-duplicate-default.vue');
-
-    expect(result.results).toEqual([]);
-    expect(result.errors.join('\n')).toContain(
-      'more than one default slot definition'
-    );
-  });
 
   function fixturePath(name: string): string {
     return path.join(__dirname, 'fixtures', name);

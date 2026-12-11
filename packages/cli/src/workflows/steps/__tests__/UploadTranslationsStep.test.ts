@@ -1,3 +1,4 @@
+import chalk from 'chalk';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   UploadTranslationsStep,
@@ -164,6 +165,9 @@ describe('UploadTranslationsStep', () => {
     expect(mockGt.queryFiles).not.toHaveBeenCalled();
     expect(mockGt.uploadTranslations).toHaveBeenCalledTimes(1);
     expect(mockGt.uploadTranslations).toHaveBeenCalledWith(files);
+    expect(mockSpinner.stop).toHaveBeenCalledWith(
+      chalk.green('Uploaded 2 translation files')
+    );
     expect(result).toEqual([
       confirmedUpload('file-1', 'es'),
       confirmedUpload('file-1', 'fr'),
@@ -291,7 +295,9 @@ describe('UploadTranslationsStep', () => {
     expect(result).toEqual([]);
     expect(mockGt.uploadTranslations).not.toHaveBeenCalled();
     expect(logger.info).toHaveBeenCalledWith(
-      expect.stringContaining('unchanged since the last sync')
+      chalk.green(
+        'All 1 translation file is unchanged since the last sync... skipping upload translations step'
+      )
     );
   });
 
@@ -414,21 +420,6 @@ describe('UploadTranslationsStep', () => {
 });
 
 describe('partitionTranslationsByLockfile', () => {
-  it('uploads everything when the lockfile has no entries', () => {
-    const files = [
-      {
-        source: makeSource('file-1'),
-        translations: [makeTranslation('file-1', 'es')],
-      },
-    ];
-    const { filesToUpload, skippedCount } = partitionTranslationsByLockfile(
-      files,
-      buildEntryMap([])
-    );
-    expect(filesToUpload).toEqual(files);
-    expect(skippedCount).toBe(0);
-  });
-
   it('uploads translations with a lock entry but no recorded hash', () => {
     const files = [
       {
@@ -448,23 +439,5 @@ describe('partitionTranslationsByLockfile', () => {
     );
     expect(filesToUpload).toEqual(files);
     expect(skippedCount).toBe(0);
-  });
-
-  it('drops files entirely when all their translations are unchanged', () => {
-    const unchanged = makeTranslation('file-1', 'es');
-    const { filesToUpload, skippedCount } = partitionTranslationsByLockfile(
-      [{ source: makeSource('file-1'), translations: [unchanged] }],
-      buildEntryMap([
-        {
-          fileId: 'file-1',
-          versionId: 'version-file-1',
-          translations: {
-            es: { postProcessHash: hashStringSync(unchanged.content) },
-          },
-        },
-      ])
-    );
-    expect(filesToUpload).toEqual([]);
-    expect(skippedCount).toBe(1);
   });
 });

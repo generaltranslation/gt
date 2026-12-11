@@ -1,0 +1,25 @@
+{
+  "name": "gt-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node scripts/test-validate-links.ts && node scripts/test-validate-unsafe-html.ts && node scripts/test-validate-docs-structure.ts",
+    "validate": "pnpm validate:links && pnpm validate:unsafe-html && pnpm validate:structure",
+    "validate:links": "node scripts/validate-links.ts",
+    "validate:unsafe-html": "node scripts/validate-unsafe-html.ts",
+    "validate:structure": "node scripts/validate-docs-structure.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "github-slugger": "^2.0.0",
+    "mdast-util-from-markdown": "^2.0.0",
+    "mdast-util-mdx": "^3.0.0",
+    "micromark-extension-mdxjs": "^3.0.0",
+    "unist-util-visit": "^5.0.0",
+    "yaml": "^2.9.0"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}

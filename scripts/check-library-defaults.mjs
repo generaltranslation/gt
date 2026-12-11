@@ -43,7 +43,7 @@ export const defaultGroups = [
     // The API package owns the pinned gt-api-version contract value; core
     // re-exports it from @generaltranslation/api.
     name: 'API_VERSION',
-    declarations: ['packages/api/src/wrappers/client.ts'],
+    declarations: ['packages/api/src/transport/apiVersion.ts'],
     exceptions: [],
   },
   {
@@ -91,10 +91,10 @@ export const defaultGroups = [
   },
   {
     name: 'DEFAULT_TIMEOUT_MS',
-    declarations: ['packages/api/src/wrappers/transport.ts'],
+    declarations: ['packages/api/src/transport/transport.ts'],
     exceptions: [
       {
-        path: 'packages/api/src/wrappers/transport.ts',
+        path: 'packages/api/src/transport/transport.ts',
         reason:
           'The matching duration is a rate-limit retry delay, not a request timeout default.',
         matches: isWithinVariableDeclaration('RATE_LIMIT_RETRY_DELAY_MS'),
@@ -116,13 +116,13 @@ export const defaultGroups = [
     ],
     exceptions: [
       {
-        path: 'packages/api/src/wrappers/transport.ts',
+        path: 'packages/api/src/transport/transport.ts',
         reason: 'The matching duration is the API request timeout.',
         matches: isWithinVariableDeclaration('DEFAULT_TIMEOUT_MS'),
         expectedMatches: 1,
       },
       {
-        path: 'packages/api/src/wrappers/transport.ts',
+        path: 'packages/api/src/transport/transport.ts',
         reason: 'The matching duration is a rate-limit retry delay.',
         matches: isWithinVariableDeclaration('RATE_LIMIT_RETRY_DELAY_MS'),
         expectedMatches: 1,

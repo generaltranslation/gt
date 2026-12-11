@@ -66,17 +66,22 @@ export class DownloadTranslationsStep {
       const { results } = await this.api.queryFiles(currentQueryData);
 
       // Filter for ready translations; results follow the selector order
-      const isReady = (index: number) =>
-        results[index]?.status === 'found' && !!results[index].completedAt;
-      const readyTranslations = currentQueryData.flatMap((item, index) =>
-        isReady(index)
-          ? [{ ...item, approvedAt: results[index].approvedAt }]
-          : []
-      );
+      const readyResult = (index: number) => {
+        const result = results[index];
+        return result?.status === 'found' && result.completedAt
+          ? result
+          : undefined;
+      };
+      const readyTranslations = currentQueryData.flatMap((item, index) => {
+        const result = readyResult(index);
+        return result ? [{ ...item, approvedAt: result.approvedAt }] : [];
+      });
       let missingCount = 0;
 
       if (readyTranslations.length < currentQueryData.length) {
-        const missing = currentQueryData.filter((_, index) => !isReady(index));
+        const missing = currentQueryData.filter(
+          (_, index) => !readyResult(index)
+        );
         missingCount = missing.length;
         logger.warn(
           `Failed to download ${missing.length} file(s):\n${missing.map((f) => `- ${f.fileName} (${f.locale})`).join('\n')}`

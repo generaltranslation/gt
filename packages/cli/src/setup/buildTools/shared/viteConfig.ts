@@ -143,7 +143,7 @@ export function findPluginsArray(
     return undefined;
   }
   const plugins = options.properties[names.indexOf('plugins')];
-  return plugins.type === 'ObjectProperty' &&
+  return plugins?.type === 'ObjectProperty' &&
     plugins.value.type === 'ArrayExpression'
     ? plugins.value
     : undefined;
@@ -189,7 +189,7 @@ export function addVitePluginCall(
   // such as an eslint-disable-line.
   if (
     last &&
-    /\/[/*]/.test(content.slice(last.end!, plugins.end! - 1).split('\n')[0])
+    /^[^\n]*\/[/*]/.test(content.slice(last.end!, plugins.end! - 1))
   ) {
     return undefined;
   }

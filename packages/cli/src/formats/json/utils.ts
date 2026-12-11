@@ -8,7 +8,6 @@ import {
   SourceObjectOptions,
 } from '../../types/index.js';
 import { flattenJson } from './flattenJson.js';
-import chalk from 'chalk';
 import path from 'node:path';
 import micromatch from 'micromatch';
 import type { JSONObject, JSONValue } from '../../types/data/json.js';
@@ -52,20 +51,22 @@ export function findMatchingItemArray(
         `Source item at path: ${sourceObjectPointer} does not have a key value at path: ${localeKeyJsonPath}`
       );
       return exitSync(1);
-    } else if (keyCandidates.length === 0) {
-      // If no key candidates, skip the item
-      continue;
     } else if (keyCandidates.length > 1) {
       // If multiple key candidates, exit with an error
       logger.error(
         `Source item at path: ${sourceObjectPointer} has multiple matching keys with path: ${localeKeyJsonPath}`
       );
       return exitSync(1);
-    } else if (identifyingLocaleProperty !== keyCandidates[0].value) {
+    }
+    const [keyCandidate] = keyCandidates;
+    if (!keyCandidate) {
+      // If no key candidates, skip the item
+      continue;
+    } else if (identifyingLocaleProperty !== keyCandidate.value) {
       // Validate the key is the identifying locale property
       continue;
     }
-    const keyParentProperty = keyCandidates[0].parentProperty;
+    const keyParentProperty = keyCandidate.parentProperty;
     if (keyParentProperty === null) {
       logger.error(
         `Source item at path: ${sourceObjectPointer} has a root-level key match with path: ${localeKeyJsonPath}`
@@ -76,7 +77,7 @@ export function findMatchingItemArray(
     matchingItems[`/${index}`] = {
       sourceItem: item,
       keyParentProperty,
-      keyPointer: keyCandidates[0].pointer,
+      keyPointer: keyCandidate.pointer,
       index,
     };
   }
@@ -254,83 +255,4 @@ export function validateJsonSchema(
     return exitSync(1);
   }
   return jsonSchema;
-}
-
-const UNSUPPORTED_MINTLIFY_FIELDS = ['$ref'];
-
-/**
- * Recursively traverse a JSON value and collect all objects whose key
- * matches one of the unsupported field names.
- */
-function findMintlifyUnsupportedFields(
-  value: JSONValue,
-  fieldNames: string[],
-  pointer: string = ''
-): { pointer: string; field: string; fieldValue: string }[] {
-  if (value === null || typeof value !== 'object') return [];
-  if (Array.isArray(value)) {
-    const results: { pointer: string; field: string; fieldValue: string }[] =
-      [];
-    for (let i = 0; i < value.length; i++) {
-      results.push(
-        ...findMintlifyUnsupportedFields(
-          value[i],
-          fieldNames,
-          `${pointer}/${i}`
-        )
-      );
-    }
-    return results;
-  }
-  // Check if this object contains an unsupported field
-  const objectValue = value as JSONObject;
-  for (const field of fieldNames) {
-    if (typeof objectValue[field] === 'string') {
-      return [{ pointer, field, fieldValue: objectValue[field] }];
-    }
-  }
-  // Recurse into child properties
-  const results: { pointer: string; field: string; fieldValue: string }[] = [];
-  for (const key of Object.keys(objectValue)) {
-    results.push(
-      ...findMintlifyUnsupportedFields(
-        objectValue[key],
-        fieldNames,
-        `${pointer}/${key}`
-      )
-    );
-  }
-  return results;
-}
-
-/**
- * Detect unsupported fields (e.g. $ref) in Mintlify docs.json files.
- * Logs a warning listing the fields found.
- */
-export function detectMintlifyUnsupportedFields(
-  json: JSONValue,
-  filePath: string
-): void {
-  const unsupported = findMintlifyUnsupportedFields(
-    json,
-    UNSUPPORTED_MINTLIFY_FIELDS
-  );
-
-  if (unsupported.length > 0) {
-    const fileName = path.basename(filePath);
-    const lines = unsupported
-      .map(
-        (u) =>
-          chalk.yellow('• ') +
-          chalk.white(
-            `${u.pointer.replace(/\//g, '.').replace(/^\./, '')}.${u.field}`
-          )
-      )
-      .join('\n');
-    logger.warn(
-      chalk.yellow(
-        `Mintlify config splitting is not yet supported. The following \`$ref\` fields were detected in \`${fileName}\` and will not be resolved:\n`
-      ) + lines
-    );
-  }
 }

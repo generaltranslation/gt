@@ -1,0 +1,82 @@
+---
+
+title: JSON
+description: Translate JSON files with the General Translation CLI. API reference for the JSON file format.
+
+---
+
+The CLI translates JSON files regardless of which i18n library you use. Translations preserve the original string syntax.
+
+*Note: The CLI reads `package.json` to decide how JSON strings are handled. `next-intl` uses ICU messages, and so does `i18next` when `i18next-icu` is installed. `i18next` alone keeps i18next syntax such as `{{name}}` interpolation. Other libraries are translated as plain strings, so custom syntax may be less accurate.*
+
+## Configuration [#config]
+
+Add a `json` entry under `files` with an `include` array of glob patterns. Use the `[locale]` placeholder so the CLI can find source files and save translations to the right path.
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["zh", "es", "ja"],
+  "files": {
+    "json": {
+      "include": ["i18n/[locale]/*.json"],
+      "exclude": ["i18n/[locale]/exclude/**/*.json"]
+    }
+  }
+}
+```
+
+With this config, the CLI translates every JSON file under `i18n/en/`, saves the results to `i18n/zh/`, `i18n/es/`, and `i18n/ja/`, and skips files under `i18n/en/exclude/`. See the [configuration reference](/docs/cli/reference/config#files) for all file keys.
+
+## Output order [#order]
+
+The CLI does not sort keys in translated JSON files. GTJSON translation files configured with [`files.gt`](/docs/cli/reference/config#files) remain sorted by key for stable diffs.
+
+<Callout type="info">
+  **Changed in v2.26.0:** Translated JSON files are no longer sorted alphabetically. GTJSON output remains sorted.
+</Callout>
+
+## Keyed metadata [#metadata]
+
+Attach per-key translation instructions with a companion `.metadata.json` file that mirrors your source structure. Use it to add context, character limits, or source code context for specific keys without changing the source.
+
+```json title="translations.metadata.json"
+{
+  "nav": {
+    "bank": {
+      "context": "Riverbank — the side of a river. NOT a financial institution."
+    },
+    "save": {
+      "context": "Sports term — a goalkeeper preventing a goal. NOT saving data.",
+      "maxChars": 12
+    }
+  }
+}
+```
+
+See the [keyed metadata reference](/docs/cli/reference/keyed-metadata) for all supported fields.
+
+## Source context [#source-context]
+
+For Paraglide JS message files, set `parsingFlags.includeSourceCodeContext` to `true`. Requires `gt` 2.28.0 or later and [`@generaltranslation/paraglide-js`](/docs/integrations/paraglide/guides/adding-source-context) installed in the project.
+
+```json title="gt.config.json"
+{
+  "files": {
+    "json": {
+      "include": ["messages/[locale].json"],
+      "parsingFlags": {
+        "includeSourceCodeContext": true
+      }
+    }
+  }
+}
+```
+
+**Type** `boolean` · **Optional** · **Default** `false`
+
+[`gt translate`](/docs/cli/reference/commands/translate), [`gt stage`](/docs/cli/reference/commands/stage), [`gt upload`](/docs/cli/reference/commands/upload), and [`gt setup`](/docs/cli/reference/commands/setup) then collect the source around each message before they read files. The metadata is written next to the base-locale message file. (See [`sourceCode`](/docs/cli/reference/keyed-metadata#source-code)).
+
+If the package is not installed, the step does nothing. A collection failure is a warning, and the command continues with the metadata already on disk. `--dry-run` still writes that metadata.
+
+The CLI collects from the working directory with the package defaults, and each collection replaces the source context of the one before. To set `--include`, `--alias`, `--radius`, or another option, leave this flag off and run [`paraglide-context`](/docs/integrations/paraglide/reference/paraglide-context) before the CLI command.

@@ -75,8 +75,8 @@ function cook(literal: string): MessageHead | undefined {
  */
 export function findJsxHashes(code: string): string[] {
   const found = new Set<string>();
-  for (const match of code.matchAll(HASH_ARGUMENT)) {
-    if (!match[0].includes('$')) found.add(match[2]);
+  for (const { 0: written, 2: hash } of code.matchAll(HASH_ARGUMENT)) {
+    if (hash !== undefined && !written.includes('$')) found.add(hash);
   }
   return [...found].sort();
 }

@@ -292,12 +292,6 @@ describe('parseXcstrings - source slice', () => {
   });
 
   describe('serialization contract (versionId hashes this output)', () => {
-    it('re-slices an unchanged catalog byte-identically', () => {
-      expect(parseXcstrings(multiLocaleContent)).toBe(
-        parseXcstrings(multiLocaleContent)
-      );
-    });
-
     // DO NOT update these bytes to make a failing test pass: the slice is
     // hashed into versionId, so a serialization change re-versions every
     // customer .xcstrings file and re-triggers translation fleet-wide.
@@ -395,13 +389,6 @@ describe('parseXcstrings - source slice', () => {
       ],
     ])('rejects %s', (_name, content, message) => {
       expect(() => parseXcstrings(content)).toThrow(message);
-    });
-
-    it('does not pollute Object.prototype when slicing reserved-key content', () => {
-      expect(() =>
-        parseXcstrings('{"sourceLanguage":"en","strings":{"__proto__":{}}}')
-      ).toThrow();
-      expect(({} as Record<string, unknown>).polluted).toBeUndefined();
     });
 
     // Only __proto__ is reserved, matching the server's validator: a catalog

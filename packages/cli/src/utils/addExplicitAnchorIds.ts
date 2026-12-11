@@ -64,7 +64,7 @@ function extractHeadingsWithFallback(mdxContent: string): HeadingInfo[] {
     const headingMatch = line.match(ATX_HEADING);
     if (!headingMatch) return;
 
-    const [, indent, marker, rawText] = headingMatch;
+    const [, indent = '', marker = '', rawText = ''] = headingMatch;
     const { cleanedText, explicitId } = parseHeadingContent(rawText);
     if (!cleanedText && !explicitId) return;
 
@@ -316,6 +316,8 @@ function applyAnchorIds(
     if (heading.startLine < 1 || heading.endLine > lines.length) continue;
 
     const index = heading.startLine - 1;
+    const headingLine = lines[index];
+    if (headingLine === undefined) continue;
 
     if (heading.textEndColumn < 1) continue;
 
@@ -325,7 +327,7 @@ function applyAnchorIds(
 
     const escape = escapeAnchors && !mapping.explicit;
     const anchor = escape ? `\\{#${mapping.id}\\}` : `{#${mapping.id}}`;
-    const { text, trailer } = splitHeadingLine(lines[index], heading);
+    const { text, trailer } = splitHeadingLine(headingLine, heading);
     const line = `${text} ${anchor}${trailer}`;
 
     // The MDX serializer indents JSX children two spaces per level, so a
@@ -365,17 +367,18 @@ function normalizeInlineAnchors(
   return mapLinesOutsideCodeFences(content, (line) => {
     const atx = line.match(ATX_HEADING);
     if (!atx) return line;
+    const [, indent = '', marker = '', headingText = ''] = atx;
 
-    const escaped = atx[3].match(/\\\{#([A-Za-z0-9_-]+)\\\}\s*$/);
-    const bare = atx[3].match(/(?<!\\)\{#([A-Za-z0-9_-]+)\}\s*$/);
+    const escaped = headingText.match(/\\\{#([A-Za-z0-9_-]+)\\\}\s*$/);
+    const bare = headingText.match(/(?<!\\)\{#([A-Za-z0-9_-]+)\}\s*$/);
 
     if (escapeAnchors && bare) {
-      const text = atx[3].replace(TRAILING_ANCHOR, '');
-      return `${atx[1]}${atx[2]}${text} \\{#${bare[1]}\\}`;
+      const text = headingText.replace(TRAILING_ANCHOR, '');
+      return `${indent}${marker}${text} \\{#${bare[1]}\\}`;
     }
     if (!escapeAnchors && escaped) {
-      const text = atx[3].replace(TRAILING_ANCHOR, '');
-      return `${atx[1]}${atx[2]}${text} {#${escaped[1]}}`;
+      const text = headingText.replace(TRAILING_ANCHOR, '');
+      return `${indent}${marker}${text} {#${escaped[1]}}`;
     }
     return line;
   });

@@ -377,5 +377,9 @@ describe('validateMessageTree', () => {
       path: [0, 2, 'k4'],
       message: 'more than 5 nodes and branches',
     });
+    expect(validateMessageTree([select(branches)], { maxNodes: 5.5 })).toEqual({
+      path: [0, 2, 'k4'],
+      message: 'more than 5.5 nodes and branches',
+    });
   });
 });

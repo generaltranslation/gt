@@ -119,14 +119,16 @@ export const swcPluginCompatible = comparePackageVersion(
 
 function compareIdentifiers(a: string[], b: string[]): number {
   for (let i = 0; i < Math.max(a.length, b.length); i++) {
-    if (a[i] === undefined) return -1;
-    if (b[i] === undefined) return 1;
-    if (a[i] === b[i]) continue;
-    const aNumeric = /^\d+$/.test(a[i]);
-    const bNumeric = /^\d+$/.test(b[i]);
-    if (aNumeric && bNumeric) return Number(a[i]) - Number(b[i]);
+    const left = a[i];
+    const right = b[i];
+    if (left === undefined) return -1;
+    if (right === undefined) return 1;
+    if (left === right) continue;
+    const aNumeric = /^\d+$/.test(left);
+    const bNumeric = /^\d+$/.test(right);
+    if (aNumeric && bNumeric) return Number(left) - Number(right);
     if (aNumeric !== bNumeric) return aNumeric ? -1 : 1;
-    return a[i] < b[i] ? -1 : 1;
+    return left < right ? -1 : 1;
   }
   return 0;
 }
@@ -139,8 +141,10 @@ function compareIdentifiers(a: string[], b: string[]): number {
  * @returns True if a is greater than or equal to b, false otherwise.
  */
 function comparePrereleaseVersion(a: string, b: string): boolean {
-  const [aRelease, ...aPrerelease] = a.split('+')[0].split('-');
-  const [bRelease, ...bPrerelease] = b.split('+')[0].split('-');
+  const [aVersion = ''] = a.split('+');
+  const [bVersion = ''] = b.split('+');
+  const [aRelease = '', ...aPrerelease] = aVersion.split('-');
+  const [bRelease = '', ...bPrerelease] = bVersion.split('-');
   const releaseDifference = compareIdentifiers(
     aRelease.split('.'),
     bRelease.split('.')

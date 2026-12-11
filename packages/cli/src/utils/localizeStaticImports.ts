@@ -29,7 +29,7 @@ export type StaticImportSettings = StaticLocalizationSettings;
  * - Support more file types
  * - Support more complex paths
  */
-export default async function localizeStaticImports(
+export async function localizeStaticImports(
   settings: StaticImportSettings,
   includeFiles?: Set<string>
 ) {
@@ -406,7 +406,7 @@ function transformMdxImports(
     pattern = '/' + pattern;
   }
 
-  const patternHead = pattern.split('[locale]')[0];
+  const [patternHead = ''] = pattern.split('[locale]');
 
   // Quick check: if the file doesn't contain the pattern, skip expensive AST parsing
   // For default locale processing, we also need to check if content might need adjustment
@@ -562,15 +562,14 @@ function transformImportsStringFallback(
   if (!pattern.startsWith('/') && !pattern.startsWith('.')) {
     pattern = '/' + pattern;
   }
-  const patternHead = pattern.split('[locale]')[0];
+  const [patternHead = ''] = pattern.split('[locale]');
 
   let content = mdxContent;
   const importRegex = /import\s+[^'"]*['"]([^'"]+)['"]\s*;?/g;
   let match: RegExpExecArray | null;
 
   while ((match = importRegex.exec(mdxContent)) !== null) {
-    const fullMatch = match[0];
-    const importPath = match[1];
+    const [fullMatch, importPath = ''] = match;
 
     if (
       !shouldProcessImportPath(

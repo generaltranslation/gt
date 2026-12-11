@@ -18,7 +18,9 @@ function cases(
   const body = withoutComments(
     render(Harness, { props: { component, ...props } as never }).body
   );
-  return [...body.matchAll(/<div>([\s\S]*?)<\/div>/g)].map((match) => match[1]);
+  return [...body.matchAll(/<div>([\s\S]*?)<\/div>/g)].map(
+    ([, contents = '']) => contents
+  );
 }
 
 // What Svelte renders for the same markup in a component that only renders
@@ -66,8 +68,13 @@ describe('<T> whitespace', () => {
   beforeEach(() => setupGT());
 
   it('compares <T> with the same markup outside <T>', () => {
-    const read = (fixture: string) =>
-      readFileSync(join(FIXTURES, fixture), 'utf8').split('</script>')[1];
+    const read = (fixture: string) => {
+      const [, markup] = readFileSync(join(FIXTURES, fixture), 'utf8').split(
+        '</script>'
+      );
+      if (markup === undefined) throw new Error(`${fixture} has no </script>`);
+      return markup;
+    };
     expect(read('WhitespacePlain.svelte').replaceAll('Passthrough', 'T')).toBe(
       read('Whitespace.svelte')
     );

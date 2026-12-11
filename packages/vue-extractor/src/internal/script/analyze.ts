@@ -4,6 +4,7 @@ import traverseModule, {
   type Scope,
 } from '@babel/traverse';
 import type * as t from '@babel/types';
+import { isNeverReassigned } from '../bindings.js';
 import { processVueStringCall } from '../stringCalls.js';
 import {
   appendTemplatePath,
@@ -82,7 +83,7 @@ const staticBindingResults = new WeakMap<
 >();
 const staticBindingsInProgress = new WeakMap<VueScriptAnalysis, Set<Binding>>();
 
-/** Creates opt-in counters for deterministic analyzer complexity tests. */
+/** @internal Creates opt-in counters for deterministic analyzer complexity tests. */
 export function createVueScriptAnalysisStats(): VueScriptAnalysisStats {
   return {
     arrayEntryVisits: 0,
@@ -630,7 +631,7 @@ function directRequireCanMutate(
 /** Allows export reads while rejecting writes or escape of the namespace object. */
 function isSafeMutableNamespaceBinding(binding: Binding): boolean {
   return (
-    binding.constant &&
+    isNeverReassigned(binding) &&
     binding.referencePaths.every((reference) => {
       const parent = reference.parentPath;
       return Boolean(
@@ -878,7 +879,7 @@ function propagateUncertainTranslationHelperAliases(
       if (!sourcePath) return;
       for (const targetName of collectPatternBindingNames(path.node.id)) {
         const binding = path.scope.getBinding(targetName);
-        if (binding?.constant) {
+        if (binding && isNeverReassigned(binding)) {
           candidates.push({
             binding,
             source: path.node.init,
@@ -1391,7 +1392,7 @@ function materializeLocalExport(
     state,
     new Set()
   );
-  if (!binding.constant) {
+  if (!isNeverReassigned(binding)) {
     return {
       possibleGTComponent,
       possibleStringFunction,
@@ -1429,14 +1430,15 @@ function materializeRecoveredOrdinaryResolution(
   state: ScriptState,
   preserveLocalIdentity = false
 ): MaterializedLocalExport | undefined {
+  const [target, otherTarget] = resolution.recoveredTargets ?? [];
   if (
     resolution.hasGTSourceReference ||
     resolution.gtExportName ||
-    resolution.recoveredTargets?.length !== 1
+    target === undefined ||
+    otherTarget !== undefined
   ) {
     return undefined;
   }
-  const target = resolution.recoveredTargets[0];
   if (target.type === 'ordinary-external') return {};
   if (target.type === 'external' || target.type === 'external-namespace') {
     return target.source === 'vue'
@@ -1860,7 +1862,7 @@ function registerImport(
   state: ScriptState
 ): void {
   const binding = scope.getBinding(localName);
-  if (!binding || binding.constant) {
+  if (!binding || isNeverReassigned(binding)) {
     if (binding) state.bindings.set(binding, value);
     if (
       binding?.scope.block === state.entryProgram &&
@@ -2923,7 +2925,7 @@ function remapDirectRestPaths<T>(
   for (const [path, value] of source) {
     if (path === localName || !path.startsWith(`${localName}.`)) continue;
     const suffix = path.slice(localName.length + 1);
-    const [first, ...restPath] = suffix.split('.');
+    const [first = '', ...restPath] = suffix.split('.');
     if (rest.type === 'object') {
       if (!rest.excluded.has(first) && !rest.hasDynamicExclusion) {
         result.set(path, value);
@@ -3020,7 +3022,7 @@ function collectRestPatternMemberCandidates(
   );
   return candidates.flatMap((candidate) => {
     const suffix = candidate.name.slice(localName.length + 1);
-    const [first, ...restPath] = suffix.split('.');
+    const [first = '', ...restPath] = suffix.split('.');
     if (rest.type === 'object') {
       return rest.excluded.has(first)
         ? []
@@ -3084,15 +3086,17 @@ function collectNamespaceRestMemberCandidates(
   const exports: TemplateKnownValue[] =
     namespace.source === 'gt-vue'
       ? [
-          ...[...COMPONENT_IMPORTS].map(
-            (name): TemplateKnownValue => ({ type: 'component', name })
-          ),
+          ...[...COMPONENT_IMPORTS].map((name): TemplateKnownValue => ({
+            type: 'component',
+            name,
+          })),
           { type: 'string', kind: 'msg' },
           { type: 'string', kind: 't' },
         ]
-      : [...VUE_BUILTIN_IMPORTS].map(
-          (name): TemplateKnownValue => ({ type: 'vue-builtin', name })
-        );
+      : [...VUE_BUILTIN_IMPORTS].map((name): TemplateKnownValue => ({
+          type: 'vue-builtin',
+          name,
+        }));
   return exports
     .filter((entry) => {
       const name =
@@ -3544,7 +3548,7 @@ function collectPossibleStaticStringMembers(
     }
     if (seenBindings.has(binding)) return result;
     const cacheable =
-      binding.constant && state.parameterSubstitutions.length === 0;
+      isNeverReassigned(binding) && state.parameterSubstitutions.length === 0;
     const remapValues = (
       values: Map<string, Set<string>>,
       from: string,
@@ -3699,7 +3703,7 @@ function collectPossibleStaticStringMembers(
         const knownMembers = new Set(
           [...result.keys()]
             .filter((path) => path.startsWith(`${name}.`))
-            .map((path) => path.slice(name.length + 1).split('.', 1)[0])
+            .flatMap((path) => path.slice(name.length + 1).split('.', 1))
         );
         for (const key of knownMembers) {
           const remapped = new Map<string, Set<string>>();
@@ -4220,7 +4224,7 @@ function collectPossibleStaticStrings(
       state.possibleStaticStringsInProgress.add(binding);
       try {
         const source = getBindingSource(binding);
-        if (source && binding.constant) {
+        if (source && isNeverReassigned(binding)) {
           for (const value of collectPossibleStaticStrings(
             source.expression.node,
             source.expression.scope,
@@ -4272,7 +4276,7 @@ function collectPossibleStaticStrings(
       );
     }
     const source = binding ? getBindingSource(binding) : undefined;
-    if (source && binding?.constant) {
+    if (source && !!binding && isNeverReassigned(binding)) {
       add(
         collectPossibleStaticStrings(
           source.expression.node,
@@ -6053,7 +6057,8 @@ function readContainerWritePolicy(
   }
   if (expression.type !== 'Identifier') return undefined;
   const binding = scope.getBinding(expression.name);
-  if (!binding || seen.has(binding) || !binding.constant) return undefined;
+  if (!binding || seen.has(binding) || !isNeverReassigned(binding))
+    return undefined;
   return readBindingContainerWritePolicy(binding, state, seen);
 }
 
@@ -6292,7 +6297,7 @@ function readParameterSubstitution(
     index >= 0;
     index -= 1
   ) {
-    const value = state.parameterSubstitutions[index].get(binding);
+    const value = state.parameterSubstitutions[index]?.get(binding);
     if (value) return value;
   }
   return undefined;
@@ -6585,15 +6590,15 @@ function getBindingSource(
   if (declaration.type !== 'VariableDeclarator') return undefined;
 
   if (declaration.init) {
-    if (!binding.constant) return undefined;
+    if (!isNeverReassigned(binding)) return undefined;
     return {
       expression: { node: declaration.init, scope: binding.path.scope },
       pattern: declaration.id,
     };
   }
 
-  if (binding.constantViolations.length !== 1) return undefined;
-  const violation = binding.constantViolations[0];
+  const [violation, otherViolation] = binding.constantViolations;
+  if (violation === undefined || otherViolation !== undefined) return undefined;
   if (
     !violation.isAssignmentExpression() ||
     violation.node.operator !== '=' ||
@@ -7723,16 +7728,18 @@ function readBindingGTContainerExposure(
     if (finalHasGT === false) result.containers.clear();
   }
   const declaration = binding.path.node;
+  const [onlySource, otherSource] = sources;
   if (
     replayPaths !== null &&
     !replayBindingRetainsUnsafeIdentity(binding, state) &&
     result.containers.size > 0 &&
     mutationPaths.size === 0 &&
-    sources.length === 1 &&
+    onlySource !== undefined &&
+    otherSource === undefined &&
     declaration.type === 'VariableDeclarator' &&
     declaration.id.type === 'Identifier' &&
     Boolean(declaration.init) &&
-    binding.constant &&
+    isNeverReassigned(binding) &&
     isSafelyReadContainerBinding(
       binding,
       binding.identifier,
@@ -7741,8 +7748,8 @@ function readBindingGTContainerExposure(
       state
     ) &&
     componentContainerShapeIsKnown(
-      sources[0].node,
-      sources[0].scope,
+      onlySource.node,
+      onlySource.scope,
       state,
       new Set(),
       Number.POSITIVE_INFINITY
@@ -8001,7 +8008,7 @@ function collectPossibleGTContainerPaths(
     }
     if (seenBindings.has(binding)) return result;
     const cacheable =
-      binding.constant && state.parameterSubstitutions.length === 0;
+      isNeverReassigned(binding) && state.parameterSubstitutions.length === 0;
     const remapCached = (paths: Iterable<string>): void => {
       for (const path of paths) {
         result.add(
@@ -9420,7 +9427,7 @@ function bindingIsDefinitelyNotStringFunction(
 ): boolean {
   if (state.definiteNonStringFunctionBindings.has(binding)) return true;
   if (
-    !binding.constant ||
+    !isNeverReassigned(binding) ||
     seen.has(binding) ||
     state.parameterSubstitutions.length > 0 ||
     state.definiteNonStringFunctionBindingsInProgress.has(binding)
@@ -9559,7 +9566,7 @@ function readStaticTruthiness(
         ? 'truthy'
         : undefined;
     }
-    if (!binding.constant || seen.has(binding)) return undefined;
+    if (!isNeverReassigned(binding) || seen.has(binding)) return undefined;
     if (
       binding.path.isClassDeclaration() ||
       binding.path.isFunctionDeclaration()
@@ -11126,8 +11133,7 @@ function objectGetterMayProduceComponent(
 ): boolean {
   const object = resolveObjectExpression(node, scope, new Set());
   if (!object) return false;
-  for (let index = object.node.properties.length - 1; index >= 0; index -= 1) {
-    const property = object.node.properties[index];
+  for (const property of [...object.node.properties].reverse()) {
     if (property.type === 'SpreadElement') continue;
     if (readResolvedPropertyKey(property, object.scope, state) !== key) {
       continue;
@@ -11151,8 +11157,7 @@ function objectGetterMayProduceStringFunction(
 ): boolean {
   const object = resolveObjectExpression(node, scope, new Set());
   if (!object) return false;
-  for (let index = object.node.properties.length - 1; index >= 0; index -= 1) {
-    const property = object.node.properties[index];
+  for (const property of [...object.node.properties].reverse()) {
     if (property.type === 'SpreadElement') continue;
     if (readResolvedPropertyKey(property, object.scope, state) !== key) {
       continue;
@@ -11335,10 +11340,10 @@ function resolveCalledFunction(
     ? state.localCallableBindings.get(binding)
     : undefined;
   if (imported) return imported;
-  if (binding?.path.isFunctionDeclaration() && binding.constant) {
+  if (binding?.path.isFunctionDeclaration() && isNeverReassigned(binding)) {
     return { node: binding.path.node, scope: binding.path.scope };
   }
-  if (!binding || !binding.constant) return undefined;
+  if (!binding || !isNeverReassigned(binding)) return undefined;
   const declaration = binding?.path.node;
   if (declaration?.type !== 'VariableDeclarator' || !declaration.init) {
     return undefined;
@@ -11734,7 +11739,9 @@ function collectArrayEntries(
     const binding = scope.getBinding(expression.name);
     if (!binding) return undefined;
     const cacheable = Boolean(
-      state && binding.constant && state.parameterSubstitutions.length === 0
+      state &&
+      isNeverReassigned(binding) &&
+      state.parameterSubstitutions.length === 0
     );
     if (cacheable && state?.arrayEntries.has(binding)) {
       const cached = state.arrayEntries.get(binding);
@@ -12500,7 +12507,8 @@ function bindingHasOnlyReadonlyContainerUses(
 ): boolean {
   const cached = state.readonlyContainerUses.get(binding);
   if (cached !== undefined) return cached;
-  if (!binding.constant || seen.has(binding)) return seen.has(binding);
+  if (!isNeverReassigned(binding) || seen.has(binding))
+    return seen.has(binding);
   if (state.readonlyContainerUsesInProgress.has(binding)) {
     return seen.has(binding);
   }

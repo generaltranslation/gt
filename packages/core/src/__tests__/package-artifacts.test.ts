@@ -22,9 +22,9 @@ const adapterMarker =
   'Each branch, file, and version may appear once in a publish list';
 const projectPath = '/v2/projects/{projectId}/files/query';
 const config = `{ apiKey: 'key', baseUrl: 'https://example.test', projectId: 'project', localeConfig: { defaultLocale: 'en' } }`;
-const allowedPackages = [
+const allowedRuntimePackages = [
   'generaltranslation',
-  '@generaltranslation/api',
+  '@generaltranslation/api/internal/runtime',
   '@generaltranslation/format',
   '@generaltranslation/icu',
   '@noble/hashes',
@@ -134,12 +134,13 @@ it('loads published ESM/CJS, typechecks NodeNext declarations and keeps the publ
         const code = readFileSync(file, 'utf8');
         expect(code).not.toContain(adapterMarker);
         expect(code).not.toContain(projectPath);
+        expect(code).not.toContain('Last-Event-ID');
         for (const specifier of imports(code)) {
           if (specifier.startsWith('.')) {
             visit(resolve(dirname(file), specifier));
           } else {
             expect(
-              allowedPackages.some(
+              allowedRuntimePackages.some(
                 (name) => specifier === name || specifier.startsWith(`${name}/`)
               ),
               specifier
