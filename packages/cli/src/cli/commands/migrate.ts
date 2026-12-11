@@ -411,14 +411,15 @@ async function migrateLocalFiles(
   );
   logMigration(migration, Object.keys(current.entries).length);
 
-  const changed = (
-    await writeLocalMigration(
-      localFiles,
-      migration,
-      current.entries,
-      options.dryRun === true
-    )
-  ).map((filePath) => path.relative(process.cwd(), filePath));
+  const written = await writeLocalMigration(
+    localFiles,
+    migration,
+    current.entries,
+    options.dryRun === true
+  );
+  const changed = written.changed.map((filePath) =>
+    path.relative(process.cwd(), filePath)
+  );
   if (options.dryRun) {
     logger.success(
       changed.length > 0
@@ -428,9 +429,11 @@ async function migrateLocalFiles(
     return migration;
   }
   if (changed.length === 0) {
-    logger.info(
-      'Every translation file already holds the translations that can be carried over, so nothing was written.'
-    );
+    if (written.skipped.length === 0) {
+      logger.info(
+        'Every translation file already holds the translations that can be carried over, so nothing was written.'
+      );
+    }
     return migration;
   }
   logger.success(

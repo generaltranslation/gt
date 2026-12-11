@@ -913,6 +913,42 @@ describe('handleMigrate without a projectId', () => {
     });
   });
 
+  it('leaves a translation file that changed during the migration for a rerun and writes the others', async () => {
+    writeLegacyFiles();
+    const edited = JSON.stringify({
+      ...JSON.parse(readOutput('fr')),
+      [icuHash('Hello, {name}')]: 'Salut, {name}',
+    });
+    vi.mocked(collectFiles).mockImplementationOnce(async () => {
+      writeOutput('fr', edited);
+      return {
+        files: [currentSource()],
+        reactComponents: 3,
+        publishMap: new Map(),
+      } as never;
+    });
+    writeOutput('de', JSON.stringify(legacyTranslations.de));
+    const warn = vi.spyOn(logger, 'warn');
+    const success = vi.spyOn(logger, 'success');
+    await handleMigrate({} as never, localSettings(), library);
+    expect(readOutput('fr')).toBe(edited);
+    expect(JSON.parse(readOutput('de'))).toEqual({
+      ...legacyTranslations.de,
+      ...migratedDe,
+    });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /public\/_gt\/fr\.json changed while `gt migrate` ran[\s\S]*Run `gt migrate` again/
+      )
+    );
+    expect(success).toHaveBeenCalledWith(
+      expect.stringContaining(
+        `Wrote the migrated translations to ${path.join('public', '_gt', 'de.json')}.`
+      )
+    );
+  });
+
   it('writes nothing in a dry run', async () => {
     writeLegacyFiles();
     const fr = readOutput('fr');
