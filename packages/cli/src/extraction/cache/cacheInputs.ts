@@ -453,11 +453,11 @@ function changedSince(
       directories.add(dir);
     }
   }
-  // Some file systems keep modification times to the second or two.
-  const since = time - 2000;
   return [...directories].some((dir) => {
     try {
-      return fs.statSync(dir).mtimeMs >= since;
+      const { mtimeMs } = fs.statSync(dir);
+      // A file system that keeps whole seconds, or two as FAT does, may date a change after `time` earlier than it.
+      return mtimeMs >= (mtimeMs % 1000 === 0 ? time - 2000 : time);
     } catch {
       return true;
     }
