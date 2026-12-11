@@ -268,15 +268,7 @@ export async function handleMigrate(
 
   const localEdits =
     settings.options?.saveLocal === true
-      ? carryLocalEdits(
-          settings,
-          legacy,
-          legacyVersion.versionId,
-          readLockfile({
-            ...settings,
-            _branchId: legacyVersion.branchId ?? settings._branchId,
-          })
-        )
+      ? carryLocalEdits(settings, legacy, legacyVersion)
       : [];
   if (Object.keys(legacy).length === 0) {
     return logErrorAndExit(
@@ -463,9 +455,15 @@ type LocalEdits = {
 function carryLocalEdits(
   settings: Settings,
   legacy: LegacyTranslations,
-  legacyVersionId: string,
-  lockfile: ReturnType<typeof readLockfile>
+  { versionId: legacyVersionId, branchId }: LegacyVersion
 ): LocalEdits[] {
+  const legacyBranchId = branchId ?? settings._branchId;
+  const lockfile = readLockfile({ ...settings, _branchId: legacyBranchId });
+  // A version 2 gt-lock.json records one branch, which reading it for another replaces.
+  const recordsLegacyBranch =
+    lockfile.originalV1 !== null ||
+    (readLockfile({ ...settings, _branchId: undefined }).data.branchId ||
+      undefined) === legacyBranchId;
   const edits: LocalEdits[] = [];
   const placeholderPaths = settings.files?.placeholderPaths;
   if (!placeholderPaths?.gt) return edits;
@@ -493,6 +491,7 @@ function carryLocalEdits(
       // The download of this very version stands in for one that failed.
       if (
         !downloaded &&
+        recordsLegacyBranch &&
         lockEntry.translations[locale]?.postProcessHash === localHash
       ) {
         legacy[locale] = parseGtJson(local);

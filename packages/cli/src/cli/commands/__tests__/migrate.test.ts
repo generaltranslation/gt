@@ -179,13 +179,14 @@ const writeOutput = (locale: string, content: string) => {
 };
 const writeLockfile = (
   versionId: string,
-  translations: Record<string, { postProcessHash?: string }>
+  translations: Record<string, { postProcessHash?: string }>,
+  branchId = 'branch-lock'
 ) =>
   fs.writeFileSync(
     path.join(tempDir, 'gt-lock.json'),
     JSON.stringify({
       version: 2,
-      branchId: 'branch-lock',
+      branchId,
       entries: [{ fileId: TEMPLATE_FILE_ID, versionId, translations }],
     })
   );
@@ -417,20 +418,24 @@ describe('handleMigrate', () => {
     }
   );
 
-  it("takes a file gt-lock.json records as the version's download when that download fails", async () => {
-    createProject({ translations: { fr: legacyTranslations.fr } });
-    const de = serializeTranslations(legacyTranslations.de);
-    writeOutput('de', de);
-    writeLockfile('version-old', {
-      fr: {},
-      de: { postProcessHash: hashStringSync(de) },
-    });
-    await handleMigrate({} as never, createSettings(saveLocal), library);
-    expect(vi.mocked(uploadMigration).mock.calls[0][0].contents).toEqual({
-      fr: serializeTranslations(migratedFr),
-      de: serializeTranslations(migratedDe),
-    });
-  });
+  it.each([
+    ['takes', 'branch-old', serializeTranslations(migratedDe)],
+    ['does not take', 'branch-other', undefined],
+  ])(
+    "%s a file gt-lock.json records on %s as the version's download when that download fails",
+    async (_, recordedBranch, de) => {
+      createProject({ translations: { fr: legacyTranslations.fr } });
+      const local = serializeTranslations(legacyTranslations.de);
+      writeOutput('de', local);
+      writeLockfile(
+        'version-old',
+        { fr: {}, de: { postProcessHash: hashStringSync(local) } },
+        recordedBranch
+      );
+      await handleMigrate({} as never, createSettings(saveLocal), library);
+      expect(vi.mocked(uploadMigration).mock.calls[0][0].contents.de).toBe(de);
+    }
+  );
 
   it('migrates a translation removed from the previous translation file as removed', async () => {
     createProject();
