@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import type { Updates } from 'generaltranslation';
+import type { JsxChildren } from '@generaltranslation/format';
 import { hashSource } from 'generaltranslation/id';
 import { icuToMessage } from '@generaltranslation/icu/convert';
 import { createInlineUpdates } from '../../react/parse/createInlineUpdates.js';
@@ -861,6 +862,89 @@ describe('migrateCatalog', () => {
   });
 });
 
+describe('migrateCatalog on <T>', () => {
+  const JSX: CatalogEntryMetadata = { dataFormat: 'JSX' };
+  const jsxHash = (source: unknown) =>
+    hashSource({ source: source as JsxChildren, dataFormat: 'JSX' });
+  const migrateJsx = (current: unknown, legacy: unknown, fr: unknown) => {
+    const hash = jsxHash(current);
+    const legacyHash = jsxHash(legacy);
+    return {
+      hash,
+      legacyHash,
+      migration: migrateCatalog(
+        { entries: { [hash]: current }, metadata: { [hash]: JSX } },
+        {
+          source: { [legacyHash]: legacy },
+          translations: { fr: { [legacyHash]: fr } },
+        },
+        ['fr'],
+        noEdits
+      ),
+    };
+  };
+  const branches = (t: string) => ({
+    t: t === 'b' ? 'Branch' : 'Select',
+    i: 1,
+    d: {
+      t,
+      b: {
+        MONTH: ['/ ', { i: 2, ...(t === 'b' && { k: '_gt_value_2' }), v: 'v' }],
+      },
+    },
+  });
+
+  it('carries a <Branch> to the <Select> that replaced it', () => {
+    const { hash, legacyHash, migration } = migrateJsx(
+      branches('s'),
+      branches('b'),
+      branches('b')
+    );
+    expect(migration.matches).toEqual({ [hash]: { kind: 'jsx', legacyHash } });
+    expect(migration.locales.fr.translations).toEqual({
+      [hash]: branches('s'),
+    });
+  });
+
+  it('rejects a legacy translation whose variable name does not match its id', () => {
+    const { hash, migration } = migrateJsx(
+      ['Hi ', { i: 1, v: 'v' }],
+      ['Hi ', { i: 1, k: '_gt_value_1', v: 'v' }],
+      ['Salut ', { i: 1, k: '_gt_value_2', v: 'v' }]
+    );
+    expect(migration.locales.fr).toEqual({
+      translations: {},
+      missing: [],
+      rejected: [
+        {
+          hash,
+          reason: 'the legacy translation has a variable its source does not',
+        },
+      ],
+      uncarriedEdits: [],
+    });
+  });
+
+  it.each([
+    [
+      'a variable type the legacy CLI did not have',
+      ['Item ', { i: 1, v: '#' }],
+    ],
+    ['no unnamed variable or <Select>', ['Hi ', { i: 1, k: 'name', v: 'v' }]],
+  ])('leaves a <T> with %s to translate', (_name, source) => {
+    const migration = migrateCatalog(
+      {
+        entries: { [jsxHash(source)]: source },
+        metadata: { [jsxHash(source)]: JSX },
+      },
+      { source: {}, translations: {} },
+      [],
+      noEdits
+    );
+    expect(migration.unmatched).toEqual([jsxHash(source)]);
+  });
+});
+
 describe('migrateCatalog on a real legacy catalog', () => {
   // fixtures/legacy holds the `en.json` that the legacy CLI (gt@2.28.3)
   // generated for an app written with `gt()`, `msg()` and a dictionary, and
@@ -925,8 +1009,57 @@ export function App({ orderId, count }: { orderId: string; count: number }) {
 `
   );
 
-  async function extractCurrentCatalog(): Promise<CurrentCatalog> {
-    vi.mocked(matchFiles).mockReturnValue([appFile]);
+  const jsxFile = path.join(projectDir, 'Jsx.tsx');
+  fs.writeFileSync(
+    jsxFile,
+    `import { T, Var, Num, Currency, DateTime, Plural, Select } from 'gt-next';
+
+export function Jsx({ name, count, total, date, code, amount, status }: any) {
+  return (
+    <>
+      <T>
+        Hi <Var>{name}</Var>, <b>welcome back</b>! Check out{' '}
+        <a>
+          today's <em>deals</em>
+        </a>
+        .
+      </T>
+      <T>
+        Your cart has <Num>{count}</Num> items totaling{' '}
+        <Currency>{total}</Currency>.
+      </T>
+      <T>
+        <Plural n={count} one={<>You have <Num>{count}</Num> item in your cart.</>}>
+          <>You have <Num>{count}</Num> items in your cart.</>
+        </Plural>
+      </T>
+      <T>
+        Estimated delivery: <DateTime>{date}</DateTime>
+      </T>
+      <T>
+        Promo code <Var name="code">{code}</Var> saves you{' '}
+        <Currency>{amount}</Currency> on this order.
+      </T>
+      {/* Its fallback is now the other branch, so it is translated again */}
+      <T>
+        <Select
+          value={status}
+          pending={<p>Your order is <strong>pending</strong>.</p>}
+          shipped={<p>Your order has <strong>shipped</strong>!</p>}
+        >
+          <p>We are checking the status of your order.</p>
+        </Select>
+      </T>
+    </>
+  );
+}
+`
+  );
+
+  async function extractCurrentCatalog(
+    files = [appFile]
+  ): Promise<CurrentCatalog> {
+    vi.mocked(matchFiles).mockReturnValue(files);
     const errors: string[] = [];
     const inline = await createInlineUpdates(
       Libraries.GT_NEXT,
@@ -1042,6 +1175,42 @@ export function App({ orderId, count }: { orderId: string; count: number }) {
           (legacy as Record<string, unknown>)[hash]
         );
       }
+    }
+  });
+
+  it('moves each <T> with unnamed variables to the hash the legacy CLI gave it', async () => {
+    const current = await extractCurrentCatalog([jsxFile]);
+    const migration = migrateCatalog(
+      current,
+      { source: legacySource, translations: { fr: legacyFr } },
+      ['fr'],
+      noEdits
+    );
+    const legacyJsxHashes = [
+      '95740571c1dcbdd5', // Hi <Var>
+      'b0717a26ba687fd1', // <Num> and <Currency>
+      '7a94e62ddf761bf9', // <Plural> with a <Num> in each branch
+      '03ac2a0cebc8841a', // <DateTime>
+      'a8da5a187a382177', // a named <Var> and an unnamed <Currency>
+    ];
+    const matches = Object.entries(migration.matches).filter(
+      ([, match]) => match.kind !== 'same-hash'
+    );
+    expect(matches.map(([, match]) => match)).toEqual(
+      legacyJsxHashes.map((legacyHash) => ({ kind: 'jsx', legacyHash }))
+    );
+    // The <Select> fallback was the <Branch> children, now its other branch.
+    expect(migration.unmatched).toHaveLength(1);
+
+    const result = migration.locales.fr;
+    expect(result.rejected).toEqual([]);
+    expect(result.missing).toEqual([]);
+    for (const [hash, match] of matches) {
+      const legacyHash = (match as { legacyHash: string }).legacyHash;
+      const unnamed = JSON.stringify(
+        (legacyFr as Record<string, unknown>)[legacyHash]
+      ).replace(/"k":"_gt_[a-z]+_\d+",/g, '');
+      expect(result.translations[hash]).toEqual(JSON.parse(unnamed));
     }
   });
 

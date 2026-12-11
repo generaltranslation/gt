@@ -283,12 +283,12 @@ export async function handleMigrate(
 
   // An entry that kept its hash is reused from the previous version by `gt translate` anyway.
   if (
-    !Object.values(migration.matches).some(
-      (match) => match.kind === 'plain-text'
+    Object.values(migration.matches).every(
+      (match) => match.kind === 'same-hash'
     )
   ) {
     logger.info(
-      'No plain-text message changed its hash, so there is nothing to migrate.'
+      'No plain-text message or <T> changed its hash, so there is nothing to migrate.'
     );
     return migration;
   }
@@ -476,11 +476,13 @@ function warnUncarriedEdits(
 function logMigration(migration: CatalogMigration, total: number): void {
   const matched = Object.values(migration.matches);
   const plainText = matched.filter((m) => m.kind === 'plain-text').length;
+  const jsx = matched.filter((m) => m.kind === 'jsx').length;
   logger.info(
     [
       `${total} entries in your code:`,
       `  ${plainText} plain-text messages matched their previous ICU or STRING message`,
-      `  ${matched.length - plainText} entries kept their hash`,
+      `  ${jsx} <T> entries matched their previous variable names`,
+      `  ${matched.length - plainText - jsx} entries kept their hash`,
       `  ${migration.unmatched.length} entries are new or changed and need translation`,
     ].join('\n')
   );

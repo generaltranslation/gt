@@ -3,10 +3,12 @@ import {
   checkTranslation,
   icuToMessage,
 } from '@generaltranslation/icu/convert';
+import { isDeepStrictEqual } from 'node:util';
 import { hashSource } from 'generaltranslation/id';
-import type { DataFormat } from '@generaltranslation/format';
+import type { DataFormat, JsxChildren } from '@generaltranslation/format';
 import type { Metadata } from '../types/index.js';
 import { resolveCanonicalLocale } from '../utils/api.js';
+import { fromLegacyJsx, toLegacyJsx } from './legacyJsx.js';
 
 /** The metadata of one GTJSON entry that its hash depends on. */
 export type CatalogEntryMetadata = Pick<Metadata, 'context' | 'maxChars'> & {
@@ -32,10 +34,15 @@ type LegacyFormat = (typeof legacyFormats)[number];
 
 type LegacyKey = { legacyHash: string; legacyFormat: LegacyFormat };
 
-/** A current entry under its legacy hash, or a plain-text message tree that was each of `legacyKeys`, in order of preference. */
+/**
+ * A current entry under its legacy hash, a plain-text message tree that was
+ * each of `legacyKeys` in order of preference, or a `<T>` that was
+ * `legacyHash` before its unnamed variables lost their legacy names.
+ */
 type EntryMatch =
   | { kind: 'same-hash' }
-  | { kind: 'plain-text'; legacyKeys: LegacyKey[] };
+  | { kind: 'plain-text'; legacyKeys: LegacyKey[] }
+  | { kind: 'jsx'; legacyHash: string };
 
 type RejectedTranslation = { hash: string; reason: string };
 
@@ -112,7 +119,10 @@ export function migrateCatalog(
               ({ legacyHash }) => translationOf(legacyHash) != null
             ))
           : undefined;
-      const legacyHash = legacyKey?.legacyHash ?? hash;
+      const legacyHash =
+        match.kind === 'jsx'
+          ? match.legacyHash
+          : (legacyKey?.legacyHash ?? hash);
       const value = translationOf(legacyHash);
       if (value == null) {
         result.missing.push(hash);
@@ -133,6 +143,18 @@ export function migrateCatalog(
         : undefined;
       if (problem !== undefined) {
         result.rejected.push({ hash, reason: problem });
+        continue;
+      }
+      if (match.kind === 'jsx') {
+        const translation = fromLegacyJsx(value);
+        if (translation === undefined) {
+          result.rejected.push({
+            hash,
+            reason: 'the legacy translation has a variable its source does not',
+          });
+        } else {
+          result.translations[hash] = translation;
+        }
         continue;
       }
       if (legacyKey === undefined) {
@@ -167,6 +189,14 @@ function matchEntry(
 ): EntryMatch | undefined {
   // The hash covers the source and options, minus fields it ignores.
   if (Object.hasOwn(legacy.source, hash)) return { kind: 'same-hash' };
+  const legacyJsxHash = getLegacyJsxHash(hash, source, metadata);
+  if (
+    legacyJsxHash !== undefined &&
+    Object.hasOwn(legacy.source, legacyJsxHash) &&
+    isDeepStrictEqual(fromLegacyJsx(legacy.source[legacyJsxHash]), source)
+  ) {
+    return { kind: 'jsx', legacyHash: legacyJsxHash };
+  }
   const legacyKeys: LegacyKey[] = [];
   for (const legacyFormat of legacyFormats) {
     const legacyHash = getLegacyPlainTextHash(
@@ -207,6 +237,31 @@ export function getLegacyPlainTextHash(
     };
     if (hashSource({ ...options, dataFormat: 'MESSAGE_TREE' }) === hash) {
       return hashSource({ ...options, dataFormat: legacyFormat });
+    }
+  }
+  return undefined;
+}
+
+/** The hash a `<T>` had when its unnamed variables carried legacy names, or undefined when that does not change it. */
+export function getLegacyJsxHash(
+  hash: string,
+  source: unknown,
+  metadata: CatalogEntryMetadata | undefined
+): string | undefined {
+  if (metadata?.dataFormat !== 'JSX') return undefined;
+  const legacySource = toLegacyJsx(source as JsxChildren);
+  if (legacySource === undefined || isDeepStrictEqual(legacySource, source)) {
+    return undefined;
+  }
+  for (const requiresReview of [false, true]) {
+    const options = {
+      ...(metadata.context && { context: metadata.context }),
+      ...(metadata.maxChars != null && { maxChars: metadata.maxChars }),
+      ...(requiresReview && { requiresReview }),
+      dataFormat: 'JSX' as const,
+    };
+    if (hashSource({ source: source as JsxChildren, ...options }) === hash) {
+      return hashSource({ source: legacySource, ...options });
     }
   }
   return undefined;
