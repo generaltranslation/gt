@@ -283,7 +283,8 @@
           "HEIC",
           "GIF",
           "MP3",
-          "WEBM"
+          "WEBM",
+          "PDF"
         ]
       },
       "DataFormat": {
