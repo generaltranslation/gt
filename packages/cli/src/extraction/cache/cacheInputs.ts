@@ -424,6 +424,7 @@ export class FileSet {
           ignore: GLOB_IGNORE,
           suppressErrors: true,
         });
+      const time = Date.now();
       const found = list();
       const directories = directoriesOf(root, found);
       const scansStarted = this.scansStarted;
@@ -431,12 +432,23 @@ export class FileSet {
       if (scansStarted === undefined) {
         const times = directories.map(modifiedAt);
         let result: boolean | undefined;
-        // A directory also changes for files that are not candidates, such as gt-lock.json when it is replaced.
-        changed = () =>
-          (result ??=
-            directories.some(
-              (dir, index) => modifiedAt(dir) !== times[index]
-            ) && !sameList(list(), found));
+        changed = () => {
+          if (result !== undefined) return result;
+          const moved = new Set(
+            directories.filter((dir, index) => modifiedAt(dir) !== times[index])
+          );
+          const relisted = moved.size ? list() : found;
+          // A directory also changes for a file that is not a candidate, as gt-lock.json is, or for one removed and restored.
+          result =
+            !sameList(relisted, found) ||
+            relisted.some(
+              (file) =>
+                moved.has(path.dirname(file)) &&
+                path.basename(file) !== 'gt-lock.json' &&
+                writtenAfter(createdAt(file), time)
+            );
+          return result;
+        };
       } else {
         // Globbed during or after the scans, it may hold a file they did not see.
         const late = directories.some((dir) =>
@@ -479,6 +491,15 @@ function directoriesOf(root: string, files: readonly string[]): string[] {
   return [...directories];
 }
 
+/** When a file was last written, renamed or created, or undefined if it is gone. */
+function createdAt(file: string): number | undefined {
+  try {
+    return fs.statSync(file).ctimeMs;
+  } catch {
+    return undefined;
+  }
+}
+
 /** When a directory last had an entry added or removed, or undefined if it is gone. */
 function modifiedAt(dir: string): number | undefined {
   try {
@@ -496,6 +517,14 @@ export function changedSince(
   if (mtimeMs === undefined) return true;
   // File systems round modification times down, to two seconds on FAT and 10 ms on exFAT, and Linux dates them by a clock that lags by a tick.
   return mtimeMs >= time - (mtimeMs % 1000 === 0 ? 2000 : 20);
+}
+
+/** Whether a file was written after `time`, the start of a glob that found it: a file written in the same millisecond reads as found as it is. */
+function writtenAfter(ctimeMs: number | undefined, time: number): boolean {
+  if (ctimeMs === undefined) return true;
+  return ctimeMs % 1000 === 0
+    ? ctimeMs >= time - 2000
+    : Math.floor(ctimeMs) > time;
 }
 
 /**
