@@ -152,8 +152,7 @@ export function migrateCatalog(
       if (match.kind === 'jsx') {
         const translation = carryLegacyJsxTranslation(
           value,
-          legacy.source[legacyHash],
-          source as JsxChildren
+          legacy.source[legacyHash]
         );
         if (translation === undefined) {
           result.rejected.push({

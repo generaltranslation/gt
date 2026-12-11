@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import type { JsxChildren } from '@generaltranslation/format';
 
 /** The name the legacy CLI gave an unnamed variable of each type, before `_<id>`. */
@@ -28,37 +29,42 @@ function legacyVariableName(node: Node): string | undefined {
     : `${LEGACY_VARIABLE_PREFIX}${name}_${node.i}`;
 }
 
-/** Maps every node of JSX children, or returns undefined when `map` does for any node. */
+/**
+ * Maps every node of JSX children, or returns undefined when `map` does for
+ * any node. A node's scope names the branching elements around it, since each
+ * branch numbers its content from its element's id.
+ */
 function mapJsx(
   children: unknown,
-  map: (node: Node) => Node | undefined
+  map: (node: Node, scope: string) => Node | undefined
 ): unknown {
   let failed = false;
-  const visit = (child: unknown): unknown => {
-    if (Array.isArray(child)) return child.map(visit);
+  const visit = (child: unknown, scope: string): unknown => {
+    if (Array.isArray(child)) return child.map((item) => visit(item, scope));
     if (!isNode(child)) return child;
-    const mapped = map(child);
+    const mapped = map(child, scope);
     if (mapped === undefined) {
       failed = true;
       return child;
     }
     if (isVariable(mapped)) return mapped;
     const result: Node = { ...mapped };
-    if ('c' in mapped) result.c = visit(mapped.c);
+    if ('c' in mapped) result.c = visit(mapped.c, scope);
     if (isNode(mapped.d) && isNode(mapped.d.b)) {
+      const branchScope = `${scope}/${String(mapped.i)}`;
       result.d = {
         ...mapped.d,
         b: Object.fromEntries(
           Object.entries(mapped.d.b).map(([key, branch]) => [
             key,
-            visit(branch),
+            visit(branch, branchScope),
           ])
         ),
       };
     }
     return result;
   };
-  const result = visit(children);
+  const result = visit(children, '');
   return failed ? undefined : result;
 }
 
@@ -87,59 +93,55 @@ function fromLegacyBranch(node: Node): Node {
     : node;
 }
 
-/** The legacy JSX children of a source as samsara writes them: the inverse of {@link toLegacyJsx}. */
-export function fromLegacyJsx(children: unknown): unknown {
-  return mapJsx(children, (node) => {
-    if (!isVariable(node)) return fromLegacyBranch(node);
-    if (node.k !== legacyVariableName(node)) return node;
-    const { k: _k, ...variable } = node;
-    return variable;
-  });
+function fromLegacyVariable(node: Node): Node {
+  if (node.k !== legacyVariableName(node)) return node;
+  const { k: _k, ...variable } = node;
+  return variable;
 }
 
-function collectVariables(children: unknown): Node[] {
-  const variables: Node[] = [];
-  mapJsx(children, (node) => {
-    if (isVariable(node)) variables.push(node);
-    return node;
-  });
-  return variables;
+/** The legacy JSX children of a source as samsara writes them: the inverse of {@link toLegacyJsx}. */
+export function fromLegacyJsx(children: unknown): unknown {
+  return mapJsx(children, (node) =>
+    isVariable(node) ? fromLegacyVariable(node) : fromLegacyBranch(node)
+  );
 }
 
 /**
  * A legacy translation as samsara writes it, with each variable replaced by
- * the current source's variable it stood for. The legacy renderer found a
- * variable by its name, so the name decides, then the id. Undefined when a
- * variable stands for none of the source's.
- *
- * @param legacySource - The legacy source, which {@link fromLegacyJsx} turns into `source`.
+ * the source variable it stood for, as samsara writes that. The legacy
+ * renderer found a variable by its name, so the name decides, then the id
+ * when it names one variable in its branch. Undefined when a variable stands
+ * for none of the source's.
  */
 export function carryLegacyJsxTranslation(
   translation: unknown,
-  legacySource: unknown,
-  source: JsxChildren
+  legacySource: unknown
 ): JsxChildren | undefined {
-  const byName = new Map<string, number>();
-  const ids = new Set<number>();
-  for (const variable of collectVariables(legacySource)) {
-    if (typeof variable.i !== 'number') continue;
-    ids.add(variable.i);
-    if (typeof variable.k === 'string' && !byName.has(variable.k)) {
-      byName.set(variable.k, variable.i);
+  const byName = new Map<string, Node>();
+  const byId = new Map<string, Node | null>();
+  mapJsx(legacySource, (node, scope) => {
+    if (!isVariable(node)) return node;
+    const variable = fromLegacyVariable(node);
+    if (typeof node.k === 'string') {
+      byName.set(`${scope}|${node.k}`, variable);
     }
-  }
-  const current = new Map<number, Node>();
-  for (const variable of collectVariables(source)) {
-    if (typeof variable.i === 'number') current.set(variable.i, variable);
-  }
-  return mapJsx(translation, (node) => {
+    if (typeof node.i === 'number') {
+      const key = `${scope}|${node.i}`;
+      const other = byId.get(key);
+      // Branches number from the same id, so an id can stand for two variables.
+      byId.set(
+        key,
+        other === undefined || isDeepStrictEqual(other, variable)
+          ? variable
+          : null
+      );
+    }
+    return node;
+  });
+  return mapJsx(translation, (node, scope) => {
     if (!isVariable(node)) return fromLegacyBranch(node);
-    const id =
-      typeof node.k === 'string'
-        ? byName.get(node.k)
-        : typeof node.i === 'number' && ids.has(node.i)
-          ? node.i
-          : undefined;
-    return id === undefined ? undefined : current.get(id);
+    if (typeof node.k === 'string') return byName.get(`${scope}|${node.k}`);
+    if (typeof node.i !== 'number') return undefined;
+    return byId.get(`${scope}|${node.i}`) ?? undefined;
   }) as JsxChildren | undefined;
 }

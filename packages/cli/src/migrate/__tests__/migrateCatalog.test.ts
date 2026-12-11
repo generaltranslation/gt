@@ -947,6 +947,40 @@ describe('migrateCatalog on <T>', () => {
     });
   });
 
+  it.each([
+    ['by name', 'c', 'n', true],
+    ['by an id two branches share', undefined, undefined, false],
+  ])(
+    'binds a variable of a branch %s',
+    (_name, oneType, otherType, carried) => {
+      const plural = (one: object, other: object) => ({
+        t: 'Plural',
+        i: 1,
+        d: { t: 'p', b: { one: ['Save ', one], other: ['Save ', other] } },
+      });
+      const variable = (v: string, named: boolean) => ({
+        i: 2,
+        ...(named && { k: v === 'c' ? '_gt_cost_2' : '_gt_n_2' }),
+        v,
+      });
+      const named = oneType !== undefined;
+      const { hash, migration } = migrateJsx(
+        plural(variable('c', false), variable('n', false)),
+        plural(variable('c', true), variable('n', true)),
+        plural(
+          named ? { k: '_gt_cost_2' } : { i: 2, v: 'c' },
+          named ? { k: '_gt_n_2' } : { i: 2, v: 'n' }
+        )
+      );
+      expect(migration.locales.fr.translations).toEqual(
+        carried
+          ? { [hash]: plural(variable('c', false), variable('n', false)) }
+          : {}
+      );
+      expect(migration.locales.fr.rejected).toHaveLength(carried ? 0 : 1);
+    }
+  );
+
   it('keeps a name the author chose that starts with _gt_', () => {
     const current = [
       { i: 1, k: '_gt_user', v: 'v' },
