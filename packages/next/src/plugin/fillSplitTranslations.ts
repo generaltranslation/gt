@@ -4,6 +4,9 @@ import vm from 'node:vm';
 import {
   findHashTokens,
   findJsxHashes,
+  findMessageReaders,
+  findPinnedHashes,
+  findTemplateHashes,
 } from '@generaltranslation/compiler/internal';
 import {
   PAGE_HASHES_PLACEHOLDER,
@@ -382,7 +385,7 @@ const parentOf = (directory: string) =>
   directory.includes('/') ? directoryOf(directory) : undefined;
 
 /**
- * The <T> hashes each wrapped page and layout sends: those in the client
+ * The client hashes each wrapped page and layout sends: those in the client
  * files its own entry loads, less those a wrapped layout around it sends. The
  * files of any other entry, such as an error or loading file, belong to the
  * nearest wrapped layout around it. A hash stays in the root when a file
@@ -394,6 +397,7 @@ function placeSegmentHashes(
   pageSegments: PageSegments,
   segments: Segment[],
   clientCode: Map<string, string>,
+  clientHashes: Set<string>,
   filesByHash: Map<string, string[]>
 ): Map<string, string[]> {
   const routes = readRouteManifests(distDir);
@@ -466,11 +470,8 @@ function placeSegmentHashes(
     Array.from(clientCode.keys(), (file) => [file, ownersOf(file)])
   );
 
-  const jsxHashes = new Set(
-    Array.from(clientCode.values()).flatMap((code) => findJsxHashes(code))
-  );
   const hashesBySegment = new Map<string, string[]>();
-  jsxHashes.forEach((hash) => {
+  clientHashes.forEach((hash) => {
     const files = filesByHash.get(hash) ?? [];
     if (files.some((file) => !ownersByFile.get(file))) return;
     const owners = new Set(files.flatMap((file) => ownersByFile.get(file)!));
@@ -496,10 +497,10 @@ function placeSegmentHashes(
 }
 
 /**
- * Writes into the placeholders of the compiled server files the <T> hashes in
- * server output that no browser output holds, and, when the SWC plugin
- * wrapped the pages and layouts of this build in PlacedTranslations, those
- * each of them sends itself.
+ * Writes into the placeholders of the compiled server files the <T> and t
+ * hashes in server output that no browser output holds, and, when the SWC
+ * plugin wrapped the pages and layouts of this build in PlacedTranslations,
+ * those each of them sends itself.
  */
 export function fillSplitTranslations(
   distDir: string,
@@ -511,25 +512,30 @@ export function fillSplitTranslations(
       fs.readFileSync(file, 'utf8'),
     ])
   );
-  const filesByHash = new Map<string, string[]>();
+  const serverHashes = new Set<string>();
+  const clientHashes = new Set<string>();
+  const heads = new Map<string, { text: string; open: boolean }>();
+  const pinned = new Set<string>();
+  const readers: ReturnType<typeof findMessageReaders>[] = [];
   const segments: Segment[] = [];
+  const read = (code: string, hashes: Set<string>) => {
+    findJsxHashes(code).forEach((hash) => hashes.add(hash));
+    for (const [hash, head] of findTemplateHashes(code)) {
+      heads.set(hash, head);
+      hashes.add(hash);
+    }
+    findPinnedHashes(code).forEach((hash) => pinned.add(hash));
+    readers.push(findMessageReaders(code));
+  };
   clientCode.forEach((code, file) => {
     segments.push(...findSegments(file, code));
-    new Set(findHashTokens(code)).forEach((hash) => {
-      if (!filesByHash.has(hash)) filesByHash.set(hash, []);
-      filesByHash.get(hash)!.push(file);
-    });
+    read(code, clientHashes);
   });
-  const serverOnlyHashes = new Set<string>();
   const placeholderFiles: string[] = [];
   for (const file of findJsFiles(path.join(distDir, 'server'))) {
     const code = fs.readFileSync(file, 'utf8');
     segments.push(...findSegments(path.relative(distDir, file), code));
-    // A msg() made in server code carries its $_hash to a client m(), so only
-    // <T> hashes are listed.
-    for (const hash of findJsxHashes(code)) {
-      if (!filesByHash.has(hash)) serverOnlyHashes.add(hash);
-    }
+    read(code, serverHashes);
     if (
       code.includes(SERVER_ONLY_HASHES_NAME) ||
       code.includes(PAGE_HASHES_NAME)
@@ -537,6 +543,54 @@ export function fillSplitTranslations(
       placeholderFiles.push(file);
     }
   }
+  const filesByHash = new Map<string, string[]>();
+  const hold = (hash: string, file: string) => {
+    const files = filesByHash.get(hash);
+    if (files) files.push(file);
+    else filesByHash.set(hash, [file]);
+  };
+  clientCode.forEach((code, file) => {
+    new Set(findHashTokens(code)).forEach((hash) => hold(hash, file));
+  });
+  // A message hashed at runtime can be rendered on any page, so each t
+  // translation its text can build (the same text, or text that starts with
+  // its head) stays in the root.
+  const byText = new Map<string, string[]>();
+  heads.forEach(({ text, open }, hash) => {
+    if (open) return;
+    if (!byText.has(text)) byText.set(text, []);
+    byText.get(text)!.push(hash);
+  });
+  const sorted = Array.from(heads, ([hash, { text }]): [string, string] => [
+    text,
+    hash,
+  ]).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  readers.forEach(({ texts, heads: readerHeads }) => {
+    texts.forEach((text) =>
+      byText.get(text)?.forEach((hash) => pinned.add(hash))
+    );
+    readerHeads.forEach((head) => {
+      let low = 0;
+      for (let high = sorted.length; low < high;) {
+        const middle = (low + high) >>> 1;
+        if (sorted[middle]![0] < head) low = middle + 1;
+        else high = middle;
+      }
+      for (
+        let entry = sorted[low];
+        entry?.[0].startsWith(head);
+        entry = sorted[++low]
+      )
+        pinned.add(entry[1]);
+    });
+  });
+  pinned.forEach((hash) => {
+    serverHashes.delete(hash);
+    clientHashes.delete(hash);
+  });
+  const serverOnlyHashes = Array.from(serverHashes).filter(
+    (hash) => !filesByHash.has(hash)
+  );
 
   const runtimeHashedFile = Array.from(clientCode.keys()).find((file) =>
     RUNTIME_HASHED_T.test(clientCode.get(file)!)
@@ -545,7 +599,7 @@ export function fillSplitTranslations(
     console.warn(runtimeHashedClientTWarning(runtimeHashedFile));
   }
   const split = clientCode.size > 0 && !runtimeHashedFile;
-  const hashes = split ? Array.from(serverOnlyHashes).sort() : [];
+  const hashes = split ? serverOnlyHashes.sort() : [];
   const placed = pageSegments
     ? Array.from(
         placeSegmentHashes(
@@ -553,6 +607,7 @@ export function fillSplitTranslations(
           pageSegments,
           segments,
           clientCode,
+          clientHashes,
           filesByHash
         )
       )

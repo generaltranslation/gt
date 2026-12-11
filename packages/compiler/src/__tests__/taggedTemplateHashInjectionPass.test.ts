@@ -2,6 +2,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { hashSource } from 'generaltranslation/id';
 import { transformWithPlugin } from './transformWithPlugin';
 import wireFormatCases from '../../../../test-fixtures/message-tree-wire-format.json';
+import parityCases from '../../../../test-fixtures/tagged-template-hashes.json';
+import fs from 'node:fs';
+import {
+  compareWithRust,
+  curatedSamples,
+  FIXTURE,
+  generateSamples,
+  MODULE_VALUES,
+  runBabel,
+  selectFixture,
+} from './taggedTemplateParity';
 
 const HELPERS =
   't, msg, useGT, getGT, plural, ordinal, select, num, date, time, part, derive, n';
@@ -348,4 +359,56 @@ describe('taggedTemplateHashInjectionPass', () => {
   ])('leaves a t tag from %s untouched', async (_name, code) => {
     expect(await transformWithPlugin(undefined, code)).toBeNull();
   });
+});
+
+describe('gt-next SWC parity corpus', () => {
+  it('ends each sample with the module values the generator writes', () => {
+    expect(parityCases.values).toBe(MODULE_VALUES);
+  });
+
+  it.each(parityCases.cases.map((testCase) => [testCase.name, testCase]))(
+    'Babel still hashes %s as the corpus records',
+    (_name, testCase) => {
+      const source = `${testCase.source}${parityCases.values}\n`;
+      expect(
+        runBabel(source).templates.map((template) => template.hash)
+      ).toEqual(testCase.hashes);
+    }
+  );
+
+  // GT_TAGGED_TEMPLATE_SEEDS=1,2,3 [GT_TAGGED_TEMPLATE_COUNT=1000] [GT_TAGGED_TEMPLATE_REPORT=report.json] [GT_TAGGED_TEMPLATE_WRITE=1] pnpm --filter @generaltranslation/compiler exec vitest run taggedTemplateHashInjectionPass -t 'randomized'
+  it.runIf(process.env.GT_TAGGED_TEMPLATE_SEEDS)(
+    'randomized samples hash alike in Babel and the SWC pass',
+    () => {
+      const count = Number(process.env.GT_TAGGED_TEMPLATE_COUNT ?? 1000);
+      const seeds = process.env
+        .GT_TAGGED_TEMPLATE_SEEDS!.split(',')
+        .map(Number);
+      const report = compareWithRust([
+        ...curatedSamples(),
+        ...seeds.flatMap((seed) => generateSamples(seed, count)),
+      ]);
+      const { fixture, ...summary } = report;
+      console.warn(
+        JSON.stringify(
+          { ...summary, seeds, failures: summary.failures.length },
+          null,
+          2
+        )
+      );
+      if (process.env.GT_TAGGED_TEMPLATE_REPORT) {
+        fs.writeFileSync(
+          process.env.GT_TAGGED_TEMPLATE_REPORT,
+          JSON.stringify(summary, null, 2)
+        );
+      }
+      if (process.env.GT_TAGGED_TEMPLATE_WRITE && !report.failures.length) {
+        const cases = selectFixture(fixture, 230_000);
+        const json = JSON.stringify({ values: MODULE_VALUES, cases }, null, 2);
+        fs.writeFileSync(FIXTURE, `${json}\n`);
+      }
+      expect(report.failures.slice(0, 3)).toEqual([]);
+    },
+    600_000
+  );
 });

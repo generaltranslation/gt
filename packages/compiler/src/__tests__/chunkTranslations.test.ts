@@ -20,7 +20,13 @@ import { decode, encode } from '@jridgewell/sourcemap-codec';
 import MagicString from 'magic-string';
 import type { UnpluginContextMeta, UnpluginOptions } from 'unplugin';
 import gtUnplugin from '../index';
-import { findHashTokens, findJsxHashes } from '../internal';
+import {
+  findHashTokens,
+  findJsxHashes,
+  findMessageReaders,
+  findPinnedHashes,
+  findTemplateHashes,
+} from '../internal';
 import type { GTUnpluginOptions } from '../index';
 import { locate, trace } from './sourcePositions';
 import { transformOf } from './transformWithPlugin';
@@ -563,6 +569,79 @@ export const { a } = await import(\`./a.js\`);`,
           `t({$_hash:"${HELLO}"})\`Hello\`;m({$_hash:'${HELLO}',$_tree:"Hello"});e(T,{children:"Save",_hash:"${SAVE}"});e(T,{_hash:'${SAVE}'})`
         )
       ).toEqual([SAVE]);
+    });
+
+    it('finds the hashes of t templates with the head of each message', () => {
+      expect(
+        findTemplateHashes(
+          `t({$_hash:"${HELLO}",$_t:1})\`Hello, \${{name:n}}!\`;t({context:"c",$_hash:'${SAVE}',$_t:1})\`It\\\`s \\\${x} \\u0024\`;t({ $_hash: "${SAVE}", $_t: 1 })\n\`\`;m({$_hash:"${HELLO}",$_tree:"Hello"});m({$_hash:"${SAVE}",$_tree:["Hi ",["n"]]});m({$_hash:"${SAVE}",$_tree:[["n"]," Hi"]});m({$_hash:"${HELLO}",$_tree:[p,["n"]]});m({$_hash:"${HELLO}",$_tree:p});o({$_hash:"${HELLO}"})\`Hi\`;e(T,{_hash:"${SAVE}"})`
+        )
+      ).toEqual([
+        [HELLO, { text: 'Hello, ', open: true }],
+        [SAVE, { text: 'It`s ${x} $', open: false }],
+        [SAVE, { text: '', open: false }],
+        [HELLO, { text: 'Hello', open: false }],
+        [SAVE, { text: 'Hi ', open: true }],
+        [SAVE, { text: '', open: true }],
+      ]);
+    });
+
+    it('finds the hash of every other template and call with a $_hash', () => {
+      expect(
+        findPinnedHashes(
+          `o({$_hash:"${HELLO}"})\`Hi\`;o({context:"c",$_hash:"${SAVE}"});t({$_hash:"${SAVE}",$_t:1})\`x\`;m({$_hash:"${SAVE}",$_tree:"x"});e(T,{_hash:"${SAVE}"})`
+        )
+      ).toEqual([HELLO, SAVE]);
+    });
+
+    it('finds the text of strings and the heads of tagged templates, but not of t templates', () => {
+      const { texts, heads } = findMessageReaders(
+        `t({$_hash:"${HELLO}",$_t:1})\`Hello\`;a\`x\${b}y\`;return\`\${c}\`;m("S\\x61ve");p('it\\'s')`
+      );
+      expect(heads).toEqual(new Set(['x']));
+      expect(
+        ['Hello', 'Save', "it's"].filter((text) => texts.has(text))
+      ).toEqual(['Save', "it's"]);
+    });
+
+    it('reads no literal from a quote a backslash escapes', () => {
+      expect(
+        findMessageReaders(
+          `p('it\\'s \\'a\\' \\\\');q("say \\"hi\\" \\\\\\"");r\`a\\\`b\${c}\``
+        )
+      ).toEqual({
+        texts: new Set(["it's 'a' \\", 'say "hi" \\"']),
+        heads: new Set(['a`b']),
+      });
+    });
+
+    it.each([
+      ['a name in any script', 'props.译`Hi ${x}`'],
+      ['a property named like a keyword', 'a.return`Hi ${x}`'],
+      ['a comment', 'r.t/*! c */`Hi ${x}`'],
+      ['a minified name `of`', 'const of=r();of`Hi ${x}`'],
+      ['a minified name `await`', 'var await=r();await`Hi ${x}`'],
+      ['a minified name `yield`', 'var yield=r();yield`Hi ${x}`'],
+      [
+        'a name written with an escape',
+        'var \\u{20BB7}=r();\\u{20BB7}`Hi ${x}`',
+      ],
+    ])('finds the head of a template that %s tags', (_name, code) => {
+      expect(findMessageReaders(code).heads).toEqual(new Set(['Hi ']));
+    });
+
+    it('reads nothing from a template whose escapes leave it no text', () => {
+      expect(findMessageReaders('m("Save");String.raw`\\u{110000}`')).toEqual({
+        texts: new Set(['Save']),
+        heads: new Set(),
+      });
+      expect(findMessageReaders('a`\\u{110000}${b}`')).toEqual({
+        texts: new Set(),
+        heads: new Set(),
+      });
+      expect(
+        findTemplateHashes(`t({$_hash:"${SAVE}",$_t:1})\`\\u{110000}\``)
+      ).toEqual([]);
     });
 
     it('finds every token as long as a hash, in any syntax, for the entry', () => {

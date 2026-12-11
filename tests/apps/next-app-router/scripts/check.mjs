@@ -22,6 +22,21 @@ const ORDERS_CLIENT_T = '229506742cacee12';
 const SHARED_T = '07f79b1e4ceebb32';
 // A client <T> of the layout of /orders.
 const ORDERS_LAYOUT_T = '7e80559c41c7a4bf';
+// Hashed in a client component of /, and read at runtime by a msg() that only
+// the browser build of a client component of /orders holds.
+const USE_GT = 'dcec2ca4a53c4f6c';
+const ORDERS_USE_GT = '93b72f7a2f8eaa28';
+const ORDERS_SAVE = '3638c6269a914b05';
+const SHARED_USE_GT = '1b4b6064dabee028';
+const ORDERS_SERVER_USE_GT = '3605bcd087c0fb6c';
+// Hashed in the orders page, and built at runtime by a t passed to a client
+// component of / in another file.
+const SHIPPED = 'b960bc8c3cab98b4';
+// Hashed in the orders page, and read at runtime by a derive() template and
+// by m(msg()) in a client component of /.
+const DELIVERED = '42f08c4b63450b6f';
+const RETURNED = 'c219a571e0c790f1';
+const GET_GT = '00c1c482fe12d84c';
 // A client <T> of a parallel route beside the force-static page of static-route/.
 const PANEL_T = 'c673c3355f145c38';
 // What /slot renders: Next.js prerenders it without a request, so in the
@@ -29,8 +44,6 @@ const PANEL_T = 'c673c3355f145c38';
 const STATIC_PAGE_TEXT = 'A page Next.js renders statically';
 const PANEL_TEXT =
   'This paragraph is translated in a parallel route beside a static page.';
-// useGT() hashes at runtime, so its translation is always the root's.
-const USE_GT = 'dcec2ca4a53c4f6c';
 // Text no French payload may hold: a payload carries one locale.
 const chineseTexts = Object.values(
   JSON.parse(readFileSync(join(root, 'public/_gt/zh.json'), 'utf8'))
@@ -160,7 +173,7 @@ function readTranslations(payload) {
       }
     }
   }
-  const rootIndex = found.findIndex((hashes) => hashes.includes(USE_GT));
+  const rootIndex = found.findIndex((hashes) => hashes.includes(SHIPPED));
   return {
     rootSet: found[rootIndex] ?? [],
     seeds: found.filter((_, index) => index !== rootIndex),
@@ -195,7 +208,8 @@ function check(name, passed, detail = '') {
 }
 
 const same = (a, b) => [...a].sort().join() === [...b].sort().join();
-const text = (hash) => catalog[hash]?.c;
+const text = (hash) =>
+  typeof catalog[hash] === 'string' ? catalog[hash] : catalog[hash]?.c;
 const catalogWithout = (...hashes) =>
   Object.keys(catalog).filter((hash) => !hashes.includes(hash));
 
@@ -213,7 +227,7 @@ if (existsSync(staticRoute)) {
 }
 
 check(
-  'the catalog holds every <T> of both pages',
+  'the catalog holds every <T> and useGT() message of both pages',
   [
     SERVER_T,
     CLIENT_T,
@@ -221,6 +235,15 @@ check(
     ORDERS_CLIENT_T,
     ORDERS_LAYOUT_T,
     SHARED_T,
+    USE_GT,
+    ORDERS_USE_GT,
+    ORDERS_SAVE,
+    SHARED_USE_GT,
+    ORDERS_SERVER_USE_GT,
+    SHIPPED,
+    DELIVERED,
+    RETURNED,
+    GET_GT,
   ].every((hash) => hash in catalog)
 );
 if (failed) process.exit(1);
@@ -250,6 +273,7 @@ try {
       withStaticRoute ? ', with a force-static route' : ''
     }`;
     const bySegment = split && bundler === 'turbopack';
+    const shared = [SHARED_T, SHARED_USE_GT];
 
     check(
       `${name}: every payload carries one locale`,
@@ -272,31 +296,53 @@ try {
     }
 
     check(
-      `${name}: renders every <T> of / in French`,
+      `${name}: renders every <T> and useGT() message of / in French`,
       home.markup.includes(SERVER_TEXT) &&
-        [CLIENT_T, SHARED_T].every((hash) => home.markup.includes(text(hash)))
+        [
+          CLIENT_T,
+          SHARED_T,
+          USE_GT,
+          SHARED_USE_GT,
+          SHIPPED,
+          DELIVERED,
+          RETURNED,
+          GET_GT,
+        ].every((hash) => home.markup.includes(text(hash)))
     );
     check(
-      `${name}: renders every <T> of /orders in French`,
-      [ORDERS_SERVER_T, ORDERS_CLIENT_T, ORDERS_LAYOUT_T, SHARED_T].every(
-        (hash) => orders.markup.includes(text(hash))
-      )
+      `${name}: renders every <T> and useGT() message of /orders in French`,
+      [
+        ORDERS_SERVER_T,
+        ORDERS_CLIENT_T,
+        ORDERS_LAYOUT_T,
+        SHARED_T,
+        ORDERS_USE_GT,
+        ORDERS_SAVE,
+        SHARED_USE_GT,
+        ORDERS_SERVER_USE_GT,
+        SHIPPED,
+        DELIVERED,
+        RETURNED,
+      ].every((hash) => orders.markup.includes(text(hash)))
     );
 
-    const serverOnly = split ? [SERVER_T, ORDERS_SERVER_T] : [];
+    const serverOnly = split
+      ? [SERVER_T, ORDERS_SERVER_T, ORDERS_SERVER_USE_GT, GET_GT]
+      : [];
+    const ordersOwn = [ORDERS_CLIENT_T, ORDERS_USE_GT, ORDERS_SAVE];
     check(
       `${name}: / sends ${
         !split
           ? 'every translation'
           : bySegment
-            ? 'every translation but those of server <T> and of the client <T> of /orders and its layout'
-            : 'every translation but those of server <T>'
+            ? 'every translation but those only servers render and those only the client components of /orders and its layout render'
+            : 'every translation but those only servers render'
       }`,
       same(
         home.sent,
         catalogWithout(
           ...serverOnly,
-          ...(bySegment ? [ORDERS_CLIENT_T, ORDERS_LAYOUT_T] : [])
+          ...(bySegment ? [...ordersOwn, ORDERS_LAYOUT_T] : [])
         )
       ),
       `sent ${home.sent.join(', ')}`
@@ -307,31 +353,39 @@ try {
       `root ${navigation.rootSet.join(', ')}`
     );
     check(
-      `${name}: / and a navigation from it to /orders send every client <T> of /orders`,
-      [ORDERS_CLIENT_T, ORDERS_LAYOUT_T, SHARED_T].every(
+      `${name}: / and a navigation from it to /orders send every client message of /orders`,
+      [...ordersOwn, ORDERS_LAYOUT_T, ...shared, SHIPPED].every(
         (hash) =>
           home.rootSet.includes(hash) || navigation.seeds.flat().includes(hash)
       )
     );
     if (bySegment) {
       check(
-        `${name}: / seeds the translations its client components use, and the root sends neither`,
-        [CLIENT_T, SHARED_T].every((hash) => !home.rootSet.includes(hash)) &&
-          same(home.seeds.flat(), [CLIENT_T, SHARED_T]),
+        `${name}: / seeds the translations its client components use, and the root sends none of them`,
+        ![CLIENT_T, ...shared].some((hash) => home.rootSet.includes(hash)) &&
+          same(home.seeds.flat(), [CLIENT_T, ...shared]),
         `root ${home.rootSet.join(', ')}; seeds ${home.seeds.join(' | ')}`
       );
       check(
         `${name}: /orders and a navigation to it seed the translations of its layout and of its page, each in its own seed`,
         [orders, navigation].every(
           ({ rootSet, seeds }) =>
-            ![ORDERS_CLIENT_T, ORDERS_LAYOUT_T, SHARED_T].some((hash) =>
+            ![...ordersOwn, ORDERS_LAYOUT_T, ...shared].some((hash) =>
               rootSet.includes(hash)
             ) &&
             seeds.length === 2 &&
             seeds.some((seed) => same(seed, [ORDERS_LAYOUT_T])) &&
-            seeds.some((seed) => same(seed, [ORDERS_CLIENT_T, SHARED_T]))
+            seeds.some((seed) => same(seed, [...ordersOwn, ...shared]))
         ),
         `seeds ${orders.seeds.join(' | ')}; navigation seeds ${navigation.seeds.join(' | ')}`
+      );
+      check(
+        `${name}: the root sends the translations a message built at runtime can read, and no seed does`,
+        [home, orders].every(({ rootSet, seeds }) =>
+          [SHIPPED, DELIVERED, RETURNED, USE_GT].every(
+            (hash) => rootSet.includes(hash) && !seeds.flat().includes(hash)
+          )
+        )
       );
     } else {
       check(

@@ -67,9 +67,11 @@ describe('fillSplitTranslations', () => {
 
   it('reads .mjs and .cjs server files', () => {
     write('server/chunks/x.mjs', `e(T,{_hash:"${OTHER_SERVER}"})`);
-    write('server/chunks/x.cjs', `e(T,{_hash:"${MESSAGE}"})`);
+    write('server/chunks/x.cjs', 'e(T,{_hash:"5555555555555555"})');
     fillSplitTranslations(distDir, undefined);
-    expect(read(PROVIDER)).toBe(filled(OTHER_SERVER, SERVER, MESSAGE));
+    expect(read(PROVIDER)).toBe(
+      filled(OTHER_SERVER, SERVER, '5555555555555555')
+    );
   });
 
   it('fills a placeholder an earlier build filled, and writes no file whose content stays', () => {
@@ -264,6 +266,147 @@ describe('fillSplitTranslations', () => {
     }
   );
 
+  describe('t templates', () => {
+    const SAVE = '4444444444444444';
+    const serverTemplate = (template: string) =>
+      write('server/chunks/t.js', `n(i({$_hash:"${SAVE}",$_t:1})${template})`);
+
+    it.each([
+      ['a template', '`Save`'],
+      ['a template with holes', '`Hello ${a}, ${b}`'],
+      ['escapes', '`It\\`s \\${x}`'],
+    ])(
+      'lists the hash of %s that only server files hold',
+      (_name, template) => {
+        serverTemplate(template);
+        fillSplitTranslations(distDir, undefined);
+        expect(read(PROVIDER)).toBe(filled(SERVER, SAVE));
+      }
+    );
+
+    it('lists no hash when a client <T> hashes at runtime, and warns which file holds it', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      serverTemplate('`Save`');
+      write('static/chunks/derive.js', 'e(T,{children:f(),_hash:null})');
+      fillSplitTranslations(distDir, undefined);
+      expect(read(PROVIDER)).toBe(filled());
+      expect(warn).toHaveBeenCalledOnce();
+      expect(warn.mock.calls[0][0]).toContain('static/chunks/derive.js');
+      warn.mockRestore();
+    });
+
+    it('lists a hash whose text a client file holds only in a template hashed differently', () => {
+      serverTemplate('`Save`');
+      write(
+        'static/chunks/x.js',
+        'e({context:"menu",$_hash:"5555555555555555",$_t:1})`Save`'
+      );
+      fillSplitTranslations(distDir, undefined);
+      expect(read(PROVIDER)).toBe(filled(SERVER, SAVE));
+    });
+
+    it.each([
+      [
+        'a client file holds its hash',
+        'static/chunks/x.js',
+        `e({$_hash:"${SAVE}"})\`Save\``,
+      ],
+      [
+        'a client template without a hash has its text',
+        'static/chunks/x.js',
+        'r.t`Save`',
+      ],
+      [
+        'a server template without a hash has its text',
+        'server/chunks/msg.js',
+        'p(msg`Save`)',
+      ],
+      [
+        'an unhashed template follows another template',
+        'static/chunks/x.js',
+        'a`x${b}y`;r.t`Save`',
+      ],
+      [
+        'a client template can derive its text',
+        'static/chunks/x.js',
+        'r.t`${d(s)}ave`',
+      ],
+      [
+        'a client template with a tag in any script can derive its text',
+        'static/chunks/x.js',
+        'p.译`Sa${d(s)}`',
+      ],
+      [
+        'a client template after a comment can derive its text',
+        'static/chunks/x.js',
+        'r.t/*! c */`Sa${d(s)}`',
+      ],
+      [
+        'a client string has its text after a template whose escapes leave it no text',
+        'static/chunks/x.js',
+        'String.raw`\\u{110000}`;m(o("Save"))',
+      ],
+      ['a client string has its text', 'static/chunks/x.js', 'm(o("Save"))'],
+      [
+        'a server msg call has its text',
+        'server/chunks/msg.js',
+        'p(msg("Save"))',
+      ],
+      [
+        'a client string spells its text with escapes',
+        'static/chunks/x.js',
+        "m(o('\\u0053a\\x76e'))",
+      ],
+      [
+        'a server msg the compiler hashed has its hash',
+        'server/chunks/msg.js',
+        `p(o({$_hash:"${SAVE}"})\`Save\`)`,
+      ],
+    ])('leaves out a t hash when %s', (_name, file, code) => {
+      serverTemplate('`Save`');
+      write(file, code);
+      fillSplitTranslations(distDir, undefined);
+      expect(read(PROVIDER)).toBe(filled(SERVER));
+    });
+
+    it('lists a hash when a client template with values is not tagged', () => {
+      serverTemplate('`Save`');
+      write(
+        'static/chunks/x.js',
+        'function f(e){return`${e}`;a=`${e}`;b=`\\`${e}`}'
+      );
+      fillSplitTranslations(distDir, undefined);
+      expect(read(PROVIDER)).toBe(filled(SERVER, SAVE));
+    });
+
+    it('lists the hash of a precomputed t that only server files hold', () => {
+      write(
+        'server/chunks/t.js',
+        `t({$_hash:"${SAVE}",$_tree:["Hi ",["name"]]},{name})`
+      );
+      write('static/chunks/x.js', 'r.t`Hello ${x}`;q("Hi there")');
+      fillSplitTranslations(distDir, undefined);
+      expect(read(PROVIDER)).toBe(filled(SERVER, SAVE));
+    });
+
+    it('leaves out the hash of a precomputed t whose head a client template has', () => {
+      write(
+        'server/chunks/t.js',
+        `t({$_hash:"${SAVE}",$_tree:["Hi ",["name"]]},{name})`
+      );
+      write('static/chunks/x.js', 'r.t`Hi ${x}`');
+      fillSplitTranslations(distDir, undefined);
+      expect(read(PROVIDER)).toBe(filled(SERVER));
+    });
+
+    it('leaves out the hash of a template with holes whose head a client template has', () => {
+      serverTemplate('`Save ${a}`');
+      write('static/chunks/x.js', 'r.t`Save ${n}!`');
+      fillSplitTranslations(distDir, undefined);
+      expect(read(PROVIDER)).toBe(filled(SERVER));
+    });
+  });
+
   it('lists no hash when the build wrote no client file', () => {
     write(PROVIDER, filled(SERVER));
     fs.rmSync(path.join(distDir, 'static'), { recursive: true });
@@ -410,6 +553,75 @@ describe('fillSplitTranslations by page', () => {
   it('places with each wrapped page the <T> hashes its own entry loads, one two pages load with both', () => {
     fillSplitTranslations(distDir, pageSegments());
     expect(read(PAGE_HASHES)).toBe(expected);
+  });
+
+  describe('t templates', () => {
+    const SAVE = '4444444444444444';
+    const NOTICE = '9999999999999999';
+    const withOrdersSave = placed(
+      ['app/%28shop%29/cart/page', [CART_T, SHARED_T]],
+      ['app/orders/page', [SAVE, ORDERS_T, SHARED_T].sort()],
+      ['app/page', [HOME_T]]
+    );
+    beforeEach(() => {
+      write(
+        ORDERS,
+        `${read(ORDERS)};e({context:"x",$_hash:"${SAVE}",$_t:1})\`Save \${n}\``
+      );
+    });
+
+    it('places with a wrapped page the t hashes only its own entry loads', () => {
+      fillSplitTranslations(distDir, pageSegments());
+      expect(read(PAGE_HASHES)).toBe(withOrdersSave);
+    });
+
+    it('places no msg hash, which m() can render on any page', () => {
+      write(ORDERS, `${read(ORDERS)};o({$_hash:"${SAVE}"})\`Save \${n}\``);
+      fillSplitTranslations(distDir, pageSegments());
+      expect(read(PAGE_HASHES)).toBe(expected);
+    });
+
+    it.each([
+      ['another page', HOME, 'r.t`Save ${n}`'],
+      ['a server file', 'server/chunks/ssr/msg.js', 'p(msg`Save ${n}`)'],
+    ])(
+      'places no t hash whose text a template without a hash in %s has',
+      (_name, file, code) => {
+        write(
+          file,
+          `${fs.existsSync(path.join(distDir, file)) ? read(file) : ''};${code}`
+        );
+        fillSplitTranslations(distDir, pageSegments());
+        expect(read(PAGE_HASHES)).toBe(expected);
+      }
+    );
+
+    it.each([
+      [[[CART, 'r.t`Save ${n}`']], expected],
+      [
+        [
+          [HOME, `e({$_hash:"${NOTICE}",$_t:1})\`Notice\``],
+          [ORDERS, 'o("Notice")'],
+        ],
+        withOrdersSave,
+      ],
+    ])(
+      'places no t hash that a message hashed at runtime on another page can build',
+      (edits, result) => {
+        edits.forEach(([file, code]) => write(file, `${read(file)};${code}`));
+        fillSplitTranslations(distDir, pageSegments());
+        expect(read(PAGE_HASHES)).toBe(result);
+      }
+    );
+
+    it('places no t hash on a page a static segment file may render with', () => {
+      write(
+        'project/app/orders/layout.tsx',
+        "export const dynamic = 'force-static';"
+      );
+      fillSplitTranslations(distDir, pageSegments());
+      expect(read(PAGE_HASHES)).toBe(WITHOUT_ORDERS);
+    });
   });
 
   it('moves the source map of a file with both placeholders on one line', () => {

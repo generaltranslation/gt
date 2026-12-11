@@ -56,8 +56,8 @@ export type BaseWithGTConfigProps = MiddlewareConfig &
      * `function`, `const` or `let`) and it exports no `dynamic` other than the
      * literal `'auto'` or `'force-dynamic'`; `'use client'` files and files in
      * private folders (`_lib`) are not wrapped. Each wrapped page or layout
-     * then sends the translations of the compiled client `<T>` in the client
-     * chunks its own entry loads, less those a wrapped layout around it
+     * then sends the translations of the compiled client `<T>` and `useGT()`
+     * messages in the client chunks its own entry loads, less those a wrapped layout around it
      * already sends, so pages that share a component each send its
      * translations. What an `error`, `loading`, `template` or `not-found`
      * file loads, or a page that is not wrapped, is sent by the nearest

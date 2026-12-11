@@ -29,3 +29,13 @@ pairs that differ only in context and share their tree and hash.
 `derive()` call: one per value. The CLI extracts an update with each hash from
 the `jsx`, and the runtime looks up the same hash when `derive()` holds that
 value.
+
+`tagged-template-hashes.json` pins the `$_hash` that the compiler's Babel
+pass (`injectTaggedTemplateHash`) injects at each tagged template of a file,
+in source order, with `null` where it injects none. Each case's `source` ends
+with the shared `values`. gt-next's SWC pass must inject the same hashes,
+except in a case with a `rust` list: there the template is outside that
+pass's narrower scope (named in `divergence`) and it injects none. The cases
+are generated: rerun the randomized parity test in
+`packages/compiler/src/__tests__/taggedTemplateHashInjectionPass.test.ts`
+with `GT_TAGGED_TEMPLATE_WRITE=1` to rewrite them.

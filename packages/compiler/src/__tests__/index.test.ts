@@ -1416,6 +1416,9 @@ describe('package entries', () => {
       internal: [
         'findHashTokens',
         'findJsxHashes',
+        'findMessageReaders',
+        'findPinnedHashes',
+        'findTemplateHashes',
         'moveSourceMapFile',
         'trackReplacements',
       ],

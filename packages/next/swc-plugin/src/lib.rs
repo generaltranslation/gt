@@ -340,6 +340,10 @@ pub fn process_transform(program: Program, metadata: TransformPluginProgramMetad
     return program;
   }
 
+  if config.split_translations {
+    tagged_template_hash::inject_tagged_template_hashes(&mut program, metadata.unresolved_mark);
+  }
+
   let mut visitor = TransformVisitor::new(
     config.log_level.clone(),
     config.compile_time_hash,
@@ -376,5 +380,6 @@ pub mod config;
 pub mod hash;
 pub mod logging;
 pub mod page_segment;
+pub mod tagged_template_hash;
 pub mod visitor;
 pub mod whitespace;
