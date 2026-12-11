@@ -168,7 +168,7 @@ export function migrateCatalog(
         const translation = carryLegacyJsxTranslation(
           value,
           toLegacyJsx(source as JsxChildren),
-          locale
+          resolveCanonicalLocale(locale)
         );
         if (translation === undefined) {
           result.rejected.push({

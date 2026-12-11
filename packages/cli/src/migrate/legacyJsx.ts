@@ -407,7 +407,10 @@ export function carryLegacyJsxTranslation(
   try {
     return carryChildren(translation, legacySource, locale) as JsxChildren;
   } catch (error) {
-    if (error instanceof UncarriedTranslation) return undefined;
+    // Intl throws a RangeError for a locale that is not a valid tag.
+    if (error instanceof UncarriedTranslation || error instanceof RangeError) {
+      return undefined;
+    }
     throw error;
   }
 }

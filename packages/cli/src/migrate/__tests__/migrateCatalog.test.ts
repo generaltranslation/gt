@@ -1169,6 +1169,46 @@ describe('migrateCatalog on <T>', () => {
     });
   });
 
+  it.each([
+    [
+      'the canonical code of an aliased locale',
+      'russian',
+      { russian: { code: 'ru' } },
+    ],
+    ['a locale with no valid tag', 'not a locale', undefined],
+  ])('carries a plural with %s', (_name, locale, mapping) => {
+    const source = { one: ['One'], other: ['Many'] };
+    const ru = {
+      one: ['Один'],
+      few: ['Несколько'],
+      many: ['Много'],
+      other: ['Сколько-то'],
+    };
+    const hash = jsxHash(pluralOf(source));
+    configureCustomMapping(mapping);
+    let migration: ReturnType<typeof migrateCatalog>;
+    try {
+      migration = migrateCatalog(
+        { entries: { [hash]: pluralOf(source) }, metadata: { [hash]: JSX } },
+        { [locale]: { [jsxHash(legacyPluralOf(source))]: legacyPluralOf(ru) } },
+        [locale],
+        noEdits,
+        false
+      );
+    } finally {
+      configureCustomMapping(undefined);
+    }
+    if (mapping) {
+      expect(migration.locales[locale].translations).toEqual({
+        [hash]: pluralOf(ru),
+      });
+    } else {
+      expect(migration.locales[locale].rejected).toEqual([
+        { hash, reason: expect.stringContaining('does not fit its source') },
+      ]);
+    }
+  });
+
   it('maps the legacy singular and plural keys to the categories the legacy selector picked them for', () => {
     const source = { one: ['One'], other: ['Many'] };
     const { hash, migration } = migrateJsx(
