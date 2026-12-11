@@ -173,6 +173,7 @@ export class ExtractionCache {
   private readonly fingerprint: string;
   /** What only files that read other files depend on, read before any scan of this run. */
   private projectInputs: ProjectState | null | undefined;
+  private fileSetState: FileSet | null | undefined;
   private globals: string | undefined;
   private readonly previousGlobals: string | undefined;
   private readonly previousFileSet: string | undefined;
@@ -231,9 +232,8 @@ export class ExtractionCache {
   }
 
   /**
-   * Reads the configs and the file set, which globbing the project makes
-   * slow, once and only when a file reads other files. Undefined when the
-   * project cannot be globbed, which leaves those files uncached.
+   * Reads the configs, once and only when a file reads other files.
+   * Undefined when they cannot be read, which leaves those files uncached.
    */
   private project(): ProjectState | undefined {
     // A failed read stays failed for the run: a later one would see files added after the scan.
@@ -243,7 +243,8 @@ export class ExtractionCache {
           const project = readProjectInputs(this.files);
           return {
             configs: configsKey(project.configs, this.files),
-            fileSet: new FileSet(project.roots, project.repository),
+            roots: project.roots,
+            repository: project.repository,
             allowJs: project.allowJs,
           };
         }) ?? null;
@@ -251,16 +252,34 @@ export class ExtractionCache {
     return this.projectInputs ?? undefined;
   }
 
+  /**
+   * The file set as found before this run's scans, which globbing makes
+   * slow: read on a first run or when the previous run saved a file that
+   * depends on it. A file found to read other files without it is saved
+   * without the file set, so the next run scans it again and reads it.
+   */
+  private fileSet(): FileSet | undefined {
+    if (this.fileSetState === undefined) {
+      const needed =
+        !Object.keys(this.previous).length ||
+        Object.values(this.previous).some((record) => record.closure);
+      const project = needed ? this.project() : undefined;
+      this.fileSetState =
+        (project &&
+          attempt(() => new FileSet(project.roots, project.repository))) ??
+        null;
+    }
+    return this.fileSetState ?? undefined;
+  }
+
   /** Whether no file was added or deleted since the writing run, so that every import resolves as it did. */
   private get sameFiles(): boolean {
-    const project = this.project();
+    const fileSet = this.fileSet();
     this.sameFilesValue ??=
-      !!project &&
+      !!fileSet &&
       this.previousFileSet !== undefined &&
       this.previousFileSet ===
-        attempt(() =>
-          project.fileSet.key(importsOf(Object.values(this.previous)))
-        );
+        attempt(() => fileSet.key(importsOf(Object.values(this.previous))));
     return this.sameFilesValue;
   }
 
@@ -332,7 +351,10 @@ export class ExtractionCache {
     });
     const scanned = new Map<string, ScanResult>();
     // A scan may read other files, whose record needs the file set as it was before the scan.
-    if (stale.length) this.project();
+    if (stale.length) {
+      this.project();
+      this.fileSet();
+    }
     const results = await scan(stale);
     for (const result of results) {
       addAll(this.readHashes, result.reads?.hashes);
@@ -377,11 +399,11 @@ export class ExtractionCache {
       [...this.readHashes.keys()].every((file) => this.readAsHashed(file))
         ? this.globalsKey()
         : undefined;
-    const project = this.projectInputs;
+    const files = this.fileSetState;
     const fileSet =
-      project &&
+      files &&
       [...this.next.values()].some((record) => record.closure) &&
-      attempt(() => project.fileSet.key(importsOf(this.next.values())));
+      attempt(() => files.key(importsOf(this.next.values())));
     const section: ExtractionCacheSection = {
       version: CACHE_VERSION,
       fingerprint: this.fingerprint,
@@ -427,9 +449,10 @@ export class ExtractionCache {
 
   private globalsKey(): string | undefined {
     const project = this.project();
-    if (!project) return undefined;
+    const fileSet = this.fileSet();
+    if (!project || !fileSet) return undefined;
     this.globals ??= globalDeclarationsKey(
-      project.fileSet.files,
+      fileSet.files,
       project.allowJs,
       this.files
     );
@@ -734,7 +757,12 @@ function isFileRecord(record: unknown): record is FileRecord {
   );
 }
 
-type ProjectState = { configs: string; fileSet: FileSet; allowJs: boolean };
+type ProjectState = {
+  configs: string;
+  roots: string[];
+  repository: string | undefined;
+  allowJs: boolean;
+};
 
 function attempt<T>(read: () => T): T | undefined {
   try {

@@ -1237,6 +1237,50 @@ describe('extraction cache bookkeeping', () => {
     );
   });
 
+  it('reads the file set for a file that starts reading other files from the run after', async () => {
+    await inProject(
+      {
+        'gt.d.ts': fixture['gt.d.ts']!,
+        'tsconfig.json': tsconfig(),
+        'src/alone.tsx': page('return <T>Alone</T>;'),
+      },
+      async () => {
+        const lock = () =>
+          JSON.parse(fs.readFileSync('gt-lock.json', 'utf8')).extractionCache;
+        const cachedRun = async () => {
+          const cold = await run({});
+          const warm = await run({
+            cache: {
+              write: true,
+              loadSourceContent: servedContent(cold.result.updates),
+            },
+          });
+          expect(normalize(warm.result)).toEqual(normalize(cold.result));
+          return warm.scanned;
+        };
+        await cachedRun();
+        for (const [file, code] of Object.entries(helperProject(helper))) {
+          if (file.startsWith('src/')) fs.writeFileSync(file, code);
+        }
+        expect(await cachedRun()).toEqual([
+          'src/callerA.tsx',
+          'src/callerC.tsx',
+          'src/helper.ts',
+        ]);
+        expect(lock().files['src/callerA.tsx'].closure).toEqual(
+          expect.any(String)
+        );
+        expect(lock().fileSet).toBeUndefined();
+        expect(await cachedRun()).toEqual([
+          'src/callerA.tsx',
+          'src/callerC.tsx',
+        ]);
+        expect(lock().fileSet).toEqual(expect.any(String));
+        expect(await cachedRun()).toEqual([]);
+      }
+    );
+  });
+
   it('rescans only the files that read other files when the lockfile changes', async () => {
     await inProject(
       {
