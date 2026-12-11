@@ -107,29 +107,29 @@ export function migrateCatalog(
         ? legacyTranslations[legacyHash]
         : undefined;
     for (const [hash, match] of matched) {
-      // A plain-text message can have been both an ICU and a STRING message, translated in different locales; a local edit wins.
-      const legacyKey =
-        match.kind === 'plain-text'
-          ? (match.legacyKeys.find(
-              ({ legacyHash }) =>
-                editedHashes?.has(legacyHash) &&
-                translationOf(legacyHash) != null
-            ) ??
-            match.legacyKeys.find(
-              ({ legacyHash }) => translationOf(legacyHash) != null
-            ))
-          : undefined;
-      const legacyHash =
-        match.kind === 'jsx'
-          ? match.legacyHash
-          : (legacyKey?.legacyHash ?? hash);
-      const value = translationOf(legacyHash);
-      if (value == null) {
+      const source = current.entries[hash];
+      const available = candidatesOf(hash, match).flatMap((candidate) => {
+        const value = translationOf(candidate.legacyHash);
+        return value == null ? [] : [{ ...candidate, value }];
+      });
+      // `gt generate` writes the source text for a message it has no translation of, so a key holding a real translation wins, a local edit first.
+      const translated = available.filter(
+        ({ carry, value }) =>
+          !isDeepStrictEqual(
+            value,
+            carry === 'JSX' ? toLegacyJsx(source as JsxChildren) : source
+          )
+      );
+      const chosen =
+        translated.find(({ legacyHash }) => editedHashes?.has(legacyHash)) ??
+        translated[0] ??
+        available[0];
+      if (!chosen) {
         result.missing.push(hash);
         continue;
       }
+      const { legacyHash, carry, value } = chosen;
       used.add(legacyHash);
-      const source = current.entries[hash];
       const problem = editedHashes?.has(legacyHash)
         ? checkEdit(
             match,
@@ -145,7 +145,11 @@ export function migrateCatalog(
         result.rejected.push({ hash, reason: problem });
         continue;
       }
-      if (match.kind === 'jsx') {
+      if (carry === 'as-is') {
+        result.translations[hash] = value;
+        continue;
+      }
+      if (carry === 'JSX') {
         const translation = carryLegacyJsxTranslation(
           value,
           toLegacyJsx(source as JsxChildren)
@@ -160,16 +164,8 @@ export function migrateCatalog(
         }
         continue;
       }
-      if (legacyKey === undefined) {
-        result.translations[hash] = value;
-        continue;
-      }
       // The platform translated a string, and a local edit was checked to be one.
-      const converted = convertPlainText(
-        value as string,
-        source,
-        legacyKey.legacyFormat
-      );
+      const converted = convertPlainText(value as string, source, carry);
       if ('reason' in converted) {
         result.rejected.push({ hash, reason: converted.reason });
       } else {
@@ -182,6 +178,30 @@ export function migrateCatalog(
     migrated[locale] = result;
   }
   return { matches, unmatched, locales: migrated };
+}
+
+/** How a translation under a key becomes one of the current entry: as it is, from a legacy ICU or STRING message, or from a legacy `<T>`. */
+type Carry = 'as-is' | LegacyFormat | 'JSX';
+
+/** The keys a translation of an entry can be under in one locale, the current hash first. */
+function candidatesOf(
+  hash: string,
+  match: EntryMatch
+): { legacyHash: string; carry: Carry }[] {
+  const current = { legacyHash: hash, carry: 'as-is' as const };
+  if (match.kind === 'plain-text') {
+    return [
+      current,
+      ...match.legacyKeys.map(({ legacyHash, legacyFormat }) => ({
+        legacyHash,
+        carry: legacyFormat,
+      })),
+    ];
+  }
+  if (match.kind === 'jsx') {
+    return [current, { legacyHash: match.legacyHash, carry: 'JSX' }];
+  }
+  return [current];
 }
 
 function matchEntry(

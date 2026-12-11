@@ -11,12 +11,8 @@ import { saveJSON } from '../fs/saveJSON.js';
 import type { Settings } from '../types/index.js';
 import type { CatalogMigration, LegacyTranslations } from './migrateCatalog.js';
 
-/** A translation file of one locale, as read, and the translations by hash it holds. */
-type LocalFile = {
-  filePath: string;
-  content: Record<string, unknown>;
-  translations: Record<string, unknown>;
-};
+/** A translation file of one locale and the translations by hash it holds. */
+type LocalFile = { filePath: string; translations: Record<string, unknown> };
 
 const createLocalMigrateError = (
   whatHappened: string,
@@ -50,6 +46,12 @@ const createUnreadableTranslationFileError = (
     `${filePath} ${problem}, so its translations cannot be migrated`,
     'Fix the file, then run `gt migrate` again',
     details
+  );
+
+const createWrappedTranslationFileError = (filePath: string) =>
+  createLocalMigrateError(
+    `${filePath} wraps its translations in { "type": "GTJSON", "data" }, which \`gt generate\` does not read`,
+    'Move the translations to the top level of the file, then run `gt migrate` again'
   );
 
 /** The translations in the files at `files.gt.output`, by locale. */
@@ -94,12 +96,7 @@ function readLocalFile(filePath: string): LocalFile | undefined {
       )
     );
   }
-  const translations = isRecord(content)
-    ? content.type === 'GTJSON'
-      ? content.data
-      : content
-    : undefined;
-  if (!isRecord(content) || !isRecord(translations)) {
+  if (!isRecord(content)) {
     return logErrorAndExit(
       createUnreadableTranslationFileError(
         displayPath,
@@ -107,7 +104,11 @@ function readLocalFile(filePath: string): LocalFile | undefined {
       )
     );
   }
-  return { filePath, content, translations };
+  // `gt generate`, which runs next, reads and rewrites the file's top level.
+  if (content.type === 'GTJSON') {
+    return logErrorAndExit(createWrappedTranslationFileError(displayPath));
+  }
+  return { filePath, translations: content };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -146,7 +147,7 @@ export async function writeLocalMigration(
     }
     if (changes === 0) continue;
     changed.push(file.filePath);
-    if (!dryRun) await saveJSON(file.filePath, file.content);
+    if (!dryRun) await saveJSON(file.filePath, file.translations);
   }
   return changed;
 }

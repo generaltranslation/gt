@@ -747,7 +747,10 @@ describe('handleMigrate without a projectId', () => {
   it.each([
     ['edited fr', /fr\.json is not valid JSON/],
     ['[]', /does not hold translations by hash/],
-    ['{"type":"GTJSON","data":null}', /does not hold translations by hash/],
+    [
+      '{"type":"GTJSON","data":{}}',
+      /fr\.json wraps its translations in \{ "type": "GTJSON", "data" \}/,
+    ],
   ])('fails on a translation file holding %s', async (content, message) => {
     writeOutput('fr', content);
     await expect(

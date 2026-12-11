@@ -460,6 +460,34 @@ describe('migrateCatalog', () => {
     });
   });
 
+  it.each([
+    [
+      'a translation under the current hash over a legacy one',
+      { [treeHash('Save')]: 'Sauvegarder', [icuHash('Save')]: 'Enregistrer' },
+      'Sauvegarder',
+    ],
+    [
+      'a STRING translation over the source text a file holds under the ICU key',
+      { [icuHash('Save')]: 'Save', [stringHash('Save')]: 'Enregistrer' },
+      'Enregistrer',
+    ],
+    [
+      'the source text when no key holds anything else',
+      { [icuHash('Save')]: 'Save' },
+      'Save',
+    ],
+  ])('takes %s', (_, fr, carried) => {
+    const migration = migrateCatalog(
+      treeCatalog([{ source: 'Save' }]),
+      { fr },
+      ['fr'],
+      noEdits
+    );
+    expect(migration.locales.fr.translations).toEqual({
+      [treeHash('Save')]: carried,
+    });
+  });
+
   it('leaves messages with values or ICU syntax to translate', () => {
     const tree = ['Hello, ', ['name'], '!'];
     const current = treeCatalog([
@@ -827,6 +855,27 @@ describe('migrateCatalog on <T>', () => {
     );
     expect(migration.locales.fr.translations).toEqual({
       [hash]: ['Salut ', { i: 1, v: 'v' }],
+    });
+  });
+
+  it('carries a <T> from the legacy hash in one locale and the current hash in another', () => {
+    const current = ['Hi ', { i: 1, v: 'v' }];
+    const hash = jsxHash(current);
+    const legacyHash = jsxHash(['Hi ', { i: 1, k: '_gt_value_1', v: 'v' }]);
+    const migration = migrateCatalog(
+      { entries: { [hash]: current }, metadata: { [hash]: JSX } },
+      {
+        fr: { [legacyHash]: ['Salut ', { i: 1, k: '_gt_value_1', v: 'v' }] },
+        de: { [hash]: ['Hallo ', { i: 1, v: 'v' }] },
+      },
+      ['fr', 'de'],
+      noEdits
+    );
+    expect(migration.locales.fr.translations).toEqual({
+      [hash]: ['Salut ', { i: 1, v: 'v' }],
+    });
+    expect(migration.locales.de.translations).toEqual({
+      [hash]: ['Hallo ', { i: 1, v: 'v' }],
     });
   });
 
