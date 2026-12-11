@@ -429,6 +429,26 @@ describe('mirrorAssetsToLocales', () => {
     ]);
   });
 
+  it('does not overwrite a downloaded translated image with a shared asset of the same name', async () => {
+    // The translation of docs/assets/cover.png lands where the shared
+    // docs/images/cover.png would be mirrored to.
+    const translated = '/project/docs/assets/cover.png';
+    const shared = '/project/docs/images/cover.png';
+    vi.mocked(fg.sync).mockReturnValue([translated, shared]);
+    vi.mocked(createFileMapping).mockReturnValue({
+      fr: {
+        'docs/assets/cover.png': 'docs/fr/images/cover.png',
+        'docs/images/page.mdx': 'docs/fr/images/page.mdx',
+      },
+    });
+    const settings = mirrorSettings(['docs/**/*.png']);
+    settings.files.resolvedPaths.png = [translated];
+
+    await mirrorAssetsToLocales(settings);
+
+    expect(fs.promises.copyFile).not.toHaveBeenCalled();
+  });
+
   it('does nothing without a files config', async () => {
     await mirrorAssetsToLocales(mirrorSettings(['docs/**/images/**/*'], null));
 
