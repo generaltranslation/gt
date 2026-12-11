@@ -55,6 +55,7 @@ export function serializeDocument(
   let docToSerialize = stripIgnoredFields(
     document,
     pluginConfig.getIgnoreFields(),
+    pluginConfig.getPreserveFields(),
     pluginConfig.getDedupeFields()
   );
 
@@ -79,9 +80,10 @@ export function serializeDocument(
 function stripIgnoredFields(
   document: SanityDocument,
   ignoreFields: FieldMatcher[],
+  preserveFields: FieldMatcher[],
   dedupeFields: FieldMatcher[]
 ): SanityDocument {
-  const fieldsToStrip = [...ignoreFields, ...dedupeFields];
+  const fieldsToStrip = [...ignoreFields, ...preserveFields, ...dedupeFields];
   if (fieldsToStrip.length === 0) return document;
 
   const strippedDoc = JSON.parse(JSON.stringify(document)) as SanityDocument;
