@@ -503,6 +503,27 @@ describe('migrateCatalog', () => {
     });
   });
 
+  it.each([
+    ['the current hash', treeHash('Save')],
+    ['a legacy key', icuHash('Save')],
+  ])(
+    'reports as missing a message whose only translation is the source text a local file added under %s',
+    (_name, hash) => {
+      const migration = migrateCatalog(
+        treeCatalog([{ source: 'Save' }]),
+        { fr: { [hash]: 'Save' } },
+        ['fr'],
+        new Map([['fr', new Map([[hash, 'added' as LocalEdit]])]])
+      );
+      expect(migration.locales.fr).toEqual({
+        translations: {},
+        missing: [treeHash('Save')],
+        rejected: [],
+        uncarriedEdits: [],
+      });
+    }
+  );
+
   it('rejects a legacy translation of a string that is not a string', () => {
     const migration = migrateCatalog(
       treeCatalog([{ source: 'Save' }]),

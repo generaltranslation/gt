@@ -440,6 +440,23 @@ describe('handleMigrate', () => {
     }
   );
 
+  it('does not upload the source text a --save-local file added for a message the download has no translation of', async () => {
+    const downloaded = { [icuHash('Save')]: 'Enregistrer' };
+    createProject({ translations: { fr: downloaded } });
+    writeOutput(
+      'fr',
+      serializeTranslations({
+        ...downloaded,
+        [treeHash('Cancel', { context: 'button' })]: 'Cancel',
+      })
+    );
+    writeLockfile('version-old', { fr: {} });
+    await handleMigrate({} as never, createSettings(saveLocal), library);
+    expect(vi.mocked(uploadMigration).mock.calls[0][0].contents).toEqual({
+      fr: serializeTranslations({ [treeHash('Save')]: 'Enregistrer' }),
+    });
+  });
+
   it.each([
     [
       'takes',
