@@ -7,7 +7,7 @@ import {
 import { SERVER_ONLY_HASHES_PLACEHOLDER } from '../provider/serverOnlyHashesPlaceholder';
 import { fillCompiledFile } from './fillCompiledFile';
 
-const [PLACEHOLDER_NAME] = SERVER_ONLY_HASHES_PLACEHOLDER.split('[');
+const [PLACEHOLDER_NAME = ''] = SERVER_ONLY_HASHES_PLACEHOLDER.split('[');
 
 // A bundler can leave a chunk of an earlier build in place, so an already
 // filled placeholder is filled again.

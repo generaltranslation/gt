@@ -3,7 +3,7 @@ import { SERVER_ONLY_HASHES_PLACEHOLDER } from './serverOnlyHashesPlaceholder';
 // A minifier does not evaluate a RegExp, but could fold a string method on the
 // literal before the build fills it.
 const serverOnlyHashes = new Set(
-  /\[(.+)\]/.exec(SERVER_ONLY_HASHES_PLACEHOLDER)?.[1].split(',')
+  /\[(.+)\]/.exec(SERVER_ONLY_HASHES_PLACEHOLDER)?.[1]?.split(',')
 );
 
 /**
