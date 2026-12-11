@@ -1,5 +1,12 @@
 # locadex
 
+## 1.0.269
+
+### Patch Changes
+
+- Updated dependencies [[`289b5c0`](https://github.com/generaltranslation/gt/commit/289b5c0e35da0edae959f6b59394aea8a81c7094)]:
+  - gt@2.29.1
+
 ## 1.0.268
 
 ### Patch Changes
