@@ -260,101 +260,121 @@ describe('split by page', () => {
       getLocales: () => ['en', 'fr', 'zh'],
       requiresTranslation: vi.fn().mockReturnValue(true),
     });
-    const { GtSegment } = await import('../PlacedSegment');
+    const { PlacedTranslations } = await import('../PlacedTranslations');
 
-    const element = await GtSegment({
+    const element = PlacedTranslations({
       id: 'gt-next-page:app/orders/page',
       children: 'page',
     });
 
     expect(element).toMatchObject({
       type: mockClientTranslationsSeed,
-      props: {
-        children: 'page',
-        translations: {
-          fr: {
-            '4444444444444444': 'Commandes',
-            '5555555555555555': 'Commandes aussi',
-          },
-        },
+      props: { children: 'page' },
+    });
+    expect(await element.props.seed).toEqual({
+      locale: 'fr',
+      translations: {
+        '4444444444444444': 'Commandes',
+        '5555555555555555': 'Commandes aussi',
       },
     });
-    expect(Object.keys(element.props.translations)).toEqual(['fr']);
     expect(mockGetLookupTranslation.mock.calls).toEqual([['fr']]);
     expect(mockLoadTranslations).not.toHaveBeenCalled();
   });
 
+  it('waits for neither the locale nor the catalog, so it blocks no prerender', async () => {
+    mockGetLocale.mockReturnValue(new Promise(() => {}));
+    const { PlacedTranslations } = await import('../PlacedTranslations');
+
+    const element = PlacedTranslations({
+      id: 'gt-next-page:app/orders/page',
+      children: 'page',
+    });
+
+    expect(element.type).toBe(mockClientTranslationsSeed);
+    expect(element.props.seed).toBeInstanceOf(Promise);
+  });
+
   it('renders a page the build placed nothing with alone', async () => {
-    const { GtSegment } = await import('../PlacedSegment');
+    const { PlacedTranslations } = await import('../PlacedTranslations');
 
     expect(
-      await GtSegment({ id: 'gt-next-page:app/page', children: 'page' })
+      PlacedTranslations({ id: 'gt-next-page:app/page', children: 'page' })
     ).toBe('page');
     expect(mockGetLookupTranslation).not.toHaveBeenCalled();
   });
 
   it('seeds a page in a locale that needs no translation, so a locale change keeps it mounted', async () => {
-    const { GtSegment } = await import('../PlacedSegment');
+    const { PlacedTranslations } = await import('../PlacedTranslations');
     const render = () =>
-      GtSegment({ id: 'gt-next-page:app/orders/page', children: 'page' });
-    const translated = await render();
+      PlacedTranslations({
+        id: 'gt-next-page:app/orders/page',
+        children: 'page',
+      });
+    const translated = render();
+    await translated.props.seed;
     mockGetLocale.mockResolvedValue('en');
     mockGetI18nConfig.mockReturnValue({
       requiresTranslation: vi.fn().mockReturnValue(false),
     });
 
-    const untranslated = await render();
+    const untranslated = render();
 
     expect([translated.type, untranslated.type]).toEqual([
       mockClientTranslationsSeed,
       mockClientTranslationsSeed,
     ]);
-    expect(untranslated.props).toEqual({ children: 'page', translations: {} });
+    expect(untranslated.props.children).toBe('page');
+    expect(await untranslated.props.seed).toEqual({
+      locale: 'en',
+      translations: {},
+    });
     expect(mockGetLookupTranslation).toHaveBeenCalledTimes(1);
   });
 
   it('seeds nothing that a catalog which failed to load resolves to', async () => {
     mockGetLookupTranslation.mockResolvedValue((content: unknown) => content);
-    const { GtSegment } = await import('../PlacedSegment');
+    const { PlacedTranslations } = await import('../PlacedTranslations');
 
-    const element = await GtSegment({
+    const element = PlacedTranslations({
       id: 'gt-next-page:app/orders/page',
       children: 'page',
     });
 
-    expect(element.props.translations).toEqual({ fr: {} });
+    expect(await element.props.seed).toEqual({
+      locale: 'fr',
+      translations: {},
+    });
   });
 
   it('seeds a translation whose text is its hash', async () => {
     mockGetLookupTranslation.mockResolvedValue(
       (_content: unknown, options: { $_hash: string }) => options.$_hash
     );
-    const { GtSegment } = await import('../PlacedSegment');
+    const { PlacedTranslations } = await import('../PlacedTranslations');
 
-    const element = await GtSegment({
+    const element = PlacedTranslations({
       id: 'gt-next-page:app/orders/page',
       children: 'page',
     });
 
-    expect(element.props.translations).toEqual({
-      fr: {
-        '4444444444444444': '4444444444444444',
-        '5555555555555555': '5555555555555555',
-        '7777777777777777': '7777777777777777',
-      },
+    expect((await element.props.seed).translations).toEqual({
+      '4444444444444444': '4444444444444444',
+      '5555555555555555': '5555555555555555',
+      '7777777777777777': '7777777777777777',
     });
   });
 
   it('sends with the root and the seeds every translation it sent before', async () => {
     const { getGTProviderProps } = await import('../GTProvider');
-    const { GtSegment } = await import('../PlacedSegment');
+    const { PlacedTranslations } = await import('../PlacedTranslations');
 
     const root = (await getGTProviderProps('fr')).translations.fr;
     const seeds = await Promise.all(
       ['app/orders/page', 'app/%28shop%29/cart/page'].map(
         async (page) =>
-          (await GtSegment({ id: `gt-next-page:${page}` })).props.translations
-            .fr
+          (await PlacedTranslations({ id: `gt-next-page:${page}` }).props.seed)
+            .translations
       )
     );
 
@@ -365,6 +385,26 @@ describe('split by page', () => {
       '5555555555555555': 'Commandes aussi',
       '6666666666666666': 'Panier',
     });
+  });
+
+  it('warns once that a GTProvider with disableProviderStreaming sends none of the translations the build left for the root', async () => {
+    vi.stubEnv('_GENERALTRANSLATION_SPLIT_TRANSLATIONS', 'true');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+      warn.mockRestore();
+    });
+    const { GTProvider } = await import('../GTProvider');
+    const { splitTranslationsProviderStreamingWarning } =
+      await import('../../errors/createErrors');
+
+    await GTProvider({ children: 'content' });
+    await GTProvider({ children: 'content', disableProviderStreaming: true });
+    await GTProvider({ children: 'content', disableProviderStreaming: true });
+
+    expect(warn.mock.calls).toEqual([
+      [splitTranslationsProviderStreamingWarning],
+    ]);
   });
 });
 

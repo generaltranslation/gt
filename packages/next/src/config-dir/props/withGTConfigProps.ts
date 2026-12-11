@@ -49,8 +49,8 @@ export type BaseWithGTConfigProps = MiddlewareConfig &
      * A Turbopack production build also sends a translation with the page or
      * layout that uses it instead of from the root layout's `GTProvider`. The
      * SWC plugin wraps a server `page` file, and a `layout` file below the
-     * root layout with a page below it, in a `GtSegment` when its default
-     * export is a function
+     * root layout with a page below it, in a `PlacedTranslations` when its
+     * default export is a function
      * written in that file (a function declaration it never reassigns, an
      * arrow or function expression, or the name of one declared there with
      * `function`, `const` or `let`) and it exports no `dynamic` other than the

@@ -27,8 +27,6 @@ type GTContextType = {
   onMissingTranslation?: OnMissingTranslation;
 };
 
-export type TranslationsSnapshot = GTContextType['translationsSnapshot'];
-
 const gtContextSingleton = createGlobalSingleton<
   Context<GTContextType | undefined>
 >({
@@ -61,6 +59,11 @@ export function useGTContext(): GTContextType | undefined {
    * TODO: in a separate PR, we should figure out how to make this more of a forgiving system
    */
   throw new Error(createMissingGTProviderError());
+}
+
+/** Whether a GTProvider is above the component that calls it. */
+export function useHasProvider(): boolean {
+  return useContext(getGTContext()) !== undefined;
 }
 
 function createMissingGTProviderError(): string {
