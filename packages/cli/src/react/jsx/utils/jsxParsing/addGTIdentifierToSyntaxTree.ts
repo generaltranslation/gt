@@ -28,7 +28,8 @@ import {
 function constructGTProp(
   type: string,
   props: Record<string, unknown>,
-  id: number
+  id: number,
+  flaggedVariablesOnly: boolean
 ): GTProp | undefined {
   // Add translatable HTML content props
   const generaltranslation: GTProp = Object.entries(
@@ -48,7 +49,8 @@ function constructGTProp(
         if (isAcceptedPluralForm(branchName)) {
           acc[branchName] = addGTIdentifierToSyntaxTree(
             branch as MultipliedTreeNode,
-            id
+            id,
+            flaggedVariablesOnly
           );
         }
         return acc;
@@ -74,7 +76,8 @@ function constructGTProp(
       (acc: Record<string, JsxChildren>, [branchName, branch]) => {
         acc[branchName] = addGTIdentifierToSyntaxTree(
           branch as MultipliedTreeNode,
-          id
+          id,
+          flaggedVariablesOnly
         );
         return acc;
       },
@@ -101,7 +104,7 @@ function constructGTProp(
 export default function addGTIdentifierToSyntaxTree(
   tree: MultipliedTreeNode,
   startingIndex = 0,
-  gtVariableNames?: Set<string>
+  flaggedVariablesOnly = false
 ): JsxChildren {
   // Edge case: boolean or null, just return the tree
   if (typeof tree === 'boolean' || tree === null) {
@@ -129,8 +132,8 @@ export default function addGTIdentifierToSyntaxTree(
       }
 
       // Variables — only treat as GT variable if confirmed as GT import
-      const isGTVariable = gtVariableNames
-        ? gtVariableNames.has(type)
+      const isGTVariable = flaggedVariablesOnly
+        ? child.gtVariable
         : Object.keys(defaultVariableNames).includes(type);
       if (isGTVariable) {
         const variableType = minifyVariableType(
@@ -152,7 +155,8 @@ export default function addGTIdentifierToSyntaxTree(
       const generaltranslation = constructGTProp(
         type as string,
         (props || {}) as Record<string, unknown>,
-        indexObject.index
+        indexObject.index,
+        flaggedVariablesOnly
       );
 
       // Save current index and recurse.

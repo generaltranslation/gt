@@ -5,12 +5,26 @@ import { GT_COMPONENT_TYPES } from '../gt/constants';
 
 /**
  * Given a NodePath to the first argument of a jsx() call (the component identifier),
- * resolve it to its original imported name from a GT source.
+ * resolve it to its original imported name from a GT source, following a
+ * namespace import for a member such as `GT.T`.
  * Returns null if the identifier is not imported from a GT library.
  */
 export function resolveFirstArgGTName(
   firstArgPath: NodePath<t.Expression>
 ): string | null {
+  if (
+    firstArgPath.isMemberExpression() &&
+    !firstArgPath.node.computed &&
+    t.isIdentifier(firstArgPath.node.object) &&
+    t.isIdentifier(firstArgPath.node.property)
+  ) {
+    const binding = firstArgPath.scope.getBinding(
+      firstArgPath.node.object.name
+    );
+    if (!binding?.path.isImportNamespaceSpecifier()) return null;
+    const source = (binding.path.parent as t.ImportDeclaration).source.value;
+    return isGTImportSource(source) ? firstArgPath.node.property.name : null;
+  }
   if (!firstArgPath.isIdentifier()) return null;
 
   const binding = firstArgPath.scope.getBinding(firstArgPath.node.name);

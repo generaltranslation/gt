@@ -164,19 +164,28 @@ export function parseTranslationComponent({
   const importedFunctionsMap: Map<string, string> = buildImportMap(
     path.scope.getProgramParent().path
   );
-  const referencePaths = path.scope.bindings[localName]?.referencePaths || [];
+  const [bindingName, member] = localName.split('.');
+  const referencePaths = path.scope.bindings[bindingName]?.referencePaths || [];
   for (const refPath of referencePaths) {
+    const { parent } = refPath;
+    const tagPath = member ? refPath.parentPath : refPath;
     // Only start at opening tag
     if (
-      !t.isJSXOpeningElement(refPath.parent) ||
-      !refPath.parentPath?.parentPath
+      (member &&
+        !(
+          t.isJSXMemberExpression(parent) &&
+          parent.object === refPath.node &&
+          parent.property.name === member
+        )) ||
+      !t.isJSXOpeningElement(tagPath?.parent) ||
+      !tagPath?.parentPath?.parentPath
     ) {
       continue;
     }
 
     // Get the JSX element NodePath
-    const jsxElementPath = refPath.parentPath
-      ?.parentPath as NodePath<t.JSXElement>;
+    const jsxElementPath = tagPath.parentPath
+      .parentPath as NodePath<t.JSXElement>;
 
     // Parse <T> component
     parseJSXElement({
@@ -484,6 +493,7 @@ function buildJSXTree({
         // if componentType is undefined, use typeName
         // Basically, if componentType is not a GT component, use typeName such as <div>
         type: componentType ?? typeName ?? '',
+        gtVariable: true,
         props,
       };
     }
@@ -677,16 +687,12 @@ function parseJSXElement({
   output: OutputCollector;
 }) {
   const openingElement = node.openingElement;
-  const name = openingElement.name;
 
   // Only proceed if it's <T> ...
   // TODO: i don't think this condition is needed anymore
   if (
-    !(
-      name.type === 'JSXIdentifier' &&
-      (originalName === TRANSLATION_COMPONENT ||
-        originalName === INTERNAL_TRANSLATION_COMPONENT)
-    )
+    originalName !== TRANSLATION_COMPONENT &&
+    originalName !== INTERNAL_TRANSLATION_COMPONENT
   ) {
     return;
   }
@@ -778,21 +784,12 @@ function parseJSXElement({
   // TODO: do this in parallel
   const minifiedTress: JsxChildren[] = [];
   for (const multipliedTree of multipliedTrees) {
-    // Build set of confirmed GT variable names from importAliases.
-    // Only pass when enableAutoJsxInjection is on, to avoid breaking
-    // existing behavior where importAliases may be incomplete.
-    const gtVariableNames = config.enableAutoJsxInjection
-      ? new Set(
-          Object.values(config.importAliases).filter(
-            (name) =>
-              VARIABLE_COMPONENTS.includes(name) && name !== DERIVE_COMPONENT
-          )
-        )
-      : undefined;
+    // Only trust the GT variable flag when enableAutoJsxInjection is on, to
+    // avoid breaking existing behavior where importAliases may be incomplete.
     const minifiedTree = addGTIdentifierToSyntaxTree(
       multipliedTree,
       0,
-      gtVariableNames
+      config.enableAutoJsxInjection
     );
     minifiedTress.push(
       Array.isArray(minifiedTree) && minifiedTree.length === 1
