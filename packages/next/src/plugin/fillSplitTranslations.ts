@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import {
   findHashTokens,
   findJsxHashes,
@@ -139,112 +140,52 @@ function checkSegments(
   );
 }
 
-const MANIFEST_ENTRY =
-  /globalThis\.__RSC_MANIFEST\[("(?:[^"\\]|\\.)*")\]\s*=\s*/g;
-
-/** The JSON object that starts at `start`, or undefined when it does not close. */
-function readJsonObject(code: string, start: number): string | undefined {
-  if (code[start] !== '{') return undefined;
-  let depth = 0;
-  let inString = false;
-  for (let index = start; index < code.length; index++) {
-    const char = code[index];
-    if (inString) {
-      if (char === '\\') index++;
-      else if (char === '"') inString = false;
-    } else if (char === '"') inString = true;
-    else if (char === '{' || char === '[') depth++;
-    else if ((char === '}' || char === ']') && --depth === 0) {
-      return code.slice(start, index + 1);
-    }
-  }
-  return undefined;
-}
+const MANIFEST_TIMEOUT_MS = 5_000;
 
 /**
- * The manifests a client reference manifest file assigns, read as data
- * whatever code Next.js writes around them: undefined when one cannot be
- * read.
+ * The manifests a client reference manifest file assigns, read as Next.js
+ * reads them, by running the file in a context of its own: undefined when
+ * it throws, times out or assigns none.
  */
-function parseClientReferenceManifests(
+function readClientReferenceManifests(
   code: string
 ): Record<string, ClientReferenceManifest> | undefined {
-  const manifests: Record<string, ClientReferenceManifest> = {};
-  for (const match of Array.from(code.matchAll(MANIFEST_ENTRY))) {
-    const json = readJsonObject(code, match.index + match[0].length);
-    if (json === undefined) return undefined;
-    try {
-      manifests[JSON.parse(match[1]!) as string] = JSON.parse(json);
-    } catch {
-      return undefined;
-    }
-  }
-  return Object.keys(manifests).length ? manifests : undefined;
-}
-
-const STRING = String.raw`"(?:[^"\\]|\\.)*"`;
-const COMPACT_ENTRY = String.raw`(${STRING})\s*:\s*(?:l\[\d+\]|r\([\d,\s]+\)|\[\s*(?:s\[\d+\]\s*(?:,\s*)?)*\])\s*(?:,\s*)?`;
-const COMPACT_ROUTE = new RegExp(
-  String.raw`\(\s*globalThis\.__RSC_MANIFEST\s*\?\?=\s*\{\s*\}\s*\)\s*\[\s*(${STRING})\s*\]\s*=\s*[\p{ID_Start}$_][\p{ID_Continue}$]*`,
-  'gu'
-);
-const COMPACT_ENTRIES = new RegExp(
-  String.raw`"entryJSFiles"\s*:\s*\{\s*((?:${COMPACT_ENTRY})*)\}`,
-  'g'
-);
-
-/**
- * The entry keys of a manifest in the compact form of next@16.5, without the
- * chunk lists that its code builds: undefined when the file has another form.
- */
-function parseCompactManifestEntries(
-  code: string
-): Record<string, ClientReferenceManifest> | undefined {
-  const routes = Array.from(code.matchAll(COMPACT_ROUTE));
-  const entries = Array.from(code.matchAll(COMPACT_ENTRIES));
-  if (routes.length !== 1 || entries.length !== 1) return undefined;
-  const keys = entries[0]![1]!.matchAll(new RegExp(COMPACT_ENTRY, 'g'));
+  const context: { __RSC_MANIFEST?: unknown } = {};
   try {
-    return {
-      [JSON.parse(routes[0]![1]!)]: {
-        entryJSFiles: Object.fromEntries(
-          Array.from(keys, ([, key]) => [JSON.parse(key!) as string, []])
-        ),
-      },
-    };
+    vm.runInNewContext(code, context, { timeout: MANIFEST_TIMEOUT_MS });
   } catch {
     return undefined;
   }
+  const manifests = context.__RSC_MANIFEST;
+  return typeof manifests === 'object' &&
+    manifests !== null &&
+    Object.keys(manifests).length
+    ? (manifests as Record<string, ClientReferenceManifest>)
+    : undefined;
 }
 
 // A route whose chunk lists cannot be read could load any chunk, so then no
 // chunk is known to be one page's alone.
-function readRouteManifests(
-  distDir: string
-): { routes: RouteManifest[]; chunksRead: boolean } | undefined {
+function readRouteManifests(distDir: string): RouteManifest[] | undefined {
   const routes: RouteManifest[] = [];
-  let chunksRead = true;
   const files = findJsFiles(path.join(distDir, 'server', 'app')).filter(
     (file) => file.endsWith('_client-reference-manifest.js')
   );
   for (const file of files) {
-    const code = fs.readFileSync(file, 'utf8');
-    let manifests = parseClientReferenceManifests(code);
+    const manifests = readClientReferenceManifests(
+      fs.readFileSync(file, 'utf8')
+    );
     if (!manifests) {
-      if (chunksRead) {
-        console.warn(
-          unreadableClientReferenceManifestWarning(path.relative(distDir, file))
-        );
-      }
-      chunksRead = false;
-      manifests = parseCompactManifestEntries(code);
-      if (!manifests) return undefined;
+      console.warn(
+        unreadableClientReferenceManifestWarning(path.relative(distDir, file))
+      );
+      return undefined;
     }
     for (const [route, manifest] of Object.entries(manifests)) {
       routes.push({ file, route, manifest });
     }
   }
-  return { routes, chunksRead };
+  return routes;
 }
 
 type AppEntries = {
@@ -427,15 +368,13 @@ function placeSegmentHashes(
   clientCode: Map<string, string>,
   filesByHash: Map<string, string[]>
 ): Map<string, string[]> {
-  const read = readRouteManifests(distDir);
-  if (!read) return new Map();
-  const { routes } = read;
+  const routes = readRouteManifests(distDir);
+  if (!routes) return new Map();
   const { segmentIds, directories } = findAppEntries(
     routes,
     pageSegments.pageExtensions
   );
   checkSegments(segments, routes, segmentIds);
-  if (!read.chunksRead) return new Map();
   // A static segment is rendered once, so its seed cannot follow the
   // request's locale, and a layout renders with every page below it.
   const staticRoutes = findStaticRoutes(pageSegments);

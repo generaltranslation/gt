@@ -766,28 +766,8 @@ describe('fillSplitTranslations by page', () => {
   });
 
   const ORDERS_MANIFEST = 'server/app/orders/page_client-reference-manifest.js';
-
-  it.each([
-    [
-      'without its first line',
-      (code: string) => code.split('\n').slice(1).join('\n'),
-    ],
-    [
-      'without the final semicolon, as next@16.1 writes it',
-      (code: string) => code.replace(/;$/, ''),
-    ],
-    [
-      'with code after the manifest',
-      (code: string) => `${code}\nthrow new Error('executed');`,
-    ],
-  ])(
-    'reads a client reference manifest %s, without running it',
-    (_name, edit) => {
-      write(ORDERS_MANIFEST, edit(read(ORDERS_MANIFEST)));
-      fillSplitTranslations(distDir, pageSegments());
-      expect(read(PAGE_HASHES)).toBe(expected);
-    }
-  );
+  const CART_MANIFEST =
+    'server/app/(shop)/cart/page_client-reference-manifest.js';
 
   // Trimmed from what next@16.5.1 with Turbopack writes for the /orders page.
   const COMPACT_MANIFEST = `(() => {
@@ -800,73 +780,63 @@ const m = {"moduleLoading":{"prefix":""},"clientModules":{"[project]/apps/web/ap
 (globalThis.__RSC_MANIFEST ??= {})["/orders/page"] = m;
 })();
 `;
-  const SPACED_COMPACT_MANIFEST = COMPACT_MANIFEST.replace(/":(?=\S)/g, '": ')
-    .replace(/,(?=["s\d])/g, ', ')
-    .replace('"entryJSFiles": {', '"entryJSFiles": { ')
-    .replace('const m =', 'const manifest =')
-    .replace('= m;', '= manifest;');
 
   it.each([
     [
-      'with an object that is not JSON',
-      (code: string) => code.replace('{"clientModules"', '{clientModules'),
+      'without the final semicolon, as next@16.1 writes it',
+      () => read(ORDERS_MANIFEST).replace(/;$/, ''),
     ],
-    [
-      'with an object that does not close',
-      (code: string) => code.replace(/\};$/, ''),
-    ],
-    ['that assigns no manifest', () => ''],
     ['in the compact form of next@16.5.1', () => COMPACT_MANIFEST],
     [
-      'in the compact form of next@16.5.1 with spaces',
-      () => SPACED_COMPACT_MANIFEST,
-    ],
-    [
-      'in the compact form of next@16.5.1 with a route escaped as JSON does not allow',
+      'with strings escaped as JSON does not allow',
       () =>
-        COMPACT_MANIFEST.replace('["/orders/page"]', '["/\\x6frders/page"]'),
+        COMPACT_MANIFEST.replace('["/orders/page"]', '["/\\x6frders/page"]')
+          .replace(
+            '"[project]/apps/web/app/orders/page":r',
+            '"[project]/apps/web/app/\\x6frders/page":r'
+          )
+          .replace('p2+"orders.js"', 'p2+"\\x6frders.js"'),
     ],
+  ])('reads a client reference manifest %s', (_name, manifest) => {
+    write(ORDERS_MANIFEST, manifest());
+    fillSplitTranslations(distDir, pageSegments());
+    expect(read(PAGE_HASHES)).toBe(expected);
+  });
+
+  it.each([
+    ['throw', (code: string) => `${code}\nthrow new Error('executed');`],
+    ['assign no manifest', () => ''],
     [
-      'in the compact form of next@16.5.1 with an entry escaped as JSON does not allow',
-      () =>
-        COMPACT_MANIFEST.replace(
-          '"[project]/apps/web/app/orders/page":r',
-          '"[project]/apps/web/app/\\x6frders/page":r'
-        ),
+      'assign a manifest that is not an object',
+      () => 'globalThis.__RSC_MANIFEST = 1;',
     ],
   ])(
-    'when one client reference manifest is %s, warns that it cannot be read and places nothing',
+    'when client reference manifests %s, warns once that the first cannot be read and places nothing',
     (_name, edit) => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      write(ORDERS_MANIFEST, edit(read(ORDERS_MANIFEST)));
+      for (const manifest of [ORDERS_MANIFEST, CART_MANIFEST]) {
+        write(manifest, edit(read(manifest)));
+      }
       fill();
       expect(read(PAGE_HASHES)).toBe(placed());
       expect(warn).toHaveBeenCalledOnce();
       expect(warn.mock.calls[0][0]).toContain(
-        `client reference manifest ${path.normalize(ORDERS_MANIFEST)}`
+        'experimentalSplitTranslations could not read which chunks each page loads from the client reference manifest'
       );
       warn.mockRestore();
     }
   );
 
-  it.each([
-    ['', COMPACT_MANIFEST],
-    [' with spaces', SPACED_COMPACT_MANIFEST],
-  ])(
-    'fails the build on a PlacedTranslations that no page key of a manifest in the compact form of next@16.5.1%s names',
-    (_name, manifest) => {
-      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      write(ORDERS_MANIFEST, manifest);
-      write(
-        'server/chunks/ssr/helper.js',
-        segment('app/orders/page', 'app/orders/page')
-      );
-      expect(fill).toThrow(
-        /server\/chunks\/ssr\/helper\.js wraps app\/orders\/page as a page or layout, but it is neither in this build/
-      );
-      warn.mockRestore();
-    }
-  );
+  it('fails the build on a PlacedTranslations that no page key of a manifest in the compact form of next@16.5.1 names', () => {
+    write(ORDERS_MANIFEST, COMPACT_MANIFEST);
+    write(
+      'server/chunks/ssr/helper.js',
+      segment('app/orders/page', 'app/orders/page')
+    );
+    expect(fill).toThrow(
+      /server\/chunks\/ssr\/helper\.js wraps app\/orders\/page as a page or layout, but it is neither in this build/
+    );
+  });
 
   it('when a client reference manifest has no entries, as under webpack, fails the build on its PlacedTranslations wrappers and places nothing without them', () => {
     write(
@@ -886,13 +856,11 @@ const m = {"moduleLoading":{"prefix":""},"clientModules":{"[project]/apps/web/ap
   });
 
   it('reads every route of a client reference manifest that holds two', () => {
-    const cartManifest =
-      'server/app/(shop)/cart/page_client-reference-manifest.js';
     write(
       ORDERS_MANIFEST,
-      `${read(ORDERS_MANIFEST)}\n${read(cartManifest).split('\n')[1]}\n`
+      `${read(ORDERS_MANIFEST)}\n${read(CART_MANIFEST).split('\n')[1]}\n`
     );
-    fs.rmSync(path.join(distDir, cartManifest));
+    fs.rmSync(path.join(distDir, CART_MANIFEST));
     write(
       ORDERS_SERVER,
       segment('app/orders/page') + segment('app/%28shop%29/cart/page')
