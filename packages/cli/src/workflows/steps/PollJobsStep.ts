@@ -174,7 +174,11 @@ export class PollTranslationJobsStep {
             failureReason: job.error?.message ?? undefined,
           });
         } else if (job.status === 'unknown') {
-          fileTracker.skipped.set(fileKey, fileProperties);
+          fileTracker.failed.set(fileKey, {
+            ...fileProperties,
+            failureReason:
+              'The server did not return this translation job. Run the command again.',
+          });
         } else {
           continue;
         }

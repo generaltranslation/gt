@@ -274,7 +274,7 @@ describe('runDownloadWorkflow', () => {
       ],
     });
 
-    await runDownloadWorkflow({
+    const result = await runDownloadWorkflow({
       fileVersionData: {
         'file-1': { versionId: 'version-1', fileName: TEMPLATE_FILE_NAME },
       },
@@ -288,6 +288,7 @@ describe('runDownloadWorkflow', () => {
       forceRetranslation: true,
     });
 
+    expect(result).toBe(false);
     expect(getWarnings()).toEqual([
       {
         category: 'failed_translation',
@@ -309,5 +310,37 @@ describe('runDownloadWorkflow', () => {
     expect([...vi.mocked(clearLocaleDirs).mock.calls[0][0]]).toEqual([
       'messages/fr.json',
     ]);
+  });
+
+  it('fails after downloading completed locales when polling times out', async () => {
+    vi.mocked(api.awaitJobs).mockImplementation(async (_jobIds, options) => {
+      options?.onPoll?.([{ jobId: 'job-fr', status: 'completed' }]);
+      return { complete: false, jobs: [] };
+    });
+    vi.mocked(api.queryFileData).mockResolvedValue({
+      translatedFiles: [
+        {
+          branchId: 'branch-1',
+          fileId: 'file-1',
+          versionId: 'version-1',
+          locale: 'fr',
+          completedAt: '2026-01-01T00:00:00.000Z',
+        },
+      ],
+    });
+
+    const result = await runDownloadWorkflow({
+      fileVersionData,
+      jobData: enqueueLocales(['fr', 'nb']),
+      branchData,
+      locales: ['fr', 'nb'],
+      timeoutDuration: 1,
+      resolveOutputPath: (_sourcePath, locale) => `messages/${locale}.json`,
+      options: settings,
+      forceRetranslation: true,
+    });
+
+    expect(result).toBe(false);
+    expect(downloadFileBatch).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,10 +1,15 @@
 import path from 'node:path';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { postProcessTranslations } from '../translate.js';
-import type { Settings } from '../../../types/index.js';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
+import { handleTranslate, postProcessTranslations } from '../translate.js';
+import type { Settings, TranslateFlags } from '../../../types/index.js';
 import flattenJsonFiles from '../../../utils/flattenJsonFiles.js';
 import { postprocessMintlify } from '../../../formats/files/postprocess/mintlify.js';
 import { persistPostProcessHashes } from '../../../utils/persistPostprocessHashes.js';
+import { runDownloadWorkflow } from '../../../workflows/download.js';
+
+vi.mock('../../../workflows/download.js', () => ({
+  runDownloadWorkflow: vi.fn(),
+}));
 
 vi.mock('../../../utils/flattenJsonFiles.js', () => ({
   default: vi.fn(),
@@ -90,4 +95,30 @@ describe('postProcessTranslations', () => {
       expect.anything()
     );
   });
+});
+
+describe('handleTranslate', () => {
+  afterEach(() => {
+    process.exitCode = undefined;
+  });
+
+  it.each([
+    [false, 1],
+    [true, undefined],
+  ])(
+    'sets exit code %s → %s from the download result',
+    async (downloaded, exitCode) => {
+      vi.mocked(runDownloadWorkflow).mockResolvedValue(downloaded);
+
+      await handleTranslate(
+        { timeout: 1 } as TranslateFlags,
+        makeSettings(),
+        {},
+        undefined,
+        undefined
+      );
+
+      expect(process.exitCode).toBe(exitCode);
+    }
+  );
 });

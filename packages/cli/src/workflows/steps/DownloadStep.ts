@@ -186,6 +186,7 @@ export class DownloadTranslationsStep {
               `Failed to download for locale ${f.locale}`
             );
           }
+          return false;
         }
       } else if (missingCount > 0) {
         this.spinner?.stop(
@@ -195,7 +196,7 @@ export class DownloadTranslationsStep {
         this.spinner?.stop(chalk.green('No files to download'));
       }
 
-      return true;
+      return missingCount === 0;
     } catch (error) {
       this.spinner?.stop(
         chalk.red('An error occurred while downloading translations')

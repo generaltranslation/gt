@@ -77,7 +77,7 @@ export async function handleDownload(
   }
 
   // Check for remaining translations
-  await runDownloadWorkflow({
+  const downloaded = await runDownloadWorkflow({
     fileVersionData: fileVersionData,
     jobData: undefined,
     branchData: undefined,
@@ -90,4 +90,5 @@ export async function handleDownload(
     forceRetranslation: false, // force is not applicable for downloading staged translations
     forceDownload: options.force || options.forceDownload,
   });
+  if (!downloaded) process.exitCode = 1;
 }
