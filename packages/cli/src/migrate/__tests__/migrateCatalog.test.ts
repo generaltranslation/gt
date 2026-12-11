@@ -385,6 +385,25 @@ describe('migrateCatalog', () => {
     });
   });
 
+  it.each(['ICU', 'STRING'] as const)(
+    'carries an empty %s translation when the migration keeps empty translations',
+    (format) => {
+      const migration = migrateCatalog(
+        treeCatalog([{ source: 'Home' }]),
+        { fr: { [formatHash(format, 'Home')]: '' } },
+        ['fr'],
+        noEdits,
+        true
+      );
+      expect(migration.locales.fr).toEqual({
+        translations: { [treeHash('Home')]: '' },
+        missing: [],
+        rejected: [],
+        uncarriedEdits: [],
+      });
+    }
+  );
+
   it('takes the ICU translation, else the STRING one, when the legacy source has the text as both', () => {
     const migration = migrateCatalog(
       treeCatalog([{ source: 'Save' }]),

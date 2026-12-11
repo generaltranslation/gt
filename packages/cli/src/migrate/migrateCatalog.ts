@@ -71,12 +71,14 @@ export type CatalogMigration = {
  * Each legacy hash is computed from the current source, so a translation under it was made for that source.
  *
  * @param edited - By locale, the legacy hashes whose translation comes from a local file rather than the platform, checked as the platform checks an upload, each as a value the file changed or a key it added.
+ * @param keepEmpty - Carries an empty translation, which local files render but the platform rejects on upload.
  */
 export function migrateCatalog(
   current: CurrentCatalog,
   legacy: LegacyTranslations,
   locales: string[],
-  edited: ReadonlyMap<string, ReadonlyMap<string, LocalEdit>>
+  edited: ReadonlyMap<string, ReadonlyMap<string, LocalEdit>>,
+  keepEmpty = false
 ): CatalogMigration {
   // Keyed by hashes and locales from downloaded data, so without a prototype.
   const matches: Record<string, EntryMatch> = Object.create(null);
@@ -185,7 +187,7 @@ export function migrateCatalog(
         });
         continue;
       }
-      const converted = convertPlainText(value, source, carry);
+      const converted = convertPlainText(value, source, carry, keepEmpty);
       if ('reason' in converted) {
         result.rejected.push({ hash, reason: converted.reason });
       } else {
@@ -323,10 +325,11 @@ export function isPlainIcuText(text: string): boolean {
 function convertPlainText(
   value: string,
   source: unknown,
-  legacyFormat: LegacyFormat
+  legacyFormat: LegacyFormat,
+  keepEmpty: boolean
 ): { translation: string } | { reason: string } {
   // The platform rejects an empty translation of a message tree that is not empty, and with it the whole locale.
-  if (value === '' && source !== '') {
+  if (!keepEmpty && value === '' && source !== '') {
     return { reason: 'the legacy translation is empty' };
   }
   // A STRING translation, and ICU text without ICU syntax, read as themselves.

@@ -904,6 +904,15 @@ describe('handleMigrate without a projectId', () => {
     expect(uploadMigration).not.toHaveBeenCalled();
   });
 
+  it('keeps an empty translation', async () => {
+    writeOutput('fr', JSON.stringify({ [icuHash('Save')]: '' }));
+    await handleMigrate({} as never, localSettings(), library);
+    expect(JSON.parse(readOutput('fr'))).toEqual({
+      [icuHash('Save')]: '',
+      [treeHash('Save')]: '',
+    });
+  });
+
   it('writes nothing in a dry run', async () => {
     writeLegacyFiles();
     const fr = readOutput('fr');

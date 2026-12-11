@@ -406,7 +406,8 @@ async function migrateLocalFiles(
     current,
     legacy,
     settings.locales,
-    new Map()
+    new Map(),
+    true
   );
   logMigration(migration, Object.keys(current.entries).length);
 
