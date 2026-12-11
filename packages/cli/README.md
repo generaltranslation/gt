@@ -36,3 +36,4 @@ npx gt translate
 ```
 
 See the [full documentation](https://generaltranslation.com/docs/cli) for guides and API reference.
+
