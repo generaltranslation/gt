@@ -2,6 +2,7 @@ import { isMessageTree, type MessageTree } from '@generaltranslation/icu';
 import {
   checkTranslation,
   icuToMessage,
+  messageTreeToIcu,
 } from '@generaltranslation/icu/convert';
 import { isDeepStrictEqual } from 'node:util';
 import { hashSource } from 'generaltranslation/id';
@@ -35,12 +36,14 @@ type LegacyKey = { legacyHash: string; legacyFormat: LegacyFormat };
 
 /**
  * A current entry under its legacy hash, a plain-text message tree that was
- * each of `legacyKeys` in order of preference, or a `<T>` that was
+ * each of `legacyKeys` in order of preference, a message tree with variables
+ * that was an ICU string under each of `legacyHashes`, or a `<T>` that was
  * `legacyHash` before its unnamed variables lost their legacy names.
  */
 type EntryMatch =
   | { kind: 'same-hash' }
   | { kind: 'plain-text'; legacyKeys: LegacyKey[] }
+  | { kind: 'icu-string'; legacyHashes: string[] }
   | { kind: 'jsx'; legacyHash: string };
 
 /** How a local file edited a legacy translation: changed the downloaded value, or added a key the download lacks. */
@@ -67,7 +70,7 @@ export type CatalogMigration = {
 };
 
 /**
- * Carries legacy translations to the current hashes of the entries whose hash did not change, of plain-text message trees, and of `<T>` entries whose unnamed variables lost their legacy names.
+ * Carries legacy translations to the current hashes of the entries whose hash did not change, of message trees that were ICU or STRING messages, and of `<T>` entries whose unnamed variables lost their legacy names.
  * Each legacy hash is computed from the current source, so a translation under it was made for that source.
  *
  * @param edited - By locale, the legacy hashes whose translation comes from a local file rather than the platform, checked as the platform checks an upload, each as a value the file changed or a key it added.
@@ -118,10 +121,12 @@ export function migrateCatalog(
         return value == null ? [] : [{ ...candidate, value }];
       });
       const isSourceText = ({ carry, value }: (typeof available)[number]) =>
-        isDeepStrictEqual(
-          value,
-          carry === 'JSX' ? toLegacyJsx(source as JsxChildren) : source
-        );
+        carry === 'ICU string'
+          ? readsAs(value, source)
+          : isDeepStrictEqual(
+              value,
+              carry === 'JSX' ? toLegacyJsx(source as JsxChildren) : source
+            );
       // `gt generate` writes the source text for a message it has no translation of, so a key a local file added with that text is no translation and no edit to reapply.
       const translated = available.filter((candidate) => {
         if (
@@ -145,17 +150,19 @@ export function migrateCatalog(
       }
       const { legacyHash, carry, value } = chosen;
       used.add(legacyHash);
-      const problem = editedHashes?.has(legacyHash)
-        ? checkEdit(
-            match,
-            source,
-            Object.hasOwn(current.metadata, hash)
-              ? current.metadata[hash]
-              : undefined,
-            value,
-            locale
-          )
-        : undefined;
+      // Every ICU string carried is checked as the platform checks it, edited or not.
+      const problem =
+        editedHashes?.has(legacyHash) && carry !== 'ICU string'
+          ? checkEdit(
+              match,
+              source,
+              Object.hasOwn(current.metadata, hash)
+                ? current.metadata[hash]
+                : undefined,
+              value,
+              locale
+            )
+          : undefined;
       if (problem !== undefined) {
         result.rejected.push({ hash, reason: problem });
         continue;
@@ -189,7 +196,10 @@ export function migrateCatalog(
         });
         continue;
       }
-      const converted = convertPlainText(value, source, carry, keepEmpty);
+      const converted =
+        carry === 'ICU string'
+          ? convertIcuString(value, source as MessageTree, locale)
+          : convertPlainText(value, source, carry, keepEmpty);
       if ('reason' in converted) {
         result.rejected.push({ hash, reason: converted.reason });
       } else {
@@ -204,8 +214,8 @@ export function migrateCatalog(
   return { matches, unmatched, locales: migrated };
 }
 
-/** How a translation under a key becomes one of the current entry: as it is, from a legacy ICU or STRING message, or from a legacy `<T>`. */
-type Carry = 'as-is' | LegacyFormat | 'JSX';
+/** How a translation under a key becomes one of the current entry: as it is, from a legacy plain-text ICU or STRING message, from a legacy ICU string with variables, or from a legacy `<T>`. */
+type Carry = 'as-is' | LegacyFormat | 'ICU string' | 'JSX';
 
 /** The keys a translation of an entry can be under in one locale, the current hash first. */
 function candidatesOf(
@@ -219,6 +229,15 @@ function candidatesOf(
       ...match.legacyKeys.map(({ legacyHash, legacyFormat }) => ({
         legacyHash,
         carry: legacyFormat,
+      })),
+    ];
+  }
+  if (match.kind === 'icu-string') {
+    return [
+      current,
+      ...match.legacyHashes.map((legacyHash) => ({
+        legacyHash,
+        carry: 'ICU string' as const,
       })),
     ];
   }
@@ -251,6 +270,10 @@ function matchEntry(
     }
   }
   if (legacyKeys.length > 0) return { kind: 'plain-text', legacyKeys };
+  const legacyHashes = getLegacyIcuHashes(hash, source, metadata).filter(
+    (legacyHash) => isTranslated(legacy, legacyHash)
+  );
+  if (legacyHashes.length > 0) return { kind: 'icu-string', legacyHashes };
   // A translation file rewritten for the current messages can hold their hashes, with only source text, beside the legacy ones.
   return isTranslated(legacy, hash) ? { kind: 'same-hash' } : undefined;
 }
@@ -273,19 +296,82 @@ export function getLegacyPlainTextHash(
   if (typeof source !== 'string') return undefined;
   // A STRING message reads as its own text, as a plain-text tree does; an ICU one only without ICU syntax.
   if (legacyFormat === 'ICU' && !isPlainIcuText(source)) return undefined;
+  const options = getHashOptions(hash, source, metadata);
+  return (
+    options && hashSource({ source, ...options, dataFormat: legacyFormat })
+  );
+}
+
+/** The hashes a message tree with variables had as an ICU string, one for each way its legacy code could spell it. */
+function getLegacyIcuHashes(
+  hash: string,
+  source: unknown,
+  metadata: CatalogEntryMetadata | undefined
+): string[] {
+  if (metadata?.dataFormat !== 'MESSAGE_TREE') return [];
+  if (typeof source === 'string' || !isMessageTree(source)) return [];
+  const options = getHashOptions(hash, source, metadata);
+  if (!options) return [];
+  let icu: string;
+  try {
+    icu = messageTreeToIcu(source);
+  } catch {
+    return [];
+  }
+  const spellings = new Set([icu]);
+  for (const spelling of [spaceArguments(icu), icu]) {
+    // The printer doubles every apostrophe, and ICU reads one that quotes nothing, as in `{name}'s`, as itself.
+    for (const variant of [spelling, spelling.replaceAll("''", "'")]) {
+      if (!spellings.has(variant) && readsAs(variant, source)) {
+        spellings.add(variant);
+      }
+    }
+  }
+  return [...spellings].map((spelling) =>
+    hashSource({ source: spelling, ...options, dataFormat: 'ICU' })
+  );
+}
+
+/** The conventional spelling, `{count, plural, one {# file} other {# files}}`, of what the printer writes as `{count,plural,one{# file} other{# files}}`. */
+function spaceArguments(icu: string): string {
+  return icu
+    .replace(
+      /\{([^\s{}',]+),(plural|selectordinal|select|number|date|time)(,?)/g,
+      (_match, name, type, comma) => `{${name}, ${type}${comma && ', '}`
+    )
+    .replace(/(\s)(=\d+|\w+)\{/g, '$1$2 {');
+}
+
+/** The options a message tree was hashed with, or undefined when its hash is not that of its own source and options. */
+function getHashOptions(
+  hash: string,
+  source: MessageTree,
+  metadata: CatalogEntryMetadata
+) {
   // GTJSON metadata records the effective review setting, so the hash tells whether the message set one.
   for (const requiresReview of [false, true]) {
     const options = {
-      source,
       ...(metadata.context && { context: metadata.context }),
       ...(metadata.maxChars != null && { maxChars: metadata.maxChars }),
       ...(requiresReview && { requiresReview }),
     };
-    if (hashSource({ ...options, dataFormat: 'MESSAGE_TREE' }) === hash) {
-      return hashSource({ ...options, dataFormat: legacyFormat });
+    if (
+      hashSource({ source, ...options, dataFormat: 'MESSAGE_TREE' }) === hash
+    ) {
+      return options;
     }
   }
   return undefined;
+}
+
+/** Whether a value is an ICU string that reads as the message tree. */
+function readsAs(value: unknown, tree: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  try {
+    return isDeepStrictEqual(icuToMessage(value).tree, tree);
+  } catch {
+    return false;
+  }
 }
 
 /** The hash a `<T>` had when its unnamed variables carried legacy names, or undefined when that does not change it. */
@@ -352,6 +438,30 @@ function convertPlainText(
   } catch {
     return { reason: 'the legacy translation is not a valid ICU string' };
   }
+}
+
+/** The message tree of an ICU string translation of a message tree with variables, or why the platform would reject it. */
+function convertIcuString(
+  value: string,
+  source: MessageTree,
+  locale: string
+): { translation: MessageTree } | { reason: string } {
+  let problem: string | undefined;
+  try {
+    const message = icuToMessage(value);
+    problem = checkTranslation(source, message, {
+      locale: resolveCanonicalLocale(locale),
+    });
+    if (problem === undefined) return { translation: message.tree };
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return { reason: 'the legacy translation is not a valid ICU string' };
+    }
+    problem = error instanceof Error ? error.message : String(error);
+  }
+  return {
+    reason: `the legacy translation does not fit its source: ${problem}`,
+  };
 }
 
 /** Why a translation from a local file would make the platform reject its locale, or undefined when it fits its source. */

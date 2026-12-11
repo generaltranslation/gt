@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FileToUpload } from 'generaltranslation';
 import { hashSource } from 'generaltranslation/id';
+import type { MessageTree } from '@generaltranslation/icu';
 import type { Settings, SupportedLibraries } from '../../../types/index.js';
 import {
   TEMPLATE_FILE_ID,
@@ -62,7 +63,7 @@ vi.mock('../../../console/logging.js', () => ({
   }),
 }));
 
-const treeHash = (source: string, options: object = {}) =>
+const treeHash = (source: MessageTree, options: object = {}) =>
   hashSource({ source, ...options, dataFormat: 'MESSAGE_TREE' });
 const icuHash = (source: string, options: object = {}) =>
   hashSource({ source, ...options, dataFormat: 'ICU' });
@@ -72,13 +73,11 @@ const stringHash = (source: string) =>
 const library = 'gt-react' as SupportedLibraries;
 let tempDir: string;
 
+const hello: MessageTree = ['Hello, ', ['name']];
+const helloHash = treeHash(hello);
+
 /** The GTJSON `collectFiles` builds for messages `Save`, `Cancel` (button) and `Hello, {name}`. */
 function currentSource(versionId = 'version-new'): FileToUpload {
-  const hello = ['Hello, ', ['name']];
-  const helloHash = hashSource({
-    source: hello as never,
-    dataFormat: 'MESSAGE_TREE',
-  });
   return {
     fileName: TEMPLATE_FILE_NAME,
     fileFormat: 'GTJSON',
@@ -116,6 +115,7 @@ const legacyTranslations: Record<string, Record<string, string>> = {
 const migratedFr = {
   [treeHash('Save')]: 'Enregistrer',
   [treeHash('Cancel', { context: 'button' })]: "N'annulez",
+  [helloHash]: ['Bonjour, ', ['name']],
 };
 const migratedDe = { [treeHash('Save')]: 'Speichern' };
 
@@ -237,7 +237,7 @@ describe('handleMigrate', () => {
         locale: 'de',
       },
     ]);
-    expect(migration?.unmatched).toHaveLength(1);
+    expect(migration?.unmatched).toEqual([]);
     const [{ source, contents, branchData }] =
       vi.mocked(uploadMigration).mock.calls[0];
     expect(source.versionId).toBe('version-new');
@@ -702,6 +702,7 @@ describe('handleMigrate', () => {
     expect(vi.mocked(uploadMigration).mock.calls[0][0].contents).toEqual({
       fr: serializeTranslations({
         [treeHash('Cancel', { context: 'button' })]: 'Annuler',
+        [helloHash]: migratedFr[helloHash],
       }),
       de: serializeTranslations(migratedDe),
     });
@@ -721,7 +722,7 @@ describe('handleMigrate', () => {
       serializeTranslations({
         ...legacyTranslations.fr,
         [icuHash('Save')]: 'Sauvegarder',
-        [icuHash('Hello, {name}')]: 'Salut, {name}',
+        [icuHash('Goodbye')]: 'Au revoir',
       })
     );
     writeLockfile('version-old', {
@@ -791,7 +792,7 @@ describe('handleMigrate', () => {
       createSettings(),
       library
     );
-    expect(Object.keys(migration?.matches ?? {})).toHaveLength(2);
+    expect(Object.keys(migration?.matches ?? {})).toHaveLength(3);
     expect(fs.existsSync(path.join(tempDir, 'public'))).toBe(false);
     expect(uploadMigration).not.toHaveBeenCalled();
   });
@@ -888,7 +889,7 @@ describe('handleMigrate without a projectId', () => {
       localSettings(),
       library
     );
-    expect(Object.keys(migration?.matches ?? {})).toHaveLength(2);
+    expect(Object.keys(migration?.matches ?? {})).toHaveLength(3);
     const fr = JSON.parse(readOutput('fr'));
     expect(fr).toEqual({
       ...legacyTranslations.fr,
@@ -898,6 +899,7 @@ describe('handleMigrate without a projectId', () => {
       ...Object.keys(legacyTranslations.fr),
       cancelHash,
       treeHash('Save'),
+      helloHash,
     ]);
     expect(readOutput('de')).toBe(de);
     expect(requireProject).not.toHaveBeenCalled();
