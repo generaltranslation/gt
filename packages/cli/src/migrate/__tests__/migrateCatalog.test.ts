@@ -488,6 +488,18 @@ describe('migrateCatalog', () => {
     });
   });
 
+  it('takes a local edit that keeps the source text over another key with other text', () => {
+    const migration = migrateCatalog(
+      treeCatalog([{ source: 'Teams' }]),
+      { fr: { [icuHash('Teams')]: 'Teams', [stringHash('Teams')]: 'Équipes' } },
+      ['fr'],
+      edits('fr', icuHash('Teams'))
+    );
+    expect(migration.locales.fr.translations).toEqual({
+      [treeHash('Teams')]: 'Teams',
+    });
+  });
+
   it('leaves messages with values or ICU syntax to translate', () => {
     const tree = ['Hello, ', ['name'], '!'];
     const current = treeCatalog([

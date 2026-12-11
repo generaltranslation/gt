@@ -112,7 +112,7 @@ export function migrateCatalog(
         const value = translationOf(candidate.legacyHash);
         return value == null ? [] : [{ ...candidate, value }];
       });
-      // `gt generate` writes the source text for a message it has no translation of, so a key holding a real translation wins, a local edit first.
+      // A local edit wins, even one that keeps the source text; then, since `gt generate` writes the source text for a message it has no translation of, a key holding anything else.
       const translated = available.filter(
         ({ carry, value }) =>
           !isDeepStrictEqual(
@@ -121,7 +121,7 @@ export function migrateCatalog(
           )
       );
       const chosen =
-        translated.find(({ legacyHash }) => editedHashes?.has(legacyHash)) ??
+        available.find(({ legacyHash }) => editedHashes?.has(legacyHash)) ??
         translated[0] ??
         available[0];
       if (!chosen) {
