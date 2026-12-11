@@ -312,15 +312,19 @@ export function readProjectInputs(files: SourceFiles): ProjectInputs {
 }
 
 /** Changes whenever something every file's extraction reads changes. */
-export function computeFingerprint(
-  settings: unknown,
+export function computeFingerprint(settings: unknown): string {
+  return hashText(JSON.stringify(settings));
+}
+
+/** Of the configs that change how imports resolve and types read, which only a file that reads other files depends on. */
+export function configsKey(
   configs: readonly string[],
   files: SourceFiles
 ): string {
   const inputs = configs
     .map((file) => [toLockPath(file), files.read(file)?.hash ?? null])
     .sort(([a], [b]) => String(a).localeCompare(String(b)));
-  return hashText(JSON.stringify({ settings, inputs }));
+  return hashText(JSON.stringify(inputs));
 }
 
 /**
@@ -477,6 +481,28 @@ export class ImportGraph {
       specifiers?.references ?? [],
       targets
     );
+  }
+
+  /**
+   * The project files a scan depends on, as lockfile paths: those it read,
+   * and those the specifiers it resolved resolve to, with the package.json
+   * files on the way.
+   */
+  dependenciesOf(reads: {
+    hashes: Record<string, readonly string[]>;
+    resolutions: Record<string, readonly string[]>;
+  }): string[] {
+    const dependencies = new Set(
+      Object.keys(reads.hashes)
+        .filter((file) => !isInNodeModules(file))
+        .map((file) => toLockPath(file))
+    );
+    for (const [file, specifiers] of Object.entries(reads.resolutions)) {
+      for (const target of this.resolveAll(file, specifiers, [], [])) {
+        dependencies.add(target);
+      }
+    }
+    return [...dependencies].sort();
   }
 
   /** `imports` with what the scan of `file` found it imports. */

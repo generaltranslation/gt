@@ -305,13 +305,15 @@ describe('extraction cache', () => {
     expect(first.scanned).toContain('src/callerC.tsx');
     previous = first.result.updates;
     const lock = JSON.parse(fs.readFileSync(lockPath(), 'utf8'));
-    expect(lock.extractionCache.version).toBe(1);
+    expect(lock.extractionCache.version).toBe(2);
     expect(lock.extractionCache.files['src/bad.tsx']).toBeUndefined();
     expect(lock.extractionCache.files['src/plain.ts']).toBeUndefined();
-    expect(lock.extractionCache.files['src/callerA.tsx'].imports).toEqual([
-      'gt.d.ts',
-      'src/helper.ts',
-    ]);
+    // callerC reads the helper through callerA's memoized read.
+    for (const caller of ['src/callerA.tsx', 'src/callerC.tsx']) {
+      expect(lock.extractionCache.files[caller].reads).toEqual([
+        'src/helper.ts',
+      ]);
+    }
   });
 
   /**
@@ -412,12 +414,9 @@ describe('extraction cache', () => {
     }
   );
 
-  it('rescans everything when tsconfig paths change', async () => {
+  it('rescans only the files that read other files when tsconfig paths change', async () => {
     write('tsconfig.json', tsconfig({ '~/*': ['./src/*'] }));
-    const warm = await expectWarmEqualsCold(
-      parsedFiles((await run({})).scanned)
-    );
-    expect(warm.scanned).toContain('src/pages/p00.tsx');
+    await expectWarmEqualsCold([...alwaysScanned(), ...crossFileRoots()]);
   });
 
   it('rescans everything when the parsing flags change', async () => {
@@ -1200,7 +1199,7 @@ describe('a linked workspace package', () => {
 describe('extraction cache bookkeeping', () => {
   const helper = fixture['src/helper.ts']!;
 
-  it('rescans every file when a config that a tsconfig extends, with comments, changes', async () => {
+  it('rescans the files that read other files when a config that a tsconfig extends, with comments, changes', async () => {
     await inProject(
       {
         ...helperProject(helper),
@@ -1215,11 +1214,75 @@ describe('extraction cache bookkeeping', () => {
             '{ "compilerOptions": { "strict": false } }'
           )
         );
-        expect(warm.scanned).toEqual([
-          'src/callerA.tsx',
-          'src/callerC.tsx',
-          'src/helper.ts',
-        ]);
+        expect(warm.scanned).toEqual(['src/callerA.tsx', 'src/callerC.tsx']);
+      }
+    );
+  });
+
+  it('rescans only the files that read other files when the lockfile changes', async () => {
+    await inProject(
+      {
+        ...helperProject(helper),
+        'src/alone.tsx': page('return <T>Alone</T>;'),
+        'pnpm-lock.yaml': 'lockfileVersion: 9\n',
+      },
+      async () => {
+        const { warm } = await expectCachedEqualsCold(() =>
+          fs.writeFileSync('pnpm-lock.yaml', 'lockfileVersion: 10\n')
+        );
+        expect(warm.scanned).toEqual(['src/callerA.tsx', 'src/callerC.tsx']);
+      }
+    );
+  });
+
+  it('rescans every file that derives from a function when a file it reads changes, though only the first read it', async () => {
+    const derivePage = (name: string) =>
+      page(
+        `return <T>Hello <Derive>{getSubject('${name}')}</Derive>, welcome.</T>;`,
+        "import { getSubject } from '@/labels';"
+      );
+    await inProject(
+      {
+        'gt.d.ts': fixture['gt.d.ts']!,
+        'tsconfig.json': tsconfig(),
+        'src/words.ts':
+          "export function pick(kind: string) {\n  return kind === 'a' ? 'the boy' : 'the girl';\n}\n",
+        'src/labels.ts':
+          "import { pick } from './words';\nexport function getSubject(kind: string) {\n  return pick(kind);\n}\n",
+        'src/first.tsx': derivePage('a'),
+        'src/second.tsx': derivePage('b'),
+      },
+      async () => {
+        const { warm } = await expectCachedEqualsCold(() =>
+          fs.writeFileSync(
+            'src/words.ts',
+            "export function pick(kind: string) {\n  return kind === 'a' ? 'the boy' : 'the child';\n}\n"
+          )
+        );
+        expect(warm.scanned).toEqual(['src/first.tsx', 'src/second.tsx']);
+      }
+    );
+  });
+
+  it('keeps a file that reads another file when a file it imports but does not read changes', async () => {
+    await inProject(
+      {
+        ...helperProject(helper),
+        'src/format.ts':
+          'export const upper = (s: string) => s.toUpperCase();\n',
+        'src/callerA.tsx': page(
+          "return [greet(t, 'a'), upper('a')];",
+          "import { greet } from './helper';\nimport { upper } from './format';"
+        ),
+      },
+      async () => {
+        const { warm } = await expectCachedEqualsCold(() =>
+          fs.writeFileSync(
+            'src/format.ts',
+            'export const upper = (s: string) => s.toLowerCase();\n'
+          )
+        );
+        expect(warm.scanned).toEqual([]);
       }
     );
   });

@@ -1,4 +1,9 @@
-import { noteCrossFileRead } from './crossFileReads.js';
+import {
+  captureReads,
+  noteCrossFileRead,
+  replayReads,
+  type RecordedRead,
+} from './crossFileReads.js';
 
 /** What reading a function or value from another file reported. */
 type Reports = {
@@ -9,8 +14,12 @@ type Reports = {
   unreadFiles: string[];
 };
 
-/** A read of another file, and what it reported, which every later caller reports again. */
-export type MemoizedRead<T> = { value: T; reports: Reports };
+/** A read of another file, what it reported and the files it read, which every later caller reports again. */
+export type MemoizedRead<T> = {
+  value: T;
+  reports: Reports;
+  reads: RecordedRead[];
+};
 
 /** The collectors a read reports into. */
 export type ReadOutputs = {
@@ -61,7 +70,10 @@ export function memoizedRead<T>(
   read: (outputs: ReadOutputs) => T
 ): T {
   let memo = cache.get(key);
-  if (!memo) {
+  if (memo) {
+    noteCrossFileRead();
+    replayReads(memo.reads);
+  } else {
     const recorded: ReadOutputs = {
       errors: [],
       warnings: new Set(),
@@ -71,14 +83,15 @@ export function memoizedRead<T>(
     const unread: string[] = [];
     const guardHitsBefore = guardHits;
     recordingUnread.push(unread);
-    let value: T;
+    let captured: { value: T; reads: RecordedRead[] };
     try {
-      value = read(recorded);
+      captured = captureReads(() => read(recorded));
     } finally {
       recordingUnread.pop();
     }
     memo = {
-      value,
+      value: captured.value,
+      reads: captured.reads,
       reports: {
         errors: recorded.errors,
         warnings: [...recorded.warnings],

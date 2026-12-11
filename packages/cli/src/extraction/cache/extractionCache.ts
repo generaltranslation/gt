@@ -31,6 +31,7 @@ import {
   ImportGraph,
   SourceFiles,
   computeFingerprint,
+  configsKey,
   fromLockPath,
   fromPortablePath,
   globalDeclarationsKey,
@@ -40,7 +41,7 @@ import {
   toPortablePath,
 } from './cacheInputs.js';
 
-const CACHE_VERSION = 1;
+const CACHE_VERSION = 2;
 
 type DataFormat = Updates[number]['dataFormat'];
 const DATA_FORMATS: DataFormat[] = [
@@ -75,8 +76,10 @@ type FileRecord = {
   format?: DataFormat;
   /** Of the sources of `entries`, which a hash does not wholly determine. */
   sources?: string;
-  /** Of the files the file imports, directly or not, with their hashes. */
+  /** Present on a file whose scan read other files: the files it depends on, with their hashes and the configs. */
   closure?: string;
+  /** When the scan read no types: the other files it read or resolved an import to, as lockfile paths. */
+  reads?: string[];
   /** Present when the scan read types, which any file declaring global types can change. */
   types?: true;
   warnings?: string[];
@@ -168,6 +171,8 @@ export class ExtractionCache {
   private readonly files = new SourceFiles();
   private readonly graph: ImportGraph;
   private readonly fingerprint: string;
+  /** Of the configs that change how imports resolve and types read. */
+  private readonly configs: string;
   private readonly fileSet: FileSet;
   private readonly allowJs: boolean;
   private globals: string | undefined;
@@ -198,11 +203,8 @@ export class ExtractionCache {
   ) {
     this.graph = new ImportGraph(parsingOptions, this.files);
     const project = readProjectInputs(this.files);
-    this.fingerprint = computeFingerprint(
-      settings,
-      project.configs,
-      this.files
-    );
+    this.fingerprint = computeFingerprint(settings);
+    this.configs = configsKey(project.configs, this.files);
     this.fileSet = new FileSet(project.roots, project.repository);
     this.allowJs = project.allowJs;
     const section = readLockSection(EXTRACTION_CACHE_KEY) as
@@ -370,11 +372,16 @@ export class ExtractionCache {
     if (record.types && this.globalsKey() !== this.previousGlobals) {
       return false;
     }
-    if (record.closure === undefined) return this.isUnchanged(toLockPath(file));
-    const closure = this.sameFiles
-      ? this.closureOf(toLockPath(file), this.previous)
-      : undefined;
-    return !!closure && closureKey(closure, this.files) === record.closure;
+    const key = toLockPath(file);
+    if (record.closure === undefined) return this.isUnchanged(key);
+    if (!this.sameFiles) return false;
+    const closure = record.reads
+      ? [key, ...record.reads]
+      : this.closureOf(key, this.previous);
+    return (
+      !!closure &&
+      closureKey(closure, this.files, this.configs) === record.closure
+    );
   }
 
   private globalsKey(): string {
@@ -541,14 +548,22 @@ export class ExtractionCache {
         : entryHash!;
     });
     let closure: string | undefined;
+    let reads: string[] | undefined;
     if (result.crossFile) {
       try {
-        closure = this.trackImports(key);
+        if (result.reads && !result.reads.types) {
+          reads = this.graph
+            .dependenciesOf(result.reads)
+            .filter((file) => file !== key);
+          closure = closureKey([key, ...reads], this.files, this.configs);
+        } else {
+          closure = this.trackImports(key);
+        }
       } catch {
         // As a malformed tsconfig.json makes resolving imports throw.
       }
       if (!closure) return;
-      const files = this.closureOf(key, this.next) ?? [];
+      const files = reads ?? this.closureOf(key, this.next) ?? [];
       if (!files.every((file) => this.readAsHashed(fromLockPath(file)))) {
         return;
       }
@@ -559,6 +574,7 @@ export class ExtractionCache {
       ...(format && { format }),
       sources: sourcesKey(result.updates.map((update) => update.source)),
       ...(closure && { closure }),
+      ...(reads && { reads }),
       ...(result.reads?.types && { types: true as const }),
       ...(result.warnings.length && {
         warnings: result.warnings,
@@ -608,7 +624,7 @@ export class ExtractionCache {
       queue.push(...imports);
     }
     const closure = this.closureOf(key, this.next);
-    return closure && closureKey(closure, this.files);
+    return closure && closureKey(closure, this.files, this.configs);
   }
 
   /** Keeps a cached file's record, and the records of the files it imports, under what this run found. */
@@ -662,6 +678,7 @@ function isFileRecord(record: unknown): record is FileRecord {
     ) &&
     optional(record.format, isDataFormat) &&
     optional(record.imports, isStrings) &&
+    optional(record.reads, isStrings) &&
     optional(record.warnings, isStrings) &&
     [record.sources, record.closure, record.warningsFor].every((value) =>
       optional(value, isString)
@@ -673,7 +690,10 @@ function isFileRecord(record: unknown): record is FileRecord {
 }
 
 function importsOf(records: Iterable<FileRecord>): string[] {
-  return [...records].flatMap((record) => record.imports ?? []);
+  return [...records].flatMap((record) => [
+    ...(record.imports ?? []),
+    ...(record.reads ?? []),
+  ]);
 }
 
 function addAll(
@@ -696,10 +716,15 @@ function sourcesKey(sources: readonly unknown[]): string {
   return hashText(JSON.stringify(sources));
 }
 
-function closureKey(closure: readonly string[], files: SourceFiles): string {
+function closureKey(
+  closure: readonly string[],
+  files: SourceFiles,
+  configs: string
+): string {
   return hashText(
-    JSON.stringify(
-      closure.map((key) => [key, files.read(fromLockPath(key))?.hash ?? null])
-    )
+    JSON.stringify([
+      configs,
+      closure.map((key) => [key, files.read(fromLockPath(key))?.hash ?? null]),
+    ])
   );
 }

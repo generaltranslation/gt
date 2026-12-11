@@ -17,6 +17,14 @@ const resolutions = new Map<string, Set<string>>();
 /** The files TypeScript resolved imports to since the last take, by the file they are written in. */
 const typeImports = new Map<string, Set<string>>();
 
+/** A read recorded while tracing, to record again for a later caller of a memoized read. */
+export type RecordedRead =
+  | ['hash' | 'resolution' | 'typeImport', string, string]
+  | ['types' | 'untracked'];
+
+/** The reads of each memoized read in progress, innermost last. */
+const frames: RecordedRead[][] = [];
+
 /** Whether extraction read something since the last take that it cannot record. */
 let untracked = false;
 
@@ -65,26 +73,65 @@ export function readSourceFile(file: string): string {
 
 /** Records the text extraction read of `file`, also through TypeScript. */
 export function noteSourceText(file: string, text: string): void {
-  if (tracing) add(readHashes, path.resolve(file), hashText(text));
+  if (tracing) record(['hash', path.resolve(file), hashText(text)]);
 }
 
 /** Records a specifier extraction resolved from `file`. */
 export function noteResolution(file: string, specifier: string): void {
-  if (tracing) add(resolutions, path.resolve(file), specifier);
+  if (tracing) record(['resolution', path.resolve(file), specifier]);
 }
 
 /** Records that types read in `file` come from `target`. */
 export function noteTypeImport(file: string, target: string): void {
-  if (tracing) add(typeImports, path.resolve(file), path.resolve(target));
+  if (tracing) {
+    record(['typeImport', path.resolve(file), path.resolve(target)]);
+  }
 }
 
 export function noteTypesRead(): void {
-  if (tracing) readTypes = true;
+  if (tracing) record(['types']);
 }
 
 /** Records that extraction read types without knowing which files they come from. */
 export function noteUntrackedRead(): void {
-  if (tracing) untracked = true;
+  if (tracing) record(['untracked']);
+}
+
+/** Gives what `read` gives, with the reads it recorded. */
+export function captureReads<T>(read: () => T): {
+  value: T;
+  reads: RecordedRead[];
+} {
+  const reads: RecordedRead[] = [];
+  if (!tracing) return { value: read(), reads };
+  frames.push(reads);
+  try {
+    return { value: read(), reads };
+  } finally {
+    frames.pop();
+  }
+}
+
+/** Records again what a memoized read recorded when it read. */
+export function replayReads(reads: readonly RecordedRead[]): void {
+  if (tracing) for (const read of reads) record(read);
+}
+
+function record(read: RecordedRead): void {
+  for (const frame of frames) frame.push(read);
+  switch (read[0]) {
+    case 'hash':
+      return add(readHashes, read[1], read[2]);
+    case 'resolution':
+      return add(resolutions, read[1], read[2]);
+    case 'typeImport':
+      return add(typeImports, read[1], read[2]);
+    case 'types':
+      readTypes = true;
+      return;
+    case 'untracked':
+      untracked = true;
+  }
 }
 
 function add(map: Map<string, Set<string>>, key: string, value: string) {
