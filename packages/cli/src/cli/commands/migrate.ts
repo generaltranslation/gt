@@ -477,8 +477,10 @@ function carryLocalEdits(
   const placeholderPaths = settings.files?.placeholderPaths;
   if (!placeholderPaths?.gt) return edits;
   const lockEntry = lockfile.entryMap.get(TEMPLATE_FILE_ID);
-  // Only a file gt-lock.json records for the version being migrated holds edits to its translations.
-  if (lockEntry?.versionId !== legacyVersionId) return edits;
+  // Only a file gt-lock.json records for the version being migrated, on the branch it was read from, holds edits to its translations.
+  if (lockEntry?.versionId !== legacyVersionId || !recordsLegacyBranch) {
+    return edits;
+  }
   const downloads = getRecordedDownloads(lockfile);
   for (const locale of settings.locales) {
     const filePath = resolveLocaleFiles(placeholderPaths, locale).gt;
@@ -500,7 +502,6 @@ function carryLocalEdits(
       // The download of this very version stands in for one that failed.
       if (
         !downloaded &&
-        recordsLegacyBranch &&
         lockEntry.translations[locale]?.postProcessHash === localHash
       ) {
         legacy[locale] = parseGtJson(local);

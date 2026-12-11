@@ -182,7 +182,7 @@ const writeOutput = (locale: string, content: string) => {
 const writeLockfile = (
   versionId: string,
   translations: Record<string, { postProcessHash?: string }>,
-  branchId = 'branch-lock'
+  branchId = 'branch-old'
 ) =>
   fs.writeFileSync(
     path.join(tempDir, 'gt-lock.json'),
@@ -634,6 +634,35 @@ describe('handleMigrate', () => {
     );
   });
 
+  it('does not take a file edited on the branch a version 2 gt-lock.json records when --from-branch names another', async () => {
+    createProject({ translations: {} });
+    writeOutput('fr', branchADownload);
+    writeLockfile(
+      'version-old',
+      {
+        fr: {
+          postProcessHash: hashStringSync(
+            serializeTranslations(legacyTranslations.fr)
+          ),
+        },
+      },
+      'branch-a'
+    );
+    await expect(
+      handleMigrate(
+        { fromVersion: 'version-old', fromBranch: 'branch-b' } as never,
+        createSettings({
+          _branchId: 'branch-a',
+          ...saveLocal,
+        } as Partial<Settings>),
+        library
+      )
+    ).rejects.toThrow(
+      /No translations of the previous version of your messages \(version-old\) were found/
+    );
+    expect(uploadMigration).not.toHaveBeenCalled();
+  });
+
   it('rejects a local edit that is not a string and carries the valid ones', async () => {
     createProject();
     writeOutput(
@@ -938,7 +967,7 @@ describe('resolveLegacyVersion', () => {
       versionId: 'version-lock',
       branchId: undefined,
     });
-    writeLockfile('version-lock', {});
+    writeLockfile('version-lock', {}, 'branch-lock');
     expect(
       resolveLegacyVersion({ fromVersion: 'version-lock' }, settings)
     ).toEqual({
@@ -996,7 +1025,7 @@ describe('resolveLegacyVersion', () => {
   });
 
   it('does not pair --from-branch with a version recorded for another branch', () => {
-    writeLockfile('version-lock', {});
+    writeLockfile('version-lock', {}, 'branch-lock');
     expect(
       resolveLegacyVersion({ fromBranch: 'branch-other' }, createSettings())
     ).toBeUndefined();
@@ -1021,7 +1050,7 @@ describe('resolveLegacyVersion', () => {
       _branchId: undefined,
     } as Partial<Settings>);
     expect(resolveLegacyVersion({}, settings)).toBeUndefined();
-    writeLockfile('version-lock', {});
+    writeLockfile('version-lock', {}, 'branch-lock');
     expect(resolveLegacyVersion({}, settings)).toEqual({
       versionId: 'version-lock',
       branchId: 'branch-lock',
