@@ -133,8 +133,11 @@ export async function writeLocalMigration(
     if (!file) continue;
     let changes = 0;
     for (const [hash, translation] of Object.entries(result.translations)) {
-      if (Object.hasOwn(file.translations, hash)) {
-        const saved = file.translations[hash];
+      const saved = Object.hasOwn(file.translations, hash)
+        ? file.translations[hash]
+        : undefined;
+      // A null value is no translation, as the catalog reader takes it.
+      if (saved != null) {
         if (
           isDeepStrictEqual(saved, asJson(translation)) ||
           !isDeepStrictEqual(saved, asJson(currentEntries[hash]))

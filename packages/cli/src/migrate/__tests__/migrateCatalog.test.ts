@@ -500,6 +500,21 @@ describe('migrateCatalog', () => {
     });
   });
 
+  it('rejects a legacy translation of a string that is not a string', () => {
+    const migration = migrateCatalog(
+      treeCatalog([{ source: 'Save' }]),
+      { fr: { [stringHash('Save')]: { text: 'Enregistrer' } } },
+      ['fr'],
+      noEdits
+    );
+    expect(migration.locales.fr.rejected).toEqual([
+      {
+        hash: treeHash('Save'),
+        reason: 'the legacy translation of a string is not a string',
+      },
+    ]);
+  });
+
   it('leaves messages with values or ICU syntax to translate', () => {
     const tree = ['Hello, ', ['name'], '!'];
     const current = treeCatalog([

@@ -368,6 +368,16 @@ describe('handleMigrate', () => {
     }
   );
 
+  it('carries --save-local edits when no translation of the version could be downloaded', async () => {
+    createProject({ translations: {} });
+    writeOutput('fr', serializeTranslations(legacyTranslations.fr));
+    writeLockfile('version-old', { fr: {} });
+    await handleMigrate({} as never, createSettings(saveLocal), library);
+    expect(vi.mocked(uploadMigration).mock.calls[0][0].contents.fr).toBe(
+      serializeTranslations(migratedFr)
+    );
+  });
+
   it('migrates a translation removed from the previous translation file as removed', async () => {
     createProject();
     const { [icuHash('Save')]: _save, ...withoutSave } = legacyTranslations.fr;
@@ -665,6 +675,7 @@ describe('handleMigrate without a projectId', () => {
         ...legacyTranslations.fr,
         // `gt generate` fills a message without a translation with its source.
         [cancelHash]: 'Cancel',
+        [treeHash('Save')]: null,
       })
     );
     writeOutput(
@@ -676,7 +687,7 @@ describe('handleMigrate without a projectId', () => {
     );
   };
 
-  it('writes the migrated translations into the local files, keeping the previous hashes and every translation', async () => {
+  it('writes the migrated translations into the local files over source text and null, keeping the previous hashes and every translation', async () => {
     writeLegacyFiles();
     const de = readOutput('de');
     const migration = await handleMigrate(

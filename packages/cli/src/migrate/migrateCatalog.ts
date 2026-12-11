@@ -164,8 +164,15 @@ export function migrateCatalog(
         }
         continue;
       }
-      // The platform translated a string, and a local edit was checked to be one.
-      const converted = convertPlainText(value as string, source, carry);
+      // A local file can hold any JSON under a key the platform kept a string under.
+      if (typeof value !== 'string') {
+        result.rejected.push({
+          hash,
+          reason: 'the legacy translation of a string is not a string',
+        });
+        continue;
+      }
+      const converted = convertPlainText(value, source, carry);
       if ('reason' in converted) {
         result.rejected.push({ hash, reason: converted.reason });
       } else {

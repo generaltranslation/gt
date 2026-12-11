@@ -263,13 +263,6 @@ export async function handleMigrate(
           )
     );
   }
-  if (Object.keys(legacy).length === 0) {
-    spinner.stop();
-    return logErrorAndExit(
-      createNoLegacyTranslationsError(legacyVersion.versionId)
-    );
-  }
-
   spinner.stop(`Downloaded version ${legacyVersion.versionId}`);
 
   const localEdits =
@@ -284,6 +277,11 @@ export async function handleMigrate(
           })
         )
       : [];
+  if (Object.keys(legacy).length === 0) {
+    return logErrorAndExit(
+      createNoLegacyTranslationsError(legacyVersion.versionId)
+    );
+  }
   const current = toCurrentCatalog(source);
   const migration = migrateCatalog(
     current,
