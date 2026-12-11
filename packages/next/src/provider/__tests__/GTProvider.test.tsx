@@ -224,7 +224,7 @@ describe('split by page', () => {
       getLocales: () => ['en', 'fr', 'zh'],
       requiresTranslation: vi.fn().mockReturnValue(true),
     });
-    const { GtSegment } = await import('../GtSegment');
+    const { GtSegment } = await import('../PlacedSegment');
 
     const element = await GtSegment({
       id: 'gt-next-page:app/orders/page',
@@ -249,7 +249,7 @@ describe('split by page', () => {
   });
 
   it('renders a page the build placed nothing with alone', async () => {
-    const { GtSegment } = await import('../GtSegment');
+    const { GtSegment } = await import('../PlacedSegment');
 
     expect(
       await GtSegment({ id: 'gt-next-page:app/page', children: 'page' })
@@ -258,7 +258,7 @@ describe('split by page', () => {
   });
 
   it('seeds a page in a locale that needs no translation, so a locale change keeps it mounted', async () => {
-    const { GtSegment } = await import('../GtSegment');
+    const { GtSegment } = await import('../PlacedSegment');
     const render = () =>
       GtSegment({ id: 'gt-next-page:app/orders/page', children: 'page' });
     const translated = await render();
@@ -279,7 +279,7 @@ describe('split by page', () => {
 
   it('seeds nothing that a catalog which failed to load resolves to', async () => {
     mockGetLookupTranslation.mockResolvedValue((content: unknown) => content);
-    const { GtSegment } = await import('../GtSegment');
+    const { GtSegment } = await import('../PlacedSegment');
 
     const element = await GtSegment({
       id: 'gt-next-page:app/orders/page',
@@ -293,7 +293,7 @@ describe('split by page', () => {
     mockGetLookupTranslation.mockResolvedValue(
       (_content: unknown, options: { $_hash: string }) => options.$_hash
     );
-    const { GtSegment } = await import('../GtSegment');
+    const { GtSegment } = await import('../PlacedSegment');
 
     const element = await GtSegment({
       id: 'gt-next-page:app/orders/page',
@@ -311,7 +311,7 @@ describe('split by page', () => {
 
   it('sends with the root and the seeds every translation it sent before', async () => {
     const { getGTProviderProps } = await import('../GTProvider');
-    const { GtSegment } = await import('../GtSegment');
+    const { GtSegment } = await import('../PlacedSegment');
 
     const root = (await getGTProviderProps('fr')).translations.fr;
     const seeds = await Promise.all(
