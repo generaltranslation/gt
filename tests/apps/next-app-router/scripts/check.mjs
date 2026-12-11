@@ -24,6 +24,11 @@ const SHARED_T = '07f79b1e4ceebb32';
 const ORDERS_LAYOUT_T = '7e80559c41c7a4bf';
 // A client <T> of a parallel route beside the force-static page of static-route/.
 const PANEL_T = 'c673c3355f145c38';
+// What /slot renders: Next.js prerenders it without a request, so in the
+// default locale.
+const STATIC_PAGE_TEXT = 'A page Next.js renders statically';
+const PANEL_TEXT =
+  'This paragraph is translated in a parallel route beside a static page.';
 // useGT() hashes at runtime, so its translation is always the root's.
 const USE_GT = 'dcec2ca4a53c4f6c';
 // Text no French payload may hold: a payload carries one locale.
@@ -257,6 +262,12 @@ try {
         `${name}: / sends from the root the client <T> of a parallel route beside a force-static page, which /slot does not seed`,
         home.rootSet.includes(PANEL_T) && !staticPage.seeds.length,
         `root ${home.rootSet.join(', ')}; /slot seeds ${staticPage.seeds.join(' | ')}`
+      );
+      check(
+        `${name}: /slot renders its force-static page and the client <T> of its parallel route, in the default locale`,
+        [STATIC_PAGE_TEXT, PANEL_TEXT].every((expected) =>
+          staticPage.markup.includes(expected)
+        )
       );
     }
 
