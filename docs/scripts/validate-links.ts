@@ -391,10 +391,12 @@ function extractSidebarLinks(content: string): ExtractedLink[] {
   const lines = content.split('\n');
   return pages.flatMap((page) => {
     const href =
-      typeof page === 'string' ? /\]\(([^)]+)\)$/.exec(page)?.[1] : undefined;
+      typeof page === 'string' ? /\]\((.+)\)$/.exec(page)?.[1] : undefined;
+    if (href === undefined) return [];
+    const internal = normalizeInternalLink(href);
     // A sidebar may link to another site; anything else has to be a path on this one.
-    if (href === undefined || /^https?:\/\//i.test(href)) return [];
-    const link = normalizeInternalLink(href) ?? href;
+    if (internal === null && /^https?:\/\//i.test(href)) return [];
+    const link = internal ?? href;
     const line =
       lines.findIndex((text) => text.includes(JSON.stringify(page))) + 1;
     return [{ link, line, column: 1 }];
@@ -467,7 +469,7 @@ function validateLinks(
     }
 
     // Links in the page body are internal by now; a related or sidebar link may be anything.
-    if (!pathPart.startsWith('/')) {
+    if (!pathPart.startsWith('/') || pathPart.startsWith('//')) {
       errors.push({
         file: relPath,
         line,

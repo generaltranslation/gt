@@ -17,9 +17,9 @@ The `gt-sanity` plugin translates documents from inside Sanity Studio. It suppor
 
 You need:
 
-- Sanity Studio 6.9.2 or later. Studios on Sanity 6.0 through 6.8 still use the `@sanity/ui` 3 generation and should stay on `gt-sanity` 3.1.x.
-- React 19.2.0 or later.
-- Node.js 22.12 or later.
+- Sanity Studio 6.27.0 or later, or Sanity Studio 7. Studios on Sanity 6.9 through 6.26 should stay on `gt-sanity` 4.x, and Studios on Sanity 6.0 through 6.8 on `gt-sanity` 3.1.x.
+- React 19.2.2 or later. Sanity Studio 7 needs React 19.3.1 or later.
+- Node.js 22.21 or later.
 - An existing Sanity project.
 - A General Translation [project ID](/docs/platform/dashboard/get-started) and a [project API key](/docs/platform/dashboard/reference/api-keys#create-project-keys) with **All** permissions.
 
@@ -27,7 +27,7 @@ You need:
 
 ### 1. Install `gt-sanity` [#install]
 
-Install the plugin in your Sanity Studio project. `gt-sanity` resolves `@sanity/ui`, `@sanity/icons`, `@sanity/schema`, and `@sanity/mutator` from your Studio as peer dependencies, so a single copy of each Studio runtime singleton stays in the tree. A Sanity 6.9.2+ Studio already provides all four.
+Install the plugin in your Sanity Studio project. `gt-sanity` resolves `sanity` and `@sanity/schema` from your Studio as peer dependencies. A Sanity 6.27+ Studio already provides both.
 
 <Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
   <Tab value="npm">

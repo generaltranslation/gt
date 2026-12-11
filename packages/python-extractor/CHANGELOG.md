@@ -1,5 +1,28 @@
 # @generaltranslation/python-extractor
 
+## 12.0.0-samsara.17
+
+### Major Changes
+
+- d933cfb: Every General Translation package now releases under one shared version number, starting at 12.0.0. A package whose number jumps, such as `gt` from 3 to 12, has no extra changes because of the jump.
+
+### Patch Changes
+
+- 03cd970: Update runtime dependencies within the Node versions each package already supports: `@noble/hashes` 2.4, `open` 11, `openid-client` 6.9, Babel 7.29.16, `web-tree-sitter` 0.27, `magic-string` 1.4.5, the `mdast-util-*` packages, and `parse5` 8.
+- Updated dependencies [03cd970]
+- Updated dependencies [568b308]
+- Updated dependencies [0a1d1aa]
+- Updated dependencies [8de189a]
+- Updated dependencies [67eeb1d]
+- Updated dependencies [b6ff9c3]
+- Updated dependencies [5854cdd]
+- Updated dependencies [9c0ad37]
+- Updated dependencies [03cd970]
+- Updated dependencies [d933cfb]
+- Updated dependencies [a8cafdf]
+- Updated dependencies [1754055]
+  - generaltranslation@12.0.0-samsara.17
+
 ## 1.0.0-samsara.8
 
 ### Patch Changes

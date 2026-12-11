@@ -116,7 +116,8 @@ Turn on **Auto-patch after import** to run this after each import, or use **Patc
 Some fields should not be translated directly. Use field matchers to control them:
 
 - `dedupeFields` — copy the source value and append the locale to make it unique per document, such as `about` to `about-es`. Commonly used for slugs.
-- `ignoreFields` — copy the source value unchanged to each translated document.
-- `skipFields` — remove the field from translated documents entirely.
+- `ignoreFields` — copy the source value to a new translated document, then leave the field as it is on that document.
+- `preserveFields` — copy the source value unchanged to each translated document on every import.
+- `skipFields` — never write the field: a new translated document is created without it, and later imports keep its existing value.
 
 (See [Manage translations](/docs/integrations/sanity/guides/managing-translations#field-behavior)).

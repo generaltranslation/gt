@@ -50,5 +50,5 @@ The action runs [`gt translate`](/docs/cli/reference/commands/translate), commit
 - `app_directory`: relative path to the app folder in a monorepo.
 - `pr_auto_merge`: set to `'true'` to squash-merge the pull request automatically when repository rules allow it.
 - `pr_title` and `pr_body`: customize the pull request title and description.
-- `dry_run`: set to `'true'` to validate without calling the API.
+- `dry_run`: passes `--dry-run` to the translation command. It queues no new translations. If `stageTranslations` is enabled, the action can still download staged results.
 - `version`: pin a CLI version (defaults to `latest`).

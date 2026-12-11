@@ -39,7 +39,7 @@ You pay per workflow: cost is based on the number of input tokens, workflow type
 Review consumption under **Organization > Billing > Usage**. Switch between **Tokens** and **Agent**. The page opens to the current billing period when one is available, or the last 30 days otherwise. You can also select the last 7 days or a custom date range of up to 100 days.
 
 - **Tokens** shows total and daily input tokens with breakdowns by target locale and service type.
-- **Agent** shows total and daily Organization-wide LCU usage.
+- **Agent** shows total and daily Locadex usage across the Organization in US dollars at standard rates.
 
 The page also lists recent translation records with input and output token counts and recent Agent workflow records with trace IDs. When the Organization has multiple projects, the project selector filters token metrics and translation records. Agent totals remain Organization-wide.
 
@@ -48,12 +48,12 @@ To estimate what translation costs for a project at your Organization's rates, o
 ### How usage is metered [#usage-metering]
 
 - **Translation workflows** are metered by input tokens, workflow type, and file format.
-- **Ask AI** is measured at the model provider's list-price token cost and converted to **Locadex Compute Units (LCUs)** when an Organization has a billing account. A free Organization without a billing account draws from the same rolling allowance as free translations.
+- For an Organization with a billing account, **Ask AI** counts toward **Locadex usage** at the model provider's list-price token cost. A free Organization without a billing account draws from the same rolling allowance as free translations.
 - **Google Slides** adds a per-slide **Layout Processing** charge to its translation workflow.
 - **Lottie** adds a **Layout Processing** charge based on the animation's number of animated properties (transitions).
 - **SVG** adds a per-graphic **Layout Processing** charge to its translation workflow.
 - **Platform Context** adds a surcharge based on input tokens and the amount of context provided.
-- **Locadex** agent runs are metered in **Locadex Compute Units (LCUs)**. An LCU measures the resources an agent uses to run end to end.
+- **Locadex usage** meters the resource costs for an agent to run end-to-end.
 
 Layout Processing charges have no context surcharge. (See the [usage rates](https://generaltranslation.com/pricing/usage) page for current rates and calculation examples).
 

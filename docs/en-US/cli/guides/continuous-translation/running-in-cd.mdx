@@ -43,7 +43,7 @@ If your deploy pipeline runs steps directly instead of an npm script, run [`npx 
 
   *Note: For framework apps with inline content and `stageTranslations` off, [`gt download`](/docs/cli/reference/commands/download) requires a prior `_versionId` in `gt.config.json` unless [`omitConfigIds`](/docs/cli/reference/config#omit-config-ids) is `true`.*
 
-- **Avoid `--force`:** `--force` re-translates everything, overwrites manual edits, and bills on every run.
+- **Avoid unnecessary retranslation:** With `stageTranslations` off, [`gt translate --force`](/docs/cli/reference/commands/translate) requests fresh translations. With staging on, it only downloads existing translations again. Both can overwrite local edits.
 - **Sync local edits:** Pass `--save-local` or set [`options.saveLocal`](/docs/cli/reference/config#save-local) to `true` if your team edits committed translation files directly.
-- **Branches, tags, and CDN:** Pass `--enable-branching` to isolate feature branches ([Tracking translations by branch](/docs/cli/guides/branching)), `--tag` to tag runs with the git commit, `--dry-run` on PR checks, or `--publish` after enabling **CDN** in **Project > Settings**.
+- **Branches, tags, and CDN:** Pass `--enable-branching` to isolate feature branches ([Tracking translations by branch](/docs/cli/guides/branching)), `--tag` to tag runs with the git commit, or `--publish` after enabling **CDN** in **Project > Settings**. Use [`gt stage --dry-run`](/docs/cli/reference/commands/stage) to preview files on PR checks.
 - **Applied Glossary updates:** Fresh builds with gitignored outputs pull updates automatically after **Project > Context > Apply**. If translations and `gt-lock.json` are committed, run [`npx gt translate --force-download`](/docs/cli/reference/commands/translate) to overwrite unchanged-source files.

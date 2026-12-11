@@ -4,10 +4,11 @@ import { ParsingConfigOptions } from '../../../types/parsing.js';
 import { StringNode } from './types.js';
 import { buildImportMap } from './buildImportMap.js';
 import { resolveImportPath } from './resolveImportPath.js';
+import { getSourceParserPlugins } from './sourceParserPlugins.js';
 import { parse } from '@babel/parser';
 import fs from 'node:fs';
 import {
-  warnDeriveFunctionNoResultsSync,
+  sourceParseErrorSync,
   warnFunctionNotFoundSync,
   warnDeriveNonConstVariableSync,
   warnDeriveUnresolvableValueSync,
@@ -568,7 +569,7 @@ function resolveObjectNodesInFile(
     const code = fs.readFileSync(filePath, 'utf8');
     const ast = parse(code, {
       sourceType: 'module',
-      plugins: ['jsx', 'typescript'],
+      plugins: getSourceParserPlugins(filePath),
     });
 
     const results: ResolvedObject[] = [];
@@ -1291,7 +1292,7 @@ function resolveFunctionInFile(
     const code = fs.readFileSync(filePath, 'utf8');
     const ast = parse(code, {
       sourceType: 'module',
-      plugins: ['jsx', 'typescript'],
+      plugins: getSourceParserPlugins(filePath),
     });
 
     traverse(ast, {
@@ -1588,13 +1589,7 @@ function resolveFunctionInFile(
     });
   } catch (error) {
     // File read or parse error - return null
-    warnings.add(
-      warnDeriveFunctionNoResultsSync(
-        filePath,
-        functionName,
-        'file read/parse error: ' + error
-      )
-    );
+    warnings.add(sourceParseErrorSync(filePath, error));
     recordUnreadFile(filePath);
     result = null;
   }
