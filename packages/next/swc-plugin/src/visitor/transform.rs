@@ -11,6 +11,9 @@ use crate::visitor::analysis::{
   is_branch_name, is_translation_component_name, is_variable_component_name,
 };
 
+/// The original name a namespace import is tracked under, as no export has it
+const NAMESPACE_IMPORT: &str = "*";
+
 /// Main transformation visitor for the SWC plugin
 pub struct TransformVisitor {
   /// Statistics for the plugin
@@ -78,7 +81,17 @@ impl TransformVisitor {
       // Inject hash
       if let Some(translation_jsx) = translation_jsx {
         let hash_value = translation_jsx.hash.clone();
-        let hash_attr = TransformVisitor::create_attr(&element, &hash_value, "_hash");
+        let mut hash_attr = TransformVisitor::create_attr(&element, &hash_value, "_hash");
+        // `null` leaves the hash to the runtime, and fillServerOnlyHashes looks for it
+        if let JSXAttrOrSpread::JSXAttr(attr) = &mut hash_attr {
+          if hash_value.is_empty() {
+            let span = element.opening.span;
+            attr.value = Some(JSXAttrValue::JSXExprContainer(JSXExprContainer {
+              span,
+              expr: JSXExpr::Expr(Box::new(Expr::Lit(Lit::Null(Null { span })))),
+            }));
+          }
+        }
         element.opening.attrs.push(hash_attr);
       }
     }
@@ -144,15 +157,39 @@ impl TransformVisitor {
     false
   }
 
+  /// Whether `name` is a gt-next namespace import (`import * as GT`) that no local binding shadows
+  pub fn is_namespace_import(&self, name: &Atom) -> bool {
+    self
+      .import_tracker
+      .scope_tracker
+      .get_translation_variable(name)
+      .is_some_and(|variable| variable.original_name.as_str() == NAMESPACE_IMPORT)
+  }
+
+  /// Whether `name` is `X.Y` with an `X` bound to something other than a gt-next namespace import
+  pub fn is_foreign_member(&self, name: &JSXElementName) -> bool {
+    matches!(name, JSXElementName::JSXMemberExpr(JSXMemberExpr { obj: JSXObject::Ident(obj), .. })
+      if !self.import_tracker.namespace_ids.contains(&obj.to_id()))
+  }
+
   /// Check if we should track a namespace component (GT.T, GT.Var, etc.)
   pub fn should_track_namespace_component(&self, obj: &Atom, prop: &Atom) -> (bool, bool, bool) {
-    if self.import_tracker.namespace_imports.contains(obj) {
+    if self.is_namespace_import(obj) {
       let is_translation = is_translation_component_name(prop);
       let is_variable = is_variable_component_name(prop);
       let is_branch = is_branch_name(prop);
       (is_translation, is_variable, is_branch)
     } else {
       (false, false, false)
+    }
+  }
+
+  /// Imports are hoisted, so a `<T>` above its gt-next import still needs it tracked
+  pub fn track_module_imports(&mut self, module: &Module) {
+    for item in &module.body {
+      if let ModuleItem::ModuleDecl(ModuleDecl::Import(import_decl)) = item {
+        self.process_gt_import_declaration(import_decl);
+      }
     }
   }
 
@@ -190,10 +227,11 @@ impl TransformVisitor {
             }
             ImportSpecifier::Namespace(ImportStarAsSpecifier { local, .. }) => {
               // Handle namespace imports: import * as GT from 'gt-next'
+              self.import_tracker.namespace_ids.insert(local.to_id());
               self
                 .import_tracker
-                .namespace_imports
-                .insert(local.sym.clone());
+                .scope_tracker
+                .track_translation_variable(local.sym.clone(), NAMESPACE_IMPORT.into());
             }
             _ => {}
           }
@@ -341,6 +379,9 @@ impl TransformVisitor {
   }
 
   pub fn determine_component_type(&mut self, element: &JSXElement) -> (bool, bool, bool) {
+    if self.is_foreign_member(&element.opening.name) {
+      return (false, false, false);
+    }
     match &element.opening.name {
       JSXElementName::Ident(ident) => {
         let name = &ident.sym;
@@ -420,8 +461,12 @@ mod tests {
     );
     visitor
       .import_tracker
-      .namespace_imports
-      .insert(Atom::new("GT"));
+      .scope_tracker
+      .track_translation_variable(Atom::new("GT"), NAMESPACE_IMPORT.into());
+    visitor
+      .import_tracker
+      .namespace_ids
+      .insert((Atom::new("GT"), SyntaxContext::empty()));
 
     visitor
   }
@@ -579,8 +624,6 @@ mod tests {
       // Check defaults are set
       assert_eq!(visitor.statistics.jsx_element_count, 0);
       assert_eq!(visitor.statistics.dynamic_content_violations, 0);
-      // Scope tracker should be empty initially
-      assert!(visitor.import_tracker.namespace_imports.is_empty());
     }
 
     #[test]
@@ -724,10 +767,7 @@ mod tests {
 
       visitor.process_gt_import_declaration(&import_decl);
 
-      assert!(visitor
-        .import_tracker
-        .namespace_imports
-        .contains(&Atom::new("GT")));
+      assert!(visitor.is_namespace_import(&Atom::new("GT")));
     }
 
     #[test]
@@ -759,7 +799,7 @@ mod tests {
         .scope_tracker
         .get_translation_variable(&Atom::new("React"))
         .is_none());
-      assert!(visitor.import_tracker.namespace_imports.is_empty());
+      assert!(!visitor.is_namespace_import(&Atom::new("React")));
     }
   }
 
@@ -1703,6 +1743,461 @@ mod tests {
       assert_ne!(hash1, hash2);
     }
 
+  }
+
+  mod imports_after_use {
+    use super::*;
+    use swc_core::ecma::visit::{FoldWith, VisitMutWith};
+
+    /// function Greeting() { return <tag>Hello</tag>; }
+    fn greeting(element: JSXElement) -> ModuleItem {
+      greeting_with(element, vec![], vec![])
+    }
+
+    /// function Greeting(<params>) { <prelude> return <tag>Hello</tag>; }
+    fn greeting_with(mut element: JSXElement, params: Vec<Param>, mut prelude: Vec<Stmt>) -> ModuleItem {
+      if element.children.is_empty() {
+        element.children = vec![text_child("Hello")];
+      }
+      ModuleItem::Stmt(Stmt::Decl(Decl::Fn(FnDecl {
+        ident: Ident::new("Greeting".into(), DUMMY_SP, SyntaxContext::empty()),
+        declare: false,
+        function: Box::new(Function {
+          params,
+          body: Some(crate::ast::function_body({
+            prelude.push(Stmt::Return(ReturnStmt {
+              span: DUMMY_SP,
+              arg: Some(Box::new(Expr::JSXElement(Box::new(element)))),
+            }));
+            prelude
+          })),
+          ..Default::default()
+        }),
+      })))
+    }
+
+    fn transform(body: Vec<ModuleItem>) -> Module {
+      transform_with(body, true)
+    }
+
+    fn transform_with(body: Vec<ModuleItem>, split_translations: bool) -> Module {
+      let mut module = Module {
+        span: DUMMY_SP,
+        body,
+        shebang: None,
+      };
+      let mut observer = TransformVisitor::new(
+        LogLevel::Silent,
+        true,
+        None,
+        false,
+        false,
+        StringCollector::new(),
+      );
+      observer.settings.split_translations = split_translations;
+      module.visit_mut_with(&mut observer);
+      let mut injector = TransformVisitor::new(
+        LogLevel::Silent,
+        true,
+        None,
+        false,
+        false,
+        observer.string_collector,
+      );
+      injector.settings.split_translations = split_translations;
+      module.fold_with(&mut injector)
+    }
+
+    fn module_of(body: Vec<ModuleItem>) -> Module {
+      Module {
+        span: DUMMY_SP,
+        body,
+        shebang: None,
+      }
+    }
+
+    fn text_child(text: &str) -> JSXElementChild {
+      JSXElementChild::JSXText(JSXText {
+        span: DUMMY_SP,
+        value: Atom::new(text).into(),
+        raw: Atom::new(text),
+      })
+    }
+
+    fn gt_next_import() -> ModuleItem {
+      ModuleItem::ModuleDecl(ModuleDecl::Import(create_import_decl(
+        "gt-next",
+        vec![create_named_import("T", None), create_named_import("Derive", None)],
+      )))
+    }
+
+    fn requires_review(value: Option<bool>) -> JSXAttrOrSpread {
+      JSXAttrOrSpread::JSXAttr(JSXAttr {
+        span: DUMMY_SP,
+        name: JSXAttrName::Ident(IdentName::new("requiresReview".into(), DUMMY_SP)),
+        value: value.map(|value| {
+          JSXAttrValue::JSXExprContainer(JSXExprContainer {
+            span: DUMMY_SP,
+            expr: JSXExpr::Expr(Box::new(Expr::Lit(Lit::Bool(Bool { span: DUMMY_SP, value })))),
+          })
+        }),
+      })
+    }
+
+    /// <T context={derive("formal")}>Hello</T>, <T><Derive>formal</Derive></T>,
+    /// <T requiresReview>Hello</T> with each value, parenthesized `true`, and <T>Hello</T>
+    fn hashed_at_runtime_cases() -> Vec<(&'static str, JSXElement)> {
+      let derive_context = JSXAttrOrSpread::JSXAttr(JSXAttr {
+        span: DUMMY_SP,
+        name: JSXAttrName::Ident(IdentName::new("context".into(), DUMMY_SP)),
+        value: Some(JSXAttrValue::JSXExprContainer(JSXExprContainer {
+          span: DUMMY_SP,
+          expr: JSXExpr::Expr(Box::new(Expr::Call(CallExpr {
+            span: DUMMY_SP,
+            ctxt: SyntaxContext::empty(),
+            callee: Callee::Expr(Box::new(Expr::Ident(Ident::new(
+              "derive".into(),
+              DUMMY_SP,
+              SyntaxContext::empty(),
+            )))),
+            args: vec![ExprOrSpread {
+              spread: None,
+              expr: Box::new(Expr::Lit(Lit::Str(Str {
+                span: DUMMY_SP,
+                value: Atom::new("formal").into(),
+                raw: None,
+              }))),
+            }],
+            type_args: None,
+          }))),
+        })),
+      });
+      let mut derive = create_jsx_element("Derive", vec![]);
+      derive.children = vec![text_child("formal")];
+      let mut derive_child = create_jsx_element("T", vec![]);
+      derive_child.children = vec![JSXElementChild::JSXElement(Box::new(derive))];
+      let mut parenthesized_true = requires_review(Some(true));
+      if let JSXAttrOrSpread::JSXAttr(JSXAttr {
+        value:
+          Some(JSXAttrValue::JSXExprContainer(JSXExprContainer { expr: JSXExpr::Expr(expr), .. })),
+        ..
+      }) = &mut parenthesized_true
+      {
+        *expr = Box::new(Expr::Paren(ParenExpr { span: DUMMY_SP, expr: expr.clone() }));
+      }
+      vec![
+        ("derived context", create_jsx_element("T", vec![derive_context])),
+        ("<Derive>", derive_child),
+        ("requiresReview", create_jsx_element("T", vec![requires_review(None)])),
+        ("requiresReview={true}", create_jsx_element("T", vec![requires_review(Some(true))])),
+        ("requiresReview={false}", create_jsx_element("T", vec![requires_review(Some(false))])),
+        ("requiresReview={(true)}", create_jsx_element("T", vec![parenthesized_true])),
+        ("plain", create_jsx_element("T", vec![])),
+      ]
+    }
+
+    /// The base plugin tracked an import only once it reached it, so a <T>
+    /// above its import was left as written and hashed at runtime, which
+    /// counts `derive()` in its context and `requiresReview`
+    #[test]
+    fn leaves_t_rendered_above_its_import_as_written_with_split_translations_off() {
+      let mut changed = vec![];
+      for (kind, element) in hashed_at_runtime_cases() {
+        let body = vec![greeting(element), gt_next_import()];
+        if transform_with(body.clone(), false) != module_of(body) {
+          changed.push(kind);
+        }
+      }
+      assert!(changed.is_empty(), "changed a <T> above its import: {changed:?}");
+    }
+
+    /// With split translations on, a <T> above its import gets the output the
+    /// same <T> gets below it
+    #[test]
+    fn hashes_t_rendered_above_its_import_as_below_it_with_split_translations_on() {
+      let mut differ = vec![];
+      for (kind, element) in hashed_at_runtime_cases() {
+        let import_first = transform(vec![gt_next_import(), greeting(element.clone())]);
+        let import_last = transform(vec![greeting(element), gt_next_import()]);
+        if import_last.body[0] != import_first.body[1] {
+          differ.push(kind);
+        }
+      }
+      assert!(differ.is_empty(), "differs by import order: {differ:?}");
+    }
+
+    /// The `_hash` a transformed Greeting writes on its <T>: "absent", "null" or the string
+    fn written_hash(item: &ModuleItem) -> String {
+      let Some(JSXAttrOrSpread::JSXAttr(attr)) = hash_attr(item) else {
+        return "absent".into();
+      };
+      match attr.value {
+        Some(JSXAttrValue::Str(value)) => value.value.to_string_lossy().into_owned(),
+        Some(JSXAttrValue::JSXExprContainer(JSXExprContainer { expr: JSXExpr::Expr(expr), .. }))
+          if matches!(*expr, Expr::Lit(Lit::Null(_))) =>
+        {
+          "null".into()
+        }
+        value => panic!("unexpected _hash value: {value:?}"),
+      }
+    }
+
+    /// The `_hash` each case gets with its import above and below the component
+    fn written_hashes(split_translations: bool) -> Vec<(&'static str, String, String)> {
+      hashed_at_runtime_cases()
+        .into_iter()
+        .map(|(kind, element)| {
+          let import_first =
+            transform_with(vec![gt_next_import(), greeting(element.clone())], split_translations);
+          let import_last =
+            transform_with(vec![greeting(element), gt_next_import()], split_translations);
+          (kind, written_hash(&import_first.body[1]), written_hash(&import_last.body[0]))
+        })
+        .collect()
+    }
+
+    /// The CLI's hash, or `null` for a <T> only the runtime can hash, for each case
+    fn cli_hashes() -> [(&'static str, &'static str); 7] {
+      // hashSource({ source: 'Hello', dataFormat: 'JSX' }) from generaltranslation/id
+      let plain = "fe69531978ef4022";
+      // hashSource({ source: 'Hello', requiresReview: true, dataFormat: 'JSX' })
+      let reviewed = "997814ac100eef51";
+      [
+        ("derived context", "null"),
+        ("<Derive>", "null"),
+        ("requiresReview", reviewed),
+        ("requiresReview={true}", reviewed),
+        ("requiresReview={false}", plain),
+        ("requiresReview={(true)}", reviewed),
+        ("plain", plain),
+      ]
+    }
+
+    /// Split translations off writes the CLI's hash below the import, and
+    /// leaves a <T> above it to the runtime
+    #[test]
+    fn writes_cli_hashes_below_the_import_with_split_translations_off() {
+      let written = written_hashes(false);
+      assert_eq!(written.len(), 7);
+      for ((kind, below, above), (expected_kind, hash)) in written.iter().zip(cli_hashes()) {
+        assert_eq!(*kind, expected_kind);
+        assert_eq!(below, hash, "{kind} below its import");
+        assert_eq!(above, "absent", "{kind} above its import");
+      }
+    }
+
+    /// Split translations on writes the CLI's hash above and below the import
+    #[test]
+    fn writes_cli_hashes_with_split_translations_on() {
+      let written = written_hashes(true);
+      assert_eq!(written.len(), 7);
+      for ((kind, below, above), (expected_kind, hash)) in written.iter().zip(cli_hashes()) {
+        assert_eq!(*kind, expected_kind);
+        assert_eq!(below, hash, "{kind} below its import");
+        assert_eq!(above, hash, "{kind} above its import");
+      }
+    }
+
+    fn hash_attr(item: &ModuleItem) -> Option<JSXAttrOrSpread> {
+      let ModuleItem::Stmt(Stmt::Decl(Decl::Fn(fn_decl))) = item else {
+        panic!("expected the Greeting function");
+      };
+      let stmts = &fn_decl.function.body.as_ref()?.stmts;
+      let Some(Stmt::Return(ReturnStmt { arg: Some(arg), .. })) = stmts.last() else {
+        panic!("expected a return statement");
+      };
+      let Expr::JSXElement(element) = arg.as_ref() else {
+        panic!("expected a JSX element");
+      };
+      element
+        .opening
+        .attrs
+        .iter()
+        .find(|attr| {
+          matches!(
+            attr,
+            JSXAttrOrSpread::JSXAttr(JSXAttr { name: JSXAttrName::Ident(name), .. })
+              if name.sym == "_hash"
+          )
+        })
+        .cloned()
+    }
+
+    /// An import below the component that renders <T> still gets the hash it
+    /// gets above it, because import declarations are hoisted
+    #[test]
+    fn hashes_t_rendered_above_its_gt_next_import() {
+      let cases = [
+        (
+          "named",
+          create_jsx_element("T", vec![]),
+          create_named_import("T", None),
+        ),
+        (
+          "aliased",
+          create_jsx_element("Translate", vec![]),
+          create_named_import("Translate", Some("T")),
+        ),
+        (
+          "namespace",
+          create_jsx_member_element("GT", "T"),
+          create_namespace_import("GT"),
+        ),
+      ];
+      let mut missing = vec![];
+      for (kind, element, specifier) in cases {
+        let import = ModuleItem::ModuleDecl(ModuleDecl::Import(create_import_decl(
+          "gt-next",
+          vec![specifier],
+        )));
+        let import_first = transform(vec![import.clone(), greeting(element.clone())]);
+        let import_last = transform(vec![greeting(element), import]);
+
+        let expected = hash_attr(&import_first.body[1]);
+        assert!(
+          expected.is_some(),
+          "expected a _hash with the {kind} import first"
+        );
+        if hash_attr(&import_last.body[0]) != expected {
+          missing.push(kind);
+        }
+      }
+      assert!(
+        missing.is_empty(),
+        "no _hash with the import last: {missing:?}"
+      );
+    }
+
+    fn gt_binding() -> BindingIdent {
+      Ident::new("GT".into(), DUMMY_SP, SyntaxContext::empty()).into()
+    }
+
+    /// A parameter or a local const named like a namespace import refers to
+    /// the caller's value, so <GT.T> below it is not gt-next's <T>
+    #[test]
+    fn leaves_t_of_a_binding_that_shadows_a_namespace_import_unhashed() {
+      let parameter = Param {
+        span: DUMMY_SP,
+        decorators: vec![],
+        pat: Pat::Ident(gt_binding()),
+      };
+      let local_const = Stmt::Decl(Decl::Var(Box::new(VarDecl {
+        span: DUMMY_SP,
+        ctxt: SyntaxContext::empty(),
+        kind: VarDeclKind::Const,
+        declare: false,
+        decls: vec![VarDeclarator {
+          span: DUMMY_SP,
+          name: Pat::Ident(gt_binding()),
+          init: Some(Box::new(Expr::Ident(Ident::new(
+            "components".into(),
+            DUMMY_SP,
+            SyntaxContext::empty(),
+          )))),
+          definite: false,
+        }],
+      })));
+      let cases = [
+        (
+          "parameter",
+          greeting_with(create_jsx_member_element("GT", "T"), vec![parameter], vec![]),
+        ),
+        (
+          "local const",
+          greeting_with(create_jsx_member_element("GT", "T"), vec![], vec![local_const]),
+        ),
+      ];
+      let mut hashed = vec![];
+      for (binding, component) in cases {
+        let import = ModuleItem::ModuleDecl(ModuleDecl::Import(create_import_decl(
+          "gt-next",
+          vec![create_namespace_import("GT")],
+        )));
+        let import_first = transform(vec![import.clone(), component.clone()]);
+        let import_last = transform(vec![component, import]);
+        if hash_attr(&import_first.body[1]).is_some() {
+          hashed.push(format!("{binding}, import first"));
+        }
+        if hash_attr(&import_last.body[0]).is_some() {
+          hashed.push(format!("{binding}, import last"));
+        }
+      }
+      assert!(hashed.is_empty(), "hashed a shadowed <GT.T>: {hashed:?}");
+    }
+
+    /// function Greeting() { const GT = registry.getComponents(); return <GT.T>{label}</GT.T>; },
+    /// with the contexts the resolver gives the import's and the local's bindings
+    #[test]
+    fn leaves_t_of_a_local_bound_by_a_method_call_alone() {
+      swc_core::common::GLOBALS.set(&Default::default(), || {
+        use swc_core::common::Mark;
+        let top_level = SyntaxContext::empty().apply_mark(Mark::new());
+        let local = SyntaxContext::empty().apply_mark(Mark::new());
+        let ident = |sym: &str, ctxt| Ident::new(sym.into(), DUMMY_SP, ctxt);
+        let local_const = Stmt::Decl(Decl::Var(Box::new(VarDecl {
+          span: DUMMY_SP,
+          ctxt: SyntaxContext::empty(),
+          kind: VarDeclKind::Const,
+          declare: false,
+          decls: vec![VarDeclarator {
+            span: DUMMY_SP,
+            name: Pat::Ident(ident("GT", local).into()),
+            init: Some(Box::new(Expr::Call(CallExpr {
+              callee: Callee::Expr(Box::new(Expr::Member(MemberExpr {
+                span: DUMMY_SP,
+                obj: Box::new(Expr::Ident(ident("registry", local))),
+                prop: MemberProp::Ident(IdentName::new("getComponents".into(), DUMMY_SP)),
+              }))),
+              ..Default::default()
+            }))),
+            definite: false,
+          }],
+        })));
+        let mut element = create_jsx_member_element("GT", "T");
+        if let JSXElementName::JSXMemberExpr(JSXMemberExpr { obj: JSXObject::Ident(obj), .. }) =
+          &mut element.opening.name
+        {
+          obj.ctxt = local;
+        }
+        element.children = vec![JSXElementChild::JSXExprContainer(JSXExprContainer {
+          span: DUMMY_SP,
+          expr: JSXExpr::Expr(Box::new(Expr::Ident(ident("label", local)))),
+        })];
+        let component = greeting_with(element, vec![], vec![local_const]);
+        let mut import_decl = create_import_decl("gt-next", vec![create_namespace_import("GT")]);
+        if let ImportSpecifier::Namespace(specifier) = &mut import_decl.specifiers[0] {
+          specifier.local.ctxt = top_level;
+        }
+        let import = ModuleItem::ModuleDecl(ModuleDecl::Import(import_decl));
+
+        let mut flagged = vec![];
+        for split_translations in [true, false] {
+          for (order, body) in [
+            ("import last", vec![component.clone(), import.clone()]),
+            ("import first", vec![import.clone(), component.clone()]),
+          ] {
+            let mut module = module_of(body);
+            let mut observer = TransformVisitor::new(
+              LogLevel::Silent,
+              true,
+              None,
+              false,
+              false,
+              StringCollector::new(),
+            );
+            observer.settings.split_translations = split_translations;
+            module.visit_mut_with(&mut observer);
+            let hashed = module.body.iter().any(|item| {
+              matches!(item, ModuleItem::Stmt(_)) && hash_attr(item).is_some()
+            });
+            if observer.statistics.dynamic_content_violations > 0 || hashed {
+              flagged.push(format!("split {split_translations}, {order}"));
+            }
+          }
+        }
+        assert!(flagged.is_empty(), "treated a local <GT.T> as gt-next's: {flagged:?}");
+      });
+    }
   }
 
   mod integration_tests {

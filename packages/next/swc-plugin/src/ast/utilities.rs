@@ -18,6 +18,27 @@ pub fn jsx_text_value(text: &JSXText) -> Cow<'_, str> {
   Cow::Borrowed(&text.value)
 }
 
+/// A function's body. Newer swc_core versions give it its own node, older
+/// versions a block statement.
+#[cfg(all(test, feature = "swc-current"))]
+pub fn function_body(stmts: Vec<Stmt>) -> FunctionBody {
+  FunctionBody {
+    span: swc_core::common::DUMMY_SP,
+    stmts,
+  }
+}
+
+/// A function's body. Newer swc_core versions give it its own node, older
+/// versions a block statement.
+#[cfg(all(test, not(feature = "swc-current")))]
+pub fn function_body(stmts: Vec<Stmt>) -> BlockStmt {
+  BlockStmt {
+    span: swc_core::common::DUMMY_SP,
+    ctxt: swc_core::common::SyntaxContext::empty(),
+    stmts,
+  }
+}
+
 /// Custom number to string function to match JS behavior
 pub fn js_number_to_string(value: f64) -> String {
   if value == 0.0 {

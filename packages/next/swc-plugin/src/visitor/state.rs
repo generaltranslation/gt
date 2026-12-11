@@ -1,5 +1,5 @@
 use crate::ast::ScopeTracker;
-use swc_core::ecma::atoms::Atom;
+use swc_core::ecma::ast::Id;
 
 // For tracking statistics for the plugin
 #[derive(Default)]
@@ -24,16 +24,15 @@ pub struct TraversalState {
 pub struct ImportTracker {
   /// Scope tracker for tracking variables
   pub scope_tracker: ScopeTracker,
-
-  /// Other import tracking
-  pub namespace_imports: std::collections::HashSet<Atom>,
+  /// The bindings of gt-next namespace imports, as the resolver names them
+  pub namespace_ids: std::collections::HashSet<Id>,
 }
 
 impl ImportTracker {
   pub fn new() -> Self {
     Self {
       scope_tracker: ScopeTracker::default(),
-      namespace_imports: std::collections::HashSet::new(),
+      namespace_ids: std::collections::HashSet::new(),
     }
   }
 }
