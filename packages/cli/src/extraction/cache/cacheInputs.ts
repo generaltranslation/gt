@@ -335,10 +335,8 @@ export function configsKey(
 export class FileSet {
   /** As lockfile paths. */
   readonly files: string[];
-  private readonly globs = new Map<
-    string,
-    { files: string[]; changed: boolean }
-  >();
+  private readonly globs = new Map<string, Glob>();
+  private readonly projectGlobs: Glob[];
   private scansStarted: number | undefined;
 
   constructor(
@@ -346,20 +344,22 @@ export class FileSet {
     private readonly repository: string | undefined
   ) {
     const cwd = process.cwd();
-    const found = new Set([cwd, ...roots].flatMap((root) => this.glob(root)));
+    this.projectGlobs = [cwd, ...roots].map((root) => this.glob(root));
+    const found = new Set(this.projectGlobs.flatMap((glob) => glob.files));
     found.delete(toLockPath(path.join(cwd, 'gt-lock.json')));
     this.files = [...found];
   }
 
-  /** Marks when this run's scans start, after which a directory globbed for the first time may hold files they did not see. */
+  /** Marks when this run's scans start, after which a directory that changes may no longer hold the files they saw. */
   startScans(): void {
     this.scansStarted ??= Date.now();
   }
 
   /**
    * A key for the files, with those around each of `imports` that the
-   * project's glob does not reach; undefined if a directory first globbed
-   * after the scans started has changed since.
+   * project's glob does not reach; undefined if, once the scans started,
+   * a directory changed after it was globbed, or after the scans started
+   * for one globbed later.
    */
   key(imports: Iterable<string>): string | undefined {
     const cwd = process.cwd();
@@ -394,11 +394,16 @@ export class FileSet {
       }
     }
     const globs = [
-      ...[...roots].map((root) => this.globWithChanges(root)),
-      ...[...shallowRoots].map((root) => this.globWithChanges(root, 2)),
-      ...[...levelRoots].map((root) => this.globWithChanges(root, 1)),
+      ...[...roots].map((root) => this.glob(root)),
+      ...[...shallowRoots].map((root) => this.glob(root, 2)),
+      ...[...levelRoots].map((root) => this.glob(root, 1)),
     ];
-    if (globs.some((glob) => glob.changed)) return undefined;
+    if (
+      this.scansStarted !== undefined &&
+      [...this.projectGlobs, ...globs].some((glob) => glob.changed())
+    ) {
+      return undefined;
+    }
     const files = new Set([
       ...this.files,
       ...globs.flatMap((glob) => glob.files),
@@ -406,14 +411,7 @@ export class FileSet {
     return hashText(JSON.stringify([...files].sort()));
   }
 
-  private glob(root: string, deep = Infinity): string[] {
-    return this.globWithChanges(root, deep).files;
-  }
-
-  private globWithChanges(
-    root: string,
-    deep = Infinity
-  ): { files: string[]; changed: boolean } {
+  private glob(root: string, deep = Infinity): Glob {
     const memo = `${deep}\0${root}`;
     let glob = this.globs.get(memo);
     if (!glob) {
@@ -425,24 +423,36 @@ export class FileSet {
         ignore: GLOB_IGNORE,
         suppressErrors: true,
       });
-      glob = {
-        files: found.map(toLockPath),
-        changed:
-          this.scansStarted !== undefined &&
-          changedSince(root, found, this.scansStarted),
-      };
+      const directories = directoriesOf(root, found);
+      const scansStarted = this.scansStarted;
+      let changed: () => boolean;
+      if (scansStarted === undefined) {
+        const times = directories.map(modifiedAt);
+        changed = () =>
+          directories.some((dir, index) => modifiedAt(dir) !== times[index]);
+      } else {
+        // Globbed during or after the scans, it may hold a file they did not see.
+        const late = directories.some((dir) =>
+          changedSince(modifiedAt(dir), scansStarted)
+        );
+        changed = () => late;
+      }
+      glob = { files: found.map(toLockPath), changed };
       this.globs.set(memo, glob);
     }
     return glob;
   }
 }
 
-/** Whether `root` or a directory between it and one of `files` was added to or removed from since `time`. */
-function changedSince(
-  root: string,
-  files: readonly string[],
-  time: number
-): boolean {
+type Glob = {
+  /** As lockfile paths. */
+  files: string[];
+  /** Whether a directory of the glob changed since it was taken, or since the scans started for one taken after. */
+  changed: () => boolean;
+};
+
+/** `root` and every directory between it and one of `files`. */
+function directoriesOf(root: string, files: readonly string[]): string[] {
   const directories = new Set([root]);
   for (const file of files) {
     for (
@@ -453,15 +463,23 @@ function changedSince(
       directories.add(dir);
     }
   }
-  return [...directories].some((dir) => {
-    try {
-      const { mtimeMs } = fs.statSync(dir);
-      // A file system that keeps whole seconds, or two as FAT does, may date a change after `time` earlier than it.
-      return mtimeMs >= (mtimeMs % 1000 === 0 ? time - 2000 : time);
-    } catch {
-      return true;
-    }
-  });
+  return [...directories];
+}
+
+/** When a directory last had an entry added or removed, or undefined if it is gone. */
+function modifiedAt(dir: string): number | undefined {
+  try {
+    return fs.statSync(dir).mtimeMs;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether a modification time is after `time`, or may be. */
+function changedSince(mtimeMs: number | undefined, time: number): boolean {
+  if (mtimeMs === undefined) return true;
+  // A file system that keeps whole seconds, or two as FAT does, may date a change after `time` earlier than it.
+  return mtimeMs >= (mtimeMs % 1000 === 0 ? time - 2000 : time);
 }
 
 /**

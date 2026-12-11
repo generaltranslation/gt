@@ -1194,6 +1194,42 @@ describe('a file added where TypeScript or an import finds it', () => {
       }
     );
   });
+
+  it('rescans a file whose import outside the project was removed between globbing and its scan, once it is back', async () => {
+    const rolePage = page(
+      'return <T>Signed in as <Derive>{getRole()}</Derive></T>;',
+      "import { getRole } from '../../shared/roles';"
+    );
+    const owner = "export function getRole() {\n  return 'owner';\n}\n";
+    await inProject(
+      {
+        'app/gt.d.ts': fixture['gt.d.ts']!,
+        'app/tsconfig.json': tsconfig(),
+        'shared/roles.ts': owner,
+        'shared/roles/index.ts':
+          "export function getRole() {\n  return 'member';\n}\n",
+        'app/src/derivePage.tsx': page('return t`Signed in`;'),
+      },
+      async () => {
+        process.chdir('app');
+        await run({ validate: true, cache: { write: true } });
+        fs.writeFileSync('src/derivePage.tsx', rolePage);
+        await run({ validate: true, cache: { write: true } });
+        scanHooks.before = () => fs.rmSync('../shared/roles.ts');
+        try {
+          await run({ validate: true, cache: { write: true } });
+        } finally {
+          delete scanHooks.before;
+        }
+        fs.writeFileSync('../shared/roles.ts', owner);
+
+        const cold = await run({ validate: true });
+        const warm = await run({ validate: true, cache: { write: true } });
+        expect(normalize(warm.result)).toEqual(normalize(cold.result));
+        expect(warm.scanned).toEqual(['src/derivePage.tsx']);
+      }
+    );
+  });
 });
 
 describe('a paths alias of a referenced tsconfig', () => {
