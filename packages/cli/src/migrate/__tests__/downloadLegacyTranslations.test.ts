@@ -1,11 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { TEMPLATE_FILE_ID } from '../../utils/constants.js';
 import {
-  downloadLegacyCatalog,
+  downloadLegacyTranslations,
   parseGtJson,
-} from '../downloadLegacyCatalog.js';
+} from '../downloadLegacyTranslations.js';
 
-const source = { a: 'Save' };
 const fr = { a: 'Enregistrer' };
 
 const project = (
@@ -18,27 +17,25 @@ const project = (
   ),
 });
 
-describe('downloadLegacyCatalog', () => {
-  it('asks for the source and each locale of the version', async () => {
+describe('downloadLegacyTranslations', () => {
+  it('asks for each locale of the version', async () => {
     const client = project([
-      { status: 'ready', data: JSON.stringify(source) },
       { status: 'ready', data: JSON.stringify({ type: 'GTJSON', data: fr }) },
       { status: 'not_found' },
     ]);
     expect(
-      await downloadLegacyCatalog(
+      await downloadLegacyTranslations(
         client as never,
         { versionId: 'version-old', branchId: 'branch-1' },
         ['fr', 'ja']
       )
-    ).toEqual({ source, translations: { fr } });
+    ).toEqual({ fr });
     const selector = {
       fileId: TEMPLATE_FILE_ID,
       versionId: 'version-old',
       branchId: 'branch-1',
     };
     expect(client.queryFilesContent).toHaveBeenCalledWith([
-      selector,
       { ...selector, locale: 'fr' },
       { ...selector, locale: 'ja' },
     ]);
@@ -46,35 +43,32 @@ describe('downloadLegacyCatalog', () => {
 
   it('reads a file too large to return inline through its download link', async () => {
     const client = project(
-      [
-        { status: 'ready', data: null, downloadUrl: 'https://download/source' },
-        { status: 'ready', data: null, downloadUrl: 'https://download/fr' },
-      ],
-      { 'https://download/source': source, 'https://download/fr': fr }
+      [{ status: 'ready', data: null, downloadUrl: 'https://download/fr' }],
+      { 'https://download/fr': fr }
     );
     expect(
-      await downloadLegacyCatalog(client as never, { versionId: 'v' }, ['fr'])
-    ).toEqual({ source, translations: { fr } });
+      await downloadLegacyTranslations(client as never, { versionId: 'v' }, [
+        'fr',
+      ])
+    ).toEqual({ fr });
   });
 
-  it.each([['pending', { status: 'pending', data: null }]])(
-    'leaves out a translation that is %s',
-    async (_name, result) => {
-      const client = project([
-        { status: 'ready', data: JSON.stringify(source) },
-        result,
-      ]);
-      expect(
-        await downloadLegacyCatalog(client as never, { versionId: 'v' }, ['fr'])
-      ).toEqual({ source, translations: {} });
-    }
-  );
+  it.each([
+    ['pending', { status: 'pending', data: null }],
+    ['not found', { status: 'not_found' }],
+  ])('leaves out a translation that is %s', async (_name, result) => {
+    const client = project([result]);
+    expect(
+      await downloadLegacyTranslations(client as never, { versionId: 'v' }, [
+        'fr',
+      ])
+    ).toEqual({});
+  });
 
   it('leaves out a translation whose download link fails', async () => {
     const client = {
       queryFilesContent: vi.fn(async () => ({
         results: [
-          { status: 'ready', data: JSON.stringify(source) },
           { status: 'ready', data: null, downloadUrl: 'https://download/fr' },
         ],
       })),
@@ -83,22 +77,11 @@ describe('downloadLegacyCatalog', () => {
       }),
     };
     expect(
-      await downloadLegacyCatalog(client as never, { versionId: 'v' }, ['fr'])
-    ).toEqual({ source, translations: {} });
+      await downloadLegacyTranslations(client as never, { versionId: 'v' }, [
+        'fr',
+      ])
+    ).toEqual({});
   });
-
-  it.each([['not found', { status: 'not_found' }]])(
-    'is undefined when the source is %s',
-    async (_name, result) => {
-      expect(
-        await downloadLegacyCatalog(
-          project([result]) as never,
-          { versionId: 'v' },
-          []
-        )
-      ).toBeUndefined();
-    }
-  );
 });
 
 describe('parseGtJson', () => {

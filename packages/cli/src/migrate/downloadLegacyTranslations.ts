@@ -5,7 +5,7 @@ import {
 } from 'generaltranslation/diagnostics';
 import { logger } from '../console/logger.js';
 import { TEMPLATE_FILE_ID } from '../utils/constants.js';
-import type { LegacyCatalog } from './migrateCatalog.js';
+import type { LegacyTranslations } from './migrateCatalog.js';
 
 const createUnreadableTranslationWarning = (locale: string, details?: string) =>
   createDiagnosticMessage({
@@ -17,22 +17,20 @@ const createUnreadableTranslationWarning = (locale: string, details?: string) =>
 
 export type LegacyVersion = { versionId: string; branchId?: string };
 
-/** Downloads a version's GTJSON source and translations, or undefined when the version has no source. */
-export async function downloadLegacyCatalog(
+/** Downloads a version's translations, leaving out a locale that has none ready. */
+export async function downloadLegacyTranslations(
   project: Pick<ProjectHandle, 'queryFilesContent' | 'fetchFileDownload'>,
   { versionId, branchId }: LegacyVersion,
   locales: string[]
-): Promise<LegacyCatalog | undefined> {
+): Promise<LegacyTranslations> {
   const selector = {
     fileId: TEMPLATE_FILE_ID,
     versionId,
     ...(branchId && { branchId }),
   };
-  const { results } = await project.queryFilesContent([
-    selector,
-    ...locales.map((locale) => ({ ...selector, locale })),
-  ]);
-  const [source, ...translations] = results;
+  const { results } = await project.queryFilesContent(
+    locales.map((locale) => ({ ...selector, locale }))
+  );
   const read = async (result: (typeof results)[number] | undefined) => {
     if (result?.status !== 'ready') return undefined;
     if (typeof result.data === 'string') return result.data;
@@ -44,14 +42,10 @@ export async function downloadLegacyCatalog(
     }
     return undefined;
   };
-  const sourceContent = await read(source);
-  if (sourceContent === undefined) return undefined;
-  const catalog: LegacyCatalog = {
-    source: parseGtJson(sourceContent),
-    translations: {},
-  };
+  // Keyed by locales from settings, so without a prototype.
+  const translations: LegacyTranslations = Object.create(null);
   await Promise.all(
-    translations.map(async (result, index) => {
+    results.map(async (result, index) => {
       // The results follow the request, one translation per locale.
       const locale = locales[index]!;
       let content: string | undefined;
@@ -67,11 +61,11 @@ export async function downloadLegacyCatalog(
         return;
       }
       if (content !== undefined) {
-        catalog.translations[locale] = parseGtJson(content);
+        translations[locale] = parseGtJson(content);
       }
     })
   );
-  return catalog;
+  return translations;
 }
 
 /** Reads GTJSON content, flat or wrapped as `{ type: 'GTJSON', data }`. */

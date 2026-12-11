@@ -205,10 +205,7 @@ describe('migrateCatalog', () => {
     const current = treeCatalog([{ source: 'Save' }]);
     const migration = migrateCatalog(
       current,
-      {
-        source: { [icuHash('Save')]: 'Save' },
-        translations: { fr: { [icuHash('Save')]: 'Enregistrer' } },
-      },
+      { fr: { [icuHash('Save')]: 'Enregistrer' } },
       ['fr'],
       noEdits
     );
@@ -242,12 +239,9 @@ describe('migrateCatalog', () => {
     const migration = migrateCatalog(
       current,
       {
-        source: Object.fromEntries(legacyKeys.map((key) => [key, 'Save'])),
-        translations: {
-          fr: Object.fromEntries(
-            legacyKeys.map((key, index) => [key, `Enregistrer ${index}`])
-          ),
-        },
+        fr: Object.fromEntries(
+          legacyKeys.map((key, index) => [key, `Enregistrer ${index}`])
+        ),
       },
       ['fr'],
       noEdits
@@ -266,10 +260,7 @@ describe('migrateCatalog', () => {
     const migration = migrateCatalog(
       current,
       {
-        source: { [legacyHash]: 'Save the draft' },
-        translations: {
-          fr: { [legacyHash]: "Enregistrer l''ébauche '{'brouillon'}'" },
-        },
+        fr: { [legacyHash]: "Enregistrer l''ébauche '{'brouillon'}'" },
       },
       ['fr'],
       noEdits
@@ -289,10 +280,7 @@ describe('migrateCatalog', () => {
     const current = treeCatalog([{ source: 'Save' }]);
     const migration = migrateCatalog(
       current,
-      {
-        source: { [icuHash('Save')]: 'Save' },
-        translations: { fr: { [icuHash('Save')]: value } },
-      },
+      { fr: { [icuHash('Save')]: value } },
       ['fr'],
       noEdits
     );
@@ -314,10 +302,7 @@ describe('migrateCatalog', () => {
     const current = treeCatalog([{ source: 'Save' }]);
     const migration = migrateCatalog(
       current,
-      {
-        source: { [icuHash('Save')]: 'Save' },
-        translations: { fr: { [icuHash('Save')]: value } },
-      },
+      { fr: { [icuHash('Save')]: value } },
       ['fr'],
       noEdits
     );
@@ -339,10 +324,7 @@ describe('migrateCatalog', () => {
       const current = treeCatalog([{ source: text }]);
       const migration = migrateCatalog(
         current,
-        {
-          source: { [stringHash(text)]: text },
-          translations: { fr: { [stringHash(text)]: fr } },
-        },
+        { fr: { [stringHash(text)]: fr } },
         ['fr'],
         noEdits
       );
@@ -372,10 +354,7 @@ describe('migrateCatalog', () => {
       const legacyHash = formatHash(format, 'Open the app');
       const migration = migrateCatalog(
         treeCatalog([{ source: 'Open the app' }]),
-        {
-          source: { [legacyHash]: 'Open the app' },
-          translations: { fr: { [legacyHash]: "Ouvrir l''app" } },
-        },
+        { fr: { [legacyHash]: "Ouvrir l''app" } },
         ['fr'],
         noEdits
       );
@@ -389,10 +368,7 @@ describe('migrateCatalog', () => {
     const text = 'Press {Enter}';
     const migration = migrateCatalog(
       treeCatalog([{ source: text }]),
-      {
-        source: { [stringHash(text)]: text },
-        translations: { fr: { [stringHash(text)]: '' } },
-      },
+      { fr: { [stringHash(text)]: '' } },
       ['fr'],
       noEdits
     );
@@ -410,15 +386,12 @@ describe('migrateCatalog', () => {
     const migration = migrateCatalog(
       treeCatalog([{ source: 'Save' }]),
       {
-        source: { [icuHash('Save')]: 'Save', [stringHash('Save')]: 'Save' },
-        translations: {
-          fr: {
-            [icuHash('Save')]: 'Enregistrer',
-            [stringHash('Save')]: 'Sauvegarder',
-          },
-          de: { [stringHash('Save')]: 'Speichern' },
-          ja: {},
+        fr: {
+          [icuHash('Save')]: 'Enregistrer',
+          [stringHash('Save')]: 'Sauvegarder',
         },
+        de: { [stringHash('Save')]: 'Speichern' },
+        ja: {},
       },
       ['fr', 'de', 'ja'],
       noEdits
@@ -455,12 +428,9 @@ describe('migrateCatalog', () => {
       const migration = migrateCatalog(
         treeCatalog([{ source: 'Save' }]),
         {
-          source: { [icuHash('Save')]: 'Save', [stringHash('Save')]: 'Save' },
-          translations: {
-            fr: {
-              [icuHash('Save')]: 'Enregistrer',
-              [stringHash('Save')]: 'Sauver',
-            },
+          fr: {
+            [icuHash('Save')]: 'Enregistrer',
+            [stringHash('Save')]: 'Sauver',
           },
         },
         ['fr'],
@@ -475,20 +445,19 @@ describe('migrateCatalog', () => {
     }
   );
 
-  it('does not match a message whose legacy entry has other text', () => {
-    // A legacy key is a hash, so check the text it holds as well.
+  it('takes the legacy translation over the source text a regenerated file holds under the current hash', () => {
     const current = treeCatalog([{ source: 'Save' }]);
     const migration = migrateCatalog(
       current,
       {
-        source: { [icuHash('Save')]: 'Sauver' },
-        translations: { fr: { [icuHash('Save')]: 'Enregistrer' } },
+        fr: { [icuHash('Save')]: 'Enregistrer', [treeHash('Save')]: 'Save' },
       },
       ['fr'],
       noEdits
     );
-    expect(migration.matches).toEqual({});
-    expect(migration.unmatched).toEqual([treeHash('Save')]);
+    expect(migration.locales.fr.translations).toEqual({
+      [treeHash('Save')]: 'Enregistrer',
+    });
   });
 
   it('leaves messages with values or ICU syntax to translate', () => {
@@ -500,15 +469,9 @@ describe('migrateCatalog', () => {
     const migration = migrateCatalog(
       current,
       {
-        source: {
-          [icuHash('Hello, {name}!')]: 'Hello, {name}!',
-          [icuHash('Press {Enter}')]: 'Press {Enter}',
-        },
-        translations: {
-          fr: {
-            [icuHash('Hello, {name}!')]: 'Bonjour, {name} !',
-            [icuHash('Press {Enter}')]: 'Appuyez sur {Enter}',
-          },
+        fr: {
+          [icuHash('Hello, {name}!')]: 'Bonjour, {name} !',
+          [icuHash('Press {Enter}')]: 'Appuyez sur {Enter}',
         },
       },
       ['fr'],
@@ -534,10 +497,7 @@ describe('migrateCatalog', () => {
     const migration = migrateCatalog(
       current,
       {
-        source: { [dictionaryHash]: 'Welcome, {name}', [jsxHash]: 'Shared' },
-        translations: {
-          fr: { [dictionaryHash]: 'Bienvenue, {name}', [jsxHash]: 'Partagé' },
-        },
+        fr: { [dictionaryHash]: 'Bienvenue, {name}', [jsxHash]: 'Partagé' },
       },
       ['fr'],
       noEdits
@@ -552,24 +512,6 @@ describe('migrateCatalog', () => {
     });
   });
 
-  it('trusts an unchanged hash even when the stored source differs in fields the hash ignores', () => {
-    const jsxHash = hashSource({ source: 'Shared', dataFormat: 'JSX' });
-    const current: CurrentCatalog = {
-      entries: { [jsxHash]: 'Shared' },
-      metadata: { [jsxHash]: { dataFormat: 'JSX' } },
-    };
-    const migration = migrateCatalog(
-      current,
-      {
-        source: { [jsxHash]: { c: 'Shared', i: 1 } },
-        translations: { fr: { [jsxHash]: 'Partagé' } },
-      },
-      ['fr'],
-      noEdits
-    );
-    expect(migration.locales.fr.translations).toEqual({ [jsxHash]: 'Partagé' });
-  });
-
   it('keeps a __proto__ hash as an own key', () => {
     const json = '{"__proto__":"Hi"}';
     const migration = migrateCatalog(
@@ -577,10 +519,7 @@ describe('migrateCatalog', () => {
         entries: JSON.parse(json),
         metadata: JSON.parse('{"__proto__":{"dataFormat":"ICU"}}'),
       },
-      {
-        source: JSON.parse(json),
-        translations: { fr: JSON.parse('{"__proto__":"Salut"}') },
-      },
+      { fr: JSON.parse('{"__proto__":"Salut"}') },
       ['fr'],
       noEdits
     );
@@ -597,10 +536,7 @@ describe('migrateCatalog', () => {
         entries: { [jsxHash]: 'Shared' },
         metadata: { [jsxHash]: { dataFormat: 'JSX' } },
       },
-      {
-        source: { [jsxHash]: 'Shared' },
-        translations: { fr: { [jsxHash]: null } },
-      },
+      { fr: { [jsxHash]: null } },
       ['fr'],
       noEdits
     );
@@ -615,14 +551,11 @@ describe('migrateCatalog', () => {
   it('reports each locale on its own', () => {
     const current = treeCatalog([{ source: 'Save' }, { source: 'Cancel' }]);
     const legacy = {
-      source: { [icuHash('Save')]: 'Save', [icuHash('Cancel')]: 'Cancel' },
-      translations: {
-        fr: {
-          [icuHash('Save')]: 'Enregistrer',
-          [icuHash('Cancel')]: 'Annuler',
-        },
-        de: { [icuHash('Save')]: 'Speichern' },
+      fr: {
+        [icuHash('Save')]: 'Enregistrer',
+        [icuHash('Cancel')]: 'Annuler',
       },
+      de: { [icuHash('Save')]: 'Speichern' },
     };
     const { locales } = migrateCatalog(
       current,
@@ -644,17 +577,6 @@ describe('migrateCatalog', () => {
     });
   });
 
-  it('ignores a legacy key named like an object property', () => {
-    const current = treeCatalog([{ source: 'Save' }]);
-    const migration = migrateCatalog(
-      current,
-      { source: JSON.parse('{"__proto__": "Save"}'), translations: {} },
-      ['fr'],
-      noEdits
-    );
-    expect(migration.unmatched).toEqual([treeHash('Save')]);
-  });
-
   const pluralTree = icuToMessage(
     '{n, plural, =0 {No files} one {# file} other {# files}}'
   ).tree;
@@ -667,10 +589,7 @@ describe('migrateCatalog', () => {
     migrateCatalog(
       treeCatalog([{ source: pluralTree }, { source: 'Save' }]),
       {
-        source: { [pluralHash]: pluralTree, [icuHash('Save')]: 'Save' },
-        translations: {
-          [locale]: { [pluralHash]: translation, [icuHash('Save')]: 'X' },
-        },
+        [locale]: { [pluralHash]: translation, [icuHash('Save')]: 'X' },
       },
       [locale],
       edited
@@ -756,10 +675,7 @@ describe('migrateCatalog', () => {
       const current = treeCatalog([{ source: 'Save' }, { source: 'Cancel' }]);
       const { locales } = migrateCatalog(
         current,
-        {
-          source: { [save]: 'Save', [cancel]: 'Cancel' },
-          translations: { fr: { [save]: value, [cancel]: 'Annuler' } },
-        },
+        { fr: { [save]: value, [cancel]: 'Annuler' } },
         ['fr'],
         edits('fr', save)
       );
@@ -784,7 +700,7 @@ describe('migrateCatalog', () => {
         entries: { [hash]: 'Hi' },
         metadata: { [hash]: { dataFormat: 'ICU' } },
       },
-      { source: { [hash]: 'Hi' }, translations: { fr: { [hash]: { a: 1 } } } },
+      { fr: { [hash]: { a: 1 } } },
       ['fr'],
       edits('fr', hash)
     );
@@ -797,7 +713,7 @@ describe('migrateCatalog', () => {
     const hash = treeHash('Save');
     const { locales } = migrateCatalog(
       treeCatalog([{ source: 'Save' }]),
-      { source: { [hash]: 'Save' }, translations: { fr: { [hash]: '' } } },
+      { fr: { [hash]: '' } },
       ['fr'],
       edits('fr', hash)
     );
@@ -822,10 +738,7 @@ describe('migrateCatalog', () => {
     try {
       migration = migrateCatalog(
         treeCatalog([{ source }]),
-        {
-          source: { [hash]: source },
-          translations: { french: { [hash]: lacksMany } },
-        },
+        { french: { [hash]: lacksMany } },
         ['french'],
         edits('french', hash)
       );
@@ -844,10 +757,7 @@ describe('migrateCatalog', () => {
     const hash = treeHash(source);
     const migration = migrateCatalog(
       treeCatalog([{ source }]),
-      {
-        source: { [hash]: source },
-        translations: { 'not a locale': { [hash]: source } },
-      },
+      { 'not a locale': { [hash]: source } },
       ['not a locale'],
       edits('not a locale', hash)
     );
@@ -874,10 +784,7 @@ describe('migrateCatalog on <T>', () => {
       legacyHash,
       migration: migrateCatalog(
         { entries: { [hash]: current }, metadata: { [hash]: JSX } },
-        {
-          source: { [legacyHash]: legacy },
-          translations: { fr: { [legacyHash]: fr } },
-        },
+        { fr: { [legacyHash]: fr } },
         ['fr'],
         noEdits
       ),
@@ -903,6 +810,23 @@ describe('migrateCatalog on <T>', () => {
     expect(migration.matches).toEqual({ [hash]: { kind: 'jsx', legacyHash } });
     expect(migration.locales.fr.translations).toEqual({
       [hash]: branches('s'),
+    });
+  });
+
+  it('carries a <T> whose legacy entry only a translation holds, binding it to the legacy names of the source', () => {
+    const current = ['Hi ', { i: 1, v: 'v' }];
+    const hash = jsxHash(current);
+    const legacyHash = jsxHash(['Hi ', { i: 1, k: '_gt_value_1', v: 'v' }]);
+    const migration = migrateCatalog(
+      { entries: { [hash]: current }, metadata: { [hash]: JSX } },
+      {
+        fr: { [legacyHash]: ['Salut ', { i: 1, k: '_gt_value_1', v: 'v' }] },
+      },
+      ['fr'],
+      noEdits
+    );
+    expect(migration.locales.fr.translations).toEqual({
+      [hash]: ['Salut ', { i: 1, v: 'v' }],
     });
   });
 
@@ -1067,7 +991,7 @@ describe('migrateCatalog on <T>', () => {
         entries: { [jsxHash(source)]: source },
         metadata: { [jsxHash(source)]: JSX },
       },
-      { source: {}, translations: {} },
+      {},
       [],
       noEdits
     );
@@ -1261,7 +1185,7 @@ export function Jsx({ name, count, total, date, code, amount, status }: any) {
     const current = await extractCurrentCatalog();
     const migration = migrateCatalog(
       current,
-      { source: legacySource, translations: { fr: legacyFr, de: legacyDe } },
+      { fr: legacyFr, de: legacyDe },
       ['fr', 'de'],
       noEdits
     );
@@ -1312,7 +1236,7 @@ export function Jsx({ name, count, total, date, code, amount, status }: any) {
     const current = await extractCurrentCatalog([jsxFile]);
     const migration = migrateCatalog(
       current,
-      { source: legacySource, translations: { fr: legacyFr } },
+      { fr: legacyFr },
       ['fr'],
       noEdits
     );
@@ -1358,7 +1282,7 @@ export function Jsx({ name, count, total, date, code, amount, status }: any) {
     }
     const migration = migrateCatalog(
       current,
-      { source: legacySource, translations: { fr: legacyFr } },
+      { fr: legacyFr },
       ['fr'],
       noEdits
     );

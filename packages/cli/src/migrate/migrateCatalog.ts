@@ -8,11 +8,7 @@ import { hashSource } from 'generaltranslation/id';
 import type { DataFormat, JsxChildren } from '@generaltranslation/format';
 import type { Metadata } from '../types/index.js';
 import { resolveCanonicalLocale } from '../utils/api.js';
-import {
-  carryLegacyJsxTranslation,
-  fromLegacyJsx,
-  toLegacyJsx,
-} from './legacyJsx.js';
+import { carryLegacyJsxTranslation, toLegacyJsx } from './legacyJsx.js';
 
 /** The metadata of one GTJSON entry that its hash depends on. */
 export type CatalogEntryMetadata = Pick<Metadata, 'context' | 'maxChars'> & {
@@ -25,12 +21,11 @@ export type CurrentCatalog = {
   metadata: Record<string, CatalogEntryMetadata | undefined>;
 };
 
-/** The source and translations of the version the project was translated at. */
-export type LegacyCatalog = {
-  source: Record<string, unknown>;
-  /** Translations by locale, then by hash. */
-  translations: Record<string, Record<string, unknown> | undefined>;
-};
+/** The translations of the version the project was translated at, by locale, then by hash. */
+export type LegacyTranslations = Record<
+  string,
+  Record<string, unknown> | undefined
+>;
 
 /** The formats a plain-text message had before it was a message tree. */
 const legacyFormats = ['ICU', 'STRING'] as const;
@@ -69,13 +64,14 @@ export type CatalogMigration = {
 };
 
 /**
- * Carries legacy translations to the current hashes of the entries whose hash did not change and of plain-text message trees.
+ * Carries legacy translations to the current hashes of the entries whose hash did not change, of plain-text message trees, and of `<T>` entries whose unnamed variables lost their legacy names.
+ * Each legacy hash is computed from the current source, so a translation under it was made for that source.
  *
  * @param edited - By locale, the legacy hashes whose translation comes from a local file rather than the platform, checked as the platform checks an upload.
  */
 export function migrateCatalog(
   current: CurrentCatalog,
-  legacy: LegacyCatalog,
+  legacy: LegacyTranslations,
   locales: string[],
   edited: ReadonlyMap<string, ReadonlySet<string>>
 ): CatalogMigration {
@@ -95,8 +91,8 @@ export function migrateCatalog(
 
   const migrated: Record<string, LocaleMigration> = Object.create(null);
   for (const locale of locales) {
-    const legacyTranslations = Object.hasOwn(legacy.translations, locale)
-      ? legacy.translations[locale]
+    const legacyTranslations = Object.hasOwn(legacy, locale)
+      ? legacy[locale]
       : undefined;
     const editedHashes = edited.get(locale);
     const result: LocaleMigration = {
@@ -111,7 +107,7 @@ export function migrateCatalog(
         ? legacyTranslations[legacyHash]
         : undefined;
     for (const [hash, match] of matched) {
-      // A legacy source can hold a plain-text message as both ICU and STRING, translated in different locales; a local edit wins.
+      // A plain-text message can have been both an ICU and a STRING message, translated in different locales; a local edit wins.
       const legacyKey =
         match.kind === 'plain-text'
           ? (match.legacyKeys.find(
@@ -152,7 +148,7 @@ export function migrateCatalog(
       if (match.kind === 'jsx') {
         const translation = carryLegacyJsxTranslation(
           value,
-          legacy.source[legacyHash]
+          toLegacyJsx(source as JsxChildren)
         );
         if (translation === undefined) {
           result.rejected.push({
@@ -192,16 +188,10 @@ function matchEntry(
   hash: string,
   source: unknown,
   metadata: CatalogEntryMetadata | undefined,
-  legacy: LegacyCatalog
+  legacy: LegacyTranslations
 ): EntryMatch | undefined {
-  // The hash covers the source and options, minus fields it ignores.
-  if (Object.hasOwn(legacy.source, hash)) return { kind: 'same-hash' };
   const legacyJsxHash = getLegacyJsxHash(hash, source, metadata);
-  if (
-    legacyJsxHash !== undefined &&
-    Object.hasOwn(legacy.source, legacyJsxHash) &&
-    isDeepStrictEqual(fromLegacyJsx(legacy.source[legacyJsxHash]), source)
-  ) {
+  if (legacyJsxHash !== undefined && isTranslated(legacy, legacyJsxHash)) {
     return { kind: 'jsx', legacyHash: legacyJsxHash };
   }
   const legacyKeys: LegacyKey[] = [];
@@ -212,15 +202,20 @@ function matchEntry(
       metadata,
       legacyFormat
     );
-    if (
-      legacyHash !== undefined &&
-      Object.hasOwn(legacy.source, legacyHash) &&
-      legacy.source[legacyHash] === source
-    ) {
+    if (legacyHash !== undefined && isTranslated(legacy, legacyHash)) {
       legacyKeys.push({ legacyHash, legacyFormat });
     }
   }
-  return legacyKeys.length > 0 ? { kind: 'plain-text', legacyKeys } : undefined;
+  if (legacyKeys.length > 0) return { kind: 'plain-text', legacyKeys };
+  // A translation file rewritten for the current messages can hold their hashes, with only source text, beside the legacy ones.
+  return isTranslated(legacy, hash) ? { kind: 'same-hash' } : undefined;
+}
+
+function isTranslated(legacy: LegacyTranslations, legacyHash: string) {
+  return Object.values(legacy).some(
+    (translations) =>
+      translations !== undefined && Object.hasOwn(translations, legacyHash)
+  );
 }
 
 /** The hash a plain-text message tree had as an ICU or STRING message, or undefined when its hash is not that of its own source and options. */

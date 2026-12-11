@@ -103,11 +103,6 @@ function currentSource(versionId = 'version-new'): FileToUpload {
   };
 }
 
-const legacySource = {
-  [icuHash('Save')]: 'Save',
-  [icuHash('Cancel', { context: 'button' })]: 'Cancel',
-  [icuHash('Hello, {name}')]: 'Hello, {name}',
-};
 const legacyTranslations: Record<string, Record<string, string>> = {
   fr: {
     [icuHash('Save')]: 'Enregistrer',
@@ -123,22 +118,17 @@ const migratedFr = {
 const migratedDe = { [treeHash('Save')]: 'Speichern' };
 
 function createProject({
-  sourceStatus = 'ready',
+  translations = legacyTranslations,
   currentVersion = 'not_found',
   head,
 }: {
-  sourceStatus?: 'ready' | 'not_found';
+  translations?: Record<string, Record<string, string>>;
   currentVersion?: 'found' | 'not_found';
   head?: { versionId: string; branchId: string };
 } = {}) {
-  const queryFilesContent = vi.fn(async (selectors: { locale?: string }[]) => ({
+  const queryFilesContent = vi.fn(async (selectors: { locale: string }[]) => ({
     results: selectors.map((selector) => {
-      if (selector.locale === undefined) {
-        return sourceStatus === 'ready'
-          ? { status: 'ready', data: JSON.stringify(legacySource) }
-          : { status: 'not_found' };
-      }
-      const translation = legacyTranslations[selector.locale];
+      const translation = translations[selector.locale];
       return translation
         ? { status: 'ready', data: JSON.stringify(translation) }
         : { status: 'not_found' };
@@ -208,6 +198,8 @@ beforeEach(() => {
     publishMap: new Map(),
   } as never);
   vi.mocked(uploadMigration).mockClear();
+  vi.mocked(requireProject).mockClear();
+  vi.mocked(collectFiles).mockClear();
 });
 
 afterEach(() => {
@@ -227,11 +219,6 @@ describe('handleMigrate', () => {
     );
 
     expect(queryFilesContent).toHaveBeenCalledWith([
-      {
-        fileId: TEMPLATE_FILE_ID,
-        versionId: 'version-old',
-        branchId: 'branch-old',
-      },
       {
         fileId: TEMPLATE_FILE_ID,
         versionId: 'version-old',
@@ -287,12 +274,10 @@ describe('handleMigrate', () => {
   });
 
   it('uploads nothing when no previous translation can be carried', async () => {
-    const { queryFiles } = createProject();
-    await handleMigrate(
-      {} as never,
-      createSettings({ locales: ['ja'] } as Partial<Settings>),
-      library
-    );
+    const { queryFiles } = createProject({
+      translations: { fr: { [icuHash('Delete')]: 'Supprimer' } },
+    });
+    await handleMigrate({} as never, createSettings(), library);
     expect(queryFiles).not.toHaveBeenCalled();
     expect(uploadMigration).not.toHaveBeenCalled();
   });
@@ -332,6 +317,7 @@ describe('handleMigrate', () => {
           fileId: TEMPLATE_FILE_ID,
           versionId: 'version-head',
           branchId: 'branch-main',
+          locale: 'fr',
         },
       ])
     );
@@ -405,10 +391,6 @@ describe('handleMigrate', () => {
     ['[]', /does not hold translations by hash/],
     ['null', /does not hold translations by hash/],
     ['{"type":"GTJSON","data":null}', /does not hold translations by hash/],
-    [
-      '{"unknown":"inconnu"}',
-      /has 1 hash\(es\) that version version-old does not/,
-    ],
   ])(
     'stops before uploading when --save-local cannot read an edited file holding %s',
     async (local, error) => {
@@ -634,11 +616,13 @@ describe('handleMigrate', () => {
     expect(queryFilesContent).not.toHaveBeenCalled();
   });
 
-  it('fails when the pinned version is not found', async () => {
-    createProject({ sourceStatus: 'not_found' });
+  it('fails when the pinned version has no translations', async () => {
+    createProject({ translations: {} });
     await expect(
       handleMigrate({} as never, createSettings(), library)
-    ).rejects.toThrow(/version-old\) was not found or could not be read/);
+    ).rejects.toThrow(
+      /No translations of the previous version of your messages \(version-old\) were found/
+    );
     expect(uploadMigration).not.toHaveBeenCalled();
   });
 
@@ -667,6 +651,108 @@ describe('handleMigrate', () => {
     await expect(
       handleMigrate({} as never, createSettings(), library)
     ).rejects.toThrow(/exit: .*version-old could not be downloaded/s);
+  });
+});
+
+describe('handleMigrate without a projectId', () => {
+  const localSettings = (overrides: Partial<Settings> = {}) =>
+    createSettings({ projectId: undefined, ...overrides } as Partial<Settings>);
+  const cancelHash = treeHash('Cancel', { context: 'button' });
+  const writeLegacyFiles = () => {
+    writeOutput(
+      'fr',
+      JSON.stringify({
+        ...legacyTranslations.fr,
+        // `gt generate` fills a message without a translation with its source.
+        [cancelHash]: 'Cancel',
+      })
+    );
+    writeOutput(
+      'de',
+      JSON.stringify({
+        ...legacyTranslations.de,
+        [treeHash('Save')]: 'Sichern',
+      })
+    );
+  };
+
+  it('writes the migrated translations into the local files, keeping the previous hashes and every translation', async () => {
+    writeLegacyFiles();
+    const de = readOutput('de');
+    const migration = await handleMigrate(
+      {} as never,
+      localSettings(),
+      library
+    );
+    expect(Object.keys(migration?.matches ?? {})).toHaveLength(2);
+    const fr = JSON.parse(readOutput('fr'));
+    expect(fr).toEqual({
+      ...legacyTranslations.fr,
+      ...migratedFr,
+    });
+    expect(Object.keys(fr)).toEqual([
+      ...Object.keys(legacyTranslations.fr),
+      cancelHash,
+      treeHash('Save'),
+    ]);
+    expect(readOutput('de')).toBe(de);
+    expect(requireProject).not.toHaveBeenCalled();
+    expect(uploadMigration).not.toHaveBeenCalled();
+  });
+
+  it('writes nothing in a dry run', async () => {
+    writeLegacyFiles();
+    const fr = readOutput('fr');
+    const migration = await handleMigrate(
+      { dryRun: true } as never,
+      localSettings(),
+      library
+    );
+    expect(migration?.locales.fr?.translations).toEqual(migratedFr);
+    expect(readOutput('fr')).toBe(fr);
+  });
+
+  it('does nothing without translation files', async () => {
+    expect(
+      await handleMigrate({} as never, localSettings(), library)
+    ).toBeUndefined();
+    expect(collectFiles).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'no files.gt.output',
+      { files: undefined },
+      /No projectId is set and gt\.config\.json has no files\.gt\.output/,
+    ],
+    [
+      'a files.gt.output without [locale]',
+      {
+        files: {
+          placeholderPaths: { gt: 'public/_gt/all.json' },
+        },
+      },
+      /has no \[locale\] placeholder/,
+    ],
+  ])('fails with %s', async (_, overrides, message) => {
+    await expect(
+      handleMigrate(
+        {} as never,
+        localSettings(overrides as Partial<Settings>),
+        library
+      )
+    ).rejects.toThrow(message);
+  });
+
+  it.each([
+    ['edited fr', /fr\.json is not valid JSON/],
+    ['[]', /does not hold translations by hash/],
+    ['{"type":"GTJSON","data":null}', /does not hold translations by hash/],
+  ])('fails on a translation file holding %s', async (content, message) => {
+    writeOutput('fr', content);
+    await expect(
+      handleMigrate({} as never, localSettings(), library)
+    ).rejects.toThrow(message);
   });
 });
 

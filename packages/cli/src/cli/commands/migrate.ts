@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import { UserAuthError } from '@generaltranslation/auth';
 import {
   createDiagnosticMessage,
@@ -15,7 +16,7 @@ import type {
 import { collectFiles } from '../../formats/files/collectFiles.js';
 import { readLockfile } from '../../fs/config/downloadedVersions.js';
 import { resolveLocaleFiles } from '../../fs/config/parseFilesConfig.js';
-import type { ProjectHandle } from 'generaltranslation';
+import type { FileToUpload, ProjectHandle } from 'generaltranslation';
 import { requireProject } from '../../utils/api.js';
 import { TEMPLATE_FILE_ID } from '../../utils/constants.js';
 import { BranchStep } from '../../workflows/steps/BranchStep.js';
@@ -23,18 +24,22 @@ import {
   migrateCatalog,
   type CatalogEntryMetadata,
   type CatalogMigration,
-  type LegacyCatalog,
+  type LegacyTranslations,
 } from '../../migrate/migrateCatalog.js';
 import {
-  downloadLegacyCatalog,
+  downloadLegacyTranslations,
   parseGtJson,
   type LegacyVersion,
-} from '../../migrate/downloadLegacyCatalog.js';
+} from '../../migrate/downloadLegacyTranslations.js';
 import {
   getSeedVersionId,
   serializeTranslations,
   uploadMigration,
 } from '../../migrate/uploadMigration.js';
+import {
+  readLocalTranslations,
+  writeLocalMigration,
+} from '../../migrate/localTranslations.js';
 import { hashStringSync } from '../../utils/hash.js';
 import { hasValidCredentials, hasValidLocales } from './utils/validation.js';
 
@@ -101,9 +106,9 @@ const createUnreadableLocalFileError = (
     details
   );
 
-const createLegacySourceNotFoundError = (versionId: string) =>
+const createNoLegacyTranslationsError = (versionId: string) =>
   createMigrateError(
-    `The previous version of your messages (${versionId}) was not found or could not be read`,
+    `No translations of the previous version of your messages (${versionId}) were found`,
     'Check --from-version and --from-branch, and that the API key belongs to this project'
   );
 
@@ -189,13 +194,18 @@ async function getBranchHead(
  * Carries the translations of the version a project was last translated at
  * to the hashes of its current messages and uploads them, so the next
  * `gt translate` translates only what could not be carried and downloads the
- * translation files.
+ * translation files. A project without a projectId keeps its translations in
+ * local files, so they are migrated in place.
  */
 export async function handleMigrate(
   options: MigrateFlags,
   settings: Settings,
   library: SupportedLibraries
 ): Promise<CatalogMigration | undefined> {
+  if (!settings.projectId) {
+    if (!hasValidLocales(settings)) return exitSync(1);
+    return migrateLocalFiles(options, settings, library);
+  }
   if (!hasValidLocales(settings, { forApi: true })) return exitSync(1);
   if (!hasValidCredentials(settings)) return exitSync(1);
 
@@ -235,9 +245,9 @@ export async function handleMigrate(
 
   const spinner = logger.createSpinner('dots');
   spinner.start(`Downloading version ${legacyVersion.versionId}...`);
-  let legacy: Awaited<ReturnType<typeof downloadLegacyCatalog>>;
+  let legacy: LegacyTranslations;
   try {
-    legacy = await downloadLegacyCatalog(
+    legacy = await downloadLegacyTranslations(
       project,
       legacyVersion,
       settings.locales
@@ -253,10 +263,10 @@ export async function handleMigrate(
           )
     );
   }
-  if (!legacy) {
+  if (Object.keys(legacy).length === 0) {
     spinner.stop();
     return logErrorAndExit(
-      createLegacySourceNotFoundError(legacyVersion.versionId)
+      createNoLegacyTranslationsError(legacyVersion.versionId)
     );
   }
 
@@ -274,20 +284,14 @@ export async function handleMigrate(
           })
         )
       : [];
-  const entries = JSON.parse(source.content) as Record<string, unknown>;
+  const current = toCurrentCatalog(source);
   const migration = migrateCatalog(
-    {
-      entries,
-      metadata: (source.formatMetadata ?? {}) as Record<
-        string,
-        CatalogEntryMetadata | undefined
-      >,
-    },
+    current,
     legacy,
     settings.locales,
     new Map(localEdits.map(({ locale, hashes }) => [locale, new Set(hashes)]))
   );
-  logMigration(migration, Object.keys(entries).length);
+  logMigration(migration, Object.keys(current.entries).length);
   warnUncarriedEdits(localEdits, migration);
 
   if (options.dryRun) {
@@ -379,6 +383,72 @@ export async function handleMigrate(
   return migration;
 }
 
+/** Carries the translations in the files at `files.gt.output` to the hashes of the current messages, in the same files. */
+async function migrateLocalFiles(
+  options: MigrateFlags,
+  settings: Settings,
+  library: SupportedLibraries
+): Promise<CatalogMigration | undefined> {
+  const { legacy, files: localFiles } = readLocalTranslations(settings);
+  if (Object.keys(localFiles).length === 0) {
+    logger.info(
+      'No translation file was found at files.gt.output, so there is nothing to migrate.'
+    );
+    return undefined;
+  }
+  const { files } = await collectFiles(options, settings, library);
+  const source = files.find((file) => file.fileId === TEMPLATE_FILE_ID);
+  if (!source) {
+    logger.info('No messages were found, so there is nothing to migrate.');
+    return undefined;
+  }
+  const current = toCurrentCatalog(source);
+  const migration = migrateCatalog(
+    current,
+    legacy,
+    settings.locales,
+    new Map()
+  );
+  logMigration(migration, Object.keys(current.entries).length);
+
+  const changed = (
+    await writeLocalMigration(
+      localFiles,
+      migration,
+      current.entries,
+      options.dryRun === true
+    )
+  ).map((filePath) => path.relative(process.cwd(), filePath));
+  if (options.dryRun) {
+    logger.success(
+      changed.length > 0
+        ? `Dry run: would write ${changed.join(', ')}.`
+        : 'Dry run: no translation file would change.'
+    );
+    return migration;
+  }
+  if (changed.length === 0) {
+    logger.info(
+      'Every translation file already holds the translations that can be carried over, so nothing was written.'
+    );
+    return migration;
+  }
+  logger.success(
+    `Wrote the migrated translations to ${changed.join(', ')}. Run \`gt generate\` to remove the previous hashes and add the messages that still need translation.`
+  );
+  return migration;
+}
+
+function toCurrentCatalog(source: FileToUpload) {
+  return {
+    entries: JSON.parse(source.content) as Record<string, unknown>,
+    metadata: (source.formatMetadata ?? {}) as Record<
+      string,
+      CatalogEntryMetadata | undefined
+    >,
+  };
+}
+
 type LocalEdits = { locale: string; filePath: string; hashes: string[] };
 
 /**
@@ -389,7 +459,7 @@ type LocalEdits = { locale: string; filePath: string; hashes: string[] };
  */
 function carryLocalEdits(
   settings: Settings,
-  legacy: LegacyCatalog,
+  legacy: LegacyTranslations,
   legacyVersionId: string,
   lockfile: ReturnType<typeof readLockfile>
 ): LocalEdits[] {
@@ -410,7 +480,7 @@ function carryLocalEdits(
       continue;
     }
     const local = fs.readFileSync(filePath, 'utf8');
-    const downloaded = legacy.translations[locale];
+    const downloaded = legacy[locale];
     // A file as gt translate downloaded it, for any branch or version, holds no edits.
     if (
       downloads.has(`${locale}:${hashStringSync(local)}`) ||
@@ -444,19 +514,7 @@ function carryLocalEdits(
         )
       );
     }
-    const unknown = Object.keys(translations).filter(
-      (hash) => !Object.hasOwn(legacy.source, hash)
-    );
-    if (unknown.length > 0) {
-      return logErrorAndExit(
-        createUnreadableLocalFileError(
-          filePath,
-          `has ${unknown.length} hash(es) that version ${legacyVersionId} does not`,
-          unknown
-        )
-      );
-    }
-    legacy.translations[locale] = translations;
+    legacy[locale] = translations;
     edits.push({
       locale,
       filePath,

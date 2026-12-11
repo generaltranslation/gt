@@ -99,13 +99,6 @@ function fromLegacyVariable(node: Node): Node {
   return variable;
 }
 
-/** The legacy JSX children of a source as samsara writes them: the inverse of {@link toLegacyJsx}. */
-export function fromLegacyJsx(children: unknown): unknown {
-  return mapJsx(children, (node) =>
-    isVariable(node) ? fromLegacyVariable(node) : fromLegacyBranch(node)
-  );
-}
-
 /** The one of `variables` that `matches`, or undefined when none or several do. */
 function only(variables: Node[], matches: (variable: Node) => boolean) {
   const found = variables.filter(matches);
