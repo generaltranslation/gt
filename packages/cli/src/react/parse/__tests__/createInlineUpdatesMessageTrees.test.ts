@@ -1717,6 +1717,37 @@ ${
     ).toHaveLength(1);
   });
 
+  it('extracts a nested use once in a helper file that another file already followed', async () => {
+    const { result } = await extractProject(
+      Libraries.GT_NEXT,
+      () => ({
+        'a.tsx': withTag(
+          nextHost,
+          'return warm(t);',
+          "import { warm } from './nav';"
+        ),
+        'b.tsx': withTag(
+          nextHost,
+          'return target(t);',
+          "import { target } from './nav';"
+        ),
+        'nav.ts': nav(
+          nextHost,
+          'export function warm(t: GT) {\n  return t`Warm`;\n}\nexport function target(t: GT) {\n  return (() => t`Nested`)();\n}'
+        ),
+      }),
+      ['a.tsx', 'b.tsx'],
+      { includeSourceCodeContext: true }
+    );
+
+    expect(result.warnings).toEqual([]);
+    const updates = treeUpdates(result);
+    expect(updates.map((u) => u.source)).toEqual(['Warm', 'Nested']);
+    expect(
+      Object.values(updates[1]!.metadata.sourceCode ?? {}).flat()
+    ).toHaveLength(1);
+  });
+
   it('follows an export through a large barrel', async () => {
     const { result } = await extractProject(Libraries.GT_NEXT, () => {
       const files: Record<string, string> = {
