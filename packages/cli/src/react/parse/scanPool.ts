@@ -3,7 +3,12 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import chalk from 'chalk';
-import { scanFiles, type ScanContext, type ScanResult } from './scanFiles.js';
+import {
+  scanFiles,
+  yieldToEventLoop,
+  type ScanContext,
+  type ScanResult,
+} from './scanFiles.js';
 
 export type ScanWorkerData = {
   context: ScanContext;
@@ -84,10 +89,6 @@ function chunksOf(files: readonly string[]): string[][] {
 
   return chunks;
 }
-
-/** Lets timers and I/O of the caller run: a scan seldom waits for anything. */
-const yieldToEventLoop = () =>
-  new Promise<void>((resolve) => setImmediate(resolve));
 
 /**
  * Scans `files` in the main thread and gives the results in file order, one
