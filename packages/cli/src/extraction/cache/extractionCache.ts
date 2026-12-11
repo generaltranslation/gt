@@ -171,14 +171,14 @@ export class ExtractionCache {
   private readonly files = new SourceFiles();
   private readonly graph: ImportGraph;
   private readonly fingerprint: string;
-  /** Of the configs that change how imports resolve and types read. */
-  private readonly configs: string;
-  private readonly fileSet: FileSet;
-  private readonly allowJs: boolean;
+  /** What only files that read other files depend on, read before any scan of this run. */
+  private projectInputs:
+    | { configs: string; fileSet: FileSet; allowJs: boolean }
+    | undefined;
   private globals: string | undefined;
   private readonly previousGlobals: string | undefined;
-  /** Whether no file was added or deleted since the writing run, so that every import resolves as it did. */
-  private readonly sameFiles: boolean;
+  private readonly previousFileSet: string | undefined;
+  private sameFilesValue: boolean | undefined;
   private readonly previous: Record<string, FileRecord>;
   private readonly previousVersionId: string | undefined;
   private readonly next = new Map<string, FileRecord>();
@@ -202,11 +202,7 @@ export class ExtractionCache {
     parsingOptions: ParsingConfigOptions
   ) {
     this.graph = new ImportGraph(parsingOptions, this.files);
-    const project = readProjectInputs(this.files);
     this.fingerprint = computeFingerprint(settings);
-    this.configs = configsKey(project.configs, this.files);
-    this.fileSet = new FileSet(project.roots, project.repository);
-    this.allowJs = project.allowJs;
     const section = readLockSection(EXTRACTION_CACHE_KEY) as
       | Partial<ExtractionCacheSection>
       | undefined;
@@ -230,10 +226,32 @@ export class ExtractionCache {
       usable && typeof section.globals === 'string'
         ? section.globals
         : undefined;
-    this.sameFiles =
-      usable &&
-      section.fileSet ===
-        this.fileSet.key(importsOf(Object.values(this.previous)));
+    this.previousFileSet =
+      usable && typeof section.fileSet === 'string'
+        ? section.fileSet
+        : undefined;
+  }
+
+  /** Reads the configs and the file set, which globbing the project makes slow, once and only when a file reads other files. */
+  private project(): { configs: string; fileSet: FileSet; allowJs: boolean } {
+    this.projectInputs ??= (() => {
+      const project = readProjectInputs(this.files);
+      return {
+        configs: configsKey(project.configs, this.files),
+        fileSet: new FileSet(project.roots, project.repository),
+        allowJs: project.allowJs,
+      };
+    })();
+    return this.projectInputs;
+  }
+
+  /** Whether no file was added or deleted since the writing run, so that every import resolves as it did. */
+  private get sameFiles(): boolean {
+    this.sameFilesValue ??=
+      this.previousFileSet !== undefined &&
+      this.previousFileSet ===
+        this.project().fileSet.key(importsOf(Object.values(this.previous)));
+    return this.sameFilesValue;
   }
 
   /**
@@ -303,6 +321,8 @@ export class ExtractionCache {
       return code === undefined || mayHaveTranslationEntryPoints(code, pkgs);
     });
     const scanned = new Map<string, ScanResult>();
+    // A scan may read other files, whose record needs the file set as it was before the scan.
+    if (stale.length) this.project();
     const results = await scan(stale);
     for (const result of results) {
       addAll(this.readHashes, result.reads?.hashes);
@@ -347,10 +367,13 @@ export class ExtractionCache {
       [...this.readHashes.keys()].every((file) => this.readAsHashed(file))
         ? this.globalsKey()
         : undefined;
+    const project = this.projectInputs;
     const section: ExtractionCacheSection = {
       version: CACHE_VERSION,
       fingerprint: this.fingerprint,
-      fileSet: this.fileSet.key(importsOf(this.next.values())),
+      ...(project && {
+        fileSet: project.fileSet.key(importsOf(this.next.values())),
+      }),
       ...(globals && { globals }),
       sourceVersionId: gtJsonVersionId(
         hashes,
@@ -380,16 +403,13 @@ export class ExtractionCache {
       : this.closureOf(key, this.previous);
     return (
       !!closure &&
-      closureKey(closure, this.files, this.configs) === record.closure
+      closureKey(closure, this.files, this.project().configs) === record.closure
     );
   }
 
   private globalsKey(): string {
-    this.globals ??= globalDeclarationsKey(
-      this.fileSet.files,
-      this.allowJs,
-      this.files
-    );
+    const { fileSet, allowJs } = this.project();
+    this.globals ??= globalDeclarationsKey(fileSet.files, allowJs, this.files);
     return this.globals;
   }
 
@@ -555,7 +575,11 @@ export class ExtractionCache {
           reads = this.graph
             .dependenciesOf(result.reads)
             .filter((file) => file !== key);
-          closure = closureKey([key, ...reads], this.files, this.configs);
+          closure = closureKey(
+            [key, ...reads],
+            this.files,
+            this.project().configs
+          );
         } else {
           closure = this.trackImports(key);
         }
@@ -624,7 +648,7 @@ export class ExtractionCache {
       queue.push(...imports);
     }
     const closure = this.closureOf(key, this.next);
-    return closure && closureKey(closure, this.files, this.configs);
+    return closure && closureKey(closure, this.files, this.project().configs);
   }
 
   /** Keeps a cached file's record, and the records of the files it imports, under what this run found. */

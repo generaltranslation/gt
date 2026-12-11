@@ -1219,6 +1219,26 @@ describe('extraction cache bookkeeping', () => {
     );
   });
 
+  it('reads no file set on an unchanged run where no file reads other files', async () => {
+    await inProject(
+      {
+        'gt.d.ts': fixture['gt.d.ts']!,
+        'tsconfig.json': tsconfig(),
+        'src/alone.tsx': page('return <T>Alone</T>;'),
+      },
+      async () => {
+        await run({ validate: true, cache: { write: true } });
+        const lock = () =>
+          JSON.parse(fs.readFileSync('gt-lock.json', 'utf8')).extractionCache;
+        expect(lock().fileSet).toEqual(expect.any(String));
+        const warm = await run({ validate: true, cache: { write: true } });
+        expect(warm.scanned).toEqual([]);
+        expect(lock().fileSet).toBeUndefined();
+        expect(Object.keys(lock().files)).toEqual(['src/alone.tsx']);
+      }
+    );
+  });
+
   it('rescans only the files that read other files when the lockfile changes', async () => {
     await inProject(
       {
