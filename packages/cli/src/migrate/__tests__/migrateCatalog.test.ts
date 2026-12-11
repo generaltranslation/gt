@@ -601,6 +601,24 @@ describe('migrateCatalog', () => {
       'Panier de {name}',
       ['Panier de ', ['name']],
     ],
+    [
+      'a select whose fallback was written last',
+      icuToMessage('{flag, select, true {On} other {Off}}').tree,
+      {},
+      '{flag, select, true {On} other {Off}}',
+      '{flag, select, true {Activé} other {Désactivé}}',
+      icuToMessage('{flag, select, true {Activé} other {Désactivé}}').tree,
+    ],
+    [
+      'an ordinal in plural-category order',
+      icuToMessage(
+        '{n, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}'
+      ).tree,
+      {},
+      '{n, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}',
+      '{n, selectordinal, one {#er} other {#e}}',
+      icuToMessage('{n, selectordinal, one {#er} other {#e}}').tree,
+    ],
   ])(
     'carries a message with %s from its legacy ICU string as a message tree',
     (_name, tree, options, icu, fr, translation) => {
@@ -637,26 +655,34 @@ describe('migrateCatalog', () => {
     expect(migration.unmatched).toEqual([treeHash('Press {Enter}')]);
   });
 
+  const greeting =
+    'Hello, {name}! {count, plural, one {# file} other {# files}}';
   it.each([
-    ['fr', 'drops the variable', 'Bonjour !', '"name"'],
-    ['fr', 'is not valid ICU', 'Bonjour, {name', 'not a valid ICU string'],
+    ['fr', 'drops the variable', greeting, 'Bonjour !', '"name"'],
+    [
+      'fr',
+      'is not valid ICU',
+      greeting,
+      'Bonjour, {name',
+      'not a valid ICU string',
+    ],
     [
       'fr',
       'sets a format',
-      'Bonjour, {name, number, ::currency/EUR}',
-      'does not fit its source',
+      'Total: {amount, number, currency}',
+      'Total : {amount, number, ::currency/EUR}',
+      'which a translation cannot set',
     ],
     [
       'ru',
       'lacks a plural branch its locale needs',
+      greeting,
       'Привет, {name}! {count, plural, one {# файл} other {# файлов}}',
-      'does not fit its source',
+      'missing the plural branches',
     ],
   ])(
     'rejects a legacy ICU string translation in %s that %s',
-    (locale, _name, value, reason) => {
-      const icu =
-        'Hello, {name}! {count, plural, one {# file} other {# files}}';
+    (locale, _name, icu, value, reason) => {
       const { tree } = icuToMessage(icu);
       const migration = migrateCatalog(
         treeCatalog([{ source: tree }]),
@@ -671,6 +697,31 @@ describe('migrateCatalog', () => {
       ]);
     }
   );
+
+  it('carries the next legacy spelling when the first one is rejected', () => {
+    const { tree } = icuToMessage(
+      '{count, plural, one {# file} other {# files}}'
+    );
+    const migration = migrateCatalog(
+      treeCatalog([{ source: tree }]),
+      {
+        de: {
+          [icuHash('{count,plural,one{# file} other{# files}}')]: 'Dateien',
+          [icuHash('{count, plural, one {# file} other {# files}}')]:
+            '{count, plural, one {# Datei} other {# Dateien}}',
+        },
+      },
+      ['de'],
+      noEdits,
+      false
+    );
+    expect(migration.locales.de.rejected).toEqual([]);
+    expect(migration.locales.de.translations).toEqual({
+      [treeHash(tree)]: icuToMessage(
+        '{count, plural, one {# Datei} other {# Dateien}}'
+      ).tree,
+    });
+  });
 
   it('carries a local edit of a legacy ICU string translation as a message tree', () => {
     const tree = ['Hello, ', ['name']];
