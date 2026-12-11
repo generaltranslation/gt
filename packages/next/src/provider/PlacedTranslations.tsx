@@ -3,7 +3,10 @@ import type { Content } from '@generaltranslation/format';
 import { getReactI18nCache } from '@generaltranslation/react-core/pure';
 import { getI18nConfig, type Hash } from 'gt-i18n/internal';
 import { getLocale } from '../request/getLocale';
-import { Client_TranslationsSeed } from '../utils/client-seed-boundary';
+import {
+  Client_TranslationsSeed,
+  type SegmentSeed,
+} from '../utils/client-seed-boundary';
 import { getPageHashes } from './splitTranslations';
 
 // The lookup of a catalog that failed to load returns the content it is given.
@@ -21,27 +24,23 @@ export type PlacedTranslationsProps = {
  * Sends the client components of a page or layout the translations the build
  * placed with it instead of with the root GTProvider.
  */
-export async function PlacedTranslations({
-  id,
-  children,
-}: PlacedTranslationsProps) {
+export function PlacedTranslations({ id, children }: PlacedTranslationsProps) {
   const hashes = getPageHashes(id);
   if (!hashes) return children;
-  // Seeded in every locale, so a locale change keeps the page mounted.
+  // Not awaited: the client seed waits for the request's locale only where a
+  // GTProvider already does, so this never blocks a prerender of its own.
   return (
-    <Client_TranslationsSeed
-      translations={await findPageTranslations(await getLocale(), hashes)}
-    >
+    <Client_TranslationsSeed seed={findPlacedTranslations(hashes)}>
       {children}
     </Client_TranslationsSeed>
   );
 }
 
-async function findPageTranslations(
-  locale: string,
-  hashes: Hash[]
-): Promise<Record<string, Record<Hash, Content>>> {
-  if (!getI18nConfig().requiresTranslation({ locale })) return {};
+async function findPlacedTranslations(hashes: Hash[]): Promise<SegmentSeed> {
+  const locale = await getLocale();
+  if (!getI18nConfig().requiresTranslation({ locale })) {
+    return { locale, translations: {} };
+  }
   const lookupTranslation =
     await getReactI18nCache().getLookupTranslation(locale);
   const translations: Record<Hash, Content> = {};
@@ -54,5 +53,5 @@ async function findPageTranslations(
       translations[hash] = translation;
     }
   }
-  return { [locale]: translations };
+  return { locale, translations };
 }

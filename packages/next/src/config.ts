@@ -135,9 +135,9 @@ function getPageSegmentsAppDir(nextConfig: NextConfig): string | undefined {
   if (!process.env.TURBOPACK || process.env.NODE_ENV === 'development') {
     return undefined;
   }
-  // PlacedTranslations reads the locale above any <Suspense> of the page, which fails
-  // the Cache Components prerender of a page that reads it only inside one.
-  // Next.js promotes experimental.cacheComponents after this config runs.
+  // Next.js passes a cached page or layout its props in its own way, which
+  // PlacedTranslations would hide. Next.js promotes
+  // experimental.cacheComponents after this config runs.
   const { useCache, cacheComponents } = (nextConfig.experimental ?? {}) as {
     useCache?: boolean;
     cacheComponents?: boolean;
