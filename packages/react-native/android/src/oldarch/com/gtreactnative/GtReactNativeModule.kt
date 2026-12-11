@@ -1,5 +1,6 @@
 package com.gtreactnative
 
+import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
@@ -32,5 +33,15 @@ class GtReactNativeModule(reactContext: ReactApplicationContext) :
   @ReactMethod
   fun nativeStoreSet(key: String, value: String) {
     GtReactNativeModuleImpl.nativeStoreSet(reactApplicationContext, key, value)
+  }
+
+  @ReactMethod(isBlockingSynchronousMethod = true)
+  fun readFile(name: String): String? {
+    return GtReactNativeModuleImpl.readFile(reactApplicationContext, name)
+  }
+
+  @ReactMethod
+  fun writeFile(name: String, contents: String, promise: Promise) {
+    GtReactNativeModuleImpl.writeFile(reactApplicationContext, name, contents, promise)
   }
 }

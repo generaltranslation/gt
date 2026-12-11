@@ -23,6 +23,7 @@ export type {
   LocaleProperties,
 } from './types';
 export { isVariable } from './utils/isVariable';
+export { stableStringify } from './utils/stableStringify';
 export { minifyVariableType } from './utils/minify';
 export {
   decode,

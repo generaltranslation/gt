@@ -1,5 +1,6 @@
 import {
   createDiagnosticMessage,
+  formatDiagnosticErrorDetails,
   libraryDefaultLocale,
 } from 'generaltranslation/internal';
 import { PACKAGE_NAME } from './constants';
@@ -35,3 +36,34 @@ export const ssrUnsupportedWarning = createDiagnosticMessage({
   whatHappened: 'Server-side environments are not explicitly supported',
   wayOut: 'Some features may not work as expected',
 });
+
+export const overTheAirTranslationsUnavailableWarning = createDiagnosticMessage(
+  {
+    source: PACKAGE_NAME,
+    severity: 'Warning',
+    whatHappened: 'Over-the-air translations are off',
+    why: 'they need projectId, loadTranslations, a cacheUrl that is not null, and a native build of this gt-react-native version',
+    wayOut: 'The app uses its bundled translations',
+  }
+);
+
+export const noPublishedTranslationsWarning = (url: string) =>
+  createDiagnosticMessage({
+    source: PACKAGE_NAME,
+    severity: 'Warning',
+    whatHappened:
+      'The CDN has no published translations for over-the-air updates',
+    fix: 'Enable the CDN for the project and publish its translations',
+    wayOut: 'The app keeps its current translations',
+    details: url,
+  });
+
+export const overTheAirTranslationsFailedWarning = (error: unknown) =>
+  createDiagnosticMessage({
+    source: PACKAGE_NAME,
+    severity: 'Warning',
+    whatHappened: 'Over-the-air translations could not be updated',
+    wayOut:
+      'The app keeps its current translations and tries again on the next launch',
+    details: formatDiagnosticErrorDetails(error),
+  });

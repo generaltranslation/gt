@@ -32,46 +32,33 @@ export type CreateRemoteTranslationLoaderParams = {
 export function createRemoteTranslationLoader(
   params: CreateRemoteTranslationLoaderParams
 ): TranslationsLoader {
-  // Get url
-  const unlocalizedUrl = generateUrl(params);
-
-  // define loader function (error handled by wrapper)
-  const loader: TranslationsLoader = async (locale: string) => {
-    // Standardize locale
-    locale = standardizeLocale(
-      resolveCanonicalLocale(locale, params.customMapping)
-    );
-    const url = unlocalizedUrl.replace('[locale]', locale);
+  return async (locale: string) => {
+    const url = getRemoteTranslationsUrl(params, locale);
     const response = await fetch(url);
     if (!response.ok) {
       throw new Error(`Failed to load translations from ${url}`);
     }
     return (await response.json()) as Record<string, Translation>;
   };
-
-  return loader;
 }
 
-// ===== HELPER FUNCTIONS ===== //
-
 /**
- * Generate a URL for a translations file
+ * The URL of a locale's translations file in a remote store (CDN or other)
  */
-function generateUrl(params: CreateRemoteTranslationLoaderParams): string {
-  const {
+export function getRemoteTranslationsUrl(
+  {
     cacheUrl = defaultCacheUrl,
     projectId,
     _versionId,
     _branchId,
-  } = params;
-
-  // Generate version id segment and branch id query
+    customMapping,
+  }: CreateRemoteTranslationLoaderParams,
+  locale: string
+): string {
+  const canonicalLocale = standardizeLocale(
+    resolveCanonicalLocale(locale, customMapping)
+  );
   const versionIdSegment = _versionId ? `/${_versionId}` : '';
   const branchIdQuery = _branchId ? `?branchId=${_branchId}` : '';
-
-  // Generate URL
-  const url =
-    `${cacheUrl}/${projectId}/[locale]` + versionIdSegment + branchIdQuery;
-
-  return url;
+  return `${cacheUrl}/${projectId}/${canonicalLocale}${versionIdSegment}${branchIdQuery}`;
 }

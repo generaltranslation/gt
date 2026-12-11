@@ -53,5 +53,6 @@ export { createConditionStoreSingleton } from './condition-store/createCondition
 export { createGlobalSingleton } from './globals/createGlobalSingleton';
 export type { GlobalSingleton } from './globals/createGlobalSingleton';
 export { getRuntimeEnvironment } from './utils/getRuntimeEnvironment';
+export { getRemoteTranslationsUrl } from './i18n-cache/translations-manager/translations-loaders/createRemoteTranslationLoader';
 export { hashMessage } from './utils/hashMessage';
 export { getCookieValue, parseAcceptLanguage } from './utils/request';

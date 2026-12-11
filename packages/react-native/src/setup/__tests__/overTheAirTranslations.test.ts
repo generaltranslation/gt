@@ -1,0 +1,320 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReactInitializeGTParams } from '@generaltranslation/react-core/pure';
+import { stableStringify } from 'generaltranslation/internal';
+import type { Spec } from '../../NativeGtReactNative';
+import { noPublishedTranslationsWarning } from '../../errors-dir/warnings';
+import { withOverTheAirTranslations } from '../overTheAirTranslations';
+
+const native = vi.hoisted(() => ({
+  module: null as Partial<Spec> | null,
+  readFile: vi.fn(),
+  writeFile: vi.fn(),
+}));
+
+vi.mock('../../NativeGtReactNative', () => ({
+  get GtReactNative() {
+    return native.module;
+  },
+}));
+
+const url = 'https://cache.example.com/project-1/fr-FR?branchId=b1';
+const name = 'v1-fr.json';
+const bundled = { a: 'Bonjour', b: { t: 'b', c: 'Salut' } };
+const fixed = 'Bonsoir';
+const kept = { a: [stableStringify('Bonjour'), fixed] };
+const empty = noPublishedTranslationsWarning(url);
+
+function stored(
+  overrides: Record<string, [string, unknown]>,
+  file: { url?: string; versionId?: string | null } = {}
+) {
+  return JSON.stringify({
+    url: file.url ?? url,
+    versionId: file.versionId === undefined ? 'v1' : file.versionId,
+    etag: 'W/"1"',
+    overrides,
+  });
+}
+
+const appliedFile = stored({ a: [stableStringify('Bonjour'), fixed] });
+const staleFile = stored({ a: [stableStringify('Salut'), fixed] });
+
+function response(status: number, body?: unknown, etag?: string) {
+  return {
+    status,
+    ok: status >= 200 && status < 300,
+    headers: new Headers(etag ? { ETag: etag } : undefined),
+    json: async () => body,
+  };
+}
+
+function setup(config: Partial<ReactInitializeGTParams> = {}) {
+  return withOverTheAirTranslations({
+    defaultLocale: 'en',
+    locales: ['en', 'fr'],
+    projectId: 'project-1',
+    cacheUrl: 'https://cache.example.com',
+    customMapping: { fr: { code: 'fr-FR' } },
+    _branchId: 'b1',
+    _versionId: 'v1',
+    loadTranslations: async () => bundled,
+    ...config,
+  });
+}
+
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+describe('withOverTheAirTranslations', () => {
+  const fetch = vi.fn();
+
+  beforeEach(() => {
+    native.module = { readFile: native.readFile, writeFile: native.writeFile };
+    native.readFile.mockReset().mockReturnValue(null);
+    native.writeFile.mockReset().mockResolvedValue(undefined);
+    fetch.mockReset().mockResolvedValue(response(304));
+    vi.stubGlobal('fetch', fetch);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    [
+      'uses the bundled translations without a stored file',
+      null,
+      {},
+      bundled,
+      undefined,
+    ],
+    [
+      'applies a stored translation whose bundled translation is unchanged',
+      appliedFile,
+      {},
+      { ...bundled, a: fixed },
+      { headers: { 'If-None-Match': 'W/"1"' } },
+    ],
+    [
+      'skips a stored translation whose bundled translation changed, then downloads in full',
+      staleFile,
+      {},
+      bundled,
+      undefined,
+    ],
+    [
+      'downloads in full after the bundle version changes',
+      stored(kept, { versionId: 'v0' }),
+      {},
+      { ...bundled, a: fixed },
+      undefined,
+    ],
+    [
+      'downloads in full without a bundle version',
+      stored(kept, { versionId: null }),
+      { _versionId: undefined },
+      { ...bundled, a: fixed },
+      undefined,
+    ],
+    [
+      'ignores a file stored for another URL',
+      stored(kept, { url: 'https://cache.example.com/project-2/fr-FR' }),
+      {},
+      bundled,
+      undefined,
+    ],
+    ['ignores an unreadable file', '{', {}, bundled, undefined],
+  ])('%s', async (_name, file, config, expected, request) => {
+    native.readFile.mockReturnValue(file);
+
+    await expect(setup(config).loadTranslations!('fr')).resolves.toEqual(
+      expected
+    );
+    expect(native.readFile).toHaveBeenCalledWith(name);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(url, request);
+  });
+
+  it('returns before the download settles', async () => {
+    fetch.mockReturnValue(new Promise(() => {}));
+
+    await expect(
+      Promise.race([
+        setup().loadTranslations!('fr'),
+        settle().then(() => 'blocked'),
+      ])
+    ).resolves.toEqual(bundled);
+  });
+
+  it.each([
+    ['a 304', appliedFile, () => response(304), undefined, undefined],
+    [
+      'going offline',
+      appliedFile,
+      () => Promise.reject(new TypeError('Network request failed')),
+      undefined,
+      undefined,
+    ],
+    [
+      'an HTTP error',
+      appliedFile,
+      () => response(500),
+      undefined,
+      expect.stringContaining('HTTP 500'),
+    ],
+    [
+      'an empty download',
+      appliedFile,
+      () => response(200, {}, 'W/"2"'),
+      undefined,
+      empty,
+    ],
+    [
+      'an array download',
+      appliedFile,
+      () => response(200, ['x'], 'W/"2"'),
+      undefined,
+      empty,
+    ],
+    [
+      'a string download',
+      appliedFile,
+      () => response(200, 'x', 'W/"2"'),
+      undefined,
+      empty,
+    ],
+    [
+      'a null download',
+      appliedFile,
+      () => response(200, null, 'W/"2"'),
+      undefined,
+      empty,
+    ],
+    [
+      'an unchanged download',
+      appliedFile,
+      () => response(200, { a: fixed, b: bundled.b }, 'W/"1"'),
+      undefined,
+      undefined,
+    ],
+    [
+      'a download, storing only bundled keys whose translation differs',
+      appliedFile,
+      () =>
+        response(
+          200,
+          { a: fixed, b: { c: 'Salut', t: 'b' }, unbundled: 'Nouveau' },
+          'W/"2"'
+        ),
+      kept,
+      undefined,
+    ],
+    [
+      'a download without a stored key, keeping that key',
+      appliedFile,
+      () => response(200, { b: bundled.b }, 'W/"2"'),
+      kept,
+      undefined,
+    ],
+    [
+      'a download that reverts a stored key to its bundled translation',
+      appliedFile,
+      () => response(200, { a: 'Bonjour' }, 'W/"2"'),
+      {},
+      undefined,
+    ],
+    [
+      'a download, dropping a stored key whose bundled translation changed',
+      staleFile,
+      () => response(200, { b: bundled.b }, 'W/"2"'),
+      {},
+      undefined,
+    ],
+    [
+      'a download, recording the new bundle version',
+      stored(kept, { versionId: 'v0' }),
+      () => response(200, { a: fixed }, 'W/"2"'),
+      kept,
+      undefined,
+    ],
+  ])('after %s', async (_name, file, result, overrides, warning) => {
+    native.readFile.mockReturnValue(file);
+    fetch.mockImplementation(result);
+
+    await setup().loadTranslations!('fr');
+    await settle();
+
+    expect(native.writeFile.mock.calls).toEqual(
+      overrides
+        ? [
+            [
+              name,
+              JSON.stringify({
+                url,
+                versionId: 'v1',
+                etag: 'W/"2"',
+                overrides,
+              }),
+            ],
+          ]
+        : []
+    );
+    expect(vi.mocked(console.warn).mock.calls).toEqual(
+      warning ? [[warning]] : []
+    );
+  });
+
+  it('warns when the file cannot be written', async () => {
+    fetch.mockResolvedValue(response(200, { a: fixed }, 'W/"2"'));
+    native.writeFile.mockRejectedValue(new Error('disk full'));
+
+    await setup().loadTranslations!('fr');
+    await settle();
+
+    expect(console.warn).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('disk full')
+    );
+  });
+
+  it('loads and downloads each locale once per launch, retrying a failed bundled load', async () => {
+    const loadTranslations = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('bundle missing'))
+      .mockResolvedValue(bundled);
+    const { loadTranslations: load } = setup({ loadTranslations });
+
+    await expect(load!('fr')).rejects.toThrow('bundle missing');
+    expect(load!('fr')).toBe(load!('fr'));
+    await load!('fr');
+
+    expect(loadTranslations).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['on web', null, {}, false],
+    ['without projectId', undefined, { projectId: undefined }, true],
+    [
+      'without loadTranslations',
+      undefined,
+      { loadTranslations: undefined },
+      true,
+    ],
+    ['with a null cacheUrl', undefined, { cacheUrl: null }, true],
+    ['on a native build without file storage', {}, {}, true],
+  ])(
+    'leaves the config unchanged %s',
+    (_name, nativeModule, config: Partial<ReactInitializeGTParams>, warns) => {
+      if (nativeModule !== undefined) native.module = nativeModule;
+      const params = {
+        defaultLocale: 'en',
+        projectId: 'project-1',
+        loadTranslations: async () => bundled,
+        ...config,
+      };
+
+      expect(withOverTheAirTranslations(params)).toBe(params);
+      expect(console.warn).toHaveBeenCalledTimes(warns ? 1 : 0);
+    }
+  );
+});

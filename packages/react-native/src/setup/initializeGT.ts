@@ -1,8 +1,24 @@
-import type { ReactInitializeGTParams } from '@generaltranslation/react-core/pure';
+import {
+  internalInitializeGTSRA,
+  type ReactInitializeGTParams,
+} from '@generaltranslation/react-core/pure';
+import { withOverTheAirTranslations } from './overTheAirTranslations';
 
-export type InitializeGTParams = ReactInitializeGTParams;
+export type InitializeGTParams = ReactInitializeGTParams & {
+  /**
+   * On iOS and Android, keeps the bundled translations from loadTranslations
+   * and downloads the latest published translations in the background, using
+   * them from the next launch. Requires projectId; with _versionId, unchanged
+   * translations cost a 304 instead of a full download.
+   */
+  overTheAirTranslations?: boolean;
+};
 
-// Server-render initialization is identical to react-core's shared implementation
-// (there is no native-specific setup here), so re-export it directly instead of
-// maintaining a byte-for-byte copy.
-export { internalInitializeGTSRA as initializeGT } from '@generaltranslation/react-core/pure';
+export function initializeGT({
+  overTheAirTranslations,
+  ...config
+}: InitializeGTParams): void {
+  internalInitializeGTSRA(
+    overTheAirTranslations ? withOverTheAirTranslations(config) : config
+  );
+}

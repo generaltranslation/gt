@@ -1,6 +1,29 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getTranslationsSnapshot } from '@generaltranslation/react-core/pure';
+import {
+  getTranslationsSnapshot,
+  internalInitializeGTSRA,
+} from '@generaltranslation/react-core/pure';
 import { initializeGT } from '../initializeGT';
+
+const overTheAir = vi.hoisted(() => ({ loadTranslations: async () => ({}) }));
+
+vi.mock('@generaltranslation/react-core/pure', async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import('@generaltranslation/react-core/pure')
+    >();
+  return {
+    ...actual,
+    internalInitializeGTSRA: vi.fn(actual.internalInitializeGTSRA),
+  };
+});
+
+vi.mock('../overTheAirTranslations', () => ({
+  withOverTheAirTranslations: (config: object) => ({
+    ...config,
+    loadTranslations: overTheAir.loadTranslations,
+  }),
+}));
 
 describe('initializeGT', () => {
   afterEach(() => {
@@ -24,4 +47,20 @@ describe('initializeGT', () => {
     });
     expect(loadTranslations).toHaveBeenCalledWith('es');
   });
+
+  it.each([
+    [true, overTheAir.loadTranslations],
+    [false, undefined],
+  ])(
+    'installs the over-the-air loader only when enabled (%s)',
+    (overTheAirTranslations, loadTranslations) => {
+      const config = { defaultLocale: 'en', projectId: 'project-1' };
+
+      initializeGT({ ...config, overTheAirTranslations });
+
+      expect(vi.mocked(internalInitializeGTSRA)).toHaveBeenLastCalledWith(
+        loadTranslations ? { ...config, loadTranslations } : config
+      );
+    }
+  );
 });

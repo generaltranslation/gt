@@ -2,6 +2,7 @@
 
 @implementation GtReactNative {
   NSUserDefaults *_defaults;
+  NSURL *_directory;
 }
 
 RCT_EXPORT_MODULE();
@@ -10,8 +11,40 @@ RCT_EXPORT_MODULE();
 {
   if ((self = [super init])) {
     _defaults = [NSUserDefaults standardUserDefaults];
+    _directory = [[NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory
+                                                       inDomains:NSUserDomainMask].firstObject
+                  URLByAppendingPathComponent:@"gt-react-native"
+                                  isDirectory:YES];
   }
   return self;
+}
+
+RCT_EXPORT_SYNCHRONOUS_TYPED_METHOD(NSString *, readFile:(NSString *)name)
+{
+  return [NSString stringWithContentsOfURL:[_directory URLByAppendingPathComponent:name]
+                                  encoding:NSUTF8StringEncoding
+                                     error:nil];
+}
+
+RCT_EXPORT_METHOD(writeFile:(NSString *)name
+                  contents:(NSString *)contents
+                  resolve:(RCTPromiseResolveBlock)resolve
+                  reject:(RCTPromiseRejectBlock)reject)
+{
+  NSError *error = nil;
+  if ([NSFileManager.defaultManager createDirectoryAtURL:_directory
+                             withIntermediateDirectories:YES
+                                              attributes:nil
+                                                   error:&error] &&
+      [_directory setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:&error] &&
+      [contents writeToURL:[_directory URLByAppendingPathComponent:name]
+                atomically:YES
+                  encoding:NSUTF8StringEncoding
+                     error:&error]) {
+    resolve(nil);
+  } else {
+    reject(@"E_GT_WRITE_FILE", error.localizedDescription, error);
+  }
 }
 
 // Internal implementation methods

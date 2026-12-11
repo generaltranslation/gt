@@ -1,5 +1,6 @@
 package com.gtreactnative
 
+import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.WritableArray
 import com.facebook.react.module.annotations.ReactModule
@@ -26,5 +27,13 @@ class GtReactNativeModule(reactContext: ReactApplicationContext) :
 
   override fun nativeStoreSet(key: String, value: String) {
     GtReactNativeModuleImpl.nativeStoreSet(reactApplicationContext, key, value)
+  }
+
+  override fun readFile(name: String): String? {
+    return GtReactNativeModuleImpl.readFile(reactApplicationContext, name)
+  }
+
+  override fun writeFile(name: String, contents: String, promise: Promise) {
+    GtReactNativeModuleImpl.writeFile(reactApplicationContext, name, contents, promise)
   }
 }
