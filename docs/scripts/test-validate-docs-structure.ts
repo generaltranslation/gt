@@ -52,9 +52,45 @@ console.log('\nDocumentation structure validator\n');
 
 const repositoryFiles = collectDocsFiles(DOCS_ROOT);
 
+const editions = new Map([
+  [
+    'editions.json',
+    JSON.stringify({
+      v11: { status: 'stable', sections: { react: 'gt-react 11.x' } },
+    }),
+  ],
+  ['meta.json', JSON.stringify({ pages: ['./react'] })],
+  [
+    'react/meta.json',
+    JSON.stringify({ title: 'React', root: true, pages: ['./v11'] }),
+  ],
+  [
+    'react/v11/meta.json',
+    JSON.stringify({ title: 'v11', root: 'version', pages: ['./overview'] }),
+  ],
+  ['react/v11/overview.mdx', '---\ntitle: Overview\n---\n'],
+]);
+assertEqual(
+  validateDocsStructure(editions).length,
+  0,
+  'accepts a version root'
+);
+const missingRoot = replaceMeta(editions, 'react/v11/meta.json', (meta) => {
+  meta.root = true;
+});
+assertEqual(
+  hasFinding(
+    validateDocsStructure(missingRoot),
+    'react/v11/meta.json',
+    'version'
+  ),
+  true,
+  'requires an edition root'
+);
+
 const staleEntry = replaceMeta(
   repositoryFiles,
-  'node/guides/meta.json',
+  'node/v11/guides/meta.json',
   (meta) => {
     (meta.pages as string[]).push('./missing-page');
   }
@@ -62,7 +98,7 @@ const staleEntry = replaceMeta(
 assertEqual(
   hasFinding(
     validateDocsStructure(staleEntry),
-    'node/guides/meta.json',
+    'node/v11/guides/meta.json',
     'Pages entry "./missing-page" does not resolve'
   ),
   true,
@@ -70,11 +106,11 @@ assertEqual(
 );
 
 const unlistedPage = new Map(repositoryFiles);
-unlistedPage.set('node/guides/unlisted.mdx', '');
+unlistedPage.set('node/v11/guides/unlisted.mdx', '');
 assertEqual(
   hasFinding(
     validateDocsStructure(unlistedPage),
-    'node/guides/meta.json',
+    'node/v11/guides/meta.json',
     'Navigable child "./unlisted" is missing from pages'
   ),
   true,
@@ -91,7 +127,7 @@ assertEqual(
   'accepts the generated OpenAPI reference entry'
 );
 
-const frontmatterPath = 'node/guides/frontmatter.mdx';
+const frontmatterPath = 'node/v11/guides/frontmatter.mdx';
 for (const [frontmatter, message] of [
   ['title: "Unclosed', 'Frontmatter must be valid YAML'],
   [
@@ -105,7 +141,7 @@ for (const [frontmatter, message] of [
 ] as const) {
   const withFrontmatter = replaceMeta(
     repositoryFiles,
-    'node/guides/meta.json',
+    'node/v11/guides/meta.json',
     (meta) => {
       (meta.pages as string[]).push('./frontmatter');
     }

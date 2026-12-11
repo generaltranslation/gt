@@ -3,5 +3,7 @@
   "icon": "Vue",
   "root": true,
   "description": "gt-vue",
-  "pages": ["./quickstart", "./guides", "./reference"]
+  "pages": [
+    "./v11"
+  ]
 }

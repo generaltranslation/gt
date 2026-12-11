@@ -3,5 +3,7 @@
   "icon": "Terminal",
   "root": true,
   "description": "gt",
-  "pages": ["./quickstart", "./guides", "./reference"]
+  "pages": [
+    "./v11"
+  ]
 }

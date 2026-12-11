@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve, sep, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
+import { parseEditions } from './editions.ts';
 
 const DOCS_ROOT = resolve(import.meta.dirname, '..', 'en-US');
 
@@ -131,6 +132,11 @@ export function validateDocsStructure(
     findings.push({ file, message });
   }
 
+  const editions = parseEditions(files.get('editions.json') ?? '{}');
+  for (const root of editions.roots) {
+    if (!files.has(metadataPath(root)))
+      addFinding('editions.json', `Missing ${root}/meta.json.`);
+  }
   for (const metaPath of metaPaths) {
     let parsed: unknown;
     try {
@@ -167,8 +173,21 @@ export function validateDocsStructure(
     if (parsed.icon !== undefined && typeof parsed.icon !== 'string') {
       addFinding(metaPath, 'Metadata icon must be a string.');
     }
-    if (parsed.root !== undefined && typeof parsed.root !== 'boolean') {
-      addFinding(metaPath, 'Metadata root must be a boolean.');
+    const directory = metadataDirectory(metaPath);
+    if (editions.roots.has(directory)) {
+      if (parsed.root !== 'version')
+        addFinding(metaPath, 'Edition metadata must have root "version".');
+    } else if (parsed.root !== undefined && typeof parsed.root !== 'boolean') {
+      addFinding(metaPath, 'Only editions.json roots may use root "version".');
+    }
+    if (editions.sections.has(directory)) {
+      for (const child of findImmediateNavigableChildren(files, metaPath)) {
+        if (!editions.roots.has(posix.join(directory, child)))
+          addFinding(
+            metaPath,
+            `Undeclared edition or unversioned child: ${child}.`
+          );
+      }
     }
     if (
       parsed.defaultOpen !== undefined &&
@@ -183,6 +202,19 @@ export function validateDocsStructure(
       continue;
     }
 
+    if (
+      parsed.root === 'version' &&
+      !pages.some(
+        (page) =>
+          page.startsWith('./') &&
+          files.has(resolveEntryBase(metaPath, page) + '.mdx')
+      )
+    ) {
+      addFinding(
+        metaPath,
+        'Edition navigation needs a direct entry page for the version switcher.'
+      );
+    }
     const seenPages = new Set<string>();
     for (const page of pages) {
       if (seenPages.has(page)) {

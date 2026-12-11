@@ -305,7 +305,7 @@ A `meta.json` supports these keys:
   - **On subsection folders** (`guides`, `reference`, `commands`, …) it is a one-line summary of the folder ending with a period, like every description (these folders have no landing page, so it is not rendered as page content). The short tab subtitles on section roots above are the only `description` values that omit the period.
 - `pages` — the ordered list of entries; **this array is the source of truth for page order**.
 - `icon` — a named icon token (e.g. `Terminal`, `React`, `Python`, `Globe`) shown next to the section in the nav. Set it only on the top-level section roots.
-- `root` — set `"root": true` on the eight top-level sections only; it marks the folder as a navigable section root.
+- `root` — set `"root": true` on the eight top-level sections and `"root": "version"` on SDK edition folders (see [SDK editions](CONTRIBUTING.md#sdk-editions)).
 - `defaultOpen` — optional flag controlling whether the folder starts expanded in the sidebar.
 
 Entries in `pages` take three forms:

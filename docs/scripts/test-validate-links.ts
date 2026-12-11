@@ -439,6 +439,38 @@ description: A test
       7,
       'Reports a related link at its own frontmatter line'
     );
+    const root = join(TEST_DIR, 'docs', 'en-US');
+    for (const edition of ['v11', 'v12']) {
+      mkdirSync(join(root, 'react', edition), { recursive: true });
+      writeFileSync(join(root, 'react', edition, 'overview.mdx'), '# Overview');
+    }
+    writeFileSync(
+      join(root, 'editions.json'),
+      JSON.stringify({
+        v11: { status: 'stable', sections: { react: 'gt-react 11.x' } },
+        v12: { status: 'preview', sections: { react: 'gt-react 12.x' } },
+      })
+    );
+    writeFileSync(
+      join(root, 'react', 'v12', 'links.mdx'),
+      [
+        '[same](/docs/react/v12/overview)',
+        '[other](/es/docs/react/v11/overview)',
+        '[floating](/docs/react/overview)',
+        '[index](/docs/react/v12/llms.txt)',
+      ].join('\n')
+    );
+    writeFileSync(join(root, 'hub.mdx'), '[stable](/docs/react/overview)');
+    assertEqual(
+      validateContent(TEST_DIR)
+        .errors.filter(
+          (e) => e.file.endsWith('links.mdx') || e.file.endsWith('hub.mdx')
+        )
+        .map((e) => e.link)
+        .join(','),
+      '/es/docs/react/v11/overview,/docs/react/overview',
+      'shared links follow stable; versioned pages must pin their own edition'
+    );
   } finally {
     cleanupTestFixtures();
   }

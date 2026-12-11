@@ -21,6 +21,7 @@ import { fromMarkdown } from 'mdast-util-from-markdown';
 import { mdxFromMarkdown } from 'mdast-util-mdx';
 import { mdxjs } from 'micromark-extension-mdxjs';
 import { visit } from 'unist-util-visit';
+import { parseEditions } from './editions.ts';
 import GithubSlugger from 'github-slugger';
 import { LineCounter, isScalar, isSeq, parseDocument } from 'yaml';
 
@@ -247,6 +248,10 @@ function buildFileIndex(root: string): FileIndex {
         parseError = error instanceof Error ? error.message : String(error);
       }
 
+      if (fileIndex.has(urlPath))
+        throw new Error(
+          `Duplicate route ${urlPath}: ${fileIndex.get(urlPath)?.relPath} and ${relPath}`
+        );
       fileIndex.set(urlPath, { absPath, relPath, headings, parseError });
 
       if (VERBOSE) {
@@ -439,9 +444,17 @@ function validateLinks(
   relPath: string,
   links: ExtractedLink[],
   fileIndex: FileIndex,
+  editions: ReturnType<typeof parseEditions> | undefined,
   currentFile?: FileInfo
 ): LinkError[] {
   const errors: LinkError[] = [];
+  const source = filePathToUrlPath(relPath).slice('/docs/'.length);
+  const sourceRoot =
+    editions &&
+    [...editions.roots].find(
+      (root) => source.startsWith(root + '/') || source === root
+    );
+  const edition = sourceRoot?.split('/').at(-1);
 
   for (const { link, line, column } of links) {
     // Split into path and fragment
@@ -479,6 +492,32 @@ function validateLinks(
       });
       continue;
     }
+    let targetPath = stripLocale(pathPart);
+    const section =
+      editions &&
+      [...editions.sections].find((s) =>
+        targetPath.startsWith('/docs/' + s + '/')
+      );
+    if (editions && section) {
+      const prefix = '/docs/' + section + '/';
+      const suffix = targetPath.slice(prefix.length);
+      const id = suffix.split('/')[0];
+      if (edition && edition !== id) {
+        errors.push({
+          file: relPath,
+          line,
+          column,
+          link,
+          reason: `SDK links from ${edition} must target the same edition.`,
+        });
+        continue;
+      }
+      if (editions.roots.has(section + '/' + id)) {
+        if (suffix === id + '/llms.txt') continue;
+      } else if (!isGeneratedMachineRoute(pathPart)) {
+        targetPath = prefix + editions.stable + '/' + suffix;
+      }
+    }
     if (isGeneratedMachineRoute(pathPart)) continue;
     if (isMachineRouteCandidate(pathPart)) {
       errors.push({
@@ -493,7 +532,7 @@ function validateLinks(
     if (isGeneratedDocPage(pathPart)) continue;
 
     // Resolve the path
-    const target = resolveLink(pathPart, fileIndex);
+    const target = resolveLink(targetPath, fileIndex);
     if (!target) {
       // Check if it's a known non-MDX route (e.g. /pricing, /dashboard)
       // We only validate links that point into our content dirs
@@ -538,6 +577,10 @@ export function validateContent(root: string): {
   errors: LinkError[];
 } {
   const fileIndex = buildFileIndex(root);
+  const manifest = join(root, 'docs/en-US/editions.json');
+  const editions = existsSync(manifest)
+    ? parseEditions(readFileSync(manifest, 'utf8'))
+    : undefined;
   const errors = [...fileIndex.values()].flatMap((info) => {
     if (info.parseError !== undefined) {
       return [
@@ -551,7 +594,7 @@ export function validateContent(root: string): {
       ];
     }
     const links = extractLinks(readFileSync(info.absPath, 'utf-8'));
-    return validateLinks(info.relPath, links, fileIndex, info);
+    return validateLinks(info.relPath, links, fileIndex, editions, info);
   });
 
   for (const dir of CONTENT_DIRS) {
@@ -559,7 +602,7 @@ export function validateContent(root: string): {
     for (const absPath of findFiles(join(root, dir), isMeta)) {
       const relPath = relative(root, absPath).split(sep).join('/');
       const links = extractSidebarLinks(readFileSync(absPath, 'utf-8'));
-      errors.push(...validateLinks(relPath, links, fileIndex));
+      errors.push(...validateLinks(relPath, links, fileIndex, editions));
     }
   }
   return { fileCount: fileIndex.size, errors };

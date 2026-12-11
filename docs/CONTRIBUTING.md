@@ -38,6 +38,14 @@ CI runs `test` and `typecheck` in `.github/workflows/ci.yml` and `validate` in `
 
 Commit English source content only. The site build generates translations and the API reference pages under `en-US/platform/openapi/reference/`.
 
+## SDK editions
+
+[editions.json](en-US/editions.json) names the package lines covered by each SDK edition. The edition is not necessarily the package major. Keep exactly one edition `stable`: unversioned SDK links from shared pages follow it. The Git branch does not select the stable edition.
+
+- Put SDK pages under their section's edition folder. Pin links to other SDK pages to the same edition, including cards and related links (for example, `/docs/react/v11/reference/hooks/use-gt`). Link shared pages normally. Keep install commands on the documented package line.
+- To publish a preview, register only sections with real pages, list the new folder in its parent's `meta.json` and give the folder `"root": "version"`. List an overview or quickstart first. Keep matching pages at the same relative file path so readers can switch editions. Missing pages do not inherit content from another edition.
+- To promote a release, change the statuses to `stable` and `archived` without moving files. Review shared examples and agent instructions against the new stable packages. Limit archived changes to important corrections.
+
 ## MDX formatting conventions
 
 - All content files use `.mdx` (Markdown with JSX support).
