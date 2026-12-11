@@ -353,7 +353,7 @@ export class ExtractionCache {
     // A scan may read other files, whose record needs the file set as it was before the scan.
     if (stale.length) {
       this.project();
-      this.fileSet();
+      this.fileSet()?.startScans();
     }
     const results = await scan(stale);
     for (const result of results) {
