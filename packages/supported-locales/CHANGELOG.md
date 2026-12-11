@@ -1,5 +1,19 @@
 # @generaltranslation/supported-locales
 
+## 12.0.0-samsara.17
+
+### Major Changes
+
+- d933cfb: Every General Translation package now releases under one shared version number, starting at 12.0.0. A package whose number jumps, such as `gt` from 3 to 12, has no extra changes because of the jump.
+
+### Patch Changes
+
+- Updated dependencies [57f0acb]
+- Updated dependencies [95bec0c]
+- Updated dependencies [b6ff9c3]
+- Updated dependencies [d933cfb]
+  - @generaltranslation/format@12.0.0-samsara.17
+
 ## 2.1.51
 
 ### Patch Changes
