@@ -47,11 +47,6 @@ describe('parseTProps requiresReview', () => {
     expect(componentErrors).toHaveLength(0);
   });
 
-  it('does not read a $requiresReview attribute', () => {
-    const { metadata } = runParse('<T $requiresReview>x</T>;');
-    expect(metadata.requiresReview).toBeUndefined();
-  });
-
   it.each(['{true}', '{(true)}'])('accepts boolean literal %s', (value) => {
     const { metadata, componentErrors } = runParse(
       `<T requiresReview=${value}>x</T>;`

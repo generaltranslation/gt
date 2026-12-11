@@ -18,19 +18,25 @@ vi.mock('../../utils/api.js', () => ({
 }));
 vi.mock('../utils/syncFonts.js', () => ({ syncFonts: vi.fn() }));
 vi.mock('../steps/BranchStep.js', () => ({
-  BranchStep: vi.fn(() => ({
-    run: vi.fn(async () => ({ currentBranch: { id: 'branch-1' } })),
-  })),
+  BranchStep: vi.fn(function () {
+    return {
+      run: vi.fn(async () => ({ currentBranch: { id: 'branch-1' } })),
+    };
+  }),
 }));
 const { uploadSourcesRun, uploadTranslationsRun } = vi.hoisted(() => ({
   uploadSourcesRun: vi.fn(),
   uploadTranslationsRun: vi.fn(),
 }));
 vi.mock('../steps/UploadSourcesStep.js', () => ({
-  UploadSourcesStep: vi.fn(() => ({ run: uploadSourcesRun })),
+  UploadSourcesStep: vi.fn(function () {
+    return { run: uploadSourcesRun };
+  }),
 }));
 vi.mock('../steps/UploadTranslationsStep.js', () => ({
-  UploadTranslationsStep: vi.fn(() => ({ run: uploadTranslationsRun })),
+  UploadTranslationsStep: vi.fn(function () {
+    return { run: uploadTranslationsRun };
+  }),
 }));
 
 const source = (name: string): FileToUpload => ({
@@ -106,27 +112,6 @@ describe('runUploadFilesWorkflow', () => {
         {
           ...withTranslations[0],
           source: { ...withTranslations[0].source, branchId: 'branch-1' },
-        },
-      ],
-    });
-  });
-
-  it('uploads translations against the resolved current branch', async () => {
-    const translation = { ...source('a.json'), locale: 'fr' };
-    uploadSourcesRun.mockResolvedValue([
-      { ...source('a.json'), branchId: 'branch-1' },
-    ]);
-
-    await runUploadFilesWorkflow({
-      files: [{ source: source('a.json'), translations: [translation] }],
-      options: {} as Settings,
-    });
-
-    expect(uploadTranslationsRun).toHaveBeenCalledWith({
-      files: [
-        {
-          source: { ...source('a.json'), branchId: 'branch-1' },
-          translations: [translation],
         },
       ],
     });

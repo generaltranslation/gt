@@ -1,0 +1,10 @@
+{
+  "title": "TanStack Start",
+  "description": "Explore the TanStack Start-specific setup, locale routing, and isomorphic runtime APIs for General Translation.",
+  "pages": [
+    "./index",
+    "./setup",
+    "./using-server-functions",
+    "./reference"
+  ]
+}

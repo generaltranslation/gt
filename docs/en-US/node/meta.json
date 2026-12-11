@@ -1,0 +1,7 @@
+{
+  "title": "Node",
+  "icon": "Nodejs",
+  "root": true,
+  "description": "gt-node",
+  "pages": ["./quickstart", "./guides", "./reference"]
+}

@@ -143,7 +143,8 @@ export function parseDateTimeSkeletonOptions(
       // `J` is the locale's hour without AM or PM, and `C` its hour with the
       // day period it prefers.
       default:
-        throw ICU_ONLY_FIELDS.includes(field[0])
+        // A field is one or more of the same letter.
+        throw ICU_ONLY_FIELDS.includes(field[0]!)
           ? unsupported(field, 'date/time')
           : new SyntaxError(createInvalidDateTimeFieldError(field));
     }

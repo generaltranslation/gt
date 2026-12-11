@@ -56,20 +56,17 @@ export function nodeToStrings(node: StringNode | null): string[] {
  * @example cartesianProduct([["Hello "], ["day", "night"]]) → ["Hello day", "Hello night"]
  */
 function cartesianProduct(arrays: string[][]): string[] {
-  if (arrays.length === 0) {
+  const [first, ...rest] = arrays;
+  if (!first) {
     return [];
   }
 
-  if (arrays.length === 1) {
-    return arrays[0];
-  }
+  let result = first;
 
-  let result = arrays[0];
-
-  for (let i = 1; i < arrays.length; i++) {
+  for (const array of rest) {
     const newResult: string[] = [];
     for (const prev of result) {
-      for (const curr of arrays[i]) {
+      for (const curr of array) {
         newResult.push(prev + curr);
       }
     }

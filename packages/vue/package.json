@@ -1,6 +1,6 @@
 {
   "name": "gt-vue",
-  "version": "1.0.0-samsara.8",
+  "version": "12.0.0-samsara.17",
   "description": "A lightweight Vue internationalization library for General Translation.",
   "main": "dist/index.cjs",
   "module": "dist/index.mjs",
@@ -45,12 +45,12 @@
   "devDependencies": {
     "@generaltranslation/react-core": "workspace:*",
     "@types/node": "catalog:",
-    "@types/react": "19.1.15",
-    "react": "19.1.1",
+    "@types/react": "19.3.3",
+    "react": "19.3.1",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
-    "vue": "^3.5.0"
+    "vue": "^3.5.46"
   },
   "exports": {
     ".": {

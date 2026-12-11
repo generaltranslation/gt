@@ -604,6 +604,17 @@ export const { a } = await import(\`./a.js\`);`,
       ).toEqual(['Save', "it's"]);
     });
 
+    it('reads no literal from a quote a backslash escapes', () => {
+      expect(
+        findMessageReaders(
+          `p('it\\'s \\'a\\' \\\\');q("say \\"hi\\" \\\\\\"");r\`a\\\`b\${c}\``
+        )
+      ).toEqual({
+        texts: new Set(["it's 'a' \\", 'say "hi" \\"']),
+        heads: new Set(['a`b']),
+      });
+    });
+
     it.each([
       ['a name in any script', 'props.译`Hi ${x}`'],
       ['a property named like a keyword', 'a.return`Hi ${x}`'],
@@ -1128,6 +1139,11 @@ export const { a } = await import(\`./a.js\`);`,
         'as Rolldown prints it',
         `lazy(() => loadChunk(() => __vitePreload(() => import("./Home-!~{001}~.js"), __VITE_PRELOAD__), "${P}"))`,
         `lazy(() => loadChunk(() => import("./Home-!~{001}~.js"), "${P}", __vitePreload, __VITE_PRELOAD__))`,
+      ],
+      [
+        'as Rolldown 1.3 prints it, with a marker of its own per import',
+        `lazy(() => loadChunk(() => __vitePreload(() => import("./Home-!~{001}~.js"), __VITE_PRELOAD__1baffa130949f9ee88e5e4d4037fcb0a), "${P}"))`,
+        `lazy(() => loadChunk(() => import("./Home-!~{001}~.js"), "${P}", __vitePreload, __VITE_PRELOAD__1baffa130949f9ee88e5e4d4037fcb0a))`,
       ],
       [
         "as Vite's own transform writes it, with the importer's URL",
@@ -3944,7 +3960,7 @@ export function Locale({ children }) {
         const mapped = vite.renderChunk(RENDERED, chunk, { sourcemap: true });
         expect(mapped).toEqual({ code, map: expect.anything() });
         const { map } = mapped as { map: unknown };
-        for (const token of ['report', 'mount', 'start', 'Print']) {
+        for (const token of ['report', 'mount', 'start()', 'Print']) {
           expect(trace(map, code as string, token), token).toEqual({
             source: 'assets/index.js',
             ...locate(RENDERED, token),

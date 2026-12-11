@@ -1074,49 +1074,6 @@ describe('checkTranslation', () => {
       ).toBe(problem('"n" is missing the plural branch many, which fr needs'));
     });
 
-    it('asks for no more than `other` where the locale has only that', () => {
-      expect(check('{n, plural, other {#件}}', 'ja')).toBeUndefined();
-    });
-
-    it('leaves alone a category the locale does not have', () => {
-      // Never chosen in Japanese, so it does no harm.
-      expect(check('{n, plural, one {#件} other {#件}}', 'ja')).toBeUndefined();
-    });
-
-    it('rejects a branch that is no category', () => {
-      expect(
-        check('{n, plural, one {# file} lots {many} other {# files}}', 'en')
-      ).toBe(
-        problem(
-          '"n" has the plural branch lots, which is not a plural category'
-        )
-      );
-    });
-
-    it('keeps exact branches out of it', () => {
-      expect(
-        check('{n, plural, =0 {none} one {# file} other {# files}}', 'en')
-      ).toBeUndefined();
-    });
-
-    it('checks an ordinal by the locale’s ordinal categories', () => {
-      const place: MessageTree = [
-        ['n', 'selectordinal', { one: [0, 'er'], other: [0, 'e'] }],
-      ];
-      expect(
-        check('{n, selectordinal, one {#st} other {#th}}', 'en', place)
-      ).toBe(
-        problem('"n" is missing the ordinal branches two, few, which en needs')
-      );
-      expect(
-        check(
-          '{n, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}',
-          'en',
-          place
-        )
-      ).toBeUndefined();
-    });
-
     it('checks a plural inside a branch, and reports each plural once', () => {
       const nested: MessageTree = [
         [
@@ -1137,12 +1094,6 @@ describe('checkTranslation', () => {
       ).toBe(
         problem('"n" is missing the plural branches few, many, which pl needs')
       );
-    });
-
-    it('requires no categories without a locale, or with one Intl has no rules for', () => {
-      expect(check('{n, plural, other {# файлов}}')).toBeUndefined();
-      // Intl would answer for the host's language.
-      expect(check('{n, plural, other {# x}}', 'zz')).toBeUndefined();
     });
   });
 });

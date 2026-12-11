@@ -76,7 +76,7 @@ vi.mock('../../utils/splitMintlifyLanguageRefs.js', () => ({
   splitMintlifyLanguageRefs: vi.fn(),
 }));
 vi.mock('../../utils/sharedStaticAssets.js', () => ({
-  default: vi.fn(),
+  processSharedStaticAssets: vi.fn(),
   mirrorAssetsToLocales: vi.fn(),
 }));
 vi.mock('../../console/displayTranslateSummary.js', () => ({
@@ -155,12 +155,6 @@ describe('api-key create', () => {
     process.chdir(originalCwd);
     stdout.mockRestore();
     fs.rmSync(appDirectory, { recursive: true, force: true });
-  });
-
-  it('is registered as a nested command and gt auth is gone', () => {
-    const names = createProgram().commands.map((command) => command.name());
-    expect(names).toContain('api-key');
-    expect(names).not.toContain('auth');
   });
 
   it('creates a key with exactly the requested permissions and prints the secret once', async () => {

@@ -9,7 +9,9 @@ export function getPluralCategories(
   locale: string,
   type: Intl.PluralRuleType
 ): Intl.LDMLPluralRule[] | undefined {
+  // oxlint-disable-next-line no-restricted-properties -- a static read builds no instance
   if (!Intl.PluralRules.supportedLocalesOf(locale).length) return undefined;
+  // oxlint-disable-next-line no-restricted-properties -- the shared cache would double this entry's size, and a check builds one
   const { pluralCategories } = new Intl.PluralRules(locale, {
     type,
   }).resolvedOptions();
@@ -58,7 +60,9 @@ export function getPluralCategoryCounts(
   type: Intl.PluralRuleType,
   category: string
 ): PluralCategoryCounts | undefined {
+  // oxlint-disable-next-line no-restricted-properties -- a static read builds no instance
   if (!Intl.PluralRules.supportedLocalesOf(locale).length) return undefined;
+  // oxlint-disable-next-line no-restricted-properties -- as above; the counts found are kept below
   const rules = new Intl.PluralRules(locale, { type });
   const { locale: resolved, pluralCategories } = rules.resolvedOptions();
   const used: readonly string[] = pluralCategories;

@@ -25,7 +25,7 @@ export function sanitizeVar(string: string): string {
   // Find last special character position
   let lastSpecialIndex = -1;
   for (let i = result.length - 1; i >= 0; i--) {
-    if (specialChars.test(result[i])) {
+    if (specialChars.test(result[i]!)) {
       lastSpecialIndex = i;
       break;
     }

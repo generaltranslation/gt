@@ -26,7 +26,7 @@ vi.mock('../../condition-store/AsyncLocalConditionStore', () => ({
 }));
 
 // Each entry initializes from the plugin's config module on its own side.
-describe.sequential('ensureInitialized', () => {
+describe('ensureInitialized', () => {
   it.each([
     { side: 'server', load: () => import('../initializeGT.server') },
     { side: 'client', load: () => import('../initializeGT.client') },

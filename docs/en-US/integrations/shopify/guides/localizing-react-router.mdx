@@ -1,0 +1,373 @@
+---
+
+title: Localizing Shopify Hydrogen with React Router
+navTitle: "Localizing React Router"
+description: How to add gt-react to a Hydrogen storefront on React Router and keep Shopify's language context in step with it.
+related:
+  links:
+    - /docs/integrations/shopify/guides/localizing-nextjs
+    - /docs/integrations/shopify/guides/translating-products
+    - /docs/integrations/shopify/guides/selling-in-markets
+
+---
+
+In a React Router storefront, `gt-react` translates the copy in your code and Hydrogen talks to Shopify. Hydrogen resolves each request's locale from its URL prefix and keeps the cart and search under that prefix. The Shopify-specific work is declaring the same locales to both, and keeping your own links in the page's locale.
+
+This guide adds French and Japanese under `/fr` and `/ja` to Hydrogen's React Router template, with English unprefixed. Every step names the template file it changes; in your own app, make the same change wherever you define Hydrogen's i18n, the root loader, and your links.
+
+*Note: This guide matches `@shopify/hydrogen` 2026.10.4 on React Router 8, or on React Router 7 with `future.v8_middleware: true` in `react-router.config.ts`, as in Hydrogen's React Router template. Earlier 2026.10 releases send cart and search requests without the locale prefix; upgrade to 2026.10.4 or later.*
+
+## Before you start [#before-start]
+
+- Start from Hydrogen's React Router template, or set up Hydrogen in your React Router app with `npx @shopify/hydrogen setup`. Your root renders Hydrogen's `LocaleProvider`, and your root middleware creates the Shopify request context and runs `handleShopifyRoutes`.
+- Follow steps 1 to 3 of the [React Router Quickstart](/docs/react/react-router-quickstart): install `gt-react` and `gt`, and create `gt.config.json` and `app/loadTranslations.ts`. This guide replaces its step 4, because the locale comes from the URL instead of a cookie.
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["fr", "ja"],
+  "files": {
+    "gt": {
+      "output": "app/_gt/[locale].json"
+    }
+  }
+}
+```
+
+*Note: [`npx gt init`](/docs/cli/reference/commands/init) creates `gt.config.json`, the loader, and the translation files, but leaves the template's `app/root.tsx` unchanged. Set up the root in [Wire up the root](#root).*
+
+## Map each locale to Shopify [#shopify-locales]
+
+Map each General Translation locale to a Shopify language and country, and map Hydrogen's resolved locale back. Put both in one module:
+
+```ts title="app/lib/i18n.ts"
+import type { ShopifyLanguageCode, ShopifyLocale, ShopifyMatchedLocale } from "@shopify/hydrogen";
+import gtConfig from "../../gt.config.json";
+
+// One entry for every locale in gt.config.json.
+const SHOPIFY_LANGUAGES: Record<string, ShopifyLanguageCode> = { en: "EN", fr: "FR", ja: "JA" };
+
+// The market you sell in. Every language uses it, so switching language never changes prices.
+const COUNTRY = "US";
+
+/** The Shopify language and country for a General Translation locale. */
+export function toShopifyLocale(locale: string): ShopifyLocale {
+  return { language: SHOPIFY_LANGUAGES[locale], country: COUNTRY };
+}
+
+/** The General Translation locale for the locale Hydrogen resolved: "/fr" -> "fr", "" -> "en". */
+export function toGTLocale({ pathPrefix }: ShopifyMatchedLocale): string {
+  const segment = pathPrefix.slice(1);
+  // Hydrogen lowercases path segments, so "/pt-br" matches the "pt-BR" locale.
+  return gtConfig.locales.find((locale) => locale.toLowerCase() === segment) ?? gtConfig.defaultLocale;
+}
+```
+
+Shopify's `LanguageCode` values don't always match General Translation locales, so keep the map explicit. (See [Locale codes](/docs/integrations/shopify/reference/locale-handling#locale-codes)).
+
+## Pass the locale to Shopify [#storefront-language]
+
+Declare the same locales in Hydrogen's i18n definition. In the template, the definition is in `app/lib/shop.ts`:
+
+```ts title="app/lib/shop.ts"
+import { defineShopifyI18n } from "@shopify/hydrogen";
+import gtConfig from "../../gt.config.json"; // [!code ++]
+import { toShopifyLocale } from "~/lib/i18n"; // [!code ++]
+
+export const i18n = defineShopifyI18n({
+  defaultLocale: { country: "US", language: "EN" }, // [!code --]
+  defaultLocale: toShopifyLocale(gtConfig.defaultLocale), // [!code ++]
+  // [!code ++:4]
+  routing: {
+    type: "pathname",
+    locales: gtConfig.locales.map((locale) => ({ ...toShopifyLocale(locale), pathSegment: locale })),
+  },
+});
+```
+
+`pathSegment` serves each locale under its General Translation code, such as `/fr`, instead of Hydrogen's default `/fr-us`. From this definition, Hydrogen:
+
+- Resolves each request's locale from its prefix, and fills `$language` and `$country` in every query that declares `@inContext(country: $country, language: $language)`.
+- Sends cart and predictive search requests from a `/fr` page to `/fr/api/cart` and `/fr/api/predictive-search`, through the template's `LocaleProvider`, so they return French catalog text.
+- Adds the prefix to the product variant and standard route redirects it returns.
+
+This guide keeps the US market for every language, so switching to French changes the copy without changing the cart's currency. To sell each language in its own market, return each locale's country from `toShopifyLocale`; Hydrogen moves a shopper's cart to the new market's currency. (See [Selling in multiple markets](/docs/integrations/shopify/guides/selling-in-markets#react-router)).
+
+## Wire up the root [#root]
+
+In `app/root.tsx`, initialize `gt-react`, return the locale and a translations snapshot from the root loader, and wrap the app in [`GTProvider`](/docs/react/reference/components/gt-provider):
+
+```tsx title="app/root.tsx"
+import { LocaleProvider, ShopifyScripts } from "@shopify/hydrogen/react";
+import { getTranslationsSnapshot, GTProvider, initializeGT } from "gt-react"; // [!code ++]
+import { toGTLocale } from "~/lib/i18n"; // [!code ++]
+import gtConfig from "../gt.config.json"; // [!code ++]
+import loadTranslations from "./loadTranslations"; // [!code ++]
+
+initializeGT({ ...gtConfig, loadTranslations }); // [!code ++]
+
+export const loader = withStorefrontRateLimit(async ({ context }: Route.LoaderArgs) => {
+  const env = context.get(envContext);
+  const storefrontClient = context.get(storefrontClientContext);
+  const layout = await loadRootLayout(storefrontClient); // [!code --]
+  // [!code ++:5]
+  const gtLocale = toGTLocale(storefrontClient.locale);
+  const [layout, translations] = await Promise.all([
+    loadRootLayout(storefrontClient),
+    getTranslationsSnapshot(gtLocale),
+  ]);
+
+  return {
+    // ...
+    locale: storefrontClient.locale,
+    gtLocale, // [!code ++]
+    translations, // [!code ++]
+  };
+});
+
+export default function App({ loaderData }: Route.ComponentProps) {
+  // ...
+  return (
+    <GTProvider locale={loaderData.gtLocale} translations={loaderData.translations}> {/* [!code ++] */}
+      <LocaleProvider locale={loaderData.locale}>
+        {/* ... */}
+      </LocaleProvider>
+    </GTProvider> {/* [!code ++] */}
+  );
+}
+```
+
+- The template already sets `<html lang>` with Hydrogen's `getHtmlLang`, which gives `fr` and `ja` for these locales. For Chinese, use `zh-Hans` and `zh-Hant` as your General Translation locales, so they match the tags `getHtmlLang` returns.
+- [`GTProvider`](/docs/react/reference/components/gt-provider) wraps `App`, which always has loader data. The root `ErrorBoundary` renders outside it, so keep error pages untranslated.
+
+## Serve pages under a locale prefix [#routes]
+
+The template discovers routes from `app/routes/` with `flatRoutes()`. Replace it in `app/routes.ts` with an optional `:locale?` layout around the same route files. Keep the catch-all route last, so unmatched paths still reach Hydrogen's redirects:
+
+```ts title="app/routes.ts"
+import { type RouteConfig, index, route } from "@react-router/dev/routes";
+
+export default [
+  // Pages render with no prefix or with a target-locale prefix, such as /fr.
+  route(":locale?", "routes/locale.tsx", [
+    index("routes/_index.tsx"),
+    route("products/:handle", "routes/products.$handle.tsx"),
+    route("collections", "routes/collections._index.tsx"),
+    route("collections/:handle", "routes/collections.$handle.tsx"),
+    route("cart", "routes/cart.tsx"),
+    route("search", "routes/search.tsx"),
+    route("account", "routes/account.tsx"),
+  ]),
+  route("robots.txt", "routes/robots[.]txt.ts"),
+  route("*", "routes/$.tsx"),
+] satisfies RouteConfig;
+```
+
+The route files keep their names, so the root's `useRouteLoaderData("routes/cart")` still finds the cart route.
+
+Hydrogen resolves an unknown prefix, or the default locale's, to the default locale. In the layout route, respond with 404 instead, so `/en/...` and `/xx/...` don't render a second copy of a page:
+
+```tsx title="app/routes/locale.tsx"
+import { Outlet } from "react-router";
+
+import { storefrontClientContext } from "~/lib/storefront";
+
+import type { Route } from "./+types/locale";
+
+export function loader({ context, params }: Route.LoaderArgs) {
+  if (params.locale && context.get(storefrontClientContext).locale.pathPrefix === "") {
+    throw new Response(null, { status: 404 });
+  }
+  return null;
+}
+
+export default function LocaleLayout() {
+  return <Outlet />;
+}
+```
+
+## Link within the locale [#links]
+
+Keep route paths in your code unprefixed, and add the current locale's prefix when you render a link. Create a `Link` that reads the prefix from Hydrogen's `useLocale`, and import it instead of React Router's:
+
+```tsx title="app/components/LocalizedLink.tsx"
+import { useLocale } from "@shopify/hydrogen/react";
+import { Link as RouterLink, NavLink as RouterNavLink, type LinkProps, type NavLinkProps } from "react-router";
+
+/** "/products/x" -> "/fr/products/x"; the default locale has no prefix. */
+function localizePath(path: string, pathPrefix: string): string {
+  if (!pathPrefix || !path.startsWith("/")) return path;
+  // Paths built from the current URL, such as pagination links, already have the prefix.
+  if (path === pathPrefix || path.startsWith(`${pathPrefix}/`) || path.startsWith(`${pathPrefix}?`)) return path;
+  return path === "/" ? pathPrefix : `${pathPrefix}${path}`;
+}
+
+function localizeTo(to: LinkProps["to"], pathPrefix: string): LinkProps["to"] {
+  if (typeof to === "string") return localizePath(to, pathPrefix);
+  return to.pathname ? { ...to, pathname: localizePath(to.pathname, pathPrefix) } : to;
+}
+
+/** React Router's `Link`, with the current locale's prefix added to absolute paths. */
+export function Link({ to, ...props }: LinkProps) {
+  return <RouterLink to={localizeTo(to, useLocale().pathPrefix)} {...props} />;
+}
+
+/** React Router's `NavLink`, with the current locale's prefix added to absolute paths. */
+export function NavLink({ to, ...props }: NavLinkProps) {
+  return <RouterNavLink to={localizeTo(to, useLocale().pathPrefix)} {...props} />;
+}
+
+/** Adds the current locale's prefix to a path, for `navigate()` calls and form actions. */
+export function useLocalizedPath(): (path: string) => string {
+  const { pathPrefix } = useLocale();
+  return (path) => localizePath(path, pathPrefix);
+}
+```
+
+```tsx
+import { Link } from "react-router"; // [!code --]
+import { Link } from "~/components/LocalizedLink"; // [!code ++]
+```
+
+Absolute paths passed to `navigate()` or a form's `action` need the prefix too. In the template, wrap them with `useLocalizedPath`:
+
+- The search form's `action="/search"` in `app/routes/search.tsx`.
+- The search drawer's `navigate()` to the search page in `app/components/SearchDrawer.tsx`.
+- The variant selector's `navigate(url)` in `app/routes/products.$handle.tsx`.
+
+Keep the template's plain `<a>` and `<form>` for Customer Account routes, such as `/account/login`: their handlers redirect to Shopify, which client-side navigation cannot follow. Without a `return_to`, Hydrogen sends shoppers to the unprefixed `/account` after sign-in and `/` after logout, in the default language. In `app/routes/account.tsx`, point both at the locale's prefix, pass a localized `return_to`, and pass `locale` so Shopify's sign-in page uses the same language:
+
+```tsx title="app/routes/account.tsx"
+import { Link } from "~/components/LocalizedLink"; // [!code --]
+import { useLocale } from "gt-react"; // [!code ++]
+import { Link, useLocalizedPath } from "~/components/LocalizedLink"; // [!code ++]
+
+function SignIn({ loginFailed }: { loginFailed: boolean }) {
+  // [!code ++:4]
+  const locale = useLocale();
+  const localizedPath = useLocalizedPath();
+  // Return to this language after sign-in, and show Shopify's sign-in page in it.
+  const params = new URLSearchParams({ return_to: localizedPath("/account"), locale });
+  return (
+    // ...
+    <a href="/account/login" className={`button-primary ${buttonClass}`}> {/* [!code --] */}
+    <a href={`${localizedPath("/account/login")}?${params}`} className={`button-primary ${buttonClass}`}> {/* [!code ++] */}
+  );
+}
+
+function LogoutForm() {
+  // [!code ++:3]
+  const localizedPath = useLocalizedPath();
+  // Return to this language's home page after logout.
+  const params = new URLSearchParams({ return_to: localizedPath("/") });
+  return (
+    <form method="post" action="/account/logout" className="mt-6"> {/* [!code --] */}
+    <form method="post" action={`${localizedPath("/account/logout")}?${params}`} className="mt-6"> {/* [!code ++] */}
+  );
+}
+```
+
+Under the prefix, Hydrogen also starts sign-in in the locale's market.
+
+## Switch languages [#switch-languages]
+
+Switch languages with a full page load to the current page under the new prefix. Shopify's scripts read the locale once per page load, so a client-side navigation to another language would leave them, and the requests they send, on the previous language. Don't use [`<LocaleSelector>`](/docs/react/reference/components/locale-selector) here either: it saves the locale in a cookie and reloads the same URL, which still resolves to the old locale.
+
+Hydrogen's `getLocalizedHref` moves a path to another locale's prefix:
+
+```tsx title="app/components/LanguageSwitcher.tsx"
+import { getLocalizedHref } from "@shopify/hydrogen";
+import { useLocale, useLocales } from "gt-react";
+import { useLocation } from "react-router";
+
+import { toShopifyLocale } from "~/lib/i18n";
+import { i18n } from "~/lib/shop";
+
+/** Switches language with a full page load, so Shopify's scripts and the cart start in the new locale. */
+export function LanguageSwitcher() {
+  const locale = useLocale();
+  const locales = useLocales();
+  const { pathname, search } = useLocation();
+  return (
+    <select
+      aria-label="Language"
+      value={locale}
+      onChange={(event) => {
+        const target = toShopifyLocale(event.target.value);
+        window.location.assign(getLocalizedHref(pathname + search, { i18n, locale: target }));
+      }}
+    >
+      {locales.map((option) => (
+        // Name each language in itself, such as "français" or "日本語".
+        <option key={option} value={option} lang={option}>
+          {new Intl.DisplayNames([option], { type: "language" }).of(option)}
+        </option>
+      ))}
+    </select>
+  );
+}
+```
+
+Render it in the template's `app/components/Header.tsx`. The cart keeps its lines and currency across the switch.
+
+## Format prices [#prices]
+
+The template's `formatPrice` in `app/lib/money.ts` formats every amount for `en-US`, so a French page shows `$90.00` instead of `90,00 $US`. Pass the active locale as its second argument:
+
+```tsx title="app/components/ProductCard.tsx"
+import { useLocale } from "gt-react"; // [!code ++]
+
+export function ProductCard({ product, context, priority = false }: ProductCardProps) {
+  const locale = useLocale(); // [!code ++]
+  // ...
+  {formatPrice(price)} {/* [!code --] */}
+  {formatPrice(price, locale)} {/* [!code ++] */}
+}
+```
+
+Do the same wherever the template calls `formatPrice`: the product page, cart page, cart drawer, search drawer, account page, and collection price filters. It only formats the amount and currency code Shopify returns; it never converts currency. In your own components, [`<Currency>`](/docs/react/reference/components/currency) does the same.
+
+## Generate translations [#generate]
+
+Wrap copy in [`<T>`](/docs/react/reference/components/t), and use [`useGT`](/docs/react/reference/hooks/use-gt) for strings such as `aria-label` values.
+
+Sign in, and choose the project that stores your translations. Sign-in needs a person to approve it: [`gt login`](/docs/cli/reference/commands/login) opens a browser, and on a headless machine or over SSH, [`gt login --no-browser`](/docs/cli/reference/commands/login#flags) shows a code to approve on another device. If an agent is running these steps, it asks you to approve.
+
+```bash
+npx gt login
+npx gt api /v2/projects # Your projects and their IDs
+```
+
+To create a project instead, find your Organization's ID with [`npx gt api /v2/orgs`](/docs/cli/reference/commands/api), then run [`gt project create`](/docs/cli/reference/commands/project-create), which prints the new project's ID:
+
+```bash
+npx gt project create --org-id <orgId> --name "Storefront" --default-locale en
+```
+
+You can also create a project in the [Dashboard](https://dash.generaltranslation.com) and copy its ID from the project's **Settings**. Add the ID to `gt.config.json` as [`projectId`](/docs/cli/reference/config#project-id):
+
+```json title="gt.config.json"
+{
+  "projectId": "your-project-id",
+  "defaultLocale": "en"
+}
+```
+
+Then generate translations:
+
+```bash
+npx gt translate
+```
+
+Run [`npx gt translate`](/docs/cli/reference/commands/translate) before `react-router build`. Translations bundled by your loader are available on the first server render, so cached responses include them.
+
+To keep copy wrapped and translated as the storefront changes, connect the repository to [Locadex](/docs/platform/locadex/quickstart). It opens pull requests with new translations for review.
+
+## Check the storefront [#check]
+
+Start the storefront and open a page under a target locale, such as `/fr/products/<handle>`. Confirm that:
+
+- `<html lang>` is `fr`, links on the page start with `/fr`, and prices use French formatting.
+- Adding to the cart sends requests to `/fr/api/cart`, and the cart and search show French catalog text, if your store has French translations.
+- `/en/products/<handle>` and unknown prefixes return 404.
+- Switching to Japanese loads `/ja/products/<handle>` with the same cart.

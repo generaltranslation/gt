@@ -1,0 +1,60 @@
+---
+
+title: Outbound IP addresses
+description: Allowlist the IP addresses that General Translation uses for requests to your systems. Reference for outbound IP addresses.
+
+---
+
+Requests that General Translation sends to your infrastructure, such as [webhook](/docs/platform/dashboard/reference/webhooks) deliveries and integration calls, come from a fixed set of IP addresses. Add these addresses to your firewall or network allowlist so the requests are not blocked.
+
+*Note: the list can change as infrastructure changes. Fetch it from the [IP address endpoint](#endpoint) when you automate allowlist updates.*
+
+## IP addresses [#ip-addresses]
+
+Allow inbound traffic from every address below. Each address is a single IPv4 host (`/32`).
+
+```text title="Outbound IP addresses"
+74.220.62.58
+74.220.62.59
+74.220.62.60
+44.223.193.169
+3.217.57.209
+44.194.20.55
+52.73.117.93
+100.29.86.185
+155.121.192.0
+155.121.192.1
+155.121.192.2
+155.121.192.3
+155.121.192.4
+155.121.192.5
+44.196.103.179
+32.193.184.132
+52.200.154.89
+100.25.132.142
+3.228.110.158
+```
+
+## IP address endpoint [#endpoint]
+
+```http
+GET https://api.gtx.dev/ips
+```
+
+Returns the current outbound IP addresses as a JSON array of strings. The endpoint requires no authentication and is rate limited to 300 requests per minute per client IP address.
+
+```bash
+curl https://api.gtx.dev/ips
+```
+
+```json title="Response"
+[
+  "74.220.62.58",
+  "74.220.62.59",
+  "74.220.62.60",
+  "44.223.193.169",
+  "..."
+]
+```
+
+Use the endpoint, rather than a copied list, in scripts that keep a firewall or allowlist in sync.

@@ -312,6 +312,9 @@ export const customBlockDeserializers: Array<unknown> = [
 
       const style = el.getAttribute('data-style') ?? '';
       const block = htmlToBlocks(el.outerHTML, blockContentType)[0];
+      if (!block) {
+        return undefined;
+      }
 
       return {
         ...block,
@@ -360,7 +363,8 @@ export const customBlockDeserializers: Array<unknown> = [
         parseInt(el.getAttribute('data-level') || '0', 10);
       const _key = el.id;
       let block = htmlToBlocks(parent.outerHTML, blockContentType)[0];
-      const customStyle = el.children?.[0]?.getAttribute('data-style');
+      const styledChild = el.children?.[0];
+      const customStyle = styledChild?.getAttribute('data-style');
 
       //check if the object inside is also serialized -- that means it has a style
       //or custom annotation and we should use childNode serialization
@@ -378,16 +382,20 @@ export const customBlockDeserializers: Array<unknown> = [
           //a custom style wraps the item's content in its own element; read
           //that element's children so inline objects and annotations are
           //restored by the rules above
-          if (customStyle) {
+          if (customStyle && styledChild) {
             return {
               ...block,
               level,
               _key,
               listItem,
-              children: next(el.children[0].childNodes),
+              children: next(styledChild.childNodes),
             };
           }
         }
+      }
+
+      if (!block) {
+        return undefined;
       }
 
       return {

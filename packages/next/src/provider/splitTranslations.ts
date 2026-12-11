@@ -7,14 +7,14 @@ import {
 // A minifier does not evaluate a RegExp, but could fold a string method on a
 // literal before the build fills it.
 const listed = (placeholder: string) =>
-  /\[(.+)\]/.exec(placeholder)?.[1].split(';') ?? [];
+  /\[(.+)\]/.exec(placeholder)?.[1]?.split(';') ?? [];
 
 const serverOnlyHashes = listed(SERVER_ONLY_HASHES_PLACEHOLDER).flatMap(
   (hashes) => hashes.split(',')
 );
 const pageHashes = new Map(
   listed(PAGE_HASHES_PLACEHOLDER).map((page) => {
-    const [id, hashes] = page.split(':');
+    const [id, hashes = ''] = page.split(':');
     return [PAGE_ID_PREFIX + id, hashes.split(',')];
   })
 );

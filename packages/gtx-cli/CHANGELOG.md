@@ -1,5 +1,47 @@
 # gtx-cli
 
+## 12.0.0-samsara.17
+
+### Major Changes
+
+- 03cd970: **Breaking:** the CLI updates commander to 14, which rejects extra positional arguments. For example, `gt translate foo` now exits with an error instead of ignoring `foo`.
+
+  The CLI also moves to `@clack/prompts` 1, dotenv 17, open 11, string-width 8, esbuild-wasm 0.28 and jsonpath-plus 10.4, which includes a security fix. Prompts now show keyboard hints, and dotenv warnings start with `⚠`. The supported Node versions are unchanged.
+
+- 7ecae95: **Breaking:** `Libraries`, exported from `gt/functions` and `gtx-cli/functions`, is an `as const` object instead of a TypeScript `enum`. Reading a member, as in `Libraries.GT_REACT`, is unchanged, and a plain `'gt-react'` is now accepted wherever a member was expected.
+
+  `getValidateJson()` passes its `pkg` argument on as given; it no longer reads an unlisted package as `gt-react`.
+
+  Migration:
+
+  - A member used as a type: `Libraries.GT_REACT` → `typeof Libraries.GT_REACT`.
+  - `Libraries` used as a type: `lib: Libraries` → `lib: InlineLibrary`, from the same entry.
+
+- d933cfb: Every General Translation package now releases under one shared version number, starting at 12.0.0. A package whose number jumps, such as `gt` from 3 to 12, has no extra changes because of the jump.
+
+### Patch Changes
+
+- e082f8f: Drop dependencies the packages no longer use, so installs pull in less. `gt` drops `@babel/plugin-transform-react-jsx`, `html-entities`, `json-pointer` and `mdast-util-find-and-replace`, `gtx-cli` drops `dotenv` (the `gt` CLI it wraps still loads `.env` files), and `gt-react-native` drops `@generaltranslation/format`. No public API changes.
+- Updated dependencies [0a1d1aa]
+- Updated dependencies [8de189a]
+- Updated dependencies [03cd970]
+- Updated dependencies [b3b9698]
+- Updated dependencies [7ecae95]
+- Updated dependencies [c2f4c18]
+- Updated dependencies [17ec54f]
+- Updated dependencies [1754055]
+- Updated dependencies [67eeb1d]
+- Updated dependencies [e082f8f]
+- Updated dependencies [b6ff9c3]
+- Updated dependencies [d933cfb]
+- Updated dependencies [a8cafdf]
+- Updated dependencies [1754055]
+- Updated dependencies [1754055]
+- Updated dependencies [1754055]
+- Updated dependencies [1754055]
+- Updated dependencies [1754055]
+  - gt@12.0.0-samsara.17
+
 ## 3.0.0-samsara.16
 
 ### Patch Changes

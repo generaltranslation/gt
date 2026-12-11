@@ -1,0 +1,18 @@
+{
+  "title": "Functions",
+  "description": "Browse gt-next server function API references.",
+  "pages": [
+    "./get-gt",
+    "./get-translations",
+    "./get-messages",
+    "./get-locale",
+    "./get-localize-href",
+    "./is-locale-supported",
+    "./get-locale-direction",
+    "./get-region",
+    "./register-locale",
+    "./resolve-canonical-locale",
+    "./tx",
+    "./create-next-middleware"
+  ]
+}

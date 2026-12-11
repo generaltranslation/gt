@@ -23,7 +23,12 @@ const PINNED = new RegExp(
   `${HASH_KEY}(?!\\s*,\\s*["']?\\$_t(?:ree)?["']?\\s*:)`,
   'g'
 );
-const LITERALS = new RegExp(`(?=(${STRING}|${TEMPLATE_HEAD}))`, 'g');
+// A quote that an odd run of backslashes escapes starts no literal: read from
+// there, each escaped quote of a long string would re-read the rest of it.
+const LITERALS = new RegExp(
+  `(?<!(?<!\\\\)\\\\(?:\\\\\\\\)*)(?=(${STRING}|${TEMPLATE_HEAD}))`,
+  'g'
+);
 // What can precede a template only when no message reader tags it: punctuation,
 // a block, a string, an escape, or a reserved word such as `return` (never
 // `of`, `await` or `yield`, which a minifier may use as a tag's name)
@@ -70,8 +75,8 @@ function cook(literal: string): MessageHead | undefined {
  */
 export function findJsxHashes(code: string): string[] {
   const found = new Set<string>();
-  for (const match of code.matchAll(HASH_ARGUMENT)) {
-    if (!match[0].includes('$')) found.add(match[2]);
+  for (const { 0: written, 2: hash } of code.matchAll(HASH_ARGUMENT)) {
+    if (hash !== undefined && !written.includes('$')) found.add(hash);
   }
   return [...found].sort();
 }
@@ -92,7 +97,7 @@ export function findTemplateHashes(code: string): [string, MessageHead][] {
     ([, , hash, head, array, first]): [string, MessageHead][] => {
       const literal = head ?? (first === '[' ? '""' : first);
       const cooked = literal && cook(literal);
-      if (!cooked) return [];
+      if (!cooked || hash === undefined) return [];
       if (head || !array) return [[hash, cooked]];
       return [[hash, { text: cooked.text, open: true }]];
     }
@@ -105,7 +110,9 @@ export function findTemplateHashes(code: string): [string, MessageHead][] {
  * other compiler.
  */
 export function findPinnedHashes(code: string): string[] {
-  return Array.from(code.matchAll(PINNED), (match) => match[2]);
+  return Array.from(code.matchAll(PINNED)).flatMap(({ 2: hash }) =>
+    hash === undefined ? [] : [hash]
+  );
 }
 
 /**
@@ -123,7 +130,9 @@ export function findMessageReaders(code: string): {
   const heads = new Set<string>();
   const rest = code.replace(T_SITE, '');
   for (const match of rest.matchAll(LITERALS)) {
-    const cooked = cook(match[1]);
+    const literal = match[1];
+    if (literal === undefined) continue;
+    const cooked = cook(literal);
     if (!cooked?.open) {
       if (cooked) texts.add(cooked.text);
       continue;

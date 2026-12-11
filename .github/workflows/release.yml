@@ -34,22 +34,19 @@ jobs:
         # changesets/action only versions (opens the release PR) while
         # unreleased changesets exist, and only publishes once none remain.
         # Versioning needs no build output, so the build runs only for publish.
-        # In prerelease mode, consumed changesets stay on disk and are listed
-        # in pre.json.
+        # In prerelease mode, consumed changesets move to .changeset/pre/.
         run: |
-          consumed='[]'
-          if [ -f .changeset/pre.json ]; then
-            consumed=$(jq -c 'if .mode == "pre" then .changesets else [] end' .changeset/pre.json)
-          fi
           has_changesets=false
-          for file in .changeset/*.md; do
+          files=(.changeset/*.md)
+          # After `changeset pre exit`, the changesets consumed into .changeset/pre/ are released again.
+          if [ "$(jq -r '.mode' .changeset/pre.json 2>/dev/null)" = exit ]; then
+            files+=(.changeset/pre/*.md)
+          fi
+          for file in "${files[@]}"; do
             [ -e "$file" ] || continue
-            name=$(basename "$file" .md)
-            [ "$name" = README ] && continue
-            if ! jq -e --arg name "$name" 'any(.[]; . == $name)' <<< "$consumed" > /dev/null; then
-              has_changesets=true
-              break
-            fi
+            [ "$(basename "$file")" = README.md ] && continue
+            has_changesets=true
+            break
           done
           echo "has_changesets=$has_changesets" >> "$GITHUB_OUTPUT"
 
@@ -59,7 +56,7 @@ jobs:
         uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
 
       - name: Setup development tools
-        uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5
         with:
           cache: true
 
@@ -93,14 +90,14 @@ jobs:
 
       - name: Create Release Pull Request or Publish to npm
         id: changesets
-        uses: changesets/action@a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d # v1
+        uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
-          version: pnpm run version-packages
-          publish: pnpm run release
-          commit: '[ci] release'
-          title: '[ci] release'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          version-script: pnpm run version-packages
+          publish-script: pnpm run release
+          commit-message: '[ci] release'
+          pr-title: '[ci] release'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          push-with-git-cli: true
 
       - name: Find release PR
         id: find-release-pr
@@ -115,7 +112,7 @@ jobs:
         id: format-slack
         if: steps.changesets.outputs.published == 'true'
         run: |
-          published='${{ steps.changesets.outputs.publishedPackages }}'
+          published='${{ steps.changesets.outputs.published-packages }}'
           pr_url='${{ steps.find-release-pr.outputs.pr_url }}'
 
           # Build a bullet list of published packages
@@ -157,8 +154,14 @@ jobs:
       - name: Check if gt binary release is needed
         id: check-gt
         run: |
-          published_packages='${{ steps.changesets.outputs.publishedPackages }}'
+          published_packages='${{ steps.changesets.outputs.published-packages }}'
           version=$(jq -r .version packages/cli/package.json)
+          latest_version=$(npm view gt dist-tags.latest 2> /dev/null || true)
+
+          # A rerun of an older release must not put its binaries back at latest.
+          is_current_latest() {
+            [ "$(printf '%s\n' "$latest_version" "$version" | sort -V | tail -n 1)" = "$version" ]
+          }
 
           etag() {
             curl --silent --fail --head --retry 3 "https://assets.gtx.dev/cli/$1" | tr -d '\r' | grep -i '^etag:' | cut -d' ' -f2
@@ -174,12 +177,17 @@ jobs:
 
           if [ -n "$published_packages" ] && echo "$published_packages" | jq -e 'any(.[]; .name == "gt")' > /dev/null; then
             echo "should_release_bin=true" >> $GITHUB_OUTPUT
-          elif npm view "gt@${version}" version > /dev/null 2>&1 && ! binaries_uploaded; then
+          # Recover npm's latest only, so a dist-tag that was moved back also holds the latest binaries back.
+          elif [ "$version" = "$latest_version" ] && ! binaries_uploaded; then
             # A previous run published gt but failed before its binaries
             # reached R2; finish it on this run.
             echo "should_release_bin=true" >> $GITHUB_OUTPUT
           else
             echo "should_release_bin=false" >> $GITHUB_OUTPUT
+          fi
+
+          if is_current_latest; then
+            echo "should_update_latest=true" >> $GITHUB_OUTPUT
           fi
 
       - name: Extract gt version
@@ -213,7 +221,7 @@ jobs:
           destination-dir: cli/v${{ steps.gt-version.outputs.version }}
 
       - name: Upload gt binaries to R2 (latest)
-        if: steps.check-gt.outputs.should_release_bin == 'true'
+        if: steps.check-gt.outputs.should_release_bin == 'true' && steps.check-gt.outputs.should_update_latest == 'true'
         uses: ryand56/r2-upload-action@b801a390acbdeb034c5e684ff5e1361c06639e7c # v1.4
         with:
           r2-account-id: ${{ secrets.R2_ACCOUNT_ID }}
@@ -270,8 +278,14 @@ jobs:
       - name: Check if gtx-cli binary release is needed
         id: check-gtx-cli
         run: |
-          published_packages='${{ steps.changesets.outputs.publishedPackages }}'
+          published_packages='${{ steps.changesets.outputs.published-packages }}'
           version=$(jq -r .version packages/gtx-cli/package.json)
+          latest_version=$(npm view gtx-cli dist-tags.latest 2> /dev/null || true)
+
+          # A rerun of an older release must not put its binaries back at latest.
+          is_current_latest() {
+            [ "$(printf '%s\n' "$latest_version" "$version" | sort -V | tail -n 1)" = "$version" ]
+          }
 
           etag() {
             curl --silent --fail --head --retry 3 "https://assets.gtx.dev/gtx-cli/$1" | tr -d '\r' | grep -i '^etag:' | cut -d' ' -f2
@@ -287,12 +301,17 @@ jobs:
 
           if [ -n "$published_packages" ] && echo "$published_packages" | jq -e 'any(.[]; .name == "gtx-cli")' > /dev/null; then
             echo "should_release_bin=true" >> $GITHUB_OUTPUT
-          elif npm view "gtx-cli@${version}" version > /dev/null 2>&1 && ! binaries_uploaded; then
+          # Recover npm's latest only, so a dist-tag that was moved back also holds the latest binaries back.
+          elif [ "$version" = "$latest_version" ] && ! binaries_uploaded; then
             # A previous run published gtx-cli but failed before its binaries
             # reached R2; finish it on this run.
             echo "should_release_bin=true" >> $GITHUB_OUTPUT
           else
             echo "should_release_bin=false" >> $GITHUB_OUTPUT
+          fi
+
+          if is_current_latest; then
+            echo "should_update_latest=true" >> $GITHUB_OUTPUT
           fi
 
       - name: Extract gtx-cli version
@@ -326,7 +345,7 @@ jobs:
           destination-dir: gtx-cli/v${{ steps.gtx-cli-version.outputs.version }}
 
       - name: Upload gtx-cli binaries to R2 (latest)
-        if: steps.check-gtx-cli.outputs.should_release_bin == 'true'
+        if: steps.check-gtx-cli.outputs.should_release_bin == 'true' && steps.check-gtx-cli.outputs.should_update_latest == 'true'
         uses: ryand56/r2-upload-action@b801a390acbdeb034c5e684ff5e1361c06639e7c # v1.4
         with:
           r2-account-id: ${{ secrets.R2_ACCOUNT_ID }}
@@ -388,22 +407,19 @@ jobs:
         # changesets/action only versions (opens the release PR) while
         # unreleased changesets exist, and only publishes once none remain.
         # Versioning needs no build output, so the build runs only for publish.
-        # In prerelease mode, consumed changesets stay on disk and are listed
-        # in pre.json.
+        # In prerelease mode, consumed changesets move to .changeset/pre/.
         run: |
-          consumed='[]'
-          if [ -f .changeset/pre.json ]; then
-            consumed=$(jq -c 'if .mode == "pre" then .changesets else [] end' .changeset/pre.json)
-          fi
           has_changesets=false
-          for file in .changeset/*.md; do
+          files=(.changeset/*.md)
+          # After `changeset pre exit`, the changesets consumed into .changeset/pre/ are released again.
+          if [ "$(jq -r '.mode' .changeset/pre.json 2>/dev/null)" = exit ]; then
+            files+=(.changeset/pre/*.md)
+          fi
+          for file in "${files[@]}"; do
             [ -e "$file" ] || continue
-            name=$(basename "$file" .md)
-            [ "$name" = README ] && continue
-            if ! jq -e --arg name "$name" 'any(.[]; . == $name)' <<< "$consumed" > /dev/null; then
-              has_changesets=true
-              break
-            fi
+            [ "$(basename "$file")" = README.md ] && continue
+            has_changesets=true
+            break
           done
           echo "has_changesets=$has_changesets" >> "$GITHUB_OUTPUT"
 
@@ -413,7 +429,7 @@ jobs:
         uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
 
       - name: Setup development tools
-        uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5
         with:
           cache: true
 
@@ -445,20 +461,20 @@ jobs:
       # uploads, and PyPI releases remain exclusive to the main release job.
       - name: Create Samsara release pull request or publish to npm
         id: changesets
-        uses: changesets/action@a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d # v1
+        uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
-          version: bash scripts/version-packages-samsara.sh
-          publish: pnpm run release
-          commit: '[ci] samsara release'
-          title: '[ci] samsara release'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          version-script: bash scripts/version-packages-samsara.sh
+          publish-script: pnpm run release
+          commit-message: '[ci] samsara release'
+          pr-title: '[ci] samsara release'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          push-with-git-cli: true
 
       # The Prerelease label check requires the pre-mode tag as a label on PRs into this branch.
       - name: Label the Samsara release pull request
-        if: steps.changesets.outputs.pullRequestNumber != ''
+        if: steps.changesets.outputs.pr-number != ''
         run: gh pr edit "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --add-label "$PRERELEASE_LABEL"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ steps.changesets.outputs.pullRequestNumber }}
+          PR_NUMBER: ${{ steps.changesets.outputs.pr-number }}
           PRERELEASE_LABEL: ${{ steps.prerelease.outputs.tag }}

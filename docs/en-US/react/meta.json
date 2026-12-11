@@ -1,0 +1,19 @@
+{
+  "title": "React",
+  "icon": "React",
+  "root": true,
+  "description": "Next.js, TanStack & more",
+  "pages": [
+    "./overview",
+    "./react-quickstart",
+    "./react-spa-quickstart",
+    "./nextjs-quickstart",
+    "./nextjs-pages-router-quickstart",
+    "./tanstack-start-quickstart",
+    "./react-router-quickstart",
+    "./react-native-quickstart",
+    "./guides",
+    "./reference",
+    "./(frameworks)"
+  ]
+}

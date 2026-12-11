@@ -49,7 +49,7 @@ export function isInternationalizedArrayItem(
  */
 export function isInternationalizedArrayField(
   value: unknown
-): value is InternationalizedArrayItem[] {
+): value is [InternationalizedArrayItem, ...InternationalizedArrayItem[]] {
   return (
     Array.isArray(value) &&
     value.length > 0 &&

@@ -24,7 +24,13 @@ export default defineConfig(
     cjsConfig,
     {
       ...esmConfig,
-      copy: [{ from: '../api/spec/openapi.json', to: 'dist' }],
+      copy: [
+        {
+          from: '../api/spec/openapi.public.json',
+          to: 'dist',
+          rename: 'openapi.json',
+        },
+      ],
     },
     ...configSchemaConfigs,
   ])

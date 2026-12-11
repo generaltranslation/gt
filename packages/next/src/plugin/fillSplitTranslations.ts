@@ -24,8 +24,9 @@ import {
   type PageSegments,
 } from './layoutDynamic';
 
-const [SERVER_ONLY_HASHES_NAME] = SERVER_ONLY_HASHES_PLACEHOLDER.split('[');
-const [PAGE_HASHES_NAME] = PAGE_HASHES_PLACEHOLDER.split('[');
+const [SERVER_ONLY_HASHES_NAME = ''] =
+  SERVER_ONLY_HASHES_PLACEHOLDER.split('[');
+const [PAGE_HASHES_NAME = ''] = PAGE_HASHES_PLACEHOLDER.split('[');
 
 // A bundler can leave a chunk of an earlier build in place, so an already
 // filled placeholder is filled again.
@@ -99,8 +100,8 @@ type Segment = { compiledFile: string; id: string; file: string };
 const findSegments = (compiledFile: string, code: string): Segment[] =>
   Array.from(code.matchAll(SEGMENT), (match) => ({
     compiledFile,
-    id: match[2],
-    file: match[4],
+    id: match[2]!,
+    file: match[4]!,
   }));
 
 /**
@@ -173,10 +174,10 @@ function parseClientReferenceManifests(
 ): Record<string, ClientReferenceManifest> | undefined {
   const manifests: Record<string, ClientReferenceManifest> = {};
   for (const match of Array.from(code.matchAll(MANIFEST_ENTRY))) {
-    const json = readJsonObject(code, match.index! + match[0].length);
+    const json = readJsonObject(code, match.index + match[0].length);
     if (json === undefined) return undefined;
     try {
-      manifests[JSON.parse(match[1]) as string] = JSON.parse(json);
+      manifests[JSON.parse(match[1]!) as string] = JSON.parse(json);
     } catch {
       return undefined;
     }
@@ -205,12 +206,12 @@ function parseCompactManifestEntries(
   const routes = Array.from(code.matchAll(COMPACT_ROUTE));
   const entries = Array.from(code.matchAll(COMPACT_ENTRIES));
   if (routes.length !== 1 || entries.length !== 1) return undefined;
-  const keys = entries[0][1].matchAll(new RegExp(COMPACT_ENTRY, 'g'));
+  const keys = entries[0]![1]!.matchAll(new RegExp(COMPACT_ENTRY, 'g'));
   try {
     return {
-      [JSON.parse(routes[0][1])]: {
+      [JSON.parse(routes[0]![1]!)]: {
         entryJSFiles: Object.fromEntries(
-          Array.from(keys, ([, key]) => [JSON.parse(key) as string, []])
+          Array.from(keys, ([, key]) => [JSON.parse(key!) as string, []])
         ),
       },
     };
@@ -285,7 +286,7 @@ function findAppEntries(
   );
   // The segments of an entry's path from the project, ending in its kind.
   const entryPath = (segments: string[], names: Set<string>, kind: string) =>
-    segments.length > 1 && names.has(segments[segments.length - 1])
+    segments.length > 1 && names.has(segments[segments.length - 1]!)
       ? [...segments.slice(0, -1), kind]
       : undefined;
   const segmentIds = new Map<string, string>();
@@ -309,7 +310,7 @@ function findAppEntries(
     }
   }
   if (prefixes.size !== 1) return { segmentIds, directories };
-  const [prefix] = Array.from(prefixes);
+  const [prefix = ''] = Array.from(prefixes);
   for (const { manifest } of routes) {
     for (const key of Object.keys(manifest.entryJSFiles!)) {
       const segments = key.slice(prefix.length).split('/');
@@ -321,10 +322,10 @@ function findAppEntries(
       if (segment) {
         segmentIds.set(key, encodePageId(segment.join('/')));
         directories.set(key, encodePageId(directory.join('/')));
-      } else if (boundaryNames.has(segments[segments.length - 1])) {
+      } else if (boundaryNames.has(segments[segments.length - 1]!)) {
         // The layout of a slot is not rendered with the slot's fallback, which
         // these files of the slot can then render in.
-        const inSlot = directory[directory.length - 1].startsWith('@');
+        const inSlot = directory[directory.length - 1]?.startsWith('@');
         directories.set(
           key,
           encodePageId(directory.slice(0, inSlot ? -1 : undefined).join('/'))
@@ -592,22 +593,27 @@ export function fillSplitTranslations(
     if (!byText.has(text)) byText.set(text, []);
     byText.get(text)!.push(hash);
   });
-  const sorted = Array.from(heads, ([hash, { text }]) => [text, hash]).sort(
-    ([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)
-  );
+  const sorted = Array.from(heads, ([hash, { text }]): [string, string] => [
+    text,
+    hash,
+  ]).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   readers.forEach(({ texts, heads: readerHeads }) => {
     texts.forEach((text) =>
       byText.get(text)?.forEach((hash) => pinned.add(hash))
     );
     readerHeads.forEach((head) => {
       let low = 0;
-      for (let high = sorted.length; low < high; ) {
+      for (let high = sorted.length; low < high;) {
         const middle = (low + high) >>> 1;
-        if (sorted[middle][0] < head) low = middle + 1;
+        if (sorted[middle]![0] < head) low = middle + 1;
         else high = middle;
       }
-      for (; sorted[low]?.[0].startsWith(head); low++)
-        pinned.add(sorted[low][1]);
+      for (
+        let entry = sorted[low];
+        entry?.[0].startsWith(head);
+        entry = sorted[++low]
+      )
+        pinned.add(entry[1]);
     });
   });
   pinned.forEach((hash) => {

@@ -20,15 +20,20 @@ export function getGlobeFrames(): GlobeFrameSet {
   const { rows, columns, introFrames, loopFrames, data } = GLOBE_FRAMES;
   const packed = inflateRawSync(Buffer.from(data, 'base64'));
   const size = rows * columns;
-  const frames = Array.from({ length: introFrames + loopFrames }, (_, i) =>
-    packed.subarray(i * size, (i + 1) * size)
-  );
+  const frameAt = (i: number): GlobeFrame =>
+    packed.subarray(i * size, (i + 1) * size);
+  const rest = frameAt(introFrames - 1);
   decoded = {
     rows,
     columns,
-    intro: frames.slice(0, introFrames),
-    loop: frames.slice(introFrames),
-    rest: frames[introFrames - 1],
+    intro: [
+      ...Array.from({ length: introFrames - 1 }, (_, i) => frameAt(i)),
+      rest,
+    ],
+    loop: Array.from({ length: loopFrames }, (_, i) =>
+      frameAt(introFrames + i)
+    ),
+    rest,
   };
   return decoded;
 }

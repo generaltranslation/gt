@@ -40,6 +40,7 @@ import {
   useLocaleSelector as _useLocaleSelector,
 } from 'gt-react';
 import { GTProvider as _GTProvider } from 'gt-react';
+import type { GTProviderProps, GTSegmentProps } from './utils/types';
 import { getTranslationsSnapshot } from '@generaltranslation/react-core/pure';
 import {
   date,
@@ -76,8 +77,33 @@ import {
  * @returns {JSX.Element} The provider component for General Translation context.
  */
 export function GTProvider(
-  _: Partial<Parameters<typeof _GTProvider>[0]>
+  _: Partial<Parameters<typeof _GTProvider>[0]> &
+    Pick<GTProviderProps, 'disableProviderStreaming'>
 ): React.ReactNode {
+  throw new Error(typesFileError);
+}
+
+/**
+ * Sends its children `translations`, the request locale's for one part of the app such as a route, on top of those its `<GTProvider>` holds.
+ * It reads the current locale itself. Render it from a server component, such as the route's `layout.tsx`, so its translations come with the page.
+ *
+ * For routes that need the whole catalog, render one segment in a layout they all share. With `cacheComponents` and the locale in the URL (`getLocale()` reading root params), make it a cached component, so the browser downloads the catalog once and reuses it across those routes. A cached component can't read headers or cookies, so a locale resolved from them can't be cached this way:
+ *
+ * ```tsx
+ * async function FullCatalog({ children }: { children: React.ReactNode }) {
+ *   'use cache';
+ *   cacheLife({ stale: 3600 });
+ *   return (
+ *     <GTSegment translations={await loadTranslations(await getLocale())}>
+ *       {children}
+ *     </GTSegment>
+ *   );
+ * }
+ * ```
+ *
+ * Keep its `cacheLife` `stale` longer than `experimental.staleTimes.static`: when the layout's own `stale` runs out first, the browser downloads the catalog twice.
+ */
+export function GTSegment(_: GTSegmentProps): React.ReactNode {
   throw new Error(typesFileError);
 }
 

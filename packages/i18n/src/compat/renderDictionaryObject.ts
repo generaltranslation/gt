@@ -92,9 +92,7 @@ function renderDictionaryObjectChildren({
         : undefined,
       translate,
     });
-    if (renderedChild !== undefined) {
-      result[key] = renderedChild;
-    }
+    result[key] = renderedChild;
   }
 
   return result;

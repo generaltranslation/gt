@@ -11,7 +11,7 @@ import * as fs from 'fs';
  * Processes all translated MD/MDX files to add explicit anchor IDs
  * This preserves navigation links when headings are translated
  */
-export default async function processAnchorIds(
+export async function processAnchorIds(
   settings: Settings,
   includeFiles?: Set<string>
 ) {

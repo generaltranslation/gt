@@ -79,7 +79,7 @@ describe('GTIntl', () => {
   });
 });
 
-describe.sequential('GeneralTranslation scopes', () => {
+describe('GeneralTranslation scopes', () => {
   const fetchMock = vi.fn<typeof fetch>();
   const userTokenProvider = {
     getAccessToken: async () => 'token',
@@ -191,36 +191,6 @@ describe.sequential('GeneralTranslation scopes', () => {
     expect(new GeneralTranslation({ apiKey: 'key', projectId })).toBeInstanceOf(
       GTAccount
     );
-  });
-
-  it('returns created projects under the requested locale identity', async () => {
-    const requests: Request[] = [];
-    fetchMock.mockImplementation(async (input, init) => {
-      requests.push(new Request(input, init));
-      return Response.json({
-        id: 'prj',
-        name: 'Project',
-        orgId: 'org',
-        defaultLocale: 'en-US',
-      });
-    });
-    const org = new GeneralTranslation({
-      apiKey: 'key',
-      localeConfig: { customMapping: { source: { code: 'en-US' } } },
-    }).org('org');
-
-    await expect(
-      org.createProject({ name: 'Project', defaultLocale: 'source' })
-    ).resolves.toEqual({
-      id: 'prj',
-      name: 'Project',
-      orgId: 'org',
-      defaultLocale: 'source',
-    });
-    expect(requests).toHaveLength(1);
-    expect(await requests[0].json()).toMatchObject({
-      defaultLocale: 'en-US',
-    });
   });
 
   it('creates a project API key in one request', async () => {

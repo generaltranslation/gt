@@ -259,7 +259,12 @@ export function getEntryExport(
   return minifiesHashes ? MINIFIED_EXPORTS[name] : name;
 }
 
-const MINIFIED_EXPORTS: Record<string, string> = {
+type EntryExport =
+  | (typeof CHUNK_TRANSLATIONS_IMPORTS)[ChunkTranslationsImport]['name']
+  | (typeof REGION_EXPORTS)[ChunkTranslationsImport]
+  | (typeof MAPPED_EXPORTS)[ChunkTranslationsImport];
+
+const MINIFIED_EXPORTS: Record<EntryExport, string> = {
   loadChunk: 'loadMinifiedChunk',
   initializeChunkTranslations: 'initializeMinifiedChunkTranslations',
   loadMappedChunk: 'loadMinifiedMappedChunk',
@@ -270,15 +275,15 @@ const MINIFIED_EXPORTS: Record<string, string> = {
     'initializeMinifiedRegionChunkTranslations',
 };
 
-const REGION_EXPORTS: Partial<Record<ChunkTranslationsImport, string>> = {
+const REGION_EXPORTS = {
   load: 'loadRegionChunk',
   initialize: 'initializeRegionChunkTranslations',
-};
+} as const satisfies Record<ChunkTranslationsImport, string>;
 
-const MAPPED_EXPORTS: Partial<Record<ChunkTranslationsImport, string>> = {
+const MAPPED_EXPORTS = {
   load: 'loadMappedChunk',
   initialize: 'initializeMappedChunkTranslations',
-};
+} as const satisfies Record<ChunkTranslationsImport, string>;
 
 const createInvalidBooleanEnvError = (name: string, value: string) =>
   createDiagnosticMessage({

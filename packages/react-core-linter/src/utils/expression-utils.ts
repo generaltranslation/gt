@@ -27,8 +27,10 @@ export function staticStringValue(expr: TSESTree.Expression): string | null {
   if (
     expr.type === TSESTree.AST_NODE_TYPES.TemplateLiteral &&
     expr.expressions.length === 0
-  )
-    return expr.quasis[0].value.cooked ?? expr.quasis[0].value.raw;
+  ) {
+    const [quasi] = expr.quasis;
+    if (quasi) return quasi.value.cooked ?? quasi.value.raw;
+  }
   return null;
 }
 

@@ -1,6 +1,6 @@
 {
   "name": "generaltranslation",
-  "version": "10.0.0-samsara.14",
+  "version": "12.0.0-samsara.17",
   "description": "A language toolkit for AI developers",
   "main": "dist/index.cjs",
   "module": "dist/index.mjs",
@@ -54,7 +54,7 @@
     "@generaltranslation/api": "workspace:*",
     "@generaltranslation/format": "workspace:*",
     "@generaltranslation/icu": "workspace:*",
-    "@noble/hashes": "^2.2.0",
+    "@noble/hashes": "^2.4.0",
     "valibot": "catalog:"
   },
   "exports": {

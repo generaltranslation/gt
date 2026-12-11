@@ -97,10 +97,7 @@ export function linkDeriveUpdates(updates: Updates): void {
   const temporaryDeriveIdToUpdates = updates.reduce(
     (acc: Record<string, Updates[number][]>, update: Updates[number]) => {
       if (update.metadata.staticId) {
-        if (!acc[update.metadata.staticId]) {
-          acc[update.metadata.staticId] = [];
-        }
-        acc[update.metadata.staticId].push(update);
+        (acc[update.metadata.staticId] ??= []).push(update);
       }
       return acc;
     },

@@ -3,14 +3,8 @@ import type { GTRuntime } from 'generaltranslation/runtime';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { GTIntl } from 'generaltranslation/internal';
 import type { GTConfig } from 'generaltranslation';
-import {
-  getLoadTranslationsType,
-  LoadTranslationsType,
-} from '../i18n-cache/utils/getLoadTranslationsType';
-import {
-  getTranslationApiType,
-  TranslationApiType,
-} from '../i18n-cache/utils/getTranslationApiType';
+import { getLoadTranslationsType } from '../i18n-cache/utils/getLoadTranslationsType';
+import { getTranslationApiType } from '../i18n-cache/utils/getTranslationApiType';
 import { getRuntimeEnvironment } from '../utils/getRuntimeEnvironment';
 import { validateI18nConfigParams } from './validation';
 
@@ -164,8 +158,8 @@ function getLocaleConfigParams(
 
 function resolveGTServicesEnabled(config: I18nConfigParams): boolean {
   return (
-    getLoadTranslationsType(config) === LoadTranslationsType.GT_REMOTE ||
-    getTranslationApiType(config) === TranslationApiType.GT
+    getLoadTranslationsType(config) === 'gt-remote' ||
+    getTranslationApiType(config) === 'gt'
   );
 }
 
