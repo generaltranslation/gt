@@ -925,6 +925,49 @@ describe('migrateCatalog on <T>', () => {
     });
   });
 
+  it('binds each variable of a legacy translation to the source by its name, then its id', () => {
+    const current = [
+      'Promo code ',
+      { i: 1, k: 'code', v: 'v' },
+      ' saves you ',
+      { i: 2, v: 'c' },
+    ];
+    const { hash, migration } = migrateJsx(
+      current,
+      [
+        'Promo code ',
+        { i: 1, k: 'code', v: 'v' },
+        ' saves you ',
+        { i: 2, k: '_gt_cost_2', v: 'c' },
+      ],
+      [{ i: 2, v: 'c' }, ' de remise avec le code ', { k: 'code' }]
+    );
+    expect(migration.locales.fr.translations).toEqual({
+      [hash]: [current[3], ' de remise avec le code ', current[1]],
+    });
+  });
+
+  it('keeps a name the author chose that starts with _gt_', () => {
+    const current = [
+      { i: 1, k: '_gt_user', v: 'v' },
+      ' has ',
+      { i: 2, v: 'n' },
+    ];
+    const { hash, legacyHash, migration } = migrateJsx(
+      current,
+      [
+        { i: 1, k: '_gt_user', v: 'v' },
+        ' has ',
+        { i: 2, k: '_gt_n_2', v: 'n' },
+      ],
+      [{ i: 1, k: '_gt_user', v: 'v' }, ' a ', { i: 2, k: '_gt_n_2', v: 'n' }]
+    );
+    expect(migration.matches).toEqual({ [hash]: { kind: 'jsx', legacyHash } });
+    expect(migration.locales.fr.translations).toEqual({
+      [hash]: [current[0], ' a ', current[2]],
+    });
+  });
+
   it.each([
     [
       'a variable type the legacy CLI did not have',

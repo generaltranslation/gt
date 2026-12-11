@@ -16,8 +16,9 @@ function isNode(value: unknown): value is Node {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+// A legacy variable could leave out its type and id; an element never has a name.
 function isVariable(node: Node): boolean {
-  return typeof node.v === 'string';
+  return typeof node.v === 'string' || typeof node.k === 'string';
 }
 
 function legacyVariableName(node: Node): string | undefined {
@@ -80,27 +81,65 @@ export function toLegacyJsx(children: JsxChildren): JsxChildren | undefined {
   }) as JsxChildren | undefined;
 }
 
-/**
- * Legacy JSX children, a source or a translation, as samsara writes them: the
- * inverse of {@link toLegacyJsx}. Undefined when a variable keeps a legacy name
- * that does not match its id.
- */
-export function fromLegacyJsx(children: unknown): JsxChildren | undefined {
+function fromLegacyBranch(node: Node): Node {
+  return isNode(node.d) && node.d.t === 'b'
+    ? { ...node, t: 'Select', d: { ...node.d, t: 's' } }
+    : node;
+}
+
+/** The legacy JSX children of a source as samsara writes them: the inverse of {@link toLegacyJsx}. */
+export function fromLegacyJsx(children: unknown): unknown {
   return mapJsx(children, (node) => {
-    if (isVariable(node)) {
-      if (
-        typeof node.k !== 'string' ||
-        !node.k.startsWith(LEGACY_VARIABLE_PREFIX)
-      ) {
-        return node;
-      }
-      if (node.k !== legacyVariableName(node)) return undefined;
-      const { k: _k, ...variable } = node;
-      return variable;
-    }
-    if (isNode(node.d) && node.d.t === 'b') {
-      return { ...node, t: 'Select', d: { ...node.d, t: 's' } };
-    }
+    if (!isVariable(node)) return fromLegacyBranch(node);
+    if (node.k !== legacyVariableName(node)) return node;
+    const { k: _k, ...variable } = node;
+    return variable;
+  });
+}
+
+function collectVariables(children: unknown): Node[] {
+  const variables: Node[] = [];
+  mapJsx(children, (node) => {
+    if (isVariable(node)) variables.push(node);
     return node;
+  });
+  return variables;
+}
+
+/**
+ * A legacy translation as samsara writes it, with each variable replaced by
+ * the current source's variable it stood for. The legacy renderer found a
+ * variable by its name, so the name decides, then the id. Undefined when a
+ * variable stands for none of the source's.
+ *
+ * @param legacySource - The legacy source, which {@link fromLegacyJsx} turns into `source`.
+ */
+export function carryLegacyJsxTranslation(
+  translation: unknown,
+  legacySource: unknown,
+  source: JsxChildren
+): JsxChildren | undefined {
+  const byName = new Map<string, number>();
+  const ids = new Set<number>();
+  for (const variable of collectVariables(legacySource)) {
+    if (typeof variable.i !== 'number') continue;
+    ids.add(variable.i);
+    if (typeof variable.k === 'string' && !byName.has(variable.k)) {
+      byName.set(variable.k, variable.i);
+    }
+  }
+  const current = new Map<number, Node>();
+  for (const variable of collectVariables(source)) {
+    if (typeof variable.i === 'number') current.set(variable.i, variable);
+  }
+  return mapJsx(translation, (node) => {
+    if (!isVariable(node)) return fromLegacyBranch(node);
+    const id =
+      typeof node.k === 'string'
+        ? byName.get(node.k)
+        : typeof node.i === 'number' && ids.has(node.i)
+          ? node.i
+          : undefined;
+    return id === undefined ? undefined : current.get(id);
   }) as JsxChildren | undefined;
 }

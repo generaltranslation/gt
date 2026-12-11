@@ -8,7 +8,11 @@ import { hashSource } from 'generaltranslation/id';
 import type { DataFormat, JsxChildren } from '@generaltranslation/format';
 import type { Metadata } from '../types/index.js';
 import { resolveCanonicalLocale } from '../utils/api.js';
-import { fromLegacyJsx, toLegacyJsx } from './legacyJsx.js';
+import {
+  carryLegacyJsxTranslation,
+  fromLegacyJsx,
+  toLegacyJsx,
+} from './legacyJsx.js';
 
 /** The metadata of one GTJSON entry that its hash depends on. */
 export type CatalogEntryMetadata = Pick<Metadata, 'context' | 'maxChars'> & {
@@ -146,7 +150,11 @@ export function migrateCatalog(
         continue;
       }
       if (match.kind === 'jsx') {
-        const translation = fromLegacyJsx(value);
+        const translation = carryLegacyJsxTranslation(
+          value,
+          legacy.source[legacyHash],
+          source as JsxChildren
+        );
         if (translation === undefined) {
           result.rejected.push({
             hash,
@@ -243,7 +251,7 @@ export function getLegacyPlainTextHash(
 }
 
 /** The hash a `<T>` had when its unnamed variables carried legacy names, or undefined when that does not change it. */
-export function getLegacyJsxHash(
+function getLegacyJsxHash(
   hash: string,
   source: unknown,
   metadata: CatalogEntryMetadata | undefined
