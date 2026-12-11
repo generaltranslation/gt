@@ -54,7 +54,7 @@ function output(options: GTRouterOptions, pathname: string) {
   return result instanceof URL ? result.pathname : url.pathname;
 }
 
-describe.sequential('setupRouterGTIntegration server', () => {
+describe('setupRouterGTIntegration server', () => {
   beforeEach(() => {
     Reflect.deleteProperty(globalThis, '__generaltranslation');
     initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr'] });

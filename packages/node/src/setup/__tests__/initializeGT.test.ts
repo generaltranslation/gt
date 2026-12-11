@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getI18nConfig } from 'gt-i18n/internal';
 import { initializeGT } from '../initializeGT';
 
-describe.sequential('initializeGT credentials', () => {
+describe('initializeGT credentials', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();

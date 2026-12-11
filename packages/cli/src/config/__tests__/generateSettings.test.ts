@@ -297,18 +297,21 @@ describe('generateSettings - composite patterns', () => {
       expect(settings.options?.saveLocal).toBe(false);
     });
 
-    it('reads options.saveLocal from gt.config.json', async () => {
-      mockResolveConfig.mockReturnValueOnce({
-        config: {
-          defaultLocale: 'en',
-          locales: ['fr', 'es'],
-          options: { saveLocal: false },
-        },
-        path: '/test/gt.config.json',
-      });
-      const settings = await generateSettings({}, '/test/cwd');
-      expect(settings.options?.saveLocal).toBe(false);
-    });
+    it.each([true, false])(
+      'reads options.saveLocal %s from gt.config.json',
+      async (saveLocal) => {
+        mockResolveConfig.mockReturnValueOnce({
+          config: {
+            defaultLocale: 'en',
+            locales: ['fr', 'es'],
+            options: { saveLocal },
+          },
+          path: '/test/gt.config.json',
+        });
+        const settings = await generateSettings({}, '/test/cwd');
+        expect(settings.options?.saveLocal).toBe(saveLocal);
+      }
+    );
 
     it('lets --no-save-local override a config value of true', async () => {
       mockResolveConfig.mockReturnValueOnce({
@@ -418,34 +421,5 @@ describe('generateSettings - composite patterns', () => {
       [],
       false
     );
-  });
-});
-
-describe('generateSettings - openapi config', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.mocked(resolveFiles).mockReturnValue({
-      resolvedPaths: {},
-      placeholderPaths: {},
-      transformPaths: {},
-      transformFormats: {},
-      publishPaths: new Set(),
-      unpublishPaths: new Set(),
-      parsingFlags: {},
-      gtJson: { parsingFlags: {} as unknown },
-    });
-  });
-
-  it('does not auto-add jsonSchema entries for openapi files', async () => {
-    const settings = await generateSettings({
-      options: {
-        openapi: {
-          framework: 'mintlify',
-          files: ['./openapi.json', './discovery-openapi.json'],
-        },
-      },
-    });
-
-    expect(settings.options?.jsonSchema).toBeUndefined();
   });
 });

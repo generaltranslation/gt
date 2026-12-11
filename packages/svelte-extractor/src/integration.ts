@@ -269,19 +269,20 @@ async function loadSvelteParse(projectRoot: string): Promise<SvelteParse> {
 /** Merges duplicate hashes, combining their file paths and source code. */
 function mergeUpdates(primary: Updates, incoming: Updates): Updates {
   const updates = [...primary];
-  const byHash = new Map<string, number>();
+  const byHash = new Map<string, { index: number; update: Updates[number] }>();
   updates.forEach((update, index) => {
-    if (update.metadata.hash) byHash.set(update.metadata.hash, index);
+    if (update.metadata.hash)
+      byHash.set(update.metadata.hash, { index, update });
   });
   for (const update of incoming) {
     const hash = update.metadata.hash;
-    const existingIndex = hash ? byHash.get(hash) : undefined;
-    if (existingIndex === undefined) {
-      if (hash) byHash.set(hash, updates.length);
+    const entry = hash ? byHash.get(hash) : undefined;
+    if (entry === undefined) {
+      if (hash) byHash.set(hash, { index: updates.length, update });
       updates.push(update);
       continue;
     }
-    const existing = updates[existingIndex];
+    const existing = entry.update;
     const filePaths = [
       ...new Set([
         ...(existing.metadata.filePaths ?? []),
@@ -292,7 +293,7 @@ function mergeUpdates(primary: Updates, incoming: Updates): Updates {
       existing.metadata.sourceCode as SourceCodeMap | undefined,
       update.metadata.sourceCode as SourceCodeMap | undefined
     );
-    updates[existingIndex] = {
+    entry.update = {
       ...existing,
       metadata: {
         ...existing.metadata,
@@ -300,6 +301,7 @@ function mergeUpdates(primary: Updates, incoming: Updates): Updates {
         ...(sourceCode && { sourceCode }),
       },
     };
+    updates[entry.index] = entry.update;
   }
   return updates;
 }

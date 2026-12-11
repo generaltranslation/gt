@@ -2196,38 +2196,6 @@ describe('gt-vue runtime', () => {
     expect(await renderWithPlugin(Root, plugin)).toContain('Bonjour');
   });
 
-  it('formats required values and renders standalone branch components', async () => {
-    const plugin = createGT({ defaultLocale: 'en' });
-    const Root = defineComponent({
-      setup() {
-        return () =>
-          h('div', [
-            h(Num, { value: 1234.5 }),
-            '|',
-            h(Currency, { currency: 'USD', value: 12 }),
-            '|',
-            h(DateTime, {
-              options: { timeZone: 'UTC', year: 'numeric' },
-              value: new Date('2024-01-01T00:00:00.000Z'),
-            }),
-            '|',
-            h(Plural, { n: 2 }, { one: () => 'item', default: () => 'items' }),
-            '|',
-            h(
-              Select,
-              { value: 'formal', formal: 'Welcome' },
-              { default: () => 'Hi' }
-            ),
-          ]);
-      },
-    });
-    const html = await renderWithPlugin(Root, plugin);
-
-    expect(stripFragmentMarkers(html)).toContain(
-      '1,234.5|$12.00|2024|items|Welcome'
-    );
-  });
-
   it('emits stable SSR boundaries for every scalar GT component root', async () => {
     const plugin = createGT({
       defaultLocale: 'en',

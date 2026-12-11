@@ -1,12 +1,12 @@
 {
   "name": "@generaltranslation/api",
-  "version": "0.7.0-samsara.4",
+  "version": "12.0.0-samsara.17",
   "description": "Generated TypeScript SDK for the General Translation API",
   "type": "module",
   "sideEffects": false,
   "files": [
     "dist",
-    "spec/openapi.json",
+    "spec/openapi.public.json",
     "CHANGELOG.md"
   ],
   "main": "dist/index.cjs",
@@ -23,14 +23,24 @@
         "default": "./dist/index.mjs"
       }
     },
-    "./spec/openapi.json": "./spec/openapi.json"
+    "./internal/runtime": {
+      "require": {
+        "types": "./dist/internal-runtime.d.cts",
+        "default": "./dist/internal-runtime.cjs"
+      },
+      "import": {
+        "types": "./dist/internal-runtime.d.mts",
+        "default": "./dist/internal-runtime.mjs"
+      }
+    },
+    "./spec/openapi.json": "./spec/openapi.public.json"
   },
   "scripts": {
     "build": "tsdown",
     "build:clean": "sh ../../scripts/clean.sh && pnpm run build",
     "build:release": "pnpm run build:clean",
-    "codegen": "openapi-ts && oxfmt src/generated spec/openapi.json",
-    "format": "oxfmt --check src openapi-ts.config.ts tsdown.config.mts package.json tsconfig.json spec/openapi.json",
+    "codegen": "openapi-ts && oxfmt src/generated spec/openapi.json spec/openapi.public.json",
+    "format": "oxfmt --check src openapi-ts.config.ts tsdown.config.mts package.json tsconfig.json spec/openapi.json spec/openapi.public.json",
     "lint": "oxlint src",
     "test": "vitest run --typecheck",
     "typecheck": "tsc --noEmit"
@@ -42,7 +52,7 @@
   "author": "General Translation, Inc.",
   "license": "MIT",
   "devDependencies": {
-    "@hey-api/openapi-ts": "0.88.0",
+    "@hey-api/openapi-ts": "0.99.0",
     "@types/node": "catalog:",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",

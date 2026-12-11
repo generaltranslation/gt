@@ -1,5 +1,29 @@
 # @generaltranslation/paraglide-js
 
+## 12.0.0-samsara.17
+
+### Major Changes
+
+- d933cfb: Every General Translation package now releases under one shared version number, starting at 12.0.0. A package whose number jumps, such as `gt` from 3 to 12, has no extra changes because of the jump.
+
+### Patch Changes
+
+- 03cd970: Extracting from a `.marko` file outside a Marko project no longer crashes with `@marko/compiler` 5.43 and later. `oxc-parser` is updated to 0.161.
+- 1754055: From `main` (@generaltranslation/paraglide-js 0.3.0): `paraglide-context` and `collectContext()` are faster and lighter on memory, so that large projects finish. A large project is analyzed on every core, metadata files are written in pieces, and only the lines around each usage are held. `PARAGLIDE_CONTEXT_THREADS` sets the number of threads (`0` analyzes in the main thread) and `PARAGLIDE_CONTEXT_MEMORY_MB` the memory a run plans for. With the `cache` option (`paraglide-context --cache`), off by default, a run keeps what it found of each file in the `paraglide-usage-context` section of `gt-lock.json`, or in `node_modules/.cache/paraglide-usage-context.json` without a lock file or past 2 MB, and the next run indexes only the files that changed. Only message usages are tracked: `runtimeTarget`, `serverTarget`, `registryTarget`, `adapterTargets`, `packageTarget`, `generatedFileTarget` and a language's `elements` (`SourceElement`) are removed from `@generaltranslation/paraglide-js/compiler`. Metadata files are unchanged (#2725, #2769, #2693 to #2810).
+- Updated dependencies [03cd970]
+- Updated dependencies [568b308]
+- Updated dependencies [0a1d1aa]
+- Updated dependencies [8de189a]
+- Updated dependencies [67eeb1d]
+- Updated dependencies [b6ff9c3]
+- Updated dependencies [5854cdd]
+- Updated dependencies [9c0ad37]
+- Updated dependencies [03cd970]
+- Updated dependencies [d933cfb]
+- Updated dependencies [a8cafdf]
+- Updated dependencies [1754055]
+  - generaltranslation@12.0.0-samsara.17
+
 ## 0.3.2
 
 ### Patch Changes

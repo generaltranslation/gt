@@ -102,7 +102,7 @@ const sanitizeChild = (child: boolean | null | JsxChild): SanitizedChild => {
       newChild.c = sanitizeJsxChildren(child.c);
     }
     if ('d' in child) {
-      const generaltranslation = child?.d;
+      const generaltranslation = child.d;
       if (generaltranslation?.b) {
         // The only thing that prevents sanitizeJsx from being stable is
         // the order of the keys in the branches object.
@@ -110,7 +110,7 @@ const sanitizeChild = (child: boolean | null | JsxChild): SanitizedChild => {
         newChild.b = Object.fromEntries(
           Object.entries(generaltranslation.b).map(([key, value]) => [
             key,
-            sanitizeJsxChildren(value as JsxChildren),
+            sanitizeJsxChildren(value),
           ])
         );
       }

@@ -11,13 +11,16 @@ import Harness from './fixtures/Harness.svelte';
 import NestedPluralForms from './fixtures/NestedPluralForms.svelte';
 import Places from './fixtures/Places.svelte';
 import { initializeGT } from '../src/runtime/config';
-import { hashesOf, setupGT, withoutComments } from './helpers';
+import { hashOf, setupGT, withoutComments } from './helpers';
 
-const analyze = (fixture: string) =>
-  analyzeSvelteSource(
+const analyze = (fixture: string) => {
+  const [translation] = analyzeSvelteSource(
     readFileSync(join(process.cwd(), '__tests__/fixtures', fixture), 'utf8'),
     { parse }
-  ).translations[0];
+  ).translations;
+  if (!translation) throw new Error(`${fixture} has no <T>`);
+  return translation;
+};
 
 const { hash, source } = analyze('NestedPluralForms.svelte');
 
@@ -91,7 +94,7 @@ describe('an <Ordinal>', () => {
   });
 
   it('is stored as an ordinal plural, which a translation selects from', () => {
-    const [, placeHash] = hashesOf('Places.svelte');
+    const placeHash = hashOf('Places.svelte', 1);
     const translation = (t: 'o' | 'p') => ({
       t: 'Ordinal',
       i: 1,

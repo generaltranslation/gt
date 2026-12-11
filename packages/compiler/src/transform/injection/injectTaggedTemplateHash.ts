@@ -524,7 +524,7 @@ function getVariableName(node: t.Node | undefined): string {
 }
 
 function getPropertyKey(
-  property: t.ObjectExpression['properties'][number]
+  property: t.ObjectExpression['properties'][number] | undefined
 ): string {
   if (!t.isObjectProperty(property) || property.computed) nonStatic();
   const { key } = property;
@@ -542,12 +542,9 @@ function getPropertyKey(
 
 function getStaticText(node: t.Node): string {
   if (t.isStringLiteral(node)) return node.value;
-  if (
-    t.isTemplateLiteral(node) &&
-    node.expressions.length === 0 &&
-    node.quasis[0].value.cooked != null
-  ) {
-    return node.quasis[0].value.cooked;
+  if (t.isTemplateLiteral(node) && node.expressions.length === 0) {
+    const cooked = node.quasis[0]?.value.cooked;
+    if (cooked != null) return cooked;
   }
   nonStatic();
 }

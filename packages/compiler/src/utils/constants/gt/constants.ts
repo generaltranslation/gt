@@ -3,34 +3,38 @@ import type { VariableType } from '@generaltranslation/format';
 /**
  * Different gt components
  */
-export enum GT_COMPONENT_TYPES {
-  T = 'T',
-  Tx = 'Tx',
-  Var = 'Var',
-  Currency = 'Currency',
-  DateTime = 'DateTime',
-  RelativeTime = 'RelativeTime',
-  Num = 'Num',
-  N = 'N',
-  Derive = 'Derive',
-  Select = 'Select',
-  Plural = 'Plural',
-  Ordinal = 'Ordinal',
-  LocaleSelector = 'LocaleSelector',
-  GtInternalTranslateJsx = 'GtInternalTranslateJsx',
-  GtInternalVar = 'GtInternalVar',
-  GtInternalNum = 'GtInternalNum',
-  GtInternalCurrency = 'GtInternalCurrency',
-  GtInternalDateTime = 'GtInternalDateTime',
-}
+export const GT_COMPONENT_TYPES = {
+  T: 'T',
+  Tx: 'Tx',
+  Var: 'Var',
+  Currency: 'Currency',
+  DateTime: 'DateTime',
+  RelativeTime: 'RelativeTime',
+  Num: 'Num',
+  N: 'N',
+  Derive: 'Derive',
+  Select: 'Select',
+  Plural: 'Plural',
+  Ordinal: 'Ordinal',
+  LocaleSelector: 'LocaleSelector',
+  GtInternalTranslateJsx: 'GtInternalTranslateJsx',
+  GtInternalVar: 'GtInternalVar',
+  GtInternalNum: 'GtInternalNum',
+  GtInternalCurrency: 'GtInternalCurrency',
+  GtInternalDateTime: 'GtInternalDateTime',
+} as const;
+export type GT_COMPONENT_TYPES =
+  (typeof GT_COMPONENT_TYPES)[keyof typeof GT_COMPONENT_TYPES];
 
 /**
  * Other GT functions
  */
-export enum GT_OTHER_FUNCTIONS {
-  derive = 'derive',
-  GtInternalRuntimeTranslateJsx = 'GtInternalRuntimeTranslateJsx',
-}
+export const GT_OTHER_FUNCTIONS = {
+  derive: 'derive',
+  GtInternalRuntimeTranslateJsx: 'GtInternalRuntimeTranslateJsx',
+} as const;
+export type GT_OTHER_FUNCTIONS =
+  (typeof GT_OTHER_FUNCTIONS)[keyof typeof GT_OTHER_FUNCTIONS];
 
 /**
  * All gt functions and components
@@ -40,14 +44,16 @@ export type GT_ALL_FUNCTIONS = GT_OTHER_FUNCTIONS | GT_COMPONENT_TYPES;
 /**
  * GT import sources
  */
-export enum GT_IMPORT_SOURCES {
-  GT_NEXT = 'gt-next',
-  GT_NEXT_SERVER = 'gt-next/server',
-  GT_REACT = 'gt-react',
-  GT_REACT_NATIVE = 'gt-react-native',
-  GT_I18N = 'gt-i18n',
-  GT_TANSTACK_START = 'gt-tanstack-start',
-}
+export const GT_IMPORT_SOURCES = {
+  GT_NEXT: 'gt-next',
+  GT_NEXT_SERVER: 'gt-next/server',
+  GT_REACT: 'gt-react',
+  GT_REACT_NATIVE: 'gt-react-native',
+  GT_I18N: 'gt-i18n',
+  GT_TANSTACK_START: 'gt-tanstack-start',
+} as const;
+export type GT_IMPORT_SOURCES =
+  (typeof GT_IMPORT_SOURCES)[keyof typeof GT_IMPORT_SOURCES];
 
 /**
  * Select control props — not translatable content.
@@ -65,12 +71,12 @@ export const PLURAL_CONTROL_PROPS = new Set(['n']);
 /**
  * Option keys the compiler writes into injected calls
  */
-export enum TRANSLATION_OPTION_KEYS {
-  $id = '$id',
-  $context = '$context',
-  $_hash = '$_hash',
-  $requiresReview = '$requiresReview',
-}
+export const TRANSLATION_OPTION_KEYS = {
+  $id: '$id',
+  $context: '$context',
+  $_hash: '$_hash',
+  $requiresReview: '$requiresReview',
+} as const;
 
 /**
  * The variable components, each with the type its variable is stored as

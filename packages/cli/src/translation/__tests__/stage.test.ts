@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { aggregateInlineTranslations } from '../stage.js';
-import findFilepath from '../../fs/findFilepath.js';
+import { findFilepath } from '../../fs/findFilepath.js';
 import { createUpdates } from '../parse.js';
 import type { Settings, TranslateFlags } from '../../types/index.js';
 import type { InlineLibrary } from '../../types/libraries.js';
 
 vi.mock('../../fs/findFilepath.js', () => ({
-  default: vi.fn(() => './auto-detected/dictionary.json'),
+  findFilepath: vi.fn(() => './auto-detected/dictionary.json'),
 }));
 
 vi.mock('../parse.js', () => ({

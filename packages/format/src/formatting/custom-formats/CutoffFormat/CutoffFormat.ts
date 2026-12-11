@@ -1,3 +1,5 @@
+// Not this package's cache: it holds this format, so importing it would be a cycle.
+import { intlCache } from '@generaltranslation/icu/internal';
 import { createInvalidCutoffStyleError } from '../../../errors/formattingErrors';
 // The tag of no language, whose terminators are the default ones.
 const NO_LANGUAGE = 'und';
@@ -63,6 +65,7 @@ export class CutoffFormatConstructor implements CutoffFormat {
 
     // Follows Intl.NumberFormat behavior of throwing an error when currency is invalid
     const style = options.style ?? DEFAULT_CUTOFF_FORMAT_STYLE;
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- A public constructor: JavaScript callers can pass a style the type rules out, which Intl's constructors reject too.
     if (!TERMINATOR_MAP[style]) {
       throw new Error(createInvalidCutoffStyleError(style));
     }
@@ -72,8 +75,9 @@ export class CutoffFormatConstructor implements CutoffFormat {
     const presetTerminatorOptions =
       options.maxChars === undefined
         ? undefined
-        : TERMINATOR_MAP[style][new Intl.Locale(this.locale).language] ||
-          TERMINATOR_MAP[style][DEFAULT_TERMINATOR_KEY];
+        : TERMINATOR_MAP[style][
+            intlCache.get('Locale', this.locale).language
+          ] || TERMINATOR_MAP[style][DEFAULT_TERMINATOR_KEY];
     let terminator = options.terminator ?? presetTerminatorOptions?.terminator;
     let separator =
       terminator != null

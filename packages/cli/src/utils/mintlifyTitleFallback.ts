@@ -14,7 +14,7 @@ function toTitleCase(value: string): string {
     .split(' ')
     .map((word) => {
       if (!word) return '';
-      return word[0].toUpperCase() + word.slice(1);
+      return word.charAt(0).toUpperCase() + word.slice(1);
     })
     .join(' ');
 }
@@ -71,7 +71,7 @@ export function applyMintlifyTitleFallback(
 
   const frontmatterMatch = contentBody.match(FRONTMATTER_REGEX);
   if (frontmatterMatch) {
-    const frontmatterContent = frontmatterMatch[1];
+    const [, frontmatterContent = ''] = frontmatterMatch;
     let parsed: Record<string, unknown> | undefined;
     try {
       parsed = YAML.parse(frontmatterContent);

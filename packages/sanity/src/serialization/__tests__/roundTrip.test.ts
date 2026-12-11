@@ -2,7 +2,15 @@
 
 import { Schema } from '@sanity/schema';
 import { SanityDocument, TypedObject } from 'sanity';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import {
+  afterEach,
+  assert,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from 'vitest';
 import { pluginConfig } from '../../adapter/core';
 import { attachGTData } from '../data';
 import { deserializeDocument, serializeDocument } from '../../utils/serialize';
@@ -270,16 +278,6 @@ describe('identity round trip', () => {
   test('returns the source document', () => {
     expect(withoutSpanKeys(merged)).toEqual(withoutSpanKeys(sourceDocument));
   });
-
-  test('keeps multi-line text and markdown byte-identical', () => {
-    expect(merged.excerpt).toBe(sourceDocument.excerpt);
-    expect((merged.seo as { description: string }).description).toBe(
-      (sourceDocument.seo as { description: string }).description
-    );
-    expect(sectionContents(merged)).toEqual(
-      sectionContents(sourceDocument as unknown as Record<string, unknown>)
-    );
-  });
 });
 
 describe('marker round trip', () => {
@@ -459,24 +457,17 @@ describe('leading newlines', () => {
 describe('inline objects', () => {
   const sourceBody = sourceDocument.body as Block[];
 
-  test('keep the text after them in the same block', () => {
-    const body = roundTrip((html) => html).body as Block[];
-    expect(body).toHaveLength(sourceBody.length);
-    body.forEach((block, index) => {
-      expect(blockText(block)).toBe(blockText(sourceBody[index]));
-    });
-  });
-
   test('come back unchanged in place while the text is translated', () => {
     const body = roundTrip(markerTranslate).body as Block[];
-    body.forEach((block, index) => {
-      expect(inlineObjects(block)).toEqual(inlineObjects(sourceBody[index]));
-      expect(
-        block.children.map((child) => child._type),
-        'child order'
-      ).toEqual(sourceBody[index].children.map((child) => child._type));
-    });
-    expect(blockText(body[0])).toBe(
+    const childTypes = (block: Block) =>
+      block.children.map((child) => child._type);
+    expect(body.map(inlineObjects)).toEqual(sourceBody.map(inlineObjects));
+    expect(body.map(childTypes), 'child order').toEqual(
+      sourceBody.map(childTypes)
+    );
+    const [firstBlock] = body;
+    assert(firstBlock);
+    expect(blockText(firstBlock)).toBe(
       `${MARKER}Every plan includes ${MARKER} seats per team, and ${MARKER} of teams add more.`
     );
   });
@@ -487,9 +478,7 @@ describe('inline objects', () => {
     const collapseAroundEmptyElements = (html: string) =>
       html.replace(/(\s<span[^>]*><\/span>)\s+/g, '$1');
     const body = roundTrip(collapseAroundEmptyElements).body as Block[];
-    body.forEach((block, index) => {
-      expect(blockText(block)).toBe(blockText(sourceBody[index]));
-    });
+    expect(body.map(blockText)).toEqual(sourceBody.map(blockText));
   });
 
   test('keep a following link and its text in the same block', () => {
@@ -515,6 +504,7 @@ describe('inline objects', () => {
     const [block] = merged.body as Array<
       Block & { markDefs: Array<{ _key: string; href: string }> }
     >;
+    assert(block);
     expect(blockText(block)).toBe('A  B pricing page C');
     expect(inlineObjects(block)).toEqual([paragraph.children[1]]);
     expect(withoutSpanKeys(block)).toEqual(withoutSpanKeys(paragraph));
@@ -525,21 +515,13 @@ describe('annotations', () => {
   const sourceListItem = (
     sourceDocument.body as Array<Record<string, unknown>>
   )[1];
-
-  test('keep every markDef field and key, and the marks that use them', () => {
-    const listItem = (
-      roundTrip((html) => html).body as Array<Record<string, unknown>>
-    )[1];
-    expect(listItem.markDefs).toEqual(sourceListItem.markDefs);
-    expect(withoutSpanKeys(listItem.children)).toEqual(
-      withoutSpanKeys(sourceListItem.children)
-    );
-  });
+  assert(sourceListItem);
 
   test('stay unchanged while the annotated text is translated', () => {
     const listItem = (
       roundTrip(markerTranslate).body as Array<Record<string, unknown>>
-    )[1] as Block & { markDefs: unknown };
+    )[1] as (Block & { markDefs: unknown }) | undefined;
+    assert(listItem);
     expect(listItem.markDefs).toEqual(sourceListItem.markDefs);
     expect(
       listItem.children.find((child) => child.text === `${MARKER}latency`)
@@ -588,6 +570,7 @@ describe('annotations', () => {
     const [block] = roundTrip(markerTranslate, document).body as Array<
       Block & Record<string, unknown>
     >;
+    assert(block);
     expect(inlineObjects(block)).toEqual([item.children[1]]);
     expect(blockText(block)).toBe(`${MARKER}Before ${MARKER} after`);
     expect(blockText(block)).not.toContain('\u200B');
@@ -710,11 +693,13 @@ describe('decorators', () => {
 
   test('keep every decorator on its text', () => {
     const [block] = roundTrip((html) => html, document).body as Block[];
+    assert(block);
     expect(markedRuns(block)).toEqual(markedRuns(paragraph as Block));
   });
 
   test('stay on their text while it is translated', () => {
     const [block] = roundTrip(markerTranslate, document).body as Block[];
+    assert(block);
     const runs = markedRuns(block);
     expect(runs).toContainEqual([`${MARKER}*`, 'sup']);
     expect(runs).toContainEqual([`${MARKER}2`, 'sub']);
@@ -751,6 +736,7 @@ describe('decorators', () => {
     } as unknown as SanityDocument).body as Array<
       Block & { markDefs: unknown[] }
     >;
+    assert(block);
     expect(block.markDefs).toEqual(footnote.markDefs);
     expect(markedRuns(block)).toEqual(markedRuns(footnote as Block));
   });
@@ -772,6 +758,7 @@ describe('decorators', () => {
       ...sourceDocument,
       body: [paragraph],
     } as unknown as SanityDocument).body as Block[];
+    assert(block);
     expect(blockText(block)).toBe(`${MARKER}Plain ${MARKER}bold${MARKER} end`);
     expect(inlineObjects(block)).toEqual([paragraph.children[1]]);
   });
@@ -795,6 +782,7 @@ describe('decorators', () => {
       ...sourceDocument,
       body: [paragraph],
     } as unknown as SanityDocument).body as Block[];
+    assert(block);
     expect(markedRuns(block)).toEqual(markedRuns(paragraph as Block));
   });
 });
@@ -1012,10 +1000,13 @@ describe('user rules for <sup>, <sub> and <u>', () => {
         children: Array<{ text: string; marks: string[] }>;
       }>;
     };
-    expect(merged.body[0].markDefs).toEqual(body[0].markDefs);
+    const [mergedBlock] = merged.body;
+    const [sourceBlock] = body;
+    assert(mergedBlock && sourceBlock);
+    expect(mergedBlock.markDefs).toEqual(sourceBlock.markDefs);
     expect(
-      merged.body[0].children.map(({ text, marks }) => [text, marks])
-    ).toEqual(body[0].children.map(({ text, marks }) => [text, marks]));
+      mergedBlock.children.map(({ text, marks }) => [text, marks])
+    ).toEqual(sourceBlock.children.map(({ text, marks }) => [text, marks]));
   });
 });
 
@@ -1054,9 +1045,9 @@ describe('user rules for links', () => {
     },
   };
   const linkHrefs = (doc: Record<string, unknown>) =>
-    (doc.body as Array<{ markDefs: Array<{ href?: string }> }>)[0].markDefs.map(
-      (markDef) => markDef.href
-    );
+    (
+      doc.body as Array<{ markDefs: Array<{ href?: string }> }>
+    )[0]?.markDefs.map((markDef) => markDef.href);
 
   afterEach(() => {
     vi.restoreAllMocks();

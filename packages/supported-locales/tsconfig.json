@@ -6,7 +6,6 @@
     "stripInternal": true,
     "outDir": "./dist",
     "rootDir": "./src",
-    "baseUrl": "./",
     "composite": true,
     "lib": ["ES2023"]
   },

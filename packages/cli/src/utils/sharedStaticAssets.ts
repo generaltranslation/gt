@@ -389,7 +389,7 @@ export async function mirrorAssetsToLocales(settings: Settings) {
  * @param settings
  * @returns
  */
-export default async function processSharedStaticAssets(settings: Settings) {
+export async function processSharedStaticAssets(settings: Settings) {
   const cfg = settings.sharedStaticAssets;
   if (!cfg) return;
 

@@ -497,14 +497,16 @@ class TranslationBuilder {
     }
 
     const childNodes = node.fragment.nodes;
-    if (childNodes.length > 0) {
+    const firstChild = childNodes[0];
+    const lastChild = childNodes.at(-1);
+    if (firstChild && lastChild) {
       const preserved = childNodes
         .filter((child) => child.type === 'SnippetBlock')
         .map((child) => this.slice(child.start, child.end))
         .join('');
       replacements.push({
-        start: childNodes[0].start,
-        end: childNodes[childNodes.length - 1].end,
+        start: firstChild.start,
+        end: lastChild.end,
         text: `${preserved}{@render ${RESERVED_PREFIX}kids()}`,
       });
     }
@@ -756,7 +758,7 @@ const MARKUP_CHARACTERS: Record<string, string> = {
 
 /** Escapes text so Svelte parses it back as the same text. */
 function escapeText(text: string): string {
-  return text.replace(/[&<{}]/g, (char) => MARKUP_CHARACTERS[char]);
+  return text.replace(/[&<{}]/g, (char) => MARKUP_CHARACTERS[char] ?? char);
 }
 
 const CONTENT_PROP_NAMES = new Map<string, string>(
@@ -866,6 +868,8 @@ function getStaticBoolean(attribute: SvelteAttribute): boolean | undefined {
     : undefined;
 }
 
+type TemplateQuasi = { value: { cooked?: string | null; raw: string } };
+
 /**
  * Evaluates the expressions JSX treats as static text: string and number
  * literals, negated number literals, and template literals without
@@ -882,7 +886,7 @@ export function getStaticExpressionValue(
   if (expression.type === 'TemplateLiteral') {
     const { expressions, quasis } = expression as unknown as {
       expressions: unknown[];
-      quasis: { value: { cooked?: string | null; raw: string } }[];
+      quasis: [TemplateQuasi, ...TemplateQuasi[]];
     };
     if (expressions.length > 0) return undefined;
     return quasis[0].value.cooked ?? quasis[0].value.raw;

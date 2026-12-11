@@ -1,0 +1,107 @@
+---
+
+title: GTConstructorParams
+description: Configuration options accepted by the GT constructor. API reference for GTConstructorParams type.
+
+---
+
+`GTConstructorParams` is the object passed to the General Translation [constructor](/docs/platform/core/reference/gt-class/constructor) to configure a [`GT`](/docs/platform/core/reference/gt-class/constructor) instance's API credentials, locales, and endpoints.
+
+## Overview [#overview]
+
+All properties are optional. When `apiKey`, `devApiKey`, and `projectId` are not provided, the constructor reads them from the `GT_API_KEY`, `GT_DEV_API_KEY`, and `GT_PROJECT_ID` environment variables.
+
+```typescript
+type GTConstructorParams = {
+  apiKey?: string;
+  devApiKey?: string;
+  sourceLocale?: string;
+  targetLocale?: string;
+  locales?: string[];
+  projectId?: string;
+  baseUrl?: string;
+  customMapping?: CustomMapping;
+};
+```
+
+## Properties [#properties]
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`apiKey`](#api-key) | Project API key. | `string` | Yes | `process.env.GT_API_KEY` |
+| [`devApiKey`](#dev-api-key) | Alternate project API key, used when `apiKey` is unset. | `string` | Yes | `process.env.GT_DEV_API_KEY` |
+| [`sourceLocale`](#source-locale) | Default source locale. | `string` | Yes | — |
+| [`targetLocale`](#target-locale) | Default target locale. | `string` | Yes | — |
+| [`locales`](#locales) | Supported locale codes. | `string[]` | Yes | — |
+| [`projectId`](#project-id) | Project identifier. | `string` | Yes | `process.env.GT_PROJECT_ID` |
+| [`baseUrl`](#base-url) | API endpoint. | `string` | Yes | `https://api.gtx.dev` |
+| [`customMapping`](#custom-mapping) | Custom locale mappings. | [`CustomMapping`](/docs/platform/core/reference/types/custom-mapping) | Yes | — |
+
+### `apiKey` [#api-key]
+
+**Type** `string` · **Optional** · **Default** `process.env.GT_API_KEY`
+
+Project API key for the translation service. Falls back to the `GT_API_KEY` environment variable.
+
+### `devApiKey` [#dev-api-key]
+
+**Type** `string` · **Optional** · **Default** `process.env.GT_DEV_API_KEY`
+
+Deprecated alias for `apiKey`, used when `apiKey` is unset. Falls back to `GT_DEV_API_KEY`; this does not select a separate environment-specific key type.
+
+### `sourceLocale` [#source-locale]
+
+**Type** `string` · **Optional**
+
+Default source locale for translations. Its configured spelling is preserved and validated with the effective custom mapping.
+
+### `targetLocale` [#target-locale]
+
+**Type** `string` · **Optional**
+
+Default target locale for translations. Its configured spelling is preserved and validated with the effective custom mapping.
+
+### `locales` [#locales]
+
+**Type** `string[]` · **Optional**
+
+Array of supported locale identities. Spellings and custom aliases are preserved and validated with the effective custom mapping. Returned locale codes follow the [constructor rules](/docs/platform/core/reference/gt-class/constructor#how-it-works).
+
+### `projectId` [#project-id]
+
+**Type** `string` · **Optional** · **Default** `process.env.GT_PROJECT_ID`
+
+Project identifier. Falls back to the `GT_PROJECT_ID` environment variable.
+
+### `baseUrl` [#base-url]
+
+**Type** `string` · **Optional** · **Default** `https://api.gtx.dev`
+
+API endpoint. Override it only when your deployment uses a different endpoint.
+
+### `customMapping` [#custom-mapping]
+
+**Type** [`CustomMapping`](/docs/platform/core/reference/types/custom-mapping) · **Optional**
+
+Custom locale code mappings and locale property overrides. (See [`CustomMapping`](/docs/platform/core/reference/types/custom-mapping)).
+
+## Example [#example]
+
+```typescript
+// Basic setup
+const gt = new GT({
+  apiKey: 'your-api-key',
+  sourceLocale: 'en',
+  targetLocale: 'es',
+  locales: ['en', 'es', 'fr']
+});
+```
+
+```typescript
+// With environment variables
+const gt = new GT({
+  sourceLocale: 'en',
+  targetLocale: 'es'
+});
+// Uses GT_API_KEY and GT_PROJECT_ID from the environment
+```

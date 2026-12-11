@@ -73,11 +73,8 @@ function createRenderVariable({
     if (variableType === 'd') {
       const DateTime =
         injectionType === 'automatic' ? GtExternalDateTime : GtInternalDateTime;
-      const dateTimeOptions = variableOptions as
-        | Intl.DateTimeFormatOptions
-        | undefined;
       return (
-        <DateTime {...internalProps} options={dateTimeOptions}>
+        <DateTime {...internalProps} options={variableOptions}>
           {variableValue as ResolvedDateTimeProps['children']}
         </DateTime>
       );
@@ -112,7 +109,7 @@ function createRenderVariable({
             {...internalProps}
             value={variableValue}
             unit={relativeTimeOptions.unit}
-            baseDate={relativeTimeOptions?.baseDate}
+            baseDate={relativeTimeOptions.baseDate}
             options={relativeTimeOptions}
           />
         );

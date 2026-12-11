@@ -70,27 +70,28 @@ function convertV1ToV2(
   const entries: DownloadedVersionEntry[] = [];
 
   for (const [fileId, versions] of Object.entries(branchEntries)) {
-    const versionIds = Object.keys(versions);
-    if (versionIds.length === 0) continue;
+    const versionEntries = Object.entries(versions);
+    const [firstVersion] = versionEntries;
+    if (!firstVersion) continue;
 
     // Pick the versionId with the most recent updatedAt, defaulting to the first
-    let latestVersionId = versionIds[0];
+    let [latestVersionId, latestLocales] = firstVersion;
     let latestTime = 0;
 
-    for (const [versionId, locales] of Object.entries(versions)) {
+    for (const [versionId, locales] of versionEntries) {
       for (const entry of Object.values(locales)) {
         const t = entry.updatedAt ? Date.parse(entry.updatedAt) : 0;
         if (t > latestTime) {
           latestTime = t;
           latestVersionId = versionId;
+          latestLocales = locales;
         }
       }
     }
 
-    const localeEntries = versions[latestVersionId];
     const translations: { [locale: string]: DownloadedTranslation } = {};
 
-    for (const [locale, entry] of Object.entries(localeEntries)) {
+    for (const [locale, entry] of Object.entries(latestLocales)) {
       translations[locale] = {
         ...(entry.updatedAt ? { updatedAt: entry.updatedAt } : {}),
         ...(entry.postProcessHash
@@ -115,15 +116,11 @@ function convertV2ToV1Branch(
   const branch: DownloadedVersionsV1['entries'][string] = {};
 
   for (const entry of v2.entries) {
-    if (!branch[entry.fileId]) {
-      branch[entry.fileId] = {};
-    }
-    if (!branch[entry.fileId][entry.versionId]) {
-      branch[entry.fileId][entry.versionId] = {};
-    }
+    const fileVersions = (branch[entry.fileId] ??= {});
+    const versionLocales = (fileVersions[entry.versionId] ??= {});
 
     for (const [locale, translation] of Object.entries(entry.translations)) {
-      branch[entry.fileId][entry.versionId][locale] = {
+      versionLocales[locale] = {
         ...(translation.updatedAt ? { updatedAt: translation.updatedAt } : {}),
         ...(translation.postProcessHash
           ? { postProcessHash: translation.postProcessHash }
@@ -166,8 +163,8 @@ export function readLockfile(settings: Settings): {
       } else {
         originalV1 = raw as DownloadedVersionsV1;
         if (!branchId) {
-          const branches = Object.keys(originalV1.entries);
-          if (branches.length > 0) branchId = branches[0];
+          const [firstBranchId] = Object.keys(originalV1.entries);
+          if (firstBranchId !== undefined) branchId = firstBranchId;
         }
         data = convertV1ToV2(originalV1, branchId);
       }

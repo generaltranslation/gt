@@ -109,7 +109,10 @@ export type TranslateMany = (
  *   locale parameter embedded if you wish to use the locale code.
  */
 export class TranslationsCache<TranslationValue extends Content> {
-  private cache: Record<Hash, TranslationValue>;
+  /** Shared with every cache built from the same loaded table, so never changed. */
+  private base: Readonly<Record<Hash, TranslationValue>>;
+  /** What this cache added to `base`, which takes precedence over it. */
+  private cache: Record<Hash, TranslationValue> = {};
   private pendingTranslations = new Map<Hash, Promise<TranslationValue>>();
   private queue: Array<QueueEntry<TranslationValue>> = [];
   private batchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -121,24 +124,21 @@ export class TranslationsCache<TranslationValue extends Content> {
   /**
    * Constructor
    * @param {Object} params - The parameters for the cache
-   * @param {Record<Hash, TranslationValue>} params.init - The initial cache
+   * @param {Record<Hash, TranslationValue>} params.base - The initial translations, which the cache reads and never changes
    * @param {Function} params.fallback - Get the fallback value for a cache miss
    */
   constructor({
-    init,
+    base,
     translateMany,
     onMiss,
     batchConfig,
   }: {
-    init: Record<Hash, TranslationValue>;
+    base: Readonly<Record<Hash, TranslationValue>>;
     translateMany: TranslateMany;
     batchConfig?: TranslationBatchConfig;
     onMiss?: TranslationsCacheMissCallback<TranslationValue>;
   }) {
-    // update() merges into this table, so it is a copy no caller holds, and
-    // gt-svelte tells a reloaded locale by its values being new objects. A
-    // loader can resolve nothing, whatever its type says.
-    this.cache = copyJson(init ?? {});
+    this.base = base;
     this.translateMany = translateMany;
     this.batchConfig = normalizeBatchConfig(batchConfig);
     this.onMiss = onMiss;
@@ -153,7 +153,8 @@ export class TranslationsCache<TranslationValue extends Content> {
     key: TranslationKey<T>
   ): T | undefined {
     const cacheKey = this.getCacheKey(key);
-    return this.cache[cacheKey] as T | undefined;
+    const table = owns(this.cache, cacheKey) ? this.cache : this.base;
+    return table[cacheKey] as T | undefined;
   }
 
   /**
@@ -180,7 +181,7 @@ export class TranslationsCache<TranslationValue extends Content> {
   }
 
   public getInternalCache(): Record<Hash, TranslationValue> {
-    return copyJson(this.cache);
+    return Object.assign(copyJson(this.base), copyJson(this.cache));
   }
 
   private getCacheKey(key: TranslationKey<TranslationValue>): Hash {
@@ -203,7 +204,13 @@ export class TranslationsCache<TranslationValue extends Content> {
 
   /** Adds the entries of another cache that this one lacks. */
   public addMissing(other: TranslationsCache<TranslationValue>): void {
-    this.cache = Object.assign({}, other.cache, this.cache);
+    for (const table of [other.cache, other.base]) {
+      for (const hash of Object.keys(table)) {
+        if (!owns(this.base, hash) && !owns(this.cache, hash)) {
+          this.cache[hash] = table[hash]!;
+        }
+      }
+    }
   }
 
   public update(translations: Record<Hash, TranslationValue>): void {
@@ -232,7 +239,7 @@ export class TranslationsCache<TranslationValue extends Content> {
       this.activeRequests < this.batchConfig.maxConcurrentRequests
     ) {
       const batch = this.queue.splice(0, this.batchConfig.maxBatchSize);
-      this.sendBatchRequest(batch);
+      void this.sendBatchRequest(batch);
     }
 
     if (this.queue.length > 0) {
@@ -326,6 +333,11 @@ export class TranslationsCache<TranslationValue extends Content> {
   }
 }
 
+/** `Object.hasOwn`, which JavaScriptCore before iOS 15.4 lacks. */
+function owns(table: object, hash: Hash): boolean {
+  return Object.prototype.hasOwnProperty.call(table, hash);
+}
+
 /**
  * Convert a TranslationKey to a TranslateManyEntry
  */
@@ -334,7 +346,7 @@ function convertBatchToTranslateManyParams<TranslationValue extends Content>(
 ): Record<Hash, TranslateManyEntry> {
   return batch.reduce<Record<Hash, TranslateManyEntry>>((acc, entry) => {
     acc[entry.key] = {
-      source: entry.source as Content,
+      source: entry.source,
       metadata: entry.metadata,
     };
     return acc;

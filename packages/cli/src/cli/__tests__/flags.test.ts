@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { attachTranslateFlags } from '../flags.js';
 
 vi.mock('../../fs/findFilepath.js', () => ({
-  default: vi.fn(() => ''),
+  findFilepath: vi.fn(() => ''),
 }));
 
 function parseTranslateFlags(args: string[] = []) {

@@ -1,6 +1,6 @@
 import { TranslationsLoader } from './types';
 import { LoadTranslationsType } from '../../utils/getLoadTranslationsType';
-import logger from '../../../logs/logger';
+import { logger } from '../../../logs/logger';
 import { createRemoteTranslationLoader } from './createRemoteTranslationLoader';
 import { getI18nConfig } from '../../../i18n-config/singleton-operations';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
@@ -34,8 +34,8 @@ export function routeCreateTranslationLoader({
   // externally via updateTranslations() (eg streamed from a server), in which
   // case the loader is never invoked and the warnings do not apply
   switch (type) {
-    case LoadTranslationsType.REMOTE:
-    case LoadTranslationsType.GT_REMOTE:
+    case 'remote':
+    case 'gt-remote':
       // Only reachable for REMOTE: GT_REMOTE requires a projectId
       if (!projectId) {
         return createWarnOnceTranslationLoader(
@@ -53,9 +53,9 @@ export function routeCreateTranslationLoader({
         _branchId,
         customMapping: getI18nConfig().getCustomMapping(),
       });
-    case LoadTranslationsType.CUSTOM:
+    case 'custom':
       return loadTranslations!;
-    case LoadTranslationsType.DISABLED:
+    case 'disabled':
       // cacheUrl: null is an explicit opt-out of translation loading
       if (cacheUrl === null) {
         return async () => ({});

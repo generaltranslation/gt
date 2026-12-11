@@ -76,11 +76,12 @@ export class DictionaryManager {
     for (const locale in dictionarySnapshot) {
       const dictionaryCache = this.dictionaries.get(locale);
       if (dictionaryCache) {
-        dictionaryCache.update(dictionarySnapshot[locale]);
+        // `locale` is one of the snapshot's own keys, here and below.
+        dictionaryCache.update(dictionarySnapshot[locale]!);
       } else {
         this.dictionaries.set(
           locale,
-          this.createDictionaryCache(locale, dictionarySnapshot[locale])
+          this.createDictionaryCache(locale, dictionarySnapshot[locale]!)
         );
       }
     }
@@ -130,9 +131,9 @@ export class DictionaryManager {
           await this.dictionaries.getOrLoad(locale);
 
         return {
-          lookupDictionary: (id) => asyncBoundaryDictionaryCache?.getEntry(id),
+          lookupDictionary: (id) => asyncBoundaryDictionaryCache.getEntry(id),
           lookupDictionaryObj: (id) =>
-            asyncBoundaryDictionaryCache?.getValue(id),
+            asyncBoundaryDictionaryCache.getValue(id),
         };
       }
     );

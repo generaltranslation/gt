@@ -22,10 +22,11 @@ export function useInternalLocaleSelector(
 
   // sort
   const sortedLocales = useMemo(() => {
-    if (!contextLocales || contextLocales.length === 0) {
+    if (contextLocales.length === 0) {
       return [];
     }
     const i18nConfig = getI18nConfig();
+    // oxlint-disable-next-line no-restricted-properties -- sorts in the host's locale, which the cache does not default to
     const collator = new Intl.Collator();
     return [...contextLocales].sort((a, b) =>
       collator.compare(

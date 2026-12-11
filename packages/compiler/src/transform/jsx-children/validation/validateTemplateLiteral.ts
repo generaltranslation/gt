@@ -11,10 +11,10 @@ export function validateTemplateLiteral(templateLiteral: t.TemplateLiteral): {
   const errors: string[] = [];
   if (templateLiteral.expressions.length > 0) {
     errors.push(
-      `Template literal cannot have interpolation: ${templateLiteral.quasis[0].value.cooked}` +
+      `Template literal cannot have interpolation: ${templateLiteral.quasis[0]?.value.cooked}` +
         createErrorLocation(templateLiteral)
     );
     return { errors };
   }
-  return { errors, value: templateLiteral.quasis[0].value.cooked };
+  return { errors, value: templateLiteral.quasis[0]?.value.cooked };
 }

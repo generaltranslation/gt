@@ -12,7 +12,7 @@
 import { describe, it, expect } from 'vitest';
 import type { JsxChildren } from '@generaltranslation/format';
 import { runPasses } from './testHelpers';
-import hashSource from '../../utils/calculateHash';
+import { hashSource } from '../../utils/calculateHash';
 
 function transform(code: string, options: Record<string, unknown> = {}) {
   return runPasses(code, ['collection', 'injection'], options);

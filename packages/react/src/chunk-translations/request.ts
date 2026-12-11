@@ -64,17 +64,20 @@ export function register(
   locale: string,
   translations: Translations | MinifiedTranslations | undefined
 ): void {
+  // oxlint-disable-next-line typescript/no-unnecessary-condition -- A locale has no entry until its first file arrives; the rule takes an indexed entry as always there.
   const arrived = ((state.t ||= {})[locale] ||= {});
   if (!Array.isArray(translations)) {
     Object.assign(arrived, translations);
     return;
   }
   const [held, lists] = translations;
+  // The build wrote these lists: each run is a place, a first index into
+  // `held` and a count, and every index is in `held`.
   for (const name in lists) {
-    const runs = lists[name];
+    const runs = lists[name]!;
     for (let run = 0; run < runs.length; run += 3) {
-      for (let next = 0; next < runs[run + 2]; next++) {
-        arrived[`${name}.${runs[run] + next}`] = held[runs[run + 1] + next];
+      for (let next = 0; next < runs[run + 2]!; next++) {
+        arrived[`${name}.${runs[run]! + next}`] = held[runs[run + 1]! + next]!;
       }
     }
   }

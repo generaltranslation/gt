@@ -11,8 +11,8 @@ import type {
   TranslateManyEntry,
   TranslateOptions,
 } from './types-dir/api/entry';
-import { DEFAULT_TIMEOUT_MS } from '@generaltranslation/api';
-import { resolveServiceLocale } from './client/apiClient';
+import { DEFAULT_TIMEOUT_MS } from '@generaltranslation/api/internal/runtime';
+import { resolveServiceLocale } from './client/resolveServiceLocale';
 import type { GTCredentials, GTProjectConfig } from './client/clientConfig';
 import {
   noScopeIdProvidedError,

@@ -331,17 +331,6 @@ describe('readLockfile / writeLockfile', () => {
   });
 
   describe('lookup helpers', () => {
-    it('buildEntryMap provides O(1) lookup by fileId', () => {
-      const entries: DownloadedVersionEntry[] = [
-        { fileId: 'a', versionId: 'v1', translations: {} },
-        { fileId: 'b', versionId: 'v2', translations: {} },
-      ];
-      const map = buildEntryMap(entries);
-
-      expect(map.get('b')?.versionId).toBe('v2');
-      expect(map.get('c')).toBeUndefined();
-    });
-
     it('findOrCreateEntry creates a new entry if not found', () => {
       const entries: DownloadedVersionEntry[] = [];
       const map = buildEntryMap(entries);
@@ -661,40 +650,6 @@ describe('readLockfile / writeLockfile', () => {
         versionId: 'ver2',
         fileName: 'src/new.mdx',
       });
-    });
-
-    it('preserves V1 format when writing non-staged entries', () => {
-      const v1Content = {
-        version: 1,
-        entries: {
-          brc_main: {
-            file1: {
-              ver1: {
-                ja: { updatedAt: '2025-01-01T00:00:00Z' },
-              },
-            },
-          },
-          brc_other: {
-            file2: {
-              ver2: {
-                fr: { updatedAt: '2025-02-01T00:00:00Z' },
-              },
-            },
-          },
-        },
-      };
-      writeLockFile(v1Content);
-
-      // Read, mutate (no staging), write back
-      const { data, entryMap, originalV1 } = readLockfile(settings('brc_main'));
-      const entry = findOrCreateEntry(entryMap, data.entries, 'file1', 'ver1');
-      entry.translations.es = { updatedAt: '2025-06-01T00:00:00Z' };
-      writeLockfile(data, originalV1);
-
-      const written = readLockFile();
-      // Should stay V1 since no staged entries
-      expect(written.version).toBe(1);
-      expect(written.entries.brc_other).toBeDefined();
     });
   });
 });

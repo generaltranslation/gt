@@ -215,10 +215,10 @@ function getLoaderEdits(
   const object = returned?.argument;
   if (
     !request ||
+    !returned ||
     returns.length !== 1 ||
     fn.body.body.at(-1) !== returned ||
     object?.type !== 'ObjectExpression' ||
-    object.properties.length === 0 ||
     object.properties.some(
       (property) =>
         property.type !== 'SpreadElement' &&
@@ -229,10 +229,11 @@ function getLoaderEdits(
   ) {
     return undefined;
   }
-  const returnIndent = getOwnLineIndent(content, returned.start!);
-  if (returnIndent === undefined) return undefined;
   // Listed first, so the app's own properties still take precedence.
   const [first] = object.properties;
+  if (!first) return undefined;
+  const returnIndent = getOwnLineIndent(content, returned.start!);
+  if (returnIndent === undefined) return undefined;
   const propertyIndent = getOwnLineIndent(content, first.start!);
   return [
     {
@@ -328,9 +329,10 @@ export function configureRoot(
 
   const rootData = `useRouteLoaderData${typed ? '<typeof loader>' : ''}(${quote}root${quote})`;
   const [first] = layout.fn.body.body;
+  const firstChar = first && content[first.start!];
   // Without semicolons, Layout's new first line would join a statement that
   // starts with one of these.
-  if (!semi && first && '[(`+-/'.includes(content[first.start!])) {
+  if (!semi && firstChar && '[(`+-/'.includes(firstChar)) {
     return undefined;
   }
   const statementIndent =

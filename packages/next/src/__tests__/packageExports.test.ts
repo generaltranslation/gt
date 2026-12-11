@@ -313,6 +313,7 @@ describe('gt-next package exports', () => {
     'DateTime',
     'Derive',
     'GTProvider',
+    'GTSegment',
     'GtInternalTranslateJsx',
     'GtInternalVar',
     'LocaleSelector',

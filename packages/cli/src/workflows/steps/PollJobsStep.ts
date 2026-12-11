@@ -278,9 +278,7 @@ export class PollTranslationJobsStep {
     );
 
     // Display each file with its status on a single line
-    for (let i = 0; i < maxFilesToShow; i++) {
-      const [fileName, status] = filesArray[i];
-
+    for (const [fileName, status] of filesArray.slice(0, maxFilesToShow)) {
       // Create condensed locale status
       const localeStatuses: { locale: string; status: string }[] = [];
 

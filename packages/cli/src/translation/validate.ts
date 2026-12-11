@@ -1,6 +1,6 @@
 import { logErrorAndExit, stripAnsi } from '../console/logging.js';
 import chalk from 'chalk';
-import findFilepath from '../fs/findFilepath.js';
+import { findFilepath } from '../fs/findFilepath.js';
 import { Options, Settings } from '../types/index.js';
 import { Updates } from 'generaltranslation';
 import { logger } from '../console/logger.js';
@@ -85,7 +85,8 @@ function parseFileFromMessage(msg: string): { file: string; message: string } {
   // Using [\s\S] instead of . with /s flag for ES5 compatibility
   const withLocation = msg.match(/^(.+)\s+\(\d+:\d+\)\s*:\s*([\s\S]+)$/);
   if (withLocation) {
-    return { file: withLocation[1].trim(), message: withLocation[2].trim() };
+    const [, file = '', message = ''] = withLocation;
+    return { file: file.trim(), message: message.trim() };
   }
 
   // Fallback: find the last ": " pattern (handles Windows paths like C:\...)
@@ -107,27 +108,14 @@ function parseFileFromMessage(msg: string): { file: string; message: string } {
  */
 export async function getValidateJson(
   settings: Options & Settings,
-  // TODO: fix compatability more generally so do not have to do this
   pkg:
-    | `${typeof Libraries.GT_REACT}`
-    | `${typeof Libraries.GT_NEXT}`
-    | `${typeof Libraries.GT_REACT_NATIVE}`
-    | `${typeof Libraries.GT_VUE}`,
+    | typeof Libraries.GT_REACT
+    | typeof Libraries.GT_NEXT
+    | typeof Libraries.GT_REACT_NATIVE
+    | typeof Libraries.GT_VUE,
   files?: string[]
 ): Promise<ValidationResult> {
-  const validatedPkg: InlineLibrary =
-    pkg === Libraries.GT_VUE
-      ? Libraries.GT_VUE
-      : pkg === Libraries.GT_NEXT
-        ? Libraries.GT_NEXT
-        : pkg === Libraries.GT_REACT_NATIVE
-          ? Libraries.GT_REACT_NATIVE
-          : Libraries.GT_REACT;
-  const { errors, warnings } = await runValidation(
-    settings,
-    validatedPkg,
-    files
-  );
+  const { errors, warnings } = await runValidation(settings, pkg, files);
 
   const result: ValidationResult = {};
 

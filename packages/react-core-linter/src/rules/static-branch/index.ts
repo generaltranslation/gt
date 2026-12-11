@@ -164,9 +164,9 @@ function getPartName(
   const named = declaration.specifiers.filter(
     (specifier) => specifier.type === AST_NODE_TYPES.ImportSpecifier
   );
-  fixes.push(
-    fixer.insertTextAfter(named[named.length - 1], `, ${PART_HELPER}`)
-  );
+  const lastNamed = named[named.length - 1];
+  if (!lastNamed) return undefined;
+  fixes.push(fixer.insertTextAfter(lastNamed, `, ${PART_HELPER}`));
   return PART_HELPER;
 }
 
