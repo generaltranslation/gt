@@ -1,123 +1,254 @@
 // @vitest-environment jsdom
-import { Suspense, act, type ReactNode } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-type Translations = Record<string, Record<string, string>>;
-
-const mockHasProvider = vi.hoisted(() => vi.fn(() => false));
-
-vi.mock('@generaltranslation/react-core/components', () => ({
-  InternalTranslationsSeed: ({
-    translations,
-    children,
-  }: {
-    translations: Translations;
-    children?: ReactNode;
-  }) => <div data-seed={JSON.stringify(translations)}>{children}</div>,
-  useHasProvider: mockHasProvider,
-  useSeededTranslations: (translations: Translations) => translations,
-}));
-
 import {
-  Client_TranslationsSeed,
-  useSegmentSeeds,
-} from '../client-seed-boundary';
+  act,
+  Suspense,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react';
+import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
+import { hashSource } from 'generaltranslation/id';
+import { internalInitializeGTSRA } from '@generaltranslation/react-core/pure';
+import { GTProvider, useGT } from 'gt-react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SegmentSeed } from '../client-seed-boundary';
 
-function Provider({ translations }: { translations: Translations }) {
-  return <p data-provider={JSON.stringify(useSegmentSeeds(translations))} />;
+const renderer = vi.hoisted(() => {
+  process.env._GENERALTRANSLATION_SPLIT_TRANSLATIONS = 'true';
+  return { browser: false };
+});
+
+// Under jsdom, gt-react resolves to its server entry. Its browser GTProvider
+// differs in the store it gives InternalGTProvider, which falls back to the
+// shared cache, as this one does.
+vi.mock('gt-react', async (importOriginal) => {
+  const gtReact = await importOriginal<typeof import('gt-react')>();
+  const { InternalGTProvider } =
+    await import('@generaltranslation/react-core/components');
+  const { I18nStore } = await import('@generaltranslation/react-core/pure');
+  function BrowserGTProvider(
+    props: Omit<
+      ComponentProps<typeof InternalGTProvider>,
+      'i18nStore' | 'setLocale'
+    >
+  ) {
+    const [i18nStore] = useState(() => new I18nStore());
+    return (
+      <InternalGTProvider
+        {...props}
+        setLocale={() => {}}
+        i18nStore={i18nStore}
+      />
+    );
+  }
+  return {
+    ...gtReact,
+    GTProvider: (props: ComponentProps<typeof BrowserGTProvider>) =>
+      renderer.browser ? (
+        <BrowserGTProvider {...props} />
+      ) : (
+        <gtReact.GTProvider {...props} />
+      ),
+  };
+});
+
+const { Client_TranslationsSeed, useSegmentSeeds } =
+  await import('../client-seed-boundary');
+const { GTProvider: SeededGTProvider } =
+  await import('../../provider/SeededGTProvider');
+
+const SAVE = hashSource({ source: 'Save', dataFormat: 'MESSAGE_TREE' });
+
+function Save() {
+  const t = useGT();
+  return <output>{t`Save`}</output>;
 }
 
-/** A promise the test settles, as the locale of a request settles a seed. */
+/** A seed whose locale and translations the test settles, as a request does. */
 function deferred() {
-  let resolve!: (translations: Translations) => void;
-  const promise = new Promise<Translations>((settle) => (resolve = settle));
+  let resolve!: (seed: SegmentSeed) => void;
+  const promise = new Promise<SegmentSeed>((settle) => (resolve = settle));
   return { promise, resolve };
 }
 
+const french: SegmentSeed = {
+  locale: 'fr',
+  translations: { [SAVE]: 'Enregistrer' },
+};
+
+/** A seed that has arrived, as React marks the promises it has read. */
+const arrived = (seed: SegmentSeed) =>
+  Object.assign(Promise.resolve(seed), { status: 'fulfilled', value: seed });
+
+function renderOnServer(node: ReactNode): string {
+  renderer.browser = false;
+  return renderToString(node);
+}
+
 describe('Client_TranslationsSeed', () => {
-  let root: Root;
+  let root: Root | undefined;
   let container: HTMLDivElement;
-  const attribute = (name: string) =>
-    container.querySelector(`[${name}]`)?.getAttribute(name);
+  const shown = () =>
+    Array.from(container.querySelectorAll('output'), (o) => o.textContent);
+
+  function initialize() {
+    Reflect.deleteProperty(
+      Reflect.get(globalThis, '__generaltranslation'),
+      'i18n'
+    );
+    internalInitializeGTSRA({
+      defaultLocale: 'en',
+      locales: ['en', 'de', 'fr'],
+      cacheUrl: null,
+      runtimeUrl: null,
+      cacheExpiryTime: null,
+    });
+  }
+
+  const render = (node: ReactNode) =>
+    act(async () => {
+      renderer.browser = true;
+      root ??= createRoot(container);
+      root.render(node);
+    });
 
   beforeEach(() => {
-    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-    mockHasProvider.mockReturnValue(false);
+    initialize();
     container = document.createElement('div');
-    root = createRoot(container);
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   });
+
   afterEach(async () => {
-    await act(async () => root.unmount());
+    await act(async () => root?.unmount());
+    root = undefined;
     vi.unstubAllGlobals();
   });
 
-  it('under a provider, waits for its translations and gives them to the components below', async () => {
-    mockHasProvider.mockReturnValue(true);
+  it('below a provider, gives its translations to the client components inside it, and none to a sibling outside it', async () => {
+    container.innerHTML = renderOnServer(
+      <GTProvider locale='fr' translations={{ fr: {} }}>
+        <Client_TranslationsSeed seed={arrived(french)}>
+          <Save />
+        </Client_TranslationsSeed>
+        <Save />
+      </GTProvider>
+    );
+
+    expect(shown()).toEqual(['Enregistrer', 'Save']);
+  });
+
+  it('above every provider, waits for nothing, and the provider below renders with its translations', async () => {
     const seed = deferred();
 
-    await act(async () =>
-      root.render(
+    await render(
+      <Client_TranslationsSeed seed={seed.promise}>
+        <b data-shell='' />
         <Suspense fallback={<i data-waiting='' />}>
-          <Client_TranslationsSeed translations={seed.promise}>
-            <b data-child='' />
-          </Client_TranslationsSeed>
+          <SeededGTProvider locale='fr' translations={{ fr: {} }}>
+            <Save />
+          </SeededGTProvider>
         </Suspense>
-      )
+      </Client_TranslationsSeed>
     );
-    expect(attribute('data-waiting')).toBe('');
-    expect(attribute('data-child')).toBeUndefined();
+    expect(container.querySelector('[data-shell]')).not.toBeNull();
+    expect(container.querySelector('[data-waiting]')).not.toBeNull();
 
-    await act(async () => seed.resolve({ fr: { page: 'Page' } }));
-    expect(attribute('data-seed')).toBe('{"fr":{"page":"Page"}}');
-    expect(attribute('data-child')).toBe('');
+    await act(async () => seed.resolve(french));
+    expect(shown()).toEqual(['Enregistrer']);
   });
 
-  it('above every provider, renders what is below without waiting, and the provider below takes its translations', async () => {
-    const layout = deferred();
-    const page = deferred();
-
-    await act(async () =>
-      root.render(
-        <Client_TranslationsSeed translations={layout.promise}>
-          <Client_TranslationsSeed translations={page.promise}>
-            <b data-shell='' />
-            <Suspense fallback={<i data-waiting='' />}>
-              <Provider
-                translations={{ fr: { root: 'Racine', shared: 'Racine' } }}
-              />
+  it('reaches a provider nested below it inside the root provider, which renders and hydrates translated', async () => {
+    const page = (seed: Promise<SegmentSeed>) => (
+      <GTProvider locale='fr' translations={{ fr: {} }}>
+        <Client_TranslationsSeed seed={seed}>
+          <SeededGTProvider locale='fr' translations={{ fr: {} }}>
+            <Suspense fallback={<i />}>
+              <Save />
             </Suspense>
-          </Client_TranslationsSeed>
+          </SeededGTProvider>
         </Client_TranslationsSeed>
-      )
+      </GTProvider>
     );
-    expect(attribute('data-shell')).toBe('');
-    expect(attribute('data-waiting')).toBe('');
+    container.innerHTML = renderOnServer(page(arrived(french)));
+    expect(shown()).toEqual(['Enregistrer']);
 
+    initialize();
+    renderer.browser = true;
+    const onRecoverableError = vi.fn();
     await act(async () => {
-      layout.resolve({ fr: { layout: 'Disposition', shared: 'Disposition' } });
-      page.resolve({ fr: { page: 'Page', shared: 'Page' } });
+      root = hydrateRoot(container, page(Promise.resolve(french)), {
+        onRecoverableError,
+      });
     });
-    expect(JSON.parse(attribute('data-provider')!)).toEqual({
-      fr: {
-        layout: 'Disposition',
-        page: 'Page',
-        root: 'Racine',
-        shared: 'Racine',
-      },
-    });
+
+    expect(onRecoverableError).not.toHaveBeenCalled();
+    expect(shown()).toEqual(['Enregistrer']);
   });
 
-  it('gives a provider with no seed above it its own translations, unchanged', async () => {
-    const translations = { fr: { root: 'Racine' } };
-    let received: Translations | undefined;
-    function Probe() {
-      received = useSegmentSeeds(translations);
+  it('gives its translations to an element made inside it that a host above it renders after mount', async () => {
+    let showInHost!: (element: ReactNode) => void;
+    let showToast!: () => void;
+    function Host({ children }: { children: ReactNode }) {
+      const [shownInHost, setShownInHost] = useState<ReactNode>(null);
+      showInHost = setShownInHost;
+      return (
+        <>
+          {children}
+          {shownInHost}
+        </>
+      );
+    }
+    function Toaster() {
+      showToast = () => showInHost(<Save />);
       return null;
     }
 
-    await act(async () => root.render(<Probe />));
+    await render(
+      <GTProvider locale='fr' translations={{ fr: {} }}>
+        <Host>
+          <Client_TranslationsSeed seed={arrived(french)}>
+            <Toaster />
+          </Client_TranslationsSeed>
+        </Host>
+      </GTProvider>
+    );
+    await act(async () => showToast());
 
-    expect(received).toBe(translations);
+    expect(shown()).toEqual(['Enregistrer']);
+  });
+
+  it('adds nothing from a seed of another locale than the provider renders', async () => {
+    container.innerHTML = renderOnServer(
+      <GTProvider locale='fr' translations={{ fr: {} }}>
+        <Client_TranslationsSeed
+          seed={arrived({
+            locale: 'de',
+            translations: { [SAVE]: 'Speichern' },
+          })}
+        >
+          <Save />
+          <SeededGTProvider locale='fr' translations={{ fr: {} }}>
+            <Save />
+          </SeededGTProvider>
+        </Client_TranslationsSeed>
+      </GTProvider>
+    );
+
+    expect(shown()).toEqual(['Save', 'Save']);
+  });
+
+  it('lets a provider given no translations, which loads its own, wait for no seed', async () => {
+    function Probe() {
+      return <output>{String(useSegmentSeeds('fr', undefined))}</output>;
+    }
+
+    await render(
+      <Client_TranslationsSeed seed={new Promise(() => {})}>
+        <Probe />
+      </Client_TranslationsSeed>
+    );
+
+    expect(shown()).toEqual(['undefined']);
   });
 });

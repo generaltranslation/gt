@@ -58,7 +58,7 @@ export function Client_GTProvider({
   // seed; the condition is a build-time constant that drops this code without
   // split translations.
   if (process.env._GENERALTRANSLATION_SPLIT_TRANSLATIONS === 'true') {
-    props.translations = useSegmentSeeds(props.translations);
+    props.translations = useSegmentSeeds(props.locale, props.translations);
   }
   return <GTProvider {...props} _reload={reload} />;
 }

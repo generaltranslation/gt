@@ -15,7 +15,7 @@ export function Client_GTProvider({
   const reload = useAppRouterReload(supportsLocaleRefresh, props.locale);
   // A build-time constant: see Client_GTProvider in ../utils/client-boundary.
   if (process.env._GENERALTRANSLATION_SPLIT_TRANSLATIONS === 'true') {
-    props.translations = useSegmentSeeds(props.translations);
+    props.translations = useSegmentSeeds(props.locale, props.translations);
   }
   return <GTProvider {...props} _reload={reload} />;
 }

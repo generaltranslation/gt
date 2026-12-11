@@ -1,67 +1,102 @@
 'use client';
 
 import * as React from 'react';
-import {
-  InternalTranslationsSeed,
-  useHasProvider,
-  useSeededTranslations,
-} from '@generaltranslation/react-core/components';
+import type { Content } from '@generaltranslation/format';
+import { useHasProvider } from '@generaltranslation/react-core/components';
+import { getReactI18nCache } from '@generaltranslation/react-core/pure';
+import type { Hash, LocaleKey } from 'gt-i18n/internal';
+import { GTSegment } from 'gt-react';
 
-type Translations = Parameters<typeof useSeededTranslations>[0];
+/** The translations the build placed with a page or layout, in the locale it renders. */
+export type SegmentSeed = {
+  locale: string;
+  translations: Record<Hash, Content>;
+};
+
+type Translations = Record<LocaleKey, Record<Hash, Content>>;
 
 // React 18 has no use(), and loads this module without ever rendering a seed.
-const use = (seed: Promise<Translations>) =>
-  (React as { use: (seed: Promise<Translations>) => Translations }).use(seed);
+const use = (seed: Promise<SegmentSeed>) =>
+  (
+    React as unknown as {
+      use: (seed: Promise<SegmentSeed>) => SegmentSeed;
+    }
+  ).use(seed);
 
 const PendingSeedsContext = /* @__PURE__ */ React.createContext<
-  Promise<Translations>[]
+  Promise<SegmentSeed>[]
 >([]);
 
 /**
  * Gives the client components below it the translations of a page or layout.
  * Under a GTProvider it waits for them, in the boundary that provider already
- * waits in; above every GTProvider it waits for nothing, and the GTProvider
- * below takes them.
+ * waits in; above every GTProvider it waits for nothing. A GTProvider below
+ * it, at any depth, takes them through useSegmentSeeds().
  */
 export function Client_TranslationsSeed({
-  translations,
+  seed,
   children,
 }: {
-  translations: Promise<Translations>;
+  seed: Promise<SegmentSeed>;
   children?: React.ReactNode;
 }) {
   const pending = React.useContext(PendingSeedsContext);
-  const seeds = React.useMemo(
-    () => [...pending, translations],
-    [pending, translations]
-  );
-  if (useHasProvider()) {
-    return (
-      <InternalTranslationsSeed translations={use(translations)}>
-        {children}
-      </InternalTranslationsSeed>
-    );
-  }
+  const seeds = React.useMemo(() => [...pending, seed], [pending, seed]);
+  const hasProvider = useHasProvider();
   return (
     <PendingSeedsContext.Provider value={seeds}>
-      {children}
+      {hasProvider ? (
+        <SeedSegment seed={seed}>{children}</SeedSegment>
+      ) : (
+        children
+      )}
     </PendingSeedsContext.Provider>
   );
 }
 
-/** The translations of a provider, over those of the seeds above it. */
-export function useSegmentSeeds(translations: Translations): Translations {
+function SeedSegment({
+  seed,
+  children,
+}: {
+  seed: Promise<SegmentSeed>;
+  children?: React.ReactNode;
+}) {
+  const { locale, translations } = use(seed);
+  // An element made here and rendered by a host above the segment, like a
+  // toast, reads the host's provider, which falls back to this cache.
+  React.useEffect(() => {
+    getReactI18nCache().updateTranslations({ [locale]: translations });
+  }, [locale, translations]);
+  return (
+    <GTSegment locale={locale} translations={translations}>
+      {children}
+    </GTSegment>
+  );
+}
+
+/**
+ * The translations a provider was given, over those the seeds above it hold
+ * in its locale. A provider given none loads its own, and waits for no seed.
+ */
+export function useSegmentSeeds<Given extends Translations | undefined>(
+  locale: string | undefined,
+  translations: Given
+): Given {
   const pending = React.useContext(PendingSeedsContext);
-  const seeds = pending.map(use);
+  const seeds = translations === undefined ? [] : pending.map(use);
   // A seed resolves to one object for good, so `pending` stands for `seeds`.
-  const merged = React.useMemo(() => {
-    const layers: Translations = {};
-    for (const layer of [...seeds, translations]) {
-      for (const locale in layer) {
-        layers[locale] = { ...layers[locale], ...layer[locale] };
-      }
+  return React.useMemo(() => {
+    const seeded = seeds.filter((seed) => seed.locale === locale);
+    if (translations === undefined || locale === undefined || !seeded.length) {
+      return translations;
     }
-    return layers;
-  }, [pending, translations]);
-  return useSeededTranslations(seeds.length ? merged : translations);
+    return {
+      ...translations,
+      [locale]: Object.assign(
+        {},
+        ...seeded.map((seed) => seed.translations),
+        translations[locale]
+      ),
+    };
+  }, [pending, locale, translations]);
 }

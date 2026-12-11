@@ -6,7 +6,7 @@ use swc_core::ecma::visit::{Visit, VisitWith};
 use swc_core::ecma::{ast::*, atoms::Atom};
 
 /// The `pageSegments` plugin option: wrap each server page of the App Router,
-/// and each layout below a root layout, in gt-next's `GtSegment`.
+/// and each layout below a root layout, in gt-next's `PlacedTranslations`.
 #[derive(Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct PageSegmentsConfig {
@@ -18,14 +18,14 @@ pub struct PageSegmentsConfig {
   pub pages: HashSet<String>,
   /// The `pageExtensions` of the Next.js config.
   pub page_extensions: Vec<String>,
-  /// Starts the `id` of every `GtSegment`, so the build step finds the pages
-  /// that were wrapped in their compiled output.
+  /// Starts the `id` of every `PlacedTranslations`, so the build step finds
+  /// the pages that were wrapped in their compiled output.
   pub id_prefix: String,
 }
 
 pub const SEGMENT_SOURCE: &str = "gt-next/internal/_segment";
-const SEGMENT_IMPORTED: &str = "GtSegment";
-const SEGMENT_LOCAL: &str = "GtNext_Segment";
+const SEGMENT_IMPORTED: &str = "PlacedTranslations";
+const SEGMENT_LOCAL: &str = "GtNext_PlacedTranslations";
 const PAGE_LOCAL: &str = "GtNext_Page";
 const WRAPPER_NAME: &str = "GtNext_SegmentPage";
 const PROPS_NAME: &str = "props";

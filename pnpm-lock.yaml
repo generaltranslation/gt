@@ -1599,12 +1599,6 @@ importers:
       '@types/react':
         specifier: '>=18.0.0 <20.0.0'
         version: 19.1.15
-      '@types/react-dom':
-        specifier: '>=18.0.0 <20.0.0'
-        version: 19.1.9(@types/react@19.1.15)
-      react-dom:
-        specifier: '>=18.0.0'
-        version: 19.1.1(react@19.1.1)
       tsdown:
         specifier: 'catalog:'
         version: 0.23.8(@arethetypeswrong/core@0.18.5)(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.30(@typescript/typescript6@6.0.2))(@vue/language-core@3.3.14)(oxc-resolver@11.24.2)(publint@0.3.25)(tsx@4.23.15)(unrun@0.2.37(synckit@0.11.11))
