@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import type { Updates } from 'generaltranslation';
 import type { JsxChildren } from '@generaltranslation/format';
 import { hashSource } from 'generaltranslation/id';
+import { getPluralForm } from 'generaltranslation/internal';
 import { icuToMessage } from '@generaltranslation/icu/convert';
 import { createInlineUpdates } from '../../react/parse/createInlineUpdates.js';
 import { createDictionaryUpdates } from '../../react/parse/createDictionaryUpdates.js';
@@ -991,38 +992,31 @@ describe('migrateCatalog on <T>', () => {
   });
 
   it.each([
-    ['by name', 'c', 'n', true],
-    ['by an id two branches share', undefined, undefined, false],
-  ])(
-    'binds a variable of a branch %s',
-    (_name, oneType, otherType, carried) => {
-      const plural = (one: object, other: object) => ({
-        t: 'Plural',
-        i: 1,
-        d: { t: 'p', b: { one: ['Save ', one], other: ['Save ', other] } },
-      });
-      const variable = (v: string, named: boolean) => ({
-        i: 2,
-        ...(named && { k: v === 'c' ? '_gt_cost_2' : '_gt_n_2' }),
-        v,
-      });
-      const named = oneType !== undefined;
-      const { hash, migration } = migrateJsx(
-        plural(variable('c', false), variable('n', false)),
-        plural(variable('c', true), variable('n', true)),
-        plural(
-          named ? { k: '_gt_cost_2' } : { i: 2, v: 'c' },
-          named ? { k: '_gt_n_2' } : { i: 2, v: 'n' }
-        )
-      );
-      expect(migration.locales.fr.translations).toEqual(
-        carried
-          ? { [hash]: plural(variable('c', false), variable('n', false)) }
-          : {}
-      );
-      expect(migration.locales.fr.rejected).toHaveLength(carried ? 0 : 1);
-    }
-  );
+    ['by name', true],
+    ['by an id another branch also has', false],
+  ])('binds a variable of a branch %s', (_name, named) => {
+    const plural = (one: object, other: object) => ({
+      t: 'Plural',
+      i: 1,
+      d: { t: 'p', b: { one: ['Save ', one], other: ['Save ', other] } },
+    });
+    const variable = (v: string, named: boolean) => ({
+      i: 2,
+      ...(named && { k: v === 'c' ? '_gt_cost_2' : '_gt_n_2' }),
+      v,
+    });
+    const { hash, migration } = migrateJsx(
+      plural(variable('c', false), variable('n', false)),
+      plural(variable('c', true), variable('n', true)),
+      plural(
+        named ? { k: '_gt_cost_2' } : { i: 2, v: 'c' },
+        named ? { k: '_gt_n_2' } : { i: 2, v: 'n' }
+      )
+    );
+    expect(migration.locales.fr.translations).toEqual({
+      [hash]: plural(variable('c', false), variable('n', false)),
+    });
+  });
 
   it('binds a name two variables share by their ids', () => {
     const current = [
@@ -1075,6 +1069,138 @@ describe('migrateCatalog on <T>', () => {
       plural([{ i: 2, k: '_gt_n_2', v: 'n' }, ' ', { i: 3, k: 'item', v: 'v' }])
     );
     expect(migration.locales.fr.translations).toEqual({ [hash]: current });
+  });
+
+  type Plural = { d: { b: Record<string, unknown[]> } };
+  // As renderTranslatedChildren does: the translation picks its branch for n, pairs it with the source branch of that key or `other`, and reads each variable by id from that branch.
+  const renderPlural = (
+    [translation]: unknown[],
+    [source]: unknown[],
+    values: Record<string, Record<number, string>>,
+    n: number
+  ) => {
+    const { b } = (translation as Plural).d;
+    const key = getPluralForm(n, Object.keys(b), ['fr']);
+    const sourceKey = Object.hasOwn((source as Plural).d.b, key)
+      ? key
+      : 'other';
+    return b[key]!.map((child) =>
+      typeof child === 'string'
+        ? child
+        : values[sourceKey]![(child as { i: number }).i]
+    ).join('');
+  };
+  const pluralOf = (b: Record<string, unknown>, c?: unknown) => [
+    { t: 'Plural', i: 1, d: { t: 'p', b }, ...(c !== undefined && { c }) },
+    ' ',
+    { i: 4, v: 'n' },
+  ];
+  const legacyPluralOf = (b: Record<string, unknown>, c?: unknown) => [
+    ...pluralOf(b, c).slice(0, 2),
+    { i: 4, k: '_gt_n_4', v: 'n' },
+  ];
+
+  it('pairs a translated branch with the source branch the legacy renderer selected for each count', () => {
+    const item = { i: 2, k: 'item', v: 'v' };
+    const source = { one: [item, ' in total'], other: [item, ' in all'] };
+    const { hash, migration } = migrateJsx(
+      pluralOf(source),
+      legacyPluralOf(source),
+      legacyPluralOf({ other: [{ k: 'item' }, ' au total'] })
+    );
+    const carried = migration.locales.fr.translations[hash] as unknown[];
+    const values = { one: { 2: 'A' }, other: { 2: 'B' } };
+    expect(
+      [1, 5].map((n) => renderPlural(carried, pluralOf(source), values, n))
+    ).toEqual(['A au total', 'B au total']);
+  });
+
+  it('binds a name-only variable to the one variable of that name in its own branch', () => {
+    const source = {
+      one: [{ i: 2, k: 'item', v: 'v' }],
+      other: [{ i: 2, v: 'n' }, ' ', { i: 3, k: 'item', v: 'v' }],
+    };
+    const { hash, migration } = migrateJsx(
+      pluralOf(source),
+      legacyPluralOf({
+        ...source,
+        other: [{ i: 2, k: '_gt_n_2', v: 'n' }, ' ', source.other[2]],
+      }),
+      legacyPluralOf({
+        one: ['un ', { k: 'item' }],
+        other: [{ k: '_gt_n_2' }, ' ', { k: 'item' }],
+      })
+    );
+    expect(migration.locales.fr.translations).toEqual({
+      [hash]: pluralOf({
+        one: ['un ', source.one[0]],
+        other: [source.other[0], ' ', source.other[2]],
+      }),
+    });
+  });
+
+  it('maps the legacy singular and plural keys to the categories the legacy selector picked them for', () => {
+    const source = { one: ['One'], other: ['Many'] };
+    const { hash, migration } = migrateJsx(
+      pluralOf(source),
+      legacyPluralOf(source),
+      legacyPluralOf({ singular: ['Un'], plural: ['Plusieurs'] })
+    );
+    const carried = migration.locales.fr.translations[hash] as unknown[];
+    expect(carried).toEqual(pluralOf({ one: ['Un'], other: ['Plusieurs'] }));
+    expect(
+      [0, 1, 1.5, 2, 1_000_000].map((n) =>
+        renderPlural(carried, pluralOf(source), {}, n)
+      )
+    ).toEqual(['Un', 'Un', 'Un', 'Plusieurs', 'Plusieurs']);
+  });
+
+  it.each([
+    [
+      'a legacy zero branch to =0, which the legacy selector picked for 0 alone',
+      { one: ['un'], zero: ['aucun'], other: ['des'] },
+      { one: ['un'], '=0': ['aucun'], other: ['des'] },
+    ],
+    [
+      'the fallback of a plural to its other branch',
+      { one: ['un'] },
+      { one: ['un'], other: ['des'] },
+      ['des'],
+    ],
+  ])('carries %s', (_name, legacyBranches, branches, c?: unknown) => {
+    const source = { one: ['One'], other: ['Many'] };
+    const { hash, migration } = migrateJsx(
+      pluralOf(source),
+      legacyPluralOf(source),
+      legacyPluralOf(legacyBranches, c)
+    );
+    expect(migration.locales.fr.translations).toEqual({
+      [hash]: pluralOf(branches),
+    });
+  });
+
+  it.each([
+    [
+      'a plural whose legacy source branch for 0 the current renderer never pairs in the locale',
+      pluralOf({
+        zero: [{ i: 2, k: 'item', v: 'v' }],
+        other: [{ i: 2, k: 'item', v: 'v' }, 's'],
+      }),
+      legacyPluralOf({
+        zero: [{ i: 2, k: 'item', v: 'v' }],
+        other: [{ i: 2, k: 'item', v: 'v' }, 's'],
+      }),
+      legacyPluralOf({ other: [{ k: 'item' }] }),
+    ],
+  ])('rejects %s', (_name, current, legacy, fr) => {
+    const { hash, migration } = migrateJsx(current, legacy, fr);
+    expect(migration.locales.fr.translations).toEqual({});
+    expect(migration.locales.fr.rejected).toEqual([
+      {
+        hash,
+        reason: expect.any(String),
+      },
+    ]);
   });
 
   it('keeps a name the author chose that starts with _gt_', () => {
