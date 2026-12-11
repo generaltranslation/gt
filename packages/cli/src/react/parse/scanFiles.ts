@@ -70,6 +70,10 @@ export function resetScan(): void {
   helperFollower = undefined;
 }
 
+/** Lets what waits on the event loop run, the caller's timers and I/O and V8's garbage collection tasks: a scan seldom waits for anything. */
+export const yieldToEventLoop = () =>
+  new Promise<void>((resolve) => setImmediate(resolve));
+
 /**
  * Extracts inline translatable content from `files`, in order. Between the
  * calls of a scan it keeps only caches and the functions it has followed a
@@ -101,6 +105,8 @@ export async function scanFiles(
     if (skipUnrelatedFiles && !mayHaveTranslationEntryPoints(code, pkgs)) {
       continue;
     }
+    // V8 ends a garbage collection cycle from an event loop task, and here the previous file's tree is unreachable.
+    await yieldToEventLoop();
     let ast;
     let pathsAndAliases;
     try {
