@@ -29,7 +29,7 @@ describe('downloadLegacyTranslations', () => {
         { versionId: 'version-old', branchId: 'branch-1' },
         ['fr', 'ja']
       )
-    ).toEqual({ fr });
+    ).toEqual({ translations: { fr }, branchId: undefined });
     const selector = {
       fileId: TEMPLATE_FILE_ID,
       versionId: 'version-old',
@@ -50,7 +50,7 @@ describe('downloadLegacyTranslations', () => {
       await downloadLegacyTranslations(client as never, { versionId: 'v' }, [
         'fr',
       ])
-    ).toEqual({ fr });
+    ).toEqual({ translations: { fr }, branchId: undefined });
   });
 
   it.each([
@@ -62,7 +62,7 @@ describe('downloadLegacyTranslations', () => {
       await downloadLegacyTranslations(client as never, { versionId: 'v' }, [
         'fr',
       ])
-    ).toEqual({});
+    ).toEqual({ translations: {}, branchId: undefined });
   });
 
   it('leaves out a translation whose download link fails', async () => {
@@ -80,7 +80,7 @@ describe('downloadLegacyTranslations', () => {
       await downloadLegacyTranslations(client as never, { versionId: 'v' }, [
         'fr',
       ])
-    ).toEqual({});
+    ).toEqual({ translations: {}, branchId: undefined });
   });
 });
 

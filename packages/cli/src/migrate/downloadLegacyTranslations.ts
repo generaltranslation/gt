@@ -17,12 +17,12 @@ const createUnreadableTranslationWarning = (locale: string, details?: string) =>
 
 export type LegacyVersion = { versionId: string; branchId?: string };
 
-/** Downloads a version's translations, leaving out a locale that has none ready. */
+/** Downloads a version's translations, leaving out a locale that has none ready, and the branch the API read them from. */
 export async function downloadLegacyTranslations(
   project: Pick<ProjectHandle, 'queryFilesContent' | 'fetchFileDownload'>,
   { versionId, branchId }: LegacyVersion,
   locales: string[]
-): Promise<LegacyTranslations> {
+): Promise<{ translations: LegacyTranslations; branchId?: string }> {
   const selector = {
     fileId: TEMPLATE_FILE_ID,
     versionId,
@@ -65,7 +65,10 @@ export async function downloadLegacyTranslations(
       }
     })
   );
-  return translations;
+  return {
+    translations,
+    branchId: results.find((result) => result.branchId)?.branchId,
+  };
 }
 
 /** Reads GTJSON content, flat or wrapped as `{ type: 'GTJSON', data }`. */

@@ -123,8 +123,10 @@ function createProject({
   translations = legacyTranslations,
   currentVersion = 'not_found',
   head,
+  branchId,
 }: {
   translations?: Record<string, Record<string, string>>;
+  branchId?: string;
   currentVersion?: 'found' | 'not_found';
   head?: { versionId: string; branchId: string };
 } = {}) {
@@ -132,8 +134,8 @@ function createProject({
     results: selectors.map((selector) => {
       const translation = translations[selector.locale];
       return translation
-        ? { status: 'ready', data: JSON.stringify(translation) }
-        : { status: 'not_found' };
+        ? { status: 'ready', branchId, data: JSON.stringify(translation) }
+        : { status: 'not_found', branchId };
     }),
   }));
   const queryFiles = vi.fn(async (selectors: { versionId?: string }[]) => ({
@@ -447,6 +449,59 @@ describe('handleMigrate', () => {
       expect(vi.mocked(uploadMigration).mock.calls[0][0].contents).toEqual(
         contents
       );
+    }
+  );
+
+  it.each([
+    ['takes', 'a version 2 gt-lock.json records it on', 2, 'branch-main'],
+    ['does not take', 'only another branch records it in', 1, 'branch-other'],
+  ])(
+    "%s a file when the pinned version names no branch and %s the API's default branch",
+    async (verb, _, lockfileVersion, recordedBranch) => {
+      createProject({
+        translations: { fr: legacyTranslations.fr },
+        branchId: 'branch-main',
+      });
+      const local = serializeTranslations(legacyTranslations.de);
+      writeOutput('de', local);
+      const record = { de: { postProcessHash: hashStringSync(local) } };
+      fs.writeFileSync(
+        path.join(tempDir, 'gt-lock.json'),
+        JSON.stringify(
+          lockfileVersion === 2
+            ? {
+                version: 2,
+                branchId: recordedBranch,
+                entries: [
+                  {
+                    fileId: TEMPLATE_FILE_ID,
+                    versionId: 'version-old',
+                    translations: record,
+                  },
+                ],
+              }
+            : {
+                version: 1,
+                entries: {
+                  [recordedBranch]: {
+                    [TEMPLATE_FILE_ID]: { 'version-old': record },
+                  },
+                },
+              }
+        )
+      );
+      await handleMigrate(
+        {} as never,
+        createSettings({
+          _branchId: undefined,
+          ...saveLocal,
+        } as Partial<Settings>),
+        library
+      );
+      expect(vi.mocked(uploadMigration).mock.calls[0][0].contents).toEqual({
+        fr: serializeTranslations(migratedFr),
+        ...(verb === 'takes' && { de: serializeTranslations(migratedDe) }),
+      });
     }
   );
 

@@ -248,11 +248,17 @@ export async function handleMigrate(
   spinner.start(`Downloading version ${legacyVersion.versionId}...`);
   let legacy: LegacyTranslations;
   try {
-    legacy = await downloadLegacyTranslations(
+    const download = await downloadLegacyTranslations(
       project,
       legacyVersion,
       settings.locales
     );
+    legacy = download.translations;
+    // Without a branch, the API reads the default one.
+    legacyVersion = {
+      ...legacyVersion,
+      branchId: legacyVersion.branchId ?? download.branchId,
+    };
   } catch (error) {
     spinner.stop();
     return logErrorAndExit(
@@ -459,11 +465,12 @@ function carryLocalEdits(
 ): LocalEdits[] {
   const legacyBranchId = branchId ?? settings._branchId;
   const lockfile = readLockfile({ ...settings, _branchId: legacyBranchId });
-  // A version 2 gt-lock.json records one branch, which reading it for another replaces.
+  // Reading a version 1 gt-lock.json without a branch takes its first, and a version 2 one records one branch, which reading it for another replaces.
   const recordsLegacyBranch =
-    lockfile.originalV1 !== null ||
-    (readLockfile({ ...settings, _branchId: undefined }).data.branchId ||
-      undefined) === legacyBranchId;
+    legacyBranchId !== undefined &&
+    (lockfile.originalV1 !== null ||
+      readLockfile({ ...settings, _branchId: undefined }).data.branchId ===
+        legacyBranchId);
   const edits: LocalEdits[] = [];
   const placeholderPaths = settings.files?.placeholderPaths;
   if (!placeholderPaths?.gt) return edits;
