@@ -723,6 +723,47 @@ describe('migrateCatalog', () => {
     });
   });
 
+  it.each([
+    [
+      'a legacy translation that is rejected',
+      { [icuHash(greeting)]: 'Bonjour' },
+      ['"name"'],
+      false,
+    ],
+    ['no legacy translation', {}, [], true],
+  ])(
+    'does not carry the source text gt generate added under the current hash, with %s',
+    (_name, legacyFr, reasons, missing) => {
+      const { tree } = icuToMessage(greeting);
+      const migration = migrateCatalog(
+        treeCatalog([{ source: tree }, { source: 'Save' }]),
+        {
+          fr: {
+            ...legacyFr,
+            [treeHash(tree)]: tree,
+            [icuHash('Save')]: 'Enregistrer',
+          },
+        },
+        ['fr'],
+        new Map([['fr', new Map([[treeHash(tree), 'added' as LocalEdit]])]]),
+        false
+      );
+      expect(migration.locales.fr.translations).toEqual({
+        [treeHash('Save')]: 'Enregistrer',
+      });
+      expect(migration.locales.fr.rejected).toEqual(
+        reasons.map((reason) => ({
+          hash: treeHash(tree),
+          reason: expect.stringContaining(reason),
+        }))
+      );
+      expect(migration.locales.fr.missing).toEqual(
+        missing ? [treeHash(tree)] : []
+      );
+      expect(migration.locales.fr.uncarriedEdits).toEqual([]);
+    }
+  );
+
   it('carries a local edit of a legacy ICU string translation as a message tree', () => {
     const tree = ['Hello, ', ['name']];
     const legacyHash = icuHash('Hello, {name}');
