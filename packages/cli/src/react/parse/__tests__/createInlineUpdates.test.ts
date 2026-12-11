@@ -10,11 +10,13 @@ import {
   mayHaveTranslationEntryPoints,
 } from '../../jsx/utils/getPathsAndAliases.js';
 import { parse } from '@babel/parser';
+import { getSourceParserPlugins } from '../../jsx/utils/sourceParserPlugins.js';
 import { scanFilesInThreads, scanThreads } from '../scanPool.js';
 import { extractMessageTrees } from '../../jsx/utils/stringParsing/extractMessageTrees/index.js';
 import { createHelperFollower } from '../../jsx/utils/stringParsing/extractMessageTrees/followHelpers.js';
 import { matchFiles } from '../../../fs/matchFiles.js';
 import { logger } from '../../../console/logger.js';
+import { getValidateJson } from '../../../translation/validate.js';
 import { hashSource } from 'generaltranslation/id';
 import type {
   ResolvedGTParsingFlags,
@@ -404,7 +406,10 @@ describe('skipping files with no translation entry points', () => {
     let filesWithContent = 0;
     for (const file of files) {
       const code = fs.readFileSync(file, 'utf8');
-      const ast = parseCode(code);
+      const ast = parse(code, {
+        sourceType: 'module',
+        plugins: getSourceParserPlugins(file),
+      });
       const found = getPathsAndAliases(ast, pkgs);
       const output = { updates: [], errors: [], warnings: new Set<string>() };
       await extractMessageTrees(
@@ -559,6 +564,17 @@ describe('skipping files with no translation entry points', () => {
     ]);
   });
 
+  test('a declaration file is read as one, where a const needs no initializer', async () => {
+    const skippedFiles: string[] = [];
+    await scanCode(
+      'components.d.ts',
+      "import type { T } from 'gt-react';\nexport const Translation: typeof T;",
+      skippedFiles
+    );
+
+    expect(skippedFiles).toEqual([]);
+  });
+
   // gt generate keeps saved translations, and --check fails, for a skipped file.
   describe('a file that does not parse', () => {
     const UNFINISHED = 'export const unfinished =';
@@ -577,6 +593,37 @@ describe('skipping files with no translation entry points', () => {
         expect.stringContaining('broken-gt.ts')
       );
       logged.mockRestore();
+    });
+
+    // Babel gives a syntax error a location, and a scope it cannot build none.
+    test.each([
+      ['a syntax error', UNFINISHED],
+      ['a duplicate declaration', "import { a } from './a';\nconst a = 1;"],
+    ])('is an error in gt validate, under the file: %s', async (name, code) => {
+      const file = path.join(
+        projectDir,
+        `broken-${name.replaceAll(' ', '-')}.ts`
+      );
+      fs.writeFileSync(file, `import { t } from 'gt-i18n';\n${code}`);
+      vi.mocked(matchFiles).mockReturnValue([file]);
+
+      expect(
+        await getValidateJson(
+          {
+            files: { gtJson: { parsingFlags: {} } },
+            parsingOptions,
+          } as Parameters<typeof getValidateJson>[0],
+          Libraries.GT_NEXT,
+          [file]
+        )
+      ).toEqual({
+        [file]: [
+          {
+            level: 'error',
+            message: expect.stringMatching(/^File could not be parsed\. /),
+          },
+        ],
+      });
     });
 
     test('is not one when its text names no GT package, since it holds no message', async () => {
@@ -659,6 +706,41 @@ describe('choosing threads', () => {
   ])('scans in one thread with %o', async (parsingFlags) => {
     await scanWith(parsingFlags);
     expect(scanFilesInThreads).not.toHaveBeenCalled();
+  });
+});
+
+describe('files with TypeScript decorators', () => {
+  const fixture = (file: string) =>
+    path.join(__dirname, '__fixtures__/decorators', file);
+
+  test('are scanned, as are the decorated files they import from', async () => {
+    const result = await scan(Libraries.GT_NEXT, [
+      fixture('controller.ts'),
+      fixture('page.tsx'),
+    ]);
+
+    expect(result.warnings).toEqual([]);
+    expect(result.errors).toEqual([]);
+    expect(
+      result.updates.map((update) => [
+        update.source,
+        update.metadata.context ?? null,
+      ])
+    ).toEqual([
+      ['Inbox', null],
+      ['Opened', null],
+      ['We went to the beach today', null],
+      ['We went to the park today', null],
+      ['Label from a file with a decorated class', null],
+      [['Hello ', { t: 'Derive', i: 1, c: 'the boy' }, ', welcome.'], null],
+      [['Hello ', { t: 'Derive', i: 1, c: 'the girl' }, ', welcome.'], null],
+      ['Imported', 'formal'],
+      ['Imported', 'casual'],
+      ['Local', 'formal'],
+      ['Local', 'casual'],
+      ['Object', 'warm'],
+      ['Object', 'cool'],
+    ]);
   });
 });
 

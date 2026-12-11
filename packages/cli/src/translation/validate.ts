@@ -89,12 +89,12 @@ function parseFileFromMessage(msg: string): { file: string; message: string } {
     return { file: file.trim(), message: message.trim() };
   }
 
-  // Fallback: find the last ": " pattern (handles Windows paths like C:\...)
-  const lastColonSpace = msg.lastIndexOf(': ');
-  if (lastColonSpace > 0) {
+  // Fallback: the first ": " ends the file path; the message may hold more of them.
+  const colonSpace = msg.indexOf(': ');
+  if (colonSpace > 0) {
     return {
-      file: msg.substring(0, lastColonSpace).trim(),
-      message: msg.substring(lastColonSpace + 2).trim(),
+      file: msg.substring(0, colonSpace).trim(),
+      message: msg.substring(colonSpace + 2).trim(),
     };
   }
 

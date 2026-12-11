@@ -38,12 +38,13 @@ import {
 } from '../jsx/utils/jsxParsing/autoInsertion.js';
 import { INTERNAL_TRANSLATION_COMPONENT } from '../jsx/utils/constants.js';
 import { resetTypeCheckers } from '../jsx/utils/typeChecker.js';
+import { sourceParseErrorSync } from '../../console/index.js';
 import traverseModule from '@babel/traverse';
 const traverse = traverseModule.default || traverseModule;
 
 export type ScanContext = {
   pkg: GTLibrary;
-  /** As in `gt validate`: a message that cannot be extracted is an error. */
+  /** As in `gt validate`: a message that cannot be extracted, or a file that cannot be parsed, is an error. */
   validate: boolean;
   parsingFlags: ResolvedGTParsingFlags;
   parsingOptions: ParsingConfigOptions;
@@ -112,7 +113,10 @@ export async function scanFiles(
       // can parse some files whose scopes it cannot build.
       pathsAndAliases = getPathsAndAliases(ast, pkgs);
     } catch (error) {
-      parseErrors.push(`Error parsing file ${file}: ${error}`);
+      const loc = (error as { loc?: { line: number; column: number } })?.loc;
+      (validate ? errors : parseErrors).push(
+        sourceParseErrorSync(file, error, loc && `${loc.line}:${loc.column}`)
+      );
       skippedFiles.push(file);
       continue;
     }
