@@ -84,6 +84,43 @@ export const ApiVersion = {
 
 export type ApiVersion = (typeof ApiVersion)[keyof typeof ApiVersion];
 
+export type TranslationReview = {
+  /**
+   * Review task ID.
+   */
+  id: string;
+  /**
+   * Whether the review task is open or completed.
+   */
+  status: 'open' | 'completed';
+  /**
+   * Assigned reviewer, or null when unassigned.
+   */
+  assignee: ReviewUser | null;
+  /**
+   * User who approved the translation, or null when unapproved or auto-approved.
+   */
+  approvedBy: ReviewUser | null;
+  /**
+   * When this review task was completed in ISO 8601 format, or null while open.
+   */
+  completedAt: string | null;
+  /**
+   * Review deadline in ISO 8601 format, or null when none is set.
+   */
+  dueAt: string | null;
+  /**
+   * Web URL to open this language review task in the GT dashboard, or null when unavailable.
+   */
+  url: string | null;
+};
+
+export type ReviewUser = {
+  id: string;
+  name: string | null;
+  email: string;
+};
+
 export const FileFormat = {
   GTJSON: 'GTJSON',
   JSON: 'JSON',
@@ -113,6 +150,9 @@ export const FileFormat = {
   BMP: 'BMP',
   AVIF: 'AVIF',
   HEIC: 'HEIC',
+  GIF: 'GIF',
+  MP3: 'MP3',
+  WEBM: 'WEBM',
 } as const;
 
 export type FileFormat = (typeof FileFormat)[keyof typeof FileFormat];
@@ -276,32 +316,32 @@ export type ProjectApiKey = {
 };
 
 export const ProjectApiKeyPermission = {
-  'PROJECT:WRITE': 'project:write',
-  'PROJECT:CONTEXT:READ': 'project:context:read',
-  'PROJECT:CONTEXT:WRITE': 'project:context:write',
-  'PROJECT:FILES:READ': 'project:files:read',
-  'PROJECT:FILES:WRITE': 'project:files:write',
-  'PROJECT:TRANSLATIONS:GENERATE': 'project:translations:generate',
-  'PROJECT:TRANSLATIONS:ENQUEUE': 'project:translations:enqueue',
+  PROJECT_WRITE: 'project:write',
+  PROJECT_CONTEXT_READ: 'project:context:read',
+  PROJECT_CONTEXT_WRITE: 'project:context:write',
+  PROJECT_FILES_READ: 'project:files:read',
+  PROJECT_FILES_WRITE: 'project:files:write',
+  PROJECT_TRANSLATIONS_GENERATE: 'project:translations:generate',
+  PROJECT_TRANSLATIONS_ENQUEUE: 'project:translations:enqueue',
 } as const;
 
 export type ProjectApiKeyPermission =
   (typeof ProjectApiKeyPermission)[keyof typeof ProjectApiKeyPermission];
 
 export const OrgApiKeyPermission = {
-  'ORG:PROJECTS:CREATE': 'org:projects:create',
-  'PROJECT:API_KEYS:READ': 'project:api_keys:read',
-  'PROJECT:API_KEYS:WRITE': 'project:api_keys:write',
-  'ORG:CONTEXT:READ': 'org:context:read',
-  'ORG:CONTEXT:WRITE': 'org:context:write',
-  'ORG:ASSETS:WRITE': 'org:assets:write',
-  'PROJECT:WRITE': 'project:write',
-  'PROJECT:CONTEXT:READ': 'project:context:read',
-  'PROJECT:CONTEXT:WRITE': 'project:context:write',
-  'PROJECT:FILES:READ': 'project:files:read',
-  'PROJECT:FILES:WRITE': 'project:files:write',
-  'PROJECT:TRANSLATIONS:GENERATE': 'project:translations:generate',
-  'PROJECT:TRANSLATIONS:ENQUEUE': 'project:translations:enqueue',
+  ORG_PROJECTS_CREATE: 'org:projects:create',
+  PROJECT_API_KEYS_READ: 'project:api_keys:read',
+  PROJECT_API_KEYS_WRITE: 'project:api_keys:write',
+  ORG_CONTEXT_READ: 'org:context:read',
+  ORG_CONTEXT_WRITE: 'org:context:write',
+  ORG_ASSETS_WRITE: 'org:assets:write',
+  PROJECT_WRITE: 'project:write',
+  PROJECT_CONTEXT_READ: 'project:context:read',
+  PROJECT_CONTEXT_WRITE: 'project:context:write',
+  PROJECT_FILES_READ: 'project:files:read',
+  PROJECT_FILES_WRITE: 'project:files:write',
+  PROJECT_TRANSLATIONS_GENERATE: 'project:translations:generate',
+  PROJECT_TRANSLATIONS_ENQUEUE: 'project:translations:enqueue',
 } as const;
 
 export type OrgApiKeyPermission =
@@ -2033,6 +2073,621 @@ export type WorkspacePluginInfoResponses = {
 export type WorkspacePluginInfoResponse =
   WorkspacePluginInfoResponses[keyof WorkspacePluginInfoResponses];
 
+export type WebflowPanelInfoData = {
+  body?: {
+    [key: string]: never;
+  };
+  path?: never;
+  query?: never;
+  url: '/v1/integrations/webflow-panel/info';
+};
+
+export type WebflowPanelInfoErrors = {
+  /**
+   * The request is malformed or failed validation.
+   */
+  400: ErrorResponse & {
+    code?: 'invalid_request' | 'invalid_content_encoding';
+  };
+  /**
+   * Authentication is missing or invalid. When the Webflow account is not linked to GT, the body also has `linked: false` and the `linkUrl` to link it.
+   */
+  401:
+    | (ErrorResponse & {
+        code?: 'unauthenticated' | 'super_user_grant_revoked';
+      })
+    | (ErrorResponse & {
+        code?: 'unauthenticated';
+        linked: false;
+        linkUrl: string;
+      });
+  /**
+   * The caller is authenticated but not allowed to perform this operation or access the requested resource.
+   */
+  403: ErrorResponse & {
+    code?: 'permission_denied';
+  };
+  /**
+   * The requested resource was not found. When no GT organization has connected the site, the body also has `connected: false`.
+   */
+  404:
+    | (ErrorResponse & {
+        code?: 'not_found';
+      })
+    | (ErrorResponse & {
+        code?: 'not_found';
+        connected: false;
+      });
+  /**
+   * The request conflicts with existing data or the current state of the project or organization.
+   */
+  409: ErrorResponse & {
+    code?: 'conflict';
+  };
+  /**
+   * The request, or the data it would return, exceeds a size or item limit.
+   */
+  413: ErrorResponse & {
+    code?: 'payload_too_large';
+  };
+  /**
+   * The request body's Content-Type is missing or not supported, or its Content-Encoding is not supported. Send the body as application/json, uncompressed or gzip-encoded.
+   */
+  415: ErrorResponse & {
+    code?: 'unsupported_media_type' | 'unsupported_content_encoding';
+  };
+  /**
+   * Too many requests. The rate limit was exceeded.
+   */
+  429: ErrorResponse & {
+    code?: 'rate_limited';
+  };
+  /**
+   * An unexpected server error occurred.
+   */
+  500: ErrorResponse & {
+    code?: 'internal_error';
+  };
+  /**
+   * An upstream service failed to complete the request.
+   */
+  502: ErrorResponse & {
+    code?: 'upstream_error';
+  };
+};
+
+export type WebflowPanelInfoError =
+  WebflowPanelInfoErrors[keyof WebflowPanelInfoErrors];
+
+export type WebflowPanelInfoResponses = {
+  /**
+   * Webflow panel info
+   */
+  200: {
+    linked: true;
+    user: {
+      email: string | null;
+    };
+    siteId: string;
+    siteLocales: {
+      primary: {
+        tag: string;
+        displayName: string;
+      } | null;
+      secondary: Array<{
+        tag: string;
+        displayName: string;
+      }>;
+    };
+    projects: Array<{
+      id: string;
+      name: string;
+      orgName: string;
+      integrationId: string;
+    }>;
+    linkableProjects: Array<{
+      id: string;
+      name: string;
+      orgName: string;
+    }>;
+  };
+};
+
+export type WebflowPanelInfoResponse =
+  WebflowPanelInfoResponses[keyof WebflowPanelInfoResponses];
+
+export type WebflowPanelLinkSiteData = {
+  body: {
+    projectId: string;
+  };
+  path?: never;
+  query?: never;
+  url: '/v1/integrations/webflow-panel/link-site';
+};
+
+export type WebflowPanelLinkSiteErrors = {
+  /**
+   * The request is malformed or failed validation.
+   */
+  400: ErrorResponse & {
+    code?: 'invalid_request' | 'invalid_content_encoding';
+  };
+  /**
+   * Authentication is missing or invalid. When the Webflow account is not linked to GT, the body also has `linked: false` and the `linkUrl` to link it.
+   */
+  401:
+    | (ErrorResponse & {
+        code?: 'unauthenticated' | 'super_user_grant_revoked';
+      })
+    | (ErrorResponse & {
+        code?: 'unauthenticated';
+        linked: false;
+        linkUrl: string;
+      });
+  /**
+   * The caller is authenticated but not allowed to perform this operation or access the requested resource.
+   */
+  403: ErrorResponse & {
+    code?:
+      | 'permission_denied'
+      | 'permission_missing'
+      | 'scope_missing'
+      | 'target_inaccessible';
+  };
+  /**
+   * The requested resource was not found. When no GT organization has connected the site, the body also has `connected: false`.
+   */
+  404:
+    | (ErrorResponse & {
+        code?: 'not_found';
+      })
+    | (ErrorResponse & {
+        code?: 'not_found';
+        connected: false;
+      });
+  /**
+   * The request conflicts with existing data or the current state of the project or organization.
+   */
+  409: ErrorResponse & {
+    code?: 'conflict';
+  };
+  /**
+   * The request, or the data it would return, exceeds a size or item limit.
+   */
+  413: ErrorResponse & {
+    code?: 'payload_too_large';
+  };
+  /**
+   * The request body's Content-Type is missing or not supported, or its Content-Encoding is not supported. Send the body as application/json, uncompressed or gzip-encoded.
+   */
+  415: ErrorResponse & {
+    code?: 'unsupported_media_type' | 'unsupported_content_encoding';
+  };
+  /**
+   * Too many requests. The rate limit was exceeded.
+   */
+  429: ErrorResponse & {
+    code?: 'rate_limited';
+  };
+  /**
+   * An unexpected server error occurred.
+   */
+  500: ErrorResponse & {
+    code?: 'internal_error';
+  };
+};
+
+export type WebflowPanelLinkSiteError =
+  WebflowPanelLinkSiteErrors[keyof WebflowPanelLinkSiteErrors];
+
+export type WebflowPanelLinkSiteResponses = {
+  /**
+   * The linked project integration
+   */
+  200: {
+    integrationId: string;
+  };
+};
+
+export type WebflowPanelLinkSiteResponse =
+  WebflowPanelLinkSiteResponses[keyof WebflowPanelLinkSiteResponses];
+
+export type WebflowPanelTranslateData = {
+  body: {
+    projectId: string;
+    resources: Array<
+      | {
+          kind: 'page';
+          pageId: string;
+        }
+      | {
+          kind: 'component';
+          componentId: string;
+        }
+      | {
+          kind: 'item';
+          collectionId: string;
+          itemId: string;
+        }
+    >;
+    targetLocales: Array<string>;
+    propertyKinds: {
+      [key: string]: {
+        [key: string]: string;
+      };
+    };
+    force?: boolean;
+  };
+  path?: never;
+  query?: never;
+  url: '/v1/integrations/webflow-panel/translate';
+};
+
+export type WebflowPanelTranslateErrors = {
+  /**
+   * The request is malformed or failed validation.
+   */
+  400: ErrorResponse & {
+    code?: 'invalid_request' | 'invalid_content_encoding';
+  };
+  /**
+   * Authentication is missing or invalid. When the Webflow account is not linked to GT, the body also has `linked: false` and the `linkUrl` to link it.
+   */
+  401:
+    | (ErrorResponse & {
+        code?: 'unauthenticated' | 'super_user_grant_revoked';
+      })
+    | (ErrorResponse & {
+        code?: 'unauthenticated';
+        linked: false;
+        linkUrl: string;
+      });
+  /**
+   * The caller is authenticated but not allowed to perform this operation or access the requested resource.
+   */
+  403: ErrorResponse & {
+    code?:
+      | 'permission_denied'
+      | 'permission_missing'
+      | 'scope_missing'
+      | 'target_inaccessible';
+  };
+  /**
+   * The requested resource was not found. When no GT organization has connected the site, the body also has `connected: false`.
+   */
+  404:
+    | (ErrorResponse & {
+        code?: 'not_found';
+      })
+    | (ErrorResponse & {
+        code?: 'not_found';
+        connected: false;
+      });
+  /**
+   * The request conflicts with existing data or the current state of the project or organization.
+   */
+  409: ErrorResponse & {
+    code?: 'conflict';
+  };
+  /**
+   * The request, or the data it would return, exceeds a size or item limit.
+   */
+  413: ErrorResponse & {
+    code?: 'payload_too_large';
+  };
+  /**
+   * The request body's Content-Type is missing or not supported, or its Content-Encoding is not supported. Send the body as application/json, uncompressed or gzip-encoded.
+   */
+  415: ErrorResponse & {
+    code?: 'unsupported_media_type' | 'unsupported_content_encoding';
+  };
+  /**
+   * Too many requests. The rate limit was exceeded.
+   */
+  429: ErrorResponse & {
+    code?: 'rate_limited';
+  };
+  /**
+   * An unexpected server error occurred.
+   */
+  500: ErrorResponse & {
+    code?: 'internal_error';
+  };
+};
+
+export type WebflowPanelTranslateError =
+  WebflowPanelTranslateErrors[keyof WebflowPanelTranslateErrors];
+
+export type WebflowPanelTranslateResponses = {
+  /**
+   * What was queued and what failed
+   */
+  200: {
+    enqueued: Array<{
+      resource:
+        | {
+            kind: 'page';
+            pageId: string;
+          }
+        | {
+            kind: 'component';
+            componentId: string;
+          }
+        | {
+            kind: 'item';
+            collectionId: string;
+            itemId: string;
+          };
+      locale: string;
+    }>;
+    failed: Array<{
+      resource:
+        | {
+            kind: 'page';
+            pageId: string;
+          }
+        | {
+            kind: 'component';
+            componentId: string;
+          }
+        | {
+            kind: 'item';
+            collectionId: string;
+            itemId: string;
+          };
+      locale: string;
+      error: string;
+    }>;
+  };
+};
+
+export type WebflowPanelTranslateResponse =
+  WebflowPanelTranslateResponses[keyof WebflowPanelTranslateResponses];
+
+export type WebflowPanelStatusData = {
+  body: {
+    projectId: string;
+    resources: Array<
+      | {
+          kind: 'page';
+          pageId: string;
+        }
+      | {
+          kind: 'component';
+          componentId: string;
+        }
+      | {
+          kind: 'item';
+          collectionId: string;
+          itemId: string;
+        }
+    >;
+  };
+  path?: never;
+  query?: never;
+  url: '/v1/integrations/webflow-panel/status';
+};
+
+export type WebflowPanelStatusErrors = {
+  /**
+   * The request is malformed or failed validation.
+   */
+  400: ErrorResponse & {
+    code?: 'invalid_request' | 'invalid_content_encoding';
+  };
+  /**
+   * Authentication is missing or invalid. When the Webflow account is not linked to GT, the body also has `linked: false` and the `linkUrl` to link it.
+   */
+  401:
+    | (ErrorResponse & {
+        code?: 'unauthenticated' | 'super_user_grant_revoked';
+      })
+    | (ErrorResponse & {
+        code?: 'unauthenticated';
+        linked: false;
+        linkUrl: string;
+      });
+  /**
+   * The caller is authenticated but not allowed to perform this operation or access the requested resource.
+   */
+  403: ErrorResponse & {
+    code?:
+      | 'permission_denied'
+      | 'permission_missing'
+      | 'scope_missing'
+      | 'target_inaccessible';
+  };
+  /**
+   * The requested resource was not found. When no GT organization has connected the site, the body also has `connected: false`.
+   */
+  404:
+    | (ErrorResponse & {
+        code?: 'not_found';
+      })
+    | (ErrorResponse & {
+        code?: 'not_found';
+        connected: false;
+      });
+  /**
+   * The request conflicts with existing data or the current state of the project or organization.
+   */
+  409: ErrorResponse & {
+    code?: 'conflict';
+  };
+  /**
+   * The request, or the data it would return, exceeds a size or item limit.
+   */
+  413: ErrorResponse & {
+    code?: 'payload_too_large';
+  };
+  /**
+   * The request body's Content-Type is missing or not supported, or its Content-Encoding is not supported. Send the body as application/json, uncompressed or gzip-encoded.
+   */
+  415: ErrorResponse & {
+    code?: 'unsupported_media_type' | 'unsupported_content_encoding';
+  };
+  /**
+   * Too many requests. The rate limit was exceeded.
+   */
+  429: ErrorResponse & {
+    code?: 'rate_limited';
+  };
+  /**
+   * An unexpected server error occurred.
+   */
+  500: ErrorResponse & {
+    code?: 'internal_error';
+  };
+};
+
+export type WebflowPanelStatusError =
+  WebflowPanelStatusErrors[keyof WebflowPanelStatusErrors];
+
+export type WebflowPanelStatusResponses = {
+  /**
+   * Per-locale status of each resource
+   */
+  200: {
+    resources: Array<{
+      resource:
+        | {
+            kind: 'page';
+            pageId: string;
+          }
+        | {
+            kind: 'component';
+            componentId: string;
+          }
+        | {
+            kind: 'item';
+            collectionId: string;
+            itemId: string;
+          };
+      locales: Array<{
+        locale: string;
+        status: 'in_progress' | 'done' | 'failed';
+        progress: number | null;
+        error: string | null;
+      }>;
+    }>;
+  };
+};
+
+export type WebflowPanelStatusResponse =
+  WebflowPanelStatusResponses[keyof WebflowPanelStatusResponses];
+
+export type WebflowPanelSiteResourcesData = {
+  body: {
+    projectId: string;
+  };
+  path?: never;
+  query?: never;
+  url: '/v1/integrations/webflow-panel/site-resources';
+};
+
+export type WebflowPanelSiteResourcesErrors = {
+  /**
+   * The request is malformed or failed validation.
+   */
+  400: ErrorResponse & {
+    code?: 'invalid_request' | 'invalid_content_encoding';
+  };
+  /**
+   * Authentication is missing or invalid. When the Webflow account is not linked to GT, the body also has `linked: false` and the `linkUrl` to link it.
+   */
+  401:
+    | (ErrorResponse & {
+        code?: 'unauthenticated' | 'super_user_grant_revoked';
+      })
+    | (ErrorResponse & {
+        code?: 'unauthenticated';
+        linked: false;
+        linkUrl: string;
+      });
+  /**
+   * The caller is authenticated but not allowed to perform this operation or access the requested resource.
+   */
+  403: ErrorResponse & {
+    code?:
+      | 'permission_denied'
+      | 'permission_missing'
+      | 'scope_missing'
+      | 'target_inaccessible';
+  };
+  /**
+   * The requested resource was not found. When no GT organization has connected the site, the body also has `connected: false`.
+   */
+  404:
+    | (ErrorResponse & {
+        code?: 'not_found';
+      })
+    | (ErrorResponse & {
+        code?: 'not_found';
+        connected: false;
+      });
+  /**
+   * The request conflicts with existing data or the current state of the project or organization.
+   */
+  409: ErrorResponse & {
+    code?: 'conflict';
+  };
+  /**
+   * The request, or the data it would return, exceeds a size or item limit.
+   */
+  413: ErrorResponse & {
+    code?: 'payload_too_large';
+  };
+  /**
+   * The request body's Content-Type is missing or not supported, or its Content-Encoding is not supported. Send the body as application/json, uncompressed or gzip-encoded.
+   */
+  415: ErrorResponse & {
+    code?: 'unsupported_media_type' | 'unsupported_content_encoding';
+  };
+  /**
+   * Too many requests. The rate limit was exceeded.
+   */
+  429: ErrorResponse & {
+    code?: 'rate_limited';
+  };
+  /**
+   * An unexpected server error occurred.
+   */
+  500: ErrorResponse & {
+    code?: 'internal_error';
+  };
+};
+
+export type WebflowPanelSiteResourcesError =
+  WebflowPanelSiteResourcesErrors[keyof WebflowPanelSiteResourcesErrors];
+
+export type WebflowPanelSiteResourcesResponses = {
+  /**
+   * The site resources
+   */
+  200: {
+    resources: Array<{
+      resource:
+        | {
+            kind: 'page';
+            pageId: string;
+          }
+        | {
+            kind: 'component';
+            componentId: string;
+          }
+        | {
+            kind: 'item';
+            collectionId: string;
+            itemId: string;
+          };
+      label: string;
+    }>;
+  };
+};
+
+export type WebflowPanelSiteResourcesResponse =
+  WebflowPanelSiteResourcesResponses[keyof WebflowPanelSiteResourcesResponses];
+
 export type GetFileStatusData = {
   body?: never;
   headers: {
@@ -2126,6 +2781,10 @@ export type GetFileStatusResponses = {
       publishedAt: string | null;
       createdAt: string | null;
       updatedAt: string | null;
+      /**
+       * Review tasks for this translation (assignee, approver, completion time, due date, and dashboard link); empty when none exist.
+       */
+      reviews: Array<TranslationReview>;
     }>;
     sourceFile: {
       id: string;
@@ -2255,7 +2914,7 @@ export type OverwriteTranslationsError =
 
 export type OverwriteTranslationsResponses = {
   /**
-   * Overwrite result for each translation, in request order, even when every translation fails; a translation fails when its source file or translation does not exist, its content is empty or not base64, its upload is missing or too large (`file_too_large`), the content does not apply to its format, or the save fails. Retrying with the same content is safe.
+   * Overwrite result for each translation, in request order, even when every translation fails; a translation fails when its source file or translation does not exist, its content is empty or not base64, its upload is missing or too large (`file_too_large`), the content does not apply to its format or changes too many lines to be applied, or the save fails. Retrying with the same content is safe.
    */
   200: {
     summary: BatchWriteSummary;
@@ -2591,6 +3250,10 @@ export type QueryFilesResponses = {
        * The selector's locale, as requested; present only for translations.
        */
       locale?: string;
+      /**
+       * Present when `status` is `found` for a translation. Review tasks for this translation (assignee, approver, completion time, due date, and dashboard link); empty when none exist.
+       */
+      reviews?: Array<TranslationReview>;
     }>;
   };
 };
@@ -2727,7 +3390,7 @@ export type QueryFilesContentResponses = {
        */
       data?: string | null;
       /**
-       * Signed URL that serves the raw file for 15 minutes; present when `status` is `ready` and `data` is `null`, and for media files.
+       * Signed URL that serves the raw file for 15 minutes; present when `status` is `ready` and `data` is `null`, and for some formats beside their `data`.
        */
       downloadUrl?: string;
       metadata?: JsonObject;
@@ -2850,7 +3513,7 @@ export type GetFileContentResponses = {
      */
     data: string | null;
     /**
-     * Signed URL that serves the raw file for 15 minutes; present when `status` is `ready` and `data` is `null`, and for media files.
+     * Signed URL that serves the raw file for 15 minutes; present when `status` is `ready` and `data` is `null`, and for some formats beside their `data`.
      */
     downloadUrl?: string;
     metadata?: JsonObject;
@@ -3613,7 +4276,7 @@ export type CreateFileUploadsData = {
     files: Array<{
       fileFormat?: FileFormat & unknown;
       /**
-       * File size in bytes: at most 2000000000 for PNG, JPEG and MP4, and 150000000 for other formats.
+       * File size in bytes, within its format's limit: 150000000 for most formats.
        */
       size: number;
       /**
@@ -8873,7 +9536,7 @@ export type GetCliWizardSessionError =
 
 export type GetCliWizardSessionResponses = {
   /**
-   * CLI wizard session credentials
+   * CLI wizard session credentials (single-use; session is deleted upon delivery)
    */
   200: CliWizardSessionReadyResponse;
   /**

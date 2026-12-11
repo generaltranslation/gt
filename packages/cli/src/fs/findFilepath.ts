@@ -9,7 +9,7 @@ import { exitSync } from '../console/logging.js';
  * @param {string[]} defaultPaths - The default paths to check.
  * @returns {string} - The resolved file path.
  */
-export default function findFilepath(
+export function findFilepath(
   paths: string[],
   errorMessage: string = ''
 ): string {

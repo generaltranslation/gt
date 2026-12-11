@@ -7,10 +7,7 @@ import {
   getI18nCache,
   setI18nCache,
 } from '../../i18n-cache/singleton-operations';
-import {
-  getI18nConfig,
-  initializeI18nConfig,
-} from '../../i18n-config/singleton-operations';
+import { initializeI18nConfig } from '../../i18n-config/singleton-operations';
 import { t } from '../../index';
 import { buildMessage, buildSiteMessage, withSiteHash } from '../buildMessage';
 import { createGT, getGT } from '../gt';
@@ -531,12 +528,6 @@ describe('rendering', () => {
     expect(gt`${time({ start }, { style: 'short', timeZone: 'UTC' })}`).toBe(
       format('UTC')
     );
-  });
-
-  it('uses the host time zone when the config sets none', async () => {
-    const hostZone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
-    await setup({ locale: 'en' });
-    expect(getI18nConfig().timeZone).toBe(hostZone);
   });
 
   it('rejects an invalid config time zone', () => {

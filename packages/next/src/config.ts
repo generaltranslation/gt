@@ -1,6 +1,7 @@
 import path from 'path';
 import fs from 'fs';
 import type { NextConfig } from 'next';
+// oxlint-disable-next-line no-restricted-imports -- a config schema module, which only Node loads
 import { type GenericSchema, type InferOutput, safeParse } from 'valibot';
 import {
   describeConfigIssues,
@@ -81,6 +82,13 @@ type InternalGTConfigProps = BaseWithGTConfigProps &
     _dictionaryFileType?: string;
     _cacheComponentsEnabled?: boolean;
   };
+
+// Next.js before 15.3 reads Turbopack options from experimental.turbo, which Next.js 16 removed from its types.
+type SupportedNextConfig = NextConfig & {
+  experimental?: NonNullable<NextConfig['experimental']> & {
+    turbo?: NextConfig['turbopack'];
+  };
+};
 
 type WithGTConfigValue<T> =
   T extends Promise<infer U>
@@ -328,7 +336,8 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     }) as unknown as WithGTConfigResult<TNextConfig>;
   }
 
-  const internalNextConfig = (nextConfig ?? {}) as unknown as NextConfig;
+  const internalNextConfig = (nextConfig ??
+    {}) as unknown as SupportedNextConfig;
 
   // ---------- LOAD GT CONFIG FILE ---------- //
 
@@ -895,7 +904,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
       _GENERALTRANSLATION_GT_SERVICES_ENABLED: gtServicesEnabled.toString(),
       _GENERALTRANSLATION_IGNORE_BROWSER_LOCALES:
         mergedConfig.ignoreBrowserLocales?.toString() ||
-        defaultWithGTConfigProps.ignoreBrowserLocales?.toString() ||
+        defaultWithGTConfigProps.ignoreBrowserLocales.toString() ||
         'false',
       _GENERALTRANSLATION_CUSTOM_GET_LOCALE_ENABLED:
         requestFunctionPaths.getLocale ? 'true' : 'false',
@@ -1068,7 +1077,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
           });
         }
       }
-      if (typeof internalNextConfig?.webpack === 'function') {
+      if (typeof internalNextConfig.webpack === 'function') {
         return internalNextConfig.webpack(webpackConfig, options);
       }
       return webpackConfig;

@@ -300,8 +300,10 @@ function branchesError(
   const keys = Object.keys(branches);
   // Branches count toward the budget, so empty branches cannot bypass it.
   const remaining = state.maxNodes - state.nodes;
-  if (keys.length > remaining) {
-    return { path: [...path, keys[remaining]], message: budgetMessage(state) };
+  // Floored because a fractional `maxNodes` leaves a fractional remainder.
+  const overBudgetKey = keys[Math.floor(remaining)];
+  if (overBudgetKey !== undefined) {
+    return { path: [...path, overBudgetKey], message: budgetMessage(state) };
   }
   state.nodes += keys.length;
   for (const key of keys) {

@@ -2,6 +2,7 @@ export function testLocalePolyfill(locale: string) {
   const problems = [];
 
   // 1. basic presence
+  // oxlint-disable-next-line typescript/no-unnecessary-condition -- A React Native host can lack Intl, which its lib types declare.
   if (!global.Intl) problems.push('Intl missing entirely');
   const apis = [
     'Locale',
@@ -61,6 +62,7 @@ export function testLocalePolyfill(locale: string) {
   try {
     const pr = new Intl.PluralRules(locale);
     const sample = pr.select(5);
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- An incomplete Intl polyfill can return nothing from select().
     if (!sample) problems.push('PluralRules returned undefined');
   } catch (e) {
     problems.push(

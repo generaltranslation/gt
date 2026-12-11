@@ -76,17 +76,17 @@ export function createMiddlewareRouting({
   // cookies and header names
   const headersAndCookies = i18nConfig.headersAndCookies || {};
   const localeRoutingEnabledCookieName =
-    headersAndCookies?.localeRoutingEnabledCookieName ||
+    headersAndCookies.localeRoutingEnabledCookieName ||
     defaultLocaleRoutingEnabledCookieName;
   const referrerLocaleCookieName =
-    headersAndCookies?.referrerLocaleCookieName ||
+    headersAndCookies.referrerLocaleCookieName ||
     defaultReferrerLocaleCookieName;
   const localeCookieName =
-    headersAndCookies?.localeCookieName || defaultLocaleCookieName;
+    headersAndCookies.localeCookieName || defaultLocaleCookieName;
   const resetLocaleCookieName =
-    headersAndCookies?.resetLocaleCookieName || defaultResetLocaleCookieName;
+    headersAndCookies.resetLocaleCookieName || defaultResetLocaleCookieName;
   const localeHeaderName =
-    headersAndCookies?.localeHeaderName || defaultLocaleHeaderName;
+    headersAndCookies.localeHeaderName || defaultLocaleHeaderName;
 
   if (!gt.isValidLocale(defaultLocale))
     throw new Error(createInvalidMiddlewareDefaultLocaleError(defaultLocale));

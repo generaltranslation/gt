@@ -1,5 +1,5 @@
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
-import logger from '../logs/logger';
+import { logger } from '../logs/logger';
 import { createGlobalSingleton } from '../globals/createGlobalSingleton';
 import { DEFAULT_CACHE_EXPIRY_TIME } from '../i18n-cache/translations-manager/utils/constants';
 import {

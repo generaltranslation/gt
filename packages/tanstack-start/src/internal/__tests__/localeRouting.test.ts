@@ -31,7 +31,7 @@ function createRouter(options: GTRouterOptions = {}) {
   };
 }
 
-describe.sequential('browser locale routing', () => {
+describe('browser locale routing', () => {
   afterEach(() => {
     mockGetPathnameForLocale.mockClear();
     vi.unstubAllGlobals();

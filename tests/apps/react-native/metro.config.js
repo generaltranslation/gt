@@ -7,9 +7,6 @@ const appNodeModules = path.resolve(__dirname, 'node_modules');
 const packagesDir = path.resolve(monorepoRoot, 'packages');
 
 const reactDir = fs.realpathSync(path.resolve(appNodeModules, 'react'));
-const reactNativeDir = fs.realpathSync(
-  path.resolve(appNodeModules, 'react-native')
-);
 const expoDir = fs.realpathSync(path.resolve(appNodeModules, 'expo'));
 const pnpmLinksRoot = findAncestor(expoDir, 'links');
 
@@ -92,14 +89,11 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   }
 
   if (moduleName === 'react-native' || moduleName.startsWith('react-native/')) {
-    const subpath =
-      moduleName === 'react-native'
-        ? null
-        : moduleName.slice('react-native/'.length);
-    return {
-      type: 'sourceFile',
-      filePath: resolveSubpath(reactNativeDir, subpath),
-    };
+    return context.resolveRequest(
+      { ...context, originModulePath: path.join(__dirname, 'index.ts') },
+      moduleName,
+      platform
+    );
   }
 
   if (workspacePackages[moduleName]) {

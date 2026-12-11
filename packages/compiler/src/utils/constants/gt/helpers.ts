@@ -10,13 +10,20 @@ import {
 } from './constants';
 import type { BranchElementName } from '@generaltranslation/format/internal';
 
+const GT_COMPONENT_NAMES: ReadonlySet<string> = new Set(
+  Object.values(GT_COMPONENT_TYPES)
+);
+const GT_IMPORT_SOURCE_NAMES: ReadonlySet<string> = new Set(
+  Object.values(GT_IMPORT_SOURCES)
+);
+
 /**
  * Check if a name is a GT component
  * @param name - The name to check
  * @returns True if the name is a GT component
  */
 export function isGTComponent(name: string): name is GT_COMPONENT_TYPES {
-  return Object.values(GT_COMPONENT_TYPES).includes(name as GT_COMPONENT_TYPES);
+  return GT_COMPONENT_NAMES.has(name);
 }
 
 /**
@@ -24,11 +31,13 @@ export function isGTComponent(name: string): name is GT_COMPONENT_TYPES {
  */
 export function isTranslationComponent(
   name: string
-): name is GT_COMPONENT_TYPES.T {
-  return [
-    GT_COMPONENT_TYPES.T,
-    GT_COMPONENT_TYPES.GtInternalTranslateJsx,
-  ].includes(name as GT_COMPONENT_TYPES);
+): name is
+  | typeof GT_COMPONENT_TYPES.T
+  | typeof GT_COMPONENT_TYPES.GtInternalTranslateJsx {
+  return (
+    name === GT_COMPONENT_TYPES.T ||
+    name === GT_COMPONENT_TYPES.GtInternalTranslateJsx
+  );
 }
 
 /**
@@ -65,14 +74,5 @@ export function isBranchComponent(name: string): name is BranchElementName {
  * Check if it's a GT import source
  */
 export function isGTImportSource(name: string): name is GT_IMPORT_SOURCES {
-  return (
-    [
-      GT_IMPORT_SOURCES.GT_NEXT,
-      GT_IMPORT_SOURCES.GT_NEXT_SERVER,
-      GT_IMPORT_SOURCES.GT_REACT,
-      GT_IMPORT_SOURCES.GT_REACT_NATIVE,
-      GT_IMPORT_SOURCES.GT_I18N,
-      GT_IMPORT_SOURCES.GT_TANSTACK_START,
-    ] as string[]
-  ).includes(name);
+  return GT_IMPORT_SOURCE_NAMES.has(name);
 }

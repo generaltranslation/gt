@@ -110,6 +110,7 @@ function assignedName(line: string): string | undefined {
 function opensMultilineValue(line: string): boolean {
   const value = line.slice(line.indexOf('=') + 1).trim();
   const quote = value[0];
+  if (quote === undefined) return false;
   return (
     ['"', "'", '`'].includes(quote) &&
     !value.slice(1).replaceAll(`\\${quote}`, '').includes(quote)

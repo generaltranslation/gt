@@ -9,9 +9,10 @@ import {
 } from '../src/runtime/config';
 import Greeting from './fixtures/Greeting.svelte';
 import Harness from './fixtures/Harness.svelte';
-import { hashesOf, setupGT, withoutComments } from './helpers';
+import Strings from './fixtures/Strings.svelte';
+import { hashOf, setupGT, withoutComments } from './helpers';
 
-const [greetingHash] = hashesOf('Greeting.svelte');
+const greetingHash = hashOf('Greeting.svelte');
 
 const greeting = (hello: string): Content => [
   `${hello} `,
@@ -51,7 +52,9 @@ function median(runs: number, fn: () => unknown): number {
     times.push(performance.now() - start);
   }
   times.sort((a, b) => a - b);
-  return times[Math.floor(times.length / 2)];
+  const middle = times[Math.floor(times.length / 2)];
+  if (middle === undefined) throw new Error('median() needs at least one run');
+  return middle;
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -158,6 +161,54 @@ describe('<GTProvider> translations on the server', () => {
     expect(html(first)).toBe('Bonjour <b class="x" title="Bold">Ada</b>');
   });
 
+  it("renders the loader's translations again after a request rendered its own, when the reload returns the same table", async () => {
+    const table = { ...catalog(100), [greetingHash]: greeting('Salut') };
+    setupGT({}, async () => table);
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+    expect(html(await loadTranslations('fr'))).toBe(
+      'Salut <b class="x" title="Bold">Ada</b>'
+    );
+    // An older request renders the translations it was given.
+    expect(html({ locale: 'fr', translations: catalog(100) })).toBe(
+      'Bonjour <b class="x" title="Bold">Ada</b>'
+    );
+    clock.mockReturnValue(now + 10 * 60_000);
+    expect(html(await loadTranslations('fr'))).toBe(
+      'Salut <b class="x" title="Bold">Ada</b>'
+    );
+  });
+
+  it('renders translations it was given after a reload of the same table dropped them', async () => {
+    const { [greetingHash]: _greeting, ...table } = catalog(100);
+    setupGT({}, async () => table);
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+    await loadTranslations('fr');
+    html({
+      locale: 'fr',
+      translations: { [greetingHash]: greeting('Bonjour') },
+    });
+    const first = await loadTranslations('fr');
+    // Another request reloads the locale after it expired.
+    clock.mockReturnValue(now + 10 * 60_000);
+    await loadTranslations('fr');
+    // The first request renders, and sends the browser, what it loaded.
+    expect(html(first)).toBe('Bonjour <b class="x" title="Bold">Ada</b>');
+  });
+
+  it('renders the strings a request changed after loading them', async () => {
+    const { hashSource } = await import('generaltranslation/id');
+    const hello = hashSource({ source: 'Hello, {name}!', dataFormat: 'ICU' });
+    setupGT({ fr: { [hello]: 'Bonjour, {name} !' } });
+    const gt = await loadTranslations('fr');
+    gt.translations[hello] = 'Salut, {name} !';
+    const body = render(Harness, {
+      props: { component: Strings, ...gt } as never,
+    }).body;
+    expect(withoutComments(body)).toContain('<p class="gt">Salut, Ada !</p>');
+  });
+
   it('adds translations again after other translations replaced them', () => {
     setupGT();
     const first = {
@@ -180,14 +231,15 @@ describe('<GTProvider> translations on the server', () => {
   // loadTranslations() spends copying the catalog is gt-i18n's and is not
   // measured here.
   it('renders loaded translations in time independent of the catalog size', async () => {
-    const results: Record<number, number> = {};
-    for (const size of [100, 20_000]) {
+    const timeRender = async (size: number) => {
       setupGT({ fr: catalog(size) });
       const gt = await loadTranslations('fr');
       expect(html(gt)).toBe('Bonjour <b class="x" title="Bold">Ada</b>');
-      results[size] = median(15, () => html(gt));
-    }
-    expect(results[20_000]).toBeLessThan(Math.max(results[100] * 20, 5));
+      return median(15, () => html(gt));
+    };
+    const small = await timeRender(100);
+    const large = await timeRender(20_000);
+    expect(large).toBeLessThan(Math.max(small * 20, 5));
   });
 });
 

@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import type { Settings } from '../types/index.js';
-import updateConfig from '../fs/config/updateConfig.js';
+import { updateConfig } from '../fs/config/updateConfig.js';
 
 const execFileAsync = promisify(execFile);
 

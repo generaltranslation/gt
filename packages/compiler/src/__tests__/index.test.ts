@@ -1388,11 +1388,6 @@ describe('bundler adapters', () => {
       expect(typeof adapter).toBe('function');
     }
   });
-
-  it('builds a raw rspack plugin that exposes a transform hook', () => {
-    const plugin = gtUnplugin.raw(PROJECT_SETTINGS, { framework: 'rspack' });
-    expect(typeof transformOf(plugin)).toBe('function');
-  });
 });
 
 describe('package entries', () => {

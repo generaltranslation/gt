@@ -4,9 +4,10 @@ import BarePlural from './fixtures/BarePlural.svelte';
 import Harness from './fixtures/Harness.svelte';
 import SourceFallback from './fixtures/SourceFallback.svelte';
 import { initializeGT } from '../src/runtime/config';
-import { hashesOf, setupGT, withoutComments } from './helpers';
+import { hashOf, setupGT, withoutComments } from './helpers';
 
-const [pluralHash, numHash] = hashesOf('SourceFallback.svelte');
+const pluralHash = hashOf('SourceFallback.svelte');
+const numHash = hashOf('SourceFallback.svelte', 1);
 
 /** Rendered body with Svelte's hydration comments removed. */
 function html(props: Record<string, unknown>): string {

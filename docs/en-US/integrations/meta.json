@@ -1,0 +1,19 @@
+{
+  "title": "Integrations",
+  "icon": "Plug",
+  "root": true,
+  "description": "CMS, Drive, Docs & more",
+  "pages": [
+    "./index",
+    "./google-drive",
+    "./databricks",
+    "./mintlify",
+    "./paraglide",
+    "./payload",
+    "./sanity",
+    "./shopify",
+    "./storyblok",
+    "./webflow",
+    "./rrweb"
+  ]
+}

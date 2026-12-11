@@ -162,8 +162,9 @@ async function extractReturnVariants(
     if (node) nodes.push(node);
   }
 
-  if (nodes.length === 0) return null;
-  if (nodes.length === 1) return nodes[0];
+  const [firstNode, secondNode] = nodes;
+  if (!firstNode) return null;
+  if (!secondNode) return firstNode;
 
   return { type: 'choice', nodes };
 }

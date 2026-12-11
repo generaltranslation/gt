@@ -55,7 +55,7 @@ export const staticString = createRule({
           return;
         }
         const [argument] = node.arguments;
-        if (node.arguments.length === 1) {
+        if (argument && node.arguments.length === 1) {
           // const button = msg({ context: 'button' })
           if (argument.type === AST_NODE_TYPES.ObjectExpression) return;
           if (

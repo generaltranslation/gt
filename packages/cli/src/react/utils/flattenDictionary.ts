@@ -12,32 +12,26 @@ const createDuplicateKeyError = (key: string) =>
  * @returns {Record<string, React.ReactNode>} The flattened dictionary object.
  * @throws {Error} If two keys result in the same flattened key.
  */
-export default function flattenDictionary(
+export function flattenDictionary(
   dictionary: Dictionary,
   prefix: string = ''
 ): FlattenedDictionary {
   const flattened: FlattenedDictionary = {};
-  for (const key in dictionary) {
-    if (dictionary.hasOwnProperty(key)) {
-      const newKey = prefix ? `${prefix}.${key}` : key;
-      if (
-        typeof dictionary[key] === 'object' &&
-        dictionary[key] !== null &&
-        !Array.isArray(dictionary[key])
-      ) {
-        const nestedFlattened = flattenDictionary(dictionary[key], newKey);
-        for (const flatKey in nestedFlattened) {
-          if (flattened.hasOwnProperty(flatKey)) {
-            logErrorAndExit(createDuplicateKeyError(flatKey));
-          }
-          flattened[flatKey] = nestedFlattened[flatKey];
+  for (const [key, value] of Object.entries(dictionary)) {
+    const newKey = prefix ? `${prefix}.${key}` : key;
+    if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+      const nestedFlattened = flattenDictionary(value, newKey);
+      for (const [flatKey, flatValue] of Object.entries(nestedFlattened)) {
+        if (flattened.hasOwnProperty(flatKey)) {
+          logErrorAndExit(createDuplicateKeyError(flatKey));
         }
-      } else {
-        if (flattened.hasOwnProperty(newKey)) {
-          logErrorAndExit(createDuplicateKeyError(newKey));
-        }
-        flattened[newKey] = dictionary[key];
+        flattened[flatKey] = flatValue;
       }
+    } else {
+      if (flattened.hasOwnProperty(newKey)) {
+        logErrorAndExit(createDuplicateKeyError(newKey));
+      }
+      flattened[newKey] = value;
     }
   }
   return flattened;

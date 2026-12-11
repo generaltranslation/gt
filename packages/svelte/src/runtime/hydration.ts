@@ -1,6 +1,5 @@
 import type { Content } from '@generaltranslation/format';
 import { getI18nCache } from 'gt-i18n/internal';
-import type { LookupOptions } from 'gt-i18n/internal';
 
 type Translations = Record<string, Content>;
 type Cache = ReturnType<typeof getI18nCache>;
@@ -9,14 +8,10 @@ type Cache = ReturnType<typeof getI18nCache>;
 type CachedEntry = {
   cache: Cache;
   locale: string;
-  /** The locale's version when the translations were cached. */
+  /** How many times translations were added to the locale when these were cached. */
   version: number;
-  /**
-   * One of the translations whose cached value is an object, and that value.
-   * A reload caches new objects, so a reloaded locale no longer matches it.
-   */
-  hash: string;
-  value: unknown;
+  /** The cache's translations for the locale when these were cached. */
+  cached: object;
 };
 
 const cachedTranslations = new WeakMap<Translations, CachedEntry>();
@@ -29,18 +24,16 @@ export function rememberCachedTranslations(
   locale: string,
   translations: Translations
 ): void {
-  // Strings compare by value, so they cannot tell a reload apart.
-  const hash = firstObjectKey(translations);
-  if (hash === undefined) return;
+  // Strings are cheap to add back, and the request may have changed them.
+  if (!hasObject(translations)) return;
   const cache = getI18nCache();
-  const value = lookup(cache, locale, hash);
-  if (typeof value !== 'object' || value === null) return;
+  const cached = cache.getCachedTranslationsVersion(locale);
+  if (cached === undefined) return;
   cachedTranslations.set(translations, {
     cache,
     locale,
     version: versions.get(locale) ?? 0,
-    hash,
-    value,
+    cached,
   });
 }
 
@@ -68,21 +61,14 @@ export function hasCachedTranslations(
     entry.cache === cache &&
     entry.locale === locale &&
     entry.version === (versions.get(locale) ?? 0) &&
-    lookup(cache, locale, entry.hash) === entry.value
+    cache.getCachedTranslationsVersion(locale) === entry.cached
   );
 }
 
-function lookup(cache: Cache, locale: string, hash: string): unknown {
-  return cache.lookupTranslation(locale, null, {
-    $format: 'JSX',
-    $_hash: hash,
-  } as LookupOptions);
-}
-
-function firstObjectKey(translations: Translations): string | undefined {
+function hasObject(translations: Translations): boolean {
   for (const key in translations) {
     const value = translations[key];
-    if (typeof value === 'object' && value !== null) return key;
+    if (typeof value === 'object' && value !== null) return true;
   }
-  return undefined;
+  return false;
 }

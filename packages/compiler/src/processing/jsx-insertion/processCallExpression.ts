@@ -7,7 +7,7 @@ import {
   PLURAL_CONTROL_PROPS,
 } from '../../utils/constants/gt/constants';
 import { isPluralComponent } from '../../utils/constants/gt/helpers';
-import { OTHER_IDENTIFIERS_ENUM } from '../../utils/constants/other/constants';
+import { OTHER_IDENTIFIERS } from '../../utils/constants/other/constants';
 import { REACT_FUNTIONS } from '../../utils/constants/react/constants';
 import { isReactJsxFunction } from '../../utils/constants/resolveIdentifier/isReactJsxFunction';
 import {
@@ -341,6 +341,12 @@ function hasOpaqueGTChild(childrenPath: NodePath<t.Expression>): boolean {
   return isOpaque(childrenPath);
 }
 
+const LITERAL_IDENTIFIER_NAMES: ReadonlySet<string> = new Set([
+  OTHER_IDENTIFIERS.UNDEFINED,
+  OTHER_IDENTIFIERS.NAN,
+  OTHER_IDENTIFIERS.INFINITY,
+]);
+
 function needsVarWrapping(exprPath: NodePath<t.Expression>): boolean {
   if (exprPath.isStringLiteral()) return false;
   if (exprPath.isNumericLiteral()) return false;
@@ -357,11 +363,7 @@ function needsVarWrapping(exprPath: NodePath<t.Expression>): boolean {
     return false;
   }
   if (exprPath.isIdentifier()) {
-    return ![
-      OTHER_IDENTIFIERS_ENUM.UNDEFINED,
-      OTHER_IDENTIFIERS_ENUM.NAN,
-      OTHER_IDENTIFIERS_ENUM.INFINITY,
-    ].includes(exprPath.node.name as OTHER_IDENTIFIERS_ENUM);
+    return !LITERAL_IDENTIFIER_NAMES.has(exprPath.node.name);
   }
   if (exprPath.isCallExpression() && isJsxCallPath(exprPath)) {
     return false;
@@ -443,7 +445,7 @@ function wrapInT(
  */
 function moveKey(element: t.CallExpression, wrapper: t.CallExpression): void {
   const [, props, key] = element.arguments;
-  if (!hasKey(element)) return;
+  if (key === undefined || !hasKey(element)) return;
   // React takes a key among the props over this one, and a spread, a computed name or a helper call does not show whether it holds one
   if (
     !t.isObjectExpression(props) ||

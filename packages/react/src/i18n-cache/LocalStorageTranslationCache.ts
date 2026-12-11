@@ -8,6 +8,9 @@ import type { Content } from '@generaltranslation/format';
 /** A cached translation entry with expiry metadata */
 type CachedEntry = { t: Content; exp: number };
 
+/** Stored entries as read back: localStorage is user-editable, so any JSON value. */
+type StoredEntries = Record<string, unknown>;
+
 // ===== Constants ===== //
 
 const STORAGE_KEY_PREFIX = 'gt:tx:';
@@ -77,7 +80,7 @@ export class LocalStorageTranslationCache {
 
     // Start background purge interval (clears any existing interval for HMR safety)
     if (activeIntervals.has(this._storageKey)) {
-      clearInterval(activeIntervals.get(this._storageKey)!);
+      clearInterval(activeIntervals.get(this._storageKey));
     }
     const intervalId = setInterval(
       () => this._backgroundPurge(),
@@ -96,7 +99,7 @@ export class LocalStorageTranslationCache {
     const result: Record<string, Content> = {};
 
     for (const [key, entry] of Object.entries(cache)) {
-      if (entry?.exp > now) {
+      if (isUnexpiredEntry(entry, now)) {
         result[key] = entry.t;
       }
     }
@@ -177,25 +180,24 @@ export class LocalStorageTranslationCache {
    * Phase 1: Remove expired entries.
    * Phase 2: If still over target, drop oldest entries by expiry time.
    */
-  private _purgeCache(cache: Record<string, CachedEntry>, now: number): void {
+  private _purgeCache(cache: StoredEntries, now: number): void {
     const keysBeforePurge = Object.keys(cache);
     if (keysBeforePurge.length === 0) return;
 
     const avgEntrySize = this._estimatedSize / keysBeforePurge.length;
 
     // Phase 1: Remove expired entries
-    deleteExpiredEntries(cache, now);
+    const remaining = deleteExpiredEntries(cache, now);
 
     // Phase 2: If still over target, drop oldest entries
     const targetSize = this._maxSize * PURGE_TARGET_RATIO;
     const maxEntries = Math.floor(targetSize / avgEntrySize);
 
-    const remaining = Object.entries(cache);
     if (remaining.length > maxEntries) {
       remaining.sort((a, b) => a[1].exp - b[1].exp); // oldest first
       const toDrop = remaining.length - maxEntries;
-      for (let i = 0; i < toDrop; i++) {
-        delete cache[remaining[i][0]];
+      for (const [key] of remaining.slice(0, toDrop)) {
+        delete cache[key];
       }
     }
   }
@@ -238,7 +240,7 @@ export class LocalStorageTranslationCache {
    * Recalibrates estimated size as a side effect.
    * Returns empty object on any error (unavailable, corrupt data, etc.)
    */
-  private _readFromStorage(): Record<string, CachedEntry> {
+  private _readFromStorage(): StoredEntries {
     try {
       const raw = localStorage.getItem(this._storageKey);
       if (!raw) {
@@ -249,7 +251,7 @@ export class LocalStorageTranslationCache {
       const parsed: unknown = JSON.parse(raw);
       // localStorage is user-editable; anything but a plain object is discarded.
       return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-        ? (parsed as Record<string, CachedEntry>)
+        ? (parsed as StoredEntries)
         : {};
     } catch {
       this._estimatedSize = 0;
@@ -292,17 +294,35 @@ export class LocalStorageTranslationCache {
 // ===== Helper Functions ===== //
 
 /**
+ * Whether a stored entry is a translation that has not expired. An entry
+ * without a translation or a numeric `exp` (edited storage) counts as expired.
+ */
+function isUnexpiredEntry(entry: unknown, now: number): entry is CachedEntry {
+  return (
+    typeof entry === 'object' &&
+    entry !== null &&
+    't' in entry &&
+    'exp' in entry &&
+    typeof entry.exp === 'number' &&
+    entry.exp > now
+  );
+}
+
+/**
  * Helper function deletes expired entries from a cache in place.
- * Entries whose `exp` is missing or does not compare as a number (edited
- * storage) count as expired.
+ * @returns The entries that remain
  */
 function deleteExpiredEntries(
-  cache: Record<string, CachedEntry>,
+  cache: StoredEntries,
   now: number = Date.now()
-): void {
-  for (const key of Object.keys(cache)) {
-    if (!(cache[key]?.exp > now)) {
+): [string, CachedEntry][] {
+  const remaining: [string, CachedEntry][] = [];
+  for (const [key, entry] of Object.entries(cache)) {
+    if (isUnexpiredEntry(entry, now)) {
+      remaining.push([key, entry]);
+    } else {
       delete cache[key];
     }
   }
+  return remaining;
 }

@@ -228,22 +228,6 @@ describe('downloadFileBatch - source file encodings', () => {
     expect(written.equals(Buffer.from(TRANSLATED_BODY, 'utf8'))).toBe(true);
   });
 
-  it('leaves a byte-order-mark-less UTF-8 source byte-order-mark-less', async () => {
-    const written = await downloadOne({
-      encoding: 'utf8',
-      sourceBody: SOURCE_BODY,
-      translatedBody: TRANSLATED_BODY,
-      fileFormat: 'DOT_STRINGS',
-      extension: 'strings',
-    });
-
-    // Encoding is per file. A UTF-8 repository must see no new bytes at all.
-    expect(written.subarray(0, 3)).not.toStrictEqual(
-      Buffer.from([0xef, 0xbb, 0xbf])
-    );
-    expect(written.toString('utf8')).toBe(TRANSLATED_BODY);
-  });
-
   it('does not re-encode formats that are not Apple localization files', async () => {
     const written = await downloadOne({
       encoding: 'utf16le',

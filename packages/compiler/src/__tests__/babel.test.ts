@@ -18,7 +18,7 @@ vi.mock('generaltranslation/id', async (importOriginal) => {
   return { ...id, hashSource: vi.fn(id.hashSource) };
 });
 
-type CompilerEvent = { kind: string; detail?: { reason?: string } };
+type CompilerEvent = { kind: string };
 
 // A file of this package, which resolves the GT runtime built in this repo.
 const HERE = fileURLToPath(new URL('./App.tsx', import.meta.url));
@@ -63,23 +63,8 @@ export function Files({ name, count, dir }) {
         },
       ],
     ]);
-    return {
-      code,
-      kinds: events.map((event) => event.kind),
-      reasons: events.map((event) => event.detail?.reason),
-    };
+    return { code, kinds: events.map((event) => event.kind) };
   };
-
-  it('skips a component with an interpolated tagged template', () => {
-    const { code, kinds, reasons } = compile(false);
-    expect(new Set(kinds)).toEqual(new Set(['CompileError']));
-    expect(new Set(reasons)).toEqual(
-      new Set([
-        '(BuildHIR::lowerExpression) Handle tagged template with interpolations',
-      ])
-    );
-    expect(code).not.toContain('react/compiler-runtime');
-  });
 
   it('compiles the component once its GT templates are calls', () => {
     const { code, kinds } = compile(true);

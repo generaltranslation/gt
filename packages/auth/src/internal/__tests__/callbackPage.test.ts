@@ -66,6 +66,19 @@ describe('callback page', () => {
     expect(page).not.toContain('<b>x</b>');
   });
 
+  it('inlines the current globe logo at a square size', () => {
+    const page = renderCallbackPage({ ok: true });
+    const mark =
+      /<svg class="mark" viewBox="([^"]+)"[^>]*><path d="([^"]+)"\/><\/svg>/.exec(
+        page
+      );
+    expect(mark?.[1]).toBe('24.3 24.3 207.4 207.4');
+    expect(createHash('sha256').update(mark![2]!).digest('hex')).toBe(
+      '4cd01651f9291bb8efba81f2bd255d4e90247e3d5454d9ab38edfe2f4c6b46a4'
+    );
+    expect(page).toContain('.mark { width: 25px; height: 25px;');
+  });
+
   it('tells a denied request from a failed exchange, both with the retry command', () => {
     const denied = renderCallbackPage({ ok: false, reason: 'denied' });
     expect(denied).toContain('Request denied');

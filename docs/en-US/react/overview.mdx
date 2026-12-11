@@ -1,0 +1,44 @@
+---
+
+title: Overview
+description: Choose the General Translation React library and quickstart for your framework.
+
+---
+
+General Translation's React internationalization libraries share components, hooks, and configuration across React SPAs, Next.js App Router, Next.js Pages Router, TanStack Start, React Router, and React Native.
+
+## The React ecosystem [#ecosystem]
+
+Each framework family has its own package:
+
+- `gt-react` — for server-rendered React apps, React Router framework apps, and single-page apps (SPAs), such as Vite or Create React App. See the [React Quickstart](/docs/react/react-quickstart), [React Router Quickstart](/docs/react/react-router-quickstart), or [React SPA Quickstart](/docs/react/react-spa-quickstart).
+- `gt-next` — for Next.js App Router and Pages Router apps. See the [Next.js App Router Quickstart](/docs/react/nextjs-quickstart) or [Next.js Pages Router Quickstart](/docs/react/nextjs-pages-router-quickstart).
+- `gt-tanstack-start` — for TanStack Start apps. See the [TanStack Start Quickstart](/docs/react/tanstack-start-quickstart).
+- `gt-react-native` — for React Native apps, including Expo and the bare React Native CLI. See the [React Native Quickstart](/docs/react/react-native-quickstart).
+
+*Note:* `gt-tanstack-start` and `gt-react-native` are experimental. Review their quickstarts for current limitations before choosing either one.
+
+## Shared translation model [#shared-model]
+
+Because every React i18n library shares the same core components and hooks, there is one translation model to learn. The important parts are:
+
+- [`<T>`](/docs/react/reference/components/t) **component.** Wrap any JSX in [`<T>`](/docs/react/reference/components/t) to translate it in place, including nested elements and formatting. [`<T>`](/docs/react/reference/components/t) translates its contents as a single unit.
+- [`useGT`](/docs/react/reference/hooks/use-gt) **hook.** Translate standalone strings — placeholders, `aria-label` values, alt text — with the function it returns. Call it as `const gt = useGT();`, then `gt('Hello, world!')`. In async App Router components, use [`getGT`](/docs/react/nextjs/reference/functions/get-gt) from `gt-next/server`.
+- [`GTProvider`](/docs/react/reference/components/gt-provider) **component.** Wrap your app so components can access translations and the active locale. How you supply translations to it differs slightly per framework, which is why each has its own quickstart.
+- `gt` **CLI.** The `gt` package generates and downloads translations. Its [`gt.config.json`](/docs/cli/reference/config) file declares your `defaultLocale`, target `locales`, and translation output paths. Run [`npx gt translate`](/docs/cli/reference/commands/translate) locally or in CD to keep translations up to date automatically — see [Continuous translation](/docs/cli/guides/continuous-translation), or use [Locadex](/docs/platform/locadex/quickstart) for automated GitHub pull requests.
+
+Variable components ([`<Var>`](/docs/react/reference/components/var), [`<Num>`](/docs/react/reference/components/num), [`<Currency>`](/docs/react/reference/components/currency), and [`<DateTime>`](/docs/react/reference/components/datetime)) are also shared, along with [`<Plural>`](/docs/react/reference/components/plural), [`<Branch>`](/docs/react/reference/components/branch), [`<Derive>`](/docs/react/reference/components/derive), and locale hooks such as [`useLocale`](/docs/react/reference/hooks/use-locale).
+
+## Choose your framework [#frameworks]
+
+Each setup uses the same translation components and CLI, but initialization and translation delivery differ. Start with the quickstart for your framework:
+
+- **Building a server-rendered React app:** initialize `gt-react`, load translations on the server, and hydrate [`GTProvider`](/docs/react/reference/components/gt-provider). See the [React Quickstart](/docs/react/react-quickstart).
+- **Building a React SPA (Vite, Create React App):** initialize `gt-react` in the browser before rendering. See the [React SPA Quickstart](/docs/react/react-spa-quickstart).
+- **Building a Next.js App Router app:** add the `withGTConfig` plugin and use [`<T>`](/docs/react/reference/components/t) in server and client components. See the [Next.js App Router Quickstart](/docs/react/nextjs-quickstart).
+- **Building a Next.js Pages Router app:** load the locale and translations through page props. See the [Next.js Pages Router Quickstart](/docs/react/nextjs-pages-router-quickstart).
+- **Building a TanStack Start app:** initialize General Translation in `src/router.tsx` and hydrate [`GTProvider`](/docs/react/reference/components/gt-provider) from the root route loader. See the [TanStack Start Quickstart](/docs/react/tanstack-start-quickstart).
+- **Building a React Router framework app:** initialize `gt-react` in `app/root.tsx`, load translations in the root loader, and hydrate [`GTProvider`](/docs/react/reference/components/gt-provider) from the root layout. See the [React Router Quickstart](/docs/react/react-router-quickstart).
+- **Building a React Native app:** initialize at your entry point and add the Babel plugin for polyfills. See the [React Native Quickstart](/docs/react/react-native-quickstart).
+
+Once you are set up, the [Guides](/docs/react/guides/configuring) cover shared workflows — translating JSX and strings, formatting variables, plurals, dictionaries, and managing locales — and the [Reference](/docs/react/reference/config) documents every component, hook, function, and config option. Both apply to all frameworks, with per-framework differences shown in tabs.

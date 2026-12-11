@@ -1,0 +1,18 @@
+{
+  "title": "Next.js",
+  "description": "Explore the Next.js-specific features of General Translation, including server components, locale routing, static generation, Cache Components, SEO, and localized navigation.",
+  "pages": [
+    "./index",
+    "./server-components",
+    "./config",
+    "./app-router-middleware",
+    "./registering-request-locales",
+    "./cache-components",
+    "./pages-router-middleware",
+    "./app-router-static-site-generation",
+    "./pages-router-static-site-generation",
+    "./locale-alias-seo",
+    "./link",
+    "./reference"
+  ]
+}

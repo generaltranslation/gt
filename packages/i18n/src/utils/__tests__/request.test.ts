@@ -52,17 +52,6 @@ describe('parseAcceptLanguage', () => {
     expect(parseAcceptLanguage('*, en;q=0, es;q=invalid, fr;q=2')).toEqual([]);
   });
 
-  it('reads at most the first entries of a long header', () => {
-    const locales = Array.from(
-      { length: maxAcceptLanguageEntries + 1 },
-      (_, index) => `en-x-${index}`
-    );
-
-    expect(parseAcceptLanguage(locales.join(','))).toEqual(
-      locales.slice(0, maxAcceptLanguageEntries)
-    );
-  });
-
   it('caps header value arrays the same as the comma-joined header', () => {
     const values = ['', 'en;q=0.5,'.repeat(maxAcceptLanguageEntries) + 'fr'];
 

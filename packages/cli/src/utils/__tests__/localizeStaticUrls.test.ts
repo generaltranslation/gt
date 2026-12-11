@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
-import localizeStaticUrls, {
+import {
+  localizeStaticUrls,
   transformUrlPath,
   type StaticUrlSettings,
 } from '../localizeStaticUrls';

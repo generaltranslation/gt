@@ -1723,7 +1723,7 @@ const TranslationsProviderContent: React.FC<
 
       setRunningLocaleImports((count) => count + 1);
       try {
-        const downloadedFiles = await downloadTranslations(
+        const [downloadedFile] = await downloadTranslations(
           [
             {
               fileId: status.fileData.fileId,
@@ -1735,7 +1735,7 @@ const TranslationsProviderContent: React.FC<
           secrets
         );
 
-        if (downloadedFiles.length > 0) {
+        if (downloadedFile) {
           try {
             const docInfo: GTFile = {
               documentId: getPublishedId(documentId),
@@ -1745,7 +1745,7 @@ const TranslationsProviderContent: React.FC<
             const written = await importDocument(
               docInfo,
               localeId,
-              downloadedFiles[0].data,
+              downloadedFile.data,
               translationContext,
               false
             );

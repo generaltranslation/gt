@@ -74,7 +74,8 @@ describe('BrowserGTProvider server-provided conditions', () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     for (const cookie of document.cookie.split(';')) {
-      document.cookie = `${cookie.split('=')[0].trim()}=;max-age=0;path=/`;
+      const [cookieName = ''] = cookie.split('=');
+      document.cookie = `${cookieName.trim()}=;max-age=0;path=/`;
     }
     resetI18n();
     vi.unstubAllGlobals();

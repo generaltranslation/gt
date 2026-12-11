@@ -130,13 +130,11 @@ export class OutdirDetector {
     let paraglide = this.paraglides.get(entry);
 
     if (!paraglide) {
-      paraglide = generate(entry).catch(
-        (error: Error): Paraglide => ({
-          type: 'unknown',
-          version: '?',
-          reason: `@inlang/paraglide-js could not generate files to verify against: ${error.message}`,
-        })
-      );
+      paraglide = generate(entry).catch((error: Error): Paraglide => ({
+        type: 'unknown',
+        version: '?',
+        reason: `@inlang/paraglide-js could not generate files to verify against: ${error.message}`,
+      }));
       this.paraglides.set(entry, paraglide);
     }
 

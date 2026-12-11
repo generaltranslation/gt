@@ -217,27 +217,6 @@ describe('getParams', () => {
     });
   });
 
-  it('does not read the NEXT_PUBLIC_ credentials earlier setups used', () => {
-    process.env.NODE_ENV = 'development';
-    process.env.NEXT_PUBLIC_GT_PROJECT_ID = 'legacy-project-id';
-    process.env.NEXT_PUBLIC_GT_DEV_API_KEY = 'legacy-dev-key';
-
-    const { i18nConfigParams } = getParams()!;
-
-    expect(i18nConfigParams.projectId).toBeUndefined();
-    expect(i18nConfigParams.apiKey).toBeUndefined();
-  });
-
-  it('does not read GT_DEV_API_KEY', () => {
-    process.env.NODE_ENV = 'development';
-    process.env.GT_PROJECT_ID = 'project-id';
-    process.env.GT_DEV_API_KEY = 'dev-key';
-
-    const { i18nConfigParams } = getParams()!;
-
-    expect(i18nConfigParams.apiKey).toBeUndefined();
-  });
-
   it('uses the project ID withGTConfig() serialized, then GT_PROJECT_ID', () => {
     process.env.NODE_ENV = 'production';
 

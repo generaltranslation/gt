@@ -6,15 +6,6 @@ import {
   metadataDoc,
 } from '../../utils/__tests__/groqClient';
 
-// The query findTranslatedDocumentForLocale ran before the option existed.
-const SOURCE_LOCALE_QUERY = `*[
-    _type == "translation.metadata" &&
-    (
-      translations[language == $sourceLocale][0].value._ref == $cleanDocId
-    ) &&
-    defined(translations[language == $localeId])
-  ][0].translations[language == $localeId].value._ref`;
-
 const dataset = [
   { _id: 'page-fr', _type: 'page', language: 'fr' },
   { _id: 'page-de', _type: 'page', language: 'de' },
@@ -49,20 +40,34 @@ describe('findTranslatedDocumentForLocale', () => {
     ).toMatchObject({ _id: 'page-de' });
   });
 
-  test('without allowNonDefaultSourceLocales, runs the original source-locale query', async () => {
+  test('without allowNonDefaultSourceLocales, ignores the marker', async () => {
     vi.spyOn(pluginConfig, 'getAllowNonDefaultSourceLocales').mockReturnValue(
       false
     );
-    const { client, fetch } = createGroqClient(dataset);
+    const { client } = createGroqClient(dataset);
 
     expect(
       await findTranslatedDocumentForLocale('page-fr', 'de', client, 'fr')
     ).toBeNull();
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(fetch).toHaveBeenCalledWith(SOURCE_LOCALE_QUERY, {
-      sourceLocale: 'en',
-      cleanDocId: 'page-fr',
-      localeId: 'de',
-    });
+  });
+
+  test('without allowNonDefaultSourceLocales, finds the translation in the requested locale', async () => {
+    vi.spyOn(pluginConfig, 'getAllowNonDefaultSourceLocales').mockReturnValue(
+      false
+    );
+    const { client } = createGroqClient([
+      { _id: 'page', _type: 'page', language: 'en' },
+      { _id: 'page-fr', _type: 'page', language: 'fr' },
+      { _id: 'page-de', _type: 'page', language: 'de' },
+      metadataDoc('m-page', [
+        ['en', 'page'],
+        ['fr', 'page-fr'],
+        ['de', 'page-de'],
+      ]),
+    ]);
+
+    expect(
+      await findTranslatedDocumentForLocale('page', 'fr', client)
+    ).toMatchObject({ _id: 'page-fr' });
   });
 });
