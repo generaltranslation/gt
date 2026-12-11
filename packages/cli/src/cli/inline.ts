@@ -2,6 +2,7 @@ import { Command } from 'commander';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import type { Content } from '@generaltranslation/format';
 import { BaseCLI } from './base.js';
 import { SupportedLibraries, TranslateFlags, Options } from '../types/index.js';
 import {
@@ -36,11 +37,11 @@ type GenerateFlags = TranslateFlags & { check?: boolean };
  * The scan's file order differs between operating systems, so `data` takes the saved file's key order, and a run changes only the lines of messages that changed.
  * A message the saved file lacks goes after the message before it in the scan, since `data` lists saved messages first when a source file could not be parsed.
  */
-function keepKeyOrder(
+function keepKeyOrder<T>(
   saved: Record<string, unknown>,
-  data: Record<string, unknown>,
+  data: Record<string, T>,
   scanned: Record<string, unknown>
-): Record<string, unknown> {
+): Record<string, T> {
   const added = new Map<string | undefined, string[]>();
   let previous: string | undefined;
   for (const key of new Set([...Object.keys(scanned), ...Object.keys(data)])) {
@@ -60,7 +61,8 @@ function keepKeyOrder(
     // A loop, since spreading a large group into push() overflows the call stack.
     for (const next of added.get(key) ?? []) order.push(next);
   }
-  return Object.fromEntries(order.map((key) => [key, data[key]]));
+  // `order` holds only keys of `data`.
+  return Object.fromEntries(order.map((key) => [key, data[key]!]));
 }
 
 /**
@@ -197,7 +199,7 @@ export class InlineCLI extends BaseCLI {
     }
 
     // Convert updates to the proper data format
-    const newData: Record<string, unknown> = {};
+    const newData: Record<string, Content> = {};
     for (const update of updates) {
       const { source, metadata } = update;
       const { hash } = metadata;
