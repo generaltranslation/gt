@@ -1284,6 +1284,37 @@ describe('extraction cache bookkeeping', () => {
     );
   });
 
+  it('rescans every caller of a helper imported through a re-export when the helper changes', async () => {
+    const caller = (name: string) =>
+      page(`return greet(t, '${name}');`, "import { greet } from './lib';");
+    await inProject(
+      {
+        'gt.d.ts': fixture['gt.d.ts']!,
+        'tsconfig.json': tsconfig(),
+        'src/lib/index.ts': "export { greet } from './greet';\n",
+        'src/lib/greet.ts':
+          "import type { GT } from 'gt-next';\nexport function greet(t: GT, name: string) {\n  return t`Before, ${{ name }}!`;\n}\n",
+        'src/first.tsx': caller('a'),
+        'src/second.tsx': caller('b'),
+      },
+      async () => {
+        const { warm } = await expectCachedEqualsCold(() =>
+          fs.writeFileSync(
+            'src/lib/greet.ts',
+            fs
+              .readFileSync('src/lib/greet.ts', 'utf8')
+              .replace('Before', 'After')
+          )
+        );
+        expect(warm.scanned).toEqual([
+          'src/first.tsx',
+          'src/lib/greet.ts',
+          'src/second.tsx',
+        ]);
+      }
+    );
+  });
+
   it('keeps a file that reads another file when a file it imports but does not read changes', async () => {
     await inProject(
       {

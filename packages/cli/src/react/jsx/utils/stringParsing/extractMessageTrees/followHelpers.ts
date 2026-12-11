@@ -7,7 +7,12 @@ import { isGTMessageImportSource } from 'generaltranslation/internal';
 import type { MessageTreeHashMetadata } from 'generaltranslation/id';
 import type { ParsingConfigOptions } from '../../../../../types/parsing.js';
 import { resolveImportPath } from '../../resolveImportPath.js';
-import { readSourceFile } from '../../crossFileReads.js';
+import {
+  captureReads,
+  readSourceFile,
+  replayReads,
+  type RecordedRead,
+} from '../../crossFileReads.js';
 import { getSourceParserPlugins } from '../../sourceParserPlugins.js';
 import { getImportedName } from './imports.js';
 import type { TagOptions } from './types.js';
@@ -45,6 +50,8 @@ export type HelperFollower = {
   importedParameters: Map<string, ImportedParameter>;
   /** Parameters whose uses are extracted once their file's types load. */
   pending: FollowedParameter[];
+  /** What parsing each file read, which every later scan that uses the parse reads again. */
+  fileReads: Map<string, RecordedRead[]>;
   /** Receives each file a function could not be followed into, more than once when it is read again: its messages are missing from the updates. */
   skippedFiles: string[];
 };
@@ -58,6 +65,8 @@ type ImportedParameter = {
   followable: boolean;
   /** The files finding the parameter could not read, which every caller names. */
   skippedFiles: string[];
+  /** What finding the parameter read, which every caller reads again. */
+  reads: RecordedRead[];
 };
 
 const maxCachedPrograms = 8;
@@ -75,6 +84,7 @@ export function createHelperFollower(
     followed: new Map(),
     importedParameters: new Map(),
     pending: [],
+    fileReads: new Map(),
   };
 }
 
@@ -119,6 +129,7 @@ export function followTagArgument(
   const imported =
     importKey && follower.importedParameters.get(`${importKey}\0${index}`);
   if (imported) {
+    replayReads(imported.reads);
     const key = getOptionsKey();
     if (key === undefined) return true;
     follower.skippedFiles.push(...imported.skippedFiles);
@@ -126,7 +137,9 @@ export function followTagArgument(
     return imported.followable;
   }
   const skippedBefore = follower.skippedFiles.length;
-  const found = findBindingFunction(binding, file, follower, new Set());
+  const { value: found, reads } = captureReads(() =>
+    findBindingFunction(binding, file, follower, new Set())
+  );
   if (!found) return false;
   const param = getParameter(found.fn, index);
   if (param === undefined) return false;
@@ -141,6 +154,7 @@ export function followTagArgument(
     file: found.file,
     followable,
     skippedFiles: follower.skippedFiles.slice(skippedBefore),
+    reads,
   };
   if (importKey) {
     follower.importedParameters.set(`${importKey}\0${index}`, parameter);
@@ -458,7 +472,9 @@ function findExport(
 
 function parseFile(file: string, follower: HelperFollower): t.File | undefined {
   try {
-    return parse(readSourceFile(file), {
+    const { value: code, reads } = captureReads(() => readSourceFile(file));
+    follower.fileReads.set(file, reads);
+    return parse(code, {
       sourceType: 'module',
       plugins: getSourceParserPlugins(file),
     });
@@ -514,6 +530,7 @@ function loadExportSummary(
     follower.exportSummaries.set(file, summary);
     return summary ?? undefined;
   }
+  replayReads(follower.fileReads.get(file) ?? []);
   const summary = follower.exportSummaries.get(file);
   // Every caller names the file it cannot follow into, not only the first.
   if (!summary) follower.skippedFiles.push(file);
@@ -530,6 +547,7 @@ function loadProgram(
     const cached = programs.get(file)!;
     programs.delete(file);
     programs.set(file, cached);
+    replayReads(follower.fileReads.get(file) ?? []);
     if (!cached) follower.skippedFiles.push(file);
     return cached ?? undefined;
   }
