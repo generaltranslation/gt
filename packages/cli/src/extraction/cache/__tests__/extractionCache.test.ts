@@ -522,7 +522,7 @@ describe('extraction cache', () => {
     expect(fs.readFileSync(lockPath(), 'utf8')).toBe(lock);
   });
 
-  it('is off with --no-extraction-cache and writes nothing under --dry-run', () => {
+  it('is on only with --experimental-extraction-cache and writes nothing under --dry-run', () => {
     const settings = {
       projectId: 'p',
       apiKey: 'k',
@@ -530,21 +530,25 @@ describe('extraction cache', () => {
       requiresReview: true,
     } as unknown as Parameters<typeof resolveExtractionCacheOptions>[1];
     expect(
+      resolveExtractionCacheOptions({ dryRun: false }, settings, true)
+    ).toBeUndefined();
+    expect(
       resolveExtractionCacheOptions(
-        { extractionCache: false } as TranslateFlags,
+        { experimentalExtractionCache: true, dryRun: false },
         settings,
         true
       )
-    ).toBeUndefined();
-    expect(
-      resolveExtractionCacheOptions({ dryRun: false }, settings, true)
     ).toEqual({
       write: true,
       requiresReview: true,
       loadSourceContent: expect.any(Function),
     });
     expect(
-      resolveExtractionCacheOptions({ check: true }, settings, false)
+      resolveExtractionCacheOptions(
+        { experimentalExtractionCache: true, check: true },
+        settings,
+        false
+      )
     ).toEqual({ write: false, requiresReview: true });
   });
 
@@ -1732,7 +1736,7 @@ describe('a dry run', () => {
       await run({ cache: { write: true } });
       const cold = await run({});
       const cache = resolveExtractionCacheOptions(
-        { dryRun: true },
+        { experimentalExtractionCache: true, dryRun: true },
         settings,
         true
       );

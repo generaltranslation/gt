@@ -31,11 +31,11 @@ export function attachSharedFlags(command: Command) {
   return command;
 }
 
-/** Lets a command that extracts from source files skip the cache in gt-lock.json. */
+/** Lets a command that extracts from source files use the cache in gt-lock.json. */
 function attachExtractionCacheFlag(command: Command) {
   return command.option(
-    '--no-extraction-cache',
-    'Scan every source file, neither reading nor saving extraction results in gt-lock.json'
+    '--experimental-extraction-cache',
+    'Save extraction results in gt-lock.json and rescan only the source files that changed'
   );
 }
 
