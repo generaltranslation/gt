@@ -573,6 +573,20 @@ describe('fillSplitTranslations by page', () => {
       expect(read(PAGE_HASHES)).toBe(WITHOUT_ORDERS_LAYOUT);
     });
 
+    it('places nothing with a layout above a static page that loads no client file, in a folder named with %5F', () => {
+      writeRoute(
+        '/orders/_archive/page',
+        { 'app/layout': [], 'app/orders/layout': [ORDERS_LAYOUT] },
+        [LAYOUT_SERVER]
+      );
+      write(
+        'project/app/orders/%5Farchive/page.tsx',
+        "export const dynamic = 'force-static';"
+      );
+      fillSplitTranslations(distDir, pageSegments());
+      expect(read(PAGE_HASHES)).toBe(WITHOUT_ORDERS_LAYOUT);
+    });
+
     it('places nothing with a layout above a page that may render statically, nor with that page', () => {
       write(
         'project/app/orders/client/page.tsx',

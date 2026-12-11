@@ -49,11 +49,13 @@ const SEGMENT_FILE = /^(page|layout|default|template)\.(.+)$/;
 /** The route path of a segment file, and whether it is a page file. */
 type StaticRoute = { path: string[]; page: boolean };
 
-// Route groups and parallel slots render at their parent's URL.
+// Route groups and parallel slots render at their parent's URL, and Next.js
+// routes a folder named with %5F as one named with _.
 const routePath = (directory: string) =>
   directory
     .split(/[\\/]/)
-    .filter((part) => part && !/^\(.*\)$/.test(part) && !part.startsWith('@'));
+    .filter((part) => part && !/^\(.*\)$/.test(part) && !part.startsWith('@'))
+    .map((part) => part.replace(/%5F/g, '_'));
 
 const CATCH_ALL = /^\[\[?\.\.\./;
 
