@@ -97,7 +97,7 @@ export function findTemplateHashes(code: string): [string, MessageHead][] {
     ([, , hash, head, array, first]): [string, MessageHead][] => {
       const literal = head ?? (first === '[' ? '""' : first);
       const cooked = literal && cook(literal);
-      if (!cooked) return [];
+      if (!cooked || hash === undefined) return [];
       if (head || !array) return [[hash, cooked]];
       return [[hash, { text: cooked.text, open: true }]];
     }
@@ -110,7 +110,9 @@ export function findTemplateHashes(code: string): [string, MessageHead][] {
  * other compiler.
  */
 export function findPinnedHashes(code: string): string[] {
-  return Array.from(code.matchAll(PINNED), (match) => match[2]);
+  return Array.from(code.matchAll(PINNED)).flatMap(({ 2: hash }) =>
+    hash === undefined ? [] : [hash]
+  );
 }
 
 /**
@@ -128,7 +130,9 @@ export function findMessageReaders(code: string): {
   const heads = new Set<string>();
   const rest = code.replace(T_SITE, '');
   for (const match of rest.matchAll(LITERALS)) {
-    const cooked = cook(match[1]);
+    const literal = match[1];
+    if (literal === undefined) continue;
+    const cooked = cook(literal);
     if (!cooked?.open) {
       if (cooked) texts.add(cooked.text);
       continue;

@@ -593,22 +593,27 @@ export function fillSplitTranslations(
     if (!byText.has(text)) byText.set(text, []);
     byText.get(text)!.push(hash);
   });
-  const sorted = Array.from(heads, ([hash, { text }]) => [text, hash]).sort(
-    ([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)
-  );
+  const sorted = Array.from(heads, ([hash, { text }]): [string, string] => [
+    text,
+    hash,
+  ]).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   readers.forEach(({ texts, heads: readerHeads }) => {
     texts.forEach((text) =>
       byText.get(text)?.forEach((hash) => pinned.add(hash))
     );
     readerHeads.forEach((head) => {
       let low = 0;
-      for (let high = sorted.length; low < high; ) {
+      for (let high = sorted.length; low < high;) {
         const middle = (low + high) >>> 1;
-        if (sorted[middle][0] < head) low = middle + 1;
+        if (sorted[middle]![0] < head) low = middle + 1;
         else high = middle;
       }
-      for (; sorted[low]?.[0].startsWith(head); low++)
-        pinned.add(sorted[low][1]);
+      for (
+        let entry = sorted[low];
+        entry?.[0].startsWith(head);
+        entry = sorted[++low]
+      )
+        pinned.add(entry[1]);
     });
   });
   pinned.forEach((hash) => {
