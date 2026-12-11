@@ -66,6 +66,7 @@
     "@sanity/document-internationalization": "^7.0.2",
     "@sanity/icons": "^5.4.0",
     "@sanity/incompatible-plugin": "^1.0.5",
+    "@sanity/language-filter": "^6.0.1",
     "@sanity/ui": "^4.4.14",
     "generaltranslation": "workspace:*",
     "jsonpath-plus": "^10.4.0",
@@ -77,7 +78,6 @@
     "@arethetypeswrong/cli": "^0.18.5",
     "@portabletext/types": "^4.0.3",
     "@sanity/browserslist-config": "^1.0.5",
-    "@sanity/language-filter": "^6.0.1",
     "@sanity/pkg-utils": "^14.3.4",
     "@sanity/plugin-kit": "^10.1.1",
     "@sanity/schema": "^7.0.0",
@@ -116,6 +116,6 @@
     }
   },
   "engines": {
-    "node": ">=22.12"
+    "node": ">=22.21"
   }
 }
