@@ -51,11 +51,10 @@ export async function ensureGlobalTranslationsSnapshot(
       return;
 
     for (const hash of published) delete loaded[hash];
-    snapshot[locale] = Object.assign(
-      Object.create(null),
-      snapshot[locale],
-      loaded
-    );
+    const previous = snapshot[locale];
+    snapshot[locale] = previous
+      ? Object.assign(Object.create(null), previous, loaded)
+      : loaded;
     loader.loaded.add(locale);
     tellOfLoadedLocale(locale);
   });

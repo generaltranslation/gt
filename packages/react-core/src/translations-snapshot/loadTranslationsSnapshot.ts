@@ -17,7 +17,8 @@ export async function loadTranslationsSnapshot(
   config: TranslationsSnapshotLoaderParams,
   locale: LocaleKey
 ): Promise<TranslationsSnapshot[LocaleKey]> {
-  if (locale === getI18nConfig().getDefaultLocale()) return {};
+  const snapshot: TranslationsSnapshot[LocaleKey] = Object.create(null);
+  if (locale === getI18nConfig().getDefaultLocale()) return snapshot;
 
   const loadTranslations = routeCreateTranslationLoader({
     loadTranslations: config.loadTranslations,
@@ -25,8 +26,11 @@ export async function loadTranslationsSnapshot(
     remoteTranslationLoaderParams: config,
   });
 
-  // Later updates must leave a custom loader's table alone.
-  return copyJson(
-    (await loadTranslations(locale)) ?? {}
-  ) as TranslationsSnapshot[LocaleKey];
+  // Detach the loader's values directly into the table the global snapshot can own.
+  const loaded = ((await loadTranslations(locale)) ??
+    {}) as TranslationsSnapshot[LocaleKey];
+  for (const hash of Object.keys(loaded)) {
+    snapshot[hash] = copyJson(loaded[hash]!);
+  }
+  return snapshot;
 }
