@@ -1,0 +1,149 @@
+---
+
+title: Migrating translations from v11 to v12
+description: How to keep existing translations when you switch from v11 string calls to v12 tagged templates.
+
+---
+
+After [checking your CLI](/docs/cli/v12/quickstart#check-cli) and upgrading your SDK, convert your code, then **run `gt migrate` before your first `gt translate` or `gt stage`**, including in CI.
+Tagged templates can change message hashes. Once you upload the new version, you can't migrate existing translations into it.
+
+<Callout type="warn">
+  **Use [`gt migrate --local`](#local) ONLY if you do not use the General Translation platform.**
+  It updates files on disk and uploads nothing. If you use the platform, your next `gt translate` or `gt stage` could **retranslate everything**.
+</Callout>
+
+## Migrate the syntax [#syntax]
+
+Copy this prompt into your coding agent. Review the changes before running `gt migrate`.
+
+<Accordions>
+  <Accordion title="Migration prompt with 12 before-and-after examples">
+
+```text
+Migrate this project's General Translation strings to tagged templates.
+
+Trace imports and aliases for t, msg, tx and the functions returned by
+useGT() and getGT(). Leave unrelated functions, existing tags, JSX
+components, /compat dictionaries, gt-vue and gt-svelte alone.
+
+Keep text, whitespace, punctuation and placeholder names intact.
+Import msg, plural, ordinal, select, part, n, num, date, time and derive
+from the SDK's main entry (for example, gt-react). Move derive there
+from generaltranslation. Only import the helpers you use.
+
+In Next.js Server Components, use these import paths.
+import { plural, part, n, derive } from 'gt-next';
+import { getGT, getMessages, tx, dyn } from 'gt-next/server';
+
+In Node.js with gt-node, import tx and dyn from gt-node.
+
+Use plain strings for static branches and part for branches with values.
+Keep each message together so translators can reorder its parts.
+
+// Before — 1. Plain text
+t('Search products')
+// After
+t`Search products`
+
+// Before — 2. Keep the placeholder name even when the value is a property
+t('{name} commented on your post', { name: user.displayName })
+// After
+t`${{ name: user.displayName }} commented on your post`
+
+// Before — 3. Move message options before the template and drop their $ prefix
+t('Open', { $context: 'verb', $maxChars: 12, $requiresReview: true })
+// After
+t({ context: 'verb', maxChars: 12, requiresReview: true })`Open`
+
+// Before — 4. Keep exact counts and use n for # inside a plural branch
+t('{count, plural, =0 {No unread messages} one {One unread message} other {# unread messages}}', { count })
+// After
+t`${plural({ count }, {
+  '=0': 'No unread messages',
+  one: 'One unread message',
+  other: part`${n} unread messages`,
+})}`
+
+// Before — 5. Use ordinal for ranks and preserve each suffix
+t('This is your {place, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} order with us', { place })
+// After
+t`This is your ${ordinal({ place }, {
+  one: part`${n}st`, two: part`${n}nd`,
+  few: part`${n}rd`, other: part`${n}th`,
+})} order with us`
+
+// Before — 6. Keep the fallback when selecting by string
+t('{gender, select, female {She} male {He} other {They}} liked your photo', { gender })
+// After
+t`${select({ gender }, {
+  female: 'She', male: 'He', other: 'They',
+})} liked your photo`
+
+// Before — 7. Preserve the currency from the ICU number skeleton
+t('Your balance is {amount, number, ::currency/USD}', { amount })
+// After
+t`Your balance is ${num({ amount }, { style: 'currency', currency: 'USD' })}`
+
+// Before — 8. Keep date and time styles on the same value
+t('Starts {start, date, medium} at {start, time, short}', { start })
+// After
+t`Starts ${date({ start }, { style: 'medium' })} at ${time({ start }, { style: 'short' })}`
+
+// Before — 9. Define a message now and render it later with m
+const label = msg('Order #{orderId}', { orderId });
+m(label);
+// After
+const label = msg`Order #${{ orderId }}`;
+m(label);
+
+// Before — 10. Tag each message in a list separately
+const tabs = msg(['Home', 'Shop', 'Orders']);
+// After
+const tabs = [msg`Home`, msg`Shop`, msg`Orders`];
+
+// Before — 11. Derive a finite set of strings in TypeScript
+t(`Your ${derive(isAdmin ? 'admin' : 'member')} dashboard`)
+// After
+t`Your ${derive(isAdmin ? 'admin' : 'member')} dashboard`
+
+// Before — 12. Translate text known only at runtime with tx from gt-node or gt-next/server
+await tx(userText)
+// After
+await tx`${dyn(userText)}`
+
+Leave a call unchanged if it is ambiguous or uses $id, $format, $locale
+or $_hash. Report each file and line with the reason. Never
+guess a replacement or discard an option.
+
+Remove unused imports. Run the project's typecheck and relevant tests.
+Report the results and stop. Leave translation files and CI unchanged.
+Do not run gt commands.
+```
+
+  </Accordion>
+</Accordions>
+
+## Migrate platform translations [#platform]
+
+Set `projectId` in `gt.config.json` or set `GT_PROJECT_ID`. **We strongly recommend setting `GT_API_KEY` in your shell or CI secrets.** Use a key that can read and upload files.
+A saved `gt login` session takes precedence over an env-file key.
+
+If you use the CDN, pin the deployed version first. Migration changes what unpinned apps receive.
+To include edits to downloaded files, add `--save-local` to both migration commands.
+
+1. Run `npx gt migrate --dry-run` to preview matches. Check how many messages need translation and review any rejections.
+2. Run **`npx gt migrate`** once.
+3. Finish with your usual workflow.
+   - **Standard** — Run `npx gt translate`.
+   - **Staged (`stageTranslations: true`)** — Run `npx gt stage`, then `npx gt download` once translations are ready and any required reviews are complete.
+
+## Migrate files without the platform [#local]
+
+1. Back up the translation files that `files.gt.output` points to in `gt.config.json`.
+2. Run **`npx gt migrate --local`** to add translations under their new hashes.
+3. Review the changes, then run `npx gt generate` to remove old hashes and add missing messages.
+
+## Deprecations [#deprecations]
+
+- **`derive()` now requires TypeScript.** We removed JavaScript-only extraction. TypeScript must be able to determine every possible string value.
