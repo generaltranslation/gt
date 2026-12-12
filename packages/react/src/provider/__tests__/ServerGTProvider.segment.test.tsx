@@ -1,6 +1,8 @@
-import React from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeEach, describe, expect, it } from 'vitest';
+// @vitest-environment jsdom
+import React, { act, Suspense, type ReactNode } from 'react';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToStaticMarkup, renderToString } from 'react-dom/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashMessage } from 'gt-i18n/internal';
 import {
   getReactI18nCache,
@@ -8,7 +10,9 @@ import {
 } from '@generaltranslation/react-core/pure';
 import { GTSegment } from '@generaltranslation/react-core/components';
 import { useGT } from '@generaltranslation/react-core/hooks';
+import { BrowserGTProvider } from '../BrowserGTProvider';
 import { ServerGTProvider } from '../ServerGTProvider';
+import type { SharedGTProviderProps } from '../GTProviderProps';
 
 function Message({ source }: { source: string }) {
   const t = useGT();
@@ -17,14 +21,15 @@ function Message({ source }: { source: string }) {
 
 const hash = (source: string) => hashMessage(source, { $format: 'ICU' });
 
-describe('GTSegment under ServerGTProvider', () => {
-  beforeEach(() => {
-    const registry = Reflect.get(globalThis, '__generaltranslation');
-    // Preserve the React context captured when InternalGTProvider was imported.
-    if (registry) Reflect.deleteProperty(registry, 'i18n');
-    internalInitializeGTSRA({ defaultLocale: 'en', locales: ['en', 'fr'] });
-  });
+beforeEach(() => {
+  const registry = Reflect.get(globalThis, '__generaltranslation');
+  // Preserve the React context captured when InternalGTProvider was imported.
+  if (registry) Reflect.deleteProperty(registry, 'i18n');
+  internalInitializeGTSRA({ defaultLocale: 'en', locales: ['en', 'fr'] });
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+});
 
+describe('GTSegment under ServerGTProvider', () => {
   it('layers its translations over the provider and an outer segment', () => {
     expect(
       renderToStaticMarkup(
@@ -68,5 +73,50 @@ describe('GTSegment under ServerGTProvider', () => {
         </ServerGTProvider>
       )
     ).toBe('<span>One</span>');
+  });
+});
+
+describe('nested providers holding different translations', () => {
+  type Provider = (props: SharedGTProviderProps) => ReactNode;
+  const full = { fr: { [hash('One')]: 'Un' } };
+  const empty = { fr: {} };
+  const message = (
+    <Suspense fallback={null}>
+      <Message source='One' />
+    </Suspense>
+  );
+
+  it.each([
+    [
+      'inside the inner provider',
+      (P: Provider) => (
+        <P locale='fr' translations={full}>
+          <P locale='fr' translations={empty}>
+            {message}
+          </P>
+        </P>
+      ),
+    ],
+    [
+      'beside the inner provider',
+      (P: Provider) => (
+        <P locale='fr' translations={empty}>
+          <P locale='fr' translations={full} />
+          {message}
+        </P>
+      ),
+    ],
+  ])('hydrates a message %s as the server rendered it', async (_, page) => {
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(page(ServerGTProvider));
+    expect(container.textContent).toBe('One');
+
+    const onRecoverableError = vi.fn();
+    const root = await act(async () =>
+      hydrateRoot(container, page(BrowserGTProvider), { onRecoverableError })
+    );
+    expect(onRecoverableError).not.toHaveBeenCalled();
+    expect(container.textContent).toBe('One');
+    await act(async () => root.unmount());
   });
 });
