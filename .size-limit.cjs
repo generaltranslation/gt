@@ -170,6 +170,21 @@ module.exports = [
   reactNode('gt-react/compat (rsc)', 'compat.rsc'),
   reactNode('gt-react/compat (server)', 'compat.server'),
 
+  // The Svelte compiler consumes the components; measure their dev-only warnings directly.
+  entry(
+    'gt-svelte dev warnings (production)',
+    'packages/svelte/dist/runtime/warnings.js',
+    '0.2 kB',
+    {
+      import:
+        '{ warnMissingPreprocessor, warnInvalidTranslation, warnMissingProviderTranslations }',
+      modifyRolldownConfig: (config) => ({
+        ...config,
+        transform: { define: { 'process.env.NODE_ENV': '"production"' } },
+      }),
+    }
+  ),
+
   // Locale matching is loaded only when initializeGTSPA() runs. Track the
   // always-loaded runtime and complete SPA payload independently.
   vue('gt-vue', 'index', '15 kB', {
