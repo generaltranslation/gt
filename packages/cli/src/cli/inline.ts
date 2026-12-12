@@ -7,6 +7,7 @@ import { BaseCLI } from './base.js';
 import { SupportedLibraries, TranslateFlags, Options } from '../types/index.js';
 import {
   attachInlineTranslateFlags,
+  attachMigrateFlags,
   attachTranslateFlags,
   attachValidateFlags,
 } from './flags.js';
@@ -25,6 +26,12 @@ import { loadJSON } from '../fs/loadJSON.js';
 import { generateSettings } from '../config/generateSettings.js';
 import { aggregateInlineTranslations } from '../translation/stage.js';
 import { validateProject } from '../translation/validate.js';
+import { handleMigrate, type MigrateFlags } from './commands/migrate.js';
+import { displayTranslateSummary } from '../console/displayTranslateSummary.js';
+import {
+  clearWarnings,
+  setExitCodeForFailedUploads,
+} from '../state/translateWarnings.js';
 import {
   Libraries,
   InlineLibrary,
@@ -127,6 +134,28 @@ export class InlineCLI extends BaseCLI {
     ).action(async (options: TranslateFlags) => {
       displayHeader('Translating project...');
       await this.handleTranslate(options);
+      logger.endCommand('Done!');
+    });
+  }
+
+  /** Only for libraries whose messages are message trees. */
+  protected setupMigrateCommand(): void {
+    attachMigrateFlags(
+      this.program
+        .command('migrate')
+        .description(
+          'Carries the translations of plain-text messages to the hashes the current version of General Translation gives them, so `gt translate` does not translate them again. Run it once after upgrading, before `gt translate`, or before `gt generate` when you keep your own translation files.'
+        ),
+      this.getInlineSourceHelp()
+    ).action(async (options: MigrateFlags) => {
+      displayHeader('Migrating translations...');
+      const settings = await generateSettings(options, undefined, {
+        requireConfig: true,
+      });
+      await handleMigrate(options, settings, this.library);
+      displayTranslateSummary();
+      setExitCodeForFailedUploads();
+      clearWarnings();
       logger.endCommand('Done!');
     });
   }
