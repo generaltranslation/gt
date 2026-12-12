@@ -869,6 +869,19 @@ describe('handleMigrate', () => {
 });
 
 describe('handleMigrate without --local', () => {
+  it('reports a saved login read failure before contacting the platform', async () => {
+    vi.mocked(hasLogin).mockRejectedValueOnce(
+      new Error("EACCES: permission denied, open '/state/gt/credentials.json'")
+    );
+    const settings = createSettings({ apiKey: undefined } as Partial<Settings>);
+
+    await expect(
+      handleMigrate({ dryRun: true } as MigrateFlags, settings, library)
+    ).rejects.toThrow(/saved login.*EACCES.*credentials\.json/);
+    expect(requireProject).not.toHaveBeenCalled();
+    expect(collectFiles).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['all credentials', {}, false],
     ['the project ID', { apiKey: 'test-key' }, true],

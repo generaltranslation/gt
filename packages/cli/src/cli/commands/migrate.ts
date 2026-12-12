@@ -56,7 +56,7 @@ export type MigrateFlags = TranslateFlags & {
 const createMigrateError = (
   whatHappened: string,
   fix: string,
-  details?: string[]
+  details?: string | string[]
 ) =>
   createDiagnosticMessage({
     source: 'gt',
@@ -78,6 +78,13 @@ const missingCredentialsError = createDiagnosticMessage({
   fix: platformMigrationFix,
   wayOut: localMigrationRisk,
 });
+
+const createLoginReadError = (error: unknown) =>
+  createMigrateError(
+    'The CLI could not read your saved login',
+    'Check the permissions on the credentials file or provide an API key with --api-key',
+    formatDiagnosticErrorDetails(error)
+  );
 
 const localMigrationWarning = createDiagnosticMessage({
   source: 'gt',
@@ -233,14 +240,14 @@ export async function handleMigrate(
     }
     return migrateLocalFiles(options, settings, library);
   }
-  const canMigrateOnPlatform =
-    settings.projectId &&
-    (settings.apiKey ||
-      (await hasLogin({
-        baseUrl: settings.baseUrl,
-        onWarning: onAuthWarning,
-      }).catch(() => false)));
-  if (!canMigrateOnPlatform) return logErrorAndExit(missingCredentialsError);
+  if (!settings.projectId) return logErrorAndExit(missingCredentialsError);
+  if (!settings.apiKey) {
+    const signedIn = await hasLogin({
+      baseUrl: settings.baseUrl,
+      onWarning: onAuthWarning,
+    }).catch((error: unknown) => logErrorAndExit(createLoginReadError(error)));
+    if (!signedIn) return logErrorAndExit(missingCredentialsError);
+  }
   if (!hasValidLocales(settings, { forApi: true })) return exitSync(1);
 
   const project = requireProject(settings);
