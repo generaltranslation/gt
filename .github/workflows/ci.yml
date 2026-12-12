@@ -528,4 +528,6 @@ jobs:
 
   preview:
     needs: run-tests
+    # The default success() also rejects intentionally skipped matrices upstream of run-tests.
+    if: ${{ !cancelled() && needs.run-tests.result == 'success' }}
     uses: ./.github/workflows/preview.yml
