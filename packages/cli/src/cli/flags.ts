@@ -69,8 +69,12 @@ export function attachMigrateFlags(command: Command, sourceHelp?: string) {
           'Space-separated list of locales (e.g., en fr es)'
         )
         .option(
+          '--local',
+          'Use ONLY if you do not use the platform. This updates files.gt.output in place and uploads nothing, so the platform could retranslate everything.'
+        )
+        .option(
           '--dry-run',
-          'Download and report what would be carried over, without uploading anything',
+          'Report what would be carried over without uploading or writing translation files',
           false
         )
         .option(
@@ -83,7 +87,7 @@ export function attachMigrateFlags(command: Command, sourceHelp?: string) {
         )
         .option(
           '--save-local',
-          'Migrate unsaved edits in your local translation files instead of the downloaded translations (default: false; configurable via options.saveLocal in gt.config.json)'
+          'Upload unsaved edits from your translation files as part of the platform migration (default: false; configurable via options.saveLocal in gt.config.json)'
         )
         .option(
           '--no-save-local',

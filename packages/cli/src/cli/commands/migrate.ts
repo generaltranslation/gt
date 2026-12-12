@@ -1,11 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { UserAuthError } from '@generaltranslation/auth';
+import { hasLogin, UserAuthError } from '@generaltranslation/auth';
 import {
   createDiagnosticMessage,
   formatDiagnosticErrorDetails,
 } from 'generaltranslation/diagnostics';
+import { credentialEnvNames } from 'generaltranslation/internal';
+import { onAuthWarning } from '../../auth/warning.js';
 import { workflowFailureMessage } from '../../console/index.js';
 import { logger } from '../../console/logger.js';
 import { exitSync, logErrorAndExit } from '../../console/logging.js';
@@ -43,9 +45,10 @@ import {
   writeLocalMigration,
 } from '../../migrate/localTranslations.js';
 import { hashStringSync } from '../../utils/hash.js';
-import { hasValidCredentials, hasValidLocales } from './utils/validation.js';
+import { hasValidLocales } from './utils/validation.js';
 
 export type MigrateFlags = TranslateFlags & {
+  local?: boolean;
   fromVersion?: string;
   fromBranch?: string;
 };
@@ -53,7 +56,7 @@ export type MigrateFlags = TranslateFlags & {
 const createMigrateError = (
   whatHappened: string,
   fix: string,
-  details?: string[]
+  details?: string | string[]
 ) =>
   createDiagnosticMessage({
     source: 'gt',
@@ -62,6 +65,38 @@ const createMigrateError = (
     fix,
     ...(details && { details }),
   });
+
+const localMigrationRisk =
+  'Use `gt migrate --local` ONLY if you do not use the General Translation platform. It uploads nothing, so your next `gt translate` or `gt stage` could retranslate everything';
+
+const platformMigrationFix = `Run \`gt migrate\` with your project ID (\`${credentialEnvNames.projectId}\`). We strongly recommend using an API key (\`${credentialEnvNames.apiKey}\`), especially in CI. You can also sign in with \`gt login\``;
+
+const missingCredentialsError = createDiagnosticMessage({
+  source: 'gt',
+  severity: 'Error',
+  whatHappened: 'Platform migration requires a project ID and authentication',
+  fix: platformMigrationFix,
+  wayOut: localMigrationRisk,
+});
+
+const invalidApiUrlError = createMigrateError(
+  'The General Translation API URL is invalid',
+  'Use a complete HTTP or HTTPS URL for GT_API_URL in your environment or baseUrl in gt.config.json'
+);
+
+const createLoginReadError = (error: unknown) =>
+  createMigrateError(
+    'The CLI could not read your saved login',
+    'Check the permissions on the credentials file or provide an API key with --api-key',
+    formatDiagnosticErrorDetails(error)
+  );
+
+const localMigrationWarning = createDiagnosticMessage({
+  source: 'gt',
+  severity: 'Warning',
+  whatHappened: localMigrationRisk,
+  fix: platformMigrationFix,
+});
 
 const noLegacyVersionError = createMigrateError(
   'No previous version of your messages was found to migrate from',
@@ -196,20 +231,39 @@ async function getBranchHead(
  * Carries the translations of the version a project was last translated at
  * to the hashes of its current messages and uploads them, so the next
  * `gt translate` translates only what could not be carried and downloads the
- * translation files. A project without a projectId keeps its translations in
- * local files, so they are migrated in place.
+ * translation files. With `--local`, it migrates the files in place.
  */
 export async function handleMigrate(
   options: MigrateFlags,
   settings: Settings,
   library: SupportedLibraries
 ): Promise<CatalogMigration | undefined> {
-  if (!settings.projectId) {
+  if (options.local) {
     if (!hasValidLocales(settings)) return exitSync(1);
+    if (
+      settings.projectId ||
+      settings.apiKey ||
+      settings.runtimeCredentials.hasApiKey
+    ) {
+      logger.warn(localMigrationWarning);
+    }
     return migrateLocalFiles(options, settings, library);
   }
+  if (!settings.projectId) return logErrorAndExit(missingCredentialsError);
+  if (
+    !/^https?:\/\//i.test(settings.baseUrl) ||
+    !URL.canParse(settings.baseUrl)
+  ) {
+    return logErrorAndExit(invalidApiUrlError);
+  }
+  if (!settings.apiKey) {
+    const signedIn = await hasLogin({
+      baseUrl: settings.baseUrl,
+      onWarning: onAuthWarning,
+    }).catch((error: unknown) => logErrorAndExit(createLoginReadError(error)));
+    if (!signedIn) return logErrorAndExit(missingCredentialsError);
+  }
   if (!hasValidLocales(settings, { forApi: true })) return exitSync(1);
-  if (!hasValidCredentials(settings)) return exitSync(1);
 
   const project = requireProject(settings);
   let legacyVersion: LegacyVersion | undefined;
