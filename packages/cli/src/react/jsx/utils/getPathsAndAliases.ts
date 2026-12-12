@@ -128,6 +128,14 @@ export function getPathsAndAliases(
     originalName: string;
   }> = [];
 
+  function recordNamespace(path: NodePath, localName: string) {
+    translationComponentPaths.push({
+      localName,
+      originalName: TRANSLATION_COMPONENT,
+      path,
+    });
+  }
+
   function recordBinding(path: NodePath, localName: string) {
     const binding = path.scope.getBinding(localName);
     const originalName =
@@ -153,16 +161,19 @@ export function getPathsAndAliases(
           t.isImportNamespaceSpecifier(specifier) &&
           path.node.importKind !== 'type'
         ) {
-          translationComponentPaths.push({
-            localName: specifier.local.name,
-            originalName: TRANSLATION_COMPONENT,
-            path,
-          });
+          recordNamespace(path, specifier.local.name);
         }
       }
     },
     VariableDeclarator(path) {
       if (!isGtRequire(path.node, pkgs)) return;
+      const { id, init } = path.node;
+      if (t.isIdentifier(id) && t.isCallExpression(init)) {
+        if (!path.scope.getBinding('require')) {
+          recordNamespace(path, id.name);
+        }
+        return;
+      }
       for (const localName of Object.keys(
         t.getBindingIdentifiers(path.node.id)
       )) {

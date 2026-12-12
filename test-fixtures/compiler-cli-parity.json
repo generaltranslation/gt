@@ -55,6 +55,17 @@
     "auto": false
   },
   {
+    "name": "a directly required namespace and shadowed or reassigned names",
+    "jsx": "const GT = require('gt-react'); <GT.T>Count <GT.Num>{2}</GT.Num></GT.T>; function local(GT) { return <GT.T>Local</GT.T>; } function loader(require) { const G = require('gt-react'); return <G.T>Other</G.T>; } let M = require('gt-react'); M = other; <M.T>Changed</M.T>;",
+    "compiled": "import {jsx,jsxs} from 'react/jsx-runtime'; const GT = require('gt-react'); jsxs(GT.T,{children:['Count ',jsx(GT.Num,{children:2})]}); function local(GT) { return jsx(GT.T,{children:'Local'}); } function loader(require) { const G = require('gt-react'); return jsx(G.T,{children:'Other'}); } let M = require('gt-react'); M = other; jsx(M.T,{children:'Changed'});",
+    "sources": [
+      {
+        "source": ["Count ", { "i": 1, "v": "n" }]
+      }
+    ],
+    "auto": false
+  },
+  {
     "name": "a namespace import and a parameter with the same name",
     "jsx": "import * as GT from 'gt-react'; const page=<GT.T>Save</GT.T>; function Page(GT){return <GT.T>Book</GT.T>;}",
     "compiled": "import {jsx,jsxs} from 'react/jsx-runtime'; import * as GT from 'gt-react'; const page=jsx(GT.T,{children:'Save'}); function Page(GT){return jsx(GT.T,{children:'Book'});}",

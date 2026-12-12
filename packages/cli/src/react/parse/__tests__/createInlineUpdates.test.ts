@@ -490,20 +490,27 @@ describe('skipping files with no translation entry points', () => {
     expect(result.updates.map((update) => update.source)).toEqual(sources);
   });
 
-  test('a namespace used only for JSX needs no message helper warning', async () => {
-    const result = await scanCode(
-      'namespace.tsx',
-      "import * as GT from 'gt-react'; export const App = () => <GT.T>Save</GT.T>;"
-    );
-    expect(result.warnings).toEqual([]);
-    expect(result.updates.map((update) => update.source)).toEqual(['Save']);
-  });
+  test.each([
+    "import * as GT from 'gt-react';",
+    "const GT = require('gt-react');",
+  ])(
+    'a namespace used only for JSX needs no message helper warning: %s',
+    async (setup) => {
+      const result = await scanCode(
+        'namespace.tsx',
+        setup + ' export const App = () => <GT.T>Save</GT.T>;'
+      );
+      expect(result.warnings).toEqual([]);
+      expect(result.updates.map((update) => update.source)).toEqual(['Save']);
+    }
+  );
 
   test.each([
     ['a re-export', "export { t } from 'gt-react';"],
     ['an export *', "export * from 'gt-i18n';"],
     ['an import()', "export const load = () => import('gt-react');"],
     ['a require()', "module.exports = require('gt-react');"],
+    ['a required namespace', "const GT = require('gt-react'); GT.msg`Save`;"],
     ['a namespace import', "import * as gt from 'gt-react';\nexport { gt };"],
   ])(
     '%s still warns that its messages are not extracted',

@@ -25,12 +25,13 @@ export function resolveFirstArgGTName(
     if (computed || !t.isIdentifier(object) || !t.isIdentifier(property))
       return null;
     const binding = firstArgPath.scope.getBinding(object.name);
+    if (!binding?.constant) return null;
+    if (binding.path.isVariableDeclarator()) {
+      return isRequiredGTNamespace(binding.path) ? property.name : null;
+    }
     if (
-      !binding?.constant ||
-      !(
-        binding.path.isImportNamespaceSpecifier() ||
-        binding.path.isImportDefaultSpecifier()
-      )
+      !binding.path.isImportNamespaceSpecifier() &&
+      !binding.path.isImportDefaultSpecifier()
     )
       return null;
     const declaration = binding.path.parentPath;
@@ -121,6 +122,29 @@ export function isGTDeriveComponent(
   return name === GT_COMPONENT_TYPES.Derive;
 }
 
+function isGTRequireCall(
+  node: t.Node | null | undefined,
+  scope: Scope
+): boolean {
+  if (
+    !t.isCallExpression(node) ||
+    !t.isIdentifier(node.callee, { name: 'require' }) ||
+    node.arguments.length !== 1 ||
+    scope.getBinding('require')
+  )
+    return false;
+  const [source] = node.arguments;
+  return t.isStringLiteral(source) && isGTImportSource(source.value);
+}
+
+export function isRequiredGTNamespace(
+  path: NodePath<t.VariableDeclarator>
+): boolean {
+  return (
+    t.isIdentifier(path.node.id) && isGTRequireCall(path.node.init, path.scope)
+  );
+}
+
 export function resolveCommonJSExport(
   declaration: t.VariableDeclarator,
   name: string,
@@ -129,16 +153,7 @@ export function resolveCommonJSExport(
   const { id, init } = declaration;
   const call =
     t.isMemberExpression(init) && !init.computed ? init.object : init;
-  if (
-    !t.isCallExpression(call) ||
-    !t.isIdentifier(call.callee, { name: 'require' }) ||
-    call.arguments.length !== 1 ||
-    scope.getBinding('require')
-  )
-    return undefined;
-  const source = call.arguments[0];
-  if (!t.isStringLiteral(source) || !isGTImportSource(source.value))
-    return undefined;
+  if (!isGTRequireCall(call, scope)) return undefined;
   if (
     t.isIdentifier(id) &&
     t.isMemberExpression(init) &&

@@ -348,6 +348,52 @@ describe('source JSX', () => {
   const hashOf = (output: string | null) =>
     /_hash(?:: |=)"([0-9a-f]+)"/.exec(output ?? '')?.[1];
 
+  async function commonJs(source: string) {
+    const ts = await import('typescript');
+    return ts.transpileModule(source, {
+      fileName: 'App.tsx',
+      compilerOptions: {
+        jsx: ts.JsxEmit.ReactJSX,
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+    }).outputText;
+  }
+
+  it('keeps the hash when TypeScript emits a required module member for Num', async () => {
+    const code = `import { Num } from 'gt-react';
+      const T = require('gt-react').T;
+      export const page = <T>Count <Num>{2}</Num></T>;`;
+    const source = await runPlugin(undefined, code);
+    const compiled = await runPlugin(undefined, await commonJs(code), {
+      files: ['App.js'],
+    });
+    const expected = hashSource({
+      source: ['Count ', { i: 1, v: 'n' }],
+      dataFormat: 'JSX',
+    });
+    expect(hashOf(source.outputs[0])).toBe(expected);
+    expect(hashOf(compiled.outputs[0])).toBe(expected);
+  });
+
+  it('rejects a spread on a T imported by name before and after TypeScript emits CommonJS', async () => {
+    const code = `import { T } from 'gt-react'; export const page = <T {...props}>Save</T>;`;
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    onTestFinished(() => error.mockRestore());
+    for (const [input, file] of [
+      [code, 'App.tsx'],
+      [await commonJs(code), 'App.js'],
+    ] as const) {
+      error.mockClear();
+      await expect(
+        runPlugin(undefined, input, { files: [file] })
+      ).rejects.toThrow('Encountered invalid library usage');
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining('<T> cannot take a spread attribute')
+      );
+    }
+  });
+
   it('writes the hash of a <T> onto its JSX, and leaves the JSX and the types as they were', async () => {
     const compiled = await runPlugin(undefined, COMPILED);
     const source = await runPlugin(undefined, SOURCE);

@@ -1,4 +1,4 @@
-import traverseModule from '@babel/traverse';
+import traverseModule, { type Binding } from '@babel/traverse';
 import * as t from '@babel/types';
 import {
   isGTMessageHelperName,
@@ -28,6 +28,12 @@ import { getImportedName } from './imports.js';
 
 // Handle CommonJS/ESM interop
 const traverse = traverseModule.default || traverseModule;
+
+function onlyJsxMembers(binding: Binding): boolean {
+  return binding.referencePaths.every((ref) =>
+    ref.parentPath?.isJSXMemberExpression()
+  );
+}
 
 /**
  * Extracts tagged-template messages written with the `t`, `msg`,
@@ -77,6 +83,16 @@ export async function extractMessageTrees(
       const [source] = args;
       if (!isLoader || !t.isStringLiteral(source)) return;
       if (!isExtractedSource(source.value)) return;
+      if (
+        t.isIdentifier(callee) &&
+        args.length === 1 &&
+        t.isVariableDeclarator(path.parent) &&
+        t.isIdentifier(path.parent.id)
+      ) {
+        const binding = path.scope.getBinding(path.parent.id.name);
+        if (binding?.constant && binding.referenced && onlyJsxMembers(binding))
+          return;
+      }
       // const { T } = require('gt-react'), or await import('gt-react'), takes
       // no message helper.
       const parent = t.isAwaitExpression(path.parent)
@@ -123,12 +139,8 @@ export async function extractMessageTrees(
           t.isImportNamespaceSpecifier(specifier) &&
           path.node.importKind !== 'type'
         ) {
-          const references = path.scope.getBinding(
-            specifier.local.name
-          )?.referencePaths;
-          if (
-            references?.some((ref) => !ref.parentPath?.isJSXMemberExpression())
-          ) {
+          const binding = path.scope.getBinding(specifier.local.name);
+          if (binding && !onlyJsxMembers(binding)) {
             warnUnfollowed(source, specifier);
           }
           continue;

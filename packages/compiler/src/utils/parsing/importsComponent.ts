@@ -1,6 +1,9 @@
 import * as t from '@babel/types';
 import traverse, { type NodePath, type Visitor } from '@babel/traverse';
-import { resolveCommonJSExport } from '../constants/resolveIdentifier/isGTComponent';
+import {
+  isRequiredGTNamespace,
+  resolveCommonJSExport,
+} from '../constants/resolveIdentifier/isGTComponent';
 import {
   isGTImportSource,
   isTranslationComponent,
@@ -47,6 +50,11 @@ export function importsComponent(
       if (!path.scope.hasGlobal('require')) path.stop();
     },
     VariableDeclarator(path) {
+      if (isRequiredGTNamespace(path)) {
+        found = true;
+        path.stop();
+        return;
+      }
       for (const name of Object.keys(t.getBindingIdentifiers(path.node.id))) {
         const canonical = resolveCommonJSExport(path.node, name, path.scope);
         if (canonical && isTranslationComponent(canonical)) {
