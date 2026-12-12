@@ -95,6 +95,8 @@ export async function chooseGerman() {
 }
 ```
 
+For a synchronous callback, call `const m = getLiveMessages()` after `initializeGT()`. Each call to `m(message)` reads the current app locale, even if you registered the callback before a language switch. It uses source text until the translation loads. Use `await getMessages()` instead to wait for the catalog and keep that locale.
+
 In components, use `<T>`, `useGT()` and `useMessages()`. There is no `t` or `m` to import: the locale changes in place, and a string that such a function returned would stay in the old locale.
 
 In unit tests, map `gt-react-native` to `gt-react-native/testing`. It needs no provider and no native module. Call its `initializeGT({ defaultLocale })` once in the setup file of the tests; `initializeGT({ defaultLocale, locale, translations })` renders a catalog. The testing entry renders one locale. To test a change of locale, use `gt-react-native` itself, which loads its native module when it is imported: mock the `GtReactNative` module first, with `getNativeLocales()`, `nativeStoreGet()` and `nativeStoreSet()`, then call `initializeGT({ defaultLocale, locales, loadTranslations })` with a loader that returns your catalogs, and render `<GTProvider>`.

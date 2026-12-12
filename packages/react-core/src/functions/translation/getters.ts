@@ -1,9 +1,10 @@
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
-import type { GT, M } from 'gt-i18n';
+import { getLocale, type GT, type M } from 'gt-i18n';
 import {
   createGT,
   createMessages,
   loadCreateGTParams,
+  lookupCachedTranslation,
   lookupSource,
   type CreateGTParams,
 } from 'gt-i18n/internal';
@@ -16,7 +17,9 @@ import {
   isConditionStoreInitialized,
 } from '../../condition-store/singleton-operations';
 
-const createNoConditionStoreError = (name: 'getGT' | 'getMessages') =>
+const createNoConditionStoreError = (
+  name: 'getGT' | 'getMessages' | 'getLiveMessages'
+) =>
   createDiagnosticMessage({
     source: '@generaltranslation/react-core',
     severity: 'Error',
@@ -69,4 +72,24 @@ export async function getGT(): Promise<GT> {
  */
 export async function getMessages(): Promise<M> {
   return createMessages(await loadParams('getMessages'));
+}
+
+/**
+ * After initializeGT(), returns an m for synchronous callbacks outside React.
+ * Each call reads the app's current locale, not a provider's locale override.
+ * It renders the source until the first catalog loads. Keep the function, not
+ * its result. Use await getMessages() when the first call must wait for data.
+ */
+export function getLiveMessages(): M {
+  if (!isConditionStoreInitialized()) {
+    throw new Error(createNoConditionStoreError('getLiveMessages'));
+  }
+  return createMessages({
+    getLocale,
+    lookupTranslation:
+      process.env.NODE_ENV === 'production' &&
+      isTranslationsSnapshotLoaderInitialized()
+        ? lookupGlobalSnapshotTranslation
+        : lookupCachedTranslation,
+  });
 }

@@ -30,6 +30,7 @@ import {
 import {
   getGT,
   getI18nConfig,
+  getLiveMessages,
   getMessages,
   getReactI18nCache,
   getTranslationsSnapshot,
@@ -592,6 +593,7 @@ describe('GTProvider without translations', () => {
 
     expect(shown()).toBe('de:Speichern');
     expect(savedLocale()).toBe('de');
+    expect(getLiveMessages()('Save')).toBe('Speichern');
   });
 
   it.each([
@@ -1073,13 +1075,20 @@ describe('GTProvider without translations', () => {
   });
   describe('outside components', () => {
     it('gives getGT() and getMessages() the locale of the store the provider follows, once it has loaded', async () => {
+      const live = getLiveMessages();
+      expect(live('Save')).toBe('Save');
+      expect(loadTranslations).not.toHaveBeenCalled();
       await render();
+      const bound = await getMessages();
       expect((await getGT())`Save`).toBe('Speichern');
 
       act(() => setLocale('fr'));
       await loading('fr');
       expect((await getMessages())('Save')).toBe('Speichern');
+      expect(live('Save')).toBe('Speichern');
       await finish('fr');
+      expect(live('Save')).toBe('Enregistrer');
+      expect(bound('Save')).toBe('Speichern');
 
       expect(shown()).toBe('fr:Enregistrer');
       expect((await getGT())`Save`).toBe('Enregistrer');
@@ -1134,6 +1143,7 @@ describe('GTProvider without translations', () => {
       expect(heard).toEqual([]);
 
       expect((await getMessages())('Save')).toBe('Speichern');
+      expect(getLiveMessages()('Save')).toBe('Speichern');
       expect(heard).toEqual(['de:Speichern']);
       expect(shown()).toBe('en:Save');
 

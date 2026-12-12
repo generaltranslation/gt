@@ -97,6 +97,7 @@ describe('gt-react-native/testing', () => {
       'ru',
     ]);
 
+    expect(testing.getLiveMessages()(close, { name: 'Bo' })).toBe('Закрыть Bo');
     testing.initializeGT({ defaultLocale: 'en', loadTranslations });
     expect(render()).toEqual([
       '<p>Hello, Ada</p><p>1 tab, 21 tabs, 22 tabs</p><p>Close Ada</p>',

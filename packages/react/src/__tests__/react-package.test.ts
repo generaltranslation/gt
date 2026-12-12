@@ -220,9 +220,10 @@ describe('gt-react package exports', () => {
           assert.equal(spa.t, pure.t);
           assert.equal(spa.m, pure.m);
           assert.deepEqual(
-            Object.keys(client).filter((name) => !['getLocale', 'setLocale', 'onLocaleChange', 'createOrUpdateBrowserConditionStore'].includes(name)).sort(),
+            Object.keys(client).filter((name) => !['getLocale', 'setLocale', 'onLocaleChange', 'getLiveMessages', 'createOrUpdateBrowserConditionStore'].includes(name)).sort(),
             Object.keys(server).sort()
           );
+          assert.equal('getLiveMessages' in rsc, false);
           assert.equal('t' in rsc, false);
           assert.equal('m' in rsc, false);
 
@@ -274,6 +275,7 @@ describe('gt-react package exports', () => {
       'getLocale',
       'setLocale',
       'onLocaleChange',
+      'getLiveMessages',
       'createOrUpdateBrowserConditionStore',
     ];
     const shared = declared('index.types.d.mts');

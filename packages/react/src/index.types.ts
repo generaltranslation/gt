@@ -74,6 +74,7 @@ export {
 export {
   getTranslationsSnapshot,
   getGT,
+  getLiveMessages,
   getMessages,
 } from '@generaltranslation/react-core/pure';
 

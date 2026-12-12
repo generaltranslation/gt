@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { hashSource } from 'generaltranslation/id';
 import {
+  getLiveMessages,
   getReactI18nCache,
   getTranslationsSnapshot,
 } from '@generaltranslation/react-core/pure';
@@ -24,6 +26,7 @@ describe('initializeGT', () => {
     Reflect.deleteProperty(globalThis, '__generaltranslation');
     vi.useRealTimers();
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
 
   it('initializes the i18n config and cache for translation snapshots', async () => {
@@ -60,6 +63,23 @@ describe('initializeGT', () => {
 
     initializeGT(config);
     expect(getLocale()).toBe('fr');
+  });
+
+  it('reads the native cache in production each time a callback runs', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    nativeStore.clear();
+    const key = hashSource({ source: 'Save', dataFormat: 'MESSAGE_TREE' });
+    initializeGT({
+      defaultLocale: 'en',
+      locales: ['en', 'es'],
+      loadTranslations: async () => ({ [key]: 'Guardar' }),
+    });
+    const { setLocale } = await import('gt-i18n');
+    const live = getLiveMessages();
+    await setLocale('es');
+    expect(live('Save')).toBe('Guardar');
+    await setLocale('en');
+    expect(live('Save')).toBe('Save');
   });
 
   it.each([{}, { cacheExpiryTime: 1000 }])(

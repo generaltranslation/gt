@@ -50,6 +50,7 @@ Pick by what the code is doing:
 | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
 | Rendering, in a component or a hook                                | `<T>`, `useGT()` and `useMessages()`                               |
 | Reacting, in browser code outside components: a store, a toast     | `await getGT()` or `await getMessages()`, where the text is needed |
+| A synchronous browser callback that outlives a locale change       | `getLiveMessages()` after `initializeGT()`                         |
 | Writing text again that was already produced, such as a page title | `onLocaleChange(fn)`                                               |
 | Defining a message at module level                                 | `msg()`. A component renders it with `useMessages()`               |
 | Rendering source text on purpose, such as for a search index       | `mSource(message)`                                                 |
@@ -85,19 +86,19 @@ function ErrorNote({ code }: { code: number }) {
 }
 ```
 
-Text that was already produced is written again in a listener, set up in the entry module after `initializeGT()`:
+For a callback that must return text synchronously, keep the function from `getLiveMessages()`. Each call reads the app's current locale and uses source text if the translation isn't loaded yet. Unlike `await getMessages()`, it doesn't wait for a catalog or bind to one locale. A string already on screen still needs to be written again:
 
 ```ts
-import { getMessages, initializeGT, onLocaleChange } from 'gt-react';
+import { getLiveMessages, initializeGT, onLocaleChange } from 'gt-react';
 import { title } from './Header';
 
 initializeGT({ ...gtConfig, loadTranslations });
 
-const writeTitle = async () => {
-  const m = await getMessages();
+const m = getLiveMessages();
+const writeTitle = () => {
   document.title = m(title);
 };
-void writeTitle();
+writeTitle();
 // Runs when the locale changes, and once when the first locale's translations have loaded.
 onLocaleChange(writeTitle);
 ```
@@ -122,7 +123,7 @@ There is no `t` or `m` to import here. The locale changes in place, and a string
 
 A `locale` prop on `<GTProvider>` overrides the locale for the components below it, such as for a preview in another language. The store, and the getters outside components, are left as they are.
 
-`getLocale()`, `setLocale()` and `onLocaleChange()` are for the browser, and the entries of `gt-react` that a server loads do not export them. On a server the locale belongs to a request, which the hooks read. In an app that also renders on a server, import them only in modules that the browser alone loads. A `<GTProvider>` without `translations` renders its fallback on the server and then works in the browser as described above. Under a `<GTProvider>` that the server gave its `translations`, `getLocale()` and `setLocale()` read the locale the server rendered, and a change reloads the page.
+`getLiveMessages()`, `getLocale()`, `setLocale()` and `onLocaleChange()` are for the browser, and the entries of `gt-react` that a server loads do not export them. On a server the locale belongs to a request, which the hooks read. In an app that also renders on a server, import them only in modules that the browser alone loads. A `<GTProvider>` without `translations` renders its fallback on the server and then works in the browser as described above. Under a `<GTProvider>` that the server gave its `translations`, `getLocale()` and `setLocale()` read the locale the server rendered, and a change reloads the page.
 
 ### `gt-react/spa`
 

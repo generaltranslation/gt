@@ -28,6 +28,10 @@ describe('gt-react/testing', () => {
       /before it has been initialized/
     );
 
+    expect(() => testing.getLiveMessages()).toThrow(
+      'Call initializeGT() first'
+    );
+
     // Called as before, with nothing, it says what to pass.
     expect(() => (initializeGT as () => void)()).toThrow(
       'The config has no defaultLocale'
@@ -168,7 +172,10 @@ describe('gt-react/testing', () => {
 
     it('renders the source again when set up without a catalog', async () => {
       initializeGT({ defaultLocale: 'en', locale: 'ru', translations: { ru } });
+      const live = testing.getLiveMessages();
+      expect(live(close)).toBe('Закрыть Ada');
       initializeGT({ defaultLocale: 'en', loadTranslations });
+      expect(live(close)).toBe('Close Ada');
 
       expect(render()).toBe('Hello, Ada|1 tab, 21 tabs, 22 tabs|Close Ada');
       expect(await renderOutsideReact()).toBe(

@@ -10,6 +10,7 @@ import {
 import {
   getGlobalTranslationsSnapshot,
   getGT,
+  getLiveMessages,
   getMessages,
   getReactI18nCache,
   getTranslationsSnapshot,
@@ -203,12 +204,16 @@ describe('getTranslationsSnapshot() in a production browser', () => {
     initializeGTSRAClient({ ...browserConfig, loadTranslations });
     const heard = vi.fn();
     const stop = onLocaleChange(heard);
+    const live = getLiveMessages();
+    expect(live('Hello')).toBe('Hello');
     const t = await getGT();
     expect(t`Hello`).toBe('Bonjour');
     loadTranslations.mockRejectedValueOnce(new Error('offline'));
     await expect(setLocale('es')).rejects.toThrow('offline');
     expect(getLocale()).toBe('fr');
+    expect(live('Hello')).toBe('Bonjour');
     await setLocale('es');
+    expect(live('Hello')).toBe('Hola');
     stop();
     expect((await getMessages())('Hello')).toBe('Hola');
     expect(t`Hello`).toBe('Bonjour');

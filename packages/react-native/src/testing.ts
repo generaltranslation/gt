@@ -54,6 +54,7 @@ export { useLocaleSelector } from './hooks/selectors';
 export {
   getTranslationsSnapshot,
   getGT,
+  getLiveMessages,
   getMessages,
 } from '@generaltranslation/react-core/pure';
 export { setLocale, onLocaleChange } from 'gt-i18n';
