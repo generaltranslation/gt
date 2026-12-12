@@ -7,6 +7,7 @@ export function forEachMatchingField(
   document: Record<string, unknown>,
   fields: FieldMatcher[],
   callback: (result: {
+    path: string;
     pointer: string;
     value: unknown;
     parent: Record<string, unknown> | unknown[];
@@ -38,6 +39,7 @@ export function forEachMatchingField(
         if (results && results.length > 0) {
           results.forEach(
             (result: {
+              path: string;
               pointer: string;
               value: unknown;
               parent: Record<string, unknown> | unknown[];
@@ -65,15 +67,73 @@ export function forEachMatchingField(
   }
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+type FieldLocation = { parent: Record<string, unknown>; property: string };
+
+/** Match array items by key; only the fill pass may create missing object parents. */
+function counterpartValue(
+  document: Record<string, unknown>,
+  counterpart: Record<string, unknown>,
+  segments: string[],
+  created?: FieldLocation[]
+): unknown {
+  let node: unknown = document;
+  let other: unknown = counterpart;
+  for (const segment of segments) {
+    if (Array.isArray(node) && Array.isArray(other)) {
+      const item: unknown = node[Number(segment)];
+      other = isRecord(item)
+        ? other.find(
+            (otherItem) => isRecord(otherItem) && otherItem._key === item._key
+          )
+        : other[Number(segment)];
+      node = item;
+    } else if (isRecord(node) && isRecord(other)) {
+      node = node[segment];
+      if (!Object.hasOwn(other, segment)) {
+        // Sanity's shallow set leaves omitted top-level fields intact.
+        if (other === counterpart) return undefined;
+        if (!created || !isRecord(node) || segment === '__proto__')
+          return undefined;
+        other[segment] =
+          typeof node._type === 'string' ? { _type: node._type } : {};
+        created.push({ parent: other, property: segment });
+      }
+      other = other[segment];
+    } else {
+      return undefined;
+    }
+    if (other === undefined) return undefined;
+  }
+  return other;
+}
+
+const pathSegments = (path: string): string[] =>
+  JSONPath.toPathArray(path).slice(1);
+
+/** Gives each matching field the value the first `keepFrom` document holds in the same place, or deletes it. */
 export function deleteMatchingFields(
   documentId: string,
   document: Record<string, unknown>,
-  fields: FieldMatcher[]
+  fields: FieldMatcher[],
+  ...keepFrom: (Record<string, unknown> | undefined)[]
 ): void {
+  const sources = keepFrom.filter((source) => source !== undefined);
   const arrayRemovals: Array<{ parent: unknown[]; index: number }> = [];
 
   forEachMatchingField(documentId, document, fields, (result) => {
-    if (Array.isArray(result.parent)) {
+    const segments = pathSegments(result.path);
+    let kept: unknown;
+    for (const source of sources) {
+      kept = counterpartValue(document, source, segments);
+      if (kept !== undefined) break;
+    }
+    if (kept !== undefined) {
+      (result.parent as Record<string, unknown>)[result.parentProperty] =
+        structuredClone(kept);
+    } else if (Array.isArray(result.parent)) {
       arrayRemovals.push({
         parent: result.parent,
         index: Number(result.parentProperty),
@@ -87,6 +147,45 @@ export function deleteMatchingFields(
   arrayRemovals.sort((a, b) => b.index - a.index);
   for (const { parent, index } of arrayRemovals) {
     parent.splice(index, 1);
+  }
+
+  if (sources.length === 0) return;
+  // Fields only a `keepFrom` document has never match above.
+  const filled: FieldLocation[] = [];
+  const created: FieldLocation[] = [];
+  for (const source of sources) {
+    forEachMatchingField(documentId, source, fields, (result) => {
+      const parent = counterpartValue(
+        source,
+        document,
+        pathSegments(result.path).slice(0, -1),
+        created
+      );
+      if (isRecord(parent) && !Object.hasOwn(parent, result.parentProperty)) {
+        parent[result.parentProperty] = structuredClone(result.value);
+        filled.push({ parent, property: result.parentProperty });
+      }
+    });
+  }
+
+  // A positional rule can select a different array item in a `keepFrom` document.
+  const selected = new Map<unknown, Set<string>>();
+  forEachMatchingField(documentId, document, fields, (result) => {
+    const properties = selected.get(result.parent) ?? new Set<string>();
+    properties.add(result.parentProperty);
+    selected.set(result.parent, properties);
+  });
+  for (const { parent, property } of filled) {
+    if (!selected.get(parent)?.has(property)) delete parent[property];
+  }
+  for (const { parent, property } of created.reverse()) {
+    const wrapper = parent[property];
+    if (
+      isRecord(wrapper) &&
+      Object.keys(wrapper).every((key) => key === '_type')
+    ) {
+      delete parent[property];
+    }
   }
 }
 
@@ -108,10 +207,29 @@ export function applyDocuments(
     mergedDocument[key] = value;
   }
 
-  // Restore ignored fields from source document
+  // Export removes excluded strings, so insert them in source order before applying localized overrides.
+  const omitted = new Map<unknown[], Map<number, string>>();
   forEachMatchingField(documentId, sourceDocument, ignore, (result) => {
+    if (Array.isArray(result.parent) && typeof result.value === 'string') {
+      const array = counterpartValue(
+        sourceDocument,
+        mergedDocument,
+        pathSegments(result.path).slice(0, -1)
+      );
+      if (Array.isArray(array) && array.length < result.parent.length) {
+        const entries = omitted.get(array) ?? new Map<number, string>();
+        entries.set(Number(result.parentProperty), result.value);
+        omitted.set(array, entries);
+        return;
+      }
+    }
     JSONPointer.set(mergedDocument, result.pointer, result.value);
   });
+  for (const [array, entries] of omitted) {
+    for (const [index, value] of [...entries].sort(([a], [b]) => a - b)) {
+      array.splice(index, 0, value);
+    }
+  }
 
   // Restore de-duped fields from the source document with a deterministic locale suffix.
   forEachMatchingField(documentId, sourceDocument, dedupe, (result) => {

@@ -1,5 +1,19 @@
 # gt-sanity
 
+## 12.0.0-samsara.18
+
+### Minor Changes
+
+- a1be5fc: `ignoreFields` no longer resets a field to the source document's value when importing over an existing translation: the translated document keeps the value it has, and the source's value is copied only where it has none, such as on a new translation or a newly added block. The new `preserveFields` option keeps the previous behavior and copies the source's value on every import.
+
+### Patch Changes
+
+- e4eac56: `skipFields` now keeps the translated document's own value when importing over an existing translation, at any depth. Before, a skipped field nested in an object or array item was removed from the translated document instead of being left alone.
+- Updated dependencies [8525f79]
+  - @generaltranslation/api@12.0.0-samsara.18
+  - generaltranslation@12.0.0-samsara.18
+  - @generaltranslation/format@12.0.0-samsara.18
+
 ## 12.0.0-samsara.17
 
 ### Major Changes
@@ -178,6 +192,18 @@
   - @generaltranslation/api@0.7.0-samsara.2
   - generaltranslation@10.0.0-samsara.9
   - @generaltranslation/format@1.0.0-samsara.9
+
+## 4.1.0
+
+### Minor Changes
+
+- [#3274](https://github.com/generaltranslation/gt/pull/3274) [`a1be5fc`](https://github.com/generaltranslation/gt/commit/a1be5fc4cf4b23b4f6e614dcfbdf5f502a7ebb69) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - `ignoreFields` no longer resets a field to the source document's value when importing over an existing translation: the translated document keeps the value it has, and the source's value is copied only where it has none, such as on a new translation or a newly added block. The new `preserveFields` option keeps the previous behavior and copies the source's value on every import.
+
+## 4.0.41
+
+### Patch Changes
+
+- [#3253](https://github.com/generaltranslation/gt/pull/3253) [`e4eac56`](https://github.com/generaltranslation/gt/commit/e4eac56806fc9ddbe7dad35ac90bbd4c96fec2af) Thanks [@fernando-aviles](https://github.com/fernando-aviles)! - `skipFields` now keeps the translated document's own value when importing over an existing translation, at any depth. Before, a skipped field nested in an object or array item was removed from the translated document instead of being left alone.
 
 ## 4.0.40
 

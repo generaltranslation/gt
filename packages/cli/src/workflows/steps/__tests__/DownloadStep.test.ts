@@ -41,7 +41,7 @@ describe('DownloadTranslationsStep', () => {
     clearWarnings();
   });
 
-  it('shows a warning stop message when every completed file is missing', async () => {
+  it('fails with a warning stop message when every completed file is missing', async () => {
     mockGt.queryFiles.mockResolvedValue({
       results: [{ status: 'pending', fileId: 'file-1', locale: 'fr' }],
     });
@@ -73,7 +73,7 @@ describe('DownloadTranslationsStep', () => {
       resolveOutputPath: () => 'out/messages.fr.json',
     });
 
-    expect(success).toBe(true);
+    expect(success).toBe(false);
     expect(downloadFileBatch).not.toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalledWith(
       expect.stringContaining('Failed to download 1 file(s)')
@@ -343,7 +343,7 @@ describe('DownloadTranslationsStep retries', () => {
       batchResult({ retryable: [batched] })
     );
 
-    expect(await runStep()).toBe(true);
+    expect(await runStep()).toBe(false);
     // The first request and three retries
     expect(downloadFileBatch).toHaveBeenCalledTimes(4);
     expect(getWarnings()).toEqual([
@@ -355,13 +355,23 @@ describe('DownloadTranslationsStep retries', () => {
     ]);
   });
 
+  it('succeeds when a retry recovers the file', async () => {
+    mockGt.queryFiles.mockResolvedValue(found);
+    vi.mocked(downloadFileBatch)
+      .mockResolvedValueOnce(batchResult({ retryable: [batched] }))
+      .mockResolvedValueOnce(batchResult({ successful: [batched] }));
+
+    expect(await runStep()).toBe(true);
+    expect(downloadFileBatch).toHaveBeenCalledTimes(2);
+  });
+
   it('does not request failed files again', async () => {
     mockGt.queryFiles.mockResolvedValue(found);
     vi.mocked(downloadFileBatch).mockResolvedValue(
       batchResult({ failed: [batched] })
     );
 
-    expect(await runStep()).toBe(true);
+    expect(await runStep()).toBe(false);
     expect(downloadFileBatch).toHaveBeenCalledTimes(1);
   });
 });

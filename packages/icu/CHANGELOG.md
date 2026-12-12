@@ -1,5 +1,9 @@
 # @generaltranslation/icu
 
+## 12.0.0-samsara.18
+
+No changes in this release.
+
 ## 12.0.0-samsara.17
 
 ### Major Changes

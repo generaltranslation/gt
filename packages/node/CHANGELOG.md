@@ -1,5 +1,13 @@
 # gt-node
 
+## 12.0.0-samsara.18
+
+### Patch Changes
+
+- Updated dependencies [8525f79]
+  - generaltranslation@12.0.0-samsara.18
+  - gt-i18n@12.0.0-samsara.18
+
 ## 12.0.0-samsara.17
 
 ### Major Changes

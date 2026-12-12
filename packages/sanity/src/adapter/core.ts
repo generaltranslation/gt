@@ -6,6 +6,7 @@ import type {
   TranslateDocumentFilter,
   DedupeFields,
   IgnoreFields,
+  PreserveFields,
   SkipFields,
   FieldLevelTranslationMode,
   TranslationPreferences,
@@ -83,6 +84,7 @@ class GTConfig {
   ignoreFields: IgnoreFields[];
   dedupeFields: DedupeFields[];
   skipFields: SkipFields[];
+  preserveFields: PreserveFields[];
   translateDocuments: TranslateDocumentFilter[];
   additionalStopTypes: string[];
   additionalSerializers: Partial<PortableTextHtmlComponents>;
@@ -114,7 +116,8 @@ class GTConfig {
     fieldLevelDocuments: TranslateDocumentFilter[] = [],
     preferences: TranslationPreferences = DEFAULT_TRANSLATION_PREFERENCES,
     allowNonDefaultSourceLocales: boolean = false,
-    previewUrl: PreviewUrlConfig | null = null
+    previewUrl: PreviewUrlConfig | null = null,
+    preserveFields: PreserveFields[] = []
   ) {
     this.secretsNamespace = secretsNamespace;
     this.languageField = languageField;
@@ -135,6 +138,7 @@ class GTConfig {
     this.preferences = preferences;
     this.allowNonDefaultSourceLocales = allowNonDefaultSourceLocales;
     this.previewUrl = previewUrl;
+    this.preserveFields = preserveFields;
   }
 
   static getInstance() {
@@ -178,7 +182,8 @@ class GTConfig {
     fieldLevelDocuments: TranslateDocumentFilter[] = [],
     preferences: TranslationPreferences = DEFAULT_TRANSLATION_PREFERENCES,
     allowNonDefaultSourceLocales: boolean = false,
-    previewUrl: PreviewUrlConfig | null = null
+    previewUrl: PreviewUrlConfig | null = null,
+    preserveFields: PreserveFields[] = []
   ) {
     this.secretsNamespace = secretsNamespace;
     this.languageField = languageField;
@@ -199,6 +204,7 @@ class GTConfig {
     this.preferences = preferences;
     this.allowNonDefaultSourceLocales = allowNonDefaultSourceLocales;
     this.previewUrl = previewUrl;
+    this.preserveFields = preserveFields;
   }
 
   getSecretsNamespace() {
@@ -229,6 +235,9 @@ class GTConfig {
   }
   getSkipFields() {
     return this.skipFields;
+  }
+  getPreserveFields() {
+    return this.preserveFields;
   }
   getTranslateDocuments() {
     return this.translateDocuments;
