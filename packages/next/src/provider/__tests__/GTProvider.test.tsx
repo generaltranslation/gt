@@ -9,6 +9,7 @@ const {
   mockLoadDictionaries,
   mockLoadTranslations,
   mockClientGTProvider,
+  mockClientGTSegment,
 } = vi.hoisted(() => ({
   mockGetI18nConfig: vi.fn(),
   mockGetEnableI18n: vi.fn(),
@@ -17,6 +18,7 @@ const {
   mockLoadDictionaries: vi.fn(),
   mockLoadTranslations: vi.fn(),
   mockClientGTProvider: vi.fn(),
+  mockClientGTSegment: vi.fn(),
 }));
 
 vi.mock('gt-i18n/internal', () => ({
@@ -44,6 +46,7 @@ vi.mock('../../i18n-cache/NextI18nCache', () => ({
 
 vi.mock('../../utils/client-boundary', () => ({
   Client_GTProvider: mockClientGTProvider,
+  Client_GTSegment: mockClientGTSegment,
 }));
 
 describe('GTProvider', () => {
@@ -92,6 +95,39 @@ describe('GTProvider', () => {
             hash: 'Salut',
           },
         },
+      },
+    });
+  });
+
+  it('sends client components no translations with disableProviderStreaming', async () => {
+    const { GTProvider } = await import('../GTProvider');
+
+    const element = await GTProvider({
+      children: 'content',
+      disableProviderStreaming: true,
+    });
+
+    expect(mockLoadTranslations).not.toHaveBeenCalled();
+    expect(element.props).toMatchObject({
+      locale: 'fr',
+      translations: { fr: {} },
+    });
+  });
+
+  it('renders the client GTSegment with the request locale', async () => {
+    const { GTSegment } = await import('../GTSegment');
+
+    const element = await GTSegment({
+      children: 'content',
+      translations: { hash: 'Salut' },
+    });
+
+    expect(element).toMatchObject({
+      type: mockClientGTSegment,
+      props: {
+        children: 'content',
+        locale: 'fr',
+        translations: { hash: 'Salut' },
       },
     });
   });

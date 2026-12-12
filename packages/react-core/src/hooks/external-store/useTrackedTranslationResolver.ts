@@ -1,4 +1,11 @@
-import { type RefObject, useCallback, useEffect, useMemo, useRef } from 'react';
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from 'react';
 import {
   createLookupOptions,
   getI18nConfig,
@@ -63,6 +70,21 @@ export function useTrackedTranslationResolver(
     trackedKeysRef.current = new Set();
   }
 
+  // The flag changes only once a tracked lookup's two reads can differ, because the change re-renders the component after it hydrates and client-renders any child boundary still hydrating.
+  const hydrating = useSyncExternalStore(
+    devHotReloadEnabled
+      ? i18nStore.subscribeToTranslationEvents
+      : subscribeToNothing,
+    () =>
+      devHotReloadEnabled &&
+      ![...trackedKeysRef.current!].some(i18nStore.readsDifferentSnapshots),
+    () => devHotReloadEnabled
+  );
+  const committedRef = useRef(false);
+  useEffect(() => {
+    committedRef.current = true;
+  }, []);
+
   // (optimization) Pre-subscribe to compiler-injected lookups
   usePreloadCompilerLookups(messages, trackedKeysRef, locale, shouldTranslate);
 
@@ -89,10 +111,10 @@ export function useTrackedTranslationResolver(
       }
 
       // Resolve the translation from the store
-      const translation = i18nStore.getTranslateSnapshot(
-        lookup,
-        translationsSnapshot
-      );
+      const translation =
+        hydrating && !committedRef.current
+          ? i18nStore.getServerTranslateSnapshot(lookup, translationsSnapshot)
+          : i18nStore.getTranslateSnapshot(lookup, translationsSnapshot);
 
       // Trigger a hot reload if the translation is not found
       if (translation == null && devHotReloadEnabled) {
@@ -106,10 +128,13 @@ export function useTrackedTranslationResolver(
       translationsSnapshot,
       onMissingTranslation,
       devHotReloadEnabled,
+      hydrating,
       trackedLookupsVersion,
     ]
   );
 }
+
+const subscribeToNothing = () => () => {};
 
 /**
  * Pre-subscribe to compiler-injected lookups

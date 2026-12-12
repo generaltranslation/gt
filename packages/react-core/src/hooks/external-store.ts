@@ -28,7 +28,7 @@ export function useTranslate<T extends Translation>(
   const storeTranslation = useSyncExternalStore(
     (listener) => i18nStore.subscribeToTranslate(lookup, listener),
     () => i18nStore.getTranslateSnapshot(lookup, translationsSnapshot),
-    () => i18nStore.getTranslateSnapshot(lookup, translationsSnapshot)
+    () => i18nStore.getServerTranslateSnapshot(lookup, translationsSnapshot)
   );
 
   if (

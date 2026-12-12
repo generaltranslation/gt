@@ -44,6 +44,7 @@ import {
   getVersionId,
 } from 'gt-react';
 import { GTProvider as _GTProvider } from 'gt-react';
+import type { GTProviderProps, GTSegmentProps } from './utils/types';
 import type { GTTranslationOptions, RuntimeTranslationOptions } from 'gt-react';
 import type { StringFormat } from '@generaltranslation/format/types';
 import {
@@ -78,8 +79,17 @@ type Messages = Message[];
 export function GTProvider(
   _: {
     id?: string;
-  } & Partial<Parameters<typeof _GTProvider>[0]>
+  } & Partial<Parameters<typeof _GTProvider>[0]> &
+    Pick<GTProviderProps, 'disableProviderStreaming'>
 ): React.ReactNode {
+  throw new Error(typesFileError);
+}
+
+/**
+ * Sends its children `translations`, the request locale's for one part of the app such as a route, on top of those its `<GTProvider>` holds.
+ * It reads the current locale itself. Render it from a server component, such as the route's `layout.tsx`, so its translations come with the page.
+ */
+export function GTSegment(_: GTSegmentProps): React.ReactNode {
   throw new Error(typesFileError);
 }
 

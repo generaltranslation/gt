@@ -194,6 +194,16 @@ export class I18nStore {
     );
   };
 
+  /** What a component reads while it hydrates, so it renders what the server rendered. */
+  getServerTranslateSnapshot = <T extends Translation>(
+    lookup: TranslateLookup<T>,
+    translationsSnapshot: Record<Locale, Record<Hash, Translation>> = {}
+  ): TranslateSnapshot<T> =>
+    this.getTranslateSnapshot(lookup, translationsSnapshot);
+
+  /** Whether the two snapshots can differ for a lookup with this listener key. */
+  readsDifferentSnapshots = (_lookupKey: string): boolean => false;
+
   getDictionaryEntrySnapshot = (
     lookup: DictionaryLookup,
     dictionariesSnapshot: Record<Locale, Dictionary> = {}

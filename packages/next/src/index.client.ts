@@ -43,6 +43,7 @@ export const withGTStaticProps: WithGTStaticPropsFunction = () => {
 };
 
 // ===== Components ===== //
+export { ClientGTSegment as GTSegment } from './provider/ClientGTSegment';
 export {
   Branch,
   Currency,

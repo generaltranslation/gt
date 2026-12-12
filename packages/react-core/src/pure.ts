@@ -53,6 +53,7 @@ export {
 } from './i18n-cache/ReactI18nCache';
 export { setI18nStore } from './i18n-store/singleton-operations';
 export { I18nStore } from './i18n-store/I18nStore';
+export { lookupTranslation } from './i18n-store/utils/translations';
 export { getI18nConfig, initializeI18nConfig } from './setup/i18nConfig';
 export { getReadonlyConditionStore } from './condition-store/singleton-operations';
 export { ReadonlyConditionStore } from 'gt-i18n/internal';

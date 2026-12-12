@@ -9,7 +9,9 @@ export {
   RelativeTime,
   T,
   Var,
+  GTSegment,
 } from '@generaltranslation/react-core/components';
+export type { GTSegmentProps } from '@generaltranslation/react-core/components';
 export { GTProvider } from './provider/GTProvider';
 
 // ===== Hooks ===== //

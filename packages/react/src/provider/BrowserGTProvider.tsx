@@ -5,10 +5,45 @@ import {
 import {
   defaultResetLocaleCookieName,
   getI18nConfig,
+  getReactI18nCache,
+  lookupTranslation,
 } from '@generaltranslation/react-core/pure';
+import { getTranslateListenerKey } from 'gt-i18n/internal';
 import { useCallback, useEffect, useRef } from 'react';
 import type { SharedGTProviderProps } from './GTProviderProps';
 import { setCookieValue } from '../condition-store/cookies';
+
+/** Reads the shared cache only for translations this store requested at runtime, and never while hydrating, because other providers on the page and runtime responses also write translations there that the server rendered without. */
+class BrowserI18nStore extends I18nStore {
+  private readonly requestedKeys = new Set<string>();
+  private readonly translateThroughCache = this.translate;
+
+  translate: I18nStore['translate'] = (lookup) => {
+    this.requestedKeys.add(getTranslateListenerKey(lookup));
+    return this.translateThroughCache(lookup);
+  };
+
+  getTranslateSnapshot: I18nStore['getTranslateSnapshot'] = (
+    lookup,
+    translationsSnapshot = {}
+  ) =>
+    lookupTranslation(translationsSnapshot, lookup) ??
+    (this.requestedKeys.has(getTranslateListenerKey(lookup))
+      ? getReactI18nCache().lookupTranslation(
+          lookup.locale,
+          lookup.message,
+          lookup.options
+        )
+      : undefined);
+
+  getServerTranslateSnapshot: I18nStore['getServerTranslateSnapshot'] = (
+    lookup,
+    translationsSnapshot = {}
+  ) => lookupTranslation(translationsSnapshot, lookup);
+
+  readsDifferentSnapshots: I18nStore['readsDifferentSnapshots'] = (lookupKey) =>
+    this.requestedKeys.has(lookupKey);
+}
 
 type Conditions = Parameters<NonNullable<SharedGTProviderProps['_reload']>>[0];
 
@@ -96,7 +131,7 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
 function useI18nStore(): I18nStore {
   const i18nStoreRef = useRef<I18nStore | null>(null);
   if (i18nStoreRef.current == null) {
-    i18nStoreRef.current = new I18nStore();
+    i18nStoreRef.current = new BrowserI18nStore();
   }
   return i18nStoreRef.current;
 }

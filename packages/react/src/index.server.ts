@@ -62,7 +62,9 @@ export {
   RelativeTime,
   Var,
   Num,
+  GTSegment,
 } from '@generaltranslation/react-core/components';
+export type { GTSegmentProps } from '@generaltranslation/react-core/components';
 
 export async function Tx(_props: TxProps): Promise<ReactNode> {
   throw new Error('Tx is only supported via RSC');
