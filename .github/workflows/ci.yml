@@ -197,10 +197,13 @@ jobs:
 
       - uses: ./.github/actions/restore-packages
 
-      - name: Test Builds
+      - name: Build both apps with Webpack and Turbopack
         shell: bash
         run: |
-          mise exec node@${{ matrix.node }} -- pnpm exec turbo build --filter=base --filter=general-cases --only --force
+          # Next.js 16 defaults to Turbopack, while Next.js 15 defaults to Webpack.
+          webpack=()
+          if [[ '${{ matrix.next }}' != 15.* ]]; then webpack=(-- --webpack); fi
+          mise exec node@${{ matrix.node }} -- pnpm exec turbo build --filter=base --filter=general-cases --only --force "${webpack[@]}"
           mise exec node@${{ matrix.node }} -- pnpm exec turbo build:turbopack --filter=base --filter=general-cases --only --force
 
   test-vue-versions:
