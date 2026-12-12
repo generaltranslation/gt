@@ -368,7 +368,7 @@ describe('gt-react package exports', () => {
     }
   });
 
-  it('keeps react-core out of a browser bundle that only imports msg', async () => {
+  it('keeps react-core and browser setup out of a msg-only bundle', async () => {
     const result = await build({
       stdin: {
         contents: "export { msg } from 'gt-react'",
@@ -390,6 +390,15 @@ describe('gt-react package exports', () => {
         path.includes('/react-core/') && input.bytesInOutput > 0
     );
     expect(leaks).toEqual([]);
+
+    // Browser setup is inlined into the entry, so it has no separate metafile input.
+    const [output] = result.outputFiles;
+    assert.isDefined(output);
+    expect(output.text).not.toContain(
+      'An API key reached production browser code'
+    );
+    expect(output.text).not.toMatch(/\bnavigator\??\.languages\b/);
+    expect(output.text).not.toContain('oncePerTask(');
   });
 
   it('keeps the dev-only localStorage cache out of the initial client entrypoint', () => {
