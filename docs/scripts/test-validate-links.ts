@@ -460,15 +460,23 @@ description: A test
         '[index](/docs/react/v12/llms.txt)',
       ].join('\n')
     );
-    writeFileSync(join(root, 'hub.mdx'), '[stable](/docs/react/overview)');
+    writeFileSync(
+      join(root, 'hub.mdx'),
+      [
+        '[stable](/docs/react/overview)',
+        '[pinned](/docs/react/v11/overview)',
+        '[preview](/es/docs/react/v12/overview)',
+      ].join('\n')
+    );
     assertEqual(
       validateContent(TEST_DIR)
         .errors.filter(
           (e) => e.file.endsWith('links.mdx') || e.file.endsWith('hub.mdx')
         )
         .map((e) => e.link)
+        .sort()
         .join(','),
-      '/es/docs/react/v11/overview,/docs/react/overview',
+      '/docs/react/overview,/docs/react/v11/overview,/es/docs/react/v11/overview,/es/docs/react/v12/overview',
       'shared links follow stable; versioned pages must pin their own edition'
     );
   } finally {

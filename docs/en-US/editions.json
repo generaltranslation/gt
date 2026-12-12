@@ -4,6 +4,7 @@
     "sections": {
       "react": "gt-react, gt-next, gt-react-native, gt-tanstack-start 11.x",
       "cli": "gt 2.x",
+      "overview/for-coding-agents": "gt 2.x · React SDKs 11.x",
       "node": "gt-node 1.x",
       "vue": "gt-vue 0.1.x",
       "platform/core": "generaltranslation 9.x",

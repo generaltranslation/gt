@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import { isRecord, isStringArray } from './json.ts';
 
 import {
   collectDocsFiles,
@@ -36,14 +37,14 @@ function hasFinding(
 function replaceMeta(
   files: ReadonlyMap<string, string>,
   path: string,
-  update: (meta: Record<string, unknown>) => void
+  update: (meta: Record<string, unknown>, pages: string[]) => void
 ): Map<string, string> {
   const copy = new Map(files);
   const parsed: unknown = JSON.parse(copy.get(path) ?? '');
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw new TypeError(`${path} must contain a JSON object.`);
+  if (!isRecord(parsed) || !isStringArray(parsed.pages)) {
+    throw new TypeError(`${path} must contain a pages array.`);
   }
-  update(parsed as Record<string, unknown>);
+  update(parsed, parsed.pages);
   copy.set(path, JSON.stringify(parsed));
   return copy;
 }
@@ -75,6 +76,20 @@ assertEqual(
   0,
   'accepts a version root'
 );
+const invalid = new Map(editions);
+invalid.set(
+  'editions.json',
+  JSON.stringify({ v11: { status: 'stable', sections: ['react'] } })
+);
+assertEqual(
+  hasFinding(
+    validateDocsStructure(invalid),
+    'editions.json',
+    'Invalid edition'
+  ),
+  true,
+  'reports malformed editions at the manifest'
+);
 const missingRoot = replaceMeta(editions, 'react/v11/meta.json', (meta) => {
   meta.root = true;
 });
@@ -91,8 +106,8 @@ assertEqual(
 const staleEntry = replaceMeta(
   repositoryFiles,
   'node/v11/guides/meta.json',
-  (meta) => {
-    (meta.pages as string[]).push('./missing-page');
+  (_meta, pages) => {
+    pages.push('./missing-page');
   }
 );
 assertEqual(
@@ -142,8 +157,8 @@ for (const [frontmatter, message] of [
   const withFrontmatter = replaceMeta(
     repositoryFiles,
     'node/v11/guides/meta.json',
-    (meta) => {
-      (meta.pages as string[]).push('./frontmatter');
+    (_meta, pages) => {
+      pages.push('./frontmatter');
     }
   );
   withFrontmatter.set(frontmatterPath, `---\n${frontmatter}\n---\n\nBody.\n`);

@@ -1,16 +1,19 @@
+import { isRecord } from './json.ts';
+
+const statuses = ['stable', 'preview', 'archived'] as const;
+
 export function parseEditions(json: string) {
   const manifest: unknown = JSON.parse(json);
   const roots = new Set<string>();
   const sections = new Set<string>();
   let stable: string | undefined;
-  if (!manifest || typeof manifest !== 'object')
-    throw new Error('Invalid editions.json');
+  if (!isRecord(manifest)) throw new Error('Invalid editions.json');
   for (const [id, entry] of Object.entries(manifest)) {
     if (
       !/^v[1-9]\d*$/.test(id) ||
-      !['stable', 'preview', 'archived'].includes(entry?.status) ||
-      !entry.sections ||
-      typeof entry.sections !== 'object' ||
+      !isRecord(entry) ||
+      !statuses.some((status) => status === entry.status) ||
+      !isRecord(entry.sections) ||
       !Object.keys(entry.sections).length
     ) {
       throw new Error(`Invalid edition ${id} in editions.json`);

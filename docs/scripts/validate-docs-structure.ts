@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve, sep, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
+import { isRecord, isStringArray } from './json.ts';
 import { parseEditions } from './editions.ts';
 
 const DOCS_ROOT = resolve(import.meta.dirname, '..', 'en-US');
@@ -26,10 +27,6 @@ export type StructureFinding = Readonly<{
   message: string;
 }>;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function metadataDirectory(metaPath: string): string {
   const directory = posix.dirname(metaPath);
   return directory === '.' ? '' : directory;
@@ -43,18 +40,6 @@ function resolveEntryBase(metaPath: string, entry: string): string {
   return posix.normalize(
     posix.join(metadataDirectory(metaPath), entry.slice(2))
   );
-}
-
-function getPages(
-  meta: Record<string, unknown>
-): readonly string[] | undefined {
-  if (
-    !Array.isArray(meta.pages) ||
-    !meta.pages.every((page) => typeof page === 'string')
-  ) {
-    return undefined;
-  }
-  return meta.pages;
 }
 
 // The site rejects a page whose frontmatter does not parse or lacks a title.
@@ -132,7 +117,16 @@ export function validateDocsStructure(
     findings.push({ file, message });
   }
 
-  const editions = parseEditions(files.get('editions.json') ?? '{}');
+  let editions: ReturnType<typeof parseEditions>;
+  try {
+    editions = parseEditions(files.get('editions.json') ?? '{}');
+  } catch (error) {
+    addFinding(
+      'editions.json',
+      error instanceof Error ? error.message : String(error)
+    );
+    return findings;
+  }
   for (const root of editions.roots) {
     if (!files.has(metadataPath(root)))
       addFinding('editions.json', `Missing ${root}/meta.json.`);
@@ -196,8 +190,8 @@ export function validateDocsStructure(
       addFinding(metaPath, 'Metadata defaultOpen must be a boolean.');
     }
 
-    const pages = getPages(parsed);
-    if (!pages) {
+    const pages = parsed.pages;
+    if (!isStringArray(pages)) {
       addFinding(metaPath, 'Metadata pages must be an array of strings.');
       continue;
     }

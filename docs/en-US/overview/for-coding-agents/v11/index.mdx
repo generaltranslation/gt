@@ -5,13 +5,13 @@ description: How to use AI coding agents and LLMs with General Translation by po
 
 ---
 
-General Translation is built to work with AI coding agents and LLMs. The libraries are open-source, configuration is predictable, and the docs are published in machine-readable formats. An agent such as Cursor, Claude Code, or Copilot can add and run General Translation for you with accurate, current context.
+This guide covers the v11 SDK edition and the 2.x CLI. The libraries are open-source, configuration is predictable, and the docs are published in machine-readable formats. An agent such as Cursor, Claude Code, or Copilot can add and run General Translation for you with accurate, current context.
 
 _For fully automated localization that opens pull requests on its own, use our dedicated agent [Locadex](/docs/platform/locadex/quickstart) instead of driving your own agent._
 
 ## Start prompt [#start-prompt]
 
-The prompt below starts an agent session that adds General Translation to your project: the agent reads the docs entry point, signs in with [`gt login`](/docs/cli/reference/commands/login), selects a project, implements a first translation, and verifies it. [`gt login`](/docs/cli/reference/commands/login) is how an agent works with the General Translation platform, so the prompt leads with it instead of asking you for an API key. The **Setup for Agents** button on [generaltranslation.com](https://generaltranslation.com) copies exactly this text, and the same text is served raw at [`/agent-prompt.md`](/agent-prompt.md). The [`init`](/docs/cli/reference/commands/init) command the prompt gives was verified against `gt` 2.24.0 on a fresh `create-next-app`: it asks nothing, installs `gt-next`, adds [`GTProvider`](/docs/react/reference/components/gt-provider) to the root layout and `withGTConfig` to `next.config.ts`, creates `loadTranslations.js` and `gt.config.json`, and ends with a success event.
+The prompt below starts an agent session that adds General Translation to your project: the agent reads the docs entry point, signs in with [`gt login`](/docs/cli/v11/reference/commands/login), selects a project, implements a first translation, and verifies it. [`gt login`](/docs/cli/v11/reference/commands/login) is how an agent works with the General Translation platform, so the prompt leads with it instead of asking you for an API key. The **Setup for Agents** button on [generaltranslation.com](https://generaltranslation.com) copies exactly this text, and the stable prompt is served raw at [`/agent-prompt.md`](/agent-prompt.md). The [`init`](/docs/cli/v11/reference/commands/init) command the prompt gives was verified against `gt` 2.24.0 on a fresh `create-next-app`: it asks nothing, installs `gt-next`, adds [`GTProvider`](/docs/react/v11/reference/components/gt-provider) to the root layout and `withGTConfig` to `next.config.ts`, creates `loadTranslations.js` and `gt.config.json`, and ends with a success event.
 
 ````markdown title="agent-prompt.md"
 # Get started with General Translation
@@ -30,7 +30,7 @@ General Translation (GT) combines open-source internationalization libraries, a 
 - Blog and changelog index: https://generaltranslation.com/blog.md
 - API specification: https://generaltranslation.com/openapi.yaml
 
-Fetch the documentation entry point first, then the quickstart and references relevant to this project. Documentation pages, blog posts, and changelog entries are available as raw Markdown by appending `.mdx` to the page URL. Use the complete index when you need a page that is not in the curated index. Read current docs and installed command help instead of guessing APIs, flags, or framework setup. `gt auth` is not a command in current releases; use `gt login`. `gt generate` writes source templates without calling the API and is registered when the CLI detects `gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, `gt-vue`, `gt-flask`, or `gt-fastapi`. Use `gt translate` for hosted translation.
+Check the installed SDK and CLI versions first. This prompt targets the v11 SDK edition and CLI 2.x. Use the matching versioned quickstarts below; the unversioned indexes describe the current stable release. Documentation pages, blog posts, and changelog entries are available as raw Markdown by appending `.mdx` to the page URL. Use the complete index when you need a page that is not in the curated index. Read current docs and installed command help instead of guessing APIs, flags, or framework setup. `gt auth` is not a command in current releases; use `gt login`. `gt generate` writes source templates without calling the API and is registered when the CLI detects `gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, `gt-vue`, `gt-flask`, or `gt-fastapi`. Use `gt translate` for hosted translation.
 
 ## Work with me
 
@@ -50,18 +50,18 @@ Read the matching quickstart before making framework changes:
 
 | Project | Integration | Quickstart |
 | --- | --- | --- |
-| Next.js App Router | `gt-next` | https://generaltranslation.com/docs/react/nextjs-quickstart.mdx |
-| Next.js Pages Router | `gt-next` | https://generaltranslation.com/docs/react/nextjs-pages-router-quickstart.mdx |
-| React SPA, including Vite | `gt-react` | https://generaltranslation.com/docs/react/react-spa-quickstart.mdx |
-| Server-rendered React | `gt-react` | https://generaltranslation.com/docs/react/react-quickstart.mdx |
-| TanStack Start | `gt-tanstack-start` | https://generaltranslation.com/docs/react/tanstack-start-quickstart.mdx |
-| React Router framework mode, including Shopify Hydrogen | `gt-react` | https://generaltranslation.com/docs/react/react-router-quickstart.mdx |
-| React Native or Expo | `gt-react-native` | https://generaltranslation.com/docs/react/react-native-quickstart.mdx |
-| Vue | `gt-vue` | https://generaltranslation.com/docs/vue/quickstart.mdx |
-| Node.js backend | `gt-node` | https://generaltranslation.com/docs/node/quickstart.mdx |
+| Next.js App Router | `gt-next` | https://generaltranslation.com/docs/react/v11/nextjs-quickstart.mdx |
+| Next.js Pages Router | `gt-next` | https://generaltranslation.com/docs/react/v11/nextjs-pages-router-quickstart.mdx |
+| React SPA, including Vite | `gt-react` | https://generaltranslation.com/docs/react/v11/react-spa-quickstart.mdx |
+| Server-rendered React | `gt-react` | https://generaltranslation.com/docs/react/v11/react-quickstart.mdx |
+| TanStack Start | `gt-tanstack-start` | https://generaltranslation.com/docs/react/v11/tanstack-start-quickstart.mdx |
+| React Router framework mode, including Shopify Hydrogen | `gt-react` | https://generaltranslation.com/docs/react/v11/react-router-quickstart.mdx |
+| React Native or Expo | `gt-react-native` | https://generaltranslation.com/docs/react/v11/react-native-quickstart.mdx |
+| Vue | `gt-vue` | https://generaltranslation.com/docs/vue/v11/quickstart.mdx |
+| Node.js backend | `gt-node` | https://generaltranslation.com/docs/node/v11/quickstart.mdx |
 | Python backend | Follow the Python SDK guide | https://generaltranslation.com/docs/python/quickstart.mdx |
-| JSON, MDX, Markdown, YAML, or existing translation files | `gt` CLI | https://generaltranslation.com/docs/cli/quickstart.mdx |
-| Lower-level JavaScript translation | `generaltranslation` | https://generaltranslation.com/docs/platform/core/quickstart.mdx |
+| JSON, MDX, Markdown, YAML, or existing translation files | `gt` CLI | https://generaltranslation.com/docs/cli/v11/quickstart.mdx |
+| Lower-level JavaScript translation | `generaltranslation` | https://generaltranslation.com/docs/platform/core/v11/quickstart.mdx |
 
 For Google Drive, Mintlify, Payload CMS, Sanity, or Storyblok, fetch https://generaltranslation.com/docs/integrations/llms.txt and follow that integration's quickstart. Do not apply a React setup wizard to a content integration. If I want GT to continuously maintain localization through GitHub, read https://generaltranslation.com/docs/platform/locadex/quickstart.mdx and walk me through connecting the repository and creating the appropriate automation. Do not enable auto-merge or change paid plans without my direction.
 
@@ -79,32 +79,32 @@ The CLI is interactive. When `init` or `configure` is missing an answer, it does
 
 Use account login for local CLI authentication. Do not begin by asking me to find and paste an API key.
 
-The examples below use `npx gt@latest` to avoid an old local CLI. Use the project's package manager or a current installed `gt` binary when appropriate. Inspect the version and available commands first:
+The examples below use `npx gt@2` to select CLI 2.x. Use the project's package manager or a current installed `gt` binary when appropriate. Inspect the version and available commands first:
 
 ```bash
 npm view gt version
-npx gt@latest --version
-npx gt@latest --help
-npx gt@latest login --help
+npx gt@2 --version
+npx gt@2 --help
+npx gt@2 login --help
 ```
 
-`npx gt@latest --version` prints the version of the CLI that runs and exits; `-V` is the short form. A CLI older than 2.26.12 rejects the flag, so read `node_modules/gt/package.json` for an old local install. The interactive banner also includes the CLI version. `init --json` and the `json` and `agent` log formats do not print that banner. `npm view gt version` reads the latest published version, which can differ from the installed one.
+`npx gt@2 --version` prints the version of the CLI that runs and exits; `-V` is the short form. A CLI older than 2.26.12 rejects the flag, so read `node_modules/gt/package.json` for an old local install. The interactive banner also includes the CLI version. `init --json` and the `json` and `agent` log formats do not print that banner. `npm view gt version` reads the latest published version, which can differ from the installed one.
 
-This workflow requires a CLI release with `login`, `whoami`, and `api-key create`. If the installed CLI lacks them, check the latest published release. If they are still unavailable, explain the release blocker and continue with local integration work that does not require credentials. Do not silently substitute the older `gt auth` flow, invent flags, or install an unpublished branch into my project.
+This workflow requires a CLI release with `login`, `whoami`, and `api-key create`. If the installed CLI lacks them, check the latest 2.x release. If they are still unavailable, explain the release blocker and continue with local integration work that does not require credentials. Do not silently substitute the older `gt auth` flow, invent flags, or install an unpublished branch into my project.
 
-Check for an existing session with `npx gt@latest whoami`. If sign-in is needed, run:
+Check for an existing session with `npx gt@2 whoami`. If sign-in is needed, run:
 
 ```bash
-npx gt@latest login
+npx gt@2 login
 ```
 
 Let me complete signup/sign-in and authorization in the browser. Keep the command running while approval is pending. In a remote or headless terminal, use:
 
 ```bash
-npx gt@latest login --no-browser
+npx gt@2 login --no-browser
 ```
 
-Show me the verification URL and code returned by that command; wait for successful authorization, then verify with `npx gt@latest whoami`. Do not ask for my password or read the CLI's saved login. Login authenticates the CLI; it does not by itself configure the app's project or create its runtime credentials.
+Show me the verification URL and code returned by that command; wait for successful authorization, then verify with `npx gt@2 whoami`. Do not ask for my password or read the CLI's saved login. Login authenticates the CLI; it does not by itself configure the app's project or create its runtime credentials.
 
 ## Select a project and create the credentials we need
 
@@ -113,21 +113,21 @@ Reuse an existing configured project if it is the intended one. Check for confli
 For a supported fresh app, run the setup wizard from the app directory after login, with every question answered by a flag. For a Next.js App Router app set up locally, with translations stored in the repository and an existing project reused:
 
 ```bash
-npx gt@latest init --no-interactive --json --defaults \
+npx gt@2 init --no-interactive --json --defaults \
   --default-locale <source-locale> --locales <target-locales> \
   --no-locadex --react-setup --file-formats none \
   --no-dev-credentials --project-id <project-id>
 ```
 
-This run asks nothing, installs gt-next, adds GTProvider to the root layout, adds withGTConfig to next.config.ts, creates loadTranslations.js and gt.config.json, and ends with a `result` event whose `outcome` is `success`. When React setup finishes, that event includes `nextSteps` for wrapping content, adding a language switcher, translating, and starting the dev server. The wizard adds GTProvider and does not mark any page text for translation. Internationalize every page yourself in step 4 of the implementation section. Do not run this Next.js example in an Expo or React Native app: `gt init` detects those projects and stops before changing any file. With Cache Components enabled (the `create-next-app` default since Next.js 16.4), `next build` fails after this setup until you apply the "Handle blocking routes" fix from https://generaltranslation.com/docs/react/nextjs/cache-components.mdx. The wizard runs biome on the files it changes and may replace the project's indentation with tabs; restore the project's formatting. Ignore the warning "Unexpected export type in ./next.config.ts" when withGTConfig() was added correctly. Review the wizard's changes against the framework quickstart: automatic framework setup is experimental.
+This run asks nothing, installs gt-next, adds GTProvider to the root layout, adds withGTConfig to next.config.ts, creates loadTranslations.js and gt.config.json, and ends with a `result` event whose `outcome` is `success`. When React setup finishes, that event includes `nextSteps` for wrapping content, adding a language switcher, translating, and starting the dev server. The wizard adds GTProvider and does not mark any page text for translation. Internationalize every page yourself in step 4 of the implementation section. Do not run this Next.js example in an Expo or React Native app: `gt init` detects those projects and stops before changing any file. With Cache Components enabled (the `create-next-app` default since Next.js 16.4), `next build` fails after this setup until you apply the "Handle blocking routes" fix from https://generaltranslation.com/docs/react/v11/nextjs/cache-components.mdx. The wizard runs biome on the files it changes and may replace the project's indentation with tabs; restore the project's formatting. Ignore the warning "Unexpected export type in ./next.config.ts" when withGTConfig() was added correctly. Review the wizard's changes against the framework quickstart: automatic framework setup is experimental.
 
 `--defaults` covers local storage and the translations directory; pass `--storage` and `--translations-dir` only for other values. `--no-dev-credentials --project-id <id>` writes projectId to gt.config.json and creates no env file. Use it when no development key is wanted. If you already have a development key for Next.js, add `GT_PROJECT_ID` and `GT_API_KEY` to `.env.local` yourself. For another browser framework, use its documented names, such as `VITE_GT_PROJECT_ID` and `VITE_GT_DEV_API_KEY`. `--dev-credentials --project-id <id>` saves a new development key and the project ID to `.env.local`; for Next.js those names are `GT_PROJECT_ID` and `GT_API_KEY`, and an existing `GT_API_KEY` in that file is replaced. Other frameworks leave `GT_API_KEY` unchanged. `--create-project --org-id <id> --project-name <name>` creates the project first. `--no-react-setup` is for an app that already has the GT library; on an app without one it fails with "No GT runtime is installed, so select at least one file format to translate", which is right, since there would be nothing to translate. Pass `--locadex` only if we agreed to use hosted automation. `gt-next` 11.4.19 and later uses `GT_API_KEY` for development hot reload and server runtime translation, and does not read `GT_DEV_API_KEY`. During `next dev` that key is exposed to client code. A production build does not include it and does not fail when `NEXT_PUBLIC_GT_DEV_API_KEY` is set. Next.js can inline `NEXT_PUBLIC_` variables into client code, so do not leave `NEXT_PUBLIC_GT_DEV_API_KEY` in a production environment. A production build that ships local translation files needs no key.
 
 If the app already has framework setup, configure it directly from the docs. Use the authenticated CLI to discover resources:
 
 ```bash
-npx gt@latest api /v2/projects
-npx gt@latest api /v2/orgs
+npx gt@2 api /v2/projects
+npx gt@2 api /v2/orgs
 ```
 
 Follow pagination when present by passing `nextCursor` as `?cursor=<value>`. `/v2/orgs` lists the organizations the signed-in user belongs to (an API key sees only its own). Creating a project also needs the `org:projects:create` permission in that organization; when `project create` is refused, ask me which organization to use or create the project in the Dashboard at https://dash.generaltranslation.com. Use actual returned IDs. Ask me to select when the destination is ambiguous. If my new account has no suitable organization, guide me through creating one at https://dash.generaltranslation.com, then retry discovery.
@@ -135,15 +135,15 @@ Follow pagination when present by passing `nextCursor` as `?cursor=<value>`. `/v
 When a new project is needed in the chosen organization:
 
 ```bash
-npx gt@latest project create \
+npx gt@2 project create \
   --org-id <selected-organization-id> \
   --name <agreed-project-name> \
   --default-locale <source-locale>
 ```
 
-Use the returned project ID. `project create` may require an organization key; read `npx gt@latest project create --help` first and fall back to creating the project in the Dashboard. For endpoint details or a missing higher-level command, inspect `npx gt@latest api --spec` and the current API docs before making a request.
+Use the returned project ID. `project create` may require an organization key; read `npx gt@2 project create --help` first and fall back to creating the project in the Dashboard. For endpoint details or a missing higher-level command, inspect `npx gt@2 api --spec` and the current API docs before making a request.
 
-Local CLI operations can use the login session. Create separate project keys only where a runtime or unattended CI workflow needs one. Inspect `npx gt@latest api-key create --help` first. The command requires a key name and explicit permissions. A development runtime key needs `project:translations:generate`; a standard file translation workflow needs `project:files:read`, `project:files:write`, `project:translations:enqueue`, and `project:context:write`. Verify any additional operations against the API specification; do not grant every permission by default. `--org-id <organization-id>` creates an Organization key instead of a project key; it requires the login session, and a configured API key is not used. Organization-only permissions, such as `org:context:read`, require `--org-id`. Create an Organization key only when I ask for one.
+Local CLI operations can use the login session. Create separate project keys only where a runtime or unattended CI workflow needs one. Inspect `npx gt@2 api-key create --help` first. The command requires a key name and explicit permissions. A development runtime key needs `project:translations:generate`; a standard file translation workflow needs `project:files:read`, `project:files:write`, `project:translations:enqueue`, and `project:context:write`. Verify any additional operations against the API specification; do not grant every permission by default. `--org-id <organization-id>` creates an Organization key instead of a project key; it requires the login session, and a configured API key is not used. Organization-only permissions, such as `org:context:read`, require `--org-id`. Create an Organization key only when I ask for one.
 
 `gt api-key create` prints the secret once to stdout. Capture that output directly into protected, ignored local configuration or the intended secret store without displaying it in tool output, chat, or logs. Use `--project-id` for the selected project, `--name` for its purpose, and `--permission` for the required permissions. Confirm success and the variable names without showing the key.
 
@@ -158,12 +158,12 @@ Ensure local environment files are ignored by Git. Use placeholders in committed
 ## Implement a complete first translation
 
 1. Install the integration that matches the detected stack. For an existing project, make targeted changes and preserve its current behavior.
-2. Create or update `gt.config.json` with the agreed source and target locales, source paths, and file mappings. Use the current configuration reference: https://generaltranslation.com/docs/cli/reference/config.mdx. Preserve existing settings. Configure translation output and loading together; for example, a Vite SPA's imported translation files must live within its source tree. Do not copy one framework's output path or provider setup into another framework. Add the translation output directory (for example `public/_gt/`) to `.gitignore` when translations are not committed.
+2. Create or update `gt.config.json` with the agreed source and target locales, source paths, and file mappings. Use the current configuration reference: https://generaltranslation.com/docs/cli/v11/reference/config.mdx. Preserve existing settings. Configure translation output and loading together; for example, a Vite SPA's imported translation files must live within its source tree. Do not copy one framework's output path or provider setup into another framework. Add the translation output directory (for example `public/_gt/`) to `.gitignore` when translations are not committed.
 3. Follow the framework's initialization and routing guide. Next.js App Router and Pages Router differ; React SPAs use `initializeGTSPA` before rendering; server runtimes need request-aware locale handling. Read the installed version's APIs before implementing them.
 4. Internationalize the agreed page or workflow, including visible text, validation, placeholders, accessible labels, and metadata where relevant. In React, use `<T>` for coherent static JSX. For standalone strings in gt-next, use `useGT()` in client components and in synchronous server components, and `getGT()` from `gt-next/server` in async server components and in `generateMetadata`. `useGT()` returns the function directly. For Next.js metadata, replace the static `metadata` export with `export async function generateMetadata()` that calls `getGT()` from `gt-next/server` and returns the translated title and description. Use `<Var>` or the framework's interpolation API for dynamic values; keep private values out of translation source. Use locale-aware number, date, currency, and plural handling. Follow the matching Vue, Node, or Python APIs for those stacks.
 5. Add a language switcher to a suitable place in an app's existing UI. In gt-next, `<LocaleSelector>` from `gt-next` renders directly inside a server component page; it carries its own client boundary. Give it an `aria-label` through `useGT()`. Preserve navigation and verify the selected locale survives navigation or reload as documented. For a backend or content-only project, verify locale selection and translated output through its actual API or content workflow instead.
 6. Add useful context for ambiguous copy. Use the `context` prop on `<T>` and the `$context` option in `gt()` and `getGT()` calls. `$context` on `<T>` is a deprecated alias that the CLI flags when it scans the source. Preserve product names and terminology. Do not send secrets or runtime user data as translation source. For content files, preserve frontmatter, links, variables, and formatting according to the format guide.
-7. Inspect the translation scope with `npx gt@latest translate --dry-run`, then run `npx gt@latest translate` for the agreed languages and scope. If this would unexpectedly translate a large corpus or exceed the agreed scope, clarify that before submitting it. `gt translate` also writes `gt-lock.json` and a `_versionId` into `gt.config.json`; commit both. Use the connected-platform workflow instead when the integration requires one.
+7. Inspect the translation scope with `npx gt@2 translate --dry-run`, then run `npx gt@2 translate` for the agreed languages and scope. If this would unexpectedly translate a large corpus or exceed the agreed scope, clarify that before submitting it. `gt translate` also writes `gt-lock.json` and a `_versionId` into `gt.config.json`; commit both. Use the connected-platform workflow instead when the integration requires one.
 
 ## Verify and finish
 
@@ -171,17 +171,19 @@ Run the type check (`npx tsc --noEmit`) and the production build (`next build`).
 
 Fix setup or runtime failures before calling the integration complete. When blocked, fetch the relevant reference and inspect command errors rather than repeatedly recreating projects or keys.
 
-For applications using pre-generated translations, prepare the production workflow so translation runs before the existing build and its generated files are available to the runtime. Preserve the existing build steps, document CI secret names, and check the selected integration's local-file or CDN requirements. If translations are committed and no CI key exists, keep the build script unchanged. Run `npx gt@latest translate` locally with the login session whenever source text changes, then commit `public/_gt/<locale>.json`, `gt-lock.json` and `gt.config.json`. Add `npx gt translate` to the build script only when a `GT_API_KEY` with files write and translation queue permissions is set in CI. Use `--publish` only when the chosen CDN workflow requires it. Do not make production deployments or merge pull requests unless I have asked you to.
+For applications using pre-generated translations, prepare the production workflow so translation runs before the existing build and its generated files are available to the runtime. Preserve the existing build steps, document CI secret names, and check the selected integration's local-file or CDN requirements. If translations are committed and no CI key exists, keep the build script unchanged. Run `npx gt@2 translate` locally with the login session whenever source text changes, then commit `public/_gt/<locale>.json`, `gt-lock.json` and `gt.config.json`. Add `npx gt translate` to the build script only when a `GT_API_KEY` with files write and translation queue permissions is set in CI. Use `--publish` only when the chosen CDN workflow requires it. Do not make production deployments or merge pull requests unless I have asked you to.
 
 Finish with a concise handoff: what changed, which project and locales are configured, how to run it, what you actually verified, and any remaining action I need to take. Include the relevant docs and Dashboard link, but no credentials. The desired outcome is a working translation in my project, with a clear path to keeping it up to date.
 ````
 
 ## Drop-in agent guide [#agent-guide]
 
-Give your agent everything it needs in one paste. Copy the guide below into an `AGENTS.md` (or `CLAUDE.md`, a Cursor rule, or your tool's instructions file) at your project root, and your agent will add and run General Translation correctly. Use the copy button in the top-right of the block, or fetch the same guide directly from [`/AGENTS.md`](/AGENTS.md).
+Give your agent everything it needs in one paste. Copy the guide below into an `AGENTS.md` (or `CLAUDE.md`, a Cursor rule, or your tool's instructions file) at your project root, and your agent will add and run General Translation correctly. Use the copy button in the top-right of the block, or fetch the stable guide directly from [`/AGENTS.md`](/AGENTS.md).
 
 ````markdown title="AGENTS.md"
 # General Translation — agent guide
+
+These instructions target the v11 SDK edition and CLI 2.x. Check the installed versions before applying them.
 
 Instructions for AI coding agents adding [General Translation](https://generaltranslation.com) to a project. General Translation is a full-stack localization product: open-source i18n libraries plus a CLI that translate an app and its content into any language. Follow these rules when internationalizing code or wiring up translations.
 
@@ -205,18 +207,18 @@ All of these are free and open-source. The libraries work with or without a Gene
 For a new setup, run from the app directory with `--no-interactive` and a flag for every question. Without `--no-interactive`, a missing answer opens a question in the terminal and the command waits for it; with it, a missing answer is an error that lists the flags still needed and changes no file:
 
 ```bash
-npx gt init --no-interactive --json --defaults --default-locale en --locales fr es --no-locadex --react-setup --file-formats none --no-dev-credentials
+npx gt@2 init --no-interactive --json --defaults --default-locale en --locales fr es --no-locadex --react-setup --file-formats none --no-dev-credentials
 ```
 
 For a local Vite, TanStack Start, or React Router setup, replace `--no-dev-credentials` with `--no-live-translations`. Do not pass both credential flag families.
 
-The wizard detects the framework, creates or updates `gt.config.json`, and can select/create a project and provision a development runtime key. Creating a project or key without a tooling key or saved login signs in first, which a person must approve. Framework rewrites are experimental and need review. Review [init flags and side effects](/docs/cli/reference/commands/init) before running it.
+The wizard detects the framework, creates or updates `gt.config.json`, and can select/create a project and provision a development runtime key. Creating a project or key without a tooling key or saved login signs in first, which a person must approve. Framework rewrites are experimental and need review. Review [init flags and side effects](/docs/cli/v11/reference/commands/init) before running it.
 
 For manual setup, install the packages yourself:
 
 ```bash
-npm install gt-next   # or gt-react / gt-node / generaltranslation
-npm install -D gt
+npm install gt-next@11   # or gt-react@11 / gt-node@1 / generaltranslation@9
+npm install -D gt@2
 ```
 
 Then create `gt.config.json` in the project root — this is the single source of truth for locales:
@@ -244,7 +246,7 @@ GT_PROJECT_ID="your-project-id"
 
 CLI login, runtime development keys, and CI tooling keys are separate. SDKs do not read CLI sessions. For Next.js, init writes the development key as `GT_API_KEY` and replaces an existing value in `.env.local`. Other frameworks leave `GT_API_KEY` unchanged and write their own development-key variable. A signed-in CLI uses the login instead of a `GT_API_KEY` that came from an env file. A shell or CI `GT_API_KEY` still wins. Never commit keys or include them in deployed browser/mobile bundles.
 
-Read [CLI credentials](/docs/cli/guides/configuring#credentials) before configuring authentication. Require human approval for login and key creation; `--no-browser` and quiet mode do not make login unattended.
+Read [CLI credentials](/docs/cli/v11/guides/configuring#credentials) before configuring authentication. Require human approval for login and key creation; `--no-browser` and quiet mode do not make login unattended.
 
 ## Core usage
 
@@ -308,7 +310,7 @@ Keep all locale configuration in `gt.config.json` — do not scatter locale list
 | `npx gt configure` | Configuration without the React rewrite; accepts the same flags except framework setup. May install dependencies and provision runtime credentials. Write config manually for config-only changes. |
 | `npx gt login` | Have the developer approve account access for CLI work. |
 | `npx gt translate`               | To translate the project via the General Translation API. Run in CI **before** building for production; add `--save-local` only when local edits should sync first. |
-| `npx gt generate` | To write source templates for manual translation without calling the API. Available for the supported packages listed in the [`gt generate`](/docs/cli/reference/commands/generate) reference. |
+| `npx gt generate` | To write source templates for manual translation without calling the API. Available for the supported packages listed in the [`gt generate`](/docs/cli/v11/reference/commands/generate) reference. |
 | `npx gt translate --dry-run` | To inspect the translation scope without calling the API or writing translation files. |
 | `npx gt api --list` | To list the API operations bundled with the installed CLI. |
 | `npx gt api --spec <endpoint>` | To inspect one bundled API operation by operation ID, specification path, or concrete request path. Omit the endpoint for the full specification. |
@@ -340,16 +342,16 @@ Don't:
 - [`llms.txt`](/llms.txt) — curated machine-readable docs entry point.
 - [`llms-index.txt`](/llms-index.txt) — exhaustive index of every docs page.
 - [`llms-full.txt`](/llms-full.txt) — full docs content for tools that can load a larger context.
-- [React index](/docs/react/llms.txt), [CLI index](/docs/cli/llms.txt), and [OpenAPI index](/docs/platform/openapi/llms.txt) — focused entry points for common tasks.
-- [`AGENTS.md`](/AGENTS.md) — this drop-in guide as raw Markdown.
+- [React index](/docs/react/v11/llms.txt), [CLI index](/docs/cli/v11/llms.txt), and [OpenAPI index](/docs/platform/openapi/llms.txt) — focused entry points for common tasks.
+- [`AGENTS.md`](/AGENTS.md) — the stable drop-in guide as raw Markdown.
 - [`blog.md`](/blog.md) — Markdown index of blog posts and changelog entries.
 - [`openapi.yaml`](/openapi.yaml) — canonical General Translation API specification.
 - [`sitemap.md`](/sitemap.md) — Markdown index of every docs page and blog post.
 - [`sitemap.xml`](/sitemap.xml) — standard sitemap for every published page.
-- Quickstarts: [React](/docs/react/react-quickstart), [Vue](/docs/vue/quickstart), [Node](/docs/node/quickstart), [Core library](/docs/platform/core/quickstart), and the [CLI](/docs/cli/quickstart).
+- Quickstarts: [React](/docs/react/v11/react-quickstart), [Vue](/docs/vue/v11/quickstart), [Node](/docs/node/v11/quickstart), [Core library](/docs/platform/core/v11/quickstart), and the [CLI](/docs/cli/v11/quickstart).
 - [Key concepts](/docs/overview/key-concepts) — locales, context, and static vs. dynamic content.
-- Account commands: [`gt login`](/docs/cli/reference/commands/login) and [`gt api-key create`](/docs/cli/reference/commands/api-key-create).
-- CLI reference: [`gt api`](/docs/cli/reference/commands/api), [`gt project create`](/docs/cli/reference/commands/project-create), and [`gt project status`](/docs/cli/reference/commands/project-status).
+- Account commands: [`gt login`](/docs/cli/v11/reference/commands/login) and [`gt api-key create`](/docs/cli/v11/reference/commands/api-key-create).
+- CLI reference: [`gt api`](/docs/cli/v11/reference/commands/api), [`gt project create`](/docs/cli/v11/reference/commands/project-create), and [`gt project status`](/docs/cli/v11/reference/commands/project-status).
 ````
 
 ## Point agents at the docs [#point-agents]
@@ -359,8 +361,8 @@ Give your agent direct access to the docs so its answers stay accurate. General 
 - [`llms.txt`](/llms.txt) — a curated [llmstxt.org](https://llmstxt.org/)-style entry point with primary Quickstarts and focused indexes.
 - [`llms-index.txt`](/llms-index.txt) — the exhaustive link index for every published docs page.
 - [`llms-full.txt`](/llms-full.txt) — full docs content in one file, excluding the generated OpenAPI reference.
-- [`AGENTS.md`](/AGENTS.md) — the drop-in guide above as raw Markdown.
-- [`agent-prompt.md`](/agent-prompt.md): the start prompt above as raw Markdown.
+- [`AGENTS.md`](/AGENTS.md) — the stable drop-in guide as raw Markdown.
+- [`agent-prompt.md`](/agent-prompt.md): the stable start prompt as raw Markdown.
 - [`blog.md`](/blog.md) — a Markdown index of blog posts and changelog entries.
 - [`sitemap.md`](/sitemap.md) — a Markdown index of every docs page and blog post.
 - [`sitemap.xml`](/sitemap.xml) — the standard XML sitemap for every published page.
@@ -370,17 +372,17 @@ On any docs page, open the menu next to **Copy page** to view the page as Markdo
 Use a scoped index when the agent already knows which part of the product it needs:
 
 - [Overview](/docs/overview/llms.txt)
-- [Platform](/docs/platform/llms.txt), with focused indexes for [Dashboard](/docs/platform/dashboard/llms.txt), [Locadex](/docs/platform/locadex/llms.txt), [Core](/docs/platform/core/llms.txt), and [OpenAPI](/docs/platform/openapi/llms.txt)
-- [CLI](/docs/cli/llms.txt)
-- [React](/docs/react/llms.txt)
-- [Vue](/docs/vue/llms.txt)
-- [Node.js](/docs/node/llms.txt)
+- [Platform](/docs/platform/llms.txt), with focused indexes for [Dashboard](/docs/platform/dashboard/llms.txt), [Locadex](/docs/platform/locadex/llms.txt), [Core](/docs/platform/core/v11/llms.txt), and [OpenAPI](/docs/platform/openapi/llms.txt)
+- [CLI](/docs/cli/v11/llms.txt)
+- [React](/docs/react/v11/llms.txt)
+- [Vue](/docs/vue/v11/llms.txt)
+- [Node.js](/docs/node/v11/llms.txt)
 - [Python](/docs/python/llms.txt)
 - [Integrations](/docs/integrations/llms.txt)
 
 For API work, use the [OpenAPI operation bundle](/docs/platform/openapi/llms-full.txt) or the canonical [`openapi.yaml`](/openapi.yaml) specification instead of scraping interactive endpoint pages.
 
-The docs host also serves the root files under `/docs`, including `/docs/llms.txt`, `/docs/llms-index.txt`, and `/docs/llms-full.txt`. Every docs page, blog post, and changelog entry is available as **raw Markdown**: append `.md` or `.mdx` to any page URL to fetch the clean source instead of parsing rendered HTML. Generated indexes and discovery metadata use `.mdx`, for example `/docs/cli/quickstart.mdx`.
+The docs host also serves the root files under `/docs`, including `/docs/llms.txt`, `/docs/llms-index.txt`, and `/docs/llms-full.txt`. Every docs page, blog post, and changelog entry is available as **raw Markdown**: append `.md` or `.mdx` to any page URL to fetch the clean source instead of parsing rendered HTML. Generated indexes and discovery metadata use `.mdx`, for example `/docs/cli/v11/quickstart.mdx`.
 
 To add the docs as context, paste a docs URL or the `llms.txt` link into your agent's context, or add the docs as a source in tools that support documentation indexing.
 
@@ -429,6 +431,6 @@ Most setup is the same across agents; these are the few places the guidance diff
 
 Agents are reliable for mechanical i18n work, but translation quality and configuration still need a human. Use this split:
 
-- **Hand to the agent:** wrapping user-facing copy in [`<T>`](/docs/react/reference/components/t), adding [`useGT()`](/docs/react/reference/hooks/use-gt) for standalone strings, and scaffolding `gt.config.json`. Get approval before running [`npx gt init`](/docs/cli/reference/commands/init) with `--dev-credentials` or `--create-project`, which create keys or projects.
-- **Verify by hand:** the [translation context](/docs/overview/key-concepts#context) (Glossary and Custom Prompts) the agent writes, the locale configuration (`defaultLocale` and `locales`), and that dynamic or private values are wrapped in [`<Var>`](/docs/react/reference/components/var).
+- **Hand to the agent:** wrapping user-facing copy in [`<T>`](/docs/react/v11/reference/components/t), adding [`useGT()`](/docs/react/v11/reference/hooks/use-gt) for standalone strings, and scaffolding `gt.config.json`. Get approval before running [`npx gt init`](/docs/cli/v11/reference/commands/init) with `--dev-credentials` or `--create-project`, which create keys or projects.
+- **Verify by hand:** the [translation context](/docs/overview/key-concepts#context) (Glossary and Custom Prompts) the agent writes, the locale configuration (`defaultLocale` and `locales`), and that dynamic or private values are wrapped in [`<Var>`](/docs/react/v11/reference/components/var).
 - **Never let the agent do:** minting or exposing credentials without approval, editing generated translation files without syncing the changes, or hardcoding already-translated strings instead of translating source copy with the CLI.
