@@ -9,6 +9,7 @@ import {
   writeLockSection,
 } from '../../fs/config/downloadedVersions.js';
 import { gtJsonVersionId } from '../../formats/files/gtJsonVersionId.js';
+import { loadJSON } from '../../fs/loadJSON.js';
 import { PACKAGE_VERSION } from '../../generated/version.js';
 import { mayHaveTranslationEntryPoints } from '../../react/jsx/utils/getPathsAndAliases.js';
 import type { ScanContext, ScanResult } from '../../react/parse/scanFiles.js';
@@ -24,7 +25,7 @@ import type {
 import { createClients } from '../../utils/api.js';
 import { hashText } from '../../utils/hash.js';
 import { TEMPLATE_FILE_ID } from '../../utils/constants.js';
-import { calculateHashes } from '../postProcess.js';
+import { calculateHashes, hashUpdate } from '../postProcess.js';
 import type { ImportSpecifiers } from './importSpecifiers.js';
 import {
   FileSet,
@@ -112,34 +113,43 @@ export type ExtractionCacheOptions = {
   write: boolean;
   /** Where the content of cached entries comes from, when the command needs it. */
   loadSourceContent?: SourceContentLoader;
+  /**
+   * The source locale's translation file that `gt generate` writes, which
+   * gives the content of cached entries in place of `loadSourceContent`. An
+   * entry whose content there does not give its hash is scanned again.
+   */
+  translationFile?: string;
   /** The config's `requiresReview`, which the source version id depends on. */
   requiresReview?: boolean;
 };
 
 /**
  * The extraction cache options of a command, or undefined unless the command
- * runs with `--experimental-extraction-cache`.
+ * runs with `--experimental-extraction-cache`. A command that needs content
+ * reads it from `translationFile` when given, and otherwise from the API.
  */
 export function resolveExtractionCacheOptions(
   options: Pick<TranslateFlags, 'experimentalExtractionCache' | 'dryRun'> & {
     check?: boolean;
   },
   settings: Settings,
-  needsContent: boolean
+  needsContent: boolean,
+  translationFile?: string
 ): ExtractionCacheOptions | undefined {
-  // A dry run calls no API and writes nothing, so a command that needs content gains nothing from the cache.
+  // A dry run calls no API and writes nothing, so a command that needs content from the API gains nothing from the cache.
   if (
     !options.experimentalExtractionCache ||
-    (needsContent && options.dryRun)
+    (needsContent && !translationFile && options.dryRun)
   ) {
     return undefined;
   }
   return {
     write: !options.dryRun && !options.check,
     requiresReview: settings.requiresReview,
-    ...(needsContent && {
-      loadSourceContent: createSourceContentLoader(settings),
-    }),
+    ...(needsContent &&
+      (translationFile
+        ? { translationFile }
+        : { loadSourceContent: createSourceContentLoader(settings) })),
   };
 }
 
@@ -167,8 +177,8 @@ function createSourceContentLoader(
  * Keeps, in gt-lock.json, what extraction gave each source file, keyed by
  * the hashes of the file and of the files it imports, so that a run scans
  * only the files that changed. The lock holds entry hashes; their content is
- * the project's source GTJSON file, and a file whose entries it lacks is
- * scanned.
+ * the project's source GTJSON file, or for `gt generate` the translation file
+ * it wrote, and a file whose entries it lacks is scanned.
  */
 export class ExtractionCache {
   private readonly files = new SourceFiles();
@@ -339,7 +349,9 @@ export class ExtractionCache {
       return !!record?.entries && this.isFresh(file, record);
     });
     const content =
-      fresh.length && this.options.loadSourceContent && !this.validate
+      fresh.length &&
+      (this.options.translationFile || this.options.loadSourceContent) &&
+      !this.validate
         ? await this.loadContent(fresh)
         : undefined;
     const cached = new Map<string, ScanResult>();
@@ -487,10 +499,20 @@ export class ExtractionCache {
     return [...closure].sort();
   }
 
-  /** Loads the content of the source GTJSON file once, at the recorded version or else the branch head. */
+  /**
+   * Loads, once, the translation file of the source locale, or else the
+   * source GTJSON file at the recorded version or the branch head.
+   */
   private loadContent(
     fresh: readonly string[]
   ): Promise<Record<string, unknown> | undefined> {
+    const { translationFile } = this.options;
+    if (translationFile) {
+      this.content ??= Promise.resolve(loadJSON(translationFile)).then(
+        (saved) => (isObject(saved) ? saved : undefined)
+      );
+      return this.content;
+    }
     const load = this.options.loadSourceContent!;
     this.content ??= (async () => {
       const needed = fresh.flatMap(
@@ -550,7 +572,15 @@ export class ExtractionCache {
       }
       const source = content?.[hash];
       if (source === undefined || !format) return undefined;
-      updates.push({ dataFormat: format, source, metadata } as Updates[number]);
+      const update = {
+        dataFormat: format,
+        source,
+        metadata,
+      } as Updates[number];
+      if (this.options.translationFile && hashUpdate(update) !== hash) {
+        return undefined;
+      }
+      updates.push(update);
     }
     if (
       !this.validate &&

@@ -15,7 +15,9 @@ export async function aggregateInlineTranslations(
   settings: Settings,
   library: InlineLibrary,
   /** Receives each source file that could not be parsed. */
-  skippedFiles?: string[]
+  skippedFiles?: string[],
+  /** The source locale's translation file `gt generate` writes, which gives the content of cached entries. */
+  translationFile?: string
 ): Promise<{
   updates: Updates;
   /** Saves what was extracted in gt-lock.json, once the command has not failed. */
@@ -46,7 +48,7 @@ export async function aggregateInlineTranslations(
       settings.files.gtJson.parsingFlags,
       settings.parsingOptions,
       skippedFiles,
-      resolveExtractionCacheOptions(options, settings, true)
+      resolveExtractionCacheOptions(options, settings, true, translationFile)
     );
 
   if (warnings.length > 0) {
