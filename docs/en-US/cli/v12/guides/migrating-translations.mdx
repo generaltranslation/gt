@@ -132,7 +132,10 @@ A saved `gt login` session takes precedence over an env-file key.
 If you use the CDN, pin the deployed version first. Migration changes what unpinned apps receive.
 To include edits to downloaded files, add `--save-local` to both migration commands.
 
-Use the same destination branch, source files, and locales as your first `gt translate` or `gt stage` run. Repeat any `--branch`, `--config`, `--src`, and `--locales` flags on **both** migration commands. `--from-branch` takes the ID of the branch that holds the previous translations.
+On **both migration commands**, repeat every flag your `gt translate` or `gt stage` job uses to select the destination branch, configuration, messages, or locales.
+For example, keep `--branch`, `--config`, `--src`, `--dictionary`, and `--locales` if your job uses them.
+If CI detects the Git branch with `--enable-branching`, pass that flag and run both commands on the same Git branch.
+`--from-branch` takes the ID of the branch that holds the previous translations.
 
 | Step | Default workflow | If CI runs `gt stage --branch release` |
 | --- | --- | --- |
