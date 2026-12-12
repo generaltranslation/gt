@@ -91,7 +91,7 @@ type GenerateSettingsOptions = {
  * @param options - Additional options
  * @param options.requireConfig - If true, exit with an error when no config file is found
  * @param options.resolvedConfig - Config content to validate instead of the file, e.g. what setup is about to write
- * @param options.keepEnvApiKey - Keep an env-file key when the command cannot use a saved login
+ * @param options.keepEnvApiKey - Prefer a configured env-file key over a saved login
  * @param options.beforeSetup - If true, allow a config with no default locale, for a command that runs before setup
  * @returns The generated settings
  */

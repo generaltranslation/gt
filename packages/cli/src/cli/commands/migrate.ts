@@ -1,11 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { UserAuthError } from '@generaltranslation/auth';
+import { hasLogin, UserAuthError } from '@generaltranslation/auth';
 import {
   createDiagnosticMessage,
   formatDiagnosticErrorDetails,
 } from 'generaltranslation/diagnostics';
+import { credentialEnvNames } from 'generaltranslation/internal';
+import { onAuthWarning } from '../../auth/warning.js';
 import { workflowFailureMessage } from '../../console/index.js';
 import { logger } from '../../console/logger.js';
 import { exitSync, logErrorAndExit } from '../../console/logging.js';
@@ -64,10 +66,25 @@ const createMigrateError = (
     ...(details && { details }),
   });
 
-const missingCredentialsError = createMigrateError(
-  '`gt migrate` requires both a project ID and an API key to migrate translations on the platform',
-  'Provide --project-id and --api-key, or run `gt migrate --local` to migrate your translation files in place'
-);
+const localMigrationRisk =
+  'Use `gt migrate --local` ONLY if you do not use the General Translation platform. It uploads nothing, so your next `gt translate` or `gt stage` could retranslate everything';
+
+const platformMigrationFix = `Run \`gt migrate\` with your project ID (\`${credentialEnvNames.projectId}\`). We strongly recommend using an API key (\`${credentialEnvNames.apiKey}\`), especially in CI. You can also sign in with \`gt login\``;
+
+const missingCredentialsError = createDiagnosticMessage({
+  source: 'gt',
+  severity: 'Error',
+  whatHappened: 'Platform migration requires a project ID and authentication',
+  fix: platformMigrationFix,
+  wayOut: localMigrationRisk,
+});
+
+const localMigrationWarning = createDiagnosticMessage({
+  source: 'gt',
+  severity: 'Warning',
+  whatHappened: localMigrationRisk,
+  fix: platformMigrationFix,
+});
 
 const noLegacyVersionError = createMigrateError(
   'No previous version of your messages was found to migrate from',
@@ -211,11 +228,19 @@ export async function handleMigrate(
 ): Promise<CatalogMigration | undefined> {
   if (options.local) {
     if (!hasValidLocales(settings)) return exitSync(1);
+    if (settings.projectId || settings.apiKey) {
+      logger.warn(localMigrationWarning);
+    }
     return migrateLocalFiles(options, settings, library);
   }
-  if (!settings.projectId || !settings.apiKey) {
-    return logErrorAndExit(missingCredentialsError);
-  }
+  const canMigrateOnPlatform =
+    settings.projectId &&
+    (settings.apiKey ||
+      (await hasLogin({
+        baseUrl: settings.baseUrl,
+        onWarning: onAuthWarning,
+      }).catch(() => false)));
+  if (!canMigrateOnPlatform) return logErrorAndExit(missingCredentialsError);
   if (!hasValidLocales(settings, { forApi: true })) return exitSync(1);
 
   const project = requireProject(settings);

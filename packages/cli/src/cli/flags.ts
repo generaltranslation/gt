@@ -70,7 +70,7 @@ export function attachMigrateFlags(command: Command, sourceHelp?: string) {
         )
         .option(
           '--local',
-          'Migrate translation files at files.gt.output in place without contacting the platform'
+          'Use ONLY if you do not use the platform. This updates files.gt.output in place and uploads nothing, so the platform could retranslate everything.'
         )
         .option(
           '--dry-run',
