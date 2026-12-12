@@ -3,8 +3,9 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { build } from 'esbuild';
 import ts from 'typescript';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { assert, beforeAll, describe, expect, it } from 'vitest';
 
 const packageRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const runtimeArtifactNames = [
@@ -365,6 +366,39 @@ describe('gt-react package exports', () => {
         /^['"]use client['"];?/
       );
     }
+  });
+
+  it('keeps react-core and browser setup out of a msg-only bundle', async () => {
+    const result = await build({
+      stdin: {
+        contents: "export { msg } from 'gt-react'",
+        resolveDir: packageRoot,
+      },
+      bundle: true,
+      format: 'esm',
+      external: ['react', 'react-dom'],
+      metafile: true,
+      write: false,
+      logLevel: 'silent',
+      define: { 'process.env.NODE_ENV': '"production"' },
+    });
+    const [bundle] = Object.values(result.metafile.outputs);
+    assert.isDefined(bundle);
+    expect(bundle.exports).toEqual(['msg']);
+    const leaks = Object.entries(bundle.inputs).filter(
+      ([path, input]) =>
+        path.includes('/react-core/') && input.bytesInOutput > 0
+    );
+    expect(leaks).toEqual([]);
+
+    // Browser setup is inlined into the entry, so it has no separate metafile input.
+    const [output] = result.outputFiles;
+    assert.isDefined(output);
+    expect(output.text).not.toContain(
+      'An API key reached production browser code'
+    );
+    expect(output.text).not.toMatch(/\bnavigator\??\.languages\b/);
+    expect(output.text).not.toContain('oncePerTask(');
   });
 
   it('keeps the dev-only localStorage cache out of the initial client entrypoint', () => {

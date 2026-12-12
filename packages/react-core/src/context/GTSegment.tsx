@@ -18,7 +18,7 @@ export function GTSegment({ locale, translations, children }: GTSegmentProps) {
   const parent = useGTContext();
   const value = useMemo(
     () =>
-      parent && locale === parent.locale
+      parent && parent.translationsSnapshot !== null && locale === parent.locale
         ? {
             ...parent,
             translationsSnapshot: {

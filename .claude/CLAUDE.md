@@ -100,7 +100,12 @@ Turbo tasks: `build`, `test`, `lint`, `lint:fix`, `format`, `format:fix`, `trans
 - `GT_PROJECT_ID` and `GT_API_KEY` are named once, in `credentialEnvNames` (`packages/core/src/config/credentials.ts`, exported from `generaltranslation/internal`). `resolveCredentials(config, env)` there owns the precedence (config, then environment; an empty string is unset) and takes the environment as an argument.
 - Each entry point reads its environment once, when it is initialized, and passes it to `resolveCredentials()`: gt-node's `initializeGT()`, gt-react's `addRuntimeCredentials()`, gt-next's `getRuntimeCredentials()`, gt-payload's `gtPlugin()`, and the CLI's `generateSettings()` and `gt api`. Everything below takes credentials as values; gt-i18n reads no credential variable.
 - gt-react and gt-next keep the literal `import.meta.env.GT_*` and `process.env.GT_*` member expressions, because Vite's and Next.js's `define` replace only that form.
-- A static `process.env.NODE_ENV` comparison that lets bundlers drop development code (for example `packages/react-core/src/compat/missing-dictionary.ts`) is the exception: it stays where the code is gated.
+
+### Library tree shaking
+
+- Guard development-only work, including diagnostic construction, with a direct comparison such as `if (process.env.NODE_ENV !== 'production') { … }`. Keep the comparison literal and first: a consumer's bundler can drop the branch but may keep helpers referenced after an early return. For hooks, select the whole implementation at module scope (`packages/react-core/src/hooks/lookup.ts`).
+- A module's `sideEffects: false` does not make calls within it pure. Defer optional work to its caller. For a top-level factory such as `forwardRef`, use `/* @__PURE__ */` only when dropping the call cannot change observable behavior.
+- Check a minimal import from the built browser ESM entry. Keep byte budgets in `.size-limit.cjs`. When a dependency must be absent, check which inputs contribute bytes to the consumer bundle (`packages/react/src/__tests__/react-package.test.ts`), not names in minified text.
 
 ### Resolving defaults
 
@@ -143,7 +148,7 @@ Turbo tasks: `build`, `test`, `lint`, `lint:fix`, `format`, `format:fix`, `trans
 - When calling `createDiagnosticMessage()` directly, set `source` to the owning package or runtime and set `severity` to `Error` or `Warning` when the diagnostic should include that label. Match the severity to the logger or console method that emits it. Do not manually embed package names, `Error:`, or `Warning:` in the message text.
 - Use the structured fields for their intended roles: `whatHappened` is required; `reassurance`, `why`, `fix`, and `wayOut` form the explanatory and recovery guidance; `details` holds variable context or error text; and `docsUrl` adds a Learn more link. Use `formatDiagnosticErrorDetails()` to safely turn an unknown caught value into `details`.
 - Let the formatter handle sentence punctuation, combine `whatHappened` with `why`, combine compatible `fix` and `wayOut` text, format detail lists, and order the final message. Do not recreate that formatting with string concatenation.
-- Create the diagnostic before passing it to `logger.error()`, `logger.warn()`, `console.error()`, `console.warn()`, or `new Error()`. Define a constant for a static diagnostic and a factory function for a diagnostic containing runtime values.
+- Create the diagnostic before passing it to `logger.error()`, `logger.warn()`, `console.error()`, `console.warn()`, or `new Error()`. Use a factory for diagnostics that depend on runtime values. For static diagnostics in library code, follow "Library tree shaking".
 - A body-only diagnostic may omit `source` and `severity` when an outer validation or publishing layer already owns that context. Avoid double-prefixing: either the diagnostic helper or the outer layer should add the source and severity, not both.
 
 ## Git and PR Conventions
@@ -161,7 +166,7 @@ Turbo tasks: `build`, `test`, `lint`, `lint:fix`, `format`, `format:fix`, `trans
 ## Verification
 
 - publint and attw (`withPackageChecks` in `tsdown.preset.mts`) run only when turbo's build cache misses, and `CI` is not part of the cache key, so `CI=true pnpm build` usually replays the cache without them. To force them, run `CI=true pnpm exec turbo run build --filter='./packages/*' --force --env-mode=loose`.
-- gt-next's `pnpm size` entries measure its CommonJS `dist/*.js`, where nothing tree-shakes. When a bundle claim matters, also measure the ESM file that apps resolve (for example `dist/index.client.mjs`) with an esbuild metafile.
+- For gt-next, follow "Library tree shaking" in addition to `pnpm size`: its size entries measure CommonJS `dist/*.js`, not the ESM that apps resolve.
 - In a PR stack, each commit installs, builds and typechecks on its own, unless its PR description says it lands together with named PRs as one unit.
 
 ## Focused References

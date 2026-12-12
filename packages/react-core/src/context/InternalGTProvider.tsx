@@ -1,17 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
-import { I18nStore } from '../i18n-store/I18nStore';
-import type { LocaleKey, Hash } from 'gt-i18n/internal';
-import type { Content } from '@generaltranslation/format';
-import { getGTContext } from './context';
+import type { I18nStore } from '../i18n-store/I18nStore';
+import { getGTContext, type ProviderTranslations } from './context';
 import type { OnMissingTranslation } from '../hooks/utils/missing-translation';
 
 export type InternalGTProviderProps = {
   children?: ReactNode;
-  // For streaming translations to server
-  translations: Record<LocaleKey, Record<Hash, Content>>;
+  translations: ProviderTranslations;
   locale: string;
   setLocale: (locale: string) => void;
-  i18nStore: I18nStore;
+  i18nStore?: I18nStore;
   // Custom override missing translation behavior for dev hot reload
   onMissingTranslation?: OnMissingTranslation;
 };
@@ -35,24 +32,43 @@ export function InternalGTProvider({
   translations,
   locale,
   setLocale,
-  i18nStore,
-  onMissingTranslation,
+  ...devOnly
 }: InternalGTProviderProps) {
+  const devContext = useDevContext(devOnly, translations);
   const value = useMemo(
     () => ({
       translationsSnapshot: translations,
-      i18nStore,
       locale,
       setLocale,
-      onMissingTranslation,
+      ...devContext,
     }),
-    [translations, i18nStore, locale, setLocale, onMissingTranslation]
+    [translations, locale, setLocale, devContext]
   );
-
-  // Update cache with data from server, do not emit events
-  useEffectBeforeChildren(() => {
-    i18nStore.updateTranslations(translations);
-  }, [translations, i18nStore]);
 
   return <GTContext.Provider value={value}>{children}</GTContext.Provider>;
 }
+
+type DevContext = Pick<
+  InternalGTProviderProps,
+  'i18nStore' | 'onMissingTranslation'
+>;
+
+function useDevContextDev(
+  { i18nStore, onMissingTranslation }: DevContext,
+  translations: ProviderTranslations
+): DevContext {
+  // Update cache with data from server, do not emit events
+  useEffectBeforeChildren(() => {
+    if (translations !== null) i18nStore?.updateTranslations(translations);
+  }, [translations, i18nStore]);
+  return useMemo(
+    () => ({ i18nStore, onMissingTranslation }),
+    [i18nStore, onMissingTranslation]
+  );
+}
+
+const noDevContext: DevContext = {};
+
+// Statically chosen so production bundles leave out dev hot reload.
+const useDevContext: typeof useDevContextDev =
+  process.env.NODE_ENV === 'production' ? () => noDevContext : useDevContextDev;

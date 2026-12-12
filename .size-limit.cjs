@@ -145,13 +145,12 @@ module.exports = [
   reactCore('@generaltranslation/react-core/compat', 'compat'),
 
   react('gt-react (client)', 'index.client', '55 kB'),
-  // Apps that only call useGT(), with the API client their bundler splits out:
-  // sized close, so a runtime they never call fails them. The first reloads to
-  // change locale, the second changes it in place under a provider.
+  react('gt-react { msg }', 'index.client', '7.5 kB', { import: '{ msg }' }),
+  // Keep the runtime cache out of both the reload-on-switch SPA and the in-place provider.
   entry(
     'gt-react/spa { initializeGTSPA } + gt-react { useGT }',
     ['packages/react/dist/spa.mjs', 'packages/react/dist/index.client.mjs'],
-    '29.3 kB',
+    '19 kB',
     {
       ignore: reactPeerIgnore,
       import: {
@@ -160,7 +159,7 @@ module.exports = [
       },
     }
   ),
-  react('gt-react { GTProvider, useGT }', 'index.client', '26.7 kB', {
+  react('gt-react { GTProvider, useGT }', 'index.client', '19.5 kB', {
     import: '{ GTProvider, useGT }',
   }),
   reactNode('gt-react (rsc)', 'index.rsc'),
@@ -168,6 +167,21 @@ module.exports = [
   react('gt-react/compat (client)', 'compat.client'),
   reactNode('gt-react/compat (rsc)', 'compat.rsc'),
   reactNode('gt-react/compat (server)', 'compat.server'),
+
+  // The Svelte compiler consumes the components; measure their dev-only warnings directly.
+  entry(
+    'gt-svelte dev warnings (production)',
+    'packages/svelte/dist/runtime/warnings.js',
+    '0.2 kB',
+    {
+      import:
+        '{ warnMissingPreprocessor, warnInvalidTranslation, warnMissingProviderTranslations }',
+      modifyRolldownConfig: (config) => ({
+        ...config,
+        transform: { define: { 'process.env.NODE_ENV': '"production"' } },
+      }),
+    }
+  ),
 
   // Locale matching is loaded only when initializeGTSPA() runs. Track the
   // always-loaded runtime and complete SPA payload independently.

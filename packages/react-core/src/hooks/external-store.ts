@@ -8,25 +8,12 @@ import {
   useI18nStore,
   useTranslationsSnapshot,
 } from '../i18n-store/useI18nStore';
-import { getI18nConfig } from 'gt-i18n/internal';
+import { isDevHotReloadEnabled } from 'gt-i18n/internal';
 import { useHandleMissingTranslation } from './utils/missing-translation';
-
-type UseTranslate = <T extends Content>(
-  lookup: TranslateLookup<T> | undefined
-) => TranslateSnapshot<T>;
 
 const noopUnsubscribe = () => {};
 
-function useTranslateProd<T extends Content>(
-  lookup: TranslateLookup<T> | undefined
-): TranslateSnapshot<T> {
-  const i18nStore = useI18nStore();
-  const translationsSnapshot = useTranslationsSnapshot();
-  if (!lookup) return undefined;
-  return i18nStore.getTranslateSnapshot(lookup, translationsSnapshot);
-}
-
-function useTranslateDev<T extends Content>(
+export function useTranslate<T extends Content>(
   lookup: TranslateLookup<T> | undefined
 ): TranslateSnapshot<T> {
   const i18nStore = useI18nStore();
@@ -35,7 +22,8 @@ function useTranslateDev<T extends Content>(
 
   // React subscribes again whenever these change, so they change only with
   // the lookup.
-  const hasLookup = lookup != null;
+  const hasLookup =
+    lookup != null && i18nStore !== undefined && translationsSnapshot !== null;
   const locale = lookup?.locale;
   const content = lookup?.content;
   const options = lookup?.options;
@@ -65,19 +53,9 @@ function useTranslateDev<T extends Content>(
     getSnapshot
   );
 
-  if (
-    lookup != null &&
-    storeTranslation == null &&
-    getI18nConfig().isDevHotReloadEnabled()
-  ) {
+  if (hasLookup && storeTranslation == null && isDevHotReloadEnabled()) {
     onMissingTranslation(lookup);
   }
 
   return storeTranslation;
 }
-
-/**
- * @internal
- */
-export const useTranslate: UseTranslate =
-  process.env.NODE_ENV === 'production' ? useTranslateProd : useTranslateDev;

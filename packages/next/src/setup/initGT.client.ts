@@ -1,4 +1,4 @@
-import { internalInitializeGTSRA } from '@generaltranslation/react-core/pure';
+import { initializeBrowserI18n } from '@generaltranslation/react-core/pure';
 import { isI18nConfigInitialized } from 'gt-i18n/internal';
 import { getParams, type SetupParams } from './shared';
 
@@ -12,7 +12,7 @@ export function initializeGTClient(
   if (isI18nConfigInitialized()) return;
   if (!params) return;
 
-  internalInitializeGTSRA({
+  initializeBrowserI18n({
     ...params.i18nConfigParams,
     ...params.i18nCacheParams,
     /**

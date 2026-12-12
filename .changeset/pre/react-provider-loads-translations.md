@@ -26,6 +26,6 @@ A `<GTProvider>` that is given `translations`, as server-rendered apps and gt-ne
 
 The providers on a page share one catalog for each locale. A provider keeps the translations it holds, so it is not changed by what another writes, but two providers that hold different translations of the same message in the same locale are not supported: the shared catalog keeps the one written last, and a provider reads it for any message its own translations lack. The new `GTProviderProps` type covers both forms.
 
-The provider itself is `SelfLoadingGTProvider` in `@generaltranslation/react-core/components`. It follows the condition store that `initializeGT()` creates, a `StoredConditionStore` that reads and writes values by name: gt-react extends it over cookies. The fallback renders under `sourceOnlyI18nStore` from `@generaltranslation/react-core/pure`, a store that finds no translation and asks for none.
+The provider itself is `SelfLoadingGTProvider` in `@generaltranslation/react-core/components`. It follows the condition store that `initializeGT()` creates, a `StoredConditionStore` that reads and writes values by name: gt-react extends it over cookies. The fallback renders source text on the server and during hydration, without asking for translations.
 
 The error for `t()` and `m()` outside an `initializeGTSPA()` app now says so: a client-rendered app under a provider that loads its own translations is not one, and uses `useGT()` and `useMessages()`.

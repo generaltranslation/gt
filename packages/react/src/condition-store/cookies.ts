@@ -1,7 +1,9 @@
 import { getCookieValue as getCookieValueFromString } from 'gt-i18n/internal/cookies';
 import { oncePerTask } from './oncePerTask';
 
-const cookieValues = oncePerTask(() => new Map<string, string | undefined>());
+const cookieValues = /* @__PURE__ */ oncePerTask(
+  () => new Map<string, string | undefined>()
+);
 
 /**
  * Minimally parses a cookie value for a given cookie name

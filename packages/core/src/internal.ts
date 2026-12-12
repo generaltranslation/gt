@@ -11,7 +11,6 @@ export {
   formatCurrency,
   formatCutoff,
   formatDateTime,
-  formatIcu,
   formatList,
   formatListToParts,
   formatMessageTree,
@@ -20,6 +19,7 @@ export {
   formatRelativeTimeFromDate,
   withDefaultDateStyle,
 } from './formatting/formatting';
+export { formatIcu } from './formatting/formatIcu';
 export type { RuntimeTranslateManyOptions } from './types-dir/api/entry';
 export { credentialScope } from './client/clientConfig';
 export {

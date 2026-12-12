@@ -58,6 +58,7 @@
     "@types/node": "catalog:",
     "@types/react": ">=18.0.0 <20.0.0",
     "@types/react-dom": ">=18.0.0 <20.0.0",
+    "esbuild": "^0.28.2",
     "jsdom": "^31.0.1",
     "react-dom": ">=18.0.0",
     "tsdown": "catalog:",

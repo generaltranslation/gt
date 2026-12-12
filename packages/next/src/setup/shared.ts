@@ -37,6 +37,7 @@ export function getParams(): SetupParams | undefined {
     cacheUrl: clientConfig.cacheUrl,
     _disableDevHotReload: clientConfig._disableDevHotReload,
     _tagIds: clientConfig._tagIds,
+    _versionId: clientConfig._versionId,
     localeCookieName: clientConfig.headersAndCookies?.localeCookieName,
   };
 

@@ -1,5 +1,21 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getReactI18nCache, t } from '@generaltranslation/react-core/pure';
+import {
+  afterEach,
+  assert,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+import {
+  getGlobalTranslationsSnapshot,
+  getGT,
+  getMessages,
+  getReactI18nCache,
+  getTranslationsSnapshot,
+  t,
+  updateGlobalTranslationsSnapshot,
+} from '@generaltranslation/react-core/pure';
 import { hashSource } from 'generaltranslation/id';
 import { getLocale, onLocaleChange, setLocale } from 'gt-i18n';
 import { createLookupOptions, hashContent } from 'gt-i18n/internal';
@@ -137,5 +153,108 @@ describe('translation cache expiry', () => {
     initializeGTSRA({ ...config, cacheExpiryTime: 1000 });
 
     expect(getReactI18nCache().getCacheExpiryTime()).toBe(1000);
+  });
+});
+
+describe('getTranslationsSnapshot() in a production browser', () => {
+  const browserConfig = { defaultLocale: 'en', locales: ['en', 'fr', 'es'] };
+  const translations = { fr: { [treeHash('Hello')]: 'Bonjour' } };
+  const loadTranslations = vi.fn(async (locale: string) =>
+    locale === 'fr' ? translations.fr : { [treeHash('Hello')]: 'Hola' }
+  );
+
+  beforeEach(() => {
+    Reflect.deleteProperty(globalThis, '__generaltranslation');
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubGlobal('navigator', { languages: ['fr'] });
+    loadTranslations.mockClear();
+  });
+
+  afterEach(() => {
+    Reflect.deleteProperty(globalThis, '__generaltranslation');
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it('loads a locale for the browser initializeGT(), which creates no cache', async () => {
+    initializeGTSRAClient({ ...browserConfig, loadTranslations });
+
+    await expect(getTranslationsSnapshot('fr')).resolves.toEqual(translations);
+    expect(() => getReactI18nCache()).toThrow();
+  });
+
+  it('loads the catalog for a configured alias inherited from Object.prototype', async () => {
+    vi.stubGlobal('navigator', { languages: ['de'] });
+    const load = vi.fn(async () => ({ [treeHash('Save')]: 'Speichern' }));
+    initializeGTSRAClient({
+      defaultLocale: 'en',
+      locales: ['en', 'toString'],
+      customMapping: { toString: { code: 'de' } },
+      loadTranslations: load,
+    });
+    expect(getLocale()).toBe('toString');
+    expect((await getGT())`Save`).toBe('Speichern');
+    expect((await getMessages())('Save')).toBe('Speichern');
+    expect(load.mock.calls).toEqual([['toString']]);
+  });
+
+  it('loads before switching in place and keeps a failed locale retryable', async () => {
+    vi.stubGlobal('document', { cookie: '' });
+    initializeGTSRAClient({ ...browserConfig, loadTranslations });
+    const heard = vi.fn();
+    const stop = onLocaleChange(heard);
+    const t = await getGT();
+    expect(t`Hello`).toBe('Bonjour');
+    loadTranslations.mockRejectedValueOnce(new Error('offline'));
+    await expect(setLocale('es')).rejects.toThrow('offline');
+    expect(getLocale()).toBe('fr');
+    await setLocale('es');
+    stop();
+    expect((await getMessages())('Hello')).toBe('Hola');
+    expect(t`Hello`).toBe('Bonjour');
+    expect(heard.mock.calls).toEqual([['fr'], ['es']]);
+    expect(loadTranslations.mock.calls).toEqual([['fr'], ['es'], ['es']]);
+  });
+
+  it('copies the loaded locale and loads others after initializeGTSPA()', async () => {
+    await initializeGTSPA({ ...browserConfig, loadTranslations });
+
+    const snapshot = await getTranslationsSnapshot('fr');
+    assert.isDefined(snapshot.fr);
+    snapshot.fr[treeHash('Hello')] = 'Salut';
+    updateGlobalTranslationsSnapshot({
+      fr: { [treeHash('Goodbye')]: 'Au revoir' },
+    });
+
+    await expect(getTranslationsSnapshot('fr')).resolves.toEqual({
+      fr: {
+        [treeHash('Hello')]: 'Bonjour',
+        [treeHash('Goodbye')]: 'Au revoir',
+      },
+    });
+    expect(translations.fr).toEqual({ [treeHash('Hello')]: 'Bonjour' });
+    await expect(getTranslationsSnapshot('es')).resolves.toEqual({
+      es: { [treeHash('Hello')]: 'Hola' },
+    });
+    expect(loadTranslations.mock.calls).toEqual([['fr'], ['es']]);
+  });
+
+  it('saves a locale the getter loads after a failed startup load', async () => {
+    const errorSpy = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    loadTranslations.mockRejectedValueOnce(new Error('offline'));
+    await initializeGTSPA({ ...browserConfig, loadTranslations });
+    expect(getGlobalTranslationsSnapshot().fr).toBeUndefined();
+
+    await Promise.all([
+      getTranslationsSnapshot('fr'),
+      getTranslationsSnapshot('fr'),
+    ]);
+    await expect(getTranslationsSnapshot('fr')).resolves.toEqual(translations);
+
+    expect(getGlobalTranslationsSnapshot().fr).toEqual(translations.fr);
+    expect(loadTranslations).toHaveBeenCalledTimes(2);
+    errorSpy.mockRestore();
   });
 });
