@@ -13,7 +13,7 @@ export type GTSegmentProps = {
 
 const GTContext = getGTContext();
 
-/** Its translations reach only its children, never the shared cache, where a part of the page that the server rendered without them would find them while it hydrates. */
+/** Takes effect only under a `<GTProvider>` (with `initializeGTSPA()` alone it renders its children unchanged), and its translations reach only its children, never the shared cache, where a part of the page that the server rendered without them would find them while it hydrates. */
 export function GTSegment({ locale, translations, children }: GTSegmentProps) {
   const parent = useGTContext();
   const value = useMemo(

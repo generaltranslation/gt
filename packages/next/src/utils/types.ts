@@ -4,7 +4,7 @@ import { ReactNode } from 'react';
 export type GTProviderProps = {
   children?: ReactNode;
   /**
-   * Send client components none of the locale's translations, so `<GTSegment>`s send each part of the app its own; server components read every translation either way.
+   * Send client components none of the locale's hash-keyed translations, so `<GTSegment>`s send each part of the app its own; dictionaries are still sent, and server components read every translation either way.
    * @default false
    */
   disableProviderStreaming?: boolean;
