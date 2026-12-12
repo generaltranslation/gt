@@ -376,6 +376,33 @@ describe('source JSX', () => {
     expect(hashOf(compiled.outputs[0])).toBe(expected);
   });
 
+  it('leaves derived context hashing to the runtime before and after TypeScript emits CommonJS', async () => {
+    const code = `import { T, derive } from 'gt-react';
+      export const page = <T context={derive(verb ? 'action' : 'noun')}>Book</T>;`;
+    for (const [input, file] of [
+      [code, 'App.tsx'],
+      [await commonJs(code), 'App.js'],
+    ] as const) {
+      const { outputs } = await runPlugin(undefined, input, { files: [file] });
+      expect(outputs[0]).toContain('derive');
+      expect(outputs[0]).not.toContain('_hash');
+    }
+  });
+
+  it('rejects an unrelated derive helper in TypeScript CommonJS output', async () => {
+    const code = `import { T } from 'gt-react';
+      import { derive } from './other';
+      export const page = <T context={derive(verb ? 'action' : 'noun')}>Book</T>;`;
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    onTestFinished(() => error.mockRestore());
+    await expect(
+      runPlugin(undefined, await commonJs(code), { files: ['App.js'] })
+    ).rejects.toThrow('Encountered invalid library usage');
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining('one derive() call in its context field')
+    );
+  });
+
   it('rejects a spread on a T imported by name before and after TypeScript emits CommonJS', async () => {
     const code = `import { T } from 'gt-react'; export const page = <T {...props}>Save</T>;`;
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});

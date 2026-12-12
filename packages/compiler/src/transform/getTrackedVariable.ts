@@ -50,6 +50,19 @@ export function getTrackedVariable(
   };
 }
 
+export function getMemberCallee(
+  callee: t.CallExpression['callee']
+): t.MemberExpression | undefined {
+  // TypeScript emits (0, module.fn)(...) to call the runtime without a receiver.
+  const member =
+    t.isSequenceExpression(callee) &&
+    callee.expressions.length === 2 &&
+    t.isNumericLiteral(callee.expressions[0], { value: 0 })
+      ? callee.expressions[1]
+      : callee;
+  return t.isMemberExpression(member) ? member : undefined;
+}
+
 export function isTrackedJsxCall(
   path: NodePath<t.CallExpression>,
   state: TransformState
@@ -60,15 +73,9 @@ export function isTrackedJsxCall(
     return tracked?.type === 'react' && isReactFunction(tracked.canonicalName);
   }
 
-  // TypeScript emits (0, jsx_runtime_1.jsx)(...) to call the runtime without a receiver.
-  const member =
-    t.isSequenceExpression(callee) &&
-    callee.expressions.length === 2 &&
-    t.isNumericLiteral(callee.expressions[0], { value: 0 })
-      ? callee.expressions[1]
-      : callee;
+  const member = getMemberCallee(callee);
   if (
-    !t.isMemberExpression(member) ||
+    !member ||
     member.computed ||
     !t.isIdentifier(member.object) ||
     !t.isIdentifier(member.property) ||

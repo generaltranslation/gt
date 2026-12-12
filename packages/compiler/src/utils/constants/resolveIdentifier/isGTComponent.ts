@@ -21,25 +21,7 @@ export function resolveFirstArgGTName(
   firstArgPath: NodePath<t.Expression>
 ): string | null {
   if (firstArgPath.isMemberExpression()) {
-    const { object, property, computed } = firstArgPath.node;
-    if (computed || !t.isIdentifier(object) || !t.isIdentifier(property))
-      return null;
-    const binding = firstArgPath.scope.getBinding(object.name);
-    if (!binding?.constant) return null;
-    if (binding.path.isVariableDeclarator()) {
-      return isRequiredGTNamespace(binding.path) ? property.name : null;
-    }
-    if (
-      !binding.path.isImportNamespaceSpecifier() &&
-      !binding.path.isImportDefaultSpecifier()
-    )
-      return null;
-    const declaration = binding.path.parentPath;
-    return declaration.isImportDeclaration() &&
-      declaration.node.importKind !== 'type' &&
-      isGTImportSource(declaration.node.source.value)
-      ? property.name
-      : null;
+    return resolveGTMemberName(firstArgPath.node, firstArgPath.scope);
   }
   if (!firstArgPath.isIdentifier()) return null;
 
@@ -120,6 +102,31 @@ export function isGTDeriveComponent(
 ): boolean {
   const name = resolveFirstArgGTName(firstArgPath);
   return name === GT_COMPONENT_TYPES.Derive;
+}
+
+export function resolveGTMemberName(
+  member: t.MemberExpression,
+  scope: Scope
+): string | null {
+  const { object, property, computed } = member;
+  if (computed || !t.isIdentifier(object) || !t.isIdentifier(property))
+    return null;
+  const binding = scope.getBinding(object.name);
+  if (!binding?.constant) return null;
+  if (binding.path.isVariableDeclarator()) {
+    return isRequiredGTNamespace(binding.path) ? property.name : null;
+  }
+  if (
+    !binding.path.isImportNamespaceSpecifier() &&
+    !binding.path.isImportDefaultSpecifier()
+  )
+    return null;
+  const declaration = binding.path.parentPath;
+  return declaration.isImportDeclaration() &&
+    declaration.node.importKind !== 'type' &&
+    isGTImportSource(declaration.node.source.value)
+    ? property.name
+    : null;
 }
 
 function isGTRequireCall(
