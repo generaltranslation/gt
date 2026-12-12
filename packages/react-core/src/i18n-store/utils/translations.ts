@@ -21,8 +21,8 @@ export function lookupTranslation<T extends Content>(
   return localeTranslations[hash] as TranslateSnapshot<T>;
 }
 
-// Whether a catalog has entries. A provider's catalogs are replaced, never changed in place, so each is counted once and not on every render.
-const hasEntries = new WeakMap<object, boolean>();
+// An empty global catalog can receive its first chunk in place. Only a positive result is stable.
+const hasEntries = new WeakSet<object>();
 
 /** Whether a provider holds an entry for `locale`. Ask only for the default locale, whose catalog is empty unless it was given: counting a full one takes time. */
 function holdsEntries(
@@ -31,12 +31,10 @@ function holdsEntries(
 ): boolean {
   const translations = translationsSnapshot[locale];
   if (!translations) return false;
-  let found = hasEntries.get(translations);
-  if (found === undefined) {
-    found = Object.keys(translations).length > 0;
-    hasEntries.set(translations, found);
-  }
-  return found;
+  if (hasEntries.has(translations)) return true;
+  if (Object.keys(translations).length === 0) return false;
+  hasEntries.add(translations);
+  return true;
 }
 
 /**

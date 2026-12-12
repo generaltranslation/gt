@@ -26,7 +26,12 @@ export function getGlobalTranslationsSnapshot(): TranslationsSnapshot {
 export function setGlobalTranslationsSnapshot(
   snapshot: TranslationsSnapshot
 ): void {
-  translationsSnapshotSingleton.set(snapshot);
+  // Locale aliases such as toString are valid keys, not inherited catalogs.
+  const owned: TranslationsSnapshot = Object.create(null);
+  for (const [locale, table] of Object.entries(snapshot)) {
+    owned[locale] = Object.assign(Object.create(null), table);
+  }
+  translationsSnapshotSingleton.set(owned);
 }
 export function isGlobalTranslationsSnapshotInitialized(): boolean {
   return translationsSnapshotSingleton.isInitialized();
@@ -43,8 +48,16 @@ export function updateGlobalTranslationsSnapshot(
     setGlobalTranslationsSnapshot({});
   }
   const snapshot = getGlobalTranslationsSnapshot();
+  const publishedByLocale = isTranslationsSnapshotLoaderInitialized()
+    ? getTranslationsSnapshotLoader().published
+    : undefined;
   for (const [locale, table] of Object.entries(translations)) {
-    snapshot[locale] = { ...snapshot[locale], ...table };
+    const catalog = (snapshot[locale] ??= Object.create(null));
+    Object.assign(catalog, table);
+    const published = publishedByLocale?.get(locale);
+    if (published) {
+      for (const hash of Object.keys(table)) published.add(hash);
+    }
   }
 }
 
@@ -53,6 +66,7 @@ type SnapshotLoader = {
   // A provider can supply part of a locale before its loader runs.
   loaded: Set<LocaleKey>;
   pending: Map<LocaleKey, Promise<void>>;
+  published: Map<LocaleKey, Set<Hash>>;
 };
 
 const snapshotLoaderSingleton =
@@ -81,6 +95,7 @@ export function setTranslationsSnapshotLoader(
     config: params,
     loaded: new Set(),
     pending: new Map(),
+    published: new Map(),
   });
 }
 export function isTranslationsSnapshotLoaderInitialized(): boolean {

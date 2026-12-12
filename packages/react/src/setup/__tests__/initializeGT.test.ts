@@ -183,6 +183,21 @@ describe('getTranslationsSnapshot() in a production browser', () => {
     expect(() => getReactI18nCache()).toThrow();
   });
 
+  it('loads the catalog for a configured alias inherited from Object.prototype', async () => {
+    vi.stubGlobal('navigator', { languages: ['de'] });
+    const load = vi.fn(async () => ({ [treeHash('Save')]: 'Speichern' }));
+    initializeGTSRAClient({
+      defaultLocale: 'en',
+      locales: ['en', 'toString'],
+      customMapping: { toString: { code: 'de' } },
+      loadTranslations: load,
+    });
+    expect(getLocale()).toBe('toString');
+    expect((await getGT())`Save`).toBe('Speichern');
+    expect((await getMessages())('Save')).toBe('Speichern');
+    expect(load.mock.calls).toEqual([['toString']]);
+  });
+
   it('loads before switching in place and keeps a failed locale retryable', async () => {
     vi.stubGlobal('document', { cookie: '' });
     initializeGTSRAClient({ ...browserConfig, loadTranslations });

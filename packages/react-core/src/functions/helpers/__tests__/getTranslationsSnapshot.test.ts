@@ -114,7 +114,23 @@ describe('getTranslationsSnapshot', () => {
     expect(loadTranslations.mock.calls).toEqual([['fr']]);
   });
 
-  it('production: keeps entries that arrive while a locale loads', async () => {
+  it('adds a chunk without reading entries from earlier chunks', () => {
+    setTranslationsSnapshotLoader({});
+    updateGlobalTranslationsSnapshot({ fr: { save: 'Sauver' } });
+    const snapshot = getGlobalTranslationsSnapshot();
+    const read = vi.fn(() => 'Sauver');
+    Object.defineProperty(snapshot.fr!, 'save', {
+      enumerable: true,
+      get: read,
+    });
+
+    updateGlobalTranslationsSnapshot({ fr: { open: 'Ouvrir' } });
+
+    expect(read).not.toHaveBeenCalled();
+    expect(snapshot.fr).toEqual({ save: 'Sauver', open: 'Ouvrir' });
+  });
+
+  it('production: keeps entries republished while a locale loads', async () => {
     vi.stubEnv('NODE_ENV', 'production');
     initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr'] }, 'SPA');
     let finishLoad!: (translations: Record<string, string>) => void;
@@ -125,13 +141,17 @@ describe('getTranslationsSnapshot', () => {
         }),
     });
 
-    const pending = getTranslationsSnapshot('fr');
-    await Promise.resolve();
+    updateGlobalTranslationsSnapshot({
+      fr: { shared: 'Sauver', old: 'Avant' },
+    });
+    const pending = ensureGlobalTranslationsSnapshot('fr');
     updateGlobalTranslationsSnapshot({ fr: { shared: 'Sauver' } });
-    finishLoad({ shared: 'Enregistrer', loaded: 'Ouvrir' });
+    finishLoad({ shared: 'Enregistrer', old: 'Après', loaded: 'Ouvrir' });
+    await pending;
 
-    const expected = { fr: { shared: 'Sauver', loaded: 'Ouvrir' } };
-    await expect(pending).resolves.toEqual(expected);
+    const expected = {
+      fr: { shared: 'Sauver', old: 'Après', loaded: 'Ouvrir' },
+    };
     await expect(getTranslationsSnapshot('fr')).resolves.toEqual(expected);
   });
 

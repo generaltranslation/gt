@@ -3,6 +3,7 @@ import {
   dedupePending,
   getI18nConfig,
   tellOfLoadedLocale,
+  type Hash,
   type LocaleKey,
 } from 'gt-i18n/internal';
 import {
@@ -34,24 +35,27 @@ export async function ensureGlobalTranslationsSnapshot(
   if (loader.loaded.has(locale)) return;
   await dedupePending(loader.pending, locale, async () => {
     const snapshot = getGlobalTranslationsSnapshot();
-    const before = snapshot[locale];
-    const loaded = await loadTranslationsSnapshot(loader.config, locale);
+    // A repeated value is still a newer publication than the load in flight.
+    const published = new Set<Hash>();
+    loader.published.set(locale, published);
+    let loaded: TranslationsSnapshot[LocaleKey];
+    try {
+      loaded = await loadTranslationsSnapshot(loader.config, locale);
+    } finally {
+      loader.published.delete(locale);
+    }
     if (
       !isTranslationsSnapshotLoaderInitialized() ||
       loader !== getTranslationsSnapshotLoader()
     )
       return;
 
-    // A load replaces prior entries, but not newer ones that arrived while it ran.
-    const current = snapshot[locale];
-    if (current) {
-      for (const [hash, translation] of Object.entries(current)) {
-        if (!(hash in loaded) || before?.[hash] !== translation) {
-          loaded[hash] = translation;
-        }
-      }
-    }
-    snapshot[locale] = loaded;
+    for (const hash of published) delete loaded[hash];
+    snapshot[locale] = Object.assign(
+      Object.create(null),
+      snapshot[locale],
+      loaded
+    );
     loader.loaded.add(locale);
     tellOfLoadedLocale(locale);
   });

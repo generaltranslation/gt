@@ -12,6 +12,7 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { hashSource } from 'generaltranslation/id';
 import {
+  GTSegment,
   InternalGTProvider,
   T,
 } from '@generaltranslation/react-core/components';
@@ -26,6 +27,8 @@ import {
 } from '@generaltranslation/react-core/compat';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { initializeGTSRAClient } from '../../setup/initializeGTSRAClient';
+import { GTProvider as ServerProvider } from '../../../dist/index.server.mjs';
+import { GTProvider as BrowserProvider } from '../../../dist/index.client.mjs';
 
 function resetI18nGlobals() {
   const gt = Reflect.get(globalThis, '__generaltranslation');
@@ -37,6 +40,30 @@ function resetI18nGlobals() {
 describe('production translations under a controlled provider', () => {
   afterAll(() => {
     process.env.NODE_ENV = originalNodeEnv;
+  });
+
+  it('renders the same source-only segmented fallback on the server and browser', () => {
+    initializeGTSRAClient({ defaultLocale: 'en', locales: ['en', 'fr'] });
+    const hash = hashSource({ source: 'Save', dataFormat: 'MESSAGE_TREE' });
+    function Save() {
+      const t = useGT();
+      return t`Save`;
+    }
+    const fallback = createElement(
+      GTSegment,
+      {
+        locale: 'fr',
+        translations: { [hash]: 'Sauver' },
+      },
+      createElement(Save)
+    );
+    for (const Provider of [ServerProvider, BrowserProvider]) {
+      expect(
+        renderToStaticMarkup(
+          createElement(Provider, { locale: 'fr', fallback })
+        )
+      ).toBe('Save');
+    }
   });
 
   it('uses the provider first and the global snapshot for missing translations', () => {

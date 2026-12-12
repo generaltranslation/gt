@@ -21,6 +21,7 @@ export function GTProvider(props: GTProviderProps) {
       )}
       translations={{}}
       setLocale={noop}
+      sourceOnly
       i18nStore={sourceOnlyI18nStore}
     >
       {/* The browser renders what it keeps for the whole page in this place, and useId() in the fallback counts it. */}
