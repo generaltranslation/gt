@@ -10,7 +10,8 @@ import {
 import { initializeI18nConfig } from '../../i18n-config/singleton-operations';
 import { t } from '../../index';
 import { buildMessage, buildSiteMessage, withSiteHash } from '../buildMessage';
-import { createGT, getGT } from '../gt';
+import { getGT } from '../cachedGT';
+import { createGT } from '../gt';
 import type {
   LookupTreeTranslation,
   MessageTreeMetadata,

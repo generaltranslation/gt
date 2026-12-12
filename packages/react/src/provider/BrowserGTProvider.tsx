@@ -1,11 +1,15 @@
-import { I18nStore, getI18nConfig } from '@generaltranslation/react-core/pure';
+import {
+  I18nStore,
+  getI18nConfig,
+  updateGlobalTranslationsSnapshot,
+} from '@generaltranslation/react-core/pure';
 import {
   InternalGTProvider,
   useProvidedConditionStore,
 } from '@generaltranslation/react-core/components';
 import type { ConfiguredLocale } from 'gt-i18n/internal';
 import { defaultResetLocaleCookieName } from 'gt-i18n/internal/cookies';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { SharedGTProviderProps } from './GTProviderProps';
 import { setCookieValue } from '../condition-store/cookies';
 
@@ -53,7 +57,19 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
     });
   }, [i18nConfig, locale, props.translations, syncConditions]);
 
-  const i18nStore = useI18nStore();
+  // A child's effect can ask for the page's translations before the provider's passive effects run.
+  useLayoutEffect(() => {
+    if (process.env.NODE_ENV === 'production' && syncConditions) {
+      updateGlobalTranslationsSnapshot(props.translations);
+    }
+  }, [props.translations, syncConditions]);
+
+  // Turbopack keeps the shared import if the constructor is in a helper outside the production guard.
+  const i18nStoreRef = useRef<I18nStore | undefined>(undefined);
+  if (process.env.NODE_ENV !== 'production' && !i18nStoreRef.current) {
+    i18nStoreRef.current = new I18nStore();
+  }
+  const i18nStore = i18nStoreRef.current;
 
   return (
     <InternalGTProvider
@@ -63,12 +79,4 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
       i18nStore={i18nStore}
     />
   );
-}
-
-function useI18nStore(): I18nStore {
-  const i18nStoreRef = useRef<I18nStore | null>(null);
-  if (i18nStoreRef.current == null) {
-    i18nStoreRef.current = new I18nStore();
-  }
-  return i18nStoreRef.current;
 }

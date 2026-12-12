@@ -1,23 +1,17 @@
-import { Hash, LocaleKey, createGlobalSingleton } from 'gt-i18n/internal';
-import type { Content } from '@generaltranslation/format';
+import { createGlobalSingleton } from 'gt-i18n/internal';
+import type { TranslationsSnapshot } from '../translations-snapshot/singleton-operations';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { createContext, useContext, type Context } from 'react';
-import { I18nStore } from '../i18n-store/I18nStore';
+import type { I18nStore } from '../i18n-store/I18nStore';
 import { getI18nConfig } from '../setup/i18nConfig';
 import type { OnMissingTranslation } from '../hooks/utils/missing-translation';
 
 type GTContextType = {
-  /**
-   * Source of truth for translations, streamed from server
-   * In SPA mode, these won't be accessible and translations
-   * can be accessed via useSyncExternalStore() directly
-   */
-  translationsSnapshot: Record<LocaleKey, Record<Hash, Content>>;
-  /**
-   * I18nStore allows us to sync state updates in ConditionStore and I18nCache
-   * with renders
-   */
-  i18nStore: I18nStore;
+  translationsSnapshot: TranslationsSnapshot;
+  /** A fallback must not read a translation that only the browser has loaded. */
+  sourceOnly?: boolean;
+  /** Development hot reload only. */
+  i18nStore?: I18nStore;
   locale: string;
   setLocale: (locale: string) => void;
   /**

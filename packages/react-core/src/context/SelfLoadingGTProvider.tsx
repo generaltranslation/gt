@@ -21,6 +21,11 @@ import {
 } from '../condition-store/singleton-operations';
 import { getReactI18nCache } from '../i18n-cache/singleton-operations';
 import {
+  ensureGlobalTranslationsSnapshot,
+  getLoadedSnapshotTranslations,
+} from '../translations-snapshot/loadGlobalTranslationsSnapshot';
+import { isTranslationsSnapshotLoaderInitialized } from '../translations-snapshot/singleton-operations';
+import {
   LoadedI18nStore,
   sourceOnlyI18nStore,
   type I18nStore,
@@ -64,6 +69,26 @@ const readStore = () =>
 const readLocale = () => readStore()?.getLocale();
 // One object, so the provider below does not see new translations on every render.
 const NO_TRANSLATIONS: Translations = {};
+
+function getLoadedTranslations(locale: string) {
+  return process.env.NODE_ENV === 'production' &&
+    isTranslationsSnapshotLoaderInitialized()
+    ? getLoadedSnapshotTranslations(locale)
+    : getReactI18nCache().getLoadedTranslations(locale);
+}
+
+async function loadTranslations(locale: string) {
+  if (
+    process.env.NODE_ENV === 'production' &&
+    isTranslationsSnapshotLoaderInitialized()
+  ) {
+    await ensureGlobalTranslationsSnapshot(locale);
+    return getLoadedSnapshotTranslations(locale);
+  }
+  const cache = getReactI18nCache();
+  await cache.ensureTranslations(locale);
+  return cache.loadTranslations(locale);
+}
 
 /**
  * A provider that loads each locale's translations itself and changes locale
@@ -119,8 +144,7 @@ export function SelfLoadingGTProvider({
   if (hydrated) {
     if (asked !== request) {
       setAsked(request);
-      const translations =
-        !catalog && getReactI18nCache().getLoadedTranslations(targetLocale);
+      const translations = !catalog && getLoadedTranslations(targetLocale);
       if (translations) {
         catalog = { [targetLocale]: translations };
         setCatalogs(new Map(catalogs).set(targetLocale, catalog));
@@ -152,26 +176,22 @@ export function SelfLoadingGTProvider({
     dropLoad.current = () => {
       latest = false;
     };
-    const i18nCache = getReactI18nCache();
-    i18nCache
-      .ensureTranslations(targetLocale)
-      .then(() => i18nCache.loadTranslations(targetLocale))
-      .then(
-        (translations) => {
-          if (!latest) return;
-          setCatalogs((previous) =>
-            new Map(previous).set(targetLocale, {
-              [targetLocale]: translations,
-            })
-          );
-        },
-        (error: unknown) => {
-          if (!latest) return;
-          console.warn(createLoadWarning(targetLocale, error));
-          // With nothing loaded yet, render the source. No translations are named for the locale, so the cache keeps none and a later load can fill it.
-          setShownLocale((previous) => previous ?? targetLocale);
-        }
-      );
+    loadTranslations(targetLocale).then(
+      (translations) => {
+        if (!latest || !translations) return;
+        setCatalogs((previous) =>
+          new Map(previous).set(targetLocale, {
+            [targetLocale]: translations,
+          })
+        );
+      },
+      (error: unknown) => {
+        if (!latest) return;
+        console.warn(createLoadWarning(targetLocale, error));
+        // With nothing loaded yet, render the source. No translations are named for the locale, so the cache keeps none and a later load can fill it.
+        setShownLocale((previous) => previous ?? targetLocale);
+      }
+    );
     return () => {
       latest = false;
     };
@@ -201,18 +221,20 @@ export function SelfLoadingGTProvider({
   );
 
   const i18nStoreRef = useRef<I18nStore | null>(null);
-  if (i18nStoreRef.current == null) {
-    i18nStoreRef.current = new LoadedI18nStore();
-  }
-
   const loaded = shownLocale !== undefined;
+  let i18nStore: I18nStore | undefined;
+  if (process.env.NODE_ENV !== 'production') {
+    i18nStoreRef.current ??= new LoadedI18nStore();
+    i18nStore = loaded ? i18nStoreRef.current : sourceOnlyI18nStore;
+  }
   return (
     <InternalGTProvider
       locale={shownLocale ?? targetLocale}
       translations={(loaded && catalogs.get(shownLocale)) || NO_TRANSLATIONS}
       setLocale={setLocale}
       // The fallback renders source text on the server and in the browser alike.
-      i18nStore={loaded ? i18nStoreRef.current : sourceOnlyI18nStore}
+      sourceOnly={!loaded}
+      i18nStore={i18nStore}
     >
       {!nested && whenOutermost}
       {loaded ? children : fallback}

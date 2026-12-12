@@ -19,6 +19,7 @@ const storeMocks = vi.hoisted(() => ({
 
 vi.mock('react', () => reactMocks);
 vi.mock('../../i18n-store/useI18nStore', () => ({
+  SOURCE_ONLY: {},
   useI18nStore: () => ({
     subscribeToTranslate: storeMocks.subscribeToTranslate,
     getTranslateSnapshot: storeMocks.getTranslateSnapshot,
@@ -32,9 +33,7 @@ vi.mock('gt-i18n/internal', async (importOriginal) => {
   const actual = await importOriginal<typeof import('gt-i18n/internal')>();
   return {
     ...actual,
-    getI18nConfig: () => ({
-      isDevHotReloadEnabled: () => storeMocks.devHotReload,
-    }),
+    isDevHotReloadEnabled: () => storeMocks.devHotReload,
   };
 });
 
@@ -42,7 +41,7 @@ const originalNodeEnv = process.env.NODE_ENV;
 const lookup: TranslateLookup = {
   locale: 'fr',
   content: 'Hello',
-  options: { $format: 'JSX' },
+  options: { $format: 'JSX', $_hash: 'hello' },
 };
 
 describe('useTranslate', () => {
@@ -59,22 +58,20 @@ describe('useTranslate', () => {
 
   it('reads the snapshot without subscribing via useSyncExternalStore in production', async () => {
     process.env.NODE_ENV = 'production';
-    const { useTranslate } = await import('../external-store');
+    const { useLookup } = await import('../lookup');
 
-    expect(useTranslate(lookup)).toBe('Bonjour');
+    storeMocks.translationsSnapshot = { fr: { hello: 'Bonjour' } };
+    expect(useLookup(lookup)).toBe('Bonjour');
     expect(reactMocks.useSyncExternalStore).not.toHaveBeenCalled();
     expect(storeMocks.subscribeToTranslate).not.toHaveBeenCalled();
-    expect(storeMocks.getTranslateSnapshot).toHaveBeenCalledWith(
-      lookup,
-      storeMocks.translationsSnapshot
-    );
+    expect(storeMocks.getTranslateSnapshot).not.toHaveBeenCalled();
   });
 
   it('skips lookup in production when lookup is undefined', async () => {
     process.env.NODE_ENV = 'production';
-    const { useTranslate } = await import('../external-store');
+    const { useLookup } = await import('../lookup');
 
-    expect(useTranslate(undefined)).toBeUndefined();
+    expect(useLookup(undefined)).toBeUndefined();
     expect(reactMocks.useSyncExternalStore).not.toHaveBeenCalled();
     expect(storeMocks.getTranslateSnapshot).not.toHaveBeenCalled();
   });

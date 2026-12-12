@@ -1,16 +1,20 @@
 // @vitest-environment jsdom
-import { act, StrictMode, useState } from 'react';
+import { act, StrictMode, useEffect, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   getConditionStore,
   getI18nConfig,
+  getGlobalTranslationsSnapshot,
+  getTranslationsSnapshot,
   initializeI18nConfig,
   isConditionStoreInitialized,
   setConditionStore,
+  updateGlobalTranslationsSnapshot,
 } from '@generaltranslation/react-core/pure';
 import { getLocale, onLocaleChange, setLocale as changeLocale } from 'gt-i18n';
 import { useLocale, useSetLocale } from '@generaltranslation/react-core/hooks';
+import { initializeGTSRAClient } from '../../setup/initializeGTSRAClient';
 import { getCookieValue } from '../../condition-store/cookies';
 import { BrowserGTProvider } from '../BrowserGTProvider';
 
@@ -334,5 +338,73 @@ describe('BrowserGTProvider server-provided conditions', () => {
     await render({ locale: 'de' });
     expect(conditions()).toBe('de');
     expect(cookie('locale')).toBe('de');
+  });
+});
+
+describe('BrowserGTProvider in production', () => {
+  let root: Root;
+
+  beforeEach(() => {
+    resetI18n();
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    initializeGTSRAClient({
+      defaultLocale: 'en',
+      locales: ['en', 'fr'],
+      cacheUrl: null,
+    });
+    root = createRoot(document.createElement('div'));
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    const registry = Reflect.get(globalThis, '__generaltranslation');
+    Reflect.deleteProperty(registry.reactCore, 'translationsSnapshot');
+    Reflect.deleteProperty(registry.reactCore, 'translationsSnapshotLoader');
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    resetI18n();
+  });
+
+  it("publishes the server's translations before child effects read them", async () => {
+    const translations = { fr: { hash: 'Sauver' } };
+    const read = vi.fn();
+    function Reader() {
+      useEffect(() => {
+        read(getGlobalTranslationsSnapshot());
+      }, []);
+      return null;
+    }
+
+    await act(async () => {
+      root.render(
+        <BrowserGTProvider locale='fr' translations={translations}>
+          <Reader />
+        </BrowserGTProvider>
+      );
+    });
+
+    expect(read).toHaveBeenCalledWith(translations);
+    const snapshot = await getTranslationsSnapshot('fr');
+    expect(snapshot).toEqual(translations);
+    expect(snapshot.fr).not.toBe(translations.fr);
+  });
+
+  it("leaves out a prerendered shell's translations", async () => {
+    updateGlobalTranslationsSnapshot({ fr: { hash: 'Enregistrer' } });
+
+    await act(async () => {
+      root.render(
+        <BrowserGTProvider
+          locale='fr'
+          _syncConditions={false}
+          translations={{ fr: { hash: 'Sauver' } }}
+        />
+      );
+    });
+
+    await expect(getTranslationsSnapshot('fr')).resolves.toEqual({
+      fr: { hash: 'Enregistrer' },
+    });
   });
 });

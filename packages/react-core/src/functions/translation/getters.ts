@@ -4,8 +4,13 @@ import {
   createGT,
   createMessages,
   loadCreateGTParams,
+  lookupSource,
   type CreateGTParams,
 } from 'gt-i18n/internal';
+import { loadGlobalTranslationsSnapshot } from '../../translations-snapshot/loadGlobalTranslationsSnapshot';
+import { lookupGlobalSnapshotTranslation } from '../../translations-snapshot/lookupGlobalSnapshotTranslation';
+import { isTranslationsSnapshotLoaderInitialized } from '../../translations-snapshot/singleton-operations';
+import { getI18nConfig } from '../../setup/i18nConfig';
 import {
   getConditionStore,
   isConditionStoreInitialized,
@@ -26,9 +31,19 @@ async function loadParams(
   if (!isConditionStoreInitialized()) {
     throw new Error(createNoConditionStoreError(name));
   }
-  return loadCreateGTParams({
-    locale: getConditionStore().getLocale(),
-  });
+  const locale = getConditionStore().getLocale();
+  if (
+    process.env.NODE_ENV === 'production' &&
+    isTranslationsSnapshotLoaderInitialized()
+  ) {
+    const getLocale = () => locale;
+    if (locale === getI18nConfig().getDefaultLocale()) {
+      return { getLocale, lookupTranslation: lookupSource };
+    }
+    await loadGlobalTranslationsSnapshot(locale);
+    return { getLocale, lookupTranslation: lookupGlobalSnapshotTranslation };
+  }
+  return loadCreateGTParams({ locale });
 }
 
 /**

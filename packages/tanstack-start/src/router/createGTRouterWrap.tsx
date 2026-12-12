@@ -4,19 +4,20 @@ import {
   type ComponentType,
   type ReactNode,
 } from 'react';
-import { getTranslationsSnapshot } from '@generaltranslation/react-core/pure';
+import type { TranslationsSnapshot } from '@generaltranslation/react-core/pure';
 import type { ConditionStoreInterface } from 'gt-i18n/internal';
 import type { GTRouterState } from './types';
 
 export type GTConditionSource = Pick<ConditionStoreInterface, 'getLocale'>;
 
 export async function readGTRouterState(
-  conditionStore: GTConditionSource
+  conditionStore: GTConditionSource,
+  loadTranslations: (locale: string) => Promise<TranslationsSnapshot>
 ): Promise<GTRouterState> {
   const locale = conditionStore.getLocale();
   return {
     locale,
-    translations: await getTranslationsSnapshot(locale),
+    translations: await loadTranslations(locale),
   };
 }
 

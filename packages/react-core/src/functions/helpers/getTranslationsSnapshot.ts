@@ -1,10 +1,15 @@
-import { Hash, LocaleKey } from 'gt-i18n/internal';
-import type { Content } from '@generaltranslation/format';
+import { copyJson, type LocaleKey } from 'gt-i18n/internal';
 import {
   createDiagnosticMessage,
   formatDiagnosticErrorDetails,
 } from 'generaltranslation/diagnostics';
 import { getReactI18nCache } from '../../i18n-cache/singleton-operations';
+import {
+  getGlobalTranslationsSnapshot,
+  isTranslationsSnapshotLoaderInitialized,
+  type TranslationsSnapshot,
+} from '../../translations-snapshot/singleton-operations';
+import { loadGlobalTranslationsSnapshot } from '../../translations-snapshot/loadGlobalTranslationsSnapshot';
 
 /**
  * Serializable cached translations for provider hydration; a failed load
@@ -13,7 +18,16 @@ import { getReactI18nCache } from '../../i18n-cache/singleton-operations';
  */
 export async function getTranslationsSnapshot(
   locale: LocaleKey
-): Promise<Record<LocaleKey, Record<Hash, Content>>> {
+): Promise<TranslationsSnapshot> {
+  // Production browser clients create no cache.
+  if (
+    process.env.NODE_ENV === 'production' &&
+    isTranslationsSnapshotLoaderInitialized()
+  ) {
+    await loadGlobalTranslationsSnapshot(locale);
+    const loaded = getGlobalTranslationsSnapshot()[locale];
+    return loaded ? { [locale]: copyJson(loaded) } : {};
+  }
   const i18nCache = getReactI18nCache();
   try {
     return { [locale]: await i18nCache.loadTranslations(locale) };

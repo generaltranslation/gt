@@ -103,7 +103,7 @@ Turbo tasks: `build`, `test`, `lint`, `lint:fix`, `format`, `format:fix`, `trans
 
 ### Library tree shaking
 
-- Guard development-only work, including diagnostic construction, with a direct comparison such as `if (process.env.NODE_ENV !== 'production') { … }`. Keep the comparison literal and first: a consumer's bundler can drop the branch but may keep helpers referenced after an early return. For hooks, select the whole implementation at module scope (`packages/react-core/src/hooks/external-store.ts`).
+- Guard development-only work, including diagnostic construction, with a direct comparison such as `if (process.env.NODE_ENV !== 'production') { … }`. Keep the comparison literal and first: a consumer's bundler can drop the branch but may keep helpers referenced after an early return. For hooks, select the whole implementation at module scope (`packages/react-core/src/hooks/lookup.ts`).
 - A module's `sideEffects: false` does not make calls within it pure. Defer optional work to its caller. For a top-level factory such as `forwardRef`, use `/* @__PURE__ */` only when dropping the call cannot change observable behavior.
 - Check a minimal import from the built browser ESM entry. Keep byte budgets in `.size-limit.cjs`. When a dependency must be absent, check which inputs contribute bytes to the consumer bundle (`packages/react/src/__tests__/react-package.test.ts`), not names in minified text.
 

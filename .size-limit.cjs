@@ -146,13 +146,11 @@ module.exports = [
 
   react('gt-react (client)', 'index.client', '55 kB'),
   react('gt-react { msg }', 'index.client', '7.5 kB', { import: '{ msg }' }),
-  // Apps that only call useGT(), with the API client their bundler splits out:
-  // sized close, so a runtime they never call fails them. The first reloads to
-  // change locale, the second changes it in place under a provider.
+  // Keep the runtime cache out of both the reload-on-switch SPA and the in-place provider.
   entry(
     'gt-react/spa { initializeGTSPA } + gt-react { useGT }',
     ['packages/react/dist/spa.mjs', 'packages/react/dist/index.client.mjs'],
-    '29.3 kB',
+    '19 kB',
     {
       ignore: reactPeerIgnore,
       import: {
@@ -161,7 +159,7 @@ module.exports = [
       },
     }
   ),
-  react('gt-react { GTProvider, useGT }', 'index.client', '26.7 kB', {
+  react('gt-react { GTProvider, useGT }', 'index.client', '19.5 kB', {
     import: '{ GTProvider, useGT }',
   }),
   reactNode('gt-react (rsc)', 'index.rsc'),
