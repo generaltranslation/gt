@@ -4,7 +4,7 @@ title: Quickstart
 description: Check that your CLI supports migration and choose how to carry existing translations into v12.
 related:
   links:
-    - /docs/cli/v12/guides/migrating-translations
+    - /docs/cli/v12/guides/migration-v12
 
 ---
 
@@ -25,11 +25,11 @@ Use a v12 build that lists `--dry-run` and `--local` under `gt migrate`. If you 
 
 ## Choose your inline message workflow [#workflow]
 
-[Convert your strings to tagged templates](/docs/cli/v12/guides/migrating-translations#syntax), then follow the instructions for the command you normally run.
+[Convert your strings to tagged templates](/docs/cli/v12/guides/migration-v12#syntax), then follow the instructions for the command you normally run.
 
 | Usual command | Run first |
 | --- | --- |
-| `gt translate` or `gt stage` | [`gt migrate` with platform credentials](/docs/cli/v12/guides/migrating-translations#platform) |
-| `gt generate` without the platform | [`gt migrate --local` on your files](/docs/cli/v12/guides/migrating-translations#local) |
+| `gt translate` or `gt stage` | [`gt migrate` with platform credentials](/docs/cli/v12/guides/migration-v12#platform) |
+| `gt generate` without the platform | [`gt migrate --local` on your files](/docs/cli/v12/guides/migration-v12#local) |
 
 **Only use `--local` if you do not use the platform.** It uploads nothing, so the platform could retranslate everything.
