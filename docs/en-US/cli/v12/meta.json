@@ -3,6 +3,7 @@
   "root": "version",
   "pages": [
     "./quickstart",
+    "./migration-v12",
     "./guides",
     "./reference"
   ]
