@@ -206,12 +206,19 @@ export class InlineCLI extends BaseCLI {
       requireConfig: true,
     });
 
+    const sourceFile = settings.files?.placeholderPaths.gt
+      ? resolveLocaleFiles(
+          settings.files.placeholderPaths,
+          settings.defaultLocale
+        ).gt
+      : undefined;
     const skippedFiles: string[] = [];
     const { updates, saveExtractionCache } = await aggregateInlineTranslations(
       initOptions,
       settings,
       this.getInlineLibrary(),
-      skippedFiles
+      skippedFiles,
+      sourceFile
     );
     // A file that could not be parsed may hold the messages this run did not find, so nothing saved is removed.
     const keepSaved = skippedFiles.length > 0 && !initOptions.ignoreErrors;
@@ -239,15 +246,10 @@ export class InlineCLI extends BaseCLI {
 
     // Save source file if files.json is provided
     if (settings.files && settings.files.placeholderPaths.gt) {
-      const translationFiles = resolveLocaleFiles(
-        settings.files.placeholderPaths,
-        settings.defaultLocale
-      );
-      if (!translationFiles.gt) {
+      if (!sourceFile) {
         logger.error(noFilesError);
         exitSync(1);
       }
-      const sourceFile = translationFiles.gt;
       // A set, since without [locale] in the output path every locale resolves to the source's file.
       const files = new Set([
         sourceFile,

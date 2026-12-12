@@ -550,6 +550,18 @@ describe('extraction cache', () => {
         false
       )
     ).toEqual({ write: false, requiresReview: true });
+    expect(
+      resolveExtractionCacheOptions(
+        { experimentalExtractionCache: true, dryRun: true },
+        settings,
+        true,
+        'en.json'
+      )
+    ).toEqual({
+      write: false,
+      requiresReview: true,
+      translationFile: 'en.json',
+    });
   });
 
   it('is off when the code around each message is extracted', async () => {
@@ -1807,4 +1819,135 @@ describe('the data format in the lock', () => {
       }
     );
   });
+});
+
+describe('the content gt generate reads from the translation file it wrote', () => {
+  const project = {
+    'gt.d.ts': fixture['gt.d.ts']!,
+    'tsconfig.json': tsconfig(),
+    'src/context.tsx': page(
+      "return t({ context: 'button', maxChars: 10 })`Save`;"
+    ),
+    'src/variables.tsx': page(
+      'return t`Hello, ${{ name }}!`;',
+      'declare const name: string;'
+    ),
+    'src/jsx.tsx': page('return <T>Click <b>here</b> now</T>;'),
+    'src/review.tsx': page('return <T requiresReview>Check this</T>;'),
+    'src/msg.ts': fixture['src/msg.ts']!,
+  };
+  const sourceFiles = Object.keys(project).filter((file) =>
+    file.startsWith('src/')
+  );
+
+  /** A run of `gt generate`, which writes its updates to en.json, and the text it writes. */
+  async function generate(cache?: ExtractionCacheOptions) {
+    const { result, scanned } = await run({ cache });
+    const text = JSON.stringify(
+      Object.fromEntries(
+        result.updates.map((update) => [update.metadata.hash, update.source])
+      ),
+      null,
+      2
+    );
+    return { result, scanned, text };
+  }
+
+  /** A cold run, then a run that writes the cache and en.json, then `edit`, then a warm run. */
+  async function expectWarmGenerate(
+    edit: (translationFile: string) => void,
+    expectedScans: string[]
+  ) {
+    const translationFile = path.resolve('en.json');
+    const cache = { write: true, translationFile };
+    const cold = await generate();
+    const first = await generate(cache);
+    expect(first.text).toBe(cold.text);
+    fs.writeFileSync(translationFile, first.text);
+    edit(translationFile);
+    const warm = await generate(cache);
+    expect(warm.scanned).toEqual([...expectedScans].sort());
+    expect(warm.text).toBe(cold.text);
+    expect(normalize(warm.result)).toEqual(normalize(cold.result));
+  }
+
+  const hashesOf = (file: string): string[] =>
+    JSON.parse(fs.readFileSync('gt-lock.json', 'utf8')).extractionCache.files[
+      file
+    ].entries.map((entry: string | { hash: string }) =>
+      typeof entry === 'string' ? entry : entry.hash
+    );
+
+  /** Rewrites the en.json values of the entries of `file`. */
+  const editEntries =
+    (file: string, change: (value: unknown) => unknown) =>
+    (translationFile: string) => {
+      const saved = JSON.parse(fs.readFileSync(translationFile, 'utf8'));
+      for (const hash of hashesOf(file)) {
+        const value = change(saved[hash]);
+        if (value === undefined) delete saved[hash];
+        else saved[hash] = value;
+      }
+      fs.writeFileSync(translationFile, JSON.stringify(saved));
+    };
+
+  /** Changes the first text in a value, which its hash covers. */
+  const changeText = (value: unknown): unknown => {
+    let changed = false;
+    return JSON.parse(JSON.stringify(value), (_key, item) => {
+      if (typeof item !== 'string' || changed || /^[a-z]$/.test(item)) {
+        return item;
+      }
+      changed = true;
+      return `${item} edited`;
+    });
+  };
+
+  it('rescans nothing and writes what a run without the cache writes', async () => {
+    await inProject(project, () => expectWarmGenerate(() => {}, []));
+  });
+
+  it.each<[string, string, (value: unknown) => unknown]>([
+    ['a message with context', 'src/context.tsx', changeText],
+    ['a message with variables', 'src/variables.tsx', changeText],
+    ['JSX', 'src/jsx.tsx', changeText],
+    [
+      'a JSX tag, which the hash does not cover',
+      'src/jsx.tsx',
+      (value) =>
+        JSON.parse(JSON.stringify(value).replace('"t":"b"', '"t":"i"')),
+    ],
+    ['JSX that requires review', 'src/review.tsx', changeText],
+    ['a msg() string', 'src/msg.ts', changeText],
+    ['a missing key', 'src/variables.tsx', () => undefined],
+  ])(
+    'rescans only the file of %s edited in en.json',
+    async (_name, file, change) => {
+      await inProject(project, () =>
+        expectWarmGenerate(editEntries(file, change), [file])
+      );
+    }
+  );
+
+  it('rescans a file whose metadata in gt-lock.json no longer gives the hash of its content', async () => {
+    await inProject(project, () =>
+      expectWarmGenerate(() => {
+        const lock = JSON.parse(fs.readFileSync('gt-lock.json', 'utf8'));
+        const [entry] = lock.extractionCache.files['src/context.tsx'].entries;
+        entry.metadata.context = 'menu';
+        fs.writeFileSync('gt-lock.json', JSON.stringify(lock));
+      }, ['src/context.tsx'])
+    );
+  });
+
+  it.each<[string, (translationFile: string) => void]>([
+    ['missing', (file) => fs.rmSync(file)],
+    ['unparsable', (file) => fs.writeFileSync(file, '{')],
+    ['not an object', (file) => fs.writeFileSync(file, '[]')],
+  ])(
+    'rescans every file with entries when en.json is %s',
+    async (_name, edit) => {
+      await inProject(project, () => expectWarmGenerate(edit, sourceFiles));
+    }
+  );
 });
