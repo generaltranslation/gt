@@ -439,6 +439,46 @@ description: A test
       7,
       'Reports a related link at its own frontmatter line'
     );
+    const root = join(TEST_DIR, 'docs', 'en-US');
+    const react = join(root, '(frameworks)', 'react');
+    for (const version of ['v11', 'v12']) {
+      const dir = join(react, version);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, 'meta.json'),
+        JSON.stringify({ root: 'version', pages: ['./overview'] })
+      );
+      writeFileSync(join(dir, 'overview.mdx'), '# Overview');
+    }
+    writeFileSync(join(root, 'versions.json'), JSON.stringify({ stable: 11 }));
+    writeFileSync(
+      join(react, 'v12', 'links.mdx'),
+      [
+        '[same](/docs/react/v12/overview)',
+        '[other](/es/docs/react/v11/overview)',
+        '[floating](/docs/react/overview)',
+        '[index](/docs/react/v12/llms.txt)',
+      ].join('\n')
+    );
+    writeFileSync(
+      join(root, 'hub.mdx'),
+      [
+        '[stable](/docs/react/overview)',
+        '[pinned](/docs/react/v11/overview)',
+        '[preview](/es/docs/react/v12/overview)',
+      ].join('\n')
+    );
+    assertEqual(
+      validateContent(TEST_DIR)
+        .errors.filter(
+          (e) => e.file.endsWith('links.mdx') || e.file.endsWith('hub.mdx')
+        )
+        .map((e) => e.link)
+        .sort()
+        .join(','),
+      '/docs/react/overview,/docs/react/v11/overview,/es/docs/react/v11/overview,/es/docs/react/v12/overview',
+      'route groups do not change stable aliases or version pins'
+    );
   } finally {
     cleanupTestFixtures();
   }

@@ -2,6 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve, sep, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
+import { isRecord, isStringArray } from './json.ts';
+import { docsVersions } from './versions.ts';
 
 const DOCS_ROOT = resolve(import.meta.dirname, '..', 'en-US');
 
@@ -25,10 +27,6 @@ export type StructureFinding = Readonly<{
   message: string;
 }>;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function metadataDirectory(metaPath: string): string {
   const directory = posix.dirname(metaPath);
   return directory === '.' ? '' : directory;
@@ -42,18 +40,6 @@ function resolveEntryBase(metaPath: string, entry: string): string {
   return posix.normalize(
     posix.join(metadataDirectory(metaPath), entry.slice(2))
   );
-}
-
-function getPages(
-  meta: Record<string, unknown>
-): readonly string[] | undefined {
-  if (
-    !Array.isArray(meta.pages) ||
-    !meta.pages.every((page) => typeof page === 'string')
-  ) {
-    return undefined;
-  }
-  return meta.pages;
 }
 
 // The site rejects a page whose frontmatter does not parse or lacks a title.
@@ -131,6 +117,16 @@ export function validateDocsStructure(
     findings.push({ file, message });
   }
 
+  let versions: ReturnType<typeof docsVersions>;
+  try {
+    versions = docsVersions(files.get('versions.json') ?? '{}', metaPaths);
+  } catch (error) {
+    addFinding(
+      'versions.json',
+      error instanceof Error ? error.message : String(error)
+    );
+    return findings;
+  }
   for (const metaPath of metaPaths) {
     let parsed: unknown;
     try {
@@ -167,8 +163,21 @@ export function validateDocsStructure(
     if (parsed.icon !== undefined && typeof parsed.icon !== 'string') {
       addFinding(metaPath, 'Metadata icon must be a string.');
     }
-    if (parsed.root !== undefined && typeof parsed.root !== 'boolean') {
-      addFinding(metaPath, 'Metadata root must be a boolean.');
+    const directory = metadataDirectory(metaPath);
+    if (versions.roots.has(directory)) {
+      if (parsed.root !== 'version')
+        addFinding(metaPath, 'SDK version folders must have root "version".');
+    } else if (parsed.root !== undefined && typeof parsed.root !== 'boolean') {
+      addFinding(
+        metaPath,
+        'Only SDK folders named v<major> may use root "version".'
+      );
+    }
+    if (versions.sections.has(directory)) {
+      for (const child of findImmediateNavigableChildren(files, metaPath)) {
+        if (!versions.roots.has(posix.join(directory, child)))
+          addFinding(metaPath, `Expected a version folder, found: ${child}.`);
+      }
     }
     if (
       parsed.defaultOpen !== undefined &&
@@ -177,12 +186,25 @@ export function validateDocsStructure(
       addFinding(metaPath, 'Metadata defaultOpen must be a boolean.');
     }
 
-    const pages = getPages(parsed);
-    if (!pages) {
+    const pages = parsed.pages;
+    if (!isStringArray(pages)) {
       addFinding(metaPath, 'Metadata pages must be an array of strings.');
       continue;
     }
 
+    if (
+      parsed.root === 'version' &&
+      !pages.some(
+        (page) =>
+          page.startsWith('./') &&
+          files.has(resolveEntryBase(metaPath, page) + '.mdx')
+      )
+    ) {
+      addFinding(
+        metaPath,
+        'Version navigation needs a direct entry page for the version switcher.'
+      );
+    }
     const seenPages = new Set<string>();
     for (const page of pages) {
       if (seenPages.has(page)) {

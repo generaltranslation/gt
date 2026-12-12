@@ -1,0 +1,126 @@
+---
+
+title: derive
+description: Mark finite content variants inside a string translation for extraction. API reference for derive.
+
+---
+
+The `derive` function allows static function calls or variable expressions inside a string translation. It is the string equivalent of the [`<Derive>`](/docs/react/v11/reference/components/derive) component, useful for reusable code, internationalizing fragmented sentences, and preserving word agreement.
+
+*Available in `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native`.*
+
+## Overview [#overview]
+
+Wrap a function call or expression whose result varies. The CLI resolves every possible outcome and creates a translation entry for each. Get the `gt` function by calling [`useGT`](/docs/react/v11/reference/hooks/use-gt) inside the component.
+
+```tsx
+import { useGT, derive } from 'gt-react';
+
+const getDisplayName = (condition) => (condition ? 'User' : 'Admin');
+
+function Greeting({ condition }) {
+  const gt = useGT();
+  const message = gt(`${derive(getDisplayName(condition))} says hello.`);
+  return <p>{message}</p>;
+}
+// Creates two entries:
+// "User says hello."  -> "Usuario dice hola."
+// "Admin says hello." -> "Administrador dice hola."
+```
+
+*Note: `derive` creates a separate translation entry for each possible outcome, which can significantly increase the number of translations. Use it judiciously, and prefer ICU select statements when the multiplication factor becomes excessive.*
+
+## How it works [#how-it-works]
+
+- **Build-time analysis.** The CLI analyzes the wrapped expression, determines all possible static return values, and creates a separate translation entry for each. This preserves word agreement, conjugation, and word order across languages.
+- **Unchanged at runtime.** `derive` returns its argument unchanged at runtime; the derivation only affects extraction. Run [`gt validate`](/docs/cli/v11/reference/commands/validate) after adding or changing `derive` calls to confirm the CLI can resolve each expression.
+- **Static requirement.** Only content known at build time can be derived. Wrap any dynamic content with [`declareVar`](/docs/react/v11/reference/functions/declare-var).
+- **Performance.** Like [`<Derive>`](/docs/react/v11/reference/components/derive), multiple `derive` calls in one string multiply the total entries.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`content`](#content) | A static expression that returns translatable content. | `string \| boolean \| number \| null \| undefined` | No | — |
+
+### `content` [#content]
+
+**Type** `string | boolean | number | null | undefined` · **Required**
+
+A static function call or expression whose possible outcomes are analyzable at build time.
+
+## Returns [#returns]
+
+**Type** `string | boolean | number | null | undefined`
+
+Returns the same value passed as `content`.
+
+## Examples [#examples]
+
+*Examples import from `gt-react`; import from your framework's package instead.*
+
+```tsx title="FragmentedSentence.tsx"
+import { derive, useGT } from 'gt-react';
+
+function getSubject(gender) {
+  return gender === 'male' ? 'boy' : 'girl';
+}
+
+function Component({ gender }) {
+  const gt = useGT();
+  const translation = gt(`The ${derive(getSubject(gender))} is playing.`);
+  return <p>{translation}</p>;
+}
+// "The boy is playing"  -> "El niño está jugando"
+// "The girl is playing" -> "La niña está jugando"
+```
+
+```tsx title="WithVariables.tsx"
+import { derive, declareVar, useGT } from 'gt-react';
+
+function getGreeting(name) {
+  return name ? `Hello, ${declareVar(name)}` : 'Hello, stranger';
+}
+
+function Component({ name }) {
+  const gt = useGT();
+  const translation = gt(`${derive(getGreeting(name))}! How are you?`);
+  return <p>{translation}</p>;
+}
+```
+
+```tsx title="ComplexFunction.tsx"
+import { derive, useGT } from 'gt-react';
+
+function getStatusMessage(status, priority) {
+  if (status === 'complete') {
+    return priority === 'high' ? 'Urgent task completed' : 'Task completed';
+  } else if (status === 'pending') {
+    return priority === 'high' ? 'Urgent task pending' : 'Task pending';
+  }
+  return 'Task status unknown';
+}
+
+function Component({ status, priority }) {
+  const gt = useGT();
+  const message = gt(`${derive(getStatusMessage(status, priority))}.`);
+  return <p>{message}</p>;
+}
+```
+
+```tsx title="InlineExpression.tsx"
+import { derive, useGT } from 'gt-react';
+
+function Component({ gender }) {
+  const gt = useGT();
+  const message = gt(`The ${derive(gender === 'male' ? 'boy' : 'girl')} is playing.`);
+  return <p>{message}</p>;
+}
+```
+
+## Notes [#notes]
+
+- Use `derive` judiciously — it can exponentially increase translation entries.
+- All possible outcomes must be statically analyzable at build time.
+- Wrap dynamic values within derived functions in [`declareVar`](/docs/react/v11/reference/functions/declare-var).
+- For the JSX form, see the [`<Derive>`](/docs/react/v11/reference/components/derive) component.

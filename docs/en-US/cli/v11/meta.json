@@ -1,0 +1,10 @@
+{
+  "title": "v11",
+  "description": "gt 2.x",
+  "root": "version",
+  "pages": [
+    "./quickstart",
+    "./guides",
+    "./reference"
+  ]
+}

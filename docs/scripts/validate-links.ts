@@ -23,6 +23,8 @@ import { mdxjs } from 'micromark-extension-mdxjs';
 import { visit } from 'unist-util-visit';
 import GithubSlugger from 'github-slugger';
 import { LineCounter, isScalar, isSeq, parseDocument } from 'yaml';
+import { isRecord, isStringArray } from './json.ts';
+import { docsVersions } from './versions.ts';
 
 // ─── Configuration ──────────────────────────────────────────────────────────
 
@@ -149,7 +151,7 @@ export function filePathToUrlPath(relPath: string): string {
 
   // Remove locale segment (second segment for docs/, first-level for blog/devlog)
   // Pattern: docs/en-US/... or blog/en-US/...
-  if (segments.length >= 2 && LOCALE_PATTERN.test(segments[1])) {
+  if (segments[1] && LOCALE_PATTERN.test(segments[1])) {
     segments.splice(1, 1);
   }
 
@@ -187,7 +189,7 @@ export function extractHeadings(content: string): Set<string> {
   const addHeading = (headingText: string): void => {
     // Check for custom ID: ## Heading text [#custom-id]
     const customIdMatch = headingText.match(/\[#([^\]]+)\]\s*$/);
-    if (customIdMatch) {
+    if (customIdMatch?.[1]) {
       headings.add(customIdMatch[1]);
       // Also add the github-slugged version of the full text (some links might use it)
       headings.add(slugger.slug(headingText.replace(/\s*\[#[^\]]+\]\s*$/, '')));
@@ -197,8 +199,12 @@ export function extractHeadings(content: string): Set<string> {
   };
 
   // Headings inside code examples are code nodes, so they are not anchors.
-  visit(parseBody(content), 'heading', (node: any) => {
-    addHeading(collectText(node).trim());
+  visit(parseBody(content), 'heading', (node) => {
+    let text = '';
+    visit(node, ['text', 'inlineCode'] as const, (child) => {
+      text += child.value;
+    });
+    addHeading(text.trim());
   });
 
   return headings;
@@ -210,19 +216,6 @@ function parseBody(content: string) {
     extensions: [mdxjs()],
     mdastExtensions: [mdxFromMarkdown()],
   });
-}
-
-/**
- * Recursively collect plain text from an AST node.
- */
-function collectText(node: any): string {
-  if (node.type === 'text' || node.type === 'inlineCode') {
-    return node.value || '';
-  }
-  if (node.children) {
-    return node.children.map(collectText).join('');
-  }
-  return '';
 }
 
 /**
@@ -247,6 +240,10 @@ function buildFileIndex(root: string): FileIndex {
         parseError = error instanceof Error ? error.message : String(error);
       }
 
+      if (fileIndex.has(urlPath))
+        throw new Error(
+          `Duplicate route ${urlPath}: ${fileIndex.get(urlPath)?.relPath} and ${relPath}`
+        );
       fileIndex.set(urlPath, { absPath, relPath, headings, parseError });
 
       if (VERBOSE) {
@@ -316,9 +313,8 @@ function extractLinks(content: string): ExtractedLink[] {
   const tree = parseBody(content);
 
   // Markdown links, inline or by reference: [text](url), and [label]: url
-  visit(tree, ['link', 'definition'], (node: any) => {
-    const href: string = node.url || '';
-    const link = normalizeInternalLink(href);
+  visit(tree, ['link', 'definition'] as const, (node) => {
+    const link = normalizeInternalLink(node.url);
     if (link) {
       links.push({
         link,
@@ -329,8 +325,8 @@ function extractLinks(content: string): ExtractedLink[] {
   });
 
   // JSX href attributes (e.g. <a href="/..."> or <Card href="/...">) in the rendered body; code examples are code nodes, not elements.
-  visit(tree, ['mdxJsxFlowElement', 'mdxJsxTextElement'], (node: any) => {
-    for (const attribute of node.attributes ?? []) {
+  visit(tree, ['mdxJsxFlowElement', 'mdxJsxTextElement'] as const, (node) => {
+    for (const attribute of node.attributes) {
       if (
         attribute.type !== 'mdxJsxAttribute' ||
         attribute.name !== 'href' ||
@@ -381,17 +377,18 @@ function extractRelatedLinks(content: string): ExtractedLink[] {
 function extractSidebarLinks(content: string): ExtractedLink[] {
   let pages: unknown;
   try {
-    pages = JSON.parse(content)?.pages;
+    const meta: unknown = JSON.parse(content);
+    if (!isRecord(meta)) return [];
+    pages = meta.pages;
   } catch {
     // validate-docs-structure reports a meta.json that is not valid JSON.
     return [];
   }
-  if (!Array.isArray(pages)) return [];
+  if (!isStringArray(pages)) return [];
 
   const lines = content.split('\n');
   return pages.flatMap((page) => {
-    const href =
-      typeof page === 'string' ? /\]\((.+)\)$/.exec(page)?.[1] : undefined;
+    const href = /\]\((.+)\)$/.exec(page)?.[1];
     if (href === undefined) return [];
     const internal = normalizeInternalLink(href);
     // A sidebar may link to another site; anything else has to be a path on this one.
@@ -409,27 +406,10 @@ function extractSidebarLinks(content: string): ExtractedLink[] {
  */
 export function stripLocale(urlPath: string): string {
   const segments = urlPath.split('/').filter(Boolean);
-  if (segments.length >= 1 && LOCALE_PATTERN.test(segments[0])) {
+  if (segments[0] && LOCALE_PATTERN.test(segments[0])) {
     return '/' + segments.slice(1).join('/');
   }
   return urlPath;
-}
-
-/**
- * Resolve a link to a file in the index.
- * Tries the path as-is, then with locale stripped.
- * Returns the FileInfo if found, or null.
- */
-function resolveLink(urlPath: string, fileIndex: FileIndex): FileInfo | null {
-  // Direct match
-  if (fileIndex.has(urlPath)) return fileIndex.get(urlPath)!;
-
-  // Try stripping locale prefix
-  const stripped = stripLocale(urlPath);
-  if (stripped !== urlPath && fileIndex.has(stripped))
-    return fileIndex.get(stripped)!;
-
-  return null;
 }
 
 /**
@@ -439,9 +419,17 @@ function validateLinks(
   relPath: string,
   links: ExtractedLink[],
   fileIndex: FileIndex,
+  versions: ReturnType<typeof docsVersions> | undefined,
   currentFile?: FileInfo
 ): LinkError[] {
   const errors: LinkError[] = [];
+  const source = filePathToUrlPath(relPath).slice('/docs/'.length);
+  const sourceRoot =
+    versions &&
+    [...versions.roots].find(
+      (root) => source.startsWith(root + '/') || source === root
+    );
+  const version = sourceRoot?.split('/').at(-1);
 
   for (const { link, line, column } of links) {
     // Split into path and fragment
@@ -479,6 +467,37 @@ function validateLinks(
       });
       continue;
     }
+    let targetPath = stripLocale(pathPart);
+    const section =
+      versions &&
+      [...versions.sections].find(
+        (s) =>
+          targetPath === '/docs/' + s ||
+          targetPath.startsWith('/docs/' + s + '/')
+      );
+    if (versions && section) {
+      const prefix = '/docs/' + section;
+      const suffix = targetPath.slice(prefix.length);
+      const id = suffix.split('/')[1];
+      const pinned = id && versions.roots.has(section + '/' + id);
+      if (version ? version !== id : pinned) {
+        errors.push({
+          file: relPath,
+          line,
+          column,
+          link,
+          reason: version
+            ? `SDK links from ${version} must target the same version.`
+            : 'Shared pages must use an unversioned link to the stable version.',
+        });
+        continue;
+      }
+      if (pinned) {
+        if (suffix === '/' + id + '/llms.txt') continue;
+      } else if (!isGeneratedMachineRoute(pathPart)) {
+        targetPath = prefix + '/' + versions.stable + suffix;
+      }
+    }
     if (isGeneratedMachineRoute(pathPart)) continue;
     if (isMachineRouteCandidate(pathPart)) {
       errors.push({
@@ -493,7 +512,7 @@ function validateLinks(
     if (isGeneratedDocPage(pathPart)) continue;
 
     // Resolve the path
-    const target = resolveLink(pathPart, fileIndex);
+    const target = fileIndex.get(targetPath);
     if (!target) {
       // Check if it's a known non-MDX route (e.g. /pricing, /dashboard)
       // We only validate links that point into our content dirs
@@ -538,6 +557,19 @@ export function validateContent(root: string): {
   errors: LinkError[];
 } {
   const fileIndex = buildFileIndex(root);
+  const docs = join(root, 'docs/en-US');
+  const config = join(docs, 'versions.json');
+  const metadata = findFiles(docs, (name) => name === 'meta.json');
+  const versions = existsSync(config)
+    ? docsVersions(
+        readFileSync(config, 'utf8'),
+        metadata.map((path) =>
+          filePathToUrlPath(relative(root, path).split(sep).join('/')).slice(
+            '/docs/'.length
+          )
+        )
+      )
+    : undefined;
   const errors = [...fileIndex.values()].flatMap((info) => {
     if (info.parseError !== undefined) {
       return [
@@ -551,16 +583,13 @@ export function validateContent(root: string): {
       ];
     }
     const links = extractLinks(readFileSync(info.absPath, 'utf-8'));
-    return validateLinks(info.relPath, links, fileIndex, info);
+    return validateLinks(info.relPath, links, fileIndex, versions, info);
   });
 
-  for (const dir of CONTENT_DIRS) {
-    const isMeta = (name: string) => name === 'meta.json';
-    for (const absPath of findFiles(join(root, dir), isMeta)) {
-      const relPath = relative(root, absPath).split(sep).join('/');
-      const links = extractSidebarLinks(readFileSync(absPath, 'utf-8'));
-      errors.push(...validateLinks(relPath, links, fileIndex));
-    }
+  for (const absPath of metadata) {
+    const relPath = relative(root, absPath).split(sep).join('/');
+    const links = extractSidebarLinks(readFileSync(absPath, 'utf-8'));
+    errors.push(...validateLinks(relPath, links, fileIndex, versions));
   }
   return { fileCount: fileIndex.size, errors };
 }

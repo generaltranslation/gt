@@ -2,8 +2,6 @@
   "title": "Paraglide JS",
   "description": "Translate Paraglide JS message files and keep them updated in CI.",
   "pages": [
-    "./quickstart",
-    "./guides",
-    "./reference"
+    "./v11"
   ]
 }

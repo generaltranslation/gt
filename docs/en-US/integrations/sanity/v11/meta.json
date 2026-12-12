@@ -1,0 +1,10 @@
+{
+  "title": "v11",
+  "description": "gt-sanity 4.x",
+  "root": "version",
+  "pages": [
+    "./quickstart",
+    "./guides",
+    "./reference"
+  ]
+}
