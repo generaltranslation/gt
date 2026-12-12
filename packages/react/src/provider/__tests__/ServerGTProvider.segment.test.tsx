@@ -177,6 +177,35 @@ describe('a hydrated provider', () => {
     await act(async () => root.unmount());
   });
 
+  it('gives a click handler a translation it requests at runtime from the shared cache', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    initialize({ projectId: 'project', devApiKey: 'dev-key' });
+    const onClick = vi.fn();
+    const Button = ({ message }: { message: string }) => {
+      const t = useGT();
+      return <button onClick={() => onClick(t(message))} />;
+    };
+    const page = (P: typeof BrowserGTProvider) => (
+      <P locale='fr' translations={{ fr: {} }}>
+        <P locale='fr' translations={{ fr: { [hash('One')]: 'Un' } }} />
+        <Message source='One' />
+        <Button message='One' />
+      </P>
+    );
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    container.innerHTML = renderToString(page(ServerGTProvider));
+
+    const root = await act(async () =>
+      hydrateRoot(container, page(BrowserGTProvider))
+    );
+    expect(container.textContent).toBe('Un');
+    await act(async () => container.querySelector('button')!.click());
+    expect(onClick).toHaveBeenCalledWith('Un');
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
   it('keeps the server HTML of a suspended child when its parent already has the translation', async () => {
     vi.stubEnv('NODE_ENV', 'development');
     initialize({ projectId: 'project', devApiKey: 'dev-key' });

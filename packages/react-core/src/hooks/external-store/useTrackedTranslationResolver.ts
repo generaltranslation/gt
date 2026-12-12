@@ -80,6 +80,10 @@ export function useTrackedTranslationResolver(
       ![...trackedKeysRef.current!].some(i18nStore.readsDifferentSnapshots),
     () => devHotReloadEnabled
   );
+  const committedRef = useRef(false);
+  useEffect(() => {
+    committedRef.current = true;
+  }, []);
 
   // (optimization) Pre-subscribe to compiler-injected lookups
   usePreloadCompilerLookups(messages, trackedKeysRef, locale, shouldTranslate);
@@ -107,9 +111,10 @@ export function useTrackedTranslationResolver(
       }
 
       // Resolve the translation from the store
-      const translation = hydrating
-        ? i18nStore.getServerTranslateSnapshot(lookup, translationsSnapshot)
-        : i18nStore.getTranslateSnapshot(lookup, translationsSnapshot);
+      const translation =
+        hydrating && !committedRef.current
+          ? i18nStore.getServerTranslateSnapshot(lookup, translationsSnapshot)
+          : i18nStore.getTranslateSnapshot(lookup, translationsSnapshot);
 
       // Trigger a hot reload if the translation is not found
       if (translation == null && devHotReloadEnabled) {
