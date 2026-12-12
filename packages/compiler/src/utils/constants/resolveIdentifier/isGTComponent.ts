@@ -20,6 +20,26 @@ const USER_VARIABLE_COMPONENT_NAMES: ReadonlySet<string> = new Set([
 export function resolveFirstArgGTName(
   firstArgPath: NodePath<t.Expression>
 ): string | null {
+  if (firstArgPath.isMemberExpression()) {
+    const { object, property, computed } = firstArgPath.node;
+    if (computed || !t.isIdentifier(object) || !t.isIdentifier(property))
+      return null;
+    const binding = firstArgPath.scope.getBinding(object.name);
+    if (
+      !binding?.constant ||
+      !(
+        binding.path.isImportNamespaceSpecifier() ||
+        binding.path.isImportDefaultSpecifier()
+      )
+    )
+      return null;
+    const declaration = binding.path.parentPath;
+    return declaration.isImportDeclaration() &&
+      declaration.node.importKind !== 'type' &&
+      isGTImportSource(declaration.node.source.value)
+      ? property.name
+      : null;
+  }
   if (!firstArgPath.isIdentifier()) return null;
 
   const binding = firstArgPath.scope.getBinding(firstArgPath.node.name);

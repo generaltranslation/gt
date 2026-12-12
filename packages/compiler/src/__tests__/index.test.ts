@@ -1411,19 +1411,31 @@ describe('compiler-cli-parity source fixtures', () => {
   });
 });
 
-it.each(['import {T} from "gt-react";', 'const T=require("gt-react").T;'])(
-  'validates a translation root without insertion: %s',
-  async (declaration) => {
-    await expect(
-      transformWithPlugin(
-        {
-          compileTimeHash: true,
-          enableAutoJsxInjection: false,
-          disableBuildChecks: false,
-          precomputeMessages: false,
-        },
-        declaration + ' const page=<T {...props}>Book</T>;'
-      )
-    ).rejects.toThrow('Encountered invalid library usage');
-  }
-);
+it.each([
+  "const runtime = require('other');",
+  "const require = local; const runtime = require('react/jsx-runtime');",
+  "let runtime = require('react/jsx-runtime'); runtime = local;",
+])('ignores a non-React JSX runtime: %s', async (setup) => {
+  const source = `import {T} from 'gt-react'; ${setup} (0,runtime.jsx)(T,{...props,children:'Book'});`;
+  expect(
+    await transformWithPlugin({ compileTimeHash: true }, source)
+  ).toBeNull();
+});
+
+it.each([
+  'import {T} from "gt-react"; const page=<T {...props}>Book</T>;',
+  'const T=require("gt-react").T; const page=<T {...props}>Book</T>;',
+  'const {T}=require("gt-react"); const runtime=require("react/jsx-runtime"); (0,runtime.jsx)(T,{...props,children:"Book"});',
+])('validates a translation root without insertion: %s', async (source) => {
+  await expect(
+    transformWithPlugin(
+      {
+        compileTimeHash: true,
+        enableAutoJsxInjection: false,
+        disableBuildChecks: false,
+        precomputeMessages: false,
+      },
+      source
+    )
+  ).rejects.toThrow('Encountered invalid library usage');
+});

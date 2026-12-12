@@ -280,7 +280,7 @@ function constructJsxElement(
   const callExpr = callExprPath.node;
 
   // Validate that this is a jsx call
-  const jsxValidation = validateJsxCall(callExpr, state);
+  const jsxValidation = validateJsxCall(callExprPath, state);
   errors.push(...jsxValidation.map((msg) => dynamicContentError(msg)));
   if (jsxValidation.length > 0) {
     return { errors };

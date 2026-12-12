@@ -75,10 +75,27 @@ export function resolveGtExportFromBinding(
 
 export function resolveJsxTag(
   path: NodePath,
-  typeName: string | null | undefined,
+  name: t.JSXOpeningElement['name'],
   importAliases: Record<string, string>
 ): string | undefined {
-  if (!typeName) return undefined;
+  if (t.isJSXMemberExpression(name) && t.isJSXIdentifier(name.object)) {
+    const namespace = path.scope.getBinding(name.object.name)?.path;
+    if (!namespace?.isImportNamespaceSpecifier()) return undefined;
+    const declaration = namespace.parentPath;
+    return declaration.isImportDeclaration() &&
+      declaration.node.importKind !== 'type' &&
+      isGTImportSource(declaration.node.source.value, GT_LIBRARIES) &&
+      GT_TRANSLATION_FUNCS.includes(name.property.name)
+      ? name.property.name
+      : undefined;
+  }
+  if (
+    !t.isJSXIdentifier(name) ||
+    /^[a-z]/.test(name.name) ||
+    name.name.includes('-')
+  )
+    return undefined;
+  const typeName = name.name;
   const binding = path.scope.getBinding(typeName);
   if (!binding) {
     // Cross-file Derive extraction can see injected tags before Babel registers their imports.

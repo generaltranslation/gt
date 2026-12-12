@@ -1,5 +1,131 @@
 [
   {
+    "name": "ordinary GTSegment beside a GT variable",
+    "jsx": "import {T} from 'gt-react'; const {GTSegment, Num} = require('gt-react'); <T><GTSegment locale=\"en\" translations={{}}>Hello</GTSegment><Num>{2}</Num></T>;",
+    "compiled": "import {jsx,jsxs} from 'react/jsx-runtime'; import {T} from 'gt-react'; const {GTSegment, Num} = require('gt-react'); jsxs(T,{children:[jsx(GTSegment,{locale:'en',translations:{},children:'Hello'}),jsx(Num,{children:2})]});",
+    "sources": [
+      {
+        "source": [
+          {
+            "t": "GTSegment",
+            "i": 1,
+            "c": "Hello"
+          },
+          {
+            "v": "n",
+            "i": 2
+          }
+        ]
+      }
+    ],
+    "auto": false
+  },
+  {
+    "name": "React Core variable required under a gt-react root",
+    "jsx": "import {T} from 'gt-react'; const {Num} = require('@generaltranslation/react-core/components'); <T>Count <Num>{2}</Num></T>;",
+    "compiled": "import {jsx,jsxs} from 'react/jsx-runtime'; import {T} from 'gt-react'; const {Num} = require('@generaltranslation/react-core/components'); jsxs(T,{children:['Count ',jsx(Num,{children:2})]});",
+    "sources": [
+      {
+        "source": [
+          "Count ",
+          {
+            "i": 1,
+            "v": "n"
+          }
+        ]
+      }
+    ],
+    "auto": false
+  },
+  {
+    "name": "React Core RSC root imports a variable",
+    "jsx": "import {T,Num} from '@generaltranslation/react-core/components-rsc'; <T>Count <Num>{2}</Num></T>;",
+    "compiled": "import {jsx,jsxs} from 'react/jsx-runtime'; import {T,Num} from '@generaltranslation/react-core/components-rsc'; jsxs(T,{children:['Count ',jsx(Num,{children:2})]});",
+    "sources": [
+      {
+        "source": [
+          "Count ",
+          {
+            "i": 1,
+            "v": "n"
+          }
+        ]
+      }
+    ],
+    "auto": false
+  },
+  {
+    "name": "a namespace import and a parameter with the same name",
+    "jsx": "import * as GT from 'gt-react'; const page=<GT.T>Save</GT.T>; function Page(GT){return <GT.T>Book</GT.T>;}",
+    "compiled": "import {jsx,jsxs} from 'react/jsx-runtime'; import * as GT from 'gt-react'; const page=jsx(GT.T,{children:'Save'}); function Page(GT){return jsx(GT.T,{children:'Book'});}",
+    "sources": [
+      {
+        "source": "Save"
+      }
+    ],
+    "auto": false
+  },
+  {
+    "name": "automatic insertion respects a namespace root and variable",
+    "jsx": "import * as gt from 'gt-react'; <gt.T>Count <gt.Num>{2}</gt.Num></gt.T>;",
+    "compiled": "import {jsx,jsxs} from 'react/jsx-runtime'; import * as gt from 'gt-react'; jsxs(gt.T,{children:['Count ',jsx(gt.Num,{children:2})]});",
+    "sources": [
+      {
+        "source": [
+          "Count ",
+          {
+            "i": 1,
+            "v": "n"
+          }
+        ]
+      }
+    ],
+    "auto": true
+  },
+  {
+    "name": "a hoisted root declared in a block",
+    "jsx": "function Page(show) { if (show) { var T = require('gt-react').T; return <T>Book</T>; } }",
+    "compiled": "import {jsx,jsxs} from 'react/jsx-runtime'; function Page(show) { if (show) { var T = require('gt-react').T; return jsx(T,{children:'Book'}); } }",
+    "sources": [
+      {
+        "source": "Book"
+      }
+    ],
+    "auto": false
+  },
+  {
+    "name": "a host element is not a same-named variable",
+    "jsx": "import {T} from 'gt-react'; const section = require('gt-react').Var; <T><section>Book</section></T>;",
+    "compiled": "import {jsx,jsxs} from 'react/jsx-runtime'; import {T} from 'gt-react'; const section = require('gt-react').Var; jsx(T,{children:jsx('section',{children:'Book'})});",
+    "sources": [
+      {
+        "source": {
+          "t": "section",
+          "i": 1,
+          "c": "Book"
+        }
+      }
+    ],
+    "auto": false
+  },
+  {
+    "name": "TypeScript CommonJS runtime calls with nested children",
+    "jsx": "const {T,Num} = require('gt-react'); <T>Count <Num>{2}</Num></T>;",
+    "compiled": "const jsx_runtime_1=require('react/jsx-runtime'); const {T,Num} = require('gt-react'); (0, jsx_runtime_1.jsxs)(T,{children:['Count ',(0, jsx_runtime_1.jsx)(Num,{children:2})]});",
+    "sources": [
+      {
+        "source": [
+          "Count ",
+          {
+            "i": 1,
+            "v": "n"
+          }
+        ]
+      }
+    ],
+    "auto": false
+  },
+  {
     "name": "a global RelativeTime without a binding in this file stays an element",
     "jsx": "import {T} from 'gt-react'; const page = <T>Archived <RelativeTime /></T>;",
     "compiled": "import {jsx,jsxs} from 'react/jsx-runtime'; import {T} from 'gt-react'; const page = jsxs(T,{children:['Archived ',jsx(RelativeTime,{})]});",

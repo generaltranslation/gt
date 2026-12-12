@@ -123,7 +123,14 @@ export async function extractMessageTrees(
           t.isImportNamespaceSpecifier(specifier) &&
           path.node.importKind !== 'type'
         ) {
-          warnUnfollowed(source, specifier);
+          const references = path.scope.getBinding(
+            specifier.local.name
+          )?.referencePaths;
+          if (
+            references?.some((ref) => !ref.parentPath?.isJSXMemberExpression())
+          ) {
+            warnUnfollowed(source, specifier);
+          }
           continue;
         }
         if (!t.isImportSpecifier(specifier)) continue;

@@ -27,7 +27,10 @@ import {
 } from '../../constants.js';
 import { ParsingConfigOptions } from '../../../../../types/parsing.js';
 import { Updates } from 'generaltranslation';
-import { Libraries, type GTLibrary } from '../../../../../types/libraries.js';
+import {
+  GT_LIBRARIES_UPSTREAM,
+  Libraries,
+} from '../../../../../types/libraries.js';
 
 const traverse = traverseModule.default || traverseModule;
 const generate = generateModule.default || generateModule;
@@ -47,7 +50,7 @@ export const parsingOptions: ParsingConfigOptions = {
   conditionNames: ['import', 'require'],
 };
 
-const AUTO_PKGS: GTLibrary[] = [Libraries.GT_NEXT, Libraries.GT_REACT];
+const AUTO_PKGS = GT_LIBRARIES_UPSTREAM[Libraries.GT_NEXT];
 
 export function parseCode(code: string) {
   return parse(code, { sourceType: 'module', plugins: ['jsx', 'typescript'] });

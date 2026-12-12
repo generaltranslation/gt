@@ -147,8 +147,18 @@ export function getPathsAndAliases(
     ImportDeclaration(path) {
       if (!isGtImport(path.node, pkgs)) return;
       for (const specifier of path.node.specifiers) {
-        if (t.isImportSpecifier(specifier))
+        if (t.isImportSpecifier(specifier)) {
           recordBinding(path, specifier.local.name);
+        } else if (
+          t.isImportNamespaceSpecifier(specifier) &&
+          path.node.importKind !== 'type'
+        ) {
+          translationComponentPaths.push({
+            localName: specifier.local.name,
+            originalName: TRANSLATION_COMPONENT,
+            path,
+          });
+        }
       }
     },
     VariableDeclarator(path) {

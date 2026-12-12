@@ -1,13 +1,11 @@
 import { NodePath, VisitNode } from '@babel/traverse';
 import { TransformState } from '../../state/types';
 import type * as t from '@babel/types';
-import { getCalleeNameFromExpression } from '../../utils/parsing/getCalleeNameFromExpression';
 import {
-  getTrackedVariable,
+  isTrackedJsxCall,
   getTrackedJsxComponent,
 } from '../../transform/getTrackedVariable';
 import { isTranslationComponent } from '../../utils/constants/gt/helpers';
-import { isReactFunction } from '../../utils/constants/react/helpers';
 import { injectTComponentParameters } from '../../transform/injection/injectTComponentParameters';
 
 /**
@@ -17,30 +15,8 @@ export function processCallExpression(
   state: TransformState
 ): VisitNode<t.Node, t.CallExpression> {
   return (callExprPath) => {
-    // Get the call expression
-    const callExpr = callExprPath.node;
-
-    // Get function name from callee
-    const { namespaceName, functionName } =
-      getCalleeNameFromExpression(callExpr);
-    if (!functionName) {
-      return;
-    }
-
-    // Get the canonical function name
-    const { canonicalName, type } = getTrackedVariable(
-      state.scopeTracker,
-      namespaceName,
-      functionName
-    );
-    if (!canonicalName) {
-      return;
-    }
-
-    if (type === 'react' && isReactFunction(canonicalName)) {
-      // Handle react variables (jsxDEV, etc.)
+    if (isTrackedJsxCall(callExprPath, state))
       handleReactInvocation(callExprPath, state);
-    }
   };
 }
 

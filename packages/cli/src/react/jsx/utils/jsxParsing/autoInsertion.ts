@@ -165,7 +165,7 @@ function processJsxElement({
 
   const canonicalName = resolveJsxTag(
     path,
-    getElementTypeName(path.node),
+    path.node.openingElement.name,
     importAliases
   );
 
@@ -488,12 +488,6 @@ function isControlProp(
 
 // ===== Helper functions ===== //
 
-function getElementTypeName(element: t.JSXElement): string | null {
-  const name = element.openingElement.name;
-  if (t.isJSXIdentifier(name)) return name.name;
-  return null;
-}
-
 function getLocalName(
   importAliases: Record<string, string>,
   canonicalName: string
@@ -531,7 +525,7 @@ function hasOpaqueGTChild(
     if (!element.isJSXElement()) return false;
     const canonical = resolveJsxTag(
       element,
-      getElementTypeName(element.node),
+      element.node.openingElement.name,
       importAliases
     );
     return (

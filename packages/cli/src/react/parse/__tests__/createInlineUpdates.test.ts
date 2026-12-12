@@ -490,6 +490,15 @@ describe('skipping files with no translation entry points', () => {
     expect(result.updates.map((update) => update.source)).toEqual(sources);
   });
 
+  test('a namespace used only for JSX needs no message helper warning', async () => {
+    const result = await scanCode(
+      'namespace.tsx',
+      "import * as GT from 'gt-react'; export const App = () => <GT.T>Save</GT.T>;"
+    );
+    expect(result.warnings).toEqual([]);
+    expect(result.updates.map((update) => update.source)).toEqual(['Save']);
+  });
+
   test.each([
     ['a re-export', "export { t } from 'gt-react';"],
     ['an export *', "export * from 'gt-i18n';"],

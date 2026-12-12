@@ -189,23 +189,20 @@ export function parseTranslationComponent({
   const importedFunctionsMap: Map<string, string> = buildImportMap(
     path.scope.getProgramParent().path
   );
-  const referencePaths = path.scope.bindings[localName]?.referencePaths || [];
-  for (const refPath of referencePaths) {
-    // Only start at opening tag
-    if (
-      !t.isJSXOpeningElement(refPath.parent) ||
-      !refPath.parentPath?.parentPath
-    ) {
+  const binding = path.scope.getBinding(localName);
+  if (!binding) return;
+  for (const refPath of binding.referencePaths) {
+    const name = refPath.parentPath?.isJSXMemberExpression()
+      ? refPath.parentPath
+      : refPath;
+    const opening = name.parentPath;
+    if (!opening?.isJSXOpeningElement() || opening.node.name !== name.node)
       continue;
-    }
-
-    // Get the JSX element NodePath
-    const jsxElementPath = refPath.parentPath
-      ?.parentPath as NodePath<t.JSXElement>;
-
+    const jsxElementPath = opening.parentPath;
     if (
-      resolveJsxTag(jsxElementPath, localName, config.importAliases) !==
-      originalName
+      !jsxElementPath.isJSXElement() ||
+      resolveJsxTag(jsxElementPath, opening.node.name, config.importAliases) !==
+        originalName
     )
       continue;
 
@@ -213,7 +210,6 @@ export function parseTranslationComponent({
     parseJSXElement({
       scopeNode: jsxElementPath,
       node: jsxElementPath.node,
-      originalName,
       updates,
       config,
       state: {
@@ -340,7 +336,7 @@ function buildJSXTree({
 
     const componentType = resolveJsxTag(
       helperPath,
-      typeName,
+      elementName,
       config.importAliases
     );
 
@@ -757,7 +753,6 @@ function buildJSXTree({
 // Parses a JSX element and adds it to the updates array
 function parseJSXElement({
   node,
-  originalName,
   scopeNode,
   updates,
   config,
@@ -765,7 +760,6 @@ function parseJSXElement({
   output,
 }: {
   node: t.JSXElement;
-  originalName: string;
   scopeNode: NodePath<t.JSXElement>;
   updates: Updates;
   config: ConfigOptions;
@@ -773,18 +767,6 @@ function parseJSXElement({
   output: OutputCollector;
 }) {
   const openingElement = node.openingElement;
-  const name = openingElement.name;
-
-  // Only proceed if it's <T> ...
-  // TODO: i don't think this condition is needed anymore
-  if (!(
-    name.type === 'JSXIdentifier' &&
-    (originalName === TRANSLATION_COMPONENT ||
-      originalName === INTERNAL_TRANSLATION_COMPONENT)
-  )) {
-    return;
-  }
-
   const componentErrors: string[] = [];
   const componentWarnings: Set<string> = new Set();
   const metadata: Metadata = {};
