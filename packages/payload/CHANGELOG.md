@@ -1,5 +1,14 @@
 # gt-payload
 
+## 12.0.0-samsara.18
+
+### Patch Changes
+
+- Updated dependencies [8525f79]
+  - @generaltranslation/api@12.0.0-samsara.18
+  - generaltranslation@12.0.0-samsara.18
+  - @generaltranslation/format@12.0.0-samsara.18
+
 ## 12.0.0-samsara.17
 
 ### Major Changes

@@ -1,6 +1,6 @@
 {
   "name": "@generaltranslation/format",
-  "version": "12.0.0-samsara.17",
+  "version": "12.0.0-samsara.18",
   "description": "Locale and formatting utilities for General Translation",
   "main": "dist/index.cjs",
   "module": "dist/index.mjs",
