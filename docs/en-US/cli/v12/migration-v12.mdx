@@ -5,8 +5,10 @@ description: How to keep existing translations when you switch from v11 string c
 
 ---
 
-This guide covers [SDKs that migrate inline messages](/docs/cli/v12/quickstart). After upgrading the CLI and SDK, convert your code, then **run `gt migrate` before your first `gt translate` or `gt stage`**, including in CI.
+If you already translate inline messages with `gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, or `gt-i18n`, **run `gt migrate` before your first v12 `gt translate` or `gt stage`**, including in CI.
 Tagged templates can change message hashes. Once you upload the new version, you can't migrate existing translations into it.
+
+File-only, `gt-vue`, and `gt-svelte` projects can skip migration and continue their usual workflow.
 
 <Callout type="warn">
   **Use [`gt migrate --local`](#local) ONLY if you do not use the General Translation platform.**
@@ -15,7 +17,9 @@ Tagged templates can change message hashes. Once you upload the new version, you
 
 ## Migrate the syntax [#syntax]
 
-Copy this prompt into your coding agent. Review the changes before running `gt migrate`.
+Upgrade the CLI and SDK to v12. In the app directory containing `gt.config.json`, run `npx gt migrate --help` and check that it lists `--dry-run` and `--local`.
+
+Copy this prompt into your coding agent. Review the changes, then migrate [on the platform](#platform) or [in local files](#local).
 
 <Accordions>
   <Accordion title="Migration prompt with 12 before-and-after examples">

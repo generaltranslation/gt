@@ -1,7 +1,6 @@
 {
   "title": "Guides",
   "pages": [
-    "./migration-v12",
     "./configuring",
     "./generating-translations",
     "./continuous-translation",

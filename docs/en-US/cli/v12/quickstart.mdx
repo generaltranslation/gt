@@ -1,35 +1,167 @@
 ---
 
 title: Quickstart
-description: Check that your CLI supports migration and choose how to carry existing translations into v12.
+description: Translate a JSON file from English to Spanish with the gt CLI.
 related:
   links:
-    - /docs/cli/v12/guides/migration-v12
+    - /docs/cli/v12/guides/configuring
+    - /docs/cli/v12/guides/generating-translations
+    - /docs/cli/v12/guides/managing-translations
+    - /docs/cli/v12/guides/branching
 
 ---
 
-If you already translate inline messages with `gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, or `gt-i18n`, **run `gt migrate` before the first v12 translation run**, including in CI.
+By the end of this quickstart, `npx gt translate` reads `locales/en.json` and writes a Spanish translation to `locales/es.json`. The `gt` CLI translates standalone files such as JSON, YAML, Markdown, and MDX, as well as strings extracted from inline SDKs.
 
-For file-only, `gt-vue`, or `gt-svelte` projects, skip migration and continue your usual workflow. The CLI doesn't register `gt migrate` for those projects.
+## Before you start [#before-you-start]
 
-## Check your CLI [#check-cli]
+- An existing project directory with a `package.json`
+- Node.js 20 or later
+- A General Translation account for running `gt translate`
 
-From the app directory that contains `gt.config.json`, check the CLI installed in your project.
+## Quickstart [#quickstart]
 
-```bash
-npx gt --version
-npx gt migrate --help
+Install `gt`, add an English JSON file, configure [`gt.config.json`](/docs/cli/v12/reference/config), and run [`gt translate`](/docs/cli/v12/reference/commands/translate) to generate the Spanish file.
+
+### 1. Install the CLI
+
+Install `gt@samsara` as a dev dependency:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install --save-dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn add --dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun add --dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm add --save-dev gt@samsara
+    ```
+  </Tab>
+</Tabs>
+
+### 2. Add a source JSON file
+
+Create `locales/en.json` at your project root:
+
+```json title="locales/en.json"
+{
+  "greeting": "Welcome to our app",
+  "cta": "Get started"
+}
 ```
 
-Use a v12 build that lists `--dry-run` and `--local` under `gt migrate`. If you only see the top-level help, check that you're in the app directory and that your CLI includes `gt migrate`.
+### 3. Configure your project
 
-## Choose your inline message workflow [#workflow]
+Run the setup wizard or create `gt.config.json` manually. Both paths produce the same configuration.
 
-[Convert your strings to tagged templates](/docs/cli/v12/guides/migration-v12#syntax), then follow the instructions for the command you normally run.
+#### a) Automatic setup with the wizard
 
-| Usual command | Run first |
-| --- | --- |
-| `gt translate` or `gt stage` | [`gt migrate` with platform credentials](/docs/cli/v12/guides/migration-v12#platform) |
-| `gt generate` without the platform | [`gt migrate --local` on your files](/docs/cli/v12/guides/migration-v12#local) |
+Run the wizard from your project root (in a monorepo, run it from the app directory rather than the workspace root):
 
-**Only use `--local` if you do not use the platform.** It uploads nothing, so the platform could retranslate everything.
+```bash
+npx gt init
+```
+
+When prompted:
+
+- Set `en` as the default locale and `es` as the target locale.
+- Select **JSON** as the file format and enter `locales/[locale].json` as the glob pattern.
+- Accept the credentials prompt to sign in and save `GT_PROJECT_ID` and a development `GT_API_KEY` to `.env.local` (add `.env.local` to `.gitignore` first if the directory uses Git), or decline it (or pass `--no-dev-credentials`) and sign in during [step 4](#4-authenticate-and-translate).
+
+The wizard writes `gt.config.json` at your project root.
+
+#### b) Manual setup
+
+Create `gt.config.json` at your project root (choose any codes from the [supported locales list](/docs/platform/dashboard/reference/supported-locales)):
+
+```json title="gt.config.json"
+{
+  "$schema": "https://assets.gtx.dev/config-schema.json",
+  "defaultLocale": "en",
+  "locales": ["es"],
+  "files": {
+    "json": {
+      "include": ["locales/[locale].json"]
+    }
+  }
+}
+```
+
+The `[locale]` placeholder tells the CLI to read `locales/en.json` as the source file and write the Spanish translation to `locales/es.json`.
+
+### 4. Authenticate and translate
+
+If you signed in during `gt init`, your CLI session and `GT_PROJECT_ID` in `.env.local` are already set. Otherwise, sign in and add your project ID to `.env.local`:
+
+```bash
+npx gt login
+```
+
+```bash title=".env.local"
+GT_PROJECT_ID="your-project-id"
+```
+
+Upload `locales/en.json`, translate it to Spanish, and download `locales/es.json`:
+
+```bash
+npx gt translate
+```
+
+`gt translate` uses your signed-in session, so you do not need to replace any development `GT_API_KEY` that `gt init` saved to `.env.local`. Keep `.env.local` out of version control.
+
+*Note: Run `npx gt translate --dry-run` before translating to verify which source files your glob matches without sending files to General Translation.*
+
+### 5. Verify the translated file
+
+Open `locales/es.json` and confirm that every key from `locales/en.json` has a Spanish value:
+
+```json title="locales/es.json"
+{
+  "greeting": "Bienvenido a nuestra aplicación",
+  "cta": "Comenzar"
+}
+```
+
+*Note: Exact phrasing can vary across translation runs.*
+
+## Running in CI [#ci]
+
+For non-interactive CI pipelines where you do not sign in with `gt login`:
+
+1. Commit `gt.config.json` and your source `locales/en.json`.
+2. Create a [project API key](/docs/platform/dashboard/reference/api-keys#create-project-keys) with **Files > Write**, **Translation queue > Enabled**, and **Context > Write**. With [`gt api-key create`](/docs/cli/v12/reference/commands/api-key-create), specify `project:files:read`, `project:files:write`, `project:translations:enqueue`, and `project:context:write` explicitly.
+3. Add `GT_PROJECT_ID` and `GT_API_KEY` as server-side secrets in your CI provider, then run `npx gt translate` before your build step.
+
+<Callout type="warn">
+  Keep `GT_API_KEY` strictly server-side in CI or hosting secrets. Never commit it to version control or expose it in client bundles.
+</Callout>
+
+## Troubleshooting [#troubleshooting]
+
+<Accordions>
+  <Accordion title="gt init stops in a monorepo">
+    `gt init` refuses to run from a monorepo workspace root (`pnpm-workspace.yaml` or `workspaces` in `package.json`). Run `npx gt init` inside the specific app directory you want to localize.
+  </Accordion>
+
+  <Accordion title="gt init refuses to write .env.local">
+    In a Git repository, `gt init` checks that `.env.local` is untracked and ignored before writing credentials. Add `.env.local` to `.gitignore` (and run `git rm --cached .env.local` if it is already tracked), then retry.
+  </Accordion>
+
+  <Accordion title="gt translate finds no files to translate">
+    Confirm `locales/en.json` exists, `defaultLocale` matches the source filename, and your `files.json.include` pattern contains `[locale]`. Run `npx gt translate --dry-run` to inspect the matched file list.
+  </Accordion>
+</Accordions>
