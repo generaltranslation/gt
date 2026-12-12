@@ -2,8 +2,9 @@ import { createDiagnosticMessage } from 'generaltranslation/internal';
 import { createConditionStoreSingleton } from './createConditionStoreSingleton';
 import { WritableConditionStore } from './WritableConditionStore';
 
+// Shared translation functions read the condition store of the scope they run in.
 export const {
-  getConditionStore: getWritableConditionStore,
+  getScopedConditionStore: getWritableConditionStore,
   setConditionStore: setWritableConditionStore,
 } = createConditionStoreSingleton<WritableConditionStore>(
   createDiagnosticMessage({

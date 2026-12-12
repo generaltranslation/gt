@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createGlobalSingleton } from '../createGlobalSingleton';
+import {
+  createGlobalSingleton,
+  registerSingletonProvider,
+} from '../createGlobalSingleton';
 import type { I18nCache } from '../../i18n-cache/I18nCache';
 
 type GlobalRegistry = Record<string, Record<string, unknown> | undefined>;
@@ -15,6 +18,15 @@ function createTestSingleton() {
     key: 'singleton',
     source: 'gt-i18n',
     notInitialized: () => 'singleton missing',
+  });
+}
+
+function provideScoped(value: { id: string } | undefined) {
+  registerSingletonProvider('test', {
+    getScoped: (namespace, key) =>
+      namespace === 'testGlobalSingleton' && key === 'singleton'
+        ? value
+        : undefined,
   });
 }
 
@@ -70,6 +82,44 @@ describe('createGlobalSingleton', () => {
       )
     );
     expect(singleton.get()).toBe(value);
+  });
+
+  it.each([
+    ['get() reads the slot inside a scope', 'get', 'global'],
+    [
+      'getScoped() reads the scoped value ahead of the slot',
+      'getScoped',
+      'scoped',
+    ],
+  ] as const)('%s', (_case, read, expectedId) => {
+    provideScoped({ id: 'scoped' });
+    registry().testGlobalSingleton = { singleton: { id: 'global' } };
+
+    expect(createTestSingleton()[read]().id).toBe(expectedId);
+  });
+
+  it('replaces a provider registered again under its id', () => {
+    provideScoped({ id: 'replaced' });
+    provideScoped(undefined);
+    const singleton = createTestSingleton();
+
+    expect(() => singleton.getScoped()).toThrow('singleton missing');
+  });
+
+  it('lets set() replace a default value, but setDefault() never replace a set value', () => {
+    vi.stubEnv('_GENERALTRANSLATION_LOG_LEVEL', 'DEBUG');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const singleton = createTestSingleton();
+    const value = { id: 'set' };
+
+    singleton.setDefault({ id: 'default' });
+    singleton.setDefault({ id: 'newer default' });
+    expect(singleton.get().id).toBe('newer default');
+    singleton.set(value);
+    singleton.setDefault({ id: 'late default' });
+
+    expect(singleton.get()).toBe(value);
+    expect(warn).not.toHaveBeenCalled();
   });
 });
 

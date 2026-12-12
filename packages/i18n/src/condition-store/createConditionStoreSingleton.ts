@@ -18,7 +18,9 @@ export function createConditionStoreSingleton<
 
   return {
     getConditionStore: singleton.get,
+    getScopedConditionStore: singleton.getScoped,
     setConditionStore: singleton.set,
+    setDefaultConditionStore: singleton.setDefault,
     isConditionStoreInitialized: singleton.isInitialized,
   };
 }

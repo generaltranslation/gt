@@ -17,7 +17,13 @@ const i18nConfigSingleton = createGlobalSingleton<I18nConfig>({
 });
 
 export const getI18nConfig = i18nConfigSingleton.get;
+/**
+ * Returns the config of the running code: one a scope supplies, such as gt-node's
+ * withGT(), or else the global one. Shared translation functions read this one.
+ */
+export const getActiveI18nConfig = i18nConfigSingleton.getScoped;
 export const setI18nConfig = i18nConfigSingleton.set;
+export const setDefaultI18nConfig = i18nConfigSingleton.setDefault;
 export const isI18nConfigInitialized = i18nConfigSingleton.isInitialized;
 
 export function initializeI18nConfig(

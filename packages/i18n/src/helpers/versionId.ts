@@ -1,4 +1,4 @@
-import { getI18nCache } from '../i18n-cache/singleton-operations';
+import { getActiveI18nCache } from '../i18n-cache/singleton-operations';
 
 /**
  * Get the version ID for the current source
@@ -9,6 +9,6 @@ import { getI18nCache } from '../i18n-cache/singleton-operations';
  * console.log(versionId); // 'abc123'
  */
 export function getVersionId() {
-  const i18nCache = getI18nCache();
+  const i18nCache = getActiveI18nCache();
   return i18nCache.getVersionId();
 }
