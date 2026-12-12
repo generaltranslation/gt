@@ -41,11 +41,11 @@ export function holdsSourceJsx(ast: t.File): boolean {
     REACT_FUNCTION_VALUES
   );
   if (callsRuntime) return false;
-  let found = false;
-  t.traverseFast(ast, (node) => {
-    if (t.isJSXElement(node) || t.isJSXFragment(node)) found = true;
+  return t.traverseFast(ast, (node) => {
+    if (t.isJSXElement(node) || t.isJSXFragment(node)) {
+      return t.traverseFast.stop;
+    }
   });
-  return found;
 }
 
 /**
@@ -117,6 +117,8 @@ export function lowerJsx(source: t.File): LoweredJsx {
     path.replaceWith(
       path.parentPath.isJSXAttribute() ? t.jsxExpressionContainer(call) : call
     );
+    // Babel requeues replacements, but on exit every descendant has already been lowered.
+    path.skip();
   };
 
   // What TypeScript compiles away, so the passes read `'Hello' as const` as the string it is
@@ -132,6 +134,7 @@ export function lowerJsx(source: t.File): LoweredJsx {
     const origin = written.get(path.node);
     if (origin) written.set(path.node.expression, origin);
     path.replaceWith(path.node.expression);
+    path.skip();
   };
   traverse(ast, {
     TSAsExpression: { exit: dropType },
