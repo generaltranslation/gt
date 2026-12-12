@@ -34,33 +34,28 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Setup development tools
-        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5
+      - name: Check for runtime or benchmark changes
+        id: paths
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_BRANCH: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/ci-paths.mjs "origin/$BASE_BRANCH...$HEAD_SHA" >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/setup-pnpm
+        if: steps.paths.outputs.runtime != 'false'
         with:
-          cache: true
-
-      - name: Get pnpm store directory
-        id: pnpm-store
-        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache pnpm store
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ${{ steps.pnpm-store.outputs.path }}
-          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: ${{ runner.os }}-pnpm-
-
-      - name: Install dependencies
-        run: pnpm install
+          filters: --filter gt-libraries --filter gt-runtime-benchmarks
 
       - name: Run runtime benchmarks
+        if: steps.paths.outputs.runtime != 'false'
         env:
           BASE_BRANCH: ${{ github.base_ref || inputs.base }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: pnpm bench:runtime --base "origin/$BASE_BRANCH" --head "$HEAD_SHA" --out "$RUNNER_TEMP/runtime-benchmarks"
 
       - name: Write job summary
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.paths.outputs.runtime != 'false' }}
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -73,7 +68,7 @@ jobs:
           cat "$report" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Update PR comment
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+        if: ${{ !cancelled() && steps.paths.outputs.runtime != 'false' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}

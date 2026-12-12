@@ -97,7 +97,17 @@ function buildEnv(turboCacheDir: string): NodeJS.ProcessEnv {
 /** Builds the packages the benchmark app installs, and the CLI that generates its translations; gt-next skips its SWC plugin. */
 function buildRef(root: string, turboCacheDir: string, install: boolean): void {
   if (install) {
-    run('pnpm', ['install', '--frozen-lockfile'], { cwd: root, quiet: true });
+    run(
+      'pnpm',
+      [
+        '--filter=gt-libraries',
+        '--filter=gt...',
+        ...rootPackages.map((name) => `--filter=${name}...`),
+        'install',
+        '--frozen-lockfile',
+      ],
+      { cwd: root, quiet: true }
+    );
   }
   const env = buildEnv(turboCacheDir);
   run(

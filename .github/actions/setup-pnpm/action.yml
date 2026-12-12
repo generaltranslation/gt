@@ -1,0 +1,39 @@
+name: Install workspace dependencies
+description: Install the repository tools and frozen dependencies for the selected workspaces
+inputs:
+  filters:
+    description: Space-separated pnpm filters, including the workspace root if its tools are used
+    default: ''
+runs:
+  using: composite
+  steps:
+    - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5
+      with:
+        cache: true
+        cache_key_prefix: mise-v1-node-${{ env.MISE_NODE_VERSION || 'repo' }}
+
+    - id: store
+      shell: bash
+      env:
+        FILTERS: ${{ inputs.filters }}
+      run: |
+        echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+        if [[ -z "$FILTERS" ]]; then
+          echo "prefix=$RUNNER_OS-pnpm-" >> "$GITHUB_OUTPUT"
+        else
+          scope=$(git hash-object --stdin <<< "$FILTERS")
+          echo "prefix=$RUNNER_OS-$RUNNER_ARCH-pnpm-$scope-" >> "$GITHUB_OUTPUT"
+        fi
+
+    - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        path: ${{ steps.store.outputs.path }}
+        key: ${{ steps.store.outputs.prefix }}${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: ${{ steps.store.outputs.prefix }}
+
+    - shell: bash
+      env:
+        FILTERS: ${{ inputs.filters }}
+      run: |
+        read -r -a filters <<< "$FILTERS"
+        pnpm "${filters[@]}" install --frozen-lockfile
