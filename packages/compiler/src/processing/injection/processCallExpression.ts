@@ -1,6 +1,6 @@
 import { NodePath, VisitNode } from '@babel/traverse';
 import { TransformState } from '../../state/types';
-import * as t from '@babel/types';
+import type * as t from '@babel/types';
 import { getCalleeNameFromExpression } from '../../utils/parsing/getCalleeNameFromExpression';
 import {
   getTrackedVariable,
@@ -8,7 +8,6 @@ import {
 } from '../../transform/getTrackedVariable';
 import { isTranslationComponent } from '../../utils/constants/gt/helpers';
 import { isReactFunction } from '../../utils/constants/react/helpers';
-import { getCalleeNameFromJsxExpressionParam } from '../../transform/jsx-children/utils/getCalleeNameFromJsxExpressionParam';
 import { injectTComponentParameters } from '../../transform/injection/injectTComponentParameters';
 
 /**
@@ -59,13 +58,6 @@ function handleReactInvocation(
   callExprPath: NodePath<t.CallExpression>,
   state: TransformState
 ) {
-  const callExpr = callExprPath.node;
-  // As in the collection pass: an element type without a name is not a GT component
-  const firstArg = callExpr.arguments[0];
-  if (!t.isExpression(firstArg)) return;
-  const { functionName } = getCalleeNameFromJsxExpressionParam(firstArg);
-  if (!functionName) return;
-  // Get the canonical function name
   const { canonicalName, type } = getTrackedJsxComponent(callExprPath, state);
   if (!canonicalName) {
     return;
@@ -77,5 +69,5 @@ function handleReactInvocation(
   }
 
   // Track the component (increment counter, initialize aggregator, set hash)
-  injectTComponentParameters(callExpr, state);
+  injectTComponentParameters(callExprPath.node, state);
 }

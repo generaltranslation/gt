@@ -106,14 +106,14 @@ export function resolveCommonJSExport(
   name: string,
   scope: Scope
 ): string | undefined {
-  if (scope.getBinding('require')) return undefined;
   const { id, init } = declaration;
   const call =
     t.isMemberExpression(init) && !init.computed ? init.object : init;
   if (
     !t.isCallExpression(call) ||
     !t.isIdentifier(call.callee, { name: 'require' }) ||
-    call.arguments.length !== 1
+    call.arguments.length !== 1 ||
+    scope.getBinding('require')
   )
     return undefined;
   const source = call.arguments[0];
@@ -125,17 +125,15 @@ export function resolveCommonJSExport(
     t.isIdentifier(init.property)
   )
     return init.property.name;
-  if (!t.isObjectPattern(id)) return undefined;
-  const property = id.properties.find(
-    (property) =>
+  if (!t.isObjectPattern(id) || call !== init) return undefined;
+  for (const property of id.properties) {
+    if (
       t.isObjectProperty(property) &&
       !property.computed &&
       t.isIdentifier(property.key) &&
       t.isIdentifier(property.value, { name })
-  );
-  return property &&
-    t.isObjectProperty(property) &&
-    t.isIdentifier(property.key)
-    ? property.key.name
-    : undefined;
+    )
+      return property.key.name;
+  }
+  return undefined;
 }

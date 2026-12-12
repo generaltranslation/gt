@@ -1,5 +1,5 @@
 import { NodePath, VisitNode } from '@babel/traverse';
-import * as t from '@babel/types';
+import type * as t from '@babel/types';
 import { TransformState } from '../../state/types';
 import { isTranslationComponent } from '../../utils/constants/gt/helpers';
 import { getCalleeNameFromExpression } from '../../utils/parsing/getCalleeNameFromExpression';
@@ -10,7 +10,6 @@ import {
 import { isReactFunction } from '../../utils/constants/react/helpers';
 import { validateTranslationComponentArgs } from '../../transform/validation/validateTranslationComponentArgs';
 import { registerTranslationComponent } from '../../transform/registration/registerTranslationComponent';
-import { getCalleeNameFromJsxExpressionParam } from '../../transform/jsx-children/utils/getCalleeNameFromJsxExpressionParam';
 import { hashSource } from '../../utils/calculateHash';
 
 /**
@@ -63,13 +62,6 @@ function handleReactInvocation(
   callExprPath: NodePath<t.CallExpression>,
   state: TransformState
 ) {
-  const callExpr = callExprPath.node;
-  // A GT component is always an element type with a name: one chosen as the call runs, as in jsx(isServer ? Shell : Suspense), is none
-  const firstArg = callExpr.arguments[0];
-  if (!t.isExpression(firstArg)) return;
-  const { functionName } = getCalleeNameFromJsxExpressionParam(firstArg);
-  if (!functionName) return;
-  // Get the canonical function name
   const { canonicalName, type } = getTrackedJsxComponent(callExprPath, state);
   if (!canonicalName) {
     return;

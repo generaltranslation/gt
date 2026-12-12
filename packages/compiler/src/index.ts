@@ -422,10 +422,12 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
             return null;
           }
 
-          // The passes start from an import of a GT package, so a file that names none is not parsed
+          // A Unicode escape can spell part of the require identifier.
+          const mayRequire = code.includes('require') || code.includes('\\u');
           if (
             !state.settings.enableAutoJsxInjection &&
             !FOLLOWED_SOURCES.some((source) => code.includes(source)) &&
+            !(mayRequire && code.includes('\\')) &&
             !ESCAPED_SPECIFIER.test(code)
           ) {
             return null;
@@ -448,7 +450,8 @@ const gtUnplugin = createUnplugin<GTUnpluginOptions | undefined>(
           });
           // Without automatic injection the JSX passes act only on translation components, so a file that imports none has nothing for them
           const readsJsx =
-            state.settings.enableAutoJsxInjection || importsComponent(ast);
+            state.settings.enableAutoJsxInjection ||
+            importsComponent(ast, mayRequire);
           // A file no JSX transform has run on yet: the passes read a lowered copy, and what they write is written back onto its JSX
           const lowered =
             readsJsx && holdsSourceJsx(ast) ? lowerJsx(ast) : undefined;

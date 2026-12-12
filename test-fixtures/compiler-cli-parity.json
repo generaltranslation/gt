@@ -30,6 +30,24 @@
     "auto": false
   },
   {
+    "name": "an escaped CommonJS loader and source still declare a translation",
+    "jsx": "const {T: Copy} = requ\\u0069re('gt\\x2dreact'); const page = <Copy>Book</Copy>;",
+    "compiled": "import {jsx} from 'react/jsx-runtime'; const {T: Copy} = requ\\u0069re('gt\\x2dreact'); const page = jsx(Copy,{children:'Book'});",
+    "sources": [
+      {
+        "source": "Book"
+      }
+    ],
+    "auto": false
+  },
+  {
+    "name": "destructuring a member is not a direct CommonJS import",
+    "jsx": "const {T} = require('gt-react').other; const page = <T>Book</T>;",
+    "compiled": "import {jsx} from 'react/jsx-runtime'; const {T} = require('gt-react').other; const page = jsx(T,{children:'Book'});",
+    "sources": [],
+    "auto": false
+  },
+  {
     "name": "CommonJS T keeps context during automatic insertion",
     "jsx": "const T = require(\"gt-react\").T;\nconst page = <T context=\"verb\">Book</T>;",
     "compiled": "import {jsx,jsxs} from \"react/jsx-runtime\";\nconst T = require(\"gt-react\").T;\nconst page = jsx(T,{context:\"verb\",children:\"Book\"});",

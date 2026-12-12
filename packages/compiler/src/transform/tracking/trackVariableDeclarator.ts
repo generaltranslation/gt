@@ -1,6 +1,7 @@
 import { TransformState } from '../../state/types';
 import { Scope } from '@babel/traverse';
-import { GT_ALL_FUNCTIONS } from '../../utils/constants/gt/constants';
+import { GT_OTHER_FUNCTIONS } from '../../utils/constants/gt/constants';
+import { isGTComponent } from '../../utils/constants/gt/helpers';
 import { resolveCommonJSExport } from '../../utils/constants/resolveIdentifier/isGTComponent';
 import * as t from '@babel/types';
 import { extractIdentifiersFromLVal } from '../../utils/parsing/extractIdentifiersFromLVal';
@@ -20,15 +21,12 @@ export function trackVariableDeclarator(
   }
 
   for (const identifier of extractIdentifiersFromLVal(varDeclarator.id)) {
-    const binding = scope.getBinding(identifier);
-    const canonical = binding?.path.isVariableDeclarator()
-      ? resolveCommonJSExport(varDeclarator, identifier, scope)
-      : undefined;
-    if (canonical)
-      state.scopeTracker.trackTranslationVariable(
-        identifier,
-        canonical as GT_ALL_FUNCTIONS
-      );
-    else state.scopeTracker.trackRegularVariable(identifier, 'other');
+    const canonical = resolveCommonJSExport(varDeclarator, identifier, scope);
+    if (
+      canonical &&
+      (isGTComponent(canonical) || canonical === GT_OTHER_FUNCTIONS.derive)
+    ) {
+      state.scopeTracker.trackTranslationVariable(identifier, canonical);
+    } else state.scopeTracker.trackRegularVariable(identifier, 'other');
   }
 }

@@ -40,6 +40,7 @@ describe('precomputeMessages with a shared Babel traversal', () => {
   it.each([
     'const T = require("gt-react").T;',
     'const {T} = require("gt-react");',
+    String.raw`import {msg} from 'gt-react'; const T = requ\u0069re('gt-react').T;`,
   ])('still hashes a CommonJS root: %s', (declaration) => {
     const result = transformSync(declaration + 'const page = <T>Book</T>;', {
       babelrc: false,

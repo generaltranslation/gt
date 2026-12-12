@@ -14,7 +14,10 @@ const REACT_COMPILER_RUNTIMES = [
 ];
 
 /** Whether a program imports a value that may be a translation component, by name or through a namespace that may hold one. */
-export function importsComponent(ast: t.File | NodePath<t.Program>): boolean {
+export function importsComponent(
+  ast: t.File | NodePath<t.Program>,
+  mayRequire: boolean
+): boolean {
   const program = 'node' in ast ? ast.node : ast.program;
   if (
     program.body.some(
@@ -35,12 +38,18 @@ export function importsComponent(ast: t.File | NodePath<t.Program>): boolean {
     )
   )
     return true;
+  if (!mayRequire) return false;
+
   let found = false;
   const visitor: Visitor = {
     VariableDeclarator(path) {
       for (const name of Object.keys(t.getBindingIdentifiers(path.node.id))) {
         const canonical = resolveCommonJSExport(path.node, name, path.scope);
-        if (canonical && isTranslationComponent(canonical)) found = true;
+        if (canonical && isTranslationComponent(canonical)) {
+          found = true;
+          path.stop();
+          return;
+        }
       }
     },
   };

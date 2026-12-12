@@ -93,7 +93,7 @@ export function precomputeMessages(): { name: string; visitor: object } {
     visitor: {
       // In Program enter, as lowerTaggedTemplates rewrites there: listed first, this plugin sees JSX and templates before they are lowered.
       Program(program: NodePath<BabelTypes.Program>, { filename }: PluginPass) {
-        if (importsComponent(program)) {
+        if (importsComponent(program, program.scope.hasGlobal('require'))) {
           precomputeJsxComponents(program, filename);
         }
         if (!importsGT(program.node)) return;
