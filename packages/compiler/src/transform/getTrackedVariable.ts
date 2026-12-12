@@ -13,7 +13,7 @@ import { VariableType } from '../state/ScopeTracker';
  * - canonicalName
  * - type
  */
-export function getTrackedVariable(
+function getTrackedVariable(
   scopeTracker: ScopeTracker,
   namespaceName: string | null,
   functionName: string | null

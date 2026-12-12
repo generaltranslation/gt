@@ -348,33 +348,53 @@ describe('source JSX', () => {
   const hashOf = (output: string | null) =>
     /_hash(?:: |=)"([0-9a-f]+)"/.exec(output ?? '')?.[1];
 
-  async function commonJs(source: string) {
+  async function commonJs(source: string, importHelpers = false) {
     const ts = await import('typescript');
     return ts.transpileModule(source, {
       fileName: 'App.tsx',
       compilerOptions: {
         jsx: ts.JsxEmit.ReactJSX,
+        esModuleInterop: true,
+        importHelpers,
         module: ts.ModuleKind.CommonJS,
         target: ts.ScriptTarget.ES2022,
       },
     }).outputText;
   }
 
-  it('keeps the hash when TypeScript emits a required module member for Num', async () => {
-    const code = `import { Num } from 'gt-react';
+  const namespaceCode = `import { T } from 'gt-react';
+    import * as Fmt from '@generaltranslation/react-core/components';
+    export const page = <T>Count <Fmt.Num>{2}</Fmt.Num></T>;`;
+
+  it.each([
+    [
+      'named import',
+      `import { Num } from 'gt-react';
       const T = require('gt-react').T;
-      export const page = <T>Count <Num>{2}</Num></T>;`;
-    const source = await runPlugin(undefined, code);
-    const compiled = await runPlugin(undefined, await commonJs(code), {
-      files: ['App.js'],
-    });
-    const expected = hashSource({
-      source: ['Count ', { i: 1, v: 'n' }],
-      dataFormat: 'JSX',
-    });
-    expect(hashOf(source.outputs[0])).toBe(expected);
-    expect(hashOf(compiled.outputs[0])).toBe(expected);
-  });
+      export const page = <T>Count <Num>{2}</Num></T>;`,
+      false,
+    ],
+    ['inline __importStar', namespaceCode, false],
+    ['tslib __importStar', namespaceCode, true],
+  ] as const)(
+    'keeps the hash after TypeScript emits CommonJS with %s',
+    async (_name, code, importHelpers) => {
+      const source = await runPlugin(undefined, code);
+      const compiled = await runPlugin(
+        undefined,
+        await commonJs(code, importHelpers),
+        {
+          files: ['App.js'],
+        }
+      );
+      const expected = hashSource({
+        source: ['Count ', { i: 1, v: 'n' }],
+        dataFormat: 'JSX',
+      });
+      expect(hashOf(source.outputs[0])).toBe(expected);
+      expect(hashOf(compiled.outputs[0])).toBe(expected);
+    }
+  );
 
   it('leaves derived context hashing to the runtime before and after TypeScript emits CommonJS', async () => {
     const code = `import { T, derive } from 'gt-react';
@@ -403,23 +423,28 @@ describe('source JSX', () => {
     );
   });
 
-  it('rejects a spread on a T imported by name before and after TypeScript emits CommonJS', async () => {
-    const code = `import { T } from 'gt-react'; export const page = <T {...props}>Save</T>;`;
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    onTestFinished(() => error.mockRestore());
-    for (const [input, file] of [
-      [code, 'App.tsx'],
-      [await commonJs(code), 'App.js'],
-    ] as const) {
-      error.mockClear();
-      await expect(
-        runPlugin(undefined, input, { files: [file] })
-      ).rejects.toThrow('Encountered invalid library usage');
-      expect(error).toHaveBeenCalledWith(
-        expect.stringContaining('<T> cannot take a spread attribute')
-      );
+  it.each([
+    `import { T } from 'gt-react'; export const page = <T {...props}>Save</T>;`,
+    `import * as GT from 'gt-react'; export const page = <GT.T {...props}>Save</GT.T>;`,
+  ])(
+    'rejects a spread before and after TypeScript emits CommonJS: %s',
+    async (code) => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      onTestFinished(() => error.mockRestore());
+      for (const [input, file] of [
+        [code, 'App.tsx'],
+        [await commonJs(code), 'App.js'],
+      ] as const) {
+        error.mockClear();
+        await expect(
+          runPlugin(undefined, input, { files: [file] })
+        ).rejects.toThrow('Encountered invalid library usage');
+        expect(error).toHaveBeenCalledWith(
+          expect.stringContaining('<T> cannot take a spread attribute')
+        );
+      }
     }
-  });
+  );
 
   it('writes the hash of a <T> onto its JSX, and leaves the JSX and the types as they were', async () => {
     const compiled = await runPlugin(undefined, COMPILED);

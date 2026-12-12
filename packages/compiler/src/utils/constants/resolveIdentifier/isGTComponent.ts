@@ -129,27 +129,71 @@ export function resolveGTMemberName(
     : null;
 }
 
-function isGTRequireCall(
+function requiredSource(
   node: t.Node | null | undefined,
   scope: Scope
-): boolean {
+): string | undefined {
   if (
     !t.isCallExpression(node) ||
     !t.isIdentifier(node.callee, { name: 'require' }) ||
     node.arguments.length !== 1 ||
     scope.getBinding('require')
   )
-    return false;
+    return undefined;
   const [source] = node.arguments;
-  return t.isStringLiteral(source) && isGTImportSource(source.value);
+  return t.isStringLiteral(source) ? source.value : undefined;
+}
+
+function isImportStar(
+  callee: t.CallExpression['callee'],
+  scope: Scope
+): boolean {
+  const helper = '__importStar';
+  if (
+    t.isMemberExpression(callee) &&
+    !callee.computed &&
+    t.isIdentifier(callee.object) &&
+    t.isIdentifier(callee.property, { name: helper })
+  ) {
+    const binding = scope.getBinding(callee.object.name);
+    return (
+      !!binding?.constant &&
+      binding.path.isVariableDeclarator() &&
+      t.isIdentifier(binding.path.node.id) &&
+      requiredSource(binding.path.node.init, binding.path.scope) === 'tslib'
+    );
+  }
+  if (!t.isIdentifier(callee, { name: helper })) return false;
+  const binding = scope.getBinding(helper);
+  if (!binding?.constant || !binding.path.isVariableDeclarator()) return false;
+  // TypeScript guards its inline helper with (this && this.__importStar) || ... .
+  const { init } = binding.path.node;
+  return (
+    t.isLogicalExpression(init, { operator: '||' }) &&
+    t.isLogicalExpression(init.left, { operator: '&&' }) &&
+    t.isThisExpression(init.left.left) &&
+    t.isMemberExpression(init.left.right, { computed: false }) &&
+    t.isThisExpression(init.left.right.object) &&
+    t.isIdentifier(init.left.right.property, { name: helper })
+  );
 }
 
 export function isRequiredGTNamespace(
   path: NodePath<t.VariableDeclarator>
 ): boolean {
-  return (
-    t.isIdentifier(path.node.id) && isGTRequireCall(path.node.init, path.scope)
-  );
+  const { id, init } = path.node;
+  if (
+    !t.isIdentifier(id) ||
+    !t.isCallExpression(init) ||
+    init.arguments.length !== 1
+  )
+    return false;
+  const source =
+    requiredSource(init, path.scope) ??
+    (isImportStar(init.callee, path.scope)
+      ? requiredSource(init.arguments[0], path.scope)
+      : undefined);
+  return source !== undefined && isGTImportSource(source);
 }
 
 export function resolveCommonJSExport(
@@ -160,7 +204,8 @@ export function resolveCommonJSExport(
   const { id, init } = declaration;
   const call =
     t.isMemberExpression(init) && !init.computed ? init.object : init;
-  if (!isGTRequireCall(call, scope)) return undefined;
+  const source = requiredSource(call, scope);
+  if (source === undefined || !isGTImportSource(source)) return undefined;
   if (
     t.isIdentifier(id) &&
     t.isMemberExpression(init) &&
