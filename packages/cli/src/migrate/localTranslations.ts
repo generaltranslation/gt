@@ -36,13 +36,13 @@ const createChangedTranslationFileWarning = (filePath: string) =>
   createDiagnosticMessage({
     source: 'gt',
     severity: 'Warning',
-    whatHappened: `${filePath} changed while \`gt migrate\` ran, so its migrated translations were not written`,
-    fix: 'Run `gt migrate` again',
+    whatHappened: `${filePath} changed while \`gt migrate --local\` ran, so its migrated translations were not written`,
+    fix: 'Run `gt migrate --local` again',
   });
 
 const noLocalFilesError = createLocalMigrateError(
-  'No projectId is set and gt.config.json has no files.gt.output, so there are no translations to migrate',
-  'Set files.gt.output to the path of your translation files, such as "public/_gt/[locale].json", or set projectId (or GT_PROJECT_ID) to migrate the translations of a General Translation project'
+  'gt.config.json has no files.gt.output for `gt migrate --local`',
+  'Set files.gt.output to the path of your translation files, such as "public/_gt/[locale].json"'
 );
 
 const sharedLocalFileError = createLocalMigrateError(
@@ -57,14 +57,14 @@ const createUnreadableTranslationFileError = (
 ) =>
   createLocalMigrateError(
     `${filePath} ${problem}, so its translations cannot be migrated`,
-    'Fix the file, then run `gt migrate` again',
+    'Fix the file, then run `gt migrate --local` again',
     details
   );
 
 const createWrappedTranslationFileError = (filePath: string) =>
   createLocalMigrateError(
     `${filePath} wraps its translations in { "type": "GTJSON", "data" }, which \`gt generate\` does not read`,
-    'Move the translations to the top level of the file, then run `gt migrate` again'
+    'Move the translations to the top level of the file, then run `gt migrate --local` again'
   );
 
 /** The translations in the files at `files.gt.output`, by locale. */

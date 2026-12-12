@@ -11,7 +11,11 @@ import {
   TEMPLATE_FILE_NAME,
 } from '../../../utils/constants.js';
 import { hashStringSync } from '../../../utils/hash.js';
-import { handleMigrate, resolveLegacyVersion } from '../migrate.js';
+import {
+  handleMigrate,
+  resolveLegacyVersion,
+  type MigrateFlags,
+} from '../migrate.js';
 import { collectFiles } from '../../../formats/files/collectFiles.js';
 import { requireProject } from '../../../utils/api.js';
 import {
@@ -52,7 +56,6 @@ vi.mock('../../../workflows/steps/BranchStep.js', () => ({
 }));
 vi.mock('./../utils/validation.js', () => ({
   hasValidLocales: vi.fn(() => true),
-  hasValidCredentials: vi.fn(() => true),
 }));
 vi.mock('../../../console/logging.js', () => ({
   logErrorAndExit: vi.fn((message: string) => {
@@ -159,6 +162,7 @@ function createSettings(overrides: Partial<Settings> = {}): Settings {
     defaultLocale: 'en',
     locales: ['fr', 'de'],
     projectId: 'project-1',
+    apiKey: 'test-key',
     config: path.join(tempDir, 'gt.config.json'),
     _versionId: 'version-old',
     _branchId: 'branch-old',
@@ -858,9 +862,40 @@ describe('handleMigrate', () => {
   });
 });
 
-describe('handleMigrate without a projectId', () => {
+describe('handleMigrate without --local', () => {
+  it.each([
+    ['both credentials', {}],
+    ['the project ID', { apiKey: 'test-key' }],
+    ['the API key', { projectId: 'project-1' }],
+  ] as const)(
+    'fails before reading or writing translations when missing %s',
+    async (_, credentials) => {
+      const original = JSON.stringify(legacyTranslations.fr);
+      writeOutput('fr', original);
+      const settings = createSettings({
+        projectId: undefined,
+        apiKey: undefined,
+        ...credentials,
+      } as Partial<Settings>);
+      await expect(
+        handleMigrate({} as MigrateFlags, settings, library)
+      ).rejects.toThrow(/project ID and an API key[\s\S]*gt migrate --local/);
+      expect(readOutput('fr')).toBe(original);
+      expect(collectFiles).not.toHaveBeenCalled();
+      expect(requireProject).not.toHaveBeenCalled();
+      expect(uploadMigration).not.toHaveBeenCalled();
+    }
+  );
+});
+
+describe('handleMigrate --local', () => {
+  const localFlags = { local: true } as MigrateFlags;
   const localSettings = (overrides: Partial<Settings> = {}) =>
-    createSettings({ projectId: undefined, ...overrides } as Partial<Settings>);
+    createSettings({
+      projectId: undefined,
+      apiKey: undefined,
+      ...overrides,
+    } as Partial<Settings>);
   const cancelHash = treeHash('Cancel', { context: 'button' });
   const writeLegacyFiles = () => {
     writeOutput(
@@ -884,11 +919,7 @@ describe('handleMigrate without a projectId', () => {
   it('writes the migrated translations into the local files over source text and null, keeping the previous hashes and every translation', async () => {
     writeLegacyFiles();
     const de = readOutput('de');
-    const migration = await handleMigrate(
-      {} as never,
-      localSettings(),
-      library
-    );
+    const migration = await handleMigrate(localFlags, localSettings(), library);
     expect(Object.keys(migration?.matches ?? {})).toHaveLength(3);
     const fr = JSON.parse(readOutput('fr'));
     expect(fr).toEqual({
@@ -906,9 +937,20 @@ describe('handleMigrate without a projectId', () => {
     expect(uploadMigration).not.toHaveBeenCalled();
   });
 
+  it('migrates only the files even when platform credentials are configured', async () => {
+    writeLegacyFiles();
+    await handleMigrate(localFlags, createSettings(), library);
+    expect(JSON.parse(readOutput('fr'))).toEqual({
+      ...legacyTranslations.fr,
+      ...migratedFr,
+    });
+    expect(requireProject).not.toHaveBeenCalled();
+    expect(uploadMigration).not.toHaveBeenCalled();
+  });
+
   it('keeps an empty translation', async () => {
     writeOutput('fr', JSON.stringify({ [icuHash('Save')]: '' }));
-    await handleMigrate({} as never, localSettings(), library);
+    await handleMigrate(localFlags, localSettings(), library);
     expect(JSON.parse(readOutput('fr'))).toEqual({
       [icuHash('Save')]: '',
       [treeHash('Save')]: '',
@@ -932,7 +974,7 @@ describe('handleMigrate without a projectId', () => {
     writeOutput('de', JSON.stringify(legacyTranslations.de));
     const warn = vi.spyOn(logger, 'warn');
     const success = vi.spyOn(logger, 'success');
-    await handleMigrate({} as never, localSettings(), library);
+    await handleMigrate(localFlags, localSettings(), library);
     expect(readOutput('fr')).toBe(edited);
     expect(JSON.parse(readOutput('de'))).toEqual({
       ...legacyTranslations.de,
@@ -941,7 +983,7 @@ describe('handleMigrate without a projectId', () => {
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(
       expect.stringMatching(
-        /public\/_gt\/fr\.json changed while `gt migrate` ran[\s\S]*Run `gt migrate` again/
+        /public\/_gt\/fr\.json changed while `gt migrate --local` ran[\s\S]*Run `gt migrate --local` again/
       )
     );
     expect(success).toHaveBeenCalledWith(
@@ -955,7 +997,7 @@ describe('handleMigrate without a projectId', () => {
     writeLegacyFiles();
     const fr = readOutput('fr');
     const migration = await handleMigrate(
-      { dryRun: true } as never,
+      { ...localFlags, dryRun: true },
       localSettings(),
       library
     );
@@ -965,7 +1007,7 @@ describe('handleMigrate without a projectId', () => {
 
   it('does nothing without translation files', async () => {
     expect(
-      await handleMigrate({} as never, localSettings(), library)
+      await handleMigrate(localFlags, localSettings(), library)
     ).toBeUndefined();
     expect(collectFiles).not.toHaveBeenCalled();
   });
@@ -974,7 +1016,7 @@ describe('handleMigrate without a projectId', () => {
     [
       'no files.gt.output',
       { files: undefined },
-      /No projectId is set and gt\.config\.json has no files\.gt\.output/,
+      /gt\.config\.json has no files\.gt\.output/,
     ],
     [
       'a files.gt.output without [locale]',
@@ -988,7 +1030,7 @@ describe('handleMigrate without a projectId', () => {
   ])('fails with %s', async (_, overrides, message) => {
     await expect(
       handleMigrate(
-        {} as never,
+        localFlags,
         localSettings(overrides as Partial<Settings>),
         library
       )
@@ -1005,7 +1047,7 @@ describe('handleMigrate without a projectId', () => {
   ])('fails on a translation file holding %s', async (content, message) => {
     writeOutput('fr', content);
     await expect(
-      handleMigrate({} as never, localSettings(), library)
+      handleMigrate(localFlags, localSettings(), library)
     ).rejects.toThrow(message);
   });
 });

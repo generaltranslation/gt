@@ -43,9 +43,10 @@ import {
   writeLocalMigration,
 } from '../../migrate/localTranslations.js';
 import { hashStringSync } from '../../utils/hash.js';
-import { hasValidCredentials, hasValidLocales } from './utils/validation.js';
+import { hasValidLocales } from './utils/validation.js';
 
 export type MigrateFlags = TranslateFlags & {
+  local?: boolean;
   fromVersion?: string;
   fromBranch?: string;
 };
@@ -62,6 +63,11 @@ const createMigrateError = (
     fix,
     ...(details && { details }),
   });
+
+const missingCredentialsError = createMigrateError(
+  '`gt migrate` requires both a project ID and an API key to migrate translations on the platform',
+  'Provide --project-id and --api-key, or run `gt migrate --local` to migrate your translation files in place'
+);
 
 const noLegacyVersionError = createMigrateError(
   'No previous version of your messages was found to migrate from',
@@ -196,20 +202,21 @@ async function getBranchHead(
  * Carries the translations of the version a project was last translated at
  * to the hashes of its current messages and uploads them, so the next
  * `gt translate` translates only what could not be carried and downloads the
- * translation files. A project without a projectId keeps its translations in
- * local files, so they are migrated in place.
+ * translation files. With `--local`, it migrates the files in place.
  */
 export async function handleMigrate(
   options: MigrateFlags,
   settings: Settings,
   library: SupportedLibraries
 ): Promise<CatalogMigration | undefined> {
-  if (!settings.projectId) {
+  if (options.local) {
     if (!hasValidLocales(settings)) return exitSync(1);
     return migrateLocalFiles(options, settings, library);
   }
+  if (!settings.projectId || !settings.apiKey) {
+    return logErrorAndExit(missingCredentialsError);
+  }
   if (!hasValidLocales(settings, { forApi: true })) return exitSync(1);
-  if (!hasValidCredentials(settings)) return exitSync(1);
 
   const project = requireProject(settings);
   let legacyVersion: LegacyVersion | undefined;
