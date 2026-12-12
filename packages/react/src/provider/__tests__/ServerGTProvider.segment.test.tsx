@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import React, { act, Suspense, type ReactNode } from 'react';
+import React, { act, Suspense, use, type ReactNode } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToStaticMarkup, renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -174,6 +174,42 @@ describe('a hydrated provider', () => {
     );
     expect(onRecoverableError).not.toHaveBeenCalled();
     expect(container.textContent).toBe('UnUn');
+    await act(async () => root.unmount());
+  });
+
+  it('keeps the server HTML of a suspended child when its parent already has the translation', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    initialize({ projectId: 'project', devApiKey: 'dev-key' });
+    const Child = (props: { text: string; pending?: Promise<void> }) => {
+      if (props.pending) use(props.pending);
+      return <i>{props.text}</i>;
+    };
+    const Parent = ({ pending }: { pending?: Promise<void> }) => {
+      const t = useGT();
+      return (
+        <Suspense fallback={<b>Loading</b>}>
+          <Child text={t('One')} pending={pending} />
+        </Suspense>
+      );
+    };
+    const page = (P: typeof BrowserGTProvider, pending?: Promise<void>) => (
+      <P locale='fr' translations={{ fr: { [hash('One')]: 'Un' } }}>
+        <Parent pending={pending} />
+      </P>
+    );
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(page(ServerGTProvider));
+    const serverNode = container.querySelector('i');
+
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => (release = resolve));
+    const root = await act(async () =>
+      hydrateRoot(container, page(BrowserGTProvider, pending))
+    );
+    expect(container.querySelector('i')).toBe(serverNode);
+    await act(async () => release());
+    expect(container.querySelector('i')).toBe(serverNode);
+    expect(container.textContent).toBe('Un');
     await act(async () => root.unmount());
   });
 });

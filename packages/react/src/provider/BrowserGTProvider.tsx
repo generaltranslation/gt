@@ -40,6 +40,9 @@ class BrowserI18nStore extends I18nStore {
     lookup,
     translationsSnapshot = {}
   ) => lookupTranslation(translationsSnapshot, lookup);
+
+  readsDifferentSnapshots: I18nStore['readsDifferentSnapshots'] = (lookupKey) =>
+    this.requestedKeys.has(lookupKey);
 }
 
 type Conditions = Parameters<NonNullable<SharedGTProviderProps['_reload']>>[0];

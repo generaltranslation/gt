@@ -201,6 +201,9 @@ export class I18nStore {
   ): TranslateSnapshot<T> =>
     this.getTranslateSnapshot(lookup, translationsSnapshot);
 
+  /** Whether the two snapshots can differ for a lookup with this listener key. */
+  readsDifferentSnapshots = (_lookupKey: string): boolean => false;
+
   getDictionaryEntrySnapshot = (
     lookup: DictionaryLookup,
     dictionariesSnapshot: Record<Locale, Dictionary> = {}

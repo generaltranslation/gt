@@ -61,12 +61,6 @@ export function useTrackedTranslationResolver(
     getI18nConfig().isDevHotReloadEnabled();
   const onMissingTranslation =
     useHandleMissingTranslationWithConditions(shouldTranslate);
-  // Only dev hot reload makes the two reads differ, and a server snapshot that differs re-renders the component after it hydrates.
-  const hydrating = useSyncExternalStore(
-    subscribeToNothing,
-    returnFalse,
-    devHotReloadEnabled ? returnTrue : returnFalse
-  );
 
   /**
    * Track lookups per hook instance without updating React state during render.
@@ -75,6 +69,17 @@ export function useTrackedTranslationResolver(
   if (trackedKeysRef.current == null) {
     trackedKeysRef.current = new Set();
   }
+
+  // The flag changes only once a tracked lookup's two reads can differ, because the change re-renders the component after it hydrates and client-renders any child boundary still hydrating.
+  const hydrating = useSyncExternalStore(
+    devHotReloadEnabled
+      ? i18nStore.subscribeToTranslationEvents
+      : subscribeToNothing,
+    () =>
+      devHotReloadEnabled &&
+      ![...trackedKeysRef.current!].some(i18nStore.readsDifferentSnapshots),
+    () => devHotReloadEnabled
+  );
 
   // (optimization) Pre-subscribe to compiler-injected lookups
   usePreloadCompilerLookups(messages, trackedKeysRef, locale, shouldTranslate);
@@ -125,8 +130,6 @@ export function useTrackedTranslationResolver(
 }
 
 const subscribeToNothing = () => () => {};
-const returnFalse = () => false;
-const returnTrue = () => true;
 
 /**
  * Pre-subscribe to compiler-injected lookups
