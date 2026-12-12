@@ -54,10 +54,6 @@ vi.mock('../../../react/parse/scanFiles.js', async (importOriginal) => {
   };
 });
 
-const i18nEntry = path.resolve(
-  import.meta.dirname,
-  '../../../../../i18n/src/index'
-);
 const parsingOptions: ParsingConfigOptions = { conditionNames: [] };
 const parsingFlags = {
   autoderive: false,
@@ -81,7 +77,15 @@ const page = (body: string, imports = '') =>
 
 /** A few dozen files covering what extraction reads within and across files. */
 const fixture: Record<string, string> = {
-  'gt.d.ts': `export * from '${i18nEntry}';\nimport type { GT } from '${i18nEntry}';\nexport declare function useGT(): GT;\nexport declare function getGT(): Promise<GT>;\nexport declare function T(props: Record<string, unknown>): unknown;\nexport declare function Derive(props: Record<string, unknown>): unknown;\n`,
+  // Importing the real workspace here makes unrelated builds part of the fixture's file-set key.
+  'gt.d.ts': `export type GT = (strings: TemplateStringsArray, ...values: unknown[]) => string;
+export declare function useGT(): GT;
+export declare function getGT(): Promise<GT>;
+export declare function T(props: Record<string, unknown>): unknown;
+export declare function Derive(props: Record<string, unknown>): unknown;
+export declare function derive(value: unknown): string;
+export declare const msg: GT;
+`,
   'tsconfig.json': tsconfig(),
   'src/types.ts': "export type Role = 'admin' | 'member';\n",
   'src/derivePage.tsx': `import { useGT, derive } from 'gt-next';\nimport type { Role } from './types';\nexport function P({ role }: { role: Role }) {\n  const t = useGT();\n  return t\`Signed in as \${derive(role)}\`;\n}\n`,

@@ -242,7 +242,8 @@ jobs:
 
       - name: Use Next.js ${{ matrix.next }}
         if: steps.gt_next_changed.outputs.changed == 'true'
-        run: pnpm --filter base --filter general-cases add next@${{ matrix.next }} --save-exact
+        # Only the matrix apps change. Re-resolving the workspace can reject unrelated locked packages under minimumReleaseAge.
+        run: pnpm --filter base --filter general-cases add next@${{ matrix.next }} --save-exact --lockfile=false
 
       - name: Test Builds
         if: steps.gt_next_changed.outputs.changed == 'true'
