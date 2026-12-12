@@ -18,7 +18,7 @@ import {
   TRANSLATION_COMPONENT,
   INTERNAL_TRANSLATION_COMPONENT,
   INTERNAL_VAR_COMPONENT,
-  VARIABLE_COMPONENTS,
+  VARIABLE_TYPES,
   SELECT_COMPONENT,
   PLURAL_COMPONENTS,
   DEFAULT_GT_IMPORT_SOURCE,
@@ -163,10 +163,11 @@ function processJsxElement({
 }: { path: NodePath<t.JSXElement> } & InsertionContext): void {
   processedNodes.add(path.node);
 
-  // Get component type. The binding at the tag decides, so a name the
-  // enclosing scope rebinds is not read as the GT component of that name.
-  const typeName = getElementTypeName(path.node);
-  const canonicalName = getCanonicalName(path, typeName, importAliases);
+  const canonicalName = resolveJsxTag(
+    path,
+    getElementTypeName(path.node),
+    importAliases
+  );
 
   // User T → mark all descendants, hands off
   if (canonicalName === TRANSLATION_COMPONENT) {
@@ -175,7 +176,6 @@ function processJsxElement({
   }
 
   // Select/Plural/Derive → opaque, process props for dynamic Var
-  // Must be checked BEFORE user variable check because Derive is in VARIABLE_COMPONENTS
   if (
     canonicalName === SELECT_COMPONENT ||
     PLURAL_COMPONENTS.has(canonicalName) ||
@@ -200,7 +200,7 @@ function processJsxElement({
   }
 
   // User Var/Num/Currency/DateTime → mark descendants, hands off
-  if (canonicalName && VARIABLE_COMPONENTS.includes(canonicalName)) {
+  if (canonicalName && VARIABLE_TYPES[canonicalName]) {
     markDescendantJsx(path, processedNodes);
     return;
   }
@@ -529,7 +529,7 @@ function hasOpaqueGTChild(
       ? child.get('expression')
       : child;
     if (!element.isJSXElement()) return false;
-    const canonical = getCanonicalName(
+    const canonical = resolveJsxTag(
       element,
       getElementTypeName(element.node),
       importAliases
@@ -540,20 +540,6 @@ function hasOpaqueGTChild(
       canonical === DERIVE_COMPONENT
     );
   });
-}
-
-/**
- * Resolves the GT component a tag renders, or undefined when the tag is not one.
- * The binding at the tag decides, so two functions can award one local name to
- * different GT exports.
- */
-function getCanonicalName(
-  path: NodePath,
-  typeName: string | null,
-  importAliases: Record<string, string>
-): string | undefined {
-  const { canonical, shadowed } = resolveJsxTag(path, typeName, importAliases);
-  return shadowed ? undefined : canonical;
 }
 
 function needsVarWrapping(container: t.JSXExpressionContainer): boolean {

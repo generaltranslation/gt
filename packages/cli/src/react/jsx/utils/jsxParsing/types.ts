@@ -1,3 +1,4 @@
+import type { VariableType } from '@generaltranslation/format';
 import type { BranchElementName } from '@generaltranslation/format/internal';
 
 // ===== Tree Construction ===== //
@@ -20,18 +21,7 @@ type ElementNode = {
    * own with the same name has none.
    */
   branching?: BranchElementName;
-  /**
-   * Set when an enclosing scope rebinds the tag name, so the element renders
-   * that binding rather than the GT component of the same name. The tag name
-   * stays in `type` to match the runtime hash, but no GT props are derived.
-   */
-  shadowed?: true;
-  /**
-   * The GT variable component this tag rendered at its own binding. Carried so
-   * the identifier pass reads the tag's binding instead of the file-level alias
-   * map, which cannot tell two same-named bindings apart.
-   */
-  variableType?: string;
+  variableType?: VariableType;
   props?: {
     children?: JsxTree | MultiplicationNode | (JsxTree | MultiplicationNode)[];
     [key: string]: unknown;
@@ -88,10 +78,7 @@ type WhitespaceJsxTree = {
   nodeType?: 'element';
   type: string;
   branching?: BranchElementName;
-  /** Carried through the whitespace and multiplication passes; see ElementNode. */
-  shadowed?: true;
-  /** Carried through the whitespace and multiplication passes; see ElementNode. */
-  variableType?: string;
+  variableType?: VariableType;
   props?: {
     children?: (WhitespaceJsxTreeResult | WhitespaceMultiplicationNode)[];
     // Other attributess
@@ -144,6 +131,7 @@ type MultipliedTree = {
   nodeType?: 'element';
   type: string;
   branching?: BranchElementName;
+  variableType?: VariableType;
   props?: {
     children?: MultipliedTreeNode;
   };

@@ -1,13 +1,11 @@
 import { Binding, NodePath, Scope } from '@babel/traverse';
 import * as t from '@babel/types';
-import { GT_LIBRARIES } from '../../../../types/libraries.js';
-import { GT_TRANSLATION_FUNCS } from '../constants.js';
-
-function isGtLibrarySource(source: string): boolean {
-  return GT_LIBRARIES.some(
-    (lib) => source === lib || source.startsWith(`${lib}/`)
-  );
-}
+import { GT_LIBRARIES, isGTImportSource } from '../../../../types/libraries.js';
+import {
+  GT_TRANSLATION_FUNCS,
+  INTERNAL_TRANSLATION_COMPONENT,
+  INTERNAL_VAR_COMPONENT,
+} from '../constants.js';
 
 function isGtRequireCall(
   node: t.Node | null | undefined,
@@ -20,12 +18,8 @@ function isGtRequireCall(
   return (
     node.arguments.length === 1 &&
     t.isStringLiteral(source) &&
-    isGtLibrarySource(source.value)
+    isGTImportSource(source.value, GT_LIBRARIES)
   );
-}
-
-function isGtExportName(name: string): boolean {
-  return (GT_TRANSLATION_FUNCS as readonly string[]).includes(name);
 }
 
 export function resolveGtExportFromBinding(
@@ -41,8 +35,8 @@ export function resolveGtExportFromBinding(
     const declaration = bindingPath.parentPath;
     if (
       declaration.isImportDeclaration() &&
-      isGtLibrarySource(declaration.node.source.value) &&
-      isGtExportName(importedName)
+      isGTImportSource(declaration.node.source.value, GT_LIBRARIES) &&
+      GT_TRANSLATION_FUNCS.includes(importedName)
     ) {
       return importedName;
     }
@@ -59,7 +53,7 @@ export function resolveGtExportFromBinding(
         t.isIdentifier(property.key) &&
         t.isIdentifier(property.value) &&
         property.value.name === typeName &&
-        isGtExportName(property.key.name)
+        GT_TRANSLATION_FUNCS.includes(property.key.name)
       ) {
         return property.key.name;
       }
@@ -71,33 +65,29 @@ export function resolveGtExportFromBinding(
   if (
     init.computed ||
     !t.isIdentifier(init.property) ||
-    !isGtExportName(init.property.name)
+    !GT_TRANSLATION_FUNCS.includes(init.property.name) ||
+    !isGtRequireCall(init.object, bindingPath.scope)
   ) {
     return undefined;
   }
-  if (isGtRequireCall(init.object, bindingPath.scope))
-    return init.property.name;
-  if (t.isIdentifier(init.object)) {
-    const sourceBinding = bindingPath.scope.getBinding(init.object.name);
-    if (
-      sourceBinding?.path.isVariableDeclarator() &&
-      sourceBinding.constant &&
-      isGtRequireCall(sourceBinding.path.node.init, sourceBinding.path.scope)
-    ) {
-      return init.property.name;
-    }
-  }
-  return undefined;
+  return init.property.name;
 }
 
 export function resolveJsxTag(
   path: NodePath,
   typeName: string | null | undefined,
   importAliases: Record<string, string>
-): { canonical?: string; shadowed: boolean } {
-  if (!typeName) return { shadowed: false };
+): string | undefined {
+  if (!typeName) return undefined;
   const binding = path.scope.getBinding(typeName);
-  if (!binding) return { canonical: importAliases[typeName], shadowed: false };
+  if (!binding) {
+    // Cross-file Derive extraction can see injected tags before Babel registers their imports.
+    const canonical = importAliases[typeName];
+    return canonical === INTERNAL_TRANSLATION_COMPONENT ||
+      canonical === INTERNAL_VAR_COMPONENT
+      ? canonical
+      : undefined;
+  }
   if (
     binding.constantViolations.some(
       (violation) =>
@@ -123,8 +113,6 @@ export function resolveJsxTag(
         violation.node.start <= path.node.start
     )
   )
-    return { shadowed: true };
-  const canonical = resolveGtExportFromBinding(binding, typeName);
-  if (canonical === undefined) return { shadowed: true };
-  return { canonical, shadowed: false };
+    return undefined;
+  return resolveGtExportFromBinding(binding, typeName);
 }

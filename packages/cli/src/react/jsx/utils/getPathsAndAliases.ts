@@ -1,12 +1,10 @@
 import traverseModule from '@babel/traverse';
 import { NodePath } from '@babel/traverse';
 import {
-  GT_TRANSLATION_FUNCS,
   TRANSLATION_COMPONENT,
   INTERNAL_TRANSLATION_COMPONENT,
 } from '../../jsx/utils/constants.js';
 import { GTLibrary, isGTImportSource } from '../../../types/libraries.js';
-import { extractImportName } from './parseAst.js';
 import { resolveGtExportFromBinding } from './jsxParsing/resolveJsxTag.js';
 import * as t from '@babel/types';
 
@@ -130,50 +128,35 @@ export function getPathsAndAliases(
     originalName: string;
   }> = [];
 
+  function recordBinding(path: NodePath, localName: string) {
+    const binding = path.scope.getBinding(localName);
+    const originalName =
+      binding && resolveGtExportFromBinding(binding, localName);
+    if (!originalName) return;
+    if (
+      originalName === TRANSLATION_COMPONENT ||
+      originalName === INTERNAL_TRANSLATION_COMPONENT
+    ) {
+      translationComponentPaths.push({ localName, originalName, path });
+    } else {
+      importAliases[localName] = originalName;
+    }
+  }
+
   traverse(ast, {
     ImportDeclaration(path) {
-      if (isGtImport(path.node, pkgs)) {
-        const importName = extractImportName(
-          path.node,
-          pkgs,
-          GT_TRANSLATION_FUNCS
-        );
-        for (const name of importName) {
-          if (
-            name.original === TRANSLATION_COMPONENT ||
-            name.original === INTERNAL_TRANSLATION_COMPONENT
-          ) {
-            translationComponentPaths.push({
-              localName: name.local,
-              path,
-              originalName: name.original,
-            });
-          } else {
-            importAliases[name.local] = name.original;
-          }
-        }
+      if (!isGtImport(path.node, pkgs)) return;
+      for (const specifier of path.node.specifiers) {
+        if (t.isImportSpecifier(specifier))
+          recordBinding(path, specifier.local.name);
       }
     },
     VariableDeclarator(path) {
-      if (!isGtRequire(path.node, pkgs) || path.scope.getBinding('require'))
-        return;
+      if (!isGtRequire(path.node, pkgs)) return;
       for (const localName of Object.keys(
         t.getBindingIdentifiers(path.node.id)
       )) {
-        const binding = path.scope.getBinding(localName);
-        const originalName =
-          binding && resolveGtExportFromBinding(binding, localName);
-        if (!originalName) continue;
-        if (
-          originalName === TRANSLATION_COMPONENT ||
-          originalName === INTERNAL_TRANSLATION_COMPONENT
-        ) {
-          translationComponentPaths.push({
-            localName,
-            originalName,
-            path: path.parentPath,
-          });
-        } else importAliases[localName] = originalName;
+        recordBinding(path, localName);
       }
     },
   });

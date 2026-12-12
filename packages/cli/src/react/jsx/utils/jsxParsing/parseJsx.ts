@@ -28,15 +28,13 @@ import { isAcceptedPluralForm } from 'generaltranslation/internal';
 import { isStaticExpression } from '../../evaluateJsx.js';
 import {
   SELECT_COMPONENT,
-  COUNT_NODE_TYPE,
   DATA_ATTR_PREFIX,
   DERIVE_COMPONENT,
-  N_COMPONENT,
   ORDINAL_COMPONENT,
   PLURAL_COMPONENT,
   TRANSLATION_COMPONENT,
   INTERNAL_TRANSLATION_COMPONENT,
-  VARIABLE_COMPONENTS,
+  VARIABLE_TYPES,
 } from '../constants.js';
 import {
   HTML_CONTENT_PROPS,
@@ -206,8 +204,8 @@ export function parseTranslationComponent({
       ?.parentPath as NodePath<t.JSXElement>;
 
     if (
-      resolveJsxTag(jsxElementPath, localName, config.importAliases)
-        .canonical !== originalName
+      resolveJsxTag(jsxElementPath, localName, config.importAliases) !==
+      originalName
     )
       continue;
 
@@ -340,16 +338,11 @@ function buildJSXTree({
       typeName = null;
     }
 
-    // Resolve the GT export from the binding at this tag. A name a parameter or
-    // local variable rebinds renders that binding, so it is not a GT component;
-    // and two functions may award one local name to different GT exports.
-    const resolvedTag = resolveJsxTag(
+    const componentType = resolveJsxTag(
       helperPath,
       typeName,
       config.importAliases
     );
-    const shadowedTag = resolvedTag.shadowed;
-    const componentType = resolvedTag.canonical;
 
     // When enableAutoJsxInjection is on and we're inside a Derive context,
     // any auto-inserted T component will be stripped at runtime by
@@ -411,11 +404,6 @@ function buildJSXTree({
         );
       }
     }
-
-    // If this JSXElement is one of the recognized variable components,
-    const elementIsVariable =
-      componentType !== undefined &&
-      VARIABLE_COMPONENTS.includes(componentType);
 
     const props: JSXProps = {};
 
@@ -547,57 +535,50 @@ function buildJSXTree({
       }
     });
 
-    if (elementIsVariable) {
-      if (componentType === DERIVE_COMPONENT) {
-        const results = {
-          nodeType: 'element' as const,
-          type: componentType,
-          props,
-        };
-        // Create children array if necessary
-        const childrenArray: (JsxTree | MultiplicationNode)[] = [];
-        if (state.visited === null) {
-          state.visited = new Set();
-        }
-        for (const helperChild of helperPath.get('children')) {
-          const result = buildJSXTree({
-            node: helperChild.node,
-            insideT: true,
-            inDerive: true,
-            scopeNode,
-            helperPath: helperChild,
-            config,
-            state,
-            output,
-          });
-          // Flatten array results from _T transparency unwrap inside Derive
-          if (Array.isArray(result)) {
-            childrenArray.push(...result);
-          } else {
-            childrenArray.push(result);
-          }
-        }
-        if (childrenArray.length) {
-          results.props.children = childrenArray;
-        }
-        return results;
-      }
-
-      return {
-        nodeType: 'element',
-        // if componentType is undefined, use typeName
-        // Basically, if componentType is not a GT component, use typeName such as <div>
-        type:
-          componentType === N_COMPONENT
-            ? COUNT_NODE_TYPE
-            : (componentType ?? typeName ?? ''),
-        ...(shadowedTag && { shadowed: true as const }),
-        ...(elementIsVariable && {
-          variableType:
-            componentType === N_COMPONENT ? COUNT_NODE_TYPE : componentType,
-        }),
+    if (componentType === DERIVE_COMPONENT) {
+      const results = {
+        nodeType: 'element' as const,
+        type: componentType,
         props,
       };
+      // Create children array if necessary
+      const childrenArray: (JsxTree | MultiplicationNode)[] = [];
+      if (state.visited === null) {
+        state.visited = new Set();
+      }
+      for (const helperChild of helperPath.get('children')) {
+        const result = buildJSXTree({
+          node: helperChild.node,
+          insideT: true,
+          inDerive: true,
+          scopeNode,
+          helperPath: helperChild,
+          config,
+          state,
+          output,
+        });
+        // Flatten array results from _T transparency unwrap inside Derive
+        if (Array.isArray(result)) {
+          childrenArray.push(...result);
+        } else {
+          childrenArray.push(result);
+        }
+      }
+      if (childrenArray.length) {
+        results.props.children = childrenArray;
+      }
+      return results;
+    }
+
+    if (componentType) {
+      const variableType = VARIABLE_TYPES[componentType];
+      if (variableType)
+        return {
+          nodeType: 'element',
+          type: componentType,
+          variableType,
+          props,
+        };
     }
 
     const children: (JsxTree | MultiplicationNode)[] = helperPath
@@ -635,7 +616,6 @@ function buildJSXTree({
       // Basically, if componentType is not a GT component, use typeName such as <div>
       type: componentType ?? typeName ?? '',
       ...(branching && { branching }),
-      ...(shadowedTag && { shadowed: true as const }),
       props,
     };
   }
@@ -911,24 +891,7 @@ function parseJSXElement({
   // TODO: do this in parallel
   const minifiedTress: JsxChildren[] = [];
   for (const multipliedTree of multipliedTrees) {
-    // Build set of confirmed GT variable names from importAliases.
-    // Only pass when enableAutoJsxInjection is on, to avoid breaking
-    // existing behavior where importAliases may be incomplete.
-    const gtVariableNames = config.enableAutoJsxInjection
-      ? new Set(
-          Object.values(config.importAliases)
-            .filter(
-              (name) =>
-                VARIABLE_COMPONENTS.includes(name) && name !== DERIVE_COMPONENT
-            )
-            .map((name) => (name === N_COMPONENT ? COUNT_NODE_TYPE : name))
-        )
-      : undefined;
-    const minifiedTree = addGTIdentifierToSyntaxTree(
-      multipliedTree,
-      0,
-      gtVariableNames
-    );
+    const minifiedTree = addGTIdentifierToSyntaxTree(multipliedTree);
     const onlyChild =
       Array.isArray(minifiedTree) && minifiedTree.length === 1
         ? minifiedTree[0]

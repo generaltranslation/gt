@@ -1267,6 +1267,7 @@ describe('autoderive: <T> implicitly acts as <Derive>', () => {
     );
   });
 });
+
 describe('a tag name rebound in the enclosing scope', () => {
   it.each([
     ['a parameter', 'export default function Page({ Plural }) {'],
@@ -1287,28 +1288,32 @@ describe('a tag name rebound in the enclosing scope', () => {
       const result = extractUserT(code);
 
       expect(result.errors).toEqual([]);
-      // The direct import hashes as a plural ({ t: 'Plural', i: 1, d: { b: …, t: 'p' }, c }).
-      // The shadowed tag hashes as an ordinary element: same tag and position, no plural data.
       expect(sources(result)).toEqual([{ t: 'Plural', i: 1, c: 'items' }]);
     }
   );
 
-  it('treats a shadowed variable component as its rendered binding', () => {
-    const code = [
-      'import { T, Var } from "gt-next";',
-      'export default function Page({ Var }) {',
-      '  return <T>Hello <Var>name</Var></T>;',
-      '}',
-    ].join('\n');
-
-    const result = extractUserT(code);
-
-    expect(result.errors).toEqual([]);
-    // A GT variable hashes as { i, k, v }; the shadowed tag hashes as an element.
-    expect(sources(result)).toEqual([
-      ['Hello ', { t: 'Var', i: 1, c: 'name' }],
-    ]);
-  });
+  it.each([
+    ['parameter', 'function Page({ Var }) {'],
+    ['local const', 'function Page() { const Var = Local;'],
+  ])(
+    'distinguishes a %s from the imported Var in another scope',
+    (_, declaration) => {
+      const result = extractUserT(
+        [
+          'import { T, Var } from "gt-next";',
+          declaration,
+          '  return <T>Hello <Var>name</Var></T>;',
+          '}',
+          'function Other() { return <T>Hello <Var>{name}</Var></T>; }',
+        ].join('\n')
+      );
+      expect(result.errors).toEqual([]);
+      expect(sources(result)).toEqual([
+        ['Hello ', { t: 'Var', i: 1, c: 'name' }],
+        ['Hello ', { i: 1, v: 'v' }],
+      ]);
+    }
+  );
 
   it('treats a shadowed branching component as its rendered binding', () => {
     const code = [
@@ -1321,15 +1326,10 @@ describe('a tag name rebound in the enclosing scope', () => {
     const result = extractUserT(code);
 
     expect(result.errors).toEqual([]);
-    // A GT branch hashes its non-control props as branches
-    // ({ t: 'Select', i: 1, d: { b: { fallback: 'none' }, t: 'b' }, c: 'one' });
-    // the shadowed tag hashes as an element and keeps no branch data.
     expect(sources(result)).toEqual([{ t: 'Select', i: 1, c: 'one' }]);
   });
 
   it('keeps CommonJS require imports as GT components', () => {
-    // A destructured require declares the name locally, so a binding-kind
-    // check alone would read it as a shadowing local variable.
     const code = [
       'const { T, Plural } = require("gt-next");',
       'export default function Page() {',
@@ -1337,7 +1337,6 @@ describe('a tag name rebound in the enclosing scope', () => {
       '}',
     ].join('\n');
 
-    // extractUserT resolves ESM imports only, so run the full extraction path.
     const result = extractWithAutoInjection(code);
 
     expect(result.errors).toEqual([]);
@@ -1347,8 +1346,6 @@ describe('a tag name rebound in the enclosing scope', () => {
   });
 
   it('keeps an ordinary HTML content prop on a shadowed tag', () => {
-    // The compiler collects title/placeholder/alt on an ordinary element, so
-    // dropping them here would hash differently and lose the translation.
     const code = [
       'import { T } from "gt-next";',
       'export default function Page() {',
@@ -1377,7 +1374,6 @@ describe('a tag name rebound in the enclosing scope', () => {
     const result = extractUserT(code);
 
     expect(result.errors).toEqual([]);
-    // The shadowed tag hashes as an element; the function-level usage keeps its plural data.
     expect(sources(result)).toEqual([
       { t: 'Plural', i: 1, c: 'items' },
       { t: 'Plural', i: 1, d: { b: { one: 'item', other: 'more' }, t: 'p' } },
@@ -1385,9 +1381,6 @@ describe('a tag name rebound in the enclosing scope', () => {
   });
 
   it('resolves one local name to the export each binding imports', () => {
-    // Both functions call their component Choice. A file-level alias map keeps
-    // only the last entry for that spelling, so the plural would be serialized
-    // with branch data.
     const code = [
       'function First() {',
       '  const { Plural: Choice } = require("gt-next");',
@@ -1414,8 +1407,6 @@ describe('a tag name rebound in the enclosing scope', () => {
   });
 
   it('does not read an ordinary export under a GT alias as a GT component', () => {
-    // GTProvider is not a component the extraction hashes, so keeping the
-    // outer alias would emit plural data for <Choice>Welcome</Choice>.
     const code = [
       'function Outer() {',
       '  const { Plural: Choice } = require("gt-next");',
@@ -1438,8 +1429,6 @@ describe('a tag name rebound in the enclosing scope', () => {
   });
 
   it('reads a package that only starts with a GT name as unrelated', () => {
-    // `gt-next-widgets` is a different package, so this Plural is a local
-    // binding and carries no plural data.
     const code = [
       'import { T } from "gt-next";',
       'export default function Page() {',
@@ -1457,8 +1446,6 @@ describe('a tag name rebound in the enclosing scope', () => {
 
 describe('CommonJS require bindings', () => {
   it('extracts a <T> bound by a member require', () => {
-    // The alias collector skipped member requires, so a user-written <T>
-    // whose binding is `require("gt-next").T` was never discovered.
     const code = [
       'const T = require("gt-next").T;',
       'export default function Page() {',
@@ -1490,8 +1477,6 @@ describe('CommonJS require bindings', () => {
   });
 
   it('does not read a computed require member as the GT export', () => {
-    // A computed key selects whatever it holds at runtime, so the property's
-    // spelling is not the exported name.
     const code = [
       'const T = require("gt-next").T;',
       'export default function Page() {',
@@ -1508,8 +1493,6 @@ describe('CommonJS require bindings', () => {
   });
 
   it('reads a reassigned require binding as the rendered local', () => {
-    // `let Choice = require("gt-next").Plural; Choice = Local;` renders Local,
-    // so the initializer is not proof of a GT import.
     const code = [
       'const T = require("gt-next").T;',
       'export default function Page() {',

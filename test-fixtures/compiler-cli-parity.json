@@ -1,5 +1,35 @@
 [
   {
+    "name": "a global RelativeTime without a binding in this file stays an element",
+    "jsx": "import {T} from 'gt-react'; const page = <T>Archived <RelativeTime /></T>;",
+    "compiled": "import {jsx,jsxs} from 'react/jsx-runtime'; import {T} from 'gt-react'; const page = jsxs(T,{children:['Archived ',jsx(RelativeTime,{})]});",
+    "sources": [{ "source": ["Archived ", { "t": "RelativeTime", "i": 1 }] }],
+    "auto": false
+  },
+  {
+    "name": "an app import named RelativeTime stays an element",
+    "jsx": "import {T} from 'gt-react'; import {RelativeTime} from './RelativeTime'; export const A = ({at}) => <T>Archived <RelativeTime timestamp={at} /></T>;",
+    "compiled": "import {jsx,jsxs} from 'react/jsx-runtime'; import {T} from 'gt-react'; import {RelativeTime} from './RelativeTime'; export const A = ({at}) => jsxs(T,{children:['Archived ',jsx(RelativeTime,{timestamp:at})]});",
+    "sources": [{ "source": ["Archived ", { "t": "RelativeTime", "i": 1 }] }],
+    "auto": false
+  },
+  {
+    "name": "a parameter shadows Plural during automatic insertion",
+    "jsx": "import {Plural} from 'gt-react'; export const B = ({Plural}) => <p>Updated <Plural n={2} one='item'>items</Plural></p>;",
+    "compiled": "import {jsx,jsxs} from 'react/jsx-runtime'; import {Plural} from 'gt-react'; export const B = ({Plural}) => jsxs('p',{children:['Updated ',jsx(Plural,{n:2,one:'item',children:'items'})]});",
+    "sources": [
+      { "source": ["Updated ", { "t": "Plural", "i": 1, "c": "items" }] }
+    ],
+    "auto": true
+  },
+  {
+    "name": "a local alias of a CommonJS member stays an element",
+    "jsx": "import {T} from 'gt-react'; const lib = require('gt-react'); const Choice = lib.Plural; const page = <T><Choice n={2} one='item'>items</Choice></T>;",
+    "compiled": "import {jsx} from 'react/jsx-runtime'; import {T} from 'gt-react'; const lib = require('gt-react'); const Choice = lib.Plural; const page = jsx(T,{children:jsx(Choice,{n:2,one:'item',children:'items'})});",
+    "sources": [{ "source": { "t": "Choice", "i": 1, "c": "items" } }],
+    "auto": false
+  },
+  {
     "name": "CommonJS T keeps context during automatic insertion",
     "jsx": "const T = require(\"gt-react\").T;\nconst page = <T context=\"verb\">Book</T>;",
     "compiled": "import {jsx,jsxs} from \"react/jsx-runtime\";\nconst T = require(\"gt-react\").T;\nconst page = jsx(T,{context:\"verb\",children:\"Book\"});",

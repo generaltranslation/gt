@@ -6,10 +6,6 @@ import {
   JsxChildren,
 } from '@generaltranslation/format';
 import {
-  minifyVariableType,
-  minifyVariableTypeMap,
-} from '../../../utils/getVariableName.js';
-import {
   BRANCH_TRANSFORMATIONS,
   type BranchElementName,
 } from '@generaltranslation/format/internal';
@@ -24,14 +20,12 @@ import { DATA_ATTR_PREFIX, SELECT_COMPONENT } from '../constants.js';
 function addFallbackBranch(
   branches: Record<string, JsxChildren>,
   children: unknown,
-  id: number,
-  gtVariableNames?: Set<string>
+  id: number
 ): void {
   if (children === undefined) return;
   const fallback = addGTIdentifierToSyntaxTree(
     children as MultipliedTreeNode,
-    id,
-    gtVariableNames
+    id
   );
   if (fallback) branches.other = fallback;
 }
@@ -46,8 +40,7 @@ function addFallbackBranch(
 function constructGTProp(
   branching: BranchElementName | undefined,
   props: Record<string, unknown>,
-  id: number,
-  gtVariableNames?: Set<string>
+  id: number
 ): GTProp | undefined {
   // Add translatable HTML content props
   const generaltranslation: GTProp = Object.entries(
@@ -74,7 +67,7 @@ function constructGTProp(
       },
       {}
     );
-    addFallbackBranch(pluralBranches, props.children, id, gtVariableNames);
+    addFallbackBranch(pluralBranches, props.children, id);
     // Add plural branches to the generaltranslation
     if (Object.keys(pluralBranches).length) {
       generaltranslation.t = BRANCH_TRANSFORMATIONS[branching];
@@ -100,7 +93,7 @@ function constructGTProp(
       },
       {}
     );
-    addFallbackBranch(resultBranches, children, id, gtVariableNames);
+    addFallbackBranch(resultBranches, children, id);
     // Add branches to the generaltranslation
     if (Object.keys(resultBranches).length) {
       generaltranslation.t = BRANCH_TRANSFORMATIONS[branching];
@@ -121,8 +114,7 @@ function constructGTProp(
  */
 export function addGTIdentifierToSyntaxTree(
   tree: MultipliedTreeNode,
-  startingIndex = 0,
-  gtVariableNames?: Set<string>
+  startingIndex = 0
 ): JsxChildren {
   // Edge case: boolean or null, just return the tree
   if (typeof tree === 'boolean' || tree === null) {
@@ -149,23 +141,12 @@ export function addGTIdentifierToSyntaxTree(
         type = '';
       }
 
-      const resolvedVariableType =
-        'variableType' in child ? child.variableType : undefined;
-      const isGTVariable =
-        !('shadowed' in child && child.shadowed) &&
-        (resolvedVariableType !== undefined ||
-          (gtVariableNames
-            ? gtVariableNames.has(type)
-            : Object.keys(minifyVariableTypeMap).includes(type)));
-      if (isGTVariable) {
-        const variableType = minifyVariableType(
-          (resolvedVariableType ?? type) as keyof typeof minifyVariableTypeMap
-        );
+      if (child.variableType) {
         const name = (props as Record<string, unknown> | undefined)?.name;
         return {
           i: indexObject.index,
           ...(typeof name === 'string' && name !== '' && { k: name }),
-          v: variableType,
+          v: child.variableType,
         };
       }
 
@@ -173,8 +154,7 @@ export function addGTIdentifierToSyntaxTree(
       const generaltranslation = constructGTProp(
         branching,
         (props || {}) as Record<string, unknown>,
-        indexObject.index,
-        gtVariableNames
+        indexObject.index
       );
 
       // Save current index and recurse. The children of a Select or a Plural
