@@ -1,0 +1,18 @@
+name: Restore built packages
+description: Assemble the JavaScript packages and both portable SWC plugins from this run
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      with:
+        name: packages
+    - shell: bash
+      run: tar -xzf packages.tgz
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      with:
+        name: swc
+        path: packages/next/dist
+    - shell: bash
+      run: |
+        test -s packages/next/dist/gt_swc_plugin.wasm
+        test -s packages/next/dist/gt_swc_plugin_legacy.wasm
