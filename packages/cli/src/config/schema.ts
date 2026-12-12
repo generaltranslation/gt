@@ -579,7 +579,7 @@ export const GTConfigFileSchema = v.pipe(
     baseUrl: v.optional(
       v.pipe(
         v.string(),
-        v.url(),
+        v.url('Expected a valid API URL'),
         v.description('Base URL for the General Translation API')
       )
     ),
