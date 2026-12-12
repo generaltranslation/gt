@@ -90,7 +90,7 @@ General Translation applies context through **Context Groups**, which combine tw
 Understanding the difference between static and dynamic content helps you decide what should be translated.
 
 - **Static content** never changes: raw text and strings a developer can read in the source code, such as "Welcome to my app!". A good rule of thumb is that any text you can read directly in the source is static — even strings that are only rendered conditionally. Static content is translated unless it is a proper noun.
-- **Dynamic content** can change at runtime based on the user, environment, or data: a user's name, email, or account balance. You cannot know its value by reading the source alone. When dynamic content resolves to a finite set of known cases — a count that is singular or plural, or a value like *active* vs. *archived* — General Translation can branch on it and generate a correct translation for each case, using logical components like [`<Plural>`](/docs/react/reference/components/plural) and [`<Branch>`](/docs/react/reference/components/branch), or [`<Derive>`](/docs/react/reference/components/derive) to catalog every possible value and translate each variant. See [Handling plurals and branches](/docs/react/guides/handling-plurals-and-branches).
+- **Dynamic content** can change at runtime based on the user, environment, or data: a user's name, email, or account balance. You cannot know its value by reading the source alone. Use [`<Plural>`](/docs/react/reference/components/plural) when the wording depends on a count. For a status like *active* or *archived*, [branch on the value](/docs/react/guides/handling-plurals-and-branches) or use [`<Derive>`](/docs/react/reference/components/derive) to catalog and translate each variant.
 
 
 
