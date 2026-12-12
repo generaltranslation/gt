@@ -306,7 +306,7 @@ export async function handleMigrate(
     !carriesLocalEdit(localEdits, migration, current.entries)
   ) {
     logger.info(
-      'No plain-text message or <T> changed its hash, so there is nothing to migrate.'
+      'No message or <T> changed its hash, so there is nothing to migrate.'
     );
     return migration;
   }
@@ -614,13 +614,15 @@ function warnUncarriedEdits(
 function logMigration(migration: CatalogMigration, total: number): void {
   const matched = Object.values(migration.matches);
   const plainText = matched.filter((m) => m.kind === 'plain-text').length;
+  const icuStrings = matched.filter((m) => m.kind === 'icu-string').length;
   const jsx = matched.filter((m) => m.kind === 'jsx').length;
   logger.info(
     [
       `${total} entries in your code:`,
       `  ${plainText} plain-text messages matched their previous ICU or STRING message`,
+      `  ${icuStrings} messages with variables matched their previous ICU string`,
       `  ${jsx} <T> entries matched their previous variable names`,
-      `  ${matched.length - plainText - jsx} entries kept their hash`,
+      `  ${matched.length - plainText - icuStrings - jsx} entries kept their hash`,
       `  ${migration.unmatched.length} entries are new or changed and need translation`,
     ].join('\n')
   );

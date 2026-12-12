@@ -33,7 +33,7 @@
 + await tx`${dyn(userText)}`;
 ```
 
-A tagged template is stored as a message tree, not as an ICU string, and its hash is not the hash of the string it replaces, so a migrated message is translated again. That includes `msg('Save')`, which reads the same as before. After migrating, run `gt migrate` and then `gt translate`: `gt migrate` carries the translations of plain-text messages, those with no values or ICU syntax, to their new hashes, so only the others are translated again.
+A tagged template is stored as a message tree, not as an ICU string, and its hash is not the hash of the string it replaces, so a migrated message is translated again. That includes `msg('Save')`, which reads the same as before. After migrating, run `gt migrate` and then `gt translate`: `gt migrate` carries the translations of messages whose text and variable names did not change to their new hashes, so only the others are translated again.
 
 **The functions that keep their name**, on `gt-i18n`, `gt-react`, `gt-react-native`, `gt-next`, `gt-next/server`, `gt-tanstack-start` and `gt-node`, wherever each was exported:
 

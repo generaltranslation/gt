@@ -574,29 +574,210 @@ describe('migrateCatalog', () => {
     ]);
   });
 
-  it('leaves messages with values or ICU syntax to translate', () => {
-    const tree = ['Hello, ', ['name'], '!'];
-    const current = treeCatalog([
-      { source: tree },
-      { source: 'Press {Enter}' },
-    ]);
-    const migration = migrateCatalog(
-      current,
-      {
-        fr: {
-          [icuHash('Hello, {name}!')]: 'Bonjour, {name} !',
-          [icuHash('Press {Enter}')]: 'Appuyez sur {Enter}',
+  it.each([
+    [
+      'a variable',
+      ['Hello, ', ['name'], '!'],
+      {},
+      'Hello, {name}!',
+      'Bonjour, {name} !',
+      ['Bonjour, ', ['name'], ' !'],
+    ],
+    [
+      'a plural, with context',
+      icuToMessage('{count, plural, one {# file} other {# files}}').tree,
+      { context: 'Upload status' },
+      '{count, plural, one {# file} other {# files}}',
+      '{count, plural, one {# fichier} many {# de fichiers} other {# fichiers}}',
+      icuToMessage(
+        '{count, plural, one {# fichier} many {# de fichiers} other {# fichiers}}'
+      ).tree,
+    ],
+    [
+      'an apostrophe the legacy code did not double',
+      [['name'], "'s cart"],
+      {},
+      "{name}'s cart",
+      'Panier de {name}',
+      ['Panier de ', ['name']],
+    ],
+    [
+      'a select whose fallback was written last',
+      icuToMessage('{flag, select, true {On} other {Off}}').tree,
+      {},
+      '{flag, select, true {On} other {Off}}',
+      '{flag, select, true {Activé} other {Désactivé}}',
+      icuToMessage('{flag, select, true {Activé} other {Désactivé}}').tree,
+    ],
+    [
+      'an ordinal in plural-category order',
+      icuToMessage(
+        '{n, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}'
+      ).tree,
+      {},
+      '{n, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}',
+      '{n, selectordinal, one {#er} other {#e}}',
+      icuToMessage('{n, selectordinal, one {#er} other {#e}}').tree,
+    ],
+  ])(
+    'carries a message with %s from its legacy ICU string as a message tree',
+    (_name, tree, options, icu, fr, translation) => {
+      const current = treeCatalog([{ source: tree, options }]);
+      const legacyHash = icuHash(icu, options);
+      const migration = migrateCatalog(
+        current,
+        { fr: { [legacyHash]: fr } },
+        ['fr'],
+        noEdits,
+        false
+      );
+      expect(migration.matches).toEqual({
+        [treeHash(tree, options)]: {
+          kind: 'icu-string',
+          legacyHashes: [legacyHash],
         },
-      },
+      });
+      expect(migration.locales.fr.translations).toEqual({
+        [treeHash(tree, options)]: translation,
+      });
+    }
+  );
+
+  it('leaves a plain-text message whose legacy ICU string has ICU syntax to translate', () => {
+    const migration = migrateCatalog(
+      treeCatalog([{ source: 'Press {Enter}' }]),
+      { fr: { [icuHash('Press {Enter}')]: 'Appuyez sur {Enter}' } },
       ['fr'],
       noEdits,
       false
     );
     expect(migration.matches).toEqual({});
-    expect(migration.unmatched).toEqual([
-      treeHash(tree),
-      treeHash('Press {Enter}'),
-    ]);
+    expect(migration.unmatched).toEqual([treeHash('Press {Enter}')]);
+  });
+
+  const greeting =
+    'Hello, {name}! {count, plural, one {# file} other {# files}}';
+  it.each([
+    ['fr', 'drops the variable', greeting, 'Bonjour !', '"name"'],
+    [
+      'fr',
+      'is not valid ICU',
+      greeting,
+      'Bonjour, {name',
+      'not a valid ICU string',
+    ],
+    [
+      'fr',
+      'sets a format',
+      'Total: {amount, number, currency}',
+      'Total : {amount, number, ::currency/EUR}',
+      'which a translation cannot set',
+    ],
+    [
+      'ru',
+      'lacks a plural branch its locale needs',
+      greeting,
+      'Привет, {name}! {count, plural, one {# файл} other {# файлов}}',
+      'missing the plural branches',
+    ],
+  ])(
+    'rejects a legacy ICU string translation in %s that %s',
+    (locale, _name, icu, value, reason) => {
+      const { tree } = icuToMessage(icu);
+      const migration = migrateCatalog(
+        treeCatalog([{ source: tree }]),
+        { [locale]: { [icuHash(icu)]: value } },
+        [locale],
+        noEdits,
+        false
+      );
+      expect(migration.locales[locale].translations).toEqual({});
+      expect(migration.locales[locale].rejected).toEqual([
+        { hash: treeHash(tree), reason: expect.stringContaining(reason) },
+      ]);
+    }
+  );
+
+  it('carries the next legacy spelling when the first one is rejected', () => {
+    const { tree } = icuToMessage(
+      '{count, plural, one {# file} other {# files}}'
+    );
+    const migration = migrateCatalog(
+      treeCatalog([{ source: tree }]),
+      {
+        de: {
+          [icuHash('{count,plural,one{# file} other{# files}}')]: 'Dateien',
+          [icuHash('{count, plural, one {# file} other {# files}}')]:
+            '{count, plural, one {# Datei} other {# Dateien}}',
+        },
+      },
+      ['de'],
+      noEdits,
+      false
+    );
+    expect(migration.locales.de.rejected).toEqual([]);
+    expect(migration.locales.de.translations).toEqual({
+      [treeHash(tree)]: icuToMessage(
+        '{count, plural, one {# Datei} other {# Dateien}}'
+      ).tree,
+    });
+  });
+
+  it.each([
+    [
+      'a legacy translation that is rejected',
+      { [icuHash(greeting)]: 'Bonjour' },
+      ['"name"'],
+      false,
+    ],
+    ['no legacy translation', {}, [], true],
+  ])(
+    'does not carry the source text gt generate added under the current hash, with %s',
+    (_name, legacyFr, reasons, missing) => {
+      const { tree } = icuToMessage(greeting);
+      const migration = migrateCatalog(
+        treeCatalog([{ source: tree }, { source: 'Save' }]),
+        {
+          fr: {
+            ...legacyFr,
+            [treeHash(tree)]: tree,
+            [icuHash('Save')]: 'Enregistrer',
+          },
+        },
+        ['fr'],
+        new Map([['fr', new Map([[treeHash(tree), 'added' as LocalEdit]])]]),
+        false
+      );
+      expect(migration.locales.fr.translations).toEqual({
+        [treeHash('Save')]: 'Enregistrer',
+      });
+      expect(migration.locales.fr.rejected).toEqual(
+        reasons.map((reason) => ({
+          hash: treeHash(tree),
+          reason: expect.stringContaining(reason),
+        }))
+      );
+      expect(migration.locales.fr.missing).toEqual(
+        missing ? [treeHash(tree)] : []
+      );
+      expect(migration.locales.fr.uncarriedEdits).toEqual([]);
+    }
+  );
+
+  it('carries a local edit of a legacy ICU string translation as a message tree', () => {
+    const tree = ['Hello, ', ['name']];
+    const legacyHash = icuHash('Hello, {name}');
+    const migration = migrateCatalog(
+      treeCatalog([{ source: tree }]),
+      { fr: { [legacyHash]: 'Salut, {name}' } },
+      ['fr'],
+      edits('fr', legacyHash),
+      false
+    );
+    expect(migration.locales.fr.translations).toEqual({
+      [treeHash(tree)]: ['Salut, ', ['name']],
+    });
+    expect(migration.locales.fr.uncarriedEdits).toEqual([]);
   });
 
   it('keeps the translation of an entry whose hash did not change', () => {
@@ -1396,7 +1577,6 @@ export function App({ orderId, count }: { orderId: string; count: number }) {
     t({ context: 'Save button in the settings form' })\`Save\`,
     t({ context: 'Discount label, as in save 20%' })\`Save\`,
     t({ maxChars: 24 })\`Delete account\`,
-    // Values, so it is translated again
     t\`Order #\${{ orderId }}\`,
     t\`\${plural({ count }, { one: part\`\${n} item\`, other: part\`\${n} items\` })}\`,
     // Edited: other text, context or maxChars than any legacy message
@@ -1526,7 +1706,7 @@ export function Jsx({ name, count, total, date, code, amount, status }: any) {
     '31105b18ab21aeb4', // footer.newsletter.subscribers
   ];
 
-  it('moves each plain-text message to the hash the legacy CLI gave it', async () => {
+  it('moves each plain-text message and message with variables to the hash the legacy CLI gave it', async () => {
     const current = await extractCurrentCatalog();
     const migration = migrateCatalog(
       current,
@@ -1545,10 +1725,23 @@ export function Jsx({ name, count, total, date, code, amount, status }: any) {
         },
       ])
     );
+    const itemsHash = treeHash(
+      icuToMessage('{count, plural, one {# item} other {# items}}').tree
+    );
+    const legacyIcuStrings: [string, string][] = [
+      [treeHash(['Order #', ['orderId']]), '434a14a0bd17690c'],
+      [itemsHash, 'f5683e647a65e15c'],
+    ];
+    for (const [hash, legacyHash] of legacyIcuStrings) {
+      expected[hash] = {
+        kind: 'icu-string',
+        legacyHashes: [legacyHash],
+      };
+    }
     for (const hash of dictionaryHashes) expected[hash] = { kind: 'same-hash' };
     expect(migration.matches).toEqual(expected);
 
-    expect(migration.unmatched).toHaveLength(5);
+    expect(migration.unmatched).toHaveLength(3);
     expect(migration.unmatched).toEqual(
       expect.arrayContaining([
         treeHash('Help centre'),
@@ -1562,12 +1755,26 @@ export function Jsx({ name, count, total, date, code, amount, status }: any) {
       de: legacyDe,
     })) {
       const result = migration.locales[locale];
-      expect(result.rejected).toEqual([]);
+      // French plurals need a `many` branch that the legacy translations lack.
+      const rejected = locale === 'fr' ? [itemsHash] : [];
+      expect(result.rejected).toEqual(
+        rejected.map((hash) => ({
+          hash,
+          reason: expect.stringContaining('many'),
+        }))
+      );
       expect(result.missing).toEqual([]);
       for (const [text, options, legacyHash] of legacyPlainText) {
         const value = (legacy as Record<string, string>)[legacyHash];
         expect(result.translations[treeHash(text, options)]).toBe(
           icuToMessage(value).tree
+        );
+      }
+      for (const [hash, legacyHash] of legacyIcuStrings) {
+        expect(result.translations[hash]).toEqual(
+          rejected.includes(hash)
+            ? undefined
+            : icuToMessage((legacy as Record<string, string>)[legacyHash]).tree
         );
       }
       for (const hash of dictionaryHashes) {
