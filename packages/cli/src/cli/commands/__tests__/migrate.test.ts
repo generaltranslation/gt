@@ -168,6 +168,7 @@ function createSettings(overrides: Partial<Settings> = {}): Settings {
     locales: ['fr', 'de'],
     projectId: 'project-1',
     apiKey: 'test-key',
+    runtimeCredentials: { projectId: undefined, hasApiKey: false },
     baseUrl: 'https://api.example.com',
     config: path.join(tempDir, 'gt.config.json'),
     _versionId: 'version-old',
@@ -994,6 +995,20 @@ describe('handleMigrate --local', () => {
     });
     expect(requireProject).not.toHaveBeenCalled();
     expect(uploadMigration).not.toHaveBeenCalled();
+  });
+
+  it('warns when a saved login takes precedence over the only configured key', async () => {
+    const warn = vi.spyOn(logger, 'warn');
+    const settings = localSettings({
+      runtimeCredentials: { projectId: undefined, hasApiKey: true },
+    });
+    await handleMigrate({ ...localFlags, dryRun: true }, settings, library);
+
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('retranslate everything')
+    );
+    expect(hasLogin).not.toHaveBeenCalled();
+    expect(requireProject).not.toHaveBeenCalled();
   });
 
   it('keeps an empty translation', async () => {

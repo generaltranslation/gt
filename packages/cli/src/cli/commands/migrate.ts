@@ -240,7 +240,11 @@ export async function handleMigrate(
 ): Promise<CatalogMigration | undefined> {
   if (options.local) {
     if (!hasValidLocales(settings)) return exitSync(1);
-    if (settings.projectId || settings.apiKey) {
+    if (
+      settings.projectId ||
+      settings.apiKey ||
+      settings.runtimeCredentials.hasApiKey
+    ) {
       logger.warn(localMigrationWarning);
     }
     return migrateLocalFiles(options, settings, library);
