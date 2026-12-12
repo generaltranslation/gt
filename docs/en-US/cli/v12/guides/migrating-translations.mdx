@@ -5,7 +5,7 @@ description: How to keep existing translations when you switch from v11 string c
 
 ---
 
-After [checking your CLI](/docs/cli/v12/quickstart#check-cli) and upgrading your SDK, convert your code, then **run `gt migrate` before your first `gt translate` or `gt stage`**, including in CI.
+This guide covers [SDKs that migrate inline messages](/docs/cli/v12/quickstart). After upgrading the CLI and SDK, convert your code, then **run `gt migrate` before your first `gt translate` or `gt stage`**, including in CI.
 Tagged templates can change message hashes. Once you upload the new version, you can't migrate existing translations into it.
 
 <Callout type="warn">
@@ -132,11 +132,17 @@ A saved `gt login` session takes precedence over an env-file key.
 If you use the CDN, pin the deployed version first. Migration changes what unpinned apps receive.
 To include edits to downloaded files, add `--save-local` to both migration commands.
 
-1. Run `npx gt migrate --dry-run` to preview matches. Check how many messages need translation and review any rejections.
-2. Run **`npx gt migrate`** once.
-3. Finish with your usual workflow.
-   - **Standard** — Run `npx gt translate`.
-   - **Staged (`stageTranslations: true`)** — Run `npx gt stage`, then `npx gt download` once translations are ready and any required reviews are complete.
+Use the same destination branch, source files, and locales as your first `gt translate` or `gt stage` run. Repeat any `--branch`, `--config`, `--src`, and `--locales` flags on **both** migration commands. `--from-branch` takes the ID of the branch that holds the previous translations.
+
+| Step | Default workflow | If CI runs `gt stage --branch release` |
+| --- | --- | --- |
+| Preview matches | `npx gt migrate --dry-run` | `npx gt migrate --branch release --dry-run` |
+| Migrate once | **`npx gt migrate`** | **`npx gt migrate --branch release`** |
+
+Review unmatched messages and rejected translations before migrating. Then resume your usual workflow with the same destination flags, such as `--branch release`.
+
+- **Standard** — Run `npx gt translate`.
+- **Staged (`stageTranslations: true`)** — Run `npx gt stage`, then `npx gt download` once translations are ready and any required reviews are complete.
 
 ## Migrate files without the platform [#local]
 

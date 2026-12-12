@@ -8,7 +8,9 @@ related:
 
 ---
 
-Upgrading a project that already has translations? **Run `gt migrate` before the first v12 translation run**, including in CI.
+If you already translate inline messages with `gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, or `gt-i18n`, **run `gt migrate` before the first v12 translation run**, including in CI.
+
+For file-only, `gt-vue`, or `gt-svelte` projects, skip migration and continue your usual workflow. The CLI doesn't register `gt migrate` for those projects.
 
 ## Check your CLI [#check-cli]
 
@@ -21,9 +23,9 @@ npx gt migrate --help
 
 Use a v12 build that lists `--dry-run` and `--local` under `gt migrate`. If you only see the top-level help, check that you're in the app directory and that your CLI includes `gt migrate`.
 
-## Choose your workflow [#workflow]
+## Choose your inline message workflow [#workflow]
 
-[Convert your strings to tagged templates](/docs/cli/v12/guides/migrating-translations#syntax), then follow the instructions for your project.
+[Convert your strings to tagged templates](/docs/cli/v12/guides/migrating-translations#syntax), then follow the instructions for the command you normally run.
 
 | Usual command | Run first |
 | --- | --- |
