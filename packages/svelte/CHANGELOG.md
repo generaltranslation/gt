@@ -1,5 +1,17 @@
 # gt-svelte
 
+## 12.0.0-samsara.19
+
+### Patch Changes
+
+- 54e2376: Production bundles can drop the development warnings for a missing Svelte preprocessor, invalid translations and missing provider translations. Locale load failures still warn in production.
+- Updated dependencies [be8f9b0]
+- Updated dependencies [d666481]
+  - gt-i18n@12.0.0-samsara.19
+  - generaltranslation@12.0.0-samsara.19
+  - @generaltranslation/format@12.0.0-samsara.19
+  - @generaltranslation/svelte-extractor@12.0.0-samsara.19
+
 ## 12.0.0-samsara.18
 
 ### Patch Changes

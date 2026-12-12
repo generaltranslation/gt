@@ -1,6 +1,6 @@
 {
   "name": "@generaltranslation/api",
-  "version": "12.0.0-samsara.18",
+  "version": "12.0.0-samsara.19",
   "description": "Generated TypeScript SDK for the General Translation API",
   "type": "module",
   "sideEffects": false,
