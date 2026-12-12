@@ -12,6 +12,7 @@ import {
   vi,
 } from 'vitest';
 import generate from '@babel/generator';
+import { NodePath } from '@babel/traverse';
 import * as parser from '@babel/parser';
 import { build } from 'esbuild';
 import type {
@@ -1213,6 +1214,24 @@ describe('source map of the transform', () => {
 describe('a file that names no GT package', () => {
   // A parse fails on this, so an error says the file was read
   const BROKEN = 'export const App = () => <p>Hello</p;';
+
+  it('visits declarations only during scope collection when require is just text', async () => {
+    const visit = vi.spyOn(NodePath.prototype, 'visit');
+    onTestFinished(() => visit.mockRestore());
+
+    const { outputs } = await runPlugin(
+      undefined,
+      String.raw`export const key = "required\u0000value";`
+    );
+
+    expect(outputs[0]).toBeNull();
+    expect(
+      visit.mock.contexts.filter(
+        (context) =>
+          context instanceof NodePath && context.isVariableDeclarator()
+      )
+    ).toHaveLength(1);
+  });
 
   it('is not read', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});

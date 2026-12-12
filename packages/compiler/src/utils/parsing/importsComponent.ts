@@ -42,6 +42,10 @@ export function importsComponent(
 
   let found = false;
   const visitor: Visitor = {
+    Program(path) {
+      // The source check also matches unrelated Unicode escapes and words like "required".
+      if (!path.scope.hasGlobal('require')) path.stop();
+    },
     VariableDeclarator(path) {
       for (const name of Object.keys(t.getBindingIdentifiers(path.node.id))) {
         const canonical = resolveCommonJSExport(path.node, name, path.scope);
