@@ -1,0 +1,251 @@
+---
+
+title: Configuring a Rollup SPA
+description: How to configure gt-react, the Rollup compiler plugin, and static locale loaders in a Rollup single-page React app.
+related:
+  links:
+    - /docs/react/v12/guides/spa/internationalizing-react-spa
+    - /docs/react/v12/guides/developing-spa-translations
+    - /docs/react/v12/guides/spa/configuring-rolldown-spa
+    - /docs/react/v12/guides/spa/configuring-vite-spa
+
+---
+
+Configure `gt-react/spa` in a Rollup bootstrap entry with `@generaltranslation/compiler` and explicit static locale imports so Rollup code-splits each translation catalog into its own chunk.
+
+*Note: To switch locales in place without reloading the page using `<GTProvider>` instead of `initializeGTSPA`, follow the [provider setup](/docs/react/v12/guides/configuring#provider).*
+
+## Set up the runtime and Rollup config [#setup]
+
+### 1. Install the packages
+
+Install `gt-react@samsara` as a runtime dependency, plus `@generaltranslation/compiler@samsara` and `gt@samsara` as development dependencies (also install `@rollup/plugin-json` and `@rollup/plugin-replace` if your Rollup config does not already include them):
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install gt-react@samsara
+    npm install --save-dev @generaltranslation/compiler@samsara gt@samsara @rollup/plugin-json @rollup/plugin-replace
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn add gt-react@samsara
+    yarn add --dev @generaltranslation/compiler@samsara gt@samsara @rollup/plugin-json @rollup/plugin-replace
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun add gt-react@samsara
+    bun add --dev @generaltranslation/compiler@samsara gt@samsara @rollup/plugin-json @rollup/plugin-replace
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm add gt-react@samsara
+    pnpm add --save-dev @generaltranslation/compiler@samsara gt@samsara @rollup/plugin-json @rollup/plugin-replace
+    ```
+  </Tab>
+</Tabs>
+
+### 2. Add `gt.config.json`
+
+Create `gt.config.json` at the project root. `defaultLocale` is required — `initializeGTSPA` throws if it is omitted. Preserve any existing `defaultLocale` and `locales` already configured in your project:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"]
+}
+```
+
+When omitted, the CLI scans `src`, `app`, `pages`, and `components` for `.js`, `.jsx`, `.ts`, and `.tsx` files. Add a `src` array if your application files live elsewhere:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "src": ["src/**/*.{js,jsx,ts,tsx}"]
+}
+```
+
+### 3. Configure `rollup.config.mjs`
+
+Point `input` at a new bootstrap file (`src/index.ts`), register `rollup as gtCompiler` first in `plugins`, replace `process.env.NODE_ENV`, and enable `@rollup/plugin-json`. You can also silence Rollup's `MODULE_LEVEL_DIRECTIVE` warning for the `'use client'` directive shipped by `gt-react`:
+
+```js title="rollup.config.mjs"
+import { rollup as gtCompiler } from '@generaltranslation/compiler'; // [!code highlight]
+import json from '@rollup/plugin-json'; // [!code highlight]
+import replace from '@rollup/plugin-replace'; // [!code highlight]
+
+export default {
+  input: 'src/index.ts', // [!code highlight]
+  output: {
+    dir: 'dist',
+    format: 'esm',
+    sourcemap: true,
+  },
+  onwarn(warning, warn) {
+    if (
+      warning.code === 'MODULE_LEVEL_DIRECTIVE' &&
+      warning.message.includes('use client')
+    ) {
+      return;
+    }
+    warn(warning);
+  },
+  plugins: [
+    // Run first so <T> and t`...` transform before other Rollup plugins.
+    gtCompiler(), // [!code highlight]
+    replace({
+      preventAssignment: true,
+      'process.env.NODE_ENV': JSON.stringify(
+        process.env.NODE_ENV ?? 'production'
+      ),
+    }),
+    json(),
+    // Preserve your remaining Rollup plugins (nodeResolve, commonjs, typescript, CSS, HTML).
+  ],
+};
+```
+
+If your HTML file directly references the original source entry, update it to match `src/index.ts`:
+
+```html title="index.html"
+<!-- <script type="module" src="/src/main.tsx"></script> -->
+<script type="module" src="/src/index.ts"></script>
+```
+
+### 4. Bootstrap before rendering
+
+Create `src/index.ts` next to your existing entry (`src/main.tsx`). Await `initializeGTSPA` before dynamically importing `./main`:
+
+```ts title="src/index.ts"
+import { initializeGTSPA } from 'gt-react/spa';
+import gtConfig from '../gt.config.json';
+
+await initializeGTSPA(gtConfig);
+
+await import('./main'); // render the app only after GT is ready
+```
+
+If your Rollup output format or target does not support top-level `await`, keep your existing output format and wrap initialization in an async function instead:
+
+```ts title="src/index.ts"
+import { initializeGTSPA } from 'gt-react/spa';
+import gtConfig from '../gt.config.json';
+
+async function bootstrap() {
+  await initializeGTSPA(gtConfig);
+  await import('./main');
+}
+
+void bootstrap();
+```
+
+## Load translations with static imports [#translations]
+
+Without a `loadTranslations` callback, `initializeGTSPA` loads translations from the General Translation CDN when `projectId` is configured (or from a custom `cacheUrl`; pass `cacheUrl: null` to disable remote loading without a warning).
+
+To ship translation catalogs inside your Rollup output so production runs offline with no `projectId` or API key, store locale files under `src/_gt/` and map each locale with a static import specifier.
+
+### 1. Set the output path
+
+Add `files.gt.output` to `gt.config.json` while preserving your project's configured `defaultLocale` and `locales`:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "files": {
+    "gt": {
+      "output": "src/_gt/[locale].json"
+    }
+  }
+}
+```
+
+### 2. Create locale stubs
+
+Create an empty JSON file for each target locale in `gt.config.json` (excluding `defaultLocale`) so Rollup resolves every static import before translations are generated:
+
+<Files>
+  <Folder name="src">
+    <Folder name="_gt">
+      <File name="es.json" />
+      <File name="fr.json" />
+    </Folder>
+  </Folder>
+</Files>
+
+```json title="src/_gt/es.json"
+{}
+```
+
+```json title="src/_gt/fr.json"
+{}
+```
+
+### 3. Add a static `loadTranslations` map
+
+Rollup cannot statically analyze a template-literal path such as ``import(`./_gt/${locale}.json`)``. List every configured target locale explicitly in `src/loadTranslations.ts` with a literal `import(...)` specifier so Rollup code-splits each locale file into an on-demand chunk:
+
+```ts title="src/loadTranslations.ts"
+const translationLoaders = {
+  es: () => import('./_gt/es.json'),
+  fr: () => import('./_gt/fr.json'),
+};
+
+export default async function loadTranslations(locale: string) {
+  try {
+    const loader =
+      translationLoaders[locale as keyof typeof translationLoaders];
+    if (!loader) {
+      console.warn(`No translations found for locale "${locale}"`);
+      return {};
+    }
+    const translations = await loader();
+    return translations.default;
+  } catch (error) {
+    console.warn(`No translations found for locale "${locale}"`, error);
+    return {};
+  }
+}
+```
+
+Whenever you add or remove a locale in `gt.config.json`, update `translationLoaders` to match.
+
+### 4. Pass the loader to `initializeGTSPA`
+
+Update `src/index.ts`, keeping whichever top-level `await` or async `bootstrap()` form your Rollup build uses:
+
+```ts title="src/index.ts"
+import { initializeGTSPA } from 'gt-react/spa';
+import gtConfig from '../gt.config.json';
+import loadTranslations from './loadTranslations';
+
+await initializeGTSPA({
+  ...gtConfig,
+  loadTranslations,
+});
+
+await import('./main');
+```
+
+Populate `src/_gt/*.json` using either workflow:
+
+- **Translate with General Translation:** sign in with `npx gt login` and run `npx gt translate` (see the [CLI Quickstart](/docs/cli/v12/quickstart)), or connect [Locadex](/docs/platform/locadex/quickstart).
+- **Translate locally without an account:** run `npx gt generate` to extract source JSON templates into `src/_gt/`, edit the translated text values while keeping hash keys unchanged, and run `npx gt generate --check` in CI.
+
+<Callout type="warn">
+  **Upgrading from v11 inline translations?** Run `npx gt migrate` before `npx gt translate` or `npx gt stage` — or run `npx gt migrate --local` before `npx gt generate` for local-only projects.
+</Callout>
+
+## Development and production builds [#dev-vs-prod]
+
+Plain Rollup watch mode (`rollup -c -w`) rebuilds the bundle and reloads the browser rather than providing HMR. Live development translation hot reload is intended for HMR dev servers such as Vite; under Rollup, rebuild after source changes and re-run `npx gt translate` (or `npx gt generate`) to refresh `src/_gt/*.json`.
+
+(See the complete [`gt-react` Rollup example](https://github.com/generaltranslation/gt/tree/gt-react@12.0.0-samsara.19/examples/rollup-spa), or continue to [Internationalizing a React SPA](/docs/react/v12/guides/spa/internationalizing-react-spa)).

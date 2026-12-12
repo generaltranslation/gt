@@ -1,0 +1,91 @@
+---
+title: getLocale
+description: Resolve the active BCP 47 locale or custom locale alias for the current Next.js App Router request. API reference for getLocale.
+---
+
+`getLocale` (exported from `gt-next/server`) asynchronously resolves the active locale for the current App Router server render, Route Handler, or Server Action.
+
+## Reference [#reference]
+
+```ts
+import { getLocale } from 'gt-next/server';
+
+function getLocale(): Promise<string>;
+```
+
+### Parameters [#parameters]
+
+`getLocale()` takes no parameters.
+
+### Returns [#returns]
+
+Returns `Promise<string>` resolving to a configured locale from your `locales` / `defaultLocale` configuration (preserving custom alias spelling when `customMapping` is configured).
+
+## Resolution order and caching [#resolution-order]
+
+`getLocale()` resolves the request locale in the following order:
+
+1. **Registered request locale**: If [`registerLocale(locale)`](/docs/react/v12/nextjs/reference/functions/register-locale) was called in the current async execution context, its normalized locale is returned immediately.
+2. **Custom `getLocale.ts`**: If a `getLocale.ts` (or `getLocale.js`) file is configured via `getLocalePath` or auto-detected in the project root / `src/`, `gt-next` calls it (for example, to read `next/root-params` for SSG or Cache Components).
+3. **Request headers and cookies**: Reads `headersAndCookies.localeHeaderName` (set by [`createNextMiddleware()`](/docs/react/v12/nextjs/reference/functions/create-next-middleware)), `headersAndCookies.localeCookieName`, and `Accept-Language` (unless `ignoreBrowserLocales: true`).
+4. **Fallback**: If the resolved candidate is missing or unsupported, `gt-next` falls back to `defaultLocale` and logs a warning unless `disableInvalidLocaleWarning: true` is set in [`withGTConfig()`](/docs/react/v12/nextjs/config).
+
+Per-render memoization: When React's `cache()` is available (React 19+), `gt-next` wraps automatic locale resolution in `cache()` so headers, cookies, or your custom `getLocale.ts` are evaluated once per server render rather than repeated on every call.
+
+## Examples [#examples]
+
+### Root layout `lang` and `dir` attributes [#example-layout]
+
+```tsx title="app/layout.tsx"
+import { GTProvider } from 'gt-next';
+import { getLocale, getLocaleDirection } from 'gt-next/server';
+
+export default async function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const locale = await getLocale();
+  const dir = getLocaleDirection(locale);
+
+  return (
+    <html lang={locale} dir={dir}>
+      <body>
+        <GTProvider>{children}</GTProvider>
+      </body>
+    </html>
+  );
+}
+```
+
+### Fetching locale-specific data in a Server Component [#example-data-fetch]
+
+```tsx title="app/[locale]/blog/page.tsx"
+import { getLocale } from 'gt-next/server';
+import { fetchBlogPosts } from '@/lib/cms';
+
+export default async function BlogPage() {
+  const locale = await getLocale();
+  const posts = await fetchBlogPosts(locale);
+
+  return (
+    <ul>
+      {posts.map((post) => (
+        <li key={post.id}>{post.title}</li>
+      ))}
+    </ul>
+  );
+}
+```
+
+## Notes [#notes]
+
+- **App Router only**: `getLocale` is exported from `gt-next/server` (`import 'server-only'`). In Pages Router `getServerSideProps` or `getStaticProps`, use [`parseLocale(context)`](/docs/react/v12/nextjs/reference/functions/parse-locale) from `gt-next`.
+- **Synchronous Server Components and Client Components**: Call `useLocale()` from `gt-next`.
+- **Validating untrusted route params**: `getLocale()` falls back to `defaultLocale` on invalid inputs. When you want to return a 404 for unknown `[locale]` segments, check `params.locale` with [`isLocaleSupported()`](/docs/react/v12/nextjs/reference/functions/is-locale-supported).
+
+## Version history [#version-history]
+
+| Version | Change |
+| --- | --- |
+| `v12` | Wrapped automatic locale lookup in React `cache()` per render while keeping `registerLocale()` highest priority. Removed companion `getRegion()` API. |

@@ -1,0 +1,135 @@
+---
+
+title: awaitJobs
+description: Poll file translation and context generation job IDs until every job finishes or a timeout expires. API reference for awaitJobs.
+
+---
+
+Polls project jobs in batches until every job reaches a terminal status (`'completed'`, `'failed'`, or `'not_found'`) or `timeoutSeconds` elapses. Available on [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle).
+
+<Callout type="info">
+  **Changed in v12:** `awaitJobs()` now accepts `jobIds: string[]` directly—pass `jobs.map((j) => j.id)` from [`translateFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-files) or `[job.id]` from [`generateProjectContext`](/docs/platform/core/v12/reference/gt-class-methods/translation/generate-project-context). Jobs the project does not recognize terminate as `'not_found'`, and jobs never polled before the deadline return `'unknown'`.
+</Callout>
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`jobIds`](#parameters) | Job IDs to poll. | `string[]` | No | — |
+| [`options`](#parameters) | Polling interval, deadline timeout, and per-poll callback. | `AwaitJobsOptions` | Yes | `{}` |
+
+## Overview [#overview]
+
+Call `awaitJobs()` with an API key that holds **Files > Read** (`project:files:read`).
+
+```text title="Signature"
+awaitJobs(
+  jobIds: string[],
+  options?: AwaitJobsOptions
+): Promise<AwaitJobsResult>
+```
+
+For a single non-polling check, use [`queryJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-jobs) or [`getJob`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-job).
+
+## How it works [#how-it-works]
+
+- **Terminal vs. active statuses.** Polling stops for a job once its status is `'completed'`, `'failed'`, or `'not_found'`. Jobs in `'queued'` or `'processing'` remain in the pending set for subsequent polls. Any job that was never polled before the deadline resolves with the client-side status `'unknown'`.
+- **Important check on `complete`.** `complete` is `true` whenever no jobs remain pending—including when a job ended as `'failed'` or `'not_found'`. Always verify `result.complete && result.jobs.every((job) => job.status === 'completed')` before downloading translations.
+- **Batching and per-poll timeout.** Each poll splits pending job IDs into batches of at most 100 and caps each poll request at 60 seconds (or the remaining deadline, whichever is shorter).
+- **Recoverable errors and backoff.** Transient API errors (HTTP `408`, `423`, `425`, `429`, `500`, `502`, `503`, `504`) and per-poll timeouts do not abort `awaitJobs()`. Failed batches stay pending and the delay doubles (`pollingInterval * 2 ** failedPolls`, capped at 60 seconds, or longer when a `429` response sets `retryAfterMs`). Non-recoverable errors (such as `400`, `401`, or `403`) invoke `onPoll` with any successful batches from that cycle and throw immediately.
+- **Locale restoration.** Each job's `subject.locale` (for `file_translation` jobs) is restored through `localeConfig` in both `onPoll` callbacks and the returned `jobs` array.
+
+## Parameters [#parameters]
+
+### `jobIds`
+
+**Type** `string[]` · **Required**
+
+Array of job IDs returned by [`translateFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-files) or [`generateProjectContext`](/docs/platform/core/v12/reference/gt-class-methods/translation/generate-project-context). Passing `[]` resolves immediately to `{ complete: true, jobs: [] }` without sending a request. Duplicate IDs are deduplicated internally while polling.
+
+### `options`
+
+**Type** `AwaitJobsOptions` · **Optional** · **Default** `{}`
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `pollingIntervalSeconds` | Base delay in seconds between polls. | `number` | Yes | `5` |
+| `timeoutSeconds` | Overall deadline in seconds before polling stops and returns partial results. | `number` | Yes | `600` |
+| `onPoll` | Callback invoked after each poll with the statuses returned in that cycle. | `(statuses: JobResult[]) => void` | Yes | — |
+
+## Returns [#returns]
+
+**Type** `Promise<AwaitJobsResult>`
+
+```ts
+type AwaitJobsResult = {
+  complete: boolean;
+  jobs: Array<
+    | {
+        id: string;
+        status: 'queued' | 'processing' | 'completed' | 'failed' | 'not_found';
+        subject?:
+          | {
+              type: 'file_translation';
+              branchId: string;
+              fileId: string;
+              versionId: string;
+              locale: string;
+            }
+          | { type: 'context_generation' }
+          | { type: 'search_index' };
+        error?: string | null;
+      }
+    | {
+        id: string;
+        status: 'unknown';
+      }
+  >;
+};
+```
+
+## Examples [#examples]
+
+```ts title="src/poll-jobs.ts"
+import { GeneralTranslation } from 'generaltranslation';
+
+const project = new GeneralTranslation({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+  localeConfig: { defaultLocale: 'en' },
+});
+
+const { jobs: queued } = await project.translateFiles(
+  [{ fileId: 'file_123', versionId: 'ver_456', branchId: 'br_main' }],
+  { targetLocales: ['es', 'ja'] }
+);
+
+const result = await project.awaitJobs(
+  queued.map((job) => job.id),
+  {
+    pollingIntervalSeconds: 3,
+    timeoutSeconds: 300,
+    onPoll(statuses) {
+      const done = statuses.filter((j) => j.status === 'completed').length;
+      console.log(`Polled ${statuses.length} job(s); ${done} completed in this tick.`);
+    },
+  }
+);
+
+if (!result.complete) {
+  throw new Error('Timed out waiting for translation jobs.');
+}
+
+const failed = result.jobs.filter((job) => job.status !== 'completed');
+if (failed.length > 0) {
+  for (const job of failed) {
+    console.error(`Job ${job.id} ended with status ${job.status}`);
+  }
+  throw new Error(`${failed.length} job(s) did not succeed.`);
+}
+
+console.log('All jobs completed.');
+```
+
+## Other notes [#other-notes]
+
+- If the server omits a polled job ID from its response payload, `awaitJobs()` throws an `Error` listing the missing IDs.
+- For formats with post-translation layout processing (`SVG`, `LOTTIE`), confirm file readiness with [`queryFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-files) or check `status === 'ready'` on [`getFileContent`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-file-content).

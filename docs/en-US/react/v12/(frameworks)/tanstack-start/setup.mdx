@@ -1,0 +1,289 @@
+---
+
+title: Setting up TanStack Start
+description: How to configure the gtTanstackStart Vite plugin, integrate TanStack Router, enable locale routing, and handle SPA mode.
+related:
+  links:
+    - /docs/react/v12/tanstack-start/using-server-functions
+    - /docs/react/v12/tanstack-start/troubleshooting
+
+---
+
+`gt-tanstack-start` wires configuration through a Vite plugin and hydrates each request through TanStack Router. For an end-to-end walkthrough from installation to first verification, start with the [TanStack Start Quickstart](/docs/react/v12/tanstack-start-quickstart).
+
+## Before you start [#before-you-start]
+
+- `@tanstack/react-start` 1.159.0 or later, Vite 6.0.0 or later, and React 16.8.0 or later
+- An ESM project (`gt-tanstack-start` is ESM-only and does not support CommonJS `require()`)
+- `gt-tanstack-start@samsara` installed (and `gt@samsara` as a dev dependency if you run the CLI)
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install gt-tanstack-start@samsara
+    npm install --save-dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn add gt-tanstack-start@samsara
+    yarn add --dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun add gt-tanstack-start@samsara
+    bun add --dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm add gt-tanstack-start@samsara
+    pnpm add --save-dev gt@samsara
+    ```
+  </Tab>
+</Tabs>
+
+<Callout type="warn">
+  **Upgrading from v11 inline translations?** Run `npx gt migrate` before running `gt translate` or `gt stage`. Run `npx gt migrate --local` before `gt generate` only if you manage local translation files without the General Translation platform.
+</Callout>
+
+## Configure the Vite plugin and router [#configure]
+
+### 1. Register the Vite plugin
+
+Add [`gtTanstackStart`](/docs/react/v12/tanstack-start/reference/vite-plugin) from `gt-tanstack-start/plugin/vite` to `vite.config.ts`:
+
+```ts title="vite.config.ts"
+import { tanstackStart } from '@tanstack/react-start/plugin/vite';
+import react from '@vitejs/plugin-react';
+import { gtTanstackStart } from 'gt-tanstack-start/plugin/vite';
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  plugins: [tanstackStart(), react(), gtTanstackStart()],
+});
+```
+
+By default, [`gtTanstackStart`](/docs/react/v12/tanstack-start/reference/vite-plugin) reads `gt.config.json` from the current working directory. Pass [`config`](/docs/react/v12/tanstack-start/reference/vite-plugin#config) if your config file lives elsewhere, or pass runtime overrides such as [`localeCookieName`](/docs/react/v12/tanstack-start/reference/vite-plugin#localecookiename) and [`cacheExpiryTime`](/docs/react/v12/tanstack-start/reference/vite-plugin#cacheexpirytime).
+
+<Callout type="info">
+  In development, [`gtTanstackStart`](/docs/react/v12/tanstack-start/reference/vite-plugin) caches the generated config once per Vite process. Restart the dev server after editing `gt.config.json` or plugin options. Production builds read the config fresh.
+</Callout>
+
+### 2. Integrate TanStack Router
+
+Call [`setupRouterGTIntegration`](/docs/react/v12/tanstack-start/reference/functions/setup-router-gt-integration) inside `getRouter()` before returning the router instance:
+
+```tsx title="src/router.tsx"
+import { createRouter } from '@tanstack/react-router';
+import { setupRouterGTIntegration } from 'gt-tanstack-start';
+import { routeTree } from './routeTree.gen';
+
+export function getRouter() {
+  const router = createRouter({
+    routeTree,
+    scrollRestoration: true,
+  });
+
+  setupRouterGTIntegration({ router });
+  return router;
+}
+
+declare module '@tanstack/react-router' {
+  interface Register {
+    router: ReturnType<typeof getRouter>;
+  }
+}
+```
+
+[`setupRouterGTIntegration`](/docs/react/v12/tanstack-start/reference/functions/setup-router-gt-integration) resolves the request locale on the server, loads and dehydrates translations under a `gt` key in the router's dehydrated data, hydrates them on the client before the first render, and wraps your app in `GTProvider`. Your own router `dehydrate()` callback must not return a `gt` key.
+
+### 3. Bind `<html lang>` in the root route
+
+Read the active locale in `src/routes/__root.tsx` with `useLocale()`. You do not need a root-route loader or a manual `<GTProvider>`:
+
+```tsx title="src/routes/__root.tsx"
+import type { ReactNode } from 'react';
+import {
+  HeadContent,
+  Outlet,
+  Scripts,
+  createRootRoute,
+} from '@tanstack/react-router';
+import { LocaleSelector, useLocale } from 'gt-tanstack-start';
+
+export const Route = createRootRoute({
+  component: () => (
+    <RootDocument>
+      <header>
+        <LocaleSelector />
+      </header>
+      <Outlet />
+    </RootDocument>
+  ),
+});
+
+function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
+  return (
+    <html lang={useLocale()}>
+      <head>
+        <HeadContent />
+      </head>
+      <body>
+        {children}
+        <Scripts />
+      </body>
+    </html>
+  );
+}
+```
+
+## Choose translation storage and credentials [#storage]
+
+Where your app stores translations is separate from how translations are created. You can store translated JSON files locally inside `src/` (generated by the General Translation platform via `npx gt translate`, or generated as source templates via `npx gt generate` and translated yourself), or serve translations from the General Translation CDN.
+
+### Translation loading order
+
+[`gtTanstackStart`](/docs/react/v12/tanstack-start/reference/vite-plugin) resolves how translations load in this exact order:
+
+1. **Explicit custom loader:** the file set in [`loadTranslationsPath`](/docs/react/v12/tanstack-start/reference/vite-plugin#loadtranslationspath) (resolved relative to the current working directory).
+2. **Default custom loader:** the first existing file at `src/loadTranslations.ts`, `src/loadTranslations.tsx`, `src/loadTranslations.js`, or `src/loadTranslations.jsx` (resolved relative to Vite's `root`).
+3. **Automatic Vite glob loader:** if `files.gt.output` in `gt.config.json` contains `[locale]` (such as `"src/_gt/[locale].json"`), the plugin generates an `import.meta.glob` loader automatically. Keep the output path under `src/` so Vite bundles the JSON files.
+4. **General Translation CDN:** if none of the above is configured, `loadTranslations` is `undefined` and `gt-tanstack-start` fetches translations from the CDN using `GT_PROJECT_ID`.
+
+To supply a custom loader (for example, to fetch from your own bucket or database), export a default or named `loadTranslations` function:
+
+```ts title="src/loadTranslations.ts"
+export default async function loadTranslations(locale: string) {
+  const response = await fetch(`https://cdn.example.com/i18n/${locale}.json`);
+  if (!response.ok) return {};
+  return response.json();
+}
+```
+
+### Environment variables
+
+The browser imports the config module generated by [`gtTanstackStart`](/docs/react/v12/tanstack-start/reference/vite-plugin), so the plugin strips `apiKey` (and legacy `devApiKey`) from `gt.config.json` and logs a warning if either key is present. Set credentials in `.env` / `.env.local` or your host's environment instead:
+
+```bash title=".env.local"
+GT_PROJECT_ID="your-project-id"
+# Optional: project API key with Runtime translation permission for dev hot reload
+GT_API_KEY="gtx-api-..."
+```
+
+- `GT_PROJECT_ID` is exposed to both server code and client code.
+- `GT_API_KEY` is exposed to client code **only** during `vite dev` so newly edited strings translate on demand. `vite build` never embeds `GT_API_KEY` into client bundles.
+- Do not add `GT_` to Vite's `envPrefix` — the plugin throws an error to prevent Vite from inlining `GT_API_KEY` into production client bundles.
+- TanStack Start only loads `.env` files into `process.env` while Vite runs. If your production server uses CDN loading or server-side runtime translation, set `GT_PROJECT_ID` (and `GT_API_KEY` if needed, with the required permissions from [API keys](/docs/platform/dashboard/reference/api-keys#create-project-keys)) in your production server's environment.
+
+## Enable locale routing [#locale-routing]
+
+Locale routing puts non-default locales in the URL pathname (for example, `/es/pricing`) while leaving the default locale unprefixed (`/pricing`).
+
+### Automatic URL rewrites (default)
+
+Enable `localeRouting` in `gt.config.json` (choose codes from [Supported locales](/docs/platform/dashboard/reference/supported-locales)):
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "localeRouting": true,
+  "files": {
+    "gt": {
+      "output": "src/_gt/[locale].json"
+    }
+  }
+}
+```
+
+When `localeRouting` is `true`:
+
+- [`setupRouterGTIntegration`](/docs/react/v12/tanstack-start/reference/functions/setup-router-gt-integration) automatically installs a router URL rewrite that strips the leading supported locale segment on input and prepends the active non-default locale on output. Your route files (`src/routes/pricing.tsx`) and `<Link to="/pricing">` components stay locale-free.
+- If your router already defines `options.rewrite`, GT composes with it so your app's rewrite receives locale-free URLs.
+- On the server, locale resolution checks the URL pathname prefix first, then the locale cookie (`generaltranslation.locale` by default), then the `Accept-Language` header, and finally `defaultLocale`.
+- On the client, changing locales navigates to the corresponding localized pathname and preserves the query string and hash.
+- TanStack Router's base path is respected through `TSS_ROUTER_BASEPATH`.
+
+<Callout type="warn">
+  **Reserved first segments:** With automatic URL rewrites enabled, do not create a route whose first path segment is a configured locale code. Because the default locale is unprefixed, a link to `/fr/about` in English is read back as locale `fr` and route `/about`.
+</Callout>
+
+### Manual locale routes
+
+If your app already uses optional `{-$locale}` route parameters or a custom TanStack Router rewrite, keep `"localeRouting": true` in `gt.config.json` and disable GT's automatic rewrite in `src/router.tsx`:
+
+```tsx title="src/router.tsx"
+setupRouterGTIntegration({ router, localeRewrite: false });
+```
+
+## Configure SPA mode and rendering modes [#rendering-modes]
+
+`gt-tanstack-start` supports every TanStack Start rendering mode:
+
+- **Full SSR (`ssr: true`, default):** the server resolves the locale, loads translations, dehydrates them, and streams localized HTML.
+- **Data-only SSR (`ssr: 'data-only'`):** loaders run on the server inside the request locale scope, while the route component renders on the client using the hydrated translations.
+- **Per-route SPA island (`ssr: false`):** the route loader and component run in the browser using the client condition store.
+- **App-wide SPA mode (`tanstackStart({ spa: { enabled: true } })`):** TanStack Start prerenders a single HTML shell at build time and serves it to every visitor.
+
+When app-wide SPA mode is enabled, the prerendered shell does not know each visitor's locale. [`setupRouterGTIntegration`](/docs/react/v12/tanstack-start/reference/functions/setup-router-gt-integration) marks the shell state, hydrates it without overwriting the visitor's locale cookie, moves the URL to the visitor's locale if `localeRouting` and URL rewrites are enabled, loads the visitor's translations, and then renders the app in their locale.
+
+Because the prerendered shell renders the root route, keep `src/routes/__root.tsx` strictly to the HTML document shell (`<html>`, `<head>`, `<body>`, `<Outlet />`, and `<Scripts />`) and place all visible UI — including translated navigation and `<LocaleSelector />` — in a pathless layout route:
+
+```tsx title="src/routes/_app.tsx"
+import { Outlet, createFileRoute } from '@tanstack/react-router';
+import { LocaleSelector, T } from 'gt-tanstack-start';
+
+export const Route = createFileRoute('/_app')({
+  component: AppLayout,
+});
+
+function AppLayout() {
+  return (
+    <>
+      <header>
+        <T>
+          <nav>Documentation</nav>
+        </T>
+        <LocaleSelector />
+      </header>
+      <Outlet />
+    </>
+  );
+}
+```
+
+Put your page routes under `src/routes/_app/` (for example, `src/routes/_app/index.tsx`). Any translated content rendered directly in `__root.tsx`, a route's `pendingComponent` under root, or `defaultPendingComponent` is baked into the build-time shell in the default locale until client translations finish loading.
+
+## Enable the experimental compiler [#compiler]
+
+The GT compiler computes translation hashes at build time and runs static checks for dynamic content. It is disabled by default (`type: 'none'`). Enable it in `vite.config.ts`:
+
+```ts title="vite.config.ts"
+import { tanstackStart } from '@tanstack/react-start/plugin/vite';
+import react from '@vitejs/plugin-react';
+import { gtTanstackStart } from 'gt-tanstack-start/plugin/vite';
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  plugins: [
+    tanstackStart(),
+    react(),
+    gtTanstackStart({
+      experimentalCompilerOptions: {
+        type: 'babel',
+      },
+    }),
+  ],
+});
+```
+
+The compiler skips `node_modules` and automatically handles TanStack Router's code-splitting virtual modules (`?tsr-split=...` and `?tsr-shared=...`). For all compiler flags — including `compileTimeHash`, `disableBuildChecks`, `enableAutoJsxInjection`, and `logLevel` — see [`experimentalCompilerOptions`](/docs/react/v12/tanstack-start/reference/vite-plugin#experimentalcompileroptions).
+
+<Callout type="info">
+  **Changed in v12:** `gt-tanstack-start` no longer uses `gtMiddleware` in `src/start.ts` or `initializeGT` in `src/router.tsx`. Remove `gtMiddleware` from `createStart()` and replace `initializeGT`, the root-route `getTranslationsSnapshot` loader, and manual `<GTProvider>` with [`gtTanstackStart`](/docs/react/v12/tanstack-start/reference/vite-plugin) and [`setupRouterGTIntegration`](/docs/react/v12/tanstack-start/reference/functions/setup-router-gt-integration).
+</Callout>

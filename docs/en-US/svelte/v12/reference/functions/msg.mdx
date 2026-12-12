@@ -1,0 +1,132 @@
+---
+
+title: msg
+description: Register translatable strings outside component initialization for later resolution with useMessages(). API reference for msg.
+
+---
+
+`msg()` marks a string or array of strings for extraction by the General Translation CLI without requiring component context. Resolve the returned value inside a component using [`useMessages()`](/docs/svelte/v12/reference/functions/use-messages).
+
+## Overview [#overview]
+
+```ts
+import { msg, type GTTranslationOptions } from 'gt-svelte';
+
+function msg<T extends string | string[] | readonly string[] = string>(
+  message: T
+): T;
+function msg<T extends string | string[] | readonly string[] = string>(
+  message: T,
+  options?: GTTranslationOptions
+): T extends string ? string : string[];
+```
+
+```ts title="src/lib/statuses.ts"
+import { msg } from 'gt-svelte';
+
+export const STATUS_LABELS = {
+  draft: msg('Draft'),
+  published: msg('Published', { $context: 'Article publication status' }),
+  archived: msg('Archived'),
+} as const;
+```
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`message`](#message) | Static string or array of strings to register for translation. | `string \| string[] \| readonly string[]` | No | — |
+| [`options`](#options) | Interpolation variables and translation metadata. | [`GTTranslationOptions`](/docs/svelte/v12/reference/types/gt-translation-options) | Yes | — |
+
+## How it works [#how-it-works]
+
+- **Static extraction.** The CLI extracts `msg()` calls from `.svelte`, `.ts`, and `.js` files that import `msg` from `gt-svelte`, including shared modules and `<script module>` blocks. Because extraction is static, pass literal strings (or an array of literal strings) rather than runtime variables.
+- **No translation at call time.** `msg()` never looks up a catalog or requires [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) or [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt). Translation happens later when [`useMessages()`](/docs/svelte/v12/reference/functions/use-messages) resolves the string in the active locale.
+- **Encoding behavior.**
+  - Without `options`, `msg()` returns `message` unchanged (same string or array reference).
+  - With `options`, `msg()` formats an interpolated preview in `defaultLocale` (unless `$format: 'STRING'`) and encodes the source string and options into the returned string so [`useMessages()`](/docs/svelte/v12/reference/functions/use-messages) can look up and format it in any locale. Do not display an options-encoded `msg()` return value directly without passing it through [`useMessages()`](/docs/svelte/v12/reference/functions/use-messages).
+- **Array `$id` expansion.** When `message` is an array and `options.$id` is a non-empty string, each item receives an ID of `` `${$id}.${index}` `` (for example, `'nav.0'`, `'nav.1'`).
+
+## Parameters [#parameters]
+
+### `message`
+
+**Type** `string | string[] | readonly string[]` · **Required**
+
+The source string or array of source strings to register. Uses ICU MessageFormat by default (`'{name}'`, plural/select syntax), or i18next / plain string syntax when configured via `$format` in [`GTTranslationOptions`](/docs/svelte/v12/reference/types/gt-translation-options).
+
+### `options`
+
+**Type** [`GTTranslationOptions`](/docs/svelte/v12/reference/types/gt-translation-options) · **Optional**
+
+Optional interpolation variables and metadata (`$context`, `$id`, `$format`, `$locale`, `$maxChars`, `$requiresReview`). If ICU interpolation fails in `defaultLocale` while encoding `options`, `msg()` logs a warning and returns `message` unchanged.
+
+## Returns [#returns]
+
+**Type** `T` (when called without `options`) or `T extends string ? string : string[]` (when called with `options`)
+
+Returns the original string/array when `options` is omitted, or an encoded string (or array of encoded strings) carrying the source message and `options` for [`useMessages()`](/docs/svelte/v12/reference/functions/use-messages).
+
+## Examples [#examples]
+
+### Shared module constants and arrays
+
+```ts title="src/lib/navigation.ts"
+import { msg } from 'gt-svelte';
+
+export const NAV_ITEMS = [
+  { href: '/', label: msg('Overview') },
+  { href: '/billing', label: msg('Billing', { $context: 'Sidebar navigation' }) },
+  { href: '/settings', label: msg('Settings') },
+] as const;
+
+export const STEPS = msg(['Account', 'Workspace', 'Invite team'], {
+  $id: 'onboarding.step',
+});
+```
+
+```svelte title="src/lib/Sidebar.svelte"
+<script lang="ts">
+  import { useMessages } from 'gt-svelte';
+  import { NAV_ITEMS, STEPS } from './navigation.ts';
+
+  const m = useMessages();
+</script>
+
+<nav>
+  {#each NAV_ITEMS as item}
+    <a href={item.href}>{m(item.label)}</a>
+  {/each}
+</nav>
+
+<ol>
+  {#each STEPS as step}
+    <li>{m(step)}</li>
+  {/each}
+</ol>
+```
+
+### Passing dynamic variables at resolution time
+
+When variables are only known inside the component, call `msg()` without `options` and pass variables to `m(message, options)`:
+
+```ts title="src/lib/notifications.ts"
+import { msg } from 'gt-svelte';
+
+export const SAVED_NOTICE = msg('Saved {count, plural, one {# change} other {# changes}}.');
+```
+
+```svelte title="src/lib/SaveBanner.svelte"
+<script lang="ts">
+  import { useMessages } from 'gt-svelte';
+  import { SAVED_NOTICE } from './notifications.ts';
+
+  let { count }: { count: number } = $props();
+  const m = useMessages();
+</script>
+
+<p>{m(SAVED_NOTICE, { count })}</p>
+```
+
+## Other notes [#other-notes]
+
+- When `msg()` is called with `options`, [`useMessages()`](/docs/svelte/v12/reference/functions/use-messages) uses the encoded options instead of any second `options` argument passed to `m()`. Leave `options` off `msg()` if you need to supply variables dynamically at render time.
+- Inside a component where you want to translate directly without a separate module, use [`useGT()`](/docs/svelte/v12/reference/functions/use-gt) instead.

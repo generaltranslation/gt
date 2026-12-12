@@ -1,0 +1,8 @@
+{
+  "title": "Guides",
+  "pages": [
+    "./adding-source-context",
+    "./resolving-imports",
+    "./adding-file-formats"
+  ]
+}

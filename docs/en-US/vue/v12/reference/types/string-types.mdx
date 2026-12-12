@@ -1,0 +1,55 @@
+---
+
+title: String types
+description: Types for plain-string lookup options and translation functions in Vue. API reference for GTStringOptions, GTFunction, and MessagesFunction.
+
+---
+
+These types describe the plain-string translation APIs returned by [`useGT()`](/docs/vue/v12/reference/composables/use-gt), [`useMessages()`](/docs/vue/v12/reference/composables/use-messages), [`t()`](/docs/vue/v12/reference/functions/t), and [`msg()`](/docs/vue/v12/reference/functions/msg). All Vue string APIs perform literal plain-string catalog lookups with no ICU syntax or variable interpolation.
+
+## `GTStringOptions` [#gt-string-options]
+
+```ts
+type GTStringOptions = {
+  $context?: string;
+};
+```
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `$context` | Static context string included in the source hash to disambiguate identical strings. | `string` | Yes | None |
+
+`$context` is the only supported option for Vue string APIs. Options such as `$maxChars`, `$format`, or variable maps are intentionally unsupported on plain-string lookups; use [`<T>`](/docs/vue/v12/reference/components/t) when you need rich formatting, variables, `maxChars`, or `requiresReview`.
+
+## `GTFunction` [#gt-function]
+
+```ts
+type GTFunction = (message: string, options?: GTStringOptions) => string;
+```
+
+The synchronous plain-string lookup signature returned by [`useGT()`](/docs/vue/v12/reference/composables/use-gt) and implemented by SPA [`t()`](/docs/vue/v12/reference/functions/t).
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `message` | Static source string to look up. Braces remain literal. | `string` | No | — |
+| `options` | Context metadata used to compute the catalog hash. | [`GTStringOptions`](#gt-string-options) | Yes | `{}` |
+
+Returns the translated string from the active catalog, or `message` unchanged when no matching plain-string entry exists.
+
+## `MessagesFunction` [#messages-function]
+
+```ts
+type MessagesFunction = <T extends string | null | undefined>(
+  message: T,
+  options?: GTStringOptions
+) => T extends string ? string : T;
+```
+
+The synchronous resolver signature returned by [`useMessages()`](/docs/vue/v12/reference/composables/use-messages).
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `message` | String encoded by [`msg()`](/docs/vue/v12/reference/functions/msg), raw source string, `null`, or `undefined`. | `T extends string \| null \| undefined` | No | — |
+| `options` | Context metadata applied only when `message` is a raw string (encoded [`msg()`](/docs/vue/v12/reference/functions/msg) metadata takes precedence). | [`GTStringOptions`](#gt-string-options) | Yes | `{}` |
+
+Returns a translated `string` for string inputs, `null` for `null`, and `undefined` for `undefined`. (See [Translating strings](/docs/vue/v12/guides/translating-strings)).

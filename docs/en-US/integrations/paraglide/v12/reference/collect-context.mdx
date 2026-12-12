@@ -1,0 +1,192 @@
+---
+
+title: collectContext
+description: Analyze an app and write source code context for Paraglide JS messages programmatically. API reference for collectContext.
+
+---
+
+Import `collectContext` from `@generaltranslation/paraglide-js/compiler`. The package root (`@generaltranslation/paraglide-js`) exports nothing. The [`paraglide-context`](/docs/integrations/paraglide/v12/reference/paraglide-context) CLI wraps this function using options built from its flags.
+
+## Overview [#overview]
+
+```ts
+function collectContext(options?: CollectContextOptions): Promise<void>;
+```
+
+```ts title="scripts/collect-context.ts"
+import { collectContext } from '@generaltranslation/paraglide-js/compiler';
+
+await collectContext({
+  root: './apps/web',
+  include: ['src'],
+  cache: true,
+});
+```
+
+The returned promise resolves after metadata files are written. Issues that skip individual files, formats, or directories are reported through [`logger.warn`](#logger) without rejecting. The promise rejects on fatal errors such as unwritable metadata files or invalid `PARAGLIDE_CONTEXT_THREADS` / `PARAGLIDE_CONTEXT_MEMORY_MB` environment variables.
+
+## Options [#options]
+
+Relative paths resolve from the project root — the nearest `package.json` at or above [`root`](#root).
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`root`](#root) | Project directory or subdirectory inside it. | `string` | Yes | Working directory |
+| [`include`](#include) | Paths or globs to analyze. | `string[]` | Yes | The whole project |
+| [`exclude`](#exclude) | Paths or globs to skip. | `string[]` | Yes | `DEFAULT_EXCLUDE` |
+| [`radius`](#radius) | Lines of context above and below each usage. | `number` | Yes | `10` |
+| [`cache`](#cache) | Cache per-file analysis across runs in `gt-lock.json`. | `boolean` | Yes | `false` |
+| [`outdirs`](#outdirs) | Paraglide JS output directories to use without verification. | `string[]` | Yes | Detected |
+| [`inlangProjects`](#inlang-projects) | inlang project directories whose messages get metadata files. | `string[]` | Yes | Detected |
+| [`autoImports`](#auto-imports) | Identifiers used without an explicit import. | `false \| AutoImportOptions` | Yes | Detected |
+| [`alias`](#alias) | Import aliases matched before bundler configs. | `AliasOption` | Yes | — |
+| [`bundlerConfigs`](#bundler-configs) | Bundler configs read for import aliases. | `BundlerConfig[]` | Yes | `defaultBundlerConfigs` |
+| [`rootDirectory`](#root-directory) | Base directory for root-relative paths such as `/src/a.js`. | `string` | Yes | Bundler config's root |
+| [`conditions`](#conditions) | Package `exports` and `imports` resolution conditions. | `string[]` | Yes | `['import', 'module', 'browser', 'default']` |
+| [`targets`](#targets) | Which resolved files count as Paraglide JS. | `ParaglideTarget[]` | Yes | `defaultTargets` |
+| [`languages`](#languages) | Component file formats besides JavaScript, TypeScript, and JSX. | `SourceLanguage[]` | Yes | `defaultLanguages` |
+| [`logger`](#logger) | Receives warnings and summaries. | `CollectorLogger` | Yes | Warnings to `console.warn` |
+
+## Selection and caching options [#selection-options]
+
+### `root` [#root]
+
+**Type** `string` · **Optional** · **Default** working directory
+
+Project directory (or a subdirectory inside a monorepo). Bundler configs are searched in `root` and the project root; inlang projects are searched from `root` up to the monorepo root.
+
+### `include` [#include]
+
+**Type** `string[]` · **Optional** · **Default** the whole project
+
+Paths or globs to analyze. Paths outside the project (such as `'../shared'`) are analyzed when explicitly listed. Nonexistent entries emit a warning. `node_modules`, build/framework output directories, and `.gitignore`-ignored files are always skipped.
+
+### `exclude` [#exclude]
+
+**Type** `string[]` · **Optional** · **Default** `DEFAULT_EXCLUDE`
+
+Paths or globs to skip. Passing `exclude` replaces the default list, so spread `DEFAULT_EXCLUDE` when adding extra patterns:
+
+```ts title="scripts/collect-context.ts"
+import {
+  collectContext,
+  DEFAULT_EXCLUDE,
+} from '@generaltranslation/paraglide-js/compiler';
+
+await collectContext({
+  exclude: [...DEFAULT_EXCLUDE, 'src/stories/**'],
+});
+```
+
+### `radius` [#radius]
+
+**Type** `number` · **Optional** · **Default** `10`
+
+Number of source lines captured above (`before`) and below (`after`) each usage in the [metadata file](/docs/integrations/paraglide/v12/reference/metadata-files#format).
+
+### `cache` [#cache]
+
+**Type** `boolean` · **Optional** · **Default** `false`
+
+Persists per-file analysis results so subsequent runs skip files whose content hash has not changed.
+
+- Stored in the `paraglide-usage-context` section of `gt-lock.json` when a lockfile exists and the section fits under 2 MB.
+- Falls back to `node_modules/.cache/paraglide-usage-context.json` when no `gt-lock.json` exists or the section exceeds 2 MB.
+- Invalidated automatically when the cache format, `@generaltranslation/paraglide-js` or dependency versions, loaded language tool versions, or collector settings change.
+
+## Paraglide discovery options [#discovery-options]
+
+### `outdirs` [#outdirs]
+
+**Type** `string[]` · **Optional** · **Default** detected
+
+Paraglide JS output directories to trust without verification. Use this when automatic [output directory detection](/docs/integrations/paraglide/v12/reference/usage-detection#outdirs) warns that a generated directory was skipped.
+
+### `inlangProjects` [#inlang-projects]
+
+**Type** `string[]` · **Optional** · **Default** detected
+
+inlang project directories (such as `project.inlang`) whose base-locale message files receive metadata files. Setting this replaces automatic [inlang project lookup](/docs/integrations/paraglide/v12/reference/usage-detection#inlang-projects).
+
+### `autoImports` [#auto-imports]
+
+**Type** `false | AutoImportOptions` · **Optional** · **Default** detected
+
+Identifiers available without explicit `import` statements. Keys are global names; values are module specifiers relative to the project root, or `{ from, export }` when the exported symbol differs.
+
+```ts title="scripts/collect-context.ts"
+import { collectContext } from '@generaltranslation/paraglide-js/compiler';
+
+await collectContext({
+  autoImports: {
+    m: './src/paraglide/messages.js',
+    t: { from: './src/i18n.js', export: 'translate' },
+  },
+});
+```
+
+Generated `.d.ts` files from `unplugin-auto-import`, `unplugin-vue-components`, and Nuxt are detected automatically. Pass `false` to disable all auto-import detection.
+
+## Resolution and extension options [#resolution-options]
+
+### `alias` [#alias]
+
+**Type** `AliasOption` · **Optional**
+
+Import aliases matched ahead of bundler configs. Accepts either `Record<string, string>` or `ImportAlias[]` (`{ find: string | RegExp; replacement: string; exact?: boolean }`). Replacements must be absolute paths. (See [Resolving imports](/docs/integrations/paraglide/v12/guides/resolving-imports)).
+
+### `bundlerConfigs` [#bundler-configs]
+
+**Type** `BundlerConfig[]` · **Optional** · **Default** `defaultBundlerConfigs`
+
+Bundler config loaders (`viteConfig`, `webpackConfig`, `rspackConfig` by default). Only the first config file found is read. Pass `[]` to skip bundler config loading. (See [Bundler configs](/docs/integrations/paraglide/v12/reference/extension-api#bundler-configs)).
+
+### `rootDirectory` [#root-directory]
+
+**Type** `string` · **Optional** · **Default** bundler config's root
+
+Base directory for root-relative import specifiers such as `/src/a.js`. Vite configs supply this automatically; otherwise root-relative paths resolve from the filesystem root.
+
+### `conditions` [#conditions]
+
+**Type** `string[]` · **Optional** · **Default** `['import', 'module', 'browser', 'default']`
+
+Export and import map conditions used when resolving packages.
+
+### `targets` [#targets]
+
+**Type** `ParaglideTarget[]` · **Optional** · **Default** `defaultTargets`
+
+Controls which resolved files count as Paraglide JS message modules. (See [Targets](/docs/integrations/paraglide/v12/reference/extension-api#targets)).
+
+### `languages` [#languages]
+
+**Type** `SourceLanguage[]` · **Optional** · **Default** `defaultLanguages`
+
+Component format adapters analyzed alongside JavaScript, TypeScript, and JSX. (See [Supported file formats](/docs/integrations/paraglide/v12/reference/file-formats) and [Adding file formats](/docs/integrations/paraglide/v12/guides/adding-file-formats)).
+
+### `logger` [#logger]
+
+**Type** `CollectorLogger` (`{ warn(message: string): void; info(message: string): void }`) · **Optional** · **Default** warnings to `console.warn`, info dropped
+
+Pass `console` to emit both warnings and the verbose analysis summary.
+
+## Example [#example]
+
+```ts title="scripts/collect-context.ts"
+import {
+  collectContext,
+  DEFAULT_EXCLUDE,
+} from '@generaltranslation/paraglide-js/compiler';
+
+await collectContext({
+  root: './apps/web',
+  include: ['src', '../../packages/ui/src'],
+  exclude: [...DEFAULT_EXCLUDE, '**/*.stories.tsx'],
+  radius: 5,
+  cache: true,
+  logger: console,
+});
+```
+
+Worker thread count and container memory planning honor `PARAGLIDE_CONTEXT_THREADS` and `PARAGLIDE_CONTEXT_MEMORY_MB`. (See [Environment variables](/docs/integrations/paraglide/v12/reference/paraglide-context#env-vars)).

@@ -1,0 +1,93 @@
+---
+
+title: Translating at runtime
+description: How to translate unpredictable runtime strings with tx and dyn while keeping latency, caching, and API keys safe on a Node.js server.
+related:
+  links:
+    - /docs/node/v12/guides/translating-strings
+    - /docs/node/v12/guides/configuring
+    - /docs/node/v12/guides/storing-translations
+    - /docs/node/v12/guides/handling-plurals-and-branching
+
+---
+
+Most server copy is known at build time and should be pre-translated with the `gt` CLI and rendered via [`getGT`](/docs/node/v12/reference/functions/get-gt) or [`getMessages`](/docs/node/v12/reference/functions/get-messages). When your server must translate text that only exists at runtime — such as user-submitted descriptions, database records, or webhook payloads — use [`tx`](/docs/node/v12/reference/functions/tx) and [`dyn`](/docs/node/v12/reference/functions/dyn).
+
+## Before you start [#before-you-start]
+
+- A General Translation `projectId` (`GT_PROJECT_ID`)
+- A server-only [project API key](/docs/platform/dashboard/reference/api-keys#create-project-keys) (`GT_API_KEY`) with **Runtime translation** (`project:translations:generate`) permission
+- `gt-node` initialized with [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) and request handling wrapped in [`withGT`](/docs/node/v12/reference/functions/with-gt)
+
+<Callout type="warn">
+  Never commit `GT_API_KEY` or expose it to client code. Keep runtime translation calls strictly on your server.
+</Callout>
+
+## Translate dynamic messages with `tx` and `dyn` [#tx-and-dyn]
+
+[`tx`](/docs/node/v12/reference/functions/tx) is an asynchronous tagged template function that checks your loaded translation catalog first and, on a cache miss, sends the message tree to the runtime translation API and awaits the result.
+
+Wrap runtime-only text that needs to be translated as part of the sentence in [`dyn`](/docs/node/v12/reference/functions/dyn). Keep values that should NOT be translated (such as names, IDs, or formatted numbers) as normal variables (`${{ author }}`) or formatting helpers.
+
+```ts title="src/routes/announcements.ts"
+import { date, dyn, tx } from 'gt-node';
+
+export async function formatAnnouncement(
+  headline: string,
+  author: string,
+  publishedAt: Date
+): Promise<string> {
+  return tx`${dyn(headline)} — posted by ${{ author }} on ${date({ publishedAt }, { style: 'medium' })}.`;
+}
+```
+
+- **One request per message:** [`dyn`](/docs/node/v12/reference/functions/dyn) embeds the dynamic string directly into the message tree before sending it, so the entire sentence is translated with full context in a single API call.
+- **Catalog-first lookup:** if the active locale is `defaultLocale`, or if the message hash already exists in the loaded catalog or in-memory cache, [`tx`](/docs/node/v12/reference/functions/tx) resolves immediately with no network request.
+- **Allowed options and helpers:** [`tx`](/docs/node/v12/reference/functions/tx) accepts [`GTOptions`](/docs/node/v12/reference/types/gt-options) (``tx({ context: 'push notification', maxChars: 80 })`...` ``), formatting helpers ([`num`](/docs/node/v12/reference/functions/num), [`date`](/docs/node/v12/reference/functions/date), [`time`](/docs/node/v12/reference/functions/time)), and branching helpers ([`plural`](/docs/node/v12/reference/functions/plural), [`ordinal`](/docs/node/v12/reference/functions/ordinal), [`select`](/docs/node/v12/reference/functions/select), [`part`](/docs/node/v12/reference/functions/part), [`n`](/docs/node/v12/reference/functions/n)) — including [`dyn`](/docs/node/v12/reference/functions/dyn) inside [`part`](/docs/node/v12/reference/functions/part) branches.
+- **Compile-time safety:** `t` (from [`getGT`](/docs/node/v12/reference/functions/get-gt)) and [`msg`](/docs/node/v12/reference/functions/msg) reject [`dyn`](/docs/node/v12/reference/functions/dyn) at the type level because pre-generated catalogs cannot contain arbitrary runtime strings.
+
+## Tune timeouts, batching, and model provider [#tuning]
+
+Pass [`runtimeTranslation`](/docs/node/v12/reference/config#runtime-translation), [`batchConfig`](/docs/node/v12/reference/config#batch-config), and [`modelProvider`](/docs/node/v12/reference/config#model-provider) to [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) to control how runtime translation behaves under server load:
+
+```ts title="src/i18n.ts"
+import { initializeGT } from 'gt-node';
+
+initializeGT({
+  defaultLocale: 'en',
+  locales: ['en', 'es', 'fr', 'ja'],
+  modelProvider: 'OPENAI',
+  runtimeTranslation: {
+    timeout: 8_000,
+    metadata: {
+      sourceLocale: 'en',
+    },
+  },
+  batchConfig: {
+    maxConcurrentRequests: 50,
+    maxBatchSize: 25,
+    batchInterval: 50,
+  },
+});
+```
+
+- **`runtimeTranslation.timeout`:** per-request timeout in milliseconds (default `12000`). Passing `0` sets a zero-millisecond timeout; omit `timeout` to keep the default.
+- **`runtimeTranslation.metadata`:** accepts `sourceLocale` and `modelProvider`. If both top-level `modelProvider` and `runtimeTranslation.metadata.modelProvider` are set, `runtimeTranslation.metadata.modelProvider` wins.
+- **`batchConfig`:** concurrent [`tx`](/docs/node/v12/reference/functions/tx) cache misses within the same locale are deduplicated and grouped into batches (`maxBatchSize` default `25`, flushed after `batchInterval` default `50` ms, capped at `maxConcurrentRequests` default `100`).
+- **Disable runtime translation:** set [`runtimeUrl`](/docs/node/v12/reference/config#runtime-url) to `null` or `''` in [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) to guarantee your server never sends runtime translation requests.
+
+## Understand development vs. production behavior [#dev-vs-prod]
+
+| Behavior | Development (`NODE_ENV === 'development'`) | Other environments (including production and unset `NODE_ENV`) |
+| --- | --- | --- |
+| Missing `t` or `m` entry with `projectId` + `apiKey` | Sent asynchronously in the background for dev hot reload; later requests read it from cache | Renders source message immediately; never triggers runtime translation |
+| Missing [`tx`](/docs/node/v12/reference/functions/tx) entry | Sends runtime translation request and awaits it | Sends runtime translation request and awaits it |
+| Runtime translation failure or timeout | Throws the error | Logs an error and renders the source message |
+
+Call [`tx`](/docs/node/v12/reference/functions/tx) inside [`withGT`](/docs/node/v12/reference/functions/with-gt). Outside that scope, `gt-node` throws unless `NODE_ENV` is exactly `'production'`. In production it warns and uses `defaultLocale`.
+
+## Server safety guardrails [#guardrails]
+
+- **Bound dynamic cardinality:** every distinct string passed to [`dyn`](/docs/node/v12/reference/functions/dyn) creates its own message hash and triggers a runtime translation on first sight. Never pass unique IDs, timestamps, or user names inside [`dyn`](/docs/node/v12/reference/functions/dyn) — keep those as `${{ id }}` variables so repeated sentences share one cached translation.
+- **Avoid [`tx`](/docs/node/v12/reference/functions/tx) for static copy:** pre-translate fixed strings with `npx gt translate` and read them with [`getGT`](/docs/node/v12/reference/functions/get-gt) or [`getMessages`](/docs/node/v12/reference/functions/get-messages) to eliminate runtime latency and API costs.
+- **Protect latency-sensitive routes:** set an explicit `runtimeTranslation.timeout` suited to your endpoint SLO, and rely on production fallback to return readable source text if the upstream request times out.

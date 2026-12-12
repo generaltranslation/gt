@@ -1,0 +1,10 @@
+{
+  "title": "Continuous translation",
+  "pages": [
+    "./index",
+    "./running-in-cd",
+    "./using-github-actions",
+    "./staging-in-ci",
+    "./splitting-ci-stages"
+  ]
+}

@@ -1,0 +1,116 @@
+---
+title: "<Num>"
+description: Formats numbers and bigints according to the active locale using Intl.NumberFormat. API reference for the Num component.
+---
+
+`<Num>` formats a `number` or `bigint` according to the active locale using `Intl.NumberFormat`. It works both standalone and inside [`<T>`](/docs/react/v12/reference/components/t), where it extracts as a typed number placeholder so translators can see and reposition the formatted value.
+
+`<Num>` is exported from `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native`, and works in both Client Components and React Server Components.
+
+<Callout type="info">
+**Changed in v12:** The `locales` prop has been removed, and `children` no longer accepts strings—pass a `number`, `bigint`, `null`, or `undefined`. `<Num>` always formats using the active render locale, or the language the enclosing [`<T>`](/docs/react/v12/reference/components/t) message renders in.
+</Callout>
+
+## Reference [#reference]
+
+| Prop | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`children`](#children) | Numeric value to format. Renders `null` when `null` or `undefined`. | `number \| bigint \| null \| undefined` | No | — |
+| [`options`](#options) | Formatting options forwarded to `Intl.NumberFormat`. | `Intl.NumberFormatOptions` | Yes | `{}` |
+| [`name`](#name) | Explicit placeholder name when used inside [`<T>`](/docs/react/v12/reference/components/t). | `string` | Yes | Inferred or positional |
+
+### `children`
+
+**Type** `number | bigint | null | undefined` · **Required** · **Default** —
+
+The numeric value to format. When `children` is `null` or `undefined`, `<Num>` renders `null`.
+
+### `options`
+
+**Type** `Intl.NumberFormatOptions` · **Optional** · **Default** `{}`
+
+Standard [`Intl.NumberFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/NumberFormat/NumberFormat) options controlling style, precision, grouping, and notation. Common options include:
+
+| Option | Values | Purpose |
+| --- | --- | --- |
+| `style` | `'decimal'`, `'percent'`, `'unit'`, `'currency'` | Formatting style (prefer [`<Currency>`](/docs/react/v12/reference/components/currency) for currency values). |
+| `unit` | e.g. `'kilometer'`, `'megabyte'`, `'celsius'` | Unit identifier when `style: 'unit'`. |
+| `unitDisplay` | `'long'`, `'short'`, `'narrow'` | Verbosity of the formatted unit. |
+| `notation` | `'standard'`, `'scientific'`, `'engineering'`, `'compact'` | Display notation (for example, `1.2M` with `'compact'`). |
+| `compactDisplay` | `'short'`, `'long'` | Form used when `notation: 'compact'`. |
+| `minimumFractionDigits` / `maximumFractionDigits` | `0`–`20` | Controls decimal digit precision. |
+| `signDisplay` | `'auto'`, `'never'`, `'always'`, `'exceptZero'`, `'negative'` | Controls whether `+` or `-` signs appear. |
+| `useGrouping` | `'always'`, `'auto'`, `'min2'`, `false` | Controls thousands separators. |
+
+### `name`
+
+**Type** `string` · **Optional** · **Default** Inferred from expression or positional index
+
+Sets the placeholder name when `<Num>` appears inside [`<T>`](/docs/react/v12/reference/components/t), giving translators clearer context and keeping the message hash stable across refactors. Ignored when `<Num>` is rendered standalone.
+
+## Examples [#examples]
+
+### Standalone decimal, compact, and percentage formatting
+
+```tsx title="src/MetricCard.tsx"
+import { Num } from 'gt-react';
+
+export function MetricCard({
+  downloads,
+  growthRate,
+  storageMb,
+}: {
+  downloads: number;
+  growthRate: number;
+  storageMb: number;
+}) {
+  return (
+    <dl>
+      <dt>Downloads</dt>
+      <dd>
+        <Num options={{ notation: 'compact' }}>{downloads}</Num>
+      </dd>
+      <dt>Growth</dt>
+      <dd>
+        <Num options={{ style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 1 }}>
+          {growthRate}
+        </Num>
+      </dd>
+      <dt>Storage</dt>
+      <dd>
+        <Num options={{ style: 'unit', unit: 'megabyte', unitDisplay: 'short' }}>
+          {storageMb}
+        </Num>
+      </dd>
+    </dl>
+  );
+}
+// For downloads=1245000, growthRate=0.142, storageMb=512:
+// en-US: "1.2M", "+14.2%", "512 MB"
+// de-DE: "1,2 Mio.", "+14,2 %", "512 MB"
+```
+
+### Inside `<T>` with `bigint`
+
+```tsx title="src/QuotaSummary.tsx"
+import { Num, T } from 'gt-react';
+
+export function QuotaSummary({ tokensUsed }: { tokensUsed: bigint }) {
+  return (
+    <p>
+      <T>
+        You have processed <Num name="tokens">{tokensUsed}</Num> tokens this billing cycle.
+      </T>
+    </p>
+  );
+}
+// For tokensUsed=9007199254740993n:
+// en-US: "You have processed 9,007,199,254,740,993 tokens this billing cycle."
+// fr-FR: "Vous avez traité 9 007 199 254 740 993 jetons au cours de ce cycle de facturation."
+```
+
+## Behavior [#behavior]
+
+- **Render-locale alignment:** Standalone `<Num>` formats using the active render locale from [`<GTProvider>`](/docs/react/v12/reference/components/gt-provider) (or the configured `defaultLocale` when translation is not required, matching [`useFormatLocales`](/docs/react/v12/reference/hooks/use-format-locales)). Inside [`<T>`](/docs/react/v12/reference/components/t), `<Num>` formats using the language the message renders in—if a translation is missing and [`<T>`](/docs/react/v12/reference/components/t) falls back to the source message, `<Num>` also formats in the default locale.
+- **Count inside plurals and ordinals:** Inside [`<Plural>`](/docs/react/v12/reference/components/plural) or [`<Ordinal>`](/docs/react/v12/reference/components/ordinal), prefer [`<N />`](/docs/react/v12/reference/components/n) to display the plural count so translators can reposition or omit the number in any branch.
+- **Tagged templates:** Inside [`useGT`](/docs/react/v12/reference/hooks/use-gt) template literals, use the `num()` helper function instead of `<Num>`.

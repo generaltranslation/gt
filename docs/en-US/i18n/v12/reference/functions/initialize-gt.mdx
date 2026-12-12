@@ -1,0 +1,106 @@
+---
+
+title: initializeGT
+description: Configure gt-i18n and preload the starting locale's translation catalog. API reference for initializeGT.
+
+---
+
+Initializes the global configuration, translation cache, and active locale for a standalone JavaScript or TypeScript program, then preloads the starting locale's catalog before resolving.
+
+## Overview [#overview]
+
+Await `initializeGT` once at program startup before calling [`t`](/docs/i18n/v12/reference/functions/t), [`m`](/docs/i18n/v12/reference/functions/m), [`mSource`](/docs/i18n/v12/reference/functions/m-source), [`setLocale`](/docs/i18n/v12/reference/functions/set-locale), or any locale helper.
+
+```ts title="src/index.ts"
+import { initializeGT, t } from 'gt-i18n';
+import loadTranslations from './loadTranslations';
+
+await initializeGT({
+  defaultLocale: 'en',
+  locales: ['es', 'fr'],
+  locale: 'es',
+  loadTranslations,
+});
+
+console.log(t`Save`); // "Guardar"
+```
+
+Signature:
+
+```ts
+declare function initializeGT(params: InitializeGTParams): Promise<void>;
+```
+
+## How it works [#how-it-works]
+
+- **Single-locale process model:** `initializeGT` creates one global configuration, one in-memory translation cache, and one active locale store for the current process. For concurrent multi-locale HTTP servers, use `gt-node` instead. (See [Node.js Quickstart](/docs/node/v12/quickstart)).
+- **No catalog expiry:** `initializeGT` overrides [`cacheExpiryTime`](/docs/i18n/v12/reference/config#cache-expiry-time) to `null` so loaded catalogs stay in memory for synchronous [`t`](/docs/i18n/v12/reference/functions/t) and [`m`](/docs/i18n/v12/reference/functions/m) lookups.
+- **Starting locale resolution:** resolves [`locale`](/docs/i18n/v12/reference/config#locale) (a string or priority-ordered array) against `[defaultLocale, ...locales]` using [`localeMatcher`](/docs/i18n/v12/reference/config#locale-matcher), falling back to [`defaultLocale`](/docs/i18n/v12/reference/config#default-locale).
+- **Resilient startup:** if loading the starting locale's catalog rejects, `initializeGT` logs a warning and resolves anyway, starting in source text while keeping the resolved locale active. If those translations later finish loading (for example, on a retry with [`setLocale`](/docs/i18n/v12/reference/functions/set-locale)), registered [`onLocaleChange`](/docs/i18n/v12/reference/functions/on-locale-change) listeners are notified once.
+- **Re-initialization:** calling `initializeGT` again replaces the config, cache, and locale store. Any in-flight [`setLocale`](/docs/i18n/v12/reference/functions/set-locale) call started before re-initialization is discarded.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`params`](#params) | Runtime configuration, starting locale, and catalog loader. | [`InitializeGTParams`](/docs/i18n/v12/reference/types/initialize-gt-params) | No | — |
+
+### `params`
+
+**Type** [`InitializeGTParams`](/docs/i18n/v12/reference/types/initialize-gt-params) · **Required** · **Default** —
+
+Configuration object requiring [`defaultLocale`](/docs/i18n/v12/reference/config#default-locale) and accepting optional locale, loader, formatting, and remote options. (See the [Configuration reference](/docs/i18n/v12/reference/config) for every field).
+
+## Returns [#returns]
+
+**Type** `Promise<void>`
+
+Resolves once configuration is stored and the starting locale's catalog load settles (either successfully or with a logged startup warning).
+
+## Examples [#examples]
+
+### Local JSON files in Node.js ESM
+
+```ts title="src/index.ts"
+import { readFile } from 'node:fs/promises';
+import { getLocale, initializeGT, t } from 'gt-i18n';
+
+const gtConfig = JSON.parse(
+  await readFile(new URL('../gt.config.json', import.meta.url), 'utf8')
+);
+
+await initializeGT({
+  ...gtConfig,
+  locale: ['es-MX', 'en'],
+  loadTranslations: async (locale: string) =>
+    JSON.parse(
+      await readFile(
+        new URL(`../public/_gt/${locale}.json`, import.meta.url),
+        'utf8'
+      )
+    ),
+});
+
+console.log(getLocale()); // "es"
+console.log(t`Welcome`);
+```
+
+### CDN delivery without a custom loader
+
+```ts title="src/cdn.ts"
+import { initializeGT } from 'gt-i18n';
+
+await initializeGT({
+  defaultLocale: 'en',
+  locales: ['es', 'fr'],
+  locale: 'fr',
+  projectId: process.env.GT_PROJECT_ID,
+});
+```
+
+## Errors and edge cases [#errors]
+
+- **Missing `defaultLocale`:** throws an error synchronously (returned as a rejected promise) when `defaultLocale` is missing or empty.
+- **Invalid `timeZone`:** throws an error if `timeZone` is not a valid IANA time zone identifier.
+- **Invalid locales with cloud services enabled:** throws an error if any configured locale or [`customMapping`](/docs/i18n/v12/reference/config#custom-mapping) target is not a valid BCP 47 locale code when remote General Translation services are enabled.
+- **Calling APIs before `initializeGT`:** calling [`t`](/docs/i18n/v12/reference/functions/t), [`m`](/docs/i18n/v12/reference/functions/m), [`mSource`](/docs/i18n/v12/reference/functions/m-source), [`setLocale`](/docs/i18n/v12/reference/functions/set-locale), or locale getters before `initializeGT` throws an initialization error.

@@ -1,0 +1,173 @@
+---
+
+title: Keyed metadata
+description: Attach per-key translation instructions to General Translation JSON and YAML files. API reference for keyed metadata.
+
+---
+
+A companion metadata file mirrors your source file's key structure and places a metadata object at each leaf that needs translation instructions. During `gt translate`, `gt stage`, `gt upload`, or `gt setup`, the CLI detects companion metadata files next to JSON and YAML sources, validates their structure against the source, and sends them with the upload.
+
+Keyed metadata is supported for [`files.json`](/docs/cli/v12/reference/formats/json-files) and [`files.yaml`](/docs/cli/v12/reference/formats/yaml-files). It is not supported for [`files.twilioContentJson`](/docs/cli/v12/reference/formats/twilio-content-json-files) or other file formats.
+
+## Fields [#fields]
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`context`](#context) | Translation instructions for a specific string. | `string` | Yes | — |
+| [`maxChars`](#max-chars) | Requested maximum character length for generated translations. | `integer` | Yes | — |
+| [`sourceCode`](#source-code) | Surrounding source code snippets, keyed by file path. | `Record<string, SourceCode[]>` | Yes | — |
+
+## File structure [#structure]
+
+Place the companion metadata file in the same directory as the source file using `{name}.metadata.{ext}`:
+
+- For `translations.json`, create `translations.metadata.json`.
+- For `translations.yaml` or `translations.yml`, create `translations.metadata.yaml` or `translations.metadata.yml`. When both exist, `.metadata.yaml` takes precedence over `.metadata.yml`.
+
+```text
+translations.json           # source strings
+translations.metadata.json  # per-key metadata
+```
+
+Include entries only for keys that need instructions. Omitted keys translate normally.
+
+```json title="translations.json"
+{
+  "nav": {
+    "home": "Home",
+    "bank": "Bank",
+    "save": "Save"
+  }
+}
+```
+
+```json title="translations.metadata.json"
+{
+  "nav": {
+    "bank": {
+      "context": "Riverbank — the side of a river. NOT a financial institution."
+    },
+    "save": {
+      "context": "Sports term — a goalkeeper preventing a goal. NOT saving data.",
+      "maxChars": 12
+    }
+  }
+}
+```
+
+Array-rooted JSON and YAML files are supported when the companion file is also an array at the root.
+
+## `context` [#context]
+
+**Type** `string` · **Optional** · **Default** —
+
+Translation instructions applied to a single key. Use it to disambiguate homographs, specify domain terminology, or constrain tone and register.
+
+```json title="translations.metadata.json"
+{
+  "bank": {
+    "context": "Riverbank. The side of a river where land meets water, NOT a financial institution."
+  }
+}
+```
+
+## `maxChars` [#max-chars]
+
+**Type** `integer` · **Optional** · **Default** —
+
+A positive-integer character budget requested from the translation engine. The engine prefers shorter synonyms, abbreviations, or tighter phrasing to fit the limit. This constraint is best-effort: if the limit is unfeasible for the source content, the engine returns a full translation. Zero, negative, and fractional values are ignored by the translation engine.
+
+```json title="translations.metadata.json"
+{
+  "save": {
+    "maxChars": 10
+  }
+}
+```
+
+## `sourceCode` [#source-code]
+
+**Type** `Record<string, Array<{ before: string; target: string; after: string }>>` · **Optional** · **Default** —
+
+Surrounding source code snippets where a translation key is used, keyed by project-relative file path. Each entry in the array contains:
+
+- `before` — lines immediately above the target line.
+- `target` — the line referencing the key.
+- `after` — lines immediately below the target line.
+
+Multiple entries per file are supported when the same key is referenced in more than one place. The translation service uses at most five entries per file and truncates each `before` and `after` snippet to 2,000 characters and each `target` snippet to 500 characters.
+
+```json title="messages/en.metadata.json"
+{
+  "new_lead": {
+    "sourceCode": {
+      "src/components/NotificationBanner.tsx": [
+        {
+          "before": "function NotificationBanner({ type }: { type: string }) {\n  const t = useTranslations('notifications');",
+          "target": "  const msg = t('new_lead');",
+          "after": "  return <Banner variant=\"success\">{msg}</Banner>;\n}"
+        }
+      ]
+    }
+  }
+}
+```
+
+For Paraglide JS message files, the CLI can generate `sourceCode` entries automatically when `files.json.parsingFlags.includeSourceCodeContext` is enabled. (See [Source context](/docs/cli/v12/reference/formats/json-files#source-context)).
+
+### Combined example
+
+All three fields can be combined on a single leaf:
+
+```json title="messages/en.metadata.json"
+{
+  "save_button": {
+    "context": "Sports term. A goalkeeper's save — preventing a goal from being scored. NOT saving data.",
+    "maxChars": 12,
+    "sourceCode": {
+      "src/components/MatchStats.tsx": [
+        {
+          "before": "const stats = useMatchStats();\nconst t = useTranslations('match');",
+          "target": "const label = t('save_button');",
+          "after": "return <StatBadge icon={<GoalkeeperIcon />}>{label}: {stats.saves}</StatBadge>;"
+        }
+      ]
+    }
+  }
+}
+```
+
+## YAML [#yaml]
+
+YAML sources use `.metadata.yaml` or `.metadata.yml` companion files with the same leaf fields:
+
+```yaml title="translations.metadata.yaml"
+ui:
+  buttons:
+    save:
+      context: "Sports term. A goalkeeper's save, NOT saving data."
+      maxChars: 12
+  labels:
+    date:
+      context: "The edible fruit of the date palm. NOT a calendar date."
+```
+
+## Validation [#validation]
+
+The CLI validates each companion metadata file against its parsed source file and exits with code `1` if any of the following fail:
+
+- The metadata file cannot be parsed as JSON or YAML, or its parsed value is not a non-null object or array.
+- The root type does not match the source (for example, an array metadata file for an object-rooted source).
+- For object-rooted files, a metadata key does not exist in the source (`Key "<path>" does not exist in source`).
+- For object-rooted files, a metadata value is a primitive or array where the source has a nested object (`Key "<path>" is a primitive but source is an object` or `Key "<path>" is an array but source is an object`).
+
+The CLI does not reject non-positive or fractional `maxChars` numbers at parse time; the translation engine applies only positive integers and ignores other values.
+
+## Schema and matching [#schema]
+
+Companion metadata works with [`options.jsonSchema`](/docs/cli/v12/reference/config#options) (`include` and `composite`) and [`options.yamlSchema`](/docs/cli/v12/reference/config#options) (`include`):
+
+- The CLI runs the metadata object through the same schema extraction pipeline as the source file and filters out any transformed metadata keys that do not exist in the transformed source.
+- If a companion file exists but zero keys align after schema transformation, the CLI logs a warning and uploads the source without metadata.
+- Companion files whose base name matches a discovered source file are excluded from the translation file list and are never translated on their own. An orphaned `*.metadata.json`, `*.metadata.yaml`, or `*.metadata.yml` file with no matching source is treated as a regular source file.
+- Changing a metadata file alone does not change the source file's content hash (`versionId`) and does not trigger re-translation unless the source content also changes.

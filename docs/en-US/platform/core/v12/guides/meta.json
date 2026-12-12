@@ -1,0 +1,10 @@
+{
+  "title": "Guides",
+  "pages": [
+    "./translating-strings",
+    "./translating-files",
+    "./locale-codes",
+    "./formatting-values",
+    "./managing-projects-and-organizations"
+  ]
+}

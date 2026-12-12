@@ -1,0 +1,165 @@
+---
+
+title: Translating files
+description: How to upload source files, queue translation jobs, monitor completion, download outputs, and manage edits or tags with ProjectHandle.
+related:
+  links:
+    - /docs/platform/core/v12/guides/translating-strings
+    - /docs/platform/core/v12/guides/locale-codes
+    - /docs/platform/core/v12/guides/formatting-values
+    - /docs/platform/core/v12/guides/managing-projects-and-organizations
+
+---
+
+Translate complete source files—such as JSON, YAML, Markdown, MDX, HTML, PO, SVG, Lottie animations, images, PDFs, and video—as asynchronous project jobs on [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle).
+
+## Before you start [#before-you-start]
+
+- Complete the [Quickstart](/docs/platform/core/v12/quickstart) to install `generaltranslation@samsara` and configure `GT_PROJECT_ID` and `GT_API_KEY`.
+- Ensure your project API key holds the permissions needed for your pipeline:
+  - **Files > Read** (`project:files:read`) to check status and download outputs
+  - **Files > Write** (`project:files:write`) to upload files, overwrite edits, tag versions, or publish
+  - **File translation** (`project:translations:enqueue`) to queue translation jobs and poll job status
+  - **Context > Write** (`project:context:write`) if you also call [`generateProjectContext`](/docs/platform/core/v12/reference/gt-class-methods/translation/generate-project-context)
+
+(See [API keys](/docs/platform/dashboard/reference/api-keys#create-project-keys) to configure key permissions in the Dashboard.)
+
+## How file translation works [#how-it-works]
+
+File translation separates uploading, queueing, polling, and downloading so pipelines can batch files, retry individual items, and track long-running media or layout passes:
+
+1. **Upload source files** with [`uploadSourceFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/upload-source-files) to create or reuse versioned source records on a branch.
+2. **Generate project context (optional)** with [`generateProjectContext`](/docs/platform/core/v12/reference/gt-class-methods/translation/generate-project-context) when bootstrapping a new project so translations share consistent terminology and tone.
+3. **Queue translation jobs** with [`translateFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-files), which launches one job per `(file, targetLocale)` pair that needs work.
+4. **Wait for completion** with [`awaitJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/await-jobs) (or poll manually with [`queryJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-jobs) / [`getJob`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-job)).
+5. **Download translated content** with [`getFileContent`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-file-content) or [`queryFilesContent`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-files-content), streaming files over 20 MB via [`fetchFileDownload`](/docs/platform/core/v12/reference/gt-class-methods/translation/fetch-file-download).
+
+After the first translation pass, the platform can run a consistency check across a file's translated units. Keyed formats (such as `JSON`, `YAML`, `HTML`, `PO`, Android, and Apple strings) compare strings, plurals, and variations, verifying corrections against format-specific placeholder and structural rules (invalid corrections leave the first-pass unit intact). Chunked formats (such as `MD`, `MDX`, `TS`, and `TXT`) compare translated chunks for consistent terminology.
+
+## Complete translation pipeline [#full-pipeline]
+
+This standalone TypeScript script reads a local `en.json` file, uploads it, translates it to Spanish and French, waits for all jobs, and writes the decoded outputs to disk:
+
+```ts title="src/translate-file.ts"
+import fs from 'node:fs';
+import path from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import {
+  GeneralTranslation,
+  isBinaryFileFormat,
+  type FileUpload,
+} from 'generaltranslation';
+
+const project = new GeneralTranslation({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+  localeConfig: { defaultLocale: 'en' },
+});
+
+const sourcePath = path.join(process.cwd(), 'locales/en/common.json');
+const sourceFile: FileUpload = {
+  fileId: 'common.json',
+  fileName: 'common.json',
+  fileFormat: 'JSON',
+  locale: 'en',
+  content: fs.readFileSync(sourcePath, 'utf8'),
+};
+
+// 1. Upload the source file
+const upload = await project.uploadSourceFiles([{ source: sourceFile }], {
+  sourceLocale: 'en',
+});
+
+const uploaded = upload.results[0];
+if (!uploaded || uploaded.status !== 'succeeded') {
+  throw new Error(`Upload failed: ${uploaded?.error ?? 'no result returned'}`);
+}
+
+// 2. Queue translations for Spanish and French
+const targetLocales = ['es', 'fr'];
+const { jobs } = await project.translateFiles(
+  [
+    {
+      branchId: uploaded.branchId,
+      fileId: uploaded.fileId,
+      versionId: uploaded.versionId,
+      fileName: uploaded.fileName,
+    },
+  ],
+  { sourceLocale: 'en', targetLocales }
+);
+
+// 3. Wait for any newly queued jobs to finish
+if (jobs.length > 0) {
+  const awaited = await project.awaitJobs(
+    jobs.map((job) => job.id),
+    { timeoutSeconds: 300 }
+  );
+
+  if (!awaited.complete) {
+    throw new Error('Timed out waiting for translation jobs');
+  }
+
+  const failed = awaited.jobs.filter((job) => job.status !== 'completed');
+  if (failed.length > 0) {
+    throw new Error(`Translation jobs failed: ${failed.map((j) => `${j.id}:${j.status}`).join(', ')}`);
+  }
+}
+
+// 4. Download all translated outputs in one batched call
+const { results } = await project.queryFilesContent(
+  targetLocales.map((locale) => ({
+    branchId: uploaded.branchId,
+    fileId: uploaded.fileId,
+    versionId: uploaded.versionId,
+    locale,
+  }))
+);
+
+for (const item of results) {
+  if (item.status !== 'ready') {
+    throw new Error(`${item.fileId} (${item.locale}) is ${item.status}`);
+  }
+
+  const outPath = path.join(process.cwd(), 'locales', item.locale!, 'common.json');
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
+
+  if (typeof item.data === 'string') {
+    const bytes =
+      item.fileFormat && isBinaryFileFormat(item.fileFormat)
+        ? Buffer.from(item.data, 'base64')
+        : Buffer.from(item.data, 'utf8');
+    fs.writeFileSync(outPath, bytes);
+  } else if (item.downloadUrl) {
+    const stream = await project.fetchFileDownload(item.downloadUrl);
+    await pipeline(stream, fs.createWriteStream(outPath));
+  }
+
+  console.log(`Wrote ${outPath}`);
+}
+```
+
+When `jobs` is empty, every requested `(file, targetLocale)` pair already has an up-to-date translation (unless you pass `force: true` to [`translateFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-files)), so you can proceed directly to [`queryFilesContent`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-files-content).
+
+## Handle binary, SVG, and large media files [#binary-and-media]
+
+Different file formats require specific encoding and post-processing handling:
+
+- **Binary formats (`isBinaryFileFormat`).** For `LOTTIE`, `PNG`, `JPEG`, `MP4`, `WEBP`, `TIFF`, `BMP`, `AVIF`, `HEIC`, `GIF`, `MP3`, `WEBM`, and `PDF`, pass base64-encoded bytes in `content` when calling [`uploadSourceFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/upload-source-files). On download, [`getFileContent`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-file-content) and [`queryFilesContent`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-files-content) keep binary formats base64-encoded in `data` (unlike text formats, which are decoded to UTF-8 automatically).
+- **Large media (> 20 MB).** Ready media over 20 MB returns `status: 'ready'`, `data: null`, and a signed `downloadUrl` valid for 15 minutes. Pass that URL to [`fetchFileDownload`](/docs/platform/core/v12/reference/gt-class-methods/translation/fetch-file-download) to stream bytes straight to disk.
+- **SVG layout pass.** Upload SVG files as UTF-8 XML with `fileFormat: 'SVG'` (malformed XML is rejected). Translation updates text nodes while preserving shapes and styles, followed by an asynchronous layout pass that can recenter text and shorten overflowing labels while preserving authored font sizes. While that pass is running, content reads return `status: 'pending'` and `data: null`—poll until `status === 'ready'`.
+- **Lottie custom fonts.** If a `LOTTIE` file references custom fonts, upload the font binaries to your Organization first using [`OrgHandle`](/docs/platform/core/v12/reference/gt-class/org-handle) `upsertAssets()` so layout passes can measure text accurately.
+
+## Seed, edit, tag, and publish translations [#seed-edit-publish]
+
+Beyond basic upload-and-translate runs, [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle) supports the full file lifecycle:
+
+- **Seed existing translations.** Call [`uploadTranslations`](/docs/platform/core/v12/reference/gt-class-methods/translation/upload-translations) to upload pre-existing translated files alongside their source files so the platform reuses your existing copy instead of re-translating from scratch.
+- **Push manual edits.** Call [`overwriteTranslations`](/docs/platform/core/v12/reference/gt-class-methods/translation/overwrite-translations) with the full local UTF-8 text of an edited translation so future [`translateFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-files) runs preserve human edits.
+- **Attach preview URLs.** Call [`updateFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/update-files) to set or clear `metadata.previewUrl` on source or translated versions for reviewers in the Dashboard.
+- **Snapshot a release with a tag.** List head versions with [`listBranchFiles`](/docs/platform/core/v12/reference/gt-class-methods/project/branches#list-branch-files) and pass them to [`setTag`](/docs/platform/core/v12/reference/gt-class-methods/translation/set-tag) to create or atomically move a named tag across up to 5,000 file versions.
+- **Publish to the CDN.** When CDN delivery is enabled on the project, either pass `publish: true` to [`translateFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-files) to publish automatically on completion, or publish/unpublish specific versions explicitly with [`publishFiles`](/docs/platform/core/v12/reference/gt-class-methods/project/project-management#publish-files).
+
+<Callout type="info">
+  **Storage vs. translation:** Uploading and translating files stores them in your General Translation project (and optionally publishes them to the CDN). Downloading them into your repository stores translations locally in your own codebase—both workflows use the same translation service, differing only in where your application loads the finished files from.
+</Callout>

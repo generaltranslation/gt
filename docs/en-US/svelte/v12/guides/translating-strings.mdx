@@ -1,0 +1,154 @@
+---
+
+title: Translating strings
+description: How to translate plain strings, attributes, and shared module constants with useGT(), msg(), and useMessages().
+related:
+  links:
+    - /docs/svelte/v12/guides/translating-content
+    - /docs/svelte/v12/guides/formatting-variables
+    - /docs/svelte/v12/guides/handling-plurals-and-branches
+    - /docs/svelte/v12/guides/loading-and-storing-translations
+
+---
+
+Use [`useGT()`](/docs/svelte/v12/reference/functions/use-gt) to translate plain strings inside Svelte components (HTML attributes, `aria-label`, `<title>`, toast messages, `$derived` values), and combine [`msg()`](/docs/svelte/v12/reference/functions/msg) with [`useMessages()`](/docs/svelte/v12/reference/functions/use-messages) when strings are declared in shared `.ts`/`.js` modules or `<script module>` blocks.
+
+## Translating strings with `useGT()` [#using-usegt]
+
+Call [`useGT()`](/docs/svelte/v12/reference/functions/use-gt) synchronously at the top level of `<script>`. It returns a `t(message, options?)` function — Svelte uses function calls (`t('...')`), not tagged templates:
+
+```svelte title="src/lib/SearchBar.svelte"
+<script lang="ts">
+  import { useGT } from 'gt-svelte';
+
+  let { resultCount }: { resultCount: number } = $props();
+  let query = $state('');
+
+  const t = useGT();
+  const statusText = $derived(
+    t('{count, plural, =0 {No results} one {# result} other {# results}}', {
+      count: resultCount,
+    })
+  );
+</script>
+
+<label for="search">{t('Search documentation')}</label>
+<input
+  id="search"
+  type="search"
+  bind:value={query}
+  placeholder={t('Filter by keyword')}
+  aria-label={t('Search documentation')}
+/>
+<p role="status">{statusText}</p>
+```
+
+Because `t(...)` reads reactive locale and cache state from the nearest [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider), both template expressions and `$derived` values update automatically whenever [`useSetLocale()`](/docs/svelte/v12/reference/functions/use-set-locale) switches locales.
+
+Always pass a static string literal as the first argument to `t(...)` so the CLI can extract it. To translate a dynamic selection from a fixed set of strings, register those strings with [`msg()`](/docs/svelte/v12/reference/functions/msg) instead.
+
+## Interpolation and message formats [#interpolation-formats]
+
+The second argument to `t(message, options)` accepts interpolation variables and metadata defined by [`GTTranslationOptions`](/docs/svelte/v12/reference/types/gt-translation-options). Choose the syntax via `$format`:
+
+| `$format` value | Syntax | Example |
+| --- | --- | --- |
+| `'ICU'` *(default)* | ICU MessageFormat (`{var}`, plurals, select, number/date styles) | `t('Welcome back, {name}!', { name })` |
+| `'I18NEXT'` | i18next double-brace placeholders (`{{var}}`) | `t('Welcome back, {{name}}!', { name, $format: 'I18NEXT' })` |
+| `'STRING'` | Plain literal string without placeholder parsing | `t('Use {braces} literally', { $format: 'STRING' })` |
+
+Pass metadata keys prefixed with `$` alongside your variables:
+
+```svelte title="src/lib/ActionButtons.svelte"
+<script lang="ts">
+  import { useGT } from 'gt-svelte';
+
+  const t = useGT();
+</script>
+
+<button type="button">
+  {t('Open', {
+    $context: 'Button that opens a saved project',
+    $id: 'project.open',
+    $maxChars: 16,
+  })}
+</button>
+```
+
+- `$context`: Disambiguates identical source strings and produces a distinct translation hash.
+- `$id`: Assigns a custom catalog key.
+- `$maxChars`: Sets a character budget hint for translators.
+- `$requiresReview`: Flags the translation for human review.
+- `$locale`: Translates a single call into a specific locale (for example, `$locale: 'ja'`) instead of the active locale.
+
+## Sharing strings outside components with `msg()` [#shared-messages]
+
+[`useGT()`](/docs/svelte/v12/reference/functions/use-gt) requires Svelte component initialization context, so it cannot be called in plain `.ts` files, data arrays, or `<script module>` blocks. Instead, mark strings with [`msg()`](/docs/svelte/v12/reference/functions/msg) where they are defined, then resolve them inside components with [`useMessages()`](/docs/svelte/v12/reference/functions/use-messages):
+
+```ts title="src/lib/plan-copy.ts"
+import { msg } from 'gt-svelte';
+
+export const PLAN_NAMES = {
+  free: msg('Free'),
+  pro: msg('Pro', { $context: 'Subscription tier name' }),
+  enterprise: msg('Enterprise'),
+} as const;
+
+export const CHECKLIST_STEPS = msg(
+  ['Create workspace', 'Connect repository', 'Deploy'],
+  { $id: 'onboarding.step' }
+);
+```
+
+```svelte title="src/lib/PlanSummary.svelte"
+<script lang="ts">
+  import { useMessages } from 'gt-svelte';
+  import { PLAN_NAMES, CHECKLIST_STEPS } from './plan-copy.ts';
+
+  let { tier }: { tier: keyof typeof PLAN_NAMES } = $props();
+  const m = useMessages();
+</script>
+
+<h2>{m(PLAN_NAMES[tier])}</h2>
+
+<ol>
+  {#each CHECKLIST_STEPS as step}
+    <li>{m(step)}</li>
+  {/each}
+</ol>
+```
+
+When [`msg()`](/docs/svelte/v12/reference/functions/msg) is given an array with `$id`, each item gets an automatic key of `` `${$id}.${index}` `` (`onboarding.step.0`, `onboarding.step.1`, `onboarding.step.2`).
+
+### Dynamic variables with `msg()` and `useMessages()`
+
+Notice an important distinction when combining [`msg()`](/docs/svelte/v12/reference/functions/msg) with variables:
+
+- **Variables known at definition time**: Pass them to `msg('Expires in {days} days', { days: 14 })`. [`msg()`](/docs/svelte/v12/reference/functions/msg) encodes those options into the returned string, and `m(encoded)` decodes and interpolates them in the active locale. Do not render an options-encoded [`msg()`](/docs/svelte/v12/reference/functions/msg) value directly without passing it through `m()`.
+- **Variables only known at render time**: Call [`msg()`](/docs/svelte/v12/reference/functions/msg) **without** an `options` object, then pass variables to `m(message, options)` inside the component:
+
+```ts title="src/lib/alerts.ts"
+import { msg } from 'gt-svelte';
+
+export const QUOTA_WARNING = msg('{used} of {limit} seats used.');
+```
+
+```svelte title="src/lib/QuotaAlert.svelte"
+<script lang="ts">
+  import { useMessages } from 'gt-svelte';
+  import { QUOTA_WARNING } from './alerts.ts';
+
+  let { used, limit }: { used: number; limit: number } = $props();
+  const m = useMessages();
+</script>
+
+<p>{m(QUOTA_WARNING, { used, limit })}</p>
+```
+
+If [`msg()`](/docs/svelte/v12/reference/functions/msg) was called with `options`, `m()` uses those encoded options and ignores a second `options` argument.
+
+## Server and browser boundaries [#server-browser-boundaries]
+
+- **Component initialization only**: Call [`useGT()`](/docs/svelte/v12/reference/functions/use-gt) and [`useMessages()`](/docs/svelte/v12/reference/functions/use-messages) at the top level of `<script>` (they work during both SvelteKit SSR and browser rendering). Calling either inside a `+page.server.ts` load function, form action, or async callback fails because Svelte's `getContext()` is unavailable there.
+- **Server-returned keys**: When a SvelteKit server load function or form action needs to return a user-facing message (such as a validation error), return an error code or a plain [`msg()`](/docs/svelte/v12/reference/functions/msg) key from the server and resolve it in the Svelte component with `m(...)`.
+- **Nullish passthrough**: `m(value)` returns `null` or `undefined` unchanged, making optional fields like `m(form?.errorMessage)` safe without extra null checks.

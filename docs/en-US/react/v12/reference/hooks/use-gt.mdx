@@ -1,0 +1,172 @@
+---
+title: "useGT"
+description: Returns a tagged template function for translating plain strings in React components. API reference for useGT.
+---
+
+`useGT` returns a tagged template function `t` that translates plain strings for the active locale. Use `useGT` wherever JSX from [`<T>`](/docs/react/v12/reference/components/t) cannot be rendered—such as HTML attributes (`placeholder`, `aria-label`, `title`), toast notifications, `<option>` labels, or document titles.
+
+`useGT` is exported from `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native`, and works in both Client Components and React Server Components (`gt-react` and `gt-next` Server Components resolve `t` via React `use()`).
+
+<Callout type="info">
+**Changed in v12:** `useGT` now returns a tagged template function named `t` instead of an ICU string call (`gt('Hello, {name}!', { name })`). Interpolate dynamic values with ``t`Hello, ${{ name }}!` `` and pass metadata via ``t({ context, maxChars, requiresReview })`...` ``. The v11 `$id`, `$context`, `$maxChars`, `$requiresReview`, `$format`, and `$locale` options have been removed. If you are upgrading an existing v11 inline project, run `gt migrate` before `gt translate` or `gt stage` (run `gt migrate --local` before `gt generate` only for local-only projects).
+</Callout>
+
+## Reference [#reference]
+
+```ts
+const t: GT = useGT();
+```
+
+`useGT` takes no parameters.
+
+### Return value
+
+**Type** `GT`
+
+A function that can be used directly as a tagged template literal or called with a `GTOptions` object before the template literal:
+
+```ts
+type GTOptions = {
+  context?: string;
+  maxChars?: number;
+  requiresReview?: boolean;
+};
+
+type GT =
+  & (<const H extends readonly unknown[]>(
+      strings: TemplateStringsArray,
+      ...holes: CheckHoles<H>
+    ) => string)
+  & ((options: GTOptions) => <const H extends readonly unknown[]>(
+      strings: TemplateStringsArray,
+      ...holes: CheckHoles<H>
+    ) => string);
+```
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`context`](#context) | Disambiguates identical source strings and guides translators. | `string` | Yes | `undefined` |
+| [`maxChars`](#maxchars) | Maximum length constraint for the translated string. Negative values preserve the end of the string on truncation. | `number` | Yes | `undefined` |
+| [`requiresReview`](#requiresreview) | Marks the message as requiring human review before publication. | `boolean` | Yes | `false` |
+
+### `context`
+
+**Type** `string` · **Optional** · **Default** `undefined`
+
+Clarifies meaning for translators and separates identical source strings into distinct translation entries (for example, `"Archive"` as a button verb vs. a folder noun). See [Defining context for translations](/docs/platform/dashboard/guides/defining-context-for-translations).
+
+### `maxChars`
+
+**Type** `number` · **Optional** · **Default** `undefined`
+
+Constrains the rendered string length. A positive `maxChars` trims from the end; a negative `maxChars` keeps the end of the text. Participates in the message hash.
+
+### `requiresReview`
+
+**Type** `boolean` · **Optional** · **Default** `false`
+
+Flags the message in General Translation as requiring human review before release. See [Reviewing translations](/docs/platform/dashboard/guides/reviewing-translations).
+
+## Template holes and helpers [#holes-and-helpers]
+
+Interpolate runtime values using a single-key object literal (`${{ name }}`) so the placeholder carries a stable name in the extracted message tree, or use the message helpers exported alongside `useGT`:
+
+| Expression | Purpose |
+| --- | --- |
+| `${{ name }}` | Named dynamic string or primitive placeholder. |
+| `${num(value, options?)}` | Locale-formatted number or currency via `Intl.NumberFormat`. |
+| `${date(value, options?)}` | Locale-formatted date via `Intl.DateTimeFormat`. |
+| `${time(value, options?)}` | Locale-formatted time via `Intl.DateTimeFormat`. |
+| `${plural(count, branches)}` | Cardinal plural selection (use `n` inside a `part` template for the formatted count). |
+| `${ordinal(rank, branches)}` | Ordinal selection (`1st`, `2nd`, `3rd`). |
+| `${select(value, branches)}` | Branch selection on a string value. |
+| `${derive(value)}` | Statically analyzable finite string variant extracted by Autoderive. |
+| ``part`${n} rows` `` | A [branch template](/docs/react/v12/reference/functions/branching-helpers) with the formatted count. |
+
+Passing a raw `Date` object directly inside `${{ createdAt }}` is a TypeScript error—wrap it in `date()` or `time()`.
+
+## Examples [#examples]
+
+### Translating attributes, placeholders, and named values
+
+```tsx title="src/SearchBar.tsx"
+import { useGT } from 'gt-react';
+
+export function SearchBar({
+  workspaceName,
+  onSearch,
+}: {
+  workspaceName: string;
+  onSearch: (query: string) => void;
+}) {
+  const t = useGT();
+
+  return (
+    <input
+      type="search"
+      aria-label={t`Search messages`}
+      placeholder={t`Search in ${{ workspaceName }}...`}
+      onChange={(event) => onSearch(event.target.value)}
+    />
+  );
+}
+// workspaceName = "Engineering":
+// en-US placeholder: "Search in Engineering..."
+// es-ES placeholder: "Buscar en Engineering..."
+```
+
+### Disambiguating strings and using formatting helpers
+
+```tsx title="src/ExportButton.tsx"
+import { date, n, num, part, plural, useGT } from 'gt-react';
+
+export function ExportButton({
+  rowCount,
+  totalBytes,
+  updatedAt,
+}: {
+  rowCount: number;
+  totalBytes: number;
+  updatedAt: Date;
+}) {
+  const t = useGT();
+
+  const label = t({ context: 'button action: download CSV', maxChars: 24 })`Export`;
+  const tooltip = t`${plural(rowCount, {
+    '=0': 'No rows to export',
+    one: part`${n} row`,
+    other: part`${n} rows`,
+  })} (${num(totalBytes, { style: 'unit', unit: 'kilobyte' })}, updated ${date(updatedAt, { style: 'medium', timeZone: 'UTC' })})`;
+
+  return (
+    <button type="button" title={tooltip}>
+      {label}
+    </button>
+  );
+}
+// rowCount = 42, totalBytes = 128, updatedAt = new Date('2026-06-15T00:00:00Z'):
+// en-US title: "42 rows (128 kB, updated Jun 15, 2026)"
+```
+
+### Using `useGT` in a Next.js Server Component
+
+```tsx title="app/profile/page.tsx"
+import { useGT } from 'gt-next';
+
+export default function ProfilePage({ userName }: { userName: string }) {
+  const t = useGT();
+
+  return (
+    <section aria-label={t`Account profile for ${{ userName }}`}>
+      <h1>{t`Profile`}</h1>
+    </section>
+  );
+}
+```
+
+## Behavior [#behavior]
+
+- **Default-locale fast path:** When the active locale equals `defaultLocale`, `t` skips catalog lookups and hashing and formats the source template directly.
+- **Formatting locale fallback:** When a translation is missing and `t` falls back to the source text, helpers such as `num()`, `date()`, and `plural()` format in `defaultLocale` so numbers and dates match the rendered language.
+- **Static extraction requirement:** Call `t` with a template literal whose static parts are known at build time. For messages defined outside React components (such as constants, validation schemas, or server-to-client props), declare them with `msg()` and render them with [`useMessages`](/docs/react/v12/reference/hooks/use-messages).
+- **Rich JSX markup:** When a message contains inline React elements (`<a>`, `<strong>`, buttons), use [`<T>`](/docs/react/v12/reference/components/t) instead of `useGT`.

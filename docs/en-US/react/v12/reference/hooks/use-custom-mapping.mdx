@@ -1,0 +1,66 @@
+---
+title: "useCustomMapping"
+description: Returns the read-only custom locale display mapping configured for your application. API reference for useCustomMapping.
+---
+
+`useCustomMapping` returns the `customMapping` object from your General Translation configuration—the map of custom locale names or partial `LocaleProperties` overrides used by [`<LocaleSelector>`](/docs/react/v12/reference/components/locale-selector), [`useLocaleSelector`](/docs/react/v12/reference/hooks/use-locale-selector), and [`useLocaleProperties`](/docs/react/v12/reference/hooks/use-locale-properties).
+
+`useCustomMapping` is exported from `gt-react` (Client Components and RSC), `gt-tanstack-start`, and `gt-react-native`. It is **not** exported from `gt-next`.
+
+<Callout type="info">
+**Changed in v12:** The object returned by `useCustomMapping` is deeply read-only (`Readonly<...>`). Clone it before adding local overrides instead of mutating it in place.
+</Callout>
+
+## Reference [#reference]
+
+```ts
+const customMapping: CustomMapping = useCustomMapping();
+```
+
+`useCustomMapping` takes no parameters.
+
+### Return value
+
+**Type** `CustomMapping`
+
+```ts
+type CustomMapping = Readonly<
+  Record<string, string | Readonly<Partial<LocaleProperties>>>
+>;
+```
+
+Returns the configured `customMapping` object, or an empty object `{}` if no custom mapping was configured. Each key is a BCP 47 locale code mapped to either:
+
+- A plain `string` overriding the locale's display name, or
+- A read-only `Partial<LocaleProperties>` overriding specific metadata fields (such as `nativeNameWithRegionCode`, `name`, or `emoji`).
+
+## Examples [#examples]
+
+### Extending global custom mappings for a specific `<LocaleSelector>`
+
+Because `useCustomMapping` returns a read-only object, spread it into a new object when merging component-specific overrides.
+
+```tsx title="src/MarketingLocaleSelector.tsx"
+import { LocaleSelector, useCustomMapping } from 'gt-react';
+
+export function MarketingLocaleSelector() {
+  const baseMapping = useCustomMapping();
+
+  return (
+    <LocaleSelector
+      customMapping={{
+        ...baseMapping,
+        'en-US': 'English (North America)',
+        'es-MX': { nativeNameWithRegionCode: 'Español (LATAM)' },
+      }}
+    />
+  );
+}
+// Keeps all global customMapping entries while overriding en-US and es-MX here
+```
+
+## Behavior [#behavior]
+
+- **Read-only guarantee:** Attempting to assign to a property on the returned object (such as `mapping['en'] = 'English'`) is a TypeScript compile-time error. Always create a shallow copy (`{ ...mapping }`) before customizing.
+- **Requires initialization:** Calling `useCustomMapping` before GT is initialized throws a diagnostic error.
+- **Availability in `gt-next`:** `useCustomMapping` is not exported from `gt-next`. In Next.js, pass per-component overrides directly via the `customMapping` prop on [`<LocaleSelector>`](/docs/react/v12/reference/components/locale-selector), or configure `customMapping` globally in `gt.config.json`.

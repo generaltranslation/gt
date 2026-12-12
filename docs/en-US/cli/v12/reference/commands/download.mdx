@@ -1,0 +1,80 @@
+---
+
+title: gt download
+description: Download completed translations from General Translation. API reference for the gt download command.
+
+---
+
+Downloads completed translations previously submitted with [`gt enqueue`](/docs/cli/v12/reference/commands/enqueue) or [`gt stage`](/docs/cli/v12/reference/commands/stage) and saves them to the output paths configured in `gt.config.json`.
+
+*Note: Requires a project ID (`GT_PROJECT_ID`, `--project-id`, or `gt.config.json`) and either a saved [`gt login`](/docs/cli/v12/reference/commands/login) session or an explicit API key with file-read permissions (`project:files:read`, plus `project:files:write` if publishing to the CDN).*
+
+## Overview [#overview]
+
+```bash
+npx gt download [options]
+```
+
+`gt download` does not poll or wait for unfinished jobs. It saves every translation that is ready and reports any files still processing so you can re-run the command later.
+
+## How it works [#how-it-works]
+
+1. Reads `gt.config.json` to determine target locales, file formats, and output paths.
+2. Reads staged version metadata when `stageTranslations: true` is configured; otherwise collects and hashes configured files to determine which translations to fetch.
+3. Queries the General Translation API once for completed translations.
+4. Saves ready translation files to their configured output paths and updates `gt-lock.json`.
+5. Runs postprocessing on downloaded files—including Mintlify docs updates when applicable and any configured Markdown, MDX, or JSON rewrites (such as static URL localization or JSON flattening).
+6. Publishes translations to the CDN when `--publish` or `publish: true` is configured.
+
+## Flags [#flags]
+
+`gt download` registers the shared non-inline translation flags from [`gt translate`](/docs/cli/v12/reference/commands/translate#flags), without inline source-scanning flags (`--src`, `--dictionary`, `--tsconfig`, `--ignore-errors`). The [global options](/docs/cli/v12/reference/global-options) also apply.
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `--api-key <key>` | Explicit API key override. | `string` | Yes | `GT_API_KEY`, otherwise saved login |
+| `--project-id <id>` | Target project ID. | `string` | Yes | Config or `GT_PROJECT_ID` |
+| `--version-id <id>` | Accepted by the shared parser; has no effect. | `string` | Yes | — |
+| `-c, --config <path>` | Path to `gt.config.json`. | `string` | Yes | `gt.config.json` |
+| `--default-locale <locale>` | Source locale for the project. | `string` | Yes | Configured default locale, or `en` |
+| `--locales <locales...>` | Extra target locales appended to configured locales. | `string[]` | Yes | — |
+| `--timeout <seconds>` | Accepted by the shared parser; has no effect because `download` does not wait. | `number` | Yes | `900` |
+| `--dry-run` | Accepted by the shared parser, but still contacts the API and downloads available translations. | `boolean` | Yes | `false` |
+| `--force` | Same as `--force-download`: re-downloads existing translations without queuing new work. | `boolean` | Yes | `false` |
+| `--force-download` | Force download and overwrite local files, bypassing `gt-lock.json` checks. | `boolean` | Yes | `false` |
+| `--save-local`, `--no-save-local` | Accepted by the shared parser; does not save local edits during a download-only run. | `boolean` | Yes | `false` |
+| `--publish` | Publish downloaded translations to the CDN. | `boolean` | Yes | `false` |
+| `--omit-config-ids` | Do not write `_versionId` or `_branchId` to `gt.config.json`. | `boolean` | Yes | — |
+| `--enable-branching` | Enable branch-based tracking. | `boolean` | Yes | — |
+| `--branch <branch>` | Custom branch name instead of git detection. | `string` | Yes | — |
+| `--disable-branch-detection` | Use only the specified branch without relationship detection. | `boolean` | Yes | `false` |
+| `--remote-name <name>` | Git remote used for branch detection. | `string` | Yes | `origin` |
+| `--tag [value]` | Tag the run (auto-resolves from git when omitted). | `string \| boolean` | Yes | — |
+| `-m, --message <message>` | Message attached to the translation tag. | `string` | Yes | — |
+
+`gt download` also accepts the experimental flags listed under [`gt translate`](/docs/cli/v12/reference/commands/translate#flags), such as `--experimental-extraction-cache` and `--experimental-clear-locale-dirs`.
+
+## Example [#example]
+
+```bash
+# Download completed translations from a prior gt stage or gt enqueue run
+npx gt download
+
+# Overwrite local files even if gt-lock.json marks them up to date
+npx gt download --force-download
+
+# Download and publish completed translations to the CDN
+npx gt download --publish
+```
+
+## Other notes [#notes]
+
+- A staged file remains staged in `gt-lock.json` until every configured target locale has been downloaded.
+- Downloading an inline GTJSON template requires the `_versionId` written to `gt.config.json` during staging, unless `omitConfigIds: true` is set. File-only projects (including Lottie-only projects) do not require `_versionId`.
+- If you edited local translation files and want to preserve those edits on the platform before running `--force-download`, run [`gt save-local`](/docs/cli/v12/reference/commands/save-local) first.
+
+### Version history
+
+| Version | Changes |
+| --- | --- |
+| `12.0.0` | Removed legacy flag aliases `--default-language` and `--new`. Added `--experimental-extraction-cache`. |

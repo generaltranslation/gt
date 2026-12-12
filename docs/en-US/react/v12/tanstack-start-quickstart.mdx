@@ -1,0 +1,351 @@
+---
+
+title: TanStack Start Quickstart
+description: Translate a TypeScript TanStack Start app from English to Spanish with gt-tanstack-start and local translation files.
+related:
+  links:
+    - /docs/react/v12/guides/translating-jsx
+    - /docs/react/v12/guides/translating-strings
+    - /docs/react/v12/guides/managing-locales
+    - /docs/react/v12/guides/storing-translations
+
+---
+
+By the end of this quickstart, your app renders a route that switches between English and Spanish — updating `<html lang>`, JSX copy, and input placeholder text — from local JSON files under `src/_gt/`. This guide is for new setups.
+
+<Callout type="warn">
+  `gt-tanstack-start` is experimental and may introduce breaking changes. It is not yet recommended for production use.
+</Callout>
+
+## Before you start [#before-you-start]
+
+- An existing TypeScript TanStack Start app (`@tanstack/react-start` 1.159.0 or later and Vite 6.0.0 or later)
+- Node.js 20 or later
+- A General Translation account for running `gt translate` (or see the account-free local-file option in [step 4](#4-generate-translations))
+
+<Callout type="warn">
+  **Upgrading from v11 inline translations?** Run `npx gt migrate` before running `gt translate` or `gt stage`. Run `npx gt migrate --local` before `gt generate` only if you manage local translation files without the General Translation platform.
+</Callout>
+
+## Quickstart [#quickstart]
+
+The `gt` CLI extracts strings from your routes and components into `src/_gt/`. The `gtTanstackStart` Vite plugin reads `gt.config.json` and generates the translation loader from `files.gt.output`, and `setupRouterGTIntegration` handles SSR locale resolution, translation hydration, and `<GTProvider>` wrapping automatically.
+
+### 1. Install the packages
+
+Install `gt-tanstack-start@samsara` and add `gt@samsara` as a dev dependency so the setup wizard reuses these preview releases:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install gt-tanstack-start@samsara
+    npm install --save-dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn add gt-tanstack-start@samsara
+    yarn add --dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun add gt-tanstack-start@samsara
+    bun add --dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm add gt-tanstack-start@samsara
+    pnpm add --save-dev gt@samsara
+    ```
+  </Tab>
+</Tabs>
+
+### 2. Configure your app
+
+Run the setup wizard or configure the four files manually. Both paths produce the same local-file setup.
+
+#### a) Automatic setup with the wizard
+
+Commit or stash uncommitted changes first — the wizard edits `vite.config.ts`, `src/router.tsx`, and `src/routes/__root.tsx`. Then run it from your project root:
+
+```bash
+npx gt init
+```
+
+When prompted:
+
+- Decline the GitHub and Locadex prompt to configure the project locally.
+- Accept the recommended defaults (`gt-tanstack-start`, `setupRouterGTIntegration`, local files in `./src/_gt`).
+- Set `en` as the default locale and `es` as the target locale.
+- Decline live development translations (or pass `--no-live-translations`) to translate with `gt translate` in [step 4](#4-generate-translations), or accept it to sign in and save `GT_PROJECT_ID` and a development `GT_API_KEY` to `.env.local`.
+
+The wizard adds `gtTanstackStart()` to `vite.config.ts`, calls `setupRouterGTIntegration({ router })` in `src/router.tsx`, updates `<html lang>` in `src/routes/__root.tsx`, writes `gt.config.json`, and adds an empty `src/_gt/es.json` stub. It does not wrap route copy.
+
+#### b) Manual setup
+
+Add or update these files while keeping any existing plugins, router options, head tags, or styles:
+
+<Files>
+  <Folder name="src">
+    <Folder name="routes">
+      <File name="__root.tsx" />
+    </Folder>
+    <File name="router.tsx" />
+  </Folder>
+  <File name="gt.config.json" />
+  <File name="vite.config.ts" />
+</Files>
+
+Create `gt.config.json` at the project root (choose any codes from the [supported locales list](/docs/platform/dashboard/reference/supported-locales)). Keep `files.gt.output` under `src/` so Vite can bundle the files automatically:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es"],
+  "files": {
+    "gt": {
+      "output": "src/_gt/[locale].json"
+    }
+  }
+}
+```
+
+Register `gtTanstackStart()` in `vite.config.ts`:
+
+```ts title="vite.config.ts"
+import { tanstackStart } from '@tanstack/react-start/plugin/vite';
+import react from '@vitejs/plugin-react';
+import { gtTanstackStart } from 'gt-tanstack-start/plugin/vite'; // [!code ++]
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  plugins: [tanstackStart(), react(), gtTanstackStart()], // [!code ++]
+});
+```
+
+Wire the router integration in `src/router.tsx` before `getRouter` returns the router:
+
+```tsx title="src/router.tsx"
+import { createRouter } from '@tanstack/react-router';
+import { setupRouterGTIntegration } from 'gt-tanstack-start'; // [!code ++]
+import { routeTree } from './routeTree.gen';
+
+export function getRouter() {
+  const router = createRouter({
+    routeTree,
+    scrollRestoration: true,
+  });
+
+  setupRouterGTIntegration({ router }); // [!code ++]
+  return router;
+}
+```
+
+Update `src/routes/__root.tsx` to set `<html lang>` with `useLocale()` (no root-route loader or manual `<GTProvider>` is needed because `setupRouterGTIntegration` wraps the app automatically):
+
+```tsx title="src/routes/__root.tsx"
+import type { ReactNode } from 'react';
+import {
+  HeadContent,
+  Outlet,
+  Scripts,
+  createRootRoute,
+} from '@tanstack/react-router';
+import { useLocale } from 'gt-tanstack-start'; // [!code ++]
+
+export const Route = createRootRoute({
+  component: () => (
+    <RootDocument>
+      <Outlet />
+    </RootDocument>
+  ),
+});
+
+function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
+  return (
+    // [!code ++]
+    <html lang={useLocale()}>
+      <head>
+        <HeadContent />
+      </head>
+      <body>
+        {children}
+        <Scripts />
+      </body>
+    </html>
+  );
+}
+```
+
+*Note: If your app enables TanStack Start SPA mode (`tanstackStart({ spa: { enabled: true } })`), keep `src/routes/__root.tsx` limited to the document shell (`<html>`, `<head>`, `<body>`, `{children}`, and `<Scripts />`) and move visible UI into a pathless layout route so the prerendered shell does not flash untranslated text before the visitor's translations load.*
+
+### 3. Mark content for translation
+
+In an existing route component, wrap JSX in `<T>` or use `t` for a string. This example shows both on the `/search` route:
+
+```tsx title="src/routes/search.tsx"
+import { createFileRoute } from '@tanstack/react-router';
+import { LocaleSelector, T, useGT } from 'gt-tanstack-start';
+
+export const Route = createFileRoute('/search')({
+  component: SearchPage,
+});
+
+function SearchPage() {
+  const t = useGT();
+
+  return (
+    <main>
+      <LocaleSelector />
+      <T>
+        <h1>Search docs</h1>
+        <p>Find guides and examples.</p>
+      </T>
+      <label htmlFor="site-search">
+        <T>Search</T>
+      </label>
+      <input
+        id="site-search"
+        type="search"
+        placeholder={t`Search guides...`}
+      />
+    </main>
+  );
+}
+```
+
+- `<T>` translates static JSX — including nested `<h1>` and `<p>` elements — as one unit.
+- `useGT()` returns a `t` tagged template for plain string attributes such as `placeholder` or `aria-label`. In route loaders, `head` functions, or server functions outside components, call `const t = await getGT()` from `gt-tanstack-start`.
+- `<LocaleSelector />` renders a language dropdown from `gt.config.json`.
+
+### 4. Generate translations
+
+If you signed in during `gt init`, your CLI session and `GT_PROJECT_ID` in `.env.local` are already set. Otherwise, sign in and add your project ID to `.env.local`:
+
+```bash
+npx gt login
+```
+
+```bash title=".env.local"
+GT_PROJECT_ID="your-project-id"
+```
+
+Extract your `<T>` and `t` strings and write Spanish translations to `src/_gt/es.json`:
+
+```bash
+npx gt translate
+```
+
+<Callout type="info">
+  **No General Translation account?** Run `npx gt generate` instead of `gt login` and `gt translate`. `gt generate` writes source-text copies (not translations) to `src/_gt/en.json` and `src/_gt/es.json`. Translate the text values in `src/_gt/es.json` yourself while keeping top-level hash keys and JSX object keys (`"t"`, `"i"`, `"c"`) intact, then commit `src/_gt/`.
+</Callout>
+
+If `gt init` saved a development `GT_API_KEY` (a project key scoped to **Runtime translation**) to `.env.local`, keep `.env.local` out of version control and never prefix `GT_API_KEY` with `VITE_` or add `GT_` to Vite's `envPrefix`. `gtTanstackStart` exposes it only during `vite dev` and never in `vite build`.
+
+### 5. Verify in development and production
+
+Start the development server:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm run dev
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn dev
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun dev
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm dev
+    ```
+  </Tab>
+</Tabs>
+
+Open your route on the local URL printed by Vite and verify both locales with the language selector:
+
+- In English, the `<T>` heading, paragraph, **Search** label, and input `placeholder` show your source copy, and `<html lang>` is `en`.
+- Switch to Spanish and confirm `<html lang>` updates to `es` and both the `<T>` copy and the `placeholder` (from ``t`Search guides...` ``) render in Spanish, then switch back to English.
+
+Stop the development server (`Ctrl+C`), then run a production build check to verify `vite build` bundles `src/_gt/es.json`:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm run build && npm run preview
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn build && yarn preview
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun run build && bun run preview
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm build && pnpm preview
+    ```
+  </Tab>
+</Tabs>
+
+Open your route on the preview server and switch between English and Spanish to confirm the production build serves both locales.
+
+## Deploying to production [#production]
+
+Choose how `src/_gt/` is updated for deployments:
+
+- **Translate during CI or hosting builds:** run `gt translate` before `vite build`, and optionally add `src/_gt/` to `.gitignore`:
+
+  ```json title="package.json"
+  {
+    "scripts": {
+      "build": "gt translate && vite build"
+    }
+  }
+  ```
+
+  Set `GT_PROJECT_ID` and a server-only `GT_API_KEY` in your CI or hosting provider.
+
+- **Translate locally and commit files:** run `npx gt translate` whenever copy changes and commit `src/_gt/`. Production builds then run `vite build` with no build-time API key or translation request.
+
+<Callout type="warn">
+  For non-interactive CI builds without `gt login`, create a [project API key](/docs/platform/dashboard/reference/api-keys#create-project-keys) with **Files > Write**, **Translation queue > Enabled**, and **Context > Write** permissions. Keep `GT_API_KEY` strictly server-side — never commit it or expose it to the client.
+</Callout>
+
+## Troubleshooting [#troubleshooting]
+
+<Accordions>
+  <Accordion title="Changes to gt.config.json do not take effect in development">
+    `gtTanstackStart()` reads `gt.config.json` once when Vite starts. Restart your dev server after editing `gt.config.json` or plugin options.
+  </Accordion>
+
+  <Accordion title="The route stays in English after switching languages">
+    Confirm that cookies are enabled in your browser, `gtTanstackStart()` is registered in `vite.config.ts`, `setupRouterGTIntegration({ router })` runs before `return router` in `src/router.tsx`, and `src/_gt/es.json` contains translated entries.
+  </Accordion>
+
+  <Accordion title="Translations are missing in the production build">
+    Confirm that `files.gt.output` in `gt.config.json` points inside `src/` (such as `src/_gt/[locale].json`, not `public/`) so Vite includes the JSON files in the bundle, and that `npx gt translate` or `npx gt generate` ran before `vite build`.
+  </Accordion>
+</Accordions>

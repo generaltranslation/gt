@@ -1,0 +1,107 @@
+---
+
+title: "<GTProvider>"
+description: Provide reactive locale state and preloaded translation catalogs to a Svelte component tree. API reference for the <GTProvider> component.
+
+---
+
+`<GTProvider>` establishes the Svelte context used by [`<T>`](/docs/svelte/v12/reference/components/t), [`useGT()`](/docs/svelte/v12/reference/functions/use-gt), [`useMessages()`](/docs/svelte/v12/reference/functions/use-messages), locale helpers, and formatting components. Wrap your root layout's `{@render children()}` inside `<GTProvider>` so server rendering and browser hydration share the same locale and catalog.
+
+## Overview [#overview]
+
+```svelte title="src/routes/+layout.svelte"
+<script lang="ts">
+  import '#lib/gt.ts';
+  import { GTProvider } from 'gt-svelte';
+  import type { LayoutProps } from './$types';
+
+  let { data, children }: LayoutProps = $props();
+</script>
+
+<GTProvider locale={data.gt.locale} translations={data.gt.translations}>
+  {@render children()}
+</GTProvider>
+```
+
+| Prop | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`locale`](#locale) | Active locale code to render. | `string` | Yes | Configured `defaultLocale` |
+| [`translations`](#translations) | Preloaded catalog for `locale` from [`loadTranslations()`](/docs/svelte/v12/reference/functions/load-translations). | `Record<string, Content>` | Yes | — |
+| [`children`](#children) | Application subtree to render within the provider context. | `Snippet` | Yes | — |
+
+## How it works [#how-it-works]
+
+- **SSR and hydration consistency.** The first render trusts only the `translations` prop (never whatever another server request may have loaded into the process-wide cache). Passing both `locale` and `translations` from [`loadTranslations()`](/docs/svelte/v12/reference/functions/load-translations) guarantees that server HTML and client hydration match synchronously.
+- **Hydration without `translations`.** If you pass a non-default `locale` without `translations`, `<GTProvider>` renders `defaultLocale` on the server and during initial client hydration so hydration never mismatches, then loads `locale` asynchronously in `onMount`. In development on the server, it logs a warning once per locale advising you to pass `translations`.
+- **Avoiding redundant copies.** When `translations` came from [`loadTranslations()`](/docs/svelte/v12/reference/functions/load-translations) and the cache already holds that exact version, `<GTProvider>` skips re-copying the catalog on every request. Reactive proxy objects passed as `translations` are snapshotted with `$state.snapshot()` before updating the cache.
+- **Reactive prop updates.** Later changes to `locale` or `translations` (such as SvelteKit navigations that re-run `load`) update the active subtree. When new `translations` are provided, `<GTProvider>` hydrates them, switches immediately, and cancels any in-flight [`useSetLocale()`](/docs/svelte/v12/reference/functions/use-set-locale) request. When only `locale` changes, it loads the new catalog asynchronously before switching so current UI stays visible until ready.
+- **Error handling.** If loading a new `locale` fails, `<GTProvider>` catches the error, logs a warning (including in production), and keeps the currently displayed locale rather than leaking an unhandled rejection.
+- **No wrapper element.** `<GTProvider>` renders `{@render children?.()}` directly without adding a DOM node.
+
+## Props [#props]
+
+### `locale`
+
+**Type** `string` · **Optional** · **Default** Configured `defaultLocale`
+
+The requested locale code. Resolved through [`resolveLocale()`](/docs/svelte/v12/reference/functions/resolve-locale), so unsupported values fall back to `defaultLocale`.
+
+### `translations`
+
+**Type** `Record<string, Content>` · **Optional**
+
+Preloaded translation catalog matching `locale`, typically `data.gt.translations` from [`loadTranslations()`](/docs/svelte/v12/reference/functions/load-translations) (see [`GTTranslationsData`](/docs/svelte/v12/reference/types/gt-translations-data)). Not needed when `locale` is `defaultLocale`.
+
+### `children`
+
+**Type** `Snippet` · **Optional**
+
+The default child content rendered inside the provider context.
+
+## Examples [#examples]
+
+### Server-loaded SvelteKit root layout
+
+```ts title="src/routes/+layout.server.ts"
+import '#lib/gt.ts';
+import { loadTranslations } from 'gt-svelte';
+import type { LayoutServerLoad } from './$types';
+
+export const load: LayoutServerLoad = async ({ cookies }) => ({
+  gt: await loadTranslations(cookies.get('generaltranslation.locale')),
+});
+```
+
+```svelte title="src/routes/+layout.svelte"
+<script lang="ts">
+  import '#lib/gt.ts';
+  import { GTProvider } from 'gt-svelte';
+  import type { LayoutProps } from './$types';
+
+  let { data, children }: LayoutProps = $props();
+</script>
+
+<GTProvider locale={data.gt.locale} translations={data.gt.translations}>
+  {@render children()}
+</GTProvider>
+```
+
+### Client-only SPA root
+
+When running without SSR, pass `locale` directly and let `<GTProvider>` load its catalog on mount (or await [`loadTranslations()`](/docs/svelte/v12/reference/functions/load-translations) before calling `mount()`):
+
+```svelte title="src/App.svelte"
+<script lang="ts">
+  import './lib/gt';
+  import { GTProvider, T } from 'gt-svelte';
+</script>
+
+<GTProvider locale="es">
+  <T><h1>Welcome</h1></T>
+</GTProvider>
+```
+
+## Other notes [#other-notes]
+
+- Components rendered outside any `<GTProvider>` fall back to a read-only state using `defaultLocale`. Calling [`useSetLocale()`](/docs/svelte/v12/reference/functions/use-set-locale) outside `<GTProvider>` throws an error.
+- Multiple `<GTProvider>` instances can be nested; each subtree maintains its own reactive locale state while sharing the module's translation cache.

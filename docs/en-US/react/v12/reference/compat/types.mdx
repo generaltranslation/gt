@@ -1,0 +1,160 @@
+---
+
+title: Dictionary types
+description: TypeScript types exported by React, Next.js, React Native, and TanStack Start /compat entrypoints.
+related:
+  links:
+    - /docs/react/v12/reference/compat/entrypoints
+    - /docs/react/v12/guides/translating-with-dictionaries
+    - /docs/react/v12/reference/compat/use-translations
+    - /docs/react/v12/reference/compat/get-translations
+    - /docs/node/v12/reference/compat/types
+
+---
+
+Every React ecosystem `/compat` entrypoint exports the shared dictionary data types, and individual packages also export types for the APIs they expose. (See [Compatibility entrypoints](/docs/react/v12/reference/compat/entrypoints) for the exact per-package export matrix.)
+
+## Core dictionary types [#core-dictionary-types]
+
+These 10 types are exported by `gt-react/compat`, `gt-next/compat`, `gt-react-native/compat`, and `gt-tanstack-start/compat`:
+
+```ts
+type Dictionary = {
+  [key: string]: DictionaryValue;
+};
+
+type DictionaryValue = DictionaryLeaf | Dictionary;
+
+type DictionaryLeaf =
+  | string
+  | [string]
+  | [string, DictionaryEntryOptions];
+
+type DictionaryEntryOptions = Record<string, unknown> & {
+  $context?: string;
+  $format?: 'ICU' | 'I18NEXT' | 'STRING';
+  $maxChars?: number;
+};
+
+type DictionaryEntry = {
+  entry: string;
+  options: DictionaryEntryOptions;
+};
+
+type DictionaryObject = DictionaryValue;
+
+type DictionaryPath = string;
+
+type DictionaryKey = DictionaryPath;
+
+type DictionaryLoader = (locale: string) => Promise<Dictionary>;
+
+type DictionaryObjectTranslation =
+  | string
+  | {
+      [key: string]: DictionaryObjectTranslation;
+    };
+```
+
+### Dictionary
+
+Root or nested dictionary map of string keys to [`DictionaryValue`](#core-dictionary-types) entries. Use `satisfies Dictionary` on your source dictionary file to validate its shape while preserving literal structure.
+
+```ts title="src/dictionary.ts"
+import type { Dictionary } from 'gt-react/compat';
+
+const dictionary = {
+  greeting: 'Hello, {name}!',
+  nav: {
+    home: ['Home', { $context: 'Top navigation bar link', $maxChars: 12 }],
+    billing: 'Billing',
+  },
+} satisfies Dictionary;
+
+export default dictionary;
+```
+
+### DictionaryLeaf and DictionaryEntryOptions
+
+A leaf entry is either a plain string, a single-element tuple `[string]`, or a two-element tuple `[string, DictionaryEntryOptions]`.
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `$context` | `string` | `undefined` | Additional context for translators and translation hashes. |
+| `$format` | `'ICU' \| 'I18NEXT' \| 'STRING'` | `'ICU'` | Runtime formatting mode. `'ICU'` formats with ICU MessageFormat. `'I18NEXT'` and `'STRING'` skip ICU interpolation and still honor `$maxChars`. |
+| `$maxChars` | `number` | `undefined` | Character limit hint for CLI extraction (must be a positive integer) and runtime truncation limit. |
+| `[key: string]` | `unknown` | `undefined` | Default variable values used during ICU interpolation when not overridden in `t(id, variables)`. |
+
+### DictionaryLoader
+
+Async loader signature passed to [`initializeGTDictionary()`](/docs/react/v12/reference/compat/initialize-gt-dictionary) or exported from a custom `loadDictionary.ts` file:
+
+```ts title="src/loadDictionary.ts"
+import type { DictionaryLoader } from 'gt-react/compat';
+
+const loadDictionary: DictionaryLoader = async (locale) => {
+  const mod = await import(`./dictionaries/${locale}.json`);
+  return mod.default;
+};
+
+export default loadDictionary;
+```
+
+### DictionaryObjectTranslation
+
+Return type of `t.obj(id)` from [`useTranslations()`](/docs/react/v12/reference/compat/use-translations) and [`getTranslations()`](/docs/react/v12/reference/compat/get-translations). Tuple leaves are normalized to strings; nested objects keep their key structure.
+
+## Function and initializer types [#function-and-initializer-types]
+
+### TFunctionType
+
+Return type of [`useTranslations()`](/docs/react/v12/reference/compat/use-translations) and [`getTranslations()`](/docs/react/v12/reference/compat/get-translations). Exported by `gt-react/compat`, `gt-next/compat/server`, `gt-react-native/compat`, and `gt-tanstack-start/compat` (not exported by `gt-next/compat`).
+
+```ts
+type TFunctionType = ((
+  id: string,
+  options?: Record<string, unknown>
+) => string) & {
+  obj: (id: string) => DictionaryObjectTranslation;
+};
+```
+
+<Callout type="info">
+`TFunctionType` replaces `UseTranslationsFunction` from v11.
+</Callout>
+
+### InitializeGTDictionaryParams
+
+Parameter type for [`initializeGTDictionary()`](/docs/react/v12/reference/compat/initialize-gt-dictionary). Exported by `gt-react/compat` and `gt-react-native/compat`.
+
+```ts
+type InitializeGTDictionaryParams = {
+  dictionary?: Dictionary;
+  loadDictionary?: DictionaryLoader;
+  cacheExpiryTime?: number | null;
+};
+```
+
+## Provider and Next.js wrapper types [#provider-and-nextjs-wrapper-types]
+
+### GTProviderProps
+
+Props type for [`GTProvider`](/docs/react/v12/reference/compat/gt-provider). Exported by `gt-react/compat`, `gt-next/compat`, and `gt-react-native/compat`, with package-specific shapes:
+
+- **`gt-react/compat`**: Requires `locale: string` and `translations: Record<string, Record<string, unknown>>`; accepts optional `dictionaries`, `onMissingTranslation`, `onMissingDictionaryEntry`, `onMissingDictionaryObj`, and `children`.
+- **`gt-next/compat`**: Under `react-server` (App Router), accepts `{ children?: ReactNode; disableProviderStreaming?: boolean }`. On browser/Pages Router builds, matches `gt-react/compat`'s `GTProviderProps`.
+- **`gt-react-native/compat`**: Accepts optional `children`, `locale`, `fallback`, `onLocaleRequest`, `dictionaries`, `onMissingDictionaryEntry`, and `onMissingDictionaryObj`.
+
+(See [`GTProvider`](/docs/react/v12/reference/compat/gt-provider) for full prop tables.)
+
+### WithGTServerSideProps and WithGTStaticProps
+
+Page prop helper types exported by `gt-next/compat` for [`withGTServerSideProps()`](/docs/react/v12/reference/compat/nextjs-pages-router#withgtserversideprops) and [`withGTStaticProps()`](/docs/react/v12/reference/compat/nextjs-pages-router#withgtstaticprops). Each intersects your page `Props` with `locale`, `translations`, and `dictionaries`.
+
+```ts title="pages/example.tsx"
+import type { WithGTServerSideProps } from 'gt-next/compat';
+
+type PageProps = WithGTServerSideProps<{
+  accountName: string;
+}>;
+```

@@ -1,0 +1,73 @@
+---
+
+title: setLocale
+description: Load a locale's translations and switch the active locale in gt-i18n. API reference for setLocale.
+
+---
+
+Loads the target locale's catalog first, then updates the active locale and notifies [`onLocaleChange`](/docs/i18n/v12/reference/functions/on-locale-change) listeners so synchronous [`t`](/docs/i18n/v12/reference/functions/t) and [`m`](/docs/i18n/v12/reference/functions/m) calls never render a half-loaded locale.
+
+## Overview [#overview]
+
+Pass a single locale code or a priority-ordered array of candidate locales. Await the returned promise before reading newly translated strings.
+
+```ts title="src/switch.ts"
+import { setLocale, t } from 'gt-i18n';
+
+await setLocale('es');
+console.log(t`Save`); // "Guardar"
+```
+
+Signature:
+
+```ts
+declare function setLocale(locale: string | string[]): Promise<void>;
+```
+
+## How it works [#how-it-works]
+
+- **Locale resolution:** resolves `locale` against your configured locales using [`localeMatcher`](/docs/i18n/v12/reference/config#locale-matcher), falling back to [`defaultLocale`](/docs/i18n/v12/reference/config#default-locale) when none match.
+- **Load before switch:** waits for the catalog loader to finish before changing the active locale. Switching to [`defaultLocale`](/docs/i18n/v12/reference/config#default-locale) does not invoke `loadTranslations`.
+- **Overlapping calls:** if multiple `setLocale` calls are in flight concurrently, only the latest call updates the active locale and notifies listeners. Earlier calls that resolve later are ignored.
+- **No-op when already active:** if the resolved locale is already active and loaded, `setLocale` resolves without firing listeners. If the program started in source text because the starting locale failed to load during [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt), calling `setLocale` for that same locale retries the load and notifies listeners once it succeeds.
+- **Re-initialization safety:** if [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt) runs again while `setLocale` is awaiting a load, the stale change is discarded.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`locale`](#locale) | Target locale code or candidate list in priority order. | `string \| string[]` | No | — |
+
+### `locale`
+
+**Type** `string | string[]` · **Required** · **Default** —
+
+A locale code (for example, `'es'` or `'fr-CA'`) or an array of preferred locale codes (for example, `['de-AT', 'de', 'en']`). Matched against the locales configured in [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt).
+
+## Returns [#returns]
+
+**Type** `Promise<void>`
+
+Resolves after the target catalog is loaded, the active locale is updated, and [`onLocaleChange`](/docs/i18n/v12/reference/functions/on-locale-change) listeners have been invoked.
+
+## Examples [#examples]
+
+```ts title="src/language-switch.ts"
+import { getLocale, setLocale, t } from 'gt-i18n';
+
+export async function selectLocale(candidates: string[]): Promise<void> {
+  try {
+    await setLocale(candidates);
+    console.log(`[${getLocale()}] ${t`Ready`}`);
+  } catch (error) {
+    // Previous locale remains active on load failure
+    console.error('Could not load translations:', error);
+  }
+}
+```
+
+## Errors and edge cases [#errors]
+
+- **Catalog load failure:** if `loadTranslations` or the remote loader rejects, `setLocale` rejects with that error and leaves the active locale unchanged. A failed load is not cached, so a subsequent retry loads again.
+- **Called before initialization:** rejects with an error if called before [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt).
+- **Module-boundary sharing:** the latest-call counter and active locale are shared globally across CommonJS and ESM copies of `gt-i18n` in the same process.

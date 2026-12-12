@@ -1,0 +1,20 @@
+{
+  "title": "Guides",
+  "pages": [
+    "./configuring",
+    "./developing-spa-translations",
+    "./translating-jsx",
+    "./translating-strings",
+    "./formatting-variables",
+    "./handling-plurals-and-branches",
+    "./managing-locales",
+    "./translating-with-dictionaries",
+    "./migrating-i18n-libraries",
+    "./storing-translations",
+    "./linting-your-code",
+    "./spa",
+    "./using-placeholders",
+    "./reusing-messages",
+    "./deriving-variants"
+  ]
+}

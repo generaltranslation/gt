@@ -1,0 +1,85 @@
+---
+
+title: GTOptions
+description: Metadata options passed to t(options), msg(options), or tx(options) to disambiguate, constrain, or flag messages. API reference for GTOptions.
+
+---
+
+Pass a `GTOptions` object to [`getGT`](/docs/node/v12/reference/functions/get-gt)'s `t(options)`, [`msg`](/docs/node/v12/reference/functions/msg)`(options)`, or [`tx`](/docs/node/v12/reference/functions/tx)`(options)` to provide translator context, enforce character limits, or mark a translation for human review.
+
+## Overview [#overview]
+
+```ts title="src/routes/actions.ts"
+import { getGT, type GTOptions } from 'gt-node';
+
+const buttonOptions: GTOptions = {
+  context: 'verb on a primary submit button',
+  maxChars: 16,
+};
+
+export async function getActionLabel(): Promise<string> {
+  const t = await getGT();
+  return t(buttonOptions)`Save`;
+}
+```
+
+## Definition [#definition]
+
+```ts
+export type GTOptions = {
+  context?: string;
+  maxChars?: number;
+  requiresReview?: boolean;
+};
+```
+
+## Properties [#properties]
+
+| Property | Type | Default | Description |
+| --- | --- | --- | --- |
+| [`context`](#context) | `string` | `undefined` | Disambiguates identical source strings and gives translators extra guidance. |
+| [`maxChars`](#maxchars) | `number` | `undefined` | Target and maximum character length for the rendered translation. |
+| [`requiresReview`](#requiresreview) | `boolean` | `undefined` | Marks the message as requiring human review before publication. |
+
+### context
+
+- **Type:** `string`
+- **Required:** No
+
+Explains where or how the message is used (for example, `'noun: navigation tab'` vs `'verb: save draft'`). Because `context` is included in the message hash, two identical source strings with different `context` values produce distinct translation entries.
+
+### maxChars
+
+- **Type:** `number`
+- **Required:** No
+
+Constrains the length of the translated output and is included in the message hash:
+
+- **Positive number:** instructs translation generation to fit within the limit and truncates rendered output from the end if it exceeds `maxChars`.
+- **Negative number:** keeps the last `Math.abs(maxChars)` characters of the rendered output instead of the beginning.
+
+### requiresReview
+
+- **Type:** `boolean`
+- **Required:** No
+
+When `true`, flags the message in General Translation as requiring human review before it is treated as approved, and separates its message hash from an unflagged copy of the same string.
+
+## Examples [#examples]
+
+### Disambiguating identical text across features
+
+```ts title="src/messages/labels.ts"
+import { msg, type GTOptions } from 'gt-node';
+
+const billingContext: GTOptions = { context: 'credit card charge status' };
+const shippingContext: GTOptions = { context: 'parcel delivery status' };
+
+export const BILLING_PENDING = msg(billingContext)`Pending`;
+export const SHIPPING_PENDING = msg(shippingContext)`Pending`;
+```
+
+## Other notes [#other-notes]
+
+- Changing any property of `GTOptions` changes the translation key hash for that message. Re-run `npx gt translate` (or `npx gt stage`) after updating `GTOptions` on static messages.
+- Passing any `GTOptions` property to [`msg`](/docs/node/v12/reference/functions/msg) causes it to return a [`Msg`](/docs/node/v12/reference/types/msg) object rather than a plain `string` (except when `context` and `maxChars` are `undefined` and `requiresReview` is not `true`).

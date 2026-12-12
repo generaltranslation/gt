@@ -1,0 +1,472 @@
+---
+
+title: Translating with dictionaries
+description: How to set up key-based dictionary translations with the /compat entrypoints across React, Next.js, TanStack Start, React Native, and Node.js.
+related:
+  links:
+    - /docs/react/v12/reference/compat/entrypoints
+    - /docs/react/v12/reference/compat/gt-provider
+    - /docs/react/v12/reference/compat/use-translations
+    - /docs/react/v12/reference/compat/get-translations
+    - /docs/react/v12/nextjs/local-translations
+
+---
+
+Key-based dictionaries live under the `/compat` entrypoints so teams with centralized copy or existing i18n JSON files can adopt General Translation incrementally without rewriting every lookup up front. For new applications, prefer native inline [`<T>`](/docs/react/v12/nextjs-quickstart) for JSX and tagged templates (``const t = useGT(); t`...` ``) for plain strings — native entrypoints never bundle the dictionary runtime.
+
+<Callout type="warn">
+  **Existing v11 inline projects:** Run `npx gt migrate` before running `gt translate` or `gt stage`. For local-only projects that do not sync with the platform, run `npx gt migrate --local` before `gt generate`.
+</Callout>
+
+## Install the v12 packages [#install]
+
+Install the `@samsara` package for your framework alongside the `gt` CLI if you plan to extract or translate your dictionary with the CLI.
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    # Pick the package for your runtime: gt-next, gt-react, gt-tanstack-start, gt-react-native, or gt-node
+    npm install gt-next@samsara
+    npm install -D gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn add gt-next@samsara
+    yarn add -D gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun add gt-next@samsara
+    bun add -d gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm add gt-next@samsara
+    pnpm add -D gt@samsara
+    ```
+  </Tab>
+</Tabs>
+
+Complete the quickstart for your framework first so `gt.config.json` (with a required `defaultLocale`) and your translation loader are already in place: [Next.js App Router](/docs/react/v12/nextjs-quickstart), [Next.js Pages Router](/docs/react/v12/nextjs-pages-router-quickstart), [TanStack Start](/docs/react/v12/tanstack-start-quickstart), [React](/docs/react/v12/react-quickstart), [React SPA](/docs/react/v12/react-spa-quickstart), [React Router](/docs/react/v12/react-router-quickstart), [React Native](/docs/react/v12/react-native-quickstart), or [Node.js](/docs/node/v12/quickstart).
+
+## Define a source dictionary [#define]
+
+Create a source-locale dictionary object whose leaves are ICU MessageFormat strings or tuples pairing a string with [`DictionaryEntryOptions`](/docs/react/v12/reference/compat/types#dictionaryleaf-and-dictionaryentryoptions) (`$context`, `$maxChars`, `$format`, or default variable values). Nest objects freely; lookups join keys with dots (for example, `home.greeting`).
+
+```ts title="dictionary.ts"
+import type { Dictionary } from 'gt-next/compat';
+
+const dictionary = {
+  home: {
+    title: 'Welcome back',
+    greeting: 'Hello, {name}!',
+    cta: [
+      'Start free trial',
+      {
+        $context: 'Primary hero button on the landing page',
+        $maxChars: 24,
+      },
+    ],
+  },
+  nav: {
+    links: {
+      docs: 'Documentation',
+      pricing: 'Pricing',
+    },
+  },
+} satisfies Dictionary;
+
+export default dictionary;
+```
+
+You can also author the source dictionary as `dictionary.json` (JSON strings or `[text, options]` tuples) or `dictionary.js`. Export either a `default` export or a named `dictionary` export from `.ts` and `.js` modules.
+
+<Callout type="info">
+  Avoid `__proto__`, `constructor`, and `prototype` as dictionary key segments. Dictionary path helpers reject those segments at runtime to prevent prototype pollution.
+</Callout>
+
+## Wire `/compat` in your framework [#setup]
+
+Every framework exposes its dictionary API from a dedicated `/compat` entrypoint (and `gt-next/compat/server` for server-only async Next.js App Router helpers). Use the `/compat` provider or router helper **instead of** the root one — it supplies both native translations (`<T>`, `useGT`) and dictionaries (`useTranslations`) under a single provider. (See [Compat entrypoints and exports](/docs/react/v12/reference/compat/entrypoints)).
+
+<Tabs items={['Next.js (App Router)', 'Next.js (Pages Router)', 'TanStack Start', 'React', 'React Native', 'Node.js']}>
+  <Tab value="Next.js (App Router)">
+    `withGTConfig` automatically detects `dictionary.{ts,js,json}` and `loadDictionary.{ts,js}` in the project root or `src/`, or you can pass explicit `dictionary` and `loadDictionaryPath` paths.
+
+    ```ts title="next.config.ts"
+    import type { NextConfig } from 'next';
+    import { withGTConfig } from 'gt-next/config';
+
+    const nextConfig: NextConfig = {};
+
+    export default withGTConfig(nextConfig, {
+      dictionary: './dictionary.ts',
+    });
+    ```
+
+    Render [`<GTProvider>`](/docs/react/v12/reference/compat/gt-provider) from `gt-next/compat` in your root layout so Server and Client Components receive the active locale's dictionaries:
+
+    ```tsx title="app/layout.tsx"
+    import { GTProvider } from 'gt-next/compat';
+    import { getLocale } from 'gt-next/server';
+
+    export default async function RootLayout({
+      children,
+    }: Readonly<{ children: React.ReactNode }>) {
+      return (
+        <html lang={await getLocale()}>
+          <body>
+            <GTProvider>{children}</GTProvider>
+          </body>
+        </html>
+      );
+    }
+    ```
+  </Tab>
+
+  <Tab value="Next.js (Pages Router)">
+    Configure `dictionary` (and optionally `loadDictionaryPath`) in `next.config.ts` with `withGTConfig`, then wrap `_app.tsx` with [`<GTProvider>`](/docs/react/v12/reference/compat/gt-provider) from `gt-next/compat`:
+
+    ```tsx title="pages/_app.tsx"
+    import type { AppProps } from 'next/app';
+    import { GTProvider } from 'gt-next/compat';
+
+    export default function App({ Component, pageProps }: AppProps) {
+      return (
+        <GTProvider {...pageProps}>
+          <Component {...pageProps} />
+        </GTProvider>
+      );
+    }
+    ```
+
+    Wrap each page's data loader with [`withGTServerSideProps`](/docs/react/v12/reference/compat/nextjs-pages-router#withgtserversideprops) or [`withGTStaticProps`](/docs/react/v12/reference/compat/nextjs-pages-router#withgtstaticprops) from `gt-next/compat` so `pageProps` includes `locale`, `translations`, and `dictionaries`:
+
+    ```tsx title="pages/index.tsx"
+    import { useTranslations, withGTServerSideProps } from 'gt-next/compat';
+
+    export const getServerSideProps = withGTServerSideProps();
+
+    export default function HomePage() {
+      const t = useTranslations('home');
+      return <h1>{t('title')}</h1>;
+    }
+    ```
+  </Tab>
+
+  <Tab value="TanStack Start">
+    The `gtTanstackStart()` Vite plugin automatically detects `dictionary.{ts,js,json}` and `loadDictionary.{ts,js}` in the app root or `src/`, or accepts explicit `dictionary` and `loadDictionaryPath` options:
+
+    ```ts title="vite.config.ts"
+    import { defineConfig } from 'vite';
+    import { tanstackStart } from '@tanstack/react-start/plugin/vite';
+    import { gtTanstackStart } from 'gt-tanstack-start/plugin/vite';
+
+    export default defineConfig({
+      plugins: [
+        gtTanstackStart({ dictionary: 'src/dictionary.ts' }),
+        tanstackStart(),
+      ],
+    });
+    ```
+
+    Call [`setupRouterGTIntegration`](/docs/react/v12/reference/compat/setup-router-gt-integration) from `gt-tanstack-start/compat` instead of `gt-tanstack-start` in your router setup:
+
+    ```ts title="src/router.tsx"
+    import { createRouter } from '@tanstack/react-router';
+    import { setupRouterGTIntegration } from 'gt-tanstack-start/compat';
+    import { routeTree } from './routeTree.gen';
+
+    export function getRouter() {
+      const router = createRouter({ routeTree });
+      setupRouterGTIntegration({ router });
+      return router;
+    }
+    ```
+  </Tab>
+
+  <Tab value="React">
+    Call [`initializeGTDictionary`](/docs/react/v12/reference/compat/initialize-gt-dictionary) from `gt-react/compat` **after** `initializeGT()` (or `initializeGTSPA()`). Pass `cacheExpiryTime: null` in browser apps so loaded dictionaries do not expire after the 60-second default.
+
+    ```tsx title="src/main.tsx"
+    import { createRoot } from 'react-dom/client';
+    import { getLocale, getTranslationsSnapshot, initializeGT } from 'gt-react';
+    import { GTProvider, initializeGTDictionary } from 'gt-react/compat';
+    import dictionary from './dictionary';
+    import { App } from './App';
+
+    initializeGT({
+      defaultLocale: 'en',
+      locales: ['en', 'es'],
+      loadTranslations: async (locale) =>
+        (await import(`./locales/${locale}.json`)).default,
+    });
+
+    initializeGTDictionary({
+      dictionary,
+      cacheExpiryTime: null,
+    });
+
+    async function bootstrap() {
+      const locale = getLocale();
+      const translations = await getTranslationsSnapshot(locale);
+      createRoot(document.getElementById('root')!).render(
+        <GTProvider locale={locale} translations={translations}>
+          <App />
+        </GTProvider>
+      );
+    }
+
+    bootstrap();
+    ```
+
+    `gt-react/compat`'s [`<GTProvider>`](/docs/react/v12/reference/compat/gt-provider) requires both `locale` and `translations` (pass `{}` when you have no inline translations and supply per-locale dictionaries through the `dictionaries` prop).
+  </Tab>
+
+  <Tab value="React Native">
+    Call [`initializeGTDictionary`](/docs/react/v12/reference/compat/initialize-gt-dictionary) from `gt-react-native/compat` after `initializeGT()`, passing `cacheExpiryTime: null`, and wrap your app in [`<GTProvider>`](/docs/react/v12/reference/compat/gt-provider) from `gt-react-native/compat`:
+
+    ```tsx title="App.tsx"
+    import { initializeGT } from 'gt-react-native';
+    import { GTProvider, initializeGTDictionary } from 'gt-react-native/compat';
+    import dictionary from './dictionary';
+    import { HomeScreen } from './HomeScreen';
+
+    initializeGT({
+      defaultLocale: 'en',
+      locales: ['en', 'es'],
+      loadTranslations: async (locale) => {
+        if (locale === 'es') return require('./locales/es.json');
+        return {};
+      },
+    });
+
+    initializeGTDictionary({
+      dictionary,
+      cacheExpiryTime: null,
+    });
+
+    export default function App() {
+      return (
+        <GTProvider>
+          <HomeScreen />
+        </GTProvider>
+      );
+    }
+    ```
+  </Tab>
+
+  <Tab value="Node.js">
+    Call [`initializeGTDictionary`](/docs/node/v12/reference/compat/initialize-gt-dictionary) from `gt-node/compat` after `initializeGT()` from `gt-node`, then await [`getTranslations`](/docs/node/v12/reference/compat/get-translations) inside a `withGT()` request scope:
+
+    ```ts title="src/server.ts"
+    import { initializeGT, withGT } from 'gt-node';
+    import { getTranslations, initializeGTDictionary } from 'gt-node/compat';
+    import dictionary from './dictionary';
+
+    initializeGT({
+      defaultLocale: 'en',
+      locales: ['en', 'es'],
+      loadTranslations: async (locale) =>
+        (await import(`./locales/${locale}.json`, { with: { type: 'json' } }))
+          .default,
+    });
+
+    initializeGTDictionary({
+      dictionary,
+      cacheExpiryTime: 60_000,
+    });
+
+    export async function formatGreeting(locale: string, name: string) {
+      return withGT(locale, async () => {
+        const t = await getTranslations('home');
+        return t('greeting', { name });
+      });
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## Choose storage and translation workflows [#storage-and-translation]
+
+Where translated files live (storage) and who produces the translations (CLI/platform vs manual/external) are independent choices. Every `/compat` lookup follows the same precedence order:
+
+1. Target locale's dictionary (`dictionaries[locale]` or `loadDictionary(locale)`), matched by key.
+2. Target locale's hash-keyed `translations` snapshot or cache (`loadTranslations(locale)` or remote CDN), matched by the ICU hash of the source leaf and its metadata.
+3. Source dictionary (`defaultLocale`), formatted in the source locale.
+
+Because dictionary leaves share the same hash space as `files.gt` translations, you can pick either loading pattern:
+
+### Option A: Hash-keyed translations without `loadDictionary`
+
+Let `gt translate` (platform-translated) or `gt generate` (local templates you translate yourself) extract your source dictionary alongside any `<T>` or `t` calls into `files.gt` output files (such as `public/_gt/[locale].json`) or General Translation CDN storage.
+
+- Set `"dictionary": "./dictionary.ts"` in `gt.config.json`, pass `--dictionary ./dictionary.ts`, or place `dictionary.{ts,js,json}` in the project root or `src/` for auto-detection.
+- Run `npx gt translate` (for platform translations) or `npx gt generate` (for self-managed local JSON files, no sign-in required).
+- Omit `loadDictionary`; your existing `loadTranslations` helper serves both native messages and dictionary entries automatically.
+
+### Option B: Bring your own per-locale dictionaries with `loadDictionary`
+
+If you already maintain per-locale key-based JSON files (for example, `messages/en.json` and `messages/es.json` translated manually, by another vendor, or by the CLI's JSON file pipeline), load them with a [`DictionaryLoader`](/docs/react/v12/reference/compat/types#dictionaryloader):
+
+```ts title="loadDictionary.ts"
+import type { Dictionary } from 'gt-next/compat';
+
+export default async function loadDictionary(locale: string): Promise<Dictionary> {
+  try {
+    return (await import(`./messages/${locale}.json`)).default;
+  } catch {
+    return {};
+  }
+}
+```
+
+- **Next.js and TanStack Start:** Place `loadDictionary.ts` or `loadDictionary.js` in the project root or `src/` (or configure `loadDictionaryPath`), and the framework automatically calls `loadDictionary(locale)` per request and streams the result to the client.
+- **Node.js:** Pass `loadDictionary` alongside `dictionary` to [`initializeGTDictionary`](/docs/node/v12/reference/compat/initialize-gt-dictionary); [`getTranslations`](/docs/node/v12/reference/compat/get-translations) awaits it automatically.
+- **React and React Native:** Client renders are synchronous — [`useTranslations`](/docs/react/v12/reference/compat/use-translations) does not suspend on `loadDictionary` in production builds. Load the active locale's dictionary before rendering and pass `{ [defaultLocale]: sourceDictionary, [locale]: targetDictionary }` through the [`dictionaries`](/docs/react/v12/reference/compat/gt-provider#dictionaries) prop on [`<GTProvider>`](/docs/react/v12/reference/compat/gt-provider).
+
+## Look up entries, variables, and objects [#lookups]
+
+Call [`useTranslations`](/docs/react/v12/reference/compat/use-translations) inside components (or await [`getTranslations`](/docs/react/v12/reference/compat/get-translations) in async server code, route loaders, and Node.js handlers).
+
+<Tabs items={['Components (useTranslations)', 'Next.js App Router (async)', 'TanStack Start (loader / server fn)', 'Node.js']}>
+  <Tab value="Components (useTranslations)">
+    ```tsx title="src/components/Hero.tsx"
+    import { useTranslations } from 'gt-next/compat';
+
+    export function Hero({ userName }: { userName: string }) {
+      const t = useTranslations('home');
+
+      return (
+        <section>
+          <h1>{t('title')}</h1>
+          <p>{t('greeting', { name: userName })}</p>
+          <button type="button">{t('cta')}</button>
+        </section>
+      );
+    }
+    ```
+
+    In React, TanStack Start, and React Native components, import `useTranslations` from `gt-react/compat`, `gt-tanstack-start/compat`, or `gt-react-native/compat` respectively.
+  </Tab>
+
+  <Tab value="Next.js App Router (async)">
+    ```tsx title="app/page.tsx"
+    import { getTranslations } from 'gt-next/compat/server';
+
+    export default async function HomePage() {
+      const t = await getTranslations('home');
+
+      return (
+        <main>
+          <h1>{t('title')}</h1>
+          <p>{t('greeting', { name: 'Ada' })}</p>
+        </main>
+      );
+    }
+    ```
+
+    `gt-next/compat/server` is server-only and works in async Server Components, `generateMetadata`, Route Handlers, and Server Actions. For synchronous Server Components, `useTranslations` from `gt-next/compat` also works.
+  </Tab>
+
+  <Tab value="TanStack Start (loader / server fn)">
+    ```ts title="src/routes/index.tsx"
+    import { createServerFn } from '@tanstack/react-start';
+    import { getTranslations } from 'gt-tanstack-start/compat';
+
+    export const loadHomeCopy = createServerFn({ method: 'GET' }).handler(
+      async () => {
+        const t = await getTranslations('home');
+        return {
+          title: t('title'),
+          greeting: t('greeting', { name: 'Ada' }),
+        };
+      }
+    );
+    ```
+  </Tab>
+
+  <Tab value="Node.js">
+    ```ts title="src/handlers/welcome.ts"
+    import { withGT } from 'gt-node';
+    import { getTranslations } from 'gt-node/compat';
+
+    export async function getWelcomePayload(locale: string, name: string) {
+      return withGT(locale, async () => {
+        const t = await getTranslations('home');
+        return {
+          title: t('title'),
+          greeting: t('greeting', { name }),
+        };
+      });
+    }
+    ```
+  </Tab>
+</Tabs>
+
+### Scope lookups with `rootId`
+
+Pass an optional `rootId` prefix to [`useTranslations`](/docs/react/v12/reference/compat/use-translations) or [`getTranslations`](/docs/react/v12/reference/compat/get-translations) to avoid repeating long key prefixes:
+
+```ts title="scoping-example.ts"
+const t = useTranslations('home');
+t('title'); // Resolves "home.title" -> "Welcome back" (en) / "Bienvenido de nuevo" (es)
+```
+
+### Read nested subtrees with `t.obj()`
+
+Call `t.obj(id)` to retrieve a nested dictionary branch as a plain object of translated strings:
+
+```tsx title="src/components/NavLinks.tsx"
+import { useTranslations } from 'gt-next/compat';
+
+export function NavLinks() {
+  const t = useTranslations('nav');
+  const links = t.obj('links');
+  if (typeof links === 'string' || Array.isArray(links)) return null;
+  if (typeof links.docs !== 'string' || typeof links.pricing !== 'string') return null;
+  // { docs: 'Documentation', pricing: 'Pricing' } in en
+
+  return (
+    <nav>
+      <a href="/docs">{links.docs}</a>
+      <a href="/pricing">{links.pricing}</a>
+    </nav>
+  );
+}
+```
+
+`t.obj()` does not accept interpolation variables — call `t(id, variables)` for leaves containing ICU placeholders. Looking up an `id` that does not exist in the source dictionary throws `Error("Dictionary entry <id> cannot be found")`.
+
+## Adopt native APIs incrementally [#adopt-native]
+
+Because the `/compat` `<GTProvider>` and `setupRouterGTIntegration` wrap the native provider, you can mix native `<T>` JSX and tagged templates with `/compat` dictionary calls in the same component tree:
+
+```tsx title="src/components/Banner.tsx"
+import { T, useGT } from 'gt-next';
+import { useTranslations } from 'gt-next/compat';
+
+export function Banner() {
+  const t = useGT();
+  const td = useTranslations('home');
+
+  return (
+    <aside aria-label={t`Announcement`}>
+      {/* Existing dictionary key stays working */}
+      <strong>{td('title')}</strong>
+      {/* New copy uses native inline JSX */}
+      <T>
+        <p>Migrate one component at a time without rewriting your whole app.</p>
+      </T>
+    </aside>
+  );
+}
+```
+
+Once your final `useTranslations()` or `getTranslations()` call is removed, switch your provider or `setupRouterGTIntegration` import back to the root package and remove your dictionary files so the `/compat` runtime is excluded from your bundle.

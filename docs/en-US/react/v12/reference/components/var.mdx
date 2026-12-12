@@ -1,0 +1,77 @@
+---
+title: "<Var>"
+description: Marks dynamic runtime content inside a T message so it is interpolated without being translated. API reference for the Var component.
+---
+
+`<Var>` wraps dynamic runtime values or child React elements inside [`<T>`](/docs/react/v12/reference/components/t) so they are kept out of the extracted translation text and interpolated as placeholders at runtime.
+
+`<Var>` is exported from `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native`, and works in both Client Components and React Server Components.
+
+## Reference [#reference]
+
+| Prop | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`children`](#children) | Dynamic value or JSX element to render without translating. | `T` (`T extends ReactNode`) | No | — |
+| [`name`](#name) | Explicit placeholder name exposed in the extracted message. | `string` | Yes | Inferred by compiler or positional |
+
+### `children`
+
+**Type** `T` (`T extends ReactNode`) · **Required** · **Default** —
+
+Any renderable React value—such as a user's name, an email address, a badge component, or an interactive control—that should pass through verbatim inside a [`<T>`](/docs/react/v12/reference/components/t) message.
+
+### `name`
+
+**Type** `string` · **Optional** · **Default** Inferred from expression or positional index
+
+Gives the placeholder a stable, descriptive name in the extracted message tree (for example, `{recipient}` instead of a generic placeholder). Naming placeholders helps translators understand what value appears at runtime and keeps the message hash stable if you refactor the underlying expression.
+
+## Examples [#examples]
+
+### Interpolating dynamic values in a message
+
+```tsx title="src/WelcomeHeader.tsx"
+import { T, Var } from 'gt-react';
+
+export function WelcomeHeader({
+  user,
+}: {
+  user: { name: string; workspace: string };
+}) {
+  return (
+    <p>
+      <T>
+        Signed in as <Var name="userName">{user.name}</Var> in{' '}
+        <Var name="workspace">{user.workspace}</Var>.
+      </T>
+    </p>
+  );
+}
+// en-US: "Signed in as Maya in Acme Corp."
+// es-ES: "Sesión iniciada como Maya en Acme Corp."
+```
+
+### Preserving child components inside `<T>`
+
+Wrap custom components that manage their own state or translations inside `<Var>` so [`<T>`](/docs/react/v12/reference/components/t) treats them as an opaque slot.
+
+```tsx title="src/StatusNotice.tsx"
+import { T, Var } from 'gt-react';
+import { StatusBadge } from './StatusBadge';
+
+export function StatusNotice({ status }: { status: 'online' | 'degraded' }) {
+  return (
+    <p>
+      <T>
+        Current system status: <Var name="badge"><StatusBadge status={status} /></Var>
+      </T>
+    </p>
+  );
+}
+```
+
+## Behavior [#behavior]
+
+- **Pass-through at runtime:** Outside [`<T>`](/docs/react/v12/reference/components/t), `<Var>` simply returns `children` unchanged.
+- **No locale formatting:** `<Var>` renders its value as-is without locale formatting. Use [`<Num>`](/docs/react/v12/reference/components/num) for numbers, [`<Currency>`](/docs/react/v12/reference/components/currency) for monetary amounts, [`<DateTime>`](/docs/react/v12/reference/components/datetime) for dates and times, and [`<RelativeTime>`](/docs/react/v12/reference/components/relative-time) for relative timestamps.
+- **Translatable finite sets:** Do not wrap translatable UI labels (such as `'active' | 'paused' | 'archived'`) in `<Var>` if they should be translated. Use [`<Select>`](/docs/react/v12/reference/components/select) for explicit branches or [`<Derive>`](/docs/react/v12/reference/components/derive) for statically analyzable string unions.

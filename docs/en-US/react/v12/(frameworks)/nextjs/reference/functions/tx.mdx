@@ -1,0 +1,109 @@
+---
+title: tx
+description: Translate dynamic strings at runtime on the server using tagged templates. API reference for tx.
+---
+
+`tx` (exported from `gt-next/server`) is an async tagged-template function that translates strings in the active request locale on the server. Unlike [`getGT()`](/docs/react/v12/nextjs/reference/functions/get-gt), which reads only pre-generated catalog entries, `tx` sends missing translations to the General Translation runtime API, awaits the translation, and caches it for subsequent requests.
+
+Use `tx` (optionally paired with [`dyn()`](/docs/react/v12/nextjs/reference/functions/dyn)) for text that is only known at runtime—such as database rows, CMS fields, or user-submitted messages.
+
+<Callout type="warn">
+  `tx` is exported from `gt-next/server` (`import 'server-only'`) and works only in App Router server code. Runtime translation requires `GT_PROJECT_ID` and `GT_API_KEY` in the server environment. For static UI copy known before deployment, use `getGT()` or `<T>`.
+</Callout>
+
+## Reference [#reference]
+
+```ts
+import { tx } from 'gt-next/server';
+import type { GTOptions } from 'gt-next';
+
+const name = 'Ada';
+const options: GTOptions = { context: 'Save button' };
+
+// Direct tagged template:
+await tx`Hello, ${{ name }}!`;
+
+// With options:
+await tx(options)`Save`;
+```
+
+### Options (`GTOptions`) [#options]
+
+| Option | Type | Required | Description |
+| --- | --- | --- | --- |
+| `context` | `string` | No | Disambiguation context sent with the translation request and included in the translation cache key. |
+| `maxChars` | `number` | No | Character length limit for the translated string. A negative value truncates from the start, keeping the end of the text. |
+| `requiresReview` | `boolean` | No | Marks the generated translation entry as requiring human review in General Translation. |
+
+### Template placeholders [#placeholders]
+
+Inside a `tx` template literal you can interpolate:
+- **Named variables** (`${{ name }}`): Kept intact and formatted around the translated sentence without being translated themselves.
+- **Formatting and branching helpers** (`num`, `plural`, `select`, `date`, `time`, `ordinal`, `part` from `gt-next`): Formatted according to the active locale.
+- **Runtime-only text** ([`${dyn(text)}`](/docs/react/v12/nextjs/reference/functions/dyn)): Marks a runtime string so it is translated together with the surrounding template in a single request.
+
+### Returns [#returns]
+
+Returns `Promise<string>` resolving to the translated and formatted string in the active request locale. When the request locale is `defaultLocale` (no translation needed) or if runtime translation is disabled (`runtimeUrl: null`), `tx` formats and returns the source text.
+
+## Examples [#examples]
+
+### Translating a runtime string with `dyn()` [#example-dyn]
+
+```tsx title="app/[locale]/tickets/[id]/page.tsx"
+import { tx, dyn } from 'gt-next/server';
+import { getTicket } from '@/lib/tickets';
+
+export default async function TicketPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const ticket = await getTicket(id);
+
+  const heading = await tx({ context: 'support ticket subject' })`${dyn(ticket.subject)}`;
+  const statusLine = await tx`${dyn(ticket.statusNote)} — assigned to ${{ owner: ticket.ownerName }}`;
+
+  return (
+    <main>
+      <h1>{heading}</h1>
+      <p>{statusLine}</p>
+    </main>
+  );
+}
+```
+
+### Using `tx` in a Route Handler with `registerLocale` [#example-route-handler]
+
+```ts title="app/[locale]/api/summary/route.ts"
+import { NextResponse } from 'next/server';
+import { registerLocale, tx, dyn } from 'gt-next/server';
+import { getLatestAnnouncement } from '@/lib/announcements';
+
+export async function GET(
+  _request: Request,
+  { params }: { params: Promise<{ locale: string }> }
+) {
+  const { locale } = await params;
+  registerLocale(locale);
+
+  const announcement = await getLatestAnnouncement();
+  const translated = await tx({
+    context: 'product announcement',
+    maxChars: 160,
+  })`${dyn(announcement.headline)}`;
+
+  return NextResponse.json({ headline: translated });
+}
+```
+
+### Runtime JSX alternative [#jsx-alternative]
+
+When your dynamic content includes JSX elements instead of plain strings, use the [`<Tx>`](/docs/react/v12/nextjs/reference/components/tx) Server Component from `gt-next/server`.
+
+## Version history [#version-history]
+
+| Version | Change |
+| --- | --- |
+| `v12` | Changed `tx` from `tx(text, options?)` to a tagged-template function (`` tx`...` `` and `` tx(options)`...` ``) supporting `GTOptions` (`context`, `maxChars`, `requiresReview`) and [`dyn()`](/docs/react/v12/nextjs/reference/functions/dyn). |

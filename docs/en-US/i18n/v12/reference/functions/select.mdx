@@ -1,0 +1,118 @@
+---
+
+title: select
+description: Branch a translated message on a discrete string value such as a role, status, or grammatical gender inside t, msg, or part templates. API reference for select.
+
+---
+
+Creates a selection [`Placeholder`](/docs/i18n/v12/reference/types/placeholder) that chooses a branch matching a discrete string value, corresponding to ICU `select`.
+
+## Overview [#overview]
+
+Pass a named string value (`{ role }`) or bare `string`, followed by a branch map whose keys are the possible values. Each branch is a static string literal or a [`part`](/docs/i18n/v12/reference/functions/part) template.
+
+```ts title="src/role-label.ts"
+import { part, select, t } from 'gt-i18n';
+
+type Role = 'admin' | 'editor' | 'viewer';
+
+export function formatAssignment(role: Role, name: string): string {
+  return t`${select(
+    { role },
+    {
+      admin: part`${{ name }} has full access.`,
+      editor: part`${{ name }} can edit content.`,
+      viewer: part`${{ name }} has read-only access.`,
+    }
+  )}`;
+}
+
+console.log(formatAssignment('editor', 'Ada'));
+// "Ada can edit content."
+```
+
+## How it works [#how-it-works]
+
+- **Exact key matching:** selects the branch whose key matches the runtime string value, falling back to `other` when present.
+- **Exhaustive unions vs open strings:**
+  - When `value` has a finite string literal union type (such as `'admin' | 'editor' | 'viewer'`), covering every union member makes `other` optional. You may still include `other` to handle unexpected runtime values (for example, unvalidated API responses).
+  - When `value` is typed as a general `string` (or when some union members are omitted), `other` is required by TypeScript.
+- **Re-evaluated on override:** inside a [`msg`](/docs/i18n/v12/reference/functions/msg) template rendered with [`m`](/docs/i18n/v12/reference/functions/m), passing an override in `values` re-evaluates the branch choice for the overridden value.
+- **Safe key lookup:** own-property lookup is used, so keys like `toString` or `__proto__` do not collide with `Object.prototype`.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`value`](#value) | Selector value as a `string` or single-key object `{ name: value }`. | `string \| Record<string, string>` | No | — |
+| [`branches`](#branches) | Map of selector keys (and optional or required `other`) to strings or [`Part`](/docs/i18n/v12/reference/types/part) templates. | `Record<string, string \| Part>` | No | — |
+
+### `value`
+
+**Type** `string | OneKey<Record<string, string>>` · **Required** · **Default** —
+
+The string value used to pick a branch. Pass a single-key object such as `{ role }` so translators and the CLI see a named placeholder instead of a positional index.
+
+### `branches`
+
+**Type** `SelectBranches<B, SelectValue<A>>` · **Required** · **Default** —
+
+Object mapping selector keys to static string literals or [`part`](/docs/i18n/v12/reference/functions/part) templates.
+
+Keys must be valid ICU `select` identifiers: they cannot be empty or contain whitespace or ICU pattern syntax characters (such as `-`, `.`, `{`, `}`, or `#`). Use lowercase identifiers or underscores (for example, `in_progress` instead of `in-progress`).
+
+## Returns [#returns]
+
+**Type** [`Placeholder`](/docs/i18n/v12/reference/types/placeholder)
+
+A choice placeholder object consumed by [`t`](/docs/i18n/v12/reference/functions/t), [`msg`](/docs/i18n/v12/reference/functions/msg), or [`part`](/docs/i18n/v12/reference/functions/part).
+
+## Examples [#examples]
+
+### Open string with `other` fallback
+
+When the selector value is an arbitrary `string` (or when you only handle specific cases), include `other`:
+
+```ts title="src/status.ts"
+import { select, t } from 'gt-i18n';
+
+export function formatBuildStatus(status: string): string {
+  return t`Build status: ${select(
+    { status },
+    {
+      passed: 'Passed',
+      failed: 'Failed',
+      other: 'Pending',
+    }
+  )}`;
+}
+
+console.log(formatBuildStatus('queued')); // "Build status: Pending"
+```
+
+### Exhaustive union with defensive `other`
+
+```ts title="src/plan.ts"
+import { select, t } from 'gt-i18n';
+
+type Plan = 'free' | 'pro' | 'enterprise';
+
+export function describePlan(plan: Plan): string {
+  return t`Current plan: ${select(
+    { plan },
+    {
+      free: 'Free tier',
+      pro: 'Pro tier',
+      enterprise: 'Enterprise tier',
+      other: 'Custom tier',
+    }
+  )}`;
+}
+```
+
+## Errors and edge cases [#errors]
+
+- **Out-of-type value without `other`:** if an exhaustive `select()` omits `other` and receives an unexpected string at runtime, it renders an empty string (`''`). Add `other` when the input comes from external data.
+- **Invalid branch keys:** keys containing whitespace or ICU syntax characters (such as `'in-progress'` or `'v1.0'`) are rejected by TypeScript for ASCII characters and throw at runtime for Unicode whitespace or syntax characters.
+- **`n` inside `select`:** [`n`](/docs/i18n/v12/reference/functions/n) is only valid inside [`plural`](/docs/i18n/v12/reference/functions/plural) or [`ordinal`](/docs/i18n/v12/reference/functions/ordinal) branches. Using `n` inside a `select()` branch is rejected by TypeScript and throws at runtime. Format numeric counts with [`num`](/docs/i18n/v12/reference/functions/num) instead.
+- **Non-literal branch strings:** interpolating variables into a plain template string (instead of [`part`](/docs/i18n/v12/reference/functions/part)) is rejected by TypeScript so extraction can read every branch statically.

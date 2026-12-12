@@ -1,0 +1,158 @@
+---
+
+title: useTranslations
+description: Look up key-based dictionary entries and nested objects in React components for the active locale. API reference for useTranslations.
+related:
+  links:
+    - /docs/react/v12/reference/compat/entrypoints
+    - /docs/react/v12/guides/translating-with-dictionaries
+    - /docs/react/v12/reference/compat/gt-provider
+    - /docs/react/v12/reference/compat/get-translations
+    - /docs/react/v12/reference/compat/types
+
+---
+
+`useTranslations` returns a synchronous `t` function for resolving dictionary entries by dot-delimited key in components across `gt-react/compat`, `gt-next/compat`, `gt-tanstack-start/compat`, and `gt-react-native/compat`.
+
+*Note: For `async` Server Components, Route Handlers, Server Actions, route loaders, and Node.js handlers, use [`getTranslations`](/docs/react/v12/reference/compat/get-translations) instead.*
+
+<Callout type="info">
+  **Changed in v12:** `useTranslations` moved from the root packages to `/compat` (`gt-react/compat`, `gt-next/compat`, `gt-tanstack-start/compat`, and `gt-react-native/compat`), and requires the matching `/compat` [`<GTProvider>`](/docs/react/v12/reference/compat/gt-provider) (or [`setupRouterGTIntegration`](/docs/react/v12/reference/compat/setup-router-gt-integration) in TanStack Start).
+</Callout>
+
+## Overview [#overview]
+
+Call `useTranslations` at the top level of a React component, optionally passing a `rootId` prefix, then call the returned `t(id, options?)` or `t.obj(id)`:
+
+```tsx title="src/components/Greeting.tsx"
+import { useTranslations } from 'gt-next/compat';
+
+export function Greeting({ name }: { name: string }) {
+  const t = useTranslations('home');
+  return <h1>{t('greeting', { name })}</h1>;
+}
+```
+
+Signature:
+
+```ts
+function useTranslations(rootId?: string): TFunctionType;
+
+type TFunctionType = ((
+  id: string,
+  options?: Record<string, unknown>
+) => string) & {
+  obj: (id: string) => DictionaryObjectTranslation;
+};
+```
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`rootId`](#rootid) | Dot-delimited prefix prepended to every key passed to `t()` and `t.obj()`. | `string` | Yes | — |
+| [`id`](#id) | Dictionary key path passed to `t(id, options?)` or `t.obj(id)`. | `string` | No | — |
+| [`options`](#options) | Interpolation values passed to `t(id, options?)`. | `Record<string, unknown>` | Yes | `{}` |
+
+## How it works [#how-it-works]
+
+### Runtime resolution
+
+- **Client components and SSR (`browser` / `server` conditions):** Reads the active locale from the provider, looks up the source entry under `defaultLocale`, and resolves the translated string in this precedence order:
+  1. Target locale entry in `<GTProvider>`'s [`dictionaries`](/docs/react/v12/reference/compat/gt-provider#dictionaries) prop.
+  2. Target locale entry cached in the dictionary manager initialized via [`initializeGTDictionary`](/docs/react/v12/reference/compat/initialize-gt-dictionary).
+  3. Target locale translation in the `translations` snapshot or cache, matched by the ICU hash of the source leaf and its [`DictionaryEntryOptions`](/docs/react/v12/reference/compat/types#dictionaryleaf-and-dictionaryentryoptions).
+  4. Source dictionary leaf, formatted in `defaultLocale`.
+- **React Server Components (`react-server` condition in `gt-next/compat` and `gt-react/compat`):** Calls React `use(getTranslations(rootId))`, allowing synchronous Server Components to read dictionaries without marking the component `async`. In `gt-next/compat`, the dictionary manager initializes lazily from `withGTConfig`'s bundled dictionary and `loadDictionary`.
+- **Interpolation and formatting:** Entries default to `$format: 'ICU'` and interpolate `{variable}` placeholders (including ICU plurals, numbers, and dates) using the active locale (or `defaultLocale` when falling back to source text). Default variable values declared in a leaf tuple's [`DictionaryEntryOptions`](/docs/react/v12/reference/compat/types#dictionaryleaf-and-dictionaryentryoptions) are merged underneath the `options` passed to `t(id, options)`. Entries with `$format: 'I18NEXT'` or `'STRING'` skip ICU interpolation and return the string verbatim (still applying `$maxChars` truncation if set).
+- **Development hot reload:** In non-production builds with dev hot reload enabled, missing entries for a non-default locale trigger background lookup/translation and re-render the component once the entry arrives.
+
+### Nested subtrees with `t.obj(id)`
+
+`t.obj(id)` resolves a nested branch of the source dictionary and returns a [`DictionaryObjectTranslation`](/docs/react/v12/reference/compat/types#dictionaryobjecttranslation) (either a translated string if `id` points to a leaf, or a nested plain object of translated strings).
+
+- Each leaf inside the subtree follows the same target-dictionary → `translations`-snapshot → source-leaf fallback order.
+- Extra keys that exist only in the target dictionary subtree are preserved in the returned object.
+- `t.obj()` does not accept interpolation variables; call `t(id, options)` for parameterized entries.
+
+## Parameters [#parameters]
+
+### `rootId`
+
+**Type** `string` · **Optional**
+
+Prefix prepended to every `id` passed to `t()` and `t.obj()` with a dot separator (`${rootId}.${id}`). For example, `useTranslations('nav.footer')` followed by `t('privacy')` looks up `'nav.footer.privacy'`.
+
+### `id`
+
+**Type** `string` · **Required**
+
+Dot-delimited key path within the dictionary (or relative to `rootId` when set). Passing an empty string `''` to `t.obj('')` (without `rootId`) returns the entire dictionary tree.
+
+### `options`
+
+**Type** `Record<string, unknown>` · **Optional** · **Default** `{}`
+
+Variable values interpolated into the resolved entry's ICU placeholders. Values are formatted according to the active locale and never translated themselves. Overrides any default variables declared in the leaf's [`DictionaryEntryOptions`](/docs/react/v12/reference/compat/types#dictionaryleaf-and-dictionaryentryoptions).
+
+## Returns [#returns]
+
+**Type** [`TFunctionType`](/docs/react/v12/reference/compat/types#tfunctiontype)
+
+A memoized callable function `(id: string, options?: Record<string, unknown>) => string` with an attached `.obj(id: string): DictionaryObjectTranslation` method.
+
+## Examples [#examples]
+
+```ts title="dictionary.ts"
+import type { Dictionary } from 'gt-react/compat';
+
+const dictionary = {
+  account: {
+    heading: 'Account settings',
+    balance: 'Balance: {amount, number, ::currency/USD}',
+    items: '{count, plural, one {# item} other {# items}}',
+    tabs: {
+      profile: 'Profile',
+      billing: 'Billing',
+    },
+  },
+} satisfies Dictionary;
+
+export default dictionary;
+```
+
+```tsx title="src/components/AccountSummary.tsx"
+import { useTranslations } from 'gt-react/compat';
+
+export function AccountSummary({
+  amount,
+  count,
+}: {
+  amount: number;
+  count: number;
+}) {
+  const t = useTranslations('account');
+  const tabs = t.obj('tabs') as Record<string, string>;
+
+  return (
+    <section>
+      <h2>{t('heading')}</h2>
+      <p>{t('balance', { amount })}</p>
+      <p>{t('items', { count })}</p>
+      <ul>
+        <li>{tabs.profile}</li>
+        <li>{tabs.billing}</li>
+      </ul>
+    </section>
+  );
+}
+```
+
+## Errors and constraints [#errors]
+
+- **Missing `/compat` provider:** Calling `useTranslations` outside a `/compat` [`<GTProvider>`](/docs/react/v12/reference/compat/gt-provider) (including inside a root `<GTProvider>`) throws: `useTranslations() was called outside a GTProvider from a /compat entry`.
+- **Unknown dictionary key:** Calling `t(id)` or `t.obj(id)` with a key that does not exist in the source dictionary throws `Error("Dictionary entry <id> cannot be found")`.
+- **Unsafe path segments:** Key paths containing `__proto__`, `constructor`, or `prototype` fail lookup (or throw `Dictionary path "<path>" contains an unsafe segment` via the dictionary manager).
+- **Synchronous client renders:** In `gt-react/compat` and `gt-react-native/compat`, `useTranslations` reads synchronously and does not await `loadDictionary` during production renders. Supply target dictionaries through `<GTProvider dictionaries={...}>` or use hash-keyed `translations` snapshots.
+
+| Version | Changes |
+| --- | --- |
+| v12 | Moved `useTranslations` to `/compat` entrypoints across `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native`. Removed `enableI18n` gating; render `defaultLocale` for source text. |

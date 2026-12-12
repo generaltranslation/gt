@@ -1,0 +1,80 @@
+---
+
+title: Adding file formats
+description: How to analyze component files in a format the built-in Paraglide JS languages do not cover.
+related:
+  links:
+    - /docs/integrations/paraglide/v12/guides/adding-source-context
+    - /docs/integrations/paraglide/v12/guides/resolving-imports
+
+---
+
+Component formats outside JavaScript, TypeScript, and JSX are converted into JavaScript or TypeScript modules by a `SourceLanguage` adapter wrapping the framework's own compiler. Add a custom language when your project uses Paraglide JS messages in a format not listed in [Supported file formats](/docs/integrations/paraglide/v12/reference/file-formats).
+
+Custom languages are configured through the [`collectContext`](/docs/integrations/paraglide/v12/reference/collect-context) library API rather than the CLI.
+
+## Before you start [#before-start]
+
+You need a compiler or language tool for your file format that returns:
+
+- The file compiled to JavaScript or TypeScript code.
+- A version 3 source map or Volar mappings relating positions in that generated code back to offsets in the original source file.
+
+Generated code without a source mapping never counts as a message usage, so accurate mappings determine both which usages are found and where context snippets are sliced.
+
+## Write a `SourceLanguage` adapter [#write-language]
+
+Implement [`SourceLanguage`](/docs/integrations/paraglide/v12/reference/extension-api#languages) with the file extensions, required packages, and `generate()` function:
+
+```ts title="scripts/riot-language.ts"
+import {
+  mappingsFromSourceMap,
+  type SourceLanguage,
+} from '@generaltranslation/paraglide-js/compiler';
+
+export const riotLanguage: SourceLanguage = {
+  name: 'riot',
+  extensions: ['.riot'],
+  requires: ['@riotjs/compiler'], // named in the warning if missing
+  async generate(source, file, context) {
+    // Loads the package from the app so its version matches the project.
+    const compiler =
+      await context.load<typeof import('@riotjs/compiler')>('@riotjs/compiler');
+    if (!compiler) return undefined;
+
+    const { code, map } = compiler.compile(source, { file });
+    const mappings = mappingsFromSourceMap(map, code, source);
+
+    return { code, lang: 'js', mappings };
+  },
+};
+```
+
+1. Load framework dependencies through `context.load(specifier)` so the analyzer uses the project's installed version. Return `undefined` when a tool is missing to skip the format cleanly with a single warning listing `requires`.
+2. Convert source maps with `mappingsFromSourceMap` or Volar virtual-code mappings with `mappingsFromVolar`.
+3. Let syntax or compilation errors throw; that file is skipped with a warning while all other files continue.
+4. If only part of a file depends on an optional tool that is missing (like Pug templates in Vue), return `skipped: { name, requires }` on the `GeneratedSource` object so the rest of the file is still analyzed while reporting the skipped part.
+
+## Register the language [#register-language]
+
+Append your custom language to `defaultLanguages` and pass the array to `collectContext`:
+
+```ts title="scripts/collect-context.ts"
+import {
+  collectContext,
+  defaultLanguages,
+} from '@generaltranslation/paraglide-js/compiler';
+import { riotLanguage } from './riot-language.js';
+
+await collectContext({
+  languages: [...defaultLanguages, riotLanguage],
+});
+```
+
+When multiple languages match a file, the first matching language in `languages` wins.
+
+## Handle separate scripts and script extensions [#scripts]
+
+- **Independent inline scripts:** Return standalone scripts (such as client `<script type="module">` tags or Astro client scripts) in `GeneratedSource.scripts`, each as `{ code, lang, mappings }`. Separate scripts share no bindings with each other or with the main `code`.
+- **Claiming `.ts`/`.js` extensions:** To analyze files that share a standard script extension (as Angular component files do with `.ts`), implement `detect(source, file)` and return `true` only for files belonging to your format.
+- **Extra optional packages:** List secondary optional packages that influence output in `uses` so incremental `--cache` fingerprinting invalidates cached entries when those packages change version.

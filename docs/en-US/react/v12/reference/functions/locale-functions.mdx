@@ -1,0 +1,201 @@
+---
+
+title: Locale & Config Functions
+description: Read, change, and subscribe to the active locale and inspect configured locale metadata with getLocale, setLocale, onLocaleChange, getDefaultLocale, getLocales, getLocaleProperties, resolveCanonicalLocale, and getVersionId. API reference for locale functions.
+related:
+  links:
+    - /docs/react/v12/reference/config
+    - /docs/react/v12/reference/functions/parse-locale
+    - /docs/react/v12/reference/functions/get-gt
+    - /docs/react/v12/reference/types/config-types
+    - /docs/react/v12/reference/lint-rules
+
+---
+
+These utility functions read and update the active locale outside React components and inspect your configured locales, aliases, and locale display properties. Inside React components, prefer hooks (`useLocale`, `useSetLocale`, `useLocales`, `useDefaultLocale`, `useLocaleProperties`) so components re-render when the locale changes.
+
+## Availability by runtime and package [#availability]
+
+| Function | `gt-react` (`browser`) | `gt-react` (`node` / `worker` / `workerd` / `react-server`) | `gt-next` | `gt-react-native` | `gt-tanstack-start` |
+| --- | --- | --- | --- | --- | --- |
+| [`getLocale`](#get-locale) | Yes | No | Server via `gt-next/server` | Yes | Yes |
+| [`setLocale`](#set-locale) | Yes | No | No | Yes | No |
+| [`onLocaleChange`](#on-locale-change) | Yes | No | No | Yes | No |
+| [`getDefaultLocale`](#config-helpers) | Yes | Yes | Yes | Yes | No |
+| [`getLocales`](#config-helpers) | Yes | Yes | Yes | Yes | No |
+| [`getLocaleProperties`](#config-helpers) | Yes | Yes | Yes | Yes | No |
+| [`resolveCanonicalLocale`](#config-helpers) | Yes | Yes | Yes | Yes | No |
+| [`getVersionId`](#config-helpers) | Yes | Yes | Yes | Yes | No |
+
+<Callout type="info">
+  **TypeScript `nodenext` / `node16` note:** `getLocale`, `setLocale`, and `onLocaleChange` are exported only under the `browser` condition of `gt-react`. If your browser project uses `"moduleResolution": "nodenext"` or `"node16"`, add `"customConditions": ["browser"]` to `tsconfig.json` (see [Conditional exports & TypeScript](/docs/react/v12/reference/config#conditional-exports)).
+</Callout>
+
+## `getLocale` [#get-locale]
+
+```ts
+import { getLocale } from 'gt-react';
+
+function getLocale(): string;
+```
+
+Returns the active locale from the initialized condition store. Throws an `Error` if no condition store is set up.
+
+In React components and hooks, use `useLocale()` instead (enforced by [`translation-function-placement`](/docs/react/v12/reference/lint-rules#translation-function-placement)).
+
+```ts title="src/api/client.ts"
+import { getLocale } from 'gt-react';
+
+export function fetchLocalizedFeed(endpoint: string): Promise<Response> {
+  return fetch(endpoint, {
+    headers: { 'Accept-Language': getLocale() },
+  });
+}
+```
+
+## `setLocale` [#set-locale]
+
+```ts
+import { setLocale } from 'gt-react';
+
+function setLocale(locale: string | string[]): Promise<void>;
+```
+
+Changes the active locale to the first configured locale matching `locale` (or falls back to `defaultLocale` if none matches).
+
+### Parameters
+
+- `locale` (`string | string[]`, **Required**): A target locale code or an ordered list of candidate locales (resolved using the configured `localeMatcher` and `customMapping`).
+
+### Returns
+
+`Promise<void>` — resolves once the locale change completes.
+
+### Behavior and error handling
+
+- **In-place switching (`initializeGT()` in browser or `gt-react-native`):** Waits for the target locale's translations to finish loading **before** updating the active locale, so UI and `getGT()`/`getMessages()` never flash an unloaded locale.
+  - **Overlapping calls:** If `setLocale()` is called again before an earlier call finishes loading, the **latest** call wins and stale completions are discarded.
+  - **Load failures:** If loading the target locale's translations rejects, the returned promise rejects and the active locale remains unchanged.
+  - **No-op on same locale:** Resolves without firing `onLocaleChange` listeners if the resolved locale already matches the active locale.
+- **Page-reload switching (`initializeGTSPA()` or server-snapshot `<GTProvider>`):** Writes the chosen locale cookie and triggers a page reload (via `window.location.reload()` by default) when the resolved locale differs from the current locale. Does not preload translations in memory or invoke `onLocaleChange` listeners before reloading.
+- **Testing entry (`gt-react/testing`, `gt-react-native/testing`):** `setLocale()` is a no-op; re-call `initializeGT({ defaultLocale, locale, translations })` to switch locales in tests.
+
+```ts title="src/utils/switchLanguage.ts"
+import { setLocale } from 'gt-react';
+
+export async function switchLanguage(nextLocale: string): Promise<boolean> {
+  try {
+    await setLocale(nextLocale);
+    return true;
+  } catch (error) {
+    console.error('Failed to load translations for locale:', nextLocale, error);
+    return false;
+  }
+}
+```
+
+## `onLocaleChange` [#on-locale-change]
+
+```ts
+import { onLocaleChange } from 'gt-react';
+
+function onLocaleChange(listener: (locale: string) => void): () => void;
+```
+
+Registers a callback that runs after each in-place locale change made through [`setLocale()`](#set-locale), and once if the app's starting locale initially rendered source text and its translations finish loading afterward. Use it to refresh text held outside React's render tree (such as `document.title`, chart labels, or native menus).
+
+### Parameters
+
+- `listener` (`(locale: string) => void`, **Required**): Callback invoked with the new active locale string. May be synchronous or return a Promise.
+
+### Returns
+
+`() => void` — unsubscribe function that removes the listener.
+
+### Behavior
+
+- **Isolated errors:** If a listener throws synchronously or returns a rejected Promise, the error is logged without blocking other listeners or reverting the locale change.
+- **Snapshot iteration:** Listeners added from inside a running listener are invoked starting on the *next* locale change, not the current one.
+
+```ts title="src/utils/documentTitle.ts"
+import { getGT, onLocaleChange } from 'gt-react';
+
+export function bindDocumentTitle(): () => void {
+  const update = async () => {
+    const t = await getGT();
+    document.title = t`Acme Workspace`;
+  };
+
+  void update();
+  return onLocaleChange(() => {
+    void update();
+  });
+}
+```
+
+## Config & metadata helpers [#config-helpers]
+
+All five functions read from the initialized GT configuration and throw an `Error` if GT has not been initialized.
+
+### `getDefaultLocale`
+
+```ts
+function getDefaultLocale(): string;
+```
+
+Returns the configured `defaultLocale` (for example, `'en-US'`).
+
+### `getLocales`
+
+```ts
+function getLocales(): string[];
+```
+
+Returns a fresh copy of the configured supported locales array (for example, `['en-US', 'es', 'fr']`). Mutating the returned array does not affect GT's internal configuration.
+
+### `getLocaleProperties`
+
+```ts
+function getLocaleProperties(locale?: string): LocaleProperties;
+```
+
+Returns display names, script/region codes, and emoji metadata ([`LocaleProperties`](/docs/react/v12/reference/types/config-types#locale-properties)) for `locale`, applying any overrides defined in `customMapping`. When `locale` is omitted, defaults to `getLocale()` (which requires an initialized condition store; pass an explicit `locale` string on servers without a condition store).
+
+### `resolveCanonicalLocale`
+
+```ts
+function resolveCanonicalLocale(locale: string): string;
+```
+
+Resolves a configured custom locale alias in `customMapping` to its canonical BCP 47 locale code (for example, `resolveCanonicalLocale('cn')` returns `'zh'` when `customMapping` sets `{ cn: { code: 'zh' } }`). Returns `locale` unchanged if no alias maps it.
+
+### `getVersionId`
+
+```ts
+function getVersionId(): string | undefined;
+```
+
+Returns the configured `_versionId` if set, or `undefined`.
+
+```ts title="src/utils/localeSummary.ts"
+import {
+  getDefaultLocale,
+  getLocales,
+  getLocaleProperties,
+  resolveCanonicalLocale,
+} from 'gt-react';
+
+export function listLanguageOptions() {
+  const defaultLocale = getDefaultLocale();
+  return getLocales().map((code) => {
+    const props = getLocaleProperties(code);
+    return {
+      code,
+      canonical: resolveCanonicalLocale(code),
+      label: props.nativeName,
+      englishLabel: props.name,
+      isDefault: code === defaultLocale,
+    };
+  });
+}
+```

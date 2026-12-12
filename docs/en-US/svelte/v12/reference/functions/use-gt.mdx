@@ -1,0 +1,88 @@
+---
+
+title: useGT
+description: Get a reactive string translation function for inline strings and ICU messages in a Svelte component. API reference for useGT.
+
+---
+
+`useGT()` returns a synchronous [`GTFunctionType`](/docs/svelte/v12/reference/types/gt-function-type) function (conventionally named `t`) that translates strings in the active locale. Call `useGT()` during component initialization; template and `$derived` calls to `t(...)` update automatically when the locale or loaded catalog changes.
+
+## Overview [#overview]
+
+```ts
+import { useGT, type GTFunctionType } from 'gt-svelte';
+
+function useGT(): GTFunctionType;
+```
+
+```svelte title="src/lib/SearchBar.svelte"
+<script lang="ts">
+  import { useGT } from 'gt-svelte';
+
+  let { count }: { count: number } = $props();
+  const t = useGT();
+</script>
+
+<input
+  type="search"
+  placeholder={t('Search {count} guides...', { count })}
+/>
+```
+
+## How it works [#how-it-works]
+
+- **String API (not tagged templates).** Call `t('...')` as a regular function with an optional second options object (`t('Hello, {name}!', { name })`). Unlike `gt-react`, `gt-svelte` does not use tagged template syntax.
+- **ICU MessageFormat by default.** Messages default to `$format: 'ICU'`, supporting `{variable}` interpolation, ICU `plural`, `select`, `number`, and `date` syntax. Pass `$format: 'STRING'` to disable placeholder parsing when your string contains literal `{braces}`, or `$format: 'I18NEXT'` for i18next syntax.
+- **Reactive updates.** Each call to `t(...)` reads the active locale and cache revision from the nearest [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider), so Svelte automatically re-evaluates template expressions and `$derived` values when [`useSetLocale()`](/docs/svelte/v12/reference/functions/use-set-locale) switches locales or new translations hydrate.
+- **Source fallback.** If the active locale is `defaultLocale`, or if no matching entry exists in the loaded catalog, `t(...)` interpolates and returns the source `message` formatted in `defaultLocale`.
+- **Static extraction.** The `gt` CLI locates variables initialized directly from `useGT()` (such as `const t = useGT()`) and extracts calls whose first argument is a static string literal, static template literal without expressions, or `+` concatenation of static string/number literals. All `$`-prefixed metadata options (`$context`, `$id`, `$maxChars`, `$requiresReview`, `$format`) must be static literals. Invalid ICU strings emit a CLI warning and are skipped.
+
+## Parameters [#parameters]
+
+`useGT()` takes no parameters.
+
+## Returns [#returns]
+
+**Type** [`GTFunctionType`](/docs/svelte/v12/reference/types/gt-function-type) — `(message: string, options?: GTTranslationOptions) => string`
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`message`](#message) | Static source string or ICU message. | `string` | No | — |
+| [`options`](#options) | Interpolation values and `$`-prefixed metadata. | [`GTTranslationOptions`](/docs/svelte/v12/reference/types/gt-translation-options) | Yes | `{}` |
+
+### `message`
+
+**Type** `string` · **Required**
+
+Static source string to look up and format.
+
+### `options`
+
+**Type** [`GTTranslationOptions`](/docs/svelte/v12/reference/types/gt-translation-options) · **Optional** · **Default** `{}`
+
+Unprefixed keys supply variable values for interpolation; `$`-prefixed keys (`$context`, `$id`, `$format`, `$locale`, `$maxChars`, `$requiresReview`) configure translation metadata or override the lookup locale.
+
+## Examples [#examples]
+
+```svelte title="src/lib/FileActions.svelte"
+<script lang="ts">
+  import { useGT } from 'gt-svelte';
+
+  let { selectedCount }: { selectedCount: number } = $props();
+  const t = useGT();
+</script>
+
+<button aria-label={t('Delete selected files', { $context: 'Toolbar action' })}>
+  {t('Delete {count, plural, =0 {none} one {# file} other {# files}}', {
+    count: selectedCount,
+  })}
+</button>
+<p>{t('Template syntax uses {braces}.', { $format: 'STRING' })}</p>
+```
+
+## Other notes [#other-notes]
+
+- Call `useGT()` synchronously during component initialization (top level of `<script>`), because it reads Svelte context.
+- Without an enclosing [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider), `t(...)` renders in `defaultLocale`.
+- For strings declared outside Svelte components (such as shared constants or `.ts` modules), register them with [`msg()`](/docs/svelte/v12/reference/functions/msg) and resolve them inside components with [`useMessages()`](/docs/svelte/v12/reference/functions/use-messages).
+- For rich Svelte markup with nested elements or components, use [`<T>`](/docs/svelte/v12/reference/components/t).

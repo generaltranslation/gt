@@ -1,0 +1,115 @@
+---
+title: getLocaleProperties
+description: Return complete localized and native metadata for a locale including language, script, region, canonical forms, and emoji. API reference for getLocaleProperties.
+---
+
+`getLocaleProperties` returns a complete `LocaleProperties` object for a BCP 47 tag or custom alias, including display names in both the target display locale and the locale's own native language, maximized and minimized tags, subtag components, and a representative emoji.
+
+<Callout type="info">
+  **Changed in v12:** The instance method moved from `GT.getLocaleProperties` to [`GTIntl.getLocaleProperties`](/docs/platform/core/v12/reference/gt-intl). Standalone `getLocaleProperties` moved from `generaltranslation` to `@generaltranslation/format`.
+</Callout>
+
+## Overview [#overview]
+
+Use `getLocaleProperties` on a [`GTIntl`](/docs/platform/core/v12/reference/gt-intl) instance (defaulting both the inspected locale and the display locale to the instance target locale) or as a standalone function from `@generaltranslation/format`.
+
+```ts title="src/locale-properties.ts"
+import { GTIntl } from 'generaltranslation';
+import { getLocaleProperties } from '@generaltranslation/format';
+
+const props = getLocaleProperties('de-AT', 'en-US');
+console.log(props.name); // "Austrian German"
+console.log(props.nativeName); // "Österreichisches Deutsch"
+console.log(props.maximizedCode); // "de-Latn-AT"
+console.log(props.regionName); // "Austria"
+console.log(props.emoji); // "🇦🇹"
+
+const intl = new GTIntl({ defaultLocale: 'en-US' }, { locale: 'fr-FR' });
+console.log(intl.getLocaleProperties('de-AT').name); // "allemand autrichien"
+```
+
+Signatures:
+
+```text title="Signature"
+// Standalone from `@generaltranslation/format`
+getLocaleProperties(
+  locale: string,
+  defaultLocale?: string,
+  customMapping?: CustomMapping
+): LocaleProperties
+
+// Method on `GTIntl`
+intl.getLocaleProperties(
+  locale?: string,
+  options?: { locale?: string }
+): LocaleProperties
+```
+
+## How it works [#how-it-works]
+
+- **Alias resolution and custom overrides.** Resolves `locale` through `customMapping` first, then merges any matching custom property overrides from `[aliasedLocale, canonicalLocale, standardizedLocale, languageCode]` (more specific entries take precedence).
+- **Maximization and minimization.** Uses `Intl.Locale.prototype.maximize()` to populate `maximizedCode`, `regionCode`, and `scriptCode` when not explicitly present in the input tag, and `Intl.Locale.prototype.minimize()` for `minimizedCode`. `nameWithRegionCode` and `nativeNameWithRegionCode` only append the parenthesized region code when the input tag explicitly includes a region.
+- **Native vs. localized names.** Every `native*` field is localized in `[locale, defaultLocale]` (the locale itself first), while non-native names are localized in `[defaultLocale, locale]`. Omitting `defaultLocale` in the standalone function localizes all names in `locale` itself.
+- **Fallback on invalid tags.** Never throws; if `Intl.Locale` cannot parse `locale`, constructs a fallback `LocaleProperties` object by splitting on `-`, applying any matching `customMapping` overrides, and defaulting `emoji` to `'🌍'`.
+
+## Parameters [#parameters]
+
+### Standalone (`@generaltranslation/format`)
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `locale` | BCP 47 locale tag or custom alias to inspect. | `string` | No | — |
+| `defaultLocale` | Display locale used to localize non-native names. When omitted, names fall back to `locale` itself. | `string` | Yes | `undefined` |
+| `customMapping` | Custom locale aliases and `LocaleProperties` overrides. | `CustomMapping` | Yes | `undefined` |
+
+### `GTIntl.getLocaleProperties`
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `locale` | BCP 47 locale tag or custom alias to inspect. | `string` | Yes | Target locale (`options.locale \|\| intl.locale \|\| intl.defaultLocale`) |
+| `options.locale` | Display locale for non-native names (also acts as the inspected locale when `locale` is omitted). | `string` | Yes | Instance `locale` or `defaultLocale` |
+
+## Returns [#returns]
+
+**Type** `LocaleProperties`
+
+| Field | Description | Example (`getLocaleProperties('de-AT', 'en-US')`) |
+| --- | --- | --- |
+| `code` | Standardized BCP 47 code. | `"de-AT"` |
+| `name` | Display name in `defaultLocale`. | `"Austrian German"` |
+| `nativeName` | Display name in `locale` itself. | `"Österreichisches Deutsch"` |
+| `languageCode` | Base ISO 639 language subtag. | `"de"` |
+| `languageName` | Language name in `defaultLocale`. | `"German"` |
+| `nativeLanguageName` | Language name in `locale` itself. | `"Deutsch"` |
+| `nameWithRegionCode` | Language name plus explicit region code, or `name` if no explicit region. | `"German (AT)"` |
+| `nativeNameWithRegionCode` | Native language name plus explicit region code, or `nativeName`. | `"Deutsch (AT)"` |
+| `regionCode` | Explicit or maximized region subtag (or `""`). | `"AT"` |
+| `regionName` | Region name in `defaultLocale` (or `""`). | `"Austria"` |
+| `nativeRegionName` | Region name in `locale` itself (or `""`). | `"Österreich"` |
+| `scriptCode` | Explicit or maximized ISO 15924 script subtag (or `""`). | `"Latn"` |
+| `scriptName` | Script name in `defaultLocale` (or `""`). | `"Latin"` |
+| `nativeScriptName` | Script name in `locale` itself (or `""`). | `"Lateinisch"` |
+| `maximizedCode` | Maximized BCP 47 tag. | `"de-Latn-AT"` |
+| `maximizedName` | Maximized locale name in `defaultLocale`. | `"German (Latin, Austria)"` |
+| `nativeMaximizedName` | Maximized locale name in `locale` itself. | `"Deutsch (Lateinisch, Österreich)"` |
+| `minimizedCode` | Minimized BCP 47 tag (`"de"` for `"de-DE"`, `"de-AT"` for `"de-AT"`). | `"de-AT"` |
+| `minimizedName` | Minimized locale name in `defaultLocale`. | `"Austrian German"` |
+| `nativeMinimizedName` | Minimized locale name in `locale` itself. | `"Österreichisches Deutsch"` |
+| `emoji` | Flag or representative emoji (falls back to `'🌍'`). | `"🇦🇹"` |
+
+## Examples [#examples]
+
+```ts title="src/language-menu.ts"
+import { getLocaleProperties } from '@generaltranslation/format';
+
+const menuItems = ['en-US', 'es-MX', 'ja-JP', 'ar-EG'].map((code) => {
+  const { name, nativeName, emoji, regionName } = getLocaleProperties(
+    code,
+    'en-US'
+  );
+  return { code, label: `${emoji} ${nativeName} (${name})`, regionName };
+});
+
+console.log(menuItems[1]);
+// { code: 'es-MX', label: '🇲🇽 español de México (Mexican Spanish)', regionName: 'Mexico' }
+```

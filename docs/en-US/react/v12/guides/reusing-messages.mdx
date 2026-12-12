@@ -1,0 +1,258 @@
+---
+
+title: Reusing messages with msg and m
+description: How to define static translatable messages outside React components with msg and render them later with m.
+related:
+  title: Related guides
+  links:
+    - /docs/react/v12/guides/translating-strings
+    - /docs/react/v12/guides/using-placeholders
+    - /docs/react/v12/guides/handling-plurals-and-branches
+    - /docs/react/v12/guides/linting-your-code
+
+---
+
+`useGT()` and `getGT()` translate immediately for the active locale, which means you cannot call them at module scope or in shared configuration arrays. When you want to define labels, navigation links, validation errors, or status tables once and render them later inside components — or pass them from a Server Component to a Client Component — register the message with `msg` and render it with `m`.
+
+## Registering messages with `msg` [#registering-with-msg]
+
+`msg` is exported from `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native`. It supports three call forms:
+
+```tsx title="src/constants/navigation.ts"
+import { msg } from 'gt-react';
+
+// 1. Plain string literal (returns the string itself)
+export const SAVE_LABEL = msg('Save');
+
+// 2. Tagged template with or without placeholders (returns a string or Msg)
+export const NAV_ITEMS = [
+  { href: '/dashboard', label: msg`Dashboard` },
+  { href: '/billing', label: msg`Billing` },
+  { href: '/settings', label: msg`Settings` },
+] as const;
+
+// 3. Options object + tagged template (returns a Msg)
+export const BUTTON_SAVE = msg({
+  context: 'button label for saving profile changes',
+  maxChars: 20,
+})`Save`;
+```
+
+- When you pass a plain string (`msg('Save')`) or a tagged template with no placeholders and no options (``msg`Save` ``), `msg` returns that plain `string`.
+- When you include placeholders or options (`context`, `maxChars`, `requiresReview`), `msg` returns a plain `Msg` object containing the message tree, captured placeholder values, formatting context, and metadata.
+- `msg('...')` requires a static string literal; passing a dynamic variable fails extraction and is caught by the [`static-string`](/docs/react/v12/guides/linting-your-code#rules) lint rule.
+
+## Rendering messages with `m` [#rendering-with-m]
+
+Obtain `m` from `useMessages()` inside components (or `getMessages()` outside components and in Next.js Server Components / TanStack Start loaders):
+
+<Tabs items={['React', 'Next.js', 'TanStack Start', 'React Native']}>
+<Tab value="React">
+```tsx title="src/components/Sidebar.tsx"
+import { useMessages } from 'gt-react';
+import { NAV_ITEMS } from '../constants/navigation';
+
+export function Sidebar() {
+  const m = useMessages();
+
+  return (
+    <nav>
+      {NAV_ITEMS.map((item) => (
+        <a key={item.href} href={item.href}>
+          {m(item.label)}
+        </a>
+      ))}
+    </nav>
+  );
+}
+```
+</Tab>
+<Tab value="Next.js">
+```tsx title="src/app/sidebar.tsx"
+import { getMessages } from 'gt-next/server';
+import { NAV_ITEMS } from '../constants/navigation';
+
+export async function Sidebar() {
+  const m = await getMessages();
+
+  return (
+    <nav>
+      {NAV_ITEMS.map((item) => (
+        <a key={item.href} href={item.href}>
+          {m(item.label)}
+        </a>
+      ))}
+    </nav>
+  );
+}
+```
+</Tab>
+<Tab value="TanStack Start">
+```tsx title="src/components/Sidebar.tsx"
+import { useMessages } from 'gt-tanstack-start';
+import { NAV_ITEMS } from '../constants/navigation';
+
+export function Sidebar() {
+  const m = useMessages();
+
+  return (
+    <nav>
+      {NAV_ITEMS.map((item) => (
+        <a key={item.href} href={item.href}>
+          {m(item.label)}
+        </a>
+      ))}
+    </nav>
+  );
+}
+```
+</Tab>
+<Tab value="React Native">
+```tsx title="src/components/Sidebar.tsx"
+import { Text, View } from 'react-native';
+import { useMessages } from 'gt-react-native';
+import { NAV_ITEMS } from '../constants/navigation';
+
+export function Sidebar() {
+  const m = useMessages();
+
+  return (
+    <View>
+      {NAV_ITEMS.map((item) => (
+        <Text key={item.href}>{m(item.label)}</Text>
+      ))}
+    </View>
+  );
+}
+```
+</Tab>
+</Tabs>
+
+In `gt-react/spa` (client-only SPAs initialized with `initializeGTSPA()`), `m` is also exported directly for use outside React components.
+
+## Messages with placeholders and factory functions [#placeholders-and-factories]
+
+A `msg` tagged template can capture values at the call site, or you can wrap it in a helper function when values arrive later:
+
+```tsx title="src/messages/notifications.ts"
+import { msg, n, part, plural, select } from 'gt-react';
+
+export const uploadComplete = (fileCount: number) =>
+  msg`Uploaded ${plural({ fileCount }, {
+    one: part`${n} file`,
+    other: part`${n} files`,
+  })}.`;
+
+export const memberJoined = (name: string, role: 'admin' | 'member') =>
+  msg`${{ name }} joined as ${select({ role }, {
+    admin: 'an administrator',
+    member: 'a member',
+  })}.`;
+```
+
+```tsx title="src/components/ToastBanner.tsx"
+import { useMessages } from 'gt-react';
+import { uploadComplete } from '../messages/notifications';
+
+export function ToastBanner({ count }: { count: number }) {
+  const m = useMessages();
+  return <div role="status">{m(uploadComplete(count))}</div>;
+}
+```
+
+Factory functions are the idiomatic pattern whenever a message contains `plural()`, `ordinal()`, or `select()`, because `plural()` types its count as `number | bigint` and `select()` types its value as `string` (strict TypeScript rejects `undefined`).
+
+### Overriding placeholder values at render time [#overriding-values]
+
+When you already have a `Msg` object with named placeholders, you can pass a second `values` argument to `m(message, values)` to override one or more values when rendering:
+
+```tsx title="src/components/GreetingPreview.tsx"
+import { msg, useMessages } from 'gt-react';
+
+const greetingTemplate = msg`Welcome, ${{ name: '' }}!`;
+
+export function GreetingPreview({ userName }: { userName: string }) {
+  const m = useMessages();
+
+  // Renders "Welcome, Ada!" in en-US (or its translation in the active locale)
+  return <p>{m(greetingTemplate, { name: userName })}</p>;
+}
+```
+
+If the `Msg` contains a `plural()` or `select()`, overriding its named variable also re-evaluates which branch is selected.
+
+## Passing `Msg` across the Server and Client Component boundary [#rsc-boundary]
+
+Because a `Msg` is a plain JSON-serializable object (and a plain `msg('Save')` is a string), a Next.js Server Component can create messages and pass them as props to a Client Component, which renders them in the active locale with `useMessages()`:
+
+```tsx title="src/app/page.tsx"
+import { date, msg } from 'gt-next';
+import { ExpiryBanner } from './ExpiryBanner';
+
+export default function AccountPage() {
+  const expiresAt = new Date('2026-12-31T00:00:00Z');
+  const notice = msg`Your trial ends on ${date({ expiresAt }, { style: 'long', timeZone: 'UTC' })}.`;
+
+  return <ExpiryBanner message={notice} />;
+}
+```
+
+```tsx title="src/app/ExpiryBanner.tsx"
+'use client';
+
+import { useMessages, type Msg } from 'gt-next';
+
+export function ExpiryBanner({ message }: { message: string | Msg }) {
+  const m = useMessages();
+  return <aside>{m(message)}</aside>;
+}
+```
+
+Notice that `ExpiryBanner` does not need to know the message text or format options — `Msg` carries the message tree, captured values, and formatting context cleanly across the React Server Component boundary.
+
+## Optional values, `isMsg()`, and `mSource()` [#utilities]
+
+### `null` and `undefined` passthrough [#nullish-passthrough]
+
+`m()` returns `null` and `undefined` unchanged, so you can pass optional message fields directly without extra guards:
+
+```tsx title="src/components/FieldHint.tsx"
+import { useMessages, type Msg } from 'gt-react';
+
+export function FieldHint({ hint }: { hint?: string | Msg | null }) {
+  const m = useMessages();
+  const text = m(hint);
+  return text ? <small>{text}</small> : null;
+}
+```
+
+### Runtime validation with `isMsg()` [#is-msg]
+
+Passing an arbitrary plain object that did not come from `msg()` into `m()` throws an error. Use `isMsg(value)` when narrowing unknown values (for example, structured error payloads):
+
+```tsx title="src/utils/formatError.ts"
+import { isMsg, type M } from 'gt-react';
+
+export function renderError(error: unknown, m: M): string {
+  if (isMsg(error)) return m(error);
+  if (error instanceof Error) return error.message;
+  return String(error);
+}
+```
+
+### Rendering in the source locale with `mSource()` [#m-source]
+
+`mSource(message, values?)` renders a `msg()` value in your project's `defaultLocale` regardless of the user's active locale. This is useful for audit logs, analytics events, or test assertions that should stay in your source language:
+
+```tsx title="src/utils/audit.ts"
+import { msg, mSource } from 'gt-react';
+
+const PLAN_UPGRADED = (plan: string) => msg`Upgraded plan to ${{ plan }}`;
+
+export function logUpgrade(plan: string) {
+  // Always formats in defaultLocale (e.g., "Upgraded plan to Pro")
+  console.info(mSource(PLAN_UPGRADED(plan)));
+}
+```
+
+`mSource()` requires General Translation to be initialized first (via `initializeGT()`, `withGTConfig()`, or `gtTanstackStart()`).

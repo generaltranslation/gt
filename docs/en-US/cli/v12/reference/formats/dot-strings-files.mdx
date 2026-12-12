@@ -1,0 +1,68 @@
+---
+
+title: .strings
+description: Translate Apple .strings localization tables with the General Translation CLI. API reference for the .strings file format.
+
+---
+
+The CLI translates `.strings` files, the key/value text tables loaded from `<locale>.lproj` directories in Apple apps. Translations preserve entry keys, escape sequences, and format specifiers, and pass the comment above each entry to the translation engine as context.
+
+`.strings` and [`.stringsdict`](/docs/cli/v12/reference/formats/dot-stringsdict-files) are the legacy Apple `.lproj` layout. Projects migrated to Xcode String Catalogs use [`.xcstrings`](/docs/cli/v12/reference/formats/xcstrings-files) instead.
+
+## Configuration [#config]
+
+Add a `dotStrings` (or `DOT_STRINGS`) entry under [`files`](/docs/cli/v12/reference/config#files) with `[locale]` in the `.lproj` directory name:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "ja", "ar"],
+  "files": {
+    "dotStrings": {
+      "include": [
+        "Resources/[locale].lproj/Localizable.strings",
+        "Resources/[locale].lproj/InfoPlist.strings"
+      ]
+    }
+  }
+}
+```
+
+With this configuration, the CLI reads tables from `Resources/en.lproj/` and writes translations into `Resources/es.lproj/`, `Resources/ja.lproj/`, and `Resources/ar.lproj/`.
+
+Only identity `transformationFormat` (`"DOT_STRINGS"`) is supported. (See [Files](/docs/cli/v12/reference/config#files)).
+
+## File encoding [#encoding]
+
+The CLI detects UTF-8 (with or without BOM), UTF-16 LE/BE, and UTF-32 LE/BE byte order marks when reading `.strings` files. It uploads decoded UTF-8 text and restores the source file's original encoding and BOM when writing each translated file. Files without a BOM are read and written as UTF-8.
+
+- If the source file was moved or deleted after upload, the CLI falls back to the existing translated output file's encoding when available, and otherwise UTF-8.
+- Files with a UTF-16 or UTF-32 BOM whose byte length is invalid (for example, an odd byte count for UTF-16) are skipped with a warning rather than aborting the entire run.
+
+## Output behavior [#output]
+
+- When a translated table has no entries, the CLI writes an empty property-list dictionary rather than a zero-byte file so Apple Foundation can load it cleanly.
+- Empty source files are skipped with a warning.
+
+## Multiple tables per locale [#tables]
+
+Most Apple apps include multiple `.strings` tables per locale, such as:
+
+- `Localizable.strings` — interface strings loaded with `NSLocalizedString`.
+- `InfoPlist.strings` — system-facing values from `Info.plist`, such as `CFBundleDisplayName` and permission usage descriptions.
+
+Match every table in a locale directory with a glob:
+
+```json title="gt.config.json"
+{
+  "files": {
+    "dotStrings": {
+      "include": ["Resources/[locale].lproj/*.strings"]
+    }
+  }
+}
+```
+
+## Plurals [#plurals]
+
+A `.strings` entry holds a single string per key and cannot express plural forms. Apple stores plural rules in a companion `.stringsdict` file in the same `.lproj` directory, configured under `files.dotStringsdict`. (See [`.stringsdict`](/docs/cli/v12/reference/formats/dot-stringsdict-files)).

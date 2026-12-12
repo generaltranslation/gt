@@ -1,0 +1,76 @@
+---
+title: "useLocales"
+description: Returns the list of all BCP 47 locale codes configured for your application. API reference for useLocales.
+---
+
+`useLocales` returns the array of configured BCP 47 locale codes for your application, including your `defaultLocale` and all configured target `locales`.
+
+`useLocales` is exported from `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native`, and works in both Client Components and React Server Components.
+
+## Reference [#reference]
+
+```ts
+const locales: readonly string[] = useLocales();
+```
+
+`useLocales` takes no parameters.
+
+### Return value
+
+**Type** `readonly string[]` (`string[]` in `gt-react` Server Components)
+
+All configured BCP 47 locale codes from your GT configuration (including `defaultLocale`).
+
+## Examples [#examples]
+
+### Rendering alternate-language `<link>` tags or footer links
+
+```tsx title="src/FooterLocales.tsx"
+import { useLocale, useLocales, useLocaleProperties, useSetLocale } from 'gt-react';
+
+function LocaleLink({
+  code,
+  active,
+  onSelect,
+}: {
+  code: string;
+  active: boolean;
+  onSelect: (locale: string) => void;
+}) {
+  const { nativeNameWithRegionCode } = useLocaleProperties(code);
+  return (
+    <button
+      type="button"
+      disabled={active}
+      onClick={() => onSelect(code)}
+    >
+      {nativeNameWithRegionCode}
+    </button>
+  );
+}
+
+export function FooterLocales() {
+  const activeLocale = useLocale();
+  const locales = useLocales();
+  const setLocale = useSetLocale();
+
+  return (
+    <nav aria-label="Available languages">
+      {locales.map((code) => (
+        <LocaleLink
+          key={code}
+          code={code}
+          active={code === activeLocale}
+          onSelect={setLocale}
+        />
+      ))}
+    </nav>
+  );
+}
+```
+
+## Behavior [#behavior]
+
+- **Includes `defaultLocale`:** Even if your config only lists target languages under `locales`, `useLocales` returns the full set including `defaultLocale`.
+- **Requires initialization:** Calling `useLocales` before GT is initialized throws a diagnostic error.
+- **Unsorted raw list:** `useLocales` returns the configured locales without sorting. If you want an alphabetically sorted list paired with `getLocaleProperties` and `setLocale`, use [`useLocaleSelector`](/docs/react/v12/reference/hooks/use-locale-selector) or [`<LocaleSelector>`](/docs/react/v12/reference/components/locale-selector).

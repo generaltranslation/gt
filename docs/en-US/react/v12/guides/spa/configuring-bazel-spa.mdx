@@ -1,0 +1,228 @@
+---
+
+title: Configuring a Bazel SPA
+description: How to configure gt-react and bundled translation catalogs in a Bazel single-page React build.
+related:
+  links:
+    - /docs/react/v12/guides/spa/internationalizing-react-spa
+    - /docs/react/v12/guides/developing-spa-translations
+    - /docs/react/v12/guides/spa/configuring-esbuild-spa
+    - /docs/react/v12/guides/spa/configuring-webpack-spa
+
+---
+
+Wire `gt-react/spa` into your existing Bazel browser target so translation files are declared hermetically as build inputs and loaded before React mounts. This guide preserves your repository's existing Bazel rule and bundler pipeline.
+
+*Note: To switch locales in place without reloading the page using `<GTProvider>` instead of `initializeGTSPA`, follow the [provider setup](/docs/react/v12/guides/configuring#provider).*
+
+## Set up the runtime and Bazel target [#setup]
+
+`@generaltranslation/compiler` does not ship a dedicated Bazel rule. Without the compiler plugin, `gt-react` computes message hashes at runtime in the browser, so your existing Bazel bundler target does not need to be replaced.
+
+### 1. Install the packages
+
+Add `gt-react@samsara` as a runtime dependency and `gt@samsara` as a development dependency, then update your Bazel lockfile or npm translation repository so `:node_modules/gt-react` is available to build targets:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install gt-react@samsara
+    npm install --save-dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn add gt-react@samsara
+    yarn add --dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun add gt-react@samsara
+    bun add --dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm add gt-react@samsara
+    pnpm add --save-dev gt@samsara
+    ```
+  </Tab>
+</Tabs>
+
+### 2. Add `gt.config.json`
+
+Create `gt.config.json` at the workspace or package root. `defaultLocale` is required — `initializeGTSPA` throws if it is omitted. Preserve any existing `defaultLocale` and `locales` already configured in your project:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"]
+}
+```
+
+When omitted, the CLI scans `src`, `app`, `pages`, and `components` for `.js`, `.jsx`, `.ts`, and `.tsx` files. Add a `src` array if your application lives under a Bazel package path such as `apps/web/src`:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "src": ["apps/web/src/**/*.{js,jsx,ts,tsx}"]
+}
+```
+
+### 3. Update `BUILD.bazel`
+
+Locate the Bazel target that builds your browser bundle and preserve its existing rule, dependencies, source declarations, and build options:
+
+- Add the installed `gt-react` npm target (such as `:node_modules/gt-react`, or `//:node_modules/gt-react` from a child package) to `deps` on the target that imports `gt-react` (if a first-party `js_library` imports it, declare `gt-react` on that library target).
+- Ensure `gt.config.json` (or `//:gt.config.json`) is included in `srcs` or `data`.
+- Change `entry_point` from your existing React entry (such as `src/main.tsx`) to the new bootstrap module (`src/index.ts`), and do not keep the original entry as a second browser entry.
+- Define `process.env.NODE_ENV` as `'production'` in production bundle targets so `initializeGTSPA` takes the synchronous snapshot path.
+
+For a root-package target using Aspect's `esbuild` rule (plain JavaScript projects can use `.js`/`.jsx` extensions identically):
+
+```python title="BUILD.bazel"
+load("@aspect_rules_esbuild//esbuild:defs.bzl", "esbuild")
+
+esbuild(
+    name = "app",
+    srcs = glob(["src/**"]) + ["gt.config.json"],
+    deps = [
+        ":node_modules/react",
+        ":node_modules/react-dom",
+        ":node_modules/gt-react",
+    ],
+    define = {
+        "process.env.NODE_ENV": "'production'",
+    },
+    entry_point = "src/index.ts",
+    format = "esm",
+    output = "app.js",
+)
+```
+
+### 4. Bootstrap before rendering
+
+Create `src/index.ts` next to `src/main.tsx`. Use an `async function bootstrap()` wrapper unless your existing Bazel bundle target already enables top-level `await` — do not change your bundle output format solely to enable top-level `await`:
+
+```ts title="src/index.ts"
+import { initializeGTSPA } from 'gt-react/spa';
+import gtConfig from '../gt.config.json';
+
+async function bootstrap() {
+  await initializeGTSPA(gtConfig);
+  await import('./main'); // render the app only after GT is ready
+}
+
+void bootstrap();
+```
+
+Run your repository's existing Bazel build or test target (for example, `bazel build //:app`) to verify that the bootstrap entry resolves cleanly.
+
+## Load translations with static imports [#translations]
+
+Without a `loadTranslations` callback, `initializeGTSPA` loads translations from the General Translation CDN when `projectId` is set (or from a custom `cacheUrl`; pass `cacheUrl: null` to disable remote loading without a warning).
+
+For hermetic Bazel builds that ship translations inside the bundle with no runtime network calls, `projectId`, or API key, store locale JSON files in `src/_gt/` and import each locale explicitly.
+
+### 1. Set the output path
+
+Add `files.gt.output` to `gt.config.json` while keeping your project's configured `defaultLocale` and `locales`:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "files": {
+    "gt": {
+      "output": "src/_gt/[locale].json"
+    }
+  }
+}
+```
+
+### 2. Create locale stubs and declare inputs
+
+Create an empty JSON file for each target locale in `gt.config.json` (excluding `defaultLocale`) so Bazel and the bundler resolve every import before translations are generated:
+
+<Files>
+  <Folder name="src">
+    <Folder name="_gt">
+      <File name="es.json" />
+      <File name="fr.json" />
+    </Folder>
+  </Folder>
+</Files>
+
+```json title="src/_gt/es.json"
+{}
+```
+
+```json title="src/_gt/fr.json"
+{}
+```
+
+Confirm the owning Bazel target declares these JSON files as inputs. An existing `glob(["src/**"])` includes them automatically; otherwise list them in `srcs` or `data` according to your rule.
+
+### 3. Add a static `loadTranslations` map
+
+List every configured target locale explicitly in `src/loadTranslations.ts` with a literal `import(...)` path so Bazel and the underlying bundler discover every translation file deterministically at build time:
+
+```ts title="src/loadTranslations.ts"
+const translationLoaders = {
+  es: () => import('./_gt/es.json'),
+  fr: () => import('./_gt/fr.json'),
+};
+
+export default async function loadTranslations(locale: string) {
+  const loader =
+    translationLoaders[locale as keyof typeof translationLoaders];
+  if (!loader) {
+    console.warn(`No translations found for locale "${locale}"`);
+    return {};
+  }
+
+  const translations = await loader();
+  return translations.default;
+}
+```
+
+Whenever you add or remove a locale in `gt.config.json`, update `translationLoaders` and your Bazel inputs to match.
+
+### 4. Pass the loader to `initializeGTSPA`
+
+Update `src/index.ts`, keeping the async `bootstrap()` wrapper and dynamic entry import:
+
+```ts title="src/index.ts"
+import { initializeGTSPA } from 'gt-react/spa';
+import gtConfig from '../gt.config.json';
+import loadTranslations from './loadTranslations';
+
+async function bootstrap() {
+  await initializeGTSPA({ ...gtConfig, loadTranslations });
+  await import('./main');
+}
+
+void bootstrap();
+```
+
+Populate `src/_gt/*.json` using either workflow:
+
+- **Translate with General Translation:** sign in with `npx gt login` and run `npx gt translate` (see the [CLI Quickstart](/docs/cli/v12/quickstart)), or connect [Locadex](/docs/platform/locadex/quickstart).
+- **Translate locally without an account:** run `npx gt generate` to extract source JSON templates into `src/_gt/`, edit the translated text values while preserving hash keys, and verify in CI with `npx gt generate --check`.
+
+<Callout type="warn">
+  **Upgrading from v11 inline translations?** Run `npx gt migrate` before `npx gt translate` or `npx gt stage` — or run `npx gt migrate --local` before `npx gt generate` for local-only projects.
+</Callout>
+
+Re-run your Bazel build or test target after adding bundled translations to confirm all locale files are included in the sandbox.
+
+## Development and production builds [#dev-vs-prod]
+
+Bazel builds do not use compiler-powered HMR translation hot reload. Keep translations committed under `src/_gt/*.json`, regenerate them with `npx gt translate` (or `npx gt generate`) when source copy changes, and define `process.env.NODE_ENV` as `'production'` in production Bazel targets so `initializeGTSPA` uses the synchronous snapshot loader.
+
+Continue to [Internationalizing a React SPA](/docs/react/v12/guides/spa/internationalizing-react-spa) to mark JSX and strings for translation, or see [Developing with SPA translations](/docs/react/v12/guides/developing-spa-translations) for details on development vs. production translation loading.

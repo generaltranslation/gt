@@ -1,0 +1,125 @@
+---
+
+title: getLocaleProperties
+description: Get display names, native names, language, region, script, and emoji metadata for a locale code. API reference for getLocaleProperties.
+
+---
+
+Returns linguistic and display metadata (names in the default language and native language, language/region/script subtags, maximized and minimized tags, and region emoji) for a given locale or the currently active locale.
+
+## Overview [#overview]
+
+Use `getLocaleProperties()` to render human-readable locale labels in a language selector, settings screen, or CLI output without maintaining a manual lookup table.
+
+```ts title="src/locale-info.ts"
+import { getLocaleProperties, initializeGT } from 'gt-i18n';
+
+await initializeGT({
+  defaultLocale: 'en-US',
+  locales: ['en-US', 'de-AT', 'ja-JP'],
+});
+
+const props = getLocaleProperties('de-AT');
+console.log(props.name); // "Austrian German"
+console.log(props.nativeName); // "Österreichisches Deutsch"
+console.log(props.regionCode); // "AT"
+console.log(props.emoji); // "🇦🇹"
+```
+
+Signature:
+
+```ts
+declare function getLocaleProperties(locale?: string): LocaleProperties;
+```
+
+## How it works [#how-it-works]
+
+- **Defaults to active locale:** when `locale` is omitted, `getLocaleProperties()` inspects [`getLocale`](/docs/i18n/v12/reference/functions/get-locale).
+- **Display names use `defaultLocale`:** non-native fields (`name`, `languageName`, `regionName`, `scriptName`, and so on) are formatted in your configured [`defaultLocale`](/docs/i18n/v12/reference/config#default-locale); `native*` fields are formatted in the target locale itself.
+- **Applies `customMapping`:** if `locale` matches an entry in [`customMapping`](/docs/i18n/v12/reference/config#custom-mapping), `getLocaleProperties()` resolves any canonical `code` and applies any custom `name`, `nativeName`, or `emoji` overrides you configured.
+- **Powered by `Intl`:** subtag parsing and display names are computed synchronously using standard `Intl.Locale` and `Intl.DisplayNames` APIs.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`locale`](#locale) | Locale code or custom alias to inspect. | `string` | Yes | `getLocale()` |
+
+### `locale`
+
+**Type** `string` · **Optional** · **Default** `getLocale()`
+
+A BCP 47 locale tag (such as `'de-AT'` or `'zh-Hans-CN'`) or a custom locale alias defined in [`customMapping`](/docs/i18n/v12/reference/config#custom-mapping). Omit it to inspect the active locale.
+
+## Returns [#returns]
+
+**Type** `LocaleProperties`
+
+An object with the following `string` properties:
+
+| Property | Description | Example (`'de-AT'`, default `'en-US'`) |
+| --- | --- | --- |
+| `code` | Full locale code. | `'de-AT'` |
+| `name` | Locale name in `defaultLocale`. | `'Austrian German'` |
+| `nativeName` | Locale name in the locale's own language. | `'Österreichisches Deutsch'` |
+| `languageCode` | Base language subtag. | `'de'` |
+| `languageName` | Base language name in `defaultLocale`. | `'German'` |
+| `nativeLanguageName` | Base language name in the native language. | `'Deutsch'` |
+| `nameWithRegionCode` | Language name with region code in `defaultLocale`. | `'German (AT)'` |
+| `nativeNameWithRegionCode` | Language name with region code in the native language. | `'Deutsch (AT)'` |
+| `regionCode` | Region subtag (inferred via maximization if absent). | `'AT'` |
+| `regionName` | Region name in `defaultLocale`. | `'Austria'` |
+| `nativeRegionName` | Region name in the native language. | `'Österreich'` |
+| `scriptCode` | Script subtag (inferred via maximization if absent). | `'Latn'` |
+| `scriptName` | Script name in `defaultLocale`. | `'Latin'` |
+| `nativeScriptName` | Script name in the native language. | `'Lateinisch'` |
+| `maximizedCode` | Maximized BCP 47 tag including likely script and region. | `'de-Latn-AT'` |
+| `maximizedName` | Maximized locale name in `defaultLocale`. | `'Austrian German (Latin)'` |
+| `nativeMaximizedName` | Maximized locale name in the native language. | `'Österreichisches Deutsch (Lateinisch)'` |
+| `minimizedCode` | Minimized BCP 47 tag omitting default script/region. | `'de-AT'` |
+| `minimizedName` | Minimized locale name in `defaultLocale`. | `'Austrian German'` |
+| `nativeMinimizedName` | Minimized locale name in the native language. | `'Österreichisches Deutsch'` |
+| `emoji` | Flag emoji for the locale's region, or `''` when none applies. | `'🇦🇹'` |
+
+## Examples [#examples]
+
+### Rendering a formatted locale list
+
+```ts title="src/language-menu.ts"
+import { getLocaleProperties, getLocales } from 'gt-i18n';
+
+export function formatLanguageMenu(): string[] {
+  return getLocales().map((locale) => {
+    const { emoji, nativeName, name } = getLocaleProperties(locale);
+    return `${emoji} ${nativeName} (${name})`.trim();
+  });
+}
+```
+
+### Custom locale alias metadata
+
+```ts title="src/custom-alias.ts"
+import { getLocaleProperties, initializeGT } from 'gt-i18n';
+
+await initializeGT({
+  defaultLocale: 'en-US',
+  locales: ['en-US', 'brand-fr'],
+  customMapping: {
+    'brand-fr': {
+      code: 'fr-FR',
+      name: 'Brand French',
+      nativeName: 'Français (Marque)',
+    },
+  },
+});
+
+const props = getLocaleProperties('brand-fr');
+console.log(props.nativeName); // "Français (Marque)"
+console.log(props.regionCode); // "FR"
+```
+
+## Errors and edge cases [#errors]
+
+- **Called before initialization:** throws an error if called before [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt).
+- **Unrecognized locale strings:** if the runtime `Intl` implementation cannot parse a string as a valid BCP 47 tag, `getLocaleProperties()` falls back gracefully using the input string as the code/name and empty strings for unavailable fields rather than throwing.
+- **Exact display strings vary by runtime ICU data:** `Intl.DisplayNames` output depends on the host JavaScript engine's ICU version (Node.js, browser, or edge runtime).

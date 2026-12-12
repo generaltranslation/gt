@@ -1,0 +1,93 @@
+---
+
+title: "<Num>"
+description: Format numbers, percentages, and units for the active locale inside or outside <T>. API reference for the <Num> component.
+
+---
+
+`<Num>` formats a `number` or `bigint` using `Intl.NumberFormat` for the active locale. Inside [`<T>`](/docs/svelte/v12/reference/components/t), it acts as a typed numeric variable placeholder; outside [`<T>`](/docs/svelte/v12/reference/components/t), it formats standalone numbers reactively.
+
+## Overview [#overview]
+
+```svelte title="src/lib/Stats.svelte"
+<script lang="ts">
+  import { T, Num } from 'gt-svelte';
+
+  let { count, ratio }: { count: number; ratio: number } = $props();
+</script>
+
+<p><T>Processed <Num value={count} /> items</T></p>
+<p><Num value={ratio} options={{ style: 'percent', maximumFractionDigits: 1 }} /></p>
+```
+
+| Prop | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`value`](#value) | Numeric value to format. | `number \| bigint \| null \| undefined` | Yes | — |
+| [`children`](#children) | Single `{expression}` child shorthand rewritten to `value` by [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess). | `Snippet` | Yes | — |
+| [`options`](#options) | `Intl.NumberFormat` formatting options. | `Intl.NumberFormatOptions` | Yes | `{}` |
+| [`name`](#name) | Static placeholder name shown to translators inside [`<T>`](/docs/svelte/v12/reference/components/t). | `string` | Yes | — |
+
+## How it works [#how-it-works]
+
+- **Locale selection.** Formats using the active locale from [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider), resolving custom aliases configured in [`customMapping`](/docs/svelte/v12/reference/types/gt-svelte-config#custommapping). When rendered inside a [`<T>`](/docs/svelte/v12/reference/components/t) that fell back to untranslated source copy, `<Num>` formats in `defaultLocale` to match the surrounding text.
+- **Child-expression shorthand.** When [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess) is enabled, `<Num>{count}</Num>` is rewritten at build time to `<Num value={count}></Num>` (both inside and outside [`<T>`](/docs/svelte/v12/reference/components/t)). Passing both `value` and children, or passing anything other than a single `{expression}` child, raises a preprocessor error.
+- **Nullish values.** When `value` is `null` or `undefined`, `<Num>` renders an empty string.
+
+## Props [#props]
+
+### `value`
+
+**Type** `number | bigint | null | undefined` · **Optional**
+
+The number to format. Renders nothing when `null` or `undefined`.
+
+### `children`
+
+**Type** `Snippet` · **Optional**
+
+Alternative shorthand for `value` accepting a single `{expression}` child (`<Num>{count}</Num>`). Requires [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess); without the preprocessor, pass `value` directly.
+
+### `options`
+
+**Type** `Intl.NumberFormatOptions` · **Optional** · **Default** `{}`
+
+Standard [`Intl.NumberFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/NumberFormat/NumberFormat) options passed to the formatter. Commonly used fields include:
+
+| Field | Common values | Purpose |
+| --- | --- | --- |
+| `style` | `'decimal'` (default), `'percent'`, `'unit'`, `'currency'` | Formatting style. Prefer [`<Currency>`](/docs/svelte/v12/reference/components/currency) for currencies. |
+| `notation` | `'standard'` (default), `'compact'`, `'scientific'`, `'engineering'` | Compact notation such as `1.2K` or scientific notation. |
+| `compactDisplay` | `'short'` (default), `'long'` | Display length when `notation: 'compact'`. |
+| `unit` | `'kilometer'`, `'kilogram'`, `'megabyte'`, `'hour'`, etc. | Unit identifier required when `style: 'unit'`. |
+| `unitDisplay` | `'short'` (default), `'long'`, `'narrow'` | Display width for `style: 'unit'`. |
+| `minimumFractionDigits` / `maximumFractionDigits` | `0`–`20` | Minimum and maximum decimal digits. |
+| `minimumSignificantDigits` / `maximumSignificantDigits` | `1`–`21` | Significant digit precision. |
+| `useGrouping` | `'auto'`, `'always'`, `'min2'`, `false` | Controls thousands separators. |
+| `signDisplay` | `'auto'` (default), `'always'`, `'exceptZero'`, `'never'` | Controls `+` / `-` sign display. |
+
+### `name`
+
+**Type** `string` · **Optional**
+
+Static string name shown to translators when `<Num>` appears inside [`<T>`](/docs/svelte/v12/reference/components/t). Must be a static string literal inside [`<T>`](/docs/svelte/v12/reference/components/t).
+
+## Examples [#examples]
+
+```svelte title="src/lib/Metric.svelte"
+<script lang="ts">
+  import { T, Num } from 'gt-svelte';
+
+  let { downloads = 12450, distanceKm = 42.5 } = $props();
+</script>
+
+<p>
+  <T>
+    <Num name="downloads" value={downloads} options={{ notation: 'compact' }} /> downloads
+  </T>
+</p>
+<p>
+  <Num value={distanceKm} options={{ style: 'unit', unit: 'kilometer', maximumFractionDigits: 1 }} />
+</p>
+```
+
+Output in `en`: `12K downloads` and `42.5 km`. Output in `fr`: `12 k` and `42,5 km`.

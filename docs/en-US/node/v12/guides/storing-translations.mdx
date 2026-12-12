@@ -1,0 +1,122 @@
+---
+
+title: Storing translations
+description: How to store and load translation catalogs from local files, the General Translation CDN, or a custom endpoint in gt-node.
+related:
+  links:
+    - /docs/node/v12/guides/configuring
+    - /docs/node/v12/guides/translating-strings
+    - /docs/node/v12/guides/translating-at-runtime
+    - /docs/node/v12/guides/detecting-locale
+
+---
+
+In `gt-node`, **where translations are stored** and **who translates them** are independent choices. You can generate translations with General Translation (`npx gt translate`) or author them yourself (`npx gt generate`), and serve those JSON catalogs either from local files shipped with your server, from the General Translation CDN, or from your own host.
+
+## Separate storage from translation [#storage-vs-translator]
+
+Choose one workflow for creating translations and one delivery strategy for loading them at runtime:
+
+- **Who translates:**
+  - **General Translation (`npx gt translate`):** extracts tagged templates from your source files, translates them through the platform, and either writes local JSON files (`files.gt.output`) or publishes them to the CDN. Requires `GT_PROJECT_ID` and authentication (`gt login` locally or `GT_API_KEY` in CI).
+  - **Self-managed without an account (`npx gt generate`):** extracts tagged templates and writes source-language JSON catalogs to your local `files.gt.output` path with no account, login, or API keys. Your team or external translators edit those JSON files directly, preserving top-level hash keys and placeholder arrays.
+- **Where catalogs are stored at runtime:**
+  - **Local files or custom storage:** configure [`loadTranslations`](/docs/node/v12/reference/config#load-translations) in [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt).
+  - **General Translation CDN:** omit `loadTranslations` and provide [`projectId`](/docs/node/v12/reference/config#project-id) (or `GT_PROJECT_ID`).
+  - **Custom CDN or static host:** set [`cacheUrl`](/docs/node/v12/reference/config#cache-url) alongside `projectId`.
+
+<Callout type="warn">
+  **Upgrading from v11 inline translations?** Run `npx gt migrate` before running `gt translate` or `gt stage`. Run `npx gt migrate --local` before `gt generate` only if you manage local translation files without the General Translation platform.
+</Callout>
+
+## Store and load local translation files [#local]
+
+Shipping JSON catalogs alongside your server removes the runtime CDN dependency and ensures startup never depends on an external network request, at the cost of redeploying when translations change.
+
+### 1. Configure `files.gt.output` in `gt.config.json`
+
+Set `files.gt.output` with a `[locale]` placeholder so the CLI writes one JSON file per locale:
+
+```json title="gt.config.json"
+{
+  "$schema": "./node_modules/gt-node/config-schema.json",
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "files": {
+    "gt": {
+      "output": "public/_gt/[locale].json"
+    }
+  }
+}
+```
+
+### 2. Generate or translate the files
+
+Run `npx gt translate` to produce translated catalogs with General Translation, or `npx gt generate` to produce source-language templates to translate yourself:
+
+```bash
+npx gt translate
+```
+
+Add `npx gt translate` to your CI or release build step, or commit `public/_gt/` to version control so production deployments require no build-time API key. If you edit files manually with `gt generate`, run `npx gt generate --check` in CI to fail builds when source messages are out of sync with your JSON files.
+
+### 3. Pass `loadTranslations` to `initializeGT`
+
+Provide a [`TranslationsLoader`](/docs/node/v12/reference/types/translations-loader) callback that reads each locale file. Set [`cacheExpiryTime`](/docs/node/v12/reference/config#cache-expiry) to `null` for static files shipped with the deployment so each locale is read from disk once per process:
+
+```ts title="src/i18n.ts"
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { initializeGT } from 'gt-node';
+
+initializeGT({
+  defaultLocale: 'en',
+  locales: ['en', 'es', 'fr'],
+  cacheExpiryTime: null,
+  loadTranslations: async (locale) => {
+    try {
+      const filePath = path.join(
+        process.cwd(),
+        'public',
+        '_gt',
+        `${locale}.json`
+      );
+      return JSON.parse(await readFile(filePath, 'utf8'));
+    } catch {
+      return {};
+    }
+  },
+});
+```
+
+When `loadTranslations` is set, `gt-node` does not contact the General Translation CDN. You can also load catalogs from S3, Redis, or a database inside `loadTranslations` and keep a positive `cacheExpiryTime` (such as `60000` ms) so updates roll out without restarting the server.
+
+## Load from the General Translation CDN [#cdn]
+
+To publish translation updates without redeploying your Node.js server, omit `loadTranslations` and configure [`projectId`](/docs/node/v12/reference/config#project-id) (directly or via `GT_PROJECT_ID`):
+
+```ts title="src/i18n.ts"
+import { initializeGT } from 'gt-node';
+
+initializeGT({
+  defaultLocale: 'en',
+  locales: ['en', 'es', 'fr'],
+  // Reads GT_PROJECT_ID from process.env; reloads each locale every 60 seconds.
+  cacheExpiryTime: 60_000,
+});
+```
+
+- By default, `gt-node` fetches `${cacheUrl}/${projectId}/${standardizedLocale}` from the General Translation CDN (`https://cdn.gtx.dev`) and caches each locale for `60000` ms (60 seconds).
+- Any `customMapping` alias is resolved to its canonical locale code before requesting the CDN URL.
+- In-flight requests are protected from mid-request cache expiry because [`getGT`](/docs/node/v12/reference/functions/get-gt) and [`getMessages`](/docs/node/v12/reference/functions/get-messages) hold a snapshot of the loaded catalog for that request.
+
+## Use a custom CDN or disable catalog loading [#custom-or-disabled]
+
+- **Custom CDN:** pass [`cacheUrl`](/docs/node/v12/reference/config#cache-url) alongside `projectId` to serve catalogs from your own host using the `${cacheUrl}/${projectId}/${locale}` URL pattern.
+- **Disable catalog loading:** set `cacheUrl: null` without `loadTranslations` to disable all catalog fetches without logging a missing-loader warning (for example, when using `gt-node` only for [`tx`](/docs/node/v12/reference/functions/tx) runtime translation or source-locale formatting).
+
+## Handle missing catalogs and entries [#missing]
+
+- When a catalog entry is missing for a message, `gt-node` renders the source message formatted with the provided values instead of throwing, so requests always succeed.
+- When a catalog entry fails to format in production, `gt-node` logs a warning once per message and locale and falls back to the source message.
+- If `loadTranslations` rejects or a CDN fetch fails, `gt-node` throws in development (`NODE_ENV === 'development'`) and logs an error and renders source messages in production.

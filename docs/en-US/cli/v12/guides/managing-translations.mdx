@@ -1,0 +1,124 @@
+---
+
+title: Managing translations
+description: How to review, sync local edits, resolve Git conflicts, and manage asynchronous translation workflows with the CLI.
+related:
+  links:
+    - /docs/cli/v12/guides/configuring
+    - /docs/cli/v12/guides/generating-translations
+    - /docs/cli/v12/guides/continuous-translation
+    - /docs/cli/v12/guides/branching
+
+---
+
+Beyond single-command translation with `gt translate`, the CLI provides dedicated workflows for human review gating, syncing manual edits back to the platform, resolving Git merge conflicts on generated files, and running asynchronous file pipelines.
+
+All platform commands in this guide require a project ID and either a saved `gt login` session or an explicit `GT_API_KEY`. (See [Set up credentials safely](/docs/cli/v12/guides/configuring#credentials).)
+
+## Gate translations for human review [#review-gating]
+
+When translations require human sign-off before shipping, combine `requiresReview` in your configuration or source code with `gt stage` and `gt download`. Translation approval gating requires the **Enterprise** plan.
+
+### Turn off auto-approve in the Dashboard
+
+Open **Project > Settings** in the Dashboard and turn off **Auto approve translations**. (See [Project settings](/docs/platform/dashboard/reference/project-settings#review).)
+
+If any uploaded content has `requiresReview` enabled while **Auto approve translations** is still turned on, `gt translate`, `gt stage`, and `gt enqueue` print a warning because the review gate has no effect until auto-approve is disabled.
+
+### Configure `requiresReview`
+
+You can require review at three levels of granularity, from broadest to most specific:
+
+1. **Project-wide in `gt.config.json`** — set `"requiresReview": true` at the top level (defaults to `false`).
+2. **Per file type in `gt.config.json`** — set a boolean or an `{ include, exclude }` filter on a file type (`exclude` takes precedence over `include`):
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en-US",
+  "locales": ["es", "fr"],
+  "requiresReview": false,
+  "files": {
+    "mdx": {
+      "include": ["content/[locale]/**/*.mdx"],
+      "requiresReview": {
+        "include": ["content/[locale]/legal/**/*.mdx"],
+        "exclude": ["content/[locale]/legal/drafts/**/*.mdx"]
+      }
+    }
+  }
+}
+```
+
+3. **Per inline message in source code** — pass a boolean literal `requiresReview` prop on `<T>` or option on `t`:
+
+```tsx title="src/components/LegalBanner.tsx"
+import { T, useGT } from 'gt-next';
+
+export function LegalBanner() {
+  const t = useGT();
+  const label = t({ requiresReview: true })`Accept terms`;
+
+  return (
+    <section>
+      <T requiresReview>
+        <p>By continuing, you agree to the updated Terms of Service.</p>
+      </T>
+      <button type="button">{label}</button>
+    </section>
+  );
+}
+```
+
+`requiresReview` on `<T>` and `t` must be a boolean literal (`requiresReview`, `requiresReview={true}`, or `requiresReview={false}`). Dynamic expressions or strings such as `requiresReview="false"` are rejected during extraction because the review policy is part of the message hash.
+
+### Stage and download approved translations
+
+Run `gt stage` to enqueue review-gated content without downloading unapproved outputs:
+
+```bash
+npx gt@samsara stage
+```
+
+`gt stage` sets `stageTranslations: true` in `gt.config.json` and records staged versions in `gt-lock.json`. Once reviewers approve translations in the Dashboard, run `npx gt@samsara download` to pull the approved files. While `stageTranslations` is `true`, `gt translate` also downloads only previously staged versions.
+
+## Sync local edits with `gt save-local` [#save-local]
+
+When translators edit downloaded translation files locally, upload those edits back to the platform with `gt save-local`:
+
+```bash
+npx gt@samsara save-local
+```
+
+`gt save-local` compares your local files against the last downloaded versions in `gt-lock.json`, submits only the changed diffs, and does not enqueue new translations.
+
+- Pass `--publish` to publish saved local edits directly to the CDN.
+- To run this sync automatically before `gt translate` or `gt stage` enqueues new translations, pass `--save-local` or set `"options": { "saveLocal": true }` in `gt.config.json` (defaults to `false`).
+- For Apple `.strings` and `.stringsdict`, Android `strings.xml`, and .NET `.resx` and `.resw` files, the platform validates and saves the full edited document. For `.xcstrings` catalogs, the CLI tracks and submits each locale independently inside the shared file.
+
+## Resolve Git merge conflicts [#git-merge-drivers]
+
+When multiple branches modify `gt-lock.json` or local GT JSON translation files, Git's default line-based merge can report avoidable conflicts. Configure the CLI's built-in Git merge drivers once per repository with `gt git setup`:
+
+```bash
+npx gt@samsara git setup
+```
+
+`gt git setup` performs two updates:
+
+1. Adds `merge=gt-lock` for `gt-lock.json` and `merge=gtjson` for your `files.gt.output` pattern in `.gitattributes` (commit `.gitattributes` so teammates inherit the rules).
+2. Registers the corresponding local merge driver commands in `.git/config` (each developer or CI runner runs `gt git setup` once to activate the drivers locally).
+
+Useful flags on `gt git setup`:
+
+- `--dry-run` — print the `.gitattributes` lines and `git config` commands without modifying files.
+- `--omit-config-ids` — set `"omitConfigIds": true` in `gt.config.json` and remove `_versionId` and `_branchId` so parallel branches do not conflict on those fields.
+- `--driver-command <command>` — customize how Git invokes `gt` (for example, `--driver-command "pnpm exec gt"`).
+
+The `gt-lock` merge driver requires a version 2 `gt-lock.json`. If your repository still has an older lockfile format, `gt git setup` warns that merges will fall back to normal Git conflicts until you regenerate `gt-lock.json` with `gt translate` or `gt stage`.
+
+## Handle asynchronous file workflows [#async-workflows]
+
+Some file workflows require decoupling submission from download:
+
+- **Lottie animations** — Lottie files undergo asynchronous layout processing, so `gt translate` cannot finish them in a single run. Run `npx gt@samsara stage`, then run `npx gt@samsara download` once locales finish processing. Incomplete locales stay staged in `gt-lock.json` until downloaded.
+- **Standalone file CI stages** — for JSON, Markdown, MDX, YAML, PO, and other standalone formats, you can run `gt upload`, `gt enqueue`, and `gt download` in separate jobs. (See [Splitting CI stages](/docs/cli/v12/guides/continuous-translation/splitting-ci-stages).)

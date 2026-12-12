@@ -1,0 +1,58 @@
+---
+
+title: getDefaultLocale
+description: Return the configured default locale for the application. API reference for getDefaultLocale.
+
+---
+
+Read the [`defaultLocale`](/docs/node/v12/reference/config#default-locale) configured in [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) synchronously from anywhere in your server after initialization.
+
+## Overview [#overview]
+
+```ts title="src/routes/meta.ts"
+import { getDefaultLocale } from 'gt-node';
+
+export function getAppLocaleInfo() {
+  return {
+    defaultLocale: getDefaultLocale(),
+  };
+}
+```
+
+Signature:
+
+```ts
+function getDefaultLocale(): string
+```
+
+## How it works [#how-it-works]
+
+- Reads the [`defaultLocale`](/docs/node/v12/reference/config#default-locale) stored when [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) ran.
+- Safe to call both inside and outside a [`withGT`](/docs/node/v12/reference/functions/with-gt) scope, making it suitable for startup checks, background workers, and fallback links.
+
+## Parameters [#parameters]
+
+`getDefaultLocale` takes no parameters.
+
+## Returns [#returns]
+
+**Type:** `string`
+
+The configured [`defaultLocale`](/docs/node/v12/reference/config#default-locale) code (for example, `'en'` or `'en-US'`).
+
+## Examples [#examples]
+
+### Checking whether the current request uses the default locale
+
+```ts title="src/routes/banner.ts"
+import { getDefaultLocale, getLocale } from 'gt-node';
+
+export function isDefaultLocaleRequest(): boolean {
+  return getLocale() === getDefaultLocale();
+}
+```
+
+## Other notes [#other-notes]
+
+- Call [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) before calling `getDefaultLocale`; otherwise it throws an `Error`.
+- [`defaultLocale`](/docs/node/v12/reference/config#default-locale) is always included in the array returned by [`getLocales`](/docs/node/v12/reference/functions/get-locales), even if you did not list it in `locales`.

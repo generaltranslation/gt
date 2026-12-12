@@ -1,0 +1,80 @@
+---
+
+title: gtPreprocess
+description: Svelte markup preprocessor that prepares <T> blocks and variable child expressions at build time. API reference for gtPreprocess.
+
+---
+
+`gtPreprocess()` returns a Svelte `PreprocessorGroup` from the `gt-svelte/preprocess` entrypoint. Add it **last** in your `preprocess` array so it analyzes final Svelte markup after TypeScript and CSS preprocessors run.
+
+## Overview [#overview]
+
+```ts
+import { gtPreprocess } from 'gt-svelte/preprocess';
+
+function gtPreprocess(): PreprocessorGroup;
+```
+
+Add it to `vite.config.ts` on SvelteKit 3 or `svelte.config.js` on SvelteKit 2 and standalone Svelte + Vite apps:
+
+<Tabs items={['SvelteKit 3', 'SvelteKit 2']}>
+  <Tab value="SvelteKit 3">
+    ```ts title="vite.config.ts"
+    import adapter from '@sveltejs/adapter-auto';
+    import { sveltekit } from '@sveltejs/kit/vite';
+    import { gtPreprocess } from 'gt-svelte/preprocess';
+    import { defineConfig } from 'vite';
+
+    export default defineConfig({
+      plugins: [
+        sveltekit({
+          adapter: adapter(),
+          preprocess: [gtPreprocess()],
+        }),
+      ],
+    });
+    ```
+  </Tab>
+
+  <Tab value="SvelteKit 2">
+    ```js title="svelte.config.js"
+    import adapter from '@sveltejs/adapter-auto';
+    import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
+    import { gtPreprocess } from 'gt-svelte/preprocess';
+
+    /** @type {import('@sveltejs/kit').Config} */
+    export default {
+      preprocess: [vitePreprocess(), gtPreprocess()],
+      kit: { adapter: adapter() },
+    };
+    ```
+  </Tab>
+</Tabs>
+
+## How it works [#how-it-works]
+
+`gtPreprocess()` runs during Svelte's `markup` preprocessing stage and performs four tasks on any `.svelte` file that imports from `gt-svelte`:
+
+- **Precomputes `<T>` hashes and snippets.** Analyzes each [`<T>`](/docs/svelte/v12/reference/components/t) block, computes its content hash, and generates keyed `{#snippet}` declarations for nested elements, components, variable components, and branches so translations can reorder nodes without remounting DOM elements.
+- **Normalizes rendered whitespace.** Rewrites text inside [`<T>`](/docs/svelte/v12/reference/components/t) so source rendering and extracted catalog text agree across server, browser, and `preserveWhitespace` configurations.
+- **Rewrites variable child shorthand.** Transforms single `{expression}` children on [`<Num>`](/docs/svelte/v12/reference/components/num), [`<Currency>`](/docs/svelte/v12/reference/components/currency), [`<DateTime>`](/docs/svelte/v12/reference/components/datetime), and [`<RelativeTime>`](/docs/svelte/v12/reference/components/relative-time) (such as `<Num>{count}</Num>`) into `value={count}` props, both inside and outside [`<T>`](/docs/svelte/v12/reference/components/t).
+- **Skips non-GT files and preserves `<style>` blocks.** Files that do not import from `gt-svelte` return untouched with no AST parse overhead. Unprocessed `<style lang="scss">` blocks are preserved without parse errors if `gtPreprocess()` runs before a style preprocessor.
+
+### Source-mapped diagnostics
+
+When a [`<T>`](/docs/svelte/v12/reference/components/t), variable component, or branch component violates build-time rules (for example, raw `{name}` inside [`<T>`](/docs/svelte/v12/reference/components/t) or both `value` and children on [`<Num>`](/docs/svelte/v12/reference/components/num)), `gtPreprocess()` throws a Svelte compiler-compatible error with a code frame. Even if earlier preprocessors such as `vitePreprocess()` stripped TypeScript or expanded `<style>` blocks, `gtPreprocess()` maps the error location back to the original line and column in the source file (including files saved with a UTF-8 BOM).
+
+## Parameters [#parameters]
+
+`gtPreprocess()` takes no parameters.
+
+## Returns [#returns]
+
+**Type** `PreprocessorGroup` (from `svelte/compiler`)
+
+A Svelte preprocessor group named `'gt-svelte'` implementing the `markup` hook and returning transformed `{ code, map }` with high-resolution source maps.
+
+## Other notes [#other-notes]
+
+- Only `.svelte` components that import from `gt-svelte` (named, aliased, or namespace imports) are transformed.
+- Without `gtPreprocess()`, [`<T>`](/docs/svelte/v12/reference/components/t) logs a warning in development and renders only its untranslated source children, and `<Num>{count}</Num>` child shorthand renders nothing.

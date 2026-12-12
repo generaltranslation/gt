@@ -1,0 +1,105 @@
+---
+
+title: setupRouterGTIntegration
+description: Wire General Translation into a TanStack Router instance for SSR dehydration, client hydration, GTProvider wrapping, and locale URL rewrites. API reference for setupRouterGTIntegration.
+
+---
+
+`setupRouterGTIntegration` connects a TanStack Router instance to `gt-tanstack-start`. Call it once inside `getRouter()` before returning the router. Import it from `gt-tanstack-start`.
+
+## Overview [#overview]
+
+```tsx title="src/router.tsx"
+import { createRouter } from '@tanstack/react-router';
+import { setupRouterGTIntegration } from 'gt-tanstack-start';
+import { routeTree } from './routeTree.gen';
+
+export function getRouter() {
+  const router = createRouter({
+    routeTree,
+    scrollRestoration: true,
+  });
+
+  setupRouterGTIntegration({ router });
+  return router;
+}
+```
+
+```ts
+declare function setupRouterGTIntegration(options: SetupRouterGTIntegrationOptions): void;
+```
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`router`](#router) | The TanStack Router instance returned by `createRouter`. | `GTIntegrableRouter` | No | — |
+| [`localeRewrite`](#localerewrite) | Pass `false` to disable automatic locale URL prefix rewriting when `localeRouting` is enabled. | `false` | Yes | Automatic rewrite enabled when `localeRouting` is `true` |
+
+### `router`
+
+**Type** `GTIntegrableRouter` · **Required**
+
+The TanStack Router instance created by `createRouter()`. The type is structural (`options`, `update`, `history`, and optional `isShell`), so it works across compatible TanStack Router versions (`@tanstack/react-start` 1.159.0 or later). Calling `setupRouterGTIntegration` more than once on the same router instance is a no-op.
+
+### `localeRewrite`
+
+**Type** `false` · **Optional** · **Default** Automatic rewrite enabled when `localeRouting` is `true`
+
+Controls whether `setupRouterGTIntegration` installs TanStack Router's `rewrite` hooks when `"localeRouting": true` is set in `gt.config.json`.
+
+- **Omitted (default):** strips a leading configured locale segment on URL input and prepends the active non-default locale on URL output so route files and `<Link>` targets stay locale-free. Composes with any existing `router.options.rewrite` (GT's rewrite runs before the app's `input` rewrite and after the app's `output` rewrite).
+- **`false`:** leaves `router.options.rewrite` untouched so you can handle locale prefixes yourself with optional `{-$locale}` route parameters or a custom rewrite.
+
+## How it works [#how-it-works]
+
+### Server rendering
+
+1. Initializes `gt-tanstack-start` from the [`gtTanstackStart`](/docs/react/v12/tanstack-start/reference/vite-plugin) Vite plugin config.
+2. Composes `router.options.dehydrate` to resolve the request locale (via TanStack Start's `getRequest()`), load its translations snapshot, and attach `{ locale, translations }` under the `gt` key of the dehydrated payload.
+3. Composes `router.options.Wrap` to wrap the app in `GTProvider`, suspending if rendering begins before translations finish loading.
+4. When `router.isShell?.()` is `true` (prerendered SPA shell), marks the dehydrated `gt` payload with `shell: true`.
+
+### Client hydration
+
+1. Installs the locale URL rewrite immediately (before TanStack Router parses the initial location) when `localeRouting` is enabled and `localeRewrite` is not `false`.
+2. Composes `router.options.hydrate` to hydrate the server's `locale` and `translations` before invoking the app's own `hydrate` callback. In production builds, hydrated translations are stored in the global snapshot used by browser calls to [`getGT`](/docs/react/v12/tanstack-start/reference/functions/get-gt) and [`getMessages`](/docs/react/v12/tanstack-start/reference/functions/get-messages).
+3. For prerendered SPA shells (`dehydrated.gt.shell === true`), hydrates the shell without overwriting the visitor's locale cookie, replaces the browser URL with the visitor's locale pathname when `localeRewrite` is active, loads the visitor's translations, and remounts `GTProvider` in the visitor's locale.
+4. For client-only routes without dehydrated GT state (`ssr: false`), loads the browser locale's translations before rendering.
+5. On locale changes via `useSetLocale()` or `<LocaleSelector />`, navigates to the target locale URL (preserving query string and hash) when `localeRouting` is `true`, or reloads the current page when `localeRouting` is `false`.
+
+## Example [#example]
+
+Integrating a router while managing `{-$locale}` route segments manually:
+
+```tsx title="src/router.tsx"
+import { createRouter } from '@tanstack/react-router';
+import { setupRouterGTIntegration } from 'gt-tanstack-start';
+import { routeTree } from './routeTree.gen';
+
+export function getRouter() {
+  const router = createRouter({
+    routeTree,
+    scrollRestoration: true,
+  });
+
+  // Keep GT from rewriting URLs when routes already declare {-$locale}
+  setupRouterGTIntegration({
+    router,
+    localeRewrite: false,
+  });
+
+  return router;
+}
+```
+
+## Other notes [#other-notes]
+
+- **Reserved `gt` key in `dehydrate()`:** Because `setupRouterGTIntegration` writes its state to `dehydrated.gt`, your router's own `dehydrate()` function must not return a `gt` property.
+- **Reserved locale segments:** When automatic URL rewrites are enabled, do not define routes whose first path segment matches a configured locale code.
+- **Vite plugin required:** [`gtTanstackStart`](/docs/react/v12/tanstack-start/reference/vite-plugin) must be registered in `vite.config.ts`; otherwise rendering throws an initialization error.
+- **Version history:**
+
+| Version | Changes |
+| --- | --- |
+| `12.0.0` | Added `setupRouterGTIntegration`, replacing manual `initializeGT()`, root-route `getTranslationsSnapshot()` loaders, and manual `<GTProvider>` wrapping. |

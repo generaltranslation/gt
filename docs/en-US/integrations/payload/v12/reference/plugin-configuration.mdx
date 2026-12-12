@@ -1,0 +1,106 @@
+---
+
+title: Payload plugin configuration
+description: Configure the General Translation gt-payload plugin for Payload CMS. API reference for gtPlugin.
+
+---
+
+Add `gtPlugin` to Payload's `plugins` array in `payload.config.ts`. The plugin reads Payload's `localization` configuration to determine the source locale (`defaultLocale`), target locales, and localized fields.
+
+```ts title="src/payload.config.ts"
+import { buildConfig } from 'payload';
+import { gtPlugin } from 'gt-payload';
+
+export default buildConfig({
+  // ... your existing Payload 4 config
+  localization: {
+    locales: ['en', 'es', 'fr'],
+    defaultLocale: 'en',
+  },
+  plugins: [gtPlugin()],
+});
+```
+
+**Requirements:** Payload 4 (`payload` `^4.0.0-0`, `@payloadcms/next` `^4.0.0-0`, `@payloadcms/ui` `^4.0.0-0`), Next.js `>=16.4.0 <17.0.0`, React `^19.0.1`, and `react-dom` `^19.0.1`. (Projects on Payload 3 should use `gt-payload@^0.1`.)
+
+## Options [#options]
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`projectId`](#project-id) | General Translation project ID. | `string` | Yes | `process.env.GT_PROJECT_ID` |
+| [`apiKey`](#api-key) | General Translation project API key. | `string` | Yes | `process.env.GT_API_KEY` |
+| [`customMapping`](#custom-mapping) | Payload locale aliases and property overrides. | `CustomMapping` | Yes | — |
+| [`client`](#client) | Preconfigured client used for translation requests. | [`GtClient`](/docs/integrations/payload/v12/reference/api#gtclient) | Yes | Constructed lazily on first run |
+
+`gtPlugin()` reads `GT_PROJECT_ID` and `GT_API_KEY` **once** when `gtPlugin()` is called (not when the first translation starts). Passing an empty string for `projectId` or `apiKey` falls back to the environment variable. The client instance itself is constructed on first use, so missing credentials fail the translation run rather than failing `buildConfig`.
+
+## `projectId` [#project-id]
+
+**Type** `string` · **Optional** · **Default** `process.env.GT_PROJECT_ID`
+
+The General Translation project ID used for source uploads, translation jobs, and downloads. Pass directly only when the server cannot read `GT_PROJECT_ID` from the environment.
+
+```ts title="src/payload.config.ts"
+import { gtPlugin } from 'gt-payload';
+
+gtPlugin({
+  projectId: process.env.GT_PROJECT_ID,
+});
+```
+
+## `apiKey` [#api-key]
+
+**Type** `string` · **Optional** · **Default** `process.env.GT_API_KEY`
+
+Server-side General Translation API key. Keep it in a server-only environment variable; never expose it in client bundles or commit it to source control.
+
+```ts title="src/payload.config.ts"
+import { gtPlugin } from 'gt-payload';
+
+gtPlugin({
+  apiKey: process.env.GT_API_KEY,
+});
+```
+
+## `customMapping` [#custom-mapping]
+
+**Type** `CustomMapping` (`Record<string, string | LocaleProperties>` from `generaltranslation`) · **Optional**
+
+Maps Payload locale codes that General Translation does not recognize natively to supported codes, and optionally overrides locale metadata.
+
+```ts title="src/payload.config.ts"
+import { gtPlugin } from 'gt-payload';
+
+gtPlugin({
+  customMapping: {
+    cn: {
+      code: 'zh',
+      name: 'Mandarin',
+    },
+  },
+});
+```
+
+Unmapped unsupported locales remain visible in the admin UI as disabled targets. Requesting an unsupported locale through the endpoints returns HTTP 400 naming the unsupported locale(s).
+
+## `client` [#client]
+
+**Type** [`GtClient`](/docs/integrations/payload/v12/reference/api#gtclient) · **Optional** · **Default** `new GeneralTranslation({ apiKey, projectId, localeConfig: { defaultLocale, customMapping } })`
+
+A preconfigured server-side client implementing the [`GtClient`](/docs/integrations/payload/v12/reference/api#gtclient) interface (a subset of `ProjectHandle` from `generaltranslation`). Pass `client` to supply a test double or customize transport settings.
+
+When `client` is provided, `gtPlugin` uses it directly instead of constructing a `GeneralTranslation` instance from `apiKey` and `projectId`.
+
+## How it works [#how-it-works]
+
+When `config.localization` is configured, `gtPlugin` adds:
+
+- **Document controls:** Registers `gt-payload/client#GtDocumentControls` in `admin.components.edit.beforeDocumentControls` on every collection and global with translatable localized fields.
+- **Admin view and navigation:** Registers `gt-payload/rsc#GtTranslationsView` at `/translations`, `gt-payload/client#GtNavLink` in navigation, and `gt-payload/client#GtRunsProvider` to resume incomplete runs.
+- **Internal collections:** Adds `gt-translation-runs` (storing run status, `billingMessage`, and `billingCode`) and `gt-translation-locks`.
+- **Background job:** Registers the `gtTranslationRun` Payload job task.
+- **Authenticated endpoints:** Adds `/gt/runs`, `/gt/runs/step`, `/gt/runs/stale`, and `/gt/coverage` under Payload's API route. Endpoints require an authenticated Payload user, enforce that user's document update permissions, and return `{ error, code? }` on failure with General Translation's HTTP status.
+
+When `config.localization` is absent, `gtPlugin` returns the Payload config unchanged.
+
+After adding or upgrading `gt-payload`, run `npx payload generate:importmap`, and generate/apply database migrations for `gt-translation-runs` and `gt-translation-locks` on Postgres or SQLite before deploying. (See [Deploy and CI considerations](/docs/integrations/payload/v12/guides/managing-translations#ci-deployment)).

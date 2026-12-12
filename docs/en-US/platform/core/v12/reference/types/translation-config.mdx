@@ -1,0 +1,79 @@
+---
+
+title: TranslateOptions
+description: Per-call translation options specifying target locale, source locale, and AI model provider. API reference for TranslateOptions.
+related:
+  links:
+    - /docs/platform/core/v12/reference/types/translate-many-entry
+    - /docs/platform/core/v12/reference/types/translation-result
+    - /docs/platform/core/v12/reference/types/client-config
+    - /docs/platform/core/v12/reference/api/errors-and-types
+
+---
+
+Specify the target locale, optional source locale override, and optional AI model provider for `translate()` and `translateMany()` on `GeneralTranslation` (project-scoped) and `GTRuntime`.
+
+`TranslateOptions` is exported from `generaltranslation`. Pass either a target locale string (shorthand) or a `TranslateOptions` object as the second argument to `translate()` or `translateMany()`.
+
+| Section | Summary |
+| --- | --- |
+| [`TranslateOptions`](#translate-options) | Exact option properties (`targetLocale`, `sourceLocale`, `modelProvider`). |
+| [Locale resolution](#locale-resolution) | How `sourceLocale` and `targetLocale` resolve against `localeConfig` and `customMapping`. |
+| [Example](#example) | Calling `GTRuntime.translate()` with shorthand vs. `TranslateOptions`. |
+
+## `TranslateOptions` [#translate-options]
+
+**Exported from** `generaltranslation`
+
+```ts title="definition.d.ts"
+import type { ModelProvider } from 'generaltranslation/api';
+
+type TranslateOptions = {
+  targetLocale: string;
+  sourceLocale?: string;
+  modelProvider?: ModelProvider;
+};
+```
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `targetLocale` | BCP 47 locale tag or `customMapping` alias to translate into (for example, `'es'`, `'fr-CA'`, or `'cn'`). | `string` | No | — |
+| `sourceLocale` | Source locale of the input content. Overrides `localeConfig.defaultLocale` for this call. | `string` | Yes | `localeConfig.defaultLocale` |
+| `modelProvider` | AI model provider override for this translation request (such as `'OPENAI'`, `'ANTHROPIC'`, or `'GOOGLE'`). | [`ModelProvider`](/docs/platform/core/v12/reference/api/errors-and-types#enums) | Yes | Project default |
+
+## Locale resolution [#locale-resolution]
+
+- When `options` is passed as a plain string (for example, `runtime.translate('Hello', 'es')`), it is equivalent to `{ targetLocale: 'es' }`.
+- When `sourceLocale` is omitted, the client falls back to `localeConfig.defaultLocale` configured on the `GeneralTranslation` or `GTRuntime` instance.
+- If `localeConfig.customMapping` defines an alias (such as `cn` mapped to `zh-Hans`), you can pass the alias in `targetLocale` or `sourceLocale`; the client resolves the underlying BCP 47 tag for the API request and restores your configured alias on the returned [`TranslationResult`](/docs/platform/core/v12/reference/types/translation-result).
+
+## Example [#example]
+
+```ts title="translate-options.ts"
+import type { TranslateOptions } from 'generaltranslation';
+import { GTRuntime } from 'generaltranslation/runtime';
+import { ModelProvider } from 'generaltranslation/api';
+
+const runtime = new GTRuntime({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+  localeConfig: {
+    defaultLocale: 'en-US',
+    locales: ['en-US', 'fr-FR', 'ja'],
+  },
+});
+
+async function translateHeadline(text: string): Promise<string> {
+  const options: TranslateOptions = {
+    targetLocale: 'fr-FR',
+    sourceLocale: 'en-US',
+    modelProvider: ModelProvider.ANTHROPIC,
+  };
+
+  const result = await runtime.translate(text, options);
+  if (!result.success) {
+    throw new Error(`${result.code}: ${result.error}`);
+  }
+  return result.dataFormat === 'STRING' ? result.translation : text;
+}
+```

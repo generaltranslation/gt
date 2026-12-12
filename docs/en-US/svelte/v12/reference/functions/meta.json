@@ -1,0 +1,19 @@
+{
+  "title": "Functions",
+  "pages": [
+    "./gt-preprocess",
+    "./initialize-gt",
+    "./load-translations",
+    "./resolve-locale",
+    "./get-locale-direction",
+    "./use-gt",
+    "./use-messages",
+    "./msg",
+    "./use-locale",
+    "./use-set-locale",
+    "./use-locale-direction",
+    "./use-locale-properties",
+    "./use-default-locale",
+    "./use-locales"
+  ]
+}

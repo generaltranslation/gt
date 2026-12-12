@@ -1,0 +1,166 @@
+---
+
+title: Quickstart
+description: Translate strings and format locale-aware values directly with the generaltranslation Core library.
+related:
+  links:
+    - /docs/platform/core/v12/guides/translating-strings
+    - /docs/platform/core/v12/guides/translating-files
+    - /docs/platform/core/v12/guides/locale-codes
+    - /docs/platform/core/v12/guides/formatting-values
+
+---
+
+Use `generaltranslation` from backend services, workers, or custom scripts when you want direct API control outside a framework SDK. By the end of this quickstart, a TypeScript script translates an English string to Spanish with `GeneralTranslation`.
+
+*Note: For app-level localization, start with a framework quickstart such as the [Next.js App Router Quickstart](/docs/react/v12/nextjs-quickstart) or the [Node.js Quickstart](/docs/node/v12/quickstart); to translate files from the command line, use the [CLI Quickstart](/docs/cli/v12/quickstart).*
+
+## Before you start [#before-you-start]
+
+- An existing TypeScript Node.js project with `"type": "module"` in `package.json`
+- Node.js 20 or later
+- A General Translation project ID and a [project API key](/docs/platform/dashboard/reference/api-keys#create-project-keys) with **Runtime translation** (`project:translations:generate`) permission (or skip to [Formatting locally without an account](#without-account) to use `GTIntl` and formatting helpers offline)
+
+## Quickstart [#quickstart]
+
+Install `generaltranslation`, configure a server-only project API key, construct a project-scoped [`GeneralTranslation`](/docs/platform/core/v12/reference/gt-class/constructor) client, and call [`translate()`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate).
+
+### 1. Install `generaltranslation`
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install generaltranslation@samsara
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn add generaltranslation@samsara
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun add generaltranslation@samsara
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm add generaltranslation@samsara
+    ```
+  </Tab>
+</Tabs>
+
+### 2. Set your project credentials
+
+In the Dashboard, open **Project > API Keys** and create a [project API key](/docs/platform/dashboard/reference/api-keys#create-project-keys) (`gtx-api-`) with **Runtime translation** (`project:translations:generate`) enabled. Export your project ID and API key in your shell (or load them from a gitignored `.env` file):
+
+```bash
+export GT_PROJECT_ID="your-project-id"
+export GT_API_KEY="gtx-api-your-key"
+```
+
+<Callout type="warn">
+  Keep `GT_API_KEY` strictly server-side. Never commit API keys to version control or include them in deployed browser or mobile bundles.
+</Callout>
+
+*Note: A project API key (`gtx-api-`) always requires `projectId`. For account-level operations such as `listProjects()` or `org(orgId)`, construct `new GeneralTranslation({ apiKey })` without `projectId` using an [Organization API key](/docs/platform/dashboard/reference/api-keys#create-organization-keys) (`gtx-org-`), then call `account.project(projectId)` to scope calls to a project.*
+
+### 3. Translate a string
+
+Create `src/translate.ts`:
+
+```ts title="src/translate.ts"
+import { GeneralTranslation } from 'generaltranslation';
+
+const apiKey = process.env.GT_API_KEY;
+const projectId = process.env.GT_PROJECT_ID;
+
+if (!apiKey || !projectId) {
+  throw new Error('Set GT_API_KEY and GT_PROJECT_ID before running this script.');
+}
+
+const gt = new GeneralTranslation({
+  apiKey,
+  projectId,
+  localeConfig: { defaultLocale: 'en' },
+});
+
+const result = await gt.translate('Your invoice is ready to download.', 'es');
+
+if (result.success) {
+  console.log(result.translation);
+} else {
+  console.error(`Translation failed (${result.code}): ${result.error}`);
+  process.exitCode = 1;
+}
+```
+
+- `GeneralTranslation` does not read environment variables automatically; pass `apiKey` and `projectId` explicitly.
+- No default source language is assumed. Set `localeConfig: { defaultLocale: 'en' }` on the client, or pass `{ sourceLocale: 'en', targetLocale: 'es' }` to `translate()` (and `translateMany()`). Always pass the target locale on each call (choose any code from the [supported locales list](/docs/platform/dashboard/reference/supported-locales)).
+- If you only call `translate()` or `translateMany()` and do not need project or file management methods, import `GTRuntime` from `generaltranslation/runtime` with the same constructor options for a smaller bundle.
+
+### 4. Run and verify
+
+Run the script with `tsx` or your existing TypeScript runner:
+
+```bash
+npx tsx src/translate.ts
+```
+
+```text title="Output"
+Tu factura está lista para descargar.
+```
+
+*Note: Exact Spanish phrasing can vary across translation runs.*
+
+## Formatting locally without an account [#without-account]
+
+`GTIntl` and the standalone formatting helpers (`formatCurrency`, `formatDateTime`, `formatNum`, `formatList`, `formatRelativeTime`) run completely offline with no API key or General Translation account.
+
+Create `src/format.ts`:
+
+```ts title="src/format.ts"
+import { formatCurrency, formatDateTime, GTIntl } from 'generaltranslation';
+
+const intl = new GTIntl(
+  { defaultLocale: 'en', locales: ['en', 'es'], timeZone: 'UTC' },
+  { locale: 'es' }
+);
+
+console.log(intl.getLocaleName());
+console.log(formatCurrency(49.5, 'EUR', { locales: 'es-ES' }));
+console.log(
+  formatDateTime(new Date('2026-04-15T12:00:00Z'), {
+    locales: 'es',
+    dateStyle: 'long',
+    timeZone: 'UTC',
+  })
+);
+```
+
+Run `npx tsx src/format.ts`:
+
+```text title="Output"
+español
+49,50 €
+15 de abril de 2026
+```
+
+## Troubleshooting [#troubleshooting]
+
+<Accordions>
+  <Accordion title="translate() throws an error about a missing source locale">
+    `GeneralTranslation` and `GTRuntime` do not assume a default source language. Pass `localeConfig: { defaultLocale: 'en' }` to the constructor, or pass `{ sourceLocale: 'en', targetLocale: 'es' }` to `translate()`.
+  </Accordion>
+
+  <Accordion title="new GeneralTranslation() throws an error requiring a project ID">
+    A project API key (`gtx-api-`) is scoped to one project and requires `projectId` in the constructor. To create an account-scoped client without `projectId`, pass an Organization API key (`gtx-org-`).
+  </Accordion>
+
+  <Accordion title="translate() fails with a permission error">
+    Verify that your project API key has **Runtime translation** (`project:translations:generate`) enabled under **Project > API Keys** and belongs to the same project as `GT_PROJECT_ID`.
+  </Accordion>
+</Accordions>

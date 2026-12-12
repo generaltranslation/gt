@@ -1,0 +1,120 @@
+---
+title: formatList
+description: Join string or number arrays into localized lists with conjunction, disjunction, or unit connectors. API reference for formatList.
+---
+
+`formatList` joins an array of strings or numbers into a localized list string using a cached `Intl.ListFormat` instance, defaulting `type` to `'conjunction'` and `style` to `'long'`.
+
+*`formatList` returns a flat `string`. To preserve non-string item types such as objects or UI elements, use [`formatListToParts`](/docs/platform/core/v12/reference/utility-functions/formatting/format-list-to-parts).*
+
+## Overview [#overview]
+
+Use `formatList` as a standalone function from `generaltranslation` (with host locale fallback) or `@generaltranslation/format` (with explicit `locales`), or as a method on [`GTIntl`](/docs/platform/core/v12/reference/gt-intl).
+
+```ts title="src/format-list.ts"
+import { GTIntl, formatList } from 'generaltranslation';
+
+console.log(
+  formatList(['apples', 'oranges', 'bananas'], { locales: 'en-US' })
+); // "apples, oranges, and bananas"
+console.log(
+  formatList(['red', 'green', 'blue'], {
+    locales: 'en-US',
+    type: 'disjunction',
+  })
+); // "red, green, or blue"
+console.log(formatList(['Ana', 'Isabel'], { locales: 'es' })); // "Ana e Isabel"
+
+const intl = new GTIntl({ defaultLocale: 'ja-JP' });
+console.log(intl.formatList(['東京', '大阪', '京都'])); // "東京、大阪、京都"
+```
+
+Signatures:
+
+```text title="Signature"
+// Standalone from `generaltranslation` (`locales` defaults to host locale)
+formatList(
+  array: Array<string | number>,
+  options?: Intl.ListFormatOptions & { locales?: string | string[] }
+): string
+
+// Standalone from `@generaltranslation/format` (`locales` is required)
+formatList(
+  array: Array<string | number>,
+  options: Intl.ListFormatOptions & { locales: string | string[] }
+): string
+
+// Method on `GTIntl`
+intl.formatList(
+  array: Array<string | number>,
+  options?: Intl.ListFormatOptions & {
+    locale?: string;
+    locales?: string | string[];
+  }
+): string
+```
+
+## How it works [#how-it-works]
+
+- **String conversion.** Converts numeric elements with `String()` before calling `Intl.ListFormat.prototype.format`.
+- **Locale-specific connectors.** Applies language-specific rules automatically, including Oxford commas in English and phonetic connector changes such as Spanish `"y"` becoming `"e"` before `"Isabel"`.
+- **Defaults.** Sets `type: 'conjunction'` and `style: 'long'` unless overridden in `options`.
+- **Empty and single-item arrays.** Returns `""` for `[]` and `String(item)` for a single-element array.
+- **Locale resolution.** Standalone `formatList` in `generaltranslation` defaults `locales` to the host locale; `@generaltranslation/format` requires `locales`. On [`GTIntl`](/docs/platform/core/v12/reference/gt-intl), `options.locales` overrides the fallback list, `options.locale` overrides the instance locale, and `customMapping` aliases resolve to canonical BCP 47 tags.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`array`](#array) | Items to join into a localized list string. | `Array<string \| number>` | No | — |
+| [`options`](#options) | Locale selection and `Intl.ListFormatOptions`. | `Intl.ListFormatOptions & { locales?: string \| string[]; locale?: string }` | Yes (`generaltranslation`, `GTIntl`) / No (`@generaltranslation/format`) | `{}` |
+
+### `array`
+
+**Type** `Array<string | number>` · **Required**
+
+The list items to format. Numbers are converted to strings via `String()`.
+
+### `options`
+
+**Type** `Intl.ListFormatOptions` with locale selection · **Optional** in `generaltranslation` and `GTIntl`; **Required** in `@generaltranslation/format`
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `locales` | BCP 47 locale tag or fallback array. Required in `@generaltranslation/format`; overrides the `GTIntl` target locale when passed. | `string \| string[]` | Yes (`generaltranslation`, `GTIntl`) / No (`@generaltranslation/format`) | Host locale (`generaltranslation`) or `GTIntl` target locale |
+| `locale` | Overrides the `GTIntl` instance locale for one call (`GTIntl` method only). | `string` | Yes | Instance `locale` or `defaultLocale` |
+| `type` | Semantic list grouping: `'conjunction'` ("A and B"), `'disjunction'` ("A or B"), or `'unit'` ("5 ft, 3 in"). | `'conjunction' \| 'disjunction' \| 'unit'` | Yes | `'conjunction'` |
+| `style` | Connector length: `'long'`, `'short'`, or `'narrow'`. | `'long' \| 'short' \| 'narrow'` | Yes | `'long'` |
+
+All options supported by [`Intl.ListFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/ListFormat/ListFormat#options) are passed through.
+
+## Returns and errors [#returns]
+
+Returns a formatted list `string`. Throws a `RangeError` if an `Intl.ListFormat` option value is invalid.
+
+<Callout type="info">
+  **Changed in v12:** The instance method moved from `GT.formatList` to [`GTIntl.formatList`](/docs/platform/core/v12/reference/gt-intl). Standalone `formatList` remains exported from both `generaltranslation` and `@generaltranslation/format`.
+</Callout>
+
+## Examples [#examples]
+
+```ts title="src/list-examples.ts"
+import { formatList } from 'generaltranslation';
+
+// Unit list in narrow style
+console.log(
+  formatList(['2 hr', '15 min', '30 sec'], {
+    locales: 'en-US',
+    type: 'unit',
+    style: 'narrow',
+  })
+); // "2 hr 15 min 30 sec"
+
+// French disjunction
+console.log(
+  formatList(['train', 'voiture', 'vélo'], {
+    locales: 'fr-FR',
+    type: 'disjunction',
+  })
+); // "train, voiture ou vélo"
+```

@@ -1,0 +1,46 @@
+---
+
+title: GT
+description: Type of the t tagged template translation function with optional GTOptions call form. API reference for GT.
+
+---
+
+The callable type of the [`t`](/docs/i18n/v12/reference/functions/t) tagged template translation function.
+
+## Overview [#overview]
+
+Use `GT` when typing helper functions, formatters, or dependency-injected abstractions that accept [`t`](/docs/i18n/v12/reference/functions/t) as a parameter.
+
+```ts title="src/greeting.ts"
+import { t, type GT } from 'gt-i18n';
+
+export function formatWelcome(translate: GT, name: string): string {
+  return translate({ context: 'welcome banner' })`Welcome back, ${{ name }}!`;
+}
+
+console.log(formatWelcome(t, 'Ada'));
+// "Welcome back, Ada!"
+```
+
+Definition:
+
+```ts
+type GTTag = <const H extends readonly unknown[]>(
+  strings: TemplateStringsArray,
+  ...holes: CheckHoles<H>
+) => string;
+
+export type GT = GTTag & ((options: GTOptions) => GTTag);
+```
+
+## Call signatures [#call-signatures]
+
+`GT` is an intersection of two call forms:
+
+- **Direct tagged template (`` t`...` ``):** accepts a template literal whose interpolated holes are validated by `CheckHoles<H>` and returns the translated `string`.
+- **With metadata (`` t(options)`...` ``):** accepts a [`GTOptions`](/docs/i18n/v12/reference/types/gt-options) object (`context`, `maxChars`, `requiresReview`) and returns a tagged template function with the same signature.
+
+## Notes [#notes]
+
+- Passing `t` through a parameter named something other than `t` works at runtime, but the General Translation CLI extracts tagged templates statically from recognized `t` calls. Keep extractable messages on `t` directly, or define reusable messages with [`msg`](/docs/i18n/v12/reference/functions/msg) and render them with [`m`](/docs/i18n/v12/reference/functions/m).
+- For the deferred message renderer type, see [`M`](/docs/i18n/v12/reference/types/m).

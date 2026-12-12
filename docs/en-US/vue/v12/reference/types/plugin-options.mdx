@@ -1,0 +1,99 @@
+---
+
+title: Plugin options
+description: Configuration types for createGT and initializeGTSPA plugins. API reference for CreateGTOptions and InitializeGTSPAOptions.
+
+---
+
+Use `CreateGTOptions` with [`createGT()`](/docs/vue/v12/reference/functions/create-gt) for isolated reactive or SSR plugins, and `InitializeGTSPAOptions` with [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa) for the browser-only SPA singleton runtime.
+
+## `CreateGTOptions` [#create-gt-options]
+
+```ts
+type CreateGTOptions = {
+  defaultLocale: string;
+  loadTranslations?: LoadTranslations;
+  locale?: string;
+  localeCookieName?: string;
+  customMapping?: Record<
+    string,
+    string | { code?: string; name?: string; nativeName?: string }
+  >;
+};
+```
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`defaultLocale`](#defaultlocale) | Locale the source text is written in. | `string` | No | — |
+| [`loadTranslations`](#loadtranslations) | Async catalog loader called once per uncached locale. | [`LoadTranslations`](/docs/vue/v12/reference/types/catalog-types#load-translations) | Yes | Resolves to `{}` |
+| [`locale`](#locale) | Explicit initial locale; overrides any browser cookie. | `string` | Yes | Cookie, then `defaultLocale` |
+| [`localeCookieName`](#localecookiename) | Browser cookie name used to persist the active locale. | `string` | Yes | `"generaltranslation.locale"` |
+| [`customMapping`](#custommapping) | Locale alias map for formatting and plural selection. | `LocaleConfig['customMapping']` | Yes | None |
+
+### `defaultLocale`
+
+**Type** `string` · **Required**
+
+The locale that your source templates and strings are authored in, and the fallback locale when no explicit or persisted locale exists. `gt-vue` never calls [`loadTranslations`](/docs/vue/v12/reference/types/catalog-types#load-translations) for `defaultLocale` because source content already represents it. Omitting `defaultLocale` throws a diagnostic error.
+
+### `loadTranslations`
+
+**Type** [`LoadTranslations`](/docs/vue/v12/reference/types/catalog-types#load-translations) · **Optional** · **Default** resolves to `{}`
+
+Async function returning the [`TranslationCatalog`](/docs/vue/v12/reference/types/catalog-types#translation-catalog) for a requested locale. Successful results are cached per plugin instance and concurrent loads for the same locale share one promise. Rejections are logged and rethrown without being cached.
+
+### `locale`
+
+**Type** `string` · **Optional** · **Default** browser cookie, then `defaultLocale`
+
+Sets the initial active locale explicitly. On the server, pass the request's resolved locale. In the browser, an explicit `locale` takes precedence over any stale cookie and writes itself to that cookie so client hydration matches SSR output.
+
+### `localeCookieName`
+
+**Type** `string` · **Optional** · **Default** `"generaltranslation.locale"`
+
+Name of the browser cookie used to read and persist the active locale. Customize this when integrating with an existing router or server cookie convention.
+
+### `customMapping`
+
+**Type** `LocaleConfig['customMapping']` · **Optional** · **Default** none
+
+Maps custom locale keys to display metadata or a canonical formatting locale `code`, such as `{ pirate: { code: 'fr-FR' } }`. Formatting components ([`<Num>`](/docs/vue/v12/reference/components/num), [`<Currency>`](/docs/vue/v12/reference/components/currency), [`<DateTime>`](/docs/vue/v12/reference/components/datetime)) and plural components ([`<Plural>`](/docs/vue/v12/reference/components/plural), [`<Ordinal>`](/docs/vue/v12/reference/components/ordinal)) use the mapped canonical code, while catalog loading and the persisted cookie keep the original alias key.
+
+## `InitializeGTSPAOptions` [#initialize-gt-spa-options]
+
+`InitializeGTSPAOptions` extends [`CreateGTOptions`](#create-gt-options) with the locale-matching fields from `gt.config.json`, allowing you to spread `gt.config.json` directly into [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa):
+
+```ts
+type InitializeGTSPAOptions = CreateGTOptions & {
+  locales?: string[];
+  localeMatcher?: 'lookup' | 'best fit';
+};
+```
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`locales`](#locales) | Supported target locales used to validate cookies and locale switches. | `string[]` | Yes | Unrestricted |
+| [`localeMatcher`](#localematcher) | Algorithm used to match requested locales against `locales`. | `"lookup" \| "best fit"` | Yes | `"best fit"` |
+
+### `locales`
+
+**Type** `string[]` · **Optional** · **Default** unrestricted
+
+List of supported target locale codes. When provided, [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa) resolves cookies, explicit `locale`, preloads, and `setLocale()` targets against `[defaultLocale, ...locales]`. Exact case-insensitive matches preserve the configured spelling for catalog loading; unsupported values fall back to `defaultLocale`. When omitted, only casing/canonical variants of `defaultLocale` normalize to `defaultLocale`.
+
+### `localeMatcher`
+
+**Type** `"lookup" | "best fit"` · **Optional** · **Default** `"best fit"`
+
+Controls how [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa) matches requested or cookie locales against `locales`:
+
+- **`"best fit"`:** Runs RFC 4647 Lookup within each requested language, then accepts a configured locale sharing the same language and script (for example matching `"es-MX"` to `"es"` or `"es-ES"`).
+- **`"lookup"`:** Enforces strict RFC 4647 Lookup prefix matching without falling back to sibling regional variants.
+
+## Version history [#version-history]
+
+| Version | Changes |
+| --- | --- |
+| v12 | Made `defaultLocale` required on both `CreateGTOptions` and `InitializeGTSPAOptions`. Added `localeMatcher` to `InitializeGTSPAOptions`. Consolidated both option types onto one reference page. |
+| v11 | Documented separately as `CreateGTOptions` and `InitializeGTSPAOptions`, with optional `defaultLocale` defaulting to `'en'`. |

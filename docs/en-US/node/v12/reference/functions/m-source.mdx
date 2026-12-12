@@ -1,0 +1,90 @@
+---
+
+title: mSource
+description: Render a msg message or plain string in the configured defaultLocale regardless of the active request locale. API reference for mSource.
+
+---
+
+Use `mSource` when you need the untranslated source text of a [`Msg`](/docs/node/v12/reference/types/msg) formatted in [`defaultLocale`](/docs/node/v12/reference/config#default-locale) — for example, for structured server logs, audit trails, metrics tags, or search indexes that should stay in one canonical language.
+
+## Overview [#overview]
+
+```ts title="src/audit.ts"
+import { msg, mSource } from 'gt-node';
+
+const accountLocked = (userId: string) =>
+  msg`Locked account ${{ userId }} after failed sign-in attempts.`;
+
+// Always formats in defaultLocale, even inside a French withGT('fr', ...) scope.
+console.warn(mSource(accountLocked('usr_123')));
+```
+
+Signature:
+
+```ts
+const mSource: M
+// <T extends string | Msg | null | undefined>(
+//   message: T,
+//   values?: Record<string, unknown>
+// ) => T extends string | Msg ? string : T
+```
+
+## How it works [#how-it-works]
+
+- **Always uses `defaultLocale`:** `mSource` ignores the active [`withGT`](/docs/node/v12/reference/functions/with-gt) scope and never reads the translation cache. It can be called inside or outside a [`withGT`](/docs/node/v12/reference/functions/with-gt) scope as long as [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) has run.
+- **Full formatting support:** variables, [`num`](/docs/node/v12/reference/functions/num), [`date`](/docs/node/v12/reference/functions/date), [`time`](/docs/node/v12/reference/functions/time), [`plural`](/docs/node/v12/reference/functions/plural), [`ordinal`](/docs/node/v12/reference/functions/ordinal), [`select`](/docs/node/v12/reference/functions/select), and `maxChars` truncation are all evaluated using [`defaultLocale`](/docs/node/v12/reference/config#default-locale) and your configured [`timeZone`](/docs/node/v12/reference/config#time-zone).
+- **Nullish passthrough:** passing `null` or `undefined` returns that value unchanged.
+- **Value overrides:** optional `values` override the values captured on a [`Msg`](/docs/node/v12/reference/types/msg).
+- **Validation:** passing an object that fails [`isMsg`](/docs/node/v12/reference/functions/is-msg) throws an `Error`.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`message`](#message) | A plain string, [`Msg`](/docs/node/v12/reference/types/msg) object, `null`, or `undefined`. | `string \| Msg \| null \| undefined` | No | — |
+| [`values`](#values) | Variable overrides applied when rendering a [`Msg`](/docs/node/v12/reference/types/msg). | `Record<string, unknown>` | Yes | — |
+
+### `message`
+
+**Type** `string | Msg | null | undefined` · **Required**
+
+The message to render in [`defaultLocale`](/docs/node/v12/reference/config#default-locale). Plain strings are returned as literal text.
+
+### `values`
+
+**Type** `Record<string, unknown>` · **Optional**
+
+Key-value pairs overriding named variables captured when [`msg`](/docs/node/v12/reference/functions/msg) created the message.
+
+## Returns [#returns]
+
+**Type** `T extends string | Msg ? string : T`
+
+Returns a formatted `string` when given a `string` or [`Msg`](/docs/node/v12/reference/types/msg), or returns `null` / `undefined` unchanged.
+
+## Examples [#examples]
+
+### Logging source text while returning a localized HTTP response
+
+```ts title="src/routes/billing.ts"
+import { getMessages, msg, mSource, num } from 'gt-node';
+
+const chargeFailed = (amount: number, currency: string) =>
+  msg`Card charge of ${num({ amount }, { style: 'currency', currency })} failed.`;
+
+export async function handleDeclinedCharge(amount: number, currency: string) {
+  const message = chargeFailed(amount, currency);
+  const m = await getMessages();
+
+  // Keep server logs in defaultLocale for alerting and search.
+  console.error(mSource(message));
+
+  // Return the request's localized message to the caller.
+  return { error: m(message) };
+}
+```
+
+## Other notes [#other-notes]
+
+- [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) must be called before `mSource` because `mSource` reads [`defaultLocale`](/docs/node/v12/reference/config#default-locale) and [`timeZone`](/docs/node/v12/reference/config#time-zone) from the active configuration.
+- `mSource` is synchronous and never triggers network requests or cache lookups.

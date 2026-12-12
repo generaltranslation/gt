@@ -1,0 +1,122 @@
+---
+
+title: Handling plurals and branching
+description: How to write plural, ordinal, and categorical branches inside tagged template messages using plural, ordinal, select, part, and n.
+related:
+  links:
+    - /docs/node/v12/guides/translating-strings
+    - /docs/node/v12/guides/translating-at-runtime
+    - /docs/node/v12/guides/detecting-locale
+    - /docs/node/v12/guides/storing-translations
+
+---
+
+Languages differ in how they form plurals, ordinals, and grammatical variations. Instead of concatenating strings or writing conditional JavaScript around fragments, express branches directly inside your tagged template with [`plural`](/docs/node/v12/reference/functions/plural), [`ordinal`](/docs/node/v12/reference/functions/ordinal), and [`select`](/docs/node/v12/reference/functions/select) so translators receive complete, grammatically sound sentences.
+
+## Handle cardinal plurals with `plural`, `part`, and `n` [#plural]
+
+Use [`plural`](/docs/node/v12/reference/functions/plural) when wording changes based on a numeric count. Pass the count as a named single-key object (`{ count }`) or a bare number, followed by a branch map that always includes `other`.
+
+```ts title="src/routes/files.ts"
+import { getGT, n, part, plural } from 'gt-node';
+
+export async function formatFileCount(count: number) {
+  const t = await getGT();
+
+  return t`${plural(
+    { count },
+    {
+      '=0': 'No files uploaded.',
+      one: part`${n} file uploaded.`,
+      other: part`${n} files uploaded.`,
+    }
+  )}`;
+}
+```
+
+- **Plain strings vs. [`part`](/docs/node/v12/reference/functions/part):** use a plain string when a branch contains static text only (`'=0': 'No files uploaded.'`). Use the [`part`](/docs/node/v12/reference/functions/part) tagged template whenever a branch interpolates [`n`](/docs/node/v12/reference/functions/n), variables, or nested helpers. TypeScript rejects plain template literals with interpolated values in branches.
+- **Formatted count with [`n`](/docs/node/v12/reference/functions/n):** [`n`](/docs/node/v12/reference/functions/n) formats the enclosing [`plural`](/docs/node/v12/reference/functions/plural) or [`ordinal`](/docs/node/v12/reference/functions/ordinal) count for the active locale (equivalent to ICU `#`). Using [`n`](/docs/node/v12/reference/functions/n) outside a plural or ordinal branch is rejected by TypeScript and throws at runtime.
+- **Exact matches and LDML categories:** exact integer keys (`'=0'`, `'=1'`, `'=-1'`) take precedence over locale plural categories (`zero`, `one`, `two`, `few`, `many`, `other`). Exact keys must be `=` followed by a decimal integer — values like `'=1.5'` or `'=-0'` are invalid.
+- **Avoid shadowing [`n`](/docs/node/v12/reference/functions/n):** if a local variable in scope is also named `n`, it hides the imported symbol and becomes an ordinary placeholder value. Alias the import (`import { n as countSymbol } from 'gt-node'`) in that file.
+
+## Format ordinals with `ordinal` [#ordinal]
+
+Use [`ordinal`](/docs/node/v12/reference/functions/ordinal) when a number represents a rank or position (such as 1st, 2nd, 3rd, and 4th). It selects a branch using the target locale's ordinal plural rules rather than cardinal rules.
+
+```ts title="src/routes/leaderboard.ts"
+import { getGT, n, ordinal, part } from 'gt-node';
+
+export async function formatRank(place: number) {
+  const t = await getGT();
+
+  return t`You finished ${ordinal(
+    { place },
+    {
+      one: part`${n}st`,
+      two: part`${n}nd`,
+      few: part`${n}rd`,
+      other: part`${n}th`,
+    }
+  )}.`;
+}
+```
+
+## Branch on categories with `select` [#select]
+
+Use [`select`](/docs/node/v12/reference/functions/select) to choose among a fixed set of string values such as roles, statuses, or grammatical pronouns.
+
+```ts title="src/routes/activity.ts"
+import { getGT, part, select } from 'gt-node';
+
+type Role = 'admin' | 'editor' | 'viewer';
+
+export async function formatRoleNotice(role: Role, actor: string) {
+  const t = await getGT();
+
+  return t`${select(
+    { role },
+    {
+      admin: part`${{ actor }} has full administrative access.`,
+      editor: part`${{ actor }} can edit translations.`,
+      viewer: part`${{ actor }} has read-only access.`,
+      other: part`${{ actor }} has custom access.`,
+    }
+  )}`;
+}
+```
+
+- **Exhaustiveness and `other`:** when the value is a finite TypeScript union or string enum, TypeScript verifies that you either cover every union member or provide an `other` fallback branch. When the value is typed as open `string`, `other` is required. Even for exhaustive unions, including `other` protects against unexpected values from external APIs or databases.
+- **Branch key rules:** because message trees serialize to ICU for translation, branch keys cannot be empty or contain whitespace or ICU syntax characters (such as `-`, `.`, `:`, or `/`). Map hyphenated codes such as `'in-progress'` to clean keys such as `'inProgress'` before passing them to [`select`](/docs/node/v12/reference/functions/select).
+- **No [`n`](/docs/node/v12/reference/functions/n) inside [`select`](/docs/node/v12/reference/functions/select):** [`select`](/docs/node/v12/reference/functions/select) does not have a plural count. Format numbers inside a [`select`](/docs/node/v12/reference/functions/select) branch with [`num`](/docs/node/v12/reference/functions/num) instead.
+
+## Reuse branched messages with `msg` [#msg-branching]
+
+[`plural`](/docs/node/v12/reference/functions/plural) and [`ordinal`](/docs/node/v12/reference/functions/ordinal) type their count as `number | bigint`, and [`select`](/docs/node/v12/reference/functions/select) types its value as `string`. To define a reusable branched message outside a request handler with [`msg`](/docs/node/v12/reference/functions/msg), wrap it in a factory function that takes the dynamic values:
+
+```ts title="src/messages/notifications.ts"
+import { getMessages, msg, n, part, plural } from 'gt-node';
+
+export const unreadSummary = (count: number) =>
+  msg`You have ${plural(
+    { count },
+    {
+      '=0': 'no unread alerts',
+      one: part`${n} unread alert`,
+      other: part`${n} unread alerts`,
+    }
+  )}.`;
+
+export async function renderUnreadBanner(count: number) {
+  const m = await getMessages();
+  return m(unreadSummary(count));
+}
+```
+
+If you override a named variable via `m(unreadSummary(1), { count: 5 })`, [`getMessages`](/docs/node/v12/reference/functions/get-messages) re-evaluates the [`plural`](/docs/node/v12/reference/functions/plural) or [`select`](/docs/node/v12/reference/functions/select) branch using the overridden value.
+
+## What to use and when [#choose]
+
+- **[`plural`](/docs/node/v12/reference/functions/plural):** wording depends on a cardinal quantity (`0 items`, `1 item`, `2 items`).
+- **[`ordinal`](/docs/node/v12/reference/functions/ordinal):** wording depends on an ordinal position (`1st`, `2nd`, `3rd`).
+- **[`select`](/docs/node/v12/reference/functions/select):** wording depends on a categorical string value (status, role, pronoun) where the entire branch sentence can vary.
+- **[`derive`](/docs/node/v12/reference/functions/derive):** a finite union of short labels interpolated into one shared sentence structure without writing separate branches by hand.

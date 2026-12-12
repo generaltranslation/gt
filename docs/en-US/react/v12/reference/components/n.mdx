@@ -1,0 +1,102 @@
+---
+title: "<N>"
+description: Renders the enclosing Plural or Ordinal count formatted as a localized number. API reference for the N component.
+---
+
+`<N />` renders the count `n` of its enclosing [`<Plural>`](/docs/react/v12/reference/components/plural) or [`<Ordinal>`](/docs/react/v12/reference/components/ordinal) component formatted for the active locale (equivalent to `#` in ICU MessageFormat).
+
+`<N />` is exported from `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native`, and works in both Client Components and React Server Components.
+
+<Callout type="info">
+**New in v12:** `<N />` replaces repeating `<Num>{count}</Num>` inside plural and ordinal branches, allowing translations to place the formatted count in any branch—including languages where the `one` category matches numbers like `21` or `31`.
+</Callout>
+
+## Reference [#reference]
+
+`<N />` takes no props. Always render it as a self-closing element (`<N />`) inside a branch of [`<Plural>`](/docs/react/v12/reference/components/plural) or [`<Ordinal>`](/docs/react/v12/reference/components/ordinal).
+
+```tsx
+<N />
+```
+
+## Examples [#examples]
+
+### Using `<N />` in `<Plural>` and `<Ordinal>` branches
+
+```tsx title="src/QueueStatus.tsx"
+import { N, Ordinal, Plural, T } from 'gt-react';
+
+export function QueueStatus({
+  position,
+  waiting,
+}: {
+  position: number;
+  waiting: number;
+}) {
+  return (
+    <p>
+      <T>
+        You are{' '}
+        <Ordinal n={position} one={<><N />st</>} two={<><N />nd</>} few={<><N />rd</>}>
+          <N />th
+        </Ordinal>{' '}
+        in line out of{' '}
+        <Plural n={waiting} one={<><N /> person</>}>
+          <N /> people
+        </Plural>
+        .
+      </T>
+    </p>
+  );
+}
+// position = 21, waiting = 1200 (en-US):
+// "You are 21st in line out of 1,200 people."
+```
+
+### Nested `<Plural>` shadowing the outer count
+
+When one [`<Plural>`](/docs/react/v12/reference/components/plural) or [`<Ordinal>`](/docs/react/v12/reference/components/ordinal) is nested inside another, `<N />` always formats the count of its nearest enclosing [`<Plural>`](/docs/react/v12/reference/components/plural) or [`<Ordinal>`](/docs/react/v12/reference/components/ordinal).
+
+```tsx title="src/FolderSummary.tsx"
+import { N, Plural, T } from 'gt-react';
+
+export function FolderSummary({
+  folders,
+  files,
+}: {
+  folders: number;
+  files: number;
+}) {
+  return (
+    <p>
+      <T>
+        <Plural
+          n={folders}
+          one={
+            <>
+              <N /> folder containing{' '}
+              <Plural n={files} one={<><N /> file</>}>
+                <N /> files
+              </Plural>
+            </>
+          }
+        >
+          <N /> folders containing{' '}
+          <Plural n={files} one={<><N /> file</>}>
+            <N /> files
+          </Plural>
+        </Plural>
+      </T>
+    </p>
+  );
+}
+// folders = 1, files = 4 (en-US): "1 folder containing 4 files"
+```
+
+## Behavior [#behavior]
+
+- **Why use `<N />` instead of hardcoding `1`:** In English, CLDR `one` matches only `1`, so writing `"1 item"` looks right in English—but in languages like Russian or Ukrainian, `one` also matches `21`, `31`, and `101`. Using `<N />` ensures the translated `one` branch renders the actual count formatted for that locale.
+- **Locale formatting:** `<N />` formats `n` using `Intl.NumberFormat` in the active render locale (or the language the enclosing [`<T>`](/docs/react/v12/reference/components/t) message renders in), including thousands separators and localized digits. For custom `Intl.NumberFormatOptions` (such as compact notation or fixed decimal places), use [`<Num>`](/docs/react/v12/reference/components/num) instead.
+- **Direct JSX tree visibility:** [`<Plural>`](/docs/react/v12/reference/components/plural) and [`<Ordinal>`](/docs/react/v12/reference/components/ordinal) supply the count directly to `<N />` elements inside their JSX branch tree (including across nested [`<Select>`](/docs/react/v12/reference/components/select) branches and fragments). `<N />` rendered inside a separate custom React component cannot read the enclosing count—pass the count as a prop or keep `<N />` inline in the branch JSX.
+- **Usage outside plural or ordinal branches:** Rendering `<N />` outside a [`<Plural>`](/docs/react/v12/reference/components/plural) or [`<Ordinal>`](/docs/react/v12/reference/components/ordinal) (or when the enclosing `n` is non-numeric) throws a diagnostic error in development, and logs an error while rendering nothing in production.
+- **Tagged templates:** Inside [`useGT`](/docs/react/v12/reference/hooks/use-gt) template literals, use the `n` symbol in a `plural()` or `ordinal()` branch, for example ``other: part`${n} files` ``.

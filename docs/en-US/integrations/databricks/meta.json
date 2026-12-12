@@ -2,6 +2,7 @@
   "title": "Databricks",
   "description": "Translate Databricks Apps built with AppKit using gt-react and gt-node.",
   "pages": [
-    "./v11"
+    "./v11",
+    "./v12"
   ]
 }

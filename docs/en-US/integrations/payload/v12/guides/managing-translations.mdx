@@ -1,0 +1,75 @@
+---
+
+title: Managing translations
+description: How to preserve Payload CMS edits, run background translation jobs, deploy migrations, and resolve failures.
+related:
+  links:
+    - /docs/integrations/payload/v12/guides/translating-content
+
+---
+
+Preserve editor changes across repeat translation runs, run long jobs reliably in the background, and handle schema migrations and errors in production.
+
+## Preserve local edits [#preserve-edits]
+
+Editors can revise translated fields directly in Payload. Send those revisions to General Translation before a subsequent run so unchanged source text reuses the edited translation instead of being overwritten.
+
+### Save edits before every run
+
+1. Open a document's **Translations** drawer or the site-wide **Translations** page.
+2. Turn on **Save local edits before translating**.
+3. Click **Translate into …**.
+
+This preference defaults to off and is saved per Payload user. When enabled, the plugin uploads existing target-locale edits before uploading the current source version.
+
+### Save edits without translating
+
+Click **Save local edits** to upload current Payload locale values to General Translation without starting a translation job. If General Translation does not yet hold a source version for the document (for example, content translated before installing `gt-payload`), the plugin uploads the source document first.
+
+**Save local edits** covers all supported target locales — not only the locales currently checked for translation.
+
+<Callout type="warn">
+  Saving local edits makes Payload the source of truth for that source version, replacing any translation General Translation already holds for those locales. Wait for active translation runs to finish and review their results before saving local edits.
+</Callout>
+
+Rich text whose links no longer match the source cannot be saved back to General Translation. The plugin reports the count of unsaved strings; when **Save local edits before translating** is enabled, those edited Payload values are kept (`unsaved_edit`) rather than overwritten.
+
+## Finish background runs [#background-runs]
+
+Translation runs outlive the browser tab that started them. `gt-payload` records progress in Payload's `gt-translation-runs` collection and coordinates concurrency with `gt-translation-locks`:
+
+- **Admin resume:** `GtRunsProvider` automatically discovers and advances outstanding runs whenever a signed-in user opens the Payload admin panel.
+- **Payload Jobs Queue:** `gtPlugin` registers the `gtTranslationRun` job. Configure `jobs.autoRun` or invoke Payload's jobs endpoint on a schedule so translations complete automatically even when no editor has the admin panel open. (See Payload's [Jobs Queue documentation](https://payloadcms.com/docs/jobs-queue/overview)).
+
+## Deploy and CI considerations [#ci-deployment]
+
+Include these steps in your build and deployment pipeline whenever you install or upgrade `gt-payload`:
+
+1. **Regenerate the admin import map** so Payload resolves `gt-payload/client` and `gt-payload/rsc` components:
+
+```bash
+npx payload generate:importmap
+```
+
+2. **Create and apply database migrations** (for Postgres and SQLite adapters) for `gt-translation-runs` and `gt-translation-locks`:
+
+```bash
+npx payload migrate:create
+npx payload migrate
+```
+
+<Callout type="info">
+  **Changed in v12:** `gt-translation-runs` replaces the boolean `usageLimitReached` field with text fields `billingMessage` and `billingCode`. Run a database migration when upgrading an existing Postgres or SQLite deployment.
+</Callout>
+
+3. **Provide server-only credentials:** Set `GT_PROJECT_ID` and `GT_API_KEY` in your server runtime environment before `payload.config.ts` executes `gtPlugin()`. Missing credentials do not crash `buildConfig`; they fail the first translation run with a diagnostic error.
+
+## Resolve failures [#failures]
+
+Failed plugin endpoints (`/gt/runs`, `/gt/runs/step`, `/gt/runs/stale`, `/gt/coverage`) return JSON `{ error, code? }` with General Translation's HTTP status, and the admin panel advises retrying only when the error is retryable.
+
+- **Sign-in required (401):** Open the admin panel as an authenticated Payload user.
+- **Permission denied (403):** Single-document translation checks update access before spending translation usage; request update permission on the collection or global. Site-wide runs skip documents the user cannot edit instead of failing them.
+- **Billing or usage limit (402):** Inspect `billingError.message` (and `billingError.code` when present), then upgrade your plan in **Organization > Billing > Plans** or add credits in **Organization > Billing** before retrying.
+- **Unsupported locale (400):** Map the locale with [`customMapping`](/docs/integrations/payload/v12/reference/plugin-configuration#custom-mapping) or choose a supported locale code.
+- **Skipped strings (`broken_markup`, `unsaved_edit`, `missing`, `removed`):** Review fields with modified links or malformed rich text. All other fields and locales remain saved; a failed document never rolls back other documents in a site-wide run.

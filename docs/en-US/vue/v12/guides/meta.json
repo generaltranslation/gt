@@ -1,0 +1,13 @@
+{
+  "title": "Guides",
+  "pages": [
+    "./configuring",
+    "./translating-content",
+    "./translating-strings",
+    "./formatting-variables",
+    "./handling-plurals-and-branches",
+    "./managing-locales",
+    "./developing-spa-translations",
+    "./storing-translations"
+  ]
+}

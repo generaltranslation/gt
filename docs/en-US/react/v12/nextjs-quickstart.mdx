@@ -5,10 +5,13 @@ description: Translate a TypeScript Next.js App Router app from English to Spani
 related:
   links:
     - /docs/react/v12/nextjs/local-translations
+    - /docs/react/v12/nextjs/server-components
+    - /docs/react/v12/nextjs/app-router-middleware
+    - /docs/react/v12/nextjs/cache-components
 
 ---
 
-By the end of this quickstart, your app renders a `/search` page that switches between English and Spanish — updating JSX copy and input placeholder text — from local JSON files under `public/_gt/`. This guide is for new setups.
+By the end of this quickstart, an existing page in your app switches between English and Spanish — translating JSX with `<T>` or plain strings with `t` — from local JSON files under `public/_gt/`. This guide is for new setups.
 
 <Callout type="info">
   **No General Translation account?** Follow [Using local translations](/docs/react/v12/nextjs/local-translations) to use the same local-file setup and edit translations yourself without signing in or setting API keys.
@@ -167,14 +170,20 @@ export default async function RootLayout({ // [!code ++]
   ```
 </Callout>
 
-### 3. Add a translatable page
+### 3. Mark content for translation
 
-Create `app/search/page.tsx` (or `src/app/search/page.tsx` if your app uses `src/`):
+In an existing component or page (such as `app/page.tsx` or `src/app/page.tsx`), import what you need from `gt-next` and mark at least one piece of copy — you do not need to create a new route, replace your page, or use both patterns:
 
-```tsx title="app/search/page.tsx"
+- **JSX content:** import `T` from `gt-next` and wrap JSX (including nested elements such as `<h1>` and `<p>`) in `<T>...</T>`.
+- **Plain strings:** import `useGT` from `gt-next`, call `const t = useGT()`, and tag plain string attributes or values such as `placeholder` or `aria-label` with ``t`...` ``. In an `async` Server Component, import `getGT` from `gt-next/server` and call `const t = await getGT()` instead.
+- **Locale switching:** import `LocaleSelector` from `gt-next` and render `<LocaleSelector />` to add a language dropdown backed by `gt.config.json`.
+
+Here’s how `<T>`, `useGT()`, and `<LocaleSelector />` work together in `app/page.tsx`:
+
+```tsx title="app/page.tsx"
 import { LocaleSelector, T, useGT } from 'gt-next';
 
-export default function SearchPage() {
+export default function HomePage() {
   const t = useGT();
 
   return (
@@ -196,10 +205,6 @@ export default function SearchPage() {
   );
 }
 ```
-
-- `<T>` translates static JSX — including nested `<h1>` and `<p>` elements — as one unit.
-- `useGT()` returns a `t` tagged template for plain string attributes such as `placeholder` or `aria-label`. In an `async` Server Component, import `getGT` from `gt-next/server` and call `const t = await getGT()`.
-- `<LocaleSelector />` renders a language dropdown from `gt.config.json`.
 
 ### 4. Generate translations
 
@@ -255,10 +260,10 @@ Start the development server:
   </Tab>
 </Tabs>
 
-Open `http://localhost:3000/search` and verify both locales with the language selector:
+Open the page you updated (for example, `http://localhost:3000`) and verify both locales with the language selector:
 
-- In English, the `<T>` heading, paragraph, **Search** label, and input `placeholder` show your source copy.
-- Switch to Spanish and confirm both the `<T>` copy and the `placeholder` (from ``t`Search guides...` ``) render in Spanish, then switch back to English.
+- In English, the copy you marked with `<T>` or `t` renders your source text.
+- Switch to Spanish and confirm those translated strings update in place (for example, the heading, paragraph, **Search** label, and input `placeholder` if you used the optional sample above), then switch back to English.
 
 Stop the development server (`Ctrl+C`) so port `3000` is free, then run a production build check to verify `next build` bundles `public/_gt/es.json`:
 
@@ -288,7 +293,7 @@ Stop the development server (`Ctrl+C`) so port `3000` is free, then run a produc
   </Tab>
 </Tabs>
 
-Open `http://localhost:3000/search` again and switch between English and Spanish to confirm the production build serves both locales.
+Open that page again (for example, `http://localhost:3000`) and switch between English and Spanish to confirm the production build serves both locales.
 
 ## Deploying to production [#production]
 

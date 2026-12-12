@@ -1,0 +1,7 @@
+{
+  "title": "Reference",
+  "pages": [
+    "./vite-plugin",
+    "./functions"
+  ]
+}

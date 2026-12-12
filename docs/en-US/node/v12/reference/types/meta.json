@@ -1,0 +1,14 @@
+{
+  "title": "Types",
+  "pages": [
+    "./gt",
+    "./gt-options",
+    "./m",
+    "./msg",
+    "./part",
+    "./placeholder",
+    "./initialize-gt-params",
+    "./gt-config",
+    "./translations-loader"
+  ]
+}

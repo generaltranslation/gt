@@ -1,0 +1,85 @@
+---
+
+title: createGT
+description: Create an isolated Vue plugin with reactive locale state and per-locale catalog caching. API reference for createGT.
+
+---
+
+`createGT()` creates an isolated [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin) instance with reactive locale switching, cookie persistence, and an in-memory per-locale translation cache. Use it for standard Vue apps, SSR request isolation, and tests.
+
+## Overview [#overview]
+
+```ts title="src/main.ts"
+import { createApp } from 'vue';
+import { createGT } from 'gt-vue';
+import App from './App.vue';
+
+const gt = createGT({
+  defaultLocale: 'en',
+  loadTranslations: async (locale) =>
+    (await import(`./_gt/${locale}.json`)).default,
+});
+
+createApp(App).use(gt).mount('#app');
+```
+
+## Signature [#signature]
+
+```ts
+function createGT(options: CreateGTOptions): GTPlugin;
+```
+
+| Parameter | Description | Type | Optional |
+| --- | --- | --- | --- |
+| `options` | Plugin configuration; [`defaultLocale`](/docs/vue/v12/reference/types/plugin-options#defaultlocale) is required. | [`CreateGTOptions`](/docs/vue/v12/reference/types/plugin-options#create-gt-options) | No |
+
+Returns a [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin) to install via `app.use(gt)`.
+
+## Lifecycle and caching [#lifecycle]
+
+- **Initial locale precedence:** When [`locale`](/docs/vue/v12/reference/types/plugin-options#locale) is provided, it wins over any browser cookie and overwrites that cookie to keep hydration consistent. When omitted in the browser, the saved cookie (`generaltranslation.locale` by default) wins over [`defaultLocale`](/docs/vue/v12/reference/types/plugin-options#defaultlocale). On the server, an omitted `locale` falls back to `defaultLocale`.
+- **Automatic initial load:** Calling `app.use(gt)` triggers [`plugin.loadTranslations()`](/docs/vue/v12/reference/types/gt-plugin#load-translations) for the initial locale in the background unless it equals `defaultLocale`. Client apps render source content immediately and rerender once the catalog resolves.
+- **Per-plugin caching:** Successful catalog loads stay cached for the lifetime of the plugin, and concurrent loads for the same locale share a single promise. Failed loads are logged, rethrown, and not cached so later attempts can retry.
+- **No loader calls for `defaultLocale`:** `defaultLocale` is seeded with an empty catalog because source templates and strings already represent it.
+- **Overlapping locale switches:** Calling [`plugin.setLocale()`](/docs/vue/v12/reference/types/gt-plugin#set-locale) (or [`useSetLocale()`](/docs/vue/v12/reference/composables/use-set-locale)) loads the target catalog before updating the cookie and rerendering consumers. If requests overlap, only the latest request takes effect.
+
+## Server-side rendering [#ssr]
+
+Create a fresh `createGT()` instance per incoming server request so catalogs and active locales are never shared across users, and `await` catalog loading before rendering:
+
+```ts title="src/entry-server.ts"
+import { createSSRApp } from 'vue';
+import { renderToString } from 'vue/server-renderer';
+import { createGT } from 'gt-vue';
+import App from './App.vue';
+
+export async function render(requestLocale: string) {
+  const gt = createGT({
+    defaultLocale: 'en',
+    locale: requestLocale,
+    loadTranslations: async (locale) =>
+      (await import(`./_gt/${locale}.json`)).default,
+  });
+
+  await gt.loadTranslations(requestLocale);
+
+  const app = createSSRApp(App);
+  app.use(gt);
+  return renderToString(app);
+}
+```
+
+Pass the same `requestLocale` as `locale` when creating the client plugin during hydration.
+
+For browser-only SPAs that need synchronous module-level [`t()`](/docs/vue/v12/reference/functions/t) calls outside components, use [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa) instead. (See [Configuring Vue](/docs/vue/v12/guides/configuring)).
+
+## Errors [#errors]
+
+- **Missing `defaultLocale`:** Calling `createGT()` with no arguments or without a truthy `defaultLocale` throws a diagnostic error because `gt-vue` assumes no default source language.
+
+## Version history [#version-history]
+
+| Version | Changes |
+| --- | --- |
+| v12 | `options` and `defaultLocale` are now required; omitting them throws a diagnostic error (v11 defaulted to `'en'`). |
+| v11 | Initial `createGT()` function for `gt-vue`. |

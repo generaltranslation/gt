@@ -1,6 +1,8 @@
 {
   "title": "Frameworks",
   "pages": [
-    "./nextjs"
+    "./nextjs",
+    "./react-native",
+    "./tanstack-start"
   ]
 }

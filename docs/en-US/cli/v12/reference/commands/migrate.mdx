@@ -1,0 +1,141 @@
+---
+
+title: gt migrate
+description: Carry existing message and JSX translations forward to v12 content hashes before translating. API reference for the gt migrate command.
+
+---
+
+Carries existing translations for messages and `<T>` content forward to the content hashes produced by General Translation v12, preventing unnecessary retranslation after upgrading.
+
+<Callout type="warn">
+  For existing v11 inline projects, run `gt migrate` **before** running [`gt translate`](/docs/cli/v12/reference/commands/translate) or [`gt stage`](/docs/cli/v12/reference/commands/stage). Use `gt migrate --local` before [`gt generate`](/docs/cli/v12/reference/commands/generate) **only** if your project does not use the General Translation platform.
+</Callout>
+
+*Note: Available when the CLI detects a message-tree library: `gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, or `gt-i18n`. It is not registered for base (file-only), `gt-vue`, `gt-svelte`, or Python projects.*
+
+## Overview [#overview]
+
+Pause any CI jobs that translate or stage messages. Install the v12 SDK and CLI (`@samsara` during the preview), then convert your [inline messages to tagged templates](/docs/react/v12/guides/translating-strings). `gt migrate` scans the updated code; it does not rewrite your source files. Keep the previous `gt-lock.json` and translation files until you have checked the migration.
+
+```bash
+# Platform projects (default): upload migrated seed translations to the platform
+npx gt migrate [options]
+
+# Local-only projects (no platform account): update files.gt.output in place
+npx gt migrate --local [options]
+```
+
+Use platform mode whenever your project translates through the General Translation API. In platform mode, authenticate with `GT_PROJECT_ID` (or `--project-id` / `gt.config.json`) and either an explicit API key via `GT_API_KEY` / `--api-key` (strongly recommended, especially in CI) or a saved [`gt login`](/docs/cli/v12/reference/commands/login) session.
+
+## How it works [#how-it-works]
+
+### Platform mode (default)
+
+1. Chooses the source version in order: `--from-version`, the `_versionId` in `gt.config.json` if `--from-branch` is omitted or matches `_branchId`, then a matching entry in `gt-lock.json`. The CLI uses `--from-branch` or `_branchId` when provided. Otherwise it can infer the branch from the recorded version in `gt-lock.json`. If no version is recorded, it queries the latest version on `--from-branch`, `_branchId`, or the project's default branch.
+2. Scans the updated inline messages, `<T>` components, and any configured dictionary to compute the v12 version hash.
+3. Downloads the previous version's source and translated locales from the platform.
+4. Matches v12 entries against previous translations, carrying over:
+   - Identical-hash entries unchanged.
+   - Plain-text messages moved to ICU or string representations.
+   - Parameterized messages mapped to ICU format.
+   - `<T>` content mapped from previous variable names.
+5. When `--save-local` (or `options.saveLocal: true` in `gt.config.json`) is active and `gt-lock.json` matches the source version and branch, overlays unsaved local edits from `files.gt.output` onto the carried translations. Uncarried local edits produce a warning; unreadable JSON in local translation files stops the command with an error.
+6. Uploads the migrated seed translations to the target branch under the v12 version hash so the subsequent [`gt translate`](/docs/cli/v12/reference/commands/translate) or [`gt stage`](/docs/cli/v12/reference/commands/stage) reuses them instead of retranslating.
+
+Platform mode skips uploading (and reports why) when `--dry-run` is set, when nothing is carryable, when every entry already shares the same hash with no local edits, or when the current v12 version already exists on the target branch.
+
+### Local-only mode (`--local`)
+
+Use `--local` **only** when you manage translations locally without the General Translation platform. If project or API credentials are present in the environment or config, `gt migrate --local` emits a warning because `--local` uploads nothing—running [`gt translate`](/docs/cli/v12/reference/commands/translate) or [`gt stage`](/docs/cli/v12/reference/commands/stage) afterward could retranslate every message.
+
+1. Reads `files.gt.output` from `gt.config.json` (the pattern must include `[locale]`).
+2. Scans your current source code and reads the existing default-locale and target-locale translation files on disk.
+3. Matches carried entries and writes them into each target locale file under their new v12 hashes **while keeping the old hashes in place**. If a target file is modified concurrently on disk while migrating, that file is skipped with a warning.
+4. Leaves old hashes intact until you run [`gt generate`](/docs/cli/v12/reference/commands/generate), which prunes stale hashes and adds any unmatched new messages.
+
+Local-only mode rejects wrapped `{ "type": "GTJSON", "data": ... }` files; use plain key-value locale JSON files produced by `gt generate`.
+
+## Flags [#flags]
+
+The [global options](/docs/cli/v12/reference/global-options) also apply.
+
+### Mode and source selection
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `--local` | Migrate `files.gt.output` in place without contacting the platform. Use only for local-only projects. | `boolean` | Yes | `false` |
+| `--dry-run` | Report what would be carried over without uploading or writing translation files. | `boolean` | Yes | `false` |
+| `--from-version <id>` | Previous message version ID to migrate from. | `string` | Yes | `_versionId` in `gt.config.json`, then `gt-lock.json`, then latest on source branch |
+| `--from-branch <id>` | Source branch ID to read the previous version from. | `string` | Yes | `_branchId` in `gt.config.json`, then `gt-lock.json`, then default branch |
+| `--save-local` | Carry unsaved edits from local `files.gt.output` files during platform migration. | `boolean` | Yes | `false` (or `options.saveLocal` in `gt.config.json`) |
+| `--no-save-local` | Migrate only downloaded platform translations, ignoring unsaved local file edits. | `boolean` | Yes | — |
+
+### Project, locale, and branch flags
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `-c, --config <path>` | Path to `gt.config.json`. | `string` | Yes | `gt.config.json` |
+| `--api-key <key>` | Explicit API key override for platform mode. | `string` | Yes | `GT_API_KEY`, otherwise saved login |
+| `--project-id <id>` | Target project ID for platform mode. | `string` | Yes | Config or `GT_PROJECT_ID` |
+| `--default-locale <locale>` | Source locale (e.g., `en`). | `string` | Yes | Configured default locale |
+| `--locales <locales...>` | Space-separated target locales (e.g., `en fr es`). | `string[]` | Yes | Configured locales |
+| `--branch <branch>` | Target branch name for uploaded seed translations. | `string` | Yes | Auto-detected |
+| `--enable-branching` | Enable branch-based tracking. | `boolean` | Yes | — |
+| `--disable-branch-detection` | Use only the specified branch without relationship detection. | `boolean` | Yes | `false` |
+| `--remote-name <name>` | Git remote used for branch detection. | `string` | Yes | `origin` |
+
+### Source scanning flags
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `--src <paths...>` | Glob patterns for application source code. | `string[]` | Yes | `'src/**/*.{js,jsx,ts,tsx}'`, `'app/**/*.{js,jsx,ts,tsx}'`, `'pages/**/*.{js,jsx,ts,tsx}'`, `'components/**/*.{js,jsx,ts,tsx}'` |
+| `--dictionary <path>` | Path to the dictionary file. | `string` | Yes | — |
+| `--tsconfig <path>` | Path to a custom `tsconfig.json` or `jsconfig.json`. | `string` | Yes | Auto-detected |
+| `--ignore-errors` | Ignore inline scanning errors during migration. | `boolean` | Yes | `false` |
+
+## Examples [#examples]
+
+Use the same branch, source paths, locales, dictionary and `--save-local` settings for the preview and the upload. `--branch` selects the target branch by **name**. `--from-branch` selects the source by **ID**.
+
+```bash
+# 1. Preview platform migration without uploading
+npx gt migrate --save-local --dry-run
+
+# 2. Run platform migration, including any unsaved local edits
+npx gt migrate --save-local
+
+# 3. Then translate new or changed entries and download the updated locales
+npx gt translate
+```
+
+```bash
+# Local-only workflow (only when NOT using the General Translation platform)
+npx gt migrate --local --dry-run
+npx gt migrate --local
+npx gt generate
+```
+
+```bash
+# Migrate from a specific prior version and branch
+npx gt migrate --from-branch <source-branch-id> --from-version <previous-version-id> --dry-run
+```
+
+## Errors and edge cases [#errors]
+
+- **Local edits missing from the preview:** If the lockfile does not record the source branch and version, `--save-local` skips the edits and migration can still proceed using platform translations. Back up your changes, restore the matching lockfile from the same checkout or CI artifact, and repeat the dry run. If you cannot recover the lockfile, preserve the edits separately and reconcile them before replacing the files. Do not switch to `--local` for a platform project.
+
+- **Unfinished seed version:** Platform mode exits with an error if the latest version on the source branch is already an unfinished seed uploaded by an earlier `gt migrate` run. Pass `--from-version` pointing to the original pre-migration version, or complete the run with [`gt translate`](/docs/cli/v12/reference/commands/translate) or [`gt stage`](/docs/cli/v12/reference/commands/stage).
+- **Ambiguous v1 lockfile:** If a version 1 `gt-lock.json` records `--from-version` across multiple branches without `--from-branch`, `gt migrate` exits and asks you to pass `--from-branch <id>`.
+- **Invalid local JSON:** In both `--local` mode and platform mode with `--save-local`, malformed JSON in an existing translation file fails the command so edits are not silently dropped.
+- **Missing `[locale]` placeholder (`--local`):** `--local` requires `files.gt.output` in `gt.config.json` to contain `[locale]`.
+
+## Other notes [#notes]
+
+- `gt migrate` does not call translation models and does not generate translations for brand-new or structurally unmatched messages; run [`gt translate`](/docs/cli/v12/reference/commands/translate) or [`gt stage`](/docs/cli/v12/reference/commands/stage) (or [`gt generate`](/docs/cli/v12/reference/commands/generate) in local-only mode) afterward.
+- `gt-vue` and `gt-svelte` projects do not need `gt migrate` and do not register the command.
+
+### Version history
+
+| Version | Changes |
+| --- | --- |
+| `12.0.0` | Added `gt migrate` for platform and local-only message-tree hash migration. |

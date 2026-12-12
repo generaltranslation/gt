@@ -1,0 +1,74 @@
+---
+
+title: Using GitHub Actions
+description: How to automate translation pull requests with the General Translation GitHub Action.
+related:
+  links:
+    - /docs/cli/v12/guides/continuous-translation
+    - /docs/cli/v12/guides/continuous-translation/running-in-cd
+    - /docs/cli/v12/guides/continuous-translation/staging-in-ci
+    - /docs/cli/v12/guides/continuous-translation/splitting-ci-stages
+
+---
+
+Use the [`generaltranslation/translate`](https://github.com/generaltranslation/translate) GitHub Action when you keep generated translations in Git and want automated pull requests whenever source copy changes on `main`.
+
+## Set up the workflow [#setup]
+
+1. Commit `gt.config.json` and store `GT_API_KEY` and `GT_PROJECT_ID` in GitHub **Settings > Secrets and variables > Actions**. (See [Prepare CI credentials](/docs/cli/v12/guides/continuous-translation#ci-credentials).)
+2. Create `.github/workflows/translate.yml`:
+
+```yaml title=".github/workflows/translate.yml"
+name: GT Translate
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  translate:
+    runs-on: ubuntu-latest
+    if: ${{ github.event.head_commit.author.name != 'github-actions[bot]' && !contains(github.event.head_commit.message, 'gt-translate/') }}
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: generaltranslation/translate@v0
+        with:
+          gt_api_key: ${{ secrets.GT_API_KEY }}
+          gt_project_id: ${{ secrets.GT_PROJECT_ID }}
+          config: 'gt.config.json'
+          pr_branch: 'gt-translate/${{ github.ref_name }}'
+          version: 'samsara'
+```
+
+The job-level `if` condition prevents infinite trigger loops when the action pushes or merges a translation pull request. On each run, the action invokes `gt translate`, commits updated locale files and `gt-lock.json`, and opens a pull request when diffs exist.
+
+<Callout type="warn">
+Pin `version: 'samsara'` (or an exact v12 CLI version such as `'12.0.0-samsara.19'`) while v12 is distributed under the `@samsara` tag; the action defaults `version` to `latest`. If you are upgrading an existing v11 inline project, run `npx gt@samsara migrate` once before enabling this workflow. (See [`gt migrate`](/docs/cli/v12/reference/commands/migrate).)
+</Callout>
+
+## Configure action inputs [#inputs]
+
+Customize the action behavior using its inputs:
+
+| Input | Purpose |
+| :--- | :--- |
+| `gt_api_key` | Required. Scoped project `GT_API_KEY` from repository secrets. |
+| `gt_project_id` | Required. Project ID from repository secrets. |
+| `config` | Path to `gt.config.json` (defaults to `gt.config.json`). |
+| `pr_branch` | Branch name created for the translation pull request. |
+| `app_directory` | Relative path to the app directory inside a monorepo. |
+| `pr_auto_merge` | Set to `'true'` to squash-merge the pull request automatically when repository rules permit. |
+| `pr_title` | Custom pull request title. |
+| `pr_body` | Custom pull request description. |
+| `dry_run` | Passes `--dry-run` to the CLI so no new translations are enqueued. When `stageTranslations` is enabled, the action can still download previously staged results. |
+| `version` | CLI version or npm dist-tag to run (defaults to `latest`; set `'samsara'` for v12). |
+
+## Handle monorepos and merge conflicts [#monorepo-and-conflicts]
+
+For monorepos, set `app_directory` to the workspace containing `gt.config.json` (for example, `apps/web`) and keep `config` relative to that directory.
+
+If multiple pull requests update `gt-lock.json` or local GT JSON translation files concurrently, configure the CLI's Git merge drivers with `npx gt@samsara git setup` so Git merges translation files cleanly without manual conflict resolution. (See [Resolve Git merge conflicts](/docs/cli/v12/guides/managing-translations#git-merge-drivers).)

@@ -1,0 +1,293 @@
+---
+
+title: Jobs, transfers, and batching
+description: Poll translation jobs, upload and download large files by signed URL, and split requests into size-bounded batches. API reference for awaitJobs, putFileUpload, fetchFileDownload, and processBatches.
+
+---
+
+Import these opt-in workflow helpers from `generaltranslation/api` (or `@generaltranslation/api`) to coordinate asynchronous translation jobs, transfer large files outside the 4MB JSON body limit, and split arrays into count- and byte-bounded batches.
+
+## Overview [#overview]
+
+| Export | Description |
+| --- | --- |
+| [`awaitJobs`](#await-jobs) | Poll job IDs in batches until terminal or timeout. |
+| [`queryJobsInBatches`](#query-jobs-in-batches) | Fetch one snapshot of job statuses in server-sized batches. |
+| [`putFileUpload`](#put-file-upload) | PUT raw file bytes to a presigned upload URL. |
+| [`fetchFileDownload`](#fetch-file-download) | Stream a large downloaded file from a signed download URL. |
+| [`processBatches`](#batch-processing) | Split items into count- and byte-bounded batches and process them. |
+| [`createBatches`](#batch-processing) | Partition an array into count- and byte-bounded chunks synchronously. |
+| [`jsonByteLength`](#batch-processing) | Measure the UTF-8 byte length of a JSON-serialized value. |
+| [`DEFAULT_BATCH_SIZE`](#batch-processing) and [`MAX_REQUEST_BODY_BYTES`](#batch-processing) | Default batch item limit (`100`) and API request body limit (`4_000_000` bytes). |
+
+## `awaitJobs` [#await-jobs]
+
+**Signature**
+
+```ts
+function awaitJobs(
+  client: Client,
+  projectId: string,
+  jobIds: readonly string[],
+  options?: AwaitJobsOptions
+): Promise<AwaitJobsResult>;
+```
+
+Polls [`queryJobs`](/docs/platform/openapi/reference/jobs/query-jobs) in batches of up to 100 pending job IDs until every job reaches a terminal state (`completed`, `failed`, or `not_found`) or the overall timeout expires. Passing an empty `jobIds` array resolves immediately with `{ complete: true, jobs: [] }`.
+
+### Options (`AwaitJobsOptions`)
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `pollingIntervalSeconds` | Base delay in seconds between polls. | `number` | Yes | `5` |
+| `timeoutSeconds` | Overall polling deadline in seconds. | `number` | Yes | `600` |
+| `onPoll` | Callback invoked on each poll with the `JobResult[]` returned by that poll's succeeded batches. | `(statuses: JobResult[]) => void` | Yes | — |
+
+### Return value (`AwaitJobsResult`)
+
+```ts
+type JobResult = QueryJobsResponse['results'][number];
+type UnpolledJobResult = { id: string; status: 'unknown' };
+
+type AwaitJobsResult = {
+  complete: boolean;
+  jobs: Array<JobResult | UnpolledJobResult>;
+};
+```
+
+- `complete` is `true` when no pending jobs remain; it does **not** guarantee every job succeeded — inspect each job's `status` (`completed`, `failed`, or `not_found`).
+- Jobs that never received a status before the deadline keep the client-side `UnpolledJobResult` shape `{ id, status: 'unknown' }`.
+- Transient failures ([`isTransientApiError`](/docs/platform/core/v12/reference/api/errors-and-types#is-transient-api-error) or a per-poll 60-second abort) back off exponentially (`pollingInterval * 2 ** failedPolls`, capped at 60 seconds, or longer when a `429` sets `retryAfterMs`) and retry on subsequent polls.
+- Permanent errors (such as `401`, `403`, or `400` validation failures) invoke `onPoll` with any batches that succeeded in the same poll and reject the promise.
+- Stopping or timing out `awaitJobs` does not cancel remote translation jobs.
+
+```ts title="src/translate-and-wait.ts"
+import {
+  API_VERSION,
+  awaitJobs,
+  createApiClient,
+  translateFiles,
+} from 'generaltranslation/api';
+
+const projectId = process.env.GT_PROJECT_ID!;
+const client = createApiClient({
+  apiKey: process.env.GT_API_KEY,
+  baseUrl: 'https://api.gtx.dev',
+});
+
+const queued = await translateFiles({
+  client,
+  path: { projectId },
+  headers: { 'gt-api-version': API_VERSION },
+  body: {
+    files: [{ fileId: 'homepage', versionId: 'v1' }],
+    targetLocales: ['es', 'fr'],
+  },
+  throwOnError: true,
+});
+
+const jobIds = queued.data.jobs.map((job) => job.id);
+const result = await awaitJobs(client, projectId, jobIds, {
+  pollingIntervalSeconds: 5,
+  timeoutSeconds: 300,
+  onPoll: (statuses) => {
+    console.log('Poll update:', statuses.map((s) => `${s.id}:${s.status}`).join(', '));
+  },
+});
+
+if (!result.complete) {
+  console.warn('Polling timed out before all jobs finished');
+}
+for (const job of result.jobs) {
+  console.log(job.id, job.status);
+}
+```
+
+<Callout type="info">
+  **Changed in v12:** `awaitJobs` now takes `projectId` as its second parameter (`awaitJobs(client, projectId, jobIds, options)`), calls `queryJobs` in 100-item batches, and handles transient poll failures with backoff. The v11 `pollJobs` and `GetJobStatuses` exports were removed.
+</Callout>
+
+## `queryJobsInBatches` [#query-jobs-in-batches]
+
+**Signature**
+
+```ts
+function queryJobsInBatches(
+  client: Client,
+  projectId: string,
+  jobIds: readonly string[],
+  signal?: AbortSignal
+): Promise<JobResult[]>;
+```
+
+Reads job statuses once through [`queryJobs`](/docs/platform/openapi/reference/jobs/query-jobs), splitting `jobIds` into batches of up to 100 IDs and returning results in the input order. Repeated job IDs in a single batch are rejected by the server.
+
+## `putFileUpload` [#put-file-upload]
+
+**Signature**
+
+```ts
+function putFileUpload(
+  upload: NonNullable<CreateFileUploadsResponse['files'][number]['upload']>,
+  bytes: Uint8Array<ArrayBuffer>,
+  options?: Pick<ApiClientConfig, 'fetch' | 'retryPolicy' | 'timeoutMs'>
+): Promise<void>;
+```
+
+Uploads raw file bytes (`Uint8Array<ArrayBuffer>`, not base64) to a presigned storage URL returned by [`createFileUploads`](/docs/platform/openapi/reference/files/create-file-uploads) or [`createAssetUploads`](/docs/platform/openapi/reference/organizations/create-asset-uploads). Use presigned uploads whenever a request body would exceed the 4MB (`4_000_000` bytes) API limit.
+
+- The presigned URL authorizes the `PUT` request directly, so `putFileUpload` does not attach `Authorization` headers.
+- The entire `PUT` — including retries and backoff — is bounded by `Math.min(expiresAt - Date.now(), options.timeoutMs ?? Infinity)`.
+- Rejects with [`ApiError`](/docs/platform/core/v12/reference/api/errors-and-types#api-error) on non-2xx storage responses.
+- When `createFileUploads` returns `status: 'exists'` (with no `upload` object), skip `putFileUpload` and reference the `sha256` directly.
+
+```ts title="src/upload-large-file.ts"
+import { createHash } from 'node:crypto';
+import {
+  API_VERSION,
+  createApiClient,
+  createFileUploads,
+  putFileUpload,
+  uploadSourceFiles,
+} from 'generaltranslation/api';
+
+const projectId = process.env.GT_PROJECT_ID!;
+const client = createApiClient({
+  apiKey: process.env.GT_API_KEY,
+  baseUrl: 'https://api.gtx.dev',
+});
+
+const bytes = new TextEncoder().encode('{"greeting":"Hello"}');
+const sha256 = createHash('sha256').update(bytes).digest('hex');
+
+const prepared = await createFileUploads({
+  client,
+  path: { projectId },
+  headers: { 'gt-api-version': API_VERSION },
+  body: {
+    files: [{ sha256, fileFormat: 'JSON', size: bytes.byteLength }],
+  },
+  throwOnError: true,
+});
+
+const slot = prepared.data.files[0];
+if (slot?.status === 'upload_required' && slot.upload) {
+  await putFileUpload(slot.upload, bytes);
+}
+
+const uploaded = await uploadSourceFiles({
+  client,
+  path: { projectId },
+  headers: { 'gt-api-version': API_VERSION },
+  body: {
+    data: [
+      {
+        source: {
+          fileName: 'locales/en/common.json',
+          fileFormat: 'JSON',
+          locale: 'en',
+          upload: { sha256 },
+        },
+      },
+    ],
+  },
+  throwOnError: true,
+});
+
+console.log(uploaded.data.summary, uploaded.data.results[0]?.status);
+```
+
+## `fetchFileDownload` [#fetch-file-download]
+
+**Signature** `(downloadUrl: string) => Promise<ReadableStream<Uint8Array>>`
+
+Opens a signed `downloadUrl` returned by [`queryFilesContent`](/docs/platform/openapi/reference/files/query-files-content) or [`getFileContent`](/docs/platform/openapi/reference/files/get-file-content) (for files too large to inline in JSON) and returns a `ReadableStream<Uint8Array>` so you can stream the file to disk without buffering it in memory.
+
+- Carries no API credentials; the signed URL authorizes the request for 15 minutes (re-query the file content to obtain a fresh URL if it expires).
+- Uses default exponential retries and a 60-second request timeout for headers.
+- Wraps the response body with a 60-second idle timeout between chunks: a slow download that keeps making progress completes, while a stalled stream rejects with `Error('File download stalled for 60000ms')` and cancels the underlying reader.
+- Throws [`ApiError`](/docs/platform/core/v12/reference/api/errors-and-types#api-error) if the HTTP response is not OK or has no body.
+
+```ts title="src/download-large-file.ts"
+import { createWriteStream } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
+import { fetchFileDownload } from 'generaltranslation/api';
+
+export async function saveSignedDownload(downloadUrl: string, destPath: string) {
+  const stream = await fetchFileDownload(downloadUrl);
+  await pipeline(stream, createWriteStream(destPath));
+}
+```
+
+## Batch processing [#batch-processing]
+
+### `processBatches`
+
+**Signature**
+
+```ts
+function processBatches<TInput, TOutput>(
+  items: readonly TInput[],
+  processBatch: (batch: TInput[]) => Promise<TOutput[]>,
+  options?: BatchOptions<TInput>
+): Promise<TOutput[]>;
+```
+
+Splits `items` with [`createBatches`](#batch-processing), calls `processBatch` for each chunk, and flattens the returned arrays in input batch order. If any batch processor rejects, `processBatches` rejects; when `parallel` is `true`, already-started batches continue independently.
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `batchSize` | Maximum number of items per batch (must be greater than zero). | `number` | Yes | `DEFAULT_BATCH_SIZE` (`100`) |
+| `maxBytes` | Maximum serialized JSON byte size for each batch array. | `number` | Yes | `MAX_REQUEST_BODY_BYTES - 64` (`3_999_936`) |
+| `byteLength` | Custom byte-size calculator for each item when the request wraps or transforms items. | `(item: T) => number` | Yes | `jsonByteLength` |
+| `parallel` | Process all batches concurrently with `Promise.all` instead of sequentially. | `boolean` | Yes | `true` |
+
+### `createBatches`, `jsonByteLength`, and constants
+
+- `createBatches<T>(items: readonly T[], batchSize: number, maxBytes?: number, byteLength?: (item: T) => number): T[][]` partitions `items` into arrays respecting both item count and JSON byte budget (accounting for `[]` brackets and commas). An individual item larger than `maxBytes` is placed in its own single-item batch (which the API will reject with `413`).
+- `jsonByteLength(value: unknown): number` returns the UTF-8 byte length of `JSON.stringify(value)`.
+- `DEFAULT_BATCH_SIZE` is `100`.
+- `MAX_REQUEST_BODY_BYTES` is `4_000_000` (4MB, the `2026-10-08.v1` decompressed request body limit).
+
+```ts title="src/batch-upload.ts"
+import {
+  API_VERSION,
+  createApiClient,
+  processBatches,
+  uploadSourceFiles,
+} from 'generaltranslation/api';
+
+const projectId = process.env.GT_PROJECT_ID!;
+const client = createApiClient({
+  apiKey: process.env.GT_API_KEY,
+  baseUrl: 'https://api.gtx.dev',
+});
+
+const items = [
+  {
+    source: {
+      fileName: 'locales/en/common.json',
+      fileFormat: 'JSON' as const,
+      locale: 'en',
+      content: Buffer.from('{"greeting":"Hello"}', 'utf8').toString('base64'),
+    },
+  },
+];
+
+const results = await processBatches(
+  items,
+  async (batch) => {
+    const { data } = await uploadSourceFiles({
+      client,
+      path: { projectId },
+      headers: { 'gt-api-version': API_VERSION },
+      body: { data: batch },
+      throwOnError: true,
+    });
+    return data.results;
+  },
+  { batchSize: 50, parallel: false }
+);
+
+console.log(results);
+```

@@ -1,0 +1,208 @@
+---
+title: App Router middleware
+description: How to configure locale-based URL routing, proxy or middleware files, and root params in the Next.js App Router.
+related:
+  links:
+    - /docs/react/v12/nextjs/app-router-static-site-generation
+    - /docs/react/v12/nextjs/registering-request-locales
+    - /docs/react/v12/nextjs/locale-alias-seo
+    - /docs/react/v12/nextjs/server-components
+---
+
+App Router locale routing gives each locale its own URL path (such as `/es/pricing` and `/fr/pricing`) while detecting visitor preferences from the URL, cookies, referrer, and `Accept-Language` header.
+
+## Prerequisites [#prerequisites]
+
+- Next.js 13 or later using the App Router (excluding Next.js 15.2.1 and 15.2.2)
+- `gt-next@samsara` installed and [`withGTConfig`](/docs/react/v12/nextjs/config) configured with `defaultLocale` and `locales` (see the [Next.js App Router quickstart](/docs/react/v12/nextjs-quickstart))
+
+## Step 1: Move routes under `app/[locale]` [#move-routes]
+
+Place your localized layouts and pages inside a top-level `[locale]` dynamic segment so Next.js passes the locale route parameter to every page:
+
+<Files>
+  <Folder name="app" defaultOpen>
+    <Folder name="[locale]" defaultOpen>
+      <File name="layout.tsx" />
+      <File name="page.tsx" />
+      <Folder name="pricing">
+        <File name="page.tsx" />
+      </Folder>
+    </Folder>
+  </Folder>
+  <File name="proxy.ts" />
+  <File name="next.config.ts" />
+</Files>
+
+Validate the `[locale]` segment in `app/[locale]/layout.tsx` with [`isLocaleSupported()`](/docs/react/v12/nextjs/reference/functions/is-locale-supported) so invalid paths return a 404 instead of silently falling back to your default locale:
+
+```tsx title="app/[locale]/layout.tsx"
+import { notFound } from 'next/navigation';
+import { GTProvider, isLocaleSupported } from 'gt-next';
+import { getLocaleDirection } from 'gt-next/server';
+
+export default async function LocaleLayout({
+  children,
+  params,
+}: {
+  children: React.ReactNode;
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale } = await params;
+
+  if (!isLocaleSupported(locale)) {
+    notFound();
+  }
+
+  return (
+    <html lang={locale} dir={getLocaleDirection(locale)}>
+      <body>
+        <GTProvider>{children}</GTProvider>
+      </body>
+    </html>
+  );
+}
+```
+
+## Step 2: Add `proxy.ts` or `middleware.ts` [#add-middleware]
+
+Export [`createNextMiddleware()`](/docs/react/v12/nextjs/reference/functions/create-next-middleware) from `proxy.ts` (Next.js 16+) or `middleware.ts` (Next.js 13–15) in your project root (or `src/` if you use a `src/` directory).
+
+<Tabs items={['Next.js 16+ (proxy.ts)', 'Next.js 13–15 (middleware.ts)']}>
+  <Tab value="Next.js 16+ (proxy.ts)">
+```ts title="proxy.ts"
+import { createNextMiddleware } from 'gt-next/middleware';
+
+export const proxy = createNextMiddleware();
+
+export const config = {
+  matcher: [
+    /*
+     * Match all request paths except API routes, static files, and Next.js internals.
+     */
+    '/((?!api|_next|.*\\..*).*)',
+  ],
+};
+```
+  </Tab>
+  <Tab value="Next.js 13–15 (middleware.ts)">
+```ts title="middleware.ts"
+import { createNextMiddleware } from 'gt-next/middleware';
+
+export default createNextMiddleware();
+
+export const config = {
+  matcher: [
+    /*
+     * Match all request paths except API routes, static files, and Next.js internals.
+     */
+    '/((?!api|_next|.*\\..*).*)',
+  ],
+};
+```
+  </Tab>
+</Tabs>
+
+When a request arrives, the middleware:
+1. Checks the pathname for a configured locale prefix, then falls back to the locale cookie, referrer, and `Accept-Language` header.
+2. Sets the `x-generaltranslation-locale` request header (configurable via `headersAndCookies.localeHeaderName`) so server components read the resolved locale.
+3. Rewrites unprefixed default-locale URLs (for example, `/pricing` → `/en/pricing`) when `prefixDefaultLocale` is `false`, or redirects visitors to their localized URL when `localeRouting` is `true`.
+
+## Step 3: Configure routing options in `withGTConfig` [#routing-options]
+
+Set shared routing options in [`withGTConfig()`](/docs/react/v12/nextjs/config) (or `gt.config.json`) so both `createNextMiddleware()` and [`<Link>`](/docs/react/v12/nextjs/link) / [`useLocalizeHref()`](/docs/react/v12/nextjs/reference/hooks/use-localize-href) read identical settings:
+
+```ts title="next.config.ts"
+import type { NextConfig } from 'next';
+import { withGTConfig } from 'gt-next/config';
+
+const nextConfig: NextConfig = {};
+
+export default withGTConfig(nextConfig, {
+  defaultLocale: 'en',
+  locales: ['en', 'es', 'fr'],
+  prefixDefaultLocale: false,
+  enableSmartRouting: true,
+});
+```
+
+Key routing behaviors:
+- **`prefixDefaultLocale: false` (default)**: Default-locale URLs stay clean (`/pricing`), while other locales are prefixed (`/es/pricing`). Set `prefixDefaultLocale: true` to require `/en/pricing` for the default locale too.
+- **`enableSmartRouting: true` (default)**: Returning visitors with a non-default locale cookie who visit an unprefixed path (`/pricing`) are redirected to their preferred locale (`/es/pricing`). Set `enableSmartRouting: false` if unprefixed URLs should always serve the default locale.
+- **`pathConfig`**: Maps localized URL slugs to shared filesystem routes (for example, `/fr/tarifs` → `/fr/pricing`).
+- **`localeRoutes`**: Restricts specific locales to an allowlist of shared paths; requests to unlisted paths fall back to `defaultLocale`.
+- **`routeOverrides`**: Rewrites locale-specific pages from `/{locale}/{path}` to `/{locale}/{locale}/{path}` when a locale needs a custom page component instead of the shared one.
+- **`pathRegex`**: Regular expression string (evaluated against the pathname *without* the locale prefix) limiting which routes middleware localizes and `<Link>` prefixes.
+
+See the [`createNextMiddleware` reference](/docs/react/v12/nextjs/reference/functions/create-next-middleware) for exact signatures and examples of each option.
+
+## Step 4: Add `getLocale.ts` for root params (recommended) [#get-locale-file]
+
+By default, `getLocale()` reads request headers and cookies, which marks App Router routes as dynamically rendered. Adding a `getLocale.ts` file in your project root (or `src/`) lets `gt-next` resolve the locale directly from Next.js root params, enabling static generation and Cache Components:
+
+<Tabs items={['Next.js 16.3+', 'Next.js 15.5–16.2', 'Next.js 15.2–15.4']}>
+  <Tab value="Next.js 16.3+">
+```ts title="getLocale.ts"
+import { locale } from 'next/root-params';
+
+export default async function getLocale() {
+  return await locale();
+}
+```
+  </Tab>
+  <Tab value="Next.js 15.5–16.2">
+```ts title="getLocale.ts"
+import { locale } from 'next/root-params';
+
+export default async function getLocale() {
+  return await locale();
+}
+```
+
+`withGTConfig` automatically sets `experimental.rootParams = true` on Next.js 15.5 through 16.2.
+  </Tab>
+  <Tab value="Next.js 15.2–15.4">
+```ts title="getLocale.ts"
+import { unstable_rootParams } from 'next/server';
+
+export default async function getLocale() {
+  const params = await unstable_rootParams();
+  return params.locale as string;
+}
+```
+
+Next.js 15.2.1 and 15.2.2 are not supported by `gt-next`.
+  </Tab>
+</Tabs>
+
+<Callout type="info">
+  `next/root-params` is not available inside Route Handlers or metadata image routes. In those files, call [`registerLocale(locale)`](/docs/react/v12/nextjs/reference/functions/register-locale) at the top of the handler—see [Registering request locales](/docs/react/v12/nextjs/registering-request-locales).
+</Callout>
+
+## Localized navigation and locale switching [#navigation-and-switching]
+
+Use [`<Link>`](/docs/react/v12/nextjs/link) from `gt-next/link` for internal links so paths stay in the active locale:
+
+```tsx title="components/Header.tsx"
+import Link from 'gt-next/link';
+import { LocaleSelector, T } from 'gt-next';
+
+export function Header() {
+  return (
+    <header>
+      <Link href="/pricing">
+        <T>Pricing</T>
+      </Link>
+      <LocaleSelector />
+    </header>
+  );
+}
+```
+
+When a user switches locales with `<LocaleSelector>` or `useSetLocale()`:
+- On **Next.js 16.1+**, `gt-next` navigates to the new locale route and calls `router.refresh()` for in-place server re-rendering (falling back to a full page reload when switching from a prefixed locale URL to an unprefixed default-locale URL).
+- On **Next.js versions earlier than 16.1**, `gt-next` performs a full page navigation to ensure the server re-renders with the updated locale.
+
+## Excluded routes and API endpoints [#excluded-routes]
+
+Keep API routes (`app/api/...`), webhooks, and static assets outside `app/[locale]/` and excluded from `config.matcher` unless they require locale-prefixed URLs. If an API route does live under `app/[locale]/api/`, read `params.locale` and call [`registerLocale()`](/docs/react/v12/nextjs/reference/functions/register-locale).

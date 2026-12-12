@@ -1,0 +1,128 @@
+---
+
+title: Translating content
+description: How to translate Vue template markup, attributes, custom components, and slots in place with <T>.
+related:
+  links:
+    - /docs/vue/v12/guides/formatting-variables
+    - /docs/vue/v12/guides/handling-plurals-and-branches
+    - /docs/vue/v12/guides/translating-strings
+    - /docs/vue/v12/guides/configuring
+
+---
+
+The [`<T>`](/docs/vue/v12/reference/components/t) component translates its default slot as one rich unit so surrounding text, inline HTML elements, and custom component slots can reorder naturally for each target language.
+
+## Wrap template content in `<T>` [#wrap]
+
+Place statically authored, user-facing markup inside [`<T>`](/docs/vue/v12/reference/components/t):
+
+```vue title="src/components/OrderBanner.vue"
+<script setup lang="ts">
+import { T } from 'gt-vue';
+</script>
+
+<template>
+  <T>
+    <section>
+      <h1>Welcome back</h1>
+      <p>Your order is on its way.</p>
+    </section>
+  </T>
+</template>
+```
+
+Keep runtime expressions out of plain interpolation inside [`<T>`](/docs/vue/v12/reference/components/t). Wrap dynamic values with [`<Var>`](/docs/vue/v12/reference/components/var), [`<Num>`](/docs/vue/v12/reference/components/num), [`<Currency>`](/docs/vue/v12/reference/components/currency), or [`<DateTime>`](/docs/vue/v12/reference/components/datetime).
+
+Do not nest one [`<T>`](/docs/vue/v12/reference/components/t) inside another unless the inner [`<T>`](/docs/vue/v12/reference/components/t) sits inside an opaque [`<Var>`](/docs/vue/v12/reference/components/var). Split independent blocks into sibling [`<T>`](/docs/vue/v12/reference/components/t) components instead.
+
+[`<T>`](/docs/vue/v12/reference/components/t) works identically in Composition API (`<script setup>` and `setup()`), Options API (`defineComponent`), and Vue JSX/TSX files.
+
+## Add context and metadata [#metadata]
+
+Pass a static [`context`](/docs/vue/v12/reference/components/t#context) prop when identical source copy carries different meanings:
+
+```vue title="src/components/ToolbarActions.vue"
+<script setup lang="ts">
+import { T } from 'gt-vue';
+</script>
+
+<template>
+  <button type="button">
+    <T context="Verb: open the settings drawer">Open</T>
+  </button>
+  <span>
+    <T context="Adjective: an unresolved support ticket">Open</T>
+  </span>
+</template>
+```
+
+`context` changes the content hash and gives translators the information needed to pick the right wording; it does not render to the DOM.
+
+You can also attach static [`maxChars`](/docs/vue/v12/reference/components/t#maxchars) (a positive integer bound as `:max-chars="80"`) to request a translation length ceiling and [`requiresReview`](/docs/vue/v12/reference/components/t#requiresreview) (`requires-review`) to flag an entry for human review. Both are extraction metadata and do not truncate or alter runtime rendering.
+
+## Translate HTML text attributes [#attributes]
+
+Inside [`<T>`](/docs/vue/v12/reference/components/t), static `placeholder`, `title`, `alt`, `aria-label`, `aria-labelledby`, and `aria-describedby` attributes on elements and custom components are extracted and translated alongside the element's children:
+
+```vue
+<T>
+  <a href="/billing" title="Open your billing summary">Billing</a>
+</T>
+```
+
+The runtime applies translated text attributes only when the element has non-empty authored and translated children. Childless void elements such as `<input placeholder="..." />` and `<img alt="..." />` keep their source attributes inside [`<T>`](/docs/vue/v12/reference/components/t) — translate attributes on childless elements with [`useGT()`](/docs/vue/v12/reference/composables/use-gt) instead. Dynamic bindings such as `:title="expr"` are not supported as translatable props inside [`<T>`](/docs/vue/v12/reference/components/t).
+
+## Translate through custom components and slots [#components]
+
+Static default-slot content passed to a custom component participates in the surrounding [`<T>`](/docs/vue/v12/reference/components/t) entry:
+
+```vue title="src/components/HelpPanel.vue"
+<script setup lang="ts">
+import { T } from 'gt-vue';
+import DocsLink from './DocsLink.vue';
+</script>
+
+<template>
+  <T>
+    Read the <DocsLink to="/docs">installation guide</DocsLink> before continuing.
+  </T>
+</template>
+```
+
+Vue preserves the `DocsLink` component instance, its non-translatable props, its event listeners, and its scoped CSS while replacing its default slot with translated content. Text authored inside `DocsLink.vue`'s own template is not visible to the outer [`<T>`](/docs/vue/v12/reference/components/t); wrap that internal text in its own [`<T>`](/docs/vue/v12/reference/components/t).
+
+Keep slot and component boundaries explicit:
+
+- **Named and scoped slots:** An outer [`<T>`](/docs/vue/v12/reference/components/t) cannot inspect scoped default slots or dynamic slot names, and named slots on ordinary components remain opaque to the outer entry. Place a separate [`<T>`](/docs/vue/v12/reference/components/t) inside each named or scoped slot.
+- **Opaque subtrees:** Wrap a dynamic component or widget in [`<Var>`](/docs/vue/v12/reference/components/var) when its rendered output should stay untouched inside a sentence.
+- **Direct component tags:** Import or register custom components directly instead of using dynamic `<component :is="...">` selectors inside [`<T>`](/docs/vue/v12/reference/components/t).
+- **`<Suspense>`:** Place separate [`<T>`](/docs/vue/v12/reference/components/t) components in the default and `#fallback` slots so each boundary is unambiguous:
+
+```vue
+<Suspense>
+  <T>Your dashboard is ready.</T>
+  <template #fallback>
+    <T>Loading your dashboard…</T>
+  </template>
+</Suspense>
+```
+
+## Replace directives that change structure [#directives]
+
+The extractor needs every possible phrase at build time. Directives that add, remove, or replace DOM structure (`v-if`, `v-else-if`, `v-else`, `v-for`, `v-html`, `v-text`, and `<slot>`) produce an extraction error inside [`<T>`](/docs/vue/v12/reference/components/t).
+
+- Move `v-for` outside [`<T>`](/docs/vue/v12/reference/components/t), or wrap dynamic list output in [`<Var>`](/docs/vue/v12/reference/components/var).
+- Replace finite `v-if` branches with [`<Select>`](/docs/vue/v12/reference/components/select), [`<Plural>`](/docs/vue/v12/reference/components/plural), or [`<Ordinal>`](/docs/vue/v12/reference/components/ordinal):
+
+```vue
+<T>
+  <Select :value="status">
+    <template #active>Your subscription is active.</template>
+    <template #paused>Your subscription is paused.</template>
+    Your subscription status is unavailable.
+  </Select>
+</T>
+```
+
+Keep meaningful inline spaces explicit (for example, `<T>Hello <strong>world</strong>!</T>`), and avoid HTML comments that split adjacent text nodes inside [`<T>`](/docs/vue/v12/reference/components/t). (See [Handling plurals and branches](/docs/vue/v12/guides/handling-plurals-and-branches)).

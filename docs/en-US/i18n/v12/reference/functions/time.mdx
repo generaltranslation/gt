@@ -1,0 +1,94 @@
+---
+
+title: time
+description: Format times of day from Date values or timestamps inside t, msg, or part templates. API reference for time.
+
+---
+
+Creates a locale-aware time [`Placeholder`](/docs/i18n/v12/reference/types/placeholder) for use inside [`t`](/docs/i18n/v12/reference/functions/t), [`msg`](/docs/i18n/v12/reference/functions/msg), or [`part`](/docs/i18n/v12/reference/functions/part) templates using `Intl.DateTimeFormat`.
+
+## Overview [#overview]
+
+Pass a `Date` or epoch-millisecond `number` (wrapped as `{ startsAt }` or directly), plus either a named `style` or explicit time fields and optional formatting context such as `timeZone` or `hour12`.
+
+```ts title="src/schedule.ts"
+import { t, time } from 'gt-i18n';
+
+const startsAt = new Date('2025-06-15T14:30:00Z');
+
+console.log(t`Starts at ${time({ startsAt }, { style: 'short', timeZone: 'UTC' })}`);
+console.log(t`Logged at ${time({ startsAt }, { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'UTC' })}`);
+```
+
+## How it works [#how-it-works]
+
+- **Message options vs. formatting context:** `style` and time fields (`hour`, `minute`, `second`, `fractionalSecondDigits`, `dayPeriod`, `timeZoneName`) belong to the message tree and must be static literals. Context options (`timeZone`, `calendar`, `numberingSystem`, `hour12`, `hourCycle`, `formatMatcher`, `localeMatcher`) are applied only at render time and can vary dynamically.
+- **Named `style` maps to `timeStyle`:** `time()` uses `style: 'full' | 'long' | 'medium' | 'short'` rather than `timeStyle`.
+- **Time zone precedence:** uses the call site's `timeZone` if provided, then the [`timeZone`](/docs/i18n/v12/reference/config#time-zone) configured in [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt), and finally the host process time zone.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`value`](#value) | A `Date`, timestamp `number`, or single-key object `{ name: value }`. | `Date \| number \| Record<string, Date \| number>` | No | — |
+| [`options`](#options) | Named `style` or time fields plus formatting context. | `TimeOptions` | Yes | `{}` |
+
+### `value`
+
+**Type** `Date | number | OneKey<Record<string, Date | number>>` · **Required** · **Default** —
+
+The `Date` instance or Unix epoch timestamp in milliseconds to format. Prefer a single-key object (`{ startsAt }`) so translators see a named placeholder.
+
+### `options`
+
+**Type** `TimeMessageOptions & DateTimeFormattingContext` · **Optional** · **Default** `{}`
+
+Supported options are divided into static message options and dynamic formatting context (see [MDN `Intl.DateTimeFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat/DateTimeFormat) for full upstream details).
+
+#### Message options (must be static literals)
+
+Choose **either** `style` **or** individual time fields — never both in the same call. Calendar fields such as `year`, `month`, and `day` are not options of `time()`; use [`date`](/docs/i18n/v12/reference/functions/date) when displaying calendar components.
+
+| Option | Description | Accepted values |
+| --- | --- | --- |
+| `style` | Preset time formatting style (maps to `Intl` `timeStyle`). | `'full'`, `'long'`, `'medium'`, `'short'` |
+| `hour` | Hour format. | `'numeric'`, `'2-digit'` |
+| `minute` | Minute format. | `'numeric'`, `'2-digit'` |
+| `second` | Second format. | `'numeric'`, `'2-digit'` |
+| `fractionalSecondDigits` | Fractional second precision. | `1`, `2`, `3` |
+| `dayPeriod` | Time-of-day label. | `'short'`, `'long'`, `'narrow'` |
+| `timeZoneName` | Time zone display format. | `'short'`, `'long'`, `'shortOffset'`, `'longOffset'`, `'shortGeneric'`, `'longGeneric'` |
+
+#### Formatting context (may vary dynamically at runtime)
+
+| Option | Description | Accepted values / type |
+| --- | --- | --- |
+| `timeZone` | IANA time zone identifier (for example, `'UTC'`, `'America/New_York'`). | `string` (defaults to config `timeZone`, then host time zone) |
+| `calendar` | Unicode calendar identifier. | `string` |
+| `numberingSystem` | Unicode numbering system identifier. | `string` |
+| `hour12` | Whether to use 12-hour clock (`true`) or 24-hour clock (`false`). | `boolean` |
+| `hourCycle` | Explicit hour cycle. | `'h11'`, `'h12'`, `'h23'`, `'h24'` |
+| `formatMatcher` | `Intl` format matcher algorithm. | `'basic'`, `'best fit'` |
+| `localeMatcher` | `Intl` locale matcher algorithm. | `'best fit'`, `'lookup'` |
+
+## Returns [#returns]
+
+**Type** [`Placeholder`](/docs/i18n/v12/reference/types/placeholder)
+
+A time placeholder object consumed by [`t`](/docs/i18n/v12/reference/functions/t), [`msg`](/docs/i18n/v12/reference/functions/msg), or [`part`](/docs/i18n/v12/reference/functions/part).
+
+## Examples [#examples]
+
+```ts title="src/clock.ts"
+import { t, time } from 'gt-i18n';
+
+export function formatBackupTime(completedAt: Date, use24Hour: boolean): string {
+  return t`Backup completed at ${time({ completedAt }, { style: 'short', hour12: !use24Hour })}.`;
+}
+```
+
+## Errors and edge cases [#errors]
+
+- **Combining `style` with fields:** rejected by TypeScript and throws a `TypeError` in `Intl.DateTimeFormat`.
+- **Date-only fields rejected:** passing `year`, `month`, `day`, `weekday`, or `era` to `time()` is rejected by TypeScript (`not an option of time()`); use [`date`](/docs/i18n/v12/reference/functions/date) instead.
+- **Invalid `timeZone` or `hourCycle`:** throws a `RangeError` from `Intl.DateTimeFormat` when formatted.

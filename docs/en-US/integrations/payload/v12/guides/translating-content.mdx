@@ -1,0 +1,51 @@
+---
+
+title: Translating content
+description: How to translate localized Payload CMS fields for one document, a global, or the whole site.
+related:
+  links:
+    - /docs/integrations/payload/v12/guides/managing-translations
+
+---
+
+Translate localized Payload CMS content directly from the admin panel into the target locales configured in `payload.config.ts`.
+
+`gt-payload` v12 targets Payload 4 (`^4.0.0-0`) with Next.js `>=16.4.0 <17.0.0` and React `^19.0.1`. (Projects on Payload 3 should remain on `gt-payload@^0.1`.) Complete the [Payload Quickstart](/docs/integrations/payload/v12/quickstart) before running translations, and save the source content you want to translate.
+
+## Translate one document or global [#translate-one]
+
+1. Open a saved document or global that has localized fields.
+2. Save any pending form edits.
+3. Click **Translate** in the document header controls to open the **Translations** drawer.
+4. Select the target locales.
+5. Click **Translate into …**.
+
+The **Translate** button is hidden on unsaved new documents and for users without save permission (`hasSavePermission`). If the form has unsaved edits while the drawer is open, the drawer displays a warning and disables **Translate into …** and **Save local edits** until you save.
+
+The plugin reads Payload's `defaultLocale` as the source and omits it from the target list. Each item is identified in General Translation by its Payload identity (`collection/id` for collections, or the slug for globals), so editing a document's title does not alter its identity or lose existing translations.
+
+## Translate the whole site [#translate-site]
+
+1. Open **Translations** in the Payload admin navigation.
+2. Select the target locales.
+3. Click **Translate into …**.
+
+A site-wide run processes every collection document and global that contains supported localized fields and that the signed-in user has permission to edit. Documents the signed-in user cannot update are skipped rather than reported as failures, and Payload's internal collections are excluded.
+
+The coverage table shows which target locales currently hold content for each document. Documents are processed independently, so an error on one document or locale never discards translations that succeeded for others.
+
+## Choose target locales [#target-locales]
+
+The admin UI lists every Payload locale except `defaultLocale`. A target locale is selectable when General Translation recognizes its locale code or when [`customMapping`](/docs/integrations/payload/v12/reference/plugin-configuration#custom-mapping) maps it to a supported code.
+
+Locale selections persist per Payload user. Unmapped unsupported codes stay visible in the admin UI but cannot be selected; requesting an unsupported or unconfigured locale via the plugin endpoints returns HTTP 400 naming the unsupported locale(s).
+
+## Review and publish results [#review-result]
+
+Completed translations are written to each target locale through the Payload Local API:
+
+- Collections and globals with drafts enabled receive a **draft** save.
+- Collections and globals without drafts are saved directly.
+- `gt-payload` never publishes content automatically.
+
+Review and publish each locale through your existing Payload editing and publishing workflow. (See [Supported content](/docs/integrations/payload/v12/reference/supported-content) for field types, exclusions, and character limits, and [Managing translations](/docs/integrations/payload/v12/guides/managing-translations) for preserving editor revisions and background runs).

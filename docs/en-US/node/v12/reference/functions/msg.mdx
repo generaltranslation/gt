@@ -1,0 +1,108 @@
+---
+
+title: msg
+description: Register a message outside a request handler for later rendering with getMessages or mSource. API reference for msg.
+
+---
+
+Use `msg` to mark shared strings, error catalogs, and structured messages at module scope so the `gt` CLI extracts them for translation, then render them per request with [`getMessages`](/docs/node/v12/reference/functions/get-messages) or in the default locale with [`mSource`](/docs/node/v12/reference/functions/m-source).
+
+## Overview [#overview]
+
+```ts title="src/messages.ts"
+import { msg } from 'gt-node';
+
+export const SAVE = msg('Save');
+export const DELETE_BTN = msg({ context: 'button' })`Delete`;
+export const greetUser = (name: string) => msg`Welcome back, ${{ name }}!`;
+```
+
+Signature:
+
+```ts
+function msg<const T extends string>(message: T): T;
+function msg<const H extends readonly unknown[]>(
+  strings: TemplateStringsArray,
+  ...holes: CheckHoles<H>
+): string | Msg;
+function msg(options: GTOptions): MsgTag;
+```
+
+## How it works [#how-it-works]
+
+- **Plain strings stay strings:** calling `msg('Save')` or ``msg`Save` `` with no holes and no key-changing options (`context`, `maxChars`, or `requiresReview: true`) returns the plain `string` unchanged.
+- **Structured messages return `Msg`:** any tagged template with variables, formatting/branching helpers, or [`GTOptions`](/docs/node/v12/reference/types/gt-options) returns a plain, JSON-serializable [`Msg`](/docs/node/v12/reference/types/msg) object containing the message tree, captured values, formats, hash, and metadata.
+- **Factory pattern for deferred values:** because [`plural`](/docs/node/v12/reference/functions/plural) and [`ordinal`](/docs/node/v12/reference/functions/ordinal) require `number | bigint` and [`select`](/docs/node/v12/reference/functions/select) requires `string`, return `msg` from a function that receives those values (such as `` const files = (count: number) => msg`...` ``). Calling `msg` inside a function still hashes the call site's tree only once.
+- **Compile-time safety:** `msg` rejects [`dyn`](/docs/node/v12/reference/functions/dyn) at the type level and requires `Date` values to pass through [`date`](/docs/node/v12/reference/functions/date) or [`time`](/docs/node/v12/reference/functions/time).
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`message`](#message) | Plain string literal to mark for extraction (function-call form). | `string` | Conditional | — |
+| [`options`](#options) | Metadata passed before the tagged template. | [`GTOptions`](/docs/node/v12/reference/types/gt-options) | Conditional | `{}` |
+| [`strings`](#strings-and-holes) | Tagged template static text and placeholders. | `TemplateStringsArray` + holes | Conditional | — |
+
+### `message`
+
+**Type** `string` · **Required in string form**
+
+A static string literal (`msg('Save')`). Returned unchanged as literal text; `{` and `#` are never parsed as ICU syntax.
+
+### `options`
+
+**Type** [`GTOptions`](/docs/node/v12/reference/types/gt-options) · **Optional** · **Default** `{}`
+
+Message metadata (`context`, `maxChars`, `requiresReview`) passed as ``msg(options)`...` ``. Setting `context`, `maxChars`, or `requiresReview: true` produces a [`Msg`](/docs/node/v12/reference/types/msg) object even when the template has no variables.
+
+### `strings` and holes
+
+**Type** `TemplateStringsArray` and values / [`Placeholder`](/docs/node/v12/reference/types/placeholder) · **Required in template form**
+
+Tagged template containing static text, named variables (`${{ name }}`), anonymous primitive values, or helpers ([`num`](/docs/node/v12/reference/functions/num), [`date`](/docs/node/v12/reference/functions/date), [`time`](/docs/node/v12/reference/functions/time), [`plural`](/docs/node/v12/reference/functions/plural), [`ordinal`](/docs/node/v12/reference/functions/ordinal), [`select`](/docs/node/v12/reference/functions/select), [`derive`](/docs/node/v12/reference/functions/derive)).
+
+## Returns [#returns]
+
+**Type** `T` (for `msg(string)`) or `string | Msg` (for tagged template forms)
+
+Returns the input string unchanged when called with a plain string or an optionless template without holes; otherwise returns a [`Msg`](/docs/node/v12/reference/types/msg) object.
+
+## Examples [#examples]
+
+### Shared catalog rendered with `getMessages`
+
+```ts title="src/messages/auth.ts"
+import { getMessages, msg, n, part, plural, withGT } from 'gt-node';
+
+const AUTH_ERRORS = {
+  invalidToken: msg('Session expired. Sign in again.'),
+  attemptsLeft: (remaining: number) =>
+    msg`${plural(
+      { remaining },
+      {
+        one: part`${n} attempt remaining.`,
+        other: part`${n} attempts remaining.`,
+      }
+    )}`,
+};
+
+const response = await withGT('es', async () => {
+  const m = await getMessages();
+  return {
+    error: m(AUTH_ERRORS.invalidToken),
+    hint: m(AUTH_ERRORS.attemptsLeft(2)),
+  };
+});
+```
+
+## Other notes [#other-notes]
+
+- `msg` does not require a [`withGT`](/docs/node/v12/reference/functions/with-gt) scope and does not read the active locale — it only constructs the message definition.
+- Validate deserialized [`Msg`](/docs/node/v12/reference/types/msg) objects with [`isMsg`](/docs/node/v12/reference/functions/is-msg) before passing them to `m()`.
+- To accept anything `msg()` can return, check `typeof value === 'string' || isMsg(value)`.
+
+### Version history
+
+| Version | Changes |
+| --- | --- |
+| v12 | Replaced base64-encoded strings and `msg(string[], options)` array overload with tagged templates returning plain strings or [`Msg`](/docs/node/v12/reference/types/msg) objects; removed `decodeMsg`, `decodeOptions`, and `decodeVars`. |

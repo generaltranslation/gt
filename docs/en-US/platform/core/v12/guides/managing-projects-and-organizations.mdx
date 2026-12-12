@@ -1,0 +1,166 @@
+---
+
+title: Managing projects and Organizations
+description: How to use Organization and project API keys to provision projects, sync settings, manage branches, rotate project keys, and handle errors.
+related:
+  links:
+    - /docs/platform/core/v12/guides/translating-strings
+    - /docs/platform/core/v12/guides/translating-files
+    - /docs/platform/core/v12/guides/locale-codes
+    - /docs/platform/core/v12/guides/formatting-values
+
+---
+
+Automate account discovery, project provisioning, Organization asset uploads, branch workflows, and project API key rotation with [`GeneralTranslation`](/docs/platform/core/v12/reference/gt-class/constructor), [`GTAccount`](/docs/platform/core/v12/reference/gt-class/gt-account), [`OrgHandle`](/docs/platform/core/v12/reference/gt-class/org-handle), and [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle).
+
+## Choose the right API key scope [#credential-scopes]
+
+In v12, [`GeneralTranslation`](/docs/platform/core/v12/reference/gt-class/constructor) returns either a [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle) or a [`GTAccount`](/docs/platform/core/v12/reference/gt-class/gt-account) depending on whether you pass `projectId`:
+
+| API key type | Prefix | Construct with | Supported operations |
+| --- | --- | --- | --- |
+| Project API key | `gtx-api-` | `new GeneralTranslation({ apiKey, projectId })` | Project-level translation, file, job, branch, tag, and settings operations on that project only. Omitting `projectId` throws in the constructor. |
+| Organization API key | `gtx-org-` | `new GeneralTranslation({ apiKey })` or with `projectId` | Account discovery (`listOrgs`, `listProjects`), Organization management (`createProject`, `upsertAssets`), and all [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle) operations—including project API key management—across projects in that Organization. |
+
+<Callout type="warn">
+  Keep all API keys server-side. Never expose `gtx-api-` or `gtx-org-` keys in browser bundles, mobile apps, or public repositories. (See [API keys](/docs/platform/dashboard/reference/api-keys) for permission details.)
+</Callout>
+
+## Provision projects and Organization assets [#organizations-and-projects]
+
+Construct an account client with an Organization API key (`gtx-org-`), discover your Organization with `listOrgs()`, scope an [`OrgHandle`](/docs/platform/core/v12/reference/gt-class/org-handle) via `account.org(orgId)`, and create projects or upload shared font/media assets:
+
+```ts title="src/provision-project.ts"
+import fs from 'node:fs';
+import { GeneralTranslation } from 'generaltranslation';
+
+const account = new GeneralTranslation({
+  apiKey: process.env.GT_ORG_API_KEY!,
+});
+
+const orgs = await account.listOrgs();
+const orgId = orgs[0]?.id;
+if (!orgId) {
+  throw new Error('No Organization accessible with this API key');
+}
+
+const org = account.org(orgId);
+
+// Create a new project in the Organization
+const created = await org.createProject({
+  name: 'marketing-site',
+  defaultLocale: 'en',
+  cdnEnabled: true,
+});
+console.log('Created project:', created.id, created.name);
+
+// Upload a shared font asset for Lottie rendering
+const fontBytes = fs.readFileSync('assets/Inter-Regular.ttf');
+const assetResult = await org.upsertAssets([
+  {
+    assetType: 'FONT',
+    fileName: 'Inter-Regular.ttf',
+    content: fontBytes.toString('base64'),
+  },
+]);
+console.log('Asset upload summary:', assetResult.summary);
+```
+
+Both `account.org(orgId)` and `account.project(projectId)` are synchronous, frozen handle factories—they send no network request until you invoke a method on the returned handle.
+
+## Sync project settings and branches [#settings-and-branches]
+
+Once you have a [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle), keep project configuration and branches aligned with your repository during CI runs:
+
+- **Default locale alignment.** Because uploading source files does not change a project's stored `defaultLocale`, call [`syncDefaultLocale`](/docs/platform/core/v12/reference/gt-class-methods/project/project-management#sync-default-locale). If a CI key lacks `project:write`, `syncDefaultLocale()` returns `{ status: 'permission_missing' }` rather than failing the build.
+- **Branch isolation.** Call [`createOrReuseBranch`](/docs/platform/core/v12/reference/gt-class-methods/project/branches#reuse-branch) to safely obtain a branch ID even when parallel CI jobs race to create the same branch. Creating non-default branches requires a **Starter** or **Enterprise** plan.
+- **File renames and cleanup.** Compare [`listBranchFiles`](/docs/platform/core/v12/reference/gt-class-methods/project/branches#list-branch-files) against your local files to detect renames or removals, and call [`moveFiles`](/docs/platform/core/v12/reference/gt-class-methods/project/project-management#move-files) before uploading renamed files so existing translations are cloned to the new `fileId`.
+
+```ts title="src/ci-prepare-branch.ts"
+import { GeneralTranslation } from 'generaltranslation';
+
+const project = new GeneralTranslation({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+});
+
+const localeSync = await project.syncDefaultLocale('en');
+console.log('Default locale sync:', localeSync.status);
+
+const branch = await project.createOrReuseBranch({
+  name: process.env.GIT_BRANCH ?? 'main',
+});
+console.log('Active branch:', branch.id, branch.name);
+
+const page = await project.listBranchFiles(branch.id, { limit: 100 });
+console.log(`Branch currently tracks ${page.items.length} file(s) on page 1.`);
+```
+
+## Rotate project API keys [#rotate-api-keys]
+
+Use an Organization API key with `project:api_keys:read` and `project:api_keys:write` (plus any permissions you intend to delegate) to create least-privilege project keys, roll deployments onto the new key, and revoke the old key:
+
+```ts title="src/rotate-ci-key.ts"
+import { GeneralTranslation } from 'generaltranslation';
+
+const account = new GeneralTranslation({
+  apiKey: process.env.GT_ORG_API_KEY!,
+});
+
+const project = account.project(process.env.GT_PROJECT_ID!);
+
+// 1. Create the replacement key (secret is returned only once)
+const nextKey = await project.createApiKey({
+  name: 'ci-translate-2026-q2',
+  permissions: [
+    'project:files:read',
+    'project:files:write',
+    'project:translations:enqueue',
+  ],
+});
+
+console.log('Provisioned key ID:', nextKey.id);
+// Store `nextKey.key` in your secret manager and roll out services before step 2.
+
+// 2. Find and revoke superseded keys
+const { items } = await project.listApiKeys({ limit: 50 });
+for (const existing of items) {
+  if (existing.name === 'ci-translate-2026-q1') {
+    await project.deleteApiKey(existing.id);
+    console.log('Revoked superseded key:', existing.id);
+  }
+}
+```
+
+Revoked keys usually stop authenticating immediately and always within 10 minutes. (See [Project API keys](/docs/platform/core/v12/reference/gt-class-methods/project/api-keys) for all seven delegatable permissions.)
+
+## Handle API and batch errors [#error-handling]
+
+Every SDK method falls into one of three error contracts:
+
+1. **Thrown `ApiError` (imported from `generaltranslation/api`).** Most project, branch, tag, key, and single-file operations throw `ApiError` with `.status`, `.code`, and `.message`. Compare `.code` against `ErrorCode` constants (for example, `ErrorCode.PERMISSION_MISSING`, `ErrorCode.NOT_FOUND`, `ErrorCode.ALREADY_EXISTS`).
+2. **Per-item `BatchWriteResponse`.** Batch writes ([`uploadSourceFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/upload-source-files), [`uploadTranslations`](/docs/platform/core/v12/reference/gt-class-methods/translation/upload-translations), [`overwriteTranslations`](/docs/platform/core/v12/reference/gt-class-methods/translation/overwrite-translations), [`moveFiles`](/docs/platform/core/v12/reference/gt-class-methods/project/project-management#move-files), [`publishFiles`](/docs/platform/core/v12/reference/gt-class-methods/project/project-management#publish-files), and `org.upsertAssets()`) resolve even when some or all items fail—always inspect `response.summary.failed`, `response.failedBatches`, and each item's `status`.
+3. **Structured `TranslationResult`.** [`translate`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate) and [`translateMany`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-many) return `{ success: false, error, code }` instead of throwing on API failures.
+
+```ts title="src/handle-errors.ts"
+import { GeneralTranslation } from 'generaltranslation';
+import { ApiError, ErrorCode } from 'generaltranslation/api';
+
+const project = new GeneralTranslation({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+});
+
+try {
+  const branch = await project.createBranch({ name: 'release/v2' });
+  console.log('Created:', branch.id);
+} catch (error) {
+  if (error instanceof ApiError && error.code === ErrorCode.ALREADY_EXISTS) {
+    console.log('Branch already exists; use createOrReuseBranch() instead.');
+  } else if (error instanceof ApiError && error.code === ErrorCode.PERMISSION_MISSING) {
+    console.error('API key is missing project:files:write permission.');
+  } else {
+    throw error;
+  }
+}
+```

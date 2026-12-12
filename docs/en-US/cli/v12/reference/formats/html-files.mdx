@@ -1,0 +1,41 @@
+---
+
+title: HTML
+description: Translate HTML documents and templates with the General Translation CLI. API reference for the HTML file format.
+
+---
+
+The CLI translates HTML files while preserving tags, attributes, markup structure, and whitespace formatting.
+
+## Configuration [#config]
+
+Add an `html` (or `HTML`) entry under [`files`](/docs/cli/v12/reference/config#files) with an `include` array containing `[locale]`:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "files": {
+    "html": {
+      "include": ["emails/[locale]/**/*.html"],
+      "exclude": ["emails/[locale]/partials/_*.html"]
+    }
+  }
+}
+```
+
+With this configuration, the CLI reads every `.html` file under `emails/en/` (skipping `partials/_*.html`) and writes translated files to `emails/es/` and `emails/fr/`.
+
+Use `transform` if your source path does not include `[locale]` or if translated output uses a different directory or filename pattern. (See [Files](/docs/cli/v12/reference/config#files)).
+
+## Incremental updates [#update-translations]
+
+When an HTML source file is updated, General Translation reuses matching translated elements from earlier versions and translates only new or changed content.
+
+- Running `gt translate --force` discards earlier translations and retranslates the full document.
+- During Glossary retranslation, unaffected chunks are reused as-is, and affected chunks receive their existing translations as reference so the model preserves unrelated wording and manual edits.
+
+## Behavior [#behavior]
+
+- Empty HTML files (or files that are empty after sanitization) are skipped with a warning.
+- `transformationFormat` accepts only `"HTML"` (or `"html"`), the default identity transform.

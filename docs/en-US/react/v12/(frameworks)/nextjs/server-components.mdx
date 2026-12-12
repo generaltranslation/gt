@@ -1,0 +1,219 @@
+---
+title: Server Components
+description: How to render translations in Next.js App Router Server Components and control what reaches Client Components.
+related:
+  links:
+    - /docs/react/v12/nextjs/local-translations
+    - /docs/react/v12/nextjs/cache-components
+    - /docs/react/v12/nextjs/registering-request-locales
+    - /docs/react/v12/nextjs/app-router-middleware
+---
+
+In the Next.js App Router, `gt-next` resolves a dedicated React Server Components (`react-server`) entry point for Server Components and a separate client entry point for `'use client'` modules. Server Components translate directly on the server without shipping unused strings to the browser.
+
+## How `<GTProvider>` works in the App Router [#gt-provider]
+
+Place `<GTProvider>` in your root layout. In the App Router (`react-server` entry point), `<GTProvider>` is an async Server Component that resolves the request locale and loads the locale's translations on the server:
+
+```tsx title="app/layout.tsx"
+import { GTProvider } from 'gt-next';
+import { getLocale, getLocaleDirection } from 'gt-next/server';
+
+export default async function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const locale = await getLocale();
+  const dir = getLocaleDirection(locale);
+
+  return (
+    <html lang={locale} dir={dir}>
+      <body>
+        <GTProvider>{children}</GTProvider>
+      </body>
+    </html>
+  );
+}
+```
+
+By default, `<GTProvider>` passes the active locale's translation catalog into the client context boundary so Client Components beneath it can call `useGT()`, `useMessages()`, and `<T>` immediately with no extra network round trip. For the default locale (when no translation is required), it passes `{}`.
+
+### Limiting what reaches Client Components [#disable-provider-streaming]
+
+If your application has a large translation catalog and only a subset of strings is used in Client Components, set `disableProviderStreaming` on `<GTProvider>` and deliver scoped translations to client subtrees with [`<GTSegment>`](/docs/react/v12/reference/components/gt-segment):
+
+```tsx title="app/layout.tsx"
+import { GTProvider } from 'gt-next';
+import { getLocale } from 'gt-next/server';
+
+export default async function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const locale = await getLocale();
+
+  return (
+    <html lang={locale}>
+      <body>
+        <GTProvider disableProviderStreaming>{children}</GTProvider>
+      </body>
+    </html>
+  );
+}
+```
+
+When `disableProviderStreaming` is `true`:
+- `<GTProvider>` sends `{}` to Client Components instead of the full locale catalog.
+- Server Components still read every translation normally via `<T>`, `useGT()`, `getGT()`, `useMessages()`, and `getMessages()`.
+- Client Components receive only the translations supplied by enclosing [`<GTSegment>`](/docs/react/v12/reference/components/gt-segment) boundaries.
+
+## Translating in Server Components [#translating-content]
+
+### JSX with `<T>` [#jsx-t]
+
+Wrap JSX in `<T>` from `gt-next`. In Server Components, `<T>` resolves the locale and translates on the server:
+
+```tsx title="app/page.tsx"
+import { T, Var, Num } from 'gt-next';
+
+export default async function DashboardPage() {
+  const userName = 'Amina';
+  const unreadCount = 4;
+
+  return (
+    <main>
+      <T>
+        <h1>Welcome back, <Var>{userName}</Var></h1>
+        <p>You have <Num>{unreadCount}</Num> unread notifications.</p>
+      </T>
+    </main>
+  );
+}
+```
+
+### Synchronous vs. async string APIs [#string-apis]
+
+`gt-next` provides both hook-style APIs (from `gt-next`) and async server functions (from `gt-next/server`):
+
+- **Synchronous Server Components** can call `useGT()`, `useMessages()`, `useLocale()`, `useLocaleDirection()`, and `useLocalizeHref()` from `gt-next`. Internally, `gt-next` uses React's `use()` to unwrap the request locale and loaded translations.
+- **Async Server Components, `generateMetadata`, Server Actions, and Route Handlers** should call [`getGT()`](/docs/react/v12/nextjs/reference/functions/get-gt), [`getMessages()`](/docs/react/v12/nextjs/reference/functions/get-messages), [`getLocale()`](/docs/react/v12/nextjs/reference/functions/get-locale), [`getLocaleDirection()`](/docs/react/v12/nextjs/reference/functions/get-locale-direction), and [`getLocalizeHref()`](/docs/react/v12/nextjs/reference/functions/get-localize-href) from `gt-next/server`.
+
+```tsx title="app/settings/page.tsx"
+import { getGT } from 'gt-next/server';
+
+export async function generateMetadata() {
+  const t = await getGT();
+  return {
+    title: t`Account settings`,
+    description: t`Manage your profile and notification preferences.`,
+  };
+}
+
+export default async function SettingsPage() {
+  const t = await getGT();
+  const planName = 'Pro';
+
+  return (
+    <section>
+      <h1>{t`Account settings`}</h1>
+      <p>{t`Current plan: ${{ planName }}`}</p>
+      <button type="button">{t({ context: 'button' })`Save`}</button>
+    </section>
+  );
+}
+```
+
+Both `getGT()` and `useGT()` return a tagged-template function (`t`). Do not call it as a regular function (`t('...')`). Interpolated objects such as `${{ planName }}` pass named variables, and options such as `context`, `maxChars`, or `requiresReview` are passed via `t({ context: 'button' })` before the template literal.
+
+### Pre-declared messages with `msg()` and `getMessages()` [#pre-declared-messages]
+
+Define reusable messages in shared modules with `msg` from `gt-next`, then render them in Server Components with [`getMessages()`](/docs/react/v12/nextjs/reference/functions/get-messages) (or `useMessages()`):
+
+```ts title="lib/nav-items.ts"
+import { msg } from 'gt-next';
+
+export const navItems = [
+  { href: '/overview', label: msg`Overview` },
+  { href: '/billing', label: msg`Billing` },
+  { href: '/team', label: msg`Team` },
+];
+```
+
+```tsx title="app/components/Sidebar.tsx"
+import Link from 'gt-next/link';
+import { getMessages } from 'gt-next/server';
+import { navItems } from '@/lib/nav-items';
+
+export async function Sidebar() {
+  const m = await getMessages();
+
+  return (
+    <nav>
+      {navItems.map((item) => (
+        <Link key={item.href} href={item.href}>
+          {m(item.label)}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+```
+
+## Runtime translation with `tx`, `dyn`, and `<Tx>` [#runtime-translation]
+
+`<T>`, `getGT()`, and `getMessages()` read from pre-generated translation catalogs (stored on the General Translation CDN or in local files). When content is only known at request time—such as CMS entries, database records, or user-submitted text—use the runtime server APIs from `gt-next/server`:
+
+- [`tx`](/docs/react/v12/nextjs/reference/functions/tx): Async tagged-template function that checks the translation cache and sends missing strings to the General Translation runtime API.
+- [`dyn`](/docs/react/v12/nextjs/reference/functions/dyn): Marks runtime-only string values inside a `tx` template so they are translated together with surrounding text in one request.
+- [`<Tx>`](/docs/react/v12/nextjs/reference/components/tx): Async Server Component for translating dynamic JSX subtrees at runtime.
+
+```tsx title="app/posts/[slug]/page.tsx"
+import { tx, dyn, Tx } from 'gt-next/server';
+import { getPost } from '@/lib/posts';
+
+export default async function PostPage({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
+  const { slug } = await params;
+  const post = await getPost(slug);
+
+  const summary = await tx`${dyn(post.summary)} — by ${{ author: post.author }}`;
+
+  return (
+    <article>
+      <h1>{await tx`${dyn(post.title)}`}</h1>
+      <p>{summary}</p>
+      <Tx context="blog post body">{post.body}</Tx>
+    </article>
+  );
+}
+```
+
+Runtime translation requires `GT_PROJECT_ID` and `GT_API_KEY` in the server environment. `gt-next` never exposes `GT_API_KEY` to client bundles in production builds.
+
+## Export condition differences [#export-conditions]
+
+Some APIs exist only in the client (`browser`) bundle or only in `gt-next/server`:
+
+| API | `gt-next` (`react-server`) | `gt-next` (`browser`) | `gt-next/server` |
+| --- | --- | --- | --- |
+| `<GTProvider>`, `<GTSegment>`, `<T>` | Yes | Yes | No |
+| `useGT`, `useMessages`, `useLocale`, `useLocaleDirection`, `useLocalizeHref` | Yes | Yes | No |
+| `useSetLocale`, `useLocaleSelector` | No | Yes | No |
+| `getGT`, `getMessages`, `getLocale`, `getLocaleDirection`, `getLocalizeHref` | No | No | Yes |
+| `registerLocale`, `tx`, `<Tx>`, `dyn` | No | No | Yes |
+| `isLocaleSupported`, `resolveCanonicalLocale` | Yes | Yes | No |
+| `withGTServerSideProps`, `withGTStaticProps`, `parseLocale` | No | Types only (Pages Router server runtime) | No |
+
+<Callout type="info">
+  `useSetLocale` and `useLocaleSelector` mutate browser state and are only available in `'use client'` modules. `<LocaleSelector>` is exported from both `gt-next` (`react-server`) and `gt-next` (`browser`) because the RSC entry point wraps it in a client boundary.
+</Callout>
+
+## Development vs. production behavior [#dev-vs-prod]
+
+- **Development (`next dev`)**: When `GT_PROJECT_ID` and `GT_API_KEY` are set (and `runtimeUrl` is not disabled and `cacheComponents` is not enabled), `gt-next` enables on-demand hot-reload translation for missing strings so you can preview translations locally without running the CLI after every edit.
+- **Production (`next build` / `next start`)**: `<T>`, `getGT()`, and `getMessages()` read strictly from your published CDN translations or local translation files loaded via `loadTranslations.ts`. Only `tx` and `<Tx>` make runtime translation requests in production. Run `npx gt translate` (or update your local translation files) before deploying so production catalogs are complete.

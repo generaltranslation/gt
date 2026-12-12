@@ -1,0 +1,73 @@
+---
+title: Next.js
+description: Overview of gt-next v12 for Next.js App Router and Pages Router, including routing, server rendering, caching, and APIs.
+---
+
+`gt-next` integrates General Translation with both the Next.js App Router and the Pages Router. It provides locale routing, request-scoped server APIs, React Server Component support, localized navigation, and translation delivery from either the General Translation CDN or local translation files.
+
+<Callout type="info">
+  New to `gt-next`? Start with the [Next.js App Router quickstart](/docs/react/v12/nextjs-quickstart) or the [Next.js Pages Router quickstart](/docs/react/v12/nextjs-pages-router-quickstart).
+</Callout>
+
+<Callout type="warn">
+  If you are upgrading an existing v11 inline project to v12, run `npx gt migrate` before running `gt translate` or `gt stage`. For local-only projects that do not publish to General Translation, run `npx gt migrate --local` before running `gt generate`.
+</Callout>
+
+## Package entry points and export conditions [#entry-points]
+
+`gt-next` splits its public API across five entry points and resolves the main `gt-next` entry point using package export conditions (`react-server`, `browser`, and server/Node runtimes):
+
+| Entry point | Runtime environment | Exports |
+| --- | --- | --- |
+| `gt-next` (`react-server`) | App Router Server Components | `<GTProvider>`, `<GTSegment>`, `<T>`, variable and branch components (`<Var>`, `<Num>`, `<Currency>`, `<DateTime>`, `<RelativeTime>`, `<N>`, `<Ordinal>`, `<Plural>`, `<Select>`, `<Derive>`), `<LocaleSelector>`, `useLocale`, `useLocaleDirection`, `useLocalizeHref`, `useGT`, `useMessages`, `useDefaultLocale`, `useLocales`, `useLocaleProperties`, `msg`, `isMsg`, `mSource`, `derive`, `num`, `n`, `ordinal`, `date`, `time`, `plural`, `select`, `part`, `getDefaultLocale`, `getLocales`, `getLocaleProperties`, `getVersionId`, `isLocaleSupported`, `resolveCanonicalLocale` |
+| `gt-next` (`browser`) | Client Components and Pages Router client bundles | Client `<GTProvider>`, `<GTSegment>`, `<T>`, variable and branch components, `<LocaleSelector>`, client hooks (`useGT`, `useMessages`, `useLocale`, `useSetLocale`, `useLocaleSelector`, `useLocaleDirection`, `useLocalizeHref`, `useDefaultLocale`, `useLocales`, `useLocaleProperties`), `getTranslationsSnapshot`, and pure helpers (`msg`, `isLocaleSupported`, `resolveCanonicalLocale`, and others) |
+| `gt-next` (Node / `workerd`) | Pages Router data fetching and server rendering | Client exports plus Pages Router helpers `withGTServerSideProps`, `withGTStaticProps`, and `parseLocale` |
+| `gt-next/server` | App Router server-only code (`import 'server-only'`) | `getGT`, `getMessages`, `getLocale`, `getLocaleDirection`, `registerLocale`, `getLocalizeHref`, `tx`, `<Tx>`, `dyn` |
+| `gt-next/config` | `next.config.ts` / `next.config.js` | `withGTConfig` |
+| `gt-next/middleware` | `proxy.ts` / `middleware.ts` | `createNextMiddleware`, `type RouteOverrides`, `type LocaleRoutes` |
+| `gt-next/link` | Client and Server Components (`'use client'`) | Default export `<Link>`, `useLocalizeHref`, `type LinkProps`, `type LinkLocale` |
+
+<Callout type="info">
+  `gt-next/server` includes `import 'server-only'` and throws a build error if imported in a `'use client'` module. It is for the App Router only; Pages Router apps use `withGTServerSideProps`, `withGTStaticProps`, and `parseLocale` from `gt-next`.
+</Callout>
+
+## App Router vs. Pages Router [#router-comparison]
+
+Choose the guides and helpers that match your Next.js router:
+
+| Capability | App Router | Pages Router |
+| --- | --- | --- |
+| Locale routing | [`createNextMiddleware`](/docs/react/v12/nextjs/reference/functions/create-next-middleware) in `proxy.ts` or `middleware.ts` with `app/[locale]/` | Built-in `i18n` config in `next.config.ts` ([Pages Router middleware guide](/docs/react/v12/nextjs/pages-router-middleware)) |
+| Server translation loading | Automatic in `<GTProvider>` and `gt-next/server` | [`withGTServerSideProps`](/docs/react/v12/nextjs/reference/functions/with-gt-server-side-props) and [`withGTStaticProps`](/docs/react/v12/nextjs/reference/functions/with-gt-static-props) |
+| Static site generation | [`generateStaticParams` with `getLocale.ts`](/docs/react/v12/nextjs/app-router-static-site-generation) | [`withGTStaticProps` with `getStaticPaths`](/docs/react/v12/nextjs/pages-router-static-site-generation) |
+| Request locale access | [`getLocale`](/docs/react/v12/nextjs/reference/functions/get-locale) and [`registerLocale`](/docs/react/v12/nextjs/reference/functions/register-locale) | [`parseLocale`](/docs/react/v12/nextjs/reference/functions/parse-locale) |
+| Selective client payload | `<GTProvider disableProviderStreaming>` + [`<GTSegment>`](/docs/react/v12/reference/components/gt-segment) | Per-page `translations` prop from `withGTServerSideProps` / `withGTStaticProps` |
+| Cache Components | [Using Cache Components](/docs/react/v12/nextjs/cache-components) | Not applicable |
+
+## Translation storage vs. translation workflow [#delivery-and-workflow]
+
+`gt-next` separates **where translations are stored** at runtime from **who produces those translations**:
+
+- **CDN delivery (default)**: Translations published to the General Translation CDN (for example, via `npx gt translate` or `npx gt stage`) are fetched automatically at request or build time using `GT_PROJECT_ID`.
+- **Local translation files**: Translations stored in your repository are loaded through a custom `loadTranslations.ts` file without calling the General Translation CDN. You can populate those local files with the General Translation CLI or your own translation workflow. See [Local translations](/docs/react/v12/nextjs/local-translations).
+- **Runtime server translation**: For content known only at request time (such as database rows or user-submitted text), [`tx`](/docs/react/v12/nextjs/reference/functions/tx) with [`dyn`](/docs/react/v12/nextjs/reference/functions/dyn) and [`<Tx>`](/docs/react/v12/nextjs/reference/components/tx) translate and cache content on the server using `GT_PROJECT_ID` and `GT_API_KEY`.
+
+## Guides [#guides]
+
+- [Server Components](/docs/react/v12/nextjs/server-components): Server vs. client APIs, `<GTProvider>`, `<GTSegment>`, tagged templates, and runtime translation with `tx`, `<Tx>`, and `dyn`.
+- [Local translations](/docs/react/v12/nextjs/local-translations): Store and load translation files locally with `loadTranslations.ts`.
+- [App Router middleware](/docs/react/v12/nextjs/app-router-middleware): Configure `proxy.ts` or `middleware.ts`, `app/[locale]/`, `getLocale.ts`, and locale routing.
+- [Registering request locales](/docs/react/v12/nextjs/registering-request-locales): Set request locales in Route Handlers, metadata image routes, and metadata functions with `registerLocale`.
+- [Cache Components](/docs/react/v12/nextjs/cache-components): Use `gt-next` with Next.js `cacheComponents: true`, `'use cache'`, and `<GTSegment>`.
+- [App Router static site generation](/docs/react/v12/nextjs/app-router-static-site-generation): Pre-render localized routes with `generateStaticParams` and `getLocale.ts`.
+- [Pages Router middleware](/docs/react/v12/nextjs/pages-router-middleware): Configure Next.js built-in `i18n` routing with `withGTServerSideProps` and `GTProvider`.
+- [Pages Router static site generation](/docs/react/v12/nextjs/pages-router-static-site-generation): Pre-render Pages Router routes with `withGTStaticProps` and `getStaticPaths`.
+- [Managing locale alias SEO](/docs/react/v12/nextjs/locale-alias-seo): Map custom URL locale aliases to canonical BCP 47 locales for `<html lang>`, `hreflang`, and sitemaps.
+
+## Reference [#reference]
+
+- **Configuration and navigation**: [`withGTConfig`](/docs/react/v12/nextjs/config), [`<Link>`](/docs/react/v12/nextjs/link), [`useLocalizeHref`](/docs/react/v12/nextjs/reference/hooks/use-localize-href), [`getLocalizeHref`](/docs/react/v12/nextjs/reference/functions/get-localize-href), [`createNextMiddleware`](/docs/react/v12/nextjs/reference/functions/create-next-middleware)
+- **Components**: [`<GTSegment>`](/docs/react/v12/reference/components/gt-segment), [`<Tx>`](/docs/react/v12/nextjs/reference/components/tx)
+- **App Router server functions**: [`getGT`](/docs/react/v12/nextjs/reference/functions/get-gt), [`getMessages`](/docs/react/v12/nextjs/reference/functions/get-messages), [`getLocale`](/docs/react/v12/nextjs/reference/functions/get-locale), [`getLocaleDirection`](/docs/react/v12/nextjs/reference/functions/get-locale-direction), [`registerLocale`](/docs/react/v12/nextjs/reference/functions/register-locale), [`tx`](/docs/react/v12/nextjs/reference/functions/tx), [`dyn`](/docs/react/v12/nextjs/reference/functions/dyn)
+- **Locale validation and canonicalization**: [`isLocaleSupported`](/docs/react/v12/nextjs/reference/functions/is-locale-supported), [`resolveCanonicalLocale`](/docs/react/v12/nextjs/reference/functions/resolve-canonical-locale)
+- **Pages Router helpers**: [`withGTServerSideProps`](/docs/react/v12/nextjs/reference/functions/with-gt-server-side-props), [`withGTStaticProps`](/docs/react/v12/nextjs/reference/functions/with-gt-static-props), [`parseLocale`](/docs/react/v12/nextjs/reference/functions/parse-locale)

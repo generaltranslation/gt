@@ -1,0 +1,10 @@
+{
+  "title": "Guides",
+  "pages": [
+    "./configuring",
+    "./translating-messages",
+    "./formatting-and-branching",
+    "./managing-locales",
+    "./extracting-and-storing-translations"
+  ]
+}

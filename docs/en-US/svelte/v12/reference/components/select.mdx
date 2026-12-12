@@ -1,0 +1,91 @@
+---
+
+title: "<Select>"
+description: Render one of several named branches based on a runtime value inside or outside <T>. API reference for the <Select> component.
+
+---
+
+`<Select>` chooses a named branch matching `String(value)` — useful for statuses, roles, or grammatical gender inside [`<T>`](/docs/svelte/v12/reference/components/t) where Svelte `{#if}` blocks are not allowed. When no branch matches, it renders its default `children`.
+
+## Overview [#overview]
+
+```svelte title="src/lib/PresenceBadge.svelte"
+<script lang="ts">
+  import { T, Select, Var } from 'gt-svelte';
+
+  let { status, name }: { status: string; name: string } = $props();
+</script>
+
+<T>
+  <Select value={status} away="Away">
+    {#snippet online()}<i>Online</i> as <Var>{name}</Var>{/snippet}
+    Unknown
+  </Select>
+</T>
+```
+
+| Prop | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`value`](#value) | Selector value matched against branch names via `String(value)`. | `string \| number \| boolean \| null` | Yes | — |
+| [`children`](#children) | Fallback content rendered when no named branch matches (ICU `other`). | `Snippet` | Yes | — |
+| [`[branch: string]`](#named-branches) | Named branches matched against `String(value)`. | `string \| Snippet` | Yes | — |
+
+## How it works [#how-it-works]
+
+- **Branch matching.** If `value != null` and an own branch property named `String(value)` exists and is not `undefined`, `<Select>` renders that branch; otherwise it renders `children`.
+- **Safe own-property lookup.** Branch lookup uses `Object.hasOwn()`, so inherited prototype property names such as `"constructor"` or `"toString"` work safely as ordinary branch names. Passing `"__proto__"` as a branch name inside [`<T>`](/docs/svelte/v12/reference/components/t) is rejected by [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess).
+- **No `other` branch prop.** Default `children` serve as the `other` fallback. Passing `other="…"`, `{#snippet other()}`, or `value="other"` selects `children` rather than an `other` prop; inside [`<T>`](/docs/svelte/v12/reference/components/t), passing an `other` prop or snippet raises a preprocessor error.
+- **Data attributes ignored.** Attributes starting with `data-` are not treated as branches during extraction.
+- **Nesting.** `<Select>` branches can contain elements, variable components, and nested [`<Plural>`](/docs/svelte/v12/reference/components/plural), [`<Ordinal>`](/docs/svelte/v12/reference/components/ordinal), or `<Select>` components.
+
+## Props [#props]
+
+### `value`
+
+**Type** `string | number | boolean | null | undefined` · **Optional**
+
+Runtime selector matched against branch names using `String(value)`. When `null`, `undefined`, or unmatched, `<Select>` renders `children`.
+
+### `children`
+
+**Type** `Snippet` · **Optional**
+
+Fallback branch rendered when `value` matches no defined branch. If omitted and no branch matches, `<Select>` renders nothing.
+
+### Named branches
+
+**Props** `[branch: string]` · **Type** `string | Snippet` · **Optional**
+
+Provide plain-text branches as static string attributes (`inactive="Inactive"`) or rich-markup branches as Svelte 5 named snippets (`{#snippet active()}<b>Active</b>{/snippet}`). A branch passed as `undefined` counts as absent and falls back to `children`.
+
+## Build-time rules inside `<T>` [#build-rules]
+
+Inside [`<T>`](/docs/svelte/v12/reference/components/t), [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess) enforces these rules:
+
+- Every branch must be a static string attribute or a `{#snippet <branch>()}` declaration inside `<Select>`. Dynamic branch prop values throw a preprocessor error.
+- Spread props (`{...props}`) are not supported.
+- `other` and `__proto__` cannot be used as branch names.
+
+## Examples [#examples]
+
+```svelte title="src/lib/SubscriptionNotice.svelte"
+<script lang="ts">
+  import { T, Select, Plural, Num } from 'gt-svelte';
+
+  let { plan, seats }: { plan: 'starter' | 'enterprise' | string; seats: number } = $props();
+</script>
+
+<p>
+  <T>
+    <Select value={plan}>
+      {#snippet starter()}
+        Starter plan with <Plural n={seats} one="1 seat"><Num value={seats} /> seats</Plural>
+      {/snippet}
+      {#snippet enterprise()}
+        <strong>Enterprise</strong> plan with unlimited seats
+      {/snippet}
+      Free plan
+    </Select>
+  </T>
+</p>
+```

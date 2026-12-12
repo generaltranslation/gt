@@ -1,0 +1,208 @@
+---
+
+title: Managing locales
+description: How to coordinate locales across server hooks, SvelteKit layouts, client switching, RTL direction, and custom locale aliases.
+related:
+  links:
+    - /docs/svelte/v12/guides/configuring
+    - /docs/svelte/v12/guides/loading-and-storing-translations
+    - /docs/svelte/v12/guides/formatting-variables
+    - /docs/svelte/v12/guides/translating-content
+
+---
+
+In SvelteKit, locale state spans three places: the HTTP request (`hooks.server.ts` and `+layout.server.ts`), the rendered HTML document (`<html lang dir>`), and reactive client state inside [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider). Coordinating all three prevents hydration mismatches and keeps reloads consistent.
+
+## Negotiating locales on the server [#negotiating-locales]
+
+Use [`resolveLocale()`](/docs/svelte/v12/reference/functions/resolve-locale) to match a list of preferred locales against your configured `locales` (falling back to `defaultLocale`). A shared helper lets both `hooks.server.ts` and `+layout.server.ts` resolve the exact same locale from a cookie and the `Accept-Language` header:
+
+```ts title="src/lib/server/locale.ts"
+import type { Cookies } from '@sveltejs/kit';
+import { LOCALE_COOKIE } from '../gt.ts';
+
+export function getRequestLocales(cookies: Cookies, request: Request): string[] {
+  const acceptLanguage = (request.headers.get('accept-language') ?? '')
+    .split(',')
+    .map((part) => part.split(';')[0].trim())
+    .filter(Boolean);
+  const cookieLocale = cookies.get(LOCALE_COOKIE);
+  return cookieLocale ? [cookieLocale, ...acceptLanguage] : acceptLanguage;
+}
+```
+
+[`resolveLocale()`](/docs/svelte/v12/reference/functions/resolve-locale) performs BCP 47 best-fit matching: if your app configures `['en-US', 'es', 'fr']`, passing `['es-MX', 'en-US']` resolves to `'es'`, and passing an unsupported tag like `'ja'` resolves to `'en-US'`.
+
+## Setting `<html lang>` and `dir` for SSR [#ssr-html-attributes]
+
+Add `%lang%` and `%dir%` placeholders to `src/app.html`:
+
+```html title="src/app.html"
+<!doctype html>
+<html lang="%lang%" dir="%dir%">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    %sveltekit.head%
+  </head>
+  <body data-sveltekit-preload-data="hover">
+    <div style="display: contents">%sveltekit.body%</div>
+  </body>
+</html>
+```
+
+Then replace those placeholders during SSR in `src/hooks.server.ts` using [`resolveLocale()`](/docs/svelte/v12/reference/functions/resolve-locale) and [`getLocaleDirection()`](/docs/svelte/v12/reference/functions/get-locale-direction):
+
+<Tabs items={['SvelteKit 3', 'SvelteKit 2']}>
+  <Tab value="SvelteKit 3">
+    In SvelteKit 3, import `Handle` from `@sveltejs/kit/hooks` and use `#lib/*` subpath imports:
+
+    ```ts title="src/hooks.server.ts"
+    import type { Handle } from '@sveltejs/kit/hooks';
+    import { getLocaleDirection, resolveLocale } from 'gt-svelte';
+    import '#lib/gt.ts';
+    import { getRequestLocales } from '#lib/server/locale.ts';
+
+    export const handle: Handle = ({ event, resolve }) => {
+      const locale = resolveLocale(getRequestLocales(event.cookies, event.request));
+      return resolve(event, {
+        transformPageChunk: ({ html }) =>
+          html
+            .replace('%lang%', locale)
+            .replace('%dir%', getLocaleDirection(locale)),
+      });
+    };
+    ```
+  </Tab>
+
+  <Tab value="SvelteKit 2">
+    In SvelteKit 2, import `Handle` from `@sveltejs/kit` and use the `$lib` alias:
+
+    ```ts title="src/hooks.server.ts"
+    import type { Handle } from '@sveltejs/kit';
+    import { getLocaleDirection, resolveLocale } from 'gt-svelte';
+    import '$lib/gt';
+    import { getRequestLocales } from '$lib/server/locale';
+
+    export const handle: Handle = ({ event, resolve }) => {
+      const locale = resolveLocale(getRequestLocales(event.cookies, event.request));
+      return resolve(event, {
+        transformPageChunk: ({ html }) =>
+          html
+            .replace('%lang%', locale)
+            .replace('%dir%', getLocaleDirection(locale)),
+      });
+    };
+    ```
+  </Tab>
+</Tabs>
+
+## Switching locales on the client [#switching-locales]
+
+Inside components wrapped in [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider), use [`useLocale()`](/docs/svelte/v12/reference/functions/use-locale), [`useLocales()`](/docs/svelte/v12/reference/functions/use-locales), and [`useSetLocale()`](/docs/svelte/v12/reference/functions/use-set-locale) to build a language switcher:
+
+```svelte title="src/lib/LocaleOption.svelte"
+<script lang="ts">
+  import { useLocaleProperties } from 'gt-svelte';
+
+  let { code }: { code: string } = $props();
+  const info = useLocaleProperties(code);
+</script>
+
+<option value={code}>{info.current.nativeName}</option>
+```
+
+```svelte title="src/lib/LocaleSwitcher.svelte"
+<script lang="ts">
+  import { useLocale, useLocales, useSetLocale } from 'gt-svelte';
+  import { LOCALE_COOKIE } from './gt.ts';
+  import LocaleOption from './LocaleOption.svelte';
+
+  const locale = useLocale();
+  const locales = useLocales();
+  const setLocale = useSetLocale();
+
+  async function onChange(event: Event) {
+    const next = (event.currentTarget as HTMLSelectElement).value;
+    await setLocale(next);
+    document.cookie = `${LOCALE_COOKIE}=${encodeURIComponent(next)}; Path=/; Max-Age=31536000; SameSite=Lax`;
+  }
+</script>
+
+<select aria-label="Language" value={locale.current} onchange={onChange}>
+  {#each locales as code}
+    <LocaleOption {code} />
+  {/each}
+</select>
+```
+
+Keep these behaviors in mind:
+
+- **Load before switch.** `setLocale(next)` awaits the target locale's catalog before updating reactive state, so existing UI stays on screen without flashing untranslated source text.
+- **Last request wins.** Rapidly switching locales cancels earlier in-flight loads so a slower response cannot overwrite a newer selection.
+- **Keep `<html lang>` and `dir` synced.** `setLocale()` does not touch `document.documentElement`. Add a `$effect` in your root `+layout.svelte` (inside a child component below [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider)) that updates `document.documentElement.lang` and `document.documentElement.dir` from [`useLocale()`](/docs/svelte/v12/reference/functions/use-locale) and [`useLocaleDirection()`](/docs/svelte/v12/reference/functions/use-locale-direction).
+- **Requires `<GTProvider>`.** Calling `setLocale()` outside [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) rejects with a diagnostic error.
+
+## Reading locale metadata and direction [#locale-metadata]
+
+| Hook or function | Returns | Requires component context? |
+| --- | --- | --- |
+| [`useLocale()`](/docs/svelte/v12/reference/functions/use-locale) | `{ readonly current: string }` | Yes |
+| [`useLocaleDirection(locale?)`](/docs/svelte/v12/reference/functions/use-locale-direction) | `{ readonly current: 'ltr' \| 'rtl' }` | Yes |
+| [`useLocaleProperties(locale?)`](/docs/svelte/v12/reference/functions/use-locale-properties) | `{ readonly current: LocaleProperties }` | Yes |
+| [`useDefaultLocale()`](/docs/svelte/v12/reference/functions/use-default-locale) | `string` | No (safe on server) |
+| [`useLocales()`](/docs/svelte/v12/reference/functions/use-locales) | `readonly string[]` | No (safe on server) |
+| [`getLocaleDirection(locale)`](/docs/svelte/v12/reference/functions/get-locale-direction) | `'ltr' \| 'rtl'` | No (safe on server) |
+
+Never destructure `current` from the reactive hooks (`const { current } = useLocale()`), because destructuring reads the value once and breaks Svelte 5 reactivity. Always read `locale.current`, `dir.current`, and `props.current` inside templates, `$derived`, or `$effect`.
+
+## URL-based locale routing [#url-routing]
+
+If you prefer path-prefixed URLs such as `/es/pricing` and `/fr/pricing` instead of cookie-only switching, resolve the `[locale]` route parameter in `+layout.server.ts` and pass it to [`loadTranslations()`](/docs/svelte/v12/reference/functions/load-translations):
+
+```ts title="src/routes/[locale]/+layout.server.ts"
+import { error } from '@sveltejs/kit';
+import { loadTranslations, useLocales } from 'gt-svelte';
+import '#lib/gt.ts';
+import type { LayoutServerLoad } from './$types';
+
+export const load: LayoutServerLoad = async ({ params }) => {
+  if (!useLocales().includes(params.locale)) {
+    error(404, 'Unsupported locale');
+  }
+
+  return {
+    gt: await loadTranslations(params.locale),
+  };
+};
+```
+
+For prerendered static sites, export `entries()` returning `useLocales().map((locale) => ({ locale }))` so SvelteKit builds every locale route. When SvelteKit navigates between `/en/pricing` and `/es/pricing`, updating the `locale` and `translations` props on [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) switches the active locale synchronously with the loaded catalog.
+
+## Custom locale aliases [#custom-aliases]
+
+To expose friendly or non-standard locale tags (such as `'cn'` or `'en-custom'`) while keeping CLDR plural rules, `Intl` formatting, and RTL detection accurate, define [`customMapping`](/docs/svelte/v12/reference/types/gt-svelte-config#custommapping) in [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt):
+
+```ts title="src/lib/gt.ts"
+import { initializeGT } from 'gt-svelte';
+
+initializeGT({
+  defaultLocale: 'en-US',
+  locales: ['en-US', 'cn'],
+  customMapping: {
+    cn: {
+      code: 'zh-Hans',
+      name: 'Chinese (Simplified)',
+      nativeName: '简体中文',
+    },
+  },
+  loadTranslations: async (locale) =>
+    (await import(`../_gt/${locale}.json`)).default,
+});
+```
+
+With this mapping:
+
+- [`loadTranslations()`](/docs/svelte/v12/reference/functions/load-translations) loads `src/_gt/cn.json` and [`useLocale()`](/docs/svelte/v12/reference/functions/use-locale) reports `'cn'`.
+- [`<Num>`](/docs/svelte/v12/reference/components/num), [`<DateTime>`](/docs/svelte/v12/reference/components/datetime), [`<Plural>`](/docs/svelte/v12/reference/components/plural), and [`getLocaleDirection()`](/docs/svelte/v12/reference/functions/get-locale-direction) use the canonical `'zh-Hans'` code.
+- [`useLocaleProperties('cn')`](/docs/svelte/v12/reference/functions/use-locale-properties) returns your custom `name` and `nativeName`.

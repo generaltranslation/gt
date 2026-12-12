@@ -1,0 +1,129 @@
+---
+
+title: getFileStatus
+description: Read one source file's metadata alongside the completion, approval, publication, and review state of every translation locale. API reference for getFileStatus.
+
+---
+
+Fetches a single source file's metadata together with the status and review tasks of all its translations. Available on [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle).
+
+<Callout type="info">
+  **Changed in v12:** `getFileStatus()` replaces v11 `querySourceFile()`. It takes `fileId` as the first parameter and an optional `{ branchId?, versionId? }` query object, and returns `{ sourceFile, translations }` including per-locale `reviews`.
+</Callout>
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`fileId`](#parameters) | Source file ID to inspect. | `string` | No | — |
+| [`query`](#parameters) | Optional `branchId` and `versionId` selectors. | `{ branchId?: string; versionId?: string }` | Yes | `{}` |
+| [`options`](#parameters) | Request timeout in milliseconds. | `{ timeout?: number }` | Yes | `{}` |
+
+## Overview [#overview]
+
+Call `getFileStatus()` with an API key that holds **Files > Read** (`project:files:read`).
+
+```text title="Signature"
+getFileStatus(
+  fileId: string,
+  query?: { branchId?: string; versionId?: string },
+  options?: { timeout?: number }
+): Promise<GetFileStatusResponse>
+```
+
+To check specific `(fileId, locale)` pairs across many files at once, use [`queryFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-files).
+
+## How it works [#how-it-works]
+
+- **Branch and version defaults.** Omitting `query.branchId` selects the project's default branch. Omitting `query.versionId` selects the branch head version of `fileId`.
+- **Locale restoration.** `sourceFile.sourceLocale`, `sourceFile.locales`, and every entry's `locale` in `translations` are restored to your configured `localeConfig` spellings and aliases.
+- **Review tasks.** Each translation entry includes `reviews`, listing any open or completed Dashboard review tasks with assignee, approver, due date, completion time, and Dashboard URL.
+- **Missing file.** Throws an `ApiError` with HTTP `404` if the file, branch, or version does not exist.
+
+## Parameters [#parameters]
+
+### `fileId`
+
+**Type** `string` · **Required**
+
+Unique identifier of the source file.
+
+### `query`
+
+**Type** `{ branchId?: string; versionId?: string }` · **Optional** · **Default** `{}`
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `branchId` | Branch ID. | `string` | Yes | Project default branch |
+| `versionId` | Source file version ID. | `string` | Yes | Branch head version |
+
+### `options`
+
+**Type** `{ timeout?: number }` · **Optional** · **Default** `{}`
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `timeout` | Request timeout in milliseconds. | `number` | Yes | `60000` |
+
+## Returns [#returns]
+
+**Type** `Promise<GetFileStatusResponse>`
+
+```ts
+type GetFileStatusResponse = {
+  sourceFile: {
+    id: string;
+    branchId: string;
+    fileId: string;
+    versionId: string;
+    fileName: string;
+    sourceLocale: string;
+    fileFormat: FileFormat;
+    dataFormat: DataFormat | null;
+    createdAt: string;
+    updatedAt: string;
+    locales: string[];
+  };
+  translations: Array<{
+    locale: string;
+    completedAt: string | null;
+    approvedAt: string | null;
+    publishedAt: string | null;
+    createdAt: string | null;
+    updatedAt: string | null;
+    reviews: Array<{
+      id: string;
+      status: 'open' | 'completed';
+      assignee: { id: string; name: string | null; email: string } | null;
+      approvedBy: { id: string; name: string | null; email: string } | null;
+      completedAt: string | null;
+      dueAt: string | null;
+      url: string | null;
+    }>;
+  }>;
+};
+```
+
+## Examples [#examples]
+
+```ts title="src/file-status.ts"
+import { GeneralTranslation } from 'generaltranslation';
+
+const project = new GeneralTranslation({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+  localeConfig: { defaultLocale: 'en', locales: ['en', 'es', 'fr'] },
+});
+
+const { sourceFile, translations } = await project.getFileStatus('file_123');
+console.log(`${sourceFile.fileName} (${sourceFile.versionId}):`);
+
+for (const tr of translations) {
+  const openReviews = tr.reviews.filter((r) => r.status === 'open').length;
+  console.log(
+    `  ${tr.locale}: completed=${Boolean(tr.completedAt)}, published=${Boolean(tr.publishedAt)}, openReviews=${openReviews}`
+  );
+}
+```
+
+## Other notes [#other-notes]
+
+- Errors include HTTP `400`, `401`, `403` (missing `project:files:read`), `404` (file, version, or branch not found), `429`, and `500`.

@@ -1,0 +1,205 @@
+---
+
+title: gtTanstackStart
+description: Configure General Translation in a TanStack Start app with the Vite plugin, including config paths, custom translation loaders, runtime caching, and the optional compiler. API reference for gtTanstackStart.
+
+---
+
+The `gtTanstackStart` Vite plugin supplies `gt-tanstack-start` with your `gt.config.json` and translation loader, exposes project credentials to Vite safely, and optionally runs the experimental GT compiler. Import it from `gt-tanstack-start/plugin/vite`.
+
+## Overview [#overview]
+
+Register `gtTanstackStart()` alongside `tanstackStart()` and `react()` in `vite.config.ts`:
+
+```ts title="vite.config.ts"
+import { tanstackStart } from '@tanstack/react-start/plugin/vite';
+import react from '@vitejs/plugin-react';
+import { gtTanstackStart } from 'gt-tanstack-start/plugin/vite';
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  plugins: [tanstackStart(), react(), gtTanstackStart()],
+});
+```
+
+```ts
+declare function gtTanstackStart(options?: GTTanstackStartPluginOptions): Plugin[];
+```
+
+## How it works [#how-it-works]
+
+`gtTanstackStart()` returns an array of Vite plugins:
+
+1. **`gt-tanstack-start`** (`enforce: 'pre'`): reads `gt.config.json`, generates the virtual config and translation loader module, and resolves client locale-routing code only when `localeRouting` is `true` in `gt.config.json` (so apps without locale routing do not bundle its browser code).
+2. **`gt-react`**: reads `GT_PROJECT_ID` and `GT_API_KEY` from the process environment and Vite's `.env` files. It exposes `GT_PROJECT_ID` to client code in both `serve` and `build`, exposes `GT_API_KEY` to client code **only** during `vite dev` (`serve`), and throws during startup if Vite's `envPrefix` matches `GT_API_KEY`.
+3. **`@generaltranslation/GT_PLUGIN`** (optional): included only when `experimentalCompilerOptions.type` is `'babel'`. It skips `node_modules` and maps TanStack Router's code-splitting virtual module IDs (`?tsr-split=...` and `?tsr-shared=...`) back to their source file paths before transforming.
+
+### Config and loader resolution
+
+- `gt.config.json` is resolved relative to `process.cwd()` (the current working directory).
+- If `gt.config.json` contains `apiKey` or a legacy `devApiKey`, the plugin strips them from the generated module and logs a warning so credentials are never shipped to the browser.
+- Translation loading resolves in order: `loadTranslationsPath` → `src/loadTranslations.{ts,tsx,js,jsx}` (relative to Vite's `root`) → an automatic `import.meta.glob` loader generated from `files.gt.output` when it contains `[locale]` (resolved relative to `process.cwd()`) → `undefined` (General Translation CDN).
+- In `vite dev`, the generated config module is cached once per process; editing `gt.config.json` or plugin options logs a warning and requires restarting the dev server. `vite build` always reads the config fresh.
+
+## Options [#options]
+
+All options are optional. Runtime options override values from `gt.config.json`.
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`config`](#config) | Path to `gt.config.json`, relative to the working directory. | `string` | Yes | `'gt.config.json'` |
+| [`loadTranslationsPath`](#loadtranslationspath) | Path to a custom translation loader module, relative to the working directory. | `string` | Yes | `src/loadTranslations.*`, then `files.gt.output` |
+| [`localeCookieName`](#localecookiename) | Cookie name used to store and read the user's locale. | `string` | Yes | `'generaltranslation.locale'` |
+| [`cacheExpiryTime`](#cacheexpirytime) | Server-side translation cache TTL in milliseconds, or `null` to disable expiry. | `number \| null` | Yes | `60000` |
+| [`batchConfig`](#batchconfig) | Concurrency and batch size limits for runtime translation requests. | `{ maxConcurrentRequests?: number; maxBatchSize?: number }` | Yes | `{ maxConcurrentRequests: 100, maxBatchSize: 25 }` |
+| [`runtimeTranslation`](#runtimetranslation) | Timeout and request metadata for runtime translation calls. | `{ timeout?: number; metadata?: { sourceLocale?: string; modelProvider?: ModelProvider } }` | Yes | `{ timeout: 12000 }` |
+| [`experimentalCompilerOptions`](#experimentalcompileroptions) | Configuration for the opt-in GT Babel compiler plugin. | `GTTanstackStartCompilerOptions` | Yes | `{ type: 'none' }` |
+
+### `config`
+
+**Type** `string` · **Optional** · **Default** `'gt.config.json'`
+
+Path to your `gt.config.json` file, resolved relative to the current working directory (`process.cwd()`). If the file is missing or contains invalid JSON, the plugin throws a diagnostic error.
+
+```ts
+gtTanstackStart({
+  config: 'config/gt.config.json',
+});
+```
+
+### `loadTranslationsPath`
+
+**Type** `string` · **Optional** · **Default** `src/loadTranslations.{ts,tsx,js,jsx}`, then `files.gt.output`
+
+Path to a module that exports a default or named `loadTranslations` function, resolved relative to the current working directory. If the file does not exist, or does not export a function as `default` or `loadTranslations`, the plugin throws an error.
+
+When omitted, the plugin checks `src/loadTranslations.ts`, `.tsx`, `.js`, and `.jsx` relative to Vite's `root`, then falls back to generating an `import.meta.glob` loader from `files.gt.output` in `gt.config.json`, and finally to CDN loading when no local output pattern is configured.
+
+```ts
+gtTanstackStart({
+  loadTranslationsPath: 'src/i18n/loadTranslations.ts',
+});
+```
+
+### `localeCookieName`
+
+**Type** `string` · **Optional** · **Default** `'generaltranslation.locale'`
+
+Name of the cookie that `gt-tanstack-start` reads and writes to persist the user's locale. Overrides `gt.config.json`.
+
+```ts
+gtTanstackStart({
+  localeCookieName: 'app.locale',
+});
+```
+
+### `cacheExpiryTime`
+
+**Type** `number | null` · **Optional** · **Default** `60000`
+
+Server-side translation cache time-to-live (TTL) in milliseconds. Pass `null` to keep loaded translations in server memory without expiring, or `0` to expire entries immediately after each request.
+
+*Note: `cacheExpiryTime` applies only on the server. Translations loaded in the browser never expire.*
+
+```ts
+gtTanstackStart({
+  cacheExpiryTime: null,
+});
+```
+
+### `batchConfig`
+
+**Type** `{ maxConcurrentRequests?: number; maxBatchSize?: number }` · **Optional** · **Default** `{ maxConcurrentRequests: 100, maxBatchSize: 25 }`
+
+Controls how runtime translation cache misses are batched into API requests:
+
+- `maxConcurrentRequests`: maximum number of simultaneous in-flight translation requests (default `100`).
+- `maxBatchSize`: maximum number of untranslated entries sent in a single request (default `25`).
+
+```ts
+gtTanstackStart({
+  batchConfig: {
+    maxBatchSize: 10,
+    maxConcurrentRequests: 20,
+  },
+});
+```
+
+### `runtimeTranslation`
+
+**Type** `{ timeout?: number; metadata?: { sourceLocale?: string; modelProvider?: ModelProvider } }` · **Optional** · **Default** `{ timeout: 12000 }`
+
+Configures on-demand runtime translation calls:
+
+- `timeout`: request timeout in milliseconds (default `12000`).
+- `metadata`: optional `sourceLocale` and `modelProvider` overrides forwarded to the General Translation runtime API.
+
+```ts
+gtTanstackStart({
+  runtimeTranslation: {
+    timeout: 5000,
+  },
+});
+```
+
+### `experimentalCompilerOptions`
+
+**Type** `GTTanstackStartCompilerOptions` · **Optional** · **Default** `{ type: 'none' }`
+
+Configures the optional `@generaltranslation/compiler` Vite plugin. The compiler is not loaded unless `type` is `'babel'`.
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `type` | Compiler backend to run (`'babel'` or `'none'`). | `'babel' \| 'none'` | Yes | `'none'` |
+| `logLevel` | Compiler log verbosity. | `'silent' \| 'error' \| 'warn' \| 'info' \| 'debug'` | Yes | `'warn'` |
+| `compileTimeHash` | Compute translation hashes at build time. | `boolean` | Yes | `true` |
+| `disableBuildChecks` | Disable static build checks for dynamic content. | `boolean` | Yes | `false` |
+| `enableAutoJsxInjection` | Automatically wrap translatable JSX text in `<T>`. | `boolean` | Yes | `false` (or `files.gt.parsingFlags.enableAutoJsxInjection` in `gt.config.json`) |
+
+If `enableAutoJsxInjection` is enabled in options or `gt.config.json` while `type` is `'none'`, the plugin logs a warning and skips automatic JSX injection. If another copy of the GT compiler plugin is already registered in Vite, the plugin logs a duplicate-compiler warning.
+
+```ts
+gtTanstackStart({
+  experimentalCompilerOptions: {
+    type: 'babel',
+    logLevel: 'warn',
+    compileTimeHash: true,
+  },
+});
+```
+
+## Example [#example]
+
+Complete `vite.config.ts` combining a custom config path, server caching overrides, and the opt-in Babel compiler:
+
+```ts title="vite.config.ts"
+import { tanstackStart } from '@tanstack/react-start/plugin/vite';
+import react from '@vitejs/plugin-react';
+import { gtTanstackStart } from 'gt-tanstack-start/plugin/vite';
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  plugins: [
+    tanstackStart(),
+    react(),
+    gtTanstackStart({
+      config: 'gt.config.json',
+      localeCookieName: 'app.locale',
+      cacheExpiryTime: null,
+      batchConfig: { maxBatchSize: 10 },
+      runtimeTranslation: { timeout: 5000 },
+      experimentalCompilerOptions: { type: 'babel' },
+    }),
+  ],
+});
+```
+
+## Other notes [#other-notes]
+
+- **Exported TypeScript types:** `gt-tanstack-start/plugin/vite` exports `GTTanstackStartPluginOptions`, `GTTanstackStartRuntimeOptions`, and `GTTanstackStartCompilerOptions`.
+- **Errors:** Throws if `gt.config.json` cannot be read or parsed, if `loadTranslationsPath` points to a missing file or invalid export, or if Vite's `envPrefix` matches `GT_API_KEY`.
+- **Version history:**
+
+| Version | Changes |
+| --- | --- |
+| `12.0.0` | Added `gtTanstackStart` Vite plugin at `gt-tanstack-start/plugin/vite`, replacing manual `initializeGT()` and `gtMiddleware` setup. |

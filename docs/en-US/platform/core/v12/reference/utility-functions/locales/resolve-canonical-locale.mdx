@@ -1,0 +1,87 @@
+---
+title: resolveCanonicalLocale
+description: Resolve a custom locale alias to its canonical BCP 47 locale code. API reference for resolveCanonicalLocale.
+---
+
+`resolveCanonicalLocale` looks up `locale` in `customMapping` and returns its mapped canonical `code` when that `code` is a valid BCP 47 tag, or returns the input unchanged when no valid mapping exists.
+
+*For the inverse direction (canonical BCP 47 code → alias), use [`resolveAliasLocale`](/docs/platform/core/v12/reference/utility-functions/locales/resolve-alias-locale).*
+
+<Callout type="info">
+  **Changed in v12:** The instance method moved from `GT.resolveCanonicalLocale` to [`GTIntl.resolveCanonicalLocale`](/docs/platform/core/v12/reference/gt-intl). Standalone `resolveCanonicalLocale` moved from `generaltranslation` to `@generaltranslation/format`.
+</Callout>
+
+## Overview [#overview]
+
+Use `resolveCanonicalLocale` on a [`GTIntl`](/docs/platform/core/v12/reference/gt-intl) instance (using `intl.customMapping`) or as a standalone function from `@generaltranslation/format`.
+
+```ts title="src/resolve-canonical.ts"
+import { GTIntl } from 'generaltranslation';
+import { resolveCanonicalLocale } from '@generaltranslation/format';
+
+const customMapping = {
+  cn: { code: 'zh-CN', name: 'Chinese (Mainland)' },
+  'en-pirate': { code: 'en-US', name: 'Pirate English', emoji: '🏴‍☠️' },
+};
+
+console.log(resolveCanonicalLocale('cn', customMapping)); // "zh-CN"
+console.log(resolveCanonicalLocale('en-pirate', customMapping)); // "en-US"
+console.log(resolveCanonicalLocale('fr-FR', customMapping)); // "fr-FR"
+
+const intl = new GTIntl({ customMapping });
+console.log(intl.resolveCanonicalLocale('cn')); // "zh-CN"
+```
+
+Signatures:
+
+```text title="Signature"
+// Standalone from `@generaltranslation/format`
+resolveCanonicalLocale(
+  locale: string,
+  customMapping?: CustomMapping
+): string
+
+// Method on `GTIntl` (uses `intl.customMapping`)
+intl.resolveCanonicalLocale(locale: string): string
+```
+
+## How it works [#how-it-works]
+
+- **Object mapping lookup.** Checks whether `customMapping[locale]` is an object with a `code` string property.
+- **Validity guard.** Verifies the mapped `code` with [`isValidLocale`](/docs/platform/core/v12/reference/utility-functions/locales/is-valid-locale) before returning it; if the mapped `code` is invalid, falls back to returning the original `locale`.
+- **String shorthand entries.** String entries in `customMapping` (such as `{ 'en-US': 'American English' }`) override `name` only and return `locale` unchanged.
+- **Passthrough fallback.** Returns `locale` unchanged when `customMapping` is omitted or has no matching entry.
+
+## Parameters [#parameters]
+
+### Standalone (`@generaltranslation/format`)
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `locale` | Custom alias or BCP 47 locale tag to resolve. | `string` | No | — |
+| `customMapping` | Custom locale mapping containing alias entries with `code`. | `CustomMapping` | Yes | `undefined` |
+
+### `GTIntl.resolveCanonicalLocale`
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `locale` | Custom alias or BCP 47 locale tag to resolve against `intl.customMapping`. | `string` | No | — |
+
+## Returns [#returns]
+
+**Type** `string`
+
+The validated canonical `code` from `customMapping`, or the original `locale` unchanged.
+
+## Examples [#examples]
+
+```ts title="src/pass-to-intl.ts"
+import { resolveCanonicalLocale } from '@generaltranslation/format';
+
+const customMapping = {
+  'de-formal': { code: 'de-DE', name: 'Deutsch (Sie)' },
+};
+
+const canonical = resolveCanonicalLocale('de-formal', customMapping);
+console.log(new Intl.NumberFormat(canonical).format(1234.5)); // "1.234,5"
+```

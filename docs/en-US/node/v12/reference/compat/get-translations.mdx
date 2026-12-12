@@ -1,0 +1,134 @@
+---
+
+title: getTranslations()
+description: Reference for async dictionary translation lookups in gt-node/compat.
+related:
+  links:
+    - /docs/node/v12/reference/compat/initialize-gt-dictionary
+    - /docs/node/v12/reference/compat/types
+    - /docs/node/v12/quickstart
+    - /docs/react/v12/guides/translating-with-dictionaries
+
+---
+
+`getTranslations()` resolves a synchronous dictionary lookup function `t` for the active request locale inside a `withGT()` scope in Node.js.
+
+Import it from `gt-node/compat` after calling `initializeGT()` (from `gt-node`) and [`initializeGTDictionary()`](/docs/node/v12/reference/compat/initialize-gt-dictionary) (from `gt-node/compat`).
+
+## Signature [#signature]
+
+```ts
+function getTranslations(rootId?: string): Promise<TFunctionType>;
+```
+
+```ts
+type TFunctionType = ((
+  id: string,
+  options?: Record<string, unknown>
+) => string) & {
+  obj: (id: string) => DictionaryObjectTranslation;
+};
+```
+
+## Parameters and return value [#parameters-and-return-value]
+
+| Parameter | Type | Default | Description |
+| --- | --- | --- | --- |
+| `rootId` | `string` | `undefined` | Optional dot-separated prefix prepended to every key passed to `t(id)` and `t.obj(id)` as `${rootId}.${id}`. |
+
+Returns a `Promise<`[`TFunctionType`](/docs/node/v12/reference/compat/types#tfunctiontype)`>` that resolves after the target locale's dictionary and hash-keyed translation catalog have loaded:
+
+- **`t(id, variables?)`**: Looks up a leaf entry by dot-separated key, interpolates ICU variables (merging call-site `variables` over any default variables defined on the source leaf), applies `$maxChars` when set, and returns a `string`.
+- **`t.obj(id)`**: Looks up a leaf or nested subtree and returns a [`DictionaryObjectTranslation`](/docs/node/v12/reference/compat/types#dictionaryobjecttranslation). Tuple leaves are normalized to strings; `t.obj()` does not perform variable interpolation.
+
+## Resolution precedence [#resolution-precedence]
+
+For each `t(id, variables?)` call, `gt-node/compat` resolves the message in order:
+
+1. **Target locale dictionary**: The entry at `id` returned by `loadDictionary(locale)` for the request locale resolved by `withGT()`.
+2. **Hash-keyed translations**: The translation catalog entry loaded by `initializeGT({ loadTranslations })`, keyed by the source leaf string plus its `$context` and `$maxChars` metadata.
+3. **Source dictionary fallback**: The source entry registered in [`initializeGTDictionary()`](/docs/node/v12/reference/compat/initialize-gt-dictionary), formatted in `defaultLocale`.
+
+When the active locale is `defaultLocale`, `t` reads directly from the source dictionary without invoking `loadDictionary`.
+
+## Examples [#examples]
+
+### Translating inside an HTTP request handler
+
+Wrap each request or job with `withGT(locale, fn)` from `gt-node`, then await `getTranslations()` inside the callback.
+
+```ts title="src/email.ts"
+import { withGT } from 'gt-node';
+import { getTranslations } from 'gt-node/compat';
+
+export async function buildWelcomeEmail(locale: string, userName: string) {
+  return withGT(locale, async () => {
+    const t = await getTranslations('emails.welcome');
+
+    return {
+      subject: t('subject'),
+      body: t('greeting', { name: userName }),
+      footer: t.obj('footer'),
+    };
+  });
+}
+
+// Given a French dictionary:
+// {
+//   subject: 'Bienvenue !',
+//   body: 'Bonjour, Ada !',
+//   footer: { unsubscribe: 'Se désabonner', help: 'Centre d’aide' }
+// }
+```
+
+### Passing `rootId` vs full key paths
+
+```ts title="src/invoice.ts"
+import { withGT } from 'gt-node';
+import { getTranslations } from 'gt-node/compat';
+
+export async function formatInvoiceStatus(locale: string, itemCount: number) {
+  return withGT(locale, async () => {
+    const t = await getTranslations();
+    const tBilling = await getTranslations('billing');
+
+    // Both resolve the same dictionary entry: 'billing.itemCount'
+    const a = t('billing.itemCount', { count: itemCount });
+    const b = tBilling('itemCount', { count: itemCount });
+
+    return { a, b };
+  });
+}
+```
+
+### Combining compat dictionaries with native `getGT()`
+
+Both APIs read the same `withGT()` locale scope and can be used side by side during incremental adoption:
+
+```ts title="src/report.ts"
+import { getGT, withGT } from 'gt-node';
+import { getTranslations } from 'gt-node/compat';
+
+export async function renderReportTitle(locale: string, quarter: string) {
+  return withGT(locale, async () => {
+    const t = await getGT();
+    const tDict = await getTranslations('reports');
+
+    return {
+      legacyTitle: tDict('title'),
+      nativeSubtitle: t`Quarterly summary for ${quarter}`,
+    };
+  });
+}
+```
+
+## Errors and edge cases [#errors-and-edge-cases]
+
+- **Called outside `withGT()`**:
+  - Outside production (`NODE_ENV !== 'production'`), throws `Error: AsyncConditionStore: getLocale() called outside of a withGT() scope.`.
+  - In production (`NODE_ENV === 'production'`), logs that message with `console.warn` and falls back to `defaultLocale`.
+- **Called before [`initializeGTDictionary()`](/docs/node/v12/reference/compat/initialize-gt-dictionary)**: Throws a diagnostic instructing you to call `initializeGTDictionary()` after `initializeGT()`.
+- **Unknown dictionary key**: Both `t(id)` and `t.obj(id)` throw `Error: Dictionary entry <id> cannot be found` if the resolved key does not exist in the source dictionary.
+- **Disallowed key segments**: Prototype property segments (`__proto__`, `constructor`, `prototype`) are ignored during traversal and treated as missing keys.
+- **Unsupported locale passed to `withGT()`**: `withGT(locale, fn)` resolves `locale` against the `locales` configured in `initializeGT()` and falls back to `defaultLocale` when unsupported.
+- **Extra keys in `t.obj(id)`**: If the target dictionary subtree contains keys not present in the source dictionary subtree, `t.obj(id)` preserves those keys in the returned object.

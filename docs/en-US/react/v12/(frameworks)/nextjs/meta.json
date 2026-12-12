@@ -1,6 +1,18 @@
 {
   "title": "Next.js",
   "pages": [
-    "./local-translations"
+    "./index",
+    "./server-components",
+    "./config",
+    "./local-translations",
+    "./link",
+    "./app-router-middleware",
+    "./pages-router-middleware",
+    "./locale-alias-seo",
+    "./app-router-static-site-generation",
+    "./pages-router-static-site-generation",
+    "./registering-request-locales",
+    "./cache-components",
+    "./reference"
   ]
 }

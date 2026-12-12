@@ -1,0 +1,167 @@
+---
+
+title: Testing
+description: Configure Vitest or Jest to run unit and component tests against gt-react/testing and gt-react-native/testing without a browser or native runtime. Reference for testing entries.
+related:
+  links:
+    - /docs/react/v12/reference/config
+    - /docs/react/v12/reference/types/config-types
+    - /docs/react/v12/reference/functions/locale-functions
+    - /docs/react/v12/reference/functions/get-gt
+
+---
+
+`gt-react/testing` and `gt-react-native/testing` are drop-in test entry points that let you render translated components and call GT hooks and functions in Node test runners (Vitest, Jest) without mounting `<GTProvider>`, loading network catalogs, or running Metro and native device modules.
+
+*Available in `gt-react` (`gt-react/testing`) and `gt-react-native` (`gt-react-native/testing`).*
+
+## Overview [#overview]
+
+Alias your framework package to its `/testing` entry in your test runner configuration, then call `initializeGT({ defaultLocale })` once in your test setup file:
+
+- `<GTProvider>` and `<GTSegment>` render their `children` inside a React Fragment — components under test do not need a provider wrapper.
+- Every hook (`useGT`, `useMessages`, `useLocale`, `useSetLocale`, etc.), component (`<T>`, `<Var>`, `<Plural>`, etc.), and function (`getGT`, `getMessages`, `msg`, `mSource`, tagged-template helpers) works synchronously in Node.
+- `gt-react/testing` also exports `t`, `m`, and `initializeGTSPA`, so aliasing **both** `gt-react` and `gt-react/spa` to `gt-react/testing` covers SPA code too.
+- `gt-react-native/testing` omits all `react-native` imports so tests run cleanly in Node, and stubs native helpers: `getLocaleFromNativeStore()` returns `null`, `getNativeLocales()` returns `[]`, and `getLocale()` returns the configured test locale.
+
+<Callout type="info">
+  In v12, `/testing` entries do **not** auto-initialize on import. Always call `initializeGT({ defaultLocale })` in your test setup (or at the top of a test) — omitting `defaultLocale` throws just as in production.
+</Callout>
+
+## Test runner setup [#runner-setup]
+
+### Vitest
+
+Map `gt-react` and `gt-react/spa` (or `gt-react-native`) to the `/testing` entry using `resolve.alias`, and register a setup file:
+
+```ts title="vitest.config.ts"
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  resolve: {
+    alias: {
+      'gt-react/spa': 'gt-react/testing',
+      'gt-react': 'gt-react/testing',
+    },
+  },
+  test: {
+    environment: 'jsdom',
+    setupFiles: ['./src/test/setup.ts'],
+  },
+});
+```
+
+Order `'gt-react/spa'` **before** `'gt-react'` so prefix matching does not rewrite `gt-react/spa` into `gt-react/testing/spa`.
+
+For React Native projects using Vitest:
+
+```ts title="vitest.config.ts"
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  resolve: {
+    alias: {
+      'gt-react-native': 'gt-react-native/testing',
+    },
+  },
+  test: {
+    setupFiles: ['./src/test/setup.ts'],
+  },
+});
+```
+
+### Jest
+
+Use `moduleNameMapper` with exact-match patterns:
+
+```js title="jest.config.js"
+export default {
+  testEnvironment: 'jsdom',
+  setupFilesAfterEnv: ['<rootDir>/src/test/setup.ts'],
+  moduleNameMapper: {
+    '^gt-react/spa$': 'gt-react/testing',
+    '^gt-react$': 'gt-react/testing',
+  },
+};
+```
+
+For React Native projects using Jest, map `'^gt-react-native$': 'gt-react-native/testing'`.
+
+## Initializing GT in tests [#initializing]
+
+```ts
+function initializeGT(config: InitializeGTForTestingParams): void
+```
+
+Call `initializeGT()` once in your setup file to render source text in `defaultLocale`, or re-call it inside a test (or `beforeEach`) to render a specific `locale` and `translations` catalog.
+
+| Parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `defaultLocale` | `string` | Yes | None | Source locale used when `locale` is omitted or a translation is missing |
+| `locale` | `string` | No | `defaultLocale` | Active locale returned by `getLocale()` and `useLocale()` |
+| `translations` | `Record<string, Record<string, unknown>>` | No | `{}` | Preloaded translations keyed by locale, then message hash (same shape returned by `loadTranslations`) |
+| `customMapping` | [`CustomMapping`](/docs/react/v12/reference/types/config-types#custom-mapping) | No | `{}` | Locale metadata overrides and aliases |
+| `timeZone` | `string` | No | Host time zone | Default IANA time zone for deterministic date/time formatting in tests |
+
+All other `GTConfig` keys (`loadTranslations`, `apiKey`, `projectId`, `cacheUrl`, etc.) are accepted so you can pass `{ ...gtConfig }` directly, and are ignored by `/testing` — no network requests or file loaders run.
+
+`initializeGTSPA(config)` in `gt-react/testing` is an async wrapper that reads `defaultLocale`, `customMapping`, and `timeZone` and delegates to the testing `initializeGT()`.
+
+### Rendering source text (default)
+
+```ts title="src/test/setup.ts"
+import { initializeGT } from 'gt-react';
+
+initializeGT({
+  defaultLocale: 'en-US',
+  timeZone: 'UTC',
+});
+```
+
+Setting `timeZone: 'UTC'` in your test setup prevents date and time snapshots from varying across developer machines and CI runners.
+
+### Rendering a translated locale
+
+Re-call `initializeGT()` with a target `locale` and `translations` catalog (such as a generated JSON file):
+
+```tsx title="src/components/Greeting.test.tsx"
+import { afterEach, describe, expect, it } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { initializeGT } from 'gt-react/testing';
+import { useGT } from 'gt-react';
+import frTranslations from '../../public/_gt/fr.json';
+
+function Greeting({ name }: { name: string }) {
+  const t = useGT();
+  return <p>{t`Hello, ${{ name }}!`}</p>;
+}
+
+describe('Greeting', () => {
+  afterEach(() => {
+    initializeGT({ defaultLocale: 'en-US', timeZone: 'UTC' });
+  });
+
+  it('renders source text by default', () => {
+    render(<Greeting name="Ada" />);
+    expect(screen.getByText('Hello, Ada!')).toBeTruthy();
+  });
+
+  it('renders French translations from a catalog', () => {
+    initializeGT({
+      defaultLocale: 'en-US',
+      locale: 'fr',
+      translations: { fr: frTranslations },
+      timeZone: 'UTC',
+    });
+
+    render(<Greeting name="Ada" />);
+    expect(screen.getByText('Bonjour, Ada !')).toBeTruthy();
+  });
+});
+```
+
+## Testing live locale switching [#live-locale-switching]
+
+In `gt-react/testing` and `gt-react-native/testing`, `setLocale()` is a no-op because each `initializeGT()` call pins a single locale without a condition store or loader. To switch locales between assertions in unit tests, re-call `initializeGT({ defaultLocale, locale, translations })`.
+
+If you want to test real runtime locale switching, `onLocaleChange()` listeners, cookie persistence, or `<GTProvider>` loading states, do **not** alias `gt-react` to `gt-react/testing` for those integration tests. Instead, run against the real `gt-react` package with the `browser` export condition enabled (for example, `resolve.conditions: ['browser']` in Vitest with `environment: 'jsdom'`) and supply an in-memory `loadTranslations` function to `initializeGT()`.

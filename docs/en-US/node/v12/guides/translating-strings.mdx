@@ -1,0 +1,143 @@
+---
+
+title: Translating strings
+description: How to translate tagged template messages, format variables, reuse static messages, and extract finite dynamic text in gt-node.
+related:
+  links:
+    - /docs/node/v12/guides/handling-plurals-and-branching
+    - /docs/node/v12/guides/detecting-locale
+    - /docs/node/v12/guides/translating-at-runtime
+    - /docs/node/v12/guides/storing-translations
+
+---
+
+`gt-node` translates messages written as JavaScript tagged template literals instead of raw ICU strings. You await a locale-bound translation function inside a [`withGT`](/docs/node/v12/reference/functions/with-gt) scope, pass values as named variables or formatting helpers, and let the `gt` CLI extract each message tree ahead of deployment.
+
+## Translate request messages with `getGT` [#get-gt]
+
+Inside a [`withGT`](/docs/node/v12/reference/functions/with-gt) scope, await [`getGT`](/docs/node/v12/reference/functions/get-gt) to load the active locale's catalog and receive a `t` tagged template function bound to that request's locale.
+
+```ts title="src/routes/welcome.ts"
+import { getGT } from 'gt-node';
+
+export async function formatWelcome(name: string, team: string) {
+  const t = await getGT();
+
+  return {
+    title: t`Welcome back, ${{ name }}!`,
+    subtitle: t`You are signed in to ${{ team }}.`,
+  };
+}
+```
+
+- Pass named variables as single-key objects such as `${{ name }}`. Translators see the variable name (`{name}`) as context, and the runtime substitutes the value without translating it.
+- Bare primitive values (`${count}` or `${code}`) are also accepted as anonymous placeholders (`_gt_1`, `_gt_2`), though named variables produce clearer translations.
+- Template text is always treated literally: characters such as `{`, `}`, and `#` inside ``t`...` `` are rendered as plain text, not parsed as ICU syntax.
+- `Date` instances cannot be interpolated directly as `${due}` or `${{ due }}` — pass them through [`date`](/docs/node/v12/reference/functions/date) or [`time`](/docs/node/v12/reference/functions/time).
+
+<Callout type="info">
+  Unlike [`gt-i18n`](/docs/i18n/v12/quickstart), `gt-node` does not export a synchronous global `t`. Always `await getGT()` inside [`withGT`](/docs/node/v12/reference/functions/with-gt) so each request loads and snapshots its own locale's translations safely.
+</Callout>
+
+## Disambiguate and constrain messages with options [#options]
+
+Call `t(options)` before the template literal to pass [`GTOptions`](/docs/node/v12/reference/types/gt-options) metadata:
+
+- **`context`:** disambiguates identical source strings with different meanings. Changing `context` changes the message hash, producing a separate translation entry.
+- **`maxChars`:** sets a maximum character target for translation tooling and truncates the rendered string with a locale-aware ellipsis if needed. A negative value keeps the end of the string.
+- **`requiresReview`:** marks the entry as requiring approval in the Dashboard before the CLI ships its translation.
+
+```ts title="src/routes/actions.ts"
+import { getGT } from 'gt-node';
+
+export async function getActionLabels() {
+  const t = await getGT();
+
+  return {
+    saveButton: t({ context: 'form submit button' })`Save`,
+    saveDiscount: t({ context: 'promotional discount' })`Save`,
+    badge: t({ maxChars: 16 })`Enterprise Support`,
+  };
+}
+```
+
+## Format numbers, dates, and times [#formatting]
+
+Use [`num`](/docs/node/v12/reference/functions/num), [`date`](/docs/node/v12/reference/functions/date), and [`time`](/docs/node/v12/reference/functions/time) inside tagged templates to format locale-sensitive values with `Intl` options.
+
+```ts title="src/routes/invoice.ts"
+import { date, getGT, num, time } from 'gt-node';
+
+export async function formatInvoiceSummary(
+  total: number,
+  currency: string,
+  dueDate: Date
+) {
+  const t = await getGT();
+
+  return t`Invoice total: ${num({ total }, { style: 'currency', currency })}, due ${date({ dueDate }, { style: 'medium' })} at ${time({ dueDate }, { style: 'short', timeZone: 'UTC' })}.`;
+}
+```
+
+Options are split into two groups:
+
+- **Message options** (such as `style` and `unit` on [`num`](/docs/node/v12/reference/functions/num), or `style` and field options on [`date`](/docs/node/v12/reference/functions/date) and [`time`](/docs/node/v12/reference/functions/time)) are stored in the message tree and hashed, so they must be single literal values.
+- **Formats (formatting context)** (such as `currency`, `maximumFractionDigits`, or `timeZone`) are applied at render time and can come from dynamic variables.
+
+## Reuse shared messages with `msg` and `getMessages` [#msg]
+
+When messages are defined outside a request handler — such as HTTP error catalogs, email templates, or validation constants — register them at module scope with [`msg`](/docs/node/v12/reference/functions/msg), then render them per request with [`getMessages`](/docs/node/v12/reference/functions/get-messages).
+
+```ts title="src/errors.ts"
+import { getMessages, msg, mSource } from 'gt-node';
+
+const ERRORS = {
+  notFound: msg('Resource not found.'),
+  rateLimited: (retryAfter: number) =>
+    msg`Too many requests. Try again in ${{ retryAfter }} seconds.`,
+  forbidden: msg({ context: 'HTTP 403 error' })`Access denied.`,
+};
+
+export async function formatErrorResponse(retryAfter: number) {
+  const m = await getMessages();
+
+  // Log the source language text regardless of the request locale.
+  console.warn(mSource(ERRORS.rateLimited(retryAfter)));
+
+  return {
+    notFound: m(ERRORS.notFound),
+    rateLimited: m(ERRORS.rateLimited(retryAfter)),
+    forbidden: m(ERRORS.forbidden),
+  };
+}
+```
+
+- `msg('Resource not found.')` and ``msg`Resource not found.` `` (with no variables or options) return the plain string unchanged.
+- Templates with variables or options return a serializable [`Msg`](/docs/node/v12/reference/types/msg) object holding the message tree, captured values, formats, and hash.
+- You can pass a second `values` object to `m(message, { retryAfter: 30 })` to override captured values at render time.
+- Use [`mSource`](/docs/node/v12/reference/functions/m-source) when you need the `defaultLocale` source text (for logs, audit records, or search indexes) regardless of the request locale.
+- Use [`isMsg`](/docs/node/v12/reference/functions/is-msg) to validate a [`Msg`](/docs/node/v12/reference/types/msg) object deserialized from JSON or storage before passing it to `m()`.
+
+## Extract finite dynamic strings with `derive` [#derive]
+
+When a message embeds a string selected from a finite set of literals known at compile time — such as a union type, string enum, or `as const` lookup — wrap the expression in [`derive`](/docs/node/v12/reference/functions/derive). The CLI reads every possible value from the TypeScript type and extracts a separate message for each one.
+
+```ts title="src/routes/billing.ts"
+import { derive, getGT } from 'gt-node';
+
+type PlanName = 'Starter' | 'Enterprise';
+
+export async function formatPlanBanner(plan: PlanName) {
+  const t = await getGT();
+  return t`Your workspace is on the ${derive(plan)} plan.`;
+}
+```
+
+TypeScript rejects open `string` types in [`derive`](/docs/node/v12/reference/functions/derive). For genuinely unpredictable runtime strings (such as user-entered text or database records), use [`tx`](/docs/node/v12/reference/functions/tx) with [`dyn`](/docs/node/v12/reference/functions/dyn) instead. (See [Translating at runtime](/docs/node/v12/guides/translating-at-runtime)).
+
+## What to use and when [#choose]
+
+- **[`getGT`](/docs/node/v12/reference/functions/get-gt) (`await getGT()`):** default choice for pre-translated messages written inside async request handlers.
+- **[`msg`](/docs/node/v12/reference/functions/msg) + [`getMessages`](/docs/node/v12/reference/functions/get-messages):** shared constants, error tables, and structured messages passed between modules or serialized across boundaries.
+- **[`derive`](/docs/node/v12/reference/functions/derive):** static text chosen from a finite TypeScript union, enum, or `as const` object that should be translated as part of the surrounding sentence.
+- **[`tx`](/docs/node/v12/reference/functions/tx) + [`dyn`](/docs/node/v12/reference/functions/dyn):** unpredictable runtime content that cannot be extracted ahead of time.

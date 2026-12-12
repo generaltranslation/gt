@@ -1,0 +1,99 @@
+---
+
+title: "<Plural>"
+description: Select cardinal plural branches using CLDR plural rules and exact numeric matches. API reference for the <Plural> component.
+
+---
+
+The `<Plural>` component chooses one branch for a numeric count `n` using ICU cardinal plural precedence: an exact numeric branch (`_0`, `_1`, `_2`, ...), then the active locale's CLDR cardinal category (`zero`, `one`, `two`, `few`, `many`), and finally the default slot fallback.
+
+## Overview [#overview]
+
+Use named slots when branches contain markup or components, or primitive attributes for plain text:
+
+```vue title="src/components/CartSummary.vue"
+<script setup lang="ts">
+import { Num, Plural, T } from 'gt-vue';
+
+defineProps<{ count: number }>();
+</script>
+
+<template>
+  <T>
+    <Plural :n="count">
+      <template #_0>Your cart is empty.</template>
+      <template #one>You have <Num :value="count" /> item in your cart.</template>
+      You have <Num :value="count" /> items in your cart.
+    </Plural>
+  </T>
+</template>
+```
+
+For ordinal sequences such as `1st`, `2nd`, and `3rd`, use [`<Ordinal>`](/docs/vue/v12/reference/components/ordinal). For arbitrary non-numeric branches, use [`<Select>`](/docs/vue/v12/reference/components/select).
+
+## Props and slots [#props]
+
+`<Plural>` sets `inheritAttrs: false` and renders a Vue Fragment boundary.
+
+| Name | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`n`](#n) | Count used to pick a branch. | `number \| bigint` | No | — |
+| [`_0`, `_1`, `_2`, ...](#exact-branches) | Exact numeric match branches (named slot or primitive attribute). | `VNodeChild \| string \| number \| bigint \| boolean \| null` | Yes | — |
+| [`zero`, `one`, `two`, `few`, `many`](#cldr-categories) | CLDR cardinal plural category branches (named slot or primitive attribute). | `VNodeChild \| string \| number \| bigint \| boolean \| null` | Yes | — |
+| [`default`](#default-slot) | Fallback branch (equivalent to ICU `other`). | `VNodeChild` | Yes | Empty |
+
+### `n`
+
+**Type** `number | bigint` · **Required**
+
+The cardinal number used to evaluate exact branches and `Intl.PluralRules` (`type: 'cardinal'`).
+
+- A `bigint` matching an exact branch (such as `_0`) selects that branch directly. Otherwise `Intl.PluralRules` evaluates it; values outside `Intl.PluralRules`'s representable range throw a `RangeError`.
+- Inside [`<T>`](/docs/vue/v12/reference/components/t), a non-numeric runtime value falls back to the default slot (`other`).
+
+### Exact branches
+
+**Names** `_0`, `_1`, `_2`, ... (non-negative integers prefixed with `_`)
+
+Exact branches always win over CLDR category branches for the matching number. For example, `_0` matches `0` even in locales where `0` belongs to the `other` or `one` category.
+
+In catalogs and wire serialization, `_0`, `_1`, and `_2` correspond to ICU `=0`, `=1`, and `=2`.
+
+### CLDR categories
+
+**Names** `zero`, `one`, `two`, `few`, `many`
+
+Evaluated strictly by `Intl.PluralRules(locale, { type: 'cardinal' }).select(n)` for the active locale (after resolving any [`customMapping`](/docs/vue/v12/reference/types/plugin-options#custommapping) alias).
+
+- `zero`, `one`, and `two` are CLDR categories—not exact numeric overrides. In French, `0` selects `one`; in Russian, `21` selects `one`. Use `_0`, `_1`, `_2` when you want exact numeric matches.
+- Legacy aliases `singular`, `plural`, and `dual` are not supported.
+- If a branch is supplied as both a named slot and an attribute with the same name, the named slot takes precedence.
+- Attribute branches accept `string`, `number`, `bigint`, `boolean`, and `null` (`boolean` and `null` represent present empty branches; `undefined`, objects, and functions are ignored). Standard Vue attributes (`class`, `style`, `key`, `ref*`, `aria-*`, `data-*`, `on*` listeners) are ignored as branches.
+
+### Default slot
+
+**Type** `VNodeChild` · **Optional** · **Default** empty
+
+Always acts as the fallback branch (ICU `other`). Do not pass an `other` prop or `#other` named slot—it is rejected by the extractor and ignored at runtime. If no branch matches and no default slot is provided, `<Plural>` renders empty.
+
+## Translation behavior inside `<T>` [#inside-t]
+
+When `<Plural>` is nested inside [`<T>`](/docs/vue/v12/reference/components/t):
+
+- The CLI extracts all authored branches so translators can produce the plural categories required by each target language (for example adding `few` and `many` in Polish or Russian even when English only defines `one` and the default slot).
+- At runtime, translated output evaluates `n` against the **target** locale's CLDR cardinal rules and selects among the translation's own branches.
+- Each translated branch pairs dynamic placeholders (such as [`<Num>`](/docs/vue/v12/reference/components/num) or [`<Var>`](/docs/vue/v12/reference/components/var)) with the matching source branch, falling back to the source default slot when the target defines a CLDR category absent from the source.
+- If the translation has no matching branch (including no `other`), rendering falls back to the source `<Plural>` branch. (See [Handling plurals and branches](/docs/vue/v12/guides/handling-plurals-and-branches)).
+
+## Errors and constraints [#errors]
+
+- **Missing plugin:** Rendering `<Plural>` without an installed [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin) throws a diagnostic error.
+- **No `locales` prop:** `<Plural>` always uses the active locale (or `defaultLocale` for source fallback inside [`<T>`](/docs/vue/v12/reference/components/t)).
+- **Disallowed `other` branch:** Passing `other="..."` or `<template #other>` is rejected during extraction and ignored at runtime; use the default slot instead.
+
+## Version history [#version-history]
+
+| Version | Changes |
+| --- | --- |
+| v12 | Exact numeric branches now use `_0`, `_1`, ... (`zero`/`one`/`two` are strictly CLDR categories). Removed `singular`, `plural`, `dual`, `other`, and `locales` props. Made `n` required and added `bigint` support. Default slot is always the fallback. |
+| v11 | Initial `<Plural>` component for `gt-vue`. |

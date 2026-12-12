@@ -1,0 +1,8 @@
+{
+  "title": "JavaScript",
+  "root": true,
+  "description": "gt-i18n",
+  "pages": [
+    "./v12"
+  ]
+}

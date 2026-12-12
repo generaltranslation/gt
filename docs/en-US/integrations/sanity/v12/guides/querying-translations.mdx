@@ -1,0 +1,133 @@
+---
+
+title: Querying translations
+description: How to query document-level and field-level Sanity translations with GROQ.
+related:
+  links:
+    - /docs/integrations/sanity/v12/guides/translating-content
+    - /docs/integrations/sanity/v12/guides/managing-translations
+    - /docs/integrations/sanity/v12/guides/configuring-sanity
+
+---
+
+Fetch translated content from Sanity using GROQ queries tailored to your localization strategy.
+
+Document-level localization creates a separate document per locale tagged with a language field (default `language`). Field-level localization stores each locale inside `internationalizedArray*` fields on the source document.
+
+## Query document-level translations [#documents]
+
+### Source content
+
+Source documents created before adopting `gt-sanity` may omit the language field, while newer ones may store `sourceLocale` (such as `'en'`). Match both when querying all source documents:
+
+```text
+*[_type == "article" && (language == "en" || !defined(language))]{
+  title,
+  slug,
+  body
+}
+```
+
+If every source document omits the language field, filter with `!defined(language)`.
+
+### Target locale
+
+Filter by the language field (matching `languageField` in `gtPlugin`):
+
+```text
+*[_type == "article" && language == "es"]{
+  title,
+  slug,
+  body
+}
+```
+
+To fetch a single document by slug in a target locale:
+
+```text
+*[_type == "article" && slug.current == "hello-world-es" && language == "es"][0]{
+  title,
+  body
+}
+```
+
+When you use `dedupeFields` on `$.slug`, translated slugs include the locale suffix (such as `hello-world-es`). Without `dedupeFields`, query the translated or original slug value stored in `slug.current`.
+
+### All language versions
+
+Omit the language filter and project the language field alongside your content:
+
+```text
+*[_type == "article"]{
+  title,
+  slug,
+  body,
+  language
+}
+```
+
+### Custom language field
+
+If `gtPlugin` sets `languageField: 'locale'`, filter and project `locale` instead of `language`:
+
+```text
+*[_type == "article" && locale == "es"]{
+  title,
+  slug,
+  body
+}
+```
+
+### Translated references
+
+Reference patching updates the translated document's draft (creating one from the published document when needed). Publish the patched draft before querying from the `published` perspective so references resolve to the target locale's documents:
+
+```text
+*[_type == "article" && language == "es"]{
+  title,
+  "author": author->{
+    name,
+    language
+  }
+}
+```
+
+(See [Patch references](/docs/integrations/sanity/v12/guides/managing-translations#import-patch-publish)).
+
+## Query field-level translations [#fields]
+
+Field-level localization stores locale entries in `internationalizedArray*` fields (`[{ _key, _type, language, value }]`). Filter each array by `language` and project `[0].value`:
+
+```text
+*[_type == "article"][0]{
+  "titleEs": title[language == "es"][0].value,
+  "bodyEs": body[language == "es"][0].value,
+  publishedAt
+}
+```
+
+Pass the locale as a GROQ parameter (`$locale`) with a source-locale fallback in application code:
+
+```ts title="lib/sanity.ts"
+import { createClient } from '@sanity/client';
+
+const client = createClient({
+  projectId: process.env.SANITY_PROJECT_ID!,
+  dataset: process.env.SANITY_DATASET!,
+  apiVersion: '2026-04-06',
+  useCdn: true,
+});
+
+export async function getLocalizedArticles(locale: string) {
+  return client.fetch(
+    `*[_type == "article"]{
+      _id,
+      "title": coalesce(title[language == $locale][0].value, title[language == "en"][0].value),
+      "body": coalesce(body[language == $locale][0].value, body[language == "en"][0].value)
+    }`,
+    { locale }
+  );
+}
+```
+
+Field-level documents do not receive the document-level `language` field or a `translation.metadata` record. Query non-localized fields from the same document as usual.

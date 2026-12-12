@@ -1,0 +1,79 @@
+---
+
+title: Variable and VariableType
+description: Placeholder node and discriminator types for dynamic values inside serialized JSX trees. API reference for Variable and VariableType.
+related:
+  links:
+    - /docs/platform/core/v12/reference/types/jsx-children
+    - /docs/platform/core/v12/reference/types/jsx-element
+    - /docs/platform/core/v12/reference/types/content
+
+---
+
+Represent dynamic values and plural count placeholders inside serialized [`JsxChildren`](/docs/platform/core/v12/reference/types/jsx-children) trees so translators can reorder placeholders safely without translating dynamic values.
+
+Both `Variable` and `VariableType` are owned by `@generaltranslation/format` and re-exported from `generaltranslation`.
+
+| Type | Definition | Summary |
+| --- | --- | --- |
+| [`Variable`](#variable) | `{ i: number; v: VariableType; k?: string }` | Placeholder node identifying a variable by numeric index, kind, and optional author name. |
+| [`VariableType`](#variable-type) | `'v' \| 'n' \| 'd' \| 'c' \| 'rt' \| '#'` | Short code classifying how the variable is formatted or substituted. |
+
+## `Variable` [#variable]
+
+**Exported from** `generaltranslation` and `@generaltranslation/format`
+
+```ts title="definition.d.ts"
+type Variable = {
+  i: number;
+  v: VariableType;
+  k?: string;
+};
+```
+
+Both `i` and `v` are required. `k` is optional and preserves the variable name provided by the author (when present) as context for translators.
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `i` | Required numeric identifier matching the placeholder back to its runtime value in the component tree. | `number` | No | — |
+| `v` | Required placeholder kind code. | [`VariableType`](#variable-type) | No | — |
+| `k` | Optional author-assigned variable name (for example, `'userName'` or `'total'`). | `string` | Yes | — |
+
+## `VariableType` [#variable-type]
+
+**Exported from** `generaltranslation` and `@generaltranslation/format`
+
+```ts title="definition.d.ts"
+type VariableType = 'v' | 'n' | 'd' | 'c' | 'rt' | '#';
+```
+
+| Value | Meaning | Typical source component |
+| --- | --- | --- |
+| `'v'` | Generic dynamic variable. | `<Var>` |
+| `'n'` | Locale-formatted number. | `<Num>` |
+| `'d'` | Locale-formatted date or time. | `<DateTime>` |
+| `'c'` | Locale-formatted currency amount. | `<Currency>` |
+| `'rt'` | Locale-formatted relative time. | Relative time helper |
+| `'#'` | Formatted count `n` of the enclosing `<Plural>` or `<Ordinal>` branch, allowing a translation to display the count even in a branch whose source omitted it. | Plural count inside `<Plural>` / `<Ordinal>` |
+
+## Example [#example]
+
+```ts title="variable.ts"
+import type { JsxChildren, Variable } from 'generaltranslation';
+
+const userName: Variable = { i: 1, v: 'v', k: 'userName' };
+const amount: Variable = { i: 2, v: 'c', k: 'total' };
+const dueDate: Variable = { i: 3, v: 'd', k: 'dueDate' };
+
+const invoiceSummary: JsxChildren = [
+  'Hi ',
+  userName,
+  ', your balance of ',
+  amount,
+  ' is due on ',
+  dueDate,
+  '.',
+];
+
+const pluralBranch: JsxChildren = [{ i: 4, v: '#' }, ' items remaining'];
+```

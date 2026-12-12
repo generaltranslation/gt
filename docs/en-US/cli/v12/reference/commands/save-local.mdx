@@ -1,0 +1,63 @@
+---
+
+title: gt save-local
+description: Sync local translation edits back to the General Translation platform. API reference for the gt save-local command.
+
+---
+
+Sends manual edits made to local translation files back to the General Translation platform by computing and uploading diffs. It does not enqueue new translations—it only saves local changes.
+
+Use `gt save-local` when you or a translator edit downloaded translation files by hand and want those edits stored on the platform before the next [`gt translate`](/docs/cli/v12/reference/commands/translate) or [`gt download`](/docs/cli/v12/reference/commands/download) run.
+
+*Note: Requires a project ID (`GT_PROJECT_ID`, `--project-id`, or `gt.config.json`) and either a saved [`gt login`](/docs/cli/v12/reference/commands/login) session or an explicit API key with file read and write permissions (`project:files:read`, `project:files:write`).*
+
+## Overview [#overview]
+
+```bash
+npx gt save-local [options]
+```
+
+## How it works [#how-it-works]
+
+1. Reads configured files from `gt.config.json`. When `files.gt.output` is configured and `gt-lock.json` records a downloaded GTJSON version, those generated translation files are included as well.
+2. Resolves the current git branch.
+3. Compares local file content hashes against `gt-lock.json` to find files changed since the last download.
+4. Fetches the corresponding server content for each changed file, computes a diff, and submits the diff to the platform.
+5. When at least one diff is saved and `--publish` or configured CDN publishing applies, updates CDN publication state. If no local edits are found, publishing is skipped.
+6. Exits with status 1 if saving fails.
+
+## Flags [#flags]
+
+The [global options](/docs/cli/v12/reference/global-options) also apply.
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `-c, --config <path>` | Path to `gt.config.json`. | `string` | Yes | `gt.config.json` |
+| `--api-key <key>` | Explicit API key override. | `string` | Yes | `GT_API_KEY`, otherwise saved login |
+| `--project-id <id>` | Target project ID. | `string` | Yes | Config or `GT_PROJECT_ID` |
+| `--default-locale <locale>` | Source locale (e.g., `en`). | `string` | Yes | Configured default locale |
+| `--publish` | Apply CDN publishing rules after saving local diffs. | `boolean` | Yes | `false` |
+
+## Example [#example]
+
+```bash
+# Sync manual edits in local translation files back to the platform
+npx gt save-local
+
+# Sync local edits and publish updated translations to the CDN
+npx gt save-local --publish
+```
+
+## Other notes [#notes]
+
+- Only files tracked in `gt-lock.json` whose content changed since the last download are processed.
+- Generated GTJSON files follow `files.gt.publish` when set and otherwise fall back to top-level `publish`; per-file glob publish rules do not apply to GTJSON output.
+- [`gt translate`](/docs/cli/v12/reference/commands/translate) and [`gt stage`](/docs/cli/v12/reference/commands/stage) do not save local edits by default. Pass `--save-local` for one run or set `options.saveLocal: true` in `gt.config.json`, or run `gt save-local` independently when you do not want to queue new translations.
+- Apple `.strings` and `.stringsdict`, Android `strings.xml`, and .NET `.resx` and `.resw` files are validated and saved as complete raw documents. For `.xcstrings`, each locale slice is tracked and submitted separately even though all locales share one file.
+- Never store API keys in `gt.config.json`. The CLI loads `GT_API_KEY` and `GT_PROJECT_ID` from the environment automatically.
+
+### Version history
+
+| Version | Changes |
+| --- | --- |
+| `12.0.0` | Added `--default-locale <locale>`. |

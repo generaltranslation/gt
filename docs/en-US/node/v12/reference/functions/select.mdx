@@ -1,0 +1,105 @@
+---
+
+title: select
+description: Select a message branch from a string value or finite union inside a tagged template message. API reference for select.
+
+---
+
+Use `select` inside a tagged template (`t`, [`msg`](/docs/node/v12/reference/functions/msg), [`part`](/docs/node/v12/reference/functions/part), or [`tx`](/docs/node/v12/reference/functions/tx)) to choose among categorical branches based on a string literal union, string enum, or arbitrary string value.
+
+## Overview [#overview]
+
+```ts title="src/routes/status.ts"
+import { getGT, part, select } from 'gt-node';
+
+type BuildStatus = 'queued' | 'running' | 'failed';
+
+export async function formatBuildStatus(status: BuildStatus, job: string): Promise<string> {
+  const t = await getGT();
+  return t`${select(
+    { status },
+    {
+      queued: part`Job ${{ job }} is queued.`,
+      running: part`Job ${{ job }} is running.`,
+      failed: part`Job ${{ job }} failed.`,
+      other: part`Job ${{ job }} updated.`,
+    }
+  )}`;
+}
+```
+
+Signature:
+
+```ts
+function select<
+  const A extends string | Record<string, string>,
+  const B extends Record<string, BranchInput>,
+>(
+  value: A extends string ? A : OneKey<A>,
+  branches: SelectBranches<B, SelectValue<A>>
+): Placeholder
+```
+
+## How it works [#how-it-works]
+
+- **Exhaustiveness checking:** when `value` is typed as a finite union or string enum (such as `'queued' | 'running' | 'failed'`), TypeScript requires every member to have a branch unless an `other` fallback branch is provided. When `value` is typed as open `string`, `other` is required. An exhaustive `select` may also include `other` to guard against unexpected runtime values (such as database or API payloads).
+- **Exact key matching:** at runtime, `select` looks up the exact string key in `branches` and falls back to `other` if no key matches.
+- **Branch key restrictions:** because message trees serialize to ICU for translation, branch keys cannot be empty or contain whitespace or ICU syntax characters (such as `-`, `.`, `:`, `/`, `{`, or `}`). TypeScript catches ASCII syntax characters at compile time, and the runtime throws an `Error` for any invalid key.
+- **No plural count [`n`](/docs/node/v12/reference/functions/n):** `select` does not introduce a plural count; using [`n`](/docs/node/v12/reference/functions/n) inside a `select` branch is rejected by TypeScript and throws at runtime. Use [`num`](/docs/node/v12/reference/functions/num) to format numbers inside a `select` branch.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`value`](#value) | Named single-key object (`{ status }`) or bare `string` selector value. | `string \| Record<string, string>` | No | — |
+| [`branches`](#branches) | Map of valid ICU branch keys to static strings or [`part`](/docs/node/v12/reference/functions/part) templates. | `Record<string, string \| Part>` | No | — |
+
+### `value`
+
+**Type** `A extends string ? A : OneKey<Record<string, string>>` · **Required**
+
+The string value (or string enum member) used to pick a branch. Pass `{ status }` so translators see a named placeholder (`{status}`), or pass a bare string expression.
+
+### `branches`
+
+**Type** `SelectBranches<B, SelectValue<A>>` · **Required**
+
+An object mapping each case key (plus optional or required `other`) to a plain string or a [`part`](/docs/node/v12/reference/functions/part) template. Branches with variables or helpers must use [`part`](/docs/node/v12/reference/functions/part).
+
+## Returns [#returns]
+
+**Type** [`Placeholder`](/docs/node/v12/reference/types/placeholder)
+
+A branching placeholder consumed by `t` (from [`getGT`](/docs/node/v12/reference/functions/get-gt)), [`msg`](/docs/node/v12/reference/functions/msg), [`part`](/docs/node/v12/reference/functions/part), or [`tx`](/docs/node/v12/reference/functions/tx).
+
+## Examples [#examples]
+
+### Mapping hyphenated values to valid keys
+
+```ts title="src/routes/jobs.ts"
+import { getGT, select } from 'gt-node';
+
+const STATUS_KEYS = {
+  'in-progress': 'inProgress',
+  'needs-review': 'needsReview',
+} as const;
+
+export async function formatJobState(rawState: keyof typeof STATUS_KEYS) {
+  const t = await getGT();
+  const state = STATUS_KEYS[rawState];
+
+  return t`${select(
+    { state },
+    {
+      inProgress: 'Translation is in progress.',
+      needsReview: 'Translation is waiting for review.',
+      other: 'Status unknown.',
+    }
+  )}`;
+}
+```
+
+## Other notes [#other-notes]
+
+- If a `select` branch contains [`dyn`](/docs/node/v12/reference/functions/dyn), TypeScript allows it inside [`tx`](/docs/node/v12/reference/functions/tx) and rejects it inside `t` and [`msg`](/docs/node/v12/reference/functions/msg).
+- For short finite-union labels embedded inside a single fixed sentence template, consider [`derive`](/docs/node/v12/reference/functions/derive).

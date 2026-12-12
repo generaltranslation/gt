@@ -1,0 +1,73 @@
+---
+
+title: Placeholder
+description: Union type of formatting, branching, derivation, and fragment placeholder objects accepted inside tagged template messages. API reference for Placeholder.
+
+---
+
+`Placeholder` is the union of structured placeholder objects returned by `gt-node`'s message helpers ([`num`](/docs/node/v12/reference/functions/num), [`date`](/docs/node/v12/reference/functions/date), [`time`](/docs/node/v12/reference/functions/time), [`plural`](/docs/node/v12/reference/functions/plural), [`ordinal`](/docs/node/v12/reference/functions/ordinal), [`select`](/docs/node/v12/reference/functions/select), [`derive`](/docs/node/v12/reference/functions/derive), and [`part`](/docs/node/v12/reference/functions/part)).
+
+## Overview [#overview]
+
+```ts title="src/messages/formatters.ts"
+import { date, num, type Placeholder } from 'gt-node';
+
+export function formatMoney(amount: number, currency: string): Placeholder {
+  return num({ amount }, { style: 'currency', currency });
+}
+
+export function formatDueDate(due: Date): Placeholder {
+  return date({ due }, { style: 'medium' });
+}
+```
+
+## Definition [#definition]
+
+```ts
+export type Placeholder =
+  | DerivePlaceholder
+  | NumberPlaceholder
+  | DateTimePlaceholder
+  | ChoicePlaceholder
+  | Part;
+```
+
+## Members [#members]
+
+| Helper | Placeholder kind | Purpose |
+| --- | --- | --- |
+| [`derive`](/docs/node/v12/reference/functions/derive) | `DerivePlaceholder` | Static finite-union text extracted by the CLI. |
+| [`num`](/docs/node/v12/reference/functions/num) | `NumberPlaceholder` | Locale-aware number, currency, percent, or unit formatting. |
+| [`date`](/docs/node/v12/reference/functions/date) | `DateTimePlaceholder` | Locale-aware date (or date and time) formatting. |
+| [`time`](/docs/node/v12/reference/functions/time) | `DateTimePlaceholder` | Locale-aware time-of-day formatting. |
+| [`plural`](/docs/node/v12/reference/functions/plural) | `ChoicePlaceholder` | Cardinal plural branching (`=0`, `one`, `other`, etc.). |
+| [`ordinal`](/docs/node/v12/reference/functions/ordinal) | `ChoicePlaceholder` | Ordinal branching (`1st`, `2nd`, `3rd`, etc.). |
+| [`select`](/docs/node/v12/reference/functions/select) | `ChoicePlaceholder` | Key-based string branching with an `other` fallback. |
+| [`part`](/docs/node/v12/reference/functions/part) | [`Part`](/docs/node/v12/reference/types/part) | Rich template fragment for a branch value. |
+
+## How it works [#how-it-works]
+
+- **Opaque tagged objects:** every helper stamps its returned object with an internal symbol (`Symbol.for('gt-i18n.placeholder')`), allowing `t`, [`msg`](/docs/node/v12/reference/functions/msg), and [`tx`](/docs/node/v12/reference/functions/tx) to distinguish helper outputs from named variable bindings (`${{ name }}`) — even across multiple bundled copies of `gt-i18n`.
+- **Distinct from `dyn()`:** [`dyn`](/docs/node/v12/reference/functions/dyn) returns a separate dynamic placeholder type that is **not** part of `Placeholder`. This ensures TypeScript rejects `dyn()` inside `t` and [`msg`](/docs/node/v12/reference/functions/msg), allowing it only inside [`tx`](/docs/node/v12/reference/functions/tx) (and [`part`](/docs/node/v12/reference/functions/part) fragments used inside [`tx`](/docs/node/v12/reference/functions/tx)).
+
+## Examples [#examples]
+
+### Returning a formatted placeholder from a utility
+
+```ts title="src/routes/invoice.ts"
+import { getGT, num, type Placeholder } from 'gt-node';
+
+function price(total: number, currency: string): Placeholder {
+  return num({ total }, { style: 'currency', currency });
+}
+
+export async function renderTotal(total: number, currency: string) {
+  const t = await getGT();
+  return t`Total due: ${price(total, currency)}`;
+}
+```
+
+## Other notes [#other-notes]
+
+- Do not construct `Placeholder` objects by hand; always create them with the exported helper functions.
+- For [`part`](/docs/node/v12/reference/functions/part) fragments that may use [`n`](/docs/node/v12/reference/functions/n) or [`dyn`](/docs/node/v12/reference/functions/dyn), let TypeScript infer the narrower [`Part`](/docs/node/v12/reference/types/part) type instead of annotating the return type as `Placeholder`.

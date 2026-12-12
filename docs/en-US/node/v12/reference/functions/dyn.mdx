@@ -1,0 +1,83 @@
+---
+
+title: dyn
+description: Mark runtime-only dynamic text for translation inside a tx tagged template. API reference for dyn.
+
+---
+
+Use `dyn` inside [`tx`](/docs/node/v12/reference/functions/tx) when a message contains text that only exists at runtime — such as a database value, user-submitted title, or third-party webhook message — and needs to be translated as part of the surrounding sentence in a single request.
+
+## Overview [#overview]
+
+```ts title="src/routes/tickets.ts"
+import { dyn, tx } from 'gt-node';
+
+export function formatTicketNotice(summary: string, ticketId: string): Promise<string> {
+  return tx`Ticket ${{ ticketId }}: ${dyn(summary)}`;
+}
+```
+
+Signature:
+
+```ts
+function dyn(text: string): DynPlaceholder
+```
+
+## How it works [#how-it-works]
+
+- **Inline tree text:** `dyn` splices `text` directly into the message tree sent to the runtime translation API, so the dynamic text and its surrounding sentence are translated together in one request.
+- **Restricted to `tx`:** `t` (from [`getGT`](/docs/node/v12/reference/functions/get-gt)) and [`msg`](/docs/node/v12/reference/functions/msg) read from pre-generated catalogs that cannot contain arbitrary runtime strings. TypeScript rejects `dyn()` anywhere inside `t` or [`msg`](/docs/node/v12/reference/functions/msg), including when nested inside [`part`](/docs/node/v12/reference/functions/part), [`plural`](/docs/node/v12/reference/functions/plural), [`ordinal`](/docs/node/v12/reference/functions/ordinal), or [`select`](/docs/node/v12/reference/functions/select).
+- **Per-string caching:** each distinct `text` value produces a distinct message tree and hash. Repeated calls with the same `text` hit the in-memory cache without sending another runtime translation request.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`text`](#text) | Runtime string to translate as part of the enclosing [`tx`](/docs/node/v12/reference/functions/tx) message. | `string` | No | — |
+
+### `text`
+
+**Type** `string` · **Required**
+
+The dynamic string to include as translatable message text.
+
+## Returns [#returns]
+
+**Type** `DynPlaceholder` (accepted only by [`tx`](/docs/node/v12/reference/functions/tx) and [`part`](/docs/node/v12/reference/functions/part) branches passed to [`tx`](/docs/node/v12/reference/functions/tx))
+
+A placeholder marker consumed by [`tx`](/docs/node/v12/reference/functions/tx).
+
+## Examples [#examples]
+
+### Combining `dyn` with untranslated variables
+
+```ts title="src/routes/comments.ts"
+import { dyn, tx, withGT } from 'gt-node';
+
+const translated = await withGT('es', () => {
+  const author = 'Ada';
+  const commentBody = 'Please update the invoice address before Friday.';
+  return tx`${{ author }} wrote: ${dyn(commentBody)}`;
+});
+```
+
+### Using `dyn` inside a `plural` branch with `tx`
+
+```ts title="src/routes/catalog.ts"
+import { dyn, n, part, plural, tx } from 'gt-node';
+
+export function formatItems(count: number, singular: string, pluralLabel: string) {
+  return tx`${plural(
+    { count },
+    {
+      one: part`${n} ${dyn(singular)}`,
+      other: part`${n} ${dyn(pluralLabel)}`,
+    }
+  )}`;
+}
+```
+
+## Other notes [#other-notes]
+
+- Never wrap untranslatable identifiers (such as user names, order IDs, or email addresses) in `dyn` — pass them as named variables (`${{ orderId }}`) so they are not translated and do not bust the translation cache.
+- If the possible strings come from a finite compile-time set, use [`derive`](/docs/node/v12/reference/functions/derive) with [`getGT`](/docs/node/v12/reference/functions/get-gt) instead so the CLI translates them ahead of deployment.

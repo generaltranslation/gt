@@ -1,0 +1,66 @@
+---
+
+title: GTOptions
+description: Translation metadata options (context, maxChars, requiresReview) passed to t(options) and msg(options). API reference for GTOptions.
+
+---
+
+Metadata options passed to [`t`](/docs/i18n/v12/reference/functions/t) or [`msg`](/docs/i18n/v12/reference/functions/msg) to disambiguate identical source text, constrain translation length, or mark entries for human review.
+
+## Overview [#overview]
+
+Pass `GTOptions` to `` t(options)`...` `` or `` msg(options)`...` `` whenever identical source strings need separate translations or translator constraints.
+
+```ts title="src/buttons.ts"
+import { t, type GTOptions } from 'gt-i18n';
+
+const navAction: GTOptions = {
+  context: 'navigation button',
+  maxChars: 16,
+};
+
+export function renderNavLabel(): string {
+  return t(navAction)`Back`;
+}
+```
+
+Definition:
+
+```ts
+export type GTOptions = {
+  context?: string;
+  maxChars?: number;
+  requiresReview?: boolean;
+};
+```
+
+## Properties [#properties]
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`context`](#context) | Disambiguates identical source strings and gives translators usage context. | `string` | Yes | `undefined` |
+| [`maxChars`](#maxchars) | Character length limit for the translated string. Negative values preserve the end of the text when truncated. | `number` | Yes | `undefined` |
+| [`requiresReview`](#requiresreview) | Flags the extracted entry for human review before publishing. | `boolean` | Yes | `undefined` |
+
+### `context`
+
+**Type** `string` · **Optional** · **Default** `undefined`
+
+Describes where or how the string is used (for example, `'navigation button'` vs `'back of card'`). Changing `context` produces a distinct message hash, so two identical source strings with different `context` values are stored and translated independently.
+
+### `maxChars`
+
+**Type** `number` · **Optional** · **Default** `undefined`
+
+Guides translators and translation pipelines to keep the translated string within a maximum character budget. A negative `maxChars` indicates keeping the end of the text rather than the beginning if truncation is required. Changing `maxChars` also affects the message hash.
+
+### `requiresReview`
+
+**Type** `boolean` · **Optional** · **Default** `undefined`
+
+Marks the extracted translation entry as requiring human review in the General Translation workflow. Changing `requiresReview` affects the message hash.
+
+## Notes [#notes]
+
+- Every field in `GTOptions` participates in the message hash. Pass static literals directly in `` t({ context: 'button' })`Save` `` or `` msg({ context: 'button' })`Save` `` whenever possible so the CLI can statically extract the exact metadata and hash.
+- `GTOptions` fields are also preserved on [`Msg`](/docs/i18n/v12/reference/types/msg) objects created by `` msg(options)`...` ``.

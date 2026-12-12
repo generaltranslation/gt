@@ -1,0 +1,81 @@
+---
+
+title: EntryMetadata and HashMetadata
+description: Per-entry translation metadata for runtime requests and deterministic content hashing. API reference for EntryMetadata and HashMetadata.
+related:
+  links:
+    - /docs/platform/core/v12/reference/id
+    - /docs/platform/core/v12/reference/types/translate-many-entry
+    - /docs/platform/core/v12/reference/types/data-format
+    - /docs/platform/core/v12/reference/types/file-format
+
+---
+
+Attach per-message context, format hints, character limits, and custom identifiers to runtime translation entries and deterministic hash calculations.
+
+Both `EntryMetadata` and `HashMetadata` are exported from `generaltranslation`. For message-tree hashing with `hashSource()`, see [`MessageTreeHashMetadata`](/docs/platform/core/v12/reference/id#message-tree-hash-metadata).
+
+| Type | Export owner | Summary |
+| --- | --- | --- |
+| [`EntryMetadata`](#entry-metadata) | `generaltranslation` | Metadata passed per item in `translate()` and `translateMany()`. |
+| [`HashMetadata`](#hash-metadata) | `generaltranslation` | Metadata fields that participate in content hash computation. |
+
+## `EntryMetadata` [#entry-metadata]
+
+**Exported from** `generaltranslation`
+
+Per-entry metadata attached to an object [`TranslateManyEntry`](/docs/platform/core/v12/reference/types/translate-many-entry) when calling `translate()` or `translateMany()`.
+
+```ts title="entry-metadata.ts"
+import type { EntryMetadata, TranslateManyEntry } from 'generaltranslation';
+
+const metadata: EntryMetadata = {
+  id: 'checkout.submit',
+  context: 'Primary button label on the payment confirmation screen',
+  maxChars: 24,
+  dataFormat: 'ICU',
+  actionType: 'standard',
+};
+
+const entry: TranslateManyEntry = {
+  source: 'Pay {amount}',
+  metadata,
+};
+```
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `id` | Custom application-defined identifier for the message. | `string` | Yes | — |
+| `hash` | Precomputed content hash identifying the message in translation storage. | `string` | Yes | Computed automatically |
+| `context` | Disambiguation guidance for the translator (for example, UI placement or tone). | `string` | Yes | — |
+| `maxChars` | Soft character budget target for the translated output. | `number` | Yes | — |
+| `dataFormat` | Format of `source` content. Required when translating non-plain content such as `'ICU'`, `'I18NEXT'`, `'JSX'`, or `'MESSAGE_TREE'`. | [`DataFormat`](/docs/platform/core/v12/reference/types/data-format) | Yes | `'STRING'` |
+| `fileFormat` | Set to `'MD'` or `'MDX'` when `source` is a Markdown or MDX document. Requires `dataFormat: 'STRING'` (or omitted `dataFormat`). | [`RuntimeFileFormat`](/docs/platform/core/v12/reference/types/file-format#runtime-file-format) | Yes | — |
+| `actionType` | Translation latency vs. quality mode: `'standard'` (full quality) or `'fast'` (lower latency). | `'standard' \| 'fast'` | Yes | `'standard'` |
+
+## `HashMetadata` [#hash-metadata]
+
+**Exported from** `generaltranslation`
+
+Subset of message metadata that influences deterministic content hashes so two identical source strings with different context, length constraints, review flags, or formats produce distinct hashes.
+
+```ts title="hash-metadata.ts"
+import type { HashMetadata } from 'generaltranslation';
+
+const hashMetadata: HashMetadata = {
+  context: 'Navigation link to the user dashboard',
+  maxChars: 16,
+  requiresReview: true,
+  dataFormat: 'STRING',
+};
+```
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `context` | Translator context string folded into the hash when non-empty. | `string` | Yes | — |
+| `maxChars` | Character limit folded into the hash when set. | `number` | Yes | — |
+| `requiresReview` | Marks the message as requiring human review before publishing. | `boolean` | Yes | — |
+| `dataFormat` | Content format folded into the hash. | [`DataFormat`](/docs/platform/core/v12/reference/types/data-format) | Yes | — |
+| `fileFormat` | Runtime Markdown or MDX file format (`'MD' \| 'MDX'`). | [`RuntimeFileFormat`](/docs/platform/core/v12/reference/types/file-format#runtime-file-format) | Yes | — |
+
+When hashing a parsed `MessageTree` with [`hashSource()`](/docs/platform/core/v12/reference/id#hash-source), `generaltranslation/id` uses [`MessageTreeHashMetadata`](/docs/platform/core/v12/reference/id#message-tree-hash-metadata), which is `Pick<HashMetadata, 'context' | 'maxChars' | 'requiresReview'>` because `dataFormat` is fixed to `'MESSAGE_TREE'`.

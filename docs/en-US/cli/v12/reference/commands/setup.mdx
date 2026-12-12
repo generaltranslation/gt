@@ -1,0 +1,72 @@
+---
+
+title: gt setup
+description: Upload source files and register a project for General Translation. API reference for the gt setup command.
+
+---
+
+Uploads your source files and registers project context with the General Translation platform without enqueuing translations or downloading results.
+
+Use `gt setup` when you want to register source content as a discrete step—for example, at the start of a split CI pipeline. It requires a project ID and either a saved [`gt login`](/docs/cli/v12/reference/commands/login) session or an explicit API key with file-upload and project-context write permissions (`project:files:write`, `project:context:write`).
+
+*Note: `gt setup` is available for base (file-only, `next-intl`, `i18next`) projects, React-family frameworks (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`), `gt-i18n`, `gt-vue`, and `gt-svelte`. It is not registered for `gt-node` or Python (`gt-flask`, `gt-fastapi`) projects.*
+
+## Overview [#overview]
+
+```bash
+npx gt setup [options]
+```
+
+## How it works [#how-it-works]
+
+1. Reads `gt.config.json` to determine the default locale, configured files, and source paths.
+2. In React-family, `gt-vue`, and `gt-svelte` projects, scans inline content and any configured dictionary using the detected library's extractor. In base and `gt-i18n` projects, collects configured files only (inline scanning flags are not registered on `gt setup` for `gt-i18n`).
+3. When `includeSourceCodeContext` is enabled on JSON files, collects Paraglide JS message context before reading those files.
+4. Hashes collected source files and uploads new or changed files to the platform to initialize project context.
+5. Exits without enqueuing translation jobs or downloading translated files.
+
+## Flags [#flags]
+
+`gt setup` registers the same shared translation flags as [`gt translate`](/docs/cli/v12/reference/commands/translate#flags), including `--experimental-extraction-cache`. React-family, `gt-vue`, and `gt-svelte` projects also register the inline source-scanning flags (`--src`, `--dictionary`, `--tsconfig`, `--ignore-errors`). The [global options](/docs/cli/v12/reference/global-options) also apply.
+
+The flags most relevant to `gt setup` are listed below:
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `--api-key <key>` | Explicit API key override. | `string` | Yes | `GT_API_KEY`, otherwise saved login |
+| `--project-id <id>` | Target project ID. | `string` | Yes | Config or `GT_PROJECT_ID` |
+| `-c, --config <path>` | Path to `gt.config.json`. | `string` | Yes | `gt.config.json` |
+| `--default-locale <locale>` | Source locale for the project. | `string` | Yes | Configured default locale, or `en` |
+| `--locales <locales...>` | Extra target locales appended to configured locales. | `string[]` | Yes | — |
+| `--dry-run` | Collect and report source files without uploading them. | `boolean` | Yes | `false` |
+| `--experimental-extraction-cache` | Cache extraction results in `gt-lock.json` and rescan only changed source files. | `boolean` | Yes | `false` |
+| `--branch <branch>` | Custom branch name for tracking. | `string` | Yes | — |
+| `--enable-branching` | Enable branch-based tracking. | `boolean` | Yes | — |
+| `--disable-branch-detection` | Use only the specified branch without relationship detection. | `boolean` | Yes | `false` |
+| `--remote-name <name>` | Git remote name used for branch detection. | `string` | Yes | `origin` |
+| `--src <paths...>` | Source globs (React-family, `gt-vue`, and `gt-svelte` only). | `string[]` | Yes | Framework-specific defaults |
+| `--dictionary <path>` | Dictionary file path (React-family, `gt-vue`, and `gt-svelte` only). | `string` | Yes | — |
+| `--tsconfig <path>` | Custom `tsconfig.json` or `jsconfig.json` path (React-family, `gt-vue`, and `gt-svelte` only). | `string` | Yes | Auto-detected |
+| `--ignore-errors` | Ignore inline scanning errors (React-family, `gt-vue`, and `gt-svelte` only). | `boolean` | Yes | `false` |
+
+## Example [#example]
+
+```bash
+# Upload source files and initialize project context
+npx gt setup
+
+# Preview which source files would be uploaded without sending requests
+npx gt setup --dry-run
+```
+
+## Other notes [#notes]
+
+- [`gt init`](/docs/cli/v12/reference/commands/init) does not run `gt setup`. Run `gt setup` separately if you want to upload sources before running translations.
+- After running `gt setup`, enqueue and retrieve translations with [`gt enqueue`](/docs/cli/v12/reference/commands/enqueue) and [`gt download`](/docs/cli/v12/reference/commands/download), or run [`gt translate`](/docs/cli/v12/reference/commands/translate) to complete the workflow in one step.
+- To inspect a background context-generation job returned by setup, pass its job ID to [`gt project status`](/docs/cli/v12/reference/commands/project-status).
+
+### Version history
+
+| Version | Changes |
+| --- | --- |
+| `12.0.0` | Removed legacy flag aliases `--default-language`, `--new`, `--jsconfig`, and `--inline`. Added `--experimental-extraction-cache`. Added support for `gt-svelte` and `gt-i18n` projects. |

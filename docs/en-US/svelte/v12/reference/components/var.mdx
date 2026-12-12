@@ -1,0 +1,68 @@
+---
+
+title: "<Var>"
+description: Render unformatted dynamic values or markup inside <T>. API reference for the <Var> component.
+
+---
+
+`<Var>` marks dynamic content inside [`<T>`](/docs/svelte/v12/reference/components/t) so the value is kept out of translation extraction and rendered verbatim wherever the translated sentence places it.
+
+## Overview [#overview]
+
+```svelte title="src/lib/Greeting.svelte"
+<script lang="ts">
+  import { T, Var } from 'gt-svelte';
+
+  let { name }: { name: string } = $props();
+</script>
+
+<T>Hello, <Var name="userName">{name}</Var>!</T>
+```
+
+| Prop | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`children`](#children) | Dynamic expression, markup, or component to render verbatim. | `Snippet` | Yes | — |
+| [`name`](#name) | Static placeholder name shown to translators. | `string` | Yes | — |
+
+## How it works [#how-it-works]
+
+- **Opaque placeholder.** [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess) extracts `<Var>` as a variable slot and generates a snippet wrapping its content. Translators see the placeholder (and optional `name`) without translating the runtime value.
+- **Position-based resolution.** Even if two `<Var>` components inside the same [`<T>`](/docs/svelte/v12/reference/components/t) share the same `name`, each keeps its own identity and renders its own children wherever the translation moves it.
+- **No wrapper element.** `<Var>` renders `{@render children()}` directly without adding an HTML tag.
+- **Supports arbitrary Svelte inside children.** Unlike [`<T>`](/docs/svelte/v12/reference/components/t) itself, the children of `<Var>` can contain arbitrary Svelte expressions, `{#if}` blocks, `{@render}` tags, or components — except another nested [`<T>`](/docs/svelte/v12/reference/components/t), which is a preprocessor error.
+
+## Props [#props]
+
+### `children`
+
+**Type** `Snippet` · **Optional**
+
+The runtime content to render unchanged. `<Var>` does **not** accept a `value` prop — always pass content as children.
+
+### `name`
+
+**Type** `string` · **Optional**
+
+Optional label displayed to translators for context (for example, `name="email"`). Must be a static string literal when used inside [`<T>`](/docs/svelte/v12/reference/components/t); passing a dynamic `name` expression is a preprocessor error.
+
+## Examples [#examples]
+
+```svelte title="src/lib/ProfileBanner.svelte"
+<script lang="ts">
+  import { T, Var } from 'gt-svelte';
+
+  let { user }: { user: { name: string; role: string } } = $props();
+</script>
+
+<p>
+  <T>
+    Signed in as <strong><Var name="userName">{user.name}</Var></strong>
+    (<Var name="role">{user.role.toUpperCase()}</Var>).
+  </T>
+</p>
+```
+
+## Other notes [#other-notes]
+
+- For numbers, currencies, dates, or relative times that need locale-aware formatting, use [`<Num>`](/docs/svelte/v12/reference/components/num), [`<Currency>`](/docs/svelte/v12/reference/components/currency), [`<DateTime>`](/docs/svelte/v12/reference/components/datetime), or [`<RelativeTime>`](/docs/svelte/v12/reference/components/relative-time) instead of `<Var>`.
+- Do not nest [`<T>`](/docs/svelte/v12/reference/components/t) inside `<Var>` inside another [`<T>`](/docs/svelte/v12/reference/components/t).

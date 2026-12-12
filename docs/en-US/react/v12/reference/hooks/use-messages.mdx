@@ -1,0 +1,158 @@
+---
+title: "useMessages"
+description: Returns a function that translates and formats messages previously created with msg(). API reference for useMessages.
+---
+
+`useMessages` returns a renderer function `m` that resolves and formats `Msg` objects created with `msg()`—such as shared constants, validation errors, navigation arrays, or messages passed as props from Server Components to Client Components.
+
+`useMessages` is exported from `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native`, and works in both Client Components and React Server Components (`gt-react` and `gt-next` Server Components resolve `m` via React `use()`).
+
+<Callout type="info">
+**Changed in v12:** `msg()` now uses tagged template syntax and returns a plain serializable `Msg` object (or a literal `string` when it has no placeholders or metadata) instead of an encoded string. Passing a `values` object to `m(message, values)` now **overrides** values captured when `msg()` was called.
+</Callout>
+
+## Reference [#reference]
+
+```ts
+const m: M = useMessages();
+```
+
+`useMessages` takes no parameters.
+
+### Return value
+
+**Type** `M`
+
+```ts
+type M = <T extends string | Msg | null | undefined>(
+  message: T,
+  values?: Record<string, unknown>
+) => T extends string | Msg ? string : T;
+```
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`message`](#message) | A `Msg` returned by `msg()`, a literal `string`, or `null`/`undefined`. | `T extends string \| Msg \| null \| undefined` | No | — |
+| [`values`](#values) | Runtime placeholder values that override values captured when `msg()` was created. | `Record<string, unknown>` | Yes | `undefined` |
+
+### `message`
+
+**Type** `T extends string | Msg | null | undefined` · **Required** · **Default** —
+
+- **`Msg` object:** Looked up in the active locale's catalog and formatted with its captured values (merged with `values`). Because `Msg` is a plain JSON-serializable object, you can pass it directly from a Next.js Server Component to a Client Component.
+- **`string`:** Treated as literal text (without ICU parsing, so `{` and `#` characters render literally) and looked up as a plain-string message.
+- **`null` or `undefined`:** Returned unchanged without throwing, preserving the input type in TypeScript.
+
+### `values`
+
+**Type** `Record<string, unknown>` · **Optional** · **Default** `undefined`
+
+Optional map of placeholder overrides applied on top of values captured inside `msg()`. If a message contains `plural()` or `select()`, the branch is chosen using the overridden value.
+
+Because `plural()` types its count as `number | bigint` and `select()` types its discriminant as `string`, declare reusable parameterized messages as functions returning `msg()` (for example, ``const items = (count: number) => msg`...` ``) and call `m(items(count))`.
+
+## Examples [#examples]
+
+### Translating shared module-level messages
+
+Define reusable copy outside React components with `msg()`, then render it in the active locale with `useMessages`.
+
+```ts title="src/messages/nav.ts"
+import { msg } from 'gt-react';
+
+export const NAV_ITEMS = [
+  { href: '/overview', label: msg`Overview` },
+  { href: '/billing', label: msg({ context: 'navigation tab' })`Billing` },
+  { href: '/settings', label: msg`Settings` },
+] as const;
+```
+
+```tsx title="src/components/Sidebar.tsx"
+import { useMessages } from 'gt-react';
+import { NAV_ITEMS } from '../messages/nav';
+
+export function Sidebar() {
+  const m = useMessages();
+
+  return (
+    <nav>
+      <ul>
+        {NAV_ITEMS.map((item) => (
+          <li key={item.href}>
+            <a href={item.href}>{m(item.label)}</a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+// en-US: "Overview", "Billing", "Settings"
+// de-DE: "Übersicht", "Abrechnung", "Einstellungen"
+```
+
+### Parameterized messages and overriding captured values
+
+```tsx title="src/components/UploadNotice.tsx"
+import { msg, n, part, plural, useMessages } from 'gt-react';
+
+const uploadSummary = (count: number, folder: string) =>
+  msg`Uploaded ${plural(count, {
+    one: part`${n} file`,
+    other: part`${n} files`,
+  })} to ${{ folder }}.`;
+
+export function UploadNotice({
+  count,
+  folder,
+}: {
+  count: number;
+  folder: string;
+}) {
+  const m = useMessages();
+  const baseMessage = uploadSummary(count, folder);
+
+  return (
+    <div>
+      <p>{m(baseMessage)}</p>
+      <p>{m(baseMessage, { folder: 'Archive' })}</p>
+    </div>
+  );
+}
+// count = 3, folder = "Invoices" (en-US):
+// Line 1: "Uploaded 3 files to Invoices."
+// Line 2: "Uploaded 3 files to Archive."
+```
+
+### Passing `Msg` from a Server Component to a Client Component (`gt-next`)
+
+```tsx title="app/dashboard/page.tsx"
+import { msg } from 'gt-next';
+import { AlertBanner } from './AlertBanner';
+
+export default function DashboardPage() {
+  const notice = msg`Scheduled maintenance starts Sunday at 02:00 UTC.`;
+  return <AlertBanner message={notice} />;
+}
+```
+
+```tsx title="app/dashboard/AlertBanner.tsx"
+'use client';
+
+import type { Msg } from 'gt-next';
+import { useMessages } from 'gt-next';
+
+export function AlertBanner({ message }: { message: string | Msg | null }) {
+  const m = useMessages();
+  const text = m(message);
+
+  if (!text) return null;
+  return <div role="status">{text}</div>;
+}
+```
+
+## Behavior [#behavior]
+
+- **Invalid object error:** Passing an object that was not created by `msg()` (or whose internal fields were modified) throws a diagnostic `Error` instructing you to pass a `string` or an unmodified `Msg` object.
+- **Literal strings are not ICU-parsed:** When `message` is a `string`, curly braces `{` and `#` are preserved as literal text rather than parsed as ICU placeholders.
+- **Null-safe return type:** Calling `m(undefined)` returns `undefined` and `m(null)` returns `null`, so optional labels can be passed directly without guard clauses.
+- **Inline component strings:** When a string is only used inside a single component and does not need to be shared or stored as data, use [`useGT`](/docs/react/v12/reference/hooks/use-gt) directly.
