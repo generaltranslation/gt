@@ -1,12 +1,11 @@
 import traverseModule from '@babel/traverse';
 import { NodePath } from '@babel/traverse';
 import {
-  GT_TRANSLATION_FUNCS,
   TRANSLATION_COMPONENT,
   INTERNAL_TRANSLATION_COMPONENT,
 } from '../../jsx/utils/constants.js';
 import { GTLibrary, isGTImportSource } from '../../../types/libraries.js';
-import { extractImportName } from './parseAst.js';
+import { resolveGtExportFromBinding } from './jsxParsing/resolveJsxTag.js';
 import * as t from '@babel/types';
 
 // Handle CommonJS/ESM interop
@@ -25,12 +24,15 @@ function isGtRequire(
   node: t.Node,
   pkgs: readonly GTLibrary[]
 ): node is t.VariableDeclarator {
+  if (!t.isVariableDeclarator(node)) return false;
+  const { init } = node;
+  const call =
+    t.isMemberExpression(init) && !init.computed ? init.object : init;
   return (
-    t.isVariableDeclarator(node) &&
-    t.isCallExpression(node.init) &&
-    t.isIdentifier(node.init.callee, { name: 'require' }) &&
-    node.init.arguments.length === 1 &&
-    isGtLoad(node.init, pkgs)
+    t.isCallExpression(call) &&
+    t.isIdentifier(call.callee, { name: 'require' }) &&
+    call.arguments.length === 1 &&
+    isGtLoad(call, pkgs)
   );
 }
 
@@ -126,54 +128,56 @@ export function getPathsAndAliases(
     originalName: string;
   }> = [];
 
+  function recordNamespace(path: NodePath, localName: string) {
+    translationComponentPaths.push({
+      localName,
+      originalName: TRANSLATION_COMPONENT,
+      path,
+    });
+  }
+
+  function recordBinding(path: NodePath, localName: string) {
+    const binding = path.scope.getBinding(localName);
+    const originalName =
+      binding && resolveGtExportFromBinding(binding, localName);
+    if (!originalName) return;
+    if (
+      originalName === TRANSLATION_COMPONENT ||
+      originalName === INTERNAL_TRANSLATION_COMPONENT
+    ) {
+      translationComponentPaths.push({ localName, originalName, path });
+    } else {
+      importAliases[localName] = originalName;
+    }
+  }
+
   traverse(ast, {
     ImportDeclaration(path) {
-      if (isGtImport(path.node, pkgs)) {
-        const importName = extractImportName(
-          path.node,
-          pkgs,
-          GT_TRANSLATION_FUNCS
-        );
-        for (const name of importName) {
-          if (
-            name.original === TRANSLATION_COMPONENT ||
-            name.original === INTERNAL_TRANSLATION_COMPONENT
-          ) {
-            translationComponentPaths.push({
-              localName: name.local,
-              path,
-              originalName: name.original,
-            });
-          } else {
-            importAliases[name.local] = name.original;
-          }
+      if (!isGtImport(path.node, pkgs)) return;
+      for (const specifier of path.node.specifiers) {
+        if (t.isImportSpecifier(specifier)) {
+          recordBinding(path, specifier.local.name);
+        } else if (
+          t.isImportNamespaceSpecifier(specifier) &&
+          path.node.importKind !== 'type'
+        ) {
+          recordNamespace(path, specifier.local.name);
         }
       }
     },
     VariableDeclarator(path) {
-      if (isGtRequire(path.node, pkgs)) {
-        const parentPath = path.parentPath;
-        if (parentPath.isVariableDeclaration()) {
-          const importName = extractImportName(
-            parentPath.node,
-            pkgs,
-            GT_TRANSLATION_FUNCS
-          );
-          for (const name of importName) {
-            if (
-              name.original === TRANSLATION_COMPONENT ||
-              name.original === INTERNAL_TRANSLATION_COMPONENT
-            ) {
-              translationComponentPaths.push({
-                localName: name.local,
-                path: parentPath,
-                originalName: name.original,
-              });
-            } else {
-              importAliases[name.local] = name.original;
-            }
-          }
+      if (!isGtRequire(path.node, pkgs)) return;
+      const { id, init } = path.node;
+      if (t.isIdentifier(id) && t.isCallExpression(init)) {
+        if (!path.scope.getBinding('require')) {
+          recordNamespace(path, id.name);
         }
+        return;
+      }
+      for (const localName of Object.keys(
+        t.getBindingIdentifiers(path.node.id)
+      )) {
+        recordBinding(path, localName);
       }
     },
   });

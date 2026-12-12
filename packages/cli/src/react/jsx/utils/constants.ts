@@ -1,3 +1,5 @@
+import type { VariableType } from '@generaltranslation/format';
+
 export const DERIVE_FUNCTION = 'derive';
 export const MSG_REGISTRATION_FUNCTION = 'msg';
 export const T_REGISTRATION_FUNCTION = 't';
@@ -10,16 +12,15 @@ export const DEFAULT_GT_IMPORT_SOURCE = 'gt-react';
 export const INTERNAL_TRANSLATION_COMPONENT = 'GtInternalTranslateJsx';
 export const INTERNAL_VAR_COMPONENT = 'GtInternalVar';
 
-// Variable components
-const VAR_COMPONENT = 'Var';
-const DATETIME_COMPONENT = 'DateTime';
-const RELATIVE_TIME_COMPONENT = 'RelativeTime';
-const CURRENCY_COMPONENT = 'Currency';
-const NUM_COMPONENT = 'Num';
-export const N_COMPONENT = 'N';
-// How a syntax tree names an <N> imported from GT. No JSX tag can be `#`, so a
-// component of the author's own called N is never taken for it.
-export const COUNT_NODE_TYPE = '#';
+export const VARIABLE_TYPES: Readonly<Record<string, VariableType>> = {
+  Var: 'v',
+  [INTERNAL_VAR_COMPONENT]: 'v',
+  Num: 'n',
+  DateTime: 'd',
+  RelativeTime: 'rt',
+  Currency: 'c',
+  N: '#',
+};
 export const PLURAL_COMPONENT = 'Plural';
 export const ORDINAL_COMPONENT = 'Ordinal';
 /** `<Plural>` and `<Ordinal>` are read alike; only the stored transformation differs. */
@@ -33,31 +34,11 @@ export const GT_TRANSLATION_FUNCS = [
   DERIVE_FUNCTION,
   TRANSLATION_COMPONENT,
   DERIVE_COMPONENT,
-  VAR_COMPONENT,
-  DATETIME_COMPONENT,
-  RELATIVE_TIME_COMPONENT,
-  CURRENCY_COMPONENT,
-  NUM_COMPONENT,
-  N_COMPONENT,
+  ...Object.keys(VARIABLE_TYPES),
   SELECT_COMPONENT,
   INTERNAL_TRANSLATION_COMPONENT,
-  INTERNAL_VAR_COMPONENT,
   PLURAL_COMPONENT,
   ORDINAL_COMPONENT,
-];
-// Derive functions that are imported from GT
-export const GT_DERIVE_STRING_FUNCTIONS = [DERIVE_FUNCTION];
-
-// Valid variable components
-export const VARIABLE_COMPONENTS = [
-  VAR_COMPONENT,
-  DATETIME_COMPONENT,
-  RELATIVE_TIME_COMPONENT,
-  CURRENCY_COMPONENT,
-  NUM_COMPONENT,
-  N_COMPONENT,
-  DERIVE_COMPONENT,
-  INTERNAL_VAR_COMPONENT,
 ];
 
 export const GT_ATTRIBUTES = [

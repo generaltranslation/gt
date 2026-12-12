@@ -1,3 +1,4 @@
+import compilerCliParity from '../../../../test-fixtures/compiler-cli-parity.json';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,6 +12,7 @@ import {
   vi,
 } from 'vitest';
 import generate from '@babel/generator';
+import { NodePath } from '@babel/traverse';
 import * as parser from '@babel/parser';
 import { build } from 'esbuild';
 import type {
@@ -29,7 +31,7 @@ import gtUnplugin, {
 import type { GTUnpluginOptions } from '../index';
 import { hashSource } from 'generaltranslation/id';
 import { locate, trace } from './sourcePositions';
-import { transformOf } from './transformWithPlugin';
+import { transformOf, transformWithPlugin } from './transformWithPlugin';
 
 // These tests drive the real unplugin transform, because config loading and
 // the gating between passes live in index.ts.
@@ -345,6 +347,104 @@ describe('source JSX', () => {
   `;
   const hashOf = (output: string | null) =>
     /_hash(?:: |=)"([0-9a-f]+)"/.exec(output ?? '')?.[1];
+
+  async function commonJs(source: string, importHelpers = false) {
+    const ts = await import('typescript');
+    return ts.transpileModule(source, {
+      fileName: 'App.tsx',
+      compilerOptions: {
+        jsx: ts.JsxEmit.ReactJSX,
+        esModuleInterop: true,
+        importHelpers,
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+    }).outputText;
+  }
+
+  const namespaceCode = `import { T } from 'gt-react';
+    import * as Fmt from '@generaltranslation/react-core/components';
+    export const page = <T>Count <Fmt.Num>{2}</Fmt.Num></T>;`;
+
+  it.each([
+    [
+      'named import',
+      `import { Num } from 'gt-react';
+      const T = require('gt-react').T;
+      export const page = <T>Count <Num>{2}</Num></T>;`,
+      false,
+    ],
+    ['inline __importStar', namespaceCode, false],
+    ['tslib __importStar', namespaceCode, true],
+  ] as const)(
+    'keeps the hash after TypeScript emits CommonJS with %s',
+    async (_name, code, importHelpers) => {
+      const source = await runPlugin(undefined, code);
+      const compiled = await runPlugin(
+        undefined,
+        await commonJs(code, importHelpers),
+        {
+          files: ['App.js'],
+        }
+      );
+      const expected = hashSource({
+        source: ['Count ', { i: 1, v: 'n' }],
+        dataFormat: 'JSX',
+      });
+      expect(hashOf(source.outputs[0])).toBe(expected);
+      expect(hashOf(compiled.outputs[0])).toBe(expected);
+    }
+  );
+
+  it('leaves derived context hashing to the runtime before and after TypeScript emits CommonJS', async () => {
+    const code = `import { T, derive } from 'gt-react';
+      export const page = <T context={derive(verb ? 'action' : 'noun')}>Book</T>;`;
+    for (const [input, file] of [
+      [code, 'App.tsx'],
+      [await commonJs(code), 'App.js'],
+    ] as const) {
+      const { outputs } = await runPlugin(undefined, input, { files: [file] });
+      expect(outputs[0]).toContain('derive');
+      expect(outputs[0]).not.toContain('_hash');
+    }
+  });
+
+  it('rejects an unrelated derive helper in TypeScript CommonJS output', async () => {
+    const code = `import { T } from 'gt-react';
+      import { derive } from './other';
+      export const page = <T context={derive(verb ? 'action' : 'noun')}>Book</T>;`;
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    onTestFinished(() => error.mockRestore());
+    await expect(
+      runPlugin(undefined, await commonJs(code), { files: ['App.js'] })
+    ).rejects.toThrow('Encountered invalid library usage');
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining('one derive() call in its context field')
+    );
+  });
+
+  it.each([
+    `import { T } from 'gt-react'; export const page = <T {...props}>Save</T>;`,
+    `import * as GT from 'gt-react'; export const page = <GT.T {...props}>Save</GT.T>;`,
+  ])(
+    'rejects a spread before and after TypeScript emits CommonJS: %s',
+    async (code) => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      onTestFinished(() => error.mockRestore());
+      for (const [input, file] of [
+        [code, 'App.tsx'],
+        [await commonJs(code), 'App.js'],
+      ] as const) {
+        error.mockClear();
+        await expect(
+          runPlugin(undefined, input, { files: [file] })
+        ).rejects.toThrow('Encountered invalid library usage');
+        expect(error).toHaveBeenCalledWith(
+          expect.stringContaining('<T> cannot take a spread attribute')
+        );
+      }
+    }
+  );
 
   it('writes the hash of a <T> onto its JSX, and leaves the JSX and the types as they were', async () => {
     const compiled = await runPlugin(undefined, COMPILED);
@@ -1213,6 +1313,24 @@ describe('a file that names no GT package', () => {
   // A parse fails on this, so an error says the file was read
   const BROKEN = 'export const App = () => <p>Hello</p;';
 
+  it('visits declarations only during scope collection when require is just text', async () => {
+    const visit = vi.spyOn(NodePath.prototype, 'visit');
+    onTestFinished(() => visit.mockRestore());
+
+    const { outputs } = await runPlugin(
+      undefined,
+      String.raw`export const key = "required\u0000value";`
+    );
+
+    expect(outputs[0]).toBeNull();
+    expect(
+      visit.mock.contexts.filter(
+        (context) =>
+          context instanceof NodePath && context.isVariableDeclarator()
+      )
+    ).toHaveLength(1);
+  });
+
   it('is not read', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     onTestFinished(() => error.mockRestore());
@@ -1387,4 +1505,54 @@ describe('bundler adapters', () => {
       expect(typeof adapter).toBe('function');
     }
   });
+});
+
+describe('compiler-cli-parity source fixtures', () => {
+  it.each(compilerCliParity)('$name', async (fixture) => {
+    const output = await transformWithPlugin(
+      {
+        compileTimeHash: true,
+        enableAutoJsxInjection: fixture.auto,
+        precomputeMessages: false,
+      },
+      fixture.jsx
+    );
+    const hashes = [...(output ?? '').matchAll(/\b_hash="([a-f0-9]+)"/g)].map(
+      (match) => match[1]
+    );
+    expect(hashes).toEqual(
+      fixture.sources.map((entry) =>
+        hashSource({ ...entry, dataFormat: 'JSX' })
+      )
+    );
+  });
+});
+
+it.each([
+  "const runtime = require('other');",
+  "const require = local; const runtime = require('react/jsx-runtime');",
+  "let runtime = require('react/jsx-runtime'); runtime = local;",
+])('ignores a non-React JSX runtime: %s', async (setup) => {
+  const source = `import {T} from 'gt-react'; ${setup} (0,runtime.jsx)(T,{...props,children:'Book'});`;
+  expect(
+    await transformWithPlugin({ compileTimeHash: true }, source)
+  ).toBeNull();
+});
+
+it.each([
+  'import {T} from "gt-react"; const page=<T {...props}>Book</T>;',
+  'const T=require("gt-react").T; const page=<T {...props}>Book</T>;',
+  'const {T}=require("gt-react"); const runtime=require("react/jsx-runtime"); (0,runtime.jsx)(T,{...props,children:"Book"});',
+])('validates a translation root without insertion: %s', async (source) => {
+  await expect(
+    transformWithPlugin(
+      {
+        compileTimeHash: true,
+        enableAutoJsxInjection: false,
+        disableBuildChecks: false,
+        precomputeMessages: false,
+      },
+      source
+    )
+  ).rejects.toThrow('Encountered invalid library usage');
 });

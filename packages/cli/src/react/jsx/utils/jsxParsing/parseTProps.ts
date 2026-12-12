@@ -1,3 +1,4 @@
+import type { NodePath } from '@babel/traverse';
 import type { Metadata } from '../../../../types/index.js';
 import * as t from '@babel/types';
 import generateModule from '@babel/generator';
@@ -23,12 +24,12 @@ export function parseTProps({
   componentErrors,
   file,
 }: {
-  openingElement: t.JSXOpeningElement;
+  openingElement: NodePath<t.JSXOpeningElement>;
   metadata: Metadata;
   componentErrors: string[];
   file: string;
 }) {
-  openingElement.attributes.forEach((attr) => {
+  openingElement.node.attributes.forEach((attr) => {
     if (t.isJSXSpreadAttribute(attr)) {
       componentErrors.push(
         warnSpreadAttributeSync(
@@ -104,7 +105,7 @@ export function parseTProps({
             if (
               attrName === 'context' &&
               t.isExpression(expr) &&
-              containsDeriveCall(expr)
+              containsDeriveCall(expr, openingElement)
             ) {
               // derive() returns a placeholder, which <T> reads only as its
               // whole context: joined to text, it would render as an object.

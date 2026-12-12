@@ -976,9 +976,8 @@ describe('createInlineUpdates: tagged templates', () => {
       '3',
       '4',
     ]);
-    // <GT.T> is not followed either, so the warning names T
     expect(unsupported[0]).toContain(
-      "Could not extract messages that use gt-react through require(), import(), a namespace import, or a re-export because only named imports are followed. Import T, t, msg, useGT, or getGT by name from 'gt-react' in each file that translates."
+      "Could not extract messages that use gt-react through require(), import(), a namespace import, or a re-export because only named imports are followed. Import t, msg, useGT, or getGT by name from 'gt-react' in each file that translates."
     );
   });
 

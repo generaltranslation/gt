@@ -13,11 +13,12 @@ import traverseModule, { NodePath } from '@babel/traverse';
 const traverse: typeof traverseModule.default =
   traverseModule.default || traverseModule;
 import { isStaticExpression } from '../../evaluateJsx.js';
+import { resolveJsxTag } from './resolveJsxTag.js';
 import {
   TRANSLATION_COMPONENT,
   INTERNAL_TRANSLATION_COMPONENT,
   INTERNAL_VAR_COMPONENT,
-  VARIABLE_COMPONENTS,
+  VARIABLE_TYPES,
   SELECT_COMPONENT,
   PLURAL_COMPONENTS,
   DEFAULT_GT_IMPORT_SOURCE,
@@ -162,9 +163,11 @@ function processJsxElement({
 }: { path: NodePath<t.JSXElement> } & InsertionContext): void {
   processedNodes.add(path.node);
 
-  // Get component type
-  const typeName = getElementTypeName(path.node);
-  const canonicalName = typeName ? importAliases[typeName] : undefined;
+  const canonicalName = resolveJsxTag(
+    path,
+    path.node.openingElement.name,
+    importAliases
+  );
 
   // User T → mark all descendants, hands off
   if (canonicalName === TRANSLATION_COMPONENT) {
@@ -173,7 +176,6 @@ function processJsxElement({
   }
 
   // Select/Plural/Derive → opaque, process props for dynamic Var
-  // Must be checked BEFORE user variable check because Derive is in VARIABLE_COMPONENTS
   if (
     canonicalName === SELECT_COMPONENT ||
     PLURAL_COMPONENTS.has(canonicalName) ||
@@ -198,7 +200,7 @@ function processJsxElement({
   }
 
   // User Var/Num/Currency/DateTime → mark descendants, hands off
-  if (canonicalName && VARIABLE_COMPONENTS.includes(canonicalName)) {
+  if (canonicalName && VARIABLE_TYPES[canonicalName]) {
     markDescendantJsx(path, processedNodes);
     return;
   }
@@ -255,7 +257,7 @@ function processElementChildren({
   };
 
   const hasText = hasTranslatableText(children);
-  const hasOpaque = hasOpaqueGTChild(children, importAliases);
+  const hasOpaque = hasOpaqueGTChild(path, importAliases);
   const shouldClaimT = !insideAutoT && (hasText || hasOpaque);
 
   if (shouldClaimT) {
@@ -307,7 +309,7 @@ function processFragmentChildren({
   };
 
   const hasText = hasTranslatableText(children);
-  const hasOpaque = hasOpaqueGTChild(children, importAliases);
+  const hasOpaque = hasOpaqueGTChild(path, importAliases);
   const shouldClaimT = !insideAutoT && (hasText || hasOpaque);
 
   if (shouldClaimT) {
@@ -486,12 +488,6 @@ function isControlProp(
 
 // ===== Helper functions ===== //
 
-function getElementTypeName(element: t.JSXElement): string | null {
-  const name = element.openingElement.name;
-  if (t.isJSXIdentifier(name)) return name.name;
-  return null;
-}
-
 function getLocalName(
   importAliases: Record<string, string>,
   canonicalName: string
@@ -519,17 +515,19 @@ function hasTranslatableText(children: t.Node[]): boolean {
 }
 
 function hasOpaqueGTChild(
-  children: t.Node[],
+  path: NodePath<t.JSXElement | t.JSXFragment>,
   importAliases: Record<string, string>
 ): boolean {
-  return children.some((child) => {
-    const element = t.isJSXExpressionContainer(child)
-      ? child.expression
+  return path.get('children').some((child) => {
+    const element = child.isJSXExpressionContainer()
+      ? child.get('expression')
       : child;
-    if (!t.isJSXElement(element)) return false;
-    const typeName = getElementTypeName(element);
-    if (!typeName) return false;
-    const canonical = importAliases[typeName];
+    if (!element.isJSXElement()) return false;
+    const canonical = resolveJsxTag(
+      element,
+      element.node.openingElement.name,
+      importAliases
+    );
     return (
       canonical === SELECT_COMPONENT ||
       PLURAL_COMPONENTS.has(canonical) ||

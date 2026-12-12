@@ -27,7 +27,10 @@ import {
 } from '../../constants.js';
 import { ParsingConfigOptions } from '../../../../../types/parsing.js';
 import { Updates } from 'generaltranslation';
-import { Libraries, type GTLibrary } from '../../../../../types/libraries.js';
+import {
+  GT_LIBRARIES_UPSTREAM,
+  Libraries,
+} from '../../../../../types/libraries.js';
 
 const traverse = traverseModule.default || traverseModule;
 const generate = generateModule.default || generateModule;
@@ -47,8 +50,7 @@ export const parsingOptions: ParsingConfigOptions = {
   conditionNames: ['import', 'require'],
 };
 
-const GT_SOURCES = ['gt-next', 'gt-react'];
-const AUTO_PKGS: GTLibrary[] = [Libraries.GT_NEXT, Libraries.GT_REACT];
+const AUTO_PKGS = GT_LIBRARIES_UPSTREAM[Libraries.GT_NEXT];
 
 export function parseCode(code: string) {
   return parse(code, { sourceType: 'module', plugins: ['jsx', 'typescript'] });
@@ -123,46 +125,32 @@ export function extractUserT(
 ): Extraction {
   const result: Extraction = { updates: [], errors: [], warnings: new Set() };
   const ast = parseCode(code);
-  const importAliases: Record<string, string> = {};
-  let tLocalName = '';
-  traverse(ast, {
-    ImportDeclaration(path) {
-      if (!GT_SOURCES.includes(path.node.source.value)) return;
-      for (const spec of path.node.specifiers) {
-        if (!t.isImportSpecifier(spec) || !t.isIdentifier(spec.imported)) {
-          continue;
-        }
-        importAliases[spec.local.name] = spec.imported.name;
-        if (spec.imported.name === 'T') tLocalName = spec.local.name;
-      }
-    },
-  });
-  if (!tLocalName) return result;
-  traverse(ast, {
-    Program(programPath) {
-      const binding = programPath.scope.getBinding(tLocalName);
-      if (!binding) return;
-      parseTranslationComponent({
-        originalName: 'T',
-        localName: tLocalName,
-        path: binding.path,
-        updates: result.updates,
-        config: {
-          importAliases,
-          parsingOptions,
-          pkgs: [Libraries.GT_NEXT],
-          file,
-          ...config,
-        },
-        output: {
-          errors: result.errors,
-          warnings: result.warnings,
-          unwrappedExpressions: [],
-          skippedFiles: [],
-        },
-      });
-    },
-  });
+  const { importAliases, paths } = collectAliases(ast);
+  for (const {
+    localName,
+    originalName,
+    path,
+  } of paths.translationComponentPaths) {
+    parseTranslationComponent({
+      originalName,
+      localName,
+      path,
+      updates: result.updates,
+      config: {
+        importAliases,
+        parsingOptions,
+        pkgs: AUTO_PKGS,
+        file,
+        ...config,
+      },
+      output: {
+        errors: result.errors,
+        warnings: result.warnings,
+        unwrappedExpressions: [],
+        skippedFiles: [],
+      },
+    });
+  }
   return result;
 }
 
@@ -226,9 +214,13 @@ export function extractWithAutoInjection(
   const ast = parseCode(code);
   const { importAliases, paths } = collectAliases(ast);
 
-  for (const { localName, path } of paths.translationComponentPaths) {
+  for (const {
+    localName,
+    path,
+    originalName,
+  } of paths.translationComponentPaths) {
     parseTranslationComponent({
-      originalName: localName,
+      originalName,
       localName,
       path,
       updates: result.updates,

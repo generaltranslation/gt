@@ -1,0 +1,440 @@
+[
+  {
+    "name": "ordinary GTSegment beside a GT variable",
+    "jsx": "import {T} from 'gt-react'; const {GTSegment, Num} = require('gt-react'); <T><GTSegment locale=\"en\" translations={{}}>Hello</GTSegment><Num>{2}</Num></T>;",
+    "compiled": "import {jsx,jsxs} from 'react/jsx-runtime'; import {T} from 'gt-react'; const {GTSegment, Num} = require('gt-react'); jsxs(T,{children:[jsx(GTSegment,{locale:'en',translations:{},children:'Hello'}),jsx(Num,{children:2})]});",
+    "sources": [
+      {
+        "source": [
+          {
+            "t": "GTSegment",
+            "i": 1,
+            "c": "Hello"
+          },
+          {
+            "v": "n",
+            "i": 2
+          }
+        ]
+      }
+    ],
+    "auto": false
+  },
+  {
+    "name": "React Core variable required under a gt-react root",
+    "jsx": "import {T} from 'gt-react'; const {Num} = require('@generaltranslation/react-core/components'); <T>Count <Num>{2}</Num></T>;",
+    "compiled": "import {jsx,jsxs} from 'react/jsx-runtime'; import {T} from 'gt-react'; const {Num} = require('@generaltranslation/react-core/components'); jsxs(T,{children:['Count ',jsx(Num,{children:2})]});",
+    "sources": [
+      {
+        "source": [
+          "Count ",
+          {
+            "i": 1,
+            "v": "n"
+          }
+        ]
+      }
+    ],
+    "auto": false
+  },
+  {
+    "name": "React Core RSC root imports a variable",
+    "jsx": "import {T,Num} from '@generaltranslation/react-core/components-rsc'; <T>Count <Num>{2}</Num></T>;",
+    "compiled": "import {jsx,jsxs} from 'react/jsx-runtime'; import {T,Num} from '@generaltranslation/react-core/components-rsc'; jsxs(T,{children:['Count ',jsx(Num,{children:2})]});",
+    "sources": [
+      {
+        "source": [
+          "Count ",
+          {
+            "i": 1,
+            "v": "n"
+          }
+        ]
+      }
+    ],
+    "auto": false
+  },
+  {
+    "name": "a directly required namespace and shadowed or reassigned names",
+    "jsx": "const GT = require('gt-react'); <GT.T>Count <GT.Num>{2}</GT.Num></GT.T>; function local(GT) { return <GT.T>Local</GT.T>; } function loader(require) { const G = require('gt-react'); return <G.T>Other</G.T>; } let M = require('gt-react'); M = other; <M.T>Changed</M.T>;",
+    "compiled": "import {jsx,jsxs} from 'react/jsx-runtime'; const GT = require('gt-react'); jsxs(GT.T,{children:['Count ',jsx(GT.Num,{children:2})]}); function local(GT) { return jsx(GT.T,{children:'Local'}); } function loader(require) { const G = require('gt-react'); return jsx(G.T,{children:'Other'}); } let M = require('gt-react'); M = other; jsx(M.T,{children:'Changed'});",
+    "sources": [
+      {
+        "source": ["Count ", { "i": 1, "v": "n" }]
+      }
+    ],
+    "auto": false
+  },
+  {
+    "name": "a namespace import and a parameter with the same name",
+    "jsx": "import * as GT from 'gt-react'; const page=<GT.T>Save</GT.T>; function Page(GT){return <GT.T>Book</GT.T>;}",
+    "compiled": "import {jsx,jsxs} from 'react/jsx-runtime'; import * as GT from 'gt-react'; const page=jsx(GT.T,{children:'Save'}); function Page(GT){return jsx(GT.T,{children:'Book'});}",
+    "sources": [
+      {
+        "source": "Save"
+      }
+    ],
+    "auto": false
+  },
+  {
+    "name": "automatic insertion respects a namespace root and variable",
+    "jsx": "import * as gt from 'gt-react'; <gt.T>Count <gt.Num>{2}</gt.Num></gt.T>;",
+    "compiled": "import {jsx,jsxs} from 'react/jsx-runtime'; import * as gt from 'gt-react'; jsxs(gt.T,{children:['Count ',jsx(gt.Num,{children:2})]});",
+    "sources": [
+      {
+        "source": [
+          "Count ",
+          {
+            "i": 1,
+            "v": "n"
+          }
+        ]
+      }
+    ],
+    "auto": true
+  },
+  {
+    "name": "a hoisted root declared in a block",
+    "jsx": "function Page(show) { if (show) { var T = require('gt-react').T; return <T>Book</T>; } }",
+    "compiled": "import {jsx,jsxs} from 'react/jsx-runtime'; function Page(show) { if (show) { var T = require('gt-react').T; return jsx(T,{children:'Book'}); } }",
+    "sources": [
+      {
+        "source": "Book"
+      }
+    ],
+    "auto": false
+  },
+  {
+    "name": "a host element is not a same-named variable",
+    "jsx": "import {T} from 'gt-react'; const section = require('gt-react').Var; <T><section>Book</section></T>;",
+    "compiled": "import {jsx,jsxs} from 'react/jsx-runtime'; import {T} from 'gt-react'; const section = require('gt-react').Var; jsx(T,{children:jsx('section',{children:'Book'})});",
+    "sources": [
+      {
+        "source": {
+          "t": "section",
+          "i": 1,
+          "c": "Book"
+        }
+      }
+    ],
+    "auto": false
+  },
+  {
+    "name": "TypeScript CommonJS runtime calls with nested children",
+    "jsx": "const {T,Num} = require('gt-react'); <T>Count <Num>{2}</Num></T>;",
+    "compiled": "const jsx_runtime_1=require('react/jsx-runtime'); const {T,Num} = require('gt-react'); (0, jsx_runtime_1.jsxs)(T,{children:['Count ',(0, jsx_runtime_1.jsx)(Num,{children:2})]});",
+    "sources": [
+      {
+        "source": [
+          "Count ",
+          {
+            "i": 1,
+            "v": "n"
+          }
+        ]
+      }
+    ],
+    "auto": false
+  },
+  {
+    "name": "a global RelativeTime without a binding in this file stays an element",
+    "jsx": "import {T} from 'gt-react'; const page = <T>Archived <RelativeTime /></T>;",
+    "compiled": "import {jsx,jsxs} from 'react/jsx-runtime'; import {T} from 'gt-react'; const page = jsxs(T,{children:['Archived ',jsx(RelativeTime,{})]});",
+    "sources": [{ "source": ["Archived ", { "t": "RelativeTime", "i": 1 }] }],
+    "auto": false
+  },
+  {
+    "name": "an app import named RelativeTime stays an element",
+    "jsx": "import {T} from 'gt-react'; import {RelativeTime} from './RelativeTime'; export const A = ({at}) => <T>Archived <RelativeTime timestamp={at} /></T>;",
+    "compiled": "import {jsx,jsxs} from 'react/jsx-runtime'; import {T} from 'gt-react'; import {RelativeTime} from './RelativeTime'; export const A = ({at}) => jsxs(T,{children:['Archived ',jsx(RelativeTime,{timestamp:at})]});",
+    "sources": [{ "source": ["Archived ", { "t": "RelativeTime", "i": 1 }] }],
+    "auto": false
+  },
+  {
+    "name": "a parameter shadows Plural during automatic insertion",
+    "jsx": "import {Plural} from 'gt-react'; export const B = ({Plural}) => <p>Updated <Plural n={2} one='item'>items</Plural></p>;",
+    "compiled": "import {jsx,jsxs} from 'react/jsx-runtime'; import {Plural} from 'gt-react'; export const B = ({Plural}) => jsxs('p',{children:['Updated ',jsx(Plural,{n:2,one:'item',children:'items'})]});",
+    "sources": [
+      { "source": ["Updated ", { "t": "Plural", "i": 1, "c": "items" }] }
+    ],
+    "auto": true
+  },
+  {
+    "name": "a local alias of a CommonJS member stays an element",
+    "jsx": "import {T} from 'gt-react'; const lib = require('gt-react'); const Choice = lib.Plural; const page = <T><Choice n={2} one='item'>items</Choice></T>;",
+    "compiled": "import {jsx} from 'react/jsx-runtime'; import {T} from 'gt-react'; const lib = require('gt-react'); const Choice = lib.Plural; const page = jsx(T,{children:jsx(Choice,{n:2,one:'item',children:'items'})});",
+    "sources": [{ "source": { "t": "Choice", "i": 1, "c": "items" } }],
+    "auto": false
+  },
+  {
+    "name": "an escaped CommonJS loader and source still declare a translation",
+    "jsx": "const {T: Copy} = requ\\u0069re('gt\\x2dreact'); const page = <Copy>Book</Copy>;",
+    "compiled": "import {jsx} from 'react/jsx-runtime'; const {T: Copy} = requ\\u0069re('gt\\x2dreact'); const page = jsx(Copy,{children:'Book'});",
+    "sources": [
+      {
+        "source": "Book"
+      }
+    ],
+    "auto": false
+  },
+  {
+    "name": "destructuring a member is not a direct CommonJS import",
+    "jsx": "const {T} = require('gt-react').other; const page = <T>Book</T>;",
+    "compiled": "import {jsx} from 'react/jsx-runtime'; const {T} = require('gt-react').other; const page = jsx(T,{children:'Book'});",
+    "sources": [],
+    "auto": false
+  },
+  {
+    "name": "CommonJS T keeps context during automatic insertion",
+    "jsx": "const T = require(\"gt-react\").T;\nconst page = <T context=\"verb\">Book</T>;",
+    "compiled": "import {jsx,jsxs} from \"react/jsx-runtime\";\nconst T = require(\"gt-react\").T;\nconst page = jsx(T,{context:\"verb\",children:\"Book\"});",
+    "sources": [
+      {
+        "source": "Book",
+        "context": "verb"
+      }
+    ],
+    "auto": true
+  },
+  {
+    "name": "CommonJS variable in automatically inserted content",
+    "jsx": "const Var = require(\"gt-react\").Var;\nconst page = <p>Hello <Var>{null}</Var></p>;",
+    "compiled": "import {jsx,jsxs} from \"react/jsx-runtime\";\nconst Var = require(\"gt-react\").Var;\nconst page = jsxs(\"p\",{children:[\"Hello \",jsx(Var,{children:null})]});",
+    "sources": [
+      {
+        "source": [
+          "Hello ",
+          {
+            "i": 1,
+            "v": "v"
+          }
+        ]
+      }
+    ],
+    "auto": true
+  },
+  {
+    "name": "local loader does not create a GT plural",
+    "jsx": "import {T} from \"gt-react\";\nfunction Page(require) {const Choice = require(\"gt-react\").Plural; return <T><Choice n={2} one=\"item\">items</Choice></T>;}",
+    "compiled": "import {jsx,jsxs} from \"react/jsx-runtime\";\nimport {T} from \"gt-react\";\nfunction Page(require) {const Choice = require(\"gt-react\").Plural; return jsx(T,{children:jsx(Choice,{n:2,one:\"item\",children:\"items\"})});}",
+    "sources": [
+      {
+        "source": {
+          "t": "Choice",
+          "i": 1,
+          "c": "items"
+        }
+      }
+    ],
+    "auto": false
+  },
+  {
+    "name": "prefix package does not declare a translation",
+    "jsx": "const Copy = require(\"gt-react-widgets\").T;\nconst page = <Copy>Hello</Copy>;",
+    "compiled": "import {jsx,jsxs} from \"react/jsx-runtime\";\nconst Copy = require(\"gt-react-widgets\").T;\nconst page = jsx(Copy,{children:\"Hello\"});",
+    "sources": [],
+    "auto": false
+  },
+  {
+    "name": "local loader does not declare a translation",
+    "jsx": "\nfunction Page(require) {const Copy = require(\"gt-react\").T; return <Copy>Hello</Copy>;}",
+    "compiled": "import {jsx,jsxs} from \"react/jsx-runtime\";\n\nfunction Page(require) {const Copy = require(\"gt-react\").T; return jsx(Copy,{children:\"Hello\"});}",
+    "sources": [],
+    "auto": false
+  },
+  {
+    "name": "member require does not discover sibling declarators",
+    "jsx": "const V = require(\"gt-react\").Var, Copy = Other.T;\nconst page = <Copy>Hello</Copy>;",
+    "compiled": "import {jsx,jsxs} from \"react/jsx-runtime\";\nconst V = require(\"gt-react\").Var, Copy = Other.T;\nconst page = jsx(Copy,{children:\"Hello\"});",
+    "sources": [],
+    "auto": false
+  },
+  {
+    "name": "reassigned translation root is ordinary",
+    "jsx": "let Copy = require(\"gt-react\").T; Copy = Local;\nconst page = <Copy>Hello</Copy>;",
+    "compiled": "import {jsx,jsxs} from \"react/jsx-runtime\";\nlet Copy = require(\"gt-react\").T; Copy = Local;\nconst page = jsx(Copy,{children:\"Hello\"});",
+    "sources": [],
+    "auto": false
+  },
+  {
+    "name": "unrecognized destructuring property shadows the outer T",
+    "jsx": "import {T} from \"gt-react\";\nfunction Page() {const {Plural,GTProvider:T=Fallback}=require(\"gt-react\"); return <T>Hello</T>;}",
+    "compiled": "import {jsx,jsxs} from \"react/jsx-runtime\";\nimport {T} from \"gt-react\";\nfunction Page() {const {Plural,GTProvider:T=Fallback}=require(\"gt-react\"); return jsx(T,{children:\"Hello\"});}",
+    "sources": [],
+    "auto": false
+  },
+  {
+    "name": "numeric HTML title is not translated",
+    "jsx": "import {T} from \"gt-react\"; const Card=Local;\nconst page = <T><Card title={42}>Open</Card></T>;",
+    "compiled": "import {jsx,jsxs} from \"react/jsx-runtime\";\nimport {T} from \"gt-react\"; const Card=Local;\nconst page = jsx(T,{children:jsx(Card,{title:42,children:\"Open\"})});",
+    "sources": [
+      {
+        "source": {
+          "t": "Card",
+          "i": 1,
+          "c": "Open"
+        }
+      }
+    ],
+    "auto": false
+  },
+  {
+    "name": "string HTML title stays translated",
+    "jsx": "import {T} from \"gt-react\"; const Card=Local;\nconst page = <T><Card title=\"label\">Open</Card></T>;",
+    "compiled": "import {jsx,jsxs} from \"react/jsx-runtime\";\nimport {T} from \"gt-react\"; const Card=Local;\nconst page = jsx(T,{children:jsx(Card,{title:\"label\",children:\"Open\"})});",
+    "sources": [
+      {
+        "source": {
+          "t": "Card",
+          "i": 1,
+          "c": "Open",
+          "d": {
+            "ti": "label"
+          }
+        }
+      }
+    ],
+    "auto": false
+  },
+  {
+    "name": "assignment changes only later JSX uses",
+    "jsx": "import {T} from \"gt-react\";\nfunction Page() {let Choice=require(\"gt-react\").Plural; const before=<T><Choice n={2} one=\"item\">items</Choice></T>; Choice=Local; const after=<T><Choice n={2} one=\"item\">items</Choice></T>; return [before,after];}",
+    "compiled": "import {jsx,jsxs} from \"react/jsx-runtime\";\nimport {T} from \"gt-react\";\nfunction Page() {let Choice=require(\"gt-react\").Plural; const before=jsx(T,{children:jsx(Choice,{n:2,one:\"item\",children:\"items\"})}); Choice=Local; const after=jsx(T,{children:jsx(Choice,{n:2,one:\"item\",children:\"items\"})}); return [before,after];}",
+    "sources": [
+      {
+        "source": {
+          "t": "Plural",
+          "i": 1,
+          "d": {
+            "b": {
+              "one": "item",
+              "other": "items"
+            },
+            "t": "p"
+          }
+        }
+      },
+      {
+        "source": {
+          "t": "Choice",
+          "i": 1,
+          "c": "items"
+        }
+      }
+    ],
+    "auto": false
+  },
+  {
+    "name": "TypeScript content attribute 'Help' as const",
+    "jsx": "import {T} from \"gt-react\"; const page = <T><button title={'Help' as const}>Open</button></T>;",
+    "compiled": "import {jsx} from \"react/jsx-runtime\"; import {T} from \"gt-react\"; const page = jsx(T,{children:jsx(\"button\",{title:\"Help\",children:\"Open\"})});",
+    "sources": [
+      {
+        "source": {
+          "t": "button",
+          "i": 1,
+          "c": "Open",
+          "d": {
+            "ti": "Help"
+          }
+        }
+      }
+    ],
+    "auto": false
+  },
+  {
+    "name": "TypeScript content attribute 'Help' satisfies string",
+    "jsx": "import {T} from \"gt-react\"; const page = <T><button title={'Help' satisfies string}>Open</button></T>;",
+    "compiled": "import {jsx} from \"react/jsx-runtime\"; import {T} from \"gt-react\"; const page = jsx(T,{children:jsx(\"button\",{title:\"Help\",children:\"Open\"})});",
+    "sources": [
+      {
+        "source": {
+          "t": "button",
+          "i": 1,
+          "c": "Open",
+          "d": {
+            "ti": "Help"
+          }
+        }
+      }
+    ],
+    "auto": false
+  },
+  {
+    "name": "TypeScript content attribute (42 as const)",
+    "jsx": "import {T} from \"gt-react\"; const page = <T><button title={(42 as const)}>Open</button></T>;",
+    "compiled": "import {jsx} from \"react/jsx-runtime\"; import {T} from \"gt-react\"; const page = jsx(T,{children:jsx(\"button\",{title:42,children:\"Open\"})});",
+    "sources": [
+      {
+        "source": {
+          "t": "button",
+          "i": 1,
+          "c": "Open"
+        }
+      }
+    ],
+    "auto": false
+  },
+  {
+    "name": "CommonJS root without automatic insertion const T = require(\"gt-react\").T;",
+    "jsx": "const T = require(\"gt-react\").T; const page=<T>Book</T>;",
+    "compiled": "import {jsx} from \"react/jsx-runtime\"; const T = require(\"gt-react\").T; const page=jsx(T,{children:\"Book\"});",
+    "sources": [
+      {
+        "source": "Book"
+      }
+    ],
+    "auto": false
+  },
+  {
+    "name": "CommonJS root without automatic insertion const {T}=require(\"gt-react\");",
+    "jsx": "const {T}=require(\"gt-react\"); const page=<T>Book</T>;",
+    "compiled": "import {jsx} from \"react/jsx-runtime\"; const {T}=require(\"gt-react\"); const page=jsx(T,{children:\"Book\"});",
+    "sources": [
+      {
+        "source": "Book"
+      }
+    ],
+    "auto": false
+  },
+  {
+    "name": "loop-carried assignment does not prove a GT component",
+    "jsx": "import {T} from \"gt-react\"; function Page() {let Choice=require(\"gt-react\").Plural; const result=[]; for(let i=0;i<2;i++) {result.push(<T><Choice n={2} one=\"item\">items</Choice></T>); Choice=Local;} return result;}",
+    "compiled": "import {jsx} from \"react/jsx-runtime\"; import {T} from \"gt-react\"; function Page() {let Choice=require(\"gt-react\").Plural; const result=[]; for(let i=0;i<2;i++) {result.push(jsx(T,{children:jsx(Choice,{n:2,one:\"item\",children:\"items\"})})); Choice=Local;} return result;}",
+    "sources": [
+      {
+        "source": {
+          "t": "Choice",
+          "i": 1,
+          "c": "items"
+        }
+      }
+    ],
+    "auto": false
+  },
+  {
+    "name": "loop-local translation root is initialized each iteration",
+    "jsx": "for (const item of items) { let T=require(\"gt-react\").T; nodes.push(<T>Book</T>); T=Local; }",
+    "compiled": "import {jsx} from \"react/jsx-runtime\"; for (const item of items) { let T=require(\"gt-react\").T; nodes.push(jsx(T,{children:\"Book\"})); T=Local; }",
+    "sources": [
+      {
+        "source": "Book"
+      }
+    ],
+    "auto": false
+  },
+  {
+    "name": "loop initializer is not repeated each iteration",
+    "jsx": "for (let T=require(\"gt-react\").T, i=0; i<2; i++) { nodes.push(<T>Book</T>); T=Local; }",
+    "compiled": "import {jsx} from \"react/jsx-runtime\"; for (let T=require(\"gt-react\").T, i=0; i<2; i++) { nodes.push(jsx(T,{children:\"Book\"})); T=Local; }",
+    "sources": [],
+    "auto": false
+  },
+  {
+    "name": "outer loop initializer does not reset an inner loop write",
+    "jsx": "for (const item of items) { let T=require(\"gt-react\").T; for(let i=0;i<2;i++) { nodes.push(<T>Book</T>); T=Local; } }",
+    "compiled": "import {jsx} from \"react/jsx-runtime\"; for (const item of items) { let T=require(\"gt-react\").T; for(let i=0;i<2;i++) { nodes.push(jsx(T,{children:\"Book\"})); T=Local; } }",
+    "sources": [],
+    "auto": false
+  }
+]
