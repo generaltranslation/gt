@@ -5,14 +5,36 @@ import {
 import {
   defaultResetLocaleCookieName,
   getI18nConfig,
+  getReactI18nCache,
+  lookupTranslation,
 } from '@generaltranslation/react-core/pure';
+import { getTranslateListenerKey } from 'gt-i18n/internal';
 import { useCallback, useEffect, useRef } from 'react';
 import type { SharedGTProviderProps } from './GTProviderProps';
 import { setCookieValue } from '../condition-store/cookies';
 
-/** Keeps a provider's translations out of the shared cache, where a part of the page that the server rendered under another provider would find them while it hydrates. */
+/** Reads the shared cache only for translations this store requested at runtime, because other providers on the page also write their translations there, and a part of the page that the server rendered without them would find them while it hydrates. */
 class BrowserI18nStore extends I18nStore {
-  updateTranslations: I18nStore['updateTranslations'] = () => undefined;
+  private readonly requestedKeys = new Set<string>();
+  private readonly translateThroughCache = this.translate;
+
+  translate: I18nStore['translate'] = (lookup) => {
+    this.requestedKeys.add(getTranslateListenerKey(lookup));
+    return this.translateThroughCache(lookup);
+  };
+
+  getTranslateSnapshot: I18nStore['getTranslateSnapshot'] = (
+    lookup,
+    translationsSnapshot = {}
+  ) =>
+    lookupTranslation(translationsSnapshot, lookup) ??
+    (this.requestedKeys.has(getTranslateListenerKey(lookup))
+      ? getReactI18nCache().lookupTranslation(
+          lookup.locale,
+          lookup.message,
+          lookup.options
+        )
+      : undefined);
 }
 
 type Conditions = Parameters<NonNullable<SharedGTProviderProps['_reload']>>[0];
