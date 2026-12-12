@@ -79,6 +79,11 @@ const missingCredentialsError = createDiagnosticMessage({
   wayOut: localMigrationRisk,
 });
 
+const invalidApiUrlError = createMigrateError(
+  'The General Translation API URL is invalid',
+  'Use a complete HTTP or HTTPS URL for GT_API_URL in your environment or baseUrl in gt.config.json'
+);
+
 const createLoginReadError = (error: unknown) =>
   createMigrateError(
     'The CLI could not read your saved login',
@@ -241,6 +246,12 @@ export async function handleMigrate(
     return migrateLocalFiles(options, settings, library);
   }
   if (!settings.projectId) return logErrorAndExit(missingCredentialsError);
+  if (
+    !/^https?:\/\//i.test(settings.baseUrl) ||
+    !URL.canParse(settings.baseUrl)
+  ) {
+    return logErrorAndExit(invalidApiUrlError);
+  }
   if (!settings.apiKey) {
     const signedIn = await hasLogin({
       baseUrl: settings.baseUrl,

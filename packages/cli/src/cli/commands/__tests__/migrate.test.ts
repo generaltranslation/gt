@@ -168,6 +168,7 @@ function createSettings(overrides: Partial<Settings> = {}): Settings {
     locales: ['fr', 'de'],
     projectId: 'project-1',
     apiKey: 'test-key',
+    baseUrl: 'https://api.example.com',
     config: path.join(tempDir, 'gt.config.json'),
     _versionId: 'version-old',
     _branchId: 'branch-old',
@@ -869,6 +870,24 @@ describe('handleMigrate', () => {
 });
 
 describe('handleMigrate without --local', () => {
+  it.each([
+    ['127.0.0.1:4321', undefined],
+    ['localhost:4321', 'test-key'],
+    ['https://invalid host', 'test-key'],
+  ] as const)(
+    'reports an invalid API URL before authentication for %s',
+    async (baseUrl, apiKey) => {
+      const settings = createSettings({ baseUrl, apiKey } as Partial<Settings>);
+
+      await expect(
+        handleMigrate({ dryRun: true } as MigrateFlags, settings, library)
+      ).rejects.toThrow(/API URL is invalid.*GT_API_URL.*baseUrl/);
+      expect(hasLogin).not.toHaveBeenCalled();
+      expect(requireProject).not.toHaveBeenCalled();
+      expect(collectFiles).not.toHaveBeenCalled();
+    }
+  );
+
   it('reports a saved login read failure before contacting the platform', async () => {
     vi.mocked(hasLogin).mockRejectedValueOnce(
       new Error("EACCES: permission denied, open '/state/gt/credentials.json'")
