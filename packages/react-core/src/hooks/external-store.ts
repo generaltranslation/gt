@@ -22,7 +22,8 @@ export function useTranslate<T extends Content>(
 
   // React subscribes again whenever these change, so they change only with
   // the lookup.
-  const hasLookup = lookup != null;
+  const hasLookup =
+    lookup != null && i18nStore !== undefined && translationsSnapshot !== null;
   const locale = lookup?.locale;
   const content = lookup?.content;
   const options = lookup?.options;
@@ -52,7 +53,7 @@ export function useTranslate<T extends Content>(
     getSnapshot
   );
 
-  if (lookup != null && storeTranslation == null && isDevHotReloadEnabled()) {
+  if (hasLookup && storeTranslation == null && isDevHotReloadEnabled()) {
     onMissingTranslation(lookup);
   }
 

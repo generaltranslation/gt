@@ -2,20 +2,16 @@ import type {
   InternalGTProviderProps,
   SelfLoadingGTProviderProps,
 } from '@generaltranslation/react-core/components';
+import type { TranslationsSnapshot } from '@generaltranslation/react-core/pure';
 import { BrowserConditionStoreParams } from '../condition-store/BrowserConditionStore';
 
-/**
- * We force the user to pass translations so they can be synchronously accessed
- *
- * - {@link InternalGTProviderProps} - requires translations
- * - {@link BrowserConditionStoreParams} - requires locale
- */
-export type SharedGTProviderProps = Omit<
+/** A provider with translations supplied by the app can render synchronously. */
+export type SharedGTProviderProps = Pick<
   InternalGTProviderProps,
-  'i18nStore' | 'setLocale'
+  'children' | 'locale' | 'onMissingTranslation'
 > &
   Omit<BrowserConditionStoreParams, 'locale'> & {
-    locale: string;
+    translations: TranslationsSnapshot;
     /**
      * @internal Whether to save the locale to its cookie. Integrations turn it off while rendering state the visitor did
      * not choose, such as a prerendered shell during hydration.

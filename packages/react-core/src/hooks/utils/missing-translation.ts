@@ -41,7 +41,7 @@ function useHandleMissingTranslationWithConditionsDev(
   const i18nStore = useI18nStore();
   const pureHandleMissing = useDevHotReloadQueue<TranslateLookup>(
     shouldTranslate,
-    (lookup) => i18nStore.translate(lookup)
+    (lookup) => i18nStore?.translate(lookup)
   );
 
   return useCallback(

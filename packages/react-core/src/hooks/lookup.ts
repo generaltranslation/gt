@@ -4,15 +4,12 @@ import type {
   TranslateLookup,
   TranslateSnapshot,
 } from '../i18n-store/storeTypes';
-import {
-  SOURCE_ONLY,
-  useTranslationsSnapshot,
-} from '../i18n-store/useI18nStore';
+import type { ProviderTranslations } from '../context/context';
+import { useTranslationsSnapshot } from '../i18n-store/useI18nStore';
 import { lookupTranslation } from '../i18n-store/utils/translations';
 import {
   getGlobalTranslationsSnapshot,
   isGlobalTranslationsSnapshotInitialized,
-  type TranslationsSnapshot,
 } from '../translations-snapshot/singleton-operations';
 import {
   type TrackedTranslationResolver,
@@ -37,10 +34,10 @@ function useSnapshotTranslationResolver(): TrackedTranslationResolver {
 
 /** Reads the provider's translations, then the browser's global snapshot. */
 function lookupSnapshots<T extends Content>(
-  translationsSnapshot: TranslationsSnapshot,
+  translationsSnapshot: ProviderTranslations,
   lookup: TranslateLookup<T>
 ): TranslateSnapshot<T> {
-  if (translationsSnapshot === SOURCE_ONLY) return undefined;
+  if (translationsSnapshot === null) return undefined;
   const translation = lookupTranslation(translationsSnapshot, lookup);
   if (translation != null || !isGlobalTranslationsSnapshotInitialized()) {
     return translation;

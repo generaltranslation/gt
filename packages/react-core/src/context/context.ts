@@ -6,10 +6,11 @@ import type { I18nStore } from '../i18n-store/I18nStore';
 import { getI18nConfig } from '../setup/i18nConfig';
 import type { OnMissingTranslation } from '../hooks/utils/missing-translation';
 
+/** A fallback (null) renders source text. An empty catalog can still resolve a segment or a global translation. */
+export type ProviderTranslations = TranslationsSnapshot | null;
+
 type GTContextType = {
-  translationsSnapshot: TranslationsSnapshot;
-  /** A fallback must not read a translation that only the browser has loaded. */
-  sourceOnly?: boolean;
+  translationsSnapshot: ProviderTranslations;
   /** Development hot reload only. */
   i18nStore?: I18nStore;
   locale: string;

@@ -1,7 +1,4 @@
-import {
-  getI18nConfig,
-  sourceOnlyI18nStore,
-} from '@generaltranslation/react-core/pure';
+import { getI18nConfig } from '@generaltranslation/react-core/pure';
 import { InternalGTProvider } from '@generaltranslation/react-core/components';
 import type { GTProviderProps } from './GTProviderProps';
 import { ServerGTProvider } from './ServerGTProvider';
@@ -19,10 +16,8 @@ export function GTProvider(props: GTProviderProps) {
       locale={getI18nConfig().resolveSupportedLocale(
         typeof locale === 'object' ? [...locale] : locale
       )}
-      translations={{}}
+      translations={null}
       setLocale={noop}
-      sourceOnly
-      i18nStore={sourceOnlyI18nStore}
     >
       {/* The browser renders what it keeps for the whole page in this place, and useId() in the fallback counts it. */}
       {null}

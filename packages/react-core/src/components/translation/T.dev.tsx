@@ -1,3 +1,4 @@
+import { useGTContext } from '../../context/context';
 import { useTranslate } from '../../hooks/external-store';
 import { isDevHotReloadEnabled } from 'gt-i18n/internal';
 import { useRef, type ReactNode } from 'react';
@@ -19,9 +20,11 @@ function useComputeT({
 }: TProps): ReactNode {
   const prepared = usePrepareT({ sourceChildren, params });
   const targetJsxChildren = useTranslate(prepared.lookup);
+  const context = useGTContext();
   const prev = useRef<ReactNode | null>(null);
-  // Keep the previous translation on screen while hot reload fetches the new one.
+  // Keep the previous translation during hot reload, never in a source-only fallback.
   if (
+    context?.translationsSnapshot !== null &&
     isDevHotReloadEnabled() &&
     targetJsxChildren == null &&
     prev.current != null &&
@@ -31,6 +34,6 @@ function useComputeT({
   }
 
   const result = renderPreparedT({ ...prepared, targetJsxChildren });
-  prev.current = result;
+  prev.current = context?.translationsSnapshot === null ? null : result;
   return result;
 }

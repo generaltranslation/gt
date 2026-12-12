@@ -24,18 +24,15 @@ import {
   ensureGlobalTranslationsSnapshot,
   getLoadedSnapshotTranslations,
 } from '../translations-snapshot/loadGlobalTranslationsSnapshot';
-import { isTranslationsSnapshotLoaderInitialized } from '../translations-snapshot/singleton-operations';
 import {
-  LoadedI18nStore,
-  sourceOnlyI18nStore,
-  type I18nStore,
-} from '../i18n-store/I18nStore';
+  isTranslationsSnapshotLoaderInitialized,
+  type TranslationsSnapshot,
+} from '../translations-snapshot/singleton-operations';
+import { LoadedI18nStore } from '../i18n-store/I18nStore';
+import { subscribeToNothing } from '../i18n-store/utils/subscriptions';
 import { getI18nConfig } from '../setup/i18nConfig';
 import { getGTContext } from './context';
-import {
-  InternalGTProvider,
-  type InternalGTProviderProps,
-} from './InternalGTProvider';
+import { InternalGTProvider } from './InternalGTProvider';
 
 export type SelfLoadingGTProviderProps = {
   children?: ReactNode;
@@ -59,16 +56,13 @@ export type SelfLoadingGTProviderProps = {
   onLocaleRequest?: (locale: string) => void;
 };
 
-type Translations = InternalGTProviderProps['translations'];
-
-const subscribeToNothing = () => () => undefined;
 const readNothing = () => undefined;
 // Undefined where no store was set up: the provider then renders the default locale unless it is given one.
 const readStore = () =>
   isConditionStoreInitialized() ? getConditionStore() : undefined;
 const readLocale = () => readStore()?.getLocale();
 // One object, so the provider below does not see new translations on every render.
-const NO_TRANSLATIONS: Translations = {};
+const NO_TRANSLATIONS: TranslationsSnapshot = {};
 
 function getLoadedTranslations(locale: string) {
   return process.env.NODE_ENV === 'production' &&
@@ -130,7 +124,7 @@ export function SelfLoadingGTProvider({
   );
   // The translations this provider has loaded, by locale. It keeps them itself, as a provider that is given them does, and takes each from the shared cache once: every provider on a page writes to that cache, and another can hold a different translation of the same message.
   const [catalogs, setCatalogs] = useState(
-    () => new Map<string, Translations>()
+    () => new Map<string, TranslationsSnapshot>()
   );
   // The locale on screen, which stays there while the target locale loads.
   const [shownLocale, setShownLocale] = useState<string>();
@@ -220,21 +214,19 @@ export function SelfLoadingGTProvider({
     [i18nConfig]
   );
 
-  const i18nStoreRef = useRef<I18nStore | null>(null);
+  const i18nStoreRef = useRef<LoadedI18nStore | undefined>(undefined);
   const loaded = shownLocale !== undefined;
-  let i18nStore: I18nStore | undefined;
-  if (process.env.NODE_ENV !== 'production') {
+  if (process.env.NODE_ENV !== 'production' && loaded) {
     i18nStoreRef.current ??= new LoadedI18nStore();
-    i18nStore = loaded ? i18nStoreRef.current : sourceOnlyI18nStore;
   }
   return (
     <InternalGTProvider
       locale={shownLocale ?? targetLocale}
-      translations={(loaded && catalogs.get(shownLocale)) || NO_TRANSLATIONS}
+      translations={
+        loaded ? (catalogs.get(shownLocale) ?? NO_TRANSLATIONS) : null
+      }
       setLocale={setLocale}
-      // The fallback renders source text on the server and in the browser alike.
-      sourceOnly={!loaded}
-      i18nStore={i18nStore}
+      i18nStore={i18nStoreRef.current}
     >
       {!nested && whenOutermost}
       {loaded ? children : fallback}

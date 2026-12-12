@@ -3,14 +3,15 @@ import {
   hashContent,
   lookupSource,
   type CreateGTParams,
-  type Hash,
   type LocaleKey,
 } from 'gt-i18n/internal';
 import type { Content } from '@generaltranslation/format';
+import type { ProviderTranslations } from '../../context/context';
+import type { TranslationsSnapshot } from '../../translations-snapshot/singleton-operations';
 import type { TranslateLookup, TranslateSnapshot } from '../storeTypes';
 
 export function lookupTranslation<T extends Content>(
-  translationsSnapshot: Record<LocaleKey, Record<Hash, Content>> | undefined,
+  translationsSnapshot: TranslationsSnapshot | undefined,
   lookup: TranslateLookup<T>
 ): TranslateSnapshot<T> {
   const localeTranslations = translationsSnapshot?.[lookup.locale];
@@ -26,7 +27,7 @@ const hasEntries = new WeakSet<object>();
 
 /** Whether a provider holds an entry for `locale`. Ask only for the default locale, whose catalog is empty unless it was given: counting a full one takes time. */
 function holdsEntries(
-  translationsSnapshot: Record<LocaleKey, Record<Hash, Content>>,
+  translationsSnapshot: TranslationsSnapshot,
   locale: LocaleKey
 ): boolean {
   const translations = translationsSnapshot[locale];
@@ -45,11 +46,12 @@ function holdsEntries(
  */
 export function lookupUnderProvider(
   locale: LocaleKey,
-  translationsSnapshot: Record<LocaleKey, Record<Hash, Content>>,
+  translationsSnapshot: ProviderTranslations,
   lookupTranslation: NonNullable<CreateGTParams['lookupTranslation']>
 ): NonNullable<CreateGTParams['lookupTranslation']> {
-  return locale === getI18nConfig().getDefaultLocale() &&
-    !holdsEntries(translationsSnapshot, locale)
+  return translationsSnapshot === null ||
+    (locale === getI18nConfig().getDefaultLocale() &&
+      !holdsEntries(translationsSnapshot, locale))
     ? lookupSource
     : lookupTranslation;
 }

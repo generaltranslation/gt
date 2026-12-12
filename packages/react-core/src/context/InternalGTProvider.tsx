@@ -1,13 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
 import type { I18nStore } from '../i18n-store/I18nStore';
-import type { TranslationsSnapshot } from '../translations-snapshot/singleton-operations';
-import { getGTContext } from './context';
+import { getGTContext, type ProviderTranslations } from './context';
 import type { OnMissingTranslation } from '../hooks/utils/missing-translation';
 
 export type InternalGTProviderProps = {
   children?: ReactNode;
-  translations: TranslationsSnapshot;
-  sourceOnly?: boolean;
+  translations: ProviderTranslations;
   locale: string;
   setLocale: (locale: string) => void;
   i18nStore?: I18nStore;
@@ -34,7 +32,6 @@ export function InternalGTProvider({
   translations,
   locale,
   setLocale,
-  sourceOnly,
   ...devOnly
 }: InternalGTProviderProps) {
   const devContext = useDevContext(devOnly, translations);
@@ -43,10 +40,9 @@ export function InternalGTProvider({
       translationsSnapshot: translations,
       locale,
       setLocale,
-      sourceOnly,
       ...devContext,
     }),
-    [translations, locale, setLocale, sourceOnly, devContext]
+    [translations, locale, setLocale, devContext]
   );
 
   return <GTContext.Provider value={value}>{children}</GTContext.Provider>;
@@ -59,11 +55,11 @@ type DevContext = Pick<
 
 function useDevContextDev(
   { i18nStore, onMissingTranslation }: DevContext,
-  translations: InternalGTProviderProps['translations']
+  translations: ProviderTranslations
 ): DevContext {
   // Update cache with data from server, do not emit events
   useEffectBeforeChildren(() => {
-    i18nStore?.updateTranslations(translations);
+    if (translations !== null) i18nStore?.updateTranslations(translations);
   }, [translations, i18nStore]);
   return useMemo(
     () => ({ i18nStore, onMissingTranslation }),

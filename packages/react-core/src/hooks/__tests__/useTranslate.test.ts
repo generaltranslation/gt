@@ -19,7 +19,6 @@ const storeMocks = vi.hoisted(() => ({
 
 vi.mock('react', () => reactMocks);
 vi.mock('../../i18n-store/useI18nStore', () => ({
-  SOURCE_ONLY: {},
   useI18nStore: () => ({
     subscribeToTranslate: storeMocks.subscribeToTranslate,
     getTranslateSnapshot: storeMocks.getTranslateSnapshot,

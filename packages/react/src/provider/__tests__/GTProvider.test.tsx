@@ -15,7 +15,12 @@ import { flushSync } from 'react-dom';
 import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GTSegment, T, Var } from '@generaltranslation/react-core/components';
+import {
+  GTSegment,
+  InternalGTProvider,
+  T,
+  Var,
+} from '@generaltranslation/react-core/components';
 import {
   useGT,
   useLocale,
@@ -28,6 +33,7 @@ import {
   getMessages,
   getReactI18nCache,
   getTranslationsSnapshot,
+  I18nStore,
 } from '@generaltranslation/react-core/pure';
 import { getLocale, onLocaleChange, setLocale as changeLocale } from 'gt-i18n';
 import { getCookieValue } from '../../condition-store/cookies';
@@ -446,6 +452,53 @@ describe('GTProvider without translations', () => {
 
     expect(shown()).toBe('fr:Enregistrer');
     expect(savedLocale()).toBe('de');
+  });
+
+  it('skips store work until a fallback becomes a translated tree', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    initializeGTSRAClient({
+      defaultLocale: 'en',
+      locales: ['en', 'fr'],
+      apiKey: 'gtx-dev-test',
+      projectId: 'test-project',
+    });
+    const segment = {
+      ...catalogs.fr,
+      [hashSource({ source: 'Save', dataFormat: 'JSX' })]: 'Sauver',
+    };
+    const store = new I18nStore();
+    const subscribe = vi.spyOn(store, 'subscribeToTranslationEvents');
+    const subscribeToTag = vi.spyOn(store, 'subscribeToTranslate');
+    const update = vi.spyOn(store, 'updateTranslations');
+    const renderTree = (translations: Record<string, Catalog> | null) =>
+      act(async () =>
+        root.render(
+          <InternalGTProvider
+            locale='fr'
+            setLocale={vi.fn()}
+            i18nStore={store}
+            translations={translations}
+          >
+            <GTSegment locale='fr' translations={segment}>
+              <Probe />
+              <T>Save</T>
+            </GTSegment>
+          </InternalGTProvider>
+        )
+      );
+    await renderTree(null);
+    expect(shown()).toBe('fr:SaveSave');
+    expect(subscribe).not.toHaveBeenCalled();
+    expect(subscribeToTag).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+
+    await renderTree({});
+    expect(shown()).toBe('fr:EnregistrerSauver');
+    expect(subscribe).toHaveBeenCalledOnce();
+    expect(subscribeToTag).toHaveBeenCalledOnce();
+
+    await renderTree(null);
+    expect(shown()).toBe('fr:SaveSave');
   });
 
   it('asks for no translation of a fallback under dev hot reload: it renders source text on purpose', async () => {

@@ -49,20 +49,30 @@ describe('production translations under a controlled provider', () => {
       const t = useGT();
       return t`Save`;
     }
+    updateGlobalTranslationsSnapshot({ fr: { [hash]: 'Enregistrer' } });
     const fallback = createElement(
       GTSegment,
       {
         locale: 'fr',
         translations: { [hash]: 'Sauver' },
       },
-      createElement(Save)
+      createElement(Save),
+      createElement(
+        InternalGTProvider,
+        {
+          locale: 'fr',
+          translations: { fr: { [hash]: 'Nested' } },
+          setLocale: vi.fn(),
+        },
+        createElement(Save)
+      )
     );
     for (const Provider of [ServerProvider, BrowserProvider]) {
       expect(
         renderToStaticMarkup(
           createElement(Provider, { locale: 'fr', fallback })
         )
-      ).toBe('Save');
+      ).toBe('SaveNested');
     }
   });
 
