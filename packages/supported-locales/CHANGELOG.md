@@ -1,5 +1,11 @@
 # @generaltranslation/supported-locales
 
+## 12.0.0-samsara.18
+
+### Patch Changes
+
+- @generaltranslation/format@12.0.0-samsara.18
+
 ## 12.0.0-samsara.17
 
 ### Major Changes

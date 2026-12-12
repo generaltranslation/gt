@@ -1,5 +1,11 @@
 # @generaltranslation/api
 
+## 12.0.0-samsara.18
+
+### Patch Changes
+
+- 8525f79: Add `PDF` to the SDK’s `FileFormat`. The client preserves base64-encoded PDF bytes on upload and download, and the CLI maps the API’s `PDF` format to `.pdf`. This does not add PDF to the file types you can configure in `gt.config.json`.
+
 ## 12.0.0-samsara.17
 
 ### Major Changes
