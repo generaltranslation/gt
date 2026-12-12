@@ -563,7 +563,11 @@ export function validateContent(root: string): {
   const versions = existsSync(config)
     ? docsVersions(
         readFileSync(config, 'utf8'),
-        metadata.map((path) => relative(docs, path).split(sep).join('/'))
+        metadata.map((path) =>
+          filePathToUrlPath(relative(root, path).split(sep).join('/')).slice(
+            '/docs/'.length
+          )
+        )
       )
     : undefined;
   const errors = [...fileIndex.values()].flatMap((info) => {

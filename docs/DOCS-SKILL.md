@@ -288,7 +288,7 @@ The **React** section documents several frameworks that share one API — `gt-re
 
 - **Get Started** (folder). One **Overview** page plus **one Quickstart page per meaningfully different framework**. The Overview orients the reader (what the ecosystem is, shared concepts, how to pick a framework) and links to the quickstarts. Each quickstart is titled **"[Framework] Quickstart"** — **React Quickstart**, **Next.js Quickstart**, **TanStack Start Quickstart**, **React Native Quickstart** — with the file named for the framework (`get-started/react.md`, `get-started/nextjs.md`, `get-started/tanstack-start.md`, `get-started/react-native.md`) and the Overview at `get-started/overview.md`. Only give a framework its own quickstart when its setup path is genuinely different; if two frameworks install and initialize identically, use tabs on one page instead.
 - **Guides** and **Reference** are **shared across all frameworks**. Write one page per task/symbol, and show the per-framework implementation differences with **tabs**, not duplicate pages. Use this exact tab order where frameworks differ: `<Tabs items={['React', 'Next.js', 'TanStack Start', 'React Native']}>`. When a symbol or behavior is unavailable in a framework, say so with an italicized *Note:* (for example, server-only functions are Next.js-only). When a symbol is identical everywhere, no tabs are needed.
-- **Framework-specific pages** — anything that only applies to one framework (for example, Next.js server components, middleware, the config plugin, and localized `<Link>`; React Native's native plugin/setup; TanStack Start's server setup) lives in a **folder named for that framework**, and those framework folders are grouped under a single `(frameworks)` **route group** at the section root (`react/(frameworks)/nextjs`, `.../react-native`, `.../tanstack-start`). A **route group** is a folder wrapped in parentheses: it groups pages under one sidebar heading (displayed here as **Frameworks**) **without adding a URL segment**, so the parenthesized folder disappears from the link. Folder display names use the framework's official spelling; link slugs stay lowercase-hyphenated and omit the route group (`/docs/react/nextjs/...`, `/docs/react/react-native/...`, `/docs/react/tanstack-start/...`).
+- **Framework-specific pages** — anything that only applies to one framework (for example, Next.js server components, middleware, the config plugin, and localized `<Link>`; React Native's native plugin/setup; TanStack Start's server setup) lives in a **folder named for that framework**, and those framework folders are grouped under a single `(frameworks)` **route group** inside the SDK version folder (`react/v11/(frameworks)/nextjs`, `.../react-native`, `.../tanstack-start`). A **route group** is a folder wrapped in parentheses: it groups pages under one sidebar heading (displayed here as **Frameworks**) **without adding a URL segment**, so the parenthesized folder disappears from the link. Folder display names use the framework's official spelling; link slugs stay lowercase-hyphenated and omit the route group (`/docs/react/v11/nextjs/...`, `/docs/react/v11/react-native/...`, `/docs/react/v11/tanstack-start/...`).
 - **Linter.** Fold the React Core linter (ESLint plugin and its rules) into the shared Guides (a *Lint your code* guide) and Reference (a lint-rules page), with tabs for the per-framework ESLint config where it differs.
 
 This is the one **exception** to the single-part "section landing page is the Quickstart" rule: the React section landing is the **Get Started → Overview** page. Keep terminology, examples, and page order consistent across the framework tabs.
@@ -488,8 +488,8 @@ A few optional fields appear on specific page types:
   ```yaml
   related:
     links:
-      - /docs/cli/quickstart
-      - /docs/react/reference/functions/load-translations
+      - /docs/cli/v11/quickstart
+      - /docs/react/v11/reference/functions/load-translations
   ```
 - `navTitle` (optional): a shorter sidebar/nav label for when the full `title` is too long for the sidebar. The `title` remains the page H1; `navTitle` overrides only the sidebar label. *Example: a page with* `title: Get started with the Dashboard` *sets* `navTitle: "Get started"`*.* Use it sparingly and keep it consistent with the section's other nav labels.
 
@@ -513,10 +513,10 @@ A few optional fields appear on specific page types:
 - **Custom anchors** for stable linking: append `[#anchor]` to **every H2 heading only** (not H3 or H4) so links do not break when the title changes. Use a **concise, meaningful slug** (lowercase, hyphenated, **3 words maximum**) — a short form of the heading rather than its full kebab-case.
 
 ```text
-## Using variables [#variables]
+## Insert variables [#variables]
 ```
 
-Link to it with the anchor: `/docs/platform/core/guides/translate-string#variables`. For same-page references, link to the anchor directly (`[Context priority](#priority)`) instead of writing "see the section below".
+Link to it with the anchor: `/docs/react/v11/guides/translating-strings#variables`. For same-page references, link to the anchor directly (`[Context priority](#priority)`) instead of writing "see the section below".
 
 ### Get Started / Quickstart page
 
@@ -681,7 +681,8 @@ Populate `related.links` by page type, ordered by **what the reader most likely 
 - Link punctuation goes **outside** the brackets: `[Annotations](…).`, not `[Annotations.](…)`.
 - **Parenthesize standalone "See" pointer sentences.** A trailing sentence that only routes the reader — "See [Locales](…)." — becomes a parenthetical: "(See [Locales](…))." Keep "See" capitalized and put the period **outside** the closing parenthesis. This applies to any sentence that starts with "See", including compound ones ("(See [Locales](…) and the shared [Managing languages](…) guide)."). Mid-sentence lowercase "see" links ("for details, see [Config](…)") are unchanged.
 - **Backticks go inside the link text, never around the whole link.** For API/code references, code-format the identifier inside the link text — `[useTranslations](…)` — which renders correctly. Do not wrap the entire link in backticks (`[GT](…)` renders literally).
-- **Link every occurrence of a component, function, hook, class, or method in prose** to its reference page (`[useTranslations](/docs/react/reference/hooks/use-translations)`). Do not link occurrences inside headings. Skip self-links on the symbol's own reference page.
+- The SDK link examples use v11. Follow the [SDK version linking rules](CONTRIBUTING.md#sdk-versions) for the page you are editing: pin SDK links to the same major on versioned pages and omit the version on shared pages.
+- **Link every occurrence of a component, function, hook, class, or method in prose** to its reference page (`[useTranslations](/docs/react/v11/reference/hooks/use-translations)`). Do not link occurrences inside headings. Skip self-links on the symbol's own reference page.
 - **Verify the target exists before linking.** If a page does not exist yet, omit the link or note it as "coming soon".
 
 
@@ -785,7 +786,7 @@ Use `<Cards>` wrapping child `<Card title="…" href="…">` elements for the na
 
 ```mdx
 <Cards>
-  <Card title="Configuring the CLI" href="/docs/cli/guides/configuring">
+  <Card title="Configuring the CLI" href="/docs/cli/v11/guides/configuring">
     How to set up a General Translation gt.config.json with your locales, files, and storage options.
   </Card>
 </Cards>

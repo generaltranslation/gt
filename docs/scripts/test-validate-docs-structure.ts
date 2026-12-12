@@ -93,6 +93,67 @@ assertEqual(
   'requires a version root'
 );
 
+const mixed = replaceMeta(versions, 'react/meta.json', (_, pages) => {
+  pages.push('./notes');
+});
+mixed.set('react/notes.mdx', '---\ntitle: Notes\n---\n');
+assertEqual(
+  hasFinding(
+    validateDocsStructure(mixed),
+    'react/meta.json',
+    'Expected a version folder'
+  ),
+  true,
+  'rejects pages alongside version folders'
+);
+const invalidRoot = replaceMeta(versions, 'react/meta.json', (meta) => {
+  meta.root = 'version';
+});
+assertEqual(
+  hasFinding(
+    validateDocsStructure(invalidRoot),
+    'react/meta.json',
+    'Only SDK folders'
+  ),
+  true,
+  'rejects a version root on a product'
+);
+const noEntry = replaceMeta(versions, 'react/v11/meta.json', (meta) => {
+  meta.pages = ['./guides'];
+});
+assertEqual(
+  hasFinding(
+    validateDocsStructure(noEntry),
+    'react/v11/meta.json',
+    'direct entry page'
+  ),
+  true,
+  'requires a direct entry page for switching'
+);
+const partial = replaceMeta(versions, 'meta.json', (_, pages) => {
+  pages.push('./cli');
+});
+partial.set(
+  'cli/meta.json',
+  JSON.stringify({ title: 'CLI', root: true, pages: ['./v12'] })
+);
+partial.set(
+  'cli/v12/meta.json',
+  JSON.stringify({ title: 'v12', root: 'version', pages: ['./overview'] })
+);
+partial.set('cli/v12/overview.mdx', '---\ntitle: Overview\n---\n');
+assertEqual(
+  validateDocsStructure(partial).length,
+  0,
+  'allows a preview-only section'
+);
+partial.set('versions.json', JSON.stringify({ stable: 12 }));
+assertEqual(
+  hasFinding(validateDocsStructure(partial), 'versions.json', 'react/v12'),
+  true,
+  'rejects promoting a preview missing a previously published section'
+);
+
 const staleEntry = replaceMeta(
   repositoryFiles,
   'node/v11/guides/meta.json',

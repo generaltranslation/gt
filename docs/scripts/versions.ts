@@ -26,5 +26,14 @@ export function docsVersions(json: string, metadata: string[]) {
       'No SDK folder for stable ' + stable + ' in versions.json.'
     );
   }
+  for (const root of roots) {
+    const split = root.lastIndexOf('/');
+    const target = root.slice(0, split + 1) + stable;
+    if (Number(root.slice(split + 2)) < config.stable && !roots.has(target)) {
+      throw new Error(
+        'Missing stable SDK folder ' + target + ' in versions.json.'
+      );
+    }
+  }
   return { stable, roots, sections };
 }

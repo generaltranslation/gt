@@ -440,8 +440,9 @@ description: A test
       'Reports a related link at its own frontmatter line'
     );
     const root = join(TEST_DIR, 'docs', 'en-US');
+    const react = join(root, '(frameworks)', 'react');
     for (const version of ['v11', 'v12']) {
-      const dir = join(root, 'react', version);
+      const dir = join(react, version);
       mkdirSync(dir, { recursive: true });
       writeFileSync(
         join(dir, 'meta.json'),
@@ -451,7 +452,7 @@ description: A test
     }
     writeFileSync(join(root, 'versions.json'), JSON.stringify({ stable: 11 }));
     writeFileSync(
-      join(root, 'react', 'v12', 'links.mdx'),
+      join(react, 'v12', 'links.mdx'),
       [
         '[same](/docs/react/v12/overview)',
         '[other](/es/docs/react/v11/overview)',
@@ -476,7 +477,7 @@ description: A test
         .sort()
         .join(','),
       '/docs/react/overview,/docs/react/v11/overview,/es/docs/react/v11/overview,/es/docs/react/v12/overview',
-      'shared links follow stable; versioned pages must pin their own version'
+      'route groups do not change stable aliases or version pins'
     );
   } finally {
     cleanupTestFixtures();

@@ -21,13 +21,15 @@ You can create `gt.config.json` three ways. Pick whichever fits your workflow.
 
 ### a) Run the full setup wizard
 
+For React projects, install the runtime from the matching [v11 quickstart](/docs/react/v11/overview) first. The wizard installs missing packages without version pins.
+
 Run [`gt init`](/docs/cli/v11/reference/commands/init) to detect your framework, configure files, and optionally provision a project and development runtime key. The wizard signs you in when that step needs it. Pass [flags](/docs/cli/v11/reference/commands/init#flags) to answer its questions, or run it headless.
 
 ```bash
 npx gt init
 ```
 
-In a monorepo, run the command from the app you want to localize, not the workspace root. For Vite React apps, the wizard installs `gt-react`, configures [`initializeGTSPA`](/docs/react/v11/reference/config#initialize-spa) before the existing app entry, and sets up local or CDN translation loading.
+In a monorepo, run the command from the app you want to localize, not the workspace root. For Vite React apps, the wizard configures [`initializeGTSPA`](/docs/react/v11/reference/config#initialize-spa) before the existing app entry, and sets up local or CDN translation loading.
 
 ### b) Configure without the React setup step
 

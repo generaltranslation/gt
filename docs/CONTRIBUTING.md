@@ -45,7 +45,7 @@ Commit English source content only. The site build generates translations and th
 - To publish a preview, add a `v<major>` folder under each section with pages ready to publish. List it in its parent's `meta.json`. Set `"root": "version"` in the folder's own `meta.json` and list an overview or quickstart first. Keep matching pages at the same relative path so readers can switch versions. Missing pages never inherit another version's content.
 - Pin SDK links from versioned pages to the same major, including cards and related links (for example, `/docs/react/v11/reference/hooks/use-gt`). Shared pages link to SDK pages without a version so they follow stable. Link shared pages normally.
 - Pin install commands to the documented package line. Before v12 the packages had different majors, so each v11 folder's `description` lists the applicable package versions.
-- To promote a release, check shared links, examples and agent instructions, then change `stable` without moving files. Limit archived changes to important corrections.
+- To promote a release, provide the new version for every previously published section, check shared links, examples and agent instructions, then change `stable` without moving files. Limit archived changes to important corrections.
 
 ## MDX formatting conventions
 
