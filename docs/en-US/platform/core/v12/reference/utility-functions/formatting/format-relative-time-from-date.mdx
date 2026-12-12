@@ -1,0 +1,144 @@
+---
+title: formatRelativeTimeFromDate
+description: Format a Date as a localized relative time string by automatically selecting the largest matching unit. API reference for formatRelativeTimeFromDate.
+---
+
+`formatRelativeTimeFromDate` compares a target `Date` against a reference `baseDate`, chooses the appropriate time unit (`second` through `year`), and formats the offset with [`formatRelativeTime`](/docs/platform/core/v12/reference/utility-functions/formatting/format-relative-time).
+
+## Overview [#overview]
+
+Use `formatRelativeTimeFromDate` as a standalone function from `generaltranslation` (defaulting `locales` to the host locale and `baseDate` to `new Date()`) or `@generaltranslation/format` (requiring explicit `locales` and `baseDate`), or as a method on [`GTIntl`](/docs/platform/core/v12/reference/gt-intl).
+
+```ts title="src/format-relative-time-from-date.ts"
+import { GTIntl, formatRelativeTimeFromDate } from 'generaltranslation';
+
+const baseDate = new Date('2026-03-15T12:00:00Z');
+const twoHoursAgo = new Date('2026-03-15T10:00:00Z');
+const inThreeDays = new Date('2026-03-18T12:00:00Z');
+
+console.log(
+  formatRelativeTimeFromDate(twoHoursAgo, { locales: 'en-US', baseDate })
+); // "2 hours ago"
+console.log(
+  formatRelativeTimeFromDate(inThreeDays, { locales: 'es', baseDate })
+); // "dentro de 3 días"
+
+const intl = new GTIntl({ defaultLocale: 'fr-FR' });
+console.log(intl.formatRelativeTimeFromDate(twoHoursAgo, { baseDate })); // "il y a 2 heures"
+```
+
+Signatures:
+
+```text title="Signature"
+// Standalone from `generaltranslation` (`locales` and `baseDate` are optional)
+formatRelativeTimeFromDate(
+  date: Date,
+  options?: Intl.RelativeTimeFormatOptions & {
+    locales?: string | string[];
+    baseDate?: Date;
+  }
+): string
+
+// Standalone from `@generaltranslation/format` (`locales` and `baseDate` are required)
+formatRelativeTimeFromDate(
+  date: Date,
+  options: Intl.RelativeTimeFormatOptions & {
+    locales: string | string[];
+    baseDate: Date;
+  }
+): string
+
+// Method on `GTIntl` (`baseDate` is optional in `generaltranslation`, required in `@generaltranslation/format`)
+intl.formatRelativeTimeFromDate(
+  date: Date,
+  options?: Intl.RelativeTimeFormatOptions & {
+    locale?: string;
+    locales?: string | string[];
+    baseDate?: Date;
+  }
+): string
+```
+
+## How it works [#how-it-works]
+
+- **Unit selection.** Computes `diffMs = date.getTime() - baseDate.getTime()` and floors the absolute difference (`Math.floor`) to avoid rounding jumps near boundaries (for example, 3.5 days formats as `"3 days ago"`, not `"1 week ago"`):
+  - `< 60 seconds` → `'second'`
+  - `< 60 minutes` → `'minute'`
+  - `< 24 hours` → `'hour'`
+  - `< 7 days` → `'day'`
+  - `< 28 days` or `< 30 days` (`< 1 month` using a 30-day month) → `'week'`
+  - `< 12 months` or `< 365 days` (`< 1 year` using a 365-day year) → `'month'`
+  - `>= 365 days` → `'year'`
+- **Formatting defaults.** Delegates to `Intl.RelativeTimeFormat` with `style: 'long'` and `numeric: 'auto'` unless overridden in `options`.
+- **Clock safety.** In `@generaltranslation/format` (both standalone and `GTIntl`), `baseDate` is required so the package never reads `new Date()`. In `generaltranslation`, omitting `baseDate` defaults to `new Date()`.
+
+<Callout type="info">
+  **SSR and hydration:** Pass a fixed `baseDate` (for example, a server request timestamp) in server-rendered apps so server and client render the exact same relative time string.
+</Callout>
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`date`](#date) | Target `Date` to describe relative to `baseDate`. | `Date` | No | — |
+| [`options`](#options) | Locale selection, `baseDate`, and `Intl.RelativeTimeFormatOptions`. | `Intl.RelativeTimeFormatOptions & { locales?: string \| string[]; locale?: string; baseDate?: Date }` | Yes (`generaltranslation`, `GTIntl` in `generaltranslation`) / No (`@generaltranslation/format`) | `{}` |
+
+### `date`
+
+**Type** `Date` · **Required**
+
+The target `Date` object. Dates earlier than `baseDate` format in the past; later dates format in the future.
+
+### `options`
+
+**Type** `Intl.RelativeTimeFormatOptions` with `baseDate` and locale selection · **Optional** in `generaltranslation`; **Required** in `@generaltranslation/format`
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `baseDate` | Reference date to compare `date` against. Required in `@generaltranslation/format`. | `Date` | Yes (`generaltranslation`) / No (`@generaltranslation/format`) | `new Date()` (`generaltranslation`) |
+| `locales` | BCP 47 locale tag or fallback array. Required in `@generaltranslation/format`; overrides the `GTIntl` target locale when passed. | `string \| string[]` | Yes (`generaltranslation`, `GTIntl`) / No (`@generaltranslation/format`) | Host locale (`generaltranslation`) or `GTIntl` target locale |
+| `locale` | Overrides the `GTIntl` instance locale for one call (`GTIntl` method only). | `string` | Yes | Instance `locale` or `defaultLocale` |
+| `style` | Formatting width: `'long'`, `'short'`, or `'narrow'`. | `'long' \| 'short' \| 'narrow'` | Yes | `'long'` |
+| `numeric` | `'auto'` for idiomatic words (`"yesterday"`) or `'always'` for numeric output (`"1 day ago"`). | `'auto' \| 'always'` | Yes | `'auto'` |
+| `numberingSystem` | Numeral system such as `'latn'` or `'arab'`. | `string` | Yes | Locale default |
+
+All additional options from [`Intl.RelativeTimeFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/RelativeTimeFormat/RelativeTimeFormat#options) are passed through.
+
+## Returns and errors [#returns]
+
+Returns a localized relative time `string`. Throws a `RangeError` if `date` or `baseDate` is an invalid `Date` (producing `NaN`).
+
+<Callout type="info">
+  **Changed in v12:** The instance method moved from `GT.formatRelativeTimeFromDate` to [`GTIntl.formatRelativeTimeFromDate`](/docs/platform/core/v12/reference/gt-intl). In `@generaltranslation/format`, `baseDate` is now required for deterministic hydration-safe formatting.
+</Callout>
+
+## Examples [#examples]
+
+```ts title="src/relative-time-from-date-examples.ts"
+import { formatRelativeTimeFromDate } from '@generaltranslation/format';
+
+const now = new Date('2026-03-15T12:00:00Z');
+
+// Past and future offsets
+console.log(
+  formatRelativeTimeFromDate(new Date('2026-03-14T12:00:00Z'), {
+    locales: 'en-US',
+    baseDate: now,
+  })
+); // "yesterday"
+
+console.log(
+  formatRelativeTimeFromDate(new Date('2026-03-15T12:00:45Z'), {
+    locales: 'en-US',
+    baseDate: now,
+    style: 'short',
+  })
+); // "in 45 sec."
+
+console.log(
+  formatRelativeTimeFromDate(new Date('2024-03-15T12:00:00Z'), {
+    locales: 'ja-JP',
+    baseDate: now,
+  })
+); // "2 年前"
+```

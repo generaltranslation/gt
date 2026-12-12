@@ -1,0 +1,56 @@
+---
+
+title: msg
+description: Register static strings for extraction and deferred resolution by useMessages. API reference for msg.
+
+---
+
+`msg()` marks one or more static source strings for CLI extraction without performing a translation lookup. Pass the returned value to [`useMessages()`](/docs/vue/v12/reference/composables/use-messages) inside a Vue component to resolve the translation for the active locale.
+
+## Overview [#overview]
+
+```ts title="src/constants/statuses.ts"
+import { msg } from 'gt-vue';
+
+export const saveNotice = msg('Changes saved.', {
+  $context: 'toast notification',
+});
+
+export const weekdays = msg(['Monday', 'Tuesday', 'Wednesday'] as const);
+```
+
+```vue title="src/components/SaveToast.vue"
+<script setup lang="ts">
+import { useMessages } from 'gt-vue';
+import { saveNotice } from '../constants/statuses';
+
+const m = useMessages();
+</script>
+
+<template>
+  <p>{{ m(saveNotice) }}</p>
+</template>
+```
+
+## Signature [#signature]
+
+```ts
+function msg<T extends string | readonly string[]>(message: T): T;
+function msg<T extends string | readonly string[]>(
+  message: T,
+  options?: GTStringOptions
+): T extends string ? string : string[];
+```
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `message` | Static source string or readonly array of static source strings. | `string \| readonly string[]` | No | — |
+| `options` | Context metadata used to disambiguate identical strings. | [`GTStringOptions`](/docs/vue/v12/reference/types/string-types#gt-string-options) | Yes | None |
+
+## Return value and encoding [#behavior]
+
+- **Without `options`:** Returns `message` unchanged (preserving the exact input string or array reference).
+- **With `options`:** Appends opaque lookup metadata carrying `$context` to the returned string (or to each string in a newly returned `string[]`) while preserving the source text literally. Do not display an encoded `msg()` value directly without resolving it through [`useMessages()`](/docs/vue/v12/reference/composables/use-messages), and do not compare encoded strings for equality against raw literals.
+- **No lookup at call time:** `msg()` does not access any [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin) or browser globals, so it is safe to call at module top level in SSR apps, shared utility files, and tests.
+- **Plain strings only:** `msg()` performs no ICU processing or variable interpolation; braces remain literal, and `$context` is the only supported option.
+- **Static extraction:** Pass string literals (or arrays of string literals) and static `$context` values so the CLI can extract every entry into your translation catalogs. (See [Translating strings](/docs/vue/v12/guides/translating-strings)).

@@ -1,0 +1,130 @@
+---
+
+title: Diagnostics
+description: Format structured diagnostic messages and convert unknown errors to text without logging. API reference for createDiagnosticMessage and formatDiagnosticErrorDetails.
+
+---
+
+Import these functions and types from `generaltranslation/diagnostics`. They are pure string formatters: they never write to the console, report exceptions, emit telemetry, or redact secrets.
+
+## Overview [#overview]
+
+| Export | Description |
+| --- | --- |
+| [`createDiagnosticMessage`](#create-message) | Assemble structured diagnostic fields into a formatted message string. |
+| [`DiagnosticMessageInput`](#message-input) | Input fields accepted by `createDiagnosticMessage`. |
+| [`DiagnosticSeverity`](#severity) | Optional severity label union (`'Error' \| 'Warning'`). |
+| [`formatDiagnosticErrorDetails`](#error-details) | Convert an unknown error value into an optional string. |
+
+## `createDiagnosticMessage` [#create-message]
+
+**Signature** `(input: DiagnosticMessageInput) => string`
+
+Combines the provided fields into a single string in this order:
+
+1. Optional prefix built from `source` and `severity` (`"<source> <severity>:"`, `"<source>:"`, or `"<severity>:"`).
+2. `whatHappened` joined with `why` using `"because"` when `why` is set (trailing `.`, `!`, and `?` are stripped before joining).
+3. `reassurance`.
+4. `fix` and `wayOut`. When both are set and `wayOut` starts with a lowercase ASCII letter (`a`–`z`), they join into one sentence as `"<fix>, or <wayOut>"`; otherwise `wayOut` becomes a separate sentence.
+5. `details`, formatted as `"Details: <text>"` (arrays are joined with `", "`). Empty or whitespace-only details are omitted.
+6. `docsUrl`, appended as `"Learn more: <docsUrl>"` with no trailing period added.
+
+Every sentence part except `docsUrl` is trimmed and terminated with `.` unless it already ends in `.`, `!`, `?`, or `)`.
+
+```ts title="src/diagnostics-example.ts"
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
+
+const message = createDiagnosticMessage({
+  source: 'Importer',
+  severity: 'Warning',
+  whatHappened: 'The file was skipped',
+  why: 'its format is not configured',
+  reassurance: 'Existing translations were not changed',
+  fix: 'Add the file format to gt.config.json',
+  wayOut: 'remove the file from the input glob',
+  details: ['file=README.rst', 'format=rst'],
+  docsUrl: 'https://generaltranslation.com/docs/platform/core/v12/quickstart',
+});
+
+console.log(message);
+```
+
+```text title="Output"
+Importer Warning: The file was skipped because its format is not configured. Existing translations were not changed. Add the file format to gt.config.json, or remove the file from the input glob. Details: file=README.rst, format=rst. Learn more: https://generaltranslation.com/docs/platform/core/v12/quickstart
+```
+
+The helpers in [`generaltranslation/config-schema`](/docs/platform/core/v12/reference/config-schema) (`validateGTConfig`, `describeConfigIssues`, and `describeConfigParseError`) return `whatHappened`, `fix`, and `details` fields designed to spread directly into `createDiagnosticMessage`.
+
+## `DiagnosticMessageInput` [#message-input]
+
+**Type** object · **Required** input to [`createDiagnosticMessage`](#create-message)
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `whatHappened` | Main explanation of the issue. | `string` | No | — |
+| `source` | Caller prefix, such as a package or subsystem name. | `string` | Yes | — |
+| `severity` | Severity label appended to the prefix. | [`DiagnosticSeverity`](#severity) | Yes | — |
+| `why` | Cause joined to `whatHappened` with `"because"`. | `string` | Yes | — |
+| `reassurance` | Statement of what remained safe or unchanged. | `string` | Yes | — |
+| `fix` | Primary corrective action. | `string` | Yes | — |
+| `wayOut` | Alternative action or fallback behavior. | `string` | Yes | — |
+| `details` | Additional diagnostic context; string arrays join with `", "`. | `string \| string[]` | Yes | — |
+| `docsUrl` | Documentation URL appended after `"Learn more: "`. | `string` | Yes | — |
+
+Only `whatHappened` is required; omitted optional fields contribute no text. Supply `why` and lowercase `wayOut` with their intended mid-sentence casing so proper nouns stay capitalized. Never pass API keys or other secrets in `details` or any other field because `createDiagnosticMessage` performs no redaction.
+
+```ts title="src/diagnostic-input.ts"
+import {
+  createDiagnosticMessage,
+  type DiagnosticMessageInput,
+} from 'generaltranslation/diagnostics';
+
+const input: DiagnosticMessageInput = {
+  whatHappened: 'No source files matched the configured pattern',
+  fix: 'Check the paths in gt.config.json',
+};
+
+console.log(createDiagnosticMessage(input));
+// No source files matched the configured pattern. Check the paths in gt.config.json.
+```
+
+## `DiagnosticSeverity` [#severity]
+
+**Type** `'Error' | 'Warning'`
+
+Controls the optional severity text in the message prefix. It does not change logging levels or throw exceptions. Omitting `severity` produces no severity label in the prefix.
+
+```ts title="src/severity.ts"
+import type { DiagnosticSeverity } from 'generaltranslation/diagnostics';
+
+const severity: DiagnosticSeverity = 'Warning';
+```
+
+## `formatDiagnosticErrorDetails` [#error-details]
+
+**Signature** `(error: unknown) => string | undefined`
+
+Converts an unknown thrown value into a string suitable for the `details` field of [`DiagnosticMessageInput`](#message-input). Returns `undefined` when `error` is `null` or `undefined`; otherwise returns `String(error)`. It does not inspect structured error properties or redact secrets.
+
+```ts title="src/error-details.ts"
+import {
+  createDiagnosticMessage,
+  formatDiagnosticErrorDetails,
+} from 'generaltranslation/diagnostics';
+
+console.log(formatDiagnosticErrorDetails(new Error('Invalid file')));
+// Error: Invalid file
+
+console.log(formatDiagnosticErrorDetails(null));
+// undefined
+
+const message = createDiagnosticMessage({
+  source: 'Sync',
+  severity: 'Error',
+  whatHappened: 'Translation sync failed',
+  details: formatDiagnosticErrorDetails(new Error('ECONNRESET')),
+});
+
+console.log(message);
+// Sync Error: Translation sync failed. Details: Error: ECONNRESET.
+```

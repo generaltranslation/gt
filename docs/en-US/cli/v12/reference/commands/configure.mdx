@@ -1,0 +1,76 @@
+---
+
+title: gt configure
+description: Create or update gt.config.json without modifying application source code. API reference for the gt configure command.
+
+---
+
+`gt configure` creates or updates `gt.config.json` without running the experimental React source-file modifications performed by [`gt init`](/docs/cli/v12/reference/commands/init). Depending on the selected options, it can still generate local translation loaders, install `gt`, sign you in, and provision development credentials in `.env.local`.
+
+## Overview [#overview]
+
+```bash
+npx gt configure [options]
+```
+
+Flags answer individual configuration questions. Any remaining choices are prompted interactively, or listed as missing before writing files when running with `--no-interactive`.
+
+## How it works [#how-it-works]
+
+1. Reads any existing `gt.config.json` (stopping before any writes if the file contains invalid JSON).
+2. Resolves `defaultLocale`, `locales`, translation storage (`local` or `cdn`), and file formats from flags, existing configuration, recommended defaults (`--defaults`), or interactive prompts.
+3. Writes `defaultLocale`, `locales`, and `files` to `gt.config.json` while preserving unrelated settings and formats outside the wizard's managed list. `--locales` replaces the configured locale array.
+4. Optionally generates local translation loader files, installs `gt` as a dev dependency, and writes `GT_PROJECT_ID` and `GT_API_KEY` to `.env.local` if development credentials are requested.
+
+To authenticate without changing project files, use [`gt login`](/docs/cli/v12/reference/commands/login).
+
+## Flags [#flags]
+
+`gt configure` accepts all setup mode, configuration, and project/credential flags documented under [`gt init`](/docs/cli/v12/reference/commands/init#flags), excluding the React framework setup flags (`--locadex`, `--no-locadex`, `--react-setup`, `--no-react-setup`, `--framework`, `--format`, `--no-format`). The [global options](/docs/cli/v12/reference/global-options) also apply.
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `-c, --config <path>` | Path to the config file. | `string` | Yes | `gt.config.json` |
+| `--no-interactive` | Never prompt; fail listing unanswered options. Automatic outside a TTY. | `boolean` | Yes | `false` |
+| `--json` | Emit structured JSON events on stdout and logs on stderr. Implies `--no-interactive`. | `boolean` | Yes | `false` |
+| `--defaults` | Accept recommended values for local choices unanswered by flags or config. Never creates projects or keys. | `boolean` | Yes | — |
+| `--no-defaults` | Do not offer recommended defaults. | `boolean` | Yes | — |
+| `--src <paths...>` | Glob patterns for application source code. | `string[]` | Yes | Framework-specific defaults |
+| `--default-locale <locale>` | Source locale, such as `en`. | `string` | Yes | `en` with `--defaults` |
+| `--locales <locales...>` | Target locales, such as `fr es`. Replaces the configured list. | `string[]` | Yes | — |
+| `--storage <storage>` | Where GT translations are stored: `local` or `cdn`. `gt-vue` supports only `local`. | `string` | Yes | `local` with `--defaults` |
+| `--translations-dir <path>` | Directory for local GT translation files. | `string` | Yes | Framework-specific with `--defaults` |
+| `--file-formats <formats...>` | Additional file formats to translate: `json`, `md`, `mdx`, `ts`, `js`, `yaml`, or `none`. | `string[]` | Yes | `none` with `--defaults` in framework projects |
+| `--file-patterns <patterns...>` | `<format>=<glob>` patterns containing `[locale]`, such as `json=./locales/[locale]/*.json`. | `string[]` | Yes | `./**/[locale]/*.<format>` with `--defaults` |
+| `--live-translations`, `--no-live-translations` | Enable or skip live development translations for local Vite, TanStack Start, or React Router storage. | `boolean` | Yes | `false` with `--defaults` |
+| `--dev-credentials`, `--no-dev-credentials` | Provision or skip `GT_PROJECT_ID` and a development `GT_API_KEY` in `.env.local`. | `boolean` | Yes | — |
+| `--project-id <id>` | Existing project ID for development credentials. | `string` | Yes | — |
+| `--create-project` | Create a new project for development credentials. | `boolean` | Yes | `false` |
+| `--org-id <id>` | Organization ID that owns `--create-project`. | `string` | Yes | — |
+| `--project-name <name>` | Project name for `--create-project`. | `string` | Yes | App directory name when prompted |
+| `--package-manager <id>` | Package manager for installs: `npm`, `yarn_v1`, `yarn_v2`, `pnpm`, `bun`, or `deno`. | `string` | Yes | Detected |
+
+Headless runs, `--json` event formats, `.env.local` Git safety checks, and flag conflict rules match [`gt init`](/docs/cli/v12/reference/commands/init#headless).
+
+## Example [#example]
+
+```bash
+# Create or update gt.config.json interactively
+npx gt configure
+
+# Noninteractive configuration for a local-storage project
+npx gt configure \
+  --no-interactive \
+  --defaults \
+  --default-locale en \
+  --locales es fr de \
+  --storage local \
+  --translations-dir ./public/_gt \
+  --no-dev-credentials
+```
+
+## Other notes [#notes]
+
+- In a monorepo, run `gt configure` from the specific app directory rather than the workspace root.
+- Automatic configuration is not available for Electron applications.
+- In `gt-vue` and `gt-svelte` projects, [`gt init`](/docs/cli/v12/reference/commands/init) behaves identically to `gt configure`.

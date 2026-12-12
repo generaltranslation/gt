@@ -1,0 +1,76 @@
+---
+
+title: gt enqueue
+description: Queue uploaded files for General Translation without waiting for or downloading results. API reference for the gt enqueue command.
+
+---
+
+Queues previously uploaded files for translation and exits immediately without waiting for completion or downloading results. Pair `gt enqueue` with [`gt upload`](/docs/cli/v12/reference/commands/upload) and [`gt download`](/docs/cli/v12/reference/commands/download) to split translation across separate CI stages.
+
+*Note: Requires a project ID (`GT_PROJECT_ID`, `--project-id`, or `gt.config.json`) and either a saved [`gt login`](/docs/cli/v12/reference/commands/login) session or an explicit API key with `project:translations:enqueue` and `project:files:read` permissions.*
+
+## Overview [#overview]
+
+```bash
+npx gt enqueue [options]
+```
+
+## How it works [#how-it-works]
+
+1. Reads `gt.config.json` to determine the configured source files and target locales.
+2. Computes content hashes to identify the matching files already uploaded to the platform.
+3. Submits translation jobs to the General Translation API for those files and locales.
+4. Returns immediately without polling for completion or writing local translation files.
+
+Run [`gt download`](/docs/cli/v12/reference/commands/download) in a later step or job to fetch completed translations.
+
+## Flags [#flags]
+
+`gt enqueue` registers the shared non-inline translation flags from [`gt translate`](/docs/cli/v12/reference/commands/translate#flags), including `--experimental-extraction-cache`. It does not register inline source-scanning flags (`--src`, `--dictionary`, `--tsconfig`, `--ignore-errors`) in any framework context. The [global options](/docs/cli/v12/reference/global-options) also apply.
+
+The flags most relevant to `gt enqueue` are listed below:
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `--api-key <key>` | Explicit API key override. | `string` | Yes | `GT_API_KEY`, otherwise saved login |
+| `--project-id <id>` | Target project ID. | `string` | Yes | Config or `GT_PROJECT_ID` |
+| `-c, --config <path>` | Path to `gt.config.json`. | `string` | Yes | `gt.config.json` |
+| `--default-locale <locale>` | Source locale for the project. | `string` | Yes | Configured default locale, or `en` |
+| `--locales <locales...>` | Extra target locales appended to configured locales. | `string[]` | Yes | — |
+| `--timeout <seconds>` | Request timeout in seconds. | `number` | Yes | `900` |
+| `--force` | Force retranslation, invalidating cached translations. | `boolean` | Yes | `false` |
+| `--enable-branching` | Enable branch-based tracking. | `boolean` | Yes | — |
+| `--branch <branch>` | Custom branch name instead of git detection. | `string` | Yes | — |
+| `--disable-branch-detection` | Use only the specified branch without relationship detection. | `boolean` | Yes | `false` |
+| `--remote-name <name>` | Git remote used for branch detection. | `string` | Yes | `origin` |
+| `--tag [value]` | Tag the enqueued run (auto-resolves from git when omitted). | `string \| boolean` | Yes | — |
+| `-m, --message <message>` | Message attached to the translation tag. | `string` | Yes | — |
+| `--experimental-extraction-cache` | Cache extraction results in `gt-lock.json` and rescan only changed source files. | `boolean` | Yes | `false` |
+
+<Callout type="warn">
+  `gt enqueue` accepts `--dry-run` through the shared flag parser, but still submits eligible files for translation. To inspect collected files without queuing translation jobs, use [`gt stage --dry-run`](/docs/cli/v12/reference/commands/stage) or [`gt setup --dry-run`](/docs/cli/v12/reference/commands/setup).
+</Callout>
+
+## Example [#example]
+
+```bash
+# Stage 1: upload source files
+npx gt upload
+
+# Stage 2: enqueue uploaded files for translation
+npx gt enqueue
+
+# Stage 3: download completed translations in a later job
+npx gt download
+```
+
+## Other notes [#notes]
+
+- Splitting [`gt upload`](/docs/cli/v12/reference/commands/upload), `gt enqueue`, and [`gt download`](/docs/cli/v12/reference/commands/download) lets CI pipelines decouple file ingestion from translation polling and artifact writes.
+- Use [`gt project status`](/docs/cli/v12/reference/commands/project-status) if you need to check an individual job ID returned by the API.
+
+### Version history
+
+| Version | Changes |
+| --- | --- |
+| `12.0.0` | Removed legacy flag aliases `--default-language` and `--new`. Added `--experimental-extraction-cache`. |

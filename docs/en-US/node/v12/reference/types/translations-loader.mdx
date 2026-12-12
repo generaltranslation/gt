@@ -1,0 +1,102 @@
+---
+
+title: TranslationsLoader
+description: Async callback type passed to loadTranslations in initializeGT to load local or custom-hosted translation files. API reference for TranslationsLoader.
+
+---
+
+`TranslationsLoader` is the function signature accepted by [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt)'s [`loadTranslations`](/docs/node/v12/reference/config#load-translations) option for loading translation catalogs from disk, object storage, a database, or a private API.
+
+## Overview [#overview]
+
+```ts title="src/load-translations.ts"
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import type { TranslationsLoader } from 'gt-node';
+
+export const loadTranslations: TranslationsLoader = async (locale) => {
+  const filePath = path.join(process.cwd(), 'public', '_gt', `${locale}.json`);
+  return JSON.parse(await readFile(filePath, 'utf8'));
+};
+```
+
+## Definition [#definition]
+
+```ts
+export type TranslationsLoader = (locale: string) => Promise<unknown>;
+```
+
+## Parameters [#parameters]
+
+| Name | Type | Description |
+| --- | --- | --- |
+| [`locale`](#locale) | `string` | The resolved locale code whose catalog is being loaded. |
+
+### locale
+
+- **Type:** `string`
+
+A supported locale code from your configured [`locales`](/docs/node/v12/reference/config#locales) (never [`defaultLocale`](/docs/node/v12/reference/config#default-locale), which uses source strings directly). When [`customMapping`](/docs/node/v12/reference/config#custom-mapping) aliases are configured, `locale` is the configured alias key.
+
+## Returns [#returns]
+
+**Type:** `Promise<unknown>`
+
+A promise resolving to the parsed JSON object produced by `npx gt translate` (or `npx gt generate`) for that locale. Returning an empty object (`{}`) or `undefined` when a locale file does not exist yet causes `gt-node` to fall back to source strings for missing entries.
+
+## Examples [#examples]
+
+### Loading from disk with safe path validation
+
+Because `gt-node` validates locales against your configured list before calling `loadTranslations`, adding an explicit allowlist or `path.basename` guard also keeps static analyzers happy:
+
+```ts title="src/i18n.ts"
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { initializeGT, type TranslationsLoader } from 'gt-node';
+
+const TRANSLATIONS_DIR = path.resolve(process.cwd(), 'public', '_gt');
+
+const loadTranslations: TranslationsLoader = async (locale) => {
+  const safeLocale = path.basename(locale);
+  const filePath = path.join(TRANSLATIONS_DIR, `${safeLocale}.json`);
+  try {
+    return JSON.parse(await readFile(filePath, 'utf8'));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return {};
+    }
+    throw error;
+  }
+};
+
+initializeGT({
+  defaultLocale: 'en',
+  locales: ['en', 'fr', 'es'],
+  loadTranslations,
+  cacheExpiryTime: null,
+});
+```
+
+### Loading from a remote object store or S3 bucket
+
+```ts title="src/s3-loader.ts"
+import type { TranslationsLoader } from 'gt-node';
+
+export const loadFromStorage: TranslationsLoader = async (locale) => {
+  const response = await fetch(
+    `https://assets.example.com/translations/${encodeURIComponent(locale)}.json`
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to load translations for ${locale}: ${response.status}`);
+  }
+  return response.json();
+};
+```
+
+## Other notes [#other-notes]
+
+- When `loadTranslations` is provided, `gt-node` uses it instead of fetching catalogs from the General Translation CDN.
+- Loaded catalogs are cached in memory for [`cacheExpiryTime`](/docs/node/v12/reference/config#cache-expiry) milliseconds (default `300000` ms / 5 minutes). Set `cacheExpiryTime: null` when loading immutable local files bundled with your deployment so each locale is read once per process.
+- Concurrent calls to [`getGT`](/docs/node/v12/reference/functions/get-gt) or [`getMessages`](/docs/node/v12/reference/functions/get-messages) for the same uncached locale deduplicate into a single `loadTranslations(locale)` call.
+- For full storage patterns (local files, CDN, custom object storage, and CI workflows), see [Storing translations](/docs/node/v12/guides/storing-translations).

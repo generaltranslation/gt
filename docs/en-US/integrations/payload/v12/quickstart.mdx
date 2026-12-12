@@ -1,0 +1,178 @@
+---
+
+title: Quickstart
+description: Translate localized Payload CMS fields from English to Spanish with gt-payload.
+related:
+  links:
+    - /docs/integrations/payload/v12/guides/translating-content
+    - /docs/integrations/payload/v12/guides/managing-translations
+
+---
+
+The `gt-payload` plugin adds a **Translate** control to collections and globals with localized text or rich-text fields, plus a **Translations** view in the admin navigation for site-wide runs. It reads your Payload `localization` settings directly and saves translations as drafts whenever drafts are enabled.
+
+## Before you start [#before-you-start]
+
+- An existing TypeScript Payload CMS 4 project (`payload`, `@payloadcms/next`, and `@payloadcms/ui` on `4.0.0` or later)
+- Next.js 16.4.0 or later (16.x)
+- React and React DOM 19.0.1 or later
+- Node.js 20.9 or later
+- A General Translation [project ID](/docs/platform/dashboard/get-started) and a [project API key](/docs/platform/dashboard/reference/api-keys#create-project-keys) with **All** permissions
+
+## Quickstart [#quickstart]
+
+### 1. Install the package
+
+Install `gt-payload@samsara` in your Payload project:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install gt-payload@samsara
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn add gt-payload@samsara
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun add gt-payload@samsara
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm add gt-payload@samsara
+    ```
+  </Tab>
+</Tabs>
+
+### 2. Configure localization and add the plugin
+
+Update `src/payload.config.ts` to configure Payload `localization` with codes from the [supported locales list](/docs/platform/dashboard/reference/supported-locales), mark at least one `text`, `textarea`, or `richText` field with `localized: true`, and add `gtPlugin()` to `plugins`:
+
+```ts title="src/payload.config.ts"
+import { buildConfig } from 'payload';
+import { gtPlugin } from 'gt-payload'; // [!code ++]
+
+export default buildConfig({
+  // ... your existing config
+  // [!code ++:4]
+  localization: {
+    locales: ['en', 'es'],
+    defaultLocale: 'en',
+  },
+  collections: [
+    {
+      slug: 'pages',
+      fields: [
+        {
+          name: 'title',
+          type: 'text',
+          localized: true, // [!code ++]
+        },
+      ],
+    },
+  ],
+  // [!code ++:3]
+  plugins: [
+    gtPlugin(),
+  ],
+});
+```
+
+`gtPlugin()` leaves your config unchanged when Payload `localization` is absent, and adds document translation controls only to collections and globals with at least one translatable localized field.
+
+### 3. Set server-only credentials
+
+Add your project ID and project API key to `.env` on the server that runs Payload:
+
+```bash title=".env"
+GT_PROJECT_ID="your-project-id"
+GT_API_KEY="your-project-api-key"
+```
+
+<Callout type="warn">
+  Keep `GT_API_KEY` strictly server-side. Never prefix it with `NEXT_PUBLIC_`, expose it to client code, or commit `.env` to version control.
+</Callout>
+
+### 4. Regenerate the import map and migrate the database
+
+Regenerate Payload's import map so the admin panel can load the plugin's client and server components:
+
+```bash
+npx payload generate:importmap
+```
+
+`gt-payload` adds two hidden collections (`gt-translation-runs` and `gt-translation-locks`) to track runs and coordinate concurrent saves. For PostgreSQL or SQLite, create and apply a database migration:
+
+```bash
+npx payload migrate:create
+npx payload migrate
+```
+
+*Note: MongoDB creates these collections automatically, so no SQL migration is required.*
+
+### 5. Translate a document and verify the result
+
+Start your Payload app:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm run dev
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn dev
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun dev
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm dev
+    ```
+  </Tab>
+</Tabs>
+
+1. Open the Payload admin panel (typically `http://localhost:3000/admin`) and sign in with a user who has permission to edit `pages`.
+2. Create or open a `pages` document in English (`en`), enter a `title`, and save your changes.
+3. Click **Translate** in the document edit bar to open the **Translations** drawer.
+4. Confirm **Spanish** (`es`) is selected and click **Translate into Spanish**.
+5. Wait for the run to finish, then switch the admin panel locale selector to **Spanish** (`es`) and confirm the `title` field now displays the Spanish translation.
+
+On collections and globals with drafts enabled, `gt-payload` saves translations as drafts and never publishes content automatically. Otherwise it writes the translated values directly to the target locale.
+
+## Deploying to production [#production]
+
+- Set `GT_PROJECT_ID` and `GT_API_KEY` as server-only environment variables in your hosting environment.
+- Commit the regenerated import map (and SQL migrations for PostgreSQL or SQLite) and run `npx payload migrate` during deployment.
+- Translation runs continue even after the browser tab closes. They resume when any editor opens the admin panel, or finish in the background if you run Payload's [jobs queue](https://payloadcms.com/docs/jobs-queue/overview) (for example, with `jobs.autoRun` or a cron calling `/api/payload-jobs/run`). The plugin registers its `gtTranslationRun` task automatically.
+
+## Troubleshooting [#troubleshooting]
+
+<Accordions>
+  <Accordion title="The Translate button does not appear on a document">
+    Confirm `localization` is configured in `src/payload.config.ts`, the collection has at least one localized `text`, `textarea`, or `richText` field (not `readOnly`, `hidden`, or `virtual`), the signed-in user has save permission, and you ran `npx payload generate:importmap`.
+  </Accordion>
+
+  <Accordion title="The Translate button is disabled inside the drawer">
+    Save any pending edits on the document first. Unsaved form changes block translation until the document is saved.
+  </Accordion>
+
+  <Accordion title="Database errors mention gt-translation-runs or gt-translation-locks">
+    On PostgreSQL or SQLite, run `npx payload migrate:create` and `npx payload migrate` so the plugin's internal collections exist in the database.
+  </Accordion>
+</Accordions>

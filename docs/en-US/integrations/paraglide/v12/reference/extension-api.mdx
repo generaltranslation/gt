@@ -1,0 +1,229 @@
+---
+
+title: Extension API
+description: Customize Paraglide JS targets, component file format adapters, bundler config loaders, and import resolvers. API reference for @generaltranslation/paraglide-js/compiler extensions.
+
+---
+
+All symbols documented here are exported from `@generaltranslation/paraglide-js/compiler` and passed to [`collectContext`](/docs/integrations/paraglide/v12/reference/collect-context) or [`createCollector`](#resolvers).
+
+<Callout type="info">
+  **Changed in v12:** Non-message targets (`runtimeTarget`, `serverTarget`, `registryTarget`, `adapterTargets`, `generatedFileTarget`, `packageTarget`) and `SourceElement` / `GeneratedSource.elements` were removed. `defaultTargets` now contains only `messagesTarget`, and `GeneratedSource` adds `skipped?: SkippedPart` for partial skips such as missing Pug template plugins.
+</Callout>
+
+## Overview [#overview]
+
+| API | Description |
+| --- | --- |
+| [Targets](#targets) | Define which resolved files belong to Paraglide JS and how their exports map to tracked symbols. |
+| [Languages](#languages) | Convert component file formats into mapped JavaScript or TypeScript modules. |
+| [Bundler configs](#bundler-configs) | Extract import aliases from bundler config files without running a build. |
+| [Resolvers](#resolvers) | Customize import resolution and drive the collector directly via `createCollector`. |
+
+## Targets [#targets]
+
+A `ParaglideTarget` identifies which resolved files belong to Paraglide JS and describes their exports. Pass targets through [`targets`](/docs/integrations/paraglide/v12/reference/collect-context#targets). When multiple targets match one file, the last match wins.
+
+```ts
+type ParaglideTarget = {
+  name: string; // usage label, e.g. 'message'
+  matches(file: TargetFile): boolean;
+  exportSymbol(exportName: string, file: TargetFile): SymbolSpec | undefined;
+};
+
+type TargetFile = {
+  file: string; // absolute path with forward slashes
+  outdir: string | undefined; // containing Paraglide output directory
+  outdirPath: string | undefined; // path relative to outdir, e.g. 'messages.js'
+};
+
+type SymbolSpec =
+  | { type: 'namespace'; member(name: string): SymbolSpec | undefined }
+  | { type: 'value'; name: string; methods?: readonly string[] };
+```
+
+| Export | Description |
+| --- | --- |
+| `defaultTargets` | `[messagesTarget]`. |
+| `messagesTarget` | Tracks `messages.js` (including its `m` namespace) and every module inside `messages/` under target name `'message'`. |
+| `defineTarget(target)` | Identity helper that types an object as `ParaglideTarget`. |
+
+Only usages produced by the `'message'` target are written to [metadata files](/docs/integrations/paraglide/v12/reference/metadata-files).
+
+## Languages [#languages]
+
+A `SourceLanguage` compiles a non-JS/TS component file into a mapped module using the project's installed framework tooling. Pass custom languages via [`languages`](/docs/integrations/paraglide/v12/reference/collect-context#languages). (See [Adding file formats](/docs/integrations/paraglide/v12/guides/adding-file-formats)).
+
+```ts
+type SourceLanguage = {
+  name: string;
+  extensions: readonly string[];
+  // Required to claim script extensions such as Angular components in .ts files
+  detect?(source: string, file: string): boolean;
+  // Required project packages, named in warnings when missing
+  requires?: readonly string[];
+  // Optional extra packages that affect generated output (included in cache fingerprint)
+  uses?: readonly string[];
+  // Maps a required package to a wrapper that provides it, e.g. { svelte2tsx: 'svelte-check' }
+  installedWith?: Readonly<Record<string, string>>;
+  // Return undefined when tooling is absent; throw when the file is rejected
+  generate(
+    source: string,
+    file: string,
+    context: LanguageContext
+  ): GeneratedSource | undefined | Promise<GeneratedSource | undefined>;
+};
+
+type LanguageContext = {
+  load<T = unknown>(specifier: string): Promise<T | undefined>;
+};
+
+type ParseLang = 'js' | 'jsx' | 'ts' | 'tsx';
+```
+
+### `GeneratedSource` and `SkippedPart`
+
+`generate()` returns a `GeneratedSource`. Generated code without a source mapping never counts as a usage.
+
+| Field | Description | Type | Optional |
+| --- | --- | --- | --- |
+| `code` | Compiled JavaScript or TypeScript module source. | `string` | No |
+| `lang` | Parser dialect for `code`. | `ParseLang` | No |
+| `mappings` | Offset mappings from `code` back to the original source file. | `readonly Mapping[]` | No |
+| `scripts` | Independent inline script modules (for example, Astro client scripts), each `{ code, lang, mappings }`. | `readonly GeneratedScript[]` | Yes |
+| `componentFields` | Classes whose fields a template reads undeclared (`{ specifier, className?, range? }`). | `readonly ComponentFields[]` | Yes |
+| `scopeObjects` | Object identifiers whose properties resolve like module bindings (for example, Vue's `__VLS_ctx`). | `readonly string[]` | Yes |
+| `props` | Where the component reads passed props (`{ calls?, members?, variables?, undeclared? }`). | `PropsReads` | Yes |
+| `componentInstances` | Non-JSX component instantiation pattern (`{ via: 'new' \| 'call'; path: readonly string[] }`). | `object` | Yes |
+| `skipped` | Optional part of the file skipped due to a missing optional package; the remainder is still analyzed. | `SkippedPart` | Yes |
+
+```ts
+type SkippedPart = {
+  name: string; // plural description, e.g. 'pug templates'
+  requires: readonly string[];
+};
+```
+
+### Mappings
+
+```ts
+type Mapping = {
+  generated: number;
+  source: number;
+  length: number;
+  sourceLength?: number;
+};
+
+function mappingsFromSourceMap(
+  map: EncodedSourceMap | string,
+  generatedCode: string,
+  sourceCode: string
+): Mapping[];
+
+function mappingsFromVolar(
+  mappings: readonly {
+    sourceOffsets: readonly number[];
+    generatedOffsets: readonly number[];
+    lengths: readonly number[];
+    generatedLengths?: readonly number[];
+  }[]
+): Mapping[];
+```
+
+### Built-in languages
+
+`defaultLanguages` exports, in matching order: `vueLanguage`, `svelteLanguage`, `astroLanguage`, `mdxLanguage`, `markdownLanguage`, `angularComponentLanguage`, `angularTemplateLanguage`, `analogLanguage`, `markoLanguage`, and `emberLanguage` (each is also exported individually). (See [Supported file formats](/docs/integrations/paraglide/v12/reference/file-formats)).
+
+## Bundler configs [#bundler-configs]
+
+A `BundlerConfig` reads import aliases from a config file without running a build. Pass custom loaders via [`bundlerConfigs`](/docs/integrations/paraglide/v12/reference/collect-context#bundler-configs). (See [Resolving imports](/docs/integrations/paraglide/v12/guides/resolving-imports#bundler-config)).
+
+```ts
+type BundlerConfig = {
+  name: string;
+  files: readonly string[];
+  read(
+    file: string,
+    context: ConfigContext
+  ): Promise<ImportResolution | ConfigFailure>;
+};
+
+type ImportResolution = {
+  aliases: readonly ImportAlias[];
+  rootDirectory?: string;
+};
+
+type ConfigFailure = { error: string };
+
+type ConfigContext = {
+  load<T = unknown>(specifier: string): Promise<T | undefined>;
+};
+
+type ImportAlias = {
+  find: string | RegExp;
+  replacement: string;
+  exact?: boolean;
+};
+
+type AliasOption = Readonly<Record<string, string>> | readonly ImportAlias[];
+```
+
+| Export | Description |
+| --- | --- |
+| `defaultBundlerConfigs` | `[viteConfig, webpackConfig, rspackConfig]`. |
+| `viteConfig` | Resolves `vite.config.*` with the app's Vite, returning aliases and `rootDirectory`. |
+| `webpackConfig`, `rspackConfig` | Import `webpack.config.*` and `rspack.config.*` and read `resolve.alias`. |
+| `webpackLikeConfig(name, baseName)` | Creates a webpack-format loader for `${baseName}.{js,mjs,ts,cjs,mts,cts}`. |
+
+Webpack-format configs may export an object, a function (invoked with `{}` and `{ mode: 'production' }`), or an array of either (the first entry is read).
+
+## Resolvers and `createCollector` [#resolvers]
+
+A `Resolver` resolves an import specifier from an importer path to an absolute file path or `undefined`. Plug a custom resolver into `createCollector` to drive analysis directly:
+
+```ts
+type Resolver = (
+  specifier: string,
+  importer: string
+) => Promise<string | undefined>;
+
+type CollectorEnvironment = {
+  root: string;
+  logger: CollectorLogger;
+  resolver: Resolver;
+};
+
+function createCollector(
+  options: ParaglideContextOptions,
+  environment: CollectorEnvironment
+): ContextCollector;
+```
+
+`ParaglideContextOptions` accepts all non-resolver options from `collectContext`: `include`, `exclude`, `targets`, `languages`, `inlangProjects`, `radius`, `outdirs`, `autoImports`, and `cache`. Call `await collector.scanAll()` followed by `await collector.write()`.
+
+| Export | Description |
+| --- | --- |
+| `nodeResolver(options?)` | Resolves aliases, package `exports`/`imports`, nearest `tsconfig.json` `paths`, and TypeScript `.js`-to-`.ts` mappings. Accepts `NodeResolverOptions` (`{ alias?, rootDirectory?, conditions? }`). |
+| `ProjectResolver` | Default resolver used by `collectContext`: loads `bundlerConfigs`, then delegates to `nodeResolver`. Accepts `ProjectResolverOptions` (`NodeResolverOptions & { bundlerConfigs? }`) and `ProjectResolverEnvironment` (`{ root, logger }`). |
+
+```ts title="scripts/custom-collector.ts"
+import {
+  createCollector,
+  ProjectResolver,
+} from '@generaltranslation/paraglide-js/compiler';
+
+const environment = { root: process.cwd(), logger: console };
+const resolver = new ProjectResolver(
+  { alias: { '~': '/app/src' } },
+  environment
+);
+
+const collector = createCollector(
+  { include: ['src'], cache: true },
+  { ...environment, resolver: resolver.resolve }
+);
+
+await collector.scanAll();
+await collector.write();
+await resolver.warnUnresolved();
+```

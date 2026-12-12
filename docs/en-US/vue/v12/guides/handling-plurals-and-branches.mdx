@@ -1,0 +1,131 @@
+---
+
+title: Handling plurals and branches
+description: How to translate cardinal plurals, ordinals, and conditional Vue content with <Plural>, <Ordinal>, and <Select>.
+related:
+  links:
+    - /docs/vue/v12/guides/formatting-variables
+    - /docs/vue/v12/guides/translating-content
+    - /docs/vue/v12/guides/translating-strings
+    - /docs/vue/v12/guides/managing-locales
+
+---
+
+Languages differ in how they form plurals, ordinals, and gendered or status-dependent phrasing. Representing every finite alternative with [`<Plural>`](/docs/vue/v12/reference/components/plural), [`<Ordinal>`](/docs/vue/v12/reference/components/ordinal), or [`<Select>`](/docs/vue/v12/reference/components/select) lets the CLI extract each complete sentence and lets target locales supply the grammar categories they need.
+
+## Choose the right branching component [#choose]
+
+- **Use [`<Plural>`](/docs/vue/v12/reference/components/plural)** when a cardinal count (`0`, `1`, `2`, `5`) determines the wording.
+- **Use [`<Ordinal>`](/docs/vue/v12/reference/components/ordinal)** when an ordinal rank (`1st`, `2nd`, `3rd`, `4th`) determines the wording.
+- **Use [`<Select>`](/docs/vue/v12/reference/components/select)** when a finite set of named values (such as plan tiers, statuses, or booleans) determines the wording.
+
+Place all three inside [`<T>`](/docs/vue/v12/reference/components/t) so every branch belongs to one translation entry. Use the default slot as the fallback — do not define an `other` slot or attribute.
+
+## Handle cardinal plurals with `<Plural>` [#plural]
+
+Bind `:n` to a `number` or `bigint`, use leading-underscore names (`_0`, `_1`, `_2`) for exact numbers, use CLDR category names (`zero`, `one`, `two`, `few`, `many`) for plural rules, and put the fallback in the default slot:
+
+```vue title="src/components/InboxCount.vue"
+<script setup lang="ts">
+import { Num, Plural, T } from 'gt-vue';
+
+defineProps<{ count: number }>();
+</script>
+
+<template>
+  <T>
+    <Plural :n="count">
+      <template #_0>You have no messages.</template>
+      <template #one>You have <Num :value="count" /> message.</template>
+      You have <Num :value="count" /> messages.
+    </Plural>
+  </T>
+</template>
+```
+
+- **Exact branches run first:** `#_0` (or `_0="No messages"`) matches only `0`. Category names such as `zero`, `one`, and `two` follow `Intl.PluralRules` for the active locale — in English, `zero` never matches, so use `_0` when you want special zero wording.
+- **Default slot is the fallback:** The default slot corresponds to ICU's `other` branch. Passing an `other` slot or attribute is an extraction error.
+- **Target locales control their own categories:** A Russian or Arabic translation can include `few` and `many` branches even when the English source only writes `one` and the default slot.
+
+Do not fake pluralization with `count === 1 ? 'item' : 'items'` or by appending `s` to a translated noun — those patterns break in languages with more than two plural categories.
+
+## Handle ordinals with `<Ordinal>` [#ordinal]
+
+Use [`<Ordinal>`](/docs/vue/v12/reference/components/ordinal) to select among the active locale's ordinal plural categories:
+
+```vue title="src/components/LeaderboardRank.vue"
+<script setup lang="ts">
+import { Num, Ordinal, T } from 'gt-vue';
+
+defineProps<{ place: number }>();
+</script>
+
+<template>
+  <T>
+    You finished in
+    <Ordinal :n="place">
+      <template #one><Num :value="place" />st</template>
+      <template #two><Num :value="place" />nd</template>
+      <template #few><Num :value="place" />rd</template>
+      <Num :value="place" />th
+    </Ordinal>
+    place.
+  </T>
+</template>
+```
+
+In English, this renders `1st`, `2nd`, `3rd`, `4th`, `11th`, and `21st`. Target locales apply their own ordinal categories (for example, French uses `one` for `1er` and the default fallback for all other ranks).
+
+## Branch on named values with `<Select>` [#select]
+
+Bind `:value` to a `string`, `number`, or `boolean`, provide a statically named slot for each expected value, and put the fallback in the default slot:
+
+```vue title="src/components/PlanBanner.vue"
+<script setup lang="ts">
+import { Select, T, Var } from 'gt-vue';
+
+defineProps<{ plan: 'starter' | 'enterprise' | string; accountName: string }>();
+</script>
+
+<template>
+  <T>
+    <Select :value="plan">
+      <template #starter>You are on the Starter plan, <Var>{{ accountName }}</Var>.</template>
+      <template #enterprise>Your Enterprise workspace is active.</template>
+      Welcome to your account.
+    </Select>
+  </T>
+</template>
+```
+
+For short text-only branches without nested markup, you can pass static primitive attributes instead of `<template #...>` slots:
+
+```vue
+<T>
+  <Select :value="tone" formal="Welcome" casual="Hi">Hello</Select>
+</T>
+```
+
+When both a named slot and an attribute share the same name, the named slot takes precedence.
+
+## Replace inline `v-if` conditionals [#conditionals]
+
+An inline `v-if` changes the DOM tree at runtime and is rejected inside [`<T>`](/docs/vue/v12/reference/components/t). Replace finite conditionals with [`<Select>`](/docs/vue/v12/reference/components/select):
+
+```vue
+<!-- ❌ Runtime conditional rejected during extraction -->
+<T>
+  <span v-if="isActive">Active</span>
+  <span v-else>Inactive</span>
+</T>
+
+<!-- ✅ Every branch is extracted as one translation entry -->
+<T>
+  <Select :value="isActive">
+    <template #true>Active</template>
+    Inactive
+  </Select>
+</T>
+```
+
+Keep branch names static and unscoped. When the set of alternatives is unbounded at build time, move the conditional outside [`<T>`](/docs/vue/v12/reference/components/t) or wrap the dynamic subtree in [`<Var>`](/docs/vue/v12/reference/components/var).

@@ -1,0 +1,201 @@
+---
+
+title: Recorder API
+description: Capture an rrweb event stream and localized text overlay. API reference for the gt-rrweb recorder.
+
+---
+
+Import recorder components, hooks, constants, and types from `gt-rrweb`. Recording requires `react` (`>=18.0.0`), `react-dom` (`>=18.0.0`), `@rrweb/types` (`>=2.0.0`), and the optional `@rrweb/record` (`>=2.0.0`) peer dependency.
+
+## Overview [#overview]
+
+| API | Description |
+| --- | --- |
+| [`GTRecorder`](#gt-recorder) | Mounts recorder configuration and the recording overlay. |
+| [`GTRecorderProps`](#gt-recorder-props) | Props accepted by `GTRecorder`. |
+| [`useRecorder`](#use-recorder) | Starts and stops the module-level recorder. |
+| [`UseRecorder`](#use-recorder-result) | Recorder controls and current status returned by `useRecorder`. |
+| [`RecordingOverlay`](#recording-overlay) | Renders the built-in stop control in a `document.body` portal. |
+| [`RecordingOverlayProps`](#overlay-props) | Props accepted by `RecordingOverlay`. |
+| [`RecorderBundle`](#recorder-bundle) | Completed event stream, locale list, and overlay. |
+| [`RecorderConfig`](#recorder-config) | Source-first locale list passed to `start()`. |
+| [`RecorderStatus`](#recorder-status) | Recorder lifecycle state. |
+| [`FrameOption`](#frame-option) | Capture frame configuration. |
+| [Styles, fonts, and privacy](#styles-fonts) | Stylesheet, font inlining, input masking, and telemetry capture behavior. |
+| [`DEFAULT_CONTENT_SELECTOR`](#content-selector) | Default framed content selector. |
+| [`GT_EVENT`](#gt-event) | Custom rrweb event tags embedded in the stream. |
+| [Re-exported harvest types](#reexported-types) | `HarvestOptions`, `LocaleTextOverlay`, and `TranslationsLoader` re-exported from `gt-rrweb`. |
+
+## `GTRecorder` [#gt-recorder]
+
+```ts
+function GTRecorder(props: GTRecorderProps): JSX.Element | null;
+```
+
+Mount `GTRecorder` once near your application root (for example, inside your root layout or translation provider). It renders `null` while idle and renders [`RecordingOverlay`](#recording-overlay) while recording.
+
+```tsx title="src/RecordingTools.tsx"
+'use client';
+
+import { GTRecorder, type RecorderBundle } from 'gt-rrweb';
+import loadTranslations from './loadTranslations';
+
+function saveBundle(bundle: RecorderBundle) {
+  console.log('Saved events:', bundle.events.length);
+}
+
+export function RecordingTools() {
+  return (
+    <GTRecorder
+      harvest={{ loadTranslations, sourceLocale: 'en' }}
+      onComplete={saveBundle}
+    />
+  );
+}
+```
+
+Recorder configuration is snapshotted when `start()` runs. Changing props during an active session does not affect that session's frame, harvest configuration, or `onComplete` callback.
+
+## `GTRecorderProps` [#gt-recorder-props]
+
+| Prop | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `enabled` | Enables recorder configuration and rendering. When `false`, nothing is wired and `GTRecorder` renders `null`. | `boolean` | Yes | `true` |
+| `contentSelector` | CSS selector for the content region to frame during capture. | `string` | Yes | [`DEFAULT_CONTENT_SELECTOR`](#content-selector) |
+| `frame` | Reflows the selected region into a centered capture frame. | [`FrameOption`](#frame-option) | Yes | `'none'` |
+| `expose` | Attaches a `window[name]` handle (`{ start, stop }`) for browser automation drivers. | `string \| false` | Yes | `false` |
+| `onComplete` | Receives the finished [`RecorderBundle`](#recorder-bundle) after each successful stop and harvest. | `(bundle: RecorderBundle) => void` | Yes | — |
+| `harvest` | Configures locale overlay generation forwarded to [`harvestLocales()`](/docs/integrations/rrweb/v12/reference/harvest#harvest-locales). | [`HarvestOptions`](/docs/integrations/rrweb/v12/reference/harvest#types) | Yes | `{}` |
+| `labels` | Overrides the recording badge and stop button text in `RecordingOverlay`. | `{ rec?: string; stop?: string }` | Yes | `rec`: `'REC · 16:9'` (framed) or `'REC'` (unframed); `stop`: `'Stop recording'` |
+
+Unloading the page (`beforeunload`) aborts an active recording without harvesting translations or calling `onComplete`.
+
+## `useRecorder` [#use-recorder]
+
+```ts
+function useRecorder(): UseRecorder;
+```
+
+`useRecorder()` subscribes to the module-level recorder state and returns [`UseRecorder`](#use-recorder-result). Because state lives at module level, components anywhere in the React tree observe the same session, and active recordings survive client-side route transitions that remount components.
+
+- Calling `start()` while a session is already `'preparing'` or `'recording'` is a no-op.
+- Calling `stop()` while `'idle'` resolves to `null`.
+- Calling `stop()` during startup `'preparing'` cancels the pending start and resolves to `null`.
+
+## `UseRecorder` [#use-recorder-result]
+
+| Field | Description | Type |
+| --- | --- | --- |
+| `status` | Current recorder lifecycle state. | [`RecorderStatus`](#recorder-status) |
+| `isRecording` | Convenience boolean equal to `status === 'recording'`. | `boolean` |
+| `start` | Embeds readable same-origin fonts and starts rrweb capture. | `(config: RecorderConfig) => Promise<void>` |
+| `stop` | Stops capture, harvests target locale overlays, calls `onComplete`, and resolves with the bundle (or `null` if no session was recording). | `() => Promise<RecorderBundle \| null>` |
+
+## `RecordingOverlay` [#recording-overlay]
+
+```ts
+function RecordingOverlay(props: RecordingOverlayProps): ReactPortal | null;
+```
+
+`RecordingOverlay` is the portal-based capture bar rendered into `document.body` by `GTRecorder`. Its portal host is a `0x0` element with rrweb's `rr-block` class so the overlay does not appear in the recorded DOM. Most applications let `GTRecorder` render it automatically rather than mounting it directly.
+
+## `RecordingOverlayProps` [#overlay-props]
+
+| Prop | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `onStop` | Callback invoked when the user clicks the stop button. | `() => void` | No | — |
+| `aspect` | Capture-frame aspect ratio; `null` preserves natural viewport dimensions. | `number \| null` | Yes | `null` |
+| `labels` | Overrides the recording badge and stop button text. | `{ rec?: string; stop?: string }` | Yes | `rec`: `'REC · 16:9'` when `aspect` is truthy, else `'REC'`; `stop`: `'Stop recording'` |
+
+## `RecorderBundle` [#recorder-bundle]
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `events` | rrweb event stream, including embedded `gt-nav`, `gt-locales`, and `gt-i18n` custom events. | `eventWithTime[]` | No | — |
+| `locales` | Traced locales with the recorded source locale first (`locales[0]`). | `string[]` | No | — |
+| `overlay` | Map of locale code to rrweb node ID and translated text pairs. | `Record<string, Record<number, string>>` | No | — |
+
+The bundle is JSON-serializable. Without a configured `harvest.loadTranslations` loader, `overlay` is `{}` and the recording remains valid for source-locale playback. A loader failure for one locale skips only that locale; a broader harvest failure resolves with an empty `overlay`. Because `gt-locales` and `gt-i18n` are embedded inside `events`, an events-only export wrapped as `{ events }` retains localized playback metadata in [`GTReplayer`](/docs/integrations/rrweb/v12/reference/replayer#gt-replayer) and [`createGTReplayer()`](/docs/integrations/rrweb/v12/reference/replayer#create-gt-replayer).
+
+## `RecorderConfig` [#recorder-config]
+
+```ts
+type RecorderConfig = {
+  readonly locales: readonly string[];
+};
+```
+
+Passed to `start()`. Place the locale visible on screen during capture first (`locales[0]`), followed by every target locale to harvest after `stop()`. Harvesting runs only when `locales` has at least two entries.
+
+## `RecorderStatus` [#recorder-status]
+
+```ts
+type RecorderStatus = 'idle' | 'recording' | 'preparing';
+```
+
+- `'idle'`: no active session.
+- `'preparing'`: running either pre-capture font embedding (after `start()`) or post-capture locale harvesting (after `stop()`).
+- `'recording'`: actively capturing rrweb DOM events.
+
+## `FrameOption` [#frame-option]
+
+```ts
+type FrameOption = 'none' | '16:9' | { aspect: number };
+```
+
+- `'none'`: leaves the document layout unchanged and replays the full recorded viewport (`contentSelector` does not crop an unframed recording).
+- `'16:9'`: reflows the element matched by `contentSelector` into a centered 16:9 box (`16 / 9`).
+- `{ aspect: number }`: reflows the matched element into a custom width-to-height ratio. Pass a finite positive number; `0`, negative numbers, and `NaN` behave like `'none'`.
+
+When using `'16:9'` or `{ aspect }`, apply `position: fixed` to the element matched by `contentSelector` before recording starts; framing static-positioned elements can shift them outside the viewport.
+
+## Styles, fonts, and privacy [#styles-fonts]
+
+`GTRecorder` invokes `@rrweb/record` with the following built-in capture settings:
+
+| rrweb option | Value | Behavior |
+| --- | --- | --- |
+| `maskAllInputs` | `true` | Masks form input values in the recorded stream. |
+| `sampling` | `{ mousemove: false }` | Omits continuous mouse-move telemetry; clicks and DOM mutations are still recorded. |
+| `inlineStylesheet` | `false` | Keeps external `<link rel="stylesheet">` tags instead of serializing full CSS into the bundle. Stylesheet URLs must remain reachable where the recording is replayed. |
+| `collectFonts` | `true` | Preserves font capture alongside `gt-rrweb`'s pre-capture font inlining. |
+
+Before taking the initial snapshot, `gt-rrweb` scans readable same-origin `@font-face` rules, fetches referenced font files, and injects base64 data URIs into a `<style id="gt-rrweb-fonts">` element (removed when recording ends). It skips cross-origin stylesheets whose `cssRules` cannot be read, `local()`-only sources, failed or empty responses, and individual font files larger than 5 MiB (`5 * 1024 * 1024` bytes). Skipped fonts fall back to fonts available in the replay environment.
+
+Form input values are masked, but visible page text, URLs, and rendered DOM state remain in the event stream. Review every bundle before publishing.
+
+## `DEFAULT_CONTENT_SELECTOR` [#content-selector]
+
+```ts
+const DEFAULT_CONTENT_SELECTOR = 'main, [data-gt-content]';
+```
+
+Default CSS selector used by `GTRecorder` when `contentSelector` is omitted.
+
+## `GT_EVENT` [#gt-event]
+
+```ts
+const GT_EVENT = {
+  nav: 'gt-nav',
+  locales: 'gt-locales',
+  i18n: 'gt-i18n',
+} as const;
+```
+
+Custom rrweb event tags embedded in `bundle.events`:
+
+| Property | Tag | Purpose |
+| --- | --- | --- |
+| `GT_EVENT.nav` | `'gt-nav'` | Records SPA navigation transitions during capture. |
+| `GT_EVENT.locales` | `'gt-locales'` | Embeds the traced `locales` array and source locale in the stream. |
+| `GT_EVENT.i18n` | `'gt-i18n'` | Embeds the harvested `LocaleTextOverlay` after the full snapshot. |
+
+## Re-exported harvest types [#reexported-types]
+
+For convenience when typing recorder props and callbacks, `gt-rrweb` re-exports three types from `gt-rrweb/harvest`:
+
+- `HarvestOptions`
+- `LocaleTextOverlay`
+- `TranslationsLoader`
+
+(See [Harvest API types](/docs/integrations/rrweb/v12/reference/harvest#types) for their full definitions).

@@ -1,0 +1,155 @@
+---
+
+title: Using automatic JSX injection
+description: How to automatically wrap translatable JSX at build time with enableAutoJsxInjection and the General Translation compiler.
+related:
+  links:
+    - /docs/cli/v12/guides/controlling-inline-extraction
+    - /docs/cli/v12/guides/using-autoderive
+    - /docs/cli/v12/guides/configuring
+    - /docs/cli/v12/guides/generating-translations
+
+---
+
+Automatic JSX injection lets the General Translation compiler wrap translatable JSX text in translation components at build time so you do not have to add `<T>` wrappers manually to every element.
+
+Automatic JSX injection is disabled by default (`false`). It works in Vite, webpack, Rollup, Rspack, and esbuild React apps using `@generaltranslation/compiler`, and in Next.js apps built with webpack.
+
+## Enable automatic JSX injection [#enable]
+
+Install `@generaltranslation/compiler@samsara`:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+<Tab value="npm">
+```bash
+npm install -D @generaltranslation/compiler@samsara
+```
+</Tab>
+<Tab value="yarn">
+```bash
+yarn add -D @generaltranslation/compiler@samsara
+```
+</Tab>
+<Tab value="bun">
+```bash
+bun add -D @generaltranslation/compiler@samsara
+```
+</Tab>
+<Tab value="pnpm">
+```bash
+pnpm add -D @generaltranslation/compiler@samsara
+```
+</Tab>
+</Tabs>
+
+Enable `enableAutoJsxInjection` under `files.gt.parsingFlags` in `gt.config.json`. Setting this flag in `gt.config.json` guarantees that `gt translate`, `gt generate`, and the build-time compiler agree on the exact same wrapped units and message hashes:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en-US",
+  "locales": ["es", "fr"],
+  "files": {
+    "gt": {
+      "output": "public/_gt/[locale].json",
+      "parsingFlags": {
+        "enableAutoJsxInjection": true
+      }
+    }
+  }
+}
+```
+
+## Configure your bundler [#configure-bundler]
+
+`@generaltranslation/compiler` reads `gt.config.json` automatically and exports plugins for `vite`, `webpack`, `rollup`, `rspack`, and `esbuild`.
+
+### Vite (React SPAs and SSR React apps)
+
+Add `vite` from `@generaltranslation/compiler` to `vite.config.ts`:
+
+```ts title="vite.config.ts"
+import react from '@vitejs/plugin-react';
+import { vite as gtCompiler } from '@generaltranslation/compiler';
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  plugins: [react(), gtCompiler()],
+});
+```
+
+Automatic JSX injection does not replace runtime initialization—keep your `gt-react` provider and locale loader configured as documented in the [React SPA Quickstart](/docs/react/v12/react-spa-quickstart) or [React Quickstart](/docs/react/v12/react-quickstart).
+
+### webpack, Rollup, Rspack, and esbuild
+
+Import the matching bundler export from `@generaltranslation/compiler`:
+
+```ts title="webpack.config.ts"
+import { webpack as gtCompiler } from '@generaltranslation/compiler';
+
+export default {
+  plugins: [gtCompiler()],
+};
+```
+
+For Rollup, Rspack, or esbuild, import `rollup`, `rspack`, or `esbuild` from `@generaltranslation/compiler` in the same way.
+
+### Next.js
+
+Configure `withGTConfig()` to run the Babel-based webpack compiler with `enableAutoJsxInjection: true`:
+
+```ts title="next.config.ts"
+import type { NextConfig } from 'next';
+import { withGTConfig } from 'gt-next/config';
+
+const nextConfig: NextConfig = {};
+
+export default withGTConfig(nextConfig, {
+  experimentalCompilerOptions: {
+    type: 'babel',
+    enableAutoJsxInjection: true,
+  },
+});
+```
+
+Run both development and production builds with `--webpack`:
+
+```json title="package.json"
+{
+  "scripts": {
+    "dev": "next dev --webpack",
+    "build": "next build --webpack"
+  }
+}
+```
+
+<Callout type="warn">
+Next.js Turbopack builds disable the Babel compiler, emit a warning, and leave JSX unwrapped. Use `--webpack` whenever `enableAutoJsxInjection` is enabled in `gt-next`.
+</Callout>
+
+## Understand how insertion works [#how-it-works]
+
+Both the compiler and the CLI apply identical insertion rules to compiled JSX:
+
+1. **Wrap at the highest element with direct translatable text**: an element whose direct children include non-whitespace static text (JSX text, `{'string'}`, or static template literals) receives a wrapper around its children. Pure data values such as numbers (`{42}`), booleans, `null`, or `undefined` do not trigger wrapping on their own.
+2. **Claim the subtree when a parent has direct text**: nested inline elements inside a sentence stay part of the same translation unit, while dynamic expressions are automatically wrapped as variables.
+
+```tsx title="src/components/Welcome.tsx"
+export function Welcome({ userName }: { userName: string }) {
+  // Automatically wrapped as one translation unit with `userName` as a variable
+  return (
+    <p>
+      Welcome back, <strong>{userName}</strong>!
+    </p>
+  );
+}
+```
+
+Elements already wrapped in explicit `<T>`, `<Var>`, `<Plural>`, `<Ordinal>`, `<Select>`, `<Num>`, `<Currency>`, `<DateTime>`, `<RelativeTime>`, or `<Derive>` components are left untouched.
+
+## When to prefer explicit `<T>` [#when-explicit]
+
+Automatic JSX injection works well for uniform marketing or UI text, but explicit `<T>` components remain better when you need:
+
+- Per-message `context`, `id`, `maxChars`, or `requiresReview` metadata.
+- Turbopack builds in Next.js without switching to `--webpack`.
+- Fine-grained control over whether punctuation separators (such as `{' · '}`) group adjacent links into one translation unit.

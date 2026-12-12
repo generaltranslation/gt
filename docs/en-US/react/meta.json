@@ -4,6 +4,7 @@
   "root": true,
   "description": "Next.js, TanStack & more",
   "pages": [
-    "./v11"
+    "./v11",
+    "./v12"
   ]
 }

@@ -1,0 +1,258 @@
+---
+
+title: Lint Rules
+description: Configure @generaltranslation/react-core-linter for ESLint and oxlint to catch non-static JSX, invalid msg calls, dynamic branches, and misplaced translation functions. Reference for React lint rules.
+related:
+  links:
+    - /docs/react/v12/reference/compiler
+    - /docs/react/v12/reference/functions/msg
+    - /docs/react/v12/reference/functions/branching-helpers
+    - /docs/react/v12/reference/functions/get-gt
+
+---
+
+`@generaltranslation/react-core-linter` provides static analysis rules that catch translation mistakes before you run `gt translate` or build your app. It runs as an ESLint flat-config plugin and as an oxlint JS plugin.
+
+*Works with `gt-react`, `gt-next`, `gt-tanstack-start`, `gt-react-native`, and `gt-i18n` (including their `/compat` subpaths).*
+
+## Installation [#installation]
+
+Install `@generaltranslation/react-core-linter@samsara` as a development dependency:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install -D @generaltranslation/react-core-linter@samsara
+    ```
+  </Tab>
+  <Tab value="yarn">
+    ```bash
+    yarn add -D @generaltranslation/react-core-linter@samsara
+    ```
+  </Tab>
+  <Tab value="bun">
+    ```bash
+    bun add -D @generaltranslation/react-core-linter@samsara
+    ```
+  </Tab>
+  <Tab value="pnpm">
+    ```bash
+    pnpm add -D @generaltranslation/react-core-linter@samsara
+    ```
+  </Tab>
+</Tabs>
+
+## Configuration [#configuration]
+
+### ESLint (flat config)
+
+Use the `recommended` config to enable all five rules at `'error'` severity:
+
+```js title="eslint.config.mjs"
+import gtLint from '@generaltranslation/react-core-linter';
+
+export default [
+  gtLint.configs.recommended,
+];
+```
+
+To customize individual rule severities or options, register the plugin directly:
+
+```js title="eslint.config.mjs"
+import gtLint from '@generaltranslation/react-core-linter';
+
+export default [
+  {
+    plugins: {
+      '@generaltranslation/react-core-linter': gtLint,
+    },
+    rules: {
+      '@generaltranslation/react-core-linter/static-jsx': 'error',
+      '@generaltranslation/react-core-linter/static-string': 'error',
+      '@generaltranslation/react-core-linter/static-branch': 'error',
+      '@generaltranslation/react-core-linter/no-data-attrs-on-select': 'error',
+      '@generaltranslation/react-core-linter/translation-function-placement': 'error',
+    },
+  },
+];
+```
+
+### oxlint
+
+`@generaltranslation/react-core-linter` works directly as an oxlint JavaScript plugin:
+
+```json title=".oxlintrc.json"
+{
+  "jsPlugins": ["@generaltranslation/react-core-linter"],
+  "rules": {
+    "@generaltranslation/react-core-linter/static-jsx": "error",
+    "@generaltranslation/react-core-linter/static-string": "error",
+    "@generaltranslation/react-core-linter/static-branch": "error",
+    "@generaltranslation/react-core-linter/no-data-attrs-on-select": "error",
+    "@generaltranslation/react-core-linter/translation-function-placement": "error"
+  }
+}
+```
+
+## Rules overview [#rules-overview]
+
+All five rules are enabled at `'error'` in `gtLint.configs.recommended`.
+
+| Rule | Auto-fix | Options | Purpose |
+| --- | --- | --- | --- |
+| [`static-jsx`](#static-jsx) | Yes | `{ libs?: string[] }` | Requires `<T>` children to be statically analyzable and wraps dynamic expressions |
+| [`static-string`](#static-string) | No | `{ libs?: string[] }` | Requires direct string calls to `msg()` to pass a single string literal |
+| [`static-branch`](#static-branch) | Suggestions | None | Requires `plural()`, `ordinal()`, and `select()` branches to be static literals or `part` templates |
+| [`no-data-attrs-on-select`](#no-data-attrs-on-select) | No | `{ libs?: string[] }` | Disallows `data-*` attributes on `<Select>` |
+| [`translation-function-placement`](#translation-function-placement) | No | `{ libs?: string[] }` | Disallows calling `getGT()`, `getMessages()`, `getTranslations()`, or `getLocale()` at module scope or directly inside components/hooks |
+
+<Callout type="info">
+  **v12 rule changes:** `no-data-attrs-on-branch` was renamed to `no-data-attrs-on-select` (matching `<Branch>` becoming `<Select>`), and `static-branch` and `translation-function-placement` were added.
+</Callout>
+
+## Rule reference [#rules]
+
+### `static-jsx` [#static-jsx]
+
+Enforces that `<T>` contains only static text, static JSX elements, and GT helper components (`<Var>`, `<Num>`, `<Currency>`, `<DateTime>`, `<Plural>`, `<Ordinal>`, `<Select>`, `<Derive>`). Dynamic JavaScript expressions inside `<T>` cannot be extracted statically by the CLI.
+
+- **Auto-fixable:** Yes. Wraps bare dynamic expressions in `<Var>` (or `<Num>`, `<Currency>`, `<DateTime>` when recognizable) and rewrites inline ternaries into `<Select>`.
+- **Options:** `{ libs?: string[] }`
+
+```tsx title="Greeting.tsx"
+// Invalid — bare variable inside <T>
+<T>Welcome back, {user.name}!</T>;
+
+// Valid — dynamic value wrapped in <Var>
+<T>Welcome back, <Var>{user.name}</Var>!</T>
+```
+
+### `static-string` [#static-string]
+
+Enforces that direct function calls to `msg(...)` pass a single static string literal. Tagged-template calls (``msg`Hello, ${{ name }}!` ``) and options calls (``msg({ context: 'nav' })`Home` ``) are allowed and checked structurally.
+
+- **Auto-fixable:** No.
+- **Options:** `{ libs?: string[] }`
+
+```ts title="messages.ts"
+import { msg } from 'gt-react';
+
+// Invalid — runtime expression passed to msg()
+const dynamicLabel = msg(prefix + ' items');
+
+// Valid — static string literal or tagged template
+const staticLabel = msg('Items');
+const templatedLabel = (prefix: string) => msg`${{ prefix }} items`;
+```
+
+### `static-branch` [#static-branch]
+
+Enforces that every branch value in [`plural()`](/docs/react/v12/reference/functions/branching-helpers#plural), [`ordinal()`](/docs/react/v12/reference/functions/branching-helpers#ordinal), and [`select()`](/docs/react/v12/reference/functions/branching-helpers#select) is one of:
+
+- A static string literal (or template literal with no `${...}` expressions),
+- A ``part`...` `` tagged template, or
+- A same-file `const` initialized to a static string literal or ``part`...` ``.
+
+Dynamic branch values cannot be extracted into ICU message trees by the CLI.
+
+- **Auto-fixable:** Provides editor suggestions (not automatic fixes) to convert interpolated template literals to ``part`...` ``.
+- **Options:** None.
+
+```ts title="status.ts"
+import { plural, part, n } from 'gt-react';
+import { t } from 'gt-react/spa';
+
+// Invalid — plain template literal with interpolation inside a branch
+const bad = (count: number) =>
+  t`${plural({ count }, { one: '1 item', other: `${count} items` })}`;
+
+// Valid — static string or part`...` tagged template
+const good = (count: number) =>
+  t`${plural({ count }, { one: '1 item', other: part`${n} items` })}`;
+```
+
+### `no-data-attrs-on-select` [#no-data-attrs-on-select]
+
+Flags `data-*` attributes on `<Select>`. `<Select>` is a logical branching component that renders its matching branch without emitting a wrapper DOM element, so `data-*` attributes on `<Select>` would be treated as branch keys rather than HTML attributes.
+
+- **Auto-fixable:** No.
+- **Options:** `{ libs?: string[] }`
+
+```tsx title="StatusBadge.tsx"
+import { Select } from 'gt-react';
+
+// Invalid — data-testid on <Select> is treated as a branch prop
+<Select value={status} data-testid="status" open="Open" closed="Closed">
+  Unknown
+</Select>;
+
+// Valid — attach data-* attributes to a real DOM element
+<span data-testid="status">
+  <Select value={status} open="Open" closed="Closed">
+    Unknown
+  </Select>
+</span>
+```
+
+### `translation-function-placement` [#translation-function-placement]
+
+Flags calls to `getGT()`, `getMessages()`, `getTranslations()`, and `getLocale()` where they will read a stale locale or miss reactive updates:
+
+- At **module top level** (outside any function), or
+- Directly inside **React components**, **custom hooks** (`use*`), **render-phase or effect callbacks** (`useMemo`, `useState`, `useReducer`, `useEffect`, `useLayoutEffect`, `useInsertionEffect`, `useImperativeHandle`, `useSyncExternalStore`), or synchronous array callbacks (`.map()`, `.filter()`, etc.) inside them.
+
+In components and hooks, use `useGT()`, `useMessages()`, `useTranslations()`, or `useLocale()` instead.
+
+**Allowed placements:**
+
+- Event handlers (`onClick`, `onSubmit`) and `useCallback` bodies inside components.
+- Utility functions, route loaders, API handlers, and server actions outside components.
+- Async Next.js Server Components using `gt-next` / `gt-next/server`.
+- `getLocale({ localeStoreKey })` in `gt-react-native` and class instance fields.
+
+- **Auto-fixable:** No.
+- **Options:** `{ libs?: string[] }` (default: `['gt-tanstack-start', 'gt-react', 'gt-react-native', 'gt-next']`; automatically includes each package's `/compat` entry and `gt-next/server`).
+
+```tsx title="CheckoutButton.tsx"
+import { getGT, useGT } from 'gt-react';
+
+// Invalid — module scope
+const topLevelT = await getGT();
+
+export function CheckoutButton() {
+  // Valid — hook inside component render
+  const t = useGT();
+
+  // Valid — async getter inside an event handler
+  async function handleCheckout() {
+    const t = await getGT();
+    alert(t`Order submitted`);
+  }
+
+  return <button onClick={handleCheckout}>{t`Place order`}</button>;
+}
+```
+
+## Shared `libs` option [#libs-option]
+
+Rules that inspect GT imports accept `{ libs: string[] }` so you can limit linting to specific packages or add wrapper re-export modules in your codebase:
+
+```js title="eslint.config.mjs"
+import gtLint from '@generaltranslation/react-core-linter';
+
+export default [
+  {
+    plugins: { '@generaltranslation/react-core-linter': gtLint },
+    rules: {
+      '@generaltranslation/react-core-linter/static-jsx': [
+        'error',
+        { libs: ['gt-react', '@/lib/i18n'] },
+      ],
+    },
+  },
+];
+```
+
+Default `libs` for `static-jsx`, `static-string`, and `no-data-attrs-on-select`:
+
+`['gt-react', 'gt-next', 'gt-react-native', 'gt-tanstack-start', 'gt-i18n', '@generaltranslation/react-core/components', '@generaltranslation/react-core/components-rsc', '@generaltranslation/react-core/hooks', '@generaltranslation/react-core/pure', 'generaltranslation']` (each also automatically matches its `/compat` subpath).

@@ -1,0 +1,89 @@
+---
+title: "useSetLocale"
+description: Returns a function that switches the active locale in client components. API reference for useSetLocale.
+---
+
+`useSetLocale` returns a `setLocale(locale)` callback that updates the active locale for the enclosing [`<GTProvider>`](/docs/react/v12/reference/components/gt-provider) (or the condition store when used outside a provider).
+
+`useSetLocale` is exported from `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native` for Client Components and SSR only. It is **not** exported in React Server Components (`'use client'` is required in Next.js App Router).
+
+## Reference [#reference]
+
+```ts
+const setLocale: (locale: string) => void = useSetLocale();
+```
+
+`useSetLocale` takes no parameters.
+
+### Return value
+
+**Type** `(locale: string) => void`
+
+A function accepting a BCP 47 locale string. GT resolves the input against your configured `locales` (for example, `'fr-FR'` matches `'fr'` when `'fr'` is configured) before persisting and applying the locale change.
+
+## Package differences [#package-differences]
+
+| Package | What `setLocale(locale)` does |
+| --- | --- |
+| `gt-react` (self-loading [`<GTProvider>`](/docs/react/v12/reference/components/gt-provider)) | Updates the condition store (persisting to browser storage/cookie), loads translations for the new locale if uncached, and commits the switch in place without reloading the page. If the provider has a controlled `locale` prop with `onLocaleRequest`, calls `onLocaleRequest(locale)` instead. |
+| `gt-react` (supplied-translations SSR mode) | Writes the locale cookie and calls `window.location.reload()` so the server re-renders with the new locale's snapshot. |
+| `gt-next` (App Router) | Writes the locale cookie and calls `router.refresh()` to re-render Server Components. When locale routing is enabled and switching from a non-default prefixed URL (such as `/es/pricing`) back to `defaultLocale`, performs a full page reload so middleware can redirect to the unprefixed route. |
+| `gt-next` (Pages Router) | Writes the locale cookie and reloads the page to run `getServerSideProps` or load the new locale. |
+| `gt-tanstack-start` | Updates the locale cookie and triggers the router/page reload configured by `setupRouterGTIntegration`. |
+| `gt-react-native` | Persists the selected locale to native device storage and switches [`<GTProvider>`](/docs/react/v12/reference/components/gt-provider) in place. |
+
+## Examples [#examples]
+
+### Switching locales with custom buttons
+
+```tsx title="src/LanguageToggle.tsx"
+'use client';
+
+import { useLocale, useLocales, useSetLocale } from 'gt-react';
+
+export function LanguageToggle() {
+  const activeLocale = useLocale();
+  const locales = useLocales();
+  const setLocale = useSetLocale();
+
+  return (
+    <div role="group" aria-label="Language">
+      {locales.map((code) => (
+        <button
+          key={code}
+          type="button"
+          aria-pressed={code === activeLocale}
+          onClick={() => setLocale(code)}
+        >
+          {code}
+        </button>
+      ))}
+    </div>
+  );
+}
+// Clicking "fr" updates activeLocale to "fr" and re-renders translated content
+```
+
+### Controlling a nested `<GTProvider>` via `onLocaleRequest`
+
+When a component calls `useSetLocale()` inside a [`<GTProvider>`](/docs/react/v12/reference/components/gt-provider) that has a controlled `locale` prop and an `onLocaleRequest` handler, `setLocale` forwards the requested locale to `onLocaleRequest` rather than changing the app-wide locale.
+
+```tsx title="src/PreviewControls.tsx"
+import { useSetLocale } from 'gt-react';
+
+export function PreviewControls() {
+  const setLocale = useSetLocale();
+
+  return (
+    <button type="button" onClick={() => setLocale('ja')}>
+      Preview in Japanese
+    </button>
+  );
+}
+```
+
+## Behavior [#behavior]
+
+- **Retrying a failed load:** In `gt-react` and `gt-react-native` self-loading mode, if loading translations for a locale previously failed due to a network error, calling `setLocale` with that same locale retries the loader.
+- **No loading flicker:** While an uncached locale is loading in self-loading mode, [`<GTProvider>`](/docs/react/v12/reference/components/gt-provider) keeps the current locale rendered until the new translations are ready, then commits the switch in one render.
+- **Building a full language picker:** If you need the active locale, sorted locale list, localized display names, and setter together, use [`useLocaleSelector`](/docs/react/v12/reference/hooks/use-locale-selector) or render [`<LocaleSelector>`](/docs/react/v12/reference/components/locale-selector).

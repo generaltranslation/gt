@@ -1,0 +1,109 @@
+---
+
+title: GTConfig
+description: TypeScript type representing the structure of gt.config.json shared across GT CLI and runtime packages. API reference for GTConfig.
+
+---
+
+Use `GTConfig` to type an imported `gt.config.json` file before spreading or passing it into [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt).
+
+## Overview [#overview]
+
+```ts title="src/i18n.ts"
+import { initializeGT, type GTConfig } from 'gt-node';
+import gtConfig from '../gt.config.json' with { type: 'json' };
+
+initializeGT({
+  ...(gtConfig as GTConfig),
+  timeZone: 'UTC',
+});
+```
+
+## Definition [#definition]
+
+```ts
+export type GTConfig = {
+  defaultLocale: string;
+  locales?: string[];
+  customMapping?: CustomMapping;
+  localeMatcher?: 'best fit' | 'lookup';
+  timeZone?: string;
+  localeRouting?: boolean;
+  projectId?: string;
+  apiKey?: string;
+  runtimeUrl?: string | null;
+  cacheUrl?: string | null;
+  cacheExpiryTime?: number;
+  modelProvider?: ModelProvider;
+  maxConcurrentRequests?: number;
+  maxBatchSize?: number;
+  batchInterval?: number;
+  renderSettings?: {
+    method: 'skeleton' | 'replace' | 'default';
+    timeout?: number;
+  };
+  loadTranslationsPath?: string;
+  loadDictionaryPath?: string;
+  description?: string;
+  files?: GTFilesConfig;
+};
+```
+
+## Properties [#properties]
+
+Only `defaultLocale` is required; all other fields are optional.
+
+| Property | Type | Description |
+| --- | --- | --- |
+| [`defaultLocale`](/docs/node/v12/reference/config#default-locale) | `string` | Required source and fallback locale for your project. |
+| [`locales`](/docs/node/v12/reference/config#locales) | `string[]` | Target locales translated by the CLI and supported at runtime. |
+| [`customMapping`](/docs/node/v12/reference/config#custom-mapping) | `CustomMapping` | Custom locale display names, property overrides, and locale aliases. |
+| [`localeMatcher`](/docs/node/v12/reference/config#locale-matcher) | `'best fit' \| 'lookup'` | Locale matching strategy (`'best fit'` by default). |
+| [`timeZone`](/docs/node/v12/reference/config#time-zone) | `string` | Default IANA time zone for [`date`](/docs/node/v12/reference/functions/date) and [`time`](/docs/node/v12/reference/functions/time). |
+| [`localeRouting`](/docs/node/v12/reference/config#locale-routing) | `boolean` | Framework locale path routing flag (ignored by `gt-node`). |
+| [`projectId`](/docs/node/v12/reference/config#project-id) | `string` | General Translation project ID. |
+| [`apiKey`](/docs/node/v12/reference/config#api-key) | `string` | API key (prefer setting `GT_API_KEY` in the environment instead of committing it to `gt.config.json`). |
+| [`runtimeUrl`](/docs/node/v12/reference/config#runtime-url) | `string \| null` | Custom runtime translation URL, or `null` / `''` to disable runtime translation. |
+| [`cacheUrl`](/docs/node/v12/reference/config#cache-url) | `string \| null` | Custom translation cache/CDN URL, or `null` to disable. |
+| [`cacheExpiryTime`](/docs/node/v12/reference/config#cache-expiry) | `number` | Server translation cache TTL in milliseconds. |
+| [`modelProvider`](/docs/node/v12/reference/config#model-provider) | `ModelProvider` | AI model provider override. |
+| `maxConcurrentRequests` | `number` | CLI/config-file maximum concurrent translation requests. |
+| `maxBatchSize` | `number` | CLI/config-file maximum translation requests per batch. |
+| `batchInterval` | `number` | CLI/config-file delay between batches in milliseconds. |
+| `renderSettings` | `{ method: 'skeleton' \| 'replace' \| 'default'; timeout?: number }` | UI framework loading render behavior (ignored by `gt-node`). |
+| `loadTranslationsPath` | `string` | Relative path to a custom loader file used by framework build plugins. |
+| `loadDictionaryPath` | `string` | Relative path to a custom dictionary loader file used by framework build plugins. |
+| `description` | `string` | Project description used as top-level translator context by the CLI. |
+| [`files`](/docs/node/v12/reference/config#files) | `GTFilesConfig` | File input/output configuration consumed by the `gt` CLI (for example, `files.gt.output`). |
+
+## Examples [#examples]
+
+### Sharing one `gt.config.json` between the `gt` CLI and `gt-node`
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["fr", "es", "de"],
+  "localeMatcher": "best fit",
+  "files": {
+    "gt": {
+      "output": "public/_gt/[locale].json"
+    }
+  }
+}
+```
+
+```ts title="src/i18n.ts"
+import { initializeGT, type GTConfig } from 'gt-node';
+import gtConfig from '../gt.config.json' with { type: 'json' };
+
+// Cast imported JSON so string fields like `localeMatcher` narrow to GTConfig unions
+const config = gtConfig as GTConfig;
+initializeGT(config);
+```
+
+## Other notes [#other-notes]
+
+- TypeScript infers imported JSON properties as wide `string` types rather than literal unions (`'best fit' | 'lookup'`). Assert `gtConfig as GTConfig` when passing an imported `gt.config.json` object into [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt).
+- `GTConfig` intentionally omits the JSON `dictionary` path field so a typed `GTConfig` remains directly assignable to [`InitializeGTParams`](/docs/node/v12/reference/types/initialize-gt-params).
+- Do not store `apiKey` in `gt.config.json`; set `GT_API_KEY` and `GT_PROJECT_ID` as environment variables instead.

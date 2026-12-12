@@ -1,0 +1,78 @@
+---
+
+title: Continuous translation
+description: How to automate translations in CI/CD pipelines with the General Translation CLI and Locadex.
+related:
+  links:
+    - /docs/cli/v12/guides/configuring
+    - /docs/cli/v12/guides/generating-translations
+    - /docs/cli/v12/guides/branching
+    - /docs/cli/v12/guides/managing-translations
+
+---
+
+Automate translation generation in your CI/CD pipeline so every pull request or deployment stays synchronized with your source code and content files.
+
+## Choose a workflow [#choose-workflow]
+
+Pick the pipeline pattern that matches your deployment process and review requirements:
+
+<Cards>
+  <Card
+    title="Running in CD"
+    description="Translate during your build step with resilient download fallback, caching, and optional CDN publishing."
+    href="/docs/cli/v12/guides/continuous-translation/running-in-cd"
+  />
+  <Card
+    title="Using GitHub Actions"
+    description="Use the official GitHub Action to translate and commit updated locale files on pushes or pull requests."
+    href="/docs/cli/v12/guides/continuous-translation/using-github-actions"
+  />
+  <Card
+    title="Staging in CI"
+    description="Run gt stage in CI to queue translations and download approved outputs later with gt download."
+    href="/docs/cli/v12/guides/continuous-translation/staging-in-ci"
+  />
+  <Card
+    title="Splitting CI stages"
+    description="Decouple upload, enqueue, and download across separate jobs or webhooks for standalone content files."
+    href="/docs/cli/v12/guides/continuous-translation/splitting-ci-stages"
+  />
+  <Card
+    title="Locadex"
+    description="Use the managed GitHub app to open translation pull requests automatically without maintaining CI scripts."
+    href="/docs/platform/locadex/quickstart"
+  />
+</Cards>
+
+## Prepare CI credentials [#ci-credentials]
+
+Unattended CI/CD runners cannot use an interactive `gt login` session. Configure two repository or pipeline secrets:
+
+- `GT_PROJECT_ID` — your project ID from the Dashboard.
+- `GT_API_KEY` — a scoped **project API key** created for CI.
+
+Create a project key with only the permissions your pipeline uses:
+
+```bash
+npx gt@samsara api-key create \
+  --project-id "$GT_PROJECT_ID" \
+  --name "ci-translations" \
+  --permission project:files:read project:files:write project:translations:enqueue project:context:write
+```
+
+Publishing to the CDN requires `project:files:write` and CDN delivery enabled for the project. (See [API keys](/docs/platform/dashboard/reference/api-keys#create-project-keys).)
+
+<Callout type="info">
+In non-TTY environments such as GitHub Actions, Vercel, and GitLab CI, the CLI automatically enables structured agent-friendly output (`GT_LOG_FORMAT=agent`) and skips interactive prompts. Never prefix `GT_API_KEY` with `NEXT_PUBLIC_` or `VITE_`.
+</Callout>
+
+## Decide where translations live [#storage-strategy]
+
+Before wiring up CI, decide how your build accesses translated files:
+
+- **Committed local files** — run `gt translate` in GitHub Actions (or locally) and commit `files.gt.output`, `gt-lock.json`, and `gt.config.json`. Your deployment build does not need `GT_API_KEY`.
+- **Build-time local files** — add the translation output directory (for example, `public/_gt/`) to `.gitignore` and run `gt translate` right before your production build command in CD.
+- **CDN delivery** — run `gt translate --publish` in CD so translations are served from the General Translation CDN without bundling every locale into your app build. (Not supported for `gt-vue`.)
+
+If you manage translations locally without the General Translation platform, run `npx gt@samsara generate --check` in CI instead to fail builds when template files drift from source code. (See [Generating translations](/docs/cli/v12/guides/generating-translations#check-drift).)

@@ -1,0 +1,229 @@
+---
+
+title: Branching Helpers (plural, ordinal, select, part, n)
+description: Build cardinal plurals, ordinal plurals, and string branch selections inside tagged-template messages with plural, ordinal, select, part, and n. API reference for branching helpers.
+related:
+  links:
+    - /docs/react/v12/reference/functions/formatting-helpers
+    - /docs/react/v12/reference/functions/t-function
+    - /docs/react/v12/reference/functions/msg
+    - /docs/react/v12/reference/lint-rules
+    - /docs/react/v12/reference/types/gt-options
+
+---
+
+Use `plural`, `ordinal`, `select`, `part`, and `n` inside `t` and `msg` tagged templates to express ICU MessageFormat branching with TypeScript checking — no hand-written ICU syntax strings required.
+
+*Available in `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native` (across browser, server, and RSC entries).*
+
+## Overview [#overview]
+
+| Helper | Purpose | Required branches |
+| --- | --- | --- |
+| [`plural`](#plural) | Cardinal pluralization (1 item, 2 items) using `Intl.PluralRules` | `other` (plus optional `zero`, `one`, `two`, `few`, `many`, and exact matches like `'=0'`) |
+| [`ordinal`](#ordinal) | Ordinal pluralization (1st, 2nd, 3rd, 4th) using ICU `selectordinal` | `other` (plus optional `zero`, `one`, `two`, `few`, `many`, and exact matches like `'=1'`) |
+| [`select`](#select) | Exact string branch selection (roles, statuses, genders) | Every member of a finite union, or `other` (required for open `string`) |
+| [`part`](#part) | Tagged template for branch text containing placeholders (`n`, variables, nested helpers) | N/A |
+| [`n`](#n) | Locale-formatted count symbol inside `plural()` / `ordinal()` `part` branches (equivalent to ICU `#`) | N/A |
+
+All branch values must be static string literals, ``part`...` `` tagged templates, or same-file `const` bindings holding them (enforced by [`static-branch`](/docs/react/v12/reference/lint-rules#static-branch)). Plain template literals containing `${...}` are rejected at both the type level and lint time — use ``part`...` `` instead.
+
+## `plural` [#plural]
+
+```ts
+import { plural, part, n } from 'gt-react';
+
+function plural(
+  value: number | bigint | { [name: string]: number | bigint },
+  branches: {
+    other: string | Part;
+    zero?: string | Part;
+    one?: string | Part;
+    two?: string | Part;
+    few?: string | Part;
+    many?: string | Part;
+    [exact: `=${number}`]: string | Part | undefined;
+  }
+): Placeholder;
+```
+
+Selects a cardinal plural branch for the active locale using `Intl.PluralRules` (`type: 'cardinal'`), returning an opaque [`Placeholder`](/docs/react/v12/reference/types/gt-options#placeholder) for use inside `t` or `msg` templates.
+
+### Parameters
+
+- `value` (`number | bigint | { [name: string]: number | bigint }`, **Required**): The count. Pass `{ count }` to give translators a named placeholder (`{count}`), or pass `count` directly for an anonymous positional placeholder. Object bindings must have exactly one key.
+- `branches` (**Required**): Branch map with a required `other` fallback, optional CLDR plural categories (`zero`, `one`, `two`, `few`, `many`), and optional exact decimal integer keys (`'=0'`, `'=1'`, `'=-1'`). Non-decimal exact keys such as `'=1.5'` are rejected by TypeScript. Exact keys match before plural categories.
+
+```tsx title="src/components/InboxCount.tsx"
+import { useGT, plural, part, n } from 'gt-react';
+
+export function InboxCount({ count }: { count: number }) {
+  const t = useGT();
+
+  return (
+    <p>
+      {t`${plural(
+        { count },
+        {
+          '=0': 'No unread messages',
+          one: '1 unread message',
+          other: part`${n} unread messages`,
+        }
+      )}`}
+    </p>
+  );
+}
+```
+
+## `ordinal` [#ordinal]
+
+```ts
+import { ordinal, part, n } from 'gt-react';
+
+function ordinal(
+  value: number | bigint | { [name: string]: number | bigint },
+  branches: {
+    other: string | Part;
+    zero?: string | Part;
+    one?: string | Part;
+    two?: string | Part;
+    few?: string | Part;
+    many?: string | Part;
+    [exact: `=${number}`]: string | Part | undefined;
+  }
+): Placeholder;
+```
+
+Works identically to `plural()`, but evaluates locale ordinal rules (`Intl.PluralRules` with `type: 'ordinal'`, equivalent to ICU `selectordinal`).
+
+```tsx title="src/components/RankBadge.tsx"
+import { useGT, ordinal, part, n } from 'gt-react';
+
+export function RankBadge({ place }: { place: number }) {
+  const t = useGT();
+
+  return (
+    <span>
+      {t`Finished ${ordinal(
+        { place },
+        {
+          one: part`${n}st`,
+          two: part`${n}nd`,
+          few: part`${n}rd`,
+          other: part`${n}th`,
+        }
+      )}`}
+    </span>
+  );
+}
+```
+
+## `select` [#select]
+
+```ts
+import { select, part } from 'gt-react';
+
+function select(
+  value: string | { [name: string]: string },
+  branches: Record<string, string | Part>
+): Placeholder;
+```
+
+Selects a branch by exact string match against `value`, returning a [`Placeholder`](/docs/react/v12/reference/types/gt-options#placeholder).
+
+### Parameters
+
+- `value` (`string | { [name: string]: string }`, **Required**): The selector string or single-key named binding (`{ role }`). Supports string literal unions, string enums, or open `string`.
+- `branches` (**Required**):
+  - For a **finite string union** or **string enum**, either cover every member exhaustively or include an `other` fallback. An exhaustive `select` may also include `other` to handle unexpected runtime data (for example, API responses).
+  - For an **open `string`** type, `other` is required.
+
+### Valid branch keys
+
+ICU MessageFormat forbids empty keys, whitespace, and ICU syntax punctuation (`-`, `.`, `/`, `:`, `{`, `}`, `#`, `=`, etc.) in `select` branch keys. Keys such as `'in-progress'` or `'v1.0'` fail TypeScript checking and throw at runtime. Normalize values to alphanumeric/underscore keys (such as `'in_progress'`) before passing them to `select()`, or handle them via `other`.
+
+```tsx title="src/components/OrderStatus.tsx"
+import { useGT, select, part } from 'gt-react';
+
+type Status = 'pending' | 'shipped' | 'delivered';
+
+export function OrderStatus({
+  status,
+  carrier,
+}: {
+  status: Status;
+  carrier: string;
+}) {
+  const t = useGT();
+
+  return (
+    <p>
+      {t`${select(
+        { status },
+        {
+          pending: 'Preparing your order',
+          shipped: part`Shipped via ${{ carrier }}`,
+          delivered: 'Delivered',
+        }
+      )}`}
+    </p>
+  );
+}
+```
+
+## `part` and `n` [#part-and-n]
+
+### `part` [#part]
+
+```ts
+import { part } from 'gt-react';
+
+function part(strings: TemplateStringsArray, ...holes: unknown[]): Part;
+```
+
+Creates a [`Part`](/docs/react/v12/reference/types/gt-options#part) fragment for branch text inside `plural()`, `ordinal()`, or `select()` whenever that branch needs variables, `n`, formatting helpers (`num`, `date`, `time`), or nested branching helpers.
+
+### `n` [#n]
+
+```ts
+import { n } from 'gt-react';
+
+declare const n: unique symbol; // Symbol.for('gt-i18n.plural-count')
+```
+
+Represents the locale-formatted count of the enclosing `plural()` or `ordinal()` branch (equivalent to ICU `#`).
+
+- Only valid inside `part` branches of `plural()` and `ordinal()`.
+- Rejected by TypeScript inside `select()` branches (where ICU `#` does not refer to a plural count — use [`num({ count })`](/docs/react/v12/reference/functions/formatting-helpers#num) instead) and at the top level of `t` or `msg` templates.
+
+```tsx title="src/components/FolderSummary.tsx"
+import { useGT, select, plural, part, n } from 'gt-react';
+
+export function FolderSummary({
+  kind,
+  count,
+}: {
+  kind: 'inbox' | 'trash';
+  count: number;
+}) {
+  const t = useGT();
+
+  return (
+    <p>
+      {t`${select(
+        { kind },
+        {
+          inbox: part`${plural(
+            { count },
+            { one: '1 message in inbox', other: part`${n} messages in inbox` }
+          )}`,
+          trash: part`${plural(
+            { count },
+            { one: '1 item in trash', other: part`${n} items in trash` }
+          )}`,
+        }
+      )}`}
+    </p>
+  );
+}
+```

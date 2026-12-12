@@ -2,6 +2,7 @@
   "title": "Sanity",
   "description": "Translate Sanity documents from inside Sanity Studio with the gt-sanity plugin.",
   "pages": [
-    "./v11"
+    "./v11",
+    "./v12"
   ]
 }

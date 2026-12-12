@@ -1,0 +1,232 @@
+---
+
+title: API client
+description: Create a typed HTTP client for the General Translation API with retries, compression, and timeouts. API reference for createApiClient.
+
+---
+
+Import the lower-level TypeScript API client from `generaltranslation/api` (or directly from the standalone `@generaltranslation/api` package) when you need endpoint-level control over HTTP requests, headers, responses, and pagination. It wraps a retrying, gzip-compressing, timeout-bounded Fetch transport around generated endpoint helpers for the public `2026-10-08.v1` contract.
+
+Use the high-level [`GeneralTranslation`](/docs/platform/core/v12/reference/gt-class/constructor) client (from `generaltranslation`) or [`GTRuntime`](/docs/platform/core/v12/reference/runtime) (from `generaltranslation/runtime`) when you want higher-level workflows such as automatic file encoding, large-file presigned uploads, locale alias mapping, or runtime translation batching. Use `generaltranslation/api` when you want direct access to every public endpoint, raw HTTP responses, or custom orchestration. (See the [Core quickstart](/docs/platform/core/v12/quickstart) and the [OpenAPI overview](/docs/platform/openapi/overview)).
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install generaltranslation@samsara
+    ```
+  </Tab>
+  <Tab value="yarn">
+    ```bash
+    yarn add generaltranslation@samsara
+    ```
+  </Tab>
+  <Tab value="bun">
+    ```bash
+    bun add generaltranslation@samsara
+    ```
+  </Tab>
+  <Tab value="pnpm">
+    ```bash
+    pnpm add generaltranslation@samsara
+    ```
+  </Tab>
+</Tabs>
+
+You can also install `@generaltranslation/api@samsara` on its own if you do not need the rest of `generaltranslation`. `generaltranslation/api` re-exports the entire `@generaltranslation/api` surface.
+
+## Overview [#overview]
+
+| Export | Description |
+| --- | --- |
+| [`createApiClient`](#create-client) | Create an authenticated, retrying, compressing API client. |
+| [`ApiClientConfig`](#client-config) | Configure credentials, base URL, compression, retries, and timeouts. |
+| [`API_VERSION`](#api-version) | Default API contract version sent in `gt-api-version` (`2026-10-08.v1`). |
+| [`DEFAULT_TIMEOUT_MS`](#timeoutms) | Default per-attempt timeout in milliseconds (`60000`). |
+| [`RetryPolicy`](#retrypolicy) | Retry delay strategy (`'exponential' \| 'linear' \| 'none'`). |
+| [`Client`](#client-type) | Low-level client interface passed to generated endpoint helpers. |
+| [`Options` and `RequestResult`](#options-and-requestresult) | Call options and discriminated response types for endpoint helpers. |
+
+Related SDK surfaces live on dedicated pages:
+
+- [API endpoints and pagination](/docs/platform/core/v12/reference/api/endpoints) for all 56 public generated endpoint helpers and [`paginate`](/docs/platform/core/v12/reference/api/endpoints#pagination).
+- [Jobs, transfers, and batching](/docs/platform/core/v12/reference/api/helpers) for [`awaitJobs`](/docs/platform/core/v12/reference/api/helpers#await-jobs), [`queryJobsInBatches`](/docs/platform/core/v12/reference/api/helpers#query-jobs-in-batches), [`putFileUpload`](/docs/platform/core/v12/reference/api/helpers#put-file-upload), [`fetchFileDownload`](/docs/platform/core/v12/reference/api/helpers#fetch-file-download), and [`processBatches`](/docs/platform/core/v12/reference/api/helpers#batch-processing).
+- [API errors and generated types](/docs/platform/core/v12/reference/api/errors-and-types) for [`ApiError`](/docs/platform/core/v12/reference/api/errors-and-types#api-error), [`isTransientApiError`](/docs/platform/core/v12/reference/api/errors-and-types#is-transient-api-error), and public schema types.
+- [OpenAPI specification export](/docs/platform/core/v12/reference/openapi) for loading the bundled `openapi.json` document offline.
+
+## `createApiClient` [#create-client]
+
+**Signature** `(config: ApiClientConfig) => Client`
+
+Creates a [`Client`](#client-type) configured with your API key, base URL, gzip request compression, per-attempt timeout, and retry behavior. The client attaches `gt-api-version: 2026-10-08.v1` and, when `apiKey` is provided, `Authorization: Bearer <apiKey>` to every request. It does not read environment variables automatically.
+
+```ts title="src/api-client.ts"
+import {
+  API_VERSION,
+  createApiClient,
+  getProject,
+} from 'generaltranslation/api';
+
+const projectId = process.env.GT_PROJECT_ID!;
+const client = createApiClient({
+  apiKey: process.env.GT_API_KEY,
+  baseUrl: 'https://api.gtx.dev',
+});
+
+const result = await getProject({
+  client,
+  path: { projectId },
+  headers: { 'gt-api-version': API_VERSION },
+});
+
+if (result.error) {
+  throw new Error(`Could not load project: ${JSON.stringify(result.error)}`);
+}
+
+console.log(result.data.id, result.data.name, result.data.defaultLocale);
+```
+
+Keep API keys on the server or in CI; never embed them in deployed browser or mobile bundles. (See [API keys](/docs/platform/dashboard/reference/api-keys) for project keys with prefix `gtx-api-` and Organization keys with prefix `gtx-org-`).
+
+## `ApiClientConfig` [#client-config]
+
+**Type** object · **Required** input to [`createApiClient`](#create-client)
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `baseUrl` | API origin without a trailing slash, such as `https://api.gtx.dev`. | `string` | No | — |
+| `apiKey` | Project (`gtx-api-`) or Organization (`gtx-org-`) API key sent as `Authorization: Bearer <apiKey>`. | `string` | Yes | — |
+| `compression` | Gzip request bodies of 32 KiB or more. | `boolean` | Yes | `true` |
+| `fetch` | Custom Fetch API implementation. | `typeof fetch` | Yes | `globalThis.fetch` |
+| `retryPolicy` | Retry delay strategy for eligible requests. | [`RetryPolicy`](#retrypolicy) | Yes | `'exponential'` |
+| `timeoutMs` | Per-attempt request timeout in milliseconds. | `number` | Yes | [`DEFAULT_TIMEOUT_MS`](#timeoutms) (`60000`) |
+
+### `baseUrl`
+
+**Type** `string` · **Required**
+
+API origin for all requests. Use `https://api.gtx.dev` for the hosted General Translation API.
+
+### `apiKey`
+
+**Type** `string` · **Optional**
+
+API key sent in the `Authorization: Bearer <apiKey>` header. Project keys (`gtx-api-`) access one project; Organization keys (`gtx-org-`) access projects and resources in one Organization, subject to their granted permissions. (See [Authentication](/docs/platform/openapi/overview#authentication)).
+
+### `compression`
+
+**Type** `boolean` · **Optional** · **Default** `true`
+
+When enabled and `globalThis.CompressionStream` is available, request bodies of at least 32 KiB (32,768 bytes) that do not already declare `Content-Encoding` are gzip-compressed automatically with `Content-Encoding: gzip`. If the server responds with `415` or with `400` and error code `invalid_content_encoding`, the client resends the uncompressed body once. Set `compression: false` when a custom `fetch` or proxy needs to inspect plain JSON request bodies.
+
+### `fetch`
+
+**Type** `typeof fetch` · **Optional** · **Default** `globalThis.fetch`
+
+Custom Fetch implementation wrapped by the client's timeout, retry, and compression layers. Use it for instrumentation, unit tests, or runtimes that inject a custom fetch function. Implementations must honor the `AbortSignal` passed on `init.signal` and `request.signal`.
+
+### `retryPolicy`
+
+**Type** `'exponential' | 'linear' | 'none'` · **Optional** · **Default** `'exponential'`
+
+Controls automatic transport retries (up to 3 retries after the initial attempt):
+
+- **Idempotent requests (`GET`, `HEAD`, `OPTIONS`, `PUT`, `DELETE`)** and the read-only query routes (`POST /v2/projects/{projectId}/files/query` and `POST /v2/projects/{projectId}/files/content/query`) retry network errors, `5xx` responses, and `429` responses.
+- **All other `POST` and `PATCH` requests** retry `429` responses only. They never retry network errors or `5xx` responses.
+- **Delays:** for `429` responses, the wait comes from `Retry-After` (seconds or HTTP-date), then `RateLimit-Reset` (seconds), then a 60-second fallback. For other retryable failures, `'exponential'` waits `500`, `1000`, and `2000` ms, and `'linear'` waits `500`, `1000`, and `1500` ms.
+- **Abort handling:** retry delays listen to the caller's `AbortSignal` and stop waiting immediately on abort. If a response was already received before abort, that response is returned so the caller can distinguish a `429` from its own timeout; otherwise the signal's abort reason is thrown.
+- Set `retryPolicy: 'none'` to disable all transport retries.
+
+### `timeoutMs`
+
+**Type** `number` · **Optional** · **Default** `DEFAULT_TIMEOUT_MS` (`60000`)
+
+Timeout in milliseconds applied to each individual attempt inside the retry loop. It is not a whole-operation deadline across retries. Values above `2**31 - 1` ms are clamped to the maximum `setTimeout` delay. When an attempt times out, it aborts with `Error('Request timed out after <timeoutMs>ms')`.
+
+<Callout type="info">
+  **Changed in v12:** `ApiClientConfig` removed `apiVersion` and `projectId`, added `compression`, and changed `timeoutMs` from `number | false` to `number`. Every project-scoped v2 route now takes `projectId` in `path`, and the client always defaults `gt-api-version` to `API_VERSION` (`2026-10-08.v1`). Retry delays are now abort-aware, and read-only file query `POST` routes retry alongside idempotent methods.
+</Callout>
+
+## `API_VERSION` [#api-version]
+
+**Type** `'2026-10-08.v1'` (satisfies [`ApiVersion`](/docs/platform/core/v12/reference/api/errors-and-types#api-version-type))
+
+The contract version sent by default in the `gt-api-version` header on every request made by [`createApiClient`](#create-client). Pass `headers: { 'gt-api-version': API_VERSION }` to generated operations whose TypeScript input requires the header explicitly. (See [Required version header](/docs/platform/core/v12/reference/api/endpoints#version-header)).
+
+## `Client`, `Options`, and `RequestResult` [#client-type]
+
+### `Client`
+
+**Type** object returned by [`createApiClient`](#create-client)
+
+```ts title="client-interface.d.ts"
+export type Client = {
+  delete: MethodFn;
+  get: MethodFn;
+  patch: MethodFn;
+  post: MethodFn;
+  put: MethodFn;
+  request: RequestFn;
+  send: (options: Omit<RequestOptions, 'throwOnError'>) => Promise<Response>;
+};
+```
+
+Pass the `Client` instance as the `client` property of any generated endpoint helper, or call `client.get`, `client.post`, `client.patch`, `client.put`, `client.delete`, `client.request`, or `client.send` directly for custom paths. `client.send` resolves to the raw Fetch `Response` with an unread body regardless of HTTP status and rejects only when no response arrives.
+
+JSON serialization on `Client` converts `bigint` values to decimal strings and defaults `Content-Type` to `application/json` whenever a request body is present. Setting a per-call header value to `null` removes that header from the client defaults.
+
+### `Options` and `RequestResult`
+
+Every generated endpoint helper accepts one `Options<TData, ThrowOnError>` object and returns a `RequestResult<TResponses, TErrors, ThrowOnError>`.
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `client` | Client returned by [`createApiClient`](#create-client). | [`Client`](#client-type) | No | — |
+| `body` | Typed request body for endpoints that accept a payload. | Endpoint-specific | Varies | — |
+| `path` | Typed path parameters such as `{ projectId }`. | Endpoint-specific | Varies | — |
+| `query` | Typed query parameters such as `{ limit, cursor }`. | Endpoint-specific | Varies | — |
+| `headers` | Per-call headers merged over client defaults. Required on canonical operations that mandate `gt-api-version`. | Endpoint-specific \| `HeadersInit` | Varies | — |
+| `throwOnError` | Throw [`ApiError`](/docs/platform/core/v12/reference/api/errors-and-types#api-error) on non-2xx responses instead of returning `{ error }`. | `boolean` | Yes | `false` |
+| `signal` | Cancel the request and any retry wait with an `AbortSignal`. | `AbortSignal \| null` | Yes | — |
+
+Return behavior depends on `throwOnError`:
+
+- **`throwOnError: false` (default):** resolves to `{ data, error: undefined, request, response }` on a 2xx response, or `{ data: undefined, error, request?, response? }` on an HTTP error, network error, timeout, or abort. An empty failed body becomes `{}` so `result.error` is always truthy.
+- **`throwOnError: true`:** resolves to `{ data, request, response }` on a 2xx response, throws [`ApiError`](/docs/platform/core/v12/reference/api/errors-and-types#api-error) on a non-2xx HTTP response, and rethrows the underlying network, timeout, or abort error when no response arrives.
+
+```ts title="src/throw-on-error.ts"
+import {
+  API_VERSION,
+  ApiError,
+  createApiClient,
+  getProject,
+} from 'generaltranslation/api';
+
+const client = createApiClient({
+  apiKey: process.env.GT_API_KEY,
+  baseUrl: 'https://api.gtx.dev',
+});
+
+try {
+  const { data } = await getProject({
+    client,
+    path: { projectId: process.env.GT_PROJECT_ID! },
+    headers: { 'gt-api-version': API_VERSION },
+    throwOnError: true,
+  });
+  console.log(`Loaded project ${data.name}`);
+} catch (error) {
+  if (error instanceof ApiError) {
+    console.error(`API error ${error.status} (${error.code ?? 'unknown'}): ${error.message}`);
+  } else {
+    throw error;
+  }
+}
+```
+
+## Choosing between `generaltranslation/api` and `GeneralTranslation` [#choosing-client]
+
+| Need | Use |
+| --- | --- |
+| Direct calls to any of the 56 public HTTP operations, custom `fetch`, raw `Response` access, or `throwOnError: false` handling | `createApiClient` and endpoint helpers from `generaltranslation/api` |
+| Project file pipelines with automatic UTF-8/base64 handling, automatic presigned uploads over 4MB, and locale alias resolution | `new GeneralTranslation({ apiKey, projectId, localeConfig })` (`ProjectHandle`) or `new GeneralTranslation({ apiKey })` (`GTAccount`) from `generaltranslation` |
+| Browser or server runtime string/content translation with minimal bundle size and no file-management code | `new GTRuntime({ apiKey, projectId, localeConfig })` from `generaltranslation/runtime` |

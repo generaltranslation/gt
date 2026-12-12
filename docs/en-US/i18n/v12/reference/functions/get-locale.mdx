@@ -1,0 +1,70 @@
+---
+
+title: getLocale
+description: Read the currently active locale code synchronously after initializeGT has run. API reference for getLocale.
+
+---
+
+Returns the currently active locale code for the `gt-i18n` runtime.
+
+## Overview [#overview]
+
+Call `getLocale()` anywhere after [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt) resolves to inspect which locale [`t`](/docs/i18n/v12/reference/functions/t) and [`m`](/docs/i18n/v12/reference/functions/m) currently render in.
+
+```ts title="src/current-locale.ts"
+import { getLocale, initializeGT, setLocale } from 'gt-i18n';
+
+await initializeGT({
+  defaultLocale: 'en-US',
+  locales: ['en-US', 'fr-FR'],
+});
+
+console.log(getLocale()); // "en-US"
+
+await setLocale('fr-FR');
+console.log(getLocale()); // "fr-FR"
+```
+
+Signature:
+
+```ts
+declare function getLocale(): string;
+```
+
+## How it works [#how-it-works]
+
+- **Synchronous read:** returns the resolved locale code currently stored by `gt-i18n`.
+- **Updated after catalog load:** when [`setLocale`](/docs/i18n/v12/reference/functions/set-locale) is called, `getLocale()` continues returning the previous locale until the new locale's translations finish loading and `setLocale()` switches the active locale.
+- **Returns configured alias when matched:** if you configured custom locale keys in [`customMapping`](/docs/i18n/v12/reference/config#custom-mapping), `getLocale()` returns the matched configured locale string. Use [`resolveCanonicalLocale`](/docs/i18n/v12/reference/functions/resolve-canonical-locale) to convert a custom alias to its canonical BCP 47 code.
+
+## Parameters [#parameters]
+
+`getLocale()` takes no parameters.
+
+## Returns [#returns]
+
+**Type** `string`
+
+The currently active locale code (for example, `'en-US'` or `'fr-FR'`).
+
+## Examples [#examples]
+
+### Syncing HTML `lang` attribute
+
+```ts title="src/dom-lang.ts"
+import { getLocale, onLocaleChange, resolveCanonicalLocale } from 'gt-i18n';
+
+export function syncDocumentLang(): () => void {
+  const apply = (locale: string) => {
+    document.documentElement.lang = resolveCanonicalLocale(locale);
+  };
+
+  apply(getLocale());
+  return onLocaleChange(apply);
+}
+```
+
+## Errors and edge cases [#errors]
+
+- **Called before initialization:** throws an error if called before [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt) has been invoked.
+- **Not request-scoped:** `gt-i18n` stores a single active locale per runtime instance. For multi-user servers handling concurrent requests in different locales, use `gt-node` ([Node.js quickstart](/docs/node/v12/quickstart)).

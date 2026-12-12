@@ -1,0 +1,99 @@
+---
+
+title: getJob
+description: Read the current status, subject, and error details of a single project job. API reference for getJob.
+
+---
+
+Fetches the status of one file translation or context generation job by ID. Available on [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle).
+
+<Callout type="info">
+  **Changed in v12:** `getJob()` and [`queryJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-jobs) replace v11 `checkJobStatus()`.
+</Callout>
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`jobId`](#parameters) | Job ID returned when the job was queued. | `string` | No | — |
+| [`options`](#parameters) | Request timeout in milliseconds. | `{ timeout?: number }` | Yes | `{}` |
+
+## Overview [#overview]
+
+Call `getJob()` with an API key that holds **Files > Read** (`project:files:read`).
+
+```text title="Signature"
+getJob(
+  jobId: string,
+  options?: { timeout?: number }
+): Promise<GetJobResponse>
+```
+
+To inspect multiple jobs in one call (or handle missing IDs without throwing `404`), use [`queryJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-jobs). To poll until completion, use [`awaitJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/await-jobs).
+
+## How it works [#how-it-works]
+
+- **Status lifecycle.** A job starts as `'queued'`, moves to `'processing'` (including while waiting to retry a transient internal failure), and ends in either `'completed'` or `'failed'`.
+- **Missing job.** Throws an `ApiError` with HTTP `404` (`not_found`) if the job ID does not exist in this project.
+- **Locale restoration.** For `file_translation` jobs, `subject.locale` is restored through `localeConfig`.
+- **Automatic retries.** Because `getJob()` issues a `GET` request, transient `5xx`, `429`, and network errors are retried up to 3 times with exponential backoff.
+
+## Parameters [#parameters]
+
+### `jobId`
+
+**Type** `string` · **Required**
+
+Identifier of the job returned by [`translateFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-files) or [`generateProjectContext`](/docs/platform/core/v12/reference/gt-class-methods/translation/generate-project-context).
+
+### `options`
+
+**Type** `{ timeout?: number }` · **Optional** · **Default** `{}`
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `timeout` | Request timeout in milliseconds. | `number` | Yes | `60000` |
+
+## Returns [#returns]
+
+**Type** `Promise<GetJobResponse>`
+
+```ts
+type GetJobResponse = {
+  id: string;
+  status: 'queued' | 'processing' | 'completed' | 'failed';
+  subject:
+    | {
+        type: 'file_translation';
+        branchId: string;
+        fileId: string;
+        versionId: string;
+        locale: string;
+      }
+    | { type: 'context_generation' }
+    | { type: 'search_index' };
+  error: string | null;
+};
+```
+
+`error` is a failure message when `status` is `'failed'`, and `null` otherwise.
+
+## Examples [#examples]
+
+```ts title="src/get-job.ts"
+import { GeneralTranslation } from 'generaltranslation';
+
+const project = new GeneralTranslation({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+});
+
+const job = await project.getJob('job_123');
+console.log(job.id, job.status, job.subject);
+
+if (job.status === 'failed') {
+  console.error(`Job failed: ${job.error}`);
+}
+```
+
+## Other notes [#other-notes]
+
+- Errors include HTTP `400`, `401` (unauthenticated), `403` (missing `project:files:read`), `404` (job not found), `429` (rate limited), and `500`.

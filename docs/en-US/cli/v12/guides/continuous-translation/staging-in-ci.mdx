@@ -1,0 +1,98 @@
+---
+
+title: Staging in CI
+description: How to separate translation generation from deployment using gt stage and gt download in CI pipelines.
+related:
+  links:
+    - /docs/cli/v12/guides/continuous-translation
+    - /docs/cli/v12/guides/continuous-translation/running-in-cd
+    - /docs/cli/v12/guides/continuous-translation/splitting-ci-stages
+    - /docs/cli/v12/guides/managing-translations
+
+---
+
+Use `gt stage` and `gt download` when you want to queue translation work early in CI without blocking a build job, or when translations must pass human review before deployment.
+
+## How staging works [#how-staging-works]
+
+Running `gt stage` scans your inline source files and configured standalone files, uploads new or modified source content, enqueues translation jobs, and exits immediately without waiting for completion.
+
+`gt stage` updates two files:
+
+- `gt.config.json` — sets `"stageTranslations": true`.
+- `gt-lock.json` — records staged file versions so a later `gt download` knows exactly which translations to fetch.
+
+While `stageTranslations` is `true`, `gt download` (and `gt translate`) only downloads versions recorded as staged in `gt-lock.json`. If a translation is still processing or waiting for review approval, `gt download` skips the incomplete locale and keeps the staged entry in `gt-lock.json` until every configured locale finishes.
+
+<Callout type="warn">
+If you are upgrading an existing v11 inline project, run `npx gt@samsara migrate` **before** your first v12 `gt stage` run so existing translations carry over instead of being retranslated. (See [`gt migrate`](/docs/cli/v12/reference/commands/migrate).)
+</Callout>
+
+## Stage and download in separate CI jobs [#separate-jobs]
+
+Pass `gt-lock.json` and `gt.config.json` as a build artifact between a staging job and a later build or deployment job so CI runners do not sit idle while translations process:
+
+```yaml title=".github/workflows/staged-translations.yml"
+name: Staged translations
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    env:
+      GT_API_KEY: ${{ secrets.GT_API_KEY }}
+      GT_PROJECT_ID: ${{ secrets.GT_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx gt@samsara stage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gt-staged-state
+          path: |
+            gt.config.json
+            gt-lock.json
+
+  build:
+    needs: stage
+    runs-on: ubuntu-latest
+    env:
+      GT_API_KEY: ${{ secrets.GT_API_KEY }}
+      GT_PROJECT_ID: ${{ secrets.GT_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: gt-staged-state
+      - run: npx gt@samsara download --timeout 300
+      - run: npm run build
+```
+
+When `gt download` cannot finish downloading every staged locale within `--timeout <seconds>`, it exits with code `1`. Re-run the download job later (or trigger it from a [webhook](/docs/platform/dashboard/reference/webhooks)) once jobs complete.
+
+## Gate downloads behind human review [#review-gating]
+
+On the **Enterprise** plan, combine `gt stage` with `requiresReview` so unapproved translations are never downloaded into a release build:
+
+1. In the Dashboard, open **Project > Settings** and turn off **Auto approve translations**. (See [Project settings](/docs/platform/dashboard/reference/project-settings#review).)
+2. Enable `requiresReview` in `gt.config.json` (globally, per file type, or on specific `<T requiresReview>` / `t({ requiresReview: true })` messages).
+3. Run `npx gt@samsara stage` on pull requests or pushes to `main`.
+4. After reviewers approve translations in the Dashboard, run `npx gt@samsara download` in your release pipeline to fetch only approved translations.
+
+(See [Gate translations for human review](/docs/cli/v12/guides/managing-translations#review-gating).)
+
+## Troubleshoot staged downloads [#troubleshoot]
+
+- **Nothing downloaded**: check that `gt-lock.json` from the `gt stage` run is present in the job workspace. Without the staged entries in `gt-lock.json`, `gt download` has no versions to fetch when `stageTranslations` is `true`.
+- **Unapproved translations skipped**: when `requiresReview` is active and **Auto approve translations** is disabled, `gt download` intentionally skips unapproved items until they are approved in the Dashboard.
+- **Forcing fresh local writes**: pass `--force-download` to overwrite local translation files even if `gt-lock.json` already lists a version as downloaded.

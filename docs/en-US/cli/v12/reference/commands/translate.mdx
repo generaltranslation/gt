@@ -1,0 +1,125 @@
+---
+
+title: gt translate
+description: Translate a project through the General Translation API. API reference for the gt translate command.
+
+---
+
+Translates your project through the General Translation API. It reads `gt.config.json` to find configured content files, scans your source code for inline content when a framework or inline library is installed, includes your dictionary, and writes translations to local files, the CDN, or both.
+
+<Callout type="warn">
+  If you are upgrading an existing v11 inline project (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, or `gt-i18n`), run [`gt migrate`](/docs/cli/v12/reference/commands/migrate) **before** running `gt translate` so existing translations carry over to v12 hashes instead of being retranslated.
+</Callout>
+
+`gt translate` runs staging and downloading in a single step. To split those steps across CI jobs or human-review gates, use [`gt stage`](/docs/cli/v12/reference/commands/stage), [`gt upload`](/docs/cli/v12/reference/commands/upload), [`gt enqueue`](/docs/cli/v12/reference/commands/enqueue), and [`gt download`](/docs/cli/v12/reference/commands/download). Lottie animations must use the split flow (`gt stage` followed by `gt download`) because layout processing is asynchronous.
+
+*Note: Requires a project ID (`GT_PROJECT_ID`, `--project-id`, or `gt.config.json`) and either a saved [`gt login`](/docs/cli/v12/reference/commands/login) session or an explicit API key with file, translation-enqueue, and context write permissions (`project:files:read`, `project:files:write`, `project:translations:enqueue`, `project:context:write`). A runtime key with only `project:translations:generate` is not sufficient.*
+
+## Overview [#overview]
+
+```bash
+npx gt translate [options]
+```
+
+Run `gt translate` locally or in CI before a production build. It translates content through the General Translation API; where those translations are stored (`local` files in your repo or published to the CDN with `--publish`) is configured separately in `gt.config.json` and via flags. If you handle translations yourself instead of calling the General Translation API, use [`gt generate`](/docs/cli/v12/reference/commands/generate).
+
+## How it works [#how-it-works]
+
+1. Reads `gt.config.json` to resolve the default locale, target locales, configured content files, and output paths.
+2. When an inline library is detected (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, `gt-i18n`, `gt-vue`, `gt-svelte`, `gt-flask`, or `gt-fastapi`), scans source globs for inline content—such as `<T>` components and tagged-template `t` messages in React-family, `gt-node`, and `gt-i18n` apps, Vue templates and `t()` calls, Svelte components and modules, or Python sources—and collects any configured dictionary file.
+3. Auto-detects supported third-party i18n libraries from `package.json` (`next-intl`, `i18next`, `react-i18next`, `next-i18next`, `i18next-icu`) and translates their JSON files while preserving library syntax.
+4. When `includeSourceCodeContext` is enabled on JSON files, collects Paraglide JS message context before reading those files.
+5. Stages collected sources with [`gt stage`](/docs/cli/v12/reference/commands/stage): uploads new or changed source files, optionally syncs local translation edits when `--save-local` or `options.saveLocal: true` is set, and enqueues translation jobs. If `.lottie` files are configured and `stageTranslations` is `false`, `gt translate` exits before uploading or enqueuing and directs you to `gt stage` and `gt download`.
+6. Waits for completion (up to `--timeout` seconds) and downloads finished translations via [`gt download`](/docs/cli/v12/reference/commands/download), writing local files and publishing to the CDN when `--publish` or `publish: true` is configured.
+
+When `stageTranslations: true` is set in `gt.config.json`, `gt translate` skips uploading and enqueuing and only downloads previously staged translations.
+
+*Upload size behavior:* A source file is uploaded inline when its decoded content is at most 20 MB (20,000,000 bytes) and the request's inline payload stays within 90 MiB. Larger files are uploaded to storage and referenced by upload ID. Non-media files larger than 150 MB are rejected.
+
+## Flags [#flags]
+
+The [global options](/docs/cli/v12/reference/global-options) also apply.
+
+### Core and workflow flags
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `--api-key <key>` | Explicit API key override. | `string` | Yes | `GT_API_KEY`, otherwise saved login |
+| `--project-id <id>` | Target project ID. | `string` | Yes | Config or `GT_PROJECT_ID` |
+| `--version-id <id>` | Accepted by the parser but has no effect; version IDs are content hashes computed per file. | `string` | Yes | — |
+| `-c, --config <path>` | Path to `gt.config.json`. | `string` | Yes | `gt.config.json` |
+| `--default-locale <locale>` | Source locale (e.g., `en`). | `string` | Yes | Configured default locale, or `en` |
+| `--locales <locales...>` | Extra target locales appended to configured locales. | `string[]` | Yes | — |
+| `--timeout <seconds>` | Translation wait timeout in seconds. | `number` | Yes | `900` |
+| `--dry-run` | With `stageTranslations` off, collect files without uploading or queuing work. With `stageTranslations` on, downloads still run. | `boolean` | Yes | `false` |
+| `--force` | Request fresh translations (bypassing cached translations) when staging is off. When staging is on, re-download existing translations. | `boolean` | Yes | `false` |
+| `--force-download` | Re-download and overwrite local files, bypassing `gt-lock.json` checks. | `boolean` | Yes | `false` |
+| `--save-local`, `--no-save-local` | Enable or disable syncing local translation edits before enqueuing. Overrides `options.saveLocal` in `gt.config.json`. | `boolean` | Yes | `false` |
+| `--publish` | Publish translations to the CDN. | `boolean` | Yes | `false` |
+| `--omit-config-ids` | Do not write `_versionId` or `_branchId` to `gt.config.json`. | `boolean` | Yes | — |
+| `--enable-branching` | Enable branch-based translation tracking. | `boolean` | Yes | — |
+| `--branch <branch>` | Custom branch name instead of git detection. Implies `--enable-branching`. | `string` | Yes | — |
+| `--disable-branch-detection` | Use only the specified branch without relationship detection. | `boolean` | Yes | `false` |
+| `--remote-name <name>` | Git remote used for branch detection. | `string` | Yes | `origin` |
+| `--tag [value]` | Tag this translation run (auto-resolves from git commit hash when omitted). | `string \| boolean` | Yes | — |
+| `-m, --message <message>` | Message attached to the translation tag. | `string` | Yes | — |
+
+### Source scanning flags
+
+Registered only when an inline library is detected (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, `gt-i18n`, `gt-vue`, `gt-svelte`, `gt-flask`, or `gt-fastapi`). Not registered in base file-only projects.
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `--src <paths...>` | Space-separated glob patterns for application source code. | `string[]` | Yes | Framework-specific defaults |
+| `--dictionary <path>` | Path to the dictionary file. | `string` | Yes | Auto-detected `dictionary.[json\|ts\|js]` in `./src` or `./` |
+| `--tsconfig <path>` | Path to a custom `tsconfig.json` or `jsconfig.json` file. | `string` | Yes | Auto-detected (`./tsconfig.json`, then `./jsconfig.json`) |
+| `--ignore-errors` | Ignore errors encountered while scanning for inline content. | `boolean` | Yes | `false` |
+
+Default `--src` globs vary by detected library:
+
+- **React-family, `gt-node`, and `gt-i18n`:** `'src/**/*.{js,jsx,ts,tsx}'`, `'app/**/*.{js,jsx,ts,tsx}'`, `'pages/**/*.{js,jsx,ts,tsx}'`, `'components/**/*.{js,jsx,ts,tsx}'`.
+- **`gt-vue`:** `'*.vue'`, `'src/**/*.{vue,js,jsx,mjs,cjs,ts,tsx,mts,cts}'`, `'app/**/*.{vue,js,jsx,mjs,cjs,ts,tsx,mts,cts}'`, `'pages/**/*.{vue,js,jsx,mjs,cjs,ts,tsx,mts,cts}'`, `'components/**/*.{vue,js,jsx,mjs,cjs,ts,tsx,mts,cts}'`, and conventional Vue/Nuxt folders (`composables`, `layers`, `layouts`, `middleware`, `modules`, `plugins`, `server`, `shared`, `stores`, `utils`, `views`).
+- **`gt-svelte`:** `.svelte` files (`src/**/*.svelte`, `app/**/*.svelte`, `components/**/*.svelte`) and JavaScript/TypeScript modules in `src`.
+- **Python (`gt-flask`, `gt-fastapi`):** `**/*.py` excluding `venv/**`, `.venv/**`, `__pycache__/**`, `**/migrations/**`, `**/tests/**`, `**/test_*.py`, and `**/*_test.py`.
+
+### Experimental flags
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `--experimental-extraction-cache` | Save extraction results in `gt-lock.json` and rescan only changed source files and their dependents. | `boolean` | Yes | `false` |
+| `--experimental-localize-static-urls` | Localize static URLs in translated `md` and `mdx` files. | `boolean` | Yes | `false` |
+| `--experimental-hide-default-locale` | Omit the default locale prefix from localized paths when localizing static URLs. | `boolean` | Yes | `false` |
+| `--experimental-flatten-json-files` | Flatten multiple JSON translation files into a single file. | `boolean` | Yes | `false` |
+| `--experimental-localize-static-imports` | Localize static imports in translated `md` and `mdx` files. | `boolean` | Yes | `false` |
+| `--experimental-localize-relative-assets` | Rewrite relative image asset URLs in translated `md` and `mdx` files to valid paths. | `boolean` | Yes | `false` |
+| `--experimental-clear-locale-dirs` | Clear target locale directories before downloading new translations. | `boolean` | Yes | `false` |
+
+## Example [#example]
+
+```bash
+# Translate the configured project using saved login or GT_API_KEY
+npx gt translate
+
+# Preview collected files without uploading or queuing jobs
+npx gt translate --dry-run
+
+# Save translations locally and publish them to the CDN
+npx gt translate --publish
+
+# Tag the run for tracking in the Dashboard
+npx gt translate --tag v12.0.0 -m "Release checkout localization"
+```
+
+## Other notes [#notes]
+
+- **Local edits:** Local-edit syncing is disabled by default. Pass `--save-local` for a single run, set `options.saveLocal: true` in `gt.config.json`, or run [`gt save-local`](/docs/cli/v12/reference/commands/save-local) without queuing new translations.
+- **Overwriting local files:** `--force-download` overwrites local translation files even when they match `gt-lock.json`. To re-download without queuing new translations, use [`gt download --force-download`](/docs/cli/v12/reference/commands/download).
+- **Publishing:** Enable CDN delivery in your [project settings](/docs/platform/dashboard/reference/project-settings) before passing `--publish`. If CDN delivery is disabled, translation still succeeds and the publish step logs a warning.
+- **Tagging:** Tag creation is non-blocking; if tagging fails, the translation run still completes. Passing `--tag` without a value uses the current git commit hash and message.
+- **Security:** Never store API keys in `gt.config.json`. Set `GT_API_KEY` and `GT_PROJECT_ID` in CI secrets or local `.env.local`.
+
+### Version history
+
+| Version | Changes |
+| --- | --- |
+| `12.0.0` | Removed legacy flag aliases `--default-language`, `--new`, `--jsconfig`, and `--inline`. Added `--experimental-extraction-cache`. Added inline scanning support for `gt-svelte` and `gt-i18n`. |

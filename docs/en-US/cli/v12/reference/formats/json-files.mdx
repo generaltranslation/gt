@@ -1,0 +1,122 @@
+---
+
+title: JSON
+description: Translate JSON localization and content files with the General Translation CLI. API reference for the JSON file format.
+
+---
+
+The CLI translates JSON files from any i18n library or structured content pipeline, preserving your key hierarchy and string interpolation syntax.
+
+To decide which message format parser to apply, the CLI inspects dependencies in `package.json`:
+
+- `next-intl` → `ICU`
+- `i18next` with `i18next-icu` → `ICU`
+- `i18next` alone → `I18NEXT` (preserves `{{name}}` interpolation and plural suffixes)
+- All other projects → `STRING`
+
+For Twilio Content Template JSON payloads, use [`files.twilioContentJson`](/docs/cli/v12/reference/formats/twilio-content-json-files) instead of `files.json`.
+
+## Configuration [#config]
+
+Add a `json` (or `JSON`) entry under [`files`](/docs/cli/v12/reference/config#files) with an `include` array containing the `[locale]` placeholder:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["zh", "es", "ja"],
+  "files": {
+    "json": {
+      "include": ["i18n/[locale]/*.json"],
+      "exclude": ["i18n/[locale]/exclude/**/*.json"]
+    }
+  }
+}
+```
+
+With this configuration, the CLI reads every JSON file under `i18n/en/` (skipping `i18n/en/exclude/`) and writes translations to `i18n/zh/`, `i18n/es/`, and `i18n/ja/`.
+
+Use `transform` if your source path does not contain `[locale]` or if translated files belong in a different directory. (See [Files](/docs/cli/v12/reference/config#files)).
+
+## Output behavior [#output]
+
+- **Key order:** Translated JSON files preserve key structure without alphabetical re-sorting. GTJSON files configured under [`files.gt`](/docs/cli/v12/reference/formats/gt-jsx-files) remain sorted by key.
+- **Empty files:** Empty JSON files are skipped with a warning.
+- **Validation:** Invalid JSON is skipped with an error unless [`options.skipFileValidation.json`](/docs/cli/v12/reference/config#options) is set to `true`.
+- **Transforms:** `transformationFormat` accepts only `"JSON"` (or `"json"`), the default identity transform.
+
+## Schemas and flattening [#schemas]
+
+When only a subset of keys in a JSON file should be translated (such as CMS exports or documentation configs), configure [`options.jsonSchema`](/docs/cli/v12/reference/config#options):
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "files": {
+    "json": {
+      "include": ["content/[locale]/pages.json"]
+    }
+  },
+  "options": {
+    "jsonSchema": [
+      {
+        "file": "content/en/pages.json",
+        "include": ["$.title", "$.sections[*].heading", "$.sections[*].body"]
+      }
+    ]
+  }
+}
+```
+
+- `include` extracts only the matching JSONPath strings for translation and merges translated values back into the original JSON structure on download.
+- `composite` groups multiple JSONPath values into a single translation unit when surrounding fields must be translated together.
+- [`options.experimentalFlattenJsonFiles`](/docs/cli/v12/reference/config#options) flattens nested JSON objects into dot-separated keys before upload and reconstructs nested objects on download.
+- [`options.mintlify`](/docs/cli/v12/reference/config#options) resolves `$ref` pointers in Mintlify `docs.json` navigation files before translation and restores them on download. (See [Mintlify configuration](/docs/integrations/mintlify/reference/config)).
+
+## Keyed metadata [#metadata]
+
+Attach per-key instructions, character limits, or source code snippets by placing a companion `{name}.metadata.json` file next to your source JSON file:
+
+```json title="i18n/en/common.metadata.json"
+{
+  "nav": {
+    "bank": {
+      "context": "Riverbank — the side of a river. NOT a financial institution."
+    },
+    "save": {
+      "context": "Sports term — a goalkeeper preventing a goal. NOT saving data.",
+      "maxChars": 12
+    }
+  }
+}
+```
+
+Companion `.metadata.json` files are excluded from translation automatically when their matching source file is included. (See [Keyed metadata](/docs/cli/v12/reference/keyed-metadata)).
+
+## Source context [#source-context]
+
+For Paraglide JS message files, set `files.json.parsingFlags.includeSourceCodeContext` to `true` when `@generaltranslation/paraglide-js` is installed in the project. (See [Paraglide JS quickstart](/docs/integrations/paraglide/v12/quickstart)).
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "files": {
+    "json": {
+      "include": ["messages/[locale].json"],
+      "parsingFlags": {
+        "includeSourceCodeContext": true
+      }
+    }
+  }
+}
+```
+
+**Type** `boolean` · **Optional** · **Default** `false`
+
+Before reading files, `gt translate`, `gt stage`, `gt upload`, and `gt setup` run Paraglide source context collection from the working directory with package defaults and write `sourceCode` metadata next to the base-locale message file. (See [`sourceCode`](/docs/cli/v12/reference/keyed-metadata#source-code)).
+
+- If `@generaltranslation/paraglide-js` is not installed, the step is skipped silently.
+- If collection fails, the CLI logs a warning and continues using any metadata already on disk.
+- Running with `--dry-run` still writes the generated companion metadata file.
+- Each collection replaces prior `sourceCode` entries. To customize collection flags such as `--include`, `--alias`, or `--radius`, keep this flag `false` and run `paraglide-context` directly before invoking the CLI.

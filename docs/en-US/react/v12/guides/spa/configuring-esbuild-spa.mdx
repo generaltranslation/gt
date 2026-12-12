@@ -1,0 +1,248 @@
+---
+
+title: Configuring an esbuild SPA
+description: How to configure gt-react, the esbuild compiler plugin, and translation loading in an esbuild single-page React app.
+related:
+  links:
+    - /docs/react/v12/guides/spa/internationalizing-react-spa
+    - /docs/react/v12/guides/developing-spa-translations
+    - /docs/react/v12/guides/spa/configuring-vite-spa
+    - /docs/react/v12/guides/spa/configuring-bazel-spa
+
+---
+
+Configure `gt-react/spa` in an esbuild bootstrap entry so translations load before React mounts or module-level `t` strings evaluate. This guide sets up the esbuild adapter from `@generaltranslation/compiler`, code-split locale catalogs, and production `NODE_ENV` bundling.
+
+*Note: To switch locales in place without reloading the page using `<GTProvider>` instead of `initializeGTSPA`, follow the [provider setup](/docs/react/v12/guides/configuring#provider).*
+
+## Set up the runtime and esbuild config [#setup]
+
+### 1. Install the packages
+
+Install `gt-react@samsara` as a runtime dependency, plus `@generaltranslation/compiler@samsara` and `gt@samsara` as development dependencies:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install gt-react@samsara
+    npm install --save-dev @generaltranslation/compiler@samsara gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn add gt-react@samsara
+    yarn add --dev @generaltranslation/compiler@samsara gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun add gt-react@samsara
+    bun add --dev @generaltranslation/compiler@samsara gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm add gt-react@samsara
+    pnpm add --save-dev @generaltranslation/compiler@samsara gt@samsara
+    ```
+  </Tab>
+</Tabs>
+
+### 2. Add `gt.config.json`
+
+Create `gt.config.json` at the project root. `defaultLocale` is required — `initializeGTSPA` throws if it is omitted. Preserve any existing `defaultLocale` and `locales` already configured in your project:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"]
+}
+```
+
+When omitted, the CLI scans `src`, `app`, `pages`, and `components` for `.js`, `.jsx`, `.ts`, and `.tsx` files. Add a `src` array if your source files live outside those directories:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "src": ["src/**/*.{js,jsx,ts,tsx}"]
+}
+```
+
+### 3. Configure esbuild
+
+Point `entryPoints` at a new bootstrap file (`src/index.ts`), register `esbuild as gtCompiler` from `@generaltranslation/compiler`, and define `process.env.NODE_ENV` so production builds use the snapshot path:
+
+```js title="esbuild.config.mjs"
+import { build } from 'esbuild';
+import { esbuild as gtCompiler } from '@generaltranslation/compiler'; // [!code highlight]
+
+const mode = process.env.NODE_ENV ?? 'production';
+
+await build({
+  // Preserve your existing esbuild options.
+  entryPoints: ['src/index.ts'], // [!code highlight]
+  bundle: true,
+  format: 'esm',
+  splitting: true,
+  outdir: 'dist',
+  jsx: 'automatic',
+  define: {
+    'process.env.NODE_ENV': JSON.stringify(mode),
+  },
+  plugins: [gtCompiler()], // [!code highlight]
+});
+```
+
+`gtCompiler()` reads the root `gt.config.json` automatically, parses source JSX directly, and handles compile-time `<T>` hashing, tagged template precomputation, and `enableAutoJsxInjection`.
+
+<Callout type="info">
+  **Custom `onLoad` plugins:** esbuild runs only the first `onLoad` callback that returns contents for a file. If your build already registers a custom `onLoad` plugin for `.tsx`/`.ts` files (such as running Babel for `babel-plugin-react-compiler`), combine those transforms in a single `onLoad` handler rather than stacking separate plugins.
+</Callout>
+
+If your HTML template references the original entry directly during development, update it to point at the bootstrap module:
+
+```html title="index.html"
+<!-- <script type="module" src="/src/main.tsx"></script> -->
+<script type="module" src="/src/index.ts"></script>
+```
+
+### 4. Bootstrap before rendering
+
+Create `src/index.ts` next to your original entry (`src/main.tsx`). Await `initializeGTSPA` before dynamically importing `./main`:
+
+```ts title="src/index.ts"
+import { initializeGTSPA } from 'gt-react/spa';
+import gtConfig from '../gt.config.json';
+
+await initializeGTSPA(gtConfig);
+
+await import('./main'); // render the app only after GT is ready
+```
+
+If your esbuild `format` or `target` does not support top-level `await`, keep your existing output format and use an async bootstrap function instead:
+
+```ts title="src/index.ts"
+import { initializeGTSPA } from 'gt-react/spa';
+import gtConfig from '../gt.config.json';
+
+async function bootstrap() {
+  await initializeGTSPA(gtConfig);
+  await import('./main');
+}
+
+void bootstrap();
+```
+
+## Load translations [#translations]
+
+Without a `loadTranslations` callback, `initializeGTSPA` loads translations from the General Translation CDN when `projectId` is set (or from a custom `cacheUrl`; pass `cacheUrl: null` to disable remote loading without a warning).
+
+To bundle translations with esbuild so the app runs offline without a `projectId` or API key, store locale JSON files in `src/_gt/`.
+
+### 1. Set the output path
+
+Add `files.gt.output` to `gt.config.json` while keeping your project's configured `defaultLocale` and `locales`:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "files": {
+    "gt": {
+      "output": "src/_gt/[locale].json"
+    }
+  }
+}
+```
+
+### 2. Create locale stubs
+
+Create an empty JSON file for each target locale (excluding `defaultLocale`) so imports resolve before translations are generated:
+
+<Files>
+  <Folder name="src">
+    <Folder name="_gt">
+      <File name="es.json" />
+      <File name="fr.json" />
+    </Folder>
+  </Folder>
+</Files>
+
+```json title="src/_gt/es.json"
+{}
+```
+
+```json title="src/_gt/fr.json"
+{}
+```
+
+### 3. Add `loadTranslations`
+
+Create `src/loadTranslations.ts` pointing at `src/_gt/`. With esbuild 0.25 or later, template-literal dynamic imports bundle all matching JSON files (and code-split each locale into its own chunk when `format: 'esm'` and `splitting: true` are set):
+
+```ts title="src/loadTranslations.ts"
+export default async function loadTranslations(locale: string) {
+  try {
+    const translations = await import(`./_gt/${locale}.json`);
+    return translations.default;
+  } catch (error) {
+    console.warn(`No translations found for locale "${locale}"`, error);
+    return {};
+  }
+}
+```
+
+On esbuild versions earlier than 0.25 (or when you want an explicit allowlist of bundled locales), list each locale with a literal import path instead:
+
+```ts title="src/loadTranslations.ts"
+const translationLoaders = {
+  es: () => import('./_gt/es.json'),
+  fr: () => import('./_gt/fr.json'),
+};
+
+export default async function loadTranslations(locale: string) {
+  const loader =
+    translationLoaders[locale as keyof typeof translationLoaders];
+  if (!loader) {
+    console.warn(`No translations found for locale "${locale}"`);
+    return {};
+  }
+  return (await loader()).default;
+}
+```
+
+### 4. Pass the loader to `initializeGTSPA`
+
+Update `src/index.ts`, preserving whichever top-level `await` or async `bootstrap()` form your esbuild target uses:
+
+```ts title="src/index.ts"
+import { initializeGTSPA } from 'gt-react/spa';
+import gtConfig from '../gt.config.json';
+import loadTranslations from './loadTranslations';
+
+await initializeGTSPA({
+  ...gtConfig,
+  loadTranslations,
+});
+
+await import('./main');
+```
+
+Populate `src/_gt/*.json` using either workflow:
+
+- **Translate with General Translation:** sign in with `npx gt login` and run `npx gt translate` (see the [CLI Quickstart](/docs/cli/v12/quickstart)), or connect [Locadex](/docs/platform/locadex/quickstart).
+- **Translate locally without an account:** run `npx gt generate` to extract source JSON templates into `src/_gt/`, edit the translated text values while preserving hash keys, and verify in CI with `npx gt generate --check`.
+
+<Callout type="warn">
+  **Upgrading from v11 inline translations?** Run `npx gt migrate` before `npx gt translate` or `npx gt stage` — or run `npx gt migrate --local` before `npx gt generate` for local-only projects.
+</Callout>
+
+## Development and production builds [#dev-vs-prod]
+
+With bundled `src/_gt/*.json` files, both development and production esbuild outputs run offline with no `projectId` or API key. Set `NODE_ENV=production` for production builds so `initializeGTSPA` takes the synchronous snapshot path and strips development-only code.
+
+For compiler options, React Compiler integration, and development workflows, see [Developing with SPA translations](/docs/react/v12/guides/developing-spa-translations). To mark JSX and strings for translation next, see [Internationalizing a React SPA](/docs/react/v12/guides/spa/internationalizing-react-spa).

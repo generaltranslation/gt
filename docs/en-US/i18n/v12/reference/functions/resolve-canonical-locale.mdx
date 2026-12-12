@@ -1,0 +1,79 @@
+---
+
+title: resolveCanonicalLocale
+description: Resolve a custom locale alias to its canonical BCP 47 locale code using the configured customMapping. API reference for resolveCanonicalLocale.
+
+---
+
+Maps a configured custom locale alias to its canonical BCP 47 locale code using [`customMapping`](/docs/i18n/v12/reference/config#custom-mapping).
+
+## Overview [#overview]
+
+Use `resolveCanonicalLocale()` before passing a locale from [`getLocale`](/docs/i18n/v12/reference/functions/get-locale) or [`getLocales`](/docs/i18n/v12/reference/functions/get-locales) to browser, Node.js, or third-party APIs (such as `Intl.NumberFormat`, `document.documentElement.lang`, or `Accept-Language` headers) that expect standard BCP 47 tags.
+
+```ts title="src/canonical.ts"
+import { initializeGT, resolveCanonicalLocale } from 'gt-i18n';
+
+await initializeGT({
+  defaultLocale: 'en-US',
+  locales: ['en-US', 'brand-french'],
+  customMapping: {
+    'brand-french': {
+      code: 'fr-FR',
+      name: 'Brand French',
+    },
+  },
+});
+
+console.log(resolveCanonicalLocale('brand-french')); // "fr-FR"
+console.log(resolveCanonicalLocale('en-US')); // "en-US"
+```
+
+Signature:
+
+```ts
+declare function resolveCanonicalLocale(locale: string): string;
+```
+
+## How it works [#how-it-works]
+
+- **Resolves object entries with `code`:** if `customMapping[locale]` is an object defining a valid canonical BCP 47 `code`, `resolveCanonicalLocale()` returns that `code`.
+- **Passes unmapped locales through:** if `locale` is not in `customMapping` (or its mapping entry has no canonical `code`), `resolveCanonicalLocale()` returns `locale` unchanged.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`locale`](#locale) | Locale code or custom alias to resolve. | `string` | No | — |
+
+### `locale`
+
+**Type** `string` · **Required** · **Default** —
+
+The locale string or custom alias to resolve against the configured `customMapping`.
+
+## Returns [#returns]
+
+**Type** `string`
+
+The canonical BCP 47 locale code if mapped, or the original `locale` string otherwise.
+
+## Examples [#examples]
+
+### Formatting with native `Intl` APIs
+
+```ts title="src/list-format.ts"
+import { getLocale, resolveCanonicalLocale } from 'gt-i18n';
+
+export function formatList(items: string[]): string {
+  const bcp47 = resolveCanonicalLocale(getLocale());
+  return new Intl.ListFormat(bcp47, { style: 'long', type: 'conjunction' }).format(
+    items
+  );
+}
+```
+
+## Errors and edge cases [#errors]
+
+- **Called before initialization:** throws an error if called before [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt).
+- **Does not validate arbitrary strings:** unmapped strings are returned as-is rather than rejected.

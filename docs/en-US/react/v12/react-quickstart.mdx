@@ -1,0 +1,290 @@
+---
+
+title: React Quickstart
+description: Translate a server-rendered TypeScript React app from English to Spanish with gt-react and local translation files.
+related:
+  links:
+    - /docs/react/v12/guides/translating-jsx
+    - /docs/react/v12/guides/translating-strings
+    - /docs/react/v12/guides/managing-locales
+    - /docs/react/v12/guides/storing-translations
+
+---
+
+By the end of this quickstart, your server-rendered React app switches between English and Spanish — updating JSX copy and input placeholder text — from local JSON files under `src/_gt/`. This guide covers custom server-rendered apps using `<GTProvider>` with server-supplied translations; use the [React SPA Quickstart](/docs/react/v12/react-spa-quickstart) for client-only SPAs with `initializeGTSPA`, the [React Router Quickstart](/docs/react/v12/react-router-quickstart) for React Router framework mode, or the [Next.js App Router Quickstart](/docs/react/v12/nextjs-quickstart) for Next.js.
+
+<Callout type="info">
+  **No General Translation account?** You can follow this same setup without signing in or setting API keys by running `npx gt generate` in [step 4](#4-generate-translations) and translating `src/_gt/es.json` yourself.
+</Callout>
+
+## Before you start [#before-you-start]
+
+- An existing TypeScript server-rendered React app (React 18 or later)
+- Node.js 20 or later
+- A General Translation account for running `gt translate` (optional if you manage `src/_gt/es.json` yourself with `gt generate`)
+
+<Callout type="warn">
+  **Upgrading from v11 inline translations?** Run `npx gt migrate` before running `gt translate` or `gt stage`. Run `npx gt migrate --local` before `gt generate` only if you manage local translation files without the General Translation platform.
+</Callout>
+
+## Quickstart [#quickstart]
+
+The `gt` CLI extracts strings from your components into `src/_gt/`, `initializeGT` registers your locale config and `loadTranslations` loader on both the server and client, and your server passes each request's resolved locale and translations snapshot into `<GTProvider>`.
+
+### 1. Install the packages
+
+Install `gt-react@samsara` and add `gt@samsara` as a dev dependency:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install gt-react@samsara
+    npm install --save-dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn add gt-react@samsara
+    yarn add --dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun add gt-react@samsara
+    bun add --dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm add gt-react@samsara
+    pnpm add --save-dev gt@samsara
+    ```
+  </Tab>
+</Tabs>
+
+### 2. Configure your app
+
+Because custom SSR setups vary in how they handle requests and hydration, configure these files directly in your project:
+
+<Files>
+  <Folder name="src">
+    <File name="client.tsx" />
+    <File name="gt.ts" />
+    <File name="loadTranslations.ts" />
+    <File name="server.tsx" />
+  </Folder>
+  <File name="gt.config.json" />
+</Files>
+
+Create `gt.config.json` at the project root (choose any codes from the [supported locales list](/docs/platform/dashboard/reference/supported-locales)):
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es"],
+  "files": {
+    "gt": {
+      "output": "src/_gt/[locale].json"
+    }
+  }
+}
+```
+
+Create `src/loadTranslations.ts` matching `files.gt.output`:
+
+```ts title="src/loadTranslations.ts"
+export default async function loadTranslations(locale: string) {
+  try {
+    const translations = await import(`./_gt/${locale}.json`);
+    return translations.default;
+  } catch {
+    return {};
+  }
+}
+```
+
+*Note: If your server runs unbundled Node.js ESM rather than a bundler such as Vite, add `{ with: { type: 'json' } }` to the dynamic `import()` call (or read the file with `node:fs/promises`).*
+
+Create `src/gt.ts` to call `initializeGT` once at module scope. Import this file from both your server entry and your client hydration entry:
+
+```ts title="src/gt.ts"
+import { initializeGT } from 'gt-react';
+import gtConfig from '../gt.config.json';
+import loadTranslations from './loadTranslations';
+
+initializeGT({
+  ...gtConfig,
+  loadTranslations,
+});
+```
+
+*Note: If your custom SSR app builds with Vite (Vite 6 or later), also add `gtReact()` from `gt-react/vite` to your `plugins` array in `vite.config.ts`. It passes `GT_PROJECT_ID` to client code and `GT_API_KEY` only while the Vite dev server runs, never in production builds.*
+
+In your server request handler, resolve the request locale with `parseLocale`, load the locale's snapshot with `getTranslationsSnapshot`, and wrap your app in `<GTProvider locale={locale} translations={translations}>`:
+
+```tsx title="src/server.tsx"
+import './gt'; // [!code ++]
+import { renderToString } from 'react-dom/server';
+import { // [!code ++]
+  GTProvider, // [!code ++]
+  getTranslationsSnapshot, // [!code ++]
+  parseLocale, // [!code ++]
+} from 'gt-react'; // [!code ++]
+import SearchPage from './SearchPage';
+
+export async function renderPage(request: Request) {
+  const locale = parseLocale(request); // [!code ++]
+  const translations = await getTranslationsSnapshot(locale); // [!code ++]
+
+  const html = renderToString(
+    // [!code ++:3]
+    <GTProvider locale={locale} translations={translations}>
+      <SearchPage />
+    </GTProvider>
+  );
+
+  // Set <html lang={locale}> and serialize { locale, translations } into your
+  // HTML response so src/client.tsx hydrates with the same snapshot.
+  return { locale, translations, html };
+}
+```
+
+`parseLocale` checks the `generaltranslation.locale` cookie first, then the `Accept-Language` header, and falls back to `defaultLocale`.
+
+In your browser entry, import `./gt` and hydrate `<GTProvider>` with the same `locale` and `translations` snapshot serialized by the server:
+
+```tsx title="src/client.tsx"
+import './gt'; // [!code ++]
+import { hydrateRoot } from 'react-dom/client';
+import { GTProvider, type SharedGTProviderProps } from 'gt-react'; // [!code ++]
+import SearchPage from './SearchPage';
+
+declare global {
+  interface Window {
+    __GT_INITIAL_DATA__: Pick<SharedGTProviderProps, 'locale' | 'translations'>;
+  }
+}
+
+const { locale, translations } = window.__GT_INITIAL_DATA__;
+
+hydrateRoot(
+  document.getElementById('root')!,
+  // [!code ++:3]
+  <GTProvider locale={locale} translations={translations}>
+    <SearchPage />
+  </GTProvider>
+);
+```
+
+*Note: Passing `translations` renders synchronously during SSR and hydration, and switching languages reloads the page so the server renders the new locale. Omitting `translations` on `<GTProvider>` instead loads locale files in the browser and switches locales in place without reloading.*
+
+### 3. Add a translatable component
+
+Create `src/SearchPage.tsx` (or add these elements to an existing page rendered inside `<GTProvider>`):
+
+```tsx title="src/SearchPage.tsx"
+import { LocaleSelector, T, useGT } from 'gt-react';
+
+export default function SearchPage() {
+  const t = useGT();
+
+  return (
+    <main>
+      <LocaleSelector />
+      <T>
+        <h1>Search docs</h1>
+        <p>Find guides and examples.</p>
+      </T>
+      <label htmlFor="site-search">
+        <T>Search</T>
+      </label>
+      <input
+        id="site-search"
+        type="search"
+        placeholder={t`Search guides...`}
+      />
+    </main>
+  );
+}
+```
+
+- `<T>` translates static JSX — including nested `<h1>` and `<p>` elements — as one unit.
+- `useGT()` returns a `t` tagged template for plain string attributes such as `placeholder` or `aria-label`.
+- `<LocaleSelector />` renders a language dropdown from `gt.config.json`. When a visitor picks a language, `gt-react` saves it to the `generaltranslation.locale` cookie and reloads the page so your server renders the new locale.
+
+### 4. Generate translations
+
+Sign in and set your project ID in `.env.local` (create a project in the [Dashboard](/docs/platform/dashboard/get-started) if you do not have one yet):
+
+```bash
+npx gt login
+```
+
+```bash title=".env.local"
+GT_PROJECT_ID="your-project-id"
+```
+
+Extract your `<T>` and `t` strings and write Spanish translations to `src/_gt/es.json`:
+
+```bash
+npx gt translate
+```
+
+<Callout type="info">
+  **No General Translation account?** Skip `gt login` and `.env.local`, and run `npx gt generate` instead. `gt generate` writes source-language copies to `src/_gt/en.json` and `src/_gt/es.json` — it does not translate them. Replace the English text values in `src/_gt/es.json` with Spanish translations yourself (keep the top-level hash keys and JSX `"t"`/`"i"` fields unchanged), then commit `src/_gt/`.
+</Callout>
+
+Keep `.env.local` out of version control and never expose `GT_API_KEY` to client bundles.
+
+### 5. Verify in development and production
+
+Start your SSR development server and open the page rendering `<SearchPage />`:
+
+- In English, the `<T>` heading, paragraph, **Search** label, and input `placeholder` show your source copy.
+- Select Spanish in `<LocaleSelector />`. The page reloads with `<html lang="es">`, and both the `<T>` content and the `placeholder` (from ``t`Search guides...` ``) render in Spanish.
+- Switch back to English to confirm both locales work.
+
+Build and start your production server to confirm `src/_gt/es.json` is included in your server bundle and both locales render in production.
+
+## Deploying to production [#production]
+
+Choose how `src/_gt/` is updated for deployments:
+
+- **Translate during CI or hosting builds:** run `gt translate` before your build command, and optionally add `src/_gt/` to `.gitignore`:
+
+  ```json title="package.json"
+  {
+    "scripts": {
+      "build": "gt translate && <your-build-command>"
+    }
+  }
+  ```
+
+  Set `GT_PROJECT_ID` and a server-only `GT_API_KEY` in your CI or hosting provider.
+
+- **Translate locally and commit files:** run `npx gt translate` (or edit `src/_gt/es.json` after `npx gt generate`) whenever copy changes and commit `src/_gt/`. Production builds then need no build-time API key or translation request.
+
+If a CDN or reverse proxy caches your HTML responses, send `Vary: Cookie, Accept-Language` on document responses or exclude them from shared caches so visitors do not receive another locale's page.
+
+<Callout type="warn">
+  For non-interactive CI builds without `gt login`, create a [project API key](/docs/platform/dashboard/reference/api-keys#create-project-keys) with **Files > Write**, **Translation queue > Enabled**, and **Context > Write** permissions. Keep `GT_API_KEY` strictly server-side — never commit it or ship it in browser bundles.
+</Callout>
+
+## Troubleshooting [#troubleshooting]
+
+<Accordions>
+  <Accordion title="The page stays in English after switching languages">
+    Confirm that browser cookies are enabled, `es` is listed in `gt.config.json`, `<GTProvider>` wraps both the server render and client hydration, and `src/_gt/es.json` contains translated entries from `npx gt translate` (or your own edits after `npx gt generate`).
+  </Accordion>
+
+  <Accordion title="Hydration fails with a text or attribute mismatch">
+    Ensure `src/server.tsx` serializes the exact `locale` and `translations` snapshot used during `renderToString`, and that `src/client.tsx` passes that same snapshot to `<GTProvider>` before calling `hydrateRoot`.
+  </Accordion>
+
+  <Accordion title="loadTranslations cannot find src/_gt/es.json">
+    Verify that the relative import path in `src/loadTranslations.ts` (`./_gt/${locale}.json`) matches `files.gt.output` (`src/_gt/[locale].json`), that `npx gt translate` or `npx gt generate` created `src/_gt/es.json`, and that unbundled Node.js ESM servers include `{ with: { type: 'json' } }` on the dynamic `import()`.
+  </Accordion>
+</Accordions>

@@ -1,0 +1,101 @@
+---
+
+title: plural
+description: Select a locale-appropriate cardinal plural branch inside a tagged template message. API reference for plural.
+
+---
+
+Use `plural` inside a tagged template (`t`, [`msg`](/docs/node/v12/reference/functions/msg), [`part`](/docs/node/v12/reference/functions/part), or [`tx`](/docs/node/v12/reference/functions/tx)) to choose a message branch based on a numeric count using the active locale's cardinal plural rules.
+
+## Overview [#overview]
+
+```ts title="src/routes/inbox.ts"
+import { getGT, n, part, plural } from 'gt-node';
+
+export async function formatUnread(count: number): Promise<string> {
+  const t = await getGT();
+  return t`${plural(
+    { count },
+    {
+      '=0': 'No unread messages.',
+      one: part`${n} unread message.`,
+      other: part`${n} unread messages.`,
+    }
+  )}`;
+}
+```
+
+Signature:
+
+```ts
+function plural<
+  const O extends Record<string, number | bigint>,
+  const B extends PluralBranches,
+>(
+  value: number | bigint | OneKey<O>,
+  branches: CheckBranches<B, PluralCategory | 'other', ExactPluralKey>
+): Placeholder
+```
+
+## How it works [#how-it-works]
+
+- **Branch resolution order:** for a given count and target locale, `gt-node` checks for an exact integer match first (`=0`, `=1`, `=-1`), then evaluates the locale's cardinal `Intl.PluralRules` category (`zero`, `one`, `two`, `few`, `many`), and falls back to the required `other` branch.
+- **Exact key rules:** exact keys must be `=` followed by a base-10 integer (for example, `'=0'`, `'=1'`, `'=-1'`). Non-decimal literals (`'=0x10'`, `'=0b1'`), decimals (`'=1.5'`), and `'=-0'` are rejected.
+- **Branch values:** static text branches can be plain strings (`'=0': 'No items'`). Any branch containing variables, helpers, or the formatted count [`n`](/docs/node/v12/reference/functions/n) must be written with [`part`](/docs/node/v12/reference/functions/part) (``part`${n} items` ``). Plain template literals with interpolated values are rejected by TypeScript.
+- **Count placeholder [`n`](/docs/node/v12/reference/functions/n):** inside a `plural` branch, [`n`](/docs/node/v12/reference/functions/n) formats the enclosing count for the active locale (equivalent to ICU `#`).
+- **`dyn()` propagation:** if any branch contains [`dyn`](/docs/node/v12/reference/functions/dyn), TypeScript allows the `plural` call inside [`tx`](/docs/node/v12/reference/functions/tx) and rejects it inside `t` and [`msg`](/docs/node/v12/reference/functions/msg).
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`value`](#value) | Named single-key object (`{ count }`) or bare `number \| bigint` count. | `number \| bigint \| Record<string, number \| bigint>` | No | — |
+| [`branches`](#branches) | Map of exact keys and LDML plural categories to branch text or [`Part`](/docs/node/v12/reference/types/part) values. | `PluralBranches` | No | — |
+
+### `value`
+
+**Type** `number | bigint | OneKey<Record<string, number | bigint>>` · **Required**
+
+The cardinal count used to pick a branch. Pass `{ count }` so translators see a named placeholder (`{count}`), or pass a bare `number` or `bigint`.
+
+### `branches`
+
+**Type** `` { other: string | Part } & Partial<Record<'zero' | 'one' | 'two' | 'few' | 'many' | `=${bigint}`, string | Part>> `` · **Required**
+
+An object mapping plural categories or exact decimal integer keys to plain strings or [`part`](/docs/node/v12/reference/functions/part) templates. The `other` branch is always required.
+
+## Returns [#returns]
+
+**Type** [`Placeholder`](/docs/node/v12/reference/types/placeholder)
+
+A branching placeholder consumed by `t` (from [`getGT`](/docs/node/v12/reference/functions/get-gt)), [`msg`](/docs/node/v12/reference/functions/msg), [`part`](/docs/node/v12/reference/functions/part), or [`tx`](/docs/node/v12/reference/functions/tx).
+
+## Examples [#examples]
+
+```ts title="src/routes/cart.ts"
+import { getGT, n, num, part, plural, withGT } from 'gt-node';
+
+const summary = await withGT('en-US', async () => {
+  const t = await getGT();
+  const items = 3;
+  const total = 29.5;
+
+  return t`${plural(
+    { items },
+    {
+      '=0': 'Your cart is empty.',
+      one: part`${n} item — ${num({ total }, { style: 'currency', currency: 'USD' })}`,
+      other: part`${n} items — ${num({ total }, { style: 'currency', currency: 'USD' })}`,
+    }
+  )}`;
+});
+```
+
+```text title="Output"
+3 items — $29.50
+```
+
+## Other notes [#other-notes]
+
+- For ordinal numbers such as 1st, 2nd, and 3rd, use [`ordinal`](/docs/node/v12/reference/functions/ordinal) instead.
+- For reusable messages created with [`msg`](/docs/node/v12/reference/functions/msg), return `msg` from a function that accepts the count (`` const itemsMsg = (count: number) => msg`...` ``); overriding `count` via `m(itemsMsg(1), { count: 4 })` re-selects the branch for `4`.

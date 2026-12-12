@@ -1,0 +1,118 @@
+---
+
+title: Formatting variables
+description: How to preserve runtime values with <Var> and format numbers, currencies, and dates with <Num>, <Currency>, and <DateTime>.
+related:
+  links:
+    - /docs/vue/v12/guides/translating-content
+    - /docs/vue/v12/guides/handling-plurals-and-branches
+    - /docs/vue/v12/guides/managing-locales
+    - /docs/vue/v12/guides/translating-strings
+
+---
+
+Inside [`<T>`](/docs/vue/v12/reference/components/t), every dynamic value must sit inside a variable component so extraction sees a stable template and target languages can reposition the value naturally:
+
+- [`<Var>`](/docs/vue/v12/reference/components/var) renders arbitrary runtime content unchanged without sending it for translation.
+- [`<Num>`](/docs/vue/v12/reference/components/num) formats `number` and `bigint` values with `Intl.NumberFormat`.
+- [`<Currency>`](/docs/vue/v12/reference/components/currency) formats a `number` or `bigint` amount with an explicit ISO 4217 currency code.
+- [`<DateTime>`](/docs/vue/v12/reference/components/datetime) formats a `Date` or epoch-millisecond timestamp with `Intl.DateTimeFormat`.
+
+All three formatting components require a `:value` prop and ignore slot children.
+
+## Preserve values with `<Var>` [#var]
+
+Place any value that should remain untranslated — usernames, IDs, API keys, or opaque subtrees — inside [`<Var>`](/docs/vue/v12/reference/components/var)'s default slot:
+
+```vue title="src/components/WelcomeHeader.vue"
+<script setup lang="ts">
+import { T, Var } from 'gt-vue';
+
+defineProps<{ accountName: string }>();
+</script>
+
+<template>
+  <T>Welcome back, <Var>{{ accountName }}</Var>!</T>
+</template>
+```
+
+[`<Var>`](/docs/vue/v12/reference/components/var) is child-only: it does not accept `name` or `value` props, and it adds no wrapper HTML element.
+
+## Format numbers and currency [#numbers]
+
+Bind a `number`, `bigint`, or `null` to `:value` on [`<Num>`](/docs/vue/v12/reference/components/num) and [`<Currency>`](/docs/vue/v12/reference/components/currency). On [`<Currency>`](/docs/vue/v12/reference/components/currency), always pass the required `currency` prop (such as `"USD"` or `"EUR"`):
+
+```vue title="src/components/CheckoutSummary.vue"
+<script setup lang="ts">
+import { Currency, Num, T } from 'gt-vue';
+
+const completion = 0.72;
+const total = 1299.5;
+const totalEvents = 12345678901234567890n;
+</script>
+
+<template>
+  <T>
+    Your setup is
+    <Num :value="completion" :options="{ style: 'percent' }" />
+    complete across <Num :value="totalEvents" /> events.
+  </T>
+
+  <T>
+    Your total is <Currency :value="total" currency="USD" />.
+  </T>
+</template>
+```
+
+- Pass numeric values (`number` or `bigint`), not strings. Convert string input with `Number(text)` before binding `:value`.
+- `null` renders empty with no Vue prop warnings.
+- [`<Currency>`](/docs/vue/v12/reference/components/currency) formats presentation only — it does not convert exchange rates. Its `currency` prop takes precedence over `options.currency`.
+- Both components default to Latin digits (`numberingSystem: 'latn'`). Set `numberingSystem` in `:options` if you want locale-native digits instead.
+
+## Format dates and times [#dates]
+
+Bind a `Date`, epoch-millisecond `number`, or `null` to `:value` on [`<DateTime>`](/docs/vue/v12/reference/components/datetime):
+
+```vue title="src/components/ArticleMeta.vue"
+<script setup lang="ts">
+import { DateTime, T } from 'gt-vue';
+
+const publishedAt = new Date('2026-08-12T17:30:00Z');
+</script>
+
+<template>
+  <T>
+    Published <DateTime :value="publishedAt" :options="{ timeZone: 'UTC' }" />.
+  </T>
+</template>
+```
+
+- When `:options` omits `dateStyle`, `timeStyle`, and individual date/time fields, [`<DateTime>`](/docs/vue/v12/reference/components/datetime) uses the medium date style (for example, `Aug 12, 2026` in `en-US`).
+- Convert ISO date strings with `new Date(isoString)` before binding `:value`; string values are not accepted directly.
+- [`<DateTime>`](/docs/vue/v12/reference/components/datetime) defaults to Latin digits (`numberingSystem: 'latn'`) and the Gregorian calendar (`calendar: 'gregory'`) unless overridden in `:options`, and preserves Unicode direction marks.
+- Pin `timeZone` in `:options` whenever the same instant renders on both the server and client so hydration matches across environments.
+
+## Control formatting locales [#locales]
+
+Standalone formatting components format in the active locale. Inside [`<T>`](/docs/vue/v12/reference/components/t), source fallback content formats in `defaultLocale` while translated content formats in the active locale.
+
+Formatting components do not take a `locales` prop. Choose one of two patterns when formatting must use a specific locale:
+
+- **Alias a custom catalog locale:** Pass [`customMapping`](/docs/vue/v12/reference/types/plugin-options#custommapping) to [`createGT()`](/docs/vue/v12/reference/functions/create-gt) or [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa) so a custom code such as `pirate` loads the `pirate` catalog while formatting with a canonical locale such as `fr-FR`.
+- **Override a single value:** Format the value explicitly with `formatNum`, `formatCurrency`, or `formatDateTime` from `generaltranslation` and wrap the string in [`<Var>`](/docs/vue/v12/reference/components/var):
+
+```vue title="src/components/GermanPrice.vue"
+<script setup lang="ts">
+import { formatCurrency } from 'generaltranslation';
+import { T, Var } from 'gt-vue';
+
+const props = defineProps<{ amount: number }>();
+</script>
+
+<template>
+  <T>
+    German invoice total:
+    <Var>{{ formatCurrency(props.amount, 'EUR', { locales: ['de-DE'] }) }}</Var>.
+  </T>
+</template>
+```

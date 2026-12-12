@@ -1,0 +1,141 @@
+---
+
+title: Formatting and branching
+description: How to insert named and anonymous placeholders, format numbers and dates, and write plural, ordinal, select, and derived messages.
+related:
+  links:
+    - /docs/i18n/v12/guides/translating-messages
+    - /docs/i18n/v12/guides/managing-locales
+    - /docs/i18n/v12/guides/extracting-and-storing-translations
+    - /docs/i18n/v12/guides/configuring
+
+---
+
+Keep dynamic values out of raw string concatenation so translators see complete sentences and can reorder placeholders naturally. `gt-i18n` provides named variables, locale-aware formatters ([`num`](/docs/i18n/v12/reference/functions/num), [`date`](/docs/i18n/v12/reference/functions/date), [`time`](/docs/i18n/v12/reference/functions/time)), branching helpers ([`plural`](/docs/i18n/v12/reference/functions/plural), [`ordinal`](/docs/i18n/v12/reference/functions/ordinal), [`select`](/docs/i18n/v12/reference/functions/select), [`part`](/docs/i18n/v12/reference/functions/part), [`n`](/docs/i18n/v12/reference/functions/n)), and static variant expansion ([`derive`](/docs/i18n/v12/reference/functions/derive)).
+
+## Insert variables [#variables]
+
+Wrap runtime values in a single-key object (`${{ name }}`) so translators see meaningful variable names:
+
+```ts title="src/variables.ts"
+import { t } from 'gt-i18n';
+
+export function inviteMessage(sender: string, workspace: string): string {
+  return t`${{ sender }} invited you to ${{ workspace }}.`;
+}
+```
+
+- **Named vs. anonymous values:** you can also pass primitive values (`string`, `number`, `bigint`, `boolean`, `null`, `undefined`) directly as `${sender}`. `gt-i18n` numbers anonymous values sequentially (`_gt_1`, `_gt_2`, …) and treats them as literal text (never parsing `{` or `#`). Prefer `${{ name }}` so translators know what each placeholder represents.
+- **Exactly one key per object:** passing `{}` or `{ a, b }` is rejected by TypeScript and throws an error at runtime.
+- **Repeated names must share the same value:** referencing `${{ name }}` twice with the same value is allowed; binding the same variable name to two different values in one message throws an error.
+- **`Date` values require a helper:** passing a `Date` directly as `${due}` or `${{ due }}` is rejected because a date needs locale-aware formatting through [`date`](/docs/i18n/v12/reference/functions/date) or [`time`](/docs/i18n/v12/reference/functions/time).
+
+## Format numbers, dates, and times [#formatting]
+
+Every formatting option passed to [`num`](/docs/i18n/v12/reference/functions/num), [`date`](/docs/i18n/v12/reference/functions/date), and [`time`](/docs/i18n/v12/reference/functions/time) belongs to one of two buckets:
+
+- **Message options** (`style`, `unit`, and date/time fields such as `year`, `month`, `hour`) are stored in the message tree and hashed because translators need to see what kind of value appears in the sentence. They must be static literal values, not dynamic runtime expressions.
+- **Formats (formatting context)** (`currency`, `timeZone`, `minimumFractionDigits`, `notation`, `hour12`, and other display details) are applied only at render time and are neither translated nor hashed. They can vary dynamically at runtime.
+
+```ts title="src/formatting.ts"
+import { date, num, t, time } from 'gt-i18n';
+
+export function formatReceipt(
+  total: number,
+  currency: string,
+  discount: number,
+  paidAt: Date
+): string {
+  return [
+    t`Total: ${num({ total }, { style: 'currency', currency })}`,
+    t`Savings: ${num({ discount }, { style: 'percent', maximumFractionDigits: 1 })}`,
+    t`Paid on ${date({ paidAt }, { style: 'medium', timeZone: 'UTC' })} at ${time({ paidAt }, { style: 'short', timeZone: 'UTC' })}`,
+  ].join('\n');
+}
+```
+
+- For [`date`](/docs/i18n/v12/reference/functions/date) and [`time`](/docs/i18n/v12/reference/functions/time), choose either a named `style` (`'full'`, `'long'`, `'medium'`, `'short'`) or explicit fields (`year`, `month`, `day`, `hour`, `minute`, and so on) — never combine `style` with individual fields.
+- If you omit `timeZone`, [`date`](/docs/i18n/v12/reference/functions/date) and [`time`](/docs/i18n/v12/reference/functions/time) fall back to the [`timeZone`](/docs/i18n/v12/reference/config#time-zone) configured in [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt), and then to the host process time zone.
+
+## Branch on counts and ordinals [#plurals]
+
+Use [`plural`](/docs/i18n/v12/reference/functions/plural) for cardinal quantities and [`ordinal`](/docs/i18n/v12/reference/functions/ordinal) for ranks (`1st`, `2nd`, `3rd`). Use [`part`](/docs/i18n/v12/reference/functions/part) whenever a branch contains placeholders, and use [`n`](/docs/i18n/v12/reference/functions/n) to format the enclosing plural or ordinal count for the active locale:
+
+```ts title="src/counts.ts"
+import { n, ordinal, part, plural, t } from 'gt-i18n';
+
+export function formatQueue(items: number, position: number): string {
+  const countText = t`${plural(
+    { items },
+    {
+      '=0': 'No tasks queued',
+      one: part`${n} task queued`,
+      other: part`${n} tasks queued`,
+    }
+  )}`;
+
+  const rankText = t`You are ${ordinal(
+    { position },
+    {
+      one: part`${n}st`,
+      two: part`${n}nd`,
+      few: part`${n}rd`,
+      other: part`${n}th`,
+    }
+  )} in line.`;
+
+  return `${countText}. ${rankText}`;
+}
+```
+
+- Both [`plural`](/docs/i18n/v12/reference/functions/plural) and [`ordinal`](/docs/i18n/v12/reference/functions/ordinal) require an `other` branch. Supported keys are CLDR categories (`zero`, `one`, `two`, `few`, `many`, `other`) and exact decimal integer matches (`=0`, `=1`, `=-1`).
+- [`n`](/docs/i18n/v12/reference/functions/n) always refers to the count of the nearest enclosing [`plural`](/docs/i18n/v12/reference/functions/plural) or [`ordinal`](/docs/i18n/v12/reference/functions/ordinal), and throws if used outside one. If a local variable is also named `n`, alias the import (`import { n as count } from 'gt-i18n'`) so the local variable does not shadow the symbol.
+
+## Branch on named values with `select` [#select]
+
+Use [`select`](/docs/i18n/v12/reference/functions/select) when a finite set of string values — such as roles, statuses, or plan tiers — changes the wording of a message:
+
+```ts title="src/select.ts"
+import { part, select, t } from 'gt-i18n';
+
+type Role = 'admin' | 'member';
+
+export function describeAccess(role: Role, team: string): string {
+  return t`${select(
+    { role },
+    {
+      admin: part`Full access to ${{ team }}`,
+      member: part`Standard access to ${{ team }}`,
+    }
+  )}`;
+}
+```
+
+- **Exhaustive unions:** when TypeScript knows every member of a finite union, `other` is optional (unmatched runtime values render as `''`). Add `other` when you want a fallback for unexpected external data, or when the value is typed as general `string` (where `other` is required).
+- **Valid branch keys:** ICU syntax forbids whitespace and punctuation such as `-` or `.` inside branch keys. Map keys like `'in-progress'` to `'inProgress'` before passing them to [`select`](/docs/i18n/v12/reference/functions/select).
+- **Inside `select`, use [`num`](/docs/i18n/v12/reference/functions/num) instead of [`n`](/docs/i18n/v12/reference/functions/n):** [`select`](/docs/i18n/v12/reference/functions/select) has no plural count, so `part` templates inside a `select` branch cannot reference [`n`](/docs/i18n/v12/reference/functions/n).
+
+## Expand static text variants with `derive` [#derive]
+
+Use [`derive`](/docs/i18n/v12/reference/functions/derive) when code chooses among a small finite set of static strings — such as a string literal union, string enum, or `as const` lookup — and you want the CLI to extract every resulting complete sentence as its own translatable entry:
+
+```ts title="src/actions.ts"
+import { derive, t } from 'gt-i18n';
+
+const ACTION_LABELS = {
+  upload: 'Upload',
+  download: 'Download',
+} as const;
+
+type Action = keyof typeof ACTION_LABELS;
+
+export function actionStatus(action: Action): string {
+  return t`${derive(ACTION_LABELS[action])} complete.`;
+}
+```
+
+At extraction time, the CLI expands `derive()` across every member of the TypeScript union (`"Upload complete."` and `"Download complete."`) so each variant is translated as a natural sentence. At runtime, [`derive`](/docs/i18n/v12/reference/functions/derive) joins its string into the message as literal text — sharing the same hash as writing the literal sentence directly.
+
+<Callout type="info">
+  [`derive`](/docs/i18n/v12/reference/functions/derive) requires a finite set of string literals (a union type, string enum, or `as const` value). Open `string` types are rejected by TypeScript and skipped with a warning during extraction in JavaScript files. For free-form strings only known at runtime, use `gt-node` or the Core library instead.
+</Callout>

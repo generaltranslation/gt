@@ -1,0 +1,133 @@
+---
+
+title: msg & isMsg
+description: Define deferred translatable messages outside components with msg() and validate serialized Msg objects at runtime with isMsg(). API reference for msg and isMsg.
+related:
+  links:
+    - /docs/react/v12/reference/functions/m-function
+    - /docs/react/v12/reference/functions/m-source
+    - /docs/react/v12/reference/functions/get-gt
+    - /docs/react/v12/reference/functions/branching-helpers
+    - /docs/react/v12/reference/functions/formatting-helpers
+    - /docs/react/v12/reference/types/gt-options
+
+---
+
+`msg` defines a translatable message at module scope, in shared data structures, or in server code so it can be rendered later in any locale using `useMessages()`, [`getMessages()`](/docs/react/v12/reference/functions/get-gt#get-messages), [`m()`](/docs/react/v12/reference/functions/m-function), or [`mSource()`](/docs/react/v12/reference/functions/m-source). `isMsg` is a runtime type guard that checks whether an unknown value has the structure of a [`Msg`](/docs/react/v12/reference/types/gt-options#msg) object.
+
+*Available in `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native` (across browser, server, and RSC entries).*
+
+## `msg` [#msg]
+
+### Signatures
+
+```ts
+import { msg } from 'gt-react';
+
+function msg<const T extends string>(message: T): T;
+function msg<const H extends readonly unknown[]>(
+  strings: TemplateStringsArray,
+  ...holes: CheckHoles<H>
+): string | Msg;
+function msg(
+  options: GTOptions
+): <const H extends readonly unknown[]>(
+  strings: TemplateStringsArray,
+  ...holes: CheckHoles<H>
+) => string | Msg;
+```
+
+### Parameters
+
+| Form | Input | Return type | Behavior |
+| --- | --- | --- | --- |
+| `msg('Save')` | Static string literal | `string` (literal type `T`) | Returns the string unchanged; registers it for CLI extraction |
+| ``msg`Save` `` | Tagged template with no holes | `string` | Plain text without holes or key-changing options returns a `string` |
+| ``msg`Hello, ${{ name }}!` `` | Tagged template with holes | [`Msg`](/docs/react/v12/reference/types/gt-options#msg) | Returns a plain serializable `Msg` object capturing the message tree, values, formats, and hash |
+| ``msg(options)`...` `` | [`GTOptions`](/docs/react/v12/reference/types/gt-options#gt-options) + tagged template | `string \| Msg` | Returns a `Msg` whenever `context` is defined, `maxChars` is set, `requiresReview` is `true`, or holes are present |
+
+### Behavior
+
+- **Plain-object serialization:** Every `Msg` is a plain JSON-serializable object (`tree`, `values`, `formats`, `$_hash`, and optional `context`, `maxChars`, `requiresReview`) with a standard prototype. You can pass it from a React Server Component to a Client Component as a prop, store it in state, or serialize it as JSON.
+- **Zero-cost static strings:** Calling `msg('Save')` or ``msg`Save` `` without options returns a plain `string`. Rendering it later with `useMessages()` or `m()` looks up that string as literal text without ICU parsing.
+- **Parameterized messages:** Because [`plural()`](/docs/react/v12/reference/functions/branching-helpers#plural) requires `number | bigint` and [`select()`](/docs/react/v12/reference/functions/branching-helpers#select) requires `string`, wrap messages whose inputs arrive later in a factory function (for example, ``const items = (count: number) => msg`...` ``). You can still pass an override object as the second argument to `m(message, { count })` or `useMessages()(message, { count })`.
+- **Static extraction rules:** Direct calls `msg(...)` must pass a single static string literal (enforced by [`static-string`](/docs/react/v12/reference/lint-rules#static-string)). Do not pass arrays or `$`-prefixed v11 option objects.
+
+### Examples
+
+```tsx title="src/messages/nav.ts"
+import { msg, plural, part, n, num } from 'gt-react';
+
+// Static string returns a plain string
+export const NAV_ITEMS = [
+  { href: '/dashboard', label: msg('Dashboard') },
+  { href: '/billing', label: msg('Billing') },
+  { href: '/settings', label: msg({ context: 'navigation tab' })`Settings` },
+] as const;
+
+// Factory function for messages with runtime variables
+export const unreadBanner = (count: number) =>
+  msg`${plural({ count }, { one: '1 unread message', other: part`${n} unread messages` })}`;
+
+export const invoiceTotal = (amount: number, currency: string) =>
+  msg`Amount due: ${num({ amount }, { style: 'currency', currency })}`;
+```
+
+```tsx title="src/components/NavBar.tsx"
+import { useMessages } from 'gt-react';
+import { NAV_ITEMS, unreadBanner } from '../messages/nav';
+
+export function NavBar({ unreadCount }: { unreadCount: number }) {
+  const m = useMessages();
+
+  return (
+    <nav>
+      <ul>
+        {NAV_ITEMS.map((item) => (
+          <li key={item.href}>
+            <a href={item.href}>{m(item.label)}</a>
+          </li>
+        ))}
+      </ul>
+      {unreadCount > 0 && <span>{m(unreadBanner(unreadCount))}</span>}
+    </nav>
+  );
+}
+```
+
+## `isMsg` [#is-msg]
+
+### Signature
+
+```ts
+import { isMsg } from 'gt-react';
+
+function isMsg(value: unknown): value is Msg;
+```
+
+### Parameters
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `value` | `unknown` | Yes | Any runtime value to test against the [`Msg`](/docs/react/v12/reference/types/gt-options#msg) structure |
+
+### Returns
+
+`boolean` — `true` if `value` is a non-null object whose `tree` is a valid message tree, `values` and `formats` are plain records with valid formatting-context option names and primitive types, `$_hash` is a `string`, and optional `context` (`string`), `requiresReview` (`boolean`), and `maxChars` (finite `number`) have valid types.
+
+### Limitations and usage
+
+- **Does not match plain strings:** Because `msg('Save')` returns a `string`, `isMsg(msg('Save'))` is `false`. To accept any value returned by `msg()`, check `typeof value === 'string' || isMsg(value)`.
+- **Structural check only:** `isMsg()` checks formatting option names and primitive types (for example, that `hourCycle` is a string), not whether `Intl` accepts the specific string value. An invalid `Intl` option value such as `{ hourCycle: 'h13' }` passes `isMsg()` and throws a `RangeError` when rendered by `m()`.
+
+```ts title="src/utils/renderLabel.ts"
+import { isMsg, type Msg } from 'gt-react';
+
+export function isRenderableMessage(value: unknown): value is string | Msg {
+  return typeof value === 'string' || isMsg(value);
+}
+```
+
+<Callout type="info">
+  **v12 changes:** `msg()` no longer returns an encoded string with hidden metadata, no longer accepts string arrays, and no longer uses `decodeMsg()` or `decodeOptions()`. Use [`mSource()`](/docs/react/v12/reference/functions/m-source) to read source text in `defaultLocale`.
+</Callout>

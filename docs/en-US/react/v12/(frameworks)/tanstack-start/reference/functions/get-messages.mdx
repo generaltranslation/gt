@@ -1,0 +1,88 @@
+---
+
+title: getMessages
+description: Asynchronously load a resolver for messages registered with msg in the TanStack Start runtime. API reference for getMessages.
+
+---
+
+The `getMessages` function asynchronously loads translations for the current locale and returns an `m` function that renders messages registered with `msg`. Use it in route loaders, `head` metadata, server functions, server routes, and browser code outside React components. Import it from `gt-tanstack-start`.
+
+## Overview [#overview]
+
+```ts
+import { getMessages, msg } from 'gt-tanstack-start';
+
+const status = msg('Ready');
+const greeting = msg`Hello, ${{ name: 'Ada' }}!`;
+
+const m = await getMessages();
+const renderedStatus = m(status);
+const renderedGreeting = m(greeting);
+```
+
+```ts
+declare function getMessages(): Promise<M>;
+```
+
+## How it works [#how-it-works]
+
+1. Reads the active locale via [`getLocale`](/docs/react/v12/tanstack-start/reference/functions/get-locale) (request-scoped on the server; client condition store in the browser).
+2. Loads the locale's translations (from the server/development cache, or the hydrated global snapshot in production browser builds).
+3. Returns an `M` resolver (`m`) that renders:
+   - A plain `string` (such as the return value of `msg('Ready')` or a variable-free ``msg`Ready` ``) as literal text.
+   - A `Msg` object (from ``msg`Hello, ${{ name }}!` `` or ``msg({ context: 'button' })`Save` ``) using its captured `values`, `formats`, and metadata.
+   - `null` or `undefined` unchanged (returns the same `null` or `undefined`).
+
+When you pass a second `values` argument to `m(message, values)`, keys in `values` override the values captured when `msg` was created.
+
+Inside React components, use `useMessages()` instead of `getMessages()`. Do not call `getMessages()` at module scope.
+
+## Returns [#returns]
+
+**Type** `Promise<M>`
+
+Where `M` is:
+
+```ts
+type M = <T extends string | Msg | null | undefined>(
+  message: T,
+  values?: Record<string, unknown>
+) => T extends string | Msg ? string : T;
+```
+
+## Example [#example]
+
+```ts title="src/server/status.ts"
+import { createServerFn } from '@tanstack/react-start';
+import { getMessages, msg } from 'gt-tanstack-start';
+
+const STATUS = {
+  active: msg('Active'),
+  paused: msg('Paused'),
+  welcome: (name: string) => msg({ context: 'status banner' })`Signed in as ${{ name }}`,
+};
+
+export const loadStatus = createServerFn({ method: 'GET' }).handler(
+  async () => {
+    const m = await getMessages();
+
+    return {
+      status: m(STATUS.active),
+      banner: m(STATUS.welcome('Ada')),
+      // Override a captured variable at render time
+      fallbackBanner: m(STATUS.welcome('Guest'), { name: 'Ada' }),
+    };
+  }
+);
+```
+
+## Other notes [#other-notes]
+
+- **Errors:**
+  - Throws on the server if called outside an active TanStack Start request or if [`gtTanstackStart`](/docs/react/v12/tanstack-start/reference/vite-plugin) is not registered in `vite.config.ts`.
+  - Calling `m(obj)` with an object that was not returned by `msg` throws an error (`m() received an object that is not a message from msg()`).
+- **Version history:**
+
+| Version | Changes |
+| --- | --- |
+| `12.0.0` | Resolver `m(message, values?)` now accepts `string \| Msg \| null \| undefined`, overrides captured values when `values` is passed, and no longer requires `gtMiddleware`. |

@@ -1,0 +1,116 @@
+---
+
+title: Translating content
+description: How to translate Svelte component markup with <T>, preserve HTML structure, and handle build-time preprocessor rules.
+related:
+  links:
+    - /docs/svelte/v12/guides/formatting-variables
+    - /docs/svelte/v12/guides/handling-plurals-and-branches
+    - /docs/svelte/v12/guides/translating-strings
+    - /docs/svelte/v12/guides/configuring
+
+---
+
+Wrap Svelte markup in [`<T>`](/docs/svelte/v12/reference/components/t) to translate text together with its inline elements, links, event handlers, and Svelte child components as a single grammatical unit.
+
+## Wrapping markup in `<T>` [#wrapping-markup]
+
+Place [`<T>`](/docs/svelte/v12/reference/components/t) around complete sentences or paragraphs rather than individual words so translators can reorder phrases and inline elements naturally for each target language:
+
+```svelte title="src/lib/CheckoutNotice.svelte"
+<script lang="ts">
+  import { T } from 'gt-svelte';
+
+  function openTerms() {
+    window.open('/terms', '_blank', 'noopener');
+  }
+</script>
+
+<p>
+  <T>
+    By continuing, you agree to the
+    <button type="button" class="link" onclick={openTerms}>Terms of Service</button>
+    and <a href="/privacy">Privacy Policy</a>.
+  </T>
+</p>
+```
+
+When rendered in Spanish, [`<T>`](/docs/svelte/v12/reference/components/t) keeps the live `<button onclick={openTerms}>` handler and `<a href="/privacy">` element intact while replacing their inner text and reordering elements if the Spanish translation moves them.
+
+[`<T>`](/docs/svelte/v12/reference/components/t) renders only its children — it adds no wrapper DOM element.
+
+## Adding metadata and context [#adding-metadata]
+
+Pass static metadata props to [`<T>`](/docs/svelte/v12/reference/components/t) to guide translators, pin a custom key, enforce length limits, or override the rendered locale:
+
+```svelte title="src/lib/PublishBanner.svelte"
+<script lang="ts">
+  import { T } from 'gt-svelte';
+</script>
+
+<T
+  $context="Heading on the workspace publish confirmation dialog"
+  $id="publish.dialog.heading"
+  $maxChars={48}
+  $requiresReview
+>
+  Publish <strong>changes</strong> to production?
+</T>
+```
+
+- `$context`: Disambiguates short phrases (for example, `"Post"` as a verb vs. noun) and changes the translation hash so two identical strings with different `$context` values are translated separately.
+- `$id`: Assigns a stable custom key in the translation catalog instead of relying only on the content hash.
+- `$maxChars`: Sets a character budget hint for translators (positive integer).
+- `$requiresReview`: Flags the entry for human review in General Translation.
+- `$locale`: Forces a single [`<T>`](/docs/svelte/v12/reference/components/t) block to render in a specific locale (for example, `$locale="fr"`), ignoring the active [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) locale. Unlike the extraction props above, `$locale` may be a dynamic expression.
+
+All extraction metadata props (`$context`, `$id`, `$maxChars`, `$requiresReview`) must be static literals so [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess) and the CLI see the exact same values at build time.
+
+## How build-time preprocessing works [#build-time-preprocessing]
+
+[`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess) inspects every [`<T>`](/docs/svelte/v12/reference/components/t) block during compilation, hashes its normalized structure, and lifts each inline element, component, and variable into keyed Svelte 5 snippets. At runtime:
+
+- Keyed rendering moves existing DOM nodes rather than destroying and recreating them when a translation reorders elements, preserving focus and component state.
+- If a translation is missing, invalid, or references an unknown element, [`<T>`](/docs/svelte/v12/reference/components/t) falls back to its original source markup and logs a development warning.
+- If [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess) was not registered in your Vite or Svelte config, [`<T>`](/docs/svelte/v12/reference/components/t) renders untranslated source content and warns once in development. (See [Configuring Svelte and SvelteKit](/docs/svelte/v12/guides/configuring#adding-preprocessor)).
+
+## What is allowed inside `<T>` [#allowed-inside-t]
+
+Because the CLI must extract a single static message tree from each [`<T>`](/docs/svelte/v12/reference/components/t), follow these rules:
+
+| Pattern | Supported? | Alternative |
+| --- | --- | --- |
+| Inline HTML (`<b>`, `<a>`, `<span>`, `<button>`) | Yes | `class`, `style`, directives, and event handlers are preserved. |
+| Custom Svelte components (`<Badge>New</Badge>`) | Yes | Translatable children stay in the message; pass plain string props via [`useGT()`](/docs/svelte/v12/reference/functions/use-gt). |
+| Dynamic values wrapped in [`<Var>`](/docs/svelte/v12/reference/components/var), [`<Num>`](/docs/svelte/v12/reference/components/num), [`<Currency>`](/docs/svelte/v12/reference/components/currency), [`<DateTime>`](/docs/svelte/v12/reference/components/datetime), or [`<RelativeTime>`](/docs/svelte/v12/reference/components/relative-time) | Yes | (See [Formatting variables](/docs/svelte/v12/guides/formatting-variables)). |
+| Branching via [`<Plural>`](/docs/svelte/v12/reference/components/plural), [`<Ordinal>`](/docs/svelte/v12/reference/components/ordinal), or [`<Select>`](/docs/svelte/v12/reference/components/select) | Yes | (See [Handling plurals and branches](/docs/svelte/v12/guides/handling-plurals-and-branches)). |
+| Raw `{expression}` text interpolation | No (compile error) | Wrap in [`<Var>{expression}</Var>`](/docs/svelte/v12/reference/components/var) or a formatting component. |
+| Svelte blocks (`{#if}`, `{#each}`, `{#await}`, `{#key}`, `{@html}`, `{@render}`) | No (compile error) | Use [`<Select>`](/docs/svelte/v12/reference/components/select)/[`<Plural>`](/docs/svelte/v12/reference/components/plural) inside [`<T>`](/docs/svelte/v12/reference/components/t), or place [`<T>`](/docs/svelte/v12/reference/components/t) inside each branch of `{#if}` / `{#each}`. |
+| Spread props (`{...props}`) on [`<T>`](/docs/svelte/v12/reference/components/t) or branch components | No (compile error) | Pass explicit props instead. |
+
+When rendering lists or independent conditional sections, place `{#each}` or `{#if}` outside [`<T>`](/docs/svelte/v12/reference/components/t):
+
+```svelte title="src/lib/FeatureList.svelte"
+<script lang="ts">
+  import { T, Var } from 'gt-svelte';
+
+  let { features, showBeta }: { features: string[]; showBeta: boolean } = $props();
+</script>
+
+<ul>
+  {#each features as feature}
+    <li><T>Includes <Var>{feature}</Var></T></li>
+  {/each}
+</ul>
+
+{#if showBeta}
+  <p><T>Beta features may change before general availability.</T></p>
+{/if}
+```
+
+## Nesting and fallback behavior [#nesting-and-fallback]
+
+- **Avoid unnecessary nesting.** A [`<T>`](/docs/svelte/v12/reference/components/t) inside another [`<T>`](/docs/svelte/v12/reference/components/t) is treated as an opaque nested element rather than merged into the outer sentence. Use one [`<T>`](/docs/svelte/v12/reference/components/t) per complete sentence or block.
+- **Component boundaries.** If a child component inside [`<T>`](/docs/svelte/v12/reference/components/t) renders its own text, wrap that text in [`<T>`](/docs/svelte/v12/reference/components/t) inside the child component so the CLI extracts both files cleanly.
+- **Source-locale fallback.** Whenever [`<T>`](/docs/svelte/v12/reference/components/t) falls back to untranslated source content (for example, before a catalog is generated for a newly added sentence), nested [`<Num>`](/docs/svelte/v12/reference/components/num), [`<Currency>`](/docs/svelte/v12/reference/components/currency), [`<DateTime>`](/docs/svelte/v12/reference/components/datetime), [`<RelativeTime>`](/docs/svelte/v12/reference/components/relative-time), [`<Plural>`](/docs/svelte/v12/reference/components/plural), and [`<Ordinal>`](/docs/svelte/v12/reference/components/ordinal) components automatically format using `defaultLocale` so numbers, dates, and plural grammar match the source text.
+- **Attributes and plain strings.** [`<T>`](/docs/svelte/v12/reference/components/t) translates static text attributes such as `placeholder` and `aria-label` on elements inside it. Use [`useGT()`](/docs/svelte/v12/reference/functions/use-gt) for attributes outside `<T>` and for plain strings. (See [Translating strings](/docs/svelte/v12/guides/translating-strings)).

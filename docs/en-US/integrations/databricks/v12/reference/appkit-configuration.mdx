@@ -1,0 +1,183 @@
+---
+
+title: AppKit Configuration
+description: Configuration layers, locale resolution, server runtime options, environment variables, and privacy boundaries. Reference for Databricks AppKit localization.
+
+---
+
+Databricks Apps built with `@databricks/appkit` combine a Vite React client (`client/`) and an Express server (`server/`). This reference documents the shared `gt.config.json` structure, cookie and locale resolution, `gt-node` server runtime options, Databricks secret bindings, and data boundaries used across both layers.
+
+## Overview [#overview]
+
+| Topic | Summary |
+| --- | --- |
+| [AppKit layer architecture](#architecture) | Shared `gt.config.json` paths and package split across `client/` and `server/`. |
+| [Cookie and locale resolution](#locale-resolution) | How `generaltranslation.locale`, `getRequestLocale()`, and `withGT()` keep client and server in sync. |
+| [Server runtime options](#server-runtime) | `initializeGT()`, `cacheExpiryTime`, `runtimeTranslation.timeout`, and production fallback behavior. |
+| [Environment variables and secrets](#env-secrets) | `GT_PROJECT_ID`, `GT_API_KEY` permissions, `databricks.yml`, and `app.yaml` bindings. |
+| [Privacy and data boundaries](#privacy) | Which text stays local at build time versus what `tx` sends to the General Translation API. |
+
+## AppKit layer architecture [#architecture]
+
+A single `gt.config.json` at the app root configures locales for both `client/` and `server/`, while pointing CLI extraction and output paths at `client/src/`:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es"],
+  "src": ["client/src/**/*.{ts,tsx}"],
+  "files": {
+    "gt": {
+      "output": "client/src/_gt/[locale].json"
+    }
+  }
+}
+```
+
+### Configuration fields
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `defaultLocale` | `string` | Yes | Source locale of your application (for example, `"en"`). Required in v12 by `gt-react`, `gt-node`, and the CLI. |
+| `locales` | `string[]` | Yes | Target locale codes to support (see [supported locales](/docs/platform/dashboard/reference/supported-locales)). |
+| `src` | `string[]` | No | Glob patterns scanned by `gt translate` and `gt generate`. Point this at `client/src/**/*.{ts,tsx}` so server code is not scanned for client UI bundles. |
+| `files.gt.output` | `string` | No | Output path pattern for static UI translation files. In AppKit, set `"client/src/_gt/[locale].json"` so `client/src/loadTranslations.ts` can import them with Vite. |
+
+### Package responsibilities
+
+| Layer | Directory | Package | Role |
+| --- | --- | --- | --- |
+| React client | `client/` | `gt-react` (`gt-react/spa`) | Loads bundled JSON from `client/src/_gt/`, renders `<T>`, ``t`...` ``, and `<LocaleSelector />`, and writes the `generaltranslation.locale` cookie. |
+| Express server | `server/` | `gt-node` | Initializes the runtime translation cache with `initializeGT()`, binds per-request locale context with `withGT()`, exposes `getLocale()`, and translates runtime strings with `tx` and `dyn()`. |
+| Build and CLI | Root | `gt` (dev dependency) | Extracts static UI copy from `client/src/` and writes `client/src/_gt/[locale].json` via `npx gt translate` (GT platform) or `npx gt generate` (source copies for manual translation). |
+
+For React SPA client options, see the [React SPA Quickstart](/docs/react/v12/react-spa-quickstart). For standalone Node.js server APIs, see the [Node.js Quickstart](/docs/node/v12/quickstart).
+
+## Cookie and locale resolution [#locale-resolution]
+
+When a visitor selects a language in `<LocaleSelector />`, `initializeGTSPA()` stores the chosen locale in the `generaltranslation.locale` cookie and reloads the page. On the server, read that cookie first and fall back to `getRequestLocale(req)` (which parses the `Accept-Language` header):
+
+```ts title="server/server.ts"
+import type { Request } from 'express';
+import { getRequestLocale, withGT } from 'gt-node';
+
+function resolveLocale(req: Request): string {
+  const raw = req.headers.cookie?.match(
+    /(?:^|;\s*)generaltranslation\.locale=([^;]+)/
+  )?.[1];
+  if (raw) {
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return raw;
+    }
+  }
+  return getRequestLocale(req);
+}
+
+app.use('/api', (req, _res, next) =>
+  withGT(resolveLocale(req), () => next())
+);
+```
+
+### Resolution behavior
+
+| Step | Behavior |
+| --- | --- |
+| Cookie present | Decodes `generaltranslation.locale` and passes it to `withGT()`. |
+| Cookie absent | `getRequestLocale(req)` parses `req.headers['accept-language']`, matches against `locales` in `gt.config.json`, and returns `defaultLocale` if no locale matches. |
+| Unsupported locale in `withGT()` | `withGT(locale, fn)` matches `locale` against configured locales and falls back to `defaultLocale` when unsupported. |
+| Reading locale inside routes | `getLocale()` returns the resolved locale bound by the enclosing `withGT()` call via `AsyncLocalStorage`. |
+
+## Server runtime options [#server-runtime]
+
+Call `initializeGT(params)` once in `server/server.ts` before registering `/api` routes. `initializeGT()` reads `GT_PROJECT_ID` and `GT_API_KEY` from `process.env` at the moment it is called — environment variables mutated after `initializeGT()` are not picked up.
+
+```ts title="server/server.ts"
+import { initializeGT } from 'gt-node';
+import gtConfig from '../gt.config.json' with { type: 'json' };
+
+initializeGT({
+  ...gtConfig,
+  cacheExpiryTime: 60_000,
+  runtimeTranslation: {
+    timeout: 12_000,
+  },
+});
+```
+
+### Options relevant to Databricks Apps
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `defaultLocale` | `string` | Required | Source locale. When the active `withGT()` locale equals `defaultLocale`, `tx` returns the source text without an API call. |
+| `locales` | `string[]` | `[]` | Supported target locales used by `getRequestLocale()` and `withGT()`. |
+| `projectId` | `string` | `process.env.GT_PROJECT_ID` | General Translation project ID. Prefer setting `GT_PROJECT_ID` in `app.yaml` rather than hardcoding it in source. |
+| `apiKey` | `string` | `process.env.GT_API_KEY` | General Translation API key. Always inject via Databricks secrets (`GT_API_KEY`). |
+| `cacheExpiryTime` | `number \| null` | `60_000` (60 seconds) | In-memory server cache TTL in milliseconds. Pass `null` to never expire entries for the lifetime of the server process; pass `0` to disable caching across lookups. |
+| `runtimeTranslation.timeout` | `number` | `12_000` (12 seconds) | Maximum time in milliseconds to wait for a runtime `tx` translation request before falling back to the source string. |
+
+### `tx` and `dyn()` behavior
+
+```ts title="server/server.ts"
+import { dyn, tx } from 'gt-node';
+
+const translated = await tx({
+  context: 'Analyst note in a sales dashboard',
+})`${dyn(row.note)}`;
+```
+
+- **`tx` signature:** ``tx`...` `` or ``tx({ context })`...` `` returning `Promise<string>`.
+- **`dyn(value)`:** marks a runtime string interpolation for translation inside `tx`. TypeScript rejects `dyn()` inside static `t` or `msg` templates.
+- **Error and credential fallback:** if `GT_PROJECT_ID` or `GT_API_KEY` is missing, the key lacks `project:translations:generate`, or the API call fails or times out, `tx` logs an error and returns the source text so route handlers remain available.
+
+## Environment variables and secrets [#env-secrets]
+
+### Variables
+
+| Variable | Scope | Where to set | Purpose |
+| --- | --- | --- | --- |
+| `GT_PROJECT_ID` | Server only (non-secret) | `.env` locally; `app.yaml` (`value`) in Databricks | Identifies the General Translation project for `tx` and CLI commands. |
+| `GT_API_KEY` | Server only (secret) | `.env` locally; Databricks secret scope (`valueFrom`) in Databricks | Authenticates runtime `tx` requests (runtime key) or CI `gt translate` runs (CI key). |
+
+### API key permissions by environment
+
+| Environment | Key scope / permissions | How it is used |
+| --- | --- | --- |
+| Databricks App runtime (`server/`) | **Runtime translation** (`project:translations:generate`) | Stored in a Databricks secret scope (for example, `scope: gt`, `key: api-key`) and injected via `app.yaml`. |
+| CI build pipeline (optional) | **Files > Write**, **Translation queue > Enabled**, **Context > Write** | Stored in your CI secret store to run `npx gt translate` before deploying. |
+
+### Databricks App resource and environment bindings
+
+Grant the app `READ` access to the secret in `databricks.yml` and map it to `GT_API_KEY` in `app.yaml`:
+
+```yaml title="databricks.yml"
+resources:
+  apps:
+    app:
+      resources:
+        - name: gt-api-key
+          secret:
+            scope: gt
+            key: api-key
+            permission: READ
+```
+
+```yaml title="app.yaml"
+env:
+  - name: GT_PROJECT_ID
+    value: your-project-id
+  - name: GT_API_KEY
+    valueFrom: gt-api-key
+```
+
+## Privacy and data boundaries [#privacy]
+
+| Data flow | Leaves Databricks workspace? | Guidance |
+| --- | --- | --- |
+| Static UI JSON (`client/src/_gt/[locale].json`) loaded by `gt-react` | No (at runtime) | Served directly from your deployed app bundle. If authored locally with `npx gt generate` and manual edits, no copy is sent to General Translation at build time either. |
+| `npx gt translate` (build time / CI) | Yes (static UI strings only) | Sends extracted UI copy from `client/src/` to General Translation to produce `client/src/_gt/[locale].json`. |
+| `tx` with `dyn()` (server runtime) | Yes (runtime strings passed to `tx`) | Sends only the values you pass to `tx` to the General Translation API. Filter out customer PII, personal records, credentials, account IDs, and regulated confidential fields before calling `tx`. |
+| `getLocale()` passed to a Databricks model | No | Keeps all prompt and response text inside your Databricks workspace. |
+
+For step-by-step usage examples, see [Translating data](/docs/integrations/databricks/v12/guides/translating-data) and [Deploying to Databricks](/docs/integrations/databricks/v12/guides/deploying).

@@ -1,0 +1,19 @@
+{
+  "title": "Locales",
+  "pages": [
+    "./determine-locale",
+    "./get-locale-direction",
+    "./get-locale-emoji",
+    "./get-locale-name",
+    "./get-locale-properties",
+    "./get-region-properties",
+    "./is-valid-locale",
+    "./is-same-language",
+    "./is-same-dialect",
+    "./is-superset-locale",
+    "./requires-translation",
+    "./standardize-locale",
+    "./resolve-alias-locale",
+    "./resolve-canonical-locale"
+  ]
+}

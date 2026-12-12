@@ -1,0 +1,64 @@
+---
+
+title: useLocales
+description: Read the list of configured supported locales anywhere after initializeGT(). API reference for useLocales.
+
+---
+
+`useLocales()` returns the configured supported locales from [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt), always including `defaultLocale`. Because the supported locale list does not change at runtime, `useLocales()` returns a plain `readonly string[]` and can be called anywhere after [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt), including on the server.
+
+## Overview [#overview]
+
+```ts
+import { useLocales } from 'gt-svelte';
+
+function useLocales(): readonly string[];
+```
+
+```svelte title="src/lib/LocaleList.svelte"
+<script lang="ts">
+  import { useLocales } from 'gt-svelte';
+
+  const locales = useLocales();
+</script>
+
+<ul>
+  {#each locales as code}
+    <li>{code}</li>
+  {/each}
+</ul>
+```
+
+## How it works [#how-it-works]
+
+- **Always includes `defaultLocale`.** Even if you only list target locales in `locales` (for example, `locales: ['es', 'fr']` with `defaultLocale: 'en-US'`), `useLocales()` includes `'en-US'` as well.
+- **Plain array return.** Unlike [`useLocale()`](/docs/svelte/v12/reference/functions/use-locale), which returns `{ readonly current: string }`, `useLocales()` returns `readonly string[]` directly.
+- **No component context required.** Safe to call in components, SvelteKit `+layout.server.ts` files, `hooks.server.ts`, or prerendering entry generators.
+
+## Parameters [#parameters]
+
+`useLocales()` takes no parameters.
+
+## Returns [#returns]
+
+**Type** `readonly string[]`
+
+Read-only array of configured locale tags, including `defaultLocale`.
+
+## Examples [#examples]
+
+Generate prerendered route entries for every supported locale in SvelteKit:
+
+```ts title="src/routes/[locale]/+page.server.ts"
+import { useLocales } from 'gt-svelte';
+import '#lib/gt.ts';
+
+export function entries() {
+  return useLocales().map((locale) => ({ locale }));
+}
+```
+
+## Other notes [#other-notes]
+
+- Import your configuration module (calling [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt)) before calling `useLocales()`.
+- To read the active locale inside a component, use [`useLocale()`](/docs/svelte/v12/reference/functions/use-locale). To check or resolve an untrusted locale string against the supported list, use [`resolveLocale()`](/docs/svelte/v12/reference/functions/resolve-locale).

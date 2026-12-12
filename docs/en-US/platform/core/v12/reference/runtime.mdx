@@ -1,0 +1,120 @@
+---
+
+title: GTRuntime
+description: Translate strings, structured content, and documents at runtime without bundling the project and file management API client. API reference for GTRuntime.
+
+---
+
+Import `GTRuntime` from `generaltranslation/runtime` when your service or worker only performs on-demand translation with [`translate`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate) and [`translateMany`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-many). [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle) extends `GTRuntime` and adds project and file management methods.
+
+<Callout type="info">
+  **Changed in v12:** `GTRuntime` now contains only runtime translation (`translate` and `translateMany`). Formatting and locale helpers moved to `GTIntl` and standalone functions in `generaltranslation`, `setConfig()` is removed, and `apiKey` and `projectId` must be passed explicitly instead of being read from environment variables.
+</Callout>
+
+| Export / Member | Description | Type |
+| --- | --- | --- |
+| [`GTRuntime`](#constructor) | Lightweight runtime translation client for one project. | `class` |
+| [`projectId`](#properties) | Bound project identifier. | `readonly string` |
+| [`baseUrl`](#properties) | Optional API base URL override. | `readonly string \| undefined` |
+| [`localeConfig`](#properties) | Frozen snapshot of the locale configuration. | `readonly Readonly<LocaleConfig>` |
+| [`translate`](#methods) | Translate one entry into a target locale. | `method` |
+| [`translateMany`](#methods) | Translate an array or record of entries into a target locale. | `method` |
+| [`GTProjectConfig`](#configuration) | Constructor configuration type exported from `generaltranslation/runtime`. | `type` |
+
+## Constructor [#constructor]
+
+**Signature** `new GTRuntime(params: GTProjectConfig)`
+
+Creates a frozen runtime translation client bound to one project. Does not include the management API client or retry transport.
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `apiKey` | Project (`gtx-api-`) or Organization (`gtx-org-`) API key with **Runtime translation** (`project:translations:generate`) permission. | `string` | No | — |
+| `projectId` | Non-empty project identifier. | `string` | No | — |
+| `localeConfig` | Default source locale (`defaultLocale`) and custom locale alias mappings (`customMapping`). | `LocaleConfig` | Yes | `{}` |
+| `baseUrl` | API base URL override. | `string` | Yes | `https://api.gtx.dev` |
+
+Throws an `Error` if `projectId` is empty or whitespace-only.
+
+<Callout type="warn">
+  Do not embed API keys in deployed browser or mobile bundles. Keep `apiKey` in server-side environment variables or a secrets manager.
+</Callout>
+
+## Properties [#properties]
+
+All instance properties are frozen when constructed directly via `new GTRuntime(params)`:
+
+- **`projectId`** (`string`) — the project ID passed at construction.
+- **`baseUrl`** (`string | undefined`) — custom base URL if supplied; defaults to `https://api.gtx.dev` during requests when `undefined`.
+- **`localeConfig`** (`Readonly<LocaleConfig>`) — deep-copied, frozen snapshot of the `localeConfig` passed at construction.
+
+## Methods [#methods]
+
+`GTRuntime` implements the exact same runtime translation methods inherited by [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle):
+
+- [`translate(source, options, timeout?)`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate) — translates a single string, structured content value, or Markdown/MDX document into `targetLocale`.
+- [`translateMany(sources, options, timeout?)`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-many) — translates an array or hash-keyed record of entries, automatically splitting requests that exceed the 4 MB body limit.
+
+Both methods:
+
+- Require a target locale on every call and a source locale (from `options.sourceLocale` or `localeConfig.defaultLocale`); no language is assumed.
+- Resolve `sourceLocale` and `targetLocale` through `localeConfig.customMapping` and standardize them to canonical BCP 47 before sending; returned `locale` values reflect the service locale.
+- Default to a 60,000 ms timeout (`timeout` of `0` is passed literally) and are **not** automatically retried.
+
+## Configuration types [#configuration]
+
+`generaltranslation/runtime` exports `GTProjectConfig` and `GTCredentials`:
+
+```ts
+import type { GTCredentials, GTProjectConfig } from 'generaltranslation/runtime';
+
+type GTCredentials = {
+  apiKey: string;
+};
+
+type GTProjectConfig = GTCredentials & {
+  projectId: string;
+  localeConfig?: LocaleConfig;
+  baseUrl?: string;
+};
+```
+
+## Examples [#examples]
+
+```ts title="src/runtime-translate.ts"
+import { GTRuntime } from 'generaltranslation/runtime';
+
+const runtime = new GTRuntime({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+  localeConfig: { defaultLocale: 'en' },
+});
+
+const single = await runtime.translate('Order confirmed', 'fr');
+if (single.success) {
+  console.log(single.translation);
+}
+
+const batch = await runtime.translateMany(
+  {
+    title: 'Shipping address',
+    cta: {
+      source: 'Save address',
+      metadata: { context: 'Checkout form submit button' },
+    },
+  },
+  { targetLocale: 'de' },
+  30_000
+);
+
+console.log(batch.title, batch.cta);
+```
+
+## Other notes [#other-notes]
+
+- Because `GTRuntime` uses `createDirectApiClient` internally without the management SDK or retry wrapper, bundlers tree-shake out all project, branch, asset, and file pipeline code when you import from `generaltranslation/runtime`.
+- For offline number, currency, date, list, or relative-time formatting without credentials, use `GTIntl` or standalone `format*` helpers from `generaltranslation`.
+
+| Version | Changes |
+| --- | --- |
+| v12 | Scoped `GTRuntime` strictly to `translate` and `translateMany`. Moved formatting and locale helpers to `GTIntl`. Removed `setConfig()`, `devApiKey`, and automatic environment variable loading. |

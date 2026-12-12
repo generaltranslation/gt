@@ -1,0 +1,9 @@
+{
+  "title": "Guides",
+  "pages": [
+    "./configuring-sanity",
+    "./translating-content",
+    "./managing-translations",
+    "./querying-translations"
+  ]
+}

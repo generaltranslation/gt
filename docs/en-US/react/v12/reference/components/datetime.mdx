@@ -1,0 +1,111 @@
+---
+title: "<DateTime>"
+description: Formats dates and timestamps according to the active locale using Intl.DateTimeFormat. API reference for the DateTime component.
+---
+
+`<DateTime>` formats a `Date` instance or Unix epoch timestamp (in milliseconds) according to the active locale using `Intl.DateTimeFormat`. It works both standalone and inside [`<T>`](/docs/react/v12/reference/components/t).
+
+`<DateTime>` is exported from `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native`, and works in both Client Components and React Server Components.
+
+<Callout type="info">
+**Changed in v12:** The `locales` prop has been removed, and `children` no longer accepts date strings—pass a `Date` object, a numeric millisecond timestamp, `null`, or `undefined`.
+</Callout>
+
+## Reference [#reference]
+
+| Prop | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`children`](#children) | Date or epoch millisecond timestamp to format. Renders `null` when `null` or `undefined`. | `Date \| number \| null \| undefined` | No | — |
+| [`options`](#options) | Formatting options forwarded to `Intl.DateTimeFormat`. | `Intl.DateTimeFormatOptions` | Yes | `{ dateStyle: 'medium' }` when no style or field options are set |
+| [`name`](#name) | Explicit placeholder name when used inside [`<T>`](/docs/react/v12/reference/components/t). | `string` | Yes | Inferred or positional |
+
+### `children`
+
+**Type** `Date | number | null | undefined` · **Required** · **Default** —
+
+A `Date` object or Unix timestamp in milliseconds (as returned by `Date.now()` or `date.getTime()`). When `children` is `null` or `undefined`, `<DateTime>` renders `null`.
+
+### `options`
+
+**Type** `Intl.DateTimeFormatOptions` · **Optional** · **Default** `{ dateStyle: 'medium' }` (when no `dateStyle`, `timeStyle`, or individual date/time fields are provided)
+
+Standard [`Intl.DateTimeFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat/DateTimeFormat) options. If you specify `timeZone` alone (with no style or date/time fields), GT still applies `dateStyle: 'medium'`. Note that `Intl.DateTimeFormat` does not allow combining `dateStyle`/`timeStyle` with individual field options such as `year`, `month`, or `hour`.
+
+| Option | Values | Purpose |
+| --- | --- | --- |
+| `dateStyle` | `'full'`, `'long'`, `'medium'`, `'short'` | Preset date formatting style. |
+| `timeStyle` | `'full'`, `'long'`, `'medium'`, `'short'` | Preset time formatting style. |
+| `year` / `month` / `day` | `'numeric'`, `'2-digit'`, `'long'`, `'short'`, `'narrow'` | Custom date parts (cannot be combined with `dateStyle`/`timeStyle`). |
+| `hour` / `minute` / `second` | `'numeric'`, `'2-digit'` | Custom time parts (cannot be combined with `dateStyle`/`timeStyle`). |
+| `weekday` | `'long'`, `'short'`, `'narrow'` | Day of the week display. |
+| `hour12` / `hourCycle` | `boolean` / `'h11'`, `'h12'`, `'h23'`, `'h24'` | 12-hour vs. 24-hour clock override. |
+| `timeZone` | IANA time zone (for example, `'UTC'`, `'America/New_York'`, `'Asia/Tokyo'`) | Time zone used for formatting; defaults to the host environment's time zone. |
+
+### `name`
+
+**Type** `string` · **Optional** · **Default** Inferred from expression or positional index
+
+Sets the placeholder name when `<DateTime>` appears inside [`<T>`](/docs/react/v12/reference/components/t). Ignored when rendered standalone.
+
+## Examples [#examples]
+
+### Formatting dates inside `<T>` with an explicit time zone
+
+```tsx title="src/ReleaseNotice.tsx"
+import { DateTime, T } from 'gt-react';
+
+export function ReleaseNotice({ publishedAt }: { publishedAt: Date }) {
+  return (
+    <p>
+      <T>
+        Published on{' '}
+        <DateTime
+          name="publishedAt"
+          options={{ dateStyle: 'long', timeZone: 'UTC' }}
+        >
+          {publishedAt}
+        </DateTime>
+        .
+      </T>
+    </p>
+  );
+}
+// publishedAt = new Date('2026-06-15T14:30:00Z'):
+// en-US: "Published on June 15, 2026."
+// fr-FR: "Publié le 15 juin 2026."
+```
+
+### Custom date and time parts from an epoch timestamp
+
+```tsx title="src/EventTimestamp.tsx"
+import { DateTime } from 'gt-react';
+
+export function EventTimestamp({ timestampMs }: { timestampMs: number }) {
+  return (
+    <time dateTime={new Date(timestampMs).toISOString()}>
+      <DateTime
+        options={{
+          weekday: 'short',
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          timeZone: 'America/New_York',
+        }}
+      >
+        {timestampMs}
+      </DateTime>
+    </time>
+  );
+}
+// timestampMs = Date.UTC(2026, 5, 15, 18, 0, 0):
+// en-US: "Mon, Jun 15, 02:00 PM"
+// de-DE: "Mo., 15. Juni, 14:00"
+```
+
+## Behavior [#behavior]
+
+- **Preventing SSR hydration mismatches:** Without `options.timeZone`, the server formats using its own time zone (often UTC) while the browser formats using the user's local time zone, which can trigger React hydration mismatches. Pass an explicit IANA `timeZone` in `options` for server-rendered components, or render local-time displays only on the client.
+- **Render-locale alignment:** Standalone `<DateTime>` formats in the active render locale (matching [`useFormatLocales`](/docs/react/v12/reference/hooks/use-format-locales)). Inside [`<T>`](/docs/react/v12/reference/components/t), it formats in the language the message actually renders in—including falling back to the default locale when a translation is missing.
+- **Relative timestamps:** For `"2 hours ago"` or `"in 3 days"`, use [`<RelativeTime>`](/docs/react/v12/reference/components/relative-time) instead.
+- **Tagged templates:** Inside [`useGT`](/docs/react/v12/reference/hooks/use-gt) template literals, use the `date()` and `time()` helpers instead of passing a raw `Date` object.

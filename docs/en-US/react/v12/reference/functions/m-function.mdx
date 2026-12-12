@@ -1,0 +1,76 @@
+---
+
+title: m
+description: Render messages created with msg() synchronously anywhere in a gt-react single-page app initialized with initializeGTSPA. API reference for m.
+related:
+  links:
+    - /docs/react/v12/reference/functions/msg
+    - /docs/react/v12/reference/functions/m-source
+    - /docs/react/v12/reference/functions/t-function
+    - /docs/react/v12/reference/functions/get-gt
+    - /docs/react/v12/reference/config
+
+---
+
+`m` renders messages created with [`msg()`](/docs/react/v12/reference/functions/msg) synchronously in the active locale. Like [`t`](/docs/react/v12/reference/functions/t-function), `m` is exported **only** from `gt-react/spa` for single-page apps initialized with [`initializeGTSPA()`](/docs/react/v12/reference/config#initialize-gt-spa).
+
+*Exported from `gt-react/spa` (and `gt-react/testing` for test runners). Not exported from `gt-react`, `gt-next`, `gt-tanstack-start`, or `gt-react-native`.*
+
+## Signature [#signature]
+
+```ts
+import { m } from 'gt-react/spa';
+
+declare const m: M;
+// <T extends string | Msg | null | undefined>(
+//   message: T,
+//   values?: Record<string, unknown>
+// ) => T extends string | Msg ? string : T
+```
+
+`m` has type [`M`](/docs/react/v12/reference/types/gt-options#m).
+
+### Parameters
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `message` | `string \| Msg \| null \| undefined` | Yes | A plain string or [`Msg`](/docs/react/v12/reference/types/gt-options#msg) returned by [`msg()`](/docs/react/v12/reference/functions/msg), or `null` / `undefined` |
+| `values` | `Record<string, unknown>` | No | Optional named variable overrides merged on top of the values captured when `msg()` was called |
+
+### Returns
+
+- `string` when `message` is a `string` or [`Msg`](/docs/react/v12/reference/types/gt-options#msg).
+- `null` when `message` is `null`; `undefined` when `message` is `undefined`.
+
+## Behavior and SPA-only restriction [#behavior]
+
+- **Literal strings:** A plain `string` (including what `msg('Save')` returns) is treated as literal text with no ICU parsing — characters such as `{` and `#` are preserved literally.
+- **Value overrides and branching:** Passing `values` overrides captured named variables. If the `Msg` contains [`plural()`](/docs/react/v12/reference/functions/branching-helpers#plural), [`ordinal()`](/docs/react/v12/reference/functions/branching-helpers#ordinal), or [`select()`](/docs/react/v12/reference/functions/branching-helpers#select), `m()` picks the branch using the overridden value.
+- **Invalid object error:** Passing an object that fails [`isMsg()`](/docs/react/v12/reference/functions/msg#is-msg) throws an `Error`.
+- **SPA-only guard:** Outside an app initialized with `initializeGTSPA()`, `m()` throws an `Error` in development, and logs to `console.error` while rendering source text in `defaultLocale` in production. In `<GTProvider>` or server-rendered apps, use `useMessages()` inside components or [`await getMessages()`](/docs/react/v12/reference/functions/get-gt#get-messages) outside them.
+
+## Examples [#examples]
+
+```ts title="src/notifications.ts"
+import { msg, plural, part, n } from 'gt-react';
+import { m } from 'gt-react/spa';
+
+const SAVED = msg('Changes saved');
+const GREETING = msg`Welcome, ${{ name: 'Guest' }}!`;
+const filesUploaded = (count: number) =>
+  msg`${plural({ count }, { one: '1 file uploaded', other: part`${n} files uploaded` })}`;
+
+// Plain string from msg('...')
+m(SAVED); // Translated string in active locale
+
+// Msg with captured default values, optionally overridden at render time
+m(GREETING); // "Welcome, Guest!" (translated)
+m(GREETING, { name: 'Ada' }); // "Welcome, Ada!" (translated)
+
+// Message builder function for typed runtime inputs
+m(filesUploaded(3)); // "3 files uploaded" (translated)
+
+// Optional messages pass through unchanged
+const optionalBanner: string | undefined = undefined;
+m(optionalBanner); // undefined
+```

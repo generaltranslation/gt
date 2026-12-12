@@ -1,0 +1,195 @@
+---
+
+title: Compiler & Translation Splitting
+description: Configure @generaltranslation/compiler bundler plugins, Babel plugins for Metro and React Compiler, and experimental chunk/module translation splitting. Reference for @generaltranslation/compiler.
+related:
+  links:
+    - /docs/react/v12/reference/config
+    - /docs/react/v12/reference/types/config-types
+    - /docs/react/v12/reference/functions/load-translations
+    - /docs/react/v12/reference/lint-rules
+
+---
+
+`@generaltranslation/compiler` provides a universal bundler plugin (`unplugin`) and standalone Babel plugins that precompute message hashes, optimize static tagged templates and `<T>` trees at build time, integrate with React Compiler, and optionally split production translation catalogs per chunk or per module.
+
+*`gt-next` and `gt-tanstack-start` wire `@generaltranslation/compiler` through their framework plugins. Standalone `gt-react` apps (Vite, Webpack, Rollup, Rspack, esbuild) and React Native / Metro apps configure `@generaltranslation/compiler` directly.*
+
+## Installation [#installation]
+
+Install `@generaltranslation/compiler@samsara` as a development dependency:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install -D @generaltranslation/compiler@samsara
+    ```
+  </Tab>
+  <Tab value="yarn">
+    ```bash
+    yarn add -D @generaltranslation/compiler@samsara
+    ```
+  </Tab>
+  <Tab value="bun">
+    ```bash
+    bun add -D @generaltranslation/compiler@samsara
+    ```
+  </Tab>
+  <Tab value="pnpm">
+    ```bash
+    pnpm add -D @generaltranslation/compiler@samsara
+    ```
+  </Tab>
+</Tabs>
+
+## Bundler plugins [#bundler-plugins]
+
+The package default export is the `unplugin` instance, and named exports expose each bundler adapter directly:
+
+| Export | Bundler |
+| --- | --- |
+| `vite` | Vite |
+| `webpack` | Webpack |
+| `rollup` | Rollup |
+| `rspack` | Rspack |
+| `esbuild` | esbuild |
+| `default` | Raw `unplugin` instance (`gtUnplugin`) |
+
+All bundler adapters accept the same `PluginConfig` options object (all properties optional).
+
+```ts title="vite.config.ts"
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import { gtReact } from 'gt-react/vite';
+import { vite as gtCompiler } from '@generaltranslation/compiler';
+import gtConfig from './gt.config.json';
+
+export default defineConfig({
+  plugins: [
+    gtCompiler({
+      gtConfig,
+      logLevel: 'warn',
+    }),
+    react(),
+    gtReact(),
+  ],
+});
+```
+
+Place `gtCompiler()` **before** your React transform plugin so it sees JSX and tagged templates before they are lowered.
+
+## Compiler options [#compiler-options]
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `gtConfig` | [`Partial<GTConfig>`](/docs/react/v12/reference/types/config-types#gt-config) | Read from `gt.config.json` | Parsed config object synced into the compiler |
+| `logLevel` | `'silent' \| 'error' \| 'warn' \| 'info' \| 'debug'` | `'warn'` | Verbosity of compiler diagnostics |
+| `compileTimeHash` | `boolean` | `true` | Inject precomputed hashes for `<T>`, `t`, and `msg` at build time so the runtime skips hashing on first render |
+| `precomputeMessages` | `boolean` | Auto-detected per file | Replace static `t` tagged templates with precomputed message calls so the call site builds no message tree at render time |
+| `disableBuildChecks` | `boolean` | `false` | Disable build-time validation checks for unsupported dynamic content inside `<T>` |
+| `enableAutoJsxInjection` | `boolean` | `false` | Automatically wrap translatable JSX text in `<T>` (for example, `<div>Hello</div>` becomes `<div><T>Hello</T></div>`) |
+| `autoJsxImportSource` | `string` | Package default | Import specifier used when `enableAutoJsxInjection` inserts `<T>` |
+| `autoderive` | `boolean \| { jsx?: boolean }` | `false` | Automatically treat interpolated values inside `<T>` as `derive()` calls; overrides `files.gt.parsingFlags.autoderive` in `gt.config.json` |
+| `devHotReload` | `{ jsx?: boolean }` | `{ jsx: false }` | When `{ jsx: true }`, injects runtime translate calls for `<T>` content during development hot reload |
+| `experimentalSplitTranslations` | [`SplitTranslationsOptions`](#split-translations) | Disabled | Splits Vite production translation files per chunk or per module for `gt-react` SPAs |
+
+### `precomputeMessages`
+
+When enabled, static ``t`Hello, ${{ name }}!` `` templates are rewritten into a call passing the precomputed message tree and hash directly. Because older GT runtimes cannot read precomputed calls, omitting `precomputeMessages` defaults to `true` only when the resolved GT runtime for that file supports it. Set `precomputeMessages: false` to keep tagged templates and inject only their hashes.
+
+## Babel plugins (`@generaltranslation/compiler/babel`) [#babel-plugins]
+
+`@generaltranslation/compiler/babel` exports two Babel plugins for builds that do not use the unplugin bundler adapters (such as React Native with Metro) or that run `babel-plugin-react-compiler`.
+
+### `precomputeMessages`
+
+```ts
+import { precomputeMessages } from '@generaltranslation/compiler/babel';
+```
+
+Hashes static `<T>` elements, ``msg`...` `` templates, and ``t`...` `` templates at Babel compile time, matching what the bundler plugin does. Templates or `<T>` elements whose branches or children are dynamic are left untouched for runtime hashing.
+
+- Intended for Babel-only builds such as **Metro** (React Native).
+- List `precomputeMessages` **before** `lowerTaggedTemplates` so it sees JSX and tagged templates before lowering.
+- Because support for precomputed message calls is checked against the installed GT runtime when a file compiles, clear your bundler transform cache (for example, `expo start -c` or `metro --reset-cache`) after upgrading GT runtime packages.
+
+### `lowerTaggedTemplates`
+
+```ts
+import { lowerTaggedTemplates } from '@generaltranslation/compiler/babel';
+```
+
+Rewrites GT tagged templates that contain interpolated expressions (such as ``t`Hello, ${{ name }}!` ``) into standard function calls with hoisted template-object accessors. This allows `babel-plugin-react-compiler` to compile components containing GT tagged templates instead of bailing out.
+
+- List `lowerTaggedTemplates` **after** `precomputeMessages` (and after the GT bundler plugin if both run) and **before** `babel-plugin-react-compiler`.
+- Not required when using `@vitejs/plugin-react` with its oxc-based React Compiler pipeline.
+- Components whose locale changes in place must still obtain `t` from `useGT()` rather than a static import so React Compiler tracks the locale dependency.
+
+```js title="babel.config.js"
+import {
+  precomputeMessages,
+  lowerTaggedTemplates,
+} from '@generaltranslation/compiler/babel';
+
+export default {
+  plugins: [
+    precomputeMessages,
+    lowerTaggedTemplates,
+    'babel-plugin-react-compiler',
+  ],
+};
+```
+
+## Experimental translation splitting [#split-translations]
+
+<Callout type="warn">
+  `experimentalSplitTranslations` is **experimental** and currently supports **Vite production builds of `gt-react` single-page apps** whose translation files live at `files.gt.output` in `gt.config.json`.
+</Callout>
+
+When enabled, the compiler extracts the `<T>` and `t` translations used by each JavaScript chunk (or module graph) from `files.gt.output` and emits per-locale JSON assets next to the built chunks. A visitor loads only the translations needed by the chunks they actually fetch, and visitors in `defaultLocale` load none.
+
+Messages that cannot be statically tied to a chunk (such as `msg()` catalogs loaded at startup) stay in one unsplit file per locale loaded when the app starts; the build logs how many messages remained unsplit. When splitting is active, the runtime loads split files automatically through `gt-react/chunk-translations` and does **not** call your `loadTranslations` callback for split messages.
+
+```ts title="vite.config.ts"
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import { gtReact } from 'gt-react/vite';
+import { vite as gtCompiler } from '@generaltranslation/compiler';
+import gtConfig from './gt.config.json';
+
+export default defineConfig({
+  plugins: [
+    gtCompiler({
+      gtConfig,
+      experimentalSplitTranslations: {
+        enabled: true,
+        by: 'chunk',
+        naming: 'map',
+        minifyHashes: true,
+      },
+    }),
+    react(),
+    gtReact(),
+  ],
+});
+```
+
+### `SplitTranslationsOptions`
+
+Setting an option in code always overrides its environment variable. If neither `enabled` nor `GT_SPLIT_TRANSLATIONS` is set, passing the `experimentalSplitTranslations` object enables splitting and omitting it disables splitting.
+
+| Option | Type | Env variable | Default | Description |
+| --- | --- | --- | --- | --- |
+| `enabled` | `boolean` | `GT_SPLIT_TRANSLATIONS` (`'true'` / `'false'`) | `true` when object is present | Enables or disables translation splitting |
+| `by` | `'chunk' \| 'module'` | `GT_SPLIT_TRANSLATIONS_BY` | `'chunk'` | `'chunk'` groups messages by emitted JS chunk; `'module'` groups by static import reachability from each entry and dynamic import |
+| `naming` | `'token' \| 'map'` | None | `'token'` for `by: 'chunk'`; forced `'map'` for `by: 'module'` | `'token'` derives asset URLs directly from chunk filenames with one per-locale token (no extra manifest fetch, but any translation edit renames all files for that locale); `'map'` content-hashes each JSON file and fetches one small per-locale map first (better cache stability for frequent deploys) |
+| `minifyHashes` | `boolean` | `GT_MINIFY_HASHES` | `false` | Replaces full message hashes in split chunks and split JSON files with compact 8-character chunk-list IDs (such as `kR3_x0Qa.12`) for better compression. Incompatible with `_tagIds: true` |
+| `requestCost` | `number` | None | `8192` | `by: 'module'` only. Compressed-byte threshold representing the cost of one extra HTTP request when deciding whether to merge two small translation files |
+| `previous` | `string` | None | `undefined` | `by: 'module'` only. Path to the prior build's `gt-chunk-translations.json` so unchanged messages stay in the same files across deploys |
+
+### Deployment, caching, and CSP requirements
+
+- **Inline startup script & CSP:** The build injects a small inline `<script>` into `index.html` (`head-prepend`) to request the entry chunk's translations in parallel with JavaScript. Under a strict Content Security Policy that disallows inline scripts, configure Vite's `html.cspNonce` so the script receives a valid nonce. If CSP blocks the startup script, messages fall back to source text.
+- **Asset lifetime & `gt-current.json`:** Deploy the generated JSON files alongside your JS chunks and retain them as long as those chunks remain deployed. Every build also emits a `gt-current.json` recovery manifest so long-lived browser tabs open across a deployment can locate renamed files. Serve `gt-current.json` with the same short or no-cache headers as `index.html` — never cache it immutably.
+- **Module splitting and execution order:** `by: 'module'` saves the most bytes when modules execute lazily on first import (such as Rolldown's `output.strictExecutionOrder`). If the bundler executes all modules of a chunk eagerly on chunk load, the compiler falls back conservatively and prints a notice.
+- **Hash minification guardrails:** With `minifyHashes: true`, the build fails if two message lists collide, if a minified ID conflicts with an existing translation key, or if a chunk reaches output unminified. Unsplit messages keep their full hashes.

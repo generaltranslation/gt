@@ -1,0 +1,150 @@
+---
+
+title: initializeGT
+description: API reference for initializeGT in gt-react-native.
+related:
+  links:
+    - /docs/react/v12/react-native/setup
+    - /docs/react/v12/react-native/reference/gt-provider
+    - /docs/react/v12/react-native/reference/native-locale-apis
+    - /docs/react/v12/react-native/reference/testing-entrypoint
+
+---
+
+`initializeGT` configures `gt-react-native` at app startup and registers the native condition store backed by device preferences (`NSUserDefaults` on iOS, `SharedPreferences` on Android, `localStorage` on web). Call it once at module scope in your entry file before rendering `<GTProvider>` or calling any GT hook or function.
+
+## Signature [#signature]
+
+```ts
+function initializeGT(config: InitializeGTParams): void
+```
+
+## Parameters [#parameters]
+
+`gt-react-native` does not read `gt.config.json` automatically at runtime; pass `defaultLocale`, `locales`, and your translation source explicitly.
+
+| Parameter | Type | Optional | Default | Description |
+| --- | --- | --- | --- | --- |
+| [`defaultLocale`](#defaultlocale) | `string` | No | — | Source locale your app copy is written in. Required at runtime. |
+| [`locales`](#locales) | `string[]` | Yes | `[]` | Additional supported target locales (combined with `defaultLocale`). |
+| [`loadTranslations`](#loadtranslations) | `(locale: string) => Promise<Record<string, unknown>>` | Yes | — | Async loader returning the translation catalog for a locale (recommended for bundled local files). |
+| [`localeCookieName`](#localecookiename) | `string` | Yes | `'generaltranslation.locale'` | Key used to store and read the user's selected locale in native storage (`NSUserDefaults` / `SharedPreferences` / `localStorage`). |
+| [`customMapping`](#custommapping) | `CustomMapping` | Yes | — | Custom locale aliases or metadata overrides. |
+| [`timeZone`](#timezone) | `string` | Yes | — | Default IANA time zone used for date and time formatting. |
+| [`localeMatcher`](#localematcher) | `'best fit' \| 'lookup'` | Yes | `'best fit'` | Locale matching algorithm used when resolving device locales against configured locales. |
+| [`projectId`](#projectid) | `string` | Yes | — | General Translation project ID for loading published translations from the GT CDN when `loadTranslations` is omitted. |
+| [`apiKey`](#apikey) | `string` | Yes | — | Optional General Translation API key for development runtime translation only. Never embed in production mobile bundles. |
+| [`cacheUrl`](#cacheurl) | `string` | Yes | — | Custom CDN base URL for hosted translation catalogs. |
+| [`runtimeUrl`](#runtimeurl) | `string` | Yes | — | Custom runtime translation endpoint URL. |
+| [`cacheExpiryTime`](#cacheexpirytime) | `number \| null` | Yes | `null` (forced) | Ignored by `gt-react-native`. Translations never expire during the app's lifetime. |
+
+### `defaultLocale`
+
+**Type** `string` · **Required**
+
+BCP 47 locale code of your source text (for example, `'en'` or `'en-US'`). Omitting `defaultLocale` throws an error at runtime (`The config has no defaultLocale`).
+
+### `locales`
+
+**Type** `string[]` · **Optional** · **Default** `[]`
+
+Target locales your app supports (for example, `['es', 'fr']`). `defaultLocale` is always included automatically and deduplicated.
+
+### `loadTranslations`
+
+**Type** `(locale: string) => Promise<Record<string, unknown>>` · **Optional**
+
+Async function that returns the translation catalog object for a requested `locale`. For React Native apps bundled with Metro, statically import or `require()` the generated JSON files from `src/_gt/` inside a map rather than using dynamic template-literal imports.
+
+### `localeCookieName`
+
+**Type** `string` · **Optional** · **Default** `'generaltranslation.locale'`
+
+Storage key used by the native condition store and [`getLocaleFromNativeStore()`](/docs/react/v12/react-native/reference/native-locale-apis#native-store) when reading or writing the user's chosen locale in `NSUserDefaults` (iOS), `SharedPreferences("gt_store")` (Android), or `localStorage` (Web).
+
+### `customMapping`
+
+**Type** `CustomMapping` · **Optional**
+
+Maps custom locale codes or overrides display properties for specific locales.
+
+### `timeZone`
+
+**Type** `string` · **Optional**
+
+Default IANA time zone identifier (for example, `'America/New_York'` or `'UTC'`) used by date and time formatting helpers when no explicit time zone is passed.
+
+### `localeMatcher`
+
+**Type** `'best fit' | 'lookup'` · **Optional** · **Default** `'best fit'`
+
+Algorithm used to match the saved locale and [`getNativeLocales()`](/docs/react/v12/react-native/reference/native-locale-apis#get-native-locales) against configured locales.
+
+### `projectId`
+
+**Type** `string` · **Optional**
+
+Your General Translation project ID. Required when loading translations from the GT CDN instead of bundling them via `loadTranslations`.
+
+### `apiKey`
+
+**Type** `string` · **Optional**
+
+General Translation API key. Do not pass an API key into production mobile bundles or expose it through `EXPO_PUBLIC_` environment variables — pre-generate translations with `npx gt translate` and bundle them with `loadTranslations` instead.
+
+### `cacheUrl`
+
+**Type** `string` · **Optional**
+
+Overrides the base URL used when fetching hosted translation catalogs.
+
+### `runtimeUrl`
+
+**Type** `string` · **Optional**
+
+Overrides the base URL used for runtime translation requests.
+
+### `cacheExpiryTime`
+
+**Type** `number | null` · **Optional** · **Default** `null`
+
+Accepted by `InitializeGTParams` for cross-framework type compatibility, but always overridden to `null` by `gt-react-native`. Because `<GTProvider>` loads each locale once per app session, loaded catalogs stay in memory for the lifetime of the app.
+
+## Return value [#returns]
+
+`void`. Initializes the global GT configuration, translation cache, and `NativeConditionStore` singleton.
+
+## Behavior [#behavior]
+
+- **Initial locale resolution:** When the app starts, the native condition store reads the persisted value under `localeCookieName` (if any), followed by [`getNativeLocales()`](/docs/react/v12/react-native/reference/native-locale-apis#get-native-locales), and resolves the first supported match against `[defaultLocale, ...locales]`, falling back to `defaultLocale`.
+- **Persistence:** Calling `setLocale(nextLocale)` updates the in-memory condition store and persists `nextLocale` under `localeCookieName`.
+- **Errors:** Throws if `defaultLocale` is missing or invalid.
+
+## Example [#example]
+
+```ts title="index.ts"
+import { registerRootComponent } from 'expo';
+import { initializeGT } from 'gt-react-native';
+import App from './App';
+import gtConfig from './gt.config.json';
+import es from './src/_gt/es.json';
+import fr from './src/_gt/fr.json';
+
+const catalogs: Record<string, Record<string, unknown>> = {
+  es,
+  fr,
+};
+
+initializeGT({
+  defaultLocale: gtConfig.defaultLocale,
+  locales: gtConfig.locales,
+  localeCookieName: 'myapp.locale',
+  loadTranslations: async (locale) => catalogs[locale] ?? {},
+});
+
+registerRootComponent(App);
+```
+
+## Version history [#version-history]
+
+- **v12:** Replaced `devApiKey` with `apiKey`, added `NativeConditionStore` registration inside `initializeGT()`, and enforced `cacheExpiryTime: null` so in-memory translations never expire during an app session.

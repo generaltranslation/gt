@@ -1,0 +1,63 @@
+---
+
+title: useSetLocale
+description: Switch the active locale asynchronously from Vue components. API reference for useSetLocale.
+
+---
+
+`useSetLocale()` returns the active [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin)'s asynchronous `setLocale` function for changing the active locale from event handlers or composables.
+
+## Overview [#overview]
+
+```vue title="src/components/LocaleSwitcher.vue"
+<script setup lang="ts">
+import { useLocale, useSetLocale } from 'gt-vue';
+
+const locale = useLocale();
+const setLocale = useSetLocale();
+
+async function onChange(event: Event) {
+  const nextLocale = (event.target as HTMLSelectElement).value;
+  await setLocale(nextLocale);
+}
+</script>
+
+<template>
+  <select :value="locale" @change="onChange">
+    <option value="en">English</option>
+    <option value="es">Español</option>
+    <option value="fr">Français</option>
+  </select>
+</template>
+```
+
+## Signature [#signature]
+
+```ts
+function useSetLocale(): (locale: string) => Promise<void>;
+```
+
+`useSetLocale()` takes no parameters and returns `(locale: string) => Promise<void>`.
+
+| Parameter (returned function) | Description | Type | Optional |
+| --- | --- | --- | --- |
+| `locale` | Target locale code (or configured custom alias) to activate. | `string` | No |
+
+## Switching behavior [#behavior]
+
+The returned function delegates directly to [`plugin.setLocale()`](/docs/vue/v12/reference/types/gt-plugin#set-locale) and behaves according to how the plugin was created:
+
+- **With [`createGT()`](/docs/vue/v12/reference/functions/create-gt) (reactive):**
+  1. Loads and caches the target catalog via [`loadTranslations`](/docs/vue/v12/reference/types/catalog-types#load-translations) (skipped when `locale` equals `defaultLocale` or is already cached).
+  2. Writes the locale cookie (`generaltranslation.locale` by default) and invalidates reactive consumers ([`<T>`](/docs/vue/v12/reference/components/t), [`useLocale()`](/docs/vue/v12/reference/composables/use-locale), [`useGT()`](/docs/vue/v12/reference/composables/use-gt), [`useMessages()`](/docs/vue/v12/reference/composables/use-messages)) without reloading the page.
+  3. If multiple calls overlap, only the latest request updates the cookie and UI.
+  4. If [`loadTranslations`](/docs/vue/v12/reference/types/catalog-types#load-translations) rejects, the returned promise rejects, the previous locale and cookie remain intact, and the failed load is not cached so a subsequent call retries.
+- **With [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa) (reload-based):**
+  1. Resolves `locale` against configured `locales` and `localeMatcher` (falling back to `defaultLocale` if unsupported).
+  2. Writes the resolved locale to the configured cookie without preloading the target catalog on the current page.
+  3. Reloads the document (`window.location.reload()`) so module-level [`t()`](/docs/vue/v12/reference/functions/t) calls re-execute with the new locale. (See [Managing locales](/docs/vue/v12/guides/managing-locales) and [Developing with SPA translations](/docs/vue/v12/guides/developing-spa-translations)).
+
+## Errors [#errors]
+
+- **Missing plugin or outside `setup()`:** Calling `useSetLocale()` outside a component `setup()` context or without installing a [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin) via `app.use()` throws a diagnostic error.
+- **Loader rejection:** Under [`createGT()`](/docs/vue/v12/reference/functions/create-gt), handle rejected promises when your [`loadTranslations`](/docs/vue/v12/reference/types/catalog-types#load-translations) callback can throw (for example on network failures).

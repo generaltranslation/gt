@@ -1,0 +1,109 @@
+---
+
+title: part
+description: Write a branch body that contains placeholders, formatters, or nested choices inside plural, ordinal, or select. API reference for part.
+
+---
+
+Tagged template helper that produces a [`Part`](/docs/i18n/v12/reference/types/part) fragment for branches of [`plural`](/docs/i18n/v12/reference/functions/plural), [`ordinal`](/docs/i18n/v12/reference/functions/ordinal), and [`select`](/docs/i18n/v12/reference/functions/select).
+
+## Overview [#overview]
+
+Use `part` whenever a branch in `plural()`, `ordinal()`, or `select()` needs interpolation, [`n`](/docs/i18n/v12/reference/functions/n), formatting helpers, or nested branching.
+
+```ts title="src/notifications.ts"
+import { n, part, plural, t } from 'gt-i18n';
+
+export function formatUnread(count: number, channel: string): string {
+  return t`${plural(
+    { count },
+    {
+      '=0': part`No unread messages in ${{ channel }}.`,
+      one: part`${n} unread message in ${{ channel }}.`,
+      other: part`${n} unread messages in ${{ channel }}.`,
+    }
+  )}`;
+}
+
+console.log(formatUnread(3, '#general'));
+// "3 unread messages in #general."
+```
+
+## How it works [#how-it-works]
+
+- **Preserves static extraction:** plain template literals (`` `${count} items` ``) evaluate before `plural()` or `select()` runs, hiding placeholders from the CLI. `part` keeps the template segments and placeholders structured so the CLI extracts a single message tree.
+- **Accepts the same placeholders as [`t`](/docs/i18n/v12/reference/functions/t) plus [`n`](/docs/i18n/v12/reference/functions/n):** a `part` template may contain named values (`${{ name }}`), primitive values, [`num`](/docs/i18n/v12/reference/functions/num), [`date`](/docs/i18n/v12/reference/functions/date), [`time`](/docs/i18n/v12/reference/functions/time), [`derive`](/docs/i18n/v12/reference/functions/derive), nested [`plural`](/docs/i18n/v12/reference/functions/plural), [`ordinal`](/docs/i18n/v12/reference/functions/ordinal), [`select`](/docs/i18n/v12/reference/functions/select), nested `part`, and [`n`](/docs/i18n/v12/reference/functions/n).
+- **Tracks plural-count usage in types:** the returned [`Part`](/docs/i18n/v12/reference/types/part) carries a type-level flag indicating whether it contains [`n`](/docs/i18n/v12/reference/functions/n). TypeScript allows a `part` containing `n` inside `plural()` and `ordinal()`, and rejects it directly inside `t`, `msg`, or `select()`.
+- **Composable inside [`t`](/docs/i18n/v12/reference/functions/t) and [`msg`](/docs/i18n/v12/reference/functions/msg):** a `part` without `n` can also be interpolated directly into `t` or `msg` (as a [`Placeholder`](/docs/i18n/v12/reference/types/placeholder)), though inline template syntax is usually simpler unless sharing a branch fragment.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`strings`](#strings) | Static template segments passed by the tagged template syntax. | `TemplateStringsArray` | No | — |
+| [`holes`](#holes) | Values, [`n`](/docs/i18n/v12/reference/functions/n), or [`Placeholder`](/docs/i18n/v12/reference/types/placeholder) helpers interpolated into the branch. | `CheckHoles<H, true>` | Yes | `[]` |
+
+### `strings`
+
+**Type** `TemplateStringsArray` · **Required** · **Default** —
+
+Static template text segments provided automatically when calling `` part`...` ``.
+
+### `holes`
+
+**Type** `CheckHoles<H, true>` · **Optional** · **Default** `[]`
+
+Interpolated placeholders inside the branch. Supports single-key named values (`${{ name }}`), primitives (`string | number | bigint | boolean | null | undefined`), [`n`](/docs/i18n/v12/reference/functions/n), and any [`Placeholder`](/docs/i18n/v12/reference/types/placeholder) helper. Raw `Date` objects are rejected; wrap them with [`date`](/docs/i18n/v12/reference/functions/date) or [`time`](/docs/i18n/v12/reference/functions/time).
+
+## Returns [#returns]
+
+**Type** [`Part`](/docs/i18n/v12/reference/types/part)`<UsesPluralCount>`
+
+An immutable branch fragment object consumed by [`plural`](/docs/i18n/v12/reference/functions/plural), [`ordinal`](/docs/i18n/v12/reference/functions/ordinal), [`select`](/docs/i18n/v12/reference/functions/select), [`t`](/docs/i18n/v12/reference/functions/t), or [`msg`](/docs/i18n/v12/reference/functions/msg).
+
+## Examples [#examples]
+
+### Nested `select` inside `plural`
+
+```ts title="src/shares.ts"
+import { n, part, plural, select, t } from 'gt-i18n';
+
+type Visibility = 'public' | 'private';
+
+export function formatFiles(count: number, visibility: Visibility): string {
+  return t`${plural(
+    { count },
+    {
+      one: part`1 ${select({ visibility }, { public: 'public', private: 'private' })} file`,
+      other: part`${n} ${select({ visibility }, { public: 'public', private: 'private' })} files`,
+    }
+  )}`;
+}
+
+console.log(formatFiles(4, 'private')); // "4 private files"
+```
+
+### Formatting values inside a branch
+
+```ts title="src/summary.ts"
+import { n, num, part, plural, t } from 'gt-i18n';
+
+export function formatCart(count: number, total: number): string {
+  return t`${plural(
+    { count },
+    {
+      '=0': 'Your cart is empty.',
+      one: part`${n} item (${num({ total }, { style: 'currency', currency: 'USD' })})`,
+      other: part`${n} items (${num({ total }, { style: 'currency', currency: 'USD' })})`,
+    }
+  )}`;
+}
+
+console.log(formatCart(2, 49.5)); // "2 items ($49.50)"
+```
+
+## Errors and edge cases [#errors]
+
+- **Annotating as bare `Part` weakens type checking:** if you extract a `part` into a variable annotated as `` const branch: Part = part`${n} items` ``, TypeScript widens `UsesPluralCount` to `boolean` and cannot catch placing it outside a `plural()` or `ordinal()` at compile time. Let TypeScript infer the type (`` const branch = part`...` ``); if misused at runtime, `t` or `msg` throws an error.
+- **Plain strings cannot substitute for `part` with placeholders:** writing `` other: `${count} items` `` produces a runtime `string`, which TypeScript rejects as a non-literal branch string. Always tag dynamic branches with `part`.
+- **Do not use `n` inside a `select()` branch:** even though `part` accepts `n`, passing that `part` to `select()` is rejected by TypeScript and throws at runtime.

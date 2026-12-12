@@ -1,0 +1,123 @@
+---
+
+title: Troubleshooting React Native
+description: How to diagnose native module linking, Babel polyfills, Metro bundles, locale storage, and translation issues in React Native.
+related:
+  links:
+    - /docs/react/v12/react-native/setup
+    - /docs/react/v12/react-native/plugin
+    - /docs/react/v12/react-native/reference/native-locale-apis
+    - /docs/react/v12/react-native/testing
+
+---
+
+Match the symptom from Metro, Babel, or the device to the corresponding setup layer below.
+
+## Fix native module linking [#native-module]
+
+An error reporting that TurboModule `GtReactNative` could not be found means the native module is missing from the installed binary.
+
+### Expo
+
+Expo Go cannot load custom native modules. Build and run an Expo development build instead:
+
+```bash
+npx expo run:ios
+# or
+npx expo run:android
+```
+
+Rebuild the development client whenever you install or upgrade `gt-react-native`. Restarting Metro alone does not link native code into an existing binary.
+
+### React Native CLI
+
+Install CocoaPods on iOS and rebuild the native app:
+
+```bash
+cd ios && pod install && cd ..
+npx react-native run-ios
+# or
+npx react-native run-android
+```
+
+If the error persists, uninstall the previous app from the simulator or device and run a clean build.
+
+React Native Web does not use the native module: on `Platform.OS === 'web'`, `GtReactNative` resolves to `null` and `gt-react-native` falls back to `navigator.languages` and `localStorage`.
+
+## Fix Babel `Intl` polyfills [#polyfills]
+
+If number, date, plural, or relative-time formatting fails on Hermes, or you see missing `Intl` API errors:
+
+1. **Verify `entryPointFilePath`:** In `babel.config.js`, [`entryPointFilePath`](/docs/react/v12/react-native/plugin#entrypointfilepath) must resolve to the exact entry file your app boots from (`path.resolve(__dirname, 'index.ts')` for Expo, `require.resolve('expo-router/entry')` for Expo Router, or `path.resolve(__dirname, 'index.js')` for bare React Native CLI).
+2. **Verify resolved locales:** The plugin skips injecting all polyfills and logs a warning (`No Intl polyfill is added`) if it cannot resolve at least one supported locale from `locales`, `config`, or `gt.config.json`. Note that default file discovery checks `gt.config.json` and `.locadex/gt.config.json` but does not search `.gt/gt.config.json`; pass `configFilePath` explicitly if your config lives in `.gt/`.
+3. **Force buggy Hermes `Intl` implementations:** If a device reports native support for `Intl.DisplayNames`, `Intl.ListFormat`, or `Intl.RelativeTimeFormat` but produces incorrect output, add those polyfills to [`forcePolyfills`](/docs/react/v12/react-native/plugin#forcepolyfills).
+4. **Enable `import.meta` transform in Expo:** Ensure `babel-preset-expo` has `unstable_transformImportMeta: true` in `babel.config.js`.
+5. **Clear Metro's transform cache** after every `babel.config.js` change:
+
+```bash
+# Expo
+npx expo start --dev-client -c
+
+# React Native CLI
+npx react-native start --reset-cache
+```
+
+### Regional locales missing plural data
+
+FormatJS does not publish `@formatjs/intl-pluralrules/locale-data/<locale>` for every regional subtag (for example, `es-US`). If Metro fails to resolve a regional `locale-data` module, see the manual polyfill setup in the [plugin reference](/docs/react/v12/react-native/plugin#how-it-works).
+
+## Fix missing translation files and CLI scans [#missing-files]
+
+### Metro cannot resolve `./_gt/es.json`
+
+Metro statically resolves every `import` and `require()` path at bundle time. Every JSON file referenced by your `loadTranslations` loader must exist on disk before starting Metro:
+
+- Run `npx gt translate` to generate translated files, or
+- Run `npx gt generate` to generate source-text files without credentials, or
+- Create an empty `{}` JSON file at each expected path until translations are ready.
+
+Verify that `files.gt.output` in `gt.config.json` matches the directory imported by `loadTranslations.ts`, then restart Metro.
+
+### Strings in root `App.tsx` are not extracted
+
+By default, `gt` scans `src/`, `app/`, `pages/`, and `components/`. If your translated strings live in a root `App.tsx` file, either move screens under `src/` (or `app/` for Expo Router) or add `"src": ["App.tsx", "src/**/*.{ts,tsx}"]` to `gt.config.json`.
+
+## Diagnose locale and storage behavior [#locale-storage]
+
+### `getLocaleFromNativeStore()` returns the previous locale right after `setLocale()`
+
+[`getLocaleFromNativeStore()`](/docs/react/v12/react-native/reference/native-locale-apis#native-store) reads persisted native storage directly. On Android, `SharedPreferences.Editor.apply()` writes asynchronously in the background, so reading native storage immediately after calling `setLocale()` can briefly lag behind React state. Use `useLocale()` inside components or [`getLocale()`](/docs/react/v12/react-native/reference/native-locale-apis#get-locale) outside components to read the active in-memory locale.
+
+### Failed locale load keeps the current locale
+
+When `<GTProvider>` switches locales and `loadTranslations` throws or rejects, `<GTProvider>` logs a warning and keeps the previously active locale on screen. Choosing the locale again triggers a retry.
+
+### Server-side rendering warning on Web
+
+If Expo web or React Native Web renders on a server where `localStorage` is undefined, `gt-react-native` logs `Server-side environments are not explicitly supported` and returns `null` from `getLocaleFromNativeStore()`. Guard web storage calls behind client effects if you render web routes on a server.
+
+## Improve ambiguous translations [#context]
+
+When a short word or phrase has multiple meanings (for example, "Apple" or "Save"), provide disambiguating context on `<T>` or `t`:
+
+```tsx title="src/components/BrandLabel.tsx"
+import { Text, View } from 'react-native';
+import { T, useGT } from 'gt-react-native';
+
+export function BrandLabel() {
+  const t = useGT();
+
+  return (
+    <View>
+      <T context="the technology company">
+        <Text>Apple</Text>
+      </T>
+      <Text accessibilityLabel={t({ context: 'the fruit' })`Apple`}>
+        {t({ context: 'the fruit' })`Apple`}
+      </Text>
+    </View>
+  );
+}
+```
+
+See [Defining context for translations](/docs/platform/dashboard/guides/defining-context-for-translations) for guidance on writing effective context strings.

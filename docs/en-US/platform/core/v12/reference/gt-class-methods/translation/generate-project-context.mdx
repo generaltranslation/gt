@@ -1,0 +1,125 @@
+---
+
+title: generateProjectContext
+description: Queue project context generation from uploaded source files to build glossaries and translation instructions. API reference for generateProjectContext.
+
+---
+
+Queues an asynchronous context-generation job that analyzes uploaded source files to produce glossaries and style instructions for the project. Available on [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle).
+
+<Callout type="info">
+  **Changed in v12:** `generateProjectContext()` replaces v11 `setupProject()`. Instead of returning `{ status: 'queued', setupJobId } | { status: 'completed' }`, it returns `{ job }` (or `{ job: null }` when project context is already current), accepts `options.timeout` (replacing `timeoutMs`), and makes `branchId` optional on file entries.
+</Callout>
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`files`](#parameters) | One or more uploaded source file versions to analyze. | `Array<{ fileId: string; versionId: string; branchId?: string }>` | No | — |
+| [`options`](#parameters) | Target `locales`, `force` flag, and `timeout` in milliseconds. | `{ locales?: string[]; force?: boolean; timeout?: number }` | Yes | `{}` |
+
+## Overview [#overview]
+
+Call `generateProjectContext()` after [`uploadSourceFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/upload-source-files) and before [`translateFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-files). Requires an API key with **Context > Write** (`project:context:write`).
+
+```text title="Signature"
+generateProjectContext(
+  files: Array<{ branchId?: string; fileId: string; versionId: string }>,
+  options?: {
+    locales?: string[];
+    force?: boolean;
+    timeout?: number;
+  }
+): Promise<GenerateProjectContextResponse>
+```
+
+## How it works [#how-it-works]
+
+- **Idempotent when current.** If the project's generated context is already up to date and `force` is not `true`, the server queues no work and returns `{ job: null }`.
+- **Asynchronous job.** When work is queued, `job` has `subject: { type: 'context_generation' }`. Poll it to completion with [`awaitJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/await-jobs) or [`getJob`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-job) before queueing translations.
+- **Locale resolution.** Any codes in `options.locales` are resolved through `localeConfig.customMapping` and standardized to canonical BCP 47 before sending.
+- **Branch default.** Omitting `branchId` on a file entry targets the project's default branch.
+
+## Parameters [#parameters]
+
+### `files`
+
+**Type** `Array<{ branchId?: string; fileId: string; versionId: string }>` · **Required** (at least 1 item)
+
+Uploaded source file versions from [`uploadSourceFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/upload-source-files):
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `fileId` | Source file ID. | `string` | No | — |
+| `versionId` | Source file version ID. | `string` | No | — |
+| `branchId` | Branch ID. | `string` | Yes | Project default branch |
+
+### `options`
+
+**Type** `{ locales?: string[]; force?: boolean; timeout?: number }` · **Optional** · **Default** `{}`
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `locales` | Target locales to consider when generating context. | `string[]` | Yes | — |
+| `force` | Regenerate project context even if it is already current. Does not invalidate cached file translations. | `boolean` | Yes | `false` |
+| `timeout` | Request timeout in milliseconds. | `number` | Yes | `60000` |
+
+## Returns [#returns]
+
+**Type** `Promise<GenerateProjectContextResponse>`
+
+```ts
+type GenerateProjectContextResponse = {
+  job: {
+    id: string;
+    status: 'queued' | 'processing' | 'completed' | 'failed';
+    subject:
+      | { type: 'context_generation' }
+      | {
+          type: 'file_translation';
+          branchId: string;
+          fileId: string;
+          versionId: string;
+          locale: string;
+        }
+      | { type: 'search_index' };
+  } | null;
+};
+```
+
+## Examples [#examples]
+
+```ts title="src/generate-context.ts"
+import { GeneralTranslation } from 'generaltranslation';
+
+const project = new GeneralTranslation({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+  localeConfig: { defaultLocale: 'en' },
+});
+
+const { job } = await project.generateProjectContext(
+  [
+    {
+      fileId: 'file_123',
+      versionId: 'ver_456',
+      branchId: 'br_main',
+    },
+  ],
+  { locales: ['es', 'fr'] }
+);
+
+if (job) {
+  const result = await project.awaitJobs([job.id], { timeoutSeconds: 300 });
+  if (!result.complete || result.jobs[0]?.status !== 'completed') {
+    throw new Error('Context generation did not complete');
+  }
+  console.log('Context generated.');
+} else {
+  console.log('Project context is already current.');
+}
+```
+
+## Other notes [#other-notes]
+
+- Passing an empty `files` array (`[]`) sends a request that the API rejects with HTTP `400` (`minItems: 1`).
+- Errors include HTTP `400` (invalid input), `401` (unauthenticated), `403` (missing `project:context:write`), `404` (file or branch not found), `429` (rate limited), and `500`.
+- For manual glossaries and custom prompts, manage Context Groups in the Dashboard. (See [Defining context for translations](/docs/platform/dashboard/guides/defining-context-for-translations)).

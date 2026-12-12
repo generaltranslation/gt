@@ -1,0 +1,118 @@
+---
+title: getGT
+description: Load the request locale's translations and return a tagged-template translation function on the server. API reference for getGT.
+---
+
+`getGT` (exported from `gt-next/server`) resolves the current request locale, loads that locale's translations, and returns a `GT` tagged-template function (`t`) bound to the request locale.
+
+Use `getGT()` in async App Router Server Components, `generateMetadata`, Route Handlers, and Server Actions. For synchronous Server Components and Client Components, use `useGT()` from `gt-next`.
+
+<Callout type="info">
+  `gt-next/server` includes `import 'server-only'` and is for the App Router only. It throws a build error if imported in a `'use client'` module.
+</Callout>
+
+## Reference [#reference]
+
+```ts
+import { getGT } from 'gt-next/server';
+import type { GT, GTOptions } from 'gt-next';
+
+function getGT(): Promise<GT>;
+```
+
+### Parameters [#parameters]
+
+`getGT()` takes no parameters.
+
+### Returns [#returns]
+
+Returns `Promise<GT>`, where `GT` is a tagged-template function (`t`) that also accepts an optional options object before the template literal:
+
+```ts
+type GTOptions = {
+  context?: string;
+  maxChars?: number;
+  requiresReview?: boolean;
+};
+```
+
+| Call form | Return type | Description |
+| --- | --- | --- |
+| `` t`Hello, ${{ name }}!` `` | `string` | Translates the template string and formats interpolated variables and helpers (`num`, `plural`, `select`, `date`, `time`, `ordinal`). |
+| `` t({ context, maxChars, requiresReview })`Save` `` | `string` | Translates the template string with key metadata. `context` disambiguates identical text; a negative `maxChars` preserves the end of the text; `requiresReview` flags entries for review. |
+
+## Examples [#examples]
+
+### Async Server Component [#example-server-component]
+
+```tsx title="app/[locale]/account/page.tsx"
+import { getGT, getLocale } from 'gt-next/server';
+import { plural } from 'gt-next';
+
+export default async function AccountPage() {
+  const t = await getGT();
+  const locale = await getLocale();
+  const seats = 5;
+
+  return (
+    <main>
+      <h1>{t`Account overview`}</h1>
+      <p>{t`Active locale: ${{ locale }}`}</p>
+      <p>
+        {t`Your workspace has ${plural(seats, {
+          one: '# active seat',
+          other: '# active seats',
+        })}.`}
+      </p>
+      <button type="button">{t({ context: 'button', maxChars: 24 })`Save`}</button>
+    </main>
+  );
+}
+```
+
+### Page metadata (`generateMetadata`) [#example-metadata]
+
+```ts title="app/[locale]/pricing/page.tsx"
+import type { Metadata } from 'next';
+import { getGT } from 'gt-next/server';
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getGT();
+  return {
+    title: t`Pricing`,
+    description: t`Choose a plan that scales with your application.`,
+  };
+}
+```
+
+### Route Handler with `registerLocale` [#example-route-handler]
+
+```ts title="app/[locale]/api/greeting/route.ts"
+import { NextResponse } from 'next/server';
+import { registerLocale, getGT } from 'gt-next/server';
+
+export async function GET(
+  _request: Request,
+  { params }: { params: Promise<{ locale: string }> }
+) {
+  const { locale } = await params;
+  registerLocale(locale);
+  const t = await getGT();
+
+  return NextResponse.json({
+    greeting: t`Hello from the server!`,
+  });
+}
+```
+
+## Notes and edge cases [#notes]
+
+- **Tagged-template syntax required**: Call the returned `t` as a tagged template (`` t`...` ``), not as a regular function (`t('...')`).
+- **Pre-generated catalog lookup**: `getGT()` reads from your published CDN catalog or local translation files (`loadTranslations.ts`). For runtime-only text that is not known before deployment (such as database or user-submitted content), use [`tx`](/docs/react/v12/nextjs/reference/functions/tx) with [`dyn`](/docs/react/v12/nextjs/reference/functions/dyn).
+- **Dynamic placeholders**: Passing `dyn(...)` inside `` t`...` `` is rejected at the type level because catalog lookups cannot contain arbitrary runtime strings.
+
+## Version history [#version-history]
+
+| Version | Change |
+| --- | --- |
+| `v12` | Changed the returned `GT` function from `gt(text, options?)` string calls to the tagged-template `` t`...` `` / `` t(options)`...` `` API. |

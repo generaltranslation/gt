@@ -1,0 +1,10 @@
+{
+  "title": "Reference",
+  "pages": [
+    "./config",
+    "./global-options",
+    "./keyed-metadata",
+    "./commands",
+    "./formats"
+  ]
+}

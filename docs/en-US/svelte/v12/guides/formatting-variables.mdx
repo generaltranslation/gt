@@ -1,0 +1,128 @@
+---
+
+title: Formatting variables
+description: How to interpolate dynamic values and format numbers, currencies, dates, and relative times inside Svelte components.
+related:
+  links:
+    - /docs/svelte/v12/guides/translating-content
+    - /docs/svelte/v12/guides/handling-plurals-and-branches
+    - /docs/svelte/v12/guides/translating-strings
+    - /docs/svelte/v12/guides/managing-locales
+
+---
+
+Inside [`<T>`](/docs/svelte/v12/reference/components/t), raw Svelte `{expression}` text interpolations are rejected by [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess) so translators never see broken fragments or code expressions. Wrap dynamic values in [`<Var>`](/docs/svelte/v12/reference/components/var) or one of the locale-aware formatting components ([`<Num>`](/docs/svelte/v12/reference/components/num), [`<Currency>`](/docs/svelte/v12/reference/components/currency), [`<DateTime>`](/docs/svelte/v12/reference/components/datetime), [`<RelativeTime>`](/docs/svelte/v12/reference/components/relative-time)).
+
+## Interpolating dynamic values with `<Var>` [#using-var]
+
+Wrap any dynamic text, username, ID, or markup that should not be translated in [`<Var>`](/docs/svelte/v12/reference/components/var). Provide an optional static `name` prop to give translators a meaningful placeholder name:
+
+```svelte title="src/lib/WelcomeHeader.svelte"
+<script lang="ts">
+  import { T, Var } from 'gt-svelte';
+
+  let { userName, workspace }: { userName: string; workspace: string } = $props();
+</script>
+
+<h1>
+  <T>
+    Welcome back, <Var name="userName">{userName}</Var>! You are viewing
+    <strong><Var name="workspace">{workspace}</Var></strong>.
+  </T>
+</h1>
+```
+
+When rendered with `userName = "Ada"` and `workspace = "Acme"`, English renders `"Welcome back, Ada! You are viewing Acme."`, while translators see named placeholders (`{userName}`, `{workspace}`) they can move anywhere in the translated sentence.
+
+## Formatting numbers and currencies [#numbers-and-currencies]
+
+Use [`<Num>`](/docs/svelte/v12/reference/components/num) for locale-aware numbers, percentages, and units, and [`<Currency>`](/docs/svelte/v12/reference/components/currency) for monetary amounts. Both accept `number | bigint` via `value` and forward `Intl.NumberFormatOptions` via `options`:
+
+```svelte title="src/lib/InvoiceSummary.svelte"
+<script lang="ts">
+  import { T, Num, Currency } from 'gt-svelte';
+
+  let {
+    items,
+    discountRate,
+    total,
+  }: { items: number; discountRate: number; total: number } = $props();
+</script>
+
+<p>
+  <T>
+    Order of <Num value={items} /> items (<Num
+      value={discountRate}
+      options={{ style: 'percent', maximumFractionDigits: 1 }}
+    /> off): <Currency value={total} currency="EUR" />
+  </T>
+</p>
+```
+
+With `items = 1250`, `discountRate = 0.125`, and `total = 1499.5`:
+
+- In `en-US`: `Order of 1,250 items (12.5% off): €1,499.50`
+- In `de-DE`: `Bestellung von 1.250 Artikeln (12,5 % Rabatt): 1.499,50 €`
+
+Key details:
+
+- [`<Currency>`](/docs/svelte/v12/reference/components/currency) requires an ISO 4217 `currency` code (such as `'USD'`, `'EUR'`, or `'JPY'`). Customize display with `options` such as `{ currencyDisplay: 'code' }` or `{ currencySign: 'accounting' }`.
+- [`<Num>`](/docs/svelte/v12/reference/components/num) supports compact notation (`{ notation: 'compact' }`) and units (`{ style: 'unit', unit: 'kilometer' }`).
+
+## Formatting dates and relative times [#dates-and-times]
+
+Use [`<DateTime>`](/docs/svelte/v12/reference/components/datetime) for calendar dates and timestamps, and [`<RelativeTime>`](/docs/svelte/v12/reference/components/relative-time) for durations such as `"2 days ago"` or `"tomorrow"`.
+
+```svelte title="src/lib/ReleaseMeta.svelte"
+<script lang="ts">
+  import { T, DateTime, RelativeTime } from 'gt-svelte';
+
+  let {
+    publishedAt,
+    renderedAt,
+  }: { publishedAt: string; renderedAt: number } = $props();
+</script>
+
+<p>
+  <T>
+    Published on
+    <DateTime
+      value={publishedAt}
+      options={{ dateStyle: 'medium', timeZone: 'UTC' }}
+    />
+    (<RelativeTime value={publishedAt} baseDate={renderedAt} />)
+  </T>
+</p>
+```
+
+### Avoiding SSR hydration mismatches
+
+Server-rendered HTML and browser hydration can disagree if formatting depends on the host machine's timezone or current wall-clock time:
+
+- **Dates ([`<DateTime>`](/docs/svelte/v12/reference/components/datetime))**: Pass an explicit `timeZone` in `options` (for example, `'UTC'` or the user's saved IANA timezone) when the server and browser may be in different timezones.
+- **Relative times ([`<RelativeTime>`](/docs/svelte/v12/reference/components/relative-time))**: When passing a `Date`, ISO string, or epoch timestamp without an explicit `unit`, pass a server-captured `baseDate` (from `+layout.server.ts` or `+page.server.ts`) so SSR and client hydration compute the exact same relative offset. When passing a numeric offset with an explicit `unit` (such as `<RelativeTime value={-3} unit="day" />`), no `baseDate` is needed.
+
+## Using formatters standalone and fallback rules [#standalone-and-fallback]
+
+All four formatting components ([`<Num>`](/docs/svelte/v12/reference/components/num), [`<Currency>`](/docs/svelte/v12/reference/components/currency), [`<DateTime>`](/docs/svelte/v12/reference/components/datetime), and [`<RelativeTime>`](/docs/svelte/v12/reference/components/relative-time)) work both inside [`<T>`](/docs/svelte/v12/reference/components/t) and standalone anywhere in a Svelte template:
+
+```svelte title="src/lib/MetricTile.svelte"
+<script lang="ts">
+  import { Currency } from 'gt-svelte';
+
+  let { revenue }: { revenue: number } = $props();
+</script>
+
+<output class="kpi">
+  <Currency value={revenue} currency="USD" options={{ notation: 'compact' }} />
+</output>
+```
+
+Formatting locale resolution follows a consistent hierarchy:
+
+1. Explicit `locales` prop on the component (for example, `locales="ja-JP"`).
+2. If inside a [`<T>`](/docs/svelte/v12/reference/components/t) that fell back to untranslated source content, `defaultLocale` (so punctuation and units match the untranslated sentence).
+3. Otherwise, the active locale from the nearest [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) (or `defaultLocale` outside a provider).
+4. If the resolved locale is an alias in [`customMapping`](/docs/svelte/v12/reference/types/gt-svelte-config#custommapping) with a canonical `code`, `Intl` formatters use that canonical code.
+
+For formatting inside plain strings (such as attributes or tooltips), use ICU number and date skeletons with [`useGT()`](/docs/svelte/v12/reference/functions/use-gt) (for example, `t('{price, number, ::currency/USD}', { price })`). (See [Translating strings](/docs/svelte/v12/guides/translating-strings)).

@@ -1,0 +1,109 @@
+---
+title: "useLocaleSelector"
+description: Provides state, sorted locale options, locale metadata, and a setter for building custom language switchers. API reference for useLocaleSelector.
+---
+
+`useLocaleSelector` bundles the active `locale`, the list of selectable `locales`, a `setLocale` callback, and a `getLocaleProperties` helper so you can build custom language pickers—such as command palettes, menus, or React Native modals—using the same logic that powers [`<LocaleSelector>`](/docs/react/v12/reference/components/locale-selector).
+
+`useLocaleSelector` is exported from `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native` for Client Components and SSR only. It is **not** exported in React Server Components (`'use client'` is required in Next.js App Router).
+
+## Reference [#reference]
+
+```ts
+const { locale, locales, setLocale, getLocaleProperties } =
+  useLocaleSelector();
+```
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`locales`](#locales) | Explicit list of BCP 47 locale codes to expose, preserving order. | `string[]` | Yes | Configured locales sorted alphabetically by `nativeNameWithRegionCode` |
+
+### `locales`
+
+**Type** `string[]` · **Optional** · **Default** Configured locales from [`useLocales`](/docs/react/v12/reference/hooks/use-locales), sorted by `nativeNameWithRegionCode`
+
+When provided, `useLocaleSelector` returns your exact list in the exact order given. When omitted, it reads your configured locales and sorts them alphabetically by `nativeNameWithRegionCode` using `Intl.Collator`.
+
+### Return value
+
+Returns an object with four properties:
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `locale` | `string` | Currently active BCP 47 locale code (same as [`useLocale`](/docs/react/v12/reference/hooks/use-locale)). |
+| `locales` | `string[]` | Resolved array of selectable BCP 47 locale codes. |
+| `setLocale` | `(locale: string) => void` | Switches the active locale (same as [`useSetLocale`](/docs/react/v12/reference/hooks/use-set-locale)). |
+| `getLocaleProperties` | `(locale: string) => LocaleProperties` | Returns the [`LocaleProperties`](/docs/react/v12/reference/hooks/use-locale-properties#return-value) metadata for any locale code, applying your configured `customMapping`. |
+
+## Examples [#examples]
+
+### Custom web menu switcher
+
+```tsx title="src/CustomLanguageMenu.tsx"
+'use client';
+
+import { useLocaleSelector } from 'gt-react';
+
+export function CustomLanguageMenu() {
+  const { locale, locales, setLocale, getLocaleProperties } =
+    useLocaleSelector();
+
+  return (
+    <ul role="listbox" aria-label="Select language">
+      {locales.map((code) => {
+        const { nativeNameWithRegionCode, emoji } = getLocaleProperties(code);
+        const selected = code === locale;
+
+        return (
+          <li key={code} role="option" aria-selected={selected}>
+            <button
+              type="button"
+              onClick={() => setLocale(code)}
+              aria-current={selected ? 'true' : undefined}
+            >
+              {emoji} {nativeNameWithRegionCode}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+```
+
+### Native language picker in React Native (`gt-react-native`)
+
+Because [`<LocaleSelector>`](/docs/react/v12/reference/components/locale-selector) renders an HTML `<select>` and is not exported from `gt-react-native`, use `useLocaleSelector` to build a React Native switcher. See the [React Native quickstart](/docs/react/v12/react-native-quickstart).
+
+```tsx title="src/LanguagePicker.tsx"
+import { Pressable, Text, View } from 'react-native';
+import { useLocaleSelector } from 'gt-react-native';
+
+export function LanguagePicker() {
+  const { locale, locales, setLocale, getLocaleProperties } =
+    useLocaleSelector();
+
+  return (
+    <View>
+      {locales.map((code) => {
+        const { nativeNameWithRegionCode } = getLocaleProperties(code);
+        const isSelected = code === locale;
+
+        return (
+          <Pressable key={code} onPress={() => setLocale(code)}>
+            <Text style={{ fontWeight: isSelected ? '700' : '400' }}>
+              {nativeNameWithRegionCode}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+```
+
+## Behavior [#behavior]
+
+- **Safe in loops:** Unlike [`useLocaleProperties`](/docs/react/v12/reference/hooks/use-locale-properties), `getLocaleProperties` is a plain function rather than a React hook, so you can call it freely inside `.map()` callbacks and event handlers.
+- **Custom display names:** `getLocaleProperties` automatically applies the `customMapping` from your GT configuration.
+- **Ready-made HTML dropdown:** If a native `<select>` meets your UI needs on the web, render [`<LocaleSelector>`](/docs/react/v12/reference/components/locale-selector) directly instead of building your own markup.

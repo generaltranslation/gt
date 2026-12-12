@@ -1,0 +1,134 @@
+---
+title: getMessages
+description: Load the request locale's translations and render pre-declared msg() messages on the server. API reference for getMessages.
+---
+
+`getMessages` (exported from `gt-next/server`) resolves the current request locale, loads that locale's translations, and returns a message renderer `m` (`M`) for rendering messages declared with `msg` from `gt-next`.
+
+Use `getMessages()` in async App Router Server Components, `generateMetadata`, Route Handlers, and Server Actions. For synchronous Server Components and Client Components, use `useMessages()` from `gt-next`.
+
+<Callout type="info">
+  `gt-next/server` includes `import 'server-only'` and is for the App Router only.
+</Callout>
+
+## Reference [#reference]
+
+```ts
+import { getMessages } from 'gt-next/server';
+import type { M, Msg } from 'gt-next';
+
+function getMessages(): Promise<M>;
+
+type M = <T extends string | Msg | null | undefined>(
+  message: T,
+  values?: Record<string, unknown>
+) => T extends string | Msg ? string : T;
+```
+
+### Parameters [#parameters]
+
+`getMessages()` takes no parameters. The returned function `m(message, values?)` accepts:
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `message` | `string \| Msg \| null \| undefined` | Yes | A `Msg` object created with `` msg`...` ``, a plain string, `null`, or `undefined`. |
+| `values` | `Record<string, unknown>` | No | Variable overrides applied when rendering a `Msg`. Overrides any values captured when `msg()` was called, including values used to choose `plural()` or `select()` branches. |
+
+### Returns [#returns]
+
+`getMessages()` returns `Promise<M>`. Calling `m(message, values?)` returns:
+- `string` when `message` is a `Msg` (rendered in the request locale using catalog translations and formatted placeholders).
+- `string` when `message` is a plain `string` (rendered literally with no ICU parsing, so characters like `{` and `#` remain literal text).
+- `null` when `message` is `null`, and `undefined` when `message` is `undefined`.
+
+Passing a non-string object that was not created by `msg()` throws an `Error`.
+
+## Examples [#examples]
+
+### Rendering shared navigation labels [#example-shared-messages]
+
+Declare messages once in a shared module with `msg` from `gt-next`:
+
+```ts title="lib/navigation.ts"
+import { msg } from 'gt-next';
+
+export const navLinks = [
+  { href: '/dashboard', label: msg`Dashboard` },
+  { href: '/analytics', label: msg`Analytics` },
+  { href: '/settings', label: msg({ context: 'navigation' })`Settings` },
+];
+```
+
+Render them in an async Server Component with `getMessages()`:
+
+```tsx title="app/[locale]/components/Nav.tsx"
+import Link from 'gt-next/link';
+import { getMessages } from 'gt-next/server';
+import { navLinks } from '@/lib/navigation';
+
+export async function Nav() {
+  const m = await getMessages();
+
+  return (
+    <nav>
+      {navLinks.map((item) => (
+        <Link key={item.href} href={item.href}>
+          {m(item.label)}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+```
+
+### Overriding values and using message factories [#example-overrides]
+
+Pass `values` to `m()` to override variables captured in `msg()`, or define a function that returns a `Msg` when a value (such as a `plural()` count) arrives at render time:
+
+```ts title="lib/status-messages.ts"
+import { msg, plural } from 'gt-next';
+
+export const welcomeMessage = msg`Welcome back, ${{ name: 'Guest' }}!`;
+
+export const fileCountMessage = (count: number) =>
+  msg`Uploaded ${plural(count, { one: '# file', other: '# files' })}.`;
+```
+
+```tsx title="app/[locale]/uploads/page.tsx"
+import { getMessages } from 'gt-next/server';
+import { welcomeMessage, fileCountMessage } from '@/lib/status-messages';
+
+export default async function UploadsPage() {
+  const m = await getMessages();
+
+  return (
+    <main>
+      <p>{m(welcomeMessage, { name: 'Elena' })}</p>
+      <p>{m(fileCountMessage(3))}</p>
+    </main>
+  );
+}
+```
+
+### Handling optional messages [#example-nullish]
+
+Because `m()` returns `null` and `undefined` unchanged, optional fields require no extra guards:
+
+```tsx title="app/[locale]/components/Alert.tsx"
+import type { Msg } from 'gt-next';
+import { getMessages } from 'gt-next/server';
+
+export async function Alert({ detail }: { detail?: Msg | null }) {
+  const m = await getMessages();
+  const text = m(detail);
+
+  if (!text) return null;
+  return <p role="status">{text}</p>;
+}
+```
+
+## Version history [#version-history]
+
+| Version | Change |
+| --- | --- |
+| `v12` | Updated `m()` to render v12 tagged-template `Msg` values with `values` overrides, pass-through for `null`/`undefined`, and literal rendering for plain strings. |

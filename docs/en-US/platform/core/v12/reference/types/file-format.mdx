@@ -1,0 +1,130 @@
+---
+
+title: FileFormat and binary format helpers
+description: Supported file formats for batch translation, runtime Markdown/MDX translation, and binary encoding detection. API reference for FileFormat, RuntimeFileFormat, and isBinaryFileFormat.
+related:
+  links:
+    - /docs/platform/core/v12/reference/types/file-workflows
+    - /docs/platform/core/v12/reference/types/entry-metadata
+    - /docs/platform/core/v12/reference/types/data-format
+    - /docs/platform/core/v12/reference/api/errors-and-types
+
+---
+
+Identify file formats accepted by General Translation's file pipeline and runtime Markdown/MDX translation, and detect which formats travel as base64 end-to-end.
+
+`FileFormat` and `RuntimeFileFormat` are exported as both runtime enum objects and types from `generaltranslation/api` (and `@generaltranslation/api`). `isBinaryFileFormat` is exported from `generaltranslation`.
+
+| Symbol | Export owner | Summary |
+| --- | --- | --- |
+| [`FileFormat`](#file-format) | `generaltranslation/api` | Enum and type covering all 32 supported text, structured, and media file formats. |
+| [`RuntimeFileFormat`](#runtime-file-format) | `generaltranslation/api` | Enum and type for file formats supported in runtime translation (`'MD' \| 'MDX'`). |
+| [`isBinaryFileFormat`](#is-binary-file-format) | `generaltranslation` | Type-safe helper returning `true` for the 13 base64-encoded binary formats. |
+
+## `FileFormat` [#file-format]
+
+**Exported from** `generaltranslation/api` (value and type)
+
+Union of all 32 file formats accepted by file upload, translation, and transformation operations.
+
+```ts title="file-format.ts"
+import { FileFormat } from 'generaltranslation/api';
+
+const format: FileFormat = FileFormat.MDX; // 'MDX'
+```
+
+### Text, markup, and localization formats
+
+| Value | Description |
+| --- | --- |
+| `'GTJSON'` | General Translation internal catalog JSON format. |
+| `'JSON'` | Generic JSON key-value or nested translation file. |
+| `'YAML'` | YAML localization file (`.yaml` / `.yml`). |
+| `'MD'` | Markdown document. |
+| `'MDX'` | MDX document with JSX components. |
+| `'TS'` | TypeScript dictionary module. |
+| `'JS'` | JavaScript dictionary module. |
+| `'HTML'` | HTML document or fragment. |
+| `'TXT'` | Plain text file. |
+| `'PO'` | GNU gettext `.po` translation file. |
+| `'POT'` | GNU gettext `.pot` template file. |
+| `'TWILIO_CONTENT_JSON'` | Twilio Content API JSON template. |
+| `'SVG'` | Scalable Vector Graphics XML file. |
+| `'XCSTRINGS'` | Apple Xcode String Catalog (`.xcstrings`). |
+| `'DOT_STRINGS'` | Apple `.strings` localization file. |
+| `'DOT_STRINGSDICT'` | Apple `.stringsdict` pluralization file. |
+| `'ANDROID_STRINGS'` | Android `strings.xml` resource file. |
+| `'SRT'` | SubRip subtitle file (`.srt`). |
+| `'RESX'` | .NET XML resource file (`.resx`). |
+
+### Binary and media formats
+
+These 13 formats travel as base64-encoded payloads end-to-end and return `true` from [`isBinaryFileFormat()`](#is-binary-file-format):
+
+| Value | Description |
+| --- | --- |
+| `'LOTTIE'` | `.lottie` ZIP animation bundle. |
+| `'PNG'` | PNG image. |
+| `'JPEG'` | JPEG image. |
+| `'WEBP'` | WebP image. |
+| `'TIFF'` | TIFF image. |
+| `'BMP'` | BMP image. |
+| `'AVIF'` | AVIF image. |
+| `'HEIC'` | HEIC image. |
+| `'GIF'` | GIF image or animation. |
+| `'MP4'` | MP4 video. |
+| `'WEBM'` | WebM video. |
+| `'MP3'` | MP3 audio. |
+| `'PDF'` | PDF document. |
+
+## `RuntimeFileFormat` [#runtime-file-format]
+
+**Exported from** `generaltranslation/api` (value and type)
+
+Subset of [`FileFormat`](#file-format) supported on runtime `translate` / `translateMany` calls and in [`EntryMetadata`](/docs/platform/core/v12/reference/types/entry-metadata) and [`HashMetadata`](/docs/platform/core/v12/reference/types/entry-metadata#hash-metadata). Setting `fileFormat` on runtime translation requires `dataFormat: 'STRING'` (or omitted `dataFormat`, which defaults to `'STRING'`).
+
+```ts title="runtime-file-format.ts"
+import type { EntryMetadata } from 'generaltranslation';
+import { RuntimeFileFormat } from 'generaltranslation/api';
+
+const metadata: EntryMetadata = {
+  dataFormat: 'STRING',
+  fileFormat: RuntimeFileFormat.MDX,
+};
+```
+
+| Value | Description |
+| --- | --- |
+| `'MD'` | Runtime Markdown document translation. |
+| `'MDX'` | Runtime MDX document translation. |
+
+## `isBinaryFileFormat` [#is-binary-file-format]
+
+**Exported from** `generaltranslation`
+
+```ts title="signature.d.ts"
+function isBinaryFileFormat(fileFormat: FileFormat): boolean;
+```
+
+Returns `true` when `fileFormat` is carried as base64 end-to-end instead of a UTF-8 text string (`LOTTIE`, `PNG`, `JPEG`, `MP4`, `WEBP`, `TIFF`, `BMP`, `AVIF`, `HEIC`, `GIF`, `MP3`, `WEBM`, or `PDF`).
+
+Apple's `DOT_STRINGS` and `DOT_STRINGSDICT` return `false`: they are decoded to UTF-8 text before upload and restored to their original encoding on write rather than carried as opaque binary payloads.
+
+```ts title="encode-file.ts"
+import { readFile } from 'node:fs/promises';
+import { isBinaryFileFormat } from 'generaltranslation';
+import type { FileFormat } from 'generaltranslation/api';
+
+async function readForUpload(path: string, format: FileFormat): Promise<string> {
+  const bytes = await readFile(path);
+  return isBinaryFileFormat(format)
+    ? bytes.toString('base64')
+    : bytes.toString('utf8');
+}
+```
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `fileFormat` | File format to test. | [`FileFormat`](#file-format) | No | — |
+
+Returns `true` for the 13 binary formats listed above and `false` for all other formats.

@@ -1,0 +1,65 @@
+---
+
+title: getVersionId
+description: Return the configured translation version ID if one is set. API reference for getVersionId.
+
+---
+
+Read the active translation version identifier configured for your GT runtime, or `undefined` when no version ID is set.
+
+## Overview [#overview]
+
+```ts title="src/routes/health.ts"
+import { getVersionId } from 'gt-node';
+
+export function getTranslationDiagnostics() {
+  return {
+    versionId: getVersionId() ?? 'latest',
+  };
+}
+```
+
+Signature:
+
+```ts
+function getVersionId(): string | undefined
+```
+
+## How it works [#how-it-works]
+
+- Reads the configured version ID from the initialized GT configuration synchronously.
+- Returns `undefined` when no explicit version ID is configured (the default, which loads the latest published translations).
+- Safe to call both inside and outside a [`withGT`](/docs/node/v12/reference/functions/with-gt) scope.
+
+## Parameters [#parameters]
+
+`getVersionId` takes no parameters.
+
+## Returns [#returns]
+
+**Type:** `string | undefined`
+
+The active version ID string if configured, or `undefined` otherwise.
+
+## Examples [#examples]
+
+### Attaching a version header for observability
+
+```ts title="src/middleware/diagnostics.ts"
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { getVersionId } from 'gt-node';
+
+export function attachVersionHeader(
+  _req: IncomingMessage,
+  res: ServerResponse
+): void {
+  const versionId = getVersionId();
+  if (versionId) {
+    res.setHeader('X-GT-Version', versionId);
+  }
+}
+```
+
+## Other notes [#other-notes]
+
+- Call [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) before calling `getVersionId`; otherwise it throws an `Error`.

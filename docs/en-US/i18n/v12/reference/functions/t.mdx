@@ -1,0 +1,99 @@
+---
+
+title: t
+description: Translate a tagged template message synchronously in the active gt-i18n locale. API reference for t.
+
+---
+
+Tagged template function of type [`GT`](/docs/i18n/v12/reference/types/gt) that looks up and formats a message synchronously against the active locale loaded by [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt) and [`setLocale`](/docs/i18n/v12/reference/functions/set-locale).
+
+## Overview [#overview]
+
+Use `t` directly as a template tag, or call `t(options)` first with [`GTOptions`](/docs/i18n/v12/reference/types/gt-options) to attach metadata such as `context`, `maxChars`, or `requiresReview`.
+
+```ts title="src/greeting.ts"
+import { num, t } from 'gt-i18n';
+
+const user = 'Ada';
+const count = 1250;
+
+console.log(t`Welcome back, ${{ user }}!`);
+console.log(t`You have ${num({ count })} unread messages.`);
+console.log(t({ context: 'toolbar button' })`Save`);
+```
+
+Signature:
+
+```ts
+const t: GT;
+// t`...` => string
+// t(options: GTOptions)`...` => string
+```
+
+## How it works [#how-it-works]
+
+- **Synchronous lookup:** reads the active locale from the global store and looks up the message tree's hash in the in-memory catalog.
+- **Default locale fast path:** when the active locale equals [`defaultLocale`](/docs/i18n/v12/reference/config#default-locale), `t` skips catalog lookup and hashing, formats placeholders directly in `defaultLocale`, and applies `maxChars` if set.
+- **Call-site caching:** each tagged template call site caches its message tree and hash while its placeholder names, helper options, and branch structure stay unchanged, avoiding redundant hashing on repeated calls.
+- **Fallback on miss or malformed entry:** if no catalog entry exists, or if a translated tree is invalid or fails to format, `t` renders the source message in `defaultLocale` instead of throwing. In development (`NODE_ENV !== 'production'`), malformed entries log a one-time warning.
+- **Empty string translations:** an empty string `''` in a catalog is treated as a valid translation, not a missing entry.
+- **Character cutoff:** when `maxChars` is set, positive values truncate from the end with a locale-appropriate ellipsis and negative values keep the end of the string (truncating from the start). Both positive and negative values with the same magnitude share one catalog key (`|maxChars|`).
+
+## Placeholders and options [#placeholders]
+
+### Supported placeholders
+
+| Form | Example | Behavior |
+| --- | --- | --- |
+| Named variable | ``t`Hello, ${{ name }}!` `` | Binds `name` as a variable in the message tree; preferred for translator context. |
+| Anonymous primitive | ``t`ID: ${id}` `` | Accepts `string`, `number`, `bigint`, `boolean`, `null`, or `undefined` and numbers them `_gt_1`, `_gt_2`, …; `null` and `undefined` render as `''`. |
+| Formatting helper | ``t`Total: ${num({ price }, { style: 'currency', currency })}` `` | Formats numbers, dates, and times with [`num`](/docs/i18n/v12/reference/functions/num), [`date`](/docs/i18n/v12/reference/functions/date), or [`time`](/docs/i18n/v12/reference/functions/time). |
+| Branching helper | ``t`${plural({ count }, { one: '1 item', other: part`${n} items` })}` `` | Branches on counts, ordinals, or values with [`plural`](/docs/i18n/v12/reference/functions/plural), [`ordinal`](/docs/i18n/v12/reference/functions/ordinal), [`select`](/docs/i18n/v12/reference/functions/select), and [`part`](/docs/i18n/v12/reference/functions/part). |
+| Static variant helper | ``t`${derive(label)} complete.` `` | Expands a finite string union at extraction time with [`derive`](/docs/i18n/v12/reference/functions/derive). |
+
+### Options (`GTOptions`)
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `context` | Disambiguates identical source text into distinct catalog entries. | `string` | Yes | — |
+| `maxChars` | Character limit; positive keeps the start, negative keeps the end. | `number` | Yes | — |
+| `requiresReview` | Flags the entry as requiring review before publishing. | `boolean` | Yes | — |
+
+(See [`GTOptions`](/docs/i18n/v12/reference/types/gt-options) for full metadata details).
+
+## Returns [#returns]
+
+**Type** `string`
+
+The translated and formatted string in the active locale, or the formatted source string in [`defaultLocale`](/docs/i18n/v12/reference/config#default-locale) when no valid translation is available.
+
+## Examples [#examples]
+
+```ts title="src/report.ts"
+import { date, initializeGT, num, setLocale, t } from 'gt-i18n';
+import loadTranslations from './loadTranslations';
+
+await initializeGT({
+  defaultLocale: 'en',
+  locales: ['es'],
+  loadTranslations,
+});
+
+function summarize(total: number, updatedAt: Date): string {
+  return t({ context: 'CLI summary line', maxChars: 60 })`Updated ${date({ updatedAt }, { style: 'medium', timeZone: 'UTC' })}: ${num({ total }, { style: 'currency', currency: 'USD' })}`;
+}
+
+const sampleDate = new Date('2025-03-10T00:00:00Z');
+console.log(summarize(149.99, sampleDate));
+
+await setLocale('es');
+console.log(summarize(149.99, sampleDate));
+```
+
+## Errors and edge cases [#errors]
+
+- **Called before initialization:** throws an error if [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt) has not been called yet.
+- **Invalid object placeholder:** throws an error if an object placeholder has zero keys (`${{}}`) or more than one key (`${{ a, b }}`).
+- **Conflicting placeholder values:** throws an error if the same variable name is bound to two different values (`!Object.is(a, b)`) in the same message (including across nested [`part`](/docs/i18n/v12/reference/functions/part) templates). Repeating a variable name with the exact same value is allowed.
+- **Raw `Date` value:** rejected by TypeScript — wrap `Date` values in [`date`](/docs/i18n/v12/reference/functions/date) or [`time`](/docs/i18n/v12/reference/functions/time).
+- **Top-level [`n`](/docs/i18n/v12/reference/functions/n):** rejected by TypeScript and throws at runtime if [`n`](/docs/i18n/v12/reference/functions/n) is used outside a [`plural`](/docs/i18n/v12/reference/functions/plural) or [`ordinal`](/docs/i18n/v12/reference/functions/ordinal) branch.

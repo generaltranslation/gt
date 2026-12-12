@@ -1,0 +1,87 @@
+---
+
+title: getGT
+description: Asynchronously load a tagged-template string translation function for the active TanStack Start request or browser locale. API reference for getGT.
+
+---
+
+The `getGT` function asynchronously loads translations for the current locale and returns a synchronous `t` tagged-template function. Use it in route loaders, `head` metadata, server functions, server routes, and browser code outside React components. Import it from `gt-tanstack-start`.
+
+## Overview [#overview]
+
+```ts
+import { getGT } from 'gt-tanstack-start';
+
+const t = await getGT();
+const label = t`Submit`;
+const greeting = t`Hello, ${{ name: 'Ada' }}!`;
+const contextual = t({ context: 'form submit button' })`Save`;
+```
+
+```ts
+declare function getGT(): Promise<GT>;
+```
+
+## How it works [#how-it-works]
+
+1. Reads the active locale via [`getLocale`](/docs/react/v12/tanstack-start/reference/functions/get-locale) (request-scoped on the server; client condition store in the browser).
+2. Loads the locale's translations:
+   - On the server and in development browser sessions, reads from the GT translation cache.
+   - In production browser builds, reads from the global translations snapshot hydrated by [`setupRouterGTIntegration`](/docs/react/v12/tanstack-start/reference/functions/setup-router-gt-integration).
+3. Returns a `GT` function (`t`) that accepts either a tagged template (``t`...` ``) or an options object followed by a tagged template (``t({ context, maxChars, requiresReview })`...` ``).
+
+Inside React components, use `useGT()` instead of `getGT()`. Do not call `getGT()` at module scope.
+
+## Returns [#returns]
+
+**Type** `Promise<GT>`
+
+A promise resolving to a `GT` tagged-template function (`t`):
+
+- **Direct template:** ``t`Welcome back, ${{ name }}!` ``
+- **With options (`GTOptions`):** ``t({ context?: string; maxChars?: number; requiresReview?: boolean })`Save` ``
+
+## Example [#example]
+
+```tsx title="src/routes/settings.tsx"
+import { createFileRoute } from '@tanstack/react-router';
+import { createServerFn } from '@tanstack/react-start';
+import { getGT } from 'gt-tanstack-start';
+
+const loadSettingsMeta = createServerFn({ method: 'GET' }).handler(
+  async () => {
+    const t = await getGT();
+    return {
+      title: t`Account settings`,
+      saveButton: t({ context: 'settings form action', maxChars: 20 })`Save`,
+    };
+  }
+);
+
+export const Route = createFileRoute('/settings')({
+  loader: () => loadSettingsMeta(),
+  head: ({ loaderData }) => ({
+    meta: [{ title: loaderData?.title }],
+  }),
+  component: SettingsPage,
+});
+
+function SettingsPage() {
+  const data = Route.useLoaderData();
+  return (
+    <main>
+      <h1>{data.title}</h1>
+      <button type="button">{data.saveButton}</button>
+    </main>
+  );
+}
+```
+
+## Other notes [#other-notes]
+
+- **Errors:** Throws on the server if called outside an active TanStack Start request or if [`gtTanstackStart`](/docs/react/v12/tanstack-start/reference/vite-plugin) is not registered in `vite.config.ts`.
+- **Version history:**
+
+| Version | Changes |
+| --- | --- |
+| `12.0.0` | Removed the `messages` parameter and switched the returned function from string-call `gt('...', { $context })` to tagged-template ``t`...` `` and ``t({ context })`...` ``. Removed the `gtMiddleware` prerequisite. |

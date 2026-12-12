@@ -1,0 +1,82 @@
+---
+title: "useFormatLocales"
+description: Returns the BCP 47 locale list that matches the language GT renders in for custom Intl formatters. API reference for useFormatLocales.
+---
+
+`useFormatLocales` returns a single-element BCP 47 locale array—either `[defaultLocale]` or `[locale]`—matching the language General Translation actually renders in, so custom `Intl.*` formatters stay consistent with [`<Num>`](/docs/react/v12/reference/components/num), [`<Currency>`](/docs/react/v12/reference/components/currency), [`<DateTime>`](/docs/react/v12/reference/components/datetime), and [`<RelativeTime>`](/docs/react/v12/reference/components/relative-time).
+
+`useFormatLocales` is exported from `gt-react` (Client Components and SSR; not exported in `gt-react` RSC), `gt-tanstack-start`, and `gt-react-native`. It is **not** exported from `gt-next`.
+
+<Callout type="info">
+**New in v12:** `useFormatLocales` exposes the exact locale resolution used by GT's built-in formatting components so custom `Intl.ListFormat`, `Intl.DisplayNames`, `Intl.Collator`, and third-party chart or date libraries match GT's rendered language.
+</Callout>
+
+## Reference [#reference]
+
+```ts
+const formatLocales: string[] = useFormatLocales();
+```
+
+`useFormatLocales` takes no parameters.
+
+### Return value
+
+**Type** `string[]`
+
+- Returns `[defaultLocale]` when the active locale does not require translation (for example, when the active locale is your configured `defaultLocale` or resolves to it).
+- Returns `[locale]` when the active locale requires translation.
+
+Pass the returned array directly as the first argument to any `Intl.*` constructor.
+
+## Examples [#examples]
+
+### Formatting localized lists with `Intl.ListFormat`
+
+```tsx title="src/CollaboratorList.tsx"
+import { useFormatLocales } from 'gt-react';
+
+export function CollaboratorList({ names }: { names: string[] }) {
+  const formatLocales = useFormatLocales();
+  const formatted = new Intl.ListFormat(formatLocales, {
+    style: 'long',
+    type: 'conjunction',
+  }).format(names);
+
+  return <span>{formatted}</span>;
+}
+// names = ['Ava', 'Kenji', 'Mateo']:
+// en-US: "Ava, Kenji, and Mateo"
+// es-ES: "Ava, Kenji y Mateo"
+// ja-JP: "Ava、Kenji、Mateo"
+```
+
+### Sorting strings with `Intl.Collator`
+
+```tsx title="src/SortedTags.tsx"
+import { useMemo } from 'react';
+import { useFormatLocales } from 'gt-react';
+
+export function SortedTags({ tags }: { tags: string[] }) {
+  const formatLocales = useFormatLocales();
+  const localeKey = formatLocales[0];
+
+  const sorted = useMemo(() => {
+    const collator = new Intl.Collator(formatLocales, { sensitivity: 'base' });
+    return [...tags].sort(collator.compare);
+  }, [tags, localeKey]);
+
+  return (
+    <ul>
+      {sorted.map((tag) => (
+        <li key={tag}>{tag}</li>
+      ))}
+    </ul>
+  );
+}
+```
+
+## Behavior [#behavior]
+
+- **Why not `[useLocale()]` directly:** When a user's active locale does not require translation (for instance, an unconfigured dialect falling back to your `defaultLocale`), GT renders source text in `defaultLocale`. Passing `useFormatLocales()` ensures your custom `Intl.*` outputs format in `defaultLocale` too instead of mixing languages.
+- **No default-locale fallback entry:** In v12, `useFormatLocales` returns only the single render locale (`[locale]` or `[defaultLocale]`) rather than `[locale, defaultLocale]`.
+- **Availability in `gt-next`:** `useFormatLocales` is not exported from `gt-next`. In Next.js components, use the built-in formatting components ([`<Num>`](/docs/react/v12/reference/components/num), [`<Currency>`](/docs/react/v12/reference/components/currency), [`<DateTime>`](/docs/react/v12/reference/components/datetime), [`<RelativeTime>`](/docs/react/v12/reference/components/relative-time)) or pass [`useLocale`](/docs/react/v12/reference/hooks/use-locale) to `Intl.*` formatters directly.

@@ -1,0 +1,343 @@
+---
+
+title: SvelteKit Quickstart
+description: Translate a TypeScript SvelteKit 3 app from English to Spanish with gt-svelte and local translation files.
+related:
+  links:
+    - /docs/svelte/v12/guides/configuring
+    - /docs/svelte/v12/guides/translating-content
+    - /docs/svelte/v12/guides/translating-strings
+    - /docs/svelte/v12/guides/formatting-variables
+
+---
+
+By the end of this quickstart, your app renders a `/search` route that switches between English and Spanish — updating `<T>` markup and an input `placeholder` — with server-rendered hydration from local JSON catalogs under `src/_gt/`.
+
+## Before you start [#before-you-start]
+
+- An existing TypeScript SvelteKit 3 app on Svelte 5 (with `#lib/*` mapped to `./src/lib/*` in `package.json`, the SvelteKit 3 default)
+- Node.js 20 or later
+- A General Translation account for running `gt translate` (or see the account-free `gt generate` note in [step 4](#4-generate-translations))
+
+## Quickstart [#quickstart]
+
+The `gt-svelte` preprocessor prepares `<T>` blocks at build time, the `gt` CLI extracts strings into `src/_gt/`, and your root layout preloads the active locale for SSR and client hydration.
+
+### 1. Install the packages
+
+Install `gt-svelte@samsara` and add `gt@samsara` as a dev dependency:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install gt-svelte@samsara
+    npm install --save-dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn add gt-svelte@samsara
+    yarn add --dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun add gt-svelte@samsara
+    bun add --dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm add gt-svelte@samsara
+    pnpm add --save-dev gt@samsara
+    ```
+  </Tab>
+</Tabs>
+
+### 2. Configure your app
+
+Create `gt.config.json` with `gt init` or by hand, then wire up the preprocessor, runtime initializer, and root layout.
+
+#### a) Automatic configuration with `gt init`
+
+Run `gt init` from your project root to write `gt.config.json` without modifying application source:
+
+```bash
+npx gt init
+```
+
+When prompted:
+
+- Set `en` as the default locale and `es` as the target locale.
+- Select local storage and accept `./src/_gt` as the translation directory.
+- Skip additional file formats unless you have separate resource files to translate.
+- Optionally sign in and save `GT_PROJECT_ID` to `.env.local`, or decline credentials (or pass `--no-dev-credentials`) and sign in during [step 4](#4-generate-translations).
+
+#### b) Manual configuration
+
+Create `gt.config.json` at the project root (choose any codes from the [supported locales list](/docs/platform/dashboard/reference/supported-locales)):
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es"],
+  "files": {
+    "gt": {
+      "output": "src/_gt/[locale].json"
+    }
+  }
+}
+```
+
+#### Wire up the preprocessor and root layout
+
+For both setup paths, add or update these files while keeping your existing adapter, styles, and layout content:
+
+<Files>
+  <File name="gt.config.json" />
+  <File name="vite.config.ts" />
+  <Folder name="src">
+    <Folder name="lib">
+      <File name="gt.ts" />
+    </Folder>
+    <Folder name="routes">
+      <File name="+layout.server.ts" />
+      <File name="+layout.svelte" />
+    </Folder>
+  </Folder>
+</Files>
+
+Add `gtPreprocess()` last in the `sveltekit()` plugin's `preprocess` array in `vite.config.ts` so it sees the final Svelte markup:
+
+```ts title="vite.config.ts"
+import adapter from '@sveltejs/adapter-auto';
+import { sveltekit } from '@sveltejs/kit/vite';
+import { gtPreprocess } from 'gt-svelte/preprocess'; // [!code ++]
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  plugins: [
+    sveltekit({
+      adapter: adapter(),
+      preprocess: [gtPreprocess()], // [!code ++]
+    }),
+  ],
+});
+```
+
+*Keep your existing SvelteKit adapter (for example `@sveltejs/adapter-node` or `@sveltejs/adapter-auto`) and any earlier preprocessors before `gtPreprocess()`.*
+
+Initialize `gt-svelte` in `src/lib/gt.ts`, a module imported by both the server and the browser:
+
+```ts title="src/lib/gt.ts"
+import { initializeGT } from 'gt-svelte';
+
+initializeGT({
+  defaultLocale: 'en',
+  locales: ['es'],
+  loadTranslations: async (locale) => {
+    try {
+      return (await import(`../_gt/${locale}.json`)).default;
+    } catch {
+      return {};
+    }
+  },
+});
+```
+
+Load the active locale's translations in `src/routes/+layout.server.ts` so SSR and client hydration receive the same catalog:
+
+```ts title="src/routes/+layout.server.ts"
+import '#lib/gt.ts';
+import { loadTranslations } from 'gt-svelte';
+import type { LayoutServerLoad } from './$types';
+
+export const load: LayoutServerLoad = async ({ cookies }) => ({
+  gt: await loadTranslations(cookies.get('generaltranslation.locale')),
+});
+```
+
+Wrap `{@render children()}` in `<GTProvider>` in `src/routes/+layout.svelte`:
+
+```svelte title="src/routes/+layout.svelte"
+<script lang="ts">
+  import '#lib/gt.ts'; // [!code ++]
+  import { GTProvider } from 'gt-svelte'; // [!code ++]
+  import type { LayoutProps } from './$types';
+
+  let { data, children }: LayoutProps = $props();
+</script>
+
+<GTProvider locale={data.gt.locale} translations={data.gt.translations}>
+  {@render children()}
+</GTProvider>
+```
+
+### 3. Add a translatable route
+
+Create `src/routes/search/+page.svelte` with `<T>`, `useGT()`, `useLocale()`, and `useSetLocale()`:
+
+```svelte title="src/routes/search/+page.svelte"
+<script lang="ts">
+  import { T, useGT, useLocale, useSetLocale } from 'gt-svelte';
+
+  const t = useGT();
+  const locale = useLocale();
+  const setLocale = useSetLocale();
+
+  async function onLocaleChange(event: Event) {
+    const nextLocale = (event.currentTarget as HTMLSelectElement).value;
+    await setLocale(nextLocale);
+    document.cookie = `generaltranslation.locale=${encodeURIComponent(nextLocale)}; path=/; SameSite=Lax`;
+  }
+</script>
+
+<main>
+  <label for="locale-select"><T>Language</T></label>
+  <select id="locale-select" value={locale.current} onchange={onLocaleChange}>
+    <option value="en">English</option>
+    <option value="es">Español</option>
+  </select>
+
+  <T>
+    <h1>Search docs</h1>
+    <p>Find guides and examples.</p>
+  </T>
+
+  <input type="search" placeholder={t('Search guides...')} />
+</main>
+```
+
+- `<T>` translates Svelte markup — including nested `<h1>` and `<p>` elements — as one unit.
+- `useGT()` returns Svelte's string API `t('...')` for plain-text attributes and ICU strings (not a tagged template).
+- `useLocale()` exposes a reactive `locale.current` property, and `useSetLocale()` loads the target catalog before switching the rendered locale. Setting the `generaltranslation.locale` cookie persists the selection for future server renders.
+
+### 4. Generate translations
+
+If you signed in during `gt init`, your CLI session and `GT_PROJECT_ID` in `.env.local` are already set. Otherwise, sign in and add your project ID to `.env.local`:
+
+```bash
+npx gt login
+```
+
+```bash title=".env.local"
+GT_PROJECT_ID="your-project-id"
+```
+
+Extract your `<T>` and `useGT()` strings and write Spanish translations to `src/_gt/es.json`:
+
+```bash
+npx gt translate
+```
+
+Keep `.env.local` out of version control and never expose `GT_API_KEY` with a `PUBLIC_` or `VITE_` prefix.
+
+<Callout type="info">
+  **Without a General Translation account:** Run `npx gt generate` instead of `gt translate`. It writes English source copies to `src/_gt/en.json` and `src/_gt/es.json` with no login or API keys — it does not translate text automatically. Edit the values in `src/_gt/es.json` yourself while keeping the top-level hash keys and `<T>` element tags (`"t"`) and IDs (`"i"`) intact.
+</Callout>
+
+### 5. Verify in development and production
+
+Start the development server:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm run dev
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn dev
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun dev
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm dev
+    ```
+  </Tab>
+</Tabs>
+
+Open `http://localhost:5173/search` and verify both locales with the language selector:
+
+- In English, the `<T>` heading, paragraph, **Language** label, and input `placeholder` show your source copy.
+- Switch to **Español** and confirm both the `<T>` copy and the `placeholder` render in Spanish. Reload the page to confirm the server renders Spanish directly from the cookie, then switch back to **English**.
+
+Stop the development server (`Ctrl+C`), then run a production build and preview to confirm Vite bundles `src/_gt/es.json` for both server and client:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm run build && npm run preview
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn build && yarn preview
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun run build && bun run preview
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm build && pnpm preview
+    ```
+  </Tab>
+</Tabs>
+
+Open the `/search` route on the preview URL and switch between English and Spanish to confirm the production build serves both locales.
+
+## Deploying to production [#production]
+
+Choose how `src/_gt/` is updated for deployments:
+
+- **Translate during CI or hosting builds:** run `gt translate` before `vite build`, and optionally add `src/_gt/` to `.gitignore`:
+
+  ```json title="package.json"
+  {
+    "scripts": {
+      "build": "gt translate && vite build"
+    }
+  }
+  ```
+
+  Set `GT_PROJECT_ID` and a server-only `GT_API_KEY` in your CI or hosting provider.
+
+- **Translate locally and commit files:** run `npx gt translate` whenever copy changes and commit `src/_gt/`. Production builds then run `vite build` with no build-time API key or translation request.
+
+<Callout type="warn">
+  For non-interactive CI builds without `gt login`, create a [project API key](/docs/platform/dashboard/reference/api-keys#create-project-keys) with **Files > Write**, **Translation queue > Enabled**, and **Context > Write** permissions. Keep `GT_API_KEY` strictly server-side — never commit it or expose it to the browser with a `PUBLIC_` or `VITE_` prefix.
+</Callout>
+
+## Troubleshooting [#troubleshooting]
+
+<Accordions>
+  <Accordion title="<T> content stays in English or logs a missing preprocessor warning">
+    Confirm that `gtPreprocess()` from `gt-svelte/preprocess` is added last in `sveltekit({ preprocess: [...] })` in `vite.config.ts`. Without the preprocessor, `<T>` does not receive its build-time hash and falls back to source text.
+  </Accordion>
+
+  <Accordion title="The locale resets to English after reloading the page">
+    `useSetLocale()` updates reactive client state without writing cookies. Make sure your switcher writes the `generaltranslation.locale` cookie and `src/routes/+layout.server.ts` passes `cookies.get('generaltranslation.locale')` to `loadTranslations()`.
+  </Accordion>
+
+  <Accordion title="loadTranslations cannot find src/_gt/es.json">
+    Verify that `files.gt.output` in `gt.config.json` (`src/_gt/[locale].json`) matches the import path in `src/lib/gt.ts` (`../_gt/${locale}.json`) and that `npx gt translate` (or `npx gt generate`) has written `src/_gt/es.json`.
+  </Accordion>
+</Accordions>

@@ -1,0 +1,136 @@
+---
+
+title: ProjectHandle
+description: Run runtime translation, file translation pipelines, job polling, branching, tagging, and project management for a single project. API reference for ProjectHandle.
+
+---
+
+`ProjectHandle` extends [`GTRuntime`](/docs/platform/core/v12/reference/runtime) and exposes every project-level API operation alongside runtime string translation. Obtain one by calling `new GeneralTranslation({ apiKey, projectId })`, `new ProjectHandle({ apiKey, projectId })`, or [`project`](/docs/platform/core/v12/reference/gt-class/gt-account#project) on a [`GTAccount`](/docs/platform/core/v12/reference/gt-class/gt-account).
+
+| Area | Methods |
+| --- | --- |
+| [Runtime translation](#methods) | [`translate`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate), [`translateMany`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-many) |
+| [File uploads and translation](#methods) | [`uploadSourceFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/upload-source-files), [`uploadTranslations`](/docs/platform/core/v12/reference/gt-class-methods/translation/upload-translations), [`generateProjectContext`](/docs/platform/core/v12/reference/gt-class-methods/translation/generate-project-context), [`translateFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-files), [`overwriteTranslations`](/docs/platform/core/v12/reference/gt-class-methods/translation/overwrite-translations) |
+| [Jobs](#methods) | [`awaitJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/await-jobs), [`queryJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-jobs), [`getJob`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-job) |
+| [Reading, downloading, updating, and tagging files](#methods) | [`queryFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-files), [`getFileStatus`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-file-status), [`getFileContent`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-file-content), [`queryFilesContent`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-files-content), [`fetchFileDownload`](/docs/platform/core/v12/reference/gt-class-methods/translation/fetch-file-download), [`updateFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/update-files), [`setTag`](/docs/platform/core/v12/reference/gt-class-methods/translation/set-tag) |
+| [Project settings and file lifecycle](#methods) | [`get`](/docs/platform/core/v12/reference/gt-class-methods/project/project-management#get), [`update`](/docs/platform/core/v12/reference/gt-class-methods/project/project-management#update), [`syncDefaultLocale`](/docs/platform/core/v12/reference/gt-class-methods/project/project-management#sync-default-locale), [`moveFiles`](/docs/platform/core/v12/reference/gt-class-methods/project/project-management#move-files), [`publishFiles`](/docs/platform/core/v12/reference/gt-class-methods/project/project-management#publish-files) |
+| [Branches](#methods) | [`listBranches`](/docs/platform/core/v12/reference/gt-class-methods/project/branches#list-branches), [`createBranch`](/docs/platform/core/v12/reference/gt-class-methods/project/branches#create-branch), [`createOrReuseBranch`](/docs/platform/core/v12/reference/gt-class-methods/project/branches#reuse-branch), [`updateBranch`](/docs/platform/core/v12/reference/gt-class-methods/project/branches#update-branch), [`listBranchFiles`](/docs/platform/core/v12/reference/gt-class-methods/project/branches#list-branch-files) |
+| [Project API keys](#methods) | [`createApiKey`](/docs/platform/core/v12/reference/gt-class-methods/project/api-keys#create-api-key), [`listApiKeys`](/docs/platform/core/v12/reference/gt-class-methods/project/api-keys#list-api-keys), [`getApiKey`](/docs/platform/core/v12/reference/gt-class-methods/project/api-keys#get-api-key), [`deleteApiKey`](/docs/platform/core/v12/reference/gt-class-methods/project/api-keys#delete-api-key) |
+
+## Constructor [#constructor]
+
+**Signature** `new ProjectHandle(params: GTProjectConfig)`
+
+Constructs a frozen `ProjectHandle` for one project. Equivalent to `new GeneralTranslation(params)` when `projectId` is present. (See [`GeneralTranslation` parameters](/docs/platform/core/v12/reference/gt-class/constructor#parameters) for `GTProjectConfig` fields and credential rules).
+
+- Throws an `Error` if `projectId` is empty or whitespace-only.
+- Accepts either a [project API key](/docs/platform/dashboard/reference/api-keys#create-project-keys) (`gtx-api-`) for that project or an [Organization API key](/docs/platform/dashboard/reference/api-keys#create-organization-keys) (`gtx-org-`) for the project's Organization.
+
+## Properties [#properties]
+
+Inherited readonly properties from [`GTRuntime`](/docs/platform/core/v12/reference/runtime):
+
+| Property | Description | Type |
+| --- | --- | --- |
+| `projectId` | Project ID this handle is bound to. | `string` |
+| `baseUrl` | Custom API base URL if configured; `undefined` when using the default `https://api.gtx.dev`. | `string \| undefined` |
+| `localeConfig` | Frozen snapshot of the `LocaleConfig` passed at construction. | `Readonly<LocaleConfig>` |
+
+## Methods [#methods]
+
+### Runtime translation
+
+Inherited from [`GTRuntime`](/docs/platform/core/v12/reference/runtime). Requires **Runtime translation** (`project:translations:generate`):
+
+- [`translate`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate) — translate one string, structured content value, or Markdown/MDX document.
+- [`translateMany`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-many) — translate an array or hash-keyed record of entries with automatic 4 MB batching.
+
+### File uploads, context, and translation jobs
+
+- [`uploadSourceFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/upload-source-files) — upload source files inline or via presigned uploads (`project:files:write`).
+- [`uploadTranslations`](/docs/platform/core/v12/reference/gt-class-methods/translation/upload-translations) — upload existing translations alongside their uploaded source files (`project:files:write`).
+- [`generateProjectContext`](/docs/platform/core/v12/reference/gt-class-methods/translation/generate-project-context) — queue project context generation from uploaded source files (`project:context:write`).
+- [`translateFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-files) — queue background translation jobs for uploaded source files (`project:translations:enqueue`).
+- [`overwriteTranslations`](/docs/platform/core/v12/reference/gt-class-methods/translation/overwrite-translations) — replace existing translations with full local text content (`project:files:write`).
+
+### Job monitoring
+
+- [`awaitJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/await-jobs) — poll job IDs until all reach a terminal status or a timeout expires (`project:files:read`).
+- [`queryJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-jobs) — read statuses of multiple jobs in batches with optional `AbortSignal` (`project:files:read`).
+- [`getJob`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-job) — read one job's status (`project:files:read`).
+
+### File inspection, downloads, metadata, and tags
+
+- [`queryFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-files) — read metadata and review state for source files and translations in batches (`project:files:read`).
+- [`getFileStatus`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-file-status) — read one source file and all of its locale statuses and review tasks (`project:files:read`).
+- [`getFileContent`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-file-content) — download one source file or translation, decoded to text (or base64 for binary formats) (`project:files:read`).
+- [`queryFilesContent`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-files-content) — download multiple source files and translations in batches (`project:files:read`).
+- [`fetchFileDownload`](/docs/platform/core/v12/reference/gt-class-methods/translation/fetch-file-download) — stream a signed `downloadUrl` returned for media files over 20 MB.
+- [`updateFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/update-files) — atomically update file or translation metadata such as `previewUrl` (`project:files:write`).
+- [`setTag`](/docs/platform/core/v12/reference/gt-class-methods/translation/set-tag) — create or replace a named tag pointing at 1–5,000 source file versions (`project:files:write`).
+
+### Project settings, branches, file lifecycle, and API keys
+
+- [Project settings and file lifecycle](/docs/platform/core/v12/reference/gt-class-methods/project/project-management) — [`get`](/docs/platform/core/v12/reference/gt-class-methods/project/project-management#get), [`update`](/docs/platform/core/v12/reference/gt-class-methods/project/project-management#update), [`syncDefaultLocale`](/docs/platform/core/v12/reference/gt-class-methods/project/project-management#sync-default-locale), [`moveFiles`](/docs/platform/core/v12/reference/gt-class-methods/project/project-management#move-files), and [`publishFiles`](/docs/platform/core/v12/reference/gt-class-methods/project/project-management#publish-files).
+- [Branch management](/docs/platform/core/v12/reference/gt-class-methods/project/branches) — [`listBranches`](/docs/platform/core/v12/reference/gt-class-methods/project/branches#list-branches), [`createBranch`](/docs/platform/core/v12/reference/gt-class-methods/project/branches#create-branch), [`createOrReuseBranch`](/docs/platform/core/v12/reference/gt-class-methods/project/branches#reuse-branch), [`updateBranch`](/docs/platform/core/v12/reference/gt-class-methods/project/branches#update-branch), and [`listBranchFiles`](/docs/platform/core/v12/reference/gt-class-methods/project/branches#list-branch-files).
+- [Project API keys](/docs/platform/core/v12/reference/gt-class-methods/project/api-keys) — [`createApiKey`](/docs/platform/core/v12/reference/gt-class-methods/project/api-keys#create-api-key), [`listApiKeys`](/docs/platform/core/v12/reference/gt-class-methods/project/api-keys#list-api-keys), [`getApiKey`](/docs/platform/core/v12/reference/gt-class-methods/project/api-keys#get-api-key), and [`deleteApiKey`](/docs/platform/core/v12/reference/gt-class-methods/project/api-keys#delete-api-key) (requires an Organization API key).
+
+## Batching and error handling [#batching-and-errors]
+
+### `BatchWriteResponse` partial failures
+
+Batch write methods ([`uploadSourceFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/upload-source-files), [`uploadTranslations`](/docs/platform/core/v12/reference/gt-class-methods/translation/upload-translations), [`overwriteTranslations`](/docs/platform/core/v12/reference/gt-class-methods/translation/overwrite-translations), [`moveFiles`](/docs/platform/core/v12/reference/gt-class-methods/project/project-management#move-files), [`publishFiles`](/docs/platform/core/v12/reference/gt-class-methods/project/project-management#publish-files), and [`upsertAssets`](/docs/platform/core/v12/reference/gt-class/org-handle#upsert-assets)) split large inputs into server-sized batches and return a `BatchWriteResponse`:
+
+```ts
+type BatchWriteSummary = {
+  total: number;
+  succeeded: number;
+  failed: number;
+};
+
+// results keeps request order; each item has status: 'succeeded' | 'failed'
+```
+
+- When **some** batches succeed and another batch fails with a request or network error, items from the failed batch are folded into `results` with `status: 'failed'`, `error`, and optional `code` so you keep the saved batches' results.
+- When **every** batch fails, the first batch's error (typically an `ApiError`) is thrown.
+- Calling a batch write method with an empty array `[]` sends no request and returns `{ summary: { total: 0, succeeded: 0, failed: 0 }, results: [] }`.
+
+### `ApiError` and retries
+
+Failed HTTP calls throw `ApiError` (exported from `generaltranslation/api`) with `status: number`, optional machine-readable `code?: ErrorCode | string`, and `retryAfterMs?: number` on HTTP `429`. New error codes may be added over time; fall back to `status` for unrecognized codes.
+
+| Request type | Retries | Timeout default |
+| --- | --- | --- |
+| `GET`, `HEAD`, `OPTIONS`, `PUT`, `DELETE`, `queryFiles`, `queryFilesContent` | Up to 3 retries with exponential backoff (500 ms initial; honors `Retry-After` / `RateLimit-Reset` on `429`) | 60,000 ms |
+| Non-idempotent `POST` / `PATCH` writes | Retried only on HTTP `429` (honors rate-limit delay); never retried on `5xx` or network errors | 60,000 ms |
+| Runtime `translate` / `translateMany` | None | 60,000 ms (overridable per call) |
+
+## Examples [#examples]
+
+```ts title="src/handle-errors.ts"
+import { GeneralTranslation } from 'generaltranslation';
+import { ApiError, ErrorCode } from 'generaltranslation/api';
+
+const project = new GeneralTranslation({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+  localeConfig: { defaultLocale: 'en' },
+});
+
+try {
+  const info = await project.get();
+  console.log(`Connected to ${info.name} (${info.defaultLocale})`);
+} catch (error) {
+  if (error instanceof ApiError) {
+    if (error.code === ErrorCode.API_KEY_INVALID) {
+      console.error('Check GT_API_KEY.');
+    } else if (error.status === 429 && error.retryAfterMs) {
+      console.error(`Rate limited; retry in ${error.retryAfterMs}ms.`);
+    } else {
+      console.error(`API error ${error.status} (${error.code}): ${error.message}`);
+    }
+  } else {
+    throw error;
+  }
+}
+```

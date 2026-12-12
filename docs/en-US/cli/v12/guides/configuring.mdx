@@ -1,0 +1,265 @@
+---
+
+title: Configuring the CLI
+description: How to configure the General Translation CLI with gt.config.json, non-interactive setup flags, storage modes, and credentials.
+related:
+  links:
+    - /docs/cli/v12/guides/generating-translations
+    - /docs/cli/v12/guides/controlling-inline-extraction
+    - /docs/cli/v12/guides/managing-translations
+    - /docs/cli/v12/guides/branching
+
+---
+
+The General Translation CLI reads project settings from `gt.config.json` and authenticates with a saved `gt login` session or a scoped `GT_API_KEY`. You can generate the configuration interactively, pass explicit flags for headless setups, or edit `gt.config.json` directly.
+
+## Create a configuration [#create-config]
+
+At startup, the CLI checks for a configuration file in the project root in this order:
+
+1. `gt.config.json`
+2. `.gt/gt.config.json`
+3. `.locadex/gt.config.json`
+
+Pass `-c` or `--config <path>` to load a configuration file from another location.
+
+### Interactive setup
+
+Run `init` inside your application directory to configure locales, translation storage, source paths, and optional development credentials:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+<Tab value="npm">
+```bash
+npx gt@samsara init
+```
+</Tab>
+<Tab value="yarn">
+```bash
+yarn dlx gt@samsara init
+```
+</Tab>
+<Tab value="bun">
+```bash
+bunx gt@samsara init
+```
+</Tab>
+<Tab value="pnpm">
+```bash
+pnpm dlx gt@samsara init
+```
+</Tab>
+</Tabs>
+
+On React and Next.js projects, `gt init` also offers to wire up your framework entry point and install the matching SDK. On `gt-vue` and `gt-svelte` projects, `gt init` runs the configuration flow without modifying application source files.
+
+To update `gt.config.json` later without re-running framework scaffolding, run `gt configure`:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+<Tab value="npm">
+```bash
+npx gt@samsara configure
+```
+</Tab>
+<Tab value="yarn">
+```bash
+yarn dlx gt@samsara configure
+```
+</Tab>
+<Tab value="bun">
+```bash
+bunx gt@samsara configure
+```
+</Tab>
+<Tab value="pnpm">
+```bash
+pnpm dlx gt@samsara configure
+```
+</Tab>
+</Tabs>
+
+<Callout type="warn">
+`gt init` refuses to run from a monorepo workspace root (`pnpm-workspace.yaml` or `workspaces` in `package.json`) and does not scaffold React Native or Expo projects automatically. Run `gt init` inside a specific workspace app, or follow the [React Native Quickstart](/docs/react/v12/react-native-quickstart) for manual setup.
+</Callout>
+
+### Non-interactive setup
+
+When `stdin` or `stdout` is not a TTY—or when you pass `--no-interactive` or `--json`—`gt init` and `gt configure` fail before modifying any files if required answers are missing, and list the flags needed to complete setup.
+
+Use `--defaults` to accept recommended local settings (such as local translation storage and default source globs) without prompting. `--defaults` never creates a General Translation project or mints an API key.
+
+```bash title="Non-interactive local setup"
+npx gt@samsara configure \
+  --no-interactive \
+  --defaults \
+  --default-locale en-US \
+  --locales es fr de \
+  --storage local \
+  --translations-dir public/_gt
+```
+
+Pass `--json` to emit newline-delimited JSON status events (`authorization_required`, `handoff`, and `result`) to `stdout` while routing diagnostics to `stderr`. Passing `--json` implies `--no-interactive`.
+
+Common setup flags shared by `gt configure` and `gt init`:
+
+| Flag | Purpose |
+| :--- | :--- |
+| `-c, --config <path>` | Path to `gt.config.json`. |
+| `--no-interactive` | Disable prompts and fail if required flags are missing. |
+| `--json` | Emit newline-delimited JSON events to `stdout` (implies `--no-interactive`). |
+| `--defaults` / `--no-defaults` | Accept or decline recommended local defaults; never creates projects or keys. |
+| `--default-locale <locale>` | Source locale written in your code and content. |
+| `--locales <locales...>` | Space-separated target locales (replaces any existing `locales` list). |
+| `--storage <local\|cdn>` | Where inline translations are stored (`gt-vue` rejects `cdn`). |
+| `--translations-dir <path>` | Output directory when `--storage local` is selected. |
+| `--src <paths...>` | Source paths or globs scanned for inline content. |
+| `--file-formats <formats...\|none>` | Standalone file formats to configure, or `none` to skip. |
+| `--file-patterns <format=glob...>` | Include patterns for standalone files, such as `mdx=content/[locale]/**/*.mdx`. |
+| `--live-translations` / `--no-live-translations` | Enable runtime live translation in local Vite, TanStack Start, or React Router setups (defaults to `false` with `--defaults`). |
+| `--dev-credentials` / `--no-dev-credentials` | Provision a development `GT_API_KEY` and `GT_PROJECT_ID` in `.env.local` (conflicts with `--live-translations`; never enabled by `--defaults`). |
+| `--project-id <id>` | Existing General Translation project ID. |
+| `--create-project` | Create a new project during setup (cannot combine with `--project-id` or a configured `projectId`). |
+| `--org-id <id>` | Organization ID used with `--create-project`. |
+| `--project-name <name>` | Project name used with `--create-project`. |
+| `--package-manager <id>` | Override package manager detection (`npm`, `yarn`, `pnpm`, `bun`). |
+
+React `gt init` also accepts `--framework <next-app|next-pages|vite|tanstack-start|react-router|gatsby|redwood|react>`, `--react-setup` / `--no-react-setup`, `--locadex` / `--no-locadex`, and `--format` / `--no-format`.
+
+### Manual configuration
+
+You can create `gt.config.json` by hand. Add the `$schema` field for editor validation and autocomplete:
+
+```json title="gt.config.json"
+{
+  "$schema": "https://assets.gtx.dev/config-schema.json",
+  "defaultLocale": "en-US",
+  "locales": ["es", "fr", "ja"],
+  "src": ["src/**/*.{ts,tsx}"],
+  "files": {
+    "gt": {
+      "output": "public/_gt/[locale].json"
+    }
+  }
+}
+```
+
+## Configure locales and custom mappings [#locales]
+
+`defaultLocale` is required and defines the language your source code and files are written in. `locales` lists the target languages to generate. Use BCP 47 locale codes such as `en-US`, `fr`, `pt-BR`, or `zh-Hant`. (See [Supported locales](/docs/platform/dashboard/reference/supported-locales).)
+
+Use `customMapping` when you want to override display names or alias a non-standard route code to a canonical BCP 47 locale:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en-US",
+  "locales": ["es", "cn", "en-GB"],
+  "customMapping": {
+    "en-GB": "British English",
+    "cn": {
+      "code": "zh",
+      "name": "Chinese"
+    }
+  }
+}
+```
+
+- A string value overrides the locale's display name.
+- An object overrides locale properties; setting `code` makes the key an alias (for example, routing `/cn` while translating with `zh`).
+
+## Choose storage and translation mode [#storage-and-mode]
+
+Two separate decisions shape your `gt.config.json`: **where translations are stored** and **who translates them**.
+
+| Decision | Options | Configuration |
+| :--- | :--- | :--- |
+| **Where translations are stored** | Local files committed or built with your app | Set `files.gt.output` (for example, `"public/_gt/[locale].json"` or `"src/translations/[locale].json"`). |
+| **Where translations are stored** | General Translation CDN | Omit `files.gt.output` (or set `files.gt.publish: true` / pass `--publish` when serving from CDN alongside local files). Not supported for `gt-vue`. |
+| **Who translates** | General Translation platform | Run `gt translate` (or `gt stage` / `gt download`) with a login session or `GT_API_KEY`. |
+| **Who translates** | Your own translators or external workflow | Run `gt generate` to extract and sync local locale JSON files at `files.gt.output` with no General Translation account or API key. |
+
+Keep your framework's loader path aligned with `files.gt.output`. For example, Next.js apps commonly read from `public/_gt/[locale].json` via `src/loadTranslations.ts` (see [Local translations](/docs/react/v12/nextjs/local-translations)), while Vite SPAs import translation files from inside `src/`.
+
+## Configure source paths and file formats [#files]
+
+Use `src` to tell the CLI which files to scan for inline `<T>`, `t`, and `msg` content, and `files` to configure inline output plus standalone formats (`json`, `md`, `mdx`, `yaml`, `po`, `html`, `xcstrings`, and more).
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en-US",
+  "locales": ["es", "de"],
+  "src": ["src/**/*.{ts,tsx}", "app/**/*.{ts,tsx}"],
+  "files": {
+    "gt": {
+      "output": "public/_gt/[locale].json"
+    },
+    "mdx": {
+      "include": ["content/[locale]/**/*.mdx"],
+      "exclude": ["content/[locale]/drafts/**/*.mdx"]
+    },
+    "json": {
+      "include": ["messages/[locale]/*.json"]
+    }
+  }
+}
+```
+
+Every `include` pattern uses `[locale]` where the locale code belongs in the path. By default, the CLI scans `src/**/*.{js,jsx,ts,tsx}`, `app/**/*.{js,jsx,ts,tsx}`, `pages/**/*.{js,jsx,ts,tsx}`, and `components/**/*.{js,jsx,ts,tsx}` on React and Next.js projects, or matching source globs on Vue, Svelte, and Node projects.
+
+For extraction controls such as `files.gt.parsingFlags` (`autoderive`, `enableAutoJsxInjection`, `includeSourceCodeContext`, `devHotReload`, `vueCompilerOptions`) and `parsingOptions.conditionNames`, see [Controlling inline extraction](/docs/cli/v12/guides/controlling-inline-extraction).
+
+## Set up credentials safely [#credentials]
+
+In v12, all General Translation SDKs and the CLI use two environment variables:
+
+- `GT_PROJECT_ID` — identifies your General Translation project.
+- `GT_API_KEY` — authenticates requests to the General Translation API.
+
+Do not prefix `GT_API_KEY` with `NEXT_PUBLIC_`, `VITE_`, or `EXPO_PUBLIC_`, and do not store `apiKey` inside `gt.config.json`—the configuration validator rejects `apiKey` in `gt.config.json`.
+
+- **Next.js (`withGTConfig`)** exposes `GT_API_KEY` to client code only during `next dev`; production builds never bundle `GT_API_KEY` into client assets.
+- **Vite (`gtReact()` / `gtTanstackStart()`)** exposes `GT_API_KEY` only during `vite dev` (`command === 'serve'`), never in production builds, and throws an error if Vite's `envPrefix` matches `GT_API_KEY`.
+
+### Credential precedence
+
+When the CLI starts, it loads `.env`, then `.env.local` (overriding `.env`), then `.env.production` (overriding `.env.local`). Variables already set in your shell or CI environment are never overwritten by `.env*` files.
+
+Hosted CLI commands resolve authentication in this order:
+
+1. `--api-key <key>` flag on the command line
+2. `GT_API_KEY` set in the shell or CI environment
+3. Saved `gt login` session
+4. `GT_API_KEY` loaded from `.env`, `.env.local`, or `.env.production` (only when you are not signed in via `gt login`)
+
+An API key found only in a `.env*` file is treated as the application's runtime development key, so an active `gt login` session takes precedence for local CLI commands. If an explicit `--api-key` or shell `GT_API_KEY` is invalid or lacks a required permission, the CLI fails immediately instead of falling back to `gt login`.
+
+### `.env.local` safety checks during `gt init`
+
+Before `gt init` mints a development key (scoped to `project:translations:generate`) or writes `.env.local`, it checks that:
+
+- `.env.local` is not tracked by Git and is a regular file (or a symlink to an untracked, ignored regular file).
+- Git is available and location-override variables (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_COMMON_DIR`, `GIT_CEILING_DIRECTORIES`) are not set.
+- Nearby lines around `GT_PROJECT_ID` and `GT_API_KEY` do not contain unsafe multiline assignments.
+
+If `.env.local` is not yet ignored by Git, `gt init` adds `.env.local` to `.gitignore`, verifies that Git ignores it, and writes `.env.local` atomically with `0600` permissions while preserving unrelated entries.
+
+### Create scoped project keys for CI or runtime
+
+Use `gt login` for interactive local work. When a CI pipeline or runtime needs an API key, create a project key with only the permissions it needs:
+
+```bash
+npx gt@samsara api-key create \
+  --project-id "$GT_PROJECT_ID" \
+  --name "ci-translate" \
+  --permission project:files:read project:files:write project:translations:enqueue project:context:write
+```
+
+`gt api-key create` prints the new key once to `stdout` and sends diagnostics to `stderr`, so you can pipe it straight into a secret manager without printing it to logs. Passing `--org-id <id>` creates an Organization key instead and always requires an active `gt login` session. (See [API keys](/docs/platform/dashboard/reference/api-keys#create-project-keys).)
+
+## Validate your configuration [#validate]
+
+Before running a translation job, validate your configuration and inline source files offline:
+
+```bash
+npx gt@samsara validate
+```
+
+You can pass specific file paths (`npx gt@samsara validate src/app/page.tsx`) or use `--tsconfig <path>` and `--src <paths...>` to narrow the check. Invalid JSON or schema errors in `gt.config.json` report the exact failing key without echoing secret values.

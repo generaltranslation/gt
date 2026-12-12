@@ -1,0 +1,131 @@
+---
+
+title: Managing locales
+description: How to declare Vue locales, build a language switcher, configure aliases, and control reactive or reload-based switching.
+related:
+  links:
+    - /docs/vue/v12/guides/configuring
+    - /docs/vue/v12/guides/storing-translations
+    - /docs/vue/v12/guides/developing-spa-translations
+    - /docs/vue/v12/guides/translating-content
+
+---
+
+Locale codes such as `en-US`, `es`, and `fr-CA` connect a user's language choice to the catalog returned by [`loadTranslations`](/docs/vue/v12/reference/types/catalog-types#load-translations) and the `Intl` rules used by formatting and plural components.
+
+## Declare locales in `gt.config.json` [#declare]
+
+List your required `defaultLocale` and target `locales` in `gt.config.json`:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr", "de"],
+  "files": {
+    "gt": {
+      "output": "src/_gt/[locale].json"
+    }
+  }
+}
+```
+
+Choose codes from the [supported locales list](/docs/platform/dashboard/reference/supported-locales). Pass `defaultLocale` to [`createGT()`](/docs/vue/v12/reference/functions/create-gt) (or spread `gtConfig` into [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa)) and reuse `[gtConfig.defaultLocale, ...gtConfig.locales]` to populate your language switcher.
+
+A [`createGT()`](/docs/vue/v12/reference/functions/create-gt) plugin does not reject unlisted locale codes at runtime — your UI and [`loadTranslations`](/docs/vue/v12/reference/types/catalog-types#load-translations) callback decide which locales are valid. An [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa) plugin that receives [`locales`](/docs/vue/v12/reference/types/plugin-options#locales) validates requested and saved locales against `[defaultLocale, ...locales]` and falls back to `defaultLocale` when no locale matches.
+
+## Read the active locale [#read]
+
+Call [`useLocale()`](/docs/vue/v12/reference/composables/use-locale) inside component setup to read a readonly reactive ref for the active locale:
+
+```vue title="src/components/DocumentLangSync.vue"
+<script setup lang="ts">
+import { watchEffect } from 'vue';
+import { useLocale } from 'gt-vue';
+
+const locale = useLocale();
+
+watchEffect(() => {
+  if (typeof document !== 'undefined') {
+    document.documentElement.lang = locale.value;
+  }
+});
+</script>
+
+<template>
+  <p>Active locale: {{ locale }}</p>
+</template>
+```
+
+Vue unwraps `locale` automatically in `<template>`; read `locale.value` in `<script setup>`.
+
+## Build a language switcher [#switcher]
+
+Call [`useSetLocale()`](/docs/vue/v12/reference/composables/use-set-locale) to obtain the plugin's async locale setter. Await it to show loading state and catch catalog load errors:
+
+```vue title="src/components/LocaleSwitcher.vue"
+<script setup lang="ts">
+import { ref } from 'vue';
+import { useLocale, useSetLocale } from 'gt-vue';
+
+const props = defineProps<{ locales: readonly string[] }>();
+const locale = useLocale();
+const setLocale = useSetLocale();
+const changing = ref(false);
+
+async function onChange(event: Event) {
+  const target = event.target as HTMLSelectElement;
+  changing.value = true;
+
+  try {
+    await setLocale(target.value);
+  } finally {
+    changing.value = false;
+  }
+}
+</script>
+
+<template>
+  <select :value="locale" :disabled="changing" @change="onChange">
+    <option v-for="code in props.locales" :key="code" :value="code">
+      {{ code }}
+    </option>
+  </select>
+</template>
+```
+
+With [`createGT()`](/docs/vue/v12/reference/functions/create-gt):
+
+1. `setLocale(nextLocale)` loads and caches the target catalog if it is not already cached.
+2. If requests overlap, only the latest request updates the active locale and cookie.
+3. Returning `{}` from [`loadTranslations`](/docs/vue/v12/reference/types/catalog-types#load-translations) counts as a successful load and renders source text as a fallback. Throwing rejects `setLocale()` and leaves the active locale and cookie unchanged.
+
+## Persist locales and configure aliases [#persistence]
+
+### Cookie persistence
+
+In the browser, `gt-vue` stores the active locale in a path-wide session cookie named `generaltranslation.locale`. Pass [`localeCookieName`](/docs/vue/v12/reference/types/plugin-options#localecookiename) to [`createGT()`](/docs/vue/v12/reference/functions/create-gt) or [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa) to share a custom cookie with your router or server.
+
+Always change locales through [`useSetLocale()`](/docs/vue/v12/reference/composables/use-set-locale) or [`plugin.setLocale()`](/docs/vue/v12/reference/types/gt-plugin#set-locale) rather than writing `document.cookie` directly. Browsers emit no cookie-change event, so direct writes do not trigger a Vue rerender.
+
+### Locale aliases and matching
+
+Pass [`customMapping`](/docs/vue/v12/reference/types/plugin-options#custommapping) when your catalogs use a non-standard alias code that should format numbers, dates, and plurals with a canonical locale:
+
+```ts title="src/main.ts"
+const gt = createGT({
+  defaultLocale: 'en-US',
+  customMapping: {
+    pirate: { code: 'fr-FR' },
+  },
+  loadTranslations,
+});
+```
+
+`loadTranslations('pirate')` and the browser cookie keep the alias `"pirate"`, while [`<Num>`](/docs/vue/v12/reference/components/num), [`<Currency>`](/docs/vue/v12/reference/components/currency), [`<DateTime>`](/docs/vue/v12/reference/components/datetime), [`<Plural>`](/docs/vue/v12/reference/components/plural), and [`<Ordinal>`](/docs/vue/v12/reference/components/ordinal) use `fr-FR`.
+
+In a browser SPA using [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa), you can also set [`localeMatcher`](/docs/vue/v12/reference/types/plugin-options#localematcher) to `"best fit"` (default) or `"lookup"` (strict RFC 4647 Lookup) to control how cookies and requested codes match `locales`.
+
+## Choose reactive or reload-based switching [#runtime-mode]
+
+- **[`createGT()`](/docs/vue/v12/reference/functions/create-gt) (reactive):** loads the catalog and rerenders components in place without reloading the page. For SSR, create one plugin per request with an explicit `locale`, preload its catalog before rendering, and pass the same explicit `locale` on the client so it overrides any stale browser cookie during hydration.
+- **[`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa) (reload-based):** pins the initialized locale on the current page, writes the cookie on `setLocale()`, and reloads the document so module-level [`t()`](/docs/vue/v12/reference/functions/t) calls re-execute with the new preloaded catalog. (See [Developing with SPA translations](/docs/vue/v12/guides/developing-spa-translations)).

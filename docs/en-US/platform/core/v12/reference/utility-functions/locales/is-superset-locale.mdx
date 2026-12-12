@@ -1,0 +1,77 @@
+---
+title: isSupersetLocale
+description: Check whether one locale code is equal to or broader than a more specific locale code. API reference for isSupersetLocale.
+---
+
+`isSupersetLocale` returns `true` when `superLocale` has the same base language as `subLocale` and every region or script subtag specified on `superLocale` also matches `subLocale`.
+
+<Callout type="info">
+  **Changed in v12:** The instance method moved from `GT.isSupersetLocale` to [`GTIntl.isSupersetLocale`](/docs/platform/core/v12/reference/gt-intl). Standalone `isSupersetLocale` moved from `generaltranslation` to `@generaltranslation/format`.
+</Callout>
+
+## Overview [#overview]
+
+Use `isSupersetLocale` on a [`GTIntl`](/docs/platform/core/v12/reference/gt-intl) instance (which resolves `customMapping` aliases before comparing) or as a standalone function from `@generaltranslation/format`.
+
+```ts title="src/superset-locale.ts"
+import { GTIntl } from 'generaltranslation';
+import { isSupersetLocale } from '@generaltranslation/format';
+
+console.log(isSupersetLocale('en', 'en-US')); // true
+console.log(isSupersetLocale('en-US', 'en')); // false
+console.log(isSupersetLocale('zh-Hant', 'zh-Hant-TW')); // true
+console.log(isSupersetLocale('en-US', 'en-US')); // true
+
+const intl = new GTIntl({
+  customMapping: { 'zh-tw-alias': { code: 'zh-Hant-TW' } },
+});
+console.log(intl.isSupersetLocale('zh-Hant', 'zh-tw-alias')); // true
+```
+
+Signatures:
+
+```text title="Signature"
+// Standalone from `@generaltranslation/format`
+isSupersetLocale(superLocale: string, subLocale: string): boolean
+
+// Method on `GTIntl` (resolves `customMapping` aliases first)
+intl.isSupersetLocale(superLocale: string, subLocale: string): boolean
+```
+
+## How it works [#how-it-works]
+
+- **Directional hierarchy check.** Standardizes both tags via [`standardizeLocale`](/docs/platform/core/v12/reference/utility-functions/locales/standardize-locale), parses them with `Intl.Locale`, and checks:
+  1. `superLocale.language === subLocale.language`
+  2. If `superLocale.region` is set, `superLocale.region === subLocale.region`
+  3. If `superLocale.script` is set, `superLocale.script === subLocale.script`
+- **Asymmetric.** `'en'` is a superset of `'en-US'`, but `'en-US'` is not a superset of `'en'`. Equal tags are supersets of themselves (`isSupersetLocale('fr-CA', 'fr-CA')` is `true`).
+- **Alias resolution on `GTIntl`.** [`GTIntl.isSupersetLocale`](/docs/platform/core/v12/reference/gt-intl) resolves both arguments through `intl.resolveCanonicalLocale` before checking.
+- **Invalid tags.** Returns `false` if either argument cannot be parsed by `Intl.Locale` (without throwing).
+
+*For symmetric dialect compatibility where `'en'` and `'en-US'` match in either order, use [`isSameDialect`](/docs/platform/core/v12/reference/utility-functions/locales/is-same-dialect).*
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `superLocale` | Candidate broader (or identical) BCP 47 locale tag. | `string` | No | — |
+| `subLocale` | Candidate more specific (or identical) BCP 47 locale tag. | `string` | No | — |
+
+## Returns [#returns]
+
+**Type** `boolean`
+
+`true` if `superLocale` is equal to or broader than `subLocale`, otherwise `false`.
+
+## Examples [#examples]
+
+```ts title="src/superset-filter.ts"
+import { isSupersetLocale } from '@generaltranslation/format';
+
+const configured = ['en-US', 'en-GB', 'zh-Hans-CN', 'zh-Hant-TW', 'zh-Hant-HK'];
+const traditionalChinese = configured.filter((tag) =>
+  isSupersetLocale('zh-Hant', tag)
+);
+
+console.log(traditionalChinese); // ['zh-Hant-TW', 'zh-Hant-HK']
+```

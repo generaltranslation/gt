@@ -1,0 +1,39 @@
+---
+
+title: gt whoami
+description: Show the account authenticated by your saved CLI session. API reference for the gt whoami command.
+
+---
+
+Displays the General Translation account associated with your saved [`gt login`](/docs/cli/v12/reference/commands/login) session. It inspects your user session, not an API key set in `GT_API_KEY`.
+
+## Overview [#overview]
+
+```bash
+npx gt whoami
+```
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [Global options](/docs/cli/v12/reference/global-options) | Output, compatibility checks, and help; `whoami` has no command-specific flags. | — | Yes | — |
+
+## How it works [#how-it-works]
+
+1. Loads the saved CLI session from this machine.
+2. Contacts the General Translation API to verify the session and fetch the active account identity.
+3. Prints the account email address, or falls back to the account name or identifier when no email is returned.
+
+`gt whoami` requires network access and exits with a non-zero status code if no session is saved, the session is invalid or expired, or the identity request fails. Run [`gt login`](/docs/cli/v12/reference/commands/login) to re-authenticate.
+
+## Flags [#flags]
+
+`gt whoami` has no command-specific flags. The [global options](/docs/cli/v12/reference/global-options) apply.
+
+## Example [#example]
+
+```bash
+# Print the currently signed-in account
+npx gt whoami
+```
+
+To clear the saved session, run [`gt logout`](/docs/cli/v12/reference/commands/logout).

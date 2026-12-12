@@ -1,0 +1,233 @@
+---
+
+title: Linting your code
+description: How to configure the General Translation ESLint and oxlint plugin to catch non-extractable JSX, strings, branches, and misplaced getters.
+related:
+  title: Related guides
+  links:
+    - /docs/react/v12/guides/translating-jsx
+    - /docs/react/v12/guides/translating-strings
+    - /docs/react/v12/guides/handling-plurals-and-branches
+    - /docs/react/v12/guides/reusing-messages
+
+---
+
+Because General Translation extracts translatable content statically at build time, certain runtime patterns — such as dynamic variables directly inside `<T>`, plain template literals inside `plural()` branches, or calling `getGT()` inside a React component render body — will fail extraction or cause stale translations when the locale changes. `@generaltranslation/react-core-linter` catches these mistakes in your editor and CI in both **ESLint** and **oxlint**.
+
+## Installing the linter plugin [#installation]
+
+Install `@generaltranslation/react-core-linter` as a dev dependency:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+<Tab value="npm">
+```bash
+npm install -D @generaltranslation/react-core-linter@samsara
+```
+</Tab>
+<Tab value="yarn">
+```bash
+yarn add -D @generaltranslation/react-core-linter@samsara
+```
+</Tab>
+<Tab value="bun">
+```bash
+bun add -d @generaltranslation/react-core-linter@samsara
+```
+</Tab>
+<Tab value="pnpm">
+```bash
+pnpm add -D @generaltranslation/react-core-linter@samsara
+```
+</Tab>
+</Tabs>
+
+## Configuring ESLint (flat config) [#eslint-config]
+
+Add the `recommended` preset to `eslint.config.mjs` (or `eslint.config.ts`). It enables all five rules as `'error'` across `gt-react`, `gt-next`, `gt-tanstack-start`, `gt-react-native`, and `gt-i18n` (including their `/compat` and `/server` entrypoints):
+
+```js title="eslint.config.mjs"
+import gtLinter from '@generaltranslation/react-core-linter';
+
+export default [
+  gtLinter.configs.recommended,
+];
+```
+
+To customize rule severity or restrict which package imports are checked via the `libs` option:
+
+```js title="eslint.config.mjs"
+import gtLinter from '@generaltranslation/react-core-linter';
+
+export default [
+  {
+    plugins: {
+      '@generaltranslation/react-core-linter': gtLinter,
+    },
+    rules: {
+      '@generaltranslation/react-core-linter/static-jsx': [
+        'error',
+        { libs: ['gt-next'] },
+      ],
+      '@generaltranslation/react-core-linter/static-string': [
+        'error',
+        { libs: ['gt-next'] },
+      ],
+      '@generaltranslation/react-core-linter/static-branch': 'error',
+      '@generaltranslation/react-core-linter/no-data-attrs-on-select': 'error',
+      '@generaltranslation/react-core-linter/translation-function-placement': [
+        'error',
+        { libs: ['gt-next'] },
+      ],
+    },
+  },
+];
+```
+
+## Configuring oxlint [#oxlint-config]
+
+`@generaltranslation/react-core-linter` also runs as an oxlint JS plugin with the same five rules and options:
+
+```json title=".oxlintrc.json"
+{
+  "jsPlugins": ["@generaltranslation/react-core-linter"],
+  "rules": {
+    "@generaltranslation/react-core-linter/no-data-attrs-on-select": "error",
+    "@generaltranslation/react-core-linter/static-branch": "error",
+    "@generaltranslation/react-core-linter/static-jsx": "error",
+    "@generaltranslation/react-core-linter/static-string": "error",
+    "@generaltranslation/react-core-linter/translation-function-placement": "error"
+  }
+}
+```
+
+## Rules reference [#rules]
+
+| Rule | Autofix / suggestions | Options | What it checks |
+| --- | --- | --- | --- |
+| `static-jsx` | Autofixable | `libs` | Children of `<T>` and branch props must be static JSX or wrapped in `<Var>` / formatters / `<Derive>`. |
+| `static-string` | None | `libs` | `msg('...')` string arguments must be static string literals. |
+| `static-branch` | Editor suggestions | None | Branches of `plural()`, `ordinal()`, and `select()` must be static strings or ``part`...` `` templates. |
+| `no-data-attrs-on-select` | None | `libs` | `<Select>` must not receive `data-*` attributes. |
+| `translation-function-placement` | None | `libs` | `getGT()`, `getMessages()`, `getTranslations()`, and `getLocale()` must not be called at module scope or inside component render bodies. |
+
+### `static-jsx` [#rule-static-jsx]
+
+Ensures dynamic expressions inside `<T>` are wrapped in `<Var>`, `<Num>`, `<Currency>`, `<DateTime>`, or `<Derive>`. Running ESLint with `--fix` wraps flagged dynamic expressions automatically.
+
+```tsx title="src/components/BadAndGoodJsx.tsx"
+import { T, Var } from 'gt-react';
+
+// Error: dynamic expression directly inside <T>
+const bad = <T>Welcome back, {userName}!</T>;
+
+// Valid
+const good = (
+  <T>
+    Welcome back, <Var name="userName">{userName}</Var>!
+  </T>
+);
+```
+
+### `static-string` [#rule-static-string]
+
+Ensures string-call `msg(...)` receives a static string literal rather than a runtime variable or computed expression (tagged template calls like ``msg`...` `` and ``msg({ context })`...` `` are checked separately):
+
+```tsx title="src/messages/labels.ts"
+import { msg } from 'gt-react';
+
+const dynamicLabel = getLabelFromApi();
+
+// Error: dynamic argument passed to msg()
+const bad = msg(dynamicLabel);
+
+// Valid
+const good = msg('Save changes');
+```
+
+### `static-branch` [#rule-static-branch]
+
+Ensures every branch value passed to `plural()`, `ordinal()`, and `select()` is either a static string literal or a ``part`...` `` tagged template. Plain template literals evaluate before `plural()` runs, preventing the message from matching its translation:
+
+```tsx title="src/components/FileCounter.tsx"
+import { n, part, plural, useGT } from 'gt-react';
+
+export function FileCounter({ count }: { count: number }) {
+  const t = useGT();
+
+  // Error: plain template literal inside plural() branch
+  const bad = t`${plural({ count }, {
+    one: `${count} file`,
+    other: `${count} files`,
+  })}`;
+
+  // Valid: part`...` tagged template with ${n}
+  const good = t`${plural({ count }, {
+    one: part`${n} file`,
+    other: part`${n} files`,
+  })}`;
+
+  return <p>{good}</p>;
+}
+```
+
+`static-branch` provides an editor suggestion to convert plain template literals into ``part`...` `` and add the `part` import if needed.
+
+### `no-data-attrs-on-select` [#rule-no-data-attrs-on-select]
+
+Flags `data-*` attributes placed on `<Select>`. `<Select>` treats attributes as branch keys and ignores `data-*` attributes, so `data-testid` or similar attributes will neither match a branch nor render in the DOM:
+
+```tsx title="src/components/StatusText.tsx"
+import { Select, T } from 'gt-react';
+
+// Error: data-testid on <Select> is ignored
+const bad = (
+  <T>
+    <Select data-testid="status" value={status} open="Open" closed="Closed">Unknown</Select>
+  </T>
+);
+
+// Valid: attach data-testid to a real element
+const good = (
+  <span data-testid="status">
+    <T>
+      <Select value={status} open="Open" closed="Closed">Unknown</Select>
+    </T>
+  </span>
+);
+```
+
+### `translation-function-placement` [#rule-translation-function-placement]
+
+Flags `getGT()`, `getMessages()`, `getTranslations()`, and `getLocale()` when called in places where they will not react to locale changes or where they run once at module load time:
+
+- **Reported**:
+  - Module top-level scope (runs once before the user's locale is chosen).
+  - React component render bodies and custom hooks — use `useGT()`, `useMessages()`, `useTranslations()`, or `useLocale()` instead.
+  - Render-phase and effect callbacks: `useMemo`, `useState`, `useReducer`, `useEffect`, `useLayoutEffect`, `useInsertionEffect`, `useImperativeHandle`, `useSyncExternalStore`, `useOptimistic` reducers, array callbacks like `.map()` and `Children.map()`, and JSX render props (such as `renderItem`).
+- **Allowed**:
+  - Event handlers (`onClick`, `onSubmit`) and `useCallback` / `useActionState` / custom event hooks.
+  - `gt-next/server` getters (`getGT`, `getMessages`, `getTranslations`, `getLocale`) inside async Next.js Server Components (only module-level calls are reported).
+  - `getLocale({ localeStoreKey })` from `gt-react-native` when reading a persisted locale by store key.
+  - Plain utility functions outside components called at the moment text is needed.
+
+```tsx title="src/components/PricingHeader.tsx"
+import { getGT, msg, useMessages } from 'gt-react';
+
+// Valid: declare static message at module scope with msg()
+const heading = msg('Pricing');
+
+// Error: getGT() at module scope reads the locale only once
+const stale = await getGT();
+
+export function PricingHeader() {
+  // Valid: hook re-renders when the locale changes
+  const m = useMessages();
+  return <h1>{m(heading)}</h1>;
+}
+
+export async function notifySaved() {
+  // Valid: called outside a component when the toast fires
+  const t = await getGT();
+  console.log(t`Saved`);
+}
+```

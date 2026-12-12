@@ -1,0 +1,72 @@
+---
+title: isSameDialect
+description: Check whether two or more locale codes represent compatible dialects without conflicting language, script, or region subtags. API reference for isSameDialect.
+---
+
+`isSameDialect` compares any number of locale tags (passed individually or inside arrays) and returns `true` when they have at most one distinct language, at most one distinct non-empty region, and at most one distinct non-empty script.
+
+<Callout type="info">
+  **Changed in v12:** The instance method moved from `GT.isSameDialect` to [`GTIntl.isSameDialect`](/docs/platform/core/v12/reference/gt-intl). Standalone `isSameDialect` moved from `generaltranslation` to `@generaltranslation/format`.
+</Callout>
+
+## Overview [#overview]
+
+Use `isSameDialect` on a [`GTIntl`](/docs/platform/core/v12/reference/gt-intl) instance (which resolves `customMapping` aliases before comparing) or as a standalone function from `@generaltranslation/format`.
+
+```ts title="src/same-dialect.ts"
+import { GTIntl } from 'generaltranslation';
+import { isSameDialect } from '@generaltranslation/format';
+
+console.log(isSameDialect('en', 'en-US')); // true
+console.log(isSameDialect('en-US', 'en-GB')); // false
+console.log(isSameDialect('zh-Hans', 'zh-Hant')); // false
+console.log(isSameDialect('zh-Hans', 'zh-Hans-CN')); // true
+
+const intl = new GTIntl({
+  customMapping: { 'en-brand': { code: 'en-US' } },
+});
+console.log(intl.isSameDialect('en-brand', 'en')); // true
+```
+
+Signatures:
+
+```text title="Signature"
+// Standalone from `@generaltranslation/format`
+isSameDialect(...locales: (string | string[])[]): boolean
+
+// Method on `GTIntl` (resolves `customMapping` aliases first)
+intl.isSameDialect(...locales: (string | string[])[]): boolean
+```
+
+## How it works [#how-it-works]
+
+- **Subtag compatibility.** Flattens arguments by one level, standardizes each tag via [`standardizeLocale`](/docs/platform/core/v12/reference/utility-functions/locales/standardize-locale), parses with `Intl.Locale`, and verifies:
+  - `languages.size <= 1`
+  - `regions.size <= 1` (ignoring omitted regions)
+  - `scripts.size <= 1` (ignoring omitted scripts)
+- **Unspecified subtags do not conflict.** `'en'` and `'en-US'` return `true` because only one non-empty region (`US`) appears. `'en-US'` and `'en-GB'` return `false` because two distinct regions (`US` and `GB`) conflict.
+- **Alias resolution on `GTIntl`.** [`GTIntl.isSameDialect`](/docs/platform/core/v12/reference/gt-intl) resolves every locale through `intl.resolveCanonicalLocale` before comparing.
+- **Invalid tags.** Returns `false` if any argument cannot be parsed by `Intl.Locale` (without throwing).
+
+*For directional containment (`'en'` contains `'en-US'`, not vice versa), use [`isSupersetLocale`](/docs/platform/core/v12/reference/utility-functions/locales/is-superset-locale). For language-only equality, use [`isSameLanguage`](/docs/platform/core/v12/reference/utility-functions/locales/is-same-language).*
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `...locales` | Locale codes (individual strings or string arrays) to compare. | `(string \| string[])[]` | No | — |
+
+## Returns [#returns]
+
+**Type** `boolean`
+
+`true` if the locales have no conflicting language, region, or script subtags, otherwise `false`.
+
+## Examples [#examples]
+
+```ts title="src/dialect-check.ts"
+import { isSameDialect } from '@generaltranslation/format';
+
+console.log(isSameDialect(['en', 'en-US', 'en-Latn-US'])); // true
+console.log(isSameDialect(['en', 'en-US', 'en-GB'])); // false
+```

@@ -1,0 +1,163 @@
+---
+
+title: Configuring Vue
+description: How to configure gt-vue, gt.config.json, build tooling, and server rendering for a Vue 3 application.
+related:
+  links:
+    - /docs/vue/v12/guides/storing-translations
+    - /docs/vue/v12/guides/managing-locales
+    - /docs/vue/v12/guides/developing-spa-translations
+    - /docs/vue/v12/guides/translating-content
+
+---
+
+`gt-vue` runs as a standard Vue 3 plugin (Vue 3.3 or later) without a required bundler plugin. You configure the CLI in `gt.config.json` to extract source strings and write local catalogs, and pass runtime options to [`createGT()`](/docs/vue/v12/reference/functions/create-gt) or [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa).
+
+## Configure `gt.config.json` [#gt-config]
+
+Create `gt.config.json` at your project root so the CLI knows your source locale, target locales, and catalog output path:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "files": {
+    "gt": {
+      "output": "src/_gt/[locale].json"
+    }
+  }
+}
+```
+
+- `defaultLocale` is required and names the language your source copy is written in. It also acts as the fallback locale.
+- `locales` lists the target locale codes the CLI generates. Choose codes from the [supported locales list](/docs/platform/dashboard/reference/supported-locales).
+- `files.gt.output` controls where local catalogs are written, using `[locale]` as the placeholder for each target locale.
+
+By default, Vue extraction scans root `*.vue` files and conventional Vue and Nuxt directories (`src`, `app`, `pages`, `components`, `composables`, `layers`, `layouts`, `middleware`, `modules`, `plugins`, `server`, `shared`, `stores`, `utils`, and `views`) across `.vue`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, and `.cts` files. Add a top-level `src` array of glob patterns when your source files live elsewhere.
+
+<Callout type="warn">
+  **Upgrading an existing v11 inline project:** Run `npx gt migrate` before running `gt translate` or `gt stage` so existing platform translations carry over to v12 hashes. For local-only projects that do not use the General Translation platform, run `npx gt migrate --local` before `gt generate` instead.
+</Callout>
+
+## Register the Vue plugin [#register-plugin]
+
+Install one [`createGT()`](/docs/vue/v12/reference/functions/create-gt) plugin before mounting your Vue application:
+
+```ts title="src/main.ts"
+import { createApp } from 'vue';
+import { createGT } from 'gt-vue';
+import App from './App.vue';
+import loadTranslations from './loadTranslations';
+
+const gt = createGT({
+  defaultLocale: 'en',
+  loadTranslations,
+});
+
+createApp(App).use(gt).mount('#app');
+```
+
+Pass [`defaultLocale`](/docs/vue/v12/reference/types/plugin-options#defaultlocale) explicitly; calling [`createGT()`](/docs/vue/v12/reference/functions/create-gt) without it throws an error.
+
+In a browser, [`createGT()`](/docs/vue/v12/reference/functions/create-gt) persists the active locale in the `generaltranslation.locale` path-wide session cookie. When [`locale`](/docs/vue/v12/reference/types/plugin-options#locale) is omitted, that cookie takes precedence over `defaultLocale`. Set [`localeCookieName`](/docs/vue/v12/reference/types/plugin-options#localecookiename) when your router or server shares a different cookie, and set [`customMapping`](/docs/vue/v12/reference/types/plugin-options#custommapping) when a catalog uses a locale alias that should format with a canonical locale:
+
+```ts title="src/main.ts"
+const gt = createGT({
+  defaultLocale: 'en',
+  localeCookieName: 'app.locale',
+  customMapping: {
+    pirate: { code: 'en-US' },
+  },
+  loadTranslations,
+});
+```
+
+For browser-only SPAs that need synchronous module-level [`t()`](/docs/vue/v12/reference/functions/t) lookups outside components, use [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa) instead. (See [Developing with SPA translations](/docs/vue/v12/guides/developing-spa-translations)).
+
+## Load translation catalogs [#load-catalogs]
+
+`gt-vue` does not fetch translations from the General Translation CDN. Instead, provide a [`LoadTranslations`](/docs/vue/v12/reference/types/catalog-types#load-translations) callback whose path matches `files.gt.output`:
+
+```ts title="src/loadTranslations.ts"
+import type { LoadTranslations } from 'gt-vue';
+
+const loadTranslations: LoadTranslations = async (locale) => {
+  try {
+    return (await import(`./_gt/${locale}.json`)).default;
+  } catch {
+    return {};
+  }
+};
+
+export default loadTranslations;
+```
+
+- The loader is never called for `defaultLocale` because source content is already its catalog.
+- Successful catalogs are cached for the lifetime of the [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin) instance, and concurrent requests for the same locale share one promise.
+- On the client, [`app.use(gt)`](/docs/vue/v12/reference/types/gt-plugin#install) starts loading the initial locale in the background and renders source text until the catalog arrives, then rerenders consumers.
+- Returning `{}` falls back to source content. Throwing rejects [`setLocale()`](/docs/vue/v12/reference/types/gt-plugin#set-locale) and keeps the previous locale and cookie unchanged.
+
+## Align build tooling and compiler options [#build-tooling]
+
+The Vue extractor parses Single-File Components (`.vue`), Vue JSX/TSX files, Composition API (`<script setup>` and `setup()`), and Options API (`defineComponent` and default-exported component objects).
+
+### Vite and Nuxt compiler options
+
+Vue template compiler options that change template text nodes — `whitespace` (`"condense"` or `"preserve"`) and custom interpolation `delimiters` — change content hashes. The CLI statically inspects `vite.config.*` (for `@vitejs/plugin-vue` and `@vitejs/plugin-vue-jsx`) or `nuxt.config.*` (`defineNuxtConfig`) without executing them so extraction matches your build.
+
+Keep those options as static literals. If your Vite config is in a non-standard location, or if both `vite.config.*` and `nuxt.config.*` exist at the project root, set `files.gt.parsingFlags` explicitly in `gt.config.json`:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es"],
+  "files": {
+    "gt": {
+      "output": "src/_gt/[locale].json",
+      "parsingFlags": {
+        "viteConfigPath": "config/vite.app.ts",
+        "vueCompilerOptions": {
+          "whitespace": "preserve",
+          "delimiters": ["${", "}"]
+        }
+      }
+    }
+  }
+}
+```
+
+### TypeScript and JavaScript path aliases
+
+When your app imports local wrapper modules or components through path aliases, pass your TypeScript or JavaScript config to the CLI:
+
+```bash
+npx gt translate --tsconfig tsconfig.app.json
+```
+
+`--tsconfig` (and its `--jsconfig` alias) is a CLI flag, not a `gt.config.json` key. When omitted, extraction discovers the nearest config automatically.
+
+## Configure server rendering [#ssr]
+
+Create a fresh [`createGT()`](/docs/vue/v12/reference/functions/create-gt) instance for every server request so locale and catalog state stay request-scoped and never leak across users:
+
+```ts title="src/gt-server.ts"
+import { createGT } from 'gt-vue';
+import loadTranslations from './loadTranslations';
+
+export async function createRequestGT(locale: string) {
+  const gt = createGT({
+    defaultLocale: 'en',
+    locale,
+    loadTranslations,
+  });
+
+  await gt.loadTranslations(locale);
+  return gt;
+}
+```
+
+1. Resolve the request locale on the server and pass it as `locale`.
+2. Await [`gt.loadTranslations(locale)`](/docs/vue/v12/reference/types/gt-plugin#load-translations) (or [`gt.setLocale(locale)`](/docs/vue/v12/reference/types/gt-plugin#set-locale)) before calling `renderToString()`.
+3. On the client, create the plugin with the same explicit `locale` and await `gt.loadTranslations(locale)` before hydrating. Passing an explicit `locale` overrides any stale browser cookie, writes the resolved locale back to the cookie, and prevents hydration mismatches.
+
+Keep `GT_API_KEY` strictly in server or CI environments used by the CLI. Never bundle it into client code or expose it with a `VITE_` prefix. (See [Configuration reference](/docs/vue/v12/reference/config)).

@@ -1,0 +1,60 @@
+---
+title: "useDefaultLocale"
+description: Returns the configured default source locale for your application. API reference for useDefaultLocale.
+---
+
+`useDefaultLocale` returns the `defaultLocale` configured in your General Translation setup—the source language your app's inline messages are written in.
+
+`useDefaultLocale` is exported from `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native`, and works in both Client Components and React Server Components.
+
+<Callout type="info">
+**Changed in v12:** `defaultLocale` is required in GT configuration with no implicit `'en'` fallback. Calling `useDefaultLocale` before GT is initialized throws a diagnostic error.
+</Callout>
+
+## Reference [#reference]
+
+```ts
+const defaultLocale: string = useDefaultLocale();
+```
+
+`useDefaultLocale` takes no parameters.
+
+### Return value
+
+**Type** `string`
+
+The BCP 47 `defaultLocale` code from your GT configuration (for example, `'en-US'`).
+
+## Examples [#examples]
+
+### Detecting whether the user is viewing a translated locale
+
+```tsx title="src/TranslationNotice.tsx"
+import { T, useDefaultLocale, useLocale, useSetLocale } from 'gt-react';
+
+export function TranslationNotice() {
+  const locale = useLocale();
+  const defaultLocale = useDefaultLocale();
+  const setLocale = useSetLocale();
+
+  if (locale === defaultLocale) {
+    return null;
+  }
+
+  return (
+    <aside>
+      <T>Viewing a translated version of this page.</T>{' '}
+      <button type="button" onClick={() => setLocale(defaultLocale)}>
+        <T>Switch to original language</T>
+      </button>
+    </aside>
+  );
+}
+// Hidden when locale === defaultLocale; shows a reset button in any other locale
+```
+
+## Behavior [#behavior]
+
+- **Requires initialization:** `useDefaultLocale` reads from the initialized GT configuration. Calling it before `initializeGT()` (in `gt-react` / `gt-react-native`) or without your framework plugin (`gt-next` / `gt-tanstack-start`) throws a diagnostic error.
+- **Static across locale switches:** Unlike [`useLocale`](/docs/react/v12/reference/hooks/use-locale), `useDefaultLocale` always returns the configured source locale and does not change when the user switches languages.
+- **Related hooks:** Use [`useLocales`](/docs/react/v12/reference/hooks/use-locales) to get all configured locales (including `defaultLocale`).

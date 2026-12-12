@@ -1,0 +1,281 @@
+---
+title: Translating Shopify products
+description: How to translate Shopify product content with General Translation and either store it in Shopify or bundle it with your storefront.
+related:
+  links:
+    - /docs/integrations/shopify/v12/guides/localizing-react-router
+    - /docs/integrations/shopify/v12/guides/localizing-nextjs
+    - /docs/integrations/shopify/v12/guides/selling-in-markets
+---
+
+Product titles, descriptions, and options live in Shopify rather than your storefront source code, so `gt-react` and `gt-next` do not extract them automatically. Translate catalog fields and choose whether to store the translated values in Shopify or bundle them with your storefront.
+
+## What to use and when [#choosing]
+
+- **Store translations in Shopify** when merchants edit products frequently. A script registers translations through Shopify's Admin API, storefronts read them with `@inContext(language:)`, and catalog updates appear without redeploying the storefront.
+- **Bundle translations with the storefront** when you do not have Shopify Admin API access or want catalog translations reviewed and deployed alongside storefront code. The CLI translates exported JSON files in the same run as your UI copy.
+
+*Note: Run catalog export and translation scripts yourself using your own Shopify and General Translation credentials. Never send customer PII, order data, or account records to translation APIs.*
+
+## a) Store translations in Shopify [#store-in-shopify]
+
+Shopify stores per-field translations keyed by resource ID, field key, and locale. A script exports source fields and digests through the Admin API, translates them with `generaltranslation`, and registers the results back in Shopify.
+
+### Before you start
+
+You need:
+
+- Each target language added and published in the Shopify admin under **Settings > Languages**.
+- A Shopify Admin API access token from an app installed on the store with the `read_translations`, `write_translations`, and `read_locales` scopes (Storefront API tokens cannot write translations).
+- `generaltranslation@samsara` installed and a server-only [project API key](/docs/platform/dashboard/reference/api-keys#create-project-keys) with **Runtime translation** (`project:translations:generate`) permission. (See the Core library [Quickstart](/docs/platform/core/v12/quickstart)).
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install generaltranslation@samsara
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn add generaltranslation@samsara
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun add generaltranslation@samsara
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm add generaltranslation@samsara
+    ```
+  </Tab>
+</Tabs>
+
+Keep both the Shopify Admin token and `GT_API_KEY` strictly in your script environment. Never expose them in storefront client bundles.
+
+### Export source content
+
+Query `translatableResources` for each resource type (`PRODUCT`, `PRODUCT_OPTION`, `PRODUCT_OPTION_VALUE`, and other catalog resources), paging with `endCursor`. Keep each field's `digest` so Shopify can verify the source text did not change before registration:
+
+```graphql title="Admin API"
+query CatalogExport($type: TranslatableResourceType!, $after: String) {
+  translatableResources(first: 50, after: $after, resourceType: $type) {
+    nodes {
+      resourceId
+      translatableContent {
+        key
+        value
+        digest
+        locale
+      }
+      translations(locale: "fr") {
+        key
+        value
+        outdated
+      }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+  }
+}
+```
+
+### Translate with `GeneralTranslation`
+
+Pass plain-text catalog fields (titles, product types, SEO titles and descriptions, option names and values) to `translateMany()` on a project-scoped `GeneralTranslation` client (or `GTRuntime` from `generaltranslation/runtime` if you only need runtime translation). Include `metadata.context` so short labels translate accurately:
+
+```ts title="scripts/translate-catalog.ts"
+import { GeneralTranslation } from "generaltranslation";
+
+const gt = new GeneralTranslation({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+  localeConfig: { defaultLocale: "en" },
+});
+
+const results = await gt.translateMany(
+  fields.map((field) => ({
+    source: field.value,
+    metadata: {
+      context: `Shopify ${field.resourceType} ${field.key}. Preserve product brand names, measurements, and model numbers.`,
+    },
+  })),
+  { sourceLocale: "en", targetLocale: "fr" }
+);
+
+const translated = results.flatMap((result, index) =>
+  result.success ? [{ field: fields[index], value: result.translation }] : []
+);
+```
+
+<Callout type="info">
+  **Changed in v12:** `generaltranslation` v12 replaced `new GT({ apiKey, projectId, sourceLocale })` with `new GeneralTranslation({ apiKey, projectId, localeConfig: { defaultLocale } })` (and `GTRuntime` from `generaltranslation/runtime`).
+</Callout>
+
+`translateMany()` returns results in input order, and each entry is either `{ success: true, translation, locale, dataFormat }` or `{ success: false, error, code }`. Retry failed items separately rather than registering partial failures.
+
+Rich-text fields such as `body_html` contain HTML markup. Because `metadata.fileFormat` only supports Markdown (`MD`) and MDX (`MDX`), do not pass raw HTML directly to `translateMany()` without a step that extracts and restores the HTML tags.
+
+### Register translations in Shopify
+
+Write each translated field back to Shopify using the Admin API [`translationsRegister`](https://shopify.dev/docs/api/admin-graphql/latest/mutations/translationsRegister) mutation, supplying the exported `digest` as `translatableContentDigest`:
+
+```graphql title="Admin API"
+mutation CatalogRegister(
+  $resourceId: ID!
+  $translations: [TranslationInput!]!
+) {
+  translationsRegister(resourceId: $resourceId, translations: $translations) {
+    translations {
+      key
+      locale
+      value
+      outdated
+    }
+    userErrors {
+      field
+      code
+    }
+  }
+}
+```
+
+```json title="Variables"
+{
+  "resourceId": "gid://shopify/Product/123",
+  "translations": [
+    {
+      "locale": "fr",
+      "key": "title",
+      "value": "Sweat à capuche en coton",
+      "translatableContentDigest": "<digest from export>"
+    }
+  ]
+}
+```
+
+Use Shopify's Admin API locale code for `locale`, which may differ from your General Translation locale code. (See [Locale codes](/docs/integrations/shopify/v12/reference/locale-handling#locale-codes)).
+
+<Callout type="warn">
+  `translationsRegister` overwrites any existing translation for that key and locale, including manual edits made in the Shopify admin or written by another app. Compare the live translation against the last value your script registered and skip fields modified outside your pipeline.
+</Callout>
+
+### Read and refresh translations
+
+Add `@inContext(language: $language)` to Storefront API catalog queries and pass the locale's Shopify `LanguageCode`. Shopify returns translated values where registered and falls back to the store's default language otherwise. Hydrogen's Storefront client supplies `$language` from its request context. (See [Localizing Shopify Hydrogen with React Router](/docs/integrations/shopify/v12/guides/localizing-react-router#shopify-locales)).
+
+Updates appear as soon as Shopify and storefront caches refresh without redeploying the storefront. When a merchant edits a product, its digest changes and Shopify marks existing translations `outdated`; rerun the export, translate only new or outdated digests, and register those updates.
+
+## b) Bundle translations with the storefront [#bundle]
+
+*Note: This workflow pairs with the Next.js setup in [Localizing a Next.js Shopify storefront](/docs/integrations/shopify/v12/guides/localizing-nextjs).*
+
+Export catalog strings through the Storefront API keyed by their source text. Separate short labels (titles, option names and values, image alt text) from longer rich text (descriptions, page bodies) so only short labels are sent to browser components. Sanitize rich text identically to how your storefront renders it so lookup keys match:
+
+```ts title="scripts/export-catalog.ts"
+import { writeFile } from "node:fs/promises";
+
+const labels = new Set<string>();
+const content = new Set<string>();
+
+for (const product of catalog.products.nodes) {
+  labels.add(product.title).add(product.productType);
+  content
+    .add(product.description)
+    .add(sanitizeShopifyHtml(product.descriptionHtml));
+  for (const image of product.images.nodes) {
+    if (image.altText) labels.add(image.altText);
+  }
+  for (const option of product.options) {
+    labels.add(option.name);
+    for (const value of option.optionValues) labels.add(value.name);
+  }
+}
+
+async function writeCatalog(file: string, texts: Set<string>): Promise<number> {
+  const entries = [...texts]
+    .filter((text) => text.trim())
+    .sort((a, b) => a.localeCompare(b, "en"));
+  await writeFile(
+    new URL(`../catalog/en/${file}`, import.meta.url),
+    `${JSON.stringify(Object.fromEntries(entries.map((text) => [text, text])), null, 2)}\n`
+  );
+  return entries.length;
+}
+```
+
+Register those files under `files.json` in `gt.config.json` alongside your existing `files.gt` entry so `npx gt translate` translates `catalog/<locale>/labels.json` and `catalog/<locale>/content.json` in the same run as your UI copy:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["fr", "ja"],
+  "files": {
+    "gt": { "output": "public/_gt/[locale].json" },
+    "json": {
+      "include": [
+        "catalog/[locale]/labels.json",
+        "catalog/[locale]/content.json"
+      ]
+    }
+  }
+}
+```
+
+Look up translations by live source text and fall back to the source string when a product was edited after your last export:
+
+```ts title="lib/catalog/index.ts"
+export type Catalog = Record<string, string>;
+
+/** Looks up merchant text by its live English source and falls back when no translation exists. */
+export function translateCatalogText(catalog: Catalog, text: string): string;
+export function translateCatalogText(
+  catalog: Catalog,
+  text: string | undefined
+): string | undefined;
+export function translateCatalogText(
+  catalog: Catalog,
+  text: string | undefined
+) {
+  return (text && catalog[text]) || text;
+}
+```
+
+```ts title="lib/catalog/server.ts"
+import { getLocale } from "gt-next/server";
+import { type Catalog, translateCatalogText } from "@/lib/catalog";
+
+/** Short labels (titles, option names and values, alt text) for client components such as the cart. */
+export function getCatalogLabels(locale: string): Catalog {
+  return catalogs[locale]?.labels ?? {};
+}
+
+/** Returns a lookup helper for Shopify merchant text in the request locale. */
+export async function getCatalogText() {
+  const catalog = catalogs[await getLocale()];
+  const merged: Catalog = catalog
+    ? { ...catalog.content, ...catalog.labels }
+    : {};
+
+  function ct(text: string): string;
+  function ct(text: string | undefined): string | undefined;
+  function ct(text: string | undefined) {
+    return translateCatalogText(merged, text);
+  }
+  return ct;
+}
+```
+
+Keep these practices in mind when rendering bundled catalog translations:
+
+- Pass translated catalog text into `<T>` through `<Var>`, never as inline `<T>` source copy.
+- Provide only `getCatalogLabels(locale)` to client components (cart, predictive search); keep rich-text descriptions and inactive locales on the server.
+- Keep Shopify option values in their source language whenever selecting variants, constructing URLs, or mutating carts — translate only the displayed label.
+- Add Glossary terms and Custom Prompts to your project's Context Group in the Dashboard to control product terminology. (See [Defining context for translations](/docs/platform/dashboard/guides/defining-context-for-translations)).
+- Rerun the export script and `npx gt translate` after catalog edits or sanitizer updates (a sanitizer change alters rich-text keys and causes unmatched descriptions to fall back to source text).

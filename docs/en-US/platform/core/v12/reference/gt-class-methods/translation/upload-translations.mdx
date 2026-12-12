@@ -1,0 +1,154 @@
+---
+
+title: uploadTranslations
+description: Upload existing translated files paired with previously uploaded source files in automatic batches. API reference for uploadTranslations.
+
+---
+
+Uploads translated files that correspond to source files already stored in the project—useful when migrating existing translations or importing externally reviewed files. Available on [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle).
+
+<Callout type="info">
+  **Changed in v12:** `uploadTranslations()` returns a `BatchWriteResponse` (`{ summary, results }`) with one result per translation, validates duplicate `(branchId, fileId, locale)` targets before sending any request, and automatically stages large files over 4 MB via presigned uploads.
+</Callout>
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`files`](#parameters) | Array of `{ source, translations }` pairs to upload. | `{ source: TranslationSourceUpload; translations: TranslationUpload[] }[]` | No | — |
+| [`options`](#parameters) | Request timeout in milliseconds. | `{ timeout?: number }` | Yes | `{}` |
+
+## Overview [#overview]
+
+Call `uploadTranslations()` with an API key that holds **Files > Write** (`project:files:write`). Every referenced source file must already have been uploaded with [`uploadSourceFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/upload-source-files).
+
+```text title="Signature"
+uploadTranslations(
+  files: {
+    source: TranslationSourceUpload;
+    translations: TranslationUpload[];
+  }[],
+  options?: { timeout?: number }
+): Promise<BatchWriteResponse<UploadTranslationsResponse>>
+```
+
+To replace existing translations with edited local text so future generations preserve your edits, use [`overwriteTranslations`](/docs/platform/core/v12/reference/gt-class-methods/translation/overwrite-translations).
+
+## How it works [#how-it-works]
+
+- **Duplicate target validation.** Before sending any HTTP request, the client checks every `(branchId, fileId || sha256(fileName), resolvedLocale)` combination across the entire `files` array. If the same file and resolved locale appear more than once, it throws an `ApiError` (`status: 400`, `code: 'invalid_request'`) without sending any batch.
+- **Batching and large uploads.** Batches run sequentially (`parallel: false`), up to 100 entries per request and 4 MB inline. Files that do not fit inline are staged automatically via presigned `PUT` URLs (up to 4 concurrent `PUT`s, skipping already-stored SHA-256 bytes). If one source file has many large translations exceeding the 150 MB per-request upload budget, the client splits that source's translations across multiple requests and pairs each part with its source.
+- **Text vs. binary content.** Pass UTF-8 text as strings for text formats and base64-encoded strings for binary formats (`isBinaryFileFormat`). `formatMetadata` is ignored and never sent on translation uploads.
+- **Locale restoration.** Each translation's `locale` is resolved through `localeConfig.customMapping` on upload and restored to your configured spelling/alias in `results`.
+- **Partial failures.** Each translation reports its own `status` (`'succeeded'` or `'failed'`). When only some batches fail, failed-batch translations are reported in `results` with `status: 'failed'`; an error is thrown only if every batch fails.
+
+## Parameters [#parameters]
+
+### `files`
+
+**Type** `{ source: TranslationSourceUpload; translations: TranslationUpload[] }[]` · **Required**
+
+`TranslationSourceUpload` fields:
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `content` | Source file content (UTF-8 text, or base64 for binary formats). | `string` | No | — |
+| `fileName` | Source file name or path. | `string` | No | — |
+| `fileFormat` | Source `FileFormat`. | `FileFormat` | No | — |
+| `dataFormat` | Source `FileDataFormat` (`'STRING'`, `'ICU'`, `'I18NEXT'`, or `'JSX'`). | `FileDataFormat` | Yes | — |
+| `fileId` | Source file ID, max 64 characters. | `string` | Yes | SHA-256 of `fileName` |
+| `versionId` | Source version ID, max 255 characters. | `string` | Yes | Content hash |
+| `branchId` | Branch ID. | `string` | Yes | Project default branch |
+
+`TranslationUpload` fields (at least one entry per source):
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `content` | Translated file content (UTF-8 text, or base64 for binary formats). | `string` | No | — |
+| `fileName` | Translated file name or path. | `string` | No | — |
+| `fileFormat` | Translated `FileFormat`. | `FileFormat` | No | — |
+| `locale` | Target locale of this translation. | `string` | No | — |
+| `dataFormat` | `FileDataFormat` (`'STRING'`, `'ICU'`, `'I18NEXT'`, or `'JSX'`). | `FileDataFormat` | Yes | — |
+
+### `options`
+
+**Type** `{ timeout?: number }` · **Optional** · **Default** `{}`
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `timeout` | Per-request timeout in milliseconds (also bounds presigned `PUT`s). | `number` | Yes | `60000` |
+
+## Returns [#returns]
+
+**Type** `Promise<BatchWriteResponse<UploadTranslationsResponse>>`
+
+Returns `{ summary: { total, succeeded, failed }, results }` with one item per uploaded translation in request order:
+
+- **Succeeded item:** `{ branchId, fileId, versionId, fileName, fileFormat, dataFormat?, locale, status: 'succeeded' }`
+- **Failed item:** `{ branchId, fileId, versionId, fileName, fileFormat, dataFormat?, locale, status: 'failed', error, code? }` (item codes include `'source_file_not_found'`, `'invalid_request'`, `'file_too_large'`, and `'internal_error'`).
+
+## Examples [#examples]
+
+```ts title="src/import-translations.ts"
+import fs from 'node:fs';
+import { GeneralTranslation } from 'generaltranslation';
+
+const project = new GeneralTranslation({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+  localeConfig: { defaultLocale: 'en', locales: ['en', 'es', 'fr'] },
+});
+
+const sourceContent = fs.readFileSync('locales/en.json', 'utf8');
+
+// 1. Ensure the source file exists
+const sourceUpload = await project.uploadSourceFiles([
+  {
+    source: {
+      fileName: 'locales/en.json',
+      fileFormat: 'JSON',
+      locale: 'en',
+      content: sourceContent,
+    },
+  },
+]);
+const [uploaded] = sourceUpload.results;
+if (!uploaded || uploaded.status !== 'succeeded') {
+  throw new Error('Source upload failed');
+}
+
+// 2. Upload existing Spanish and French translations
+const result = await project.uploadTranslations([
+  {
+    source: {
+      fileId: uploaded.fileId,
+      versionId: uploaded.versionId,
+      branchId: uploaded.branchId,
+      fileName: 'locales/en.json',
+      fileFormat: 'JSON',
+      content: sourceContent,
+    },
+    translations: [
+      {
+        fileName: 'locales/es.json',
+        fileFormat: 'JSON',
+        locale: 'es',
+        content: fs.readFileSync('locales/es.json', 'utf8'),
+      },
+      {
+        fileName: 'locales/fr.json',
+        fileFormat: 'JSON',
+        locale: 'fr',
+        content: fs.readFileSync('locales/fr.json', 'utf8'),
+      },
+    ],
+  },
+]);
+
+console.log(
+  `Imported ${result.summary.succeeded}/${result.summary.total} translations`
+);
+```
+
+## Other notes [#other-notes]
+
+- Passing an empty array `[]` sends no request and returns `{ summary: { total: 0, succeeded: 0, failed: 0 }, results: [] }`.
+- If a source file does not exist in the project, each of its translations fails with `code: 'source_file_not_found'`.

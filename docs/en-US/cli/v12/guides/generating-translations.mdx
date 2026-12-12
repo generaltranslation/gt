@@ -1,0 +1,134 @@
+---
+
+title: Generating translations
+description: How to generate translations with the platform or extract local template files without an account using the General Translation CLI.
+related:
+  links:
+    - /docs/cli/v12/guides/configuring
+    - /docs/cli/v12/guides/continuous-translation
+    - /docs/cli/v12/guides/managing-translations
+    - /docs/cli/v12/guides/controlling-inline-extraction
+
+---
+
+The General Translation CLI supports two workflows for producing locale files from your code and content: translating through the General Translation platform with `gt translate`, or generating and maintaining local source and target JSON files without an account using `gt generate`.
+
+<Callout type="warn">
+If you are upgrading an existing v11 inline project (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, or `gt-i18n`), run `npx gt@samsara migrate` **before** running `gt translate` or `gt stage` so your existing translations carry over to v12 hashes. For local-only projects that do not use the General Translation platform, run `npx gt@samsara migrate --local` **before** `gt generate`. (See [`gt migrate`](/docs/cli/v12/reference/commands/migrate).)
+</Callout>
+
+## Translate with the platform [#platform-translate]
+
+Run `gt translate` to scan your inline content and configured files, send new or changed strings to the General Translation platform, wait for translations to complete, and write the output to `files.gt.output` (or publish to the CDN with `--publish`).
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+<Tab value="npm">
+```bash
+npx gt@samsara translate
+```
+</Tab>
+<Tab value="yarn">
+```bash
+yarn dlx gt@samsara translate
+```
+</Tab>
+<Tab value="bun">
+```bash
+bunx gt@samsara translate
+```
+</Tab>
+<Tab value="pnpm">
+```bash
+pnpm dlx gt@samsara translate
+```
+</Tab>
+</Tabs>
+
+On completion, `gt translate` updates:
+
+- Your configured translation output files (for example, `public/_gt/es.json` and `public/_gt/fr.json`) when local storage is configured.
+- `gt-lock.json` (version 2 lockfile) tracking translated file versions.
+- `_versionId` (and `_branchId` when branching is enabled) in `gt.config.json`, unless `omitConfigIds` or `--omit-config-ids` is set.
+
+Sign in with `npx gt@samsara login` for interactive local runs, or set `GT_API_KEY` and `GT_PROJECT_ID` in CI.
+
+## Preview and scope a run [#preview-and-scope]
+
+Use `--dry-run` to inspect every inline message and standalone file the CLI would upload without contacting the API or writing files:
+
+```bash
+npx gt@samsara translate --dry-run
+```
+
+Narrow or customize what the CLI scans with these flags:
+
+- `--locales <locales...>` — translate only a subset of target locales for this run (for example, `--locales es fr`).
+- `--src <paths...>` — override the inline source globs from `gt.config.json`.
+- `--tsconfig <path>` — point the parser at a custom `tsconfig.json` or `jsconfig.json`.
+- `--dictionary <path>` — specify a custom dictionary file path.
+- `--ignore-errors` — continue scanning if individual source files fail to parse.
+
+## Control caching, output, and publishing [#control-output]
+
+`gt translate` caches unchanged strings automatically using content hashes and `gt-lock.json`. Adjust run behavior with these flags:
+
+| Flag | Behavior |
+| :--- | :--- |
+| `--force` | Invalidate cached translations on the platform and retranslate all content. |
+| `--force-download` | Bypass `gt-lock.json` checks and overwrite local translation files from the platform. |
+| `--save-local` / `--no-save-local` | Detect and upload local edits to existing translation files before enqueueing new translations (defaults to `false`; configurable via `options.saveLocal` in `gt.config.json`). |
+| `--publish` | Publish translations to the General Translation CDN (or set `publish: true` in `gt.config.json`). |
+| `--tag [value]` | Tag this translation run (auto-resolves from Git when no value is provided). Pair with `-m, --message <message>`. |
+| `--timeout <seconds>` | Maximum seconds to wait for platform translation jobs before exiting. |
+| `--omit-config-ids` | Skip writing `_versionId` and `_branchId` to `gt.config.json` (useful with Git branching). |
+| `--experimental-extraction-cache` | Cache parsed inline extractions inside `gt-lock.json` (version 2) so unchanged source files are not re-parsed on subsequent runs. |
+
+In non-interactive terminals and CI environments, the CLI automatically switches log formatting to `agent` mode (`GT_LOG_FORMAT=agent`). Pass `-q` / `--quiet` to suppress informational output or `--no-animation` to disable banner animation.
+
+## Generate local templates without an account [#local-generate]
+
+If you handle translations yourself—using in-house linguists, an external TMS, or manual edits—and do not use the General Translation platform, run `gt generate`. It works completely offline with no account or `GT_API_KEY` required.
+
+`gt generate` is available for inline SDKs (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, `gt-i18n`, `gt-vue`, `gt-svelte`, and Python `gt-flask`/`gt-fastapi`) when `files.gt.output` is configured in `gt.config.json`.
+
+```bash
+npx gt@samsara generate
+```
+
+What `gt generate` does:
+
+1. Extracts every inline message from your source files and builds the source locale file (for example, `public/_gt/en-US.json`).
+2. Updates every target locale file in `locales` (for example, `public/_gt/es.json`, `public/_gt/fr.json`).
+3. **Preserves existing translations and key order** in target locale files, inserting source text as the placeholder for newly added keys.
+4. Removes deleted keys from locale files—**unless** a source file failed to parse, in which case existing keys are preserved so nothing is dropped accidentally (pass `--ignore-errors` to override).
+5. Refuses to overwrite an existing unreadable or malformed JSON file and exits with code `1`.
+
+Preview which files would change without writing anything:
+
+```bash
+npx gt@samsara generate --dry-run
+```
+
+## Check for untranslated drift in CI [#check-drift]
+
+Add `gt generate --check` to CI for local-translation workflows. It writes nothing and exits with code `1` if any locale file is out of date with your source code, if `files.gt.output` is missing, or if any source file fails to parse:
+
+```yaml title=".github/workflows/check-translations.yml"
+name: Check translation templates
+
+on:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx gt@samsara generate --check
+```
+
+When `--check` fails, run `npx gt@samsara generate` locally, translate the new entries, and commit the updated locale files.

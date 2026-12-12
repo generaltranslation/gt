@@ -1,0 +1,77 @@
+---
+
+title: isMsg
+description: Check whether an unknown value matches the structural shape of a Msg object. API reference for isMsg.
+
+---
+
+Use `isMsg` as a runtime type guard when validating a [`Msg`](/docs/node/v12/reference/types/msg) received from JSON, a message queue, a database, or an API boundary before rendering it with [`getMessages`](/docs/node/v12/reference/functions/get-messages) or [`mSource`](/docs/node/v12/reference/functions/m-source).
+
+## Overview [#overview]
+
+```ts title="src/queue/worker.ts"
+import { getMessages, isMsg } from 'gt-node';
+
+export async function renderQueuePayload(raw: string): Promise<string> {
+  const parsed: unknown = JSON.parse(raw);
+  if (typeof parsed !== 'string' && !isMsg(parsed)) {
+    throw new Error('Expected a string or Msg payload.');
+  }
+  const m = await getMessages();
+  return m(parsed);
+}
+```
+
+Signature:
+
+```ts
+function isMsg(value: unknown): value is Msg
+```
+
+## How it works [#how-it-works]
+
+- **Structural validation:** `isMsg` is the same check `m()` uses internally. It verifies that `value` is a non-null plain object whose `tree` is a valid message tree, `values` and `formats` are non-array records, `$_hash` is a `string`, optional `context` is a `string`, optional `requiresReview` is a `boolean`, and optional `maxChars` is a finite `number` (not `null` or `NaN`).
+- **Format option checks:** every entry in `formats` must contain only recognized formatting-context keys with the right primitive type (`string`, `number`, or `boolean`). Message options that belong in the tree (such as `style`) and wrong value types (such as `{ currency: 123 }`) fail validation.
+- **What it does not check:** `isMsg` checks structure and option types only. It does not prove the value originated from [`msg`](/docs/node/v12/reference/functions/msg), nor does it validate option values against `Intl` (for example, `{ hourCycle: 'h13' }` passes `isMsg` and throws a `RangeError` from `Intl` when rendered).
+- **Plain strings return `false`:** `msg('Save')` returns a plain `string`, not a [`Msg`](/docs/node/v12/reference/types/msg) object. To accept every return value of [`msg`](/docs/node/v12/reference/functions/msg), check `typeof value === 'string' || isMsg(value)`.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`value`](#value) | Unknown value to check against the [`Msg`](/docs/node/v12/reference/types/msg) shape. | `unknown` | No | — |
+
+### `value`
+
+**Type** `unknown` · **Required**
+
+Any runtime value to test.
+
+## Returns [#returns]
+
+**Type** `value is Msg`
+
+Returns `true` if `value` conforms to the [`Msg`](/docs/node/v12/reference/types/msg) structure, and `false` otherwise.
+
+## Examples [#examples]
+
+```ts title="src/validate-msg.ts"
+import { isMsg, msg } from 'gt-node';
+
+const plain = msg('Save');
+const structured = msg`Saved ${{ count: 3 }} files.`;
+
+console.log(isMsg(plain)); // false (plain string)
+console.log(isMsg(structured)); // true
+console.log(isMsg({ tree: 'Hi', values: [], formats: {}, $_hash: 'abc' })); // false (values is an array)
+```
+
+```text title="Output"
+false
+true
+false
+```
+
+## Other notes [#other-notes]
+
+- `isMsg` is synchronous and does not require [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) or a [`withGT`](/docs/node/v12/reference/functions/with-gt) scope.

@@ -1,0 +1,98 @@
+---
+
+title: n
+description: Format the count of the enclosing plural or ordinal branch for the active locale inside a part template. API reference for n.
+
+---
+
+A unique symbol placeholder that formats the count of the nearest enclosing [`plural`](/docs/i18n/v12/reference/functions/plural) or [`ordinal`](/docs/i18n/v12/reference/functions/ordinal) for the rendered locale, corresponding to ICU `#`.
+
+## Overview [#overview]
+
+Interpolate `n` inside a [`part`](/docs/i18n/v12/reference/functions/part) branch of `plural()` or `ordinal()` instead of repeating the count variable.
+
+```ts title="src/items.ts"
+import { n, part, plural, t } from 'gt-i18n';
+
+export function formatItems(count: number): string {
+  return t`${plural(
+    { count },
+    {
+      '=0': 'No items',
+      one: part`${n} item`,
+      other: part`${n} items`,
+    }
+  )}`;
+}
+
+console.log(formatItems(1250)); // "1,250 items" (in en-US)
+```
+
+Signature:
+
+```ts
+export declare const n: unique symbol;
+```
+
+## How it works [#how-it-works]
+
+- **Nearest enclosing count:** `n` refers to the value passed to the nearest enclosing [`plural`](/docs/i18n/v12/reference/functions/plural) or [`ordinal`](/docs/i18n/v12/reference/functions/ordinal) call and formats it with the locale's decimal number format (equivalent to `#` in ICU MessageFormat).
+- **Compile-time and runtime scope checks:** TypeScript rejects `n` anywhere outside a [`part`](/docs/i18n/v12/reference/functions/part) inside `plural()` or `ordinal()`, and the runtime also throws if `n` reaches `t` or `msg` outside a plural or ordinal branch.
+- **Symbol safety:** because `n` is a `unique symbol` (`Symbol.for('gt-i18n.plural-count')`), interpolating it into an untagged template literal throws a standard JavaScript `TypeError` (`Cannot convert a Symbol value to a string`) instead of silently producing bogus output.
+- **Nested plurals:** when one `plural()` or `ordinal()` is nested inside another, `n` binds to the innermost enclosing plural or ordinal. To print an outer count inside an inner branch, format it explicitly with [`num`](/docs/i18n/v12/reference/functions/num).
+
+## Examples [#examples]
+
+### Avoiding variable shadowing
+
+If a function already has a local parameter or variable named `n`, JavaScript resolves `${n}` to that local variable instead of the imported symbol, silently turning it into an ordinary value. Alias the import when shadowing would occur:
+
+```ts title="src/counter.ts"
+import { n as pound, part, plural, t } from 'gt-i18n';
+
+export function formatSteps(n: number): string {
+  return t`${plural(
+    { steps: n },
+    {
+      one: part`${pound} step remaining`,
+      other: part`${pound} steps remaining`,
+    }
+  )}`;
+}
+
+console.log(formatSteps(5)); // "5 steps remaining"
+```
+
+### Nested `plural` referencing both counts
+
+```ts title="src/folders.ts"
+import { n, num, part, plural, t } from 'gt-i18n';
+
+export function formatSummary(folders: number, files: number): string {
+  return t`${plural(
+    { folders },
+    {
+      one: part`${n} folder with ${plural(
+        { files },
+        {
+          one: part`${n} file`,
+          other: part`${n} files`,
+        }
+      )}`,
+      other: part`${num({ folders })} folders with ${plural(
+        { files },
+        {
+          one: part`${n} file`,
+          other: part`${n} files`,
+        }
+      )}`,
+    }
+  )}`;
+}
+```
+
+## Errors and edge cases [#errors]
+
+- **Used outside `plural()` or `ordinal()`:** placing `${n}` directly inside [`t`](/docs/i18n/v12/reference/functions/t), [`msg`](/docs/i18n/v12/reference/functions/msg), or [`select`](/docs/i18n/v12/reference/functions/select) is rejected by TypeScript and throws at runtime.
+- **Used in an untagged template literal:** writing `` `${n} items` `` without `part` throws a `TypeError` because JavaScript cannot coerce a `Symbol` to a string.
+- **Local `n` variable shadowing:** a local `const n` or parameter named `n` hides the imported `n` without a compiler error. Rename the local variable or import `n` with an alias (`import { n as pound } from 'gt-i18n'`).

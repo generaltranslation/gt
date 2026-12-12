@@ -1,0 +1,196 @@
+---
+title: Managing locale alias SEO
+description: How to map custom locale URL aliases to canonical BCP 47 codes for html lang, hreflang alternates, and sitemaps in Next.js.
+related:
+  links:
+    - /docs/react/v12/nextjs/app-router-middleware
+    - /docs/react/v12/nextjs/app-router-static-site-generation
+    - /docs/react/v12/nextjs/registering-request-locales
+    - /docs/react/v12/nextjs/pages-router-middleware
+---
+
+When your site uses custom locale identifiers in URLs—such as `/cn` instead of `/zh-CN` or `/uk` instead of `/en-GB`—search engines and browsers still expect valid BCP 47 language tags in `<html lang>`, `<link rel="alternate" hreflang="...">`, and XML sitemaps. Configure `customMapping` in [`withGTConfig()`](/docs/react/v12/nextjs/config) (or `gt.config.json`) and use [`resolveCanonicalLocale()`](/docs/react/v12/nextjs/reference/functions/resolve-canonical-locale) from `gt-next` to convert each URL alias to its canonical BCP 47 tag.
+
+<Callout type="info">
+  In `gt-next` v12, `resolveCanonicalLocale` is exported from `gt-next` (not `gt-next/server`), so you can call it in Server Components, Client Components, Route Handlers, `generateMetadata`, and Pages Router pages.
+</Callout>
+
+## Step 1: Define `customMapping` [#configure-custom-mapping]
+
+Map each custom locale alias to a canonical BCP 47 code from [supported locales](/docs/platform/dashboard/reference/supported-locales):
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "us",
+  "locales": ["us", "uk", "cn", "jp"],
+  "customMapping": {
+    "us": {
+      "name": "English (US)",
+      "nativeName": "English (US)",
+      "canonicalLocaleCode": "en-US"
+    },
+    "uk": {
+      "name": "English (UK)",
+      "nativeName": "English (UK)",
+      "canonicalLocaleCode": "en-GB"
+    },
+    "cn": {
+      "name": "Chinese (Simplified)",
+      "nativeName": "简体中文",
+      "canonicalLocaleCode": "zh-CN"
+    },
+    "jp": {
+      "name": "Japanese",
+      "nativeName": "日本語",
+      "canonicalLocaleCode": "ja-JP"
+    }
+  }
+}
+```
+
+## Step 2: Set canonical `<html lang>` in your root layout [#html-lang]
+
+Use `resolveCanonicalLocale(locale)` in `app/[locale]/layout.tsx` so `/cn/pricing` renders `<html lang="zh-CN">` instead of `<html lang="cn">`:
+
+```tsx title="app/[locale]/layout.tsx"
+import { notFound } from 'next/navigation';
+import {
+  GTProvider,
+  isLocaleSupported,
+  resolveCanonicalLocale,
+} from 'gt-next';
+import { getLocaleDirection } from 'gt-next/server';
+
+export default async function LocaleLayout({
+  children,
+  params,
+}: {
+  children: React.ReactNode;
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale } = await params;
+
+  if (!isLocaleSupported(locale)) {
+    notFound();
+  }
+
+  const canonicalLocale = resolveCanonicalLocale(locale);
+
+  return (
+    <html lang={canonicalLocale} dir={getLocaleDirection(locale)}>
+      <body>
+        <GTProvider>{children}</GTProvider>
+      </body>
+    </html>
+  );
+}
+```
+
+## Step 3: Generate `hreflang` alternates in `generateMetadata` [#hreflang-alternates]
+
+Keep your URL alias (`us`, `uk`, `cn`, `jp`) in the actual URL path while using `resolveCanonicalLocale()` as the key in `alternates.languages`. Include `x-default` pointing to your default locale URL:
+
+```ts title="lib/seo.ts"
+import {
+  getDefaultLocale,
+  getLocales,
+  resolveCanonicalLocale,
+} from 'gt-next';
+
+const SITE_URL = 'https://example.com';
+
+export function buildLocaleUrl(
+  locale: string,
+  pathname: string,
+  prefixDefaultLocale = false
+): string {
+  const cleanPath = pathname === '/' ? '' : pathname;
+  const defaultLocale = getDefaultLocale();
+
+  if (!prefixDefaultLocale && locale === defaultLocale) {
+    return `${SITE_URL}${cleanPath || '/'}`;
+  }
+  return `${SITE_URL}/${locale}${cleanPath}`;
+}
+
+export function buildAlternates(
+  currentLocale: string,
+  pathname: string,
+  prefixDefaultLocale = false
+) {
+  const languages: Record<string, string> = {};
+
+  for (const locale of getLocales()) {
+    const hreflang = resolveCanonicalLocale(locale);
+    languages[hreflang] = buildLocaleUrl(locale, pathname, prefixDefaultLocale);
+  }
+
+  languages['x-default'] = buildLocaleUrl(
+    getDefaultLocale(),
+    pathname,
+    prefixDefaultLocale
+  );
+
+  return {
+    canonical: buildLocaleUrl(currentLocale, pathname, prefixDefaultLocale),
+    languages,
+  };
+}
+```
+
+Use `buildAlternates()` inside `generateMetadata`:
+
+```ts title="app/[locale]/pricing/page.tsx"
+import type { Metadata } from 'next';
+import { getGT } from 'gt-next/server';
+import { buildAlternates } from '@/lib/seo';
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  const t = await getGT();
+
+  return {
+    title: t`Pricing`,
+    alternates: buildAlternates(locale, '/pricing'),
+  };
+}
+```
+
+## Step 4: Emit canonical `hreflang` entries in `app/sitemap.ts` [#sitemap]
+
+Use the same helper in `app/sitemap.ts` so every sitemap entry declares canonical BCP 47 alternates pointing to your aliased URLs:
+
+```ts title="app/sitemap.ts"
+import type { MetadataRoute } from 'next';
+import { getLocales, resolveCanonicalLocale } from 'gt-next';
+import { buildLocaleUrl } from '@/lib/seo';
+
+const ROUTES = ['/', '/pricing', '/about'];
+
+export default function sitemap(): MetadataRoute.Sitemap {
+  const locales = getLocales();
+
+  return ROUTES.flatMap((route) => {
+    const languages = Object.fromEntries(
+      locales.map((locale) => [
+        resolveCanonicalLocale(locale),
+        buildLocaleUrl(locale, route),
+      ])
+    );
+
+    return locales.map((locale) => ({
+      url: buildLocaleUrl(locale, route),
+      lastModified: new Date(),
+      alternates: { languages },
+    }));
+  });
+}
+```
+
+## Avoid duplicate `hreflang` keys [#duplicate-canonical-codes]
+
+If two different custom aliases map to the same `canonicalLocaleCode`, building a `Record<string, string>` keyed by `resolveCanonicalLocale(locale)` will overwrite the earlier URL. Give each distinct regional URL a unique BCP 47 tag (for example, `en-US` vs. `en-GB` or `zh-Hans-CN` vs. `zh-Hant-TW`).

@@ -1,0 +1,73 @@
+---
+
+title: GTTranslationsData
+description: Serializable locale and catalog payload returned by loadTranslations for passing to <GTProvider>. API reference for the GTTranslationsData type.
+
+---
+
+`GTTranslationsData` is the plain, JSON-serializable object returned by [`loadTranslations()`](/docs/svelte/v12/reference/functions/load-translations) from a SvelteKit `load` function so both SSR and client hydration receive the resolved locale and its catalog.
+
+## Overview [#overview]
+
+```ts
+import type { Content } from '@generaltranslation/format';
+
+type GTTranslationsData = {
+  locale: string;
+  translations: Record<string, Content>;
+};
+```
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`locale`](#locale) | Resolved supported locale code. | `string` | No | — |
+| [`translations`](#translations) | Map of translation hashes to translated catalog entries. | `Record<string, Content>` | No | — |
+
+## Fields [#fields]
+
+### `locale`
+
+**Type** `string` · **Required**
+
+The supported locale code selected by [`resolveLocale()`](/docs/svelte/v12/reference/functions/resolve-locale). When the requested locale is omitted or unsupported, this is the configured `defaultLocale`.
+
+Pass this value to [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider#locale) as `locale={data.gt.locale}`.
+
+### `translations`
+
+**Type** `Record<string, Content>` · **Required**
+
+A plain object mapping content hashes to their translated entries (strings for ICU, I18next, and plain-string calls, or rich-content node trees for [`<T>`](/docs/svelte/v12/reference/components/t) blocks).
+
+- For the configured `defaultLocale`, `translations` is an empty object (`{}`), because source content renders directly from your components.
+- Pass this object to [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider#translations) as `translations={data.gt.translations}`.
+
+## Examples [#examples]
+
+Return `GTTranslationsData` from `+layout.server.ts` and forward it to [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider):
+
+```ts title="src/routes/+layout.server.ts"
+import '#lib/gt.ts';
+import { loadTranslations, type GTTranslationsData } from 'gt-svelte';
+import type { LayoutServerLoad } from './$types';
+
+export const load: LayoutServerLoad = async ({
+  cookies,
+}): Promise<{ gt: GTTranslationsData }> => ({
+  gt: await loadTranslations(cookies.get('generaltranslation.locale')),
+});
+```
+
+```svelte title="src/routes/+layout.svelte"
+<script lang="ts">
+  import '#lib/gt.ts';
+  import { GTProvider } from 'gt-svelte';
+  import type { LayoutProps } from './$types';
+
+  let { data, children }: LayoutProps = $props();
+</script>
+
+<GTProvider locale={data.gt.locale} translations={data.gt.translations}>
+  {@render children()}
+</GTProvider>
+```

@@ -4,6 +4,7 @@
   "root": true,
   "description": "gt-vue",
   "pages": [
-    "./v11"
+    "./v11",
+    "./v12"
   ]
 }

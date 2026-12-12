@@ -1,0 +1,88 @@
+---
+
+title: getMessages
+description: Load translations for the active withGT locale and return a renderer for messages registered with msg. API reference for getMessages.
+
+---
+
+Await `getMessages` inside a [`withGT`](/docs/node/v12/reference/functions/with-gt) scope to load the request's translation catalog and receive a synchronous [`M`](/docs/node/v12/reference/types/m) function (`m`) that renders plain strings and [`Msg`](/docs/node/v12/reference/types/msg) objects created by [`msg`](/docs/node/v12/reference/functions/msg).
+
+## Overview [#overview]
+
+```ts title="src/routes/errors.ts"
+import { getMessages, msg } from 'gt-node';
+
+const NOT_FOUND = msg('Resource not found.');
+const TOO_LARGE = (limitMb: number) =>
+  msg`Payload exceeds the ${{ limitMb }} MB limit.`;
+
+export async function buildErrors(limitMb: number) {
+  const m = await getMessages();
+  return {
+    notFound: m(NOT_FOUND),
+    tooLarge: m(TOO_LARGE(limitMb)),
+  };
+}
+```
+
+Signature:
+
+```ts
+function getMessages(): Promise<M>
+```
+
+## How it works [#how-it-works]
+
+- **Async catalog loading:** `getMessages` reads the active locale from the enclosing [`withGT`](/docs/node/v12/reference/functions/with-gt) scope, loads that locale's catalog, and returns an `m` function bound to the loaded snapshot.
+- **Plain strings and `Msg` objects:** `m(message, values?)` accepts a plain `string`, a [`Msg`](/docs/node/v12/reference/types/msg) object from [`msg`](/docs/node/v12/reference/functions/msg), or `null` / `undefined`. Plain strings are treated as literal text (`{` and `#` are never parsed as ICU syntax) and produce the same hash as ``t`...` ``. `null` and `undefined` are returned unchanged.
+- **Value overrides:** passing an optional `values` record (`m(message, { name: 'Ada' })`) overrides captured variable values on a [`Msg`](/docs/node/v12/reference/types/msg). Any [`plural`](/docs/node/v12/reference/functions/plural), [`ordinal`](/docs/node/v12/reference/functions/ordinal), or [`select`](/docs/node/v12/reference/functions/select) branch re-evaluates against the overridden value.
+- **Validation:** passing an object that fails [`isMsg`](/docs/node/v12/reference/functions/is-msg) throws an `Error`.
+- **Fallback and dev hot reload:** missing or unformattable translations fall back to the source message. In development (`NODE_ENV === 'development'`) with `projectId` and `apiKey`, misses trigger background hot reload.
+
+## Parameters [#parameters]
+
+`getMessages` takes no parameters.
+
+## Returns [#returns]
+
+**Type** `Promise<`[`M`](/docs/node/v12/reference/types/m)`>`
+
+A promise resolving to a locale-bound [`M`](/docs/node/v12/reference/types/m) renderer function (`m`).
+
+## Examples [#examples]
+
+### Overriding captured values at render time
+
+```ts title="src/routes/welcome.ts"
+import { getMessages, msg, withGT } from 'gt-node';
+
+const welcome = msg`Hello, ${{ name: 'guest' }}!`;
+
+const text = await withGT('fr', async () => {
+  const m = await getMessages();
+  return m(welcome, { name: 'Ada' });
+});
+```
+
+### Passing `null` or `undefined` safely
+
+```ts title="src/routes/optional.ts"
+import { getMessages, type Msg } from 'gt-node';
+
+export async function renderOptional(note: string | Msg | undefined) {
+  const m = await getMessages();
+  return m(note); // Returns undefined when note is undefined.
+}
+```
+
+## Other notes [#other-notes]
+
+- Calling `getMessages` outside a [`withGT`](/docs/node/v12/reference/functions/with-gt) scope throws an `Error` unless `NODE_ENV === 'production'`, where it logs a warning and uses `defaultLocale`.
+- To render a [`Msg`](/docs/node/v12/reference/types/msg) in [`defaultLocale`](/docs/node/v12/reference/config#default-locale) regardless of the active request locale (for example, for server logs), use [`mSource`](/docs/node/v12/reference/functions/m-source).
+- Unlike [`gt-i18n`](/docs/i18n/v12/quickstart), `gt-node` does not export a top-level synchronous `m`; always call `await getMessages()` per request.
+
+### Version history
+
+| Version | Changes |
+| --- | --- |
+| v12 | Renders plain strings and [`Msg`](/docs/node/v12/reference/types/msg) objects instead of base64-encoded strings; supports an optional `values` override record and passes `null` / `undefined` through unchanged. |

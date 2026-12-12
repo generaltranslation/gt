@@ -1,0 +1,91 @@
+---
+
+title: initializeGT
+description: Initialize runtime locale settings, custom mappings, caching, and translation loading for gt-svelte. API reference for initializeGT.
+
+---
+
+`initializeGT()` registers the runtime configuration and translation cache shared by [`loadTranslations()`](/docs/svelte/v12/reference/functions/load-translations), [`resolveLocale()`](/docs/svelte/v12/reference/functions/resolve-locale), [`getLocaleDirection()`](/docs/svelte/v12/reference/functions/get-locale-direction), [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider), and all `use*` helpers. Call it once at module top level in a file imported by both server and browser code.
+
+## Overview [#overview]
+
+```ts
+import { initializeGT, type GTSvelteConfig } from 'gt-svelte';
+
+function initializeGT(config: GTSvelteConfig): void;
+```
+
+```ts title="src/lib/gt.ts"
+import { initializeGT } from 'gt-svelte';
+import gtConfig from '../../gt.config.json';
+
+initializeGT({
+  defaultLocale: gtConfig.defaultLocale,
+  locales: [gtConfig.defaultLocale, ...gtConfig.locales],
+  loadTranslations: async (locale) => {
+    try {
+      return (await import(`../_gt/${locale}.json`)).default;
+    } catch {
+      return {};
+    }
+  },
+});
+```
+
+## How it works [#how-it-works]
+
+- **Module-level singleton.** Call `initializeGT()` once at top level in a shared module (for example, `src/lib/gt.ts`), then import that module for its side effect in `+layout.server.ts`, `hooks.server.ts`, and `+layout.svelte`. Do **not** call `initializeGT()` per request.
+- **Re-initialization on reload.** Calling `initializeGT()` again replaces the active configuration and clears the in-memory translation cache so subsequent calls use the new loader (this prevents stale module runners after Vite dev server restarts).
+- **Browser vs. server cache expiry.** If `config.cacheExpiryTime` is omitted, `initializeGT()` automatically sets it to `null` (no expiry) in the browser and keeps the default 60-second TTL (`60_000` ms) on the server.
+- **Validation.** Throws an error immediately if `defaultLocale` is missing or if `defaultLocale` or `locales` contains an invalid BCP 47 code not defined in `customMapping`.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`config`](#config) | Locale, formatting, caching, and catalog loader settings. | [`GTSvelteConfig`](/docs/svelte/v12/reference/types/gt-svelte-config) | No | — |
+
+### `config`
+
+**Type** [`GTSvelteConfig`](/docs/svelte/v12/reference/types/gt-svelte-config) · **Required**
+
+See [`GTSvelteConfig`](/docs/svelte/v12/reference/types/gt-svelte-config) for all fields, defaults, and loader precedence rules.
+
+## Returns [#returns]
+
+**Type** `void`
+
+## Examples [#examples]
+
+Import the initialization module using `#lib/gt.ts` on SvelteKit 3 or `$lib/gt` on SvelteKit 2:
+
+<Tabs items={['SvelteKit 3', 'SvelteKit 2']}>
+  <Tab value="SvelteKit 3">
+    ```ts title="src/routes/+layout.server.ts"
+    import '#lib/gt.ts';
+    import { loadTranslations } from 'gt-svelte';
+    import type { LayoutServerLoad } from './$types';
+
+    export const load: LayoutServerLoad = async ({ cookies }) => ({
+      gt: await loadTranslations(cookies.get('generaltranslation.locale')),
+    });
+    ```
+  </Tab>
+
+  <Tab value="SvelteKit 2">
+    ```ts title="src/routes/+layout.server.ts"
+    import '$lib/gt';
+    import { loadTranslations } from 'gt-svelte';
+    import type { LayoutServerLoad } from './$types';
+
+    export const load: LayoutServerLoad = async ({ cookies }) => ({
+      gt: await loadTranslations(cookies.get('generaltranslation.locale')),
+    });
+    ```
+  </Tab>
+</Tabs>
+
+## Other notes [#other-notes]
+
+- `gt-svelte` does not automatically read `gt.config.json`. Import values from `gt.config.json` explicitly if you want to share `defaultLocale`, `locales`, or `customMapping`.
+- When importing `gt.config.json` from `src/lib/gt.ts`, add `server: { fs: { allow: ['gt.config.json'] } }` to `vite.config.ts` so Vite allows reading the root file during development.

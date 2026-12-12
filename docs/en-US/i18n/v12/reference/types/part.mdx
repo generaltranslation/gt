@@ -1,0 +1,53 @@
+---
+
+title: Part
+description: Branded branch fragment type returned by the part tagged template for plural, ordinal, and select branches. API reference for Part.
+
+---
+
+The opaque fragment type returned by the [`part`](/docs/i18n/v12/reference/functions/part) tagged template helper.
+
+## Overview [#overview]
+
+`Part` represents a message branch containing placeholders, [`n`](/docs/i18n/v12/reference/functions/n), formatting helpers, or nested choices. It is accepted as a branch value in [`plural`](/docs/i18n/v12/reference/functions/plural), [`ordinal`](/docs/i18n/v12/reference/functions/ordinal), and [`select`](/docs/i18n/v12/reference/functions/select).
+
+```ts title="src/branch-helper.ts"
+import { n, part, plural, t, type Part } from 'gt-i18n';
+
+export function formatCount(count: number, pluralBranch: Part<true>): string {
+  return t`${plural(
+    { count },
+    {
+      '=0': 'None',
+      other: pluralBranch,
+    }
+  )}`;
+}
+
+console.log(formatCount(4, part`${n} tasks`)); // "4 tasks"
+```
+
+Definition:
+
+```ts
+export type Part<
+  UsesPluralCount extends boolean = boolean,
+  UsesDyn extends boolean = boolean,
+> = {
+  readonly [PLACEHOLDER]: 'fragment';
+  readonly strings: readonly string[];
+  readonly holes: readonly unknown[];
+};
+```
+
+## Type parameters [#type-parameters]
+
+| Parameter | Description | Default |
+| --- | --- | --- |
+| `UsesPluralCount` | `true` when the fragment contains [`n`](/docs/i18n/v12/reference/functions/n) (directly or in a nested `part`), `false` otherwise. | `boolean` |
+| `UsesDyn` | Internal parameter tracking runtime-translated dynamic fragments across General Translation SDKs (always `false` in `gt-i18n`). | `boolean` |
+
+## Notes [#notes]
+
+- **Avoid widening to unparameterized `Part`:** annotating a variable as `` const fragment: Part = part`...` `` widens `UsesPluralCount` to `boolean`, which bypasses TypeScript's check that prevents placing a fragment containing [`n`](/docs/i18n/v12/reference/functions/n) directly inside [`t`](/docs/i18n/v12/reference/functions/t), [`msg`](/docs/i18n/v12/reference/functions/msg), or [`select`](/docs/i18n/v12/reference/functions/select). Let TypeScript infer the type from `` part`...` ``, or specify `Part<false>` / `Part<true>` explicitly.
+- **Part of `Placeholder`:** `Part` is a member of the [`Placeholder`](/docs/i18n/v12/reference/types/placeholder) union. A `Part<false>` can also be interpolated directly into `t` or `msg`.

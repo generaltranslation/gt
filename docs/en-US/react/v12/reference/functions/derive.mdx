@@ -1,0 +1,100 @@
+---
+
+title: derive
+description: Mark a finite set of statically known strings for CLI extraction inside tagged templates or as a <T> context prop. API reference for derive.
+related:
+  links:
+    - /docs/react/v12/reference/functions/branching-helpers
+    - /docs/react/v12/reference/functions/t-function
+    - /docs/react/v12/reference/functions/msg
+    - /docs/react/v12/reference/types/jsx-translation-options
+
+---
+
+`derive` marks a string expression whose possible values are statically known from a finite set — a string literal union, a string `enum`, or an `as const` lookup — so the CLI extracts every variant for translation at build time. It is also accepted as the `context` prop on `<T>`.
+
+*Available in `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native` (across browser, server, and RSC entries).*
+
+## Signature [#signature]
+
+```ts
+import { derive } from 'gt-react';
+
+function derive<const T extends string>(value: T): DerivePlaceholder;
+```
+
+### Parameters
+
+- `value` (`T extends string`, **Required**): A value whose TypeScript type is a finite set of string literals (a literal union, a string enum, or a value indexed from an `as const` object or array). Passing an open `string` type or a template string pattern such as `` `id-${string}` `` produces a TypeScript error.
+
+### Returns
+
+An opaque `DerivePlaceholder` accepted inside `t`, `msg`, and `part` tagged templates and as `<T context={derive(...)}>`. It is **not** a plain `string` and cannot be concatenated or rendered directly outside GT APIs.
+
+## Usage in tagged templates [#tagged-templates]
+
+Inside `t` or `msg` templates, the CLI reads all possible string values from the argument's static TypeScript type and extracts a translation entry for each variant:
+
+```tsx title="src/components/ActionStatus.tsx"
+import { useGT, derive } from 'gt-react';
+
+type PlanTier = 'Free' | 'Pro' | 'Enterprise';
+
+export function PlanBanner({ tier }: { tier: PlanTier }) {
+  const t = useGT();
+  return <p>{t`Current plan: ${derive(tier)}`}</p>;
+}
+```
+
+With an `as const` lookup table:
+
+```tsx title="src/components/RoleTag.tsx"
+import { useGT, derive } from 'gt-react';
+
+const ROLE_LABELS = {
+  owner: 'Workspace Owner',
+  editor: 'Editor',
+  viewer: 'Viewer',
+} as const;
+
+type RoleKey = keyof typeof ROLE_LABELS;
+
+export function RoleTag({ role }: { role: RoleKey }) {
+  const t = useGT();
+  return <span>{t`Role: ${derive(ROLE_LABELS[role])}`}</span>;
+}
+```
+
+In JavaScript files without TypeScript annotations, extraction is best-effort: the CLI reads types inferred by TypeScript or declared via JSDoc, and skips the message with a warning if the inferred type is too wide.
+
+## Usage as `<T>` context [#jsx-context]
+
+When passed as the entire `context` prop of `<T>` (for example, `<T context={derive(getTone())}>`), the CLI traces the argument through your code — a function returning string literals, a `const`, or a conditional over string literals — and generates a separate translation entry per context value:
+
+```tsx title="src/components/SaveButton.tsx"
+import { T, derive } from 'gt-react';
+
+type ButtonPlacement = 'toolbar' | 'modal';
+
+function getButtonContext(placement: ButtonPlacement) {
+  return placement === 'toolbar' ? 'compact toolbar button' : 'modal footer button';
+}
+
+export function SaveButton({ placement }: { placement: ButtonPlacement }) {
+  return (
+    <button type="button">
+      <T context={derive(getButtonContext(placement))}>Save</T>
+    </button>
+  );
+}
+```
+
+## Choosing between `derive` and `select` [#derive-vs-select]
+
+| Use `derive()` when… | Use [`select()`](/docs/react/v12/reference/functions/branching-helpers#select) when… |
+| --- | --- |
+| The finite string values are already English source phrases (or context strings) and you want one extracted message per value | The input is a code key (`'pending'`, `'shipped'`) mapped to full localized sentences, or branches need different grammar/word order around variables |
+
+<Callout type="info">
+  **v12 changes:** `declareVar` and `decodeVars` were removed in v12. In v12, `derive()` returns a placeholder for tagged templates and `<T context={...}>` instead of returning a raw string, and dynamic variables in tagged templates use `${{ name }}` or formatting helpers directly.
+</Callout>

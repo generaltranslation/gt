@@ -1,0 +1,183 @@
+---
+
+title: Native locale APIs
+description: API reference for getLocale, getNativeLocales, getLocaleFromNativeStore, and useLocaleSelector in gt-react-native.
+related:
+  links:
+    - /docs/react/v12/react-native/setup
+    - /docs/react/v12/react-native/reference/initialize-gt
+    - /docs/react/v12/react-native/reference/gt-provider
+    - /docs/react/v12/react-native/troubleshooting
+
+---
+
+`gt-react-native` provides React Native–specific functions and hooks for reading the active locale, querying OS language preferences, reading persisted native storage, and building custom native locale pickers.
+
+## `getLocale` [#get-locale]
+
+Returns the resolved active locale for the app, or resolves the saved locale for an explicit storage key.
+
+### Signature
+
+```ts
+type GetLocaleParams = {
+  localeStoreKey?: string;
+};
+
+function getLocale(params?: GetLocaleParams): string
+```
+
+### Parameters
+
+| Parameter | Type | Optional | Default | Description |
+| --- | --- | --- | --- | --- |
+| `params.localeStoreKey` | `string` | Yes | `undefined` | Custom native storage key to inspect instead of reading the active condition store. |
+
+### Behavior
+
+- **Without `localeStoreKey`:** Returns the active locale currently held by the condition store initialized by [`initializeGT()`](/docs/react/v12/react-native/reference/initialize-gt).
+- **With `localeStoreKey`:** Reads the value saved under `localeStoreKey` in native storage, appends [`getNativeLocales()`](#get-native-locales) as fallbacks, and resolves the first supported locale against the configured locales.
+
+### Example
+
+```ts title="src/api/client.ts"
+import { getLocale } from 'gt-react-native';
+
+export async function fetchFeed() {
+  const locale = getLocale();
+  const response = await fetch('https://api.example.com/feed', {
+    headers: { 'Accept-Language': locale },
+  });
+  return response.json();
+}
+```
+
+## `getNativeLocales` [#get-native-locales]
+
+Returns the user's preferred device locales in OS preference order.
+
+### Signature
+
+```ts
+function getNativeLocales(): string[]
+```
+
+### Platform behavior
+
+| Platform | Backing API | Notes |
+| --- | --- | --- |
+| iOS | `NSLocale.preferredLanguages` | Returns BCP 47 language tags in user preference order (not `currentLocale`). |
+| Android | `LocaleList.getDefault()` | Converts each entry via `toLanguageTag()` and deduplicates results while preserving order. |
+| Web | `navigator.languages` (fallback: `[navigator.language]`) | Returns `[]` if `navigator` is undefined. |
+
+Returns `[]` on any error or if the platform does not expose language preferences.
+
+### Example
+
+```ts title="src/utils/diagnostics.ts"
+import { getNativeLocales } from 'gt-react-native';
+
+export function getDeviceLanguageSummary(): string {
+  const locales = getNativeLocales();
+  return locales.length > 0 ? locales.join(', ') : 'unavailable';
+}
+```
+
+## `getLocaleFromNativeStore` [#native-store]
+
+Reads the raw persisted locale string directly from native storage.
+
+### Signature
+
+```ts
+function getLocaleFromNativeStore(key?: string): string | null
+```
+
+### Parameters
+
+| Parameter | Type | Optional | Default | Description |
+| --- | --- | --- | --- | --- |
+| `key` | `string` | Yes | Configured `localeCookieName` (`'generaltranslation.locale'`) | Storage key to read. |
+
+### Platform behavior
+
+| Platform | Backing storage |
+| --- | --- |
+| iOS | `NSUserDefaults.standardUserDefaults` |
+| Android | `SharedPreferences("gt_store", Context.MODE_PRIVATE)` |
+| Web | `localStorage` |
+
+Returns `null` when no value has been saved for `key`.
+
+<Callout type="info">
+  `getLocaleFromNativeStore()` reads persisted storage directly rather than React state. On Android, `SharedPreferences.Editor.apply()` writes asynchronously, so calling `getLocaleFromNativeStore()` immediately after `setLocale()` can briefly return the previous value. Use `useLocale()` inside components or [`getLocale()`](#get-locale) outside components for the live in-memory locale.
+</Callout>
+
+On React Native Web SSR (where `localStorage` is undefined), `getLocaleFromNativeStore()` logs a warning (`Server-side environments are not explicitly supported`) and returns `null`.
+
+### Example
+
+```ts title="src/utils/storage.ts"
+import { getLocaleFromNativeStore } from 'gt-react-native';
+
+export function hasSavedLocalePreference(): boolean {
+  return getLocaleFromNativeStore() !== null;
+}
+```
+
+## `useLocaleSelector` [#use-locale-selector]
+
+Hook for building custom React Native locale pickers. Because React Native has no DOM, `gt-react-native` exports `useLocaleSelector()` instead of a `<LocaleSelector />` component.
+
+### Signature
+
+```ts
+function useLocaleSelector(locales?: string[]): {
+  locale: string;
+  locales: string[];
+  setLocale: (locale: string) => void;
+  getLocaleProperties: (locale: string) => LocaleProperties;
+}
+```
+
+### Parameters
+
+| Parameter | Type | Optional | Default | Description |
+| --- | --- | --- | --- | --- |
+| `locales` | `string[]` | Yes | Configured locales sorted by `nativeNameWithRegionCode` | Explicit subset or ordering of locales to expose in your picker. |
+
+### Return value
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `locale` | `string` | Active locale rendered by the nearest `<GTProvider>`. |
+| `locales` | `string[]` | Locale codes to display. When the `locales` argument is omitted, returns all configured locales sorted by `nativeNameWithRegionCode` via `Intl.Collator`. When `locales` is provided, preserves the caller's exact array order. |
+| `setLocale` | `(locale: string) => void` | Requests a locale change (updates the native condition store and storage in uncontrolled mode, or invokes `onLocaleRequest` in controlled mode). |
+| `getLocaleProperties` | `(locale: string) => LocaleProperties` | Returns display metadata (such as `nativeName`, `nativeNameWithRegionCode`, `name`, `direction`, and subtags) for the given locale code, formatted for the active `locale`. |
+
+### Example
+
+```tsx title="src/components/LocaleList.tsx"
+import { Pressable, Text, View } from 'react-native';
+import { useLocaleSelector } from 'gt-react-native';
+
+export function LocaleList() {
+  const { locale, locales, setLocale, getLocaleProperties } =
+    useLocaleSelector();
+
+  return (
+    <View>
+      {locales.map((code) => {
+        const { nativeNameWithRegionCode } = getLocaleProperties(code);
+        return (
+          <Pressable key={code} onPress={() => setLocale(code)}>
+            <Text style={{ fontWeight: code === locale ? '700' : '400' }}>
+              {nativeNameWithRegionCode}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+```

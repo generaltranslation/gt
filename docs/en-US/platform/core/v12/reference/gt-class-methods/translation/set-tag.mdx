@@ -1,0 +1,105 @@
+---
+
+title: setTag
+description: Create or replace a named project tag pointing to a snapshot of source file versions. API reference for setTag.
+
+---
+
+Creates a named tag or replaces an existing tag so it points to an exact set of 1 to 5,000 source file versions. Available on [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle).
+
+<Callout type="info">
+  **Changed in v12:** `setTag(tagId, body)` replaces v11 `createTag()`. The tag name is now the first positional argument, and the operation uses idempotent replace semantics (`PUT`) rather than failing on an existing tag.
+</Callout>
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`tagId`](#parameters) | Tag name, unique within the project. | `string` | No | — |
+| [`body`](#parameters) | Source file versions to tag and optional message. | `{ files: Array<{ fileId: string; versionId: string; branchId: string }>; message?: string }` | No | — |
+
+## Overview [#overview]
+
+Call `setTag()` with an API key that holds **Files > Write** (`project:files:write`).
+
+```text title="Signature"
+setTag(
+  tagId: string,
+  body: {
+    files: Array<{
+      fileId: string;
+      versionId: string;
+      branchId: string;
+    }>;
+    message?: string;
+  }
+): Promise<SetTagResponse>
+```
+
+## How it works [#how-it-works]
+
+- **Full replacement (`PUT`) semantics.** Calling `setTag()` with an existing `tagId` replaces every file version the tag previously pointed to with the new `body.files` list.
+- **Message clearing.** Omitting `body.message` clears any message previously stored on the tag.
+- **File limits.** `body.files` must contain between 1 and 5,000 unique `(branchId, fileId, versionId)` source file versions. Every entry must specify `fileId`, `versionId`, and `branchId`.
+- **Safe retries.** Repeating the same `setTag()` call writes the same files and message and updates `updatedAt`.
+
+## Parameters [#parameters]
+
+### `tagId`
+
+**Type** `string` · **Required**
+
+Unique tag identifier within the project (for example, `'release-2026-04'` or `'v2.1.0'`).
+
+### `body`
+
+**Type** `{ files: Array<{ fileId: string; versionId: string; branchId: string }>; message?: string }` · **Required**
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `files` | 1 to 5,000 unique source file versions for the tag to point to. | `Array<{ fileId: string; versionId: string; branchId: string }>` | No | — |
+| `files[].fileId` | Source file ID. | `string` | No | — |
+| `files[].versionId` | Source version ID. | `string` | No | — |
+| `files[].branchId` | Branch ID that owns the file version. | `string` | No | — |
+| `message` | Optional description of the tag. Omitting it clears an existing tag's message. | `string` | Yes | `null` |
+
+## Returns [#returns]
+
+**Type** `Promise<SetTagResponse>`
+
+```ts
+type SetTagResponse = {
+  id: string;
+  tagId: string;
+  message: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+```
+
+## Examples [#examples]
+
+```ts title="src/tag-release.ts"
+import { GeneralTranslation } from 'generaltranslation';
+
+const project = new GeneralTranslation({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+});
+
+const { items } = await project.listBranchFiles('br_main', { limit: 100 });
+
+const tag = await project.setTag('release-2026-04', {
+  files: items.map(({ fileId, versionId }) => ({
+    branchId: 'br_main',
+    fileId,
+    versionId,
+  })),
+  message: 'Production release snapshot',
+});
+
+console.log(`Tagged ${tag.tagId} (updated ${tag.updatedAt})`);
+```
+
+## Other notes [#other-notes]
+
+- **Errors.** Passing an empty `files` array, duplicate file versions, more than 5,000 entries, or a missing source file version throws an `ApiError` (from `generaltranslation/api`). Missing `project:files:write` permission throws `403`.
+- **Listing branch files.** Combine `setTag()` with [`listBranchFiles`](/docs/platform/core/v12/reference/gt-class-methods/project/branches#list-branch-files) to snapshot the current head versions on a branch.

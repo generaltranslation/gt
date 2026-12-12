@@ -1,0 +1,70 @@
+---
+
+title: .stringsdict
+description: Translate Apple .stringsdict plural rule files with the General Translation CLI. API reference for the .stringsdict file format.
+
+---
+
+The CLI translates `.stringsdict` XML property lists used for pluralization in Apple apps. Each locale keeps its own `.stringsdict` file inside `<locale>.lproj`. Translations preserve the plist structure, format keys, and format specifiers while rebuilding plural categories for each target language.
+
+`.stringsdict` is paired with [`.strings`](/docs/cli/v12/reference/formats/dot-strings-files) in the legacy `.lproj` layout. Projects migrated to Xcode String Catalogs use [`.xcstrings`](/docs/cli/v12/reference/formats/xcstrings-files) instead.
+
+## Configuration [#config]
+
+Add a `dotStringsdict` (or `DOT_STRINGSDICT`) entry under [`files`](/docs/cli/v12/reference/config#files) with `[locale]` in the `.lproj` directory name:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["pl", "ar", "zh"],
+  "files": {
+    "dotStringsdict": {
+      "include": ["Resources/[locale].lproj/Localizable.stringsdict"]
+    }
+  }
+}
+```
+
+With this configuration, the CLI reads `Resources/en.lproj/Localizable.stringsdict` and writes translated files into `Resources/pl.lproj/`, `Resources/ar.lproj/`, and `Resources/zh.lproj/`.
+
+Only identity `transformationFormat` (`"DOT_STRINGSDICT"`) is supported. (See [Files](/docs/cli/v12/reference/config#files)).
+
+## File encoding [#encoding]
+
+The CLI detects UTF-8 (with or without BOM), UTF-16 LE/BE, and UTF-32 LE/BE byte order marks when reading `.stringsdict` files. It sends decoded UTF-8 XML to the API and restores the source file's original encoding and BOM on write. Files without a BOM are read and written as UTF-8.
+
+- If the source file was moved or deleted after upload, the CLI falls back to the existing translated output file's encoding when available so a UTF-16 XML declaration is never stranded over unmarked UTF-8 bytes.
+- Files with a malformed UTF-16 or UTF-32 byte length or empty files are skipped with a warning.
+
+## Output behavior [#output]
+
+Carriage returns in property-list keys and values are preserved using XML character references.
+
+## Pairing with `.strings` [#pairing]
+
+Because `.stringsdict` covers only keys with plural rules, configure both `dotStrings` and `dotStringsdict` to translate an entire `.lproj` directory in one run:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["pl", "ar", "zh"],
+  "files": {
+    "dotStrings": {
+      "include": ["Resources/[locale].lproj/*.strings"]
+    },
+    "dotStringsdict": {
+      "include": ["Resources/[locale].lproj/*.stringsdict"]
+    }
+  }
+}
+```
+
+## Plural categories [#plurals]
+
+Translated `.stringsdict` files contain the CLDR plural categories required by each target language rather than mirroring the source language's keys. For example, English uses `one` and `other`, Polish uses three integer categories, Arabic uses six, and Chinese uses one (`other`):
+
+- Categories required by the target language are generated automatically.
+- Categories the target language never selects are dropped.
+- An explicit `zero` key in the source is preserved even for languages whose CLDR rules omit `zero`, because Apple Foundation renders it at count `0` regardless.
+
+Compare rendered strings at representative counts rather than expecting identical category keys between source and translated files.

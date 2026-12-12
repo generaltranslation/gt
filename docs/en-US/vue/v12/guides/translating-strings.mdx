@@ -1,0 +1,119 @@
+---
+
+title: Translating strings
+description: How to translate Vue labels, attributes, and shared strings with useGT, msg, and useMessages.
+related:
+  links:
+    - /docs/vue/v12/guides/translating-content
+    - /docs/vue/v12/guides/developing-spa-translations
+    - /docs/vue/v12/guides/formatting-variables
+    - /docs/vue/v12/guides/configuring
+
+---
+
+Use [`useGT()`](/docs/vue/v12/reference/composables/use-gt) for plain strings that cannot be expressed as [`<T>`](/docs/vue/v12/reference/components/t) template markup — such as `placeholder`, `aria-label`, `title`, or props passed to child components. Use [`msg()`](/docs/vue/v12/reference/functions/msg) with [`useMessages()`](/docs/vue/v12/reference/composables/use-messages) when static strings are declared in one module and rendered in another.
+
+Unlike `gt-react`, `gt-vue`'s string API is a plain-string lookup function (`t('...')`), not a tagged template literal or ICU formatter. Braces remain literal characters, no variable interpolation runs, and `$context` is the only supported option.
+
+## Translate strings with `useGT` [#use-gt]
+
+Call [`useGT()`](/docs/vue/v12/reference/composables/use-gt) during component setup and call the returned `t` function inside your `<template>`:
+
+```vue title="src/components/SearchBar.vue"
+<script setup lang="ts">
+import { useGT } from 'gt-vue';
+
+const t = useGT();
+</script>
+
+<template>
+  <input
+    type="search"
+    :placeholder="t('Search documentation')"
+    :aria-label="t('Search')"
+  />
+</template>
+```
+
+Pass a static string literal (or a statically resolvable immutable constant) so the CLI extractor registers the entry. When no translation exists in the active catalog, `t()` returns the source string unchanged.
+
+Pass a static `$context` option to disambiguate identical strings:
+
+```vue
+<button type="button">
+  {{ t('Archive', { $context: 'Verb: move a project to the archive' }) }}
+</button>
+```
+
+Do not pass ICU placeholders, tagged templates (`` t`Hello` ``), or unsupported options such as `$maxChars`, `$id`, or `$format` — the extractor reports unsupported dynamic inputs or options as diagnostics.
+
+## Keep lookups reactive [#reactivity]
+
+The function returned by [`useGT()`](/docs/vue/v12/reference/composables/use-gt) reads reactive locale and catalog state at call time. Always call `t()` inside `<template>`, a Vue `computed()`, or a reactive effect when the result must update on locale changes:
+
+```vue title="src/components/SettingsHeader.vue"
+<script setup lang="ts">
+import { computed } from 'vue';
+import { useGT } from 'gt-vue';
+
+const t = useGT();
+
+// ✅ Updates automatically when the locale or loaded catalog changes
+const pageTitle = computed(() => t('Account settings'));
+
+// ❌ Captures a static snapshot during setup and never updates on locale switch
+// const pageTitle = t('Account settings');
+</script>
+
+<template>
+  <h1>{{ pageTitle }}</h1>
+</template>
+```
+
+## Share strings across modules with `msg` and `useMessages` [#messages]
+
+When status labels, menu entries, or validation tables live in shared `.ts` modules, declare them with [`msg()`](/docs/vue/v12/reference/functions/msg). [`msg()`](/docs/vue/v12/reference/functions/msg) marks strings for CLI extraction without reading any plugin state, so it is safe on both the client and server:
+
+```ts title="src/messages.ts"
+import { msg } from 'gt-vue';
+
+export const statusMessages = {
+  active: msg('Active', { $context: 'subscription status' }),
+  paused: msg('Paused', { $context: 'subscription status' }),
+};
+
+export const actionLabels = msg(['Save', 'Cancel', 'Delete'] as const);
+```
+
+Resolve each registered message inside a Vue component with [`useMessages()`](/docs/vue/v12/reference/composables/use-messages):
+
+```vue title="src/components/StatusBadge.vue"
+<script setup lang="ts">
+import { computed } from 'vue';
+import { useMessages } from 'gt-vue';
+import { statusMessages } from '../messages';
+
+const props = defineProps<{ status: keyof typeof statusMessages }>();
+const m = useMessages();
+const label = computed(() => m(statusMessages[props.status]));
+</script>
+
+<template>
+  <span>{{ label }}</span>
+</template>
+```
+
+- Without options, [`msg()`](/docs/vue/v12/reference/functions/msg) returns the original string or readonly array unchanged.
+- With `{ $context }`, [`msg()`](/docs/vue/v12/reference/functions/msg) appends opaque lookup metadata that [`useMessages()`](/docs/vue/v12/reference/composables/use-messages) decodes automatically. Never render an encoded message directly or parse its encoding.
+- [`useMessages()`](/docs/vue/v12/reference/composables/use-messages) also accepts raw source strings (with optional call-site `$context`) and passes `null` and `undefined` through unchanged.
+
+## Choose the right string API [#what-to-use]
+
+- **[`useGT()`](/docs/vue/v12/reference/composables/use-gt):** default choice for standalone strings inside Vue components (`placeholder`, `aria-label`, `computed()` values). Works with both [`createGT()`](/docs/vue/v12/reference/functions/create-gt) and [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa), including SSR.
+- **[`msg()`](/docs/vue/v12/reference/functions/msg) + [`useMessages()`](/docs/vue/v12/reference/composables/use-messages):** shared string constants defined outside Vue components that stay reactive without page reloads and remain SSR-safe.
+- **Module-level [`t()`](/docs/vue/v12/reference/functions/t):** synchronous top-level string lookup in browser-only SPAs initialized with [`initializeGTSPA()`](/docs/vue/v12/reference/functions/initialize-gt-spa), where locale switches reload the document. (See [Developing with SPA translations](/docs/vue/v12/guides/developing-spa-translations)).
+- **[`<T>`](/docs/vue/v12/reference/components/t) + [`<Var>`](/docs/vue/v12/reference/components/var):** any sentence that interpolates runtime values, formatted numbers, currencies, dates, or plurals:
+
+```vue
+<T>Welcome back, <Var>{{ accountName }}</Var>!</T>
+```

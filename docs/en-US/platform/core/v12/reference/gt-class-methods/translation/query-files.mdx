@@ -1,0 +1,118 @@
+---
+
+title: queryFiles
+description: Read metadata, completion timestamps, publication state, and review tasks for source files and translations in batches. API reference for queryFiles.
+
+---
+
+Reads metadata for one or more source files and translations in automatic batches of up to 100 selectors. Available on [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle).
+
+<Callout type="info">
+  **Changed in v12:** `queryFiles()` replaces v11 `queryFileData()`. Instead of separate `sourceFiles` and `translatedFiles` arrays, pass a unified array of selectors (omit `locale` for a source file; include `locale` for a translation). Each result now reports `status: 'found' | 'pending' | 'not_found'` and includes review task details (`reviews`).
+</Callout>
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`files`](#parameters) | Selectors for source files and/or translations. | `Array<{ fileId: string; branchId?: string; versionId?: string; locale?: string }>` | No | — |
+| [`options`](#parameters) | Request timeout in milliseconds. | `{ timeout?: number }` | Yes | `{}` |
+
+## Overview [#overview]
+
+Call `queryFiles()` with an API key that holds **Files > Read** (`project:files:read`).
+
+```text title="Signature"
+queryFiles(
+  files: Array<{
+    fileId: string;
+    branchId?: string;
+    versionId?: string;
+    locale?: string;
+  }>,
+  options?: { timeout?: number }
+): Promise<QueryFilesResponse>
+```
+
+To inspect one source file and every translation locale it has at once, use [`getFileStatus`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-file-status).
+
+## How it works [#how-it-works]
+
+- **Unified selectors.** Omitting `locale` queries the source file; providing `locale` queries that translation. Omitting `branchId` selects the project's default branch, and omitting `versionId` selects the branch head.
+- **Status values.**
+  - `'found'` — the source file or completed translation exists and its metadata is populated. Only completed translations report `'found'`.
+  - `'pending'` — the translation record is stored but not yet complete (for example, during an asynchronous layout pass for `SVG` or `LOTTIE`).
+  - `'not_found'` — no matching file or translation exists yet, including while a translation job has not stored its output.
+- **Selector deduplication and locale preservation.** Distinct caller spellings or aliases that normalize to the same `(fileId, branchId, versionId, serviceLocale)` are sent once on the wire (satisfying the server's no-duplicate rule) and mapped back to every input position in selector order under the exact `locale` each selector requested. Source file `sourceLocale` and `locales` are restored through `localeConfig`.
+- **Automatic batching and retries.** Selectors are batched in concurrent groups of up to 100. Because `queryFiles` is a read-only `POST`, transient `5xx`, `429`, and network errors are retried up to 3 times. Passing `[]` sends no request and returns `{ results: [] }`.
+
+## Parameters [#parameters]
+
+### `files`
+
+**Type** `Array<{ fileId: string; branchId?: string; versionId?: string; locale?: string }>` · **Required**
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `fileId` | Source file ID. | `string` | No | — |
+| `branchId` | Branch ID. | `string` | Yes | Project default branch |
+| `versionId` | Source file version ID. | `string` | Yes | Branch head version |
+| `locale` | Translation locale. Omit to read the source file. | `string` | Yes | — |
+
+### `options`
+
+**Type** `{ timeout?: number }` · **Optional** · **Default** `{}`
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `timeout` | Per-request timeout in milliseconds. | `number` | Yes | `60000` |
+
+## Returns [#returns]
+
+**Type** `Promise<QueryFilesResponse>`
+
+Returns `{ results }` with one entry per input selector, in selector order:
+
+| Field | Description | Type | Present when |
+| --- | --- | --- | --- |
+| `status` | `'found'`, `'pending'`, or `'not_found'`. | `'found' \| 'pending' \| 'not_found'` | Always |
+| `fileId` | Source file ID. | `string` | Always |
+| `branchId` | Resolved branch ID (absent only when `not_found` and no default branch exists). | `string` | Usually |
+| `versionId` | Resolved source version ID. | `string` | `found`, `pending` |
+| `locale` | Requested translation locale. | `string` | Translations |
+| `fileName` | Source file name. | `string` | `found` (source) |
+| `fileFormat` | File format. | `FileFormat` | `found` |
+| `dataFormat` | Content data format, or `null`. | `DataFormat \| null` | `found` |
+| `sourceLocale` | Source file locale (restored through `localeConfig`). | `string` | `found` (source) |
+| `locales` | Locales translated for this source file. | `string[]` | `found` (source) |
+| `createdAt` / `updatedAt` | ISO 8601 timestamps. | `string` | `found` |
+| `completedAt` | Translation completion timestamp, or `null`. | `string \| null` | `found` (translation) |
+| `approvedAt` | Approval timestamp, or `null`. | `string \| null` | `found` (translation) |
+| `publishedAt` | CDN publication timestamp, or `null`. | `string \| null` | `found` |
+| `reviews` | Review tasks (`id`, `status`, `assignee`, `approvedBy`, `completedAt`, `dueAt`, `url`). | `ReviewTask[]` | `found` (translation) |
+
+## Examples [#examples]
+
+```ts title="src/query-files.ts"
+import { GeneralTranslation } from 'generaltranslation';
+
+const project = new GeneralTranslation({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+  localeConfig: { defaultLocale: 'en', locales: ['en', 'es', 'fr'] },
+});
+
+const { results } = await project.queryFiles([
+  { fileId: 'file_123', versionId: 'ver_456', branchId: 'br_main' },
+  { fileId: 'file_123', versionId: 'ver_456', branchId: 'br_main', locale: 'es' },
+  { fileId: 'file_123', versionId: 'ver_456', branchId: 'br_main', locale: 'fr' },
+]);
+
+for (const item of results) {
+  const label = item.locale ? `${item.fileId} (${item.locale})` : `${item.fileId} (source)`;
+  console.log(`${label}: ${item.status}`, item.publishedAt ?? 'unpublished');
+}
+```
+
+## Other notes [#other-notes]
+
+- A completed translation (`status === 'found'`) may still have `approvedAt: null` when review is enabled, or `publishedAt: null` until published via [`publishFiles`](/docs/platform/core/v12/reference/gt-class-methods/project/project-management#publish-files). (See [Reviewing translations](/docs/platform/dashboard/guides/reviewing-translations)).
+- Errors include HTTP `400`, `401`, `403` (missing `project:files:read`), `429`, and `500`.

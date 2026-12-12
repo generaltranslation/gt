@@ -1,0 +1,143 @@
+---
+title: createNextMiddleware
+description: Create Next.js App Router proxy or middleware for locale detection and URL routing. API reference for createNextMiddleware.
+---
+
+`createNextMiddleware` (exported from `gt-next/middleware`) creates a Next.js App Router proxy/middleware handler that detects each visitor's locale, persists locale cookies, sets the request locale header, and handles locale-prefixed redirects and rewrites.
+
+## Reference [#reference]
+
+```ts
+import {
+  createNextMiddleware,
+  type RouteOverrides,
+  type LocaleRoutes,
+} from 'gt-next/middleware';
+
+function createNextMiddleware(
+  options?: MiddlewareConfig
+): (req: NextRequest) => NextResponse<unknown>;
+```
+
+### Parameters [#parameters]
+
+All properties on `options` are optional. Any omitted option falls back to the corresponding value configured in [`withGTConfig()`](/docs/react/v12/nextjs/config) or `gt.config.json`. Options passed directly to `createNextMiddleware()` take precedence over `withGTConfig()`.
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `localeRouting` | `boolean` | `true` | Enables automatic locale-based redirects and rewrites. When `false`, middleware still detects the locale and sets the request header and cookies without changing URLs. |
+| `prefixDefaultLocale` | `boolean` | `false` | When `false`, default-locale URLs omit the prefix (`/about` rewrites internally to `/en/about`). When `true`, default-locale URLs are prefixed (`/en/about`). |
+| `enableSmartRouting` | `boolean` | `true` | Keeps automatic locale negotiation on unprefixed URLs. Set `false` to treat returning visitors' unprefixed URLs as default-locale routes. |
+| `ignoreSourceMaps` | `boolean` | `true` | Bypasses Next.js `/__nextjs_source-map` requests. |
+| `pathConfig` | `Record<string, string \| Record<string, string>>` | `{}` | Maps localized URL path aliases to shared routes. |
+| `routeOverrides` | `RouteOverrides` (`Record<string, readonly string[]>`) | `{}` | Locale-relative paths rewritten from `/{locale}/{path}` to `/{locale}/{locale}/{path}` so specific locales can render custom route implementations. |
+| `localeRoutes` | `LocaleRoutes` (`Record<string, readonly string[]>`) | `{}` | Allowlist of shared paths available for specific locales; requests for other paths in that locale fall back to `defaultLocale`. |
+
+### Returns [#returns]
+
+Returns `(req: NextRequest) => NextResponse<unknown>`, ready to export as `proxy` in `proxy.ts` (Next.js 16+) or `default` in `middleware.ts` (Next.js 13–15).
+
+<Callout type="warn">
+  In development, `createNextMiddleware()` warns if `prefixDefaultLocale` or `enableSmartRouting` differs from `withGTConfig()`. Define those options in `withGTConfig()` (or `gt.config.json`) so [`<Link>`](/docs/react/v12/nextjs/link) and [`useLocalizeHref()`](/docs/react/v12/nextjs/reference/hooks/use-localize-href) stay synchronized with middleware.
+</Callout>
+
+## Locale detection order [#detection-order]
+
+For each matching request, the middleware resolves the locale from:
+
+1. **URL pathname prefix** (for example, `/fr/pricing`)
+2. **Locale cookie** (`headersAndCookies.localeCookieName`, default `'generaltranslation.locale'`)
+3. **Referrer locale** (when navigating from a localized page)
+4. **`Accept-Language` header** (unless `ignoreBrowserLocales: true` in `withGTConfig()`)
+5. **`defaultLocale`**
+
+The middleware writes the resolved locale to `headersAndCookies.localeHeaderName` (default `'x-generaltranslation-locale'`) on the forwarded request so `getLocale()`, `<GTProvider>`, and Server Components receive it.
+
+## Examples [#examples]
+
+### Basic setup (`proxy.ts` / `middleware.ts`) [#example-basic]
+
+```ts title="proxy.ts"
+import { createNextMiddleware } from 'gt-next/middleware';
+
+export const proxy = createNextMiddleware();
+
+export const config = {
+  matcher: ['/((?!api|_next|.*\\..*).*)'],
+};
+```
+
+### Localized URL paths with `pathConfig` [#example-path-config]
+
+Map translated URL slugs to your underlying route structure in `app/[locale]/`:
+
+```ts title="proxy.ts"
+import { createNextMiddleware } from 'gt-next/middleware';
+
+export const proxy = createNextMiddleware({
+  pathConfig: {
+    '/pricing': {
+      es: '/precios',
+      fr: '/tarifs',
+    },
+    '/docs/:slug': {
+      es: '/documentacion/:slug',
+      fr: '/documentation/:slug',
+    },
+  },
+});
+
+export const config = {
+  matcher: ['/((?!api|_next|.*\\..*).*)'],
+};
+```
+
+With this configuration, `/fr/tarifs` serves `app/[locale]/pricing/page.tsx` with `locale = 'fr'`, and `/es/documentacion/intro` serves `app/[locale]/docs/[slug]/page.tsx` with `slug = 'intro'`.
+
+### Locale-specific route overrides (`routeOverrides`) [#example-route-overrides]
+
+When one locale requires a completely different page layout at `app/[locale]/ja/pricing/page.tsx` while other locales share `app/[locale]/pricing/page.tsx`:
+
+```ts title="proxy.ts"
+import { createNextMiddleware } from 'gt-next/middleware';
+
+export const proxy = createNextMiddleware({
+  routeOverrides: {
+    ja: ['/pricing'],
+  },
+});
+
+export const config = {
+  matcher: ['/((?!api|_next|.*\\..*).*)'],
+};
+```
+
+Requests to `/ja/pricing` are rewritten internally to `/ja/ja/pricing`.
+
+### Restricting routes per locale (`localeRoutes`) [#example-locale-routes]
+
+If only selected pages are translated for a locale, list their shared paths in `localeRoutes`. Requests to unlisted paths for that locale fall back to `defaultLocale`:
+
+```ts title="proxy.ts"
+import { createNextMiddleware } from 'gt-next/middleware';
+
+export const proxy = createNextMiddleware({
+  localeRoutes: {
+    de: ['/', '/pricing', '/blog/:slug'],
+  },
+});
+
+export const config = {
+  matcher: ['/((?!api|_next|.*\\..*).*)'],
+};
+```
+
+### Limiting middleware scope with `pathRegex` [#example-path-regex]
+
+Set `pathRegex` in [`withGTConfig()`](/docs/react/v12/nextjs/config) (a regex source tested against the pathname *without* the locale prefix) when only part of your app is localized. Both `createNextMiddleware()` and [`<Link>`](/docs/react/v12/nextjs/link) skip non-matching paths.
+
+## Version history [#version-history]
+
+| Version | Change |
+| --- | --- |
+| `v12` | Reads defaults for all middleware options from `withGTConfig()` / `gt.config.json`. Added development warning when `prefixDefaultLocale` or `enableSmartRouting` disagrees with `withGTConfig()`. Removed `regionCookieName` and `enableI18nCookieName` cookie handling. |

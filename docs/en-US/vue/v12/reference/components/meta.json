@@ -1,0 +1,13 @@
+{
+  "title": "Components",
+  "pages": [
+    "./t",
+    "./var",
+    "./num",
+    "./currency",
+    "./datetime",
+    "./plural",
+    "./ordinal",
+    "./select"
+  ]
+}

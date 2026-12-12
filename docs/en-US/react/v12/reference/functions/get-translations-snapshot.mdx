@@ -1,0 +1,77 @@
+---
+
+title: getTranslationsSnapshot
+description: Load a serializable translations object for a locale to pass into GTProvider during server rendering and hydration. API reference for getTranslationsSnapshot.
+related:
+  links:
+    - /docs/react/v12/reference/config
+    - /docs/react/v12/reference/functions/parse-locale
+    - /docs/react/v12/reference/functions/load-translations
+    - /docs/react/v12/reference/types/jsx-translation-options
+
+---
+
+`getTranslationsSnapshot` loads the translations for a single locale and returns a plain, JSON-serializable object keyed by locale and message hash. Pass the returned snapshot to `<GTProvider translations={translations} locale={locale}>` so server-rendered HTML and client hydration render synchronously without a loading flash.
+
+*Available in `gt-react` (across browser, server, and RSC entries), `gt-next` (client and server Pages Router; not RSC), and `gt-react-native`.*
+
+## Signature [#signature]
+
+```ts
+import { getTranslationsSnapshot } from 'gt-react';
+
+function getTranslationsSnapshot(
+  locale: string
+): Promise<Record<string, Record<string, unknown>>>;
+```
+
+### Parameters
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `locale` | `string` | Yes | The locale code to load translations for (typically returned by [`parseLocale`](/docs/react/v12/reference/functions/parse-locale)) |
+
+### Returns
+
+`Promise<TranslationsSnapshot>` — resolves to `{ [locale]: { [hash]: content } }` on success, or `{}` if loading fails.
+
+## Behavior and error handling [#behavior]
+
+- **Server and development:** Calls the initialized translation cache (`loadTranslations` or the GT CDN) for `locale` and returns `{ [locale]: catalog }`.
+- **Production browser with snapshot loader:** Loads `locale` into the global translations snapshot and returns a deep copy of `{ [locale]: catalog }` (or `{}` if unavailable).
+- **Graceful failure without poisoning hydration:** If the translation loader throws (for example, translations for `locale` have not been generated yet), `getTranslationsSnapshot` logs a diagnostic warning via `console.warn` and returns `{}` rather than `{ [locale]: {} }`. Omitting the locale key ensures `<GTProvider>` does not cache an empty catalog, so subsequent lookups can retry.
+- **Requires initialization:** Call [`initializeGT()`](/docs/react/v12/reference/config#initialize-gt) (or [`initializeGTSPA()`](/docs/react/v12/reference/config#initialize-gt-spa)) before calling `getTranslationsSnapshot()`.
+
+## Example [#example]
+
+```tsx title="src/entry-server.tsx"
+import { renderToString } from 'react-dom/server';
+import {
+  GTProvider,
+  initializeGT,
+  parseLocale,
+  getTranslationsSnapshot,
+} from 'gt-react';
+import gtConfig from '../gt.config.json';
+import { App } from './App';
+
+initializeGT({
+  ...gtConfig,
+  loadTranslations: (locale) =>
+    import(`../public/_gt/${locale}.json`).then((mod) => mod.default),
+});
+
+export async function renderRequest(request: Request) {
+  const locale = parseLocale(request);
+  const translations = await getTranslationsSnapshot(locale);
+
+  const html = renderToString(
+    <GTProvider locale={locale} translations={translations}>
+      <App />
+    </GTProvider>
+  );
+
+  // Serialize locale and translations into the HTML payload for client hydration
+  return { html, locale, translations };
+}
+```

@@ -1,0 +1,85 @@
+---
+
+title: Lottie
+description: Translate dotLottie (.lottie) animation files with the General Translation CLI. API reference for the Lottie file format.
+
+---
+
+The CLI translates text layers inside binary dotLottie (`.lottie`) animation bundles and writes each translated result as a complete `.lottie` file. Because Lottie translation runs an asynchronous layout-processing phase, it uses the split `gt stage` and `gt download` workflow.
+
+## Overview [#overview]
+
+| Topic | Description |
+| --- | --- |
+| [Configuration](#config) | Configure source and translated `.lottie` paths. |
+| [Translation workflow](#workflow) | Stage asynchronous jobs and download completed animations. |
+| [Layout processing](#layout) | Reflow and fit translated text inside animation bounds. |
+| [Expressions](#expressions) | Rejection of executable After Effects expressions. |
+| [Fonts](#fonts) | Sync custom `.ttf` / `.otf` fonts used during layout rendering. |
+| [Binary transport and large files](#binary) | Base64 upload, signed URL streaming, and CDN exclusion. |
+
+## Configuration [#config]
+
+Add a `lottie` (or `LOTTIE`) entry under [`files`](/docs/cli/v12/reference/config#files) with an `include` array containing `[locale]`:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "files": {
+    "lottie": {
+      "include": ["animations/[locale]/**/*.lottie"],
+      "exclude": ["animations/[locale]/drafts/**"]
+    }
+  }
+}
+```
+
+With this configuration, the CLI reads `.lottie` bundles under `animations/en/` (skipping `drafts/`) and saves translated bundles under `animations/es/` and `animations/fr/`.
+
+Only identity `transformationFormat` (`"LOTTIE"`) is supported. Lottie files are always excluded from CDN publishing. (See [Files](/docs/cli/v12/reference/config#files)).
+
+## Translation workflow [#workflow]
+
+Stage animations with `gt stage`, then fetch finished locales with `gt download`:
+
+```bash
+npx gt stage
+npx gt download
+```
+
+- Locales still undergoing layout processing are skipped during `gt download`. Re-run `gt download` later; entries remain tracked in `gt-lock.json` until every configured target locale is downloaded.
+- `gt translate` cannot complete an unstaged Lottie job in a single synchronous run. When `stage` is `false` and the configuration includes Lottie files, `gt translate` exits with an error instructing you to use `gt stage` and `gt download`.
+
+## Layout processing [#layout]
+
+Layout processing keeps the animation's original font sizes, reflows translated text, and adjusts nearby layers so labels fit within the composition. When a translated label still overflows, the layout pass may shorten or rephrase the text while preserving its meaning, falling back to ellipsis truncation only as a last resort.
+
+- Monospaced code tokens are not shortened or rephrased; prose comments may still be shortened to fit.
+- If layout adjustments cannot be rendered and verified, the job completes with the base translated animation instead of applying unverified edits. Review downloaded animations before shipping.
+
+## Expressions [#expressions]
+
+The CLI scans every `.json` animation inside a dotLottie ZIP archive (as well as bare Bodymovin JSON files using the `.lottie` extension) for After Effects expressions (non-empty string values at JSON key `x`). Because expressions contain executable JavaScript, any Lottie file with expressions is rejected before upload.
+
+Remove expressions or bake them into keyframes in After Effects, re-export the `.lottie` file, and run `gt stage` again.
+
+## Fonts [#fonts]
+
+When animations rely on custom fonts not installed in the layout renderer, configure top-level [`fonts`](/docs/cli/v12/reference/config#fonts):
+
+```json title="gt.config.json"
+{
+  "fonts": {
+    "include": ["public/fonts/**/*.{ttf,otf}"]
+  }
+}
+```
+
+The CLI syncs matching `.ttf` and `.otf` files before queuing Lottie jobs. Syncing fonts requires a logged-in user session or an Organization API key with `org:assets:write` — project API keys cannot upload fonts and trigger a warning while translation proceeds with fallback fonts. (See [Fonts](/docs/cli/v12/reference/config#fonts)).
+
+## Binary transport and large files [#binary]
+
+- **Upload:** Source `.lottie` files are read as raw bytes and hashed by their byte content (`versionId`), so unchanged animations are not re-uploaded. Files exceeding the inline upload limit are uploaded to storage by reference.
+- **Download:** Completed `.lottie` files are written back as binary archives. Translated bundles too large to return inline (>20MB) are streamed from a signed download URL through a temporary file before being moved into place. Do not treat downloaded `.lottie` files as UTF-8 text.
+- **Empty or unreadable files:** Empty or unreadable `.lottie` files are skipped with a warning.

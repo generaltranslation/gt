@@ -1,0 +1,71 @@
+---
+
+title: YAML
+description: Translate YAML localization and configuration files with the General Translation CLI. API reference for the YAML file format.
+
+---
+
+The CLI translates YAML files with `.yaml` or `.yml` extensions, preserving structure, comments where supported by the translation pipeline, and interpolation syntax.
+
+## Configuration [#config]
+
+Add a `yaml` (or `YAML`) entry under [`files`](/docs/cli/v12/reference/config#files) with an `include` array containing the `[locale]` placeholder:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["zh", "es", "ja"],
+  "files": {
+    "yaml": {
+      "include": ["i18n/[locale]/*.yaml"],
+      "exclude": ["i18n/[locale]/internal/**/*.yaml"]
+    }
+  }
+}
+```
+
+With this configuration, the CLI reads every `.yaml` file under `i18n/en/` (excluding `i18n/en/internal/`) and writes translations to `i18n/zh/`, `i18n/es/`, and `i18n/ja/`.
+
+Use `transform` if your source files do not include `[locale]` in their path or if translated output uses a different path layout. (See [Files](/docs/cli/v12/reference/config#files)).
+
+## Validation and schemas [#schemas]
+
+- **Validation:** Unparsable YAML files are skipped with an error unless [`options.skipFileValidation.yaml`](/docs/cli/v12/reference/config#options) is `true`. Empty YAML files are skipped with a warning.
+- **Selective translation:** Configure [`options.yamlSchema`](/docs/cli/v12/reference/config#options) to translate only specific JSONPath entries in a YAML file:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "files": {
+    "yaml": {
+      "include": ["config/[locale]/site.yaml"]
+    }
+  },
+  "options": {
+    "yamlSchema": [
+      {
+        "file": "config/en/site.yaml",
+        "include": ["$.title", "$.navigation[*].label"]
+      }
+    ]
+  }
+}
+```
+
+When a matching `yamlSchema` entry specifies `include`, the CLI extracts matching string paths into a flattened JSON payload for translation and merges translated strings back into the original YAML structure on download.
+
+## Keyed metadata [#metadata]
+
+Attach per-key instructions, character limits, or source code snippets with a companion `.metadata.yaml` or `.metadata.yml` file next to the source file (`.metadata.yaml` takes precedence if both exist):
+
+```yaml title="i18n/en/common.metadata.yaml"
+nav:
+  bank:
+    context: "Riverbank — the side of a river. NOT a financial institution."
+  save:
+    context: "Sports term — a goalkeeper preventing a goal. NOT saving data."
+    maxChars: 12
+```
+
+Companion metadata files are excluded from translation automatically when their matching source file is included, and are flattened through the same `options.yamlSchema` `include` paths when a schema is configured. (See [Keyed metadata](/docs/cli/v12/reference/keyed-metadata)).

@@ -1,0 +1,222 @@
+---
+
+title: Quickstart
+description: Translate a TypeScript Node.js server from English to Spanish with gt-node and local translation files.
+related:
+  links:
+    - /docs/node/v12/guides/configuring
+    - /docs/node/v12/guides/detecting-locale
+    - /docs/node/v12/guides/translating-strings
+    - /docs/node/v12/guides/handling-plurals-and-branching
+
+---
+
+By the end of this quickstart, your server responds to `GET /api/greeting` in English or Spanish based on each request's `Accept-Language` header, loading translations from local JSON files under `public/_gt/`.
+
+## Before you start [#before-you-start]
+
+- An existing TypeScript Node.js project with `"type": "module"` in `package.json`
+- Node.js 20 or later (`gt-node` supports Node.js 18 or later; the `gt` CLI requires Node.js 20 or later)
+- A General Translation account for running `gt translate` (or see [Translating without an account](#without-account) to generate local source files and edit translations yourself)
+
+<Callout type="warn">
+  **Upgrading from v11 inline translations?** Run `npx gt migrate` before running `gt translate` or `gt stage`. Run `npx gt migrate --local` before `gt generate` only if you manage local translation files without the General Translation platform.
+</Callout>
+
+## Quickstart [#quickstart]
+
+`gt-node` scopes a locale to each incoming request with `AsyncLocalStorage`, loads local JSON catalogs through your `loadTranslations` helper, and formats messages written as tagged templates.
+
+### 1. Install the packages
+
+Install `gt-node@samsara` as a dependency and add `gt@samsara` as a dev dependency:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install gt-node@samsara
+    npm install --save-dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn add gt-node@samsara
+    yarn add --dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun add gt-node@samsara
+    bun add --dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm add gt-node@samsara
+    pnpm add --save-dev gt@samsara
+    ```
+  </Tab>
+</Tabs>
+
+### 2. Configure your project
+
+Create `gt.config.json` at the project root (choose any codes from the [supported locales list](/docs/platform/dashboard/reference/supported-locales)):
+
+```json title="gt.config.json"
+{
+  "$schema": "./node_modules/gt-node/config-schema.json",
+  "defaultLocale": "en",
+  "locales": ["es"],
+  "files": {
+    "gt": {
+      "output": "public/_gt/[locale].json"
+    }
+  }
+}
+```
+
+### 3. Add a request-scoped server endpoint
+
+Create `src/server.ts` to initialize `gt-node` once at startup, resolve each request's locale from `Accept-Language`, and translate tagged templates inside `withGT()`:
+
+```ts title="src/server.ts"
+import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import path from 'node:path';
+import { getGT, getRequestLocale, initializeGT, withGT } from 'gt-node';
+
+async function loadTranslations(locale: string) {
+  try {
+    const filePath = path.join(process.cwd(), 'public', '_gt', `${locale}.json`);
+    return JSON.parse(await readFile(filePath, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+initializeGT({
+  defaultLocale: 'en',
+  locales: ['es'],
+  loadTranslations,
+});
+
+const server = createServer((req, res) => {
+  const url = new URL(req.url ?? '/', 'http://localhost');
+  if (url.pathname !== '/api/greeting') {
+    res.writeHead(404).end();
+    return;
+  }
+
+  const locale = getRequestLocale(req);
+  const name = url.searchParams.get('name') ?? 'Ada';
+
+  withGT(locale, async () => {
+    const t = await getGT();
+    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+    res.end(
+      JSON.stringify({
+        locale,
+        greeting: t`Welcome back, ${{ name }}!`,
+        status: t`Your workspace is ready.`,
+      })
+    );
+  }).catch(() => {
+    res.writeHead(500).end();
+  });
+});
+
+server.listen(3000, () => {
+  console.log('Listening on http://localhost:3000');
+});
+```
+
+- `initializeGT()` runs once at startup and requires `defaultLocale`. `gt-node` does not read `gt.config.json` automatically.
+- `loadTranslations` reads `public/_gt/${locale}.json`, matching `files.gt.output` in `gt.config.json`.
+- `getRequestLocale(req)` matches the `Accept-Language` header against `locales` and `defaultLocale`, and `withGT(locale, ...)` binds that locale to the async call chain for that request.
+- `getGT()` returns a `t` tagged template function; pass named variables as single-key objects such as `${{ name }}`.
+
+*Note: If you use Express, Fastify, or Hono, call `withGT(getRequestLocale(req), ...)` in your middleware or route handler and `await getGT()` inside the handler.*
+
+### 4. Generate translations
+
+Sign in and add your project ID to `.env.local`:
+
+```bash
+npx gt login
+```
+
+```bash title=".env.local"
+GT_PROJECT_ID="your-project-id"
+```
+
+Extract your tagged templates from `src/server.ts` and write Spanish translations to `public/_gt/es.json`:
+
+```bash
+npx gt translate
+```
+
+Keep `.env.local` out of version control.
+
+### 5. Run and verify
+
+Start the server with `tsx` or your existing TypeScript runner:
+
+```bash
+npx tsx src/server.ts
+```
+
+In another terminal, send an English request and a Spanish request:
+
+```bash
+curl -H "Accept-Language: en" "http://localhost:3000/api/greeting?name=Ada"
+```
+
+```json title="Output"
+{"locale":"en","greeting":"Welcome back, Ada!","status":"Your workspace is ready."}
+```
+
+```bash
+curl -H "Accept-Language: es" "http://localhost:3000/api/greeting?name=Ada"
+```
+
+```json title="Output"
+{"locale":"es","greeting":"¡Bienvenido de nuevo, Ada!","status":"Tu espacio de trabajo está listo."}
+```
+
+*Note: Exact Spanish phrasing can vary across translation runs.*
+
+## Translating without an account [#without-account]
+
+If you manage translations yourself without a General Translation account, replace `npx gt translate` in [step 4](#4-generate-translations) with:
+
+```bash
+npx gt generate
+```
+
+`gt generate` extracts your tagged templates and writes source copies into `public/_gt/en.json` and `public/_gt/es.json` — it does not translate them. Edit the Spanish values in `public/_gt/es.json` directly (keeping variable placeholders such as `["name"]` intact), then run [step 5](#5-run-and-verify) to verify both locales.
+
+## Deploying to production [#production]
+
+Choose how `public/_gt/` is updated for deployments:
+
+- **Translate during CI or hosting builds:** run `npx gt translate` before your build step, ship `public/_gt/` with your server output, and set `GT_PROJECT_ID` and a server-only `GT_API_KEY` in your CI or hosting environment.
+- **Translate locally and commit files:** run `npx gt translate` whenever copy changes and commit `public/_gt/`. Production deployments then need no build-time API key or translation request.
+
+<Callout type="warn">
+  For non-interactive CI builds without `gt login`, create a [project API key](/docs/platform/dashboard/reference/api-keys#create-project-keys) with **Files > Write**, **Translation queue > Enabled**, and **Context > Write** permissions. Keep `GT_API_KEY` strictly server-side — never commit it or expose it to clients.
+</Callout>
+
+## Troubleshooting [#troubleshooting]
+
+<Accordions>
+  <Accordion title="Responses stay in English when Accept-Language is es">
+    Confirm that `public/_gt/es.json` exists relative to the working directory where you start the server, contains translated entries from `npx gt translate`, and that `'es'` is listed in `locales` inside `initializeGT()`.
+  </Accordion>
+
+  <Accordion title="gt translate or gt validate finds no entries">
+    By default, the CLI scans `src/`, `app/`, `pages/`, and `components/`. If your server lives outside those directories, add a `"src"` array to `gt.config.json` or pass `--src` to the CLI.
+  </Accordion>
+</Accordions>

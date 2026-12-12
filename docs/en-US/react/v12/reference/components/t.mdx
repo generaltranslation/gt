@@ -1,0 +1,134 @@
+---
+title: "<T>"
+description: Translates inline JSX content while preserving elements, dynamic values, and formatting. API reference for the T component.
+---
+
+`<T>` marks JSX content for extraction and translates it at runtime for the active locale. Use `<T>` for UI copy that contains text, nested elements, dynamic values wrapped in [`<Var>`](/docs/react/v12/reference/components/var), formatted values ([`<Num>`](/docs/react/v12/reference/components/num), [`<Currency>`](/docs/react/v12/reference/components/currency), [`<DateTime>`](/docs/react/v12/reference/components/datetime), [`<RelativeTime>`](/docs/react/v12/reference/components/relative-time)), and conditional branches ([`<Plural>`](/docs/react/v12/reference/components/plural), [`<Ordinal>`](/docs/react/v12/reference/components/ordinal), [`<Select>`](/docs/react/v12/reference/components/select)).
+
+`<T>` is exported from `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native`, and works in both Client Components and React Server Components. For plain strings such as HTML attributes, placeholders, or `aria-label`, use [`useGT`](/docs/react/v12/reference/hooks/use-gt).
+
+<Callout type="info">
+**Changed in v12:** Metadata props no longer use a `$` prefix: `$id`, `$context`, `$maxChars`, and `$requiresReview` are now `id`, `context`, `maxChars`, and `requiresReview`. The `$format` prop has been removed. If you are upgrading an existing v11 inline project, run `gt migrate` before `gt translate` or `gt stage` (run `gt migrate --local` before `gt generate` only for local-only projects).
+</Callout>
+
+## Reference [#reference]
+
+| Prop | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`children`](#children) | JSX content to translate. | `ReactNode` | No | — |
+| [`id`](#id) | Optional identifier recorded for this message. | `string` | Yes | Content hash |
+| [`context`](#context) | Disambiguates identical source text and guides translators. | `string \| DerivePlaceholder` | Yes | `undefined` |
+| [`maxChars`](#maxchars) | Maximum display length for the translated text. | `number` | Yes | `undefined` |
+| [`requiresReview`](#requiresreview) | Marks the message as requiring human review before release. | `boolean` | Yes | `false` |
+
+### `children`
+
+**Type** `ReactNode` · **Required** · **Default** —
+
+The inline JSX message to translate. Static text and standard HTML/React elements are extracted as a single translatable message tree so translators see the full sentence and can reorder phrases naturally across languages. Wrap runtime values in [`<Var>`](/docs/react/v12/reference/components/var) or a formatting component.
+
+### `id`
+
+**Type** `string` · **Optional** · **Default** Content hash
+
+An optional label attached to the message. By default, GT identifies messages by hashing their source structure and metadata (`context`, `maxChars`, `requiresReview`). Changing `children` or metadata generates a new translation entry automatically.
+
+### `context`
+
+**Type** `string | DerivePlaceholder` (`DerivableText`) · **Optional** · **Default** `undefined`
+
+Additional context that separates identical source strings with different meanings (for example, `"Post"` as a verb vs. a noun) and appears alongside the message during translation. `context` is part of the message hash, so two `<T>` elements with the same `children` and different `context` values produce independent translations.
+
+Accepts a static string literal or a `derive(...)` expression when the context varies across a finite set of statically analyzable values. See [Defining context for translations](/docs/platform/dashboard/guides/defining-context-for-translations) for writing effective context notes.
+
+### `maxChars`
+
+**Type** `number` · **Optional** · **Default** `undefined`
+
+Constrains the target character length of the translated string for space-limited UI such as buttons, tabs, and badges. Also participates in the message hash.
+
+### `requiresReview`
+
+**Type** `boolean` · **Optional** · **Default** `false`
+
+Flags the message in General Translation as requiring human review before its translation is published. See [Reviewing translations](/docs/platform/dashboard/guides/reviewing-translations).
+
+## Examples [#examples]
+
+### Translating JSX with inline formatting and dynamic values
+
+```tsx title="src/OrderBanner.tsx"
+import { Currency, Num, Plural, T, Var } from 'gt-react';
+
+export function OrderBanner({
+  customerName,
+  itemCount,
+  total,
+}: {
+  customerName: string;
+  itemCount: number;
+  total: number;
+}) {
+  return (
+    <p>
+      <T>
+        Thanks, <strong><Var>{customerName}</Var></strong>! Your order of{' '}
+        <Plural n={itemCount} one="1 item">
+          <Num>{itemCount}</Num> items
+        </Plural>{' '}
+        totals <Currency currency="USD">{total}</Currency>.
+      </T>
+    </p>
+  );
+}
+// en-US: "Thanks, Alex! Your order of 3 items totals $49.99."
+// fr-FR: "Merci, Alex ! Votre commande de 3 articles s'élève à 49,99 $US."
+```
+
+### Disambiguating identical text with `context` and `maxChars`
+
+```tsx title="src/NavigationActions.tsx"
+import { T } from 'gt-react';
+
+export function NavigationActions() {
+  return (
+    <div>
+      <button type="submit">
+        <T context="verb: publish an article" maxChars={12}>
+          Post
+        </T>
+      </button>
+      <a href="/posts/42">
+        <T context="noun: a published blog article">Post</T>
+      </a>
+    </div>
+  );
+}
+// Each <T> hashes separately so translators can translate verb vs. noun differently
+```
+
+### Translating inside a Next.js Server Component
+
+In `gt-next`, `<T>` is an `async` Server Component when imported in Server Components and renders synchronously in Client Components.
+
+```tsx title="app/page.tsx"
+import { T } from 'gt-next';
+
+export default function HomePage() {
+  return (
+    <main>
+      <h1>
+        <T>Ship globally from day one</T>
+      </h1>
+    </main>
+  );
+}
+```
+
+## Behavior [#behavior]
+
+- **Formatting locale follows the rendered message:** Formatting components nested inside `<T>`—[`<Num>`](/docs/react/v12/reference/components/num), [`<Currency>`](/docs/react/v12/reference/components/currency), [`<DateTime>`](/docs/react/v12/reference/components/datetime), and [`<RelativeTime>`](/docs/react/v12/reference/components/relative-time)—format using the language the message actually renders in. If a translation is missing and `<T>` falls back to the source text in your default locale, nested formatters also format in the default locale so the sentence stays linguistically consistent.
+- **Default-locale fast path:** When the active locale does not require translation (such as the configured `defaultLocale`), `<T>` skips catalog lookups and renders `children` directly.
+- **Nesting `<T>`:** Avoid nesting `<T>` inside another `<T>`. Keep each complete sentence or self-contained UI block in one `<T>`, and wrap reusable child components that produce their own UI inside [`<Var>`](/docs/react/v12/reference/components/var).
+- **Dynamic strings inside `<T>`:** Bare JavaScript expressions (such as `{userName}`) inside `<T>` cannot be extracted statically. Wrap runtime values in [`<Var>`](/docs/react/v12/reference/components/var), wrap finite statically analyzable string unions in [`<Derive>`](/docs/react/v12/reference/components/derive), or branch explicitly with [`<Select>`](/docs/react/v12/reference/components/select).
+- **Plain-string contexts:** `<T>` returns a React element, so it cannot be passed to props that require `string` (such as `placeholder`, `title`, or `aria-label`). Use [`useGT`](/docs/react/v12/reference/hooks/use-gt) for those strings instead.

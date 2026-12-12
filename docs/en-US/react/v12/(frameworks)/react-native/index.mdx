@@ -1,0 +1,38 @@
+---
+
+title: React Native
+description: Overview of gt-react-native, its native module, Babel Intl polyfill plugin, and mobile testing support.
+related:
+  links:
+    - /docs/react/v12/react-native-quickstart
+    - /docs/react/v12/react-native/setup
+    - /docs/react/v12/react-native/plugin
+    - /docs/react/v12/react-native/testing
+
+---
+
+`gt-react-native` brings General Translation to Expo, bare React Native CLI, and React Native Web applications. It pairs React translation primitives (`<T>`, `useGT()`, `useMessages()`, and formatting components) with native device locale detection, persistent native storage, a Babel plugin for Hermes `Intl` polyfills, and a Node-safe testing entry point.
+
+## Requirements [#requirements]
+
+- React `>= 19.0.0`
+- React Native `>= 0.78.0`
+- An Expo development build (`npx expo run:ios` / `npx expo run:android`) or a bare React Native CLI build. `gt-react-native` ships native iOS and Android code (`GtReactNative`), so it cannot run in Expo Go.
+- React Native Web is supported without native linking: `gt-react-native` falls back to `navigator.languages` and `localStorage` when `Platform.OS === 'web'`.
+
+## What `gt-react-native` adds [#capabilities]
+
+| Capability | Purpose | Documentation |
+| --- | --- | --- |
+| App initialization and native store | Configures locales, translation loading, and persistent native storage (`NSUserDefaults` on iOS, `SharedPreferences` on Android, `localStorage` on web). | [`initializeGT`](/docs/react/v12/react-native/reference/initialize-gt) |
+| Self-loading provider | Loads translations on demand, renders a fallback while the initial locale loads, and switches locales in place without restarting the app. | [`<GTProvider>`](/docs/react/v12/react-native/reference/gt-provider) |
+| Native locale APIs | Reads device languages, persisted locale storage, and sorted locale metadata for native pickers. | [Native locale APIs](/docs/react/v12/react-native/reference/native-locale-apis) |
+| Babel `Intl` polyfill plugin | Injects `@formatjs` `Intl` polyfills and per-locale data into your entry file for Hermes. | [`gt-react-native/plugin`](/docs/react/v12/react-native/plugin) |
+| Node-safe testing entry point | Lets Jest and Vitest run tests in Node without importing `react-native` or native TurboModules. | [`gt-react-native/testing`](/docs/react/v12/react-native/reference/testing-entrypoint) |
+
+## Where to go next [#guides]
+
+- Start from scratch with the [React Native quickstart](/docs/react/v12/react-native-quickstart).
+- Configure Expo, Expo Router, bare React Native CLI, React Native Web, non-component translation, and release builds in the [setup guide](/docs/react/v12/react-native/setup).
+- Set up unit and component tests in Node with the [testing guide](/docs/react/v12/react-native/testing).
+- Diagnose native module linking, Babel polyfills, Metro resolution, and runtime issues in [Troubleshooting React Native](/docs/react/v12/react-native/troubleshooting).

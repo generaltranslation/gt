@@ -1,0 +1,134 @@
+---
+
+title: Handling plurals and branches
+description: How to render localized plurals, ordinals, and conditional branches with <Plural>, <Ordinal>, <Select>, and ICU strings.
+related:
+  links:
+    - /docs/svelte/v12/guides/translating-content
+    - /docs/svelte/v12/guides/formatting-variables
+    - /docs/svelte/v12/guides/translating-strings
+    - /docs/svelte/v12/guides/managing-locales
+
+---
+
+Svelte `{#if}` blocks cannot be placed inside [`<T>`](/docs/svelte/v12/reference/components/t) because conditional code breaks whole-sentence extraction and forces translators to guess grammatical agreement across languages. Use [`<Plural>`](/docs/svelte/v12/reference/components/plural), [`<Ordinal>`](/docs/svelte/v12/reference/components/ordinal), and [`<Select>`](/docs/svelte/v12/reference/components/select) inside [`<T>`](/docs/svelte/v12/reference/components/t) (or standalone), and ICU plural/select syntax inside [`useGT()`](/docs/svelte/v12/reference/functions/use-gt) strings.
+
+## Cardinal plurals with `<Plural>` [#cardinal-plurals]
+
+[`<Plural>`](/docs/svelte/v12/reference/components/plural) picks a branch for a cardinal count `n` using ICU rules: exact numeric props (`_0`, `_1`, `_2`, …) first, then CLDR cardinal categories (`zero`, `one`, `two`, `few`, `many`) for the active locale, and finally its default `children` as the `other` fallback.
+
+Use static string attributes for plain-text branches and Svelte 5 `{#snippet <branch>()}` blocks for branches containing HTML or formatting components:
+
+```svelte title="src/lib/NotificationSummary.svelte"
+<script lang="ts">
+  import { T, Plural, Num } from 'gt-svelte';
+
+  let { unread }: { unread: number } = $props();
+</script>
+
+<p>
+  <T>
+    <Plural n={unread} _0="All caught up!">
+      {#snippet one()}You have <strong>1</strong> unread notification.{/snippet}
+      You have <strong><Num value={unread} /></strong> unread notifications.
+    </Plural>
+  </T>
+</p>
+```
+
+- With `unread = 0`: `All caught up!`
+- With `unread = 1`: `You have 1 unread notification.` (with `1` wrapped in `<strong>`)
+- With `unread = 12`: `You have 12 unread notifications.`
+
+When translated into languages with additional plural forms (such as `few` and `many` in Polish or Russian, or `one` for `0` in French), translators can add or omit CLDR categories in the target catalog without changing your Svelte component.
+
+## Ordinal numbers with `<Ordinal>` [#ordinal-numbers]
+
+[`<Ordinal>`](/docs/svelte/v12/reference/components/ordinal) works like [`<Plural>`](/docs/svelte/v12/reference/components/plural) using CLDR ordinal plural rules (`1st`, `2nd`, `3rd`, `4th`):
+
+```svelte title="src/lib/FinishRank.svelte"
+<script lang="ts">
+  import { T, Ordinal, Num } from 'gt-svelte';
+
+  let { rank }: { rank: number } = $props();
+</script>
+
+<p>
+  <T>
+    Finished in
+    <Ordinal n={rank}>
+      {#snippet one()}<Num value={rank} />st{/snippet}
+      {#snippet two()}<Num value={rank} />nd{/snippet}
+      {#snippet few()}<Num value={rank} />rd{/snippet}
+      <Num value={rank} />th
+    </Ordinal>
+    place.
+  </T>
+</p>
+```
+
+Exact numeric props (`_1`, `_2`, …) take precedence over ordinal categories. For example, `_1="first"` matches `rank = 1`, while `rank = 21` still selects the `one` category in English.
+
+## Named branches with `<Select>` [#named-branches]
+
+[`<Select>`](/docs/svelte/v12/reference/components/select) matches `String(value)` against named branches — ideal for statuses, user roles, subscription tiers, or grammatical gender:
+
+```svelte title="src/lib/MemberRole.svelte"
+<script lang="ts">
+  import { T, Select, Var } from 'gt-svelte';
+
+  let {
+    name,
+    role,
+  }: { name: string; role: 'owner' | 'editor' | 'viewer' | string } = $props();
+</script>
+
+<p>
+  <T>
+    <Var name="name">{name}</Var> is
+    <Select value={role} editor="an editor" viewer="a viewer">
+      {#snippet owner()}the <strong>workspace owner</strong>{/snippet}
+      a team member
+    </Select>.
+  </T>
+</p>
+```
+
+Branches can be nested freely — for example, a [`<Plural>`](/docs/svelte/v12/reference/components/plural) inside a [`<Select>`](/docs/svelte/v12/reference/components/select) snippet — so translators receive the full combined sentence. Branch lookup uses `Object.hasOwn()`, so standard JS prototype property names like `"constructor"` or `"toString"` are safe to use as branch names.
+
+## Build-time rules inside `<T>` [#build-time-rules]
+
+[`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess) enforces four rules on [`<Plural>`](/docs/svelte/v12/reference/components/plural), [`<Ordinal>`](/docs/svelte/v12/reference/components/ordinal), and [`<Select>`](/docs/svelte/v12/reference/components/select) inside [`<T>`](/docs/svelte/v12/reference/components/t):
+
+1. **Never pass `other`.** Default `children` always represent the `other` fallback. Passing `other="..."` or `{#snippet other()}` throws a preprocessor error inside [`<T>`](/docs/svelte/v12/reference/components/t) (and is ignored standalone).
+2. **Use static string attributes or `{#snippet}` blocks.** Dynamic branch prop expressions (`one={myLabel}`) throw a preprocessor error because the CLI cannot statically extract them.
+3. **No spread props.** `{...props}` is not supported on branching components.
+4. **No `__proto__` branch.** [`<Select>`](/docs/svelte/v12/reference/components/select) rejects `__proto__` as a branch name.
+
+When an enclosing [`<T>`](/docs/svelte/v12/reference/components/t) falls back to untranslated source content, [`<Plural>`](/docs/svelte/v12/reference/components/plural) and [`<Ordinal>`](/docs/svelte/v12/reference/components/ordinal) evaluate CLDR rules in `defaultLocale` so English source text matches English grammar even if the active locale is French or Russian.
+
+## Plurals and branches in plain strings [#plurals-in-strings]
+
+For HTML attributes, `<title>` tags, or `$derived` plain strings where component markup is not allowed, use ICU MessageFormat directly in [`useGT()`](/docs/svelte/v12/reference/functions/use-gt) or [`msg()`](/docs/svelte/v12/reference/functions/msg):
+
+```svelte title="src/lib/InboxTitle.svelte"
+<script lang="ts">
+  import { useGT } from 'gt-svelte';
+
+  let { count, filter }: { count: number; filter: 'all' | 'unread' | 'starred' } = $props();
+  const t = useGT();
+
+  const title = $derived(
+    t(
+      '{filter, select, unread {{count, plural, =0 {No unread messages} one {# unread message} other {# unread messages}}} starred {{count, plural, =0 {No starred messages} one {# starred message} other {# starred messages}}} other {{count, plural, =0 {No messages} one {# message} other {# messages}}}}',
+      { filter, count }
+    )
+  );
+</script>
+
+<svelte:head>
+  <title>{title}</title>
+</svelte:head>
+```
+
+ICU strings also support `selectordinal` (for example, `'{rank, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}'`) using the same CLDR ordinal categories as [`<Ordinal>`](/docs/svelte/v12/reference/components/ordinal).

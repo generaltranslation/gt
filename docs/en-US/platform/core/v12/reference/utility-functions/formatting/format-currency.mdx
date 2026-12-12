@@ -1,0 +1,136 @@
+---
+title: formatCurrency
+description: Format monetary values with ISO 4217 currency codes and locale-aware symbols, spacing, and decimal precision. API reference for formatCurrency.
+---
+
+`formatCurrency` formats a `number` or `bigint` as a localized currency string using a cached `Intl.NumberFormat` instance configured with `style: 'currency'` and `numberingSystem: 'latn'`.
+
+## Overview [#overview]
+
+Use `formatCurrency` as a standalone function from `generaltranslation` (with host locale fallback) or `@generaltranslation/format` (with explicit `locales`), or as a method on [`GTIntl`](/docs/platform/core/v12/reference/gt-intl).
+
+```ts title="src/format-currency.ts"
+import { GTIntl, formatCurrency } from 'generaltranslation';
+
+console.log(formatCurrency(1234.56, 'USD', { locales: 'en-US' })); // "$1,234.56"
+console.log(formatCurrency(1234.56, 'EUR', { locales: 'de-DE' })); // "1.234,56 €"
+console.log(formatCurrency(1234.56, 'EUR', { locales: 'en-US' })); // "€1,234.56"
+
+const intl = new GTIntl({ defaultLocale: 'ja-JP' });
+console.log(intl.formatCurrency(1500, 'JPY')); // "￥1,500"
+```
+
+Signatures:
+
+```text title="Signature"
+// Standalone from `generaltranslation` (`locales` defaults to host locale)
+formatCurrency(
+  value: number | bigint,
+  currency: string,
+  options?: Omit<Intl.NumberFormatOptions, 'style' | 'currency'> & {
+    locales?: string | string[];
+  }
+): string
+
+// Standalone from `@generaltranslation/format` (`locales` is required)
+formatCurrency(
+  value: number | bigint,
+  currency: string,
+  options: Omit<Intl.NumberFormatOptions, 'style' | 'currency'> & {
+    locales: string | string[];
+  }
+): string
+
+// Method on `GTIntl`
+intl.formatCurrency(
+  value: number | bigint,
+  currency: string,
+  options?: Omit<Intl.NumberFormatOptions, 'style' | 'currency'> & {
+    locale?: string;
+    locales?: string | string[];
+  }
+): string
+```
+
+## How it works [#how-it-works]
+
+- **Enforced currency style.** Always sets `style: 'currency'` and `currency` from the second argument, overriding any `style` or `currency` field passed in `options`.
+- **Latin digit default.** Defaults `numberingSystem` to `'latn'` unless overridden in `options`.
+- **Currency-aware precision.** Uses CLDR default minor units for each currency (for example, `2` decimals for `USD` and `EUR`, `0` for `JPY`) unless fraction digit options are specified.
+- **Locale resolution.** Standalone `formatCurrency` in `generaltranslation` defaults `locales` to the host locale; `@generaltranslation/format` requires `locales`. On [`GTIntl`](/docs/platform/core/v12/reference/gt-intl), `options.locales` overrides the fallback list, `options.locale` overrides the instance locale, and `customMapping` aliases resolve to their canonical BCP 47 tags.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`value`](#value) | Monetary amount to format. | `number \| bigint` | No | — |
+| [`currency`](#currency) | Three-letter ISO 4217 currency code (such as `'USD'`, `'EUR'`, `'JPY'`). | `string` | No | — |
+| [`options`](#options) | Locale selection and `Intl.NumberFormatOptions` excluding `style` and `currency`. | `Omit<Intl.NumberFormatOptions, 'style' \| 'currency'> & { locales?: string \| string[]; locale?: string }` | Yes (`generaltranslation`, `GTIntl`) / No (`@generaltranslation/format`) | `{}` |
+
+### `value`
+
+**Type** `number | bigint` · **Required**
+
+The numeric monetary amount to format.
+
+### `currency`
+
+**Type** `string` · **Required**
+
+An ISO 4217 three-letter currency code (case-insensitive, such as `'USD'`, `'EUR'`, `'GBP'`, `'JPY'`).
+
+### `options`
+
+**Type** `Omit<Intl.NumberFormatOptions, 'style' | 'currency'>` with locale selection · **Optional** in `generaltranslation` and `GTIntl`; **Required** in `@generaltranslation/format`
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `locales` | BCP 47 locale tag or fallback array. Required in `@generaltranslation/format`; overrides the `GTIntl` target locale when passed. | `string \| string[]` | Yes (`generaltranslation`, `GTIntl`) / No (`@generaltranslation/format`) | Host locale (`generaltranslation`) or `GTIntl` target locale |
+| `locale` | Overrides the `GTIntl` instance locale for one call (`GTIntl` method only). | `string` | Yes | Instance `locale` or `defaultLocale` |
+| `currencyDisplay` | How to render the currency: `'symbol'` (`$`), `'narrowSymbol'` (`$`), `'code'` (`USD`), or `'name'` (`US dollars`). | `'symbol' \| 'narrowSymbol' \| 'code' \| 'name'` | Yes | `'symbol'` |
+| `currencySign` | Negative formatting style: `'standard'` (`-$10.00`) or `'accounting'` (`($10.00)`). | `'standard' \| 'accounting'` | Yes | `'standard'` |
+| `notation` | Number display form: `'standard'` or `'compact'`. | `'standard' \| 'compact'` | Yes | `'standard'` |
+| `numberingSystem` | Numeral system such as `'latn'` or `'arab'`. | `string` | Yes | `'latn'` |
+| `minimumFractionDigits` | Minimum fractional digits. | `number` | Yes | Currency default |
+| `maximumFractionDigits` | Maximum fractional digits. | `number` | Yes | Currency default |
+| `useGrouping` | Controls thousands/grouping separators. | `boolean \| 'always' \| 'auto' \| 'min2'` | Yes | `'auto'` |
+
+All additional options from [`Intl.NumberFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/NumberFormat/NumberFormat#options) (except `style` and `currency`) are passed through.
+
+## Returns and errors [#returns]
+
+Returns a formatted currency `string`. Throws a `RangeError` if `currency` is not a well-formed three-letter ISO 4217 code or if an `Intl.NumberFormat` option is invalid.
+
+<Callout type="info">
+  **Changed in v12:** The instance method moved from `GT.formatCurrency` to [`GTIntl.formatCurrency`](/docs/platform/core/v12/reference/gt-intl). Standalone `formatCurrency` remains exported from both `generaltranslation` and `@generaltranslation/format`.
+</Callout>
+
+## Examples [#examples]
+
+```ts title="src/currency-examples.ts"
+import { formatCurrency } from 'generaltranslation';
+
+// Accounting format for negative amounts
+console.log(
+  formatCurrency(-42.5, 'USD', {
+    locales: 'en-US',
+    currencySign: 'accounting',
+  })
+); // "($42.50)"
+
+// Full localized currency name
+console.log(
+  formatCurrency(25, 'EUR', {
+    locales: 'fr-FR',
+    currencyDisplay: 'name',
+  })
+); // "25,00 euros"
+
+// Compact currency display
+console.log(
+  formatCurrency(1_500_000, 'USD', {
+    locales: 'en-US',
+    notation: 'compact',
+  })
+); // "$1.5M"
+```

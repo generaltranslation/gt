@@ -1,0 +1,130 @@
+---
+title: formatListToParts
+description: Format arrays of arbitrary items into alternating original items and localized connector strings. API reference for formatListToParts.
+---
+
+`formatListToParts` formats an array of arbitrary values `T` into `Array<T | string>`, preserving each original item reference while inserting localized separators and connectors produced by `Intl.ListFormat`.
+
+*To produce a flat string from string or number items, use [`formatList`](/docs/platform/core/v12/reference/utility-functions/formatting/format-list).*
+
+## Overview [#overview]
+
+Use `formatListToParts` as a standalone function from `generaltranslation` (with host locale fallback) or `@generaltranslation/format` (with explicit `locales`), or as a method on [`GTIntl`](/docs/platform/core/v12/reference/gt-intl).
+
+```ts title="src/format-list-to-parts.ts"
+import { GTIntl, formatListToParts } from 'generaltranslation';
+
+const links = [
+  { href: '/docs', label: 'Docs' },
+  { href: '/api', label: 'API' },
+  { href: '/cli', label: 'CLI' },
+];
+
+console.log(formatListToParts(links, { locales: 'en-US' }));
+// [
+//   { href: '/docs', label: 'Docs' },
+//   ', ',
+//   { href: '/api', label: 'API' },
+//   ', and ',
+//   { href: '/cli', label: 'CLI' }
+// ]
+
+const intl = new GTIntl({ defaultLocale: 'es' });
+console.log(intl.formatListToParts(['Ana', 'Isabel']));
+// ['Ana', ' e ', 'Isabel']
+```
+
+Signatures:
+
+```text title="Signature"
+// Standalone from `generaltranslation` (`locales` defaults to host locale)
+formatListToParts<T>(
+  array: Array<T>,
+  options?: Intl.ListFormatOptions & { locales?: string | string[] }
+): Array<T | string>
+
+// Standalone from `@generaltranslation/format` (`locales` is required)
+formatListToParts<T>(
+  array: Array<T>,
+  options: Intl.ListFormatOptions & { locales: string | string[] }
+): Array<T | string>
+
+// Method on `GTIntl`
+intl.formatListToParts<T>(
+  array: Array<T>,
+  options?: Intl.ListFormatOptions & {
+    locale?: string;
+    locales?: string | string[];
+  }
+): Array<T | string>
+```
+
+## How it works [#how-it-works]
+
+- **Preserves original elements.** Replaces each `'element'` token from `Intl.ListFormat.prototype.formatToParts` with the corresponding input item `array[i]` by reference, while returning `'literal'` separator tokens as plain strings.
+- **Phonetic connector awareness.** Passes string and number items directly to `Intl.ListFormat` so context-sensitive connectors stay accurate (for example, Spanish `"y"` turns into `"e"` before `"Isabel"`). Non-string/non-number items or empty strings use a non-empty placeholder (`'1'`) during formatting so `Intl.ListFormat` always emits one element part per input item.
+- **Defaults.** Sets `type: 'conjunction'` and `style: 'long'` unless overridden in `options`.
+- **Empty and single-item arrays.** Returns `[]` for `[]` and `[item]` for a single-element array.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`array`](#array) | Items of any type `T` to interleave with localized list connectors. | `Array<T>` | No | — |
+| [`options`](#options) | Locale selection and `Intl.ListFormatOptions`. | `Intl.ListFormatOptions & { locales?: string \| string[]; locale?: string }` | Yes (`generaltranslation`, `GTIntl`) / No (`@generaltranslation/format`) | `{}` |
+
+### `array`
+
+**Type** `Array<T>` · **Required**
+
+An array of any item type (objects, numbers, strings, or UI elements). Each item is returned unmodified in its formatted position.
+
+### `options`
+
+**Type** `Intl.ListFormatOptions` with locale selection · **Optional** in `generaltranslation` and `GTIntl`; **Required** in `@generaltranslation/format`
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `locales` | BCP 47 locale tag or fallback array. Required in `@generaltranslation/format`; overrides the `GTIntl` target locale when passed. | `string \| string[]` | Yes (`generaltranslation`, `GTIntl`) / No (`@generaltranslation/format`) | Host locale (`generaltranslation`) or `GTIntl` target locale |
+| `locale` | Overrides the `GTIntl` instance locale for one call (`GTIntl` method only). | `string` | Yes | Instance `locale` or `defaultLocale` |
+| `type` | Semantic list grouping: `'conjunction'`, `'disjunction'`, or `'unit'`. | `'conjunction' \| 'disjunction' \| 'unit'` | Yes | `'conjunction'` |
+| `style` | Connector length: `'long'`, `'short'`, or `'narrow'`. | `'long' \| 'short' \| 'narrow'` | Yes | `'long'` |
+
+All options supported by [`Intl.ListFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/ListFormat/ListFormat#options) are passed through.
+
+## Returns and errors [#returns]
+
+Returns `Array<T | string>` containing the original elements interleaved with localized connector strings. Throws a `RangeError` if an `Intl.ListFormat` option value is invalid.
+
+<Callout type="info">
+  **Changed in v12:** The instance method moved from `GT.formatListToParts` to [`GTIntl.formatListToParts`](/docs/platform/core/v12/reference/gt-intl). Standalone `formatListToParts` remains exported from both `generaltranslation` and `@generaltranslation/format`.
+</Callout>
+
+## Examples [#examples]
+
+```ts title="src/list-parts-examples.ts"
+import { formatListToParts } from 'generaltranslation';
+
+// Build HTML links with localized disjunction connectors
+const authors = [
+  { name: 'Ada', url: '/ada' },
+  { name: 'Grace', url: '/grace' },
+  { name: 'Alan', url: '/alan' },
+];
+
+const parts = formatListToParts(authors, {
+  locales: 'en-US',
+  type: 'disjunction',
+});
+
+const html = parts
+  .map((part) =>
+    typeof part === 'string'
+      ? part
+      : `<a href="${part.url}">${part.name}</a>`
+  )
+  .join('');
+
+console.log(html);
+// '<a href="/ada">Ada</a>, <a href="/grace">Grace</a>, or <a href="/alan">Alan</a>'
+```

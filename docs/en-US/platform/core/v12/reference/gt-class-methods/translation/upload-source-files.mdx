@@ -1,0 +1,132 @@
+---
+
+title: uploadSourceFiles
+description: Upload source files to a project in automatic batches with transparent presigned uploads for large files. API reference for uploadSourceFiles.
+
+---
+
+Uploads source files to a project and returns per-file references (`branchId`, `fileId`, `versionId`) used by [`generateProjectContext`](/docs/platform/core/v12/reference/gt-class-methods/translation/generate-project-context), [`translateFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-files), [`setTag`](/docs/platform/core/v12/reference/gt-class-methods/translation/set-tag), and file query methods. Available on [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle).
+
+<Callout type="info">
+  **Changed in v12:** `uploadSourceFiles()` now returns a `BatchWriteResponse` (`{ summary, results }`) instead of `{ uploadedFiles }`, `options` is optional, and `sourceLocale` no longer mutates the project's default locale (use [`syncDefaultLocale`](/docs/platform/core/v12/reference/gt-class-methods/project/project-management#sync-default-locale) or [`update`](/docs/platform/core/v12/reference/gt-class-methods/project/project-management#update)). Files over 4 MB are staged automatically through presigned uploads.
+</Callout>
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`files`](#parameters) | Source files to upload, each wrapped under `{ source }`. | `{ source: FileUpload }[]` | No | — |
+| [`options`](#parameters) | Default `sourceLocale` for the request and optional `timeout` in milliseconds. | `{ sourceLocale?: string; timeout?: number }` | Yes | `{}` |
+
+## Overview [#overview]
+
+Call `uploadSourceFiles()` with an API key that holds **Files > Write** (`project:files:write`).
+
+```text title="Signature"
+uploadSourceFiles(
+  files: { source: FileUpload }[],
+  options?: { sourceLocale?: string; timeout?: number }
+): Promise<BatchWriteResponse<UploadSourceFilesResponse>>
+```
+
+## How it works [#how-it-works]
+
+- **Text vs. binary encoding.** Pass UTF-8 text as a regular string for text formats (`JSON`, `YAML`, `MD`, `MDX`, `SVG`, `HTML`, `PO`, `POT`, `DOT_STRINGS`, and others); the client base64-encodes it automatically when sent inline. For binary formats, pass `content` already base64-encoded. Check formats programmatically with `isBinaryFileFormat(fileFormat)` exported from `generaltranslation`, which returns `true` for the 13 binary formats: `LOTTIE`, `PNG`, `JPEG`, `MP4`, `WEBP`, `TIFF`, `BMP`, `AVIF`, `HEIC`, `GIF`, `MP3`, `WEBM`, and `PDF`.
+- **Automatic batching and presigned uploads.** Files are sent sequentially (`parallel: false`) in batches of up to 100 files. Each request holds up to 4 MB inline; any file (together with its `formatMetadata`) that does not fit in the remaining request budget is SHA-256 hashed, staged via presigned `PUT` URLs (up to 4 concurrent `PUT` requests, skipping bytes the project already stores), and sent by reference. Each request names at most 150 MB of staged uploads.
+- **Per-file and default source locales.** Each file carries its own `locale`. `options.sourceLocale` defaults to `localeConfig.defaultLocale`, then to the project's stored default locale; uploading never modifies the project's default locale.
+- **Branch inheritance.** Omitting `branchId` uploads to the project's default branch. Setting `checkedOutBranchId` continues a new file on the target branch from the checked-out branch's version and reuses its translations; setting `incomingBranchId` links merged branch translations. If either referenced branch does not exist, that file fails with `code: 'branch_not_found'`.
+- **Partial failures.** Each file can succeed or fail independently. If some batches succeed and another fails, items in the failed batch appear in `results` with `status: 'failed'`. An error is thrown only when every batch fails. Always check `summary.failed` and each item's `status`.
+
+## Parameters [#parameters]
+
+### `files`
+
+**Type** `{ source: FileUpload }[]` · **Required**
+
+Each entry wraps a `FileUpload` under a `source` key. Within one batch, each `(branchId, fileId)` pair may appear once.
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `content` | UTF-8 text content, or base64-encoded bytes for binary formats (`isBinaryFileFormat`). | `string` | No | — |
+| `fileName` | File path or name (used to derive `fileId` when `fileId` is omitted). | `string` | No | — |
+| `fileFormat` | One of the 32 supported `FileFormat` values (`JSON`, `YAML`, `MD`, `MDX`, `HTML`, `SVG`, `LOTTIE`, `PNG`, `PDF`, and others). | `FileFormat` | No | — |
+| `locale` | Source locale of this file's content. | `string` | No | — |
+| `dataFormat` | Format of translatable content inside the file: `'STRING'`, `'ICU'`, `'I18NEXT'`, or `'JSX'`. | `FileDataFormat` | Yes | — |
+| `fileId` | Custom file identifier, max 64 characters. Longer IDs fail the item with `invalid_request`. | `string` | Yes | SHA-256 of `fileName` |
+| `versionId` | Custom version identifier, max 255 characters. | `string` | Yes | Content hash |
+| `branchId` | Target branch ID. | `string` | Yes | Project default branch |
+| `checkedOutBranchId` | Branch this branch was created from, for translation reuse. | `string` | Yes | — |
+| `incomingBranchId` | Branch merged into this branch, for translation reuse. | `string` | Yes | — |
+| `metadata` | File version metadata (`{ previewUrl?: string \| null }`). | `{ previewUrl?: string \| null }` | Yes | — |
+| `formatMetadata` | Format-specific JSON metadata stored alongside the source file. | `Record<string, unknown>` | Yes | — |
+
+### `options`
+
+**Type** `{ sourceLocale?: string; timeout?: number }` · **Optional** · **Default** `{}`
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `sourceLocale` | Request-level default source locale; each file's `locale` takes precedence. | `string` | Yes | `localeConfig.defaultLocale`, then project default |
+| `timeout` | Per-request timeout in milliseconds (also bounds presigned `PUT` requests). | `number` | Yes | `60000` |
+
+## Returns [#returns]
+
+**Type** `Promise<BatchWriteResponse<UploadSourceFilesResponse>>`
+
+Returns `{ summary: { total, succeeded, failed }, results }` in request order:
+
+- **Succeeded item:** `{ branchId, fileId, versionId, fileName, fileFormat, dataFormat?, status: 'succeeded' }`
+- **Failed item:** `{ branchId, fileId, versionId, fileName, fileFormat, dataFormat?, status: 'failed', error, code? }` (item codes include `'invalid_request'`, `'file_too_large'`, `'branch_not_found'`, and `'internal_error'`).
+
+## Examples [#examples]
+
+```ts title="src/upload-sources.ts"
+import fs from 'node:fs';
+import {
+  GeneralTranslation,
+  isBinaryFileFormat,
+  type FileUpload,
+} from 'generaltranslation';
+
+const project = new GeneralTranslation({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+  localeConfig: { defaultLocale: 'en' },
+});
+
+const jsonSource: FileUpload = {
+  fileName: 'locales/en/common.json',
+  fileFormat: 'JSON',
+  locale: 'en',
+  content: fs.readFileSync('locales/en/common.json', 'utf8'),
+};
+
+const format = 'LOTTIE' as const;
+const lottieSource: FileUpload = {
+  fileName: 'animations/hero.lottie',
+  fileFormat: format,
+  locale: 'en',
+  content: isBinaryFileFormat(format)
+    ? fs.readFileSync('animations/hero.lottie').toString('base64')
+    : fs.readFileSync('animations/hero.lottie', 'utf8'),
+};
+
+const response = await project.uploadSourceFiles([
+  { source: jsonSource },
+  { source: lottieSource },
+]);
+
+if (response.summary.failed > 0) {
+  for (const item of response.results) {
+    if (item.status === 'failed') {
+      console.error(`Failed ${item.fileName} (${item.code}): ${item.error}`);
+    }
+  }
+}
+
+const uploaded = response.results.filter((item) => item.status === 'succeeded');
+console.log(`Uploaded ${uploaded.length} file(s):`, uploaded.map((f) => f.fileId));
+```
+
+## Other notes [#other-notes]
+
+- Passing an empty array `[]` sends no HTTP request and returns `{ summary: { total: 0, succeeded: 0, failed: 0 }, results: [] }`.
+- To upload existing translated files for these sources, use [`uploadTranslations`](/docs/platform/core/v12/reference/gt-class-methods/translation/upload-translations). To request format conversion during translation (such as `POT` to `PO`), set `transformFormat` on [`translateFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-files).

@@ -1,0 +1,8 @@
+{
+  "title": "Svelte",
+  "root": true,
+  "description": "gt-svelte",
+  "pages": [
+    "./v12"
+  ]
+}

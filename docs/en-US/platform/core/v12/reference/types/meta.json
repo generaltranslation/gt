@@ -1,0 +1,22 @@
+{
+  "title": "Types",
+  "pages": [
+    "./client-config",
+    "./gt-config",
+    "./content",
+    "./data-format",
+    "./file-format",
+    "./custom-mapping",
+    "./locale-properties",
+    "./cutoff-format-options",
+    "./entry-metadata",
+    "./translation-config",
+    "./translate-many-entry",
+    "./translation-result",
+    "./translate-many-result",
+    "./jsx-children",
+    "./jsx-element",
+    "./variable",
+    "./file-workflows"
+  ]
+}

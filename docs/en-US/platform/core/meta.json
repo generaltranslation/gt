@@ -2,6 +2,7 @@
   "title": "Core",
   "description": "Use the General Translation Core library when you need lower-level control, and translate your first string.",
   "pages": [
-    "./v11"
+    "./v11",
+    "./v12"
   ]
 }

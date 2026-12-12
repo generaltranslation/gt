@@ -1,0 +1,11 @@
+{
+  "title": "Types",
+  "pages": [
+    "./gt-svelte-config",
+    "./gt-translations-data",
+    "./gt-function-type",
+    "./m-function-type",
+    "./gt-translation-options",
+    "./locale-properties"
+  ]
+}

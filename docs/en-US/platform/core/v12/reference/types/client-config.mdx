@@ -1,0 +1,167 @@
+---
+
+title: Client configuration types
+description: Project, account, and locale configuration types for initializing General Translation clients. API reference for GTProjectConfig, GTAccountConfig, GTCredentials, LocaleConfig, LocaleMatcher, and ResolvedLocaleConfig.
+related:
+  links:
+    - /docs/platform/core/v12/quickstart
+    - /docs/platform/core/v12/reference/api-client
+    - /docs/platform/core/v12/reference/types/gt-config
+    - /docs/platform/core/v12/reference/types/custom-mapping
+
+---
+
+Initialize `GeneralTranslation`, `GTRuntime`, and `GTIntl` with typed credentials, project scope, and locale configuration.
+
+Import `GTProjectConfig` and `GTCredentials` from `generaltranslation/runtime`, `GTAccountConfig` and `LocaleConfig` from `generaltranslation`, and `LocaleMatcher` or `ResolvedLocaleConfig` from `@generaltranslation/format`.
+
+| Type | Export owner | Summary |
+| --- | --- | --- |
+| [`GTCredentials`](#gt-credentials) | `generaltranslation/runtime` | API key authentication passed to client constructors. |
+| [`GTProjectConfig`](#gt-project-config) | `generaltranslation/runtime` | Constructor options for project-scoped `GeneralTranslation` and `GTRuntime`. |
+| [`GTAccountConfig`](#gt-account-config) | `generaltranslation` | Constructor options for account-scoped `GeneralTranslation`. |
+| [`LocaleConfig`](#locale-config) | `generaltranslation` and `@generaltranslation/format` | Default locale, supported locales, custom mappings, time zone, and matching algorithm. |
+| [`LocaleMatcher`](#locale-matcher) | `@generaltranslation/format` | Locale negotiation algorithm union (`'lookup' \| 'best fit'`). |
+| [`ResolvedLocaleConfig`](#resolved-locale-config) | `@generaltranslation/format` | Resolved locale configuration passed to `GTIntl`. |
+
+## `GTCredentials` [#gt-credentials]
+
+**Exported from** `generaltranslation/runtime`
+
+Authentication credentials passed to `GeneralTranslation` and `GTRuntime`.
+
+```ts title="credentials.ts"
+import type { GTCredentials } from 'generaltranslation/runtime';
+
+const credentials: GTCredentials = {
+  apiKey: process.env.GT_API_KEY!,
+};
+```
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `apiKey` | Project API key (`gtx-api-...`) or organization API key. | `string` | No | — |
+
+## `GTProjectConfig` [#gt-project-config]
+
+**Exported from** `generaltranslation/runtime`
+
+Constructor configuration for `new GeneralTranslation(config)` (project-scoped) and `new GTRuntime(config)`. Passing an empty or whitespace-only `projectId` throws an `Error`.
+
+```ts title="project-config.ts"
+import { GeneralTranslation } from 'generaltranslation';
+import type { GTProjectConfig } from 'generaltranslation/runtime';
+
+const config: GTProjectConfig = {
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+  localeConfig: {
+    defaultLocale: 'en-US',
+    locales: ['en-US', 'es', 'fr'],
+  },
+};
+
+const gt = new GeneralTranslation(config);
+```
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `apiKey` | Project or organization API key with access to `projectId`. | `string` | No | — |
+| `projectId` | Target General Translation project ID. Must be non-empty. | `string` | No | — |
+| `localeConfig` | Default locale, approved locales, custom mappings, time zone, and locale matcher. | [`LocaleConfig`](#locale-config) | Yes | — |
+| `baseUrl` | Base URL override for the General Translation API. | `string` | Yes | Production API URL |
+
+## `GTAccountConfig` [#gt-account-config]
+
+**Exported from** `generaltranslation`
+
+Constructor configuration for an account-scoped `new GeneralTranslation(config)` instance. Account-scoped clients list organizations and projects and return scoped handles via `project(projectId)` and `org(orgId)`.
+
+Passing a project API key (`gtx-api-...`) to an account-scoped constructor throws an `Error`, because project keys are bound to a single project and require `projectId`.
+
+```ts title="account-config.ts"
+import { GeneralTranslation, type GTAccountConfig } from 'generaltranslation';
+
+const config: GTAccountConfig = {
+  apiKey: process.env.GT_ORG_API_KEY!,
+  localeConfig: {
+    defaultLocale: 'en',
+  },
+};
+
+const account = new GeneralTranslation(config);
+```
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `apiKey` | Organization API key for account-level access. | `string` | No | — |
+| `projectId` | Disallowed on account-scoped configuration (`never`). Omit to create an account client. | `never` | Yes | — |
+| `localeConfig` | Default locale configuration inherited by scoped project handles. | [`LocaleConfig`](#locale-config) | Yes | — |
+| `baseUrl` | Base URL override for the General Translation API. | `string` | Yes | Production API URL |
+
+## `LocaleConfig` [#locale-config]
+
+**Exported from** `generaltranslation` and `@generaltranslation/format`
+
+Plain locale configuration shared by `GeneralTranslation`, `GTRuntime`, and `GTIntl`. Instances snapshot and freeze the object at construction time so later mutations do not affect an active client.
+
+```ts title="locale-config.ts"
+import type { LocaleConfig } from 'generaltranslation';
+
+const localeConfig: LocaleConfig = {
+  defaultLocale: 'en-US',
+  locales: ['en-US', 'fr-FR', 'zh-Hans'],
+  customMapping: {
+    cn: { code: 'zh-Hans', name: 'Simplified Chinese' },
+  },
+  timeZone: 'America/New_York',
+  localeMatcher: 'best fit',
+};
+```
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `defaultLocale` | Default and fallback BCP 47 locale tag or custom alias. | `string` | Yes | — |
+| `locales` | Approved locales the application supports. Omitting this field places no restriction on allowed locales. | `readonly string[]` | Yes | — |
+| `customMapping` | Custom locale aliases and display property overrides. (See [`CustomMapping`](/docs/platform/core/v12/reference/types/custom-mapping)). | [`CustomMapping`](/docs/platform/core/v12/reference/types/custom-mapping) | Yes | — |
+| `timeZone` | IANA time zone (such as `'America/New_York'` or `'UTC'`) used when formatting dates and times without an explicit time zone. | `string` | Yes | Host time zone |
+| `localeMatcher` | Locale negotiation algorithm used when matching requested locales against `locales`. | [`LocaleMatcher`](#locale-matcher) | Yes | `'best fit'` |
+
+## `LocaleMatcher` [#locale-matcher]
+
+**Exported from** `@generaltranslation/format`
+
+ECMA-402 locale matching algorithm accepted by `LocaleConfig` and `GTConfig`.
+
+```ts title="locale-matcher.ts"
+import type { LocaleMatcher } from '@generaltranslation/format';
+
+const matcher: LocaleMatcher = 'best fit';
+```
+
+| Value | Description |
+| --- | --- |
+| `'best fit'` | Runs RFC 4647 Lookup within each requested language, then accepts a configured locale with the same language and script. |
+| `'lookup'` | Strict RFC 4647 Lookup matching only. |
+
+## `ResolvedLocaleConfig` [#resolved-locale-config]
+
+**Exported from** `@generaltranslation/format`
+
+A [`LocaleConfig`](#locale-config) whose `defaultLocale`, `timeZone`, and `localeMatcher` fields are resolved to concrete strings. `GTIntl` takes `ResolvedLocaleConfig` because `@generaltranslation/format` applies no hidden defaults of its own; `locales` remains optional so omitting it still allows any locale.
+
+```ts title="resolved-locale-config.ts"
+import type { ResolvedLocaleConfig } from '@generaltranslation/format';
+
+const resolved: ResolvedLocaleConfig = {
+  defaultLocale: 'en-US',
+  locales: ['en-US', 'es', 'ja'],
+  timeZone: 'UTC',
+  localeMatcher: 'best fit',
+};
+```
+
+```ts title="definition.d.ts"
+type ResolvedLocaleConfig = LocaleConfig &
+  Required<Pick<LocaleConfig, 'defaultLocale' | 'timeZone' | 'localeMatcher'>>;
+```

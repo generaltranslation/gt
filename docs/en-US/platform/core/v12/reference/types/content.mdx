@@ -1,0 +1,125 @@
+---
+
+title: Content types
+description: Union and mapped types representing translatable content across all General Translation data formats. API reference for Content, ContentByFormat, ContentFor, StringContent, and StringFormat.
+related:
+  links:
+    - /docs/platform/core/v12/reference/types/data-format
+    - /docs/platform/core/v12/reference/types/jsx-children
+    - /docs/platform/core/v12/reference/types/translate-many-entry
+    - /docs/platform/core/v12/reference/types/translation-result
+
+---
+
+Represent translatable source and translated content across every supported [`DataFormat`](/docs/platform/core/v12/reference/types/data-format).
+
+All five types are owned by `@generaltranslation/format` and re-exported from `generaltranslation`. Because a value alone does not always identify its format — `'ICU'`, `'I18NEXT'`, and `'STRING'` are all `string`, and an array of strings is valid as both `JsxChildren` and a `MessageTree` — pair `Content` with its [`DataFormat`](/docs/platform/core/v12/reference/types/data-format) wherever format semantics matter.
+
+| Type | Definition | Summary |
+| --- | --- | --- |
+| [`Content`](#content) | `ContentFor<DataFormat>` | Content in any data format stored in translation catalogs. |
+| [`ContentByFormat`](#content-by-format) | Mapped record from each `DataFormat` to its value type | Exact correspondence between format names and runtime value shapes. |
+| [`ContentFor<F>`](#content-for) | `ContentByFormat[F]` | Content type narrowed to a specific `DataFormat` union member `F`. |
+| [`StringFormat`](#string-format) | `'ICU' \| 'I18NEXT' \| 'STRING'` | Subset of `DataFormat` whose content is represented as a `string`. |
+| [`StringContent`](#string-content) | `ContentFor<StringFormat>` (`string`) | Content narrowed to string-based data formats. |
+
+## `Content` [#content]
+
+**Exported from** `generaltranslation` and `@generaltranslation/format`
+
+Union of every content shape that translation catalogs store and translation APIs accept or return.
+
+```ts title="content.ts"
+import type { Content } from 'generaltranslation';
+
+const plain: Content = 'Welcome back';
+const icu: Content = '{count, plural, one {# item} other {# items}}';
+const jsx: Content = [
+  'Hello ',
+  { t: 'strong', i: 1, c: { i: 1, v: 'v', k: 'name' } },
+];
+```
+
+`Content` expands to `string | JsxChildren | MessageTree`:
+
+- `string` for `'STRING'`, `'ICU'`, and `'I18NEXT'` messages.
+- [`JsxChildren`](/docs/platform/core/v12/reference/types/jsx-children) (`boolean | null | JsxChild | JsxChild[]`) for `'JSX'` rich content.
+- `MessageTree` (from `@generaltranslation/icu`) for `'MESSAGE_TREE'` parsed ICU message trees.
+
+## `ContentByFormat` [#content-by-format]
+
+**Exported from** `generaltranslation` and `@generaltranslation/format`
+
+Mapping from each [`DataFormat`](/docs/platform/core/v12/reference/types/data-format) literal to its corresponding TypeScript content type.
+
+```ts title="content-by-format.d.ts"
+import type { MessageTree } from '@generaltranslation/icu';
+import type { JsxChildren } from 'generaltranslation';
+
+type ContentByFormat = {
+  JSX: JsxChildren;
+  ICU: string;
+  I18NEXT: string;
+  STRING: string;
+  MESSAGE_TREE: MessageTree;
+};
+```
+
+| Format key | Value type | Typical use |
+| --- | --- | --- |
+| `JSX` | [`JsxChildren`](/docs/platform/core/v12/reference/types/jsx-children) | Serialized `<T>` component trees with nested elements, branches, and variables. |
+| `ICU` | `string` | Raw ICU MessageFormat strings. |
+| `I18NEXT` | `string` | Raw i18next message strings. |
+| `STRING` | `string` | Plain text strings, or Markdown/MDX documents paired with `fileFormat`. |
+| `MESSAGE_TREE` | `MessageTree` | Parsed ICU message trees used by `t` tagged templates and v12 catalogs. |
+
+## `ContentFor<F>` [#content-for]
+
+**Exported from** `generaltranslation` and `@generaltranslation/format`
+
+Indexed lookup type that resolves the exact content type for a [`DataFormat`](/docs/platform/core/v12/reference/types/data-format) type parameter `F`.
+
+```ts title="content-for.ts"
+import type { ContentFor, DataFormat } from 'generaltranslation';
+
+interface CatalogRecord<F extends DataFormat> {
+  dataFormat: F;
+  source: ContentFor<F>;
+}
+
+const icuRecord: CatalogRecord<'ICU'> = {
+  dataFormat: 'ICU',
+  source: 'Hello, {name}!',
+};
+
+const jsxRecord: CatalogRecord<'JSX'> = {
+  dataFormat: 'JSX',
+  source: ['Click ', { t: 'a', i: 1, c: 'here' }],
+};
+```
+
+## `StringFormat` [#string-format]
+
+**Exported from** `generaltranslation` and `@generaltranslation/format`
+
+Subset of [`DataFormat`](/docs/platform/core/v12/reference/types/data-format) whose serialized content is always a `string`.
+
+```ts title="string-format.ts"
+import type { StringFormat } from 'generaltranslation';
+
+const formats: readonly StringFormat[] = ['ICU', 'I18NEXT', 'STRING'];
+```
+
+## `StringContent` [#string-content]
+
+**Exported from** `generaltranslation` and `@generaltranslation/format`
+
+Alias for `ContentFor<StringFormat>`, which resolves to `string`. Use it when a helper accepts only string-serialized formats (`'ICU'`, `'I18NEXT'`, or `'STRING'`) and rejects `'JSX'` and `'MESSAGE_TREE'`.
+
+```ts title="string-content.ts"
+import type { StringContent, StringFormat } from 'generaltranslation';
+
+function prepareMessage(format: StringFormat, content: StringContent): string {
+  return `[${format}] ${content}`;
+}
+```

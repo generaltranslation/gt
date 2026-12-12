@@ -1,0 +1,11 @@
+{
+  "title": "React Native",
+  "pages": [
+    "./index",
+    "./setup",
+    "./testing",
+    "./troubleshooting",
+    "./plugin",
+    "./reference"
+  ]
+}
