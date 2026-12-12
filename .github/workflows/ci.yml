@@ -317,12 +317,14 @@ jobs:
         run: |
           out="$RUNNER_TEMP/size"
           mkdir -p "$out"
-          cp scripts/size-report.mjs scripts/ci-build-js.sh "$out/"
-          bash "$out/ci-build-js.sh"
+          export TURBO_CACHE_DIR="$out/turbo"
+          bash scripts/ci-build-js.sh
           pnpm exec size-limit --json > "$out/head.json" || echo "$?" > "$out/head-exit-code"
-          git checkout --force --detach "$CHANGE_BASE"
+          # The runner reloads the local setup action from the original checkout during cleanup.
+          git worktree add --detach "$out/base" "$CHANGE_BASE"
+          cd "$out/base"
           pnpm install --frozen-lockfile
-          bash "$out/ci-build-js.sh"
+          bash "$GITHUB_WORKSPACE/scripts/ci-build-js.sh"
           pnpm exec size-limit --json > "$out/base.json" || true
 
       - name: Compare bundle sizes
@@ -334,7 +336,7 @@ jobs:
           out="$RUNNER_TEMP/size"
           mkdir -p "$out"
           status=0
-          node "$out/size-report.mjs" "$out/base.json" "$out/head.json" "$out/report.md" || status=$?
+          node scripts/size-report.mjs "$out/base.json" "$out/head.json" "$out/report.md" || status=$?
           if [ ! -f "$out/report.md" ]; then
             printf '## size-limit report 📦\n\nThe bundle sizes could not be compared; see the [job log](%s).\n' "$RUN_URL" > "$out/report.md"
           fi
