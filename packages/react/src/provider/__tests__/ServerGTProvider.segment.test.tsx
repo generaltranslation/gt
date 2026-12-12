@@ -153,13 +153,16 @@ describe('a hydrated provider', () => {
     await act(async () => root.unmount());
   });
 
-  it('renders a translation it requests at runtime from the shared cache', async () => {
+  it('renders a translation it requests at runtime from the shared cache once each copy hydrates', async () => {
     vi.stubEnv('NODE_ENV', 'development');
     initialize({ projectId: 'project', devApiKey: 'dev-key' });
     const page = (P: typeof BrowserGTProvider) => (
       <P locale='fr' translations={{ fr: {} }}>
         <P locale='fr' translations={{ fr: { [hash('One')]: 'Un' } }} />
         <Message source='One' />
+        <Suspense fallback={null}>
+          <Message source='One' />
+        </Suspense>
       </P>
     );
     const container = document.createElement('div');
@@ -170,7 +173,7 @@ describe('a hydrated provider', () => {
       hydrateRoot(container, page(BrowserGTProvider), { onRecoverableError })
     );
     expect(onRecoverableError).not.toHaveBeenCalled();
-    expect(container.textContent).toBe('Un');
+    expect(container.textContent).toBe('UnUn');
     await act(async () => root.unmount());
   });
 });

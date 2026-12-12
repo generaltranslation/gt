@@ -13,7 +13,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import type { SharedGTProviderProps } from './GTProviderProps';
 import { setCookieValue } from '../condition-store/cookies';
 
-/** Reads the shared cache only for translations this store requested at runtime, because other providers on the page also write their translations there, and a part of the page that the server rendered without them would find them while it hydrates. */
+/** Reads the shared cache only for translations this store requested at runtime, and never while hydrating, because other providers on the page and runtime responses also write translations there that the server rendered without. */
 class BrowserI18nStore extends I18nStore {
   private readonly requestedKeys = new Set<string>();
   private readonly translateThroughCache = this.translate;
@@ -35,6 +35,11 @@ class BrowserI18nStore extends I18nStore {
           lookup.options
         )
       : undefined);
+
+  getServerTranslateSnapshot: I18nStore['getServerTranslateSnapshot'] = (
+    lookup,
+    translationsSnapshot = {}
+  ) => lookupTranslation(translationsSnapshot, lookup);
 }
 
 type Conditions = Parameters<NonNullable<SharedGTProviderProps['_reload']>>[0];
