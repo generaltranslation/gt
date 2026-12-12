@@ -24,7 +24,7 @@ import { visit } from 'unist-util-visit';
 import GithubSlugger from 'github-slugger';
 import { LineCounter, isScalar, isSeq, parseDocument } from 'yaml';
 import { isRecord, isStringArray } from './json.ts';
-import { parseEditions } from './editions.ts';
+import { docsVersions } from './versions.ts';
 
 // ─── Configuration ──────────────────────────────────────────────────────────
 
@@ -419,17 +419,17 @@ function validateLinks(
   relPath: string,
   links: ExtractedLink[],
   fileIndex: FileIndex,
-  editions: ReturnType<typeof parseEditions> | undefined,
+  versions: ReturnType<typeof docsVersions> | undefined,
   currentFile?: FileInfo
 ): LinkError[] {
   const errors: LinkError[] = [];
   const source = filePathToUrlPath(relPath).slice('/docs/'.length);
   const sourceRoot =
-    editions &&
-    [...editions.roots].find(
+    versions &&
+    [...versions.roots].find(
       (root) => source.startsWith(root + '/') || source === root
     );
-  const edition = sourceRoot?.split('/').at(-1);
+  const version = sourceRoot?.split('/').at(-1);
 
   for (const { link, line, column } of links) {
     // Split into path and fragment
@@ -469,33 +469,33 @@ function validateLinks(
     }
     let targetPath = stripLocale(pathPart);
     const section =
-      editions &&
-      [...editions.sections].find(
+      versions &&
+      [...versions.sections].find(
         (s) =>
           targetPath === '/docs/' + s ||
           targetPath.startsWith('/docs/' + s + '/')
       );
-    if (editions && section) {
+    if (versions && section) {
       const prefix = '/docs/' + section;
       const suffix = targetPath.slice(prefix.length);
       const id = suffix.split('/')[1];
-      const pinned = id && editions.roots.has(section + '/' + id);
-      if (edition ? edition !== id : pinned) {
+      const pinned = id && versions.roots.has(section + '/' + id);
+      if (version ? version !== id : pinned) {
         errors.push({
           file: relPath,
           line,
           column,
           link,
-          reason: edition
-            ? `SDK links from ${edition} must target the same edition.`
-            : 'Shared pages must use an unversioned link to the stable edition.',
+          reason: version
+            ? `SDK links from ${version} must target the same version.`
+            : 'Shared pages must use an unversioned link to the stable version.',
         });
         continue;
       }
       if (pinned) {
         if (suffix === '/' + id + '/llms.txt') continue;
       } else if (!isGeneratedMachineRoute(pathPart)) {
-        targetPath = prefix + '/' + editions.stable + suffix;
+        targetPath = prefix + '/' + versions.stable + suffix;
       }
     }
     if (isGeneratedMachineRoute(pathPart)) continue;
@@ -557,9 +557,14 @@ export function validateContent(root: string): {
   errors: LinkError[];
 } {
   const fileIndex = buildFileIndex(root);
-  const manifest = join(root, 'docs/en-US/editions.json');
-  const editions = existsSync(manifest)
-    ? parseEditions(readFileSync(manifest, 'utf8'))
+  const docs = join(root, 'docs/en-US');
+  const config = join(docs, 'versions.json');
+  const metadata = findFiles(docs, (name) => name === 'meta.json');
+  const versions = existsSync(config)
+    ? docsVersions(
+        readFileSync(config, 'utf8'),
+        metadata.map((path) => relative(docs, path).split(sep).join('/'))
+      )
     : undefined;
   const errors = [...fileIndex.values()].flatMap((info) => {
     if (info.parseError !== undefined) {
@@ -574,16 +579,13 @@ export function validateContent(root: string): {
       ];
     }
     const links = extractLinks(readFileSync(info.absPath, 'utf-8'));
-    return validateLinks(info.relPath, links, fileIndex, editions, info);
+    return validateLinks(info.relPath, links, fileIndex, versions, info);
   });
 
-  for (const dir of CONTENT_DIRS) {
-    const isMeta = (name: string) => name === 'meta.json';
-    for (const absPath of findFiles(join(root, dir), isMeta)) {
-      const relPath = relative(root, absPath).split(sep).join('/');
-      const links = extractSidebarLinks(readFileSync(absPath, 'utf-8'));
-      errors.push(...validateLinks(relPath, links, fileIndex, editions));
-    }
+  for (const absPath of metadata) {
+    const relPath = relative(root, absPath).split(sep).join('/');
+    const links = extractSidebarLinks(readFileSync(absPath, 'utf-8'));
+    errors.push(...validateLinks(relPath, links, fileIndex, versions));
   }
   return { fileCount: fileIndex.size, errors };
 }

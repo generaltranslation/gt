@@ -53,13 +53,8 @@ console.log('\nDocumentation structure validator\n');
 
 const repositoryFiles = collectDocsFiles(DOCS_ROOT);
 
-const editions = new Map([
-  [
-    'editions.json',
-    JSON.stringify({
-      v11: { status: 'stable', sections: { react: 'gt-react 11.x' } },
-    }),
-  ],
+const versions = new Map([
+  ['versions.json', JSON.stringify({ stable: 11 })],
   ['meta.json', JSON.stringify({ pages: ['./react'] })],
   [
     'react/meta.json',
@@ -72,25 +67,20 @@ const editions = new Map([
   ['react/v11/overview.mdx', '---\ntitle: Overview\n---\n'],
 ]);
 assertEqual(
-  validateDocsStructure(editions).length,
+  validateDocsStructure(versions).length,
   0,
   'accepts a version root'
 );
-const invalid = new Map(editions);
-invalid.set(
-  'editions.json',
-  JSON.stringify({ v11: { status: 'stable', sections: ['react'] } })
-);
-assertEqual(
-  hasFinding(
-    validateDocsStructure(invalid),
-    'editions.json',
-    'Invalid edition'
-  ),
-  true,
-  'reports malformed editions at the manifest'
-);
-const missingRoot = replaceMeta(editions, 'react/v11/meta.json', (meta) => {
+for (const stable of ['11', 0, 11.5, 12]) {
+  const invalid = new Map(versions);
+  invalid.set('versions.json', JSON.stringify({ stable }));
+  assertEqual(
+    hasFinding(validateDocsStructure(invalid), 'versions.json', 'stable'),
+    true,
+    'rejects an invalid or missing stable major: ' + JSON.stringify(stable)
+  );
+}
+const missingRoot = replaceMeta(versions, 'react/v11/meta.json', (meta) => {
   meta.root = true;
 });
 assertEqual(
@@ -100,7 +90,7 @@ assertEqual(
     'version'
   ),
   true,
-  'requires an edition root'
+  'requires a version root'
 );
 
 const staleEntry = replaceMeta(

@@ -3,7 +3,7 @@ import { join, relative, resolve, sep, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 import { isRecord, isStringArray } from './json.ts';
-import { parseEditions } from './editions.ts';
+import { docsVersions } from './versions.ts';
 
 const DOCS_ROOT = resolve(import.meta.dirname, '..', 'en-US');
 
@@ -117,19 +117,15 @@ export function validateDocsStructure(
     findings.push({ file, message });
   }
 
-  let editions: ReturnType<typeof parseEditions>;
+  let versions: ReturnType<typeof docsVersions>;
   try {
-    editions = parseEditions(files.get('editions.json') ?? '{}');
+    versions = docsVersions(files.get('versions.json') ?? '{}', metaPaths);
   } catch (error) {
     addFinding(
-      'editions.json',
+      'versions.json',
       error instanceof Error ? error.message : String(error)
     );
     return findings;
-  }
-  for (const root of editions.roots) {
-    if (!files.has(metadataPath(root)))
-      addFinding('editions.json', `Missing ${root}/meta.json.`);
   }
   for (const metaPath of metaPaths) {
     let parsed: unknown;
@@ -168,19 +164,19 @@ export function validateDocsStructure(
       addFinding(metaPath, 'Metadata icon must be a string.');
     }
     const directory = metadataDirectory(metaPath);
-    if (editions.roots.has(directory)) {
+    if (versions.roots.has(directory)) {
       if (parsed.root !== 'version')
-        addFinding(metaPath, 'Edition metadata must have root "version".');
+        addFinding(metaPath, 'SDK version folders must have root "version".');
     } else if (parsed.root !== undefined && typeof parsed.root !== 'boolean') {
-      addFinding(metaPath, 'Only editions.json roots may use root "version".');
+      addFinding(
+        metaPath,
+        'Only SDK folders named v<major> may use root "version".'
+      );
     }
-    if (editions.sections.has(directory)) {
+    if (versions.sections.has(directory)) {
       for (const child of findImmediateNavigableChildren(files, metaPath)) {
-        if (!editions.roots.has(posix.join(directory, child)))
-          addFinding(
-            metaPath,
-            `Undeclared edition or unversioned child: ${child}.`
-          );
+        if (!versions.roots.has(posix.join(directory, child)))
+          addFinding(metaPath, `Expected a version folder, found: ${child}.`);
       }
     }
     if (
@@ -206,7 +202,7 @@ export function validateDocsStructure(
     ) {
       addFinding(
         metaPath,
-        'Edition navigation needs a direct entry page for the version switcher.'
+        'Version navigation needs a direct entry page for the version switcher.'
       );
     }
     const seenPages = new Set<string>();

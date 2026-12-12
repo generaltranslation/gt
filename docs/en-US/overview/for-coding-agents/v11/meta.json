@@ -1,5 +1,6 @@
 {
   "title": "v11",
+  "description": "gt 2.x · React SDKs 11.x",
   "root": "version",
   "pages": [
     "./index"

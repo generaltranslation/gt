@@ -1,5 +1,6 @@
 {
   "title": "v11",
+  "description": "gt-vue 0.1.x",
   "root": "version",
   "pages": [
     "./quickstart",

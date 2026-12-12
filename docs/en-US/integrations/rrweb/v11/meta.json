@@ -1,5 +1,6 @@
 {
   "title": "v11",
+  "description": "gt-rrweb 0.2.x",
   "root": "version",
   "pages": [
     "./quickstart",

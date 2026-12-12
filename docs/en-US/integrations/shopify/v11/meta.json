@@ -1,5 +1,6 @@
 {
   "title": "v11",
+  "description": "gt-react, gt-next 11.x",
   "root": "version",
   "pages": [
     "./quickstart",

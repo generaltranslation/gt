@@ -1,5 +1,6 @@
 {
   "title": "v11",
+  "description": "gt 2.x · @generaltranslation/paraglide-js 0.3.x",
   "root": "version",
   "pages": [
     "./quickstart",

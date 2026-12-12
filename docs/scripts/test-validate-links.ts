@@ -440,17 +440,16 @@ description: A test
       'Reports a related link at its own frontmatter line'
     );
     const root = join(TEST_DIR, 'docs', 'en-US');
-    for (const edition of ['v11', 'v12']) {
-      mkdirSync(join(root, 'react', edition), { recursive: true });
-      writeFileSync(join(root, 'react', edition, 'overview.mdx'), '# Overview');
+    for (const version of ['v11', 'v12']) {
+      const dir = join(root, 'react', version);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, 'meta.json'),
+        JSON.stringify({ root: 'version', pages: ['./overview'] })
+      );
+      writeFileSync(join(dir, 'overview.mdx'), '# Overview');
     }
-    writeFileSync(
-      join(root, 'editions.json'),
-      JSON.stringify({
-        v11: { status: 'stable', sections: { react: 'gt-react 11.x' } },
-        v12: { status: 'preview', sections: { react: 'gt-react 12.x' } },
-      })
-    );
+    writeFileSync(join(root, 'versions.json'), JSON.stringify({ stable: 11 }));
     writeFileSync(
       join(root, 'react', 'v12', 'links.mdx'),
       [
@@ -477,7 +476,7 @@ description: A test
         .sort()
         .join(','),
       '/docs/react/overview,/docs/react/v11/overview,/es/docs/react/v11/overview,/es/docs/react/v12/overview',
-      'shared links follow stable; versioned pages must pin their own edition'
+      'shared links follow stable; versioned pages must pin their own version'
     );
   } finally {
     cleanupTestFixtures();
