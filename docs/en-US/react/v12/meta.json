@@ -1,0 +1,8 @@
+{
+  "title": "v12",
+  "root": "version",
+  "pages": [
+    "./nextjs-quickstart",
+    "./(frameworks)"
+  ]
+}

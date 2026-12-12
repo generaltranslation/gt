@@ -1,0 +1,128 @@
+---
+
+title: Using local translations
+description: How to set up, generate, and edit local Next.js App Router translation files without a General Translation account or API keys.
+
+---
+
+Run `npx gt generate` to extract source JSON templates into `public/_gt/` for every locale in `gt.config.json`, then translate the entries yourself so `/search` switches between English and Spanish with no platform sign-in or environment variables.
+
+## Before you start [#before-you-start]
+
+- An existing TypeScript Next.js App Router app (Next.js 13.0.0 or later, excluding 15.2.1 and 15.2.2)
+- Node.js 20 or later (Next.js 16 requires Node.js 20.9 or later)
+- No General Translation account, `gt login`, or API keys required
+
+## Set up your app without signing in [#setup]
+
+This workflow reuses the local-file setup and sample page from the [Next.js App Router Quickstart](/docs/react/v12/nextjs-quickstart) without platform authentication.
+
+### 1. Install the packages
+
+Install `gt-next@samsara` and `gt@samsara` following [Install the packages](/docs/react/v12/nextjs-quickstart#1-install-the-packages).
+
+### 2. Configure local storage without credentials
+
+Choose either the wizard without credential prompts or manual setup:
+
+- **Automatic setup:** commit or stash uncommitted changes first, then run `gt init` with `--no-locadex` and `--no-dev-credentials`:
+
+  ```bash
+  npx gt init --no-locadex --no-dev-credentials
+  ```
+
+  Accept the recommended defaults, then set `en` as the default locale and `es` as the target locale. `--no-dev-credentials` skips sign-in and leaves `.env.local` untouched while configuring `next.config.ts`, `gt.config.json`, `loadTranslations.js`, `app/layout.tsx`, and an empty `public/_gt/es.json` stub.
+
+- **Manual setup:** add or update `next.config.ts`, `gt.config.json`, `loadTranslations.ts`, and `app/layout.tsx` from [Manual setup](/docs/react/v12/nextjs-quickstart#b-manual-setup).
+
+<Callout type="warn">
+  **Next.js Cache Components (`cacheComponents: true`) — applies to both setup paths:** If `cacheComponents: true` is enabled in `next.config.ts`, export `instant = false` from `app/layout.tsx` (Next.js 16.3 or later) so `next build` does not fail during prerendering. (See [Configure your app](/docs/react/v12/nextjs-quickstart#2-configure-your-app)).
+</Callout>
+
+### 3. Add the translatable page
+
+Create `app/search/page.tsx` (or `src/app/search/page.tsx` if your app uses `src/`) from [Add a translatable page](/docs/react/v12/nextjs-quickstart#3-add-a-translatable-page).
+
+## Generate locale files [#generate]
+
+<Callout type="warn">
+  **New setups only:** If your app already uses v11 inline translations, run `npx gt migrate --local` first (or `npx gt migrate` if you also sync with the platform) before running `npx gt generate`.
+</Callout>
+
+Run `gt generate` from your app root:
+
+```bash
+npx gt generate
+```
+
+This scans your source files for `<T>` blocks and `t` tagged templates and writes `public/_gt/en.json` and `public/_gt/es.json` (one file per locale in `gt.config.json`).
+
+When you re-run `npx gt generate` later:
+
+- Existing translations in `public/_gt/es.json` and their key order are preserved.
+- Newly added entries are inserted with their English source content as a starting point.
+- Keys that no longer exist in your source files are removed (unless a source file failed to parse).
+
+For `app/search/page.tsx`, `npx gt generate` writes three entries in `public/_gt/es.json` (key order may vary):
+
+```json title="public/_gt/es.json"
+{
+  "826c5be6c2c4a2a0": [
+    {
+      "t": "h1",
+      "i": 1,
+      "c": "Search docs"
+    },
+    {
+      "t": "p",
+      "i": 2,
+      "c": "Find guides and examples."
+    }
+  ],
+  "d05f56d2129e990b": "Search",
+  "77df4aa1dba04c53": "Search guides..."
+}
+```
+
+## Edit translations safely [#edit]
+
+Edit the text values directly in your own generated `public/_gt/es.json` — do not copy hash keys from the example below or overwrite unrelated translations already in the file:
+
+- **Never edit or rename top-level hash keys** (such as `826c5be6c2c4a2a0`). `gt-next` hashes your source content to look up each entry at render time. When English source copy changes in TSX, re-run `npx gt generate` to produce the updated key.
+- **Plain string entries** (`"Search"` from `<T>Search</T>` and `"Search guides..."` from ``t`Search guides...` ``): replace the string value directly.
+- **JSX element entries** (objects with `"t"`, `"i"`, and `"c"`): translate **only** `"c"` (children). Keep `"t"` (element tag), `"i"` (element ID), and the element structure intact so `gt-next` can map translated text back to your JSX elements and props.
+- **Keep valid JSON:** `npx gt generate` refuses to overwrite a file that fails to parse, protecting your edits from syntax errors.
+
+For the sample `/search` page, the translated entries in `public/_gt/es.json` look like this:
+
+```json title="public/_gt/es.json"
+{
+  "826c5be6c2c4a2a0": [
+    {
+      "t": "h1",
+      "i": 1,
+      "c": "Buscar en la documentación"
+    },
+    {
+      "t": "p",
+      "i": 2,
+      "c": "Encuentra guías y ejemplos."
+    }
+  ],
+  "d05f56d2129e990b": "Buscar",
+  "77df4aa1dba04c53": "Buscar guías..."
+}
+```
+
+<Callout type="info">
+  Commit `public/_gt/` to version control because these files hold your hand-edited translations. To catch missing or stale keys in CI without modifying files, run `npx gt generate --check` — it exits with code `1` if any locale file is out of date or a source file fails to parse.
+</Callout>
+
+## Verify in development and production [#verify]
+
+At `http://localhost:3000/search`, verify both English and Spanish with the language selector. In Spanish, your edits from `public/_gt/es.json` should render:
+
+- **Buscar en la documentación**, **Encuentra guías y ejemplos.**, and **Buscar** for the `<T>` content
+- **Buscar guías...** for the search input's `placeholder` (from ``t`Search guides...` ``)
+
+Follow [Verify in development and production](/docs/react/v12/nextjs-quickstart#5-verify-in-development-and-production) to run the development server and production build checks — no platform login, `gt translate` step, or environment variables are needed.
