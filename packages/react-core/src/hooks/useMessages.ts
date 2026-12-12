@@ -17,9 +17,10 @@ import { useTranslationConditions } from './utils';
  * m(msg`Hello, ${{ name }}!`);
  */
 export function useMessages(): M {
-  const { locale, shouldTranslate } = useTranslationConditions();
-  const resolveTranslation = useTranslationResolver(shouldTranslate);
   const translationsSnapshot = useTranslationsSnapshot();
+  const { locale, shouldTranslate } =
+    useTranslationConditions(translationsSnapshot);
+  const resolveTranslation = useTranslationResolver(shouldTranslate);
   return useMemo(
     () =>
       createMessages({

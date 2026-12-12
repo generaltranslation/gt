@@ -17,9 +17,10 @@ import { useTranslationConditions } from './utils';
  * t`Hello, ${{ name }}!`;
  */
 export function useGT(): GT {
-  const { locale, shouldTranslate } = useTranslationConditions();
-  const resolveTranslation = useTranslationResolver(shouldTranslate);
   const translationsSnapshot = useTranslationsSnapshot();
+  const { locale, shouldTranslate } =
+    useTranslationConditions(translationsSnapshot);
+  const resolveTranslation = useTranslationResolver(shouldTranslate);
   return useMemo(
     () =>
       createGT({

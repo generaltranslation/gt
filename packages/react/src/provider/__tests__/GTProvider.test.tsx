@@ -35,7 +35,15 @@ import {
   getTranslationsSnapshot,
   I18nStore,
 } from '@generaltranslation/react-core/pure';
-import { getLocale, onLocaleChange, setLocale as changeLocale } from 'gt-i18n';
+import {
+  getLocale,
+  msg,
+  n,
+  onLocaleChange,
+  part,
+  plural,
+  setLocale as changeLocale,
+} from 'gt-i18n';
 import { getCookieValue } from '../../condition-store/cookies';
 import { createOrUpdateBrowserConditionStore } from '../../condition-store/createBrowserConditionStore';
 import { initializeGTSRAClient } from '../../setup/initializeGTSRAClient';
@@ -452,6 +460,27 @@ describe('GTProvider without translations', () => {
 
     expect(shown()).toBe('fr:Enregistrer');
     expect(savedLocale()).toBe('de');
+  });
+
+  it('formats fallback messages in the source locale without changing useLocale', async () => {
+    function Files() {
+      const t = useGT();
+      const messages = useMessages();
+      const files = plural(
+        { count: 0 },
+        { one: part`${n} file`, other: part`${n} files` }
+      );
+      return [useLocale(), t`${files}`, messages(msg`${files}`)].join(':');
+    }
+
+    const fallback = <Files />;
+    expect(
+      renderToString(<ServerGTProvider locale='fr' fallback={fallback} />)
+    ).toBe('fr:0 files:0 files');
+    await act(async () =>
+      root.render(<GTProvider locale='fr' fallback={fallback} />)
+    );
+    expect(shown()).toBe('fr:0 files:0 files');
   });
 
   it('skips store work until a fallback becomes a translated tree', async () => {
