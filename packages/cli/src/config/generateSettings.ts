@@ -28,7 +28,6 @@ import path from 'node:path';
 import fs from 'node:fs';
 import chalk from 'chalk';
 import { resolveConfig } from './resolveConfig.js';
-import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { configureCustomMapping } from '../utils/api.js';
 import { resolveApiBaseUrl } from '../utils/apiBaseUrl.js';
 import { generatePreset } from './optionPresets.js';
@@ -79,6 +78,12 @@ type GenerateSettingsInput = Partial<Omit<Settings, 'tag'>> & {
   [key: string]: unknown;
 };
 
+type GenerateSettingsOptions = {
+  requireConfig?: boolean;
+  resolvedConfig?: Record<string, unknown>;
+  keepEnvApiKey?: boolean;
+};
+
 /**
  * Generates settings from any
  * @param flags - The CLI flags to generate settings from
@@ -86,6 +91,7 @@ type GenerateSettingsInput = Partial<Omit<Settings, 'tag'>> & {
  * @param options - Additional options
  * @param options.requireConfig - If true, exit with an error when no config file is found
  * @param options.resolvedConfig - Config content to validate instead of the file, e.g. what setup is about to write
+ * @param options.keepEnvApiKey - Keep an env-file key when the command cannot use a saved login
  * @param options.beforeSetup - If true, allow a config with no default locale, for a command that runs before setup
  * @returns The generated settings
  */
@@ -97,19 +103,12 @@ export async function generateSettings(
 export async function generateSettings(
   flags: GenerateSettingsInput,
   cwd?: string,
-  options?: {
-    requireConfig?: boolean;
-    resolvedConfig?: Record<string, unknown>;
-  }
+  options?: GenerateSettingsOptions
 ): Promise<Settings>;
 export async function generateSettings(
   flags: GenerateSettingsInput,
   cwd: string = process.cwd(),
-  options?: {
-    requireConfig?: boolean;
-    resolvedConfig?: Record<string, unknown>;
-    beforeSetup?: boolean;
-  }
+  options?: GenerateSettingsOptions & { beforeSetup?: boolean }
 ): Promise<Settings | SettingsBeforeSetup> {
   // Load config file
   let gtConfig: GTConfigFile = {};
@@ -232,7 +231,9 @@ export async function generateSettings(
   // API clients use apiKey when set, otherwise this lazy provider.
   mergedOptions.apiKey =
     mergedOptions.apiKey ||
-    (await resolveCliApiKey(apiKeyEnv, mergedOptions.baseUrl));
+    (options?.keepEnvApiKey
+      ? apiKeyEnv
+      : await resolveCliApiKey(apiKeyEnv, mergedOptions.baseUrl));
   mergedOptions.runtimeCredentials = {
     projectId: projectIdEnv,
     hasApiKey: Boolean(apiKeyEnv),

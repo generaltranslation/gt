@@ -3,8 +3,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@generaltranslation/auth', () => ({ hasLogin: vi.fn() }));
+vi.mock('@generaltranslation/auth', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@generaltranslation/auth')>()),
+  hasLogin: vi.fn(),
+}));
 
+import { Command } from 'commander';
+import { ReactCLI } from '../../cli/react.js';
 import { hasLogin } from '@generaltranslation/auth';
 import { onAuthWarning } from '../warning.js';
 import { resolveCliApiKey } from '../cliApiKey.js';
@@ -29,6 +34,8 @@ describe('resolveCliApiKey', () => {
     process.chdir(cwd);
     fs.rmSync(appDirectory, { recursive: true, force: true });
     vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   // gt init saves a translate-only runtime key there for Next.js.
@@ -53,6 +60,51 @@ describe('resolveCliApiKey', () => {
     await expect(
       resolveCliApiKey(process.env.GT_API_KEY, baseUrl)
     ).resolves.toBe('gtx-runtime');
+  });
+
+  it('sends the .env.local key for gt migrate even with a saved login', async () => {
+    vi.stubEnv('GT_PROJECT_ID', undefined);
+    vi.stubEnv('GT_API_URL', baseUrl);
+    fs.writeFileSync('.env.local', 'GT_API_KEY=gtx-api-tooling\n');
+    loadEnv();
+    fs.writeFileSync(
+      'gt.config.json',
+      JSON.stringify({
+        projectId: 'project-1',
+        defaultLocale: 'en',
+        locales: ['fr'],
+        files: { gt: { output: '[locale].json' } },
+      })
+    );
+    fs.writeFileSync('package.json', '{}');
+    fs.mkdirSync('src');
+    fs.writeFileSync(
+      'src/app.tsx',
+      "import { useGT } from 'gt-react'; export function App() { const t = useGT(); return t`Save`; }"
+    );
+    const fetchMock = vi.fn<typeof fetch>(async () =>
+      Response.json({
+        results: [
+          { status: 'ready', data: Buffer.from('{}').toString('base64') },
+        ],
+      })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(process, 'exit').mockImplementation((code) => {
+      throw new Error(`exit ${code}`);
+    });
+    const program = new Command();
+    new ReactCLI(program, 'gt-react').init();
+    await program.parseAsync(
+      ['migrate', '--from-version', 'old', '--dry-run'],
+      { from: 'user' }
+    );
+
+    expect(
+      fetchMock.mock.calls.map(([request]) =>
+        new Request(request).headers.get('authorization')
+      )
+    ).toEqual(['Bearer gtx-api-tooling']);
   });
 
   it.each([true, false])(

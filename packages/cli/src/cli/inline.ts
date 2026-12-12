@@ -144,13 +144,14 @@ export class InlineCLI extends BaseCLI {
       this.program
         .command('migrate')
         .description(
-          'Carries the translations of messages and <T> content to the hashes the current version of General Translation gives them, so `gt translate` does not translate them again. Run `gt migrate` with a project ID and an API key before `gt translate`. If you keep your own translation files, run `gt migrate --local` before `gt generate`.'
+          'Carries the translations of messages and <T> content to the hashes the current version of General Translation gives them, so `gt translate` does not translate them again. Run `gt migrate` with a project ID and an API key before `gt translate` or `gt stage`. If you keep your own translation files, run `gt migrate --local` before `gt generate`.'
         ),
       this.getInlineSourceHelp()
     ).action(async (options: MigrateFlags) => {
       displayHeader('Migrating translations...');
       const settings = await generateSettings(options, undefined, {
         requireConfig: true,
+        keepEnvApiKey: true,
       });
       await handleMigrate(options, settings, this.library);
       displayTranslateSummary();
