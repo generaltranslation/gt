@@ -1,5 +1,19 @@
 # @generaltranslation/compiler
 
+## 12.0.0-samsara.19
+
+### Patch Changes
+
+- 09ee09f: Speed up bundler transforms for files with Unicode escapes or text such as `required`. The compiler skips the search for CommonJS components when Babel finds no global `require`.
+- d08af73: The compiler stops looking for JSX at the first element or fragment and no longer walks an already lowered subtree again for each parent. This reduces repeated work in files with deeply nested JSX.
+- 3c2ba91: Resolve JSX tags from their bindings, including direct CommonJS imports and namespace members such as `<GT.T>`, so local components and reassigned names produce the same translation content and hashes in the CLI and compiler.
+- Updated dependencies [be8f9b0]
+- Updated dependencies [d666481]
+  - gt-i18n@12.0.0-samsara.19
+  - generaltranslation@12.0.0-samsara.19
+  - @generaltranslation/format@12.0.0-samsara.19
+  - @generaltranslation/icu@12.0.0-samsara.19
+
 ## 12.0.0-samsara.18
 
 ### Patch Changes

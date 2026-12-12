@@ -1,6 +1,6 @@
 {
   "name": "generaltranslation",
-  "version": "12.0.0-samsara.18",
+  "version": "12.0.0-samsara.19",
   "description": "A language toolkit for AI developers",
   "main": "dist/index.cjs",
   "module": "dist/index.mjs",

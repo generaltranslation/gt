@@ -1,6 +1,6 @@
 {
   "name": "@generaltranslation/react-core-linter",
-  "version": "12.0.0-samsara.18",
+  "version": "12.0.0-samsara.19",
   "description": "ESLint plugin for General Translation React Core integration",
   "type": "module",
   "main": "dist/index.js",
