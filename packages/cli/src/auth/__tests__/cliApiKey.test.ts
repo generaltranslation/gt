@@ -67,11 +67,11 @@ describe('resolveCliApiKey', () => {
   });
 
   it.each([
-    ['the .env.local key', 'gtx-api-tooling', 'gtx-api-tooling'],
-    ['the session without a key', undefined, 'test-session'],
+    ['with a key in .env.local', 'gtx-runtime'],
+    ['without a key', undefined],
   ] as const)(
-    'sends %s for gt migrate when signed in',
-    async (_, key, expected) => {
+    'sends the session for gt migrate when signed in %s',
+    async (_, key) => {
       vi.stubEnv('GT_PROJECT_ID', undefined);
       vi.stubEnv('GT_API_URL', baseUrl);
       if (key) fs.writeFileSync('.env.local', `GT_API_KEY=${key}\n`);
@@ -113,12 +113,11 @@ describe('resolveCliApiKey', () => {
         fetchMock.mock.calls.map(([request]) =>
           new Request(request).headers.get('authorization')
         )
-      ).toEqual([`Bearer ${expected}`]);
-      if (!key)
-        expect(hasLogin).toHaveBeenCalledWith({
-          baseUrl,
-          onWarning: onAuthWarning,
-        });
+      ).toEqual(['Bearer test-session']);
+      expect(hasLogin).toHaveBeenCalledWith({
+        baseUrl,
+        onWarning: onAuthWarning,
+      });
     }
   );
 

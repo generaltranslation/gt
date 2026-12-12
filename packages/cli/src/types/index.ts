@@ -236,7 +236,7 @@ export type Settings = {
   projectId?: string;
   /**
    * The app's runtime credentials found in the environment when the settings
-   * were built. Commands that accept a saved login may drop an env-file key, so
+   * were built. `apiKey` drops an env-file key while the user is signed in, so
    * whether that key exists is kept here, without a copy of it.
    */
   runtimeCredentials: { projectId: string | undefined; hasApiKey: boolean };

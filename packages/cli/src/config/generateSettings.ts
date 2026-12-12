@@ -81,7 +81,6 @@ type GenerateSettingsInput = Partial<Omit<Settings, 'tag'>> & {
 type GenerateSettingsOptions = {
   requireConfig?: boolean;
   resolvedConfig?: Record<string, unknown>;
-  keepEnvApiKey?: boolean;
 };
 
 /**
@@ -91,7 +90,6 @@ type GenerateSettingsOptions = {
  * @param options - Additional options
  * @param options.requireConfig - If true, exit with an error when no config file is found
  * @param options.resolvedConfig - Config content to validate instead of the file, e.g. what setup is about to write
- * @param options.keepEnvApiKey - Prefer a configured env-file key over a saved login
  * @param options.beforeSetup - If true, allow a config with no default locale, for a command that runs before setup
  * @returns The generated settings
  */
@@ -231,9 +229,7 @@ export async function generateSettings(
   // API clients use apiKey when set, otherwise this lazy provider.
   mergedOptions.apiKey =
     mergedOptions.apiKey ||
-    (options?.keepEnvApiKey
-      ? apiKeyEnv
-      : await resolveCliApiKey(apiKeyEnv, mergedOptions.baseUrl));
+    (await resolveCliApiKey(apiKeyEnv, mergedOptions.baseUrl));
   mergedOptions.runtimeCredentials = {
     projectId: projectIdEnv,
     hasApiKey: Boolean(apiKeyEnv),

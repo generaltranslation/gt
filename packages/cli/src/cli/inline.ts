@@ -151,7 +151,6 @@ export class InlineCLI extends BaseCLI {
       displayHeader('Migrating translations...');
       const settings = await generateSettings(options, undefined, {
         requireConfig: true,
-        keepEnvApiKey: true,
       });
       await handleMigrate(options, settings, this.library);
       displayTranslateSummary();
