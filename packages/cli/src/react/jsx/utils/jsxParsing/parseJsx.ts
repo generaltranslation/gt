@@ -766,7 +766,6 @@ function parseJSXElement({
   state: StateTracker;
   output: OutputCollector;
 }) {
-  const openingElement = node.openingElement;
   const componentErrors: string[] = [];
   const componentWarnings: Set<string> = new Set();
   const metadata: Metadata = {};
@@ -793,7 +792,7 @@ function parseJSXElement({
 
   // Gather <T>'s props
   parseTProps({
-    openingElement,
+    openingElement: scopeNode.get('openingElement'),
     metadata,
     componentErrors,
     file: config.file,

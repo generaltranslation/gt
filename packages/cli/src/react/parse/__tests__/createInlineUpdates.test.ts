@@ -491,6 +491,44 @@ describe('skipping files with no translation entry points', () => {
   });
 
   test.each([
+    ["import { T, derive } from 'gt-react';", 'T', 'derive'],
+    ["const { T, derive } = require('gt-react');", 'T', 'derive'],
+    ["const { T, derive: describe } = require('gt-react');", 'T', 'describe'],
+    ["import * as GT from 'gt-react';", 'GT.T', 'GT.derive'],
+    ["const GT = require('gt-react');", 'GT.T', 'GT.derive'],
+  ])(
+    'extracts both derived context keys with %s',
+    async (setup, tag, helper) => {
+      const result = await scanCode(
+        'context.tsx',
+        `${setup} export const page = <${tag} context={${helper}(verb ? 'action' : 'noun')}>Book</${tag}>;`
+      );
+      expect(result.errors).toEqual([]);
+      expect(
+        result.updates.map(({ metadata }) => [metadata.context, metadata.hash])
+      ).toEqual(
+        ['action', 'noun'].map((context) => [
+          context,
+          hashSource({ source: 'Book', context, dataFormat: 'JSX' }),
+        ])
+      );
+      expect(result.warnings).toEqual([]);
+    }
+  );
+
+  test('rejects a shadowed derived context helper', async () => {
+    const result = await scanCode(
+      'shadow.tsx',
+      `const { T, derive } = require('gt-react');
+      export function Page(derive) { return <T context={derive(verb ? 'action' : 'noun')}>Book</T>; }`
+    );
+    expect(result.updates).toEqual([]);
+    expect(result.errors).toContainEqual(
+      expect.stringContaining('Could not resolve')
+    );
+  });
+
+  test.each([
     "import * as GT from 'gt-react';",
     "const GT = require('gt-react');",
   ])(

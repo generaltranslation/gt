@@ -10,6 +10,7 @@ import {
   type GTLibrary,
 } from '../../../../../types/libraries.js';
 import {
+  DERIVE_FUNCTION,
   INLINE_TRANSLATION_HOOK,
   INLINE_TRANSLATION_HOOK_ASYNC,
   MSG_REGISTRATION_FUNCTION,
@@ -25,14 +26,29 @@ import {
   processTagBinding,
 } from './followTags.js';
 import { getImportedName } from './imports.js';
+import { isDeriveCall } from '../derivation/isDeriveCall.js';
 
 // Handle CommonJS/ESM interop
 const traverse = traverseModule.default || traverseModule;
 
-function onlyJsxMembers(binding: Binding): boolean {
-  return binding.referencePaths.every((ref) =>
-    ref.parentPath?.isJSXMemberExpression()
-  );
+function onlyJsxReferences(binding: Binding): boolean {
+  return binding.referencePaths.every((ref) => {
+    if (ref.parentPath?.isJSXMemberExpression()) return true;
+    const callee = ref.parentPath?.isMemberExpression() ? ref.parentPath : ref;
+    const call = callee.parentPath;
+    if (
+      !call?.isCallExpression() ||
+      call.node.callee !== callee.node ||
+      !isDeriveCall({ expr: call.node, tPath: call })
+    )
+      return false;
+    const container = call.parentPath;
+    return (
+      container.isJSXExpressionContainer() &&
+      container.parentPath.isJSXAttribute() &&
+      t.isJSXIdentifier(container.parentPath.node.name, { name: 'context' })
+    );
+  });
 }
 
 /**
@@ -90,7 +106,11 @@ export async function extractMessageTrees(
         t.isIdentifier(path.parent.id)
       ) {
         const binding = path.scope.getBinding(path.parent.id.name);
-        if (binding?.constant && binding.referenced && onlyJsxMembers(binding))
+        if (
+          binding?.constant &&
+          binding.referenced &&
+          onlyJsxReferences(binding)
+        )
           return;
       }
       // const { T } = require('gt-react'), or await import('gt-react'), takes
@@ -101,13 +121,22 @@ export async function extractMessageTrees(
       if (
         t.isVariableDeclarator(parent) &&
         t.isObjectPattern(parent.id) &&
-        parent.id.properties.every(
-          (property) =>
-            t.isObjectProperty(property) &&
-            !property.computed &&
-            t.isIdentifier(property.key) &&
-            !isGTMessageHelperName(property.key.name)
-        )
+        parent.id.properties.every((property) => {
+          if (
+            !t.isObjectProperty(property) ||
+            property.computed ||
+            !t.isIdentifier(property.key)
+          )
+            return false;
+          if (!isGTMessageHelperName(property.key.name)) return true;
+          if (
+            property.key.name !== DERIVE_FUNCTION ||
+            !t.isIdentifier(property.value)
+          )
+            return false;
+          const binding = path.scope.getBinding(property.value.name);
+          return !!binding?.referenced && onlyJsxReferences(binding);
+        })
       ) {
         return;
       }
@@ -140,7 +169,7 @@ export async function extractMessageTrees(
           path.node.importKind !== 'type'
         ) {
           const binding = path.scope.getBinding(specifier.local.name);
-          if (binding && !onlyJsxMembers(binding)) {
+          if (binding && !onlyJsxReferences(binding)) {
             warnUnfollowed(source, specifier);
           }
           continue;

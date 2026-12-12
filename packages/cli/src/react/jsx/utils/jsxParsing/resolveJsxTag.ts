@@ -73,30 +73,32 @@ export function resolveGtExportFromBinding(
   return init.property.name;
 }
 
+export function isGtNamespace(binding: Binding | undefined): boolean {
+  if (!binding?.constant) return false;
+  const namespace = binding.path;
+  if (namespace.isVariableDeclarator()) {
+    return (
+      t.isIdentifier(namespace.node.id) &&
+      isGtRequireCall(namespace.node.init, namespace.scope)
+    );
+  }
+  if (!namespace.isImportNamespaceSpecifier()) return false;
+  const declaration = namespace.parentPath;
+  return (
+    declaration.isImportDeclaration() &&
+    declaration.node.importKind !== 'type' &&
+    isGTImportSource(declaration.node.source.value, GT_LIBRARIES)
+  );
+}
+
 export function resolveJsxTag(
   path: NodePath,
   name: t.JSXOpeningElement['name'],
   importAliases: Record<string, string>
 ): string | undefined {
   if (t.isJSXMemberExpression(name) && t.isJSXIdentifier(name.object)) {
-    const binding = path.scope.getBinding(name.object.name);
-    if (
-      !binding?.constant ||
-      !GT_TRANSLATION_FUNCS.includes(name.property.name)
-    )
-      return undefined;
-    const namespace = binding.path;
-    if (namespace.isVariableDeclarator()) {
-      return t.isIdentifier(namespace.node.id) &&
-        isGtRequireCall(namespace.node.init, namespace.scope)
-        ? name.property.name
-        : undefined;
-    }
-    if (!namespace.isImportNamespaceSpecifier()) return undefined;
-    const declaration = namespace.parentPath;
-    return declaration.isImportDeclaration() &&
-      declaration.node.importKind !== 'type' &&
-      isGTImportSource(declaration.node.source.value, GT_LIBRARIES)
+    return GT_TRANSLATION_FUNCS.includes(name.property.name) &&
+      isGtNamespace(path.scope.getBinding(name.object.name))
       ? name.property.name
       : undefined;
   }

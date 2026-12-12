@@ -40,8 +40,6 @@ export const GT_TRANSLATION_FUNCS = [
   PLURAL_COMPONENT,
   ORDINAL_COMPONENT,
 ];
-// Derive functions that are imported from GT
-export const GT_DERIVE_STRING_FUNCTIONS = [DERIVE_FUNCTION];
 
 export const GT_ATTRIBUTES = [
   'id',
