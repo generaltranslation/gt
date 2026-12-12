@@ -145,6 +145,7 @@ module.exports = [
   reactCore('@generaltranslation/react-core/compat', 'compat'),
 
   react('gt-react (client)', 'index.client', '55 kB'),
+  react('gt-react { msg }', 'index.client', '7.5 kB', { import: '{ msg }' }),
   // Apps that only call useGT(), with the API client their bundler splits out:
   // sized close, so a runtime they never call fails them. The first reloads to
   // change locale, the second changes it in place under a provider.

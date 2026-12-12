@@ -28,14 +28,15 @@ export function addRuntimeCredentials<T extends Partial<ResolvedCredentials>>(
   return { ...config, ...credentials };
 }
 
-const apiKeyInProductionBrowserWarning = createDiagnosticMessage({
-  source: 'gt-react',
-  severity: 'Warning',
-  whatHappened:
-    'An API key reached production browser code, so gt-react ignored it',
-  why: 'anyone can read a key shipped in a browser bundle',
-  fix: 'Remove apiKey from client code and translate at runtime on your server instead',
-});
+const apiKeyInProductionBrowserWarning =
+  /* @__PURE__ */ createDiagnosticMessage({
+    source: 'gt-react',
+    severity: 'Warning',
+    whatHappened:
+      'An API key reached production browser code, so gt-react ignored it',
+    why: 'anyone can read a key shipped in a browser bundle',
+    fix: 'Remove apiKey from client code and translate at runtime on your server instead',
+  });
 
 // The gtReact() Vite plugin defines these on import.meta.env, and the API key
 // only for the dev server. Server code that Vite does not bundle reads
