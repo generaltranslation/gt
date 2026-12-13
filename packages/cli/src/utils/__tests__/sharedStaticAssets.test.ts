@@ -449,6 +449,46 @@ describe('mirrorAssetsToLocales', () => {
     expect(fs.promises.copyFile).not.toHaveBeenCalled();
   });
 
+  const SHARED_COVER = '/project/docs/images/cover.png';
+  const COVER_TARGET = '/project/docs/fr/images/cover.png';
+
+  it.each<[string, number, string[][]]>([
+    ['skips a target that is the translated image under another case', 3, []],
+    [
+      'updates a target that only shares its name with the translated image',
+      4,
+      [[SHARED_COVER, COVER_TARGET]],
+    ],
+  ])('%s', async (_, targetInode, copies) => {
+    const translated = '/project/docs/assets/Cover.png';
+    vi.mocked(fg.sync).mockReturnValue([translated, SHARED_COVER]);
+    vi.mocked(createFileMapping).mockReturnValue({
+      fr: {
+        'docs/assets/Cover.png': 'docs/fr/images/Cover.png',
+        'docs/images/page.mdx': 'docs/fr/images/page.mdx',
+      },
+    });
+    const inodes: Record<string, number> = {
+      [translated]: 1,
+      [SHARED_COVER]: 2,
+      '/project/docs/fr/images/Cover.png': 3,
+      [COVER_TARGET]: targetInode,
+    };
+    vi.mocked(fs.promises.stat).mockImplementation((file) =>
+      Promise.resolve({
+        ...createFileStat(file === SHARED_COVER ? 1024 : 2048),
+        dev: 1,
+        ino: inodes[String(file)],
+      } as Stats)
+    );
+    const settings = mirrorSettings(['docs/**/*.png']);
+    settings.files.resolvedPaths.png = [translated];
+
+    await mirrorAssetsToLocales(settings);
+
+    expect(vi.mocked(fs.promises.copyFile).mock.calls).toEqual(copies);
+  });
+
   it('does nothing without a files config', async () => {
     await mirrorAssetsToLocales(mirrorSettings(['docs/**/images/**/*'], null));
 
