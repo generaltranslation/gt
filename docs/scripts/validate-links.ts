@@ -24,7 +24,7 @@ import { visit } from 'unist-util-visit';
 import GithubSlugger from 'github-slugger';
 import { LineCounter, isScalar, isSeq, parseDocument } from 'yaml';
 import { isRecord, isStringArray } from './json.ts';
-import publicSpec from '../../packages/api/spec/openapi.public.json' with { type: 'json' };
+import publicSpec from '@generaltranslation/api/spec/openapi.json' with { type: 'json' };
 import { docsVersions } from './versions.ts';
 
 // ─── Configuration ──────────────────────────────────────────────────────────

@@ -36,7 +36,7 @@ To authenticate without changing project files, use [`gt login`](/docs/cli/v12/r
 | `--defaults` | Accept recommended values for local choices unanswered by flags or config. Never creates projects or keys. | `boolean` | Yes | — |
 | `--no-defaults` | Do not offer recommended defaults. | `boolean` | Yes | — |
 | `--src <paths...>` | Glob patterns for application source code. | `string[]` | Yes | Framework-specific defaults |
-| `--default-locale <locale>` | Source locale, such as `en`. | `string` | Yes | Configured [`defaultLocale`](/docs/cli/v12/reference/config#default-locale), otherwise prompted |
+| `--default-locale <locale>` | Source locale, such as `en`. Required without prompts if the project has no source locale. | `string` | Yes | Configured [`defaultLocale`](/docs/cli/v12/reference/config#default-locale), otherwise prompted in interactive mode |
 | `--locales <locales...>` | Target locales, such as `fr es`. Replaces the configured list. | `string[]` | Yes | — |
 | `--storage <storage>` | Where GT translations are stored: `local` or `cdn`. `gt-vue` supports only `local`. | `string` | Yes | `local` with `--defaults` |
 | `--translations-dir <path>` | Directory for local GT translation files. | `string` | Yes | Framework-specific with `--defaults` |

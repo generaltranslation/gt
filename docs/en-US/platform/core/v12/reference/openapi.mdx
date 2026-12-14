@@ -5,7 +5,7 @@ description: Load the bundled public OpenAPI 3.1 specification from generaltrans
 
 ---
 
-Both `generaltranslation` and `@generaltranslation/api` ship the public OpenAPI specification matching your installed package's generated client contract. Use the bundled JSON export for offline schema validation, custom client generation, or contract testing pinned to your installed SDK version.
+Both `generaltranslation` and `@generaltranslation/api` ship the public HTTP contract for your installed SDK release. Use the bundled JSON export for offline schema validation, custom client generation, or contract testing pinned to your installed SDK version.
 
 For the live hosted HTTP documentation — including permissions, rate limits, request body rules, and per-endpoint schemas — use the [OpenAPI overview](/docs/platform/openapi/overview) and the hosted [`/openapi.json`](/openapi.json) specification.
 
@@ -63,5 +63,5 @@ Use these fields to inspect the contract bundled with your SDK:
 
 ## Bundled vs. hosted specification [#bundled-vs-hosted]
 
-- **Bundled (`generaltranslation/api/openapi.json`):** pinned to your installed SDK release and available offline. Its `spec.info.version`, `spec.paths` operation IDs, and `spec.components.schemas` match the helpers and types exported by [`generaltranslation/api`](/docs/platform/core/v12/reference/api-client) for that exact package version, even after newer API contracts ship.
+- **Bundled (`generaltranslation/api/openapi.json`):** pinned to your installed SDK release and available offline. Use it to enumerate public operations and schema values for that release. SDK types can include values outside the public HTTP contract.
 - **Hosted ([`/openapi.json`](/openapi.json)):** reflects the latest live General Translation API contract and may include newer operations, schemas, or contract versions than an older installed SDK. Earlier hosted contract versions are available at `/openapi/<version>.json`. (See [OpenAPI overview](/docs/platform/openapi/overview#openapi-spec)).

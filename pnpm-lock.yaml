@@ -118,6 +118,9 @@ importers:
 
   docs:
     dependencies:
+      '@generaltranslation/api':
+        specifier: workspace:*
+        version: link:../packages/api
       github-slugger:
         specifier: ^2.0.0
         version: 2.0.0
