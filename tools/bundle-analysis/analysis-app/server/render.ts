@@ -1,19 +1,18 @@
 import { resolve } from 'node:path';
 import { build } from 'vite';
+import { commandError } from './diagnostic.ts';
 
 const dir = process.argv[2];
-if (!dir) throw new Error('Pass an output directory');
+if (!dir)
+  throw await commandError(
+    'The report command needs an output directory',
+    'Run pnpm --filter gt-bundle-analysis run report <output-directory>'
+  );
 const url = URL.parse(process.env.BUNDLE_DATA_ORIGIN ?? '');
 if (!url || url.protocol !== 'https:' || url.href !== url.origin + '/') {
-  const { createDiagnosticMessage } =
-    await import('generaltranslation/diagnostics');
-  throw new Error(
-    createDiagnosticMessage({
-      source: 'gt-bundle-analysis',
-      severity: 'Error',
-      whatHappened: 'The viewer needs a valid BUNDLE_DATA_ORIGIN',
-      fix: 'Set BUNDLE_DATA_ORIGIN to the HTTPS origin serving the reports, without a path, credentials or query',
-    })
+  throw await commandError(
+    'The viewer needs a valid BUNDLE_DATA_ORIGIN',
+    'Set BUNDLE_DATA_ORIGIN to the HTTPS origin serving the reports, without a path, credentials or query'
   );
 }
 

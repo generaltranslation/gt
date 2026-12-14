@@ -5,12 +5,17 @@ import {
   buildEnvironment,
   DEFAULT_SETTINGS,
 } from './builder.ts';
+import { commandError } from './diagnostic.ts';
 import { examples } from './examples.ts';
 import { snapshotBundle, validateSnapshot } from './snapshot.ts';
 import { packagesDir, readWorkspacePackages } from './workspace.ts';
 
 const output = process.argv[2];
-if (!output) throw new Error('Pass a snapshot output path');
+if (!output)
+  throw await commandError(
+    'The snapshot command needs an output file',
+    'Run pnpm --filter gt-bundle-analysis run snapshot <output.json>'
+  );
 // In CI the harness stays on the PR merge while packages points at the revision being measured.
 const root = realpathSync(packagesDir);
 const sha = execFileSync('git', ['rev-parse', 'HEAD'], {
