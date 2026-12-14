@@ -1,7 +1,5 @@
 'use client';
 
-// Only a client boundary can resolve gt-react's snapshot provider for SSR or the browser instead of its RSC stub.
-
 export { LocaleSelector as Client_LocaleSelector } from 'gt-react';
 export { GTSegment as Client_GTSegment } from 'gt-react';
 
@@ -20,9 +18,7 @@ import {
 } from './cookies';
 import { compilePathRegex, pathnameMatchesRegex } from './pathRegex';
 
-// withGTConfig exposes this build-time value to both middleware and client code.
 const pathRegex = compilePathRegex(process.env._GENERALTRANSLATION_PATH_REGEX);
-// withGTConfig sets these from the headersAndCookies it was given.
 const localeRoutingEnabledCookieName =
   process.env._GENERALTRANSLATION_LOCALE_ROUTING_ENABLED_COOKIE_NAME ||
   defaultLocaleRoutingEnabledCookieName;
@@ -30,18 +26,11 @@ const referrerLocaleCookieName =
   process.env._GENERALTRANSLATION_REFERRER_LOCALE_COOKIE_NAME ||
   defaultReferrerLocaleCookieName;
 
-/**
- * Only need to initalize client. We know server was already
- * inialaized by index.rsc.ts. We do not know yet if client
- * has been initialized by index.client.ts.
- */
+// An RSC-only app may never import the browser entry that initializes GT.
 if (typeof window !== 'undefined') {
   initializeGTClient();
 }
 
-/**
- * Small wrapper to embed nextjs app router behavior
- */
 export function Client_GTProvider({
   supportsLocaleRefresh,
   ...props
@@ -52,10 +41,6 @@ export function Client_GTProvider({
   return <GtInternalSnapshotProvider {...props} _reload={reload} />;
 }
 
-/**
- * The App Router's GTProvider `_reload`: refreshes server components, or
- * reloads the page when the URL's locale must change.
- */
 export function useAppRouterReload(
   supportsLocaleRefresh: boolean,
   locale: string
@@ -109,11 +94,6 @@ export function useAppRouterReload(
   return syncServerContent;
 }
 
-/**
- * Synchronizes server content if the URL locale does not match the selected
- * locale.
- * TODO: optimize this hook
- */
 function usePathCheck({
   reloadBrowserPage,
   refreshServerComponents,
@@ -126,36 +106,31 @@ function usePathCheck({
   const pathname = usePathname();
 
   useEffect(() => {
-    // Track the referrer locale for middleware
     const i18nConfig = getI18nConfig();
     document.cookie = `${referrerLocaleCookieName}=${locale};path=/`;
 
-    // Synchronize server content if the pathname changes
     const locales = i18nConfig.getLocales();
     const defaultLocale = i18nConfig.getDefaultLocale();
     const localeRoutingEnabled =
       getCookieValue(document.cookie, localeRoutingEnabledCookieName) ===
       'true';
     if (localeRoutingEnabled && pathnameMatchesRegex(pathname, pathRegex)) {
-      // Extract locale from pathname
       const currentPathLocale = resolvePathLocale(
         pathname,
         i18nConfig,
         defaultLocale
       );
 
-      // Both values are resolved to configured identities before comparison.
       if (
         currentPathLocale &&
         locales.includes(currentPathLocale) &&
         currentPathLocale !== locale
       ) {
-        // clear cookie (avoids infinite loop when there is no middleware)
+        // Without middleware, a stale routing cookie would cause a reload loop.
         document.cookie = `${localeRoutingEnabledCookieName}=;path=/`;
 
         if (locale === defaultLocale) {
-          // A browser navigation follows the middleware redirect that removes
-          // the default locale prefix. Next.js router.refresh() does not.
+          // router.refresh() won't follow the redirect that removes the default locale prefix.
           reloadBrowserPage();
         } else {
           refreshServerComponents();
