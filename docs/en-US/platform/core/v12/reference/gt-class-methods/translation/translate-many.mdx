@@ -6,11 +6,13 @@ description: Translate an array or hash-keyed record of strings, structured cont
 
 Translates multiple entries into a target locale at runtime, automatically splitting payloads larger than 4 MB across concurrent requests and merging the results back into your input shape. Available on [`GTRuntime`](/docs/platform/core/v12/reference/runtime) and [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle).
 
+## Parameters [#parameters]
+
 <SDKParameters from="generaltranslation/runtime" symbol="GTRuntime.translateMany">
-  <Param name="sources" href="#sources">Array of entries or record keyed by hash.</Param>
-  <Param name="options" href="#options">Target locale string, or options with `targetLocale`, `sourceLocale`, and `modelProvider`.</Param>
-  <Param name="timeout" href="#timeout" default="60000">Per-request timeout in milliseconds (`0` is passed literally).</Param>
+  <Param name="timeout" default="60000">Timeout for each batched HTTP request in milliseconds (`0` is passed literally).</Param>
 </SDKParameters>
+
+For each entry, use a string or an object with `source` and optional [metadata](/docs/platform/core/v12/reference/gt-class-methods/translation/translate#source). The [translation options](/docs/platform/core/v12/reference/gt-class-methods/translation/translate#options) apply to the entire batch.
 
 ## Overview [#overview]
 
@@ -45,20 +47,6 @@ For a single entry, see [`translate`](/docs/platform/core/v12/reference/gt-class
 - **Automatic 4 MB batching.** Entries are grouped so each HTTP request body stays within the 4 MB (`4,000,000` bytes) API limit. Groups are sent concurrently with `Promise.all` and merged into the return value.
 - **Independent entry results.** One entry failing with `{ success: false, error, code }` does not stop other entries in the batch. A missing result for an array position synthesizes `{ success: false, error: 'No translation returned', code: 'internal_error' }`.
 - **Locale and transport rules.** Requires `targetLocale` and a source locale (`options.sourceLocale` or `localeConfig.defaultLocale`); missing either throws an `Error` before fetch. Locales resolve through `localeConfig.customMapping` and standardize to canonical BCP 47, and returned `locale` values reflect the service locale. Requests are not retried automatically.
-
-## Parameters [#parameters]
-
-### `sources` [#sources]
-
-Each `TranslateManyEntry` is either a plain `string` or `{ source: Content; metadata?: EntryMetadata }`. (See [`translate` parameters](/docs/platform/core/v12/reference/gt-class-methods/translation/translate#parameters) for every `EntryMetadata` field, including `dataFormat`, `fileFormat`, `context`, `maxChars`, and `actionType`).
-
-### `options` [#options]
-
-Target locale string (such as `'es'`) or `{ targetLocale: string; sourceLocale?: string; modelProvider?: ModelProvider }`.
-
-### `timeout` [#timeout]
-
-Timeout in milliseconds applied to each batched HTTP request. `0` is passed literally.
 
 ## Returns [#returns]
 

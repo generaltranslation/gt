@@ -40,7 +40,7 @@ You can also install `@generaltranslation/api@samsara` on its own if you do not 
 | [`createApiClient`](#create-client) | Create an authenticated, retrying, compressing API client. |
 | [`ApiClientConfig`](#client-config) | Configure credentials, base URL, compression, retries, and timeouts. |
 | [`API_VERSION`](#api-version) | Default API contract version sent in `gt-api-version`. |
-| [`DEFAULT_TIMEOUT_MS`](#timeoutms) | Default per-attempt timeout in milliseconds (`60000`). |
+| [`DEFAULT_TIMEOUT_MS`](#timeoutms) | Default per-attempt timeout in milliseconds. |
 | [`RetryPolicy`](#retrypolicy) | Retry delay strategy for eligible requests. |
 | [`Client`](#client-type) | Low-level client interface passed to generated endpoint helpers. |
 | [`Options` and `RequestResult`](#options-and-requestresult) | Call options and discriminated response types for endpoint helpers. |
@@ -89,43 +89,30 @@ Keep API keys on the server or in CI; never embed them in deployed browser or mo
 **Type** object · **Required** input to [`createApiClient`](#create-client)
 
 <SDKProperties from="generaltranslation/api" symbol="ApiClientConfig">
-  <Param name="baseUrl" href="#baseurl">API origin without a trailing slash, such as `https://api.gtx.dev`.</Param>
-  <Param name="apiKey" href="#apikey">Project (`gtx-api-`) or Organization (`gtx-org-`) API key sent as `Authorization: Bearer <apiKey>`.</Param>
+  <Param name="baseUrl">API origin without a trailing slash. Use `https://api.gtx.dev` for the hosted API.</Param>
+  <Param name="apiKey">[API key](/docs/platform/openapi/overview#authentication) scoped to a project or organization, subject to its granted permissions.</Param>
   <Param name="compression" href="#compression" default="true">Gzip request bodies of 32 KiB or more.</Param>
-  <Param name="fetch" href="#fetch" default="globalThis.fetch">Custom Fetch API implementation.</Param>
+  <Param name="fetch" default="globalThis.fetch">Custom Fetch implementation. Must honor the `AbortSignal` on `init.signal` and `request.signal`.</Param>
   <Param name="retryPolicy" href="#retrypolicy" default="'exponential'">Retry delay strategy for eligible requests.</Param>
-  <Param name="timeoutMs" href="#timeoutms" default="DEFAULT_TIMEOUT_MS (60000)">Per-attempt request timeout in milliseconds.</Param>
+  <Param name="timeoutMs" href="#timeoutms" default="DEFAULT_TIMEOUT_MS (60000)">Per-attempt timeout in milliseconds.</Param>
 </SDKProperties>
 
-### `baseUrl` [#baseurl]
+### Retry behavior [#retrypolicy]
 
-API origin for all requests. Use `https://api.gtx.dev` for the hosted General Translation API.
+The client retries up to three times after the initial attempt. Set `retryPolicy: 'none'` to disable transport retries.
 
-### `apiKey` [#apikey]
+- **Idempotent methods** (`GET`, `HEAD`, `OPTIONS`, `PUT`, `DELETE`) and read-only file queries (`POST /v2/projects/{projectId}/files/query` and `POST /v2/projects/{projectId}/files/content/query`) retry network errors, `5xx` responses and `429` responses.
+- **Other `POST` and `PATCH` requests** retry only `429` responses, never network errors or `5xx` responses.
+- **Delays:** For `429`, the client uses `Retry-After` (seconds or HTTP-date), then `RateLimit-Reset` (seconds), then a 60-second fallback. Other retries wait 500, 1000 and 2000 ms (`'exponential'`) or 500, 1000 and 1500 ms (`'linear'`).
+- **Cancellation:** Retry waits stop immediately when the caller's `AbortSignal` aborts. If a response arrived before cancellation, the client returns it so callers can distinguish a `429` from their own timeout. Otherwise it throws the abort reason.
 
-API key sent in the `Authorization: Bearer <apiKey>` header. Project keys (`gtx-api-`) access one project; Organization keys (`gtx-org-`) access projects and resources in one Organization, subject to their granted permissions. (See [Authentication](/docs/platform/openapi/overview#authentication)).
+### Timeouts [#timeoutms]
 
-### `compression` [#compression]
+Each retry starts a new timer, so the total request can take longer than `timeoutMs`. Values above `2**31 - 1` ms are clamped to the maximum `setTimeout` delay. Timed-out attempts abort with `Error('Request timed out after <timeoutMs>ms')`.
 
-When enabled and `globalThis.CompressionStream` is available, request bodies of at least 32 KiB (32,768 bytes) that do not already declare `Content-Encoding` are gzip-compressed automatically with `Content-Encoding: gzip`. If the server responds with `415` or with `400` and error code `invalid_content_encoding`, the client resends the uncompressed body once. Set `compression: false` when a custom `fetch` or proxy needs to inspect plain JSON request bodies.
+### Compression [#compression]
 
-### `fetch` [#fetch]
-
-Custom Fetch implementation wrapped by the client's timeout, retry, and compression layers. Use it for instrumentation, unit tests, or runtimes that inject a custom fetch function. Implementations must honor the `AbortSignal` passed on `init.signal` and `request.signal`.
-
-### `retryPolicy` [#retrypolicy]
-
-Controls automatic transport retries (up to 3 retries after the initial attempt):
-
-- **Idempotent requests (`GET`, `HEAD`, `OPTIONS`, `PUT`, `DELETE`)** and the read-only query routes (`POST /v2/projects/{projectId}/files/query` and `POST /v2/projects/{projectId}/files/content/query`) retry network errors, `5xx` responses, and `429` responses.
-- **All other `POST` and `PATCH` requests** retry `429` responses only. They never retry network errors or `5xx` responses.
-- **Delays:** for `429` responses, the wait comes from `Retry-After` (seconds or HTTP-date), then `RateLimit-Reset` (seconds), then a 60-second fallback. For other retryable failures, `'exponential'` waits `500`, `1000`, and `2000` ms, and `'linear'` waits `500`, `1000`, and `1500` ms.
-- **Abort handling:** retry delays listen to the caller's `AbortSignal` and stop waiting immediately on abort. If a response was already received before abort, that response is returned so the caller can distinguish a `429` from its own timeout; otherwise the signal's abort reason is thrown.
-- Set `retryPolicy: 'none'` to disable all transport retries.
-
-### `timeoutMs` [#timeoutms]
-
-Timeout in milliseconds applied to each individual attempt inside the retry loop. It is not a whole-operation deadline across retries. Values above `2**31 - 1` ms are clamped to the maximum `setTimeout` delay. When an attempt times out, it aborts with `Error('Request timed out after <timeoutMs>ms')`.
+The client compresses a body only when `globalThis.CompressionStream` is available and the request has no `Content-Encoding` header. It resends the body uncompressed once if the server returns `415`, or `400` with code `invalid_content_encoding`. Set `compression: false` if a proxy or custom `fetch` must inspect plain JSON.
 
 <Callout type="info">
   **Changed in v12:** `ApiClientConfig` removed `apiVersion` and `projectId`, added `compression`, and changed `timeoutMs` from `number | false` to `number`. Every project-scoped v2 route now takes `projectId` in `path`, and the client always defaults `gt-api-version` to `API_VERSION`. Retry delays are now abort-aware, and read-only file query `POST` routes retry alongside idempotent methods.

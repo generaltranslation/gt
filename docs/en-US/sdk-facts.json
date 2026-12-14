@@ -25,7 +25,8 @@
         },
         "compression": {
           "type": "boolean",
-          "optional": true
+          "optional": true,
+          "description": "Gzips request bodies of 32 KiB or more. Defaults to true; set false when a custom fetch or proxy must read plain request bodies."
         }
       }
     },
@@ -38,15 +39,18 @@
       "parameters": {
         "source": {
           "type": "TranslateManyEntry",
-          "optional": false
+          "optional": false,
+          "description": "The source string to translate."
         },
         "options": {
           "type": "string | TranslateOptions",
-          "optional": false
+          "optional": false,
+          "description": "The target locale, or options including targetLocale."
         },
         "timeout": {
           "type": "number",
-          "optional": true
+          "optional": true,
+          "description": "Timeout in milliseconds; omitted selects the runtime default."
         }
       },
       "returns": [
@@ -57,15 +61,18 @@
       "parameters": {
         "sources": {
           "type": "TranslateManyEntry[] | Record<string, TranslateManyEntry>",
-          "optional": false
+          "optional": false,
+          "description": "The source entries to translate. Can be an array or a record keyed by hash."
         },
         "options": {
           "type": "string | TranslateOptions",
-          "optional": false
+          "optional": false,
+          "description": "The target locale, or options including targetLocale."
         },
         "timeout": {
           "type": "number",
-          "optional": true
+          "optional": true,
+          "description": "Timeout in milliseconds; omitted selects the runtime default."
         }
       },
       "returns": [

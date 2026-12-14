@@ -1,6 +1,11 @@
 import ts from 'typescript';
 
-export type Field = { type: string; optional: boolean };
+export type Field = {
+  type: string;
+  optional: boolean;
+  description?: string;
+  default?: string;
+};
 type Fields = Map<string, Field>;
 
 // Resolve only the facts the page uses: a return-only page need not have mergeable parameters.
@@ -24,7 +29,24 @@ function isPublic(symbol: ts.Symbol, checker: ts.TypeChecker) {
   );
 }
 
+function documentation(checker: ts.TypeChecker, symbol: ts.Symbol) {
+  const description = ts
+    .displayPartsToString(symbol.getDocumentationComment(checker))
+    .trim()
+    .replace(/^-\s+/, '')
+    .replace(/\s+/g, ' ');
+  const tag = symbol
+    .getJsDocTags(checker)
+    .find((t) => t.name === 'defaultValue');
+  const fallback = ts.displayPartsToString(tag?.text).trim();
+  return {
+    ...(description && { description }),
+    ...(fallback && { default: fallback }),
+  };
+}
+
 function parameters(
+  checker: ts.TypeChecker,
   first: ts.SignatureDeclaration,
   calls: ts.SignatureDeclaration[],
   typeText: (node: ts.TypeNode) => string
@@ -37,6 +59,8 @@ function parameters(
   }
   for (const [index, param] of first.parameters.entries()) {
     const name = param.name.getText();
+    const descriptions = new Set<string>();
+    const defaults = new Set<string>();
     const types = calls.map((call) => {
       const p = call.parameters[index];
       if (
@@ -46,11 +70,20 @@ function parameters(
       ) {
         throw new Error(`Incompatible overload for ${name}.`);
       }
+      const symbol = checker.getSymbolAtLocation(p.name);
+      if (!symbol || !isPublic(symbol, checker))
+        throw new Error(`Review non-public parameter ${name}.`);
+      const doc = documentation(checker, symbol);
+      if (doc.description) descriptions.add(doc.description);
+      if (doc.default) defaults.add(doc.default);
       return typeText(p.type);
     });
     fields.set(name, {
       type: [...new Set(types)].join(' | '),
       optional: !!param.questionToken,
+      // Conflicting overload descriptions need a single authored summary.
+      ...(descriptions.size === 1 && { description: [...descriptions][0] }),
+      ...(defaults.size === 1 && { default: [...defaults][0] }),
     });
   }
   return fields;
@@ -92,6 +125,7 @@ function properties(checker: ts.TypeChecker, object: ts.Type): Fields {
           ? alias.type.getText()
           : declaration.type.getText(),
       optional: !!(property.flags & ts.SymbolFlags.Optional),
+      ...documentation(checker, property),
     });
   }
   return fields;
@@ -194,7 +228,7 @@ export function createSdkExtractor(entries: ReadonlyMap<string, string>) {
     }
     return {
       kind: 'function',
-      parameters: () => parameters(first, calls, typeText),
+      parameters: () => parameters(checker, first, calls, typeText),
       returns() {
         const types = calls.map((call) => {
           if (!call.type) throw new Error('Missing declared return type.');

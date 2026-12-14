@@ -49,36 +49,32 @@ Commit English source content only. The site build generates translations and th
 
 ## SDK references and examples
 
-Put a block where the table or return type should appear in a v12 page. Each block names its own public `generaltranslation` entry and symbol. You can document several APIs on one page without a page-level SDK declaration.
+Put a block where the table or return type belongs on a v12 page. Each block names its own public `generaltranslation` entry and symbol, so a page can cover multiple APIs. Start with a self-closing block:
+
+```mdx
+<SDKParameters from='generaltranslation/id' symbol='hashString' />
+
+<SDKReturns from='generaltranslation/id' symbol='hashString' />
+```
+
+Use `SDKParameters` for a function or instance method and `SDKProperties` for an exported object type. The table follows the SDK's public fields in declaration order. Types and requiredness come from TypeScript, descriptions from parameter or property comments, and defaults from `@defaultValue` when present. Do not infer runtime defaults from optionality.
+
+Add a `Param` only to supply a missing description or override a description, default or link. For example, this table still includes `sources` and `options`:
 
 ```mdx
 <SDKParameters
   from='generaltranslation/runtime'
   symbol='GTRuntime.translateMany'
 >
-  <Param name='sources'>Entries to translate.</Param>
-  <Param name='options'>Target locale or translation options.</Param>
-  <Param name='timeout' default='60000' href='#timeout'>
-    Timeout per request in milliseconds.
+  <Param name='timeout' default='60000'>
+    Timeout per HTTP request in milliseconds.
   </Param>
 </SDKParameters>
-
-### Request timeout [#timeout]
-
-A timeout applies to each batched request separately.
-
-## Result
-
-<SDKReturns
-  from='generaltranslation/runtime'
-  symbol='GTRuntime.translateMany'
-/>
 ```
 
-- Use `SDKParameters` for a function or instance method, `SDKProperties` for an exported object type, and `SDKReturns` for a function's return types. See [the API client](en-US/platform/core/v12/reference/api-client.mdx) for a property table and a return type from different symbols.
-- For a table, review every public field and write a `Param` with its name and a single-paragraph description. Keep positional arguments in order. Use literal strings for attributes. Supply runtime defaults yourself; the SDK declarations supply types and requiredness.
-- An optional `href` links the row to a heading on this page and puts the field's type, requiredness and default under that heading. Use distinct anchors when two symbols share a parameter name. No `href` means a table row only.
-- Run `pnpm generate:sdk-docs` from the repository root. Commit [sdk-facts.json](en-US/sdk-facts.json) if it changes. Only requested type facts go in that file. The site expands the blocks into ordinary Markdown before translation. `pnpm check:sdk-docs` checks the blocks and facts without writing.
+- Keep descriptions to one paragraph. Missing descriptions, duplicate overrides and unknown names fail validation. Review new rows and comments for public use before merging.
+- Only add `href="#..."` when the linked section explains behavior beyond the table. See [the API client](en-US/platform/core/v12/reference/api-client.mdx). Use distinct anchors on pages covering several symbols.
+- Run `pnpm generate:sdk-docs` and commit [sdk-facts.json](en-US/sdk-facts.json) if it changes. The site expands the blocks into ordinary Markdown before translation. `pnpm check:sdk-docs` checks for drift without writing.
 - `pnpm check:sdk-examples` type-checks each `ts` or `typescript` block independently on pages with SDK blocks. Include imports and a filename. For an intentionally incomplete example, end the opening fence with `no-check` after the title. Guides without SDK blocks can opt in with `sdk: { checkExamples: true }` in frontmatter.
 
 ## MDX formatting conventions

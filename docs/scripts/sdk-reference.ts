@@ -50,6 +50,9 @@ function validateRows(
     `Put <${block.name}> on its own line.`
   );
   const names = new Set<string>();
+  const missing = new Set(
+    Object.keys(fields).filter((field) => !fields[field]?.description)
+  );
   for (const child of block.children) {
     for (const row of child.type === 'paragraph' ? child.children : [child]) {
       if (row.type === 'text' && !row.value.trim()) continue;
@@ -92,14 +95,15 @@ function validateRows(
           ? row.children[0].children
           : row.children;
       assert(
-        description.length &&
-          description.every((node) =>
-            ['text', 'inlineCode', 'link', 'emphasis', 'strong'].includes(
-              node.type
-            )
-          ),
+        description.every((node) =>
+          ['text', 'inlineCode', 'link', 'emphasis', 'strong'].includes(
+            node.type
+          )
+        ),
         `Write a single paragraph for ${name}.`
       );
+      if (description.some((node) => node.type !== 'text' || node.value.trim()))
+        missing.delete(name);
       if (href) {
         const heading = anchors.get(href.slice(1));
         assert(heading, `Missing detail heading ${href}.`);
@@ -111,14 +115,10 @@ function validateRows(
       }
     }
   }
-  const missing = Object.keys(fields).filter((field) => !names.has(field));
-  assert(!missing.length, `Undocumented SDK fields: ${missing.join(', ')}`);
-  if (block.name === 'SDKParameters')
-    assert.deepEqual(
-      [...names],
-      Object.keys(fields),
-      'Parameter order changed.'
-    );
+  assert(
+    !missing.size,
+    `Missing SDK descriptions for ${[...missing].join(', ')}. Add TSDoc or a Param override.`
+  );
 }
 
 export function collectSdkFacts(
@@ -158,15 +158,16 @@ export function collectSdkFacts(
           selected.properties = Object.fromEntries(facts.properties());
           validateRows(block, selected.properties, anchors, used, path);
         }
+        const fields = selected.parameters ?? selected.properties ?? {};
         const codes = [
-          ...Object.values(
-            selected.parameters ?? selected.properties ?? {}
-          ).map((field) => field.type),
+          ...Object.values(fields).flatMap((field) =>
+            field.default ? [field.type, field.default] : [field.type]
+          ),
           ...(selected.returns ?? []),
         ];
         assert(
           codes.every((type) => !/[\r\n`]/.test(type)),
-          `Cannot safely render a multiline or backtick type for ${key}.`
+          `Cannot safely render a multiline or backtick value for ${key}.`
         );
         symbols.set(key, selected);
       } catch (error) {

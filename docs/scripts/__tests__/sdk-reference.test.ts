@@ -16,6 +16,21 @@ export type Config = {
 };
 export declare function make(config: Config): Runtime;
 
+/**
+ * @param text - Text to hash.
+ * @param signal - Cancellation signal.
+ */
+export declare function hash(text: string, signal?: AbortSignal): string;
+export type Documented = {
+  /** Retry budget.
+   * @defaultValue 3
+   */
+  retries?: number;
+  /** @internal */
+  secret?: string;
+  userTokenProvider?: string;
+};
+
 export declare class OrgHandle {
   createApiKey(body: string): string;
 }
@@ -114,7 +129,50 @@ it.each([
   expect(() => generate(page.replace(from, to))).toThrow(reason);
 });
 
-it('requires a row for each parameter and a table for each row', () => {
+it('discovers documented rows without overrides, and never emits private fields', () => {
+  const result = generate(
+    header +
+      '<SDKParameters from="sdk/api" symbol="hash" />\n\n<SDKProperties from="sdk/api" symbol="Documented" />'
+  );
+  expect(result.symbols['sdk/api#hash']?.parameters).toEqual({
+    text: { type: 'string', optional: false, description: 'Text to hash.' },
+    signal: {
+      type: 'AbortSignal',
+      optional: true,
+      description: 'Cancellation signal.',
+    },
+  });
+  expect(result.symbols['sdk/api#Documented']?.properties).toEqual({
+    retries: {
+      type: 'number',
+      optional: true,
+      description: 'Retry budget.',
+      default: '3',
+    },
+  });
+});
+
+it('accepts partial overrides in any order but still requires descriptions', () => {
+  const input =
+    header +
+    '<SDKParameters from="sdk/api" symbol="hash">\n  <Param name="signal" default="none" />\n</SDKParameters>';
+  expect(
+    Object.keys(generate(input).symbols['sdk/api#hash']!.parameters!)
+  ).toEqual(['text', 'signal']);
+  expect(
+    generate(
+      page.replace(
+        /(  <Param name="sources".*\n)(  <Param name="timeout".*\n)/,
+        '$2$1'
+      )
+    )
+  ).toEqual(generate(page));
+  expect(() =>
+    generate(header + '<SDKProperties from="sdk/api" symbol="Config" />')
+  ).toThrow(/baseUrl/);
+});
+
+it('rejects undocumented parameters and orphaned rows', () => {
   expect(() =>
     generate(page.replace(/^  <Param name="timeout".*\n/m, ''))
   ).toThrow(/timeout/);

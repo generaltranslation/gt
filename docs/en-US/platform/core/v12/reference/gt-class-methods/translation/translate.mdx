@@ -13,7 +13,7 @@ Translates one source entry on demand and returns a [`TranslationResult`](#retur
 <SDKParameters from="generaltranslation/runtime" symbol="GTRuntime.translate">
   <Param name="source" href="#source">Plain string, or an object with `source` content and optional `metadata`.</Param>
   <Param name="options" href="#options">Target locale string, or options with `targetLocale`, `sourceLocale`, and `modelProvider`.</Param>
-  <Param name="timeout" href="#timeout" default="60000">Request timeout in milliseconds (`0` is passed literally).</Param>
+  <Param name="timeout" default="60000">Request timeout in milliseconds (`0` is passed literally).</Param>
 </SDKParameters>
 
 ## Overview [#overview]
@@ -51,7 +51,7 @@ For multiple strings in one call, use [`translateMany`](/docs/platform/core/v12/
 
 ### `source` [#source]
 
-A [`TranslateManyEntry`](/docs/platform/core/v12/reference/types/translate-many-entry#translate-many-entry) is a plain string or an object pairing `source` content with `metadata`:
+For an object [`TranslateManyEntry`](/docs/platform/core/v12/reference/types/translate-many-entry#translate-many-entry), `metadata` accepts these fields:
 
 | Field | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
@@ -65,17 +65,13 @@ A [`TranslateManyEntry`](/docs/platform/core/v12/reference/types/translate-many-
 
 ### `options` [#options]
 
-A target locale string (for example, `'es'`) or a `TranslateOptions` object:
+Fields on a `TranslateOptions` object:
 
 | Field | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
 | `targetLocale` | Target locale code to translate into. | `string` | No | — |
 | `sourceLocale` | Source locale code for this call. Required when `localeConfig.defaultLocale` is unset. | `string` | Yes | `localeConfig.defaultLocale` |
 | `modelProvider` | Enterprise-only model provider override: `'ANTHROPIC'`, `'OPENAI'`, `'XAI'`, or `'GOOGLE'`. | `ModelProvider` | Yes | — |
-
-### `timeout` [#timeout]
-
-Request timeout in milliseconds. A value of `0` is passed literally to the transport.
 
 ## Returns [#returns]
 

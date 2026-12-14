@@ -609,9 +609,8 @@ Reference pages are **comprehensive, exact lookups** for a **technical audience*
 - **Write for developers.** Assume familiarity with the terminal, code, and the relevant language or framework; do not simplify away technical detail or restate basics covered in the Quickstart.
 - **Place scope notes where they apply.** Keep API availability and framework scope near the intro. Put package, language, or framework context that only explains sample code immediately after the **Examples** heading, or directly before the first example code block it qualifies when the page has no Examples section.
 - **Document external-standard options locally.** When a public API accepts options from an external standard such as `Intl`, document the commonly used and currently supported fields, accepted values, defaults, and important constraints on the Reference page. Retain a link to the upstream standard as the source for future additions and runtime updates; do not make readers leave the page to discover basic options.
-- **Lead with an overview table** that lists every item covered on the page (option, method, field, command, flag, endpoint), and **link each item name to its section on the same page** so a reader can jump straight to it. Model this on the Sanity plugin reference and the Next.js `generateMetadata` reference. For parameter/flag tables, use the column order Name, Description, Type, Optional, Default (see Lists vs. tables). This overview table replaces a separate bullet "table of contents".
-- **The overview table is for navigation and scanning only — it never replaces the detailed sections.** Every reference page still needs its full per-item sections *below* the table (each with an example, expected output, behavior, and notes). A page that is only a table is not finished.
-- **Then one section per item** (`##`, optionally grouped into subsections), in the **same order as the table**. **Each section must stand on its own:** the overview table is high-level navigation, but the reader should get *everything* about that item from its own section without going back to the table. Lead each section with a compact attribute line restating the item's key facts (for a field or parameter: **Type**, **Optional**/**Required**, and **Default** — the same values as its table row, in the format shown below), then give the full description, accepted values, side effects, error/permission behavior, and an example. Do not leave the type or default *only* in the table. Keep entries parallel in shape.
+- **Lead with a complete overview table.** Give each public parameter, property or flag a row in the order Name, Description, Type, Optional, Default (see Lists vs. tables). Keep the description short but useful. For SDK references, use [SDK blocks](CONTRIBUTING.md#sdk-references-and-examples) to derive rows from declarations where supported.
+- **Add a section only when it helps someone use the API.** Link a row to a detail heading for behavior, constraints, interactions, examples or failure modes that do not fit in the table. Leave simple rows unlinked. Keep detail sections in table order and explain the behavior directly; do not repeat the row's type, requiredness, default or description as a second list.
 - **Group large reference sets into labeled tables** under H2/H3 headings. Always label every table column — never leave header cells blank.
 - **Keep the comments when you show code.** Preserve the `// ...` comments from real examples — especially those in the existing docs — because they carry intent that a bare snippet loses. Prefer pulling a complete, commented example over paraphrasing one.
 
@@ -625,23 +624,17 @@ Reference pages are **comprehensive, exact lookups** for a **technical audience*
 4. **Example** — a runnable example, with its comments; include one whenever one is available. For configuration and field references, pair the input with its result (for example, a config snippet and the file or HTTP response it produces) using an `Output` title or `// Before` / `// After` comments, as the Next.js metadata reference pairs each field with its `<head>` output.
 5. **Other notes** — outputs/returns, limits, errors, availability caveats, and — when behavior changed across releases — a **Version history** table (columns: Version, Changes). When availability varies by library or framework, state it as an italicized *Note:*.
 
-*Example overview table (each name links to its section below):*
+*Example: only the option with additional behavior needs a section.*
 
 ```text
 | Option | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
-| `[sourceLocale](#source-locale)` | Source language code, such as `en`. | `string` | Yes | `defaultLocale` |
-| `[locales](#locales)` | Target locale codes. | `string[]` | No | — |
-```
+| `baseUrl` | API origin without a trailing slash. | `string` | No | — |
+| [`timeoutMs`](#timeoutms) | Per-attempt timeout in milliseconds. | `number` | Yes | `60000` |
 
-*Example item section:*
+### `timeoutMs`
 
-```text
-## `sourceLocale` [#source-locale]
-
-**Type** `string` · **Optional** · **Default** `defaultLocale`
-
-Source language code, such as `en`. Falls back to `defaultLocale` when not provided.
+Each retry starts a new timer. The total request can take longer than `timeoutMs`.
 ```
 
 Two reference-page shapes recur in single-part technical sections:
@@ -836,7 +829,7 @@ CI rejects `<script>`, `<iframe>`, `<object>`, `<embed>`, and `<style>` elements
 - Sections are grouped into a few meaningful H2s with H3 subsections, not many small one-off H2s. Consolidate or restructure if there are more than 6 H2 subsections.
 - The product name appears only where it adds context; the title, description, and intro do not repeat **General Translation**, and product-owned capabilities are not needlessly brand-prefixed. If **GT** is used, an earlier necessary mention spells out **General Translation**.
 - Brand cleanup preserves useful "translation" language and identifiers such as `gt` or package names, and does not mechanically rewrite `meta.json`, overviews, hubs, cards, or configuration descriptions.
-- Guides answer "how do I…?" with ordered steps; Reference answers "what exactly does this do?" comprehensively and opens with an overview table linking to each item's section.
+- Guides answer "how do I…?" with ordered steps; Reference answers "what exactly does this do?" comprehensively and opens with an overview table. Link to detail sections only where they add information.
 - Guide titles use the gerund (-ing) form, and each guide's file name and link slug match its title.
 - Guide descriptions lead with "How to…" (or a question for concept-only guides), are one concise sentence with no `: this guide covers …` checklist, contain no unnecessary brand prefix, and contain no backticks; component names use angle-bracket tags (`<T>`, `<Plural>`), which any matching `<Card>` body on a hub page escapes as `<T>` so the MDX still parses.
 - Descriptions (frontmatter and `meta.json`) end with a period (a question ends with `?`); `<Card>` bodies that mirror a description match it (also ending with a period). The only exception is the short tab subtitle on a section root (`"root": true`), which is not a sentence and takes no period.
