@@ -93,6 +93,30 @@ describe('PR snapshots', () => {
     expect(validateSnapshot(data)).toEqual(data);
   });
 
+  it('validates each revision against its own packages without widening publisher trust', () => {
+    const data = snapshot(
+      report([module('gt-react', 'dist/index.mjs', 300, true)])
+    );
+    const head = {
+      ...data,
+      bundles: data.bundles.map((bundle) => ({
+        ...bundle,
+        modules: [['gt-added', 'dist/index.mjs', 300]],
+      })),
+    };
+    const names = new Set(['gt-added']);
+    const [row] = compare(
+      validateSnapshot(data),
+      validateSnapshot(head, names)
+    );
+    expect(row?.files.map((f) => f.package).sort()).toEqual([
+      'gt-added',
+      'gt-react',
+    ]);
+    expect(() => validateSnapshot(data, names)).toThrow();
+    expect(() => validateSnapshot(head)).toThrow();
+  });
+
   it('rejects missing maps, impossible counts and unsafe publication data', () => {
     expect(() =>
       snapshot(report([module('(unmapped)', 'app.js', 200)]))

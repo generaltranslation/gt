@@ -6,13 +6,16 @@ import { compare, type Comparison } from '../shared/comparison.ts';
 import { readSnapshot } from './snapshot.ts';
 import { diagram } from './comment.ts';
 
-const [dir, baseFile, headFile] = process.argv.slice(2);
+const [dir, baseFile, headFile, basePackages] = process.argv.slice(2);
 if (!dir) throw new Error('Pass an output directory');
 let comparison: Comparison | undefined;
 let origin = '';
 mkdirSync(dir, { recursive: true });
 if (baseFile && headFile) {
-  comparison = { base: readSnapshot(baseFile), head: readSnapshot(headFile) };
+  comparison = {
+    base: readSnapshot(baseFile, basePackages),
+    head: readSnapshot(headFile),
+  };
   const rows = compare(comparison.base, comparison.head);
   assert(
     rows.some((r) => r.kind === 'client'),
@@ -20,11 +23,25 @@ if (baseFile && headFile) {
   );
   writeFileSync(join(dir, 'diagram.md'), diagram(rows));
 } else {
-  origin = new URL(process.env.BUNDLE_DATA_ORIGIN ?? '').origin;
-  assert(
-    origin.startsWith('https://') && !baseFile,
-    'Set BUNDLE_DATA_ORIGIN to the HTTPS report origin'
-  );
+  const url = URL.parse(process.env.BUNDLE_DATA_ORIGIN ?? '');
+  if (
+    !url ||
+    url.protocol !== 'https:' ||
+    url.href !== url.origin + '/' ||
+    baseFile
+  ) {
+    const { createDiagnosticMessage } =
+      await import('generaltranslation/diagnostics');
+    throw new Error(
+      createDiagnosticMessage({
+        source: 'gt-bundle-analysis',
+        severity: 'Error',
+        whatHappened: 'The viewer needs a valid BUNDLE_DATA_ORIGIN',
+        fix: 'Set BUNDLE_DATA_ORIGIN to the HTTPS origin serving the reports, without a path, credentials or query',
+      })
+    );
+  }
+  origin = url.origin;
 }
 
 const result = await build({

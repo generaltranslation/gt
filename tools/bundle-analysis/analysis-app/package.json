@@ -28,6 +28,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "generaltranslation": "workspace:*",
     "gt-i18n": "workspace:*",
     "gt-next": "workspace:*",
     "gt-node": "workspace:*",

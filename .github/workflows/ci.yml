@@ -435,12 +435,16 @@ jobs:
           out="$RUNNER_TEMP/size"
           mkdir -p "$out"
           cp scripts/size-report.mjs "$out/"
+          # Turbopack embeds workspace paths in chunks, so build both revisions at the same path.
+          git worktree add --detach .bundle-build HEAD
+          cd .bundle-build
           pnpm install --frozen-lockfile
           pnpm run build
           pnpm exec size-limit --json > "$out/head.json" || echo "$?" > "$out/head-exit-code"
 
       - name: Test the bundle explorer when its code changes
         if: github.event_name == 'pull_request'
+        working-directory: .bundle-build
         run: |
           if ! git diff --quiet "$CHANGE_BASE" HEAD -- tools/bundle-analysis/analysis-app; then
             pnpm --filter gt-bundle-analysis typecheck
@@ -454,12 +458,17 @@ jobs:
         timeout-minutes: 8
         run: |
           mkdir -p "$RUNNER_TEMP/bundle-data"
+          # Keep the merge's installed tools fixed while the package worktree changes underneath them.
+          pnpm --filter gt-bundle-analysis --filter 'gt-bundle-example-*' install --frozen-lockfile
+          mv packages .bundle-head-packages
+          ln -s .bundle-build/packages packages
           pnpm --filter gt-bundle-analysis run snapshot "$RUNNER_TEMP/bundle-data/head.json"
 
       - name: Measure bundle sizes on the base
         if: github.event_name == 'pull_request'
         run: |
           out="$RUNNER_TEMP/size"
+          cd .bundle-build
           git checkout --force --detach "$CHANGE_BASE"
           pnpm install --frozen-lockfile
           pnpm run build
@@ -471,10 +480,11 @@ jobs:
         continue-on-error: true
         timeout-minutes: 8
         run: |
-          git restore --source="$GITHUB_SHA" --worktree -- tools/bundle-analysis
           data="$RUNNER_TEMP/bundle-data"
           pnpm --filter gt-bundle-analysis run snapshot "$data/base.json"
-          pnpm --filter gt-bundle-analysis run report "$RUNNER_TEMP/explorer" "$data/base.json" "$data/head.json"
+          unlink packages
+          mv .bundle-head-packages packages
+          pnpm --filter gt-bundle-analysis run report "$RUNNER_TEMP/explorer" "$data/base.json" "$data/head.json" "$GITHUB_WORKSPACE/.bundle-build/packages"
 
       - name: Save comparison data for the trusted publisher
         if: steps.explorer.outcome == 'success' && vars.BUNDLE_REPORTS_ENABLED == 'true' && github.event.pull_request.head.repo.full_name == github.repository

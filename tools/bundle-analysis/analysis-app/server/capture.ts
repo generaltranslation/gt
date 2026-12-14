@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { realpathSync, writeFileSync } from 'node:fs';
 import {
   analyzeExample,
   buildEnvironment,
@@ -7,14 +7,17 @@ import {
 } from './builder.ts';
 import { examples } from './examples.ts';
 import { snapshotBundle, validateSnapshot } from './snapshot.ts';
-import { readWorkspacePackages } from './workspace.ts';
+import { packagesDir, readWorkspacePackages } from './workspace.ts';
 
 const output = process.argv[2];
 if (!output) throw new Error('Pass a snapshot output path');
+// In CI the harness stays on the PR merge while packages points at the revision being measured.
+const root = realpathSync(packagesDir);
 const sha = execFileSync('git', ['rev-parse', 'HEAD'], {
+  cwd: root,
   encoding: 'utf8',
 }).trim();
-const packages = readWorkspacePackages();
+const packages = readWorkspacePackages(root);
 const bundles = examples.flatMap((example) => {
   const start = new Date();
   execFileSync('pnpm', ['run', 'build'], {

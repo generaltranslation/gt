@@ -47,15 +47,19 @@ jobs:
           set -euo pipefail
           [[ "$PR" =~ ^[0-9]+$ ]] || exit 1
           repo="repos/$GITHUB_REPOSITORY"
-          [[ $(gh api "$repo/pulls/$PR" --jq '.head.sha') == "$HEAD_SHA" ]] || exit 0
-          marker="<!-- bundle-preview:$RUN_ID:$ATTEMPT:"
+          pr=$(gh api "$repo/pulls/$PR")
+          merge=$(jq -r --arg head "$HEAD_SHA" 'select(.state == "open" and .head.sha == $head) | .merge_commit_sha' <<< "$pr")
+          [[ "$merge" =~ ^[0-9a-f]{40}$ ]] || exit 0
+          base=$(jq -r '.base.sha' <<< "$pr")
+          commit=$(gh api "$repo/git/commits/$merge")
+          jq -e --arg base "$base" --arg head "$HEAD_SHA" '[.parents[].sha] == [$base, $head]' <<< "$commit" >/dev/null || exit 0
+          marker="<!-- bundle-preview:$RUN_ID:$ATTEMPT:$merge -->"
           id=$(gh api "$repo/issues/$PR/comments" --paginate | jq -r --arg marker "$marker" '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("## size-limit report") and contains($marker))) | .id' | tail -1)
           [[ -n "$id" ]] || exit 0
           gh api "$repo/issues/comments/$id" --jq .body > "$RUNNER_TEMP/comment.md"
-          sha=$(grep -oE "${marker}[0-9a-f]{40} -->" "$RUNNER_TEMP/comment.md" | cut -d: -f4 | cut -d' ' -f1)
-          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || exit 1
           echo "id=$id" >> "$GITHUB_OUTPUT"
-          echo "MERGE_SHA=$sha" >> "$GITHUB_ENV"
+          echo "MERGE_SHA=$merge" >> "$GITHUB_ENV"
+          echo "BASE_SHA=$base" >> "$GITHUB_ENV"
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         if: steps.target.outputs.id
@@ -76,13 +80,15 @@ jobs:
           data="$RUNNER_TEMP/bundle-data"
           out="$RUNNER_TEMP/verified"
           pnpm --filter gt-bundle-analysis run report "$out" "$data/base.json" "$data/head.json"
-          [[ $(jq -r '.head.sha' "$out/report.json") == "$MERGE_SHA" ]]
+          jq -e --arg merge "$MERGE_SHA" --arg base "$BASE_SHA" '.head.sha == $merge and .base.sha == $base' "$out/report.json" >/dev/null
           pnpm --filter gt-bundle-analysis exec playwright-core install chromium-headless-shell
           pnpm --filter gt-bundle-analysis run report:png "$out"
 
-      - name: Publish data and image to the dedicated reports bucket
+      - name: Pin the comparison and update the current size comment
         if: steps.target.outputs.id
         env:
+          GH_TOKEN: ${{ github.token }}
+          COMMENT: ${{ steps.target.outputs.id }}
           AWS_ACCESS_KEY_ID: ${{ secrets.BUNDLE_R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.BUNDLE_R2_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: auto
@@ -91,23 +97,24 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/verified"
-          prefix="s3://$BUCKET/pr/$PR"
-          aws s3 cp preview.png "$prefix/$MERGE_SHA.png" --content-type image/png --cache-control 'public,max-age=31536000,immutable'
-          aws s3 cp report.json "$prefix/$MERGE_SHA.json" --content-type application/json --cache-control 'public,max-age=31536000,immutable'
-          aws s3 cp report.json "$prefix/latest.json" --content-type application/json --cache-control 'no-store'
-
-      - name: Link the interactive report from the existing size comment
-        if: steps.target.outputs.id
-        env:
-          GH_TOKEN: ${{ github.token }}
-          COMMENT: ${{ steps.target.outputs.id }}
-        run: |
-          set -euo pipefail
+          pin() {
+            local file=$1 key="pr/$PR/$MERGE_SHA.$2" type=$3
+            if ! aws s3api put-object --bucket "$BUCKET" --key "$key" --body "$file" --if-none-match '*' \
+              --content-type "$type" --cache-control 'public,max-age=31536000,immutable' 2>put.err; then
+              # A retry may finish a partial upload, but it must not replace a different report.
+              grep -Eq '\(PreconditionFailed\)|\(412\)' put.err || { cat put.err >&2; return 1; }
+              aws s3api get-object --bucket "$BUCKET" --key "$key" existing >/dev/null
+              cmp "$file" existing
+            fi
+          }
           repo="repos/$GITHUB_REPOSITORY"
-          [[ $(gh api "$repo/pulls/$PR" --jq '.head.sha') == "$HEAD_SHA" ]] || exit 0
+          [[ $(gh api "$repo/pulls/$PR" --jq '.merge_commit_sha') == "$MERGE_SHA" ]] || exit 0
+          pin report.json json application/json
+          pin preview.png png image/png
           url="$repo/issues/comments/$COMMENT"
           gh api "$url" --jq .body > "$RUNNER_TEMP/current.md"
           cmp -s "$RUNNER_TEMP/comment.md" "$RUNNER_TEMP/current.md" || exit 0
+          aws s3 cp report.json "s3://$BUCKET/pr/$PR/latest.json" --content-type application/json --cache-control 'no-store'
           link="$VIEWER_URL/pr/$PR/$MERGE_SHA"
           image="$DATA_URL/pr/$PR/$MERGE_SHA.png"
           awk -v link="$link" -v image="$image" -v latest="$VIEWER_URL/pr/$PR" '
