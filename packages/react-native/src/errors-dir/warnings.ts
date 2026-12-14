@@ -42,7 +42,7 @@ export const overTheAirTranslationsUnavailableWarning = createDiagnosticMessage(
     source: PACKAGE_NAME,
     severity: 'Warning',
     whatHappened: 'Over-the-air translations are off',
-    why: 'they need projectId, loadTranslations, a cacheUrl that is not null, a native build of this gt-react-native version, and a JavaScript engine with TextEncoder such as Hermes',
+    why: 'they need projectId, loadTranslations, a cacheUrl that is not null, and a native build of this gt-react-native version',
     wayOut: 'The app uses its bundled translations',
   }
 );

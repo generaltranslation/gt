@@ -15,7 +15,6 @@ import {
 type Overrides = Record<Hash, [base: string, translation: Translation]>;
 type StoredFile = {
   url: string;
-  bundleHash: number;
   etag: string | null;
   overrides: Overrides;
 };
@@ -31,8 +30,7 @@ export function withOverTheAirTranslations(
     !loadTranslations ||
     !projectId ||
     cacheUrl === null ||
-    !native.readFile ||
-    typeof TextEncoder === 'undefined'
+    !native.readFile
   ) {
     console.warn(overTheAirTranslationsUnavailableWarning);
     return config;
@@ -45,38 +43,30 @@ export function withOverTheAirTranslations(
       { cacheUrl, projectId, _branchId, customMapping },
       locale
     );
-    const name = `v1-${encodeURIComponent(locale)}.json`;
+    const name = `v2-${encodeURIComponent(locale)}.json`;
     const stored = native.readFile(name);
     const file = parseStoredFile(stored, url);
     const { translations, applied, complete } = applyOverrides(
       bundled,
       file?.overrides ?? {}
     );
-    let bundleHash: number | undefined;
-    const update = async (etag: string | null): Promise<void> => {
-      const result = await download(url, etag);
-      if (!result) return;
-      bundleHash ??= hashTranslations(bundled);
-      if (result === 'not-modified') {
-        // A 304 only proves the CDN is unchanged, so the stored overrides still hold only while the bundle is unchanged too.
-        return etag && bundleHash !== file?.bundleHash
-          ? update(null)
-          : undefined;
-      }
-      const contents = JSON.stringify({
-        url,
-        bundleHash,
-        etag: result.etag,
-        overrides: diffOverrides(bundled, result.translations, applied),
-      } satisfies StoredFile);
-      if (contents !== stored) await native.writeFile(name, contents);
-    };
     // A skipped override means the bundle changed or the entry is malformed, so only a full download can rebuild the file.
-    void update(complete ? (file?.etag ?? null) : null).catch(
-      (error: unknown) => {
+    const etag = complete ? (file?.etag ?? null) : null;
+    void download(url, etag)
+      .then((result) => {
+        if (!result) return;
+        const contents = JSON.stringify({
+          url,
+          etag: result.etag,
+          overrides: diffOverrides(bundled, result.translations, applied),
+        } satisfies StoredFile);
+        return contents === stored
+          ? undefined
+          : native.writeFile(name, contents);
+      })
+      .catch((error: unknown) => {
         console.warn(overTheAirTranslationsFailedWarning(error));
-      }
-    );
+      });
 
     return translations;
   };
@@ -136,7 +126,7 @@ async function download(url: string, etag: string | null) {
     // Requests fail routinely offline, and the next launch tries again.
     return null;
   }
-  if (response.status === 304) return 'not-modified';
+  if (response.status === 304) return null;
   if (!response.ok) throw new Error(`HTTP ${response.status} from ${url}`);
   const translations: unknown = await response.json();
   if (
@@ -175,31 +165,4 @@ function diffOverrides(
     }
   }
   return overrides;
-}
-
-/** MurmurHash3 (x86, 32-bit) over the UTF-8 bytes of the serialized translations, since SHA-256 costs over ten times more on Hermes. */
-export function hashTranslations(translations: LocaleTranslations): number {
-  const bytes = new TextEncoder().encode(JSON.stringify(translations));
-  const words = new Int32Array(bytes.buffer, 0, bytes.length >> 2);
-  let hash = 0;
-  for (let i = 0; i < words.length; i++) {
-    hash = rotateLeft(hash ^ scramble(words[i]!), 13);
-    hash = (Math.imul(hash, 5) + 0xe6546b64) | 0;
-  }
-  let tail = 0;
-  for (let i = words.length << 2; i < bytes.length; i++) {
-    tail |= bytes[i]! << ((i & 3) * 8);
-  }
-  hash ^= scramble(tail) ^ bytes.length;
-  hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
-  hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35);
-  return hash ^ (hash >>> 16);
-}
-
-function scramble(word: number): number {
-  return Math.imul(rotateLeft(Math.imul(word, 0xcc9e2d51), 15), 0x1b873593);
-}
-
-function rotateLeft(value: number, bits: number): number {
-  return (value << bits) | (value >>> (32 - bits));
 }
