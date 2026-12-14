@@ -5,18 +5,18 @@ description: Load the bundled public OpenAPI 3.1 specification from generaltrans
 
 ---
 
-Both `generaltranslation` and `@generaltranslation/api` ship the exact public OpenAPI 3.1.0 specification matching the package's generated client contract (`2026-10-08.v1`). Use the bundled JSON export when you need offline schema validation, custom client generation, or contract testing pinned to your installed SDK version.
+Both `generaltranslation` and `@generaltranslation/api` ship the public OpenAPI specification matching your installed package's generated client contract. Use the bundled JSON export for offline schema validation, custom client generation, or contract testing pinned to your installed SDK version.
 
 For the live hosted HTTP documentation — including permissions, rate limits, request body rules, and per-endpoint schemas — use the [OpenAPI overview](/docs/platform/openapi/overview) and the hosted [`/openapi.json`](/openapi.json) specification.
 
 ## Overview [#overview]
 
-| Export path | Package | Format | Contract version |
-| --- | --- | --- | --- |
-| `generaltranslation/api/openapi.json` | `generaltranslation` | OpenAPI 3.1.0 JSON | `2026-10-08.v1` |
-| `@generaltranslation/api/spec/openapi.json` | `@generaltranslation/api` | OpenAPI 3.1.0 JSON | `2026-10-08.v1` |
+| Package | Public specification export |
+| --- | --- |
+| `generaltranslation` | `generaltranslation/api/openapi.json` |
+| `@generaltranslation/api` | `@generaltranslation/api/spec/openapi.json` |
 
-Both paths resolve to identical JSON content containing only the public General Translation API surface (56 operations authenticated with `BearerAuth` API keys).
+At the same release, both packages export the same public specification.
 
 ## Loading the specification [#loading-spec]
 
@@ -25,9 +25,13 @@ Both paths resolve to identical JSON content containing only the public General 
 ```ts title="src/load-spec.ts"
 import spec from 'generaltranslation/api/openapi.json' with { type: 'json' };
 
-console.log(spec.openapi); // 3.1.0
-console.log(spec.info.version); // 2026-10-08.v1
-console.log(Object.keys(spec.paths).length); // 39 path templates
+// OpenAPI dialect and pinned API contract version for this SDK release
+console.log(spec.openapi);
+console.log(spec.info.version);
+
+// Public path templates and shared component schemas
+console.log(Object.keys(spec.paths));
+console.log(Object.keys(spec.components.schemas));
 ```
 
 If you install `@generaltranslation/api` standalone, import from `'@generaltranslation/api/spec/openapi.json'` with the same import attribute.
@@ -44,19 +48,20 @@ const require = createRequire(import.meta.url);
 const specPath = require.resolve('generaltranslation/api/openapi.json');
 const spec = JSON.parse(readFileSync(specPath, 'utf8'));
 
-console.log(spec.servers[0].url); // https://api.gtx.dev
+console.log(spec.servers[0].url);
 ```
 
 ## Specification contents [#contents]
 
-The bundled specification mirrors the public HTTP contract for `2026-10-08.v1`:
+Use these fields to inspect the contract bundled with your SDK:
 
-- **Server:** `https://api.gtx.dev`.
-- **Security scheme:** `BearerAuth` (`type: "http"`, `scheme: "bearer"`) using project (`gtx-api-`) or Organization (`gtx-org-`) API keys.
-- **Operations:** 56 public operations across 10 tags — Files (11), Context groups (12), Glossary (8), Branches and tags (5), Projects (4), API keys (4), Custom prompts (4), Translation (3), Organizations (3), and Jobs (2). (See [API endpoints and pagination](/docs/platform/core/v12/reference/api/endpoints)).
-- **Component schemas:** shared public types and enums including `ApiVersion`, `BatchWriteSummary`, `Branch`, `ContextGroup`, `DataFormat`, `ErrorCode`, `ErrorResponse`, `FileDataFormat`, `FileFormat`, `JsonObject`, `JsonValue`, `ModelProvider`, `ProjectApiKey`, `ProjectApiKeyPermission`, `ReviewUser`, `RuntimeFileFormat`, `Tag`, `TranslateContentRequest`, `TranslateContentResponse`, and `TranslationReview`.
+- **Dialect and contract version:** `spec.openapi` identifies the OpenAPI 3.1 dialect, and `spec.info.version` gives the contract version matching [`API_VERSION`](/docs/platform/core/v12/reference/api-client#api-version) in the same package release.
+- **Server:** `spec.servers[0].url` gives the API base URL.
+- **Security scheme:** `spec.components.securitySchemes.BearerAuth` (`type: "http"`, `scheme: "bearer"`) using project (`gtx-api-`) or Organization (`gtx-org-`) API keys.
+- **Paths and operations (`spec.paths`):** maps each public path template to its HTTP methods, `operationId` values, parameters (including whether `gt-api-version` is required), request bodies, and responses. Each `operationId` matches the generated helper exported by `generaltranslation/api`. (See [API endpoints and pagination](/docs/platform/core/v12/reference/api/endpoints)).
+- **Component schemas (`spec.components.schemas`):** defines the shared public request, response, domain, and enum schemas for this SDK release, such as `ErrorCode`, `ApiVersion`, `FileFormat`, and domain models. Read `spec.components.schemas.<Name>.enum` when you need the exact public enum values at runtime. (See [API errors and generated types](/docs/platform/core/v12/reference/api/errors-and-types)).
 
 ## Bundled vs. hosted specification [#bundled-vs-hosted]
 
-- **Bundled (`generaltranslation/api/openapi.json`):** pinned to your installed SDK release and available offline. Its operation IDs and schemas match the helpers exported by [`generaltranslation/api`](/docs/platform/core/v12/reference/api-client) for that exact package version.
-- **Hosted ([`/openapi.json`](/openapi.json)):** reflects the latest live General Translation API contract. Earlier hosted contract versions are available at `/openapi/<version>.json`. (See [OpenAPI overview](/docs/platform/openapi/overview#openapi-spec)).
+- **Bundled (`generaltranslation/api/openapi.json`):** pinned to your installed SDK release and available offline. Its `spec.info.version`, `spec.paths` operation IDs, and `spec.components.schemas` match the helpers and types exported by [`generaltranslation/api`](/docs/platform/core/v12/reference/api-client) for that exact package version, even after newer API contracts ship.
+- **Hosted ([`/openapi.json`](/openapi.json)):** reflects the latest live General Translation API contract and may include newer operations, schemas, or contract versions than an older installed SDK. Earlier hosted contract versions are available at `/openapi/<version>.json`. (See [OpenAPI overview](/docs/platform/openapi/overview#openapi-spec)).

@@ -247,7 +247,7 @@ Splits `items` with [`createBatches`](#batch-processing), calls `processBatch` f
 - `createBatches<T>(items: readonly T[], batchSize: number, maxBytes?: number, byteLength?: (item: T) => number): T[][]` partitions `items` into arrays respecting both item count and JSON byte budget (accounting for `[]` brackets and commas). An individual item larger than `maxBytes` is placed in its own single-item batch (which the API will reject with `413`).
 - `jsonByteLength(value: unknown): number` returns the UTF-8 byte length of `JSON.stringify(value)`.
 - `DEFAULT_BATCH_SIZE` is `100`.
-- `MAX_REQUEST_BODY_BYTES` is `4_000_000` (4MB, the `2026-10-08.v1` decompressed request body limit).
+- `MAX_REQUEST_BODY_BYTES` is the SDK’s request body limit in bytes before compression.
 
 ```ts title="src/batch-upload.ts"
 import {
