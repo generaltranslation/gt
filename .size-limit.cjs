@@ -43,10 +43,9 @@ const reactCore = (name, file) =>
     ignore: ['react'],
   });
 
-const react = (name, file, limit = '50 kB', options = {}) =>
+const react = (name, file, limit = '50 kB') =>
   entry(name, `packages/react/dist/${file}.mjs`, limit, {
     ignore: reactPeerIgnore,
-    ...options,
   });
 
 const vue = (name, file, limit = '15 kB', options = {}) =>
@@ -54,6 +53,17 @@ const vue = (name, file, limit = '15 kB', options = {}) =>
     ignore: ['vue'],
     ...options,
   });
+
+const clientImport = (dir, ignore, name, limit) =>
+  entry(
+    `gt-${dir} { ${name} }`,
+    `packages/${dir}/dist/index.client.mjs`,
+    limit,
+    {
+      ignore,
+      import: `{ ${name} }`,
+    }
+  );
 
 const reactNode = (name, file, limit = '50 kB') =>
   nodeEntry(name, `packages/react/dist/${file}.mjs`, limit, {
@@ -145,7 +155,10 @@ module.exports = [
   reactCore('@generaltranslation/react-core/compat', 'compat'),
 
   react('gt-react (client)', 'index.client', '55 kB'),
-  react('gt-react { msg }', 'index.client', '7.5 kB', { import: '{ msg }' }),
+  clientImport('react', reactPeerIgnore, 'msg', '7.5 kB'),
+  clientImport('react', reactPeerIgnore, 'useLocale', '1.5 kB'),
+  clientImport('react', reactPeerIgnore, 'Num', '1.6 kB'),
+  clientImport('react', reactPeerIgnore, 'useGT', '9 kB'),
   // Keep the runtime cache out of both the reload-on-switch SPA and the in-place provider.
   entry(
     'gt-react/spa { initializeGTSPA } + gt-react { useGT }',
@@ -159,9 +172,7 @@ module.exports = [
       },
     }
   ),
-  react('gt-react { GTProvider, useGT }', 'index.client', '19.5 kB', {
-    import: '{ GTProvider, useGT }',
-  }),
+  clientImport('react', reactPeerIgnore, 'GTProvider, useGT', '13 kB'),
   reactNode('gt-react (rsc)', 'index.rsc'),
   reactNode('gt-react (server)', 'index.server', '55 kB'),
   react('gt-react/compat (client)', 'compat.client'),
@@ -191,6 +202,7 @@ module.exports = [
   vue('gt-vue (SPA)', 'index', '24 kB'),
 
   next('gt-next (client)', 'index.client', '75 kB'),
+  clientImport('next', nextPeerIgnore, 'useLocale', '11 kB'),
   nextNode('gt-next (rsc)', 'index.rsc', '85 kB'),
   nextNode('gt-next (server)', 'index.server', '85 kB'),
   nextNode('gt-next/config', 'config', '300 kB'),
@@ -214,6 +226,8 @@ module.exports = [
   node('gt-node/internal', 'internal'),
 
   tanstack('gt-tanstack-start (client)', 'index.client'),
+  clientImport('tanstack-start', tanstackPeerIgnore, 'getLocale', '1.5 kB'),
+  clientImport('tanstack-start', tanstackPeerIgnore, 'msg', '7.5 kB'),
   tanstackNode('gt-tanstack-start (server)', 'index.server'),
   tanstack('gt-tanstack-start/compat (client)', 'compat.client'),
   tanstackNode('gt-tanstack-start/compat (server)', 'compat.server'),
