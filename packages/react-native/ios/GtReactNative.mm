@@ -7,6 +7,11 @@
 
 RCT_EXPORT_MODULE();
 
++ (BOOL)requiresMainQueueSetup
+{
+  return NO;
+}
+
 - (instancetype)init
 {
   if ((self = [super init])) {
@@ -37,10 +42,10 @@ RCT_EXPORT_METHOD(writeFile:(NSString *)name
                                               attributes:nil
                                                    error:&error] &&
       [_directory setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:&error] &&
-      [contents writeToURL:[_directory URLByAppendingPathComponent:name]
-                atomically:YES
-                  encoding:NSUTF8StringEncoding
-                     error:&error]) {
+      [[contents dataUsingEncoding:NSUTF8StringEncoding]
+          writeToURL:[_directory URLByAppendingPathComponent:name]
+             options:NSDataWritingAtomic | NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication
+               error:&error]) {
     resolve(nil);
   } else {
     reject(@"E_GT_WRITE_FILE", error.localizedDescription, error);

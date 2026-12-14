@@ -76,7 +76,6 @@ object GtReactNativeModuleImpl {
     val file = storedFile(reactContext, name)
     var stream: FileOutputStream? = null
     try {
-      file.baseFile.parentFile?.mkdirs()
       stream = file.startWrite()
       stream.write(contents.toByteArray(Charsets.UTF_8))
       file.finishWrite(stream)

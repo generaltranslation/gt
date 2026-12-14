@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactInitializeGTParams } from '@generaltranslation/react-core/pure';
-import { stableStringify } from 'generaltranslation/internal';
+import { defaultCacheUrl, stableStringify } from 'generaltranslation/internal';
 import type { Spec } from '../../NativeGtReactNative';
 import { noPublishedTranslationsWarning } from '../../errors-dir/warnings';
 import { withOverTheAirTranslations } from '../overTheAirTranslations';
@@ -18,7 +18,7 @@ vi.mock('../../NativeGtReactNative', () => ({
 }));
 
 const url = 'https://cache.example.com/project-1/fr-FR?branchId=b1';
-const name = 'v2-fr.json';
+const name = 'v1-fr.json';
 const bundled = { a: 'Bonjour', b: { t: 'b', c: 'Salut' } };
 const fixed = 'Bonsoir';
 const kept = { a: [stableStringify('Bonjour'), fixed] };
@@ -85,6 +85,12 @@ describe('withOverTheAirTranslations', () => {
       null,
       bundled,
       undefined,
+    ],
+    [
+      'revalidates a stored file without overrides',
+      stored({}),
+      bundled,
+      revalidate,
     ],
     [
       'applies a stored translation whose bundled translation is unchanged',
@@ -205,6 +211,20 @@ describe('withOverTheAirTranslations', () => {
       undefined,
     ],
     [
+      'a download whose rich-text translation differs from the bundle',
+      appliedFile,
+      () => response(200, { a: fixed, b: { c: 'Coucou', t: 'b' } }, 'W/"2"'),
+      { ...kept, b: [stableStringify(bundled.b), { c: 'Coucou', t: 'b' }] },
+      undefined,
+    ],
+    [
+      'a download whose rich-text translation drops a child the bundle has',
+      appliedFile,
+      () => response(200, { a: fixed, b: { t: 'b' } }, 'W/"2"'),
+      { ...kept, b: [stableStringify(bundled.b), { t: 'b' }] },
+      undefined,
+    ],
+    [
       'a download without stored keys, keeping only those that replace bundled translations',
       stored({ ...kept, ...added }),
       () => response(200, { b: bundled.b }, 'W/"2"'),
@@ -227,11 +247,16 @@ describe('withOverTheAirTranslations', () => {
     ],
   ])('after %s', async (_name, file, result, overrides, warning) => {
     native.readFile.mockReturnValue(file);
+    native.writeFile.mockImplementation(async (_name, contents) => {
+      native.readFile.mockReturnValue(contents);
+    });
     fetch.mockImplementation(result);
+    const { loadTranslations: load } = setup();
 
-    await setup().loadTranslations!('fr');
+    const translations = structuredClone(await load!('fr'));
     await settle();
 
+    await expect(load!('fr')).resolves.toEqual(translations);
     expect(native.writeFile.mock.calls).toEqual(
       overrides ? [[name, written(overrides)]] : []
     );
@@ -292,9 +317,24 @@ describe('withOverTheAirTranslations', () => {
     await expect(load!('fr')).rejects.toThrow('bundle missing');
     expect(load!('fr')).toBe(load!('fr'));
     await load!('fr');
+    await load!('de');
 
-    expect(loadTranslations).toHaveBeenCalledTimes(2);
-    expect(fetch).toHaveBeenCalledOnce();
+    expect(loadTranslations.mock.calls).toEqual([['fr'], ['fr'], ['de']]);
+    expect(native.readFile.mock.calls).toEqual([[name], ['v1-de.json']]);
+    expect(fetch.mock.calls).toEqual([
+      [url, undefined],
+      ['https://cache.example.com/project-1/de?branchId=b1', undefined],
+    ]);
+  });
+
+  it('downloads from the default CDN when cacheUrl is omitted', async () => {
+    await setup({ cacheUrl: undefined }).loadTranslations!('fr');
+
+    expect(console.warn).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      `${defaultCacheUrl}/project-1/fr-FR?branchId=b1`,
+      undefined
+    );
   });
 
   it.each([

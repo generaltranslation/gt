@@ -26,6 +26,7 @@ export function withOverTheAirTranslations(
     config;
   const native = GtReactNative;
   if (!native) return config;
+  // JS updated over the air can run on an older native binary that lacks readFile.
   if (
     !loadTranslations ||
     !projectId ||
@@ -38,12 +39,12 @@ export function withOverTheAirTranslations(
 
   const load = async (locale: string): Promise<LocaleTranslations> => {
     const bundled = (await loadTranslations(locale)) as LocaleTranslations;
-    // Omits _versionId so translations published after newer source uploads still reach this build; keys are source hashes.
+    // Omits _versionId so translations published after newer source uploads still reach this build, which looks them up by source hash.
     const url = getRemoteTranslationsUrl(
       { cacheUrl, projectId, _branchId, customMapping },
       locale
     );
-    const name = `v2-${encodeURIComponent(locale)}.json`;
+    const name = `v1-${encodeURIComponent(locale)}.json`;
     const stored = native.readFile(name);
     const file = parseStoredFile(stored, url);
     const { translations, applied, complete } = applyOverrides(
@@ -71,6 +72,7 @@ export function withOverTheAirTranslations(
     return translations;
   };
 
+  // Memoized per launch so I18nCache's TTL reloads neither download again nor apply a file written this launch.
   const loaded = new Map<string, Promise<LocaleTranslations>>();
   return {
     ...config,
@@ -152,7 +154,7 @@ function diffOverrides(
   const overrides: Overrides = {};
   for (const [hash, translation] of Object.entries(downloaded)) {
     const own = bundled[hash];
-    if (translation === own) continue;
+    if (isSameTranslation(translation, own)) continue;
     const base = stableStringify(own);
     if (stableStringify(translation) !== base) {
       overrides[hash] = [base, translation];
@@ -165,4 +167,29 @@ function diffOverrides(
     }
   }
   return overrides;
+}
+
+/** Deep equality without serializing; true implies equal stable serializations. */
+function isSameTranslation(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (
+    !a ||
+    !b ||
+    typeof a !== 'object' ||
+    typeof b !== 'object' ||
+    Array.isArray(a) !== Array.isArray(b)
+  ) {
+    return false;
+  }
+  const x = a as Record<string, unknown>;
+  const y = b as Record<string, unknown>;
+  const keys = Object.keys(x);
+  return (
+    keys.length === Object.keys(y).length &&
+    keys.every(
+      (key) =>
+        Object.prototype.hasOwnProperty.call(y, key) &&
+        isSameTranslation(x[key], y[key])
+    )
+  );
 }

@@ -28,6 +28,7 @@ vi.mock('../overTheAirTranslations', () => ({
 describe('initializeGT', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    Reflect.deleteProperty(globalThis, '__generaltranslation');
   });
 
   it('initializes the i18n config and cache for translation snapshots', async () => {

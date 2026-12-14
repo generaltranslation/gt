@@ -42,8 +42,8 @@ export const overTheAirTranslationsUnavailableWarning = createDiagnosticMessage(
     source: PACKAGE_NAME,
     severity: 'Warning',
     whatHappened: 'Over-the-air translations are off',
-    why: 'they need projectId, loadTranslations, a cacheUrl that is not null, and a native build of this gt-react-native version',
-    wayOut: 'The app uses its bundled translations',
+    why: 'they need projectId, loadTranslations, a cacheUrl that is not null, and a native app rebuilt with this gt-react-native version',
+    wayOut: 'Translations load as they would without overTheAirTranslations',
   }
 );
 
@@ -51,8 +51,8 @@ export const noPublishedTranslationsWarning = (url: string) =>
   createDiagnosticMessage({
     source: PACKAGE_NAME,
     severity: 'Warning',
-    whatHappened:
-      'The CDN has no published translations for over-the-air updates',
+    whatHappened: 'The CDN returned no translations for over-the-air updates',
+    why: 'the project has the CDN off, has no published translations for the locale on this branch, or the CDN failed',
     fix: 'Enable the CDN for the project and publish its translations',
     wayOut: 'The app keeps its current translations',
     details: url,
