@@ -24,6 +24,7 @@ import { visit } from 'unist-util-visit';
 import GithubSlugger from 'github-slugger';
 import { LineCounter, isScalar, isSeq, parseDocument } from 'yaml';
 import { isRecord, isStringArray } from './json.ts';
+import publicSpec from '../../packages/api/spec/openapi.public.json' with { type: 'json' };
 import { docsVersions } from './versions.ts';
 
 // ─── Configuration ──────────────────────────────────────────────────────────
@@ -70,12 +71,14 @@ const GENERATED_ROOT_ROUTES = new Set([
   '/sitemap.md',
   '/sitemap.xml',
 ]);
-/**
- * Operation pages the site build generates from the public OpenAPI spec:
- * reference/<group>/<page> and reference/versions/<version>/<group>/<page>.
- */
-const GENERATED_DOC_PAGE_PATTERN =
-  /^\/docs\/platform\/openapi\/reference\/(?:versions\/\d{4}-\d{2}-\d{2}\.v\d+\/)?(?!versions\/)[a-z0-9]+(?:-[a-z0-9]+)*\/[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const OPENAPI_PAGES = new Set(
+  publicSpec['x-docs-nav'].flatMap(({ pages }) =>
+    pages.map((slug) => '/docs/platform/openapi/reference/' + slug)
+  )
+);
+// Historical specs live only in gt-cloud, so only their URL shape can be checked here.
+const VERSIONED_OPENAPI_PAGE =
+  /^\/docs\/platform\/openapi\/reference\/versions\/\d{4}-\d{2}-\d{2}\.v\d+\/(?!versions\/)[a-z0-9]+(?:-[a-z0-9]+)*\/[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -290,7 +293,10 @@ export function isGeneratedMachineRoute(path: string): boolean {
 }
 
 export function isGeneratedDocPage(path: string): boolean {
-  return GENERATED_DOC_PAGE_PATTERN.test(stripLocale(path));
+  const normalized = stripLocale(path);
+  return (
+    OPENAPI_PAGES.has(normalized) || VERSIONED_OPENAPI_PAGE.test(normalized)
+  );
 }
 
 export function isMachineRouteCandidate(path: string): boolean {
