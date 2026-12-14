@@ -14,12 +14,15 @@
     "@generaltranslation/api": "workspace:*",
     "github-slugger": "^2.0.0",
     "mdast-util-from-markdown": "^2.0.0",
+    "mdast-util-gfm-table": "^2.0.1",
     "mdast-util-mdx": "^3.0.0",
+    "micromark-extension-gfm-table": "^2.1.2",
     "micromark-extension-mdxjs": "^3.0.0",
     "unist-util-visit": "^5.0.0",
     "yaml": "^2.9.0"
   },
   "devDependencies": {
+    "@types/mdast": "^4.0.4",
     "@types/node": "catalog:",
     "typescript": "catalog:"
   }

@@ -167,7 +167,8 @@ export function filePathToUrlPath(relPath: string): string {
 }
 
 // The closing delimiter is a line of its own, so `---` inside a value does not end the frontmatter.
-const FRONTMATTER_PATTERN = /^---\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?=\r?\n|$)/;
+export const FRONTMATTER_PATTERN =
+  /^---\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?=\r?\n|$)/;
 
 /**
  * Blank out the YAML frontmatter of MDX content, keeping its line count so positions stay correct.

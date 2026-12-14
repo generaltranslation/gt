@@ -34,6 +34,7 @@
     "check:src-entry-points": "node scripts/check-src-entry-points.mjs && vitest run scripts/__tests__/check-src-entry-points.test.mjs",
     "generate:sdk-docs": "turbo run build --filter=generaltranslation --output-logs=errors-only && node docs/scripts/generate-sdk-reference.ts",
     "check:sdk-docs": "pnpm generate:sdk-docs --check",
+    "check:sdk-examples": "turbo run build --filter=generaltranslation --output-logs=errors-only && node docs/scripts/check-sdk-examples.ts",
     "check:config-schema": "turbo run build --filter=gt --filter=gt-next --output-logs=errors-only && node packages/cli/scripts/generate-config-schema.js --check",
     "generate:config-schema": "turbo run build --filter=gt --filter=gt-next --output-logs=errors-only && node packages/cli/scripts/generate-config-schema.js && oxfmt assets/config-schema.json packages/*/config-schema.json",
     "test:prerelease-label": "vitest run scripts/__tests__/check-prerelease-label.test.mjs",

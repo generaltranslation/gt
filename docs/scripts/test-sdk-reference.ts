@@ -1,22 +1,41 @@
 import assert from 'node:assert/strict';
 import ts from 'typescript';
+import { parseSdkPage } from './sdk-pages.ts';
 import { renderReference } from './sdk-reference.ts';
 
-const template = `<SDKParameters from="generaltranslation/runtime" symbol="GTRuntime.batch" />
+const page = `---
+title: "Batch --- API"
+sdk:
+  symbol: GTRuntime.batch
+  from: generaltranslation/runtime
+  infer: [parameterTypes, optionality, returnType]
+---
 
-## Parameters
+\`\`\`md
+## Returns [#returns]
 
-<SDKField name="sources" summary="Entries." />
+**Type** \`not a result\`
+\`\`\`
 
-Authored paragraph.
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [\`sources\`](#sources) | Entries \\| drafts. | \`old\` | Yes | — |
+| [\`timeout\`](#timeout) | Per request. |  \`old\`  | No | \`100\` |
 
-<SDKField name="timeout" summary="Per request." default="\`100\`" />
+### \`sources\`
 
-## Returns
+**Type** \`old\` · **Optional**
 
-<SDKReturns />
+Authored paragraph with \`old\`.
+
+### \`timeout\`
+
+**Type** \`old\` · **Required** · **Default** \`100\`
+
+## Returns [#returns]
+
+**Type** \`old\`
 `;
-
 const declarations = ts
   .createSourceFile(
     'test.d.ts',
@@ -26,26 +45,45 @@ const declarations = ts
     true
   )
   .statements.filter(ts.isFunctionDeclaration);
-const render = (text: string) => renderReference(text, declarations);
-const result = render(template);
+const render = (text: string) =>
+  renderReference(parseSdkPage(text), declarations);
+const result = render(page);
 assert(
-  result.includes('Entries. | `string[] \\| Map<string, string>` | No | —')
+  result.includes(
+    'Entries \\| drafts. | `string[] \\| Map<string, string>` | No | —'
+  )
 );
-assert(result.includes('Per request. | `number` | Yes | `100`'));
+assert(result.includes('Per request. |  `number`  | Yes | `100`'));
 assert(result.includes('**Type** `number` · **Optional** · **Default** `100`'));
 assert(result.includes('**Type** `string[]` or `Map<string, string>`'));
-assert(result.includes('Authored paragraph.'));
-assert.doesNotMatch(result, /<SDK|batch\(/);
-assert.throws(() => render(template + 'userTokenProvider'), /authentication/);
+assert(result.includes('Authored paragraph with `old`.'));
+assert(result.includes('**Type** `not a result`'));
+assert.equal(render(result), result);
+const onlyTypes = page.replace(
+  'parameterTypes, optionality, returnType',
+  'parameterTypes'
+);
+assert(render(onlyTypes).includes('Per request. |  `number`  | No | `100`'));
+assert(render(onlyTypes).endsWith('**Type** `old`\n'));
+assert.equal(
+  render(page.replaceAll('\n', '\r\n')),
+  result.replaceAll('\n', '\r\n')
+);
 assert.throws(
-  () => render(template.replace(/^<SDKField name="sources".*$/m, '')),
+  () =>
+    render(
+      page.replace(/(\| \[.*Entries.*\n)(\| \[.*Per request.*\n)/, '$2$1')
+    ),
+  /order/
+);
+assert.throws(() => render(page + 'userTokenProvider'), /authentication/);
+assert.throws(
+  () => render(page.replace(/^\| .*Entries.*\n/m, '')),
   /Undocumented SDK parameters: sources/
 );
+assert.throws(() => render(page.replace('`sources`', '`oldName`')), /oldName/);
 assert.throws(
-  () => render(template.replace('"sources"', '"oldName"')),
-  /oldName/
+  () => render(page.replace('### `timeout`', '### Missing')),
+  /timeout/
 );
-assert.throws(
-  () => render(template.replace('<SDKReturns />', '')),
-  /return type/
-);
+assert.throws(() => render(page.replace('optionality', 'unknown')), /infer/);

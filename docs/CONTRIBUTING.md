@@ -49,13 +49,18 @@ Commit English source content only. The site build generates translations and th
 
 ## SDK reference pilot
 
-Edit the [v12 templates](sdk/v12) for `translate`, `translateMany` and `createApiClient`. Run `pnpm generate:sdk-docs` from the repository root and commit the templates and the generated pages under `en-US/` together. The site only receives the generated pages.
+Edit the v12 `translate`, `translateMany` and `createApiClient` pages directly under `en-US/platform/core/v12/reference/`. Each page names the public SDK export and the facts TypeScript supplies in its frontmatter:
 
-- `<SDKParameters>` or `<SDKOptions>` names the public entry and symbol that supply the table. TypeScript supplies types and optionality across overloads.
-- Each `<SDKField>` supplies an authored summary and, when applicable, a runtime default. It produces both a table row and a heading with the same facts. Write the full explanation below it. Review new fields for public use before adding them.
-- `<SDKReturns />` inserts the declared return types. Explain the behavior in prose.
+```yaml
+sdk:
+  from: generaltranslation/runtime
+  symbol: GTRuntime.translateMany
+  infer: [parameterTypes, optionality, returnType]
+```
 
-Show a real call instead of a declaration. Give each TypeScript block a unique filename such as `title="src/translate.ts"` and include its imports. CI runs `pnpm check:sdk-docs` to type-check each example independently against the built SDK without executing it and to reject stale generated pages.
+- Write descriptions, runtime defaults, permissions and examples in the page. Review new fields for public use before adding a linked table row and matching detail heading.
+- Run `pnpm generate:sdk-docs` from the repository root to update the Type and Optional columns, the corresponding field details and the return type. The client page uses `optionTypes` for its configuration table. Commit the updated MDX. CI runs `pnpm check:sdk-docs` without writing files.
+- Show real calls instead of declarations. Include imports and a unique filename such as `title="src/translate.ts"`. Run `pnpm check:sdk-examples` to type-check each TypeScript block independently against the built SDK without executing it.
 
 ## MDX formatting conventions
 
