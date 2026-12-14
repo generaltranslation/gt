@@ -1,0 +1,121 @@
+---
+
+title: getFileContent
+description: Download the decoded content or signed download URL of a single source file or translated file. API reference for getFileContent.
+
+---
+
+Downloads one source file—or one translation when `query.locale` is specified—decoding text formats to UTF-8 automatically and returning a signed `downloadUrl` for large media files over 20 MB. Available on [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle).
+
+<Callout type="info">
+  **Changed in v12:** `getFileContent()` replaces v11 `downloadFile()`. Instead of returning a raw string (or `''` on missing files), it returns a structured response with `status: 'ready' | 'pending'`, decoded `data: string | null`, and `downloadUrl` for media over 20 MB. Missing files throw an `ApiError` (`404`).
+</Callout>
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`fileId`](#parameters) | Source file ID to download. | `string` | No | — |
+| [`query`](#parameters) | Optional `branchId`, `versionId`, and `locale` selectors. | `{ branchId?: string; versionId?: string; locale?: string }` | Yes | `{}` |
+| [`options`](#parameters) | Request timeout in milliseconds. | `{ timeout?: number }` | Yes | `{}` |
+
+## Overview [#overview]
+
+Call `getFileContent()` with an API key that holds **Files > Read** (`project:files:read`).
+
+```text title="Signature"
+getFileContent(
+  fileId: string,
+  query?: { branchId?: string; versionId?: string; locale?: string },
+  options?: { timeout?: number }
+): Promise<GetFileContentResponse>
+```
+
+To download multiple files or locales in one batched call, use [`queryFilesContent`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-files-content).
+
+## How it works [#how-it-works]
+
+- **Source vs. translation.** Omit `query.locale` to download the source file. Pass `query.locale` to download a translation; when `query.versionId` is also omitted, the newest completed translation on the branch is returned.
+- **Text vs. binary decoding.** Text formats (`JSON`, `YAML`, `MD`, `MDX`, `HTML`, `SVG`, `PO`, and others) are decoded from base64 to UTF-8 strings in `data` (preserving any leading UTF-8 BOM). Binary formats (`isBinaryFileFormat`, including `LOTTIE`, `PNG`, `JPEG`, `MP4`, `PDF`, and other media) stay base64-encoded in `data`.
+- **Pending translations vs. `404`.** Until a translation job stores its output, `getFileContent()` throws an `ApiError` with HTTP `404`—always wait for queued jobs with [`awaitJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/await-jobs) or [`getJob`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-job) first. Once stored, if post-processing (such as an `SVG` or `LOTTIE` layout pass) is still running, the response returns `status: 'pending'` with `data: null`; request it again once complete.
+- **Large media files (> 20 MB).** A ready media file larger than 20 MB returns `status: 'ready'`, `data: null`, and a signed `downloadUrl` valid for 15 minutes. Stream it to disk with [`fetchFileDownload`](/docs/platform/core/v12/reference/gt-class-methods/translation/fetch-file-download).
+- **Locale echo.** `query.locale` is resolved through `localeConfig.customMapping` on the wire and echoed back under the `locale` you requested.
+
+## Parameters [#parameters]
+
+### `fileId`
+
+**Type** `string` · **Required**
+
+Unique identifier of the source file.
+
+### `query`
+
+**Type** `{ branchId?: string; versionId?: string; locale?: string }` · **Optional** · **Default** `{}`
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `branchId` | Branch ID. | `string` | Yes | Project default branch |
+| `versionId` | Source file version ID. | `string` | Yes | Branch head (or newest completed translation) |
+| `locale` | Target locale to download. Omit to download the source file. | `string` | Yes | — |
+
+### `options`
+
+**Type** `{ timeout?: number }` · **Optional** · **Default** `{}`
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `timeout` | Request timeout in milliseconds. | `number` | Yes | `60000` |
+
+## Returns [#returns]
+
+**Type** `Promise<GetFileContentResponse>`
+
+```ts
+type GetFileContentResponse = {
+  status: 'ready' | 'pending';
+  branchId: string;
+  fileId: string;
+  versionId: string;
+  locale?: string;
+  fileName?: string;
+  data: string | null;
+  downloadUrl?: string;
+  metadata?: Record<string, unknown>;
+  fileFormat?: FileFormat;
+};
+```
+
+## Examples [#examples]
+
+```ts title="src/download-file.ts"
+import fs from 'node:fs';
+import { pipeline } from 'node:stream/promises';
+import { GeneralTranslation, isBinaryFileFormat } from 'generaltranslation';
+
+const project = new GeneralTranslation({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+});
+
+const file = await project.getFileContent('file_123', {
+  branchId: 'br_main',
+  versionId: 'ver_456',
+  locale: 'es',
+});
+
+if (file.status === 'pending') {
+  console.log('Translation is still finalizing; try again shortly.');
+} else if (file.data !== null) {
+  const bytes =
+    file.fileFormat && isBinaryFileFormat(file.fileFormat)
+      ? Buffer.from(file.data, 'base64')
+      : Buffer.from(file.data, 'utf8');
+  fs.writeFileSync('out/es-output', bytes);
+} else if (file.downloadUrl) {
+  const stream = await project.fetchFileDownload(file.downloadUrl);
+  await pipeline(stream, fs.createWriteStream('out/es-media'));
+}
+```
+
+## Other notes [#other-notes]
+
+- Errors include HTTP `400`, `401`, `403` (missing `project:files:read`), `404` (source file, branch, version, or stored translation not found), `429`, and `500`.

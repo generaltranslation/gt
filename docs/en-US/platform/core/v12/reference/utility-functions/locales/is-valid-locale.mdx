@@ -1,0 +1,82 @@
+---
+title: isValidLocale
+description: Check whether a string is a valid BCP 47 locale code or configured custom alias. API reference for isValidLocale.
+---
+
+`isValidLocale` validates that a string is a well-formed BCP 47 language tag whose language, script, and region subtags are recognized by CLDR (or is a private-use language code in `qaa`–`qtz`, or a configured `customMapping` alias pointing to a valid code).
+
+<Callout type="info">
+  **Changed in v12:** The instance method moved from `GT.isValidLocale` to [`GTIntl.isValidLocale`](/docs/platform/core/v12/reference/gt-intl). Standalone `isValidLocale` moved from `generaltranslation` to `@generaltranslation/format`.
+</Callout>
+
+## Overview [#overview]
+
+Use `isValidLocale` on a [`GTIntl`](/docs/platform/core/v12/reference/gt-intl) instance (using `intl.customMapping`) or as a standalone function from `@generaltranslation/format`.
+
+```ts title="src/valid-locale.ts"
+import { GTIntl } from 'generaltranslation';
+import { isValidLocale } from '@generaltranslation/format';
+
+console.log(isValidLocale('en-US')); // true
+console.log(isValidLocale('zh-Hant-TW')); // true
+console.log(isValidLocale('qaa')); // true (BCP 47 private-use language)
+console.log(isValidLocale('und')); // false
+console.log(isValidLocale('xx-YY')); // false
+console.log(isValidLocale('en_US')); // false (underscores are not BCP 47)
+
+const intl = new GTIntl({
+  customMapping: { cn: { code: 'zh-CN' } },
+});
+console.log(intl.isValidLocale('cn')); // true
+```
+
+Signatures:
+
+```text title="Signature"
+// Standalone from `@generaltranslation/format`
+isValidLocale(locale: string, customMapping?: CustomMapping): boolean
+
+// Method on `GTIntl` (uses `intl.customMapping`)
+intl.isValidLocale(locale: string): boolean
+```
+
+## How it works [#how-it-works]
+
+- **Custom alias resolution.** If `customMapping` maps `locale` to an object with a `code` string, validates that canonical `code`.
+- **Strict subtag validation.** Parses the tag with `Intl.Locale`, rejects empty or `'und'` language subtags, and rejects extra unparsed subtags (such as extension/variant segments beyond `language`, `script`, and `region`).
+- **CLDR subtag verification.** Checks each present `language`, `region`, and `script` subtag against English `Intl.DisplayNames` to ensure it is a known subtag, allowing BCP 47 private-use language codes (`qaa`–`qtz`) and scripts whose English display name equals their 4-letter code (`Cham`, `Jamo`, `Kawi`, `Lisu`, `Toto`, `Thai`).
+- **Bounded memoization.** Caches up to 1,000 validation results so request-driven inputs cannot grow memory without bound. Never throws.
+
+## Parameters [#parameters]
+
+### Standalone (`@generaltranslation/format`)
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `locale` | Candidate BCP 47 locale tag or alias to validate. | `string` | No | — |
+| `customMapping` | Optional custom locale mapping used to resolve aliases before validation. | `CustomMapping` | Yes | `undefined` |
+
+### `GTIntl.isValidLocale`
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `locale` | Candidate BCP 47 locale tag or configured alias to validate against `intl.customMapping`. | `string` | No | — |
+
+## Returns [#returns]
+
+**Type** `boolean`
+
+`true` if `locale` is a valid BCP 47 tag (or resolves through `customMapping` to one), otherwise `false`.
+
+## Examples [#examples]
+
+```ts title="src/validate-route-locale.ts"
+import { isValidLocale } from '@generaltranslation/format';
+
+function parseRouteLocale(segment: string, fallback = 'en-US'): string {
+  return isValidLocale(segment) ? segment : fallback;
+}
+
+console.log(parseRouteLocale('es-419')); // "es-419"
+console.log(parseRouteLocale('not-a-locale')); // "en-US"
+```

@@ -1,0 +1,119 @@
+---
+title: "<Ordinal>"
+description: Selects and renders localized ordinal branches such as 1st, 2nd, and 3rd based on a numeric rank. API reference for the Ordinal component.
+---
+
+`<Ordinal>` selects a branch for an ordinal number (such as `1st`, `2nd`, `3rd`, `4th`) using Unicode CLDR ordinal plural rules (`Intl.PluralRules` with `type: 'ordinal'`) and optional exact-value matches. It works both standalone and inside [`<T>`](/docs/react/v12/reference/components/t), where it extracts as an ICU `selectordinal` expression.
+
+`<Ordinal>` is exported from `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native`, and works in both Client Components and React Server Components.
+
+<Callout type="info">
+**New in v12:** `<Ordinal>` adds first-class JSX support for locale-aware ordinal formatting alongside [`<Plural>`](/docs/react/v12/reference/components/plural) and [`<N />`](/docs/react/v12/reference/components/n).
+</Callout>
+
+## Reference [#reference]
+
+| Prop | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`n`](#n) | Rank or position evaluated against ordinal rules. | `number \| bigint` | No | — |
+| [`children`](#children) | Fallback (`other`) branch rendered when no exact match or specific category matches. | `ReactNode` | No | — |
+| [`zero`, `one`, `two`, `few`, `many`](#cldr-ordinal-category-props) | Branches for Unicode CLDR ordinal categories. | `ReactNode` | Yes | `undefined` |
+| [`_${number}` (`_0`, `_1`, ...)](#exact-match-props) | Branches matched against exact non-negative integer values before CLDR ordinal rules run. | `ReactNode` | Yes | `undefined` |
+
+### `n`
+
+**Type** `number | bigint` · **Required** · **Default** —
+
+The ordinal value evaluated against exact-match props first and then against `Intl.PluralRules(locale, { type: 'ordinal' })`. Also provides the formatted number rendered by [`<N />`](/docs/react/v12/reference/components/n) inside the chosen branch.
+
+### `children`
+
+**Type** `ReactNode` · **Required** · **Default** —
+
+The required `other` fallback branch (for example, `<><N />th</>` in English, which handles `4th`, `11th`, `12th`, `13th`, and `20th`).
+
+### CLDR ordinal category props
+
+**Type** `ReactNode` · **Optional** · **Default** `undefined`
+
+Optional props named `zero`, `one`, `two`, `few`, and `many` corresponding to [Unicode CLDR ordinal rules](https://www.unicode.org/cldr/charts/latest/supplemental/language_plural_rules.html). In English:
+
+- `one`: 1, 21, 31, ... (`1st`, `21st`)
+- `two`: 2, 22, 32, ... (`2nd`, `22nd`)
+- `few`: 3, 23, 33, ... (`3rd`, `23rd`)
+- `children` (`other`): 4–20, 24–30, ... (`4th`, `11th`, `12th`, `13th`)
+
+Other languages follow different ordinal categories (for example, French uses `one` for `1er` and `other` for `2e`, `3e`, ...). Translators and General Translation supply the categories required by each target locale.
+
+### Exact-match props
+
+**Type** `ReactNode` · **Optional** · **Default** `undefined`
+
+Props of the form `_0`, `_1`, `_2`, and so on (matching non-negative integers). Exact matches run before CLDR ordinal rules, which is useful for special phrasing such as `_1="First place!"`.
+
+## Examples [#examples]
+
+### Formatting race standings inside `<T>`
+
+```tsx title="src/StandingsBadge.tsx"
+import { N, Ordinal, T } from 'gt-react';
+
+export function StandingsBadge({ rank }: { rank: number }) {
+  return (
+    <p>
+      <T>
+        You finished in{' '}
+        <Ordinal
+          n={rank}
+          one={<><N />st</>}
+          two={<><N />nd</>}
+          few={<><N />rd</>}
+        >
+          <N />th
+        </Ordinal>{' '}
+        place!
+      </T>
+    </p>
+  );
+}
+// rank = 1  (en-US): "You finished in 1st place!"
+// rank = 12 (en-US): "You finished in 12th place!"
+// rank = 23 (en-US): "You finished in 23rd place!"
+// rank = 2  (fr-FR): "Vous avez terminé à la 2e place !"
+```
+
+### Combining exact matches with ordinal categories
+
+```tsx title="src/MilestoneBanner.tsx"
+import { N, Ordinal, T } from 'gt-react';
+
+export function MilestoneBanner({ visitNumber }: { visitNumber: number }) {
+  return (
+    <p>
+      <T>
+        <Ordinal
+          n={visitNumber}
+          _1="Welcome on your very first visit!"
+          one={<>Welcome back for your <N />st visit.</>}
+          two={<>Welcome back for your <N />nd visit.</>}
+          few={<>Welcome back for your <N />rd visit.</>}
+        >
+          Welcome back for your <N />th visit.
+        </Ordinal>
+      </T>
+    </p>
+  );
+}
+// visitNumber = 1  (en-US): "Welcome on your very first visit!"
+// visitNumber = 21 (en-US): "Welcome back for your 21st visit."
+```
+
+## Behavior [#behavior]
+
+- **Precedence order:** Exact-match props (`_0`, `_1`, ...) take precedence over CLDR ordinal categories (`Intl.PluralRules` with `type: 'ordinal'`), which fall back to `children` (`other`).
+- **Large `bigint` values:** Exact-match props work for any non-negative `bigint`. Falling through to CLDR ordinal rules with a `bigint` outside the safe range throws a `RangeError`.
+- **Invalid inputs and error handling:**
+  - If `n` is not a valid number or `bigint` (such as `NaN`), `<Ordinal>` throws a diagnostic error in development, and logs an error while rendering `children` in production.
+  - If `children` is omitted at runtime and no branch matches, `<Ordinal>` throws in development, and logs an error while rendering nothing in production.
+- **Cardinal counts (`1 item`, `2 items`):** Use [`<Plural>`](/docs/react/v12/reference/components/plural) instead.
+- **Tagged templates:** Inside [`useGT`](/docs/react/v12/reference/hooks/use-gt) template literals, use the `ordinal()` helper function.

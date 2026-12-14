@@ -1,0 +1,352 @@
+---
+
+title: Quickstart
+description: Translate a TypeScript Databricks App built with AppKit from English to Spanish using gt-react for interface copy and gt-node for runtime query results.
+related:
+  links:
+    - /docs/integrations/databricks/v12/guides/translating-data
+    - /docs/integrations/databricks/v12/guides/deploying
+
+---
+
+AppKit (`@databricks/appkit`) pairs an Express server in `server/` with a Vite-built React client in `client/`. Each layer translates text at a different stage:
+
+- **Interface text:** headings, labels, and attributes in `client/src/`, translated ahead of time with `gt-react` and bundled with your build. (See the [React SPA Quickstart](/docs/react/v12/react-spa-quickstart) for full Vite SPA options).
+- **Runtime data:** query results, Genie answers, and agent output in `server/`, translated per request on the server with `gt-node`. (See the [Node.js Quickstart](/docs/node/v12/quickstart) for full server options).
+
+Both layers share the `generaltranslation.locale` cookie so picking Spanish updates both the React UI and Express API responses.
+
+## Before you start [#before-you-start]
+
+- An existing TypeScript Databricks App built with `@databricks/appkit` (such as one created with `databricks apps init`)
+- Node.js 20 or later
+- A [General Translation project](/docs/platform/dashboard/get-started) for `gt translate` and runtime server translation with `tx` (if you only translate static client UI without runtime server data, see the account-free note in [step 6](#6-generate-translations-and-verify))
+
+## Quickstart [#quickstart]
+
+Install the client, server, and CLI packages, share one `gt.config.json` across `client/` and `server/`, translate static UI with `<T>` and `t`, and translate runtime API text with `tx` and `dyn`.
+
+### 1. Install the packages
+
+From your app's root directory, install `gt-react@samsara` and `gt-node@samsara`, and add `gt@samsara` as a dev dependency:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install gt-react@samsara gt-node@samsara
+    npm install --save-dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn add gt-react@samsara gt-node@samsara
+    yarn add --dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun add gt-react@samsara gt-node@samsara
+    bun add --dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm add gt-react@samsara gt-node@samsara
+    pnpm add --save-dev gt@samsara
+    ```
+  </Tab>
+</Tabs>
+
+### 2. Define your locales
+
+Create `gt.config.json` at the app root (choose any codes from the [supported locales list](/docs/platform/dashboard/reference/supported-locales)). Point `src` and `files.gt.output` at AppKit's `client/src/` directory:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es"],
+  "src": ["client/src/**/*.{ts,tsx}"],
+  "files": {
+    "gt": {
+      "output": "client/src/_gt/[locale].json"
+    }
+  }
+}
+```
+
+Both `client/` and `server/` import this file so the locale list stays in one place.
+
+### 3. Set up the React client
+
+Create an empty Spanish JSON stub so Vite's dynamic import resolves before your first translation run:
+
+```bash
+mkdir -p client/src/_gt
+echo '{}' > client/src/_gt/es.json
+```
+
+Create `client/src/loadTranslations.ts`:
+
+```ts title="client/src/loadTranslations.ts"
+export default async function loadTranslations(locale: string) {
+  try {
+    const translations = await import(`./_gt/${locale}.json`);
+    return translations.default;
+  } catch {
+    return {};
+  }
+}
+```
+
+Create `client/src/index.ts` to initialize `gt-react/spa` before mounting React:
+
+```ts title="client/src/index.ts"
+import { initializeGTSPA } from 'gt-react/spa';
+import gtConfig from '../../gt.config.json';
+import loadTranslations from './loadTranslations';
+
+await initializeGTSPA({ ...gtConfig, loadTranslations });
+
+await import('./main');
+```
+
+Point `client/index.html` at `/src/index.ts`:
+
+```html title="client/index.html"
+<script type="module" src="/src/main.tsx"></script> <!-- [!code --] -->
+<script type="module" src="/src/index.ts"></script> <!-- [!code ++] -->
+```
+
+*Note: For automatic Vite setup or optional development live translations with `gtReact()`, follow the [React SPA Quickstart](/docs/react/v12/react-spa-quickstart).*
+
+Create `client/src/components/Header.tsx` using `<T>` for JSX copy, the `t` tagged template from `useGT()` for input attributes, and `<LocaleSelector />`:
+
+```tsx title="client/src/components/Header.tsx"
+import { LocaleSelector, T, useGT } from 'gt-react';
+
+export function Header() {
+  const t = useGT();
+
+  return (
+    <header>
+      <T>
+        <h1>Sales dashboard</h1>
+        <p>Regional performance and analyst notes.</p>
+      </T>
+      <input
+        type="search"
+        placeholder={t`Filter regions...`}
+        aria-label={t`Filter regions`}
+      />
+      <LocaleSelector />
+    </header>
+  );
+}
+```
+
+Render `<Header />` in `client/src/App.tsx`:
+
+```tsx title="client/src/App.tsx"
+import { Header } from './components/Header';
+
+export default function App() {
+  return (
+    <>
+      <Header />
+      {/* the rest of your app */}
+    </>
+  );
+}
+```
+
+When a visitor selects **Español**, `gt-react` writes `es` to the `generaltranslation.locale` cookie and reloads the page so subsequent API requests carry the same locale.
+
+### 4. Translate runtime data on the server
+
+Initialize `gt-node` in `server/server.ts`, bind each `/api` request's locale with `withGT()`, and translate runtime query text with `tx` and `dyn`:
+
+```ts title="server/server.ts"
+import type { Request } from 'express';
+import { createApp, server } from '@databricks/appkit';
+import { dyn, getRequestLocale, initializeGT, tx, withGT } from 'gt-node';
+import gtConfig from '../gt.config.json' with { type: 'json' };
+
+initializeGT(gtConfig);
+
+function resolveLocale(req: Request): string {
+  const raw = req.headers.cookie?.match(
+    /(?:^|;\s*)generaltranslation\.locale=([^;]+)/
+  )?.[1];
+  if (raw) {
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return raw;
+    }
+  }
+  return getRequestLocale(req);
+}
+
+createApp({
+  plugins: [server()],
+  onPluginsReady(appkit) {
+    appkit.server.extend((app) => {
+      app.use('/api', (req, _res, next) =>
+        withGT(resolveLocale(req), () => next())
+      );
+
+      app.get('/api/regions', async (_req, res) => {
+        const rows = [
+          {
+            region: 'North America',
+            note: 'Revenue grew in every quarter.',
+          },
+        ];
+        const translated = await Promise.all(
+          rows.map(async (row) => ({
+            ...row,
+            note: await tx({
+              context: 'Analyst note in a sales dashboard',
+            })`${dyn(row.note)}`,
+          }))
+        );
+        res.json(translated);
+      });
+    });
+  },
+}).catch(console.error);
+```
+
+Keep any existing AppKit plugins your app already registers; add or extend `onPluginsReady`. `withGT()` falls back to `defaultLocale` for unsupported locales, `tx` returns source text unchanged in `defaultLocale`, and `dyn()` marks strings known only at request time for runtime translation.
+
+<Callout type="warn">
+  `tx` sends runtime text to the General Translation API. Translate only non-sensitive display copy such as aggregate summaries or catalog descriptions — never send customer PII, personal records, credentials, or regulated confidential data to `tx`.
+</Callout>
+
+### 5. Configure server credentials
+
+Sign in with `gt login`, then create a [project API key](/docs/platform/dashboard/reference/api-keys#create-project-keys) scoped to **Runtime translation** (`project:translations:generate`) — either in the Dashboard under **Project > API Keys** or with the CLI:
+
+```bash
+npx gt login
+npx gt api-key create \
+  --project-id <project-id> \
+  --name "Databricks app" \
+  --permission project:translations:generate
+```
+
+Add `GT_PROJECT_ID` and the generated `GT_API_KEY` to `.env` at your app root (AppKit loads `.env` in development):
+
+```bash title=".env"
+GT_PROJECT_ID="your-project-id"
+GT_API_KEY="your-project-api-key"
+```
+
+<Callout type="warn">
+  Keep `.env` out of version control, never prefix `GT_API_KEY` with `VITE_`, and never import `.env` values under `client/`. Everything in `client/` ships to the browser.
+</Callout>
+
+### 6. Generate translations and verify
+
+<Callout type="warn">
+  **Upgrading from v11 inline translations?** Run `npx gt migrate` before `gt translate` or `gt stage`. Only run `npx gt migrate --local` before `gt generate` if you manage local translation files without the General Translation platform.
+</Callout>
+
+Generate Spanish translations for your interface text in `client/src/_gt/es.json`:
+
+```bash
+npx gt translate
+```
+
+<Callout type="info">
+  **Static UI without a General Translation account?** Runtime translation with `tx` requires a project and `GT_API_KEY`. If you only want to translate static interface text in `client/src/`, skip `gt-node`, `gt login`, and `.env`, run `npx gt generate` to write source-language copies to `client/src/_gt/es.json`, and translate the values yourself (`gt generate` writes source copies and does not machine-translate like `gt translate`).
+</Callout>
+
+Start the app:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm run dev
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn dev
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun dev
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm dev
+    ```
+  </Tab>
+</Tabs>
+
+Open your app and pick **Español** in `<LocaleSelector />`:
+
+- After the page reloads, confirm the `<T>` heading, paragraph, and search input `placeholder` (from ``t`Filter regions...` ``) render in Spanish.
+- Open `/api/regions` (or inspect the network response) and confirm `note` is returned in Spanish.
+
+## Deploying to Databricks Apps [#production]
+
+Databricks builds your app from source and injects runtime secrets from Databricks secret scopes:
+
+1. Run `npx gt translate` before deploying and commit `client/src/_gt/` (or run `npx gt translate` in CI with a server-only project API key granted **Files > Write**, **Translation queue > Enabled**, and **Context > Write** permissions).
+2. Store your runtime `GT_API_KEY` in a Databricks secret scope (create the `gt` scope first with `databricks secrets create-scope gt` if needed):
+
+   ```bash
+   npx gt api-key create \
+     --project-id <project-id> \
+     --name "Databricks app" \
+     --permission project:translations:generate \
+     | databricks secrets put-secret gt api-key
+   ```
+
+3. Grant your app `READ` access to the secret in `databricks.yml` and bind it in `app.yaml`:
+
+   ```yaml title="databricks.yml"
+   resources:
+     apps:
+       app:
+         resources:
+           - name: gt-api-key
+             secret:
+               scope: gt
+               key: api-key
+               permission: READ
+   ```
+
+   ```yaml title="app.yaml"
+   env:
+     - name: GT_PROJECT_ID
+       value: your-project-id
+     - name: GT_API_KEY
+       valueFrom: gt-api-key
+   ```
+
+<Callout type="warn">
+  Never hardcode `GT_API_KEY` in `app.yaml`, `databricks.yml`, or `client/`. In production, if `GT_PROJECT_ID` or `GT_API_KEY` is missing on the server, `tx` logs an error and falls back to the source text so your app remains available.
+</Callout>
+
+## Troubleshooting [#troubleshooting]
+
+<Accordions>
+  <Accordion title="The interface switches to Spanish, but /api/regions stays in English">
+    Confirm `GT_PROJECT_ID` and `GT_API_KEY` (with the `project:translations:generate` permission) are loaded by your server environment, that `initializeGT(gtConfig)` runs before routes handle requests, and that the browser sends the `generaltranslation.locale=es` cookie to `/api/regions`.
+  </Accordion>
+
+  <Accordion title="Client build fails when importing client/src/_gt/es.json">
+    Ensure `client/src/_gt/es.json` exists with valid JSON (`{}` before your first `npx gt translate` or `npx gt generate` run) and that `files.gt.output` in `gt.config.json` matches the path imported by `client/src/loadTranslations.ts`.
+  </Accordion>
+</Accordions>

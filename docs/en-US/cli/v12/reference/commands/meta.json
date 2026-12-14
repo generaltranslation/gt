@@ -1,0 +1,25 @@
+{
+  "title": "Commands",
+  "pages": [
+    "./init",
+    "./setup",
+    "./configure",
+    "./login",
+    "./logout",
+    "./whoami",
+    "./api-key-create",
+    "./git-setup",
+    "./project-create",
+    "./project-status",
+    "./api",
+    "./migrate",
+    "./translate",
+    "./stage",
+    "./enqueue",
+    "./download",
+    "./upload",
+    "./save-local",
+    "./generate",
+    "./validate"
+  ]
+}

@@ -1,5 +1,5 @@
 import {
-  internalInitializeGTSRA,
+  initializeBrowserI18n,
   setConditionStore,
   type ReactInitializeGTParams,
 } from '@generaltranslation/react-core/pure';
@@ -12,7 +12,7 @@ import { addRuntimeCredentials } from './runtimeCredentials';
  * so `cacheExpiryTime` is ignored.
  */
 export function initializeGTSRAClient(config: ReactInitializeGTParams): void {
-  internalInitializeGTSRA(
+  initializeBrowserI18n(
     addRuntimeCredentials({
       ...config,
       // Translations arrive through updateTranslations(), and an expired

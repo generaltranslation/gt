@@ -1,0 +1,322 @@
+---
+title: ICU MessageFormat
+description: Format, parse, convert, and validate ICU MessageFormat strings and message trees with zero third-party dependencies. API reference for @generaltranslation/icu.
+---
+
+`@generaltranslation/icu` provides native `Intl`-backed ICU MessageFormat formatting, AST parsing and printing, lossless conversion between ICU strings and message trees, and translation verification. It ships three public entry points so runtime bundles can format precompiled message trees without including the ICU parser.
+
+## Entry points [#entry-points]
+
+Install `@generaltranslation/icu@samsara` when calling these APIs directly:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install @generaltranslation/icu@samsara
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn add @generaltranslation/icu@samsara
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun add @generaltranslation/icu@samsara
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm add @generaltranslation/icu@samsara
+    ```
+  </Tab>
+</Tabs>
+
+| Entry point | Public exports | Purpose |
+| --- | --- | --- |
+| `@generaltranslation/icu` | [`formatMessageTree`](/docs/platform/core/v12/reference/utility-functions/formatting/format-message-tree), [`validateMessageTree`](#validatemessagetree), [`isMessageTree`](#ismessagetree) | Runtime formatting and structural validation of message trees without loading the parser. |
+| `@generaltranslation/icu/parser` | [`formatIcu`](#formaticu), [`parse`](#parse), [`printAST`](#printast), [`TYPE`](#type-and-skeleton_type), [`SKELETON_TYPE`](#type-and-skeleton_type) | Direct ICU string formatting, syntax tree parsing, and AST printing. |
+| `@generaltranslation/icu/convert` | [`icuToMessage`](#icutomessage), [`messageTreeToIcu`](#messagetreetoicu), [`messageToIcu`](#messagetoicu), [`checkTranslation`](#checktranslation), [`checkIcuTranslation`](#checkicutranslation), [`getPluralCategories`](#getpluralcategories-and-getpluralcategorycounts), [`getPluralCategoryCounts`](#getpluralcategories-and-getpluralcategorycounts), [`isExactKey`](#isexactkey) | Converting between ICU strings and message trees, checking translated placeholders, and inspecting CLDR plural categories. |
+
+## Runtime message tree APIs (`@generaltranslation/icu`) [#runtime-apis]
+
+### `formatMessageTree`
+
+Formats a message tree directly using native `Intl` formatters with plain values, rich values, or tag formatters. (See the full [`formatMessageTree`](/docs/platform/core/v12/reference/utility-functions/formatting/format-message-tree) reference).
+
+### `validateMessageTree`
+
+Validates an untrusted value (such as parsed JSON from a translation catalog) as a canonical `MessageTree`. Returns `undefined` when valid, or the first `MessageTreeValidationError` (`{ path: (string | number)[], message: string }`).
+
+```text title="Signature"
+import { validateMessageTree } from '@generaltranslation/icu';
+
+validateMessageTree(
+  value: unknown,
+  options?: {
+    maxDepth?: number; // Default: 64
+    maxNodes?: number; // Default: 10_000
+  }
+): MessageTreeValidationError | undefined
+```
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `value` | Candidate value to validate as a `MessageTree`. | `unknown` | No | — |
+| `options.maxDepth` | Maximum allowed nesting depth of branches and tag children. | `number` | Yes | `64` |
+| `options.maxNodes` | Maximum total nodes plus select/plural branches allowed in the tree. | `number` | Yes | `10000` |
+
+Beyond tuple shape, `validateMessageTree` verifies that every `select`, `plural`, and `selectordinal` has an `other` branch, `#` count nodes appear only inside a plural branch, and variable names, branch keys, offsets, and styles can round-trip through ICU syntax.
+
+### `isMessageTree`
+
+Type guard wrapper around [`validateMessageTree`](#validatemessagetree) that returns `true` when `validateMessageTree(value, options) === undefined`.
+
+```text title="Signature"
+import { isMessageTree } from '@generaltranslation/icu';
+
+isMessageTree(
+  value: unknown,
+  options?: { maxDepth?: number; maxNodes?: number }
+): value is MessageTree
+```
+
+## Parser and ICU formatting (`@generaltranslation/icu/parser`) [#parser-apis]
+
+### `formatIcu`
+
+Parses and formats an ICU MessageFormat string directly using native `Intl` APIs. Plain strings containing no `{`, `'`, or `<` characters skip parsing and return immediately.
+
+<Callout type="info">
+  **Changed in v12:** `formatMessage` was removed from `generaltranslation`. Use `formatIcu` from `@generaltranslation/icu/parser` to format raw ICU strings, or [`formatMessageTree`](/docs/platform/core/v12/reference/utility-functions/formatting/format-message-tree) for message trees.
+</Callout>
+
+```text title="Signature"
+import { formatIcu } from '@generaltranslation/icu/parser';
+
+// Plain values return a string
+formatIcu(
+  icu: string,
+  locales: string | string[],
+  values: Readonly<Record<string, MessagePlainValue>>,
+  options: { timeZone: string }
+): string
+
+// Rich values or tag formatters return string | R | Array<string | R>
+formatIcu<R>(
+  icu: string,
+  locales: string | string[],
+  values: MessageValues<R>,
+  options: { timeZone: string }
+): FormattedMessage<R>
+```
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `icu` | ICU MessageFormat string to format. | `string` | No | — |
+| `locales` | BCP 47 locale tag or fallback list. | `string \| string[]` | No | — |
+| `values` | Map of placeholder values (`string`, `number`, `bigint`, `boolean`, `Date`, `null`, `undefined`, rich values `R`, or tag formatters `(parts) => ...`). | `MessageValues<R>` | No | — |
+| `options.timeZone` | IANA time zone for `{d, date}` and `{t, time}` placeholders. Always required; this package does not read the host time zone. | `string` | No | — |
+
+Throws a `SyntaxError` when `icu` is invalid ICU syntax.
+
+### `parse`
+
+Parses an ICU MessageFormat string into a syntax tree (`MessageFormatElement[]`).
+
+```text title="Signature"
+import { parse } from '@generaltranslation/icu/parser';
+
+parse(
+  icu: string,
+  options?: {
+    ignoreTag?: boolean;
+    requiresOtherClause?: boolean;
+    shouldParseSkeletons?: boolean;
+    captureLocation?: boolean;
+  }
+): MessageFormatElement[]
+```
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `shouldParseSkeletons` | Parses `::` number and date/time skeletons into structured skeleton nodes instead of raw strings. | `boolean` | Yes | `true` |
+| `requiresOtherClause` | Requires an `other` branch in every `select`, `plural`, and `selectordinal` block. | `boolean` | Yes | `true` |
+| `ignoreTag` | Treats `<tag>...</tag>` markup as literal text instead of tag elements. | `boolean` | Yes | `false` |
+| `captureLocation` | Attaches source `location` offsets to every syntax tree node. | `boolean` | Yes | `false` |
+
+Throws a `SyntaxError` for malformed ICU syntax.
+
+### `printAST`
+
+Serializes a `MessageFormatElement[]` syntax tree back into an ICU MessageFormat string.
+
+```text title="Signature"
+import { printAST } from '@generaltranslation/icu/parser';
+
+printAST(ast: MessageFormatElement[]): string
+```
+
+### `TYPE` and `SKELETON_TYPE`
+
+Numeric enum-like constants identifying syntax tree node types (`TYPE.literal`, `TYPE.argument`, `TYPE.number`, `TYPE.date`, `TYPE.time`, `TYPE.select`, `TYPE.plural`, `TYPE.pound`, `TYPE.tag`) and skeleton kinds (`SKELETON_TYPE.number`, `SKELETON_TYPE.dateTime`).
+
+## Conversion and validation (`@generaltranslation/icu/convert`) [#convert-apis]
+
+### `icuToMessage`
+
+Converts an ICU string into a canonical `Message` (`{ tree: MessageTree, formats: MessageFormats }`). Translatable sentence structure and message options stay in `tree`, while formatting context such as currency codes, digit precision, and hour cycles are extracted into `formats` keyed by variable name.
+
+```text title="Signature"
+import { icuToMessage } from '@generaltranslation/icu/convert';
+
+icuToMessage(
+  icu: string,
+  options?: { styles?: NamedStyles }
+): Message
+```
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `icu` | ICU MessageFormat string to convert. | `string` | No | — |
+| `options.styles` | App-defined named styles (for example `{ number: { EUR: { style: 'currency', currency: 'EUR' } } }`) referenced in `{n, number, EUR}`. | `NamedStyles` | Yes | `{}` |
+
+Throws a `SyntaxError` for invalid ICU syntax, or an `Error` if a named style is unknown or if the same variable specifies two conflicting formatting contexts.
+
+### `messageTreeToIcu`
+
+Prints a valid `MessageTree` as an ICU string representing what a translator sees (without external `formats`). Named styles print as-is, unit formats print as `::unit/...`, and date/time field options print as skeletons using the locale hour token `j`. Throws an `Error` if the tree contains an invalid style.
+
+```text title="Signature"
+import { messageTreeToIcu } from '@generaltranslation/icu/convert';
+
+messageTreeToIcu(tree: MessageTree): string
+```
+
+### `messageToIcu`
+
+Prints a full `Message` (`{ tree, formats }`) into `{ icu: string, formats: MessageFormats }`. Formatting context expressible in ICU skeletons (currency, fraction digits, notation, hour cycle) is folded into `icu`; context ICU syntax cannot represent (such as `timeZone`) is returned in `formats`.
+
+```text title="Signature"
+import { messageToIcu } from '@generaltranslation/icu/convert';
+
+messageToIcu(message: Message): {
+  icu: string;
+  formats: MessageFormats;
+}
+```
+
+### `checkTranslation`
+
+Checks a translated `Message` (as returned by [`icuToMessage`](#icutomessage)) against its source `MessageTree`. Returns `undefined` when valid, or an error string listing every mismatch.
+
+```text title="Signature"
+import { checkTranslation } from '@generaltranslation/icu/convert';
+
+checkTranslation(
+  sourceTree: MessageTree,
+  translation: Message,
+  options?: { locale?: string }
+): string | undefined
+```
+
+- Verifies matching variable names, placeholder kinds, plural offsets, exact `=N` branches, `select` keys, tag nesting, and formatted placeholder styles.
+- When `options.locale` is provided, requires every CLDR plural category used by that locale (for example `one`, `few`, `many`, `other` in Russian) and allows omitting categories the locale does not use (for example `one` in Japanese).
+- Reports an error if the translation introduces formatting context in `translation.formats` that does not belong to the translated sentence.
+
+### `checkIcuTranslation`
+
+Checks a translated ICU string directly against a source ICU string using the same rules as [`checkTranslation`](#checktranslation), including ICU patterns not representable in a message tree (such as `{d, date, MM/dd/yyyy}`, which translators may localize to another pattern).
+
+```text title="Signature"
+import { checkIcuTranslation } from '@generaltranslation/icu/convert';
+
+checkIcuTranslation(
+  sourceIcu: string,
+  translationIcu: string,
+  options?: { locale?: string }
+): string | undefined
+```
+
+Throws a `SyntaxError` if `sourceIcu` is invalid ICU. If `translationIcu` has a syntax error, returns the parser's error message string instead of throwing.
+
+### `getPluralCategories` and `getPluralCategoryCounts`
+
+Inspect CLDR plural rules for a locale using `Intl.PluralRules`. Both return `undefined` when the runtime has no plural rules for `locale`.
+
+```text title="Signature"
+import {
+  getPluralCategories,
+  getPluralCategoryCounts,
+} from '@generaltranslation/icu/convert';
+
+getPluralCategories(
+  locale: string,
+  type: Intl.PluralRuleType
+): Intl.LDMLPluralRule[] | undefined
+
+getPluralCategoryCounts(
+  locale: string,
+  type: Intl.PluralRuleType,
+  category: string
+): { counts: number[]; more: boolean } | undefined
+```
+
+- `getPluralCategories('ru', 'cardinal')` returns `['one', 'few', 'many', 'other']` in CLDR order (`zero`, `one`, `two`, `few`, `many`, `other`).
+- `getPluralCategoryCounts('ru', 'cardinal', 'one')` returns `{ counts: [1, 21, 31, 41], more: true }` (up to four sample counts, whole numbers before fractions, plus whether more counts match). Returns `{ counts: [], more: false }` when `locale` is supported but does not use `category`.
+
+### `isExactKey`
+
+Checks whether a plural branch key is a canonical exact-match key (`=N` where `N` is a safe integer with no leading zeros or formatting variants).
+
+```text title="Signature"
+import { isExactKey } from '@generaltranslation/icu/convert';
+
+isExactKey(key: string): boolean
+// isExactKey('=1') -> true
+// isExactKey('=01') -> false
+```
+
+## Examples [#examples]
+
+### Converting, validating, and formatting a message
+
+```ts title="src/icu-workflow.ts"
+import { formatMessageTree, isMessageTree } from '@generaltranslation/icu';
+import {
+  checkIcuTranslation,
+  icuToMessage,
+  messageToIcu,
+  messageTreeToIcu,
+} from '@generaltranslation/icu/convert';
+import { formatIcu } from '@generaltranslation/icu/parser';
+
+const msg = icuToMessage('Total: {total, number, ::currency/EUR .00}');
+
+console.log(isMessageTree(msg.tree)); // true
+console.log(messageTreeToIcu(msg.tree)); // "Total: {total, number, currency}"
+console.log(messageToIcu(msg));
+// { icu: "Total: {total, number, ::currency/EUR .00}", formats: {} }
+
+console.log(
+  formatMessageTree(msg.tree, 'de-DE', { total: 42.5 }, {
+    formats: msg.formats,
+    timeZone: 'UTC',
+  })
+); // "Total: 42,50 €"
+
+console.log(
+  formatIcu(
+    'Hello, {name}! You have {n, plural, =0 {no messages} one {# message} other {# messages}}.',
+    'en-US',
+    { name: 'Ada', n: 3 },
+    { timeZone: 'UTC' }
+  )
+); // "Hello, Ada! You have 3 messages."
+
+console.log(checkIcuTranslation('Hello, {name}!', 'Hola, {nombre}!'));
+// 'The translation does not match its source: "nombre" does not exist in the source; "name" is missing from the translation.'
+```

@@ -113,17 +113,3 @@ export class I18nStore {
 export class LoadedI18nStore extends I18nStore {
   updateTranslations = (): void => undefined;
 }
-
-class SourceOnlyI18nStore extends I18nStore {
-  getTranslateSnapshot = (): undefined => undefined;
-  translate = async (): Promise<void> => undefined;
-}
-
-/**
- * The store of a tree that renders source text on purpose, as a fallback does
- * before any translations have loaded. It finds no translation and asks for
- * none, so a miss never reaches the cache, which a server and a browser fill
- * differently.
- */
-export const sourceOnlyI18nStore: I18nStore =
-  /* @__PURE__ */ new SourceOnlyI18nStore();

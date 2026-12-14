@@ -1,0 +1,125 @@
+---
+title: "<Currency>"
+description: Formats monetary values for a specified ISO 4217 currency in the active locale. API reference for the Currency component.
+---
+
+`<Currency>` formats a `number` or `bigint` as a localized currency amount using `Intl.NumberFormat` with `style: 'currency'`. It formats the symbol placement, grouping separators, and decimal mark for the active locale without converting exchange rates.
+
+`<Currency>` is exported from `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native`, and works in both Client Components and React Server Components.
+
+<Callout type="info">
+**Changed in v12:** `currency` is now required (v11 defaulted to `'USD'`). The `locales` prop has been removed, and `children` accepts only `number | bigint | null | undefined` rather than strings.
+</Callout>
+
+## Reference [#reference]
+
+| Prop | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`children`](#children) | Monetary amount to format. Renders `null` when `null` or `undefined`. | `number \| bigint \| null \| undefined` | No | — |
+| [`currency`](#currency) | Three-letter ISO 4217 currency code (for example, `'USD'`, `'EUR'`, `'JPY'`). | `string` | No | — |
+| [`options`](#options) | Additional `Intl.NumberFormatOptions` for currency display and precision. | `Intl.NumberFormatOptions` | Yes | `{}` |
+| [`name`](#name) | Explicit placeholder name when used inside [`<T>`](/docs/react/v12/reference/components/t). | `string` | Yes | Inferred or positional |
+
+### `children`
+
+**Type** `number | bigint | null | undefined` · **Required** · **Default** —
+
+The numeric amount to format. When `children` is `null` or `undefined`, `<Currency>` renders `null`.
+
+### `currency`
+
+**Type** `string` · **Required** · **Default** —
+
+An [ISO 4217](https://en.wikipedia.org/wiki/ISO_4217) three-letter currency code such as `'USD'`, `'EUR'`, `'GBP'`, `'JPY'`, or `'CAD'`. Always specify the actual currency of the amount; `<Currency>` formats how the amount is written in the user's locale and does not perform currency conversion.
+
+### `options`
+
+**Type** `Intl.NumberFormatOptions` · **Optional** · **Default** `{}`
+
+Additional [`Intl.NumberFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/NumberFormat/NumberFormat) options merged with `{ style: 'currency', currency }`. Common currency-specific options include:
+
+| Option | Values | Purpose |
+| --- | --- | --- |
+| `currencyDisplay` | `'symbol'` (default), `'narrowSymbol'`, `'code'`, `'name'` | Chooses between `$`, `US$`, `USD`, or `"US dollars"`. |
+| `currencySign` | `'standard'` (default), `'accounting'` | Renders negative values as `-$50.00` (`'standard'`) or `($50.00)` (`'accounting'`). |
+| `minimumFractionDigits` / `maximumFractionDigits` | `0`–`20` | Overrides the currency's default minor-unit precision (for example, `0` for whole-dollar pricing). |
+| `notation` | `'standard'`, `'compact'` | Formats large monetary figures compactly (for example, `$1.5M`). |
+
+### `name`
+
+**Type** `string` · **Optional** · **Default** Inferred from expression or positional index
+
+Sets the placeholder name when `<Currency>` is used inside [`<T>`](/docs/react/v12/reference/components/t). Ignored when rendered standalone.
+
+## Examples [#examples]
+
+### Formatting prices inside `<T>`
+
+```tsx title="src/PriceSummary.tsx"
+import { Currency, T } from 'gt-react';
+
+export function PriceSummary({
+  subtotal,
+  currencyCode,
+}: {
+  subtotal: number;
+  currencyCode: string;
+}) {
+  return (
+    <p>
+      <T>
+        Total due today:{' '}
+        <Currency name="total" currency={currencyCode}>
+          {subtotal}
+        </Currency>
+      </T>
+    </p>
+  );
+}
+// subtotal=1299.5, currencyCode="EUR":
+// en-US: "Total due today: €1,299.50"
+// de-DE: "Heute fälliger Gesamtbetrag: 1.299,50 €"
+```
+
+### Accounting format and whole-unit display
+
+```tsx title="src/InvoiceLine.tsx"
+import { Currency } from 'gt-react';
+
+export function InvoiceLine({
+  creditAmount,
+  annualPlanPrice,
+}: {
+  creditAmount: number;
+  annualPlanPrice: number;
+}) {
+  return (
+    <div>
+      <span>
+        <Currency
+          currency="USD"
+          options={{ currencySign: 'accounting', currencyDisplay: 'narrowSymbol' }}
+        >
+          {creditAmount}
+        </Currency>
+      </span>
+      <span>
+        <Currency
+          currency="USD"
+          options={{ minimumFractionDigits: 0, maximumFractionDigits: 0 }}
+        >
+          {annualPlanPrice}
+        </Currency>
+      </span>
+    </div>
+  );
+}
+// creditAmount=-45.5, annualPlanPrice=240 (en-US):
+// "($45.50)" and "$240"
+```
+
+## Behavior [#behavior]
+
+- **Render-locale alignment:** Standalone `<Currency>` uses the active render locale (matching [`useFormatLocales`](/docs/react/v12/reference/hooks/use-format-locales)). Inside [`<T>`](/docs/react/v12/reference/components/t), it formats in the language the message actually renders in—falling back to the default locale if the enclosing translation is missing.
+- **No exchange-rate conversion:** Changing the user's locale from `en-US` to `ja-JP` changes formatting conventions (such as `$1,000.00` vs. `$1,000.00` or `1.000,00 $` in `de-DE`), not the numeric value or currency unit. Convert amounts in your application logic and pass the corresponding `currency` code.
+- **Tagged templates:** Inside [`useGT`](/docs/react/v12/reference/hooks/use-gt) template literals, pass `{ style: 'currency', currency }` to the `num()` helper.

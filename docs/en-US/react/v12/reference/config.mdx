@@ -1,0 +1,263 @@
+---
+
+title: Configuration
+description: Configure gt-react runtime initialization, conditional entry points, the gtReact Vite plugin, and runtime-read gt.config.json settings. Reference for React SDK configuration.
+related:
+  links:
+    - /docs/react/v12/reference/types/config-types
+    - /docs/react/v12/reference/compiler
+    - /docs/react/v12/reference/functions/load-translations
+    - /docs/react/v12/reference/functions/get-translations-snapshot
+    - /docs/react/v12/reference/functions/parse-locale
+    - /docs/react/v12/reference/functions/locale-functions
+
+---
+
+General Translation splits React configuration into two parts: a shared `gt.config.json` file that defines your locales and output paths, and a runtime initialization step that configures the SDK before the first render. This page covers library runtime configuration — CLI extraction settings, translation workflow options, and `/compat` dictionary setup are documented separately.
+
+*The runtime-read `gt.config.json` keys apply across `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native`. `initializeGT` is used by `gt-react`, `gt-react-native`, and `gt-tanstack-start`; `initializeGTSPA` and `gtReact` are specific to `gt-react`. `gt-next` reads `gt.config.json` through its Next.js config plugin instead of `initializeGT`.*
+
+## Overview [#overview]
+
+| Surface | Entry point | Purpose |
+| --- | --- | --- |
+| [`initializeGT`](#initialize-gt) | `gt-react`, `gt-react-native`, `gt-tanstack-start` | Synchronously configures locales, formatting, and translation loading for provider-backed or server-rendered apps |
+| [`initializeGTSPA`](#initialize-gt-spa) | `gt-react/spa` | Asynchronously initializes single-page apps without `<GTProvider>` and enables synchronous [`t`](/docs/react/v12/reference/functions/t-function) and [`m`](/docs/react/v12/reference/functions/m-function) |
+| [`gtReact`](#vite-plugin) | `gt-react/vite` | Vite plugin exposing `GT_PROJECT_ID` in all builds and `GT_API_KEY` only during `vite dev` |
+| [`gt.config.json`](#gt-config-json) | Project root | Shared JSON config holding `defaultLocale` (required), `locales`, formatting defaults, and runtime endpoints |
+| [Conditional exports](#conditional-exports) | `gt-react` | Separate `browser`, `node`/`worker`/`workerd`, and `react-server` entry points for runtime safety |
+
+<Callout type="warn">
+  If you are upgrading an existing v11 inline project to v12, run `gt migrate` **before** running `gt translate` or `gt stage`. For local-only projects that do not use General Translation cloud services, run `gt migrate --local` **before** `gt generate`.
+</Callout>
+
+## Runtime initialization [#initialize-gt]
+
+### `initializeGT`
+
+```ts
+function initializeGT(config: InitializeGTParams): void
+```
+
+Configures the SDK singleton before rendering. In `gt-react`, the exact runtime behavior depends on the active package condition:
+
+- **Server (`node`, `worker`, `workerd`, `react-server`):** Uses the `'server-render'` strategy and initializes the translation cache with no browser condition store. Call `initializeGT()` at module load, resolve each request's locale with [`parseLocale`](/docs/react/v12/reference/functions/parse-locale), load a snapshot with [`getTranslationsSnapshot`](/docs/react/v12/reference/functions/get-translations-snapshot), and pass both to `<GTProvider>`.
+- **Browser (`browser` condition):** Initializes the browser translation cache and installs a cookie-backed condition store so [`getLocale`](/docs/react/v12/reference/functions/locale-functions#get-locale), [`setLocale`](/docs/react/v12/reference/functions/locale-functions#set-locale), [`onLocaleChange`](/docs/react/v12/reference/functions/locale-functions#on-locale-change), [`getGT`](/docs/react/v12/reference/functions/get-gt#get-gt), and [`getMessages`](/docs/react/v12/reference/functions/get-gt#get-messages) work outside components. `cacheExpiryTime` is ignored in the browser because client translations do not expire.
+- **React Native (`gt-react-native`):** Initializes the cache (`cacheExpiryTime` ignored) and installs a native-storage condition store.
+
+```tsx title="app/root.tsx"
+import { initializeGT, parseLocale, getTranslationsSnapshot } from 'gt-react';
+import gtConfig from '../gt.config.json';
+
+const loadTranslations = (locale: string) =>
+  import(`../public/_gt/${locale}.json`).then((mod) => mod.default);
+
+initializeGT({
+  ...gtConfig,
+  loadTranslations,
+});
+
+export async function loadPageData(request: Request) {
+  const locale = parseLocale(request);
+  const translations = await getTranslationsSnapshot(locale);
+  return { locale, translations };
+}
+```
+
+### `initializeGTSPA` [#initialize-gt-spa]
+
+```ts
+function initializeGTSPA(config: InitializeGTSPAParams): Promise<void>
+```
+
+Imported from `gt-react/spa`. Sets up a single-page application using the `'SPA'` render strategy with no `<GTProvider>`. It resolves the active locale from the configured `locale` option, cookie (`generaltranslation.locale` by default), or `navigator.languages`, waits for that locale's translations to load, and enables synchronous [`t`](/docs/react/v12/reference/functions/t-function) and [`m`](/docs/react/v12/reference/functions/m-function) calls anywhere in the app.
+
+Call and `await initializeGTSPA()` **before** dynamically importing your application entry module. A static `import App from './App'` evaluates before top-level `await`, which causes module-scope `t` or `m` calls to run before translations load.
+
+```tsx title="src/main.tsx"
+import { initializeGTSPA } from 'gt-react/spa';
+import gtConfig from '../gt.config.json';
+
+await initializeGTSPA({
+  ...gtConfig,
+  loadTranslations: (locale) =>
+    import(`../public/_gt/${locale}.json`).then((mod) => mod.default),
+});
+
+// Dynamic import ensures module-scope t`...` and m(...) evaluate after translations load
+const { startApp } = await import('./app');
+startApp();
+```
+
+In `initializeGTSPA()` apps, calling [`setLocale`](/docs/react/v12/reference/functions/locale-functions#set-locale) persists the new locale in a cookie and reloads the page so every module-scope translation re-evaluates in the new locale. In production, `initializeGTSPA()` loads directly into the global translations snapshot and skips the cache and store; in development, it preloads the browser cache so development hot reload works. `cacheExpiryTime` is ignored.
+
+See [React SPA Quickstart](/docs/react/v12/react-spa-quickstart) for a full setup walkthrough and [`InitializeGTSPAParams`](/docs/react/v12/reference/types/config-types#initialize-gt-spa-params) for the complete parameter type.
+
+## Runtime options [#runtime-options]
+
+Both `initializeGT()` and `initializeGTSPA()` accept the runtime-read keys of `gt.config.json` plus JavaScript runtime callbacks. Spread your imported `gt.config.json` and pass callbacks alongside it.
+
+| Option | Type | Required | Default | Applies to |
+| --- | --- | --- | --- | --- |
+| `defaultLocale` | `string` | Yes | None | `initializeGT`, `initializeGTSPA` |
+| `locales` | `string[]` | No | `[defaultLocale]` | `initializeGT`, `initializeGTSPA` |
+| `loadTranslations` | `(locale: string) => Promise<unknown>` | No | `undefined` | `initializeGT`, `initializeGTSPA` |
+| `customMapping` | [`CustomMapping`](/docs/react/v12/reference/types/config-types#custom-mapping) | No | `{}` | `initializeGT`, `initializeGTSPA` |
+| `localeMatcher` | `'best fit' \| 'lookup'` | No | `'best fit'` | `initializeGT`, `initializeGTSPA` |
+| `timeZone` | `string` | No | Host time zone | `initializeGT`, `initializeGTSPA` |
+| `localeCookieName` | `string` | No | `'generaltranslation.locale'` | `initializeGT`, `initializeGTSPA` |
+| `projectId` | `string` | No | `GT_PROJECT_ID` env | `initializeGT`, `initializeGTSPA` |
+| `apiKey` | `string` | No | `GT_API_KEY` env | `initializeGT`, `initializeGTSPA` |
+| `cacheUrl` | `string \| null` | No | GT CDN | `initializeGT`, `initializeGTSPA` |
+| `runtimeUrl` | `string \| null` | No | GT runtime API | `initializeGT`, `initializeGTSPA` |
+| `cacheExpiryTime` | `number \| null` | No | `60000` (server only) | Server `initializeGT` only |
+| `locale` | `string \| string[]` | No | Cookie / browser | `initializeGTSPA` only |
+| `_disableDevHotReload` | `boolean` | No | `false` | `initializeGT`, `initializeGTSPA` |
+| `_tagIds` | `boolean` | No | `false` | `initializeGT`, `initializeGTSPA` |
+
+### `defaultLocale`
+
+**Type** `string` · **Required**
+
+The BCP 47 locale code your source text is written in and the fallback when a requested locale is unsupported. `defaultLocale` is strictly required in v12 — no default language is assumed, and omitting it throws at initialization.
+
+### `locales`
+
+**Type** `string[]` · **Optional** · **Default** `[defaultLocale]`
+
+Supported target locales for your app. `defaultLocale` is always treated as supported even if omitted from this array.
+
+### `loadTranslations`
+
+**Type** `(locale: string) => Promise<unknown>` · **Optional** · **Default** `undefined`
+
+Async function that returns a locale's translation catalog from local files or your own storage. When omitted and `projectId` is configured, translations are fetched from the General Translation CDN (`cacheUrl`). See [`loadTranslations`](/docs/react/v12/reference/functions/load-translations).
+
+### `customMapping`
+
+**Type** [`CustomMapping`](/docs/react/v12/reference/types/config-types#custom-mapping) · **Optional** · **Default** `{}`
+
+Overrides locale display metadata or defines locale aliases. A string value overrides the locale's display `name`; an object overrides any subset of [`LocaleProperties`](/docs/react/v12/reference/types/config-types#locale-properties), and setting its `code` property aliases a custom code (for example, `{ cn: { code: 'zh' } }`) to a canonical BCP 47 locale.
+
+### `localeMatcher`
+
+**Type** `'best fit' | 'lookup'` · **Optional** · **Default** `'best fit'`
+
+Controls how requested locales are matched against `locales`. `'best fit'` runs RFC 4647 Lookup within each requested language, then accepts a configured locale with the same language and script. `'lookup'` uses strict RFC 4647 Lookup.
+
+### `timeZone`
+
+**Type** `string` · **Optional** · **Default** Host IANA time zone
+
+Default IANA time zone (such as `'UTC'` or `'America/New_York'`) used when formatting dates and times that do not specify an explicit `timeZone`. Read once per process when omitted.
+
+### `localeCookieName`
+
+**Type** `string` · **Optional** · **Default** `'generaltranslation.locale'`
+
+Cookie name used by browser condition stores and [`parseLocale`](/docs/react/v12/reference/functions/parse-locale) to read and persist the visitor's chosen locale.
+
+### `projectId` and `apiKey`
+
+**Type** `string` · **Optional**
+
+Credentials for General Translation services. Where your translations are **stored** (the GT CDN vs local files via `loadTranslations`) is independent from **who translates** them (GT cloud translation vs translating JSON files yourself).
+
+- `projectId` identifies your project when fetching published translations from the GT CDN or running development hot reload. Falls back to `GT_PROJECT_ID`.
+- `apiKey` enables development hot reload and server-side runtime translation. Falls back to `GT_API_KEY`.
+- **Never expose `GT_API_KEY` in production browser bundles.** Production browser builds log a warning and ignore `apiKey` if passed. In v12, `devApiKey`, `GT_DEV_API_KEY`, `VITE_GT_PROJECT_ID`, and `VITE_GT_DEV_API_KEY` were removed — use one `GT_API_KEY` (and `gtReact()` in Vite apps). Create project keys in the [General Translation Dashboard](/docs/platform/dashboard/reference/api-keys#create-project-keys).
+
+### `cacheUrl`, `runtimeUrl`, and `cacheExpiryTime`
+
+- `cacheUrl` (`string | null`, optional): Overrides the CDN URL for published translations. Pass `null` to disable remote CDN fetching (useful with local-only translations).
+- `runtimeUrl` (`string | null`, optional): Overrides the runtime translation endpoint. Pass `null` or `''` to disable runtime translation.
+- `cacheExpiryTime` (`number | null`, optional, default `60000`): Server-side translation cache TTL in milliseconds, or `null` to disable expiry. Ignored in browser (`initializeGT` under `browser` condition, `initializeGTSPA`) and React Native (`gt-react-native`), where loaded translations stay in memory for the session.
+
+### `_disableDevHotReload` and `_tagIds`
+
+- `_disableDevHotReload` (`boolean`, optional, default `false`): Disables automatic on-demand translation hot reload in development.
+- `_tagIds` (`boolean`, optional, default `false`): Opt-in DOM tagging for in-context QA and replay tooling. When strictly `true`, `<T>` attaches `data-_gt-hash` to its output (wrapping bare text or fragments in a `<span style="display:contents">`). Incompatible with `minifyHashes` in [`experimentalSplitTranslations`](/docs/react/v12/reference/compiler#split-translations).
+
+## Vite plugin (`gt-react/vite`) [#vite-plugin]
+
+```ts
+import { gtReact } from 'gt-react/vite';
+function gtReact(): Plugin
+```
+
+Vite only injects `VITE_`-prefixed environment variables into client bundles. The `gtReact()` plugin reads `GT_PROJECT_ID` and `GT_API_KEY` from your process environment and Vite's `.env` files, then defines:
+
+- `import.meta.env.GT_PROJECT_ID` in **both** `vite dev` and `vite build`.
+- `import.meta.env.GT_API_KEY` **only** during `vite dev` (`command === 'serve'`), never in production builds.
+
+`gtReact()` throws a build error if Vite's `envPrefix` matches `GT_API_KEY` (for example, `envPrefix: ['VITE_', 'GT_']`), preventing accidental secret leakage into production client bundles.
+
+```ts title="vite.config.ts"
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import { gtReact } from 'gt-react/vite';
+
+export default defineConfig({
+  plugins: [react(), gtReact()],
+});
+```
+
+To add build-time hash precomputation or translation splitting alongside `gtReact()`, also register the Vite plugin from [`@generaltranslation/compiler`](/docs/react/v12/reference/compiler).
+
+## Conditional exports & TypeScript [#conditional-exports]
+
+`gt-react` publishes distinct entry points selected automatically by your bundler or runtime via package export conditions:
+
+| Condition | Runtime target | Notable differences |
+| --- | --- | --- |
+| `browser` | Client bundles (Vite, Webpack, browser tests) | Exports `getLocale`, `setLocale`, `onLocaleChange`, `createOrUpdateBrowserConditionStore`, `getGT`, `getMessages`; `initializeGT` creates a cookie-backed condition store and ignores `cacheExpiryTime` |
+| `node`, `worker`, `workerd` | SSR servers, edge workers | Exports `initializeGT` (`'server-render'`), `parseLocale`, `getGT`, `getMessages`, `getTranslationsSnapshot`; **omits** `getLocale`, `setLocale`, `onLocaleChange`, and `createOrUpdateBrowserConditionStore` |
+| `react-server` | React Server Components (RSC) | Exports `msg`, `isMsg`, `mSource`, `derive`, tagged-template helpers, locale config helpers, `parseLocale`, `getTranslationsSnapshot`, RSC components/hooks; **omits** `getGT`, `getMessages`, `getLocale`, `setLocale`, `onLocaleChange`; `<GTProvider>`, `<LocaleSelector>`, and `<GTSegment>` throw if imported from RSC |
+| `gt-react/spa` | Browser SPAs without `<GTProvider>` | Exports only `initializeGTSPA`, `t`, `m`, and `InitializeGTSPAParams` |
+| `gt-react/vite` | Vite config | Exports `gtReact` |
+| `gt-react/testing` | Vitest / Jest | Test double for `gt-react` and `gt-react/spa` — see [Testing](/docs/react/v12/reference/testing) |
+
+### TypeScript `customConditions` for browser code
+
+Starting in v12, the `node`, `worker`, and `workerd` type declarations intentionally omit browser-only exports (`getLocale`, `setLocale`, `onLocaleChange`, `createOrUpdateBrowserConditionStore`). If your browser project uses `"moduleResolution": "nodenext"` or `"node16"` in `tsconfig.json`, TypeScript resolves the `node` condition by default and reports missing exports for those functions.
+
+Add `"customConditions": ["browser"]` to your browser `tsconfig.json` (or switch to `"moduleResolution": "bundler"`):
+
+```json title="tsconfig.json"
+{
+  "compilerOptions": {
+    "moduleResolution": "nodenext",
+    "customConditions": ["browser"]
+  }
+}
+```
+
+## Shared `gt.config.json` [#gt-config-json]
+
+Place `gt.config.json` at the root of your project (the compiler and CLI also check `.gt/gt.config.json` as a fallback). Every key except `defaultLocale` is optional.
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en-US",
+  "locales": ["es", "fr", "ja"],
+  "localeMatcher": "best fit",
+  "timeZone": "UTC",
+  "customMapping": {
+    "cn": {
+      "code": "zh",
+      "name": "Chinese (Simplified)"
+    }
+  },
+  "files": {
+    "gt": {
+      "output": "public/_gt/[locale].json"
+    }
+  }
+}
+```
+
+`gt.config.json` may also contain CLI-specific keys (`files` entries for Markdown/JSON/PO, glossary settings, source include/exclude patterns) and framework plugin keys (`localeRouting`, `loadTranslationsPath`). The React runtime ignores unrecognized keys so one file can be passed directly into `initializeGT({ ...gtConfig, loadTranslations })`. For the full TypeScript shape, see [`GTConfig`](/docs/react/v12/reference/types/config-types#gt-config).
+
+<Callout type="info">
+  **Removed in v12:** `enableI18n` (and `enableI18nCookieName`), `region` (and `regionCookieName`), and `devApiKey` were removed. To display source text, render `defaultLocale` (or call [`mSource`](/docs/react/v12/reference/functions/m-source) for a single message).
+</Callout>

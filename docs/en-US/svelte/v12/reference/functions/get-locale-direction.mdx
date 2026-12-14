@@ -1,0 +1,84 @@
+---
+
+title: getLocaleDirection
+description: Return the text direction ('ltr' or 'rtl') for any locale code on the server or client. API reference for getLocaleDirection.
+
+---
+
+`getLocaleDirection()` returns `'ltr'` or `'rtl'` for a given locale code without requiring a Svelte component context. Use it in server hooks (`hooks.server.ts`), load functions, or utilities; inside reactive Svelte components, use [`useLocaleDirection()`](/docs/svelte/v12/reference/functions/use-locale-direction).
+
+## Overview [#overview]
+
+```ts
+import { getLocaleDirection } from 'gt-svelte';
+
+function getLocaleDirection(locale: string): 'ltr' | 'rtl';
+```
+
+```ts
+getLocaleDirection('ar'); // 'rtl'
+getLocaleDirection('he-IL'); // 'rtl'
+getLocaleDirection('fr'); // 'ltr'
+```
+
+## How it works [#how-it-works]
+
+- **Canonical alias support.** Resolves any custom alias configured in [`customMapping`](/docs/svelte/v12/reference/types/gt-svelte-config#custommapping) to its canonical `code` before checking direction.
+- **RTL detection.** Returns `'rtl'` for right-to-left languages and scripts (such as Arabic `ar`, Hebrew `he`, Persian `fa`, and Urdu `ur`) and `'ltr'` for left-to-right locales.
+- **Framework-independent.** Does not read Svelte context, so it is safe to call in `src/hooks.server.ts`, API routes, and event handlers.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`locale`](#locale) | BCP 47 locale code or configured custom alias. | `string` | No | — |
+
+### `locale`
+
+**Type** `string` · **Required**
+
+The locale code whose text direction you want to determine (for example, `'ar-EG'`, `'he'`, or `'en-US'`).
+
+## Returns [#returns]
+
+**Type** `'ltr' | 'rtl'`
+
+The script writing direction for `locale`.
+
+## Examples [#examples]
+
+Inject `lang` and `dir` into `src/app.html` from `src/hooks.server.ts`:
+
+```html title="src/app.html"
+<!doctype html>
+<html lang="%lang%" dir="%dir%">
+  <head>
+    <meta charset="utf-8" />
+    %sveltekit.head%
+  </head>
+  <body>
+    <div style="display: contents">%sveltekit.body%</div>
+  </body>
+</html>
+```
+
+```ts title="src/hooks.server.ts"
+import type { Handle } from '@sveltejs/kit/hooks';
+import '#lib/gt.ts';
+import { getLocaleDirection, resolveLocale } from 'gt-svelte';
+
+export const handle: Handle = ({ event, resolve }) => {
+  const locale = resolveLocale(event.cookies.get('generaltranslation.locale'));
+  return resolve(event, {
+    transformPageChunk: ({ html }) =>
+      html
+        .replace('%lang%', locale)
+        .replace('%dir%', getLocaleDirection(locale)),
+  });
+};
+```
+
+## Other notes [#other-notes]
+
+- Call [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt) before calling `getLocaleDirection()`.
+- On SvelteKit 2, import `Handle` from `@sveltejs/kit` and your initializer from `$lib/gt`.

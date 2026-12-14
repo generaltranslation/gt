@@ -42,7 +42,7 @@ function capitalizeName(str: string): string {
  *
  * @internal
  */
-export const InternalLocaleSelector = forwardRef<
+export const InternalLocaleSelector = /* @__PURE__ */ forwardRef<
   HTMLSelectElement,
   InternalLocaleSelectorProps
 >(function InternalLocaleSelector(

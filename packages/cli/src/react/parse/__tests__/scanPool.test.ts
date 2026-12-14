@@ -11,6 +11,7 @@ import {
   expect,
   vi,
 } from 'vitest';
+import { parse } from '@babel/parser';
 import { collectScanResults } from '../createInlineUpdates.js';
 import { resetScan, scanFiles, type ScanContext } from '../scanFiles.js';
 import {
@@ -21,6 +22,14 @@ import {
 import { logger } from '../../../console/logger.js';
 import type { ResolvedGTParsingFlags } from '../../../types/parsing.js';
 import { Libraries } from '../../../types/libraries.js';
+
+// Lets a test see when a file is parsed.
+vi.mock('@babel/parser', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@babel/parser')>();
+  return { ...actual, parse: vi.fn(actual.parse) };
+});
+const { parse: actualParse } =
+  await vi.importActual<typeof import('@babel/parser')>('@babel/parser');
 
 // Counts the scans the main thread runs: a thread's scans do not go through it.
 vi.mock('../scanFiles.js', async (importOriginal) => {
@@ -149,16 +158,47 @@ describe('scanning in threads', () => {
   );
 
   test('the main thread yields to the event loop between chunks', async () => {
-    let chunksScannedAtFirstYield = -1;
+    // Files that reach the parser yield before parsing, hiding the chunk boundary.
+    const unparsed = Array<string>(65).fill(fixture('entry-points/plain.tsx'));
+    let filesScannedAtFirstYield = -1;
     setImmediate(() => {
-      chunksScannedAtFirstYield = vi.mocked(scanFiles).mock.calls.length;
+      filesScannedAtFirstYield = vi.mocked(scanFiles).mock.calls.length;
     });
 
+    await scanFilesInMainThread(unparsed, context);
+
+    expect(filesScannedAtFirstYield).toBe(64);
+  });
+
+  test('the main thread returns one result per file matching a single pass', async () => {
     const results = await scanFilesInMainThread(files, context);
 
-    expect(results.length).toBeGreaterThan(1);
-    expect(chunksScannedAtFirstYield).toBe(1);
+    expect(results).toHaveLength(files.length);
     expect(await collectScanResults(results)).toEqual(await serialScan());
+  });
+
+  test('a scan returns to the event loop before it parses each file', async () => {
+    const scanned = [fixture('context-props/page.tsx')];
+    // The first scan loads what later ones find cached, which takes turns of its own.
+    await scanFiles(scanned, context);
+    let turned = false;
+    const turnedBeforeParse: boolean[] = [];
+    vi.mocked(parse).mockImplementation((code, options) => {
+      turnedBeforeParse.push(turned);
+      turned = false;
+      setImmediate(() => {
+        turned = true;
+      });
+      return actualParse(code, options);
+    });
+    setImmediate(() => {
+      turned = true;
+    });
+
+    await scanFiles([...scanned, ...scanned, ...scanned], context);
+    vi.mocked(parse).mockReset();
+
+    expect(turnedBeforeParse).toEqual([true, true, true]);
   });
 
   test('what several results report is kept once, at its first place', async () => {

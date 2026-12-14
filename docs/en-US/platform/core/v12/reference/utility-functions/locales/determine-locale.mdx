@@ -1,0 +1,99 @@
+---
+title: determineLocale
+description: Negotiate the best matching locale from an approved list using ECMA-402 locale matching. API reference for determineLocale.
+---
+
+`determineLocale` picks the best match for a user's preferred locale or preference array from a configured list of approved locales, returning the match in its configured spelling (including custom aliases) or `undefined` when none match.
+
+<Callout type="info">
+  **Changed in v12:** The instance method moved from `GT.determineLocale` to [`GTIntl.determineLocale`](/docs/platform/core/v12/reference/gt-intl) and now supports ECMA-402 `localeMatcher` (`'best fit'` and `'lookup'`). Standalone `determineLocale` moved from `generaltranslation` to `@generaltranslation/format`.
+</Callout>
+
+## Overview [#overview]
+
+Use `determineLocale` on a [`GTIntl`](/docs/platform/core/v12/reference/gt-intl) instance (using the instance's `locales`, `customMapping`, and `localeMatcher`) or as a standalone function from `@generaltranslation/format` (which always uses `'best fit'`).
+
+```ts title="src/determine-locale.ts"
+import { GTIntl } from 'generaltranslation';
+import { determineLocale } from '@generaltranslation/format';
+
+const approved = ['en-US', 'en-GB', 'es-MX', 'zh-Hant'];
+
+// Standalone (`@generaltranslation/format`, always uses 'best fit')
+console.log(determineLocale(['zh-TW', 'en-US'], approved)); // "zh-Hant"
+console.log(determineLocale('en-AU', ['en-GB'])); // "en-GB"
+
+// Method on `GTIntl` with explicit `localeMatcher`
+const lookupIntl = new GTIntl({
+  locales: ['en-GB', 'es-MX'],
+  localeMatcher: 'lookup',
+});
+console.log(lookupIntl.determineLocale('en-AU')); // undefined
+```
+
+Signatures:
+
+```text title="Signature"
+// Standalone from `@generaltranslation/format` (uses 'best fit')
+determineLocale(
+  locales: string | string[],
+  approvedLocales?: string[],
+  customMapping?: CustomMapping
+): string | undefined
+
+// Method on `GTIntl` (uses `intl.locales`, `intl.customMapping`, and `intl.localeMatcher`)
+intl.determineLocale(locales: string | string[]): string | undefined
+```
+
+## How it works [#how-it-works]
+
+- **Preference order.** Evaluates `locales` in caller preference order (most preferred first). Invalid tags are filtered out before matching; variant, extension, and private-use subtags are allowed when the language, script, and region subtags are valid.
+- **`best fit` algorithm (default).** Groups requested locales by base language in first-requested order. Within each language, checks each requested maximized script in order using RFC 4647 §3.4 Lookup among approved locales sharing that script, then accepts the first approved locale in `locales`/`approvedLocales` order that shares the same language and maximized script (UTS #35: a region difference is accepted, a script difference is not). Only if no approved locale shares a requested script does Lookup truncation to another script apply—so `zh-TW` prefers `zh-Hant` over `zh`.
+- **`lookup` algorithm (`GTIntl` with `localeMatcher: 'lookup'`).** Runs strict RFC 4647 §3.4 Lookup by truncating trailing subtags one at a time (plus any trailing single-character subtag) until an approved tag matches. For example, `en-AU` truncates to `en`, so it matches `en` but not `en-GB`.
+- **Alias and spelling preservation.** Resolves `customMapping` aliases during matching and returns the matched entry under its configured spelling in `approvedLocales`/`intl.locales`. When multiple configured aliases share the same canonical tag on an exact match, `determineLocale` prefers the requested alias first, then an exact mapped code, then the first equivalent spelling.
+- **No match.** Returns `undefined` when no requested locale matches or when the approved list is empty.
+
+## Parameters [#parameters]
+
+### Standalone (`@generaltranslation/format`)
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `locales` | Single BCP 47 locale tag or preference-ordered array. | `string \| string[]` | No | — |
+| `approvedLocales` | Approved locales eligible for matching, in fallback order. | `string[]` | Yes | `[]` |
+| `customMapping` | Custom locale aliases and metadata applied during validation and canonicalization. | `CustomMapping` | Yes | `undefined` |
+
+### `GTIntl.determineLocale`
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `locales` | Single BCP 47 locale tag or preference-ordered array. Matches against `intl.locales` using `intl.localeMatcher` and `intl.customMapping`. | `string \| string[]` | No | — |
+
+## Returns [#returns]
+
+**Type** `string | undefined`
+
+The best matching locale from the approved list (in its configured spelling), or `undefined` if no match is found.
+
+## Examples [#examples]
+
+```ts title="src/negotiate-locale.ts"
+import { GTIntl } from 'generaltranslation';
+
+const intl = new GTIntl({
+  defaultLocale: 'en-US',
+  locales: ['en-US', 'fr-FR', 'cn'],
+  customMapping: {
+    cn: { code: 'zh-CN', name: 'Chinese (Mainland)' },
+  },
+});
+
+// Exact match returns configured alias
+console.log(intl.determineLocale(['zh-CN', 'en-US'])); // "cn"
+
+// Same-script regional fallback
+console.log(intl.determineLocale(['fr-CA', 'es-ES'])); // "fr-FR"
+
+// Unsupported locale returns undefined
+console.log(intl.determineLocale(['it-IT'])); // undefined
+```

@@ -3,7 +3,10 @@
 import * as React from 'react';
 import type { Content } from '@generaltranslation/format';
 import { useHasProvider } from '@generaltranslation/react-core/components';
-import { getReactI18nCache } from '@generaltranslation/react-core/pure';
+import {
+  getReactI18nCache,
+  updateGlobalTranslationsSnapshot,
+} from '@generaltranslation/react-core/pure';
 import {
   createGlobalSingleton,
   type Hash,
@@ -80,10 +83,15 @@ function SeedSegment({
   children?: React.ReactNode;
 }) {
   const { locale, translations } = use(seed);
-  // An element made here and rendered by a host above the segment, like a
-  // toast, reads the host's provider, which falls back to this cache.
-  React.useEffect(() => {
-    getReactI18nCache().updateTranslations({ [locale]: translations });
+  // A host above the segment that renders an element made here, like a toast,
+  // falls back to the global snapshot (the cache in development), which a
+  // child's effect may read before a passive effect here would run.
+  React.useLayoutEffect(() => {
+    if (process.env.NODE_ENV === 'production') {
+      updateGlobalTranslationsSnapshot({ [locale]: translations });
+    } else {
+      getReactI18nCache().updateTranslations({ [locale]: translations });
+    }
   }, [locale, translations]);
   return (
     <GTSegment locale={locale} translations={translations}>

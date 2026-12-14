@@ -138,6 +138,13 @@ describe('lookupUnderProvider', () => {
     expect(lookupUnderProvider('fr', { fr: {} }, lookup)).toBe(lookup);
   });
 
+  it('sees the first chunk added to an empty default-locale catalog', () => {
+    const en: Record<string, string> = {};
+    expect(lookupUnderProvider('en', { en }, lookup)).toBe(lookupSource);
+    en.save = 'Save all';
+    expect(lookupUnderProvider('en', { en }, lookup)).toBe(lookup);
+  });
+
   it('counts the keys of a catalog once, however many components read it', () => {
     let counted = 0;
     const catalog = new Proxy<Record<string, string>>(

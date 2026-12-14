@@ -1,0 +1,99 @@
+---
+title: requiresTranslation
+description: Check whether content in a source locale needs translation into a target locale within an optional approved-locales list. API reference for requiresTranslation.
+---
+
+`requiresTranslation` returns `true` when both source and target locales are valid, represent different dialects, and (when an approved list is configured) the target locale's base language is approved.
+
+<Callout type="info">
+  **Changed in v12:** The instance method moved from `GT.requiresTranslation` to [`GTIntl.requiresTranslation`](/docs/platform/core/v12/reference/gt-intl). Standalone `requiresTranslation` moved from `generaltranslation` to `@generaltranslation/format`.
+</Callout>
+
+## Overview [#overview]
+
+Use `requiresTranslation` on a [`GTIntl`](/docs/platform/core/v12/reference/gt-intl) instance (defaulting `sourceLocale` to `intl.defaultLocale`, `locale` to the instance target locale, and checking `intl.locales` with cached results for configured locales) or as a standalone function from `@generaltranslation/format`.
+
+```ts title="src/requires-translation.ts"
+import { GTIntl } from 'generaltranslation';
+import { requiresTranslation } from '@generaltranslation/format';
+
+// Standalone from `@generaltranslation/format`
+console.log(requiresTranslation('en', 'fr')); // true
+console.log(requiresTranslation('en', 'en-US')); // false (same dialect)
+console.log(requiresTranslation('en-US', 'en-GB')); // true (different dialects)
+console.log(requiresTranslation('en', 'fr', ['es', 'de'])); // false (fr not approved)
+
+// Method on `GTIntl`
+const intl = new GTIntl(
+  { defaultLocale: 'en-US', locales: ['en-US', 'es-MX', 'fr-FR'] },
+  { locale: 'es-MX' }
+);
+console.log(intl.requiresTranslation()); // true
+console.log(intl.requiresTranslation({ locale: 'de-DE' })); // false
+```
+
+Signatures:
+
+```text title="Signature"
+// Standalone from `@generaltranslation/format`
+requiresTranslation(
+  sourceLocale: string,
+  targetLocale: string,
+  approvedLocales?: string[],
+  customMapping?: CustomMapping
+): boolean
+
+// Method on `GTIntl`
+intl.requiresTranslation(options?: {
+  locale?: string;
+  sourceLocale?: string;
+}): boolean
+```
+
+## How it works [#how-it-works]
+
+1. **Validation.** Returns `false` if `sourceLocale`, `targetLocale`, or any entry in `approvedLocales` fails [`isValidLocale`](/docs/platform/core/v12/reference/utility-functions/locales/is-valid-locale).
+2. **Same-dialect check.** Returns `false` if [`isSameDialect`](/docs/platform/core/v12/reference/utility-functions/locales/is-same-dialect) is `true` for `sourceLocale` and `targetLocale` (for example, `'en'` and `'en-US'`). Distinct dialects such as `'en-US'` and `'en-GB'` continue to step 3.
+3. **Approved-locales scope.**
+   - When `approvedLocales` (`intl.locales`) is omitted (`undefined`), there is no restriction and the call returns `true`.
+   - When an explicit empty array (`[]`) is passed, no locale is approved and the call returns `false`.
+   - When non-empty, checks **language-level** membership (`targetLanguage` in the approved languages set) so regional dialects can still fall back to another approved dialect of the same language (for example, `requiresTranslation('en-US', 'es-AR', ['es-MX'])` returns `true`).
+4. **Alias resolution and caching on `GTIntl`.** [`GTIntl.requiresTranslation`](/docs/platform/core/v12/reference/gt-intl) resolves both `sourceLocale` and target `locale` through `customMapping` and caches decisions when `sourceLocale === intl.defaultLocale` and the target is a configured locale.
+
+## Parameters [#parameters]
+
+### Standalone (`@generaltranslation/format`)
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `sourceLocale` | BCP 47 locale tag of the source content. | `string` | No | — |
+| `targetLocale` | BCP 47 locale tag of the requested output. | `string` | No | — |
+| `approvedLocales` | Optional list of approved target locales. Omitted means unrestricted; `[]` approves none. | `string[]` | Yes | `undefined` |
+| `customMapping` | Custom locale aliases applied during validation. | `CustomMapping` | Yes | `undefined` |
+
+### `GTIntl.requiresTranslation`
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `options.locale` | Target locale to check. | `string` | Yes | Instance `locale` or `defaultLocale` |
+| `options.sourceLocale` | Source locale of the content. | `string` | Yes | `intl.defaultLocale` |
+
+## Returns [#returns]
+
+**Type** `boolean`
+
+`true` if translation is needed and permitted by the approved-locales scope, otherwise `false`.
+
+## Examples [#examples]
+
+```ts title="src/translation-gate.ts"
+import { GTIntl } from 'generaltranslation';
+
+// Omitted `locales` allows any valid non-matching target locale
+const unrestricted = new GTIntl({ defaultLocale: 'en-US' });
+console.log(unrestricted.requiresTranslation({ locale: 'ja-JP' })); // true
+
+// Empty `locales: []` approves no target locales
+const locked = new GTIntl({ defaultLocale: 'en-US', locales: [] });
+console.log(locked.requiresTranslation({ locale: 'ja-JP' })); // false
+```

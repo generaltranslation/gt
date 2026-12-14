@@ -1,0 +1,10 @@
+{
+  "title": "Reference",
+  "pages": [
+    "./config",
+    "./components",
+    "./composables",
+    "./functions",
+    "./types"
+  ]
+}

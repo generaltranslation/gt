@@ -1,0 +1,135 @@
+---
+
+title: "<GTProvider>"
+description: API reference for the <GTProvider> component in gt-react-native.
+related:
+  links:
+    - /docs/react/v12/react-native/setup
+    - /docs/react/v12/react-native/reference/initialize-gt
+    - /docs/react/v12/react-native/reference/native-locale-apis
+
+---
+
+`<GTProvider>` supplies the active locale and loaded translation catalog to all GT components and hooks in its subtree. It loads each locale's translations on demand and switches locales in place without restarting the app.
+
+## Signature [#signature]
+
+```tsx
+function GTProvider(props: GTProviderProps): ReactElement
+```
+
+## Props [#props]
+
+| Prop | Type | Optional | Default | Description |
+| --- | --- | --- | --- | --- |
+| [`children`](#children) | `ReactNode` | Yes | — | Application or subtree to provide translations to. |
+| [`locale`](#locale) | `string \| readonly string[]` | Yes | Active store locale | Controlled locale (or preference list) rendered for this subtree only. |
+| [`fallback`](#fallback) | `ReactNode` | Yes | Centered `<ActivityIndicator />` | Rendered while the initial locale's translations are loading. |
+| [`onLocaleRequest`](#onlocalerequest) | `(locale: string) => void` | Yes | — | Callback fired when a descendant chooses a new locale via `useSetLocale()` or `useLocaleSelector()`. |
+
+### `children`
+
+**Type** `ReactNode` · **Optional**
+
+Components rendered once the initial locale's translations are ready.
+
+### `locale`
+
+**Type** `string | readonly string[]` · **Optional**
+
+- **Uncontrolled (default when omitted):** `<GTProvider>` subscribes to the native condition store initialized by [`initializeGT()`](/docs/react/v12/react-native/reference/initialize-gt). Calling `useSetLocale()`, `useLocaleSelector().setLocale`, or top-level `setLocale()` updates the provider, persists to native storage, and updates code outside components (`getGT()`, `getMessages()`).
+- **Controlled (when provided):** `<GTProvider>` resolves `locale` (a single BCP 47 code or preference array) against configured locales and renders only its subtree in that locale. The native condition store, native storage, and outside-component calls are not modified. Pair with [`onLocaleRequest`](#onlocalerequest) if descendants can request locale changes.
+
+### `fallback`
+
+**Type** `ReactNode` · **Optional** · **Default** Centered `<ActivityIndicator />`
+
+Element rendered until the first locale's translations finish loading. By default, `gt-react-native` renders a centered `<ActivityIndicator />` inside a full-flex `<View>`.
+
+`fallback` renders inside GT before any catalog is loaded, so any `<T>` or hook used inside `fallback` renders its source text.
+
+### `onLocaleRequest`
+
+**Type** `(locale: string) => void` · **Optional**
+
+Invoked with the resolved supported locale whenever a user chooses a locale through `useSetLocale()` or `useLocaleSelector().setLocale`, before the target locale's translations finish loading.
+
+- In **controlled** mode (`locale` prop set), `<GTProvider>` does not mutate state automatically; update the state driving the `locale` prop inside `onLocaleRequest` to apply the change.
+- In **uncontrolled** mode, `onLocaleRequest` runs in addition to updating the native condition store.
+
+## Behavior [#behavior]
+
+- **In-place locale transitions:** After the initial locale finishes loading, switching to another locale keeps the currently rendered locale on screen until the new locale's translations finish loading — `fallback` is not shown again on subsequent switches.
+- **Load error recovery:** If `loadTranslations` throws or rejects while switching to a new locale, `<GTProvider>` logs a warning and keeps the current locale rendered. Selecting the target locale again retries the load.
+- **Nested providers:** You can nest a controlled `<GTProvider locale="fr">` inside an uncontrolled root `<GTProvider>` to preview or isolate a specific subtree in another locale without changing persisted app state.
+
+## Examples [#examples]
+
+### Uncontrolled provider with a custom loading fallback
+
+```tsx title="App.tsx"
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { GTProvider } from 'gt-react-native';
+import RootNavigator from './src/navigation/RootNavigator';
+
+function SplashFallback() {
+  return (
+    <View style={styles.container}>
+      <ActivityIndicator size="large" color="#0f766e" />
+    </View>
+  );
+}
+
+export default function App() {
+  return (
+    <GTProvider fallback={<SplashFallback />}>
+      <RootNavigator />
+    </GTProvider>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});
+```
+
+### Controlled subtree with `onLocaleRequest`
+
+```tsx title="src/components/PreviewCard.tsx"
+import { useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { GTProvider, T, useSetLocale } from 'gt-react-native';
+
+function PreviewControls() {
+  const setLocale = useSetLocale();
+
+  return (
+    <View>
+      <T>
+        <Text>Preview text inside the controlled subtree.</Text>
+      </T>
+      <Pressable onPress={() => setLocale('es')}>
+        <Text>Switch preview to ES</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+export function PreviewCard() {
+  const [previewLocale, setPreviewLocale] = useState('en');
+
+  return (
+    <GTProvider locale={previewLocale} onLocaleRequest={setPreviewLocale}>
+      <PreviewControls />
+    </GTProvider>
+  );
+}
+```
+
+## Version history [#version-history]
+
+- **v12:** Removed the `region` and `enableI18n` props. Added controlled `locale` + `onLocaleRequest` support and non-flashing in-place locale transitions via `SelfLoadingGTProvider`.

@@ -2,10 +2,12 @@ import { Command } from 'commander';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import type { Content } from '@generaltranslation/format';
 import { BaseCLI } from './base.js';
 import { SupportedLibraries, TranslateFlags, Options } from '../types/index.js';
 import {
   attachInlineTranslateFlags,
+  attachMigrateFlags,
   attachTranslateFlags,
   attachValidateFlags,
 } from './flags.js';
@@ -24,6 +26,12 @@ import { loadJSON } from '../fs/loadJSON.js';
 import { generateSettings } from '../config/generateSettings.js';
 import { aggregateInlineTranslations } from '../translation/stage.js';
 import { validateProject } from '../translation/validate.js';
+import { handleMigrate, type MigrateFlags } from './commands/migrate.js';
+import { displayTranslateSummary } from '../console/displayTranslateSummary.js';
+import {
+  clearWarnings,
+  setExitCodeForFailedUploads,
+} from '../state/translateWarnings.js';
 import {
   Libraries,
   InlineLibrary,
@@ -31,6 +39,38 @@ import {
 } from '../types/libraries.js';
 
 type GenerateFlags = TranslateFlags & { check?: boolean };
+
+/**
+ * The scan's file order differs between operating systems, so `data` takes the saved file's key order, and a run changes only the lines of messages that changed.
+ * A message the saved file lacks goes after the message before it in the scan, since `data` lists saved messages first when a source file could not be parsed.
+ */
+function keepKeyOrder<T>(
+  saved: Record<string, unknown>,
+  data: Record<string, T>,
+  scanned: Record<string, unknown>
+): Record<string, T> {
+  const added = new Map<string | undefined, string[]>();
+  let previous: string | undefined;
+  for (const key of new Set([...Object.keys(scanned), ...Object.keys(data)])) {
+    if (!Object.hasOwn(data, key)) continue;
+    if (Object.hasOwn(saved, key)) {
+      previous = key;
+      continue;
+    }
+    const after = added.get(previous);
+    if (after) after.push(key);
+    else added.set(previous, [key]);
+  }
+  const order = added.get(undefined) ?? [];
+  for (const key of Object.keys(saved)) {
+    if (!Object.hasOwn(data, key)) continue;
+    order.push(key);
+    // A loop, since spreading a large group into push() overflows the call stack.
+    for (const next of added.get(key) ?? []) order.push(next);
+  }
+  // `order` holds only keys of `data`.
+  return Object.fromEntries(order.map((key) => [key, data[key]!]));
+}
 
 /**
  * Stand in for a CLI tool that does any sort of inline content translations
@@ -98,6 +138,28 @@ export class InlineCLI extends BaseCLI {
     });
   }
 
+  /** Only for libraries whose messages are message trees. */
+  protected setupMigrateCommand(): void {
+    attachMigrateFlags(
+      this.program
+        .command('migrate')
+        .description(
+          'Carries the translations of messages and <T> content to the hashes the current version of General Translation gives them, so `gt translate` does not translate them again. Run `gt migrate` before `gt translate` or `gt stage`. Use your project ID and an API key (strongly recommended) or a saved `gt login` session. If you do not use the platform, run `gt migrate --local` before `gt generate`.'
+        ),
+      this.getInlineSourceHelp()
+    ).action(async (options: MigrateFlags) => {
+      displayHeader('Migrating translations...');
+      const settings = await generateSettings(options, undefined, {
+        requireConfig: true,
+      });
+      await handleMigrate(options, settings, this.library);
+      displayTranslateSummary();
+      setExitCodeForFailedUploads();
+      clearWarnings();
+      logger.endCommand('Done!');
+    });
+  }
+
   protected setupValidateCommand(): void {
     attachValidateFlags(
       this.program
@@ -144,12 +206,19 @@ export class InlineCLI extends BaseCLI {
       requireConfig: true,
     });
 
+    const sourceFile = settings.files?.placeholderPaths.gt
+      ? resolveLocaleFiles(
+          settings.files.placeholderPaths,
+          settings.defaultLocale
+        ).gt
+      : undefined;
     const skippedFiles: string[] = [];
-    const updates = await aggregateInlineTranslations(
+    const { updates, saveExtractionCache } = await aggregateInlineTranslations(
       initOptions,
       settings,
       this.getInlineLibrary(),
-      skippedFiles
+      skippedFiles,
+      sourceFile
     );
     // A file that could not be parsed may hold the messages this run did not find, so nothing saved is removed.
     const keepSaved = skippedFiles.length > 0 && !initOptions.ignoreErrors;
@@ -166,7 +235,7 @@ export class InlineCLI extends BaseCLI {
     }
 
     // Convert updates to the proper data format
-    const newData: Record<string, unknown> = {};
+    const newData: Record<string, Content> = {};
     for (const update of updates) {
       const { source, metadata } = update;
       const { hash } = metadata;
@@ -177,15 +246,10 @@ export class InlineCLI extends BaseCLI {
 
     // Save source file if files.json is provided
     if (settings.files && settings.files.placeholderPaths.gt) {
-      const translationFiles = resolveLocaleFiles(
-        settings.files.placeholderPaths,
-        settings.defaultLocale
-      );
-      if (!translationFiles.gt) {
+      if (!sourceFile) {
         logger.error(noFilesError);
         exitSync(1);
       }
-      const sourceFile = translationFiles.gt;
       // A set, since without [locale] in the output path every locale resolves to the source's file.
       const files = new Set([
         sourceFile,
@@ -229,7 +293,10 @@ export class InlineCLI extends BaseCLI {
               };
         // Compared as the JSON that would be saved: an extractor's objects can differ from a parsed file in ways saving removes.
         if (!isDeepStrictEqual(saved, JSON.parse(JSON.stringify(data)))) {
-          outdated.push([file, data]);
+          outdated.push([
+            file,
+            saved ? keepKeyOrder(saved, data, newData) : data,
+          ]);
         }
       }
       const outdatedPaths = outdated.map(([file]) =>
@@ -237,6 +304,7 @@ export class InlineCLI extends BaseCLI {
       );
       if (outdated.length === 0) {
         logger.step('Translation files are up to date.');
+        saveExtractionCache();
         return;
       }
       if (initOptions.check) {
@@ -257,6 +325,7 @@ export class InlineCLI extends BaseCLI {
       logger.error(noFilesError);
       exitSync(1);
     }
+    saveExtractionCache();
   }
 
   protected async handleValidate(

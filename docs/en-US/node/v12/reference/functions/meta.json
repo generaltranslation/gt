@@ -1,0 +1,29 @@
+{
+  "title": "Functions",
+  "pages": [
+    "./initialize-gt",
+    "./with-gt",
+    "./get-gt",
+    "./get-messages",
+    "./tx",
+    "./msg",
+    "./m-source",
+    "./is-msg",
+    "./derive",
+    "./dyn",
+    "./num",
+    "./date",
+    "./time",
+    "./plural",
+    "./ordinal",
+    "./select",
+    "./part",
+    "./n",
+    "./get-request-locale",
+    "./get-locale",
+    "./get-default-locale",
+    "./get-locales",
+    "./get-locale-properties",
+    "./get-version-id"
+  ]
+}

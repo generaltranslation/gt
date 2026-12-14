@@ -1,0 +1,223 @@
+---
+title: withGTConfig
+description: Configure gt-next in next.config.ts or next.config.js. API reference for withGTConfig.
+---
+
+`withGTConfig` is a Next.js config plugin exported from `gt-next/config`. It validates your General Translation configuration, wires up `loadTranslations`, `loadDictionary`, and `getLocale` module aliases for webpack and Turbopack, passes safe runtime configuration into Next.js `env`, and optionally enables compiler plugins.
+
+## Reference [#reference]
+
+```ts
+import { withGTConfig } from 'gt-next/config';
+import type { NextConfig } from 'next';
+
+function withGTConfig<TNextConfig extends object = NextConfig>(
+  nextConfig?: TNextConfig,
+  props?: withGTConfigProps
+): WithGTConfigResult<TNextConfig>;
+```
+
+### Parameters [#parameters]
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `nextConfig` | `NextConfig \| ((phase: string, context: { defaultConfig: NextConfig }) => NextConfig \| Promise<NextConfig>)` | No | Your Next.js configuration object or config function. Defaults to `{}`. |
+| `props` | `withGTConfigProps` | No | General Translation options. Merged with `gt.config.json` and environment variables. |
+
+### Returns [#returns]
+
+Returns an updated `NextConfig` object—or, when `nextConfig` is a function, a wrapper function that applies `withGTConfig` to the resolved `NextConfig` (including async config functions). This lets `withGTConfig` compose cleanly with other config plugins that return functions.
+
+## Configuration loading and precedence [#config-precedence]
+
+`withGTConfig` merges configuration in the following order (highest precedence first):
+
+1. `props` passed directly to `withGTConfig(nextConfig, props)`
+2. Environment variables (`GT_PROJECT_ID`, `GT_API_KEY`)
+3. `gt.config.json` (from `props.config`, or the first existing file among `./gt.config.json`, `./.gt/gt.config.json`, `./.locadex/gt.config.json`)
+4. Built-in defaults
+
+<Callout type="warn">
+  If a key is specified in both `gt.config.json` and `withGTConfig()` `props` with different values, `withGTConfig` throws a build error. Keep each option in one place. Likewise, if `projectId` in config disagrees with `GT_PROJECT_ID`, `withGTConfig` throws a build error.
+</Callout>
+
+## Credentials and environment variables [#credentials]
+
+`gt-next` v12 reads only two environment variables:
+
+- `GT_PROJECT_ID`: Your General Translation project ID. Also configurable via `projectId` in `gt.config.json` or `props`.
+- `GT_API_KEY`: Your General Translation API key. Must come from the environment; passing `apiKey` in `withGTConfig()` props is disallowed (`apiKey?: never`).
+
+In `next dev`, `withGTConfig` exposes `GT_PROJECT_ID` and `GT_API_KEY` through `nextConfig.env` so Client Components can hot-reload missing translations unless `runtimeUrl` is `null` or `''`, `_disableDevHotReload` is `true`, or Next.js `cacheComponents` is `true`. In production builds, `GT_API_KEY` is never exposed to client code.
+
+<Callout type="info">
+  `gt-next` v12 no longer reads `NEXT_PUBLIC_GT_PROJECT_ID`, `NEXT_PUBLIC_GT_DEV_API_KEY`, or `GT_DEV_API_KEY`. Create and manage keys in the dashboard—see [API keys](/docs/platform/dashboard/reference/api-keys#create-project-keys).
+</Callout>
+
+## Options overview [#options-overview]
+
+### Core locale and project options [#core-options]
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `defaultLocale` | `string` | **Required** | Default BCP 47 locale (or custom alias from `customMapping`). Required in `gt.config.json` or `props`; missing it throws a build error. |
+| `locales` | `string[]` | `[]` | Supported target locales. `defaultLocale` is always included automatically. |
+| `customMapping` | `Record<string, { name: string; nativeName?: string; canonicalLocaleCode?: string }>` | `undefined` | Custom locale aliases mapped to canonical BCP 47 codes and display names. See [Managing locale alias SEO](/docs/react/v12/nextjs/locale-alias-seo). |
+| `localeMatcher` | `'best fit' \| 'lookup'` | `'best fit'` | Locale negotiation algorithm used when matching incoming locales against `locales`. |
+| `timeZone` | `string` | `undefined` | Default IANA time zone (for example, `'America/New_York'`) used for date and time formatting. |
+| `projectId` | `string` | `process.env.GT_PROJECT_ID` | General Translation project ID. |
+| `config` | `string` | Auto-detected | Path to a custom `gt.config.json` file. |
+| `ignoreBrowserLocales` | `boolean` | `false` | When `true`, ignores `Accept-Language` during locale resolution. |
+| `disableInvalidLocaleWarning` | `boolean` | `false` | Suppresses console warnings when an unsupported locale is requested. |
+
+### Routing and middleware defaults [#routing-options]
+
+These options serve as defaults for [`createNextMiddleware()`](/docs/react/v12/nextjs/reference/functions/create-next-middleware) and are also read by [`<Link>`](/docs/react/v12/nextjs/link), [`useLocalizeHref()`](/docs/react/v12/nextjs/reference/hooks/use-localize-href), and [`getLocalizeHref()`](/docs/react/v12/nextjs/reference/functions/get-localize-href):
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `localeRouting` | `boolean` | `true` | Enables automatic locale-based URL routing in middleware. |
+| `prefixDefaultLocale` | `boolean` | `false` | When `true`, prefixes default-locale routes (for example, `/en/about` instead of `/about`). |
+| `enableSmartRouting` | `boolean` | `true` | Enables automatic locale negotiation on unprefixed URLs. Set `false` to treat unprefixed URLs as the default locale. |
+| `ignoreSourceMaps` | `boolean` | `true` | Skips Next.js `/__nextjs_source-map` requests in middleware. |
+| `pathConfig` | `Record<string, string \| Record<string, string>>` | `{}` | Localized URL path aliases per locale. |
+| `routeOverrides` | `Record<string, readonly string[]>` | `{}` | Locale-relative paths rewritten from `/{locale}/{path}` to `/{locale}/{locale}/{path}`. |
+| `localeRoutes` | `Record<string, readonly string[]>` | `{}` | Allowlist of shared paths available per locale; unlisted paths fall back to the default locale. |
+| `pathRegex` | `string` | `undefined` | Regular expression source (tested against pathnames without the locale prefix) that limits which paths middleware routes and `<Link>` / `useLocalizeHref` / `getLocalizeHref` prefix. |
+
+<Callout type="info">
+  Set `prefixDefaultLocale` and `enableSmartRouting` in `withGTConfig()` (or `gt.config.json`) rather than only in `createNextMiddleware()` so `<Link>` and `useLocalizeHref()` generate URLs that match your middleware without extra redirects.
+</Callout>
+
+### File paths and loaders [#file-path-options]
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `loadTranslationsPath` | `string` | Auto-detected `./loadTranslations.{ts,js}` or `./src/loadTranslations.{ts,js}` | Path to a custom local translation loader. See [Local translations](/docs/react/v12/nextjs/local-translations). |
+| `loadDictionaryPath` | `string` | Auto-detected `./loadDictionary.{ts,js}` or `./src/loadDictionary.{ts,js}` | Path to a custom dictionary loader. |
+| `dictionary` | `string` | Auto-detected `./dictionary.{ts,js,json}` or `./src/dictionary.{ts,js,json}` | Path to a static dictionary file. |
+| `getLocalePath` | `string` | Auto-detected `./getLocale.{ts,js}` or `./src/getLocale.{ts,js}` | Path to a custom `getLocale()` module for SSG, Cache Components, or custom locale resolution. |
+
+<Callout type="warn">
+  Do not place `loadTranslations.ts`, `loadDictionary.ts`, or `dictionary.ts` inside `app/` or `src/app/`. `withGTConfig` searches the project root and `src/` only, and logs a warning if it detects those files inside `app/` or `src/app/`.
+</Callout>
+
+### Delivery, caching, and runtime options [#delivery-options]
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `cacheUrl` | `string \| null` | General Translation CDN URL | Custom CDN base URL for fetching published translations, or `null` to disable remote CDN fetching. |
+| `runtimeUrl` | `string \| null` | General Translation runtime API URL | Custom runtime translation API URL, or `null` / `''` to disable runtime translation and dev hot reload. |
+| `cacheExpiryTime` | `number` | `60000` (60 seconds) | Server in-memory cache TTL in milliseconds. `0` reloads every request. Ignored in the browser; forced to `0` when Next.js `cacheComponents: true`. |
+| `maxConcurrentRequests` | `number` | `100` | Maximum concurrent runtime translation requests. |
+| `maxBatchSize` | `number` | `25` | Maximum entries batched in one runtime translation request. |
+| `batchInterval` | `number` | `50` | Delay in milliseconds before flushing a runtime translation batch. |
+| `renderSettings` | `{ method?: 'default' \| 'skeleton' \| 'replace'; timeout?: number }` | Environment-dependent default | Controls how client components behave while waiting for a runtime/dev translation. |
+| `modelProvider` | `'ANTHROPIC' \| 'OPENAI' \| 'XAI' \| 'GOOGLE'` | `undefined` | Model provider sent with runtime translation requests. |
+| `_disableDevHotReload` | `boolean` | `false` | Disables on-demand dev hot reload in `next dev`. |
+| `_tagIds` | `boolean` | `false` | Tags rendered `<T>` elements with translation ID attributes for debugging. |
+
+### Headers and cookies [#headers-and-cookies]
+
+Customize the header and cookie names used by `createNextMiddleware()` and `gt-next` via `headersAndCookies`:
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `localeHeaderName` | `'x-generaltranslation-locale'` | Request header written by middleware with the resolved locale. |
+| `localeCookieName` | `'generaltranslation.locale'` | Cookie storing the visitor's preferred locale. Automatically overridden to `'NEXT_LOCALE'` when `nextConfig.i18n` is configured with `localeDetection !== false`. |
+| `referrerLocaleCookieName` | `'generaltranslation.referrer-locale'` | Cookie tracking the previous route's locale during navigation. |
+| `localeRoutingEnabledCookieName` | `'generaltranslation.locale-routing-enabled'` | Cookie signaling to client components that locale routing middleware is active. |
+| `resetLocaleCookieName` | `'generaltranslation.locale-reset'` | Cookie used when resetting a visitor's locale preference. |
+
+### Experimental compiler options [#experimental-compiler-options]
+
+`experimentalCompilerOptions` configures optional compile-time hashing for `<T>` components:
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `type` | `'none' \| 'swc' \| 'babel'` | `'none'` | Compiler plugin to enable. |
+| `compileTimeHash` | `boolean` | `true` | Pre-computes `<T>` hashes at build time instead of runtime. |
+| `logLevel` | `'error' \| 'warn' \| 'info' \| 'debug' \| 'silent'` | `'warn'` | Verbosity of compiler diagnostics. |
+| `disableBuildChecks` | `boolean` | `false` | Skips compiler static validation checks during build. |
+| `enableAutoJsxInjection` | `boolean` | `false` | Experimental automatic wrapping of translatable JSX. |
+
+Compiler compatibility constraints:
+- **`type: 'swc'`**: Requires Next.js 16.1 or later (`gt-next` ships dual WASM builds for Next.js 16.1–16.3 and 16.4+). Hashes `<T>` components only; tagged templates (`t`, `msg`, `tx`) are hashed at runtime.
+- **`type: 'babel'`**: Requires React 17+ and webpack (`next build --webpack` / `next dev --webpack`). It is disabled under Turbopack.
+
+## Examples [#examples]
+
+### Standard Next.js config [#example-standard]
+
+```ts title="next.config.ts"
+import type { NextConfig } from 'next';
+import { withGTConfig } from 'gt-next/config';
+
+const nextConfig: NextConfig = {
+  reactStrictMode: true,
+};
+
+export default withGTConfig(nextConfig, {
+  defaultLocale: 'en',
+  locales: ['en', 'es', 'fr'],
+  prefixDefaultLocale: false,
+});
+```
+
+### Function config composition [#example-function-config]
+
+`withGTConfig` supports Next.js function configs, including async functions and other plugins that return functions:
+
+```ts title="next.config.ts"
+import type { NextConfig } from 'next';
+import { PHASE_DEVELOPMENT_SERVER } from 'next/constants';
+import { withGTConfig } from 'gt-next/config';
+
+export default withGTConfig(
+  async (phase): Promise<NextConfig> => ({
+    reactStrictMode: true,
+    images: {
+      unoptimized: phase === PHASE_DEVELOPMENT_SERVER,
+    },
+  }),
+  {
+    defaultLocale: 'en',
+    locales: ['en', 'ja'],
+  }
+);
+```
+
+### Local-only translations without CDN [#example-local]
+
+```ts title="next.config.ts"
+import type { NextConfig } from 'next';
+import { withGTConfig } from 'gt-next/config';
+
+const nextConfig: NextConfig = {};
+
+export default withGTConfig(nextConfig, {
+  defaultLocale: 'en',
+  locales: ['en', 'de', 'ja'],
+  loadTranslationsPath: './src/loadTranslations.ts',
+  runtimeUrl: null,
+});
+```
+
+## Errors and warnings [#errors]
+
+`withGTConfig` throws a build-time `Error` when:
+- `defaultLocale` is missing from both `gt.config.json` and `props`.
+- `gt.config.json` contains invalid JSON or fails schema validation.
+- A key has conflicting values between `gt.config.json` and `props`.
+- `projectId` in config disagrees with `GT_PROJECT_ID`.
+- `pathRegex` is not a valid regular expression.
+- An explicit `loadTranslationsPath` or `loadDictionaryPath` cannot be resolved.
+- Any locale in `locales` or `customMapping` is invalid.
+
+`withGTConfig` logs warnings when `nextConfig.i18n` disagrees with `gt.config.json` (`defaultLocale` or `locales`), when `cacheComponents: true` is used without local translations or `getLocale.ts`, or when `loadTranslations.ts` / `dictionary.ts` is placed inside `app/`.
+
+## Version history [#version-history]
+
+| Version | Change |
+| --- | --- |
+| `v12` | `defaultLocale` is now required (no longer defaults to `'en'`). Added function-config support `(phase, context) => NextConfig \| Promise<NextConfig>`. Removed `getRegionPath`, `headersAndCookies.regionCookieName`, `headersAndCookies.enableI18nCookieName`, and `eslint`/`eslintSeverity`/`overwriteESLintConfig`. Stopped reading `NEXT_PUBLIC_GT_*` and `GT_DEV_API_KEY`. |

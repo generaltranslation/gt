@@ -3,5 +3,8 @@
   "icon": "Nodejs",
   "root": true,
   "description": "gt-node",
-  "pages": ["./quickstart", "./guides", "./reference"]
+  "pages": [
+    "./v11",
+    "./v12"
+  ]
 }

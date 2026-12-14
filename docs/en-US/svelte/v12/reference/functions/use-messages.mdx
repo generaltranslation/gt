@@ -1,0 +1,95 @@
+---
+
+title: useMessages
+description: Get a reactive resolver function for strings registered with msg() in a Svelte component. API reference for useMessages.
+
+---
+
+`useMessages()` returns a synchronous [`MFunctionType`](/docs/svelte/v12/reference/types/m-function-type) function (conventionally named `m`) that translates strings previously registered with [`msg()`](/docs/svelte/v12/reference/functions/msg). Call `useMessages()` during component initialization; template and `$derived` calls to `m(...)` update reactively when the locale changes.
+
+## Overview [#overview]
+
+```ts
+import { useMessages, type MFunctionType } from 'gt-svelte';
+
+function useMessages(): MFunctionType;
+```
+
+```svelte title="src/lib/NavLinks.svelte"
+<script lang="ts">
+  import { msg, useMessages } from 'gt-svelte';
+
+  const labels = msg(['Home', 'Docs', 'Pricing']);
+  const m = useMessages();
+</script>
+
+<nav>
+  {#each labels as label}
+    <span>{m(label)}</span>
+  {/each}
+</nav>
+```
+
+## How it works [#how-it-works]
+
+- **Decodes `msg()` metadata.** When [`msg()`](/docs/svelte/v12/reference/functions/msg) was called with options (variables, `$context`, `$format`, `$maxChars`, etc.), it encodes the source string, hash, and options into the returned string. Calling `m(encodedMsg)` decodes those options and performs a catalog lookup in the active locale.
+- **Plain strings and fallback options.** If `encodedMsg` was returned from `msg('Save')` with no options (or is a plain string), `m(encodedMsg, options)` looks up `encodedMsg` directly using any `options` passed to `m()`.
+- **Nullish passthrough.** Passing `null` or `undefined` to `m()` returns `null` or `undefined` unchanged.
+- **Reactive updates.** Reads the active locale and cache revision from the nearest [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider), updating automatically when [`useSetLocale()`](/docs/svelte/v12/reference/functions/use-set-locale) switches locales.
+
+## Parameters [#parameters]
+
+`useMessages()` takes no parameters.
+
+## Returns [#returns]
+
+**Type** [`MFunctionType`](/docs/svelte/v12/reference/types/m-function-type) — `<T extends string | null | undefined>(encodedMsg: T, options?: GTTranslationOptions) => T extends string ? string : T`
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`encodedMsg`](#encodedmsg) | String from [`msg()`](/docs/svelte/v12/reference/functions/msg), plain string, or nullish value. | `T extends string \| null \| undefined` | No | — |
+| [`options`](#options) | Fallback options used only when `encodedMsg` has no encoded options. | [`GTTranslationOptions`](/docs/svelte/v12/reference/types/gt-translation-options) | Yes | `{}` |
+
+### `encodedMsg`
+
+**Type** `T extends string | null | undefined` · **Required**
+
+A message produced by [`msg()`](/docs/svelte/v12/reference/functions/msg), a plain string, or `null` / `undefined`.
+
+### `options`
+
+**Type** [`GTTranslationOptions`](/docs/svelte/v12/reference/types/gt-translation-options) · **Optional** · **Default** `{}`
+
+Applied only when `encodedMsg` does not already carry encoded options from [`msg()`](/docs/svelte/v12/reference/functions/msg). When `msg('Hello, {name}!', { name: 'Ada' })` already encoded options, those decoded options take precedence.
+
+## Examples [#examples]
+
+Share translatable definitions from a TypeScript module and resolve them in Svelte components:
+
+```ts title="src/lib/errors.ts"
+import { msg } from 'gt-svelte';
+
+export const ERROR_MESSAGES = {
+  required: msg('This field is required.'),
+  tooShort: msg('Enter at least 8 characters.', { $context: 'Form validation' }),
+} as const;
+```
+
+```svelte title="src/lib/FieldError.svelte"
+<script lang="ts">
+  import { useMessages } from 'gt-svelte';
+  import { ERROR_MESSAGES } from './errors.ts';
+
+  let { code }: { code?: keyof typeof ERROR_MESSAGES } = $props();
+  const m = useMessages();
+</script>
+
+{#if code}
+  <p class="error">{m(ERROR_MESSAGES[code])}</p>
+{/if}
+```
+
+## Other notes [#other-notes]
+
+- Call `useMessages()` synchronously during component initialization (top level of `<script>`).
+- Without an enclosing [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider), `m(...)` formats messages in `defaultLocale`.

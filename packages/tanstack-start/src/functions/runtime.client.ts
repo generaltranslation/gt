@@ -1,7 +1,11 @@
 import { getConditionStore } from '@generaltranslation/react-core/pure';
+import { loadClientGTParams } from '../setup/translations.client';
 import { createRuntime } from './runtime';
 
-const runtime = createRuntime(getConditionStore);
+const runtime = /* @__PURE__ */ createRuntime(
+  getConditionStore,
+  loadClientGTParams
+);
 
 /** Return the locale of the current request or browser. */
 export const getLocale = runtime.getLocale;

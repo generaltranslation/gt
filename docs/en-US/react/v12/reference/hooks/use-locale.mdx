@@ -1,0 +1,78 @@
+---
+title: "useLocale"
+description: Returns the active BCP 47 locale code for the current React subtree. API reference for useLocale.
+---
+
+`useLocale` returns the active BCP 47 locale string (such as `'en-US'`, `'fr'`, or `'zh-Hans'`) for the current component tree and re-renders the component whenever the locale changes.
+
+`useLocale` is exported from `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native`, and works in both Client Components and React Server Components (`gt-react` RSC calls `getLocale()` synchronously; `gt-next` RSC awaits `getLocale()` via React `use()`).
+
+## Reference [#reference]
+
+```ts
+const locale: string = useLocale();
+```
+
+`useLocale` takes no parameters.
+
+### Return value
+
+**Type** `string`
+
+The active BCP 47 locale identifier resolved against your configured locales.
+
+## Examples [#examples]
+
+### Reading the active locale in a client component
+
+```tsx title="src/LocaleBadge.tsx"
+import { T, useLocale } from 'gt-react';
+
+export function LocaleBadge() {
+  const locale = useLocale();
+
+  return (
+    <span data-locale={locale}>
+      <T>Current locale:</T> {locale}
+    </span>
+  );
+}
+// When active locale is 'es-MX': renders "Current locale: es-MX" (translated to es-MX)
+```
+
+### Passing the active locale to a data request
+
+```tsx title="src/LocalizedArticles.tsx"
+import { useEffect, useState } from 'react';
+import { useLocale } from 'gt-react';
+
+export function LocalizedArticles() {
+  const locale = useLocale();
+  const [titles, setTitles] = useState<string[]>([]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`/api/articles?locale=${encodeURIComponent(locale)}`, {
+      signal: controller.signal,
+    })
+      .then((res) => res.json())
+      .then((data: { titles: string[] }) => setTitles(data.titles))
+      .catch(() => {});
+    return () => controller.abort();
+  }, [locale]);
+
+  return (
+    <ul>
+      {titles.map((title) => (
+        <li key={title}>{title}</li>
+      ))}
+    </ul>
+  );
+}
+```
+
+## Behavior [#behavior]
+
+- **Provider scope vs. condition store:** Inside a [`<GTProvider>`](/docs/react/v12/reference/components/gt-provider), `useLocale` reads that provider's locale—including any controlled `locale` prop on a nested provider. Outside [`<GTProvider>`](/docs/react/v12/reference/components/gt-provider), it falls back to subscribing to the condition store created by `initializeGT()`.
+- **Passing to `Intl.*` formatters:** If you are formatting numbers, dates, or lists manually with `Intl.*` and want your formatting to match the language GT actually renders (for instance, falling back to `defaultLocale` when translation is not required), use [`useFormatLocales`](/docs/react/v12/reference/hooks/use-format-locales) instead of `[useLocale()]`.
+- **Related hooks:** Use [`useSetLocale`](/docs/react/v12/reference/hooks/use-set-locale) to change the active locale, [`useDefaultLocale`](/docs/react/v12/reference/hooks/use-default-locale) to read your configured source locale, [`useLocales`](/docs/react/v12/reference/hooks/use-locales) to list all configured locales, and [`useLocaleProperties`](/docs/react/v12/reference/hooks/use-locale-properties) to inspect display names and metadata for a locale code.

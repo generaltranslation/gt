@@ -14,6 +14,7 @@ import {
   linkDeriveUpdates,
 } from '../../extraction/postProcess.js';
 import { resetScan, type ScanContext, type ScanResult } from './scanFiles.js';
+import type { ExtractionCache } from '../../extraction/cache/extractionCache.js';
 import {
   scanFilesInMainThread,
   scanFilesInThreads,
@@ -27,26 +28,41 @@ export async function createInlineUpdates(
   parsingFlags: ResolvedGTParsingFlags,
   parsingOptions: ParsingConfigOptions,
   /** Receives each file that could not be parsed: its messages are missing from the updates. */
-  skippedFiles: string[]
+  skippedFiles: string[],
+  cache?: ExtractionCache
 ): Promise<{ updates: Updates; errors: string[]; warnings: string[] }> {
   resetScan();
 
   // Use the provided app directory or default to the current directory
   const files = matchFiles(process.cwd(), filePatterns || DEFAULT_SRC_PATTERNS);
 
-  const context: ScanContext = { pkg, validate, parsingFlags, parsingOptions };
   // In these modes what a file reached through an import yields depends on which caller reaches it first.
   const needsOneThread =
     parsingFlags.enableAutoJsxInjection ||
     parsingFlags.includeSourceCodeContext;
-  const threads = needsOneThread ? 0 : scanThreads(files.length);
-  const results =
-    threads > 0
-      ? await scanFilesInThreads(files, context, threads)
-      : await scanFilesInMainThread(files, context);
+  // With or without the cache, so that both give the same result.
+  const context: ScanContext = {
+    pkg,
+    validate,
+    parsingFlags,
+    parsingOptions,
+    isolated: !needsOneThread,
+    traceReads: !!cache,
+  };
+  const scan = async (targets: readonly string[]) => {
+    const threads = needsOneThread ? 0 : scanThreads(targets.length);
+    return threads > 0
+      ? await scanFilesInThreads(targets, context, threads)
+      : await scanFilesInMainThread(targets, context);
+  };
+  const results = cache
+    ? await cache.extract(files, context, scan)
+    : await scan(files);
 
-  const { skippedFiles: skipped, ...scanned } =
-    await collectScanResults(results);
+  const { skippedFiles: skipped, ...scanned } = await collectScanResults(
+    results,
+    !!cache
+  );
   skippedFiles.push(...skipped);
 
   return scanned;
@@ -62,7 +78,9 @@ export async function createInlineUpdates(
  * order: errors, warnings and skipped files here, updates by hash below.
  */
 export async function collectScanResults(
-  results: readonly ScanResult[]
+  results: readonly ScanResult[],
+  /** The updates already carry their hashes, as the extraction cache gives them. */
+  hashed = false
 ): Promise<{
   updates: Updates;
   errors: string[];
@@ -83,7 +101,7 @@ export async function collectScanResults(
   }
 
   // Post processing steps:
-  await calculateHashes(updates);
+  if (!hashed) await calculateHashes(updates);
   dedupeUpdates(updates);
   linkDeriveUpdates(updates);
 

@@ -1,0 +1,92 @@
+---
+title: useLocalizeHref
+description: Localize internal URLs in Client Components and synchronous Server Components. API reference for useLocalizeHref.
+---
+
+`useLocalizeHref` returns a function that formats internal paths using the exact same locale-prefixing rules as [`<Link>`](/docs/react/v12/nextjs/link). It is exported from both `gt-next/link` and `gt-next` (supporting both Client Components and synchronous App Router Server Components).
+
+## Reference [#reference]
+
+```ts
+import { useLocalizeHref } from 'gt-next/link';
+
+export function usePricingHref() {
+  const localizeHref = useLocalizeHref();
+  return localizeHref('/pricing');
+}
+```
+
+### Parameters [#parameters]
+
+`useLocalizeHref()` takes no arguments. The returned function accepts:
+
+| Parameter | Type | Default | Description |
+| --- | --- | --- | --- |
+| `href` | `string` | Required | Path or URL to localize. |
+| `locale` | `string \| false \| undefined` | `undefined` | Target locale to prefix. Omit or pass `undefined` for the active locale, pass a locale string (for example, `'es'`) to prefix a specific locale, or pass `false` to leave `href` unchanged. |
+
+### Returns [#returns]
+
+Returns `(href: string, locale?: LinkLocale) => string`, which outputs the localized href string.
+
+## Localization rules [#rules]
+
+The returned function follows your [`withGTConfig()`](/docs/react/v12/nextjs/config) routing configuration:
+
+- Internal paths (starting with `/`) are prefixed with the target locale (for example, `/checkout` → `/fr/checkout`).
+- When `prefixDefaultLocale` is `false` (default):
+  - Paths for the active default locale are left unprefixed (`/checkout`).
+  - Paths with an explicit default `locale` argument (for example, `localizeHref('/checkout', 'en')`) keep the `/en/checkout` prefix while `enableSmartRouting` is `true`, and stay unprefixed when `enableSmartRouting` is `false`.
+- Paths that do not match `pathRegex`, external URLs (`https://...`), and calls with `locale = false` are returned unchanged.
+- Localized path aliases (`pathConfig`) and locale route allowlists (`localeRoutes`) are resolved by [`createNextMiddleware()`](/docs/react/v12/nextjs/reference/functions/create-next-middleware) rather than rewritten inline.
+
+## Examples [#examples]
+
+### Programmatic navigation in a Client Component [#example-router-push]
+
+```tsx title="components/CheckoutButton.tsx"
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useLocalizeHref } from 'gt-next/link';
+import { useGT } from 'gt-next';
+
+export function CheckoutButton() {
+  const router = useRouter();
+  const localizeHref = useLocalizeHref();
+  const t = useGT();
+
+  return (
+    <button
+      type="button"
+      onClick={() => router.push(localizeHref('/checkout'))}
+    >
+      {t({ context: 'button' })`Proceed to checkout`}
+    </button>
+  );
+}
+```
+
+### Synchronous Server Component [#example-server-component]
+
+```tsx title="components/PromoBanner.tsx"
+import { useLocalizeHref, T } from 'gt-next';
+
+export function PromoBanner() {
+  const localizeHref = useLocalizeHref();
+
+  return (
+    <a href={localizeHref('/pricing')}>
+      <T>View plans</T>
+    </a>
+  );
+}
+```
+
+For async Server Components, Route Handlers, or Server Actions, use [`getLocalizeHref()`](/docs/react/v12/nextjs/reference/functions/get-localize-href) from `gt-next/server`.
+
+## Version history [#version-history]
+
+| Version | Change |
+| --- | --- |
+| `v12` | Exported from both `gt-next/link` and `gt-next` (including the `react-server` entry point). Reads `prefixDefaultLocale`, `enableSmartRouting`, and `pathRegex` from `withGTConfig()`. |

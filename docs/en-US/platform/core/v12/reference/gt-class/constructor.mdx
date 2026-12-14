@@ -1,0 +1,169 @@
+---
+
+title: GeneralTranslation
+description: Create a project-scoped or account-scoped General Translation API client with explicit API key credentials and locale settings. API reference for GeneralTranslation.
+
+---
+
+`GeneralTranslation` constructs either a [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle) (when `projectId` is provided) or a [`GTAccount`](/docs/platform/core/v12/reference/gt-class/gt-account) (when `projectId` is omitted). Both scopes are frozen at construction and pass `instanceof GeneralTranslation`.
+
+<Callout type="info">
+  **Changed in v12:** `GeneralTranslation` replaces the v11 `GT` class. Instances no longer read `GT_API_KEY`, `GT_DEV_API_KEY`, or `GT_PROJECT_ID` from environment variables, `devApiKey` and `setConfig()` are removed, and formatting and locale utilities moved to `GTIntl` and standalone helpers. Pass `apiKey` (and `projectId` for project scope) explicitly.
+</Callout>
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`apiKey`](#parameters) | Project (`gtx-api-`) or Organization (`gtx-org-`) API key. | `string` | No | — |
+| [`projectId`](#parameters) | Project ID; selects [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle) when set or [`GTAccount`](/docs/platform/core/v12/reference/gt-class/gt-account) when omitted. | `string` | Yes | — |
+| [`localeConfig`](#parameters) | Default locale, supported locales, and custom locale alias mappings. | `LocaleConfig` | Yes | `{}` |
+| [`baseUrl`](#parameters) | Override for the General Translation API base URL. | `string` | Yes | `https://api.gtx.dev` |
+
+## Overview [#overview]
+
+Call `new GeneralTranslation(params)` with `projectId` to work directly on one project, or omit `projectId` with an [Organization API key](/docs/platform/dashboard/reference/api-keys#create-organization-keys) (`gtx-org-`) to list Organizations and projects and open scoped handles with [`project`](/docs/platform/core/v12/reference/gt-class/gt-account#project) and [`org`](/docs/platform/core/v12/reference/gt-class/gt-account#org).
+
+```text title="Signature"
+// Project-scoped client (returns ProjectHandle)
+new GeneralTranslation(params: GTProjectConfig): ProjectHandle
+
+// Account-scoped client (returns GTAccount)
+new GeneralTranslation(params: GTAccountConfig): GTAccount
+```
+
+If your code only calls [`translate`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate) or [`translateMany`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-many) and does not need project or file management, construct [`GTRuntime`](/docs/platform/core/v12/reference/runtime) from `generaltranslation/runtime` instead for a smaller bundle.
+
+<Callout type="warn">
+  Keep API keys strictly server-side. Never commit API keys to source control or embed them in deployed browser or mobile bundles.
+</Callout>
+
+## How it works [#how-it-works]
+
+- **Credential scopes.** A [project API key](/docs/platform/dashboard/reference/api-keys#create-project-keys) (`gtx-api-`) is bound to one project and requires `projectId`; passing a `gtx-api-` key without `projectId` throws immediately in the constructor. An [Organization API key](/docs/platform/dashboard/reference/api-keys#create-organization-keys) (`gtx-org-`) works in account scope (without `projectId`) and in project scope (with any project ID belonging to that Organization). Existing legacy `gtx-dev-` keys continue to authenticate as project keys when paired with `projectId`.
+- **Immutable configuration.** The constructor copies and freezes `localeConfig` and freezes the returned instance. Later edits to the object passed into `localeConfig` do not affect the client. Create a new instance when you need different credentials or locale settings.
+- **No environment auto-loading.** `GeneralTranslation` never reads `GT_API_KEY` or `GT_PROJECT_ID` from `process.env`. Read them in your own application code and pass them explicitly.
+- **Locale resolution and restoration.** Before sending requests to the API, locales are resolved through `localeConfig.customMapping` and standardized to canonical BCP 47 form (for example, `en-us` becomes `en-US`, and a custom alias such as `cn` mapped to `zh` is sent as `zh`). Management and file methods restore returned locales back to your configured spellings and aliases without substituting unrelated dialects (when multiple aliases share a canonical code, a locale passed in that call wins, followed by the first matching entry in `locales`, `defaultLocale`, or `customMapping`). Runtime translation methods ([`translate`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate) and [`translateMany`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-many)) return the service locale as sent by the API.
+- **Transport defaults.** Management API calls target `https://api.gtx.dev` with API version header `gt-api-version: 2026-10-08.v1`, a 60,000 ms (`60s`) default request timeout, automatic gzip compression for request bodies of 32 KiB or larger (with a one-time uncompressed fallback if rejected), and up to 3 exponential-backoff retries (starting at 500 ms, or honoring `Retry-After` / `RateLimit-Reset` on HTTP 429) for `GET`, `HEAD`, `OPTIONS`, `PUT`, `DELETE`, and read-only file-query `POST` endpoints. Runtime translation requests are not retried automatically.
+
+## Parameters [#parameters]
+
+`GeneralTranslation` accepts either a `GTProjectConfig` (with `projectId`) or a `GTAccountConfig` (without `projectId`).
+
+```ts
+type GTProjectConfig = {
+  apiKey: string;
+  projectId: string;
+  localeConfig?: LocaleConfig;
+  baseUrl?: string;
+};
+
+type GTAccountConfig = {
+  apiKey: string;
+  projectId?: never;
+  localeConfig?: LocaleConfig;
+  baseUrl?: string;
+};
+
+type LocaleConfig = {
+  defaultLocale?: string;
+  locales?: readonly string[];
+  customMapping?: CustomMapping;
+  timeZone?: string;
+  localeMatcher?: 'lookup' | 'best fit';
+};
+```
+
+### `apiKey`
+
+**Type** `string` · **Required**
+
+A [project API key](/docs/platform/dashboard/reference/api-keys#create-project-keys) (`gtx-api-`) or [Organization API key](/docs/platform/dashboard/reference/api-keys#create-organization-keys) (`gtx-org-`). Each operation checks that the key holds the required resource permission and rejects unauthorized calls with an `ApiError` (HTTP `403`).
+
+### `projectId`
+
+**Type** `string` · **Optional** (required when `apiKey` starts with `gtx-api-`)
+
+The project identifier. When provided, `projectId` must be a non-empty, non-blank string, and `new GeneralTranslation()` returns a [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle). When omitted, `new GeneralTranslation()` returns a [`GTAccount`](/docs/platform/core/v12/reference/gt-class/gt-account). Passing an empty or whitespace-only `projectId` throws an `Error`.
+
+### `localeConfig`
+
+**Type** `LocaleConfig` · **Optional** · **Default** `{}`
+
+Locale settings snapshotted and frozen by the instance:
+
+- **`defaultLocale`** (`string`) — default source locale for [`translate`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate), [`translateMany`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-many), and [`uploadSourceFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/upload-source-files) when a call omits `sourceLocale`. No source language is assumed if both are omitted for runtime translation.
+- **`locales`** (`readonly string[]`) — preferred locale spellings used when restoring locales in project and file responses.
+- **`customMapping`** (`CustomMapping`) — custom locale aliases mapped to canonical BCP 47 codes (for example, `{ cn: { code: 'zh' } }`).
+- **`timeZone`** (`string`) and **`localeMatcher`** (`'lookup' | 'best fit'`) — retained in the frozen `localeConfig` snapshot for shared configuration with formatting helpers.
+
+### `baseUrl`
+
+**Type** `string` · **Optional** · **Default** `'https://api.gtx.dev'`
+
+API base URL used for both management and runtime translation requests. Omit this in standard deployments.
+
+## Returns [#returns]
+
+**Type** [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle) | [`GTAccount`](/docs/platform/core/v12/reference/gt-class/gt-account)
+
+- Returns a frozen [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle) when `projectId` is provided.
+- Returns a frozen [`GTAccount`](/docs/platform/core/v12/reference/gt-class/gt-account) when `projectId` is omitted.
+- Both return values satisfy `client instanceof GeneralTranslation` via `Symbol.hasInstance`.
+
+## Examples [#examples]
+
+### Project-scoped client
+
+```ts title="src/project-client.ts"
+import { GeneralTranslation, ProjectHandle } from 'generaltranslation';
+
+const project = new GeneralTranslation({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+  localeConfig: {
+    defaultLocale: 'en',
+    locales: ['en', 'es', 'fr'],
+  },
+});
+
+console.log(project instanceof GeneralTranslation); // true
+console.log(project instanceof ProjectHandle); // true
+
+const result = await project.translate('Welcome back!', 'es');
+if (result.success) {
+  console.log(result.translation);
+}
+```
+
+### Account-scoped client with custom locale aliases
+
+```ts title="src/account-client.ts"
+import { GeneralTranslation, GTAccount } from 'generaltranslation';
+
+const account = new GeneralTranslation({
+  apiKey: process.env.GT_ORG_API_KEY!,
+  localeConfig: {
+    defaultLocale: 'en',
+    locales: ['en', 'cn'],
+    customMapping: {
+      cn: { code: 'zh' },
+    },
+  },
+});
+
+console.log(account instanceof GeneralTranslation); // true
+console.log(account instanceof GTAccount); // true
+
+const projects = await account.listProjects();
+const handle = account.project(projects[0].id);
+const info = await handle.get();
+console.log(info.name, info.defaultLocale);
+```
+
+## Other notes [#other-notes]
+
+- **Errors on construction.** Constructing without `projectId` using a `gtx-api-` key throws an `Error` indicating that a project API key requires a project ID. Passing an empty or whitespace-only `projectId` throws an `Error`.
+- **Type export.** `GeneralTranslation` is exported as both a constructor value and a TypeScript union type (`type GeneralTranslation = ProjectHandle | GTAccount`).
+
+| Version | Changes |
+| --- | --- |
+| v12 | Replaced `GT` with `GeneralTranslation` returning `ProjectHandle` or `GTAccount`. Removed automatic `GT_API_KEY` / `GT_PROJECT_ID` env reading, `devApiKey`, `sourceLocale`/`targetLocale` top-level options, and `setConfig()`. Moved formatting and locale helpers to `GTIntl`. |

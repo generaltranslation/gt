@@ -1,0 +1,123 @@
+---
+
+title: getRequestLocale
+description: Detect the best matching configured locale from an incoming request's Accept-Language header. API reference for getRequestLocale.
+
+---
+
+Read the `accept-language` header from a Node.js HTTP request (or any object with a `headers` record) and match it against the locales configured in [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt).
+
+## Overview [#overview]
+
+```ts title="src/server.ts"
+import { createServer } from 'node:http';
+import { getGT, getRequestLocale, withGT } from 'gt-node';
+
+const server = createServer((req, res) => {
+  const locale = getRequestLocale(req);
+  void withGT(locale, async () => {
+    const t = await getGT();
+    res.end(t`Hello!`);
+  });
+});
+```
+
+Signature:
+
+```ts
+interface RequestLike {
+  headers: Record<string, string | string[] | undefined>;
+}
+
+function getRequestLocale(request: RequestLike): string
+```
+
+## How it works [#how-it-works]
+
+- **Header parsing:** reads `request.headers['accept-language']` (either a single string or an array of header values) and parses language tags ordered by descending `q` quality weight, preserving original order on ties.
+- **Safety cap and filtering:** evaluates at most 32 comma-separated entries from `accept-language`, ignoring wildcards (`*`), empty entries, and invalid quality values (`q <= 0`, `q > 1`, or non-numeric `q`).
+- **Locale matching:** matches the parsed preferences against the configured [`locales`](/docs/node/v12/reference/config#locales) (plus [`defaultLocale`](/docs/node/v12/reference/config#default-locale)) using the configured [`localeMatcher`](/docs/node/v12/reference/config#locale-matcher) algorithm (`'best fit'` by default, or `'lookup'`).
+- **Custom mapping aliases:** preserves configured [`customMapping`](/docs/node/v12/reference/config#custom-mapping) alias keys when matched directly or when a browser language tag matches the alias's canonical `code`.
+- **Fallback:** returns [`defaultLocale`](/docs/node/v12/reference/config#default-locale) when the `accept-language` header is missing, empty, or matches none of your configured locales.
+
+## Parameters [#parameters]
+
+| Name | Type | Description |
+| --- | --- | --- |
+| [`request`](#request) | `RequestLike` | Incoming request object exposing a lowercase `headers` map. Required. |
+
+### request
+
+- **Type:** `{ headers: Record<string, string | string[] | undefined> }`
+- **Required:** Yes
+
+An HTTP request object such as Node's `IncomingMessage`, an Express or Fastify `req`, or a plain `{ headers }` object. Header keys are expected in lowercase (`'accept-language'`), matching Node.js `http.IncomingMessage.headers`.
+
+For Web `Request` objects (such as Hono, Fetch handlers, or WinterCG runtimes), extract the header into a plain object first:
+
+```ts title="src/fetch-handler.ts"
+import { getRequestLocale } from 'gt-node';
+
+export function detectLocale(request: Request): string {
+  return getRequestLocale({
+    headers: {
+      'accept-language': request.headers.get('accept-language') ?? undefined,
+    },
+  });
+}
+```
+
+## Returns [#returns]
+
+**Type:** `string`
+
+The matched configured locale code, or [`defaultLocale`](/docs/node/v12/reference/config#default-locale) if no header preference matches.
+
+## Examples [#examples]
+
+### Express middleware with cookie override
+
+Check a user's saved preference first, and fall back to `getRequestLocale` when no cookie is set:
+
+```ts title="src/middleware/locale.ts"
+import type { NextFunction, Request, Response } from 'express';
+import { getRequestLocale, withGT } from 'gt-node';
+
+export function localeMiddleware(
+  req: Request,
+  _res: Response,
+  next: NextFunction
+): void {
+  const cookieLocale = req.cookies?.locale;
+  const locale =
+    typeof cookieLocale === 'string' ? cookieLocale : getRequestLocale(req);
+  withGT(locale, () => next());
+}
+```
+
+### Direct header testing
+
+```ts title="src/detect.test.ts"
+import { getRequestLocale, initializeGT } from 'gt-node';
+
+initializeGT({
+  defaultLocale: 'en',
+  locales: ['en', 'fr', 'es'],
+});
+
+getRequestLocale({
+  headers: { 'accept-language': 'fr-CA,fr;q=0.9,en;q=0.8' },
+});
+// -> 'fr'
+
+getRequestLocale({
+  headers: { 'accept-language': 'ja-JP,ja;q=0.9' },
+});
+// -> 'en' (falls back to defaultLocale)
+```
+
+## Other notes [#other-notes]
+
+- Call [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) before calling `getRequestLocale`; otherwise it throws an `Error`.
+- `getRequestLocale` is synchronous and does not need to run inside a [`withGT`](/docs/node/v12/reference/functions/with-gt) scope — you normally call it right before entering [`withGT`](/docs/node/v12/reference/functions/with-gt).
+- For URL prefix, query parameter, cookie, and custom matcher strategies, see [Detecting locale](/docs/node/v12/guides/detecting-locale).

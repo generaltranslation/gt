@@ -1,0 +1,83 @@
+---
+
+title: CutoffFormatOptions
+description: Configuration options for locale-aware string truncation with formatCutoff. API reference for CutoffFormatOptions.
+related:
+  links:
+    - /docs/platform/core/v12/reference/types/client-config
+    - /docs/platform/core/v12/reference/types/locale-properties
+
+---
+
+Configure character limits, truncation direction, and locale-aware ellipsis terminators when calling `formatCutoff()` from `generaltranslation` or `@generaltranslation/format`.
+
+`CutoffFormatOptions` is owned by `@generaltranslation/format` and re-exported from `generaltranslation`.
+
+| Section | Summary |
+| --- | --- |
+| [`CutoffFormatOptions`](#cutoff-format-options) | Options interface (`maxChars`, `style`, `terminator`, `separator`). |
+| [Locale defaults and length rules](#locale-defaults) | Built-in terminators for `fr`, `zh`, `ja`, and other locales, plus edge cases. |
+| [Example](#example) | Truncating strings from the end or start with custom and locale-default terminators. |
+
+## `CutoffFormatOptions` [#cutoff-format-options]
+
+**Exported from** `generaltranslation` and `@generaltranslation/format`
+
+```ts title="definition.d.ts"
+interface CutoffFormatOptions {
+  maxChars?: number;
+  style?: 'none' | 'ellipsis';
+  terminator?: string;
+  separator?: string;
+}
+```
+
+| Property | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `maxChars` | Maximum length of the returned string, including `terminator` and `separator`. Positive values keep the start of the string and append the terminator; negative values keep the end and prepend the terminator. `0` returns `''`. Omitting `maxChars` disables truncation. | `number` | Yes | `undefined` (no truncation) |
+| `style` | Preset terminator style. `'ellipsis'` applies a locale-aware ellipsis; `'none'` truncates without a terminator. Passing an unsupported runtime string throws an `Error`. | `'none' \| 'ellipsis'` | Yes | `'ellipsis'` |
+| `terminator` | Custom terminator string overriding the preset for `style` (for example, `'...'`). | `string` | Yes | Locale preset for `style` |
+| `separator` | String inserted between the truncated text and `terminator`. Ignored when no terminator is active. | `string` | Yes | Locale preset for `style` |
+
+## Locale defaults and length rules [#locale-defaults]
+
+When `style` is `'ellipsis'` (the default) and `terminator` is not overridden, `formatCutoff()` selects a terminator and separator by language subtag:
+
+| Language subtag | Default `terminator` | Default `separator` |
+| --- | --- | --- |
+| `fr` | `'…'` | `'\u202F'` (narrow no-break space) |
+| `zh`, `ja` | `'……'` | `undefined` |
+| All other locales | `'…'` | `undefined` |
+
+When `style` is `'none'`, both `terminator` and `separator` default to `undefined`.
+
+Key boundary behaviors:
+
+- **Length budget includes the terminator and separator:** If `value.length > Math.abs(maxChars)`, the kept substring is shortened by `terminator.length + (separator?.length ?? 0)` so the formatted result does not exceed `Math.abs(maxChars)`.
+- **Input already fits:** When `value.length <= Math.abs(maxChars)`, `value` is returned unchanged with no terminator.
+- **Terminator does not fit:** When `Math.abs(maxChars)` is smaller than `terminator.length + (separator?.length ?? 0)`, both `terminator` and `separator` are omitted.
+- **Zero limit:** `maxChars: 0` always returns `''` with no terminator.
+
+## Example [#example]
+
+```ts title="cutoff-options.ts"
+import { formatCutoff, type CutoffFormatOptions } from 'generaltranslation';
+
+const endEllipsis: CutoffFormatOptions = { maxChars: 8 };
+console.log(formatCutoff('Hello, world!', { locales: 'en-US', ...endEllipsis }));
+// Output: 'Hello, …' (length 8)
+
+const startEllipsis: CutoffFormatOptions = { maxChars: -6 };
+console.log(formatCutoff('Hello, world!', { locales: 'en-US', ...startEllipsis }));
+// Output: '…orld!' (length 6)
+
+const hardCut: CutoffFormatOptions = { maxChars: 5, style: 'none' };
+console.log(formatCutoff('Hello, world!', { locales: 'en-US', ...hardCut }));
+// Output: 'Hello'
+
+const frenchEllipsis: CutoffFormatOptions = { maxChars: 10 };
+console.log(
+  formatCutoff('Bonjour le monde', { locales: 'fr-FR', ...frenchEllipsis })
+);
+// Output: 'Bonjour \u202F…' (length 10)
+```

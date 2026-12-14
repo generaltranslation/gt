@@ -168,7 +168,7 @@ export const warnUnfollowedMessageImportSync = (
     createDiagnosticMessage({
       whatHappened: `Could not extract messages that use ${source} through require(), import(), a namespace import, or a re-export`,
       why: 'only named imports are followed',
-      fix: `Import T, t, msg, useGT, or getGT by name from '${source}' in each file that translates`,
+      fix: `Import t, msg, useGT, or getGT by name from '${source}' in each file that translates`,
     }),
     location
   );
@@ -211,6 +211,20 @@ export const warnInvalidIcuSync = (
       location
     )
   );
+
+/** `error` is what the parser threw; a Babel syntax error carries its `loc`. */
+export const sourceParseErrorSync = (file: string, error?: unknown): string => {
+  const loc = (error as { loc?: { line: number; column: number } } | undefined)
+    ?.loc;
+  return withLocation(
+    file,
+    createDiagnosticMessage({
+      whatHappened: 'File could not be parsed',
+      details: formatDiagnosticErrorDetails(error),
+    }),
+    loc && `${loc.line}:${loc.column}`
+  );
+};
 
 export const warnTernarySync = (file: string, location?: string): string =>
   withLocation(

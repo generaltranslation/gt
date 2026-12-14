@@ -1,0 +1,218 @@
+---
+
+title: Standalone JavaScript Quickstart
+description: Translate a standalone TypeScript program from English to Spanish with gt-i18n and local translation files.
+related:
+  links:
+    - /docs/i18n/v12/guides/configuring
+    - /docs/i18n/v12/guides/translating-messages
+    - /docs/i18n/v12/guides/formatting-and-branching
+    - /docs/i18n/v12/guides/managing-locales
+
+---
+
+`gt-i18n` is the framework-agnostic runtime for programs that serve one locale at a time, such as scripts, CLIs, workers, or desktop main processes. By the end of this quickstart, a TypeScript script initializes local JSON catalogs under `public/_gt/`, formats a message in English, switches to Spanish with `setLocale()`, and prints the translated output.
+
+*For multi-request HTTP servers that handle concurrent locales, use `gt-node`; for direct translation API calls without inline extraction, use Core (`generaltranslation`).*
+
+## Before you start [#before-you-start]
+
+- An existing TypeScript project (Node.js 20 or later with ESM enabled)
+- A General Translation account for running `gt translate` (or see the account-free `gt generate` note in [step 4](#4-generate-translations))
+
+## Quickstart [#quickstart]
+
+The `gt` CLI extracts `t` tagged templates from your TypeScript files into `public/_gt/`, and `gt-i18n` loads those JSON message trees into memory through `initializeGT()`.
+
+### 1. Install the packages
+
+Install `gt-i18n@samsara` and add `gt@samsara` as a dev dependency:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install gt-i18n@samsara
+    npm install --save-dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn add gt-i18n@samsara
+    yarn add --dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun add gt-i18n@samsara
+    bun add --dev gt@samsara
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm add gt-i18n@samsara
+    pnpm add --save-dev gt@samsara
+    ```
+  </Tab>
+</Tabs>
+
+### 2. Configure your project
+
+Create these two files:
+
+<Files>
+  <File name="gt.config.json" />
+  <Folder name="src">
+    <File name="loadTranslations.ts" />
+  </Folder>
+</Files>
+
+Create `gt.config.json` at the project root (choose any codes from the [supported locales list](/docs/platform/dashboard/reference/supported-locales)):
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es"],
+  "files": {
+    "gt": {
+      "output": "public/_gt/[locale].json"
+    }
+  }
+}
+```
+
+Create `src/loadTranslations.ts` to read each locale catalog from `public/_gt/`:
+
+```ts title="src/loadTranslations.ts"
+import { readFile } from 'node:fs/promises';
+
+export default async function loadTranslations(locale: string) {
+  try {
+    const fileUrl = new URL(`../public/_gt/${locale}.json`, import.meta.url);
+    return JSON.parse(await readFile(fileUrl, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+```
+
+*In a browser or bundler environment without `node:fs/promises`, return ``(await import(`../public/_gt/${locale}.json`)).default`` instead.*
+
+### 3. Add a translatable script
+
+Create `src/i18n-demo.ts` (the CLI scans `src/**/*.{js,jsx,ts,tsx}` by default):
+
+```ts title="src/i18n-demo.ts"
+import { getLocale, initializeGT, num, setLocale, t } from 'gt-i18n';
+import loadTranslations from './loadTranslations';
+
+function formatSummary(user: string, count: number): string {
+  return [
+    t`Welcome back, ${{ user }}!`,
+    t`You have ${num({ count })} unread notifications.`,
+  ].join('\n');
+}
+
+await initializeGT({
+  defaultLocale: 'en',
+  locales: ['es'],
+  loadTranslations,
+});
+
+console.log(`[${getLocale()}]`);
+console.log(formatSummary('Ada', 12500));
+
+await setLocale('es');
+
+console.log(`\n[${getLocale()}]`);
+console.log(formatSummary('Ada', 12500));
+```
+
+- `initializeGT()` configures your locales, loads the starting locale's translations, and keeps loaded catalogs in memory without expiring them.
+- `t` is a tagged template function. Wrap named values in a single-key object (`${{ user }}`) and format locale-sensitive numbers with `num({ count })`.
+- `setLocale('es')` loads `public/_gt/es.json` before switching the active locale. Subscribe to locale updates with `onLocaleChange()` when you need to rebuild already-rendered text such as native menus.
+
+### 4. Generate translations
+
+<Callout type="warn">
+  **Upgrading from v11 inline translations?** Run `npx gt migrate` before running `gt translate` or `gt stage`. Only if you manage local translation files without the platform, run `npx gt migrate --local` before `gt generate`.
+</Callout>
+
+Sign in and add your project ID to `.env.local`:
+
+```bash
+npx gt login
+```
+
+```bash title=".env.local"
+GT_PROJECT_ID="your-project-id"
+```
+
+Extract your `t` tagged templates and write Spanish translations to `public/_gt/es.json`:
+
+```bash
+npx gt translate
+```
+
+Keep `.env.local` out of version control and never expose `GT_API_KEY` in client bundles.
+
+<Callout type="info">
+  **Without a General Translation account:** Run `npx gt generate` instead of `gt translate`. It writes English source message trees to `public/_gt/en.json` and `public/_gt/es.json` with no login or API keys — it does not translate text automatically. Edit the text strings in `public/_gt/es.json` yourself while keeping the top-level hash keys and placeholder arrays (`["user"]`, `["count", "number"]`) intact.
+</Callout>
+
+### 5. Run and verify
+
+Run the script with `tsx` (or your project's TypeScript runner):
+
+```bash
+npx tsx src/i18n-demo.ts
+```
+
+*If you run directly with Node.js native TypeScript execution (`node src/i18n-demo.ts`), include the `.ts` extension in `import loadTranslations from './loadTranslations.ts'`.*
+
+Verify that the terminal prints English first, then Spanish with locale-formatted numbers:
+
+```text title="Output"
+[en]
+Welcome back, Ada!
+You have 12,500 unread notifications.
+
+[es]
+¡Bienvenido de nuevo, Ada!
+Tienes 12.500 notificaciones sin leer.
+```
+
+## Deploying to production [#production]
+
+Choose how `public/_gt/` is updated for builds and releases:
+
+- **Translate during CI or release builds:** run `gt translate` before your build script, and optionally add `public/_gt/` to `.gitignore`:
+
+  ```json title="package.json"
+  {
+    "scripts": {
+      "build": "gt translate && tsc"
+    }
+  }
+  ```
+
+  Set `GT_PROJECT_ID` and a server-only `GT_API_KEY` in your CI environment, and make sure your build or package output includes `public/_gt/`.
+
+- **Translate locally and commit files:** run `npx gt translate` whenever copy changes and commit `public/_gt/`. Builds then run with no build-time API key or translation request.
+
+<Callout type="warn">
+  For non-interactive CI builds without `gt login`, create a [project API key](/docs/platform/dashboard/reference/api-keys#create-project-keys) with **Files > Write**, **Translation queue > Enabled**, and **Context > Write** permissions. Keep `GT_API_KEY` strictly server-side and never commit it or expose it to browsers.
+</Callout>
+
+## Troubleshooting [#troubleshooting]
+
+<Accordions>
+  <Accordion title="gt translate or gt generate finds no entries">
+    By default, the CLI scans `src/`, `app/`, `pages/`, and `components/`. If your TypeScript files live elsewhere, add a `"src"` glob array to `gt.config.json` (for example `["scripts/**/*.ts"]`) and run `npx gt validate` to confirm extraction.
+  </Accordion>
+  <Accordion title="Output stays in English after calling setLocale('es')">
+    Confirm that `public/_gt/es.json` exists and contains translated entries from `npx gt translate`, and that `src/loadTranslations.ts` resolves `../public/_gt/${locale}.json` relative to `import.meta.url` (adjust the relative path if your compiled output moves into `dist/`).
+  </Accordion>
+</Accordions>

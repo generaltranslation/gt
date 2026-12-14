@@ -1,0 +1,100 @@
+---
+
+title: "<Currency>"
+description: Format monetary amounts for the active locale inside or outside <T>. API reference for the <Currency> component.
+
+---
+
+`<Currency>` formats a monetary amount in a specified ISO 4217 currency using `Intl.NumberFormat` for the active locale. Inside [`<T>`](/docs/svelte/v12/reference/components/t), it acts as a typed currency variable; outside [`<T>`](/docs/svelte/v12/reference/components/t), it formats standalone amounts reactively.
+
+## Overview [#overview]
+
+```svelte title="src/lib/Price.svelte"
+<script lang="ts">
+  import { T, Currency } from 'gt-svelte';
+
+  let { total }: { total: number } = $props();
+</script>
+
+<T>Total due: <Currency value={total} currency="EUR" /></T>
+```
+
+| Prop | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`currency`](#currency) | Three-letter ISO 4217 currency code (such as `'USD'` or `'EUR'`). | `string` | No | — |
+| [`value`](#value) | Monetary amount to format. | `number \| bigint \| null \| undefined` | Yes | — |
+| [`children`](#children) | Single `{expression}` child shorthand rewritten to `value` by [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess). | `Snippet` | Yes | — |
+| [`options`](#options) | Additional `Intl.NumberFormat` formatting options. | `Intl.NumberFormatOptions` | Yes | `{}` |
+| [`name`](#name) | Static placeholder name shown to translators inside [`<T>`](/docs/svelte/v12/reference/components/t). | `string` | Yes | — |
+
+## How it works [#how-it-works]
+
+- **Currency prop takes precedence.** `<Currency>` always formats with `style: 'currency'` and the explicit `currency` prop, even if `options` also contains `style` or `currency`.
+- **Locale selection.** Formats in the active locale from [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider), or in `defaultLocale` when rendered inside a [`<T>`](/docs/svelte/v12/reference/components/t) that fell back to untranslated source content.
+- **Child-expression shorthand.** With [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess), `<Currency currency="EUR">{total}</Currency>` rewrites to `<Currency currency="EUR" value={total}></Currency>`. Passing both `value` and children, or non-expression children, raises a preprocessor error.
+- **Nullish values.** Renders an empty string when `value` is `null` or `undefined`.
+
+## Props [#props]
+
+### `currency`
+
+**Type** `string` · **Required**
+
+Three-letter ISO 4217 currency code such as `'USD'`, `'EUR'`, `'GBP'`, or `'JPY'`.
+
+### `value`
+
+**Type** `number | bigint | null | undefined` · **Optional**
+
+Monetary amount to format. Renders nothing when `null` or `undefined`.
+
+### `children`
+
+**Type** `Snippet` · **Optional**
+
+Alternative shorthand for `value` accepting a single `{expression}` child (`<Currency currency="USD">{amount}</Currency>`). Requires [`gtPreprocess()`](/docs/svelte/v12/reference/functions/gt-preprocess).
+
+### `options`
+
+**Type** `Intl.NumberFormatOptions` · **Optional** · **Default** `{}`
+
+Standard [`Intl.NumberFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/NumberFormat/NumberFormat) options. Commonly used fields for currencies include:
+
+| Field | Common values | Purpose |
+| --- | --- | --- |
+| `currencyDisplay` | `'symbol'` (default), `'narrowSymbol'`, `'code'`, `'name'` | Controls `$`, `US$`, `USD`, or `US dollars`. |
+| `currencySign` | `'standard'` (default), `'accounting'` | Formats negative amounts with `-` or parentheses `($5.00)`. |
+| `minimumFractionDigits` / `maximumFractionDigits` | `0`–`20` | Overrides default currency fraction digits (for example, `0` for whole amounts). |
+| `notation` | `'standard'` (default), `'compact'` | Compact currency display such as `$1.5M`. |
+| `useGrouping` | `'auto'`, `'always'`, `false` | Controls thousands separators. |
+
+### `name`
+
+**Type** `string` · **Optional**
+
+Static string name shown to translators inside [`<T>`](/docs/svelte/v12/reference/components/t). Must be a static string literal inside [`<T>`](/docs/svelte/v12/reference/components/t).
+
+## Examples [#examples]
+
+```svelte title="src/lib/CheckoutSummary.svelte"
+<script lang="ts">
+  import { T, Currency } from 'gt-svelte';
+
+  let { subtotal = 49.99, discount = -10 } = $props();
+</script>
+
+<p>
+  <T>
+    Subtotal: <Currency name="subtotal" value={subtotal} currency="USD" />
+  </T>
+</p>
+<p>
+  <Currency
+    value={discount}
+    currency="USD"
+    options={{ currencySign: 'accounting', currencyDisplay: 'code' }}
+  />
+</p>
+```
+
+Output in `en`: `Subtotal: $49.99` and `(USD 10.00)`. Output in `de`: `49,99 $` and `-10,00 USD`.

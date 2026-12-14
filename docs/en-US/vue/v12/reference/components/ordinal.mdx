@@ -1,0 +1,83 @@
+---
+
+title: "<Ordinal>"
+description: Select ordinal branches such as 1st, 2nd, and 3rd using CLDR ordinal rules. API reference for the <Ordinal> component.
+
+---
+
+The `<Ordinal>` component chooses a branch for a numeric rank `n` using ICU ordinal precedence: an exact numeric branch (`_0`, `_1`, `_2`, ...), then the active locale's CLDR ordinal category (`zero`, `one`, `two`, `few`, `many`) from `Intl.PluralRules(..., { type: 'ordinal' })`, and finally the default slot fallback.
+
+## Overview [#overview]
+
+```vue title="src/components/LeaderboardRank.vue"
+<script setup lang="ts">
+import { Num, Ordinal, T } from 'gt-vue';
+
+defineProps<{ rank: number }>();
+</script>
+
+<template>
+  <T>
+    Finished in <Ordinal :n="rank">
+      <template #one><Num :value="rank" />st</template>
+      <template #two><Num :value="rank" />nd</template>
+      <template #few><Num :value="rank" />rd</template>
+      <Num :value="rank" />th
+    </Ordinal> place.
+  </T>
+</template>
+```
+
+For cardinal quantities (such as `"1 item"` vs. `"2 items"`), use [`<Plural>`](/docs/vue/v12/reference/components/plural).
+
+## Props and slots [#props]
+
+`<Ordinal>` sets `inheritAttrs: false` and renders a Vue Fragment boundary.
+
+| Name | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`n`](#n) | Numeric rank used to select an ordinal branch. | `number \| bigint` | No | — |
+| [`_0`, `_1`, `_2`, ...](#exact-branches) | Exact numeric match branches (named slot or primitive attribute). | `VNodeChild \| string \| number \| bigint \| boolean \| null` | Yes | — |
+| [`zero`, `one`, `two`, `few`, `many`](#cldr-ordinal-categories) | CLDR ordinal category branches (named slot or primitive attribute). | `VNodeChild \| string \| number \| bigint \| boolean \| null` | Yes | — |
+| [`default`](#default-slot) | Fallback branch (equivalent to ICU `other`). | `VNodeChild` | Yes | Empty |
+
+### `n`
+
+**Type** `number | bigint` · **Required**
+
+The number evaluated against exact branches first and then `Intl.PluralRules(locale, { type: 'ordinal' }).select(n)`. Values of `bigint` that do not hit an exact branch and exceed `Intl.PluralRules`'s range throw a `RangeError`.
+
+### Exact branches
+
+**Names** `_0`, `_1`, `_2`, ...
+
+Exact numeric matches take priority over CLDR ordinal categories. For example, `_1` can render `"First"` while `one` handles `21st`, `31st`, and other numbers in the English `one` ordinal category.
+
+### CLDR ordinal categories
+
+**Names** `zero`, `one`, `two`, `few`, `many`
+
+Selected using the active locale's CLDR ordinal rules (after applying any [`customMapping`](/docs/vue/v12/reference/types/plugin-options#custommapping) formatting alias). In English, `1` and `21` map to `one`, `2` and `22` map to `two`, `3` and `23` map to `few`, and `4`, `11`, `12`, `13` fall through to the default slot (`other`).
+
+Named slots take precedence over attributes with the same name. Primitive attribute values (`string`, `number`, `bigint`, `boolean`, `null`) are valid branches (`boolean` and `null` render empty).
+
+### Default slot
+
+**Type** `VNodeChild` · **Optional** · **Default** empty
+
+Always acts as the fallback branch (`other`). Do not pass an `other` prop or `#other` named slot—it is rejected by the extractor and ignored at runtime.
+
+## Translation behavior inside `<T>` [#inside-t]
+
+When used inside [`<T>`](/docs/vue/v12/reference/components/t), `<Ordinal>` lets target languages define their own ordinal categories (for example, French uses `one` for `1er` and `other` for `2e`, `3e`, while English uses `one`, `two`, `few`, and `other`). Dynamic placeholders inside target branches pair with the matching source branch or fall back to the source default slot. (See [Handling plurals and branches](/docs/vue/v12/guides/handling-plurals-and-branches)).
+
+## Errors and constraints [#errors]
+
+- **Missing plugin:** Rendering `<Ordinal>` without an installed [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin) throws a diagnostic error.
+- **No `locales` prop:** Always resolves ordinal rules from the active locale (or `defaultLocale` for source fallback inside [`<T>`](/docs/vue/v12/reference/components/t)).
+
+## Version history [#version-history]
+
+| Version | Changes |
+| --- | --- |
+| v12 | Added `<Ordinal>` to `gt-vue`. |

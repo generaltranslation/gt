@@ -1,0 +1,68 @@
+---
+title: standardizeLocale
+description: Normalize a BCP 47 locale tag into canonical casing and form using Intl.getCanonicalLocales. API reference for standardizeLocale.
+---
+
+`standardizeLocale` normalizes a valid BCP 47 locale string into canonical casing (lowercase language, title-case script, uppercase region) and canonicalized legacy tags, returning invalid strings unchanged without throwing.
+
+<Callout type="info">
+  **Changed in v12:** The instance method moved from `GT.standardizeLocale` to [`GTIntl.standardizeLocale`](/docs/platform/core/v12/reference/gt-intl). Standalone `standardizeLocale` moved from `generaltranslation` to `@generaltranslation/format`.
+</Callout>
+
+## Overview [#overview]
+
+Use `standardizeLocale` on a [`GTIntl`](/docs/platform/core/v12/reference/gt-intl) instance or as a standalone function from `@generaltranslation/format`. Neither resolves `customMapping` aliases; use [`resolveCanonicalLocale`](/docs/platform/core/v12/reference/utility-functions/locales/resolve-canonical-locale) for alias resolution.
+
+```ts title="src/standardize-locale.ts"
+import { GTIntl } from 'generaltranslation';
+import { standardizeLocale } from '@generaltranslation/format';
+
+console.log(standardizeLocale('en-us')); // "en-US"
+console.log(standardizeLocale('zh-hant-tw')); // "zh-Hant-TW"
+console.log(standardizeLocale('EN_US')); // "EN_US" (underscores are not BCP 47)
+
+const intl = new GTIntl();
+console.log(intl.standardizeLocale('pt-br')); // "pt-BR"
+```
+
+Signatures:
+
+```text title="Signature"
+// Standalone from `@generaltranslation/format`
+standardizeLocale(locale: string): string
+
+// Method on `GTIntl` (normalizes spelling without resolving `customMapping` aliases)
+intl.standardizeLocale(locale: string): string
+```
+
+## How it works [#how-it-works]
+
+- **BCP 47 canonicalization.** Calls `Intl.getCanonicalLocales(locale)[0]`, normalizing language subtags to lowercase (`en`), script subtags to title case (`Hant`), and region subtags to uppercase (`US`), and canonicalizing deprecated BCP 47 tags where defined by CLDR (for example, `iw` → `he`).
+- **Hyphen requirement.** Because `Intl.getCanonicalLocales` requires hyphen-separated BCP 47 syntax, underscore-separated inputs such as `'en_US'` throw internally and are returned unchanged. Replace `_` with `-` before calling `standardizeLocale` if your inputs come from POSIX locale identifiers.
+- **No alias lookup.** Does not consult `customMapping` even when called via [`GTIntl.standardizeLocale`](/docs/platform/core/v12/reference/gt-intl).
+- **Never throws.** Returns the original `locale` string verbatim if `Intl.getCanonicalLocales` rejects it.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `locale` | BCP 47 locale tag to normalize. | `string` | No | — |
+
+## Returns [#returns]
+
+**Type** `string`
+
+The canonicalized BCP 47 tag, or the original `locale` string if it cannot be canonicalized.
+
+## Examples [#examples]
+
+```ts title="src/normalize-input.ts"
+import { standardizeLocale } from '@generaltranslation/format';
+
+function normalizePosixOrBcp47(input: string): string {
+  return standardizeLocale(input.replaceAll('_', '-'));
+}
+
+console.log(normalizePosixOrBcp47('en_us')); // "en-US"
+console.log(normalizePosixOrBcp47('zh_HANT_hk')); // "zh-Hant-HK"
+```

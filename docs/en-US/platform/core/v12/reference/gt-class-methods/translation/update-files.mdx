@@ -1,0 +1,121 @@
+---
+
+title: updateFiles
+description: Atomically update metadata such as previewUrl on source file versions or translations in batches of up to 100. API reference for updateFiles.
+
+---
+
+Updates mutable metadata (such as `metadata.previewUrl`) on source file versions or their translations in atomic batches of up to 100 entries. Available on [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle).
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`files`](#parameters) | Source file versions or translations to update. | `UpdateFilesData['body']['files']` | No | — |
+| [`options`](#parameters) | Per-batch request timeout in milliseconds. | `{ timeout?: number }` | Yes | `{}` |
+
+## Overview [#overview]
+
+Call `updateFiles()` with an API key that holds **Files > Write** (`project:files:write`).
+
+```text title="Signature"
+updateFiles(
+  files: Array<{
+    fileId: string;
+    versionId: string;
+    branchId?: string;
+    locale?: string;
+    metadata: {
+      previewUrl?: string | null;
+    };
+  }>,
+  options?: { timeout?: number }
+): Promise<UpdateFilesResponse>
+```
+
+## How it works [#how-it-works]
+
+- **Source file vs. translation.** Omit `locale` to update the source file version. Include `locale` to update that translation version.
+- **Patch semantics.** Omitted metadata fields keep their stored values. Pass `null` (for example, `metadata: { previewUrl: null }`) to clear a nullable field.
+- **Duplicate guard.** Before sending any request, the client verifies that every `(branchId, fileId, versionId, resolvedLocale)` target appears at most once across the entire array. Duplicates throw an `Error` immediately so concurrent batches cannot race on the same file.
+- **Atomic batches.** Requests are split into batches of up to 100 targets and executed concurrently. Each batch is all-or-nothing: unlike partial-success batch writes, if any target in a batch fails (for example, a missing file version), that request fails and `updateFiles()` throws an `ApiError`.
+- **Safe retries and locale aliasing.** Repeating the same update is idempotent. Target locales are resolved through `localeConfig.customMapping` on the wire and restored in the returned `files` array.
+
+## Parameters [#parameters]
+
+### `files`
+
+**Type** `Array<{ fileId: string; versionId: string; branchId?: string; locale?: string; metadata: { previewUrl?: string | null } }>` · **Required**
+
+Each entry identifies one unique file version or translation to update:
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `fileId` | Source file ID. | `string` | No | — |
+| `versionId` | Source version ID. | `string` | No | — |
+| `branchId` | Branch ID. | `string` | Yes | Project default branch |
+| `locale` | Target locale. Omit to update the source file version. | `string` | Yes | — |
+| `metadata` | Metadata patch to apply. | `{ previewUrl?: string \| null }` | No | — |
+| `metadata.previewUrl` | URL of the page rendering this version of the file. Pass `null` to clear. | `string \| null` | Yes | Keeps stored value |
+
+### `options`
+
+**Type** `{ timeout?: number }` · **Optional** · **Default** `{}`
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `timeout` | Per-batch request timeout in milliseconds. | `number` | Yes | `60000` |
+
+## Returns [#returns]
+
+**Type** `Promise<UpdateFilesResponse>`
+
+Returns the updated records in your original request order:
+
+```ts
+type UpdateFilesResponse = {
+  files: Array<{
+    branchId: string;
+    fileId: string;
+    versionId: string;
+    locale?: string;
+    metadata: {
+      previewUrl?: string | null;
+    };
+  }>;
+};
+```
+
+## Examples [#examples]
+
+```ts title="src/update-preview-urls.ts"
+import { GeneralTranslation } from 'generaltranslation';
+
+const project = new GeneralTranslation({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+});
+
+const { files } = await project.updateFiles([
+  {
+    branchId: 'br_main',
+    fileId: 'docs/pricing.mdx',
+    versionId: 'ver_456',
+    metadata: { previewUrl: 'https://staging.example.com/pricing' },
+  },
+  {
+    branchId: 'br_main',
+    fileId: 'docs/pricing.mdx',
+    versionId: 'ver_456',
+    locale: 'es',
+    metadata: { previewUrl: 'https://staging.example.com/es/pricing' },
+  },
+]);
+
+for (const file of files) {
+  console.log(file.fileId, file.locale ?? 'source', file.metadata.previewUrl);
+}
+```
+
+## Other notes [#other-notes]
+
+- **Errors.** Duplicate targets in `files` throw a client-side `Error` before any network request is sent. Missing targets, invalid URLs, or missing `project:files:write` permission throw an `ApiError` (from `generaltranslation/api`).
+- **Passing an empty list.** Passing `[]` returns `{ files: [] }` without sending a request.

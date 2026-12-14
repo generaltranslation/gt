@@ -26,7 +26,7 @@ describe('useTranslationConditions', () => {
   });
 
   it('reads the locale once and derives whether translation is required', () => {
-    expect(useTranslationConditions()).toEqual({
+    expect(useTranslationConditions({})).toEqual({
       locale: 'fr',
       shouldTranslate: true,
     });

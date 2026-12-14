@@ -1,0 +1,267 @@
+---
+
+title: Branches
+description: List, create, reuse, rename, promote, and inspect files on project branches. API reference for ProjectHandle branch methods.
+
+---
+
+Methods on [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle) for organizing source files and translations across isolated branches, promoting a default branch, and enumerating branch head versions.
+
+<Callout type="info">
+  **Changed in v12:** `listBranches()` replaces v11 `queryBranchData()`. `listBranchFiles()` replaces `getOrphanedFiles()`—compare listed branch head files locally against your repository to detect removed files. `createOrReuseBranch()` and `updateBranch()` are new in v12.
+</Callout>
+
+| Method | Required permission | Purpose |
+| --- | --- | --- |
+| [`listBranches()`](#list-branches) | `project:files:read` | List one cursor page of project branches. |
+| [`createBranch()`](#create-branch) | `project:files:write` | Create a new branch (fails if the name already exists). |
+| [`createOrReuseBranch()`](#reuse-branch) | `project:files:write` + `project:files:read` | Create a branch or return the existing branch with that name. |
+| [`updateBranch()`](#update-branch) | `project:files:write` | Rename a branch or promote it to the default branch. |
+| [`listBranchFiles()`](#list-branch-files) | `project:files:read` | List one cursor page of head file versions on a branch. |
+
+## `listBranches` [#list-branches]
+
+Returns one cursor-paginated page of branches in the project. Requires **Files > Read** (`project:files:read`).
+
+```text title="Signature"
+listBranches(
+  query?: {
+    cursor?: string;
+    limit?: number;
+    name?: string[];
+    isDefault?: 'true' | 'false';
+  },
+  options?: { timeout?: number }
+): Promise<ListBranchesResponse>
+```
+
+### Parameters
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `query.cursor` | Opaque `nextCursor` from the previous page. | `string` | Yes | First page |
+| `query.limit` | Maximum branches per page (`1`–`100`). | `number` | Yes | `50` |
+| `query.name` | Up to 20 exact case-sensitive branch names to match. Keep URL length under 8 KB when names require percent-encoding. | `string[]` | Yes | All branches |
+| `query.isDefault` | `'true'` for only the default branch, `'false'` for all non-default branches. Combined with `name` using logical AND. | `'true' \| 'false'` | Yes | Both |
+| `options.timeout` | Request timeout in milliseconds. | `number` | Yes | `60000` |
+
+### Returns
+
+```ts
+type ListBranchesResponse = {
+  items: Array<{
+    id: string;
+    name: string;
+    isDefault: boolean;
+  }>;
+  nextCursor: string | null;
+};
+```
+
+Pages are read independently, so branches created or renamed between page requests may be repeated or skipped.
+
+### Example
+
+```ts title="src/list-branches.ts"
+import { GeneralTranslation } from 'generaltranslation';
+
+const project = new GeneralTranslation({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+});
+
+let cursor: string | undefined;
+do {
+  const page = await project.listBranches({ cursor, limit: 50 });
+  for (const branch of page.items) {
+    console.log(branch.id, branch.name, branch.isDefault ? '(default)' : '');
+  }
+  cursor = page.nextCursor ?? undefined;
+} while (cursor);
+```
+
+## `createBranch` [#create-branch]
+
+Creates a new branch in the project. Requires **Files > Write** (`project:files:write`). Creating non-default branches requires a **Starter** or **Enterprise** plan.
+
+```text title="Signature"
+createBranch(query: {
+  name: string;
+  isDefault?: boolean;
+}): Promise<CreateBranchResponse>
+```
+
+### Parameters
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `query.name` | Branch name, unique within the project (up to 256 characters). | `string` | No | — |
+| `query.isDefault` | Set to `true` only when creating the project's initial default branch. | `boolean` | Yes | `false` |
+
+### Returns and errors
+
+Returns the created branch (`{ id, name, isDefault }`).
+
+- Throws an `ApiError` (`409`, `ErrorCode.ALREADY_EXISTS`) if a branch with `name` already exists.
+- Throws an `ApiError` (`409`, `default_branch_conflict`) if `isDefault: true` is passed when the project already has a default branch; use [`updateBranch`](#update-branch) to change the default branch instead.
+
+### Example
+
+```ts title="src/create-branch.ts"
+import { GeneralTranslation } from 'generaltranslation';
+
+const project = new GeneralTranslation({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+});
+
+const branch = await project.createBranch({ name: 'release/v2' });
+console.log('Created branch:', branch.id, branch.name);
+```
+
+## `createOrReuseBranch` [#reuse-branch]
+
+Idempotently creates a branch or returns the existing branch with that name—useful in CI pipelines where concurrent runs may race to create the same branch.
+
+```text title="Signature"
+createOrReuseBranch(query: {
+  name: string;
+  isDefault?: boolean;
+}): Promise<CreateBranchResponse>
+```
+
+### How it works
+
+1. Calls [`createBranch`](#create-branch) with `query`.
+2. If the API rejects with `ApiError` and `ErrorCode.ALREADY_EXISTS`, calls [`listBranches`](#list-branches) with `{ name: [query.name] }` and returns the existing branch.
+3. A reused branch keeps its existing `isDefault` value—`query.isDefault` is only applied when a new branch is created.
+4. Any other error (such as missing permissions or a default branch conflict) is rethrown.
+
+### Example
+
+```ts title="src/ensure-branch.ts"
+import { GeneralTranslation } from 'generaltranslation';
+
+const project = new GeneralTranslation({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+});
+
+const branch = await project.createOrReuseBranch({
+  name: process.env.GIT_BRANCH ?? 'main',
+});
+
+console.log('Using branch:', branch.id, branch.name);
+```
+
+## `updateBranch` [#update-branch]
+
+Renames a branch or promotes it to be the project's default branch. Requires **Files > Write** (`project:files:write`). Omitted fields remain unchanged.
+
+```text title="Signature"
+updateBranch(
+  branchId: string,
+  body: {
+    name?: string;
+    isDefault?: true;
+  },
+  options?: { timeout?: number }
+): Promise<UpdateBranchResponse>
+```
+
+### Parameters
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `branchId` | ID of the branch to update. | `string` | No | — |
+| `body.name` | New branch name, unique within the project. | `string` | Yes | Unchanged |
+| `body.isDefault` | Pass `true` to make this the default branch. The previous default branch stops being the default. | `true` | Yes | Unchanged |
+| `options.timeout` | Request timeout in milliseconds. | `number` | Yes | `60000` |
+
+### Returns
+
+Returns the updated branch (`{ id, name, isDefault }`).
+
+### Example
+
+```ts title="src/promote-branch.ts"
+import { GeneralTranslation } from 'generaltranslation';
+
+const project = new GeneralTranslation({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+});
+
+const updated = await project.updateBranch('br_release_v2', {
+  name: 'main',
+  isDefault: true,
+});
+
+console.log('Promoted branch:', updated.id, updated.name, updated.isDefault);
+```
+
+## `listBranchFiles` [#list-branch-files]
+
+Returns one cursor-paginated page of source files currently on a branch, along with each file's head `versionId` and `fileName`. Requires **Files > Read** (`project:files:read`).
+
+```text title="Signature"
+listBranchFiles(
+  branchId: string,
+  query?: {
+    cursor?: string;
+    limit?: number;
+  },
+  options?: { timeout?: number }
+): Promise<ListBranchFilesResponse>
+```
+
+### Parameters
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `branchId` | Branch ID to list. | `string` | No | — |
+| `query.cursor` | Opaque `nextCursor` from the previous page. | `string` | Yes | First page |
+| `query.limit` | Maximum items per page (`1`–`100`). | `number` | Yes | `50` |
+| `options.timeout` | Request timeout in milliseconds. | `number` | Yes | `60000` |
+
+### Returns
+
+```ts
+type ListBranchFilesResponse = {
+  items: Array<{
+    fileId: string;
+    versionId: string;
+    fileName: string;
+  }>;
+  nextCursor: string | null;
+};
+```
+
+### Example
+
+Use `listBranchFiles()` to snapshot a branch for [`setTag`](/docs/platform/core/v12/reference/gt-class-methods/translation/set-tag) or to identify remote files that no longer exist in your local repository:
+
+```ts title="src/diff-branch-files.ts"
+import { GeneralTranslation } from 'generaltranslation';
+
+const project = new GeneralTranslation({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+});
+
+const localFileIds = new Set(['common.json', 'pricing.mdx']);
+const removedLocally: string[] = [];
+
+let cursor: string | undefined;
+do {
+  const page = await project.listBranchFiles('br_main', { cursor, limit: 100 });
+  for (const file of page.items) {
+    if (!localFileIds.has(file.fileId)) {
+      removedLocally.push(file.fileId);
+    }
+  }
+  cursor = page.nextCursor ?? undefined;
+} while (cursor);
+
+console.log('Files on branch not present locally:', removedLocally);
+```

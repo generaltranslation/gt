@@ -1,0 +1,193 @@
+---
+
+title: Quickstart
+description: Record a React product walkthrough once in English with gt-rrweb and replay it in English and Spanish from your existing translation files.
+related:
+  links:
+    - /docs/integrations/rrweb/v12/guides/configuring-recordings
+    - /docs/integrations/rrweb/v12/guides/recording-walkthroughs
+    - /docs/integrations/rrweb/v12/guides/replaying-recordings
+
+---
+
+`gt-rrweb` captures DOM events with rrweb, matches rendered `<T>` elements to your app's own translation catalogs by DOM hash, and embeds a per-locale text overlay into a self-contained JSON bundle. Replay switches languages in place with no re-recording and no runtime translation API calls.
+
+## Before you start [#before-you-start]
+
+- An existing TypeScript React app (React and React DOM 18 or later) with local or CDN translation catalogs already set up — for example, following the [Next.js App Router Quickstart](/docs/react/v12/nextjs-quickstart) or the [React SPA Quickstart](/docs/react/v12/react-spa-quickstart)
+- TypeScript `moduleResolution` set to `"bundler"`, `"node16"`, or `"nodenext"` in `tsconfig.json` (required for subpath exports such as `gt-rrweb/replay`)
+- Existing English (`en`) and Spanish (`es`) translation catalogs loaded through your app's `loadTranslations` function, whether generated with `npx gt translate` or hand-edited after `npx gt generate`
+
+*Note: `gt-rrweb` does not require a General Translation account or API key at record or replay time — it reads whatever catalogs your `loadTranslations` loader returns.*
+
+## Quickstart [#quickstart]
+
+Install `gt-rrweb` and its rrweb peer dependencies, expose `<T>` hashes on the DOM, record a walkthrough in English while harvesting Spanish from `loadTranslations`, and embed `<GTReplayer>` to switch languages during playback.
+
+### 1. Install the packages
+
+Install `gt-rrweb@samsara` together with the rrweb packages used for capture and playback:
+
+<Tabs items={['npm', 'yarn', 'bun', 'pnpm']}>
+  <Tab value="npm">
+    ```bash
+    npm install gt-rrweb@samsara @rrweb/record @rrweb/replay @rrweb/types
+    ```
+  </Tab>
+
+  <Tab value="yarn">
+    ```bash
+    yarn add gt-rrweb@samsara @rrweb/record @rrweb/replay @rrweb/types
+    ```
+  </Tab>
+
+  <Tab value="bun">
+    ```bash
+    bun add gt-rrweb@samsara @rrweb/record @rrweb/replay @rrweb/types
+    ```
+  </Tab>
+
+  <Tab value="pnpm">
+    ```bash
+    pnpm add gt-rrweb@samsara @rrweb/record @rrweb/replay @rrweb/types
+    ```
+  </Tab>
+</Tabs>
+
+### 2. Expose `<T>` hashes on the DOM
+
+Enable `_tagIds` in `gt.config.json` (keeping your existing `files` and other settings):
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es"],
+  "_tagIds": true
+}
+```
+
+- **Next.js (`gt-next`):** `withGTConfig` reads `_tagIds` from `gt.config.json` automatically (or you can pass `{ _tagIds: true }` as its second argument).
+- **React (`gt-react` / `gt-react/spa`):** spreading `...gtConfig` into `initializeGT({ ...gtConfig, loadTranslations })` or `initializeGTSPA({ ...gtConfig, loadTranslations })` enables `_tagIds`.
+
+When `_tagIds` is `true`, each `<T>` exposes its translation hash as a `data-_gt-hash` attribute — even in the default source locale (`en`). Single host elements receive the attribute directly; bare text or fragments are wrapped in a layout-neutral `<span style="display: contents">`.
+
+*Note: Bare strings rendered by `useGT()` or `getGT()` (`t` tagged templates) do not emit `data-_gt-hash` and stay in the source locale during replay unless you also provide `harvest.hashSourceText`. Plurals, `<Select>` branches, and variable values keep their recorded source text.*
+
+### 3. Mount the recorder and controls
+
+Create `src/RecordingTools.tsx` and import your app's `loadTranslations` helper (adjust the relative path if `loadTranslations.ts` lives at your project root):
+
+```tsx title="src/RecordingTools.tsx"
+'use client';
+
+import { GTRecorder, useRecorder, type RecorderBundle } from 'gt-rrweb';
+import loadTranslations from './loadTranslations';
+
+function downloadBundle(bundle: RecorderBundle) {
+  const url = URL.createObjectURL(
+    new Blob([JSON.stringify(bundle)], { type: 'application/json' })
+  );
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'walkthrough.json';
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function RecorderControls() {
+  const { start, stop, status } = useRecorder();
+
+  return (
+    <div className="rr-block">
+      <button
+        type="button"
+        onClick={() => void start({ locales: ['en', 'es'] })}
+        disabled={status !== 'idle'}
+      >
+        {status === 'preparing' ? 'Preparing...' : 'Record'}
+      </button>
+      <button
+        type="button"
+        onClick={() => void stop()}
+        disabled={status !== 'recording'}
+      >
+        Stop
+      </button>
+    </div>
+  );
+}
+
+export function RecordingTools() {
+  return (
+    <>
+      <RecorderControls />
+      <GTRecorder
+        harvest={{ loadTranslations, sourceLocale: 'en' }}
+        onComplete={downloadBundle}
+      />
+    </>
+  );
+}
+```
+
+Mount `<RecordingTools />` once near your app root (for example, inside your root layout or shell component):
+
+- Pass the recorded source locale first in `start({ locales: ['en', 'es'] })`, followed by each target locale to harvest.
+- `className="rr-block"` prevents the Record and Stop buttons from appearing inside the captured replay.
+- `<GTRecorder>` stores session state at module level, so active recordings survive client-side route transitions and work with both `<GTProvider>` and `initializeGTSPA()`.
+
+### 4. Record and review the walkthrough
+
+Open your app in English (`en`) on a view with `<T>` content, click **Record**, complete your walkthrough, and click **Stop**.
+
+Stopping waits for `loadTranslations('es')` to build the Spanish overlay, embeds the locale list and overlay into the event stream, calls `onComplete`, and downloads `walkthrough.json`.
+
+<Callout type="warn">
+  `gt-rrweb` masks form input values (`maskAllInputs: true`), omits mouse-move telemetry, and never uploads recordings anywhere. However, the event stream still captures all visible page text, URLs, and rendered application state. Record only against non-sensitive demo data and inspect `walkthrough.json` before committing or publishing it.
+</Callout>
+
+### 5. Replay the recording in English and Spanish
+
+Copy `walkthrough.json` into your project (for example, `src/walkthrough.json`) and render `GTReplayer` from `gt-rrweb/replay`:
+
+```tsx title="src/Walkthrough.tsx"
+'use client';
+
+import { GTReplayer, type GTReplayerBundle } from 'gt-rrweb/replay';
+import recording from './walkthrough.json';
+
+const bundle = recording as GTReplayerBundle;
+
+export function Walkthrough() {
+  return (
+    <GTReplayer
+      bundle={bundle}
+      initialLocale="en"
+      style={{ height: '480px' }}
+    />
+  );
+}
+```
+
+Render `<Walkthrough />` on a page and verify playback:
+
+- Playback starts in English (`en`) with a synthesized click cursor, timeline scrubber, and locale switcher controls.
+- Click the Spanish locale button in the player toolbar (or pass `initialLocale="es"`) and confirm the recorded `<T>` content switches to Spanish in place without reloading.
+
+Keep these details in mind when embedding replays:
+
+- Unframed recordings (`frame="none"`, the default) fill their container height, so set an explicit height on the parent or via `style`.
+- The `as GTReplayerBundle` assertion describes a trusted JSON file produced by `GTRecorder`; do not pass unvalidated user-uploaded files to `GTReplayer`.
+- For non-React browser views, `gt-rrweb/replay` also exports `createGTReplayer(container, bundle, options)` (React and React DOM 18 or later remain peer dependencies of `gt-rrweb/replay`).
+
+## Troubleshooting [#troubleshooting]
+
+<Accordions>
+  <Accordion title="Recorded text stays in English when switching to Spanish">
+    Inspect a rendered `<T>` element in DevTools while recording to verify it carries a `data-_gt-hash` attribute (`_tagIds: true`), confirm `loadTranslations('es')` returns your Spanish catalog object, and check that the text is wrapped in `<T>` rather than bare `t` strings.
+  </Accordion>
+
+  <Accordion title="Recording stops and downloads nothing after navigation">
+    Client-side route transitions preserve an active recording, but full page reloads or closing the tab abort the in-memory session without harvesting. Click **Stop** before leaving or reloading the app.
+  </Accordion>
+</Accordions>

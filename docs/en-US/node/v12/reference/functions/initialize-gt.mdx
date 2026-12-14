@@ -1,0 +1,95 @@
+---
+
+title: initializeGT
+description: Initialize the gt-node runtime configuration, translation cache, and request locale store at server startup. API reference for initializeGT.
+
+---
+
+Call `initializeGT` once when your Node.js server starts before invoking [`withGT`](/docs/node/v12/reference/functions/with-gt), [`getRequestLocale`](/docs/node/v12/reference/functions/get-request-locale), or any translation helper. It validates your configuration, resolves credentials from `process.env` once, and creates the process-wide translation cache and `AsyncLocalStorage` store.
+
+## Overview [#overview]
+
+```ts title="src/i18n.ts"
+import { initializeGT } from 'gt-node';
+
+initializeGT({
+  defaultLocale: 'en',
+  locales: ['en', 'es', 'fr'],
+});
+```
+
+Signature:
+
+```ts
+function initializeGT(params: InitializeGTParams): void
+```
+
+## How it works [#how-it-works]
+
+- **Synchronous setup:** `initializeGT` completes synchronously and does not eagerly fetch locale catalogs. Catalogs load lazily on the first request for each non-default locale.
+- **Single environment read:** if [`projectId`](/docs/node/v12/reference/config#project-id) or [`apiKey`](/docs/node/v12/reference/config#api-key) is omitted or empty, `initializeGT` reads `GT_PROJECT_ID` and `GT_API_KEY` from `process.env` once. Environment variables set after `initializeGT` runs are not used.
+- **Validation:** missing [`defaultLocale`](/docs/node/v12/reference/config#default-locale), an invalid [`timeZone`](/docs/node/v12/reference/config#time-zone), or invalid BCP 47 locales when General Translation cloud services are enabled throw an `Error` immediately.
+- **Re-initialization:** calling `initializeGT` again replaces the active configuration, translation cache, and `AsyncLocalStorage` store. In production, call it once at startup — never inside a request handler.
+
+## Parameters [#parameters]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`params`](#params) | Runtime configuration object for locales, storage, and credentials. | [`InitializeGTParams`](/docs/node/v12/reference/types/initialize-gt-params) | No | — |
+
+### `params`
+
+**Type** [`InitializeGTParams`](/docs/node/v12/reference/types/initialize-gt-params) · **Required**
+
+Configuration object specifying at minimum [`defaultLocale`](/docs/node/v12/reference/config#default-locale), along with optional locales, time zone, locale matching, custom translation loader, cache TTL, and runtime translation settings. See the [Configuration reference](/docs/node/v12/reference/config) for every supported key and default.
+
+## Returns [#returns]
+
+**Type** `void`
+
+Returns `undefined`.
+
+## Examples [#examples]
+
+### Local JSON catalogs
+
+```ts title="src/i18n.ts"
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { initializeGT } from 'gt-node';
+
+initializeGT({
+  defaultLocale: 'en-US',
+  locales: ['en-US', 'es', 'fr'],
+  timeZone: 'UTC',
+  cacheExpiryTime: null,
+  loadTranslations: async (locale) => {
+    const file = path.join(process.cwd(), 'public', '_gt', `${locale}.json`);
+    return JSON.parse(await readFile(file, 'utf8'));
+  },
+});
+```
+
+### CDN delivery with runtime translation credentials
+
+```ts title="src/i18n.ts"
+import { initializeGT } from 'gt-node';
+
+// Reads GT_PROJECT_ID and GT_API_KEY from process.env if not passed explicitly.
+initializeGT({
+  defaultLocale: 'en',
+  locales: ['en', 'es', 'de'],
+  cacheExpiryTime: 60_000,
+});
+```
+
+## Other notes [#other-notes]
+
+- Calling [`withGT`](/docs/node/v12/reference/functions/with-gt), [`getGT`](/docs/node/v12/reference/functions/get-gt), [`getMessages`](/docs/node/v12/reference/functions/get-messages), [`tx`](/docs/node/v12/reference/functions/tx), or locale helpers before `initializeGT` throws an `Error` instructing you to initialize `gt-node` first.
+- Unlike [`gt-i18n`](/docs/i18n/v12/quickstart), `gt-node`'s `initializeGT` is synchronous (`void`) rather than `Promise<void>` because catalogs are loaded per request via [`getGT`](/docs/node/v12/reference/functions/get-gt) and [`getMessages`](/docs/node/v12/reference/functions/get-messages).
+
+### Version history
+
+| Version | Changes |
+| --- | --- |
+| v12 | Made `defaultLocale` required; removed `devApiKey` / `GT_DEV_API_KEY`; moved `dictionary` and `loadDictionary` to `gt-node/compat`; calling `initializeGT` again now replaces the active config and cache. |

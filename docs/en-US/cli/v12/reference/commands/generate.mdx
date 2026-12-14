@@ -1,0 +1,96 @@
+---
+
+title: gt generate
+description: Generate local source and target translation templates without calling the API. API reference for the gt generate command.
+
+---
+
+Generates and updates local translation template files (`files.gt.output`) for your default and target locales without calling the General Translation API. Use `gt generate` when you translate content yourself (or through an external workflow) instead of translating through the General Translation API with [`gt translate`](/docs/cli/v12/reference/commands/translate).
+
+<Callout type="warn">
+  If you are upgrading an existing v11 **local-only** inline project (`gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, or `gt-i18n`) that does not use the General Translation platform, run [`gt migrate --local`](/docs/cli/v12/reference/commands/migrate) **before** running `gt generate` so existing target translations carry over to v12 hashes before stale hashes are pruned.
+</Callout>
+
+*Note: Available when the CLI detects an inline library: `gt-next`, `gt-react`, `gt-react-native`, `gt-tanstack-start`, `gt-node`, `gt-i18n`, `gt-vue`, `gt-svelte`, `gt-flask`, or `gt-fastapi`. It is not registered for base (file-only) projects.*
+
+## Overview [#overview]
+
+```bash
+# Configure files.gt.output, then generate templates
+npx gt configure
+npx gt generate [options]
+
+# Verify in CI that templates are up to date without writing files
+npx gt generate --check
+```
+
+## How it works [#how-it-works]
+
+1. Reads `gt.config.json` to resolve the default locale, target locales, source globs, dictionary path, and `files.gt.output` path.
+2. Scans inline content and any configured dictionary using the detected library's extractor—the same extraction step used by [`gt translate`](/docs/cli/v12/reference/commands/translate).
+3. Updates the default-locale template with the extracted entries while preserving the existing key order for retained entries.
+4. Merges extracted entries into each target-locale file: existing target translations are preserved, new entries receive the source text, and stale entries removed from source code are pruned.
+5. If any source file fails to parse (and `--ignore-errors` is not set), preserves existing translations instead of dropping entries from the unparsed file. Exits with status 1 if an existing target file (or source file when retaining saved entries) contains unreadable JSON.
+
+`gt generate` never calls the General Translation API. When `--dry-run` is passed, it reports which files would be written without modifying disk. When `--check` is passed, it writes nothing and exits with status 1 if any translation file is out of date, `files.gt.output` is missing, or a source file could not be parsed (with `--ignore-errors`, `--check` validates against the entries the scan returned).
+
+If `files.gt.output` is not configured in `gt.config.json`, `gt generate` scans the project and exits without writing templates (or exits with status 1 under `--check`).
+
+## Flags [#flags]
+
+The [global options](/docs/cli/v12/reference/global-options) also apply.
+
+### Template generation flags
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `--check` | Write nothing; exit with code 1 if any translation file is out of date, `files.gt.output` is missing, or a source file fails to parse. | `boolean` | Yes | `false` |
+| `--dry-run` | Report which template files would be written without modifying files on disk. | `boolean` | Yes | `false` |
+| `-c, --config <path>` | Path to `gt.config.json`. | `string` | Yes | `gt.config.json` |
+| `--default-locale <locale>` | Source locale used for the default template. | `string` | Yes | Configured default locale |
+| `--locales <locales...>` | Target locales whose template files are merged. | `string[]` | Yes | Configured locales |
+| `--src <paths...>` | Space-separated glob patterns for application source code. | `string[]` | Yes | Framework-specific defaults |
+| `--dictionary <path>` | Path to the dictionary file. | `string` | Yes | Auto-detected `dictionary.[json\|ts\|js]` in `./src` or `./` |
+| `--tsconfig <path>` | Path to a custom `tsconfig.json` or `jsconfig.json` file used to resolve imports. | `string` | Yes | Auto-detected |
+| `--ignore-errors` | Ignore inline scanning errors and proceed with the entries returned by the scan. | `boolean` | Yes | `false` |
+| `--experimental-extraction-cache` | Cache extraction results in `gt-lock.json` and rescan only changed source files. | `boolean` | Yes | `false` |
+
+Default `--src` globs match the framework defaults documented under [`gt translate`](/docs/cli/v12/reference/commands/translate#flags) (`gt-next`/`gt-react`/`gt-react-native`/`gt-tanstack-start`/`gt-node`/`gt-i18n`, `gt-vue`, `gt-svelte`, and Python `gt-flask`/`gt-fastapi`).
+
+### Accepted compatibility flags
+
+`gt generate` shares its option parser with [`gt translate`](/docs/cli/v12/reference/commands/translate), so the CLI also accepts the platform flags below without error, though they have no effect on local template generation:
+
+- `--api-key <key>`, `--project-id <id>`, `--version-id <id>`
+- `--timeout <seconds>`, `--save-local`, `--no-save-local`, `--publish`
+- `--force`, `--force-download`, `--omit-config-ids`
+- `--branch <branch>`, `--enable-branching`, `--disable-branch-detection`, `--remote-name <name>`
+- `--tag [value]`, `-m, --message <message>`
+- `--experimental-localize-static-urls`, `--experimental-hide-default-locale`, `--experimental-flatten-json-files`, `--experimental-localize-static-imports`, `--experimental-localize-relative-assets`, `--experimental-clear-locale-dirs`
+
+## Example [#example]
+
+```bash
+# Generate or update local templates for configured locales
+npx gt generate
+
+# Preview file updates without writing to disk
+npx gt generate --dry-run
+
+# CI check: fail with exit code 1 if templates are stale or a source file fails to parse
+npx gt generate --check
+
+# Generate using a custom default locale while ignoring scan errors
+npx gt generate --default-locale en-US --ignore-errors
+```
+
+## Other notes [#notes]
+
+- After generating templates, translate the target values and configure local translation loading in your framework (for example, [Next.js local translations](/docs/react/v12/nextjs/local-translations)).
+- Re-run `gt generate` whenever source content changes, and add `npx gt generate --check` to CI to catch stale templates before merging.
+
+### Version history
+
+| Version | Changes |
+| --- | --- |
+| `12.0.0` | Added `--check` and `--experimental-extraction-cache`. Made `--dry-run` prevent file writes. Preserved saved key order and protected existing entries when a source file fails to parse. Removed legacy aliases `--default-language`, `--new`, `--jsconfig`, and `--inline`. Added support for `gt-svelte` and `gt-i18n`. |

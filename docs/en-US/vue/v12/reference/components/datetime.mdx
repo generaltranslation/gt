@@ -1,0 +1,82 @@
+---
+
+title: "<DateTime>"
+description: Format Date objects and timestamps with Intl.DateTimeFormat for the active locale. API reference for the <DateTime> component.
+
+---
+
+The `<DateTime>` component formats a `Date` instance or epoch millisecond timestamp using `Intl.DateTimeFormat` for the active locale. It works both inside [`<T>`](/docs/vue/v12/reference/components/t) and standalone.
+
+## Overview [#overview]
+
+```vue title="src/components/ReleaseDate.vue"
+<script setup lang="ts">
+import { DateTime, T } from 'gt-vue';
+
+const releasedAt = new Date('2026-06-15T14:30:00Z');
+</script>
+
+<template>
+  <T>
+    Released on <DateTime :value="releasedAt" :options="{ dateStyle: 'long', timeZone: 'UTC' }" />.
+  </T>
+</template>
+```
+
+## Props [#props]
+
+`<DateTime>` ignores slot children and fallthrough attributes (`inheritAttrs: false`).
+
+| Name | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`value`](#value) | `Date` object, Unix timestamp in milliseconds, or `null` to render empty. | `Date \| number \| null` | No | — |
+| [`options`](#options) | Formatting options forwarded to `Intl.DateTimeFormat`. | `Intl.DateTimeFormatOptions` | Yes | `{ dateStyle: 'medium', calendar: 'gregory', numberingSystem: 'latn' }` |
+
+### `value`
+
+**Type** `Date | number | null` · **Required**
+
+A `Date` instance or numeric millisecond timestamp (such as `Date.now()`). Passing `null` renders empty output without Vue prop warnings. Strings are not accepted; parse ISO strings with `new Date(isoString)` first.
+
+If `value` represents an invalid date (where `Number.isNaN(new Date(value).getTime())` is `true`), `<DateTime>` returns `String(value)` unchanged (for example `"Invalid Date"`).
+
+### `options`
+
+**Type** `Intl.DateTimeFormatOptions` · **Optional** · **Default** `{ dateStyle: 'medium', calendar: 'gregory', numberingSystem: 'latn' }`
+
+Standard `Intl.DateTimeFormat` options. When `options` sets neither a style (`dateStyle`, `timeStyle`) nor any individual date/time component field (`year`, `month`, `day`, `weekday`, `era`, `hour`, `minute`, `second`, `dayPeriod`, `fractionalSecondDigits`, `timeZoneName`), `<DateTime>` automatically applies `dateStyle: 'medium'`.
+
+By default, `<DateTime>` uses `calendar: 'gregory'` and `numberingSystem: 'latn'` unless overridden, and preserves any Unicode directional marks emitted by `Intl.DateTimeFormat`.
+
+| Option | Common values | Description |
+| --- | --- | --- |
+| `dateStyle` | `"full"`, `"long"`, `"medium"`, `"short"` | Preset date length. Cannot be combined with individual date fields (`year`, `month`, `day`, `weekday`, `era`). |
+| `timeStyle` | `"full"`, `"long"`, `"medium"`, `"short"` | Preset time length. Cannot be combined with individual time fields (`hour`, `minute`, `second`, `dayPeriod`, `timeZoneName`). |
+| `timeZone` | `"UTC"`, `"America/New_York"`, `"Asia/Tokyo"`, etc. | IANA time zone identifier. Set explicitly during SSR to prevent server/client hydration mismatches. |
+| `year` | `"numeric"`, `"2-digit"` | Year representation. |
+| `month` | `"numeric"`, `"2-digit"`, `"long"`, `"short"`, `"narrow"` | Month representation. |
+| `day` | `"numeric"`, `"2-digit"` | Day of month. |
+| `hour` / `minute` / `second` | `"numeric"`, `"2-digit"` | Time component fields. |
+| `hour12` | `true`, `false` | Forces 12-hour or 24-hour clock. |
+| `calendar` | `"gregory"`, `"japanese"`, `"islamic"`, etc. | Overrides the default `"gregory"` calendar. |
+| `numberingSystem` | `"latn"`, `"arab"`, etc. | Overrides the default `"latn"` digit system. |
+
+## Locale resolution [#locale-resolution]
+
+- **Standalone:** Uses the active plugin locale from [`useLocale()`](/docs/vue/v12/reference/composables/use-locale).
+- **Inside [`<T>`](/docs/vue/v12/reference/components/t):** Uses `defaultLocale` when rendering source fallback text and uses the active locale when rendering a translated entry.
+- **Custom locale aliases:** Resolves [`customMapping`](/docs/vue/v12/reference/types/plugin-options#custommapping) aliases to their mapped canonical `code` for formatting.
+- **Explicit locale override:** `<DateTime>` has no `locales` prop. Format with `Intl.DateTimeFormat` and wrap the result in [`<Var>`](/docs/vue/v12/reference/components/var) to pin a fixed locale.
+
+## Errors and constraints [#errors]
+
+- **Missing plugin:** Rendering `<DateTime>` without an installed [`GTPlugin`](/docs/vue/v12/reference/types/gt-plugin) throws a diagnostic error.
+- **Incompatible options:** Combining `dateStyle` or `timeStyle` with granular fields such as `month` or `hour` throws a `TypeError` from `Intl.DateTimeFormat`.
+- **Slot children:** Content placed between `<DateTime>` and `</DateTime>` is ignored. (See [Formatting variables](/docs/vue/v12/guides/formatting-variables)).
+
+## Version history [#version-history]
+
+| Version | Changes |
+| --- | --- |
+| v12 | Removed the `locales` prop. Narrowed `value` to `Date \| number \| null` (strings are no longer accepted) and made `value` required. Applies `dateStyle: 'medium'` when no style or date/time field is set. Defaults to `calendar: 'gregory'` and `numberingSystem: 'latn'`. Invalid dates return `String(value)` unchanged. |
+| v11 | Initial `<DateTime>` component for `gt-vue`. |

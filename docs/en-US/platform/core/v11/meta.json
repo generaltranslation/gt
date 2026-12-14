@@ -1,0 +1,10 @@
+{
+  "title": "v11",
+  "description": "generaltranslation 9.x",
+  "root": "version",
+  "pages": [
+    "./quickstart",
+    "./guides",
+    "./reference"
+  ]
+}

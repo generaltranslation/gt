@@ -1,10 +1,13 @@
-import type { Content } from '@generaltranslation/format';
 import type { Hash, LocaleKey } from 'gt-i18n/internal';
 import { setConditionStore } from '../condition-store/singleton-operations';
 import { ReactI18nCache } from '../i18n-cache/ReactI18nCache';
 import { setReactI18nCache } from '../i18n-cache/singleton-operations';
 import { I18nStore } from '../i18n-store/I18nStore';
 import { setI18nStore } from '../i18n-store/singleton-operations';
+import {
+  setGlobalTranslationsSnapshot,
+  type TranslationsSnapshot,
+} from '../translations-snapshot/singleton-operations';
 import { initializeI18nConfig } from './i18nConfig';
 import type { ReactInitializeGTParams } from './initializeGTSRA';
 
@@ -47,9 +50,10 @@ export function initializeGTForTesting(
     cacheExpiryTime: null,
     cacheUrl: null,
   });
-  i18nCache.updateTranslations(
-    translations as Record<LocaleKey, Record<Hash, Content>>
-  );
+  i18nCache.updateTranslations(translations as TranslationsSnapshot);
+  if (process.env.NODE_ENV === 'production') {
+    setGlobalTranslationsSnapshot(translations as TranslationsSnapshot);
+  }
   setReactI18nCache(i18nCache);
   // One locale for each setup: setLocale() does nothing, and a test sets GT up again to render another.
   const fixedLocale = i18nConfig.resolveSupportedLocale(

@@ -1,0 +1,144 @@
+---
+
+title: translateFiles
+description: Queue background translation jobs for previously uploaded source files into one or more target locales. API reference for translateFiles.
+
+---
+
+Queues asynchronous file translation jobs for uploaded source files in automatic batches of up to 100 files. Available on [`ProjectHandle`](/docs/platform/core/v12/reference/gt-class/project-handle).
+
+<Callout type="info">
+  **Changed in v12:** `translateFiles()` replaces v11 `enqueueFiles()`. It returns `{ jobs }` (an array of job objects instead of `{ jobData, locales, message }`), makes `options` and `targetLocales` optional, adds `publish`, no longer updates the project's default locale, and returns `{ jobs: [] }` when every file is already translated into every target locale.
+</Callout>
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`files`](#parameters) | Uploaded source file versions to translate. | `TranslateFilesData['body']['files']` | No | — |
+| [`options`](#parameters) | Target and source locales, `force`, `modelProvider`, `publish`, and `timeout`. | `Omit<TranslateFilesData['body'], 'files'> & { timeout?: number }` | Yes | `{}` |
+
+## Overview [#overview]
+
+Call `translateFiles()` with references from [`uploadSourceFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/upload-source-files). Requires an API key with **Translation queue > Enabled** (`project:translations:enqueue`).
+
+```text title="Signature"
+translateFiles(
+  files: Array<{
+    branchId?: string;
+    fileId: string;
+    versionId: string;
+    fileName?: string;
+    transformFormat?: FileFormat;
+  }>,
+  options?: {
+    targetLocales?: string[];
+    sourceLocale?: string;
+    force?: boolean;
+    modelProvider?: 'ANTHROPIC' | 'OPENAI' | 'XAI' | 'GOOGLE';
+    publish?: boolean;
+    timeout?: number;
+  }
+): Promise<TranslateFilesResponse>
+```
+
+Poll the returned job IDs with [`awaitJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/await-jobs) or [`queryJobs`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-jobs).
+
+## How it works [#how-it-works]
+
+- **Up to one job per file and locale.** Returns one job for each `(file, targetLocale)` pair that still needs translating. When every file is already translated into every requested target locale and `force` is not `true`, returns `{ jobs: [] }`.
+- **Target locale behavior.** Omitting `targetLocales` translates into the project's `currentLocales`. Providing `targetLocales` adds any new locales to the project's `currentLocales` without changing the project's `defaultLocale`.
+- **Locale restoration.** Target locales are resolved through `localeConfig.customMapping` before sending, and each returned job's `subject.locale` is restored to the locale you requested (so if two aliases share a service code, the requested alias is preserved).
+- **Automatic batching.** Large `files` arrays are split into concurrent batches of at most 100 files (within the 4 MB request body limit) and their `jobs` arrays are concatenated. Within each request, each `(branchId, fileId, versionId)` may appear once. Passing `[]` sends no request and returns `{ jobs: [] }`.
+- **Format transforms.** Pass `transformFormat` to produce output in a supported transformed format—for example, `transformFormat: 'PO'` when translating a `POT` template.
+
+## Parameters [#parameters]
+
+### `files`
+
+**Type** `Array<{ branchId?: string; fileId: string; versionId: string; fileName?: string; transformFormat?: FileFormat }>` · **Required**
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `fileId` | Uploaded source file ID. | `string` | No | — |
+| `versionId` | Uploaded source file version ID. | `string` | No | — |
+| `branchId` | Branch ID. | `string` | Yes | Project default branch |
+| `fileName` | Optional file name hint. | `string` | Yes | — |
+| `transformFormat` | Output `FileFormat` for generated translations (such as `'PO'` for a `'POT'` source). | `FileFormat` | Yes | Source file format |
+
+### `options`
+
+**Type** `{ targetLocales?: string[]; sourceLocale?: string; force?: boolean; modelProvider?: ModelProvider; publish?: boolean; timeout?: number }` · **Optional** · **Default** `{}`
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `targetLocales` | Target locales to translate into. | `string[]` | Yes | Project's `currentLocales` |
+| `sourceLocale` | Source locale hint for the request. Does not change the project's default locale. | `string` | Yes | — |
+| `force` | Re-queue files that already have translations in a target locale. | `boolean` | Yes | `false` |
+| `modelProvider` | Enterprise-only model provider: `'ANTHROPIC'`, `'OPENAI'`, `'XAI'`, or `'GOOGLE'`. | `ModelProvider` | Yes | — |
+| `publish` | Publish completed translations to the CDN (requires CDN delivery enabled on the project). | `boolean` | Yes | — |
+| `timeout` | Per-request timeout in milliseconds. | `number` | Yes | `60000` |
+
+## Returns [#returns]
+
+**Type** `Promise<TranslateFilesResponse>`
+
+```ts
+type TranslateFilesResponse = {
+  jobs: Array<{
+    id: string;
+    status: 'queued' | 'processing' | 'completed' | 'failed';
+    subject:
+      | {
+          type: 'file_translation';
+          branchId: string;
+          fileId: string;
+          versionId: string;
+          locale: string;
+        }
+      | { type: 'context_generation' }
+      | { type: 'search_index' };
+  }>;
+};
+```
+
+## Examples [#examples]
+
+```ts title="src/queue-translations.ts"
+import { GeneralTranslation } from 'generaltranslation';
+
+const project = new GeneralTranslation({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+  localeConfig: { defaultLocale: 'en' },
+});
+
+const { jobs } = await project.translateFiles(
+  [
+    {
+      fileId: 'file_123',
+      versionId: 'ver_456',
+      branchId: 'br_main',
+    },
+  ],
+  {
+    targetLocales: ['es', 'fr', 'de'],
+    publish: true,
+  }
+);
+
+console.log(`Queued ${jobs.length} translation job(s).`);
+
+if (jobs.length > 0) {
+  const result = await project.awaitJobs(
+    jobs.map((job) => job.id),
+    { timeoutSeconds: 300 }
+  );
+  if (!result.complete || result.jobs.some((j) => j.status !== 'completed')) {
+    throw new Error('One or more translation jobs did not complete.');
+  }
+}
+```
+
+## Other notes [#other-notes]
+
+- Errors include HTTP `400` (invalid input or missing target locales), `401` (unauthenticated), `402` (insufficient credits or spend limit), `403` (missing `project:translations:enqueue`, Enterprise plan required for `modelProvider`, or CDN not enabled when `publish: true`), `404` (source file or branch not found), `429` (rate limited), and `500`.
+- For formats with an asynchronous layout pass (such as `SVG` and `LOTTIE`), confirm completion with [`queryFiles`](/docs/platform/core/v12/reference/gt-class-methods/translation/query-files) or check `status === 'ready'` on [`getFileContent`](/docs/platform/core/v12/reference/gt-class-methods/translation/get-file-content) after jobs finish.

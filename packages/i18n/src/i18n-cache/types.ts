@@ -50,7 +50,6 @@ export type I18nCacheConfig = {
   cacheExpiryTime: number | null;
   batchConfig?: TranslationBatchConfig;
   runtimeTranslation?: RuntimeTranslationConfig;
-  _versionId?: string;
 };
 
 /**
@@ -62,6 +61,8 @@ export interface ConditionStoreInterface {
   setLocale(locale: ConfiguredLocale): void;
   /** True when a change is made outside this program's memory, by a page reload or by a server that renders again: `setLocale()` then loads nothing and tells nobody. */
   changesExternally?: boolean;
+  /** Load before switching locale when the host uses snapshots instead of the cache. */
+  ensureTranslations?(locale: ConfiguredLocale): Promise<void>;
 }
 
 /**
