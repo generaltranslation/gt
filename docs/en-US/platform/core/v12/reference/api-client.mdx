@@ -1,4 +1,5 @@
 ---
+# Generated from docs/sdk/v12/api-client.mdx.in by pnpm generate:sdk-docs.
 
 title: API client
 description: Create a typed HTTP client for the General Translation API with retries, compression, and timeouts. API reference for createApiClient.
@@ -55,11 +56,7 @@ Related SDK surfaces live on dedicated pages:
 
 ## `createApiClient` [#create-client]
 
-```text title="Signature"
-createApiClient(config: ApiClientConfig): Client
-```
-
-Creates a [`Client`](#client-type) configured with your API key, base URL, gzip request compression, per-attempt timeout, and retry behavior. The client defaults `gt-api-version` to [`API_VERSION`](#api-version). When you provide `apiKey`, it sends `Authorization: Bearer <apiKey>` with every request. It does not read environment variables automatically.
+Pass an [`ApiClientConfig`](#client-config) object to `createApiClient` to create a [`Client`](#client-type) configured with your API key, base URL, gzip request compression, per-attempt timeout, and retry behavior. The client defaults `gt-api-version` to [`API_VERSION`](#api-version). When you provide `apiKey`, it sends `Authorization: Bearer <apiKey>` with every request. It does not read environment variables automatically.
 
 ```ts title="src/api-client.ts"
 import {
@@ -100,7 +97,7 @@ Keep API keys on the server or in CI; never embed them in deployed browser or mo
 | [`compression`](#compression) | Gzip request bodies of 32 KiB or more. | `boolean` | Yes | `true` |
 | [`fetch`](#fetch) | Custom Fetch API implementation. | `typeof fetch` | Yes | `globalThis.fetch` |
 | [`retryPolicy`](#retrypolicy) | Retry delay strategy for eligible requests. | `'exponential' \| 'linear' \| 'none'` | Yes | `'exponential'` |
-| [`timeoutMs`](#timeoutms) | Per-attempt request timeout in milliseconds. | `number` | Yes | [`DEFAULT_TIMEOUT_MS`](#timeoutms) (`60000`) |
+| [`timeoutMs`](#timeoutms) | Per-attempt request timeout in milliseconds. | `number` | Yes | `DEFAULT_TIMEOUT_MS` (`60000`) |
 
 ### `baseUrl`
 
@@ -158,21 +155,12 @@ The contract version sent by default in the `gt-api-version` header on every req
 
 ### `Client`
 
-**Type** object returned by [`createApiClient`](#create-client)
+**Type** `Client` returned by [`createApiClient`](#create-client)
 
-```ts title="client-interface.d.ts"
-export type Client = {
-  delete: MethodFn;
-  get: MethodFn;
-  patch: MethodFn;
-  post: MethodFn;
-  put: MethodFn;
-  request: RequestFn;
-  send: (options: Omit<RequestOptions, 'throwOnError'>) => Promise<Response>;
-};
-```
+Pass the `Client` instance as the `client` property of any generated endpoint helper, or call its HTTP methods directly for custom paths:
 
-Pass the `Client` instance as the `client` property of any generated endpoint helper, or call `client.get`, `client.post`, `client.patch`, `client.put`, `client.delete`, `client.request`, or `client.send` directly for custom paths. `client.send` resolves to the raw Fetch `Response` with an unread body regardless of HTTP status and rejects only when no response arrives.
+- `client.get`, `client.post`, `client.patch`, `client.put`, `client.delete`, and `client.request` accept request options and return a [`RequestResult`](#options-and-requestresult).
+- `client.send` accepts the same options as `client.request` except `throwOnError`. It resolves to the raw Fetch `Response` with an unread body regardless of HTTP status and rejects only when no response arrives.
 
 JSON serialization on `Client` converts `bigint` values to decimal strings and defaults `Content-Type` to `application/json` whenever a request body is present. Setting a per-call header value to `null` removes that header from the client defaults.
 

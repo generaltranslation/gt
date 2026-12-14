@@ -1,4 +1,5 @@
 ---
+# Generated from docs/sdk/v12/translate-many.mdx.in by pnpm generate:sdk-docs.
 
 title: translateMany
 description: Translate an array or hash-keyed record of strings, structured content, or documents in one batched call. API reference for translateMany.
@@ -17,18 +18,25 @@ Translates multiple entries into a target locale at runtime, automatically split
 
 Call `translateMany()` with an API key that holds **Runtime translation** (`project:translations:generate`). Pass an array to receive an array in input order, or pass a record keyed by hash to receive a record with the same keys.
 
-```text title="Signature"
-translateMany(
-  sources: TranslateManyEntry[],
-  options: string | TranslateOptions,
-  timeout?: number
-): Promise<TranslateManyResult>
+```ts title="src/translate-many.ts"
+import { GTRuntime } from 'generaltranslation/runtime';
 
-translateMany(
-  sources: Record<string, TranslateManyEntry>,
-  options: string | TranslateOptions,
-  timeout?: number
-): Promise<Record<string, TranslationResult>>
+const runtime = new GTRuntime({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+  localeConfig: { defaultLocale: 'en' },
+});
+
+const list = await runtime.translateMany(['Sign in', 'Create account'], 'es');
+for (const item of list) {
+  if (item.success) console.log(item.translation);
+}
+
+const keyed = await runtime.translateMany(
+  { title: 'Order confirmed', cta: 'Track package' },
+  { sourceLocale: 'en', targetLocale: 'fr' }
+);
+if (keyed.title?.success) console.log(keyed.title.translation);
 ```
 
 For a single entry, see [`translate`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate).
@@ -121,7 +129,7 @@ const translated = await runtime.translateMany(
   { sourceLocale: 'en', targetLocale: 'pt-BR' }
 );
 
-if (translated.hero_title.success && translated.hero_cta.success) {
+if (translated.hero_title?.success && translated.hero_cta?.success) {
   console.log(translated.hero_title.translation, '|', translated.hero_cta.translation);
 }
 ```

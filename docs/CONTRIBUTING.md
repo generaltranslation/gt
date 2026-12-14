@@ -47,11 +47,15 @@ Commit English source content only. The site build generates translations and th
 - Pin install commands to the documented package line. Before v12 the packages had different majors, so each v11 folder's `description` lists the applicable package versions.
 - To promote a release, provide the new version for every previously published section, check shared links, examples and agent instructions, then change `stable` without moving files. Limit archived changes to important corrections.
 
-## SDK signatures
+## SDK reference pilot
 
-Run `pnpm generate:sdk-docs` from the repository root after changing `GTRuntime.translate`, `GTRuntime.translateMany`, or `createApiClient`. It builds `generaltranslation` and updates the v12 MDX from its public TypeScript declarations. `pnpm check:sdk-docs` reports stale pages without writing them.
+Edit the [v12 templates](sdk/v12) for `translate`, `translateMany` and `createApiClient`. Run `pnpm generate:sdk-docs` from the repository root and commit the templates and the generated pages under `en-US/` together. The site only receives the generated pages.
 
-Keep one code block titled `Signature` and the parameter or option table. Edit descriptions, examples and runtime defaults by hand. The generator owns signatures, parameter types, optionality and method return types. Add a table row and a matching detail heading for a new parameter. Only include reviewed public options in the `ApiClientConfig` table.
+- `<SDKParameters>` or `<SDKOptions>` names the public entry and symbol that supply the table. TypeScript supplies types and optionality across overloads.
+- Each `<SDKField>` supplies an authored summary and, when applicable, a runtime default. It produces both a table row and a heading with the same facts. Write the full explanation below it. Review new fields for public use before adding them.
+- `<SDKReturns />` inserts the declared return types. Explain the behavior in prose.
+
+Show a real call instead of a declaration. Give each TypeScript block a unique filename such as `title="src/translate.ts"` and include its imports. CI runs `pnpm check:sdk-docs` to type-check each example independently against the built SDK without executing it and to reject stale generated pages.
 
 ## MDX formatting conventions
 

@@ -1,4 +1,5 @@
 ---
+# Generated from docs/sdk/v12/translate.mdx.in by pnpm generate:sdk-docs.
 
 title: translate
 description: Translate a single string, structured content value, or Markdown or MDX document into a target locale at runtime. API reference for translate.
@@ -21,12 +22,22 @@ Translates one source entry on demand and returns a [`TranslationResult`](#retur
 
 Call `translate()` with an API key that has **Runtime translation** (`project:translations:generate`) permission. Passing a locale string as the second argument is shorthand for `{ targetLocale: locale }`.
 
-```text title="Signature"
-translate(
-  source: TranslateManyEntry,
-  options: string | TranslateOptions,
-  timeout?: number
-): Promise<TranslationResult>
+```ts title="src/translate.ts"
+import { GTRuntime } from 'generaltranslation/runtime';
+
+const runtime = new GTRuntime({
+  apiKey: process.env.GT_API_KEY!,
+  projectId: process.env.GT_PROJECT_ID!,
+  localeConfig: { defaultLocale: 'en' },
+});
+
+const result = await runtime.translate('Order confirmed', 'es');
+
+if (result.success) {
+  console.log(result.translation, result.locale);
+} else {
+  console.error(result.code, result.error);
+}
 ```
 
 For multiple strings in one call, use [`translateMany`](/docs/platform/core/v12/reference/gt-class-methods/translation/translate-many).
@@ -78,22 +89,10 @@ Request timeout in milliseconds. A value of `0` is passed literally to the trans
 
 **Type** `Promise<TranslationResult>`
 
-```ts
-type TranslationResult =
-  | {
-      success: true;
-      translation: Content;
-      dataFormat: 'STRING' | 'ICU' | 'I18NEXT' | 'JSX' | 'MESSAGE_TREE';
-      locale: string;
-    }
-  | {
-      success: false;
-      error: string;
-      code: ErrorCode | (string & {});
-    };
-```
+Check `result.success` before reading [`TranslationResult`](/docs/platform/core/v12/reference/types/translation-result) fields:
 
-Always check `result.success` before reading `result.translation`. When `result.success` is `false`, `result.code` holds the machine-readable error code (for example, `'invalid_request'`, `'plan_feature_unavailable'`, `'upstream_error'`, or `'internal_error'`).
+- **`success: true`** — Read `translation` and `locale`. Narrow on `dataFormat` when you need a format-specific translation type.
+- **`success: false`** — Read `error` for the message and `code` for a machine-readable string such as `invalid_request`, `plan_feature_unavailable`, `upstream_error`, or `internal_error`. New codes may appear.
 
 ## Examples [#examples]
 
