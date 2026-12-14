@@ -7,7 +7,6 @@ import {
   getTrackedJsxComponent,
 } from '../../transform/getTrackedVariable';
 import { validateTranslationComponentArgs } from '../../transform/validation/validateTranslationComponentArgs';
-import { registerTranslationComponent } from '../../transform/registration/registerTranslationComponent';
 import { hashSource } from '../../utils/calculateHash';
 
 /**
@@ -61,7 +60,6 @@ function handleReactInvocation(
     state.errorTracker.addErrors([
       error instanceof Error ? error.message : String(error),
     ]);
-    state.stringCollector.incrementCounter();
     return;
   }
 
@@ -81,8 +79,6 @@ function handleReactInvocation(
 
   if (errors.length > 0) {
     state.errorTracker.addErrors(errors);
-    // Keep the counter aligned with the injection pass when callers inject valid siblings despite an unhashable <T>.
-    state.stringCollector.incrementCounter();
     return;
   }
 
@@ -112,8 +108,9 @@ function handleReactInvocation(
     state.debugManifest.set(hash, children ?? null);
   }
 
-  // Track the component (increment counter, initialize aggregator, set hash)
-  registerTranslationComponent(state, hash, {
+  state.jsxTranslations.push({
+    call: callExprPath.node,
+    hash,
     children,
     id,
     context,

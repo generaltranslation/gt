@@ -4,11 +4,10 @@
 
 ## Architecture
 
-The compiler uses a **3-pass Babel pipeline** on `.tsx/.jsx/.ts/.js` files:
+The compiler uses Babel passes on `.tsx/.jsx/.ts/.js` files:
 
 1. **JSX Insertion Pass** — Auto-wraps translatable JSX in `_T` / `_Var` components (when `enableAutoJsxInjection` is enabled)
-2. **Collection Pass** — Collects `<T>` content, computes hashes, validates usage
-3. **Injection Pass** — Injects `<T>` hashes into the AST
+2. **Collection Pass** — Validates `<T>` content and collects each call with its hash. After validation, `injectJsxHashes` writes to those calls without another traversal.
 
 With `compileTimeHash`, files importing a message helper entry (`isGTMessageImportSource` in `generaltranslation/internal`) also run the **Tagged Template Hash Injection Pass**, which hashes and rewrites each static tagged template in one visit (no collection counters): `` t`...` `` becomes `` t({ $_hash })`...` `` for an imported `t` or `msg` and for the tag returned by `useGT()` / `getGT()`. Without `precomputeMessages` the tag stays a tagged template, and nothing rewrites it into a string call. Its walker mirrors the CLI's `extractMessageTrees`; `test-fixtures/message-tree-wire-format.json` keeps their hashes equal. With `precomputeMessages` (left out, it is on for a file whose GT runtime is found and reads them), a static `t` template becomes a call that passes its message (`$_hash`, `$_tree`, literal options), which gt-i18n's `renderPrecomputedMessage` reads: `t({ $_hash, $_tree }, { values })` for a message with values and `t({ $_hash, $_tree: 'Save' })` for text. The message is written at its call and nothing is declared at module scope, so a call can run before its module's body has, as through an import cycle. `msg`, `derive()` and other non-static templates keep the tagged template.
 
@@ -25,13 +24,11 @@ src/
 ├── passes/               # Babel visitor passes (one per pipeline stage)
 │   ├── jsxInsertionPass.ts
 │   ├── collectionPass.ts
-│   ├── injectionPass.ts
 │   ├── taggedTemplateHashInjectionPass.ts
 │   └── __tests__/
 ├── processing/           # Core logic invoked by passes
 │   ├── jsx-insertion/    # JSX auto-insertion logic + rules doc
-│   ├── collection/
-│   └── injection/
+│   └── collection/
 ├── state/                # State management classes
 └── utils/                # Stateless helpers
 ```

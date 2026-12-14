@@ -144,7 +144,7 @@ function hashAttribute(hash: string): t.JSXAttribute {
   return t.jsxAttribute(t.jsxIdentifier('_hash'), t.stringLiteral(hash));
 }
 
-/** The `_hash` the injection pass added to a call: unlike a prop the file wrote, it has no place in the source. */
+/** The `_hash` the compiler added to a call: unlike a prop the file wrote, it has no place in the source. */
 function injectedHash(call: t.CallExpression): string | undefined {
   const props = call.arguments[1];
   if (!t.isObjectExpression(props)) return undefined;

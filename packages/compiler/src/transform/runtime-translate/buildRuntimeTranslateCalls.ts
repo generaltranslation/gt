@@ -1,5 +1,5 @@
 import * as t from '@babel/types';
-import { TranslationJsx } from '../../state/StringCollector';
+import type { TranslationJsx } from '../../state/types';
 import {
   GT_OTHER_FUNCTIONS,
   TRANSLATION_OPTION_KEYS,
