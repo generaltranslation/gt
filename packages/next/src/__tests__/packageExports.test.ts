@@ -120,6 +120,10 @@ describe('gt-next package exports', () => {
           basename(fileURLToPath(import.meta.resolve('gt-next'))),
           'index.rsc.mjs'
         );
+        assert.equal(
+          basename(fileURLToPath(import.meta.resolve('gt-next/experimental'))),
+          'experimental.rsc.mjs'
+        );
       `,
     ]);
   });

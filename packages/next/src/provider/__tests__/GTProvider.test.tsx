@@ -27,6 +27,9 @@ vi.mock('../../request/getLocale', () => ({
   getLocale: mockGetLocale,
 }));
 
+vi.mock('../../setup/initGT.server', () => ({ initializeGTServer: vi.fn() }));
+vi.mock('gt-react/experimental', () => ({ GTSegment: vi.fn() }));
+
 vi.mock('../../request/getEnableI18n', () => ({
   getEnableI18n: mockGetEnableI18n,
 }));
@@ -94,6 +97,28 @@ describe('GTProvider', () => {
         },
       },
     });
+  });
+
+  it('skips the catalog but still streams dictionaries with disableProviderStreaming', async () => {
+    const { GTProvider } = await import('../GTProvider');
+    const element = await GTProvider({ disableProviderStreaming: true });
+
+    expect(mockLoadTranslations).not.toHaveBeenCalled();
+    expect(element.props).toMatchObject({
+      translations: { fr: {} },
+      dictionaries: { fr: { greeting: 'Bonjour' } },
+    });
+  });
+
+  it('passes the request locale and route translations to the client segment', async () => {
+    const { GTSegment } = await import('../../experimental.rsc');
+    const { GTSegment: ClientGTSegment } =
+      await import('gt-react/experimental');
+    const props = { children: 'content', translations: { hash: 'Salut' } };
+    const element = await GTSegment(props);
+
+    expect(element.type).toBe(ClientGTSegment);
+    expect(element.props).toEqual({ ...props, locale: 'fr' });
   });
 
   it.each([

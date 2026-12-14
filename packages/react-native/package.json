@@ -23,7 +23,12 @@
       "types": "./dist/module/internal.d.ts",
       "default": "./dist/module/internal.js"
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./experimental": {
+      "source": "./src/experimental.ts",
+      "types": "./dist/module/experimental.d.ts",
+      "default": "./dist/module/experimental.js"
+    }
   },
   "typesVersions": {
     "*": {
@@ -32,6 +37,9 @@
       ],
       "internal": [
         "./dist/module/internal.d.ts"
+      ],
+      "experimental": [
+        "./dist/module/experimental.d.ts"
       ]
     }
   },

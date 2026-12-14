@@ -65,6 +65,11 @@
       "types": "./dist/components-rsc.d.ts",
       "require": "./dist/components-rsc.cjs",
       "import": "./dist/components-rsc.mjs"
+    },
+    "./experimental": {
+      "types": "./dist/experimental.d.ts",
+      "require": "./dist/experimental.cjs",
+      "import": "./dist/experimental.mjs"
     }
   },
   "typesVersions": {
@@ -80,6 +85,9 @@
       ],
       "components-rsc": [
         "./dist/components-rsc.d.ts"
+      ],
+      "experimental": [
+        "./dist/experimental.d.ts"
       ]
     }
   },

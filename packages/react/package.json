@@ -118,12 +118,25 @@
         "types": "./dist/macros.d.mts",
         "default": "./dist/macros.mjs"
       }
+    },
+    "./experimental": {
+      "require": {
+        "types": "./dist/index.experimental.d.cts",
+        "default": "./dist/index.experimental.cjs"
+      },
+      "import": {
+        "types": "./dist/index.experimental.d.mts",
+        "default": "./dist/index.experimental.mjs"
+      }
     }
   },
   "typesVersions": {
     "*": {
       "macros": [
         "./dist/macros.d.cts"
+      ],
+      "experimental": [
+        "./dist/index.experimental.d.cts"
       ]
     }
   },

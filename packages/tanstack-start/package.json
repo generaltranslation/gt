@@ -87,12 +87,22 @@
         "default": "./dist/server.mjs"
       },
       "default": "./dist/server.mjs"
+    },
+    "./experimental": {
+      "import": {
+        "types": "./dist/experimental.d.mts",
+        "default": "./dist/experimental.mjs"
+      },
+      "default": "./dist/experimental.mjs"
     }
   },
   "typesVersions": {
     "*": {
       "server": [
         "./dist/server.d.mts"
+      ],
+      "experimental": [
+        "./dist/experimental.d.mts"
       ]
     }
   },

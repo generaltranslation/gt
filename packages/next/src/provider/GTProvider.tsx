@@ -6,14 +6,18 @@ import { getNextI18nCache } from '../i18n-cache/NextI18nCache';
 import { getI18nConfig } from 'gt-i18n/internal';
 import { getEnableI18n } from '../request/getEnableI18n';
 
-export async function GTProvider({ children }: GTProviderProps) {
+export async function GTProvider({
+  children,
+  disableProviderStreaming,
+}: GTProviderProps) {
   // ---------- SETUP ---------- //
   const i18nCache = getNextI18nCache();
   const i18nConfig = getI18nConfig();
   const locale = await getLocale();
   const region = await getRegion();
   const enableI18n = await getEnableI18n();
-  const translationRequired = i18nConfig.requiresTranslation(locale);
+  const translationRequired =
+    !disableProviderStreaming && i18nConfig.requiresTranslation(locale);
 
   // ----- FETCH TRANSLATIONS FROM CACHE ----- //
 
