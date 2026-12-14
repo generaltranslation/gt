@@ -33,6 +33,7 @@ export async function GTProvider({
 
   return (
     <Client_GTProvider
+      _snapshotOnly={disableProviderStreaming}
       supportsLocaleRefresh={
         process.env._GENERALTRANSLATION_LOCALE_REFRESH_SUPPORTED === 'true'
       }

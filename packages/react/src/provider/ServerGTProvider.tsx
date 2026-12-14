@@ -14,11 +14,12 @@ export function ServerGTProvider({
   locale,
   region,
   enableI18n,
+  _snapshotOnly,
   ...props
 }: SharedGTProviderProps) {
   const i18nStoreRef = useRef<I18nStore | null>(null);
   if (i18nStoreRef.current == null) {
-    i18nStoreRef.current = new I18nStore('snapshot');
+    i18nStoreRef.current = new I18nStore(_snapshotOnly ? 'snapshot' : 'cache');
   }
 
   const {

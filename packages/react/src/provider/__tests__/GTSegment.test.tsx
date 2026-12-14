@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, Suspense } from 'react';
-import { hydrateRoot } from 'react-dom/client';
+import { createRoot, hydrateRoot } from 'react-dom/client';
 import { renderToStaticMarkup, renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashMessage } from 'gt-i18n/internal';
@@ -26,7 +26,7 @@ describe('GTSegment', () => {
     if (registry) Reflect.deleteProperty(registry, 'i18n');
     initializeGT({
       defaultLocale: 'en',
-      locales: ['en', 'fr'],
+      locales: ['en', 'fr', 'de'],
       cacheUrl: null,
     });
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -56,10 +56,56 @@ describe('GTSegment', () => {
     );
   });
 
+  it('keeps cached locale overrides available to ordinary server providers', () => {
+    getReactI18nCache().updateTranslations({ de: { [hash('One')]: 'Eins' } });
+    function German() {
+      const gt = useGT();
+      return gt('One', { $locale: 'de' });
+    }
+    expect(
+      renderToStaticMarkup(
+        <ServerGTProvider
+          locale='fr'
+          translations={{ fr: { [hash('One')]: 'Un' } }}
+        >
+          <German />
+        </ServerGTProvider>
+      )
+    ).toBe('Eins');
+  });
+
+  it('keeps browser cache fallback across navigations unless streaming is disabled', async () => {
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    const render = (
+      translations: Record<string, string>,
+      snapshotOnly?: boolean
+    ) =>
+      act(async () =>
+        root.render(
+          <GTProvider
+            locale='fr'
+            translations={{ fr: translations }}
+            _snapshotOnly={snapshotOnly}
+          >
+            <Messages />
+          </GTProvider>
+        )
+      );
+    await render({ [hash('One')]: 'Un' });
+    await render({});
+    expect(container.textContent).toBe('Un Two Three');
+    await render({}, true);
+    expect(container.textContent).toBe('One Two Three');
+    await render({});
+    expect(container.textContent).toBe('Un Two Three');
+    await act(async () => root.unmount());
+  });
+
   it('hydrates only the supplied entries even with a warm cache and a late sibling', async () => {
     getReactI18nCache().updateTranslations({ fr: { [hash('One')]: 'Un' } });
     const page = (Provider: typeof GTProvider) => (
-      <Provider locale='fr' translations={{ fr: {} }}>
+      <Provider locale='fr' translations={{ fr: {} }} _snapshotOnly>
         <GTSegment locale='fr' translations={{ [hash('Two')]: 'Deux' }}>
           <Messages />
         </GTSegment>

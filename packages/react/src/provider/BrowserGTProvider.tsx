@@ -6,7 +6,7 @@ import {
   defaultResetLocaleCookieName,
   getI18nConfig,
 } from '@generaltranslation/react-core/pure';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import type { SharedGTProviderProps } from './GTProviderProps';
 import { setCookieValue } from '../condition-store/cookies';
 
@@ -77,7 +77,14 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
     });
   }, [i18nConfig, locale, region, enableI18n, props.translations]);
 
-  const i18nStore = useI18nStore();
+  const snapshotOnly =
+    props._snapshotOnly &&
+    (process.env.NODE_ENV === 'production' ||
+      !i18nConfig.isDevHotReloadEnabled());
+  const i18nStore = useMemo(
+    () => new I18nStore(snapshotOnly ? 'snapshot' : 'cache'),
+    [snapshotOnly]
+  );
 
   return (
     <InternalGTProvider
@@ -91,15 +98,4 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
       i18nStore={i18nStore}
     />
   );
-}
-
-function useI18nStore(): I18nStore {
-  const i18nStoreRef = useRef<I18nStore | null>(null);
-  if (i18nStoreRef.current == null) {
-    const hotReload =
-      process.env.NODE_ENV !== 'production' &&
-      getI18nConfig().isDevHotReloadEnabled();
-    i18nStoreRef.current = new I18nStore(hotReload ? 'cache' : 'snapshot');
-  }
-  return i18nStoreRef.current;
 }

@@ -105,6 +105,7 @@ describe('GTProvider', () => {
 
     expect(mockLoadTranslations).not.toHaveBeenCalled();
     expect(element.props).toMatchObject({
+      _snapshotOnly: true,
       translations: { fr: {} },
       dictionaries: { fr: { greeting: 'Bonjour' } },
     });
