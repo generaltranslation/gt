@@ -13,6 +13,7 @@ export { useLocaleSelector } from './components/useLocaleSelector';
 
 // ===== Components ===== //
 export { GTProvider } from './provider/GTProvider.server';
+export { ServerGTProvider as GtInternalSnapshotProvider } from './provider/ServerGTProvider';
 export { LocaleSelector } from './components/LocaleSelector';
 
 // ===== Components ===== //

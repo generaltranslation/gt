@@ -28,7 +28,7 @@ vi.mock('gt-tanstack-start/internal/localeRouting', () => localeRoutingModule);
 vi.mock('gt-react', () => ({
   createOrUpdateBrowserConditionStore: mockCreateOrUpdateBrowserConditionStore,
   initializeGT: mockInitializeReactGT,
-  GTProvider: () => null,
+  GtInternalSnapshotProvider: () => null,
 }));
 
 vi.mock('../../functions/determineLocaleClient', () => ({
@@ -71,9 +71,12 @@ describe('client initialization', () => {
       locale: 'fr',
     });
     expect(getClientReload()).toBe(mockReload);
-    expect(GTProvider({ locale: 'fr', translations: {} }).props._reload).toBe(
-      mockReload
-    );
+    const props = {
+      locale: 'fr',
+      translations: { fr: {} },
+      _syncConditions: false,
+    };
+    expect(GTProvider(props).props).toEqual({ ...props, _reload: mockReload });
   });
 
   it('initializes React with the cookie locale', async () => {
