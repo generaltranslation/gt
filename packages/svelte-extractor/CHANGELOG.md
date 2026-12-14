@@ -1,5 +1,13 @@
 # @generaltranslation/svelte-extractor
 
+## 12.0.0-samsara.20
+
+### Patch Changes
+
+- generaltranslation@12.0.0-samsara.20
+  - @generaltranslation/format@12.0.0-samsara.20
+  - @generaltranslation/icu@12.0.0-samsara.20
+
 ## 12.0.0-samsara.19
 
 ### Patch Changes
