@@ -1,5 +1,5 @@
 ---
-'gt-react-native': minor
+'gt-react-native': patch
 'gt-i18n': patch
 'generaltranslation': patch
 ---
