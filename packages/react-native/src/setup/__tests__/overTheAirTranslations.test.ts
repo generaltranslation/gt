@@ -3,7 +3,10 @@ import type { ReactInitializeGTParams } from '@generaltranslation/react-core/pur
 import { stableStringify } from 'generaltranslation/internal';
 import type { Spec } from '../../NativeGtReactNative';
 import { noPublishedTranslationsWarning } from '../../errors-dir/warnings';
-import { withOverTheAirTranslations } from '../overTheAirTranslations';
+import {
+  hashTranslations,
+  withOverTheAirTranslations,
+} from '../overTheAirTranslations';
 
 const native = vi.hoisted(() => ({
   module: null as Partial<Spec> | null,
@@ -20,23 +23,30 @@ vi.mock('../../NativeGtReactNative', () => ({
 const url = 'https://cache.example.com/project-1/fr-FR?branchId=b1';
 const name = 'v1-fr.json';
 const bundled = { a: 'Bonjour', b: { t: 'b', c: 'Salut' } };
+const bundleHash = hashTranslations(bundled);
 const fixed = 'Bonsoir';
 const kept = { a: [stableStringify('Bonjour'), fixed] };
+const added = { n: ['', 'Nouveau'] };
+const revalidate = { headers: { 'If-None-Match': 'W/"1"' } };
 const empty = noPublishedTranslationsWarning(url);
 
 function stored(
-  overrides: Record<string, [string, unknown]>,
-  file: { url?: string; versionId?: string | null } = {}
+  overrides: Record<string, unknown>,
+  file: { url?: string; bundleHash?: number } = {}
 ) {
   return JSON.stringify({
     url: file.url ?? url,
-    versionId: file.versionId === undefined ? 'v1' : file.versionId,
+    bundleHash: file.bundleHash ?? bundleHash,
     etag: 'W/"1"',
     overrides,
   });
 }
 
-const appliedFile = stored({ a: [stableStringify('Bonjour'), fixed] });
+function written(overrides: Record<string, unknown>) {
+  return JSON.stringify({ url, bundleHash, etag: 'W/"2"', overrides });
+}
+
+const appliedFile = stored(kept);
 const staleFile = stored({ a: [stableStringify('Salut'), fixed] });
 
 function response(status: number, body?: unknown, etag?: string) {
@@ -85,52 +95,50 @@ describe('withOverTheAirTranslations', () => {
     [
       'uses the bundled translations without a stored file',
       null,
-      {},
       bundled,
       undefined,
     ],
     [
       'applies a stored translation whose bundled translation is unchanged',
       appliedFile,
-      {},
       { ...bundled, a: fixed },
-      { headers: { 'If-None-Match': 'W/"1"' } },
+      revalidate,
+    ],
+    [
+      'applies a stored translation missing from the bundle',
+      stored(added),
+      { ...bundled, n: 'Nouveau' },
+      revalidate,
     ],
     [
       'skips a stored translation whose bundled translation changed, then downloads in full',
       staleFile,
-      {},
       bundled,
       undefined,
     ],
     [
-      'downloads in full after the bundle version changes',
-      stored(kept, { versionId: 'v0' }),
-      {},
-      { ...bundled, a: fixed },
+      'skips a stored translation the bundle now ships, then downloads in full',
+      stored({ a: ['', fixed] }),
+      bundled,
       undefined,
     ],
     [
-      'downloads in full without a bundle version',
-      stored(kept, { versionId: null }),
-      { _versionId: undefined },
-      { ...bundled, a: fixed },
+      'skips a malformed stored translation, then downloads in full',
+      stored({ a: null }),
+      bundled,
       undefined,
     ],
     [
       'ignores a file stored for another URL',
       stored(kept, { url: 'https://cache.example.com/project-2/fr-FR' }),
-      {},
       bundled,
       undefined,
     ],
-    ['ignores an unreadable file', '{', {}, bundled, undefined],
-  ])('%s', async (_name, file, config, expected, request) => {
+    ['ignores an unreadable file', '{', bundled, undefined],
+  ])('%s', async (_name, file, expected, request) => {
     native.readFile.mockReturnValue(file);
 
-    await expect(setup(config).loadTranslations!('fr')).resolves.toEqual(
-      expected
-    );
+    await expect(setup().loadTranslations!('fr')).resolves.toEqual(expected);
     expect(native.readFile).toHaveBeenCalledWith(name);
     expect(fetch).toHaveBeenCalledExactlyOnceWith(url, request);
   });
@@ -147,7 +155,6 @@ describe('withOverTheAirTranslations', () => {
   });
 
   it.each([
-    ['a 304', appliedFile, () => response(304), undefined, undefined],
     [
       'going offline',
       appliedFile,
@@ -198,20 +205,20 @@ describe('withOverTheAirTranslations', () => {
       undefined,
     ],
     [
-      'a download, storing only bundled keys whose translation differs',
+      'a download, storing translations that differ from or are missing in the bundle',
       appliedFile,
       () =>
         response(
           200,
-          { a: fixed, b: { c: 'Salut', t: 'b' }, unbundled: 'Nouveau' },
+          { a: fixed, b: { c: 'Salut', t: 'b' }, n: 'Nouveau' },
           'W/"2"'
         ),
-      kept,
+      { ...kept, ...added },
       undefined,
     ],
     [
-      'a download without a stored key, keeping that key',
-      appliedFile,
+      'a download without stored keys, keeping only those that replace bundled translations',
+      stored({ ...kept, ...added }),
       () => response(200, { b: bundled.b }, 'W/"2"'),
       kept,
       undefined,
@@ -231,8 +238,8 @@ describe('withOverTheAirTranslations', () => {
       undefined,
     ],
     [
-      'a download, recording the new bundle version',
-      stored(kept, { versionId: 'v0' }),
+      'a download, recording the new bundle hash',
+      stored(kept, { bundleHash: 0 }),
       () => response(200, { a: fixed }, 'W/"2"'),
       kept,
       undefined,
@@ -245,23 +252,38 @@ describe('withOverTheAirTranslations', () => {
     await settle();
 
     expect(native.writeFile.mock.calls).toEqual(
-      overrides
-        ? [
-            [
-              name,
-              JSON.stringify({
-                url,
-                versionId: 'v1',
-                etag: 'W/"2"',
-                overrides,
-              }),
-            ],
-          ]
-        : []
+      overrides ? [[name, written(overrides)]] : []
     );
     expect(vi.mocked(console.warn).mock.calls).toEqual(
       warning ? [[warning]] : []
     );
+  });
+
+  it.each([
+    ['an unchanged bundle', bundleHash, [[url, revalidate]], []],
+    [
+      'a changed bundle',
+      0,
+      [
+        [url, revalidate],
+        [url, undefined],
+      ],
+      [[name, written({ ...kept, ...added })]],
+    ],
+  ])('after a 304 for %s', async (_name, hash, requests, writes) => {
+    native.readFile.mockReturnValue(stored(kept, { bundleHash: hash }));
+    fetch
+      .mockResolvedValueOnce(response(304))
+      .mockResolvedValueOnce(
+        response(200, { a: fixed, n: 'Nouveau' }, 'W/"2"')
+      );
+
+    await setup().loadTranslations!('fr');
+    await settle();
+
+    expect(fetch.mock.calls).toEqual(requests);
+    expect(native.writeFile.mock.calls).toEqual(writes);
+    expect(console.warn).not.toHaveBeenCalled();
   });
 
   it('warns when the file cannot be written', async () => {
@@ -292,20 +314,31 @@ describe('withOverTheAirTranslations', () => {
   });
 
   it.each([
-    ['on web', null, {}, false],
-    ['without projectId', undefined, { projectId: undefined }, true],
+    ['on web', () => (native.module = null), {}, false],
+    ['without projectId', () => {}, { projectId: undefined }, true],
     [
       'without loadTranslations',
-      undefined,
+      () => {},
       { loadTranslations: undefined },
       true,
     ],
-    ['with a null cacheUrl', undefined, { cacheUrl: null }, true],
-    ['on a native build without file storage', {}, {}, true],
+    ['with a null cacheUrl', () => {}, { cacheUrl: null }, true],
+    [
+      'on a native build without file storage',
+      () => (native.module = {}),
+      {},
+      true,
+    ],
+    [
+      'on an engine without TextEncoder',
+      () => vi.stubGlobal('TextEncoder', undefined),
+      {},
+      true,
+    ],
   ])(
     'leaves the config unchanged %s',
-    (_name, nativeModule, config: Partial<ReactInitializeGTParams>, warns) => {
-      if (nativeModule !== undefined) native.module = nativeModule;
+    (_name, arrange, config: Partial<ReactInitializeGTParams>, warns) => {
+      arrange();
       const params = {
         defaultLocale: 'en',
         projectId: 'project-1',
@@ -317,4 +350,25 @@ describe('withOverTheAirTranslations', () => {
       expect(console.warn).toHaveBeenCalledTimes(warns ? 1 : 0);
     }
   );
+});
+
+describe('hashTranslations', () => {
+  it('matches MurmurHash3 x86_32 of the serialized bundle', () => {
+    expect(hashTranslations({ a: 'Bonjour' }) >>> 0).toBe(63136169);
+  });
+
+  it.each([
+    ['a four-byte word', { a: 'Bonjour' }, { a: 'Ronjour' }],
+    ['the trailing bytes', { a: 'Bonjour' }, { a: 'Bonjous' }],
+    [
+      'two same-length edits in high bytes',
+      { a: 'Bonjour le monde', b: 'Merci beaucoup' },
+      { a: 'Bgnjour le monde', b: 'Mejci beaucoup' },
+    ],
+  ])('hashes %s of the serialized bundle', (_name, translations, changed) => {
+    expect(hashTranslations(translations)).toBe(
+      hashTranslations({ ...translations })
+    );
+    expect(hashTranslations(translations)).not.toBe(hashTranslations(changed));
+  });
 });

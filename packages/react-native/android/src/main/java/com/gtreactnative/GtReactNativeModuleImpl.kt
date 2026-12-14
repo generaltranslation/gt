@@ -62,6 +62,8 @@ object GtReactNativeModuleImpl {
   private fun storedFile(reactContext: ReactApplicationContext, name: String) =
     AtomicFile(File(File(reactContext.noBackupFilesDir, "gt-react-native"), name))
 
+  // AtomicFile leaves locking to callers, and reads on the JS thread can overlap writes on the native modules thread.
+  @Synchronized
   fun readFile(reactContext: ReactApplicationContext, name: String): String? =
     try {
       String(storedFile(reactContext, name).readFully(), Charsets.UTF_8)
@@ -69,6 +71,7 @@ object GtReactNativeModuleImpl {
       null
     }
 
+  @Synchronized
   fun writeFile(reactContext: ReactApplicationContext, name: String, contents: String, promise: Promise) {
     val file = storedFile(reactContext, name)
     var stream: FileOutputStream? = null
