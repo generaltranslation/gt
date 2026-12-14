@@ -1,4 +1,4 @@
-import { diffBundles } from './summary.ts';
+import { diffBundles, packageSizes } from './summary.ts';
 import type { BundleKind } from './types.ts';
 
 export interface SnapshotBundle {
@@ -44,12 +44,27 @@ export function compare(base: Snapshot, head: Snapshot) {
       const before = expand(previous);
       const after = expand(current);
       const { gtChange, files } = diffBundles(after, before);
+      const from = new Map(packageSizes(before).map((p) => [p.name, p.bytes]));
+      const to = new Map(packageSizes(after).map((p) => [p.name, p.bytes]));
+      const packages = Array.from(
+        new Set([...from.keys(), ...to.keys()]),
+        (name) => ({
+          name,
+          before: from.get(name) ?? 0,
+          after: to.get(name) ?? 0,
+        })
+      ).sort(
+        (a, b) =>
+          Math.abs(b.after - b.before) - Math.abs(a.after - a.before) ||
+          b.after - a.after
+      );
       return {
         example,
         kind,
         base: before,
         head: after,
         delta: gtChange,
+        packages,
         files,
       };
     })

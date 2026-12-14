@@ -17,7 +17,8 @@ export interface TreeNode {
 
 export function buildTree(
   modules: ModuleSize[],
-  previous: ModuleSize[] | null
+  previous: ModuleSize[] | null,
+  zoom = ''
 ): TreeNode {
   const root: TreeNode = {
     key: '',
@@ -72,7 +73,7 @@ export function buildTree(
       node.previousBytes = totals.get(node.key) ?? 0;
     }
   }
-  return collapse(root);
+  return collapse(root, zoom);
 }
 
 function segmentsOf(module: ModuleSize): string[] {
@@ -83,10 +84,13 @@ function segmentsOf(module: ModuleSize): string[] {
  * Merges single-child folder chains (dist/esm/x.js) into one node. A package
  * whose files all sit in one folder lists the files directly.
  */
-function collapse(node: TreeNode, depth = 0): TreeNode {
-  node.children = node.children.map((child) => collapse(child, depth + 1));
+function collapse(node: TreeNode, zoom: string, depth = 0): TreeNode {
+  node.children = node.children.map((child) =>
+    collapse(child, zoom, depth + 1)
+  );
   const only = node.children.length === 1 ? node.children[0]! : null;
-  if (!only) return node;
+  // A folder selected on the other map may have just one child on this side.
+  if (!only || node.key === zoom || only.key === zoom) return node;
   if (depth === 1 && only.children.length > 0) {
     return { ...node, children: only.children };
   }

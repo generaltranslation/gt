@@ -1,7 +1,9 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { compare, type Comparison, type Row } from '../shared/comparison.ts';
-import { gtBytes, packageSizes } from '../shared/summary.ts';
-import { formatBytes, formatDelta } from './format.ts';
+import { gtBytes } from '../shared/summary.ts';
+import { BUNDLE_KINDS, type BundleKind } from '../shared/types.ts';
+import { formatBytes, formatDelta, formatPercent } from './format.ts';
+import { GTMark, SearchIcon } from './Shell.tsx';
 import { buildTree, findNode } from './tree.ts';
 import { Treemap } from './Treemap.tsx';
 import '../../brand/gt-brand.css';
@@ -14,118 +16,60 @@ const labels: Record<string, string> = {
   'vite-react': 'Vite React',
   'vite-vue': 'Vite Vue',
 };
+const kinds = { client: 'Browser', server: 'Server', edge: 'Edge' };
 
-function Delta({ bytes }: { bytes: number }) {
+function Delta({ before, after }: { before: number; after: number }) {
+  const change = after - before;
   return (
-    <strong className={bytes > 0 ? 'growth' : bytes < 0 ? 'saving' : ''}>
-      {formatDelta(bytes) ?? 'No change'}
-    </strong>
+    <span className={change > 0 ? 'growth' : change < 0 ? 'saving' : 'steady'}>
+      {formatDelta(change) ?? 'No change'}
+    </span>
   );
 }
 
-function Packages({
-  row,
-  selected,
-  select,
+function Columns({ children }: { children: ReactNode }) {
+  return (
+    <div className='ledger columns'>
+      <span>{children}</span>
+      <span className='before'>Before</span>
+      <span className='after'>After</span>
+      <span>Change</span>
+    </div>
+  );
+}
+
+function Sizes({
+  before,
+  after,
+  scale,
 }: {
-  row: Row;
-  selected: string;
-  select: (name: string) => void;
+  before: number;
+  after: number;
+  scale?: number;
 }) {
-  const before = new Map(
-    packageSizes(row.base).map((pkg) => [pkg.name, pkg.bytes])
-  );
-  const after = new Map(
-    packageSizes(row.head).map((pkg) => [pkg.name, pkg.bytes])
-  );
-  const groups = Array.from(
-    new Set([...before.keys(), ...after.keys()]),
-    (name) => {
-      const from = before.get(name) ?? 0;
-      const to = after.get(name) ?? 0;
-      return { name, to, change: to - from };
-    }
-  ).sort((a, b) => Math.abs(b.change) - Math.abs(a.change) || b.to - a.to);
-  const changed = groups.some((g) => g.change);
-  const weight = (group: (typeof groups)[number]) =>
-    changed ? Math.abs(group.change) : group.to;
-  const sum = groups.reduce((n, g) => n + weight(g), 0);
-  const height = groups.length * 48;
-  const scale = Math.min(
-    120 / Math.max(1, sum),
-    40 / Math.max(1, ...groups.map(weight))
-  );
-  let y = (height - sum * scale) / 2;
   return (
     <>
-      <p>
-        GT: {formatBytes(gtBytes(row.base))} → {formatBytes(gtBytes(row.head))}.{' '}
-        {changed
-          ? 'Wider bands show larger package changes.'
-          : 'No net package changes. Bands show package size.'}
-      </p>
-      <div className='flow'>
-        <div className='origin'>
-          <Delta bytes={row.delta} />
-          <small>Net GT change</small>
-        </div>
-        <svg
-          aria-hidden='true'
-          width='100%'
-          height={height}
-          viewBox={`0 0 100 ${height}`}
-          preserveAspectRatio='none'
-        >
-          {groups.map((g, i) => {
-            const width = weight(g) * scale;
-            const start = y;
-            y += width;
-            const end = 48 * i + 24 - width / 2;
-            return (
-              <path
-                key={g.name}
-                className={
-                  g.change > 0 ? 'growth' : g.change < 0 ? 'saving' : ''
-                }
-                fill='currentColor'
-                opacity={selected && selected !== g.name ? 0.15 : 0.72}
-                d={`M0 ${start} C48 ${start} 52 ${end} 100 ${end} v${width} C52 ${end + width} 48 ${start + width} 0 ${start + width} Z`}
-              />
-            );
-          })}
-        </svg>
-        <div>
-          {groups.map((g) => {
-            const file = row.files.find((f) => f.package === g.name);
-            return (
-              <button
-                type='button'
-                className='pkg-row'
-                key={g.name}
-                aria-pressed={selected === g.name}
-                onClick={() => select(selected === g.name ? '' : g.name)}
-              >
-                <span>
-                  {g.name.replace('@generaltranslation/', '')}
-                  <small>
-                    {file
-                      ? `${file.after === 0 ? 'Removed' : file.before === 0 ? 'Added' : 'Changed'} · ${file.path.split('/').pop()}`
-                      : formatBytes(g.to)}
-                  </small>
-                </span>
-                <Delta bytes={g.change} />
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      {scale !== undefined && (
+        <span className='bars' aria-hidden='true'>
+          <i style={{ width: `${(100 * before) / scale}%` }} />
+          <i style={{ width: `${(100 * after) / scale}%` }} />
+        </span>
+      )}
+      <span className='before' title={`${before} B`}>
+        <span className='sr'>Before </span>
+        {formatBytes(before)}
+      </span>
+      <span className='after' title={`${after} B`}>
+        <span className='sr'>After </span>
+        {formatBytes(after)}
+      </span>
+      <Delta before={before} after={after} />
     </>
   );
 }
 
-function MapView({ row, query }: { row: Row; query: string }) {
-  const [before, setBefore] = useState(false);
-  const [zoom, setZoom] = useState('');
+function Maps({ row, pkg, query }: { row: Row; pkg: string; query: string }) {
+  const [zoom, setZoom] = useState(pkg);
   const [width, setWidth] = useState(0);
   const measure = useCallback((element: HTMLDivElement | null) => {
     if (!element) return;
@@ -135,50 +79,48 @@ function MapView({ row, query }: { row: Row; query: string }) {
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  const bundle = before ? row.base : row.head;
-  const root = buildTree(bundle.modules, before ? null : row.base.modules);
   return (
-    <section>
+    <section className='gt-row'>
       <div className='line'>
-        <h2>GT treemap</h2>
-        <div className='tabs'>
-          <button
-            aria-pressed={before}
-            onClick={() => {
-              setBefore(true);
-              setZoom('');
-            }}
-          >
-            Before
+        <h2>Bundle maps</h2>
+        {zoom !== pkg && (
+          <button className='reset' onClick={() => setZoom(pkg)}>
+            Reset zoom ×
           </button>
-          <button
-            aria-pressed={!before}
-            onClick={() => {
-              setBefore(false);
-              setZoom('');
-            }}
-          >
-            After
-          </button>
-        </div>
+        )}
       </div>
       <p>
-        {zoom ? (
-          <button onClick={() => setZoom('')}>All packages / {zoom} ×</button>
-        ) : (
-          'Select a group to zoom in. Switch to Before to inspect removed files.'
-        )}
+        {zoom ? <code>{zoom}</code> : 'Select a folder to zoom into both maps.'}{' '}
+        Tiles show relative size within each map.
       </p>
-      <div ref={measure}>
-        <Treemap
-          key={`${before}/${zoom}`}
-          root={findNode(root, zoom) ?? root}
-          width={width}
-          height={370}
-          totalBytes={bundle.totalBytes}
-          query={query}
-          onZoom={setZoom}
-        />
+      <div className='maps'>
+        {[row.base, row.head].map((bundle, i) => {
+          const root = findNode(
+            buildTree(bundle.modules, i ? row.base.modules : null, zoom),
+            zoom
+          );
+          return (
+            <div key={i} ref={i === 0 ? measure : undefined}>
+              <h3>
+                {i ? 'After' : 'Before'}{' '}
+                <span>{formatBytes(root?.bytes ?? 0)}</span>
+              </h3>
+              {root && root.bytes ? (
+                <Treemap
+                  key={zoom}
+                  root={root}
+                  width={width}
+                  height={320}
+                  totalBytes={bundle.totalBytes}
+                  query={query}
+                  onZoom={setZoom}
+                />
+              ) : (
+                <p>Not in this build.</p>
+              )}
+            </div>
+          );
+        })}
       </div>
     </section>
   );
@@ -187,147 +129,193 @@ function MapView({ row, query }: { row: Row; query: string }) {
 function Details({ row }: { row: Row }) {
   const [pkg, setPkg] = useState('');
   const [query, setQuery] = useState('');
+  const search = query.trim().toLowerCase();
   const files = row.files.filter(
     (f) =>
       (!pkg || f.package === pkg) &&
-      `${f.package}/${f.path}`
-        .toLowerCase()
-        .includes(query.trim().toLowerCase())
+      `${f.package}/${f.path}`.toLowerCase().includes(search)
   );
-  const peak = Math.max(1, ...files.map((f) => Math.abs(f.change)));
+  const scale = Math.max(
+    1,
+    ...row.packages.flatMap((p) => [p.before, p.after])
+  );
+  const before = gtBytes(row.base);
+  const after = gtBytes(row.head);
   return (
     <>
-      <section className='breakdown'>
-        <h2>
-          {labels[row.example]} · {row.kind === 'client' ? 'Browser' : 'Server'}
-        </h2>
-        <Packages row={row} selected={pkg} select={setPkg} />
-      </section>
-      <section>
+      <div className='gt-hatch' />
+      <section className='gt-row packages'>
         <div className='line'>
-          <h2>Changed files · {files.length}</h2>
-          <input
-            type='search'
-            aria-label='Search files and treemap'
-            placeholder='Find a package or file'
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
+          <h2>
+            {labels[row.example]} <span>/ {kinds[row.kind]}</span>
+          </h2>
+          <div className='impact'>
+            <Delta before={before} after={after} />
+            {before > 0 && row.delta !== 0 && (
+              <span>
+                {formatPercent(Math.abs(row.delta), before)}{' '}
+                {row.delta < 0 ? 'smaller' : 'larger'}
+              </span>
+            )}
+          </div>
+        </div>
+        <p>Select a package to filter the files and maps below.</p>
+        <Columns>GT package</Columns>
+        {row.packages.map(({ name, before, after }) => (
+          <button
+            className='ledger'
+            key={name}
+            aria-pressed={pkg === name}
+            onClick={() => setPkg(pkg === name ? '' : name)}
+          >
+            <span className='package-name'>{name}</span>
+            <Sizes before={before} after={after} scale={scale} />
+          </button>
+        ))}
+        {!row.packages.length && <p>No GT code in either build.</p>}
+      </section>
+      <section className='gt-row'>
+        <div className='line'>
+          <h2>
+            Changed files <span>{files.length}</span>
+          </h2>
+          <label className='search'>
+            <SearchIcon />
+            <input
+              type='search'
+              aria-label='Search files and maps'
+              placeholder='Search files and maps'
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
         </div>
         {pkg && (
-          <button className='clear' onClick={() => setPkg('')}>
-            {pkg} ×
+          <button className='reset' onClick={() => setPkg('')}>
+            Clear {pkg} filter ×
           </button>
         )}
-        {files.length === 0 ? (
-          <p>
-            {row.files.length
-              ? 'No matches. Clear your filters to see all changes.'
-              : 'No GT files changed in this bundle.'}
-          </p>
-        ) : (
-          <div className='files'>
-            {files.map((f) => (
-              <div className='file-row' key={`${f.package}/${f.path}`}>
-                <span>
-                  {f.path}
-                  <small>
-                    {f.package} ·{' '}
-                    {f.before === 0
-                      ? 'Added'
-                      : f.after === 0
-                        ? 'Removed'
-                        : `${formatBytes(f.before)} → ${formatBytes(f.after)}`}
-                  </small>
-                </span>
-                <div className='meter'>
-                  <i
-                    className={f.change > 0 ? 'growth' : 'saving'}
-                    style={{ width: `${(100 * Math.abs(f.change)) / peak}%` }}
-                  />
+        {files.length ? (
+          <>
+            <Columns>File</Columns>
+            <div className='files'>
+              {files.map((f) => (
+                <div className='ledger' key={`${f.package}/${f.path}`}>
+                  <span className='path'>
+                    {f.path}
+                    <small>
+                      {f.package}
+                      {!f.before ? ' · Added' : !f.after ? ' · Removed' : ''}
+                    </small>
+                  </span>
+                  <Sizes before={f.before} after={f.after} />
                 </div>
-                <Delta bytes={f.change} />
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          </>
+        ) : (
+          <p>
+            {!row.files.length
+              ? 'No GT files changed in this bundle.'
+              : 'No changed files match these filters.'}
+          </p>
         )}
       </section>
-      <MapView row={row} query={query} />
-      <section>
-        <h2>Whole {row.kind} bundle</h2>
-        <p>
-          All JS: {formatBytes(row.base.totalBytes)} →{' '}
-          {formatBytes(row.head.totalBytes)} · Gzip:{' '}
-          {formatBytes(row.base.gzipBytes)} → {formatBytes(row.head.gzipBytes)}{' '}
-          · Unmapped: {formatBytes(row.base.unmappedBytes)} →{' '}
-          {formatBytes(row.head.unmappedBytes)}
-        </p>
+      <Maps key={pkg} row={row} pkg={pkg} query={query} />
+      <section className='gt-row totals'>
+        <h2>Whole bundle</h2>
+        <p>Includes the app, GT and all other dependencies.</p>
+        <Columns>Measurement</Columns>
+        {(
+          [
+            ['totalBytes', 'JavaScript'],
+            ['gzipBytes', 'Gzip'],
+            ['unmappedBytes', 'Unmapped'],
+          ] as const
+        ).map(([key, label]) => (
+          <div className='ledger' key={key}>
+            <span>{label}</span>
+            <Sizes before={row.base[key]} after={row.head[key]} />
+          </div>
+        ))}
       </section>
     </>
   );
 }
 
-export function Explorer({ base, head }: Comparison) {
-  const [kind, setKind] = useState<'client' | 'server'>('client');
+export function Explorer({ base, head, pr }: Comparison & { pr: string }) {
+  const [kind, setKind] = useState<BundleKind>('client');
   const [example, setExample] = useState('');
-  const rows = compare(base, head).filter((r) => r.kind === kind);
+  const bundles = compare(base, head);
+  const rows = bundles.filter((r) => r.kind === kind);
   const row = rows.find((r) => r.example === example) ?? rows[0];
   const max = Math.max(
     1,
     ...rows.flatMap((r) => [gtBytes(r.base), gtBytes(r.head)])
   );
   return (
-    <main className='comparison'>
-      <div className='line'>
-        <h1>GT bundle changes</h1>
-        <div className='tabs'>
-          <button
-            aria-pressed={kind === 'client'}
-            onClick={() => setKind('client')}
-          >
-            Browser
-          </button>
-          <button
-            aria-pressed={kind === 'server'}
-            onClick={() => setKind('server')}
-          >
-            Server
-          </button>
-        </div>
-      </div>
-      <p>
-        Minified GT JavaScript across all chunks, before compression. Not
-        initial download size.
-      </p>
-      <div className='legend'>
-        <span>Before · {base.sha.slice(0, 9)}</span>
-        <span>After · {head.sha.slice(0, 9)}</span>
-      </div>
-      {rows.map((r) => (
-        <button
-          key={r.example}
-          className='compare-row'
-          aria-pressed={row === r}
-          onClick={() => setExample(r.example)}
+    <main className='gt-frame comparison'>
+      <header className='gt-nav'>
+        <a className='gt-mark' href='https://generaltranslation.com'>
+          <GTMark />
+          General Translation
+        </a>
+        <a
+          className='pr-link'
+          href={`https://github.com/generaltranslation/gt/pull/${pr}`}
         >
-          <span>{labels[r.example]}</span>
-          <div className='bars'>
-            {[r.base, r.head].map((b, i) => (
-              <i
-                key={i}
-                style={{ width: `${(100 * gtBytes(b)) / max}%` }}
-                title={formatBytes(gtBytes(b))}
-              />
-            ))}
+          PR #{pr} ↗
+        </a>
+        <span className='gt-cross bl' />
+        <span className='gt-cross br' />
+      </header>
+      <section className='gt-row overview'>
+        <div className='line'>
+          <h1>Bundle comparison</h1>
+          <div className='switch' role='group' aria-label='Bundle type'>
+            {BUNDLE_KINDS.filter((k) => bundles.some((b) => b.kind === k)).map(
+              (k) => (
+                <button
+                  key={k}
+                  aria-pressed={k === kind}
+                  onClick={() => setKind(k)}
+                >
+                  {kinds[k]}
+                </button>
+              )
+            )}
           </div>
-          <Delta bytes={r.delta} />
-        </button>
-      ))}
-      {row ? (
-        <Details key={row.example + kind} row={row} />
-      ) : (
-        <p>No matching bundles.</p>
-      )}
+        </div>
+        <p>Minified GT JavaScript across all chunks, before compression.</p>
+        <div className='revisions'>
+          <span>
+            Base <code>{base.sha.slice(0, 8)}</code>
+          </span>{' '}
+          →{' '}
+          <span>
+            PR merge <code>{head.sha.slice(0, 8)}</code>
+          </span>
+        </div>
+        <Columns>Example app</Columns>
+        {rows.map((r) => (
+          <button
+            className='ledger'
+            key={r.example}
+            aria-pressed={row === r}
+            onClick={() => setExample(r.example)}
+          >
+            <span>{labels[r.example]}</span>
+            <Sizes
+              before={gtBytes(r.base)}
+              after={gtBytes(r.head)}
+              scale={max}
+            />
+          </button>
+        ))}
+        <span className='gt-cross bl' />
+        <span className='gt-cross br' />
+      </section>
+      {row && <Details key={row.example + kind} row={row} />}
     </main>
   );
 }

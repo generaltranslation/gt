@@ -73,6 +73,18 @@ describe('buildTree', () => {
     expect(findNode(tree, 'gt-i18n/dist/new.mjs')!.previousBytes).toBe(0);
   });
 
+  it('keeps a folder selected in the other build when only one file remains', () => {
+    const zoom = 'gt-i18n/dist/setup';
+    const tree = buildTree(
+      [module('gt-i18n', 'dist/setup/a.js', 12)],
+      null,
+      zoom
+    );
+    expect(findNode(tree, zoom)?.children.map((file) => file.key)).toEqual([
+      `${zoom}/a.js`,
+    ]);
+  });
+
   it('finds nodes by key for zooming', () => {
     const tree = buildTree(
       [module('a', 'x/y.js', 1), module('a', 'z.js', 1)],

@@ -5,11 +5,7 @@ import type { BundleReport } from '../shared/types.ts';
 import { examples } from './examples.ts';
 import { readWorkspacePackages, UNMAPPED } from './workspace.ts';
 
-function packageNames(root?: string) {
-  return new Set(readWorkspacePackages(root).map(({ name }) => name));
-}
-
-const packages = packageNames();
+const packages = new Set(readWorkspacePackages().map(({ name }) => name));
 const builtFile = /^dist\/(?:[\w@-][\w.@-]*\/)*[\w@-][\w.@-]*\.[cm]?js$/;
 
 export function snapshotBundle(
@@ -50,7 +46,7 @@ function bytes(value: number) {
 }
 
 // The publisher receives JSON from an untrusted workflow. Reject extra fields at every level.
-export function validateSnapshot(input: unknown, allowed = packages): Snapshot {
+export function validateSnapshot(input: unknown): Snapshot {
   const data = input as Snapshot;
   assert(typeof data.sha === 'string' && /^[0-9a-f]{40}$/.test(data.sha));
   assert(Array.isArray(data.bundles) && data.bundles.length > 0);
@@ -70,7 +66,7 @@ export function validateSnapshot(input: unknown, allowed = packages): Snapshot {
       const rows = modules.map(
         ([pkg, path, size]): SnapshotBundle['modules'][number] => {
           assert(
-            allowed.has(pkg) &&
+            packages.has(pkg) &&
               typeof path === 'string' &&
               path.length <= 256 &&
               builtFile.test(path)
@@ -101,10 +97,7 @@ export function validateSnapshot(input: unknown, allowed = packages): Snapshot {
   return snapshot;
 }
 
-export function readSnapshot(file: string, packagesRoot?: string) {
+export function readSnapshot(file: string) {
   assert(statSync(file).size <= 2_000_000, 'Snapshot exceeds 2 MB');
-  return validateSnapshot(
-    JSON.parse(readFileSync(file, 'utf8')),
-    packagesRoot ? packageNames(packagesRoot) : packages
-  );
+  return validateSnapshot(JSON.parse(readFileSync(file, 'utf8')));
 }

@@ -20,28 +20,27 @@ build. Files that changed are marked in the treemap.
 
 ## PR bundle explorer
 
-The size job compares the PR merge commit with its first parent (the target branch, including the preceding PR in a stack). Both captures run the merge's installed examples, bundlers and analyzer. Only the GT workspace packages switch to the base worktree. If a chunk declares a source map that cannot be loaded, the comparison is unavailable. The existing size-limit budgets still decide the check. A failed comparison gets an unavailable notice, not a zero-byte result. Same-repository PRs get a diagram and download link in the existing size comment. Forks get the Actions summary and artifact only.
+The size-limit comment keeps its original budget results. When a report is published, **Explore bundle breakdown** opens the comparison for that exact PR merge. Forks, disabled publishing and failed captures leave the size-limit check and comment unchanged.
 
-Open the artifact's `index.html` offline. Select Browser or Server, choose an example, then select a package to filter the file changes. Green means fewer bytes; red means more. The treemap includes unchanged files. Switch to Before to find files that disappeared. Totals include lazy chunks, not just the initial route. Gzip is for the entire JS bundle, not the GT subset.
+Choose Browser or Server, then an example. Hatched bars show the base; blue bars show the PR merge. The numbers count minified GT JavaScript across all chunks, not the initial download. Select a package to filter changed files and both maps. Search by file or package, or zoom into either map to inspect the same folder on both sides. Each map fills its own area; use the numbers for absolute sizes. Whole-bundle totals include non-GT code.
 
-To reproduce locally, run `pnpm install --frozen-lockfile` and `pnpm build` in each checkout first. Use absolute paths outside the checkouts:
+<details>
+<summary>Example: comparing the runtime optimization stack</summary>
 
-```sh
-# On the base, then the head, with the same tools/bundle-analysis directory:
-pnpm --filter gt-bundle-analysis run snapshot /tmp/base.json
-pnpm --filter gt-bundle-analysis run snapshot /tmp/head.json
-# In the head checkout, pass the base's packages directory if package names differ:
-pnpm --filter gt-bundle-analysis run report /tmp/comparison /tmp/base.json /tmp/head.json /path/to/base/packages
-pnpm --filter gt-bundle-analysis exec playwright-core install chromium-headless-shell
-pnpm --filter gt-bundle-analysis run report:png /tmp/comparison
-```
+![Before and after sizes across four example apps, with the TanStack Start package breakdown](./comparison.png)
 
-### Rollout for one-click previews
+![Side-by-side bundle maps for the TanStack Start browser build](./comparison-maps.png)
 
-1. **Start offline.** Leave `BUNDLE_REPORTS_ENABLED` unset. Check the diagram and artifact on a real PR. The PR artifact is built by PR code; only open downloads from trusted contributors.
-2. **Deploy the viewer.** Use a dedicated public-read R2 bucket and custom HTTPS domain for reports, not the release bucket. Allow CORS `GET` from the viewer origin, bypass caching for `latest.json`, and set a lifecycle rule (suggested: 30 days). On a trusted checkout run `BUNDLE_DATA_ORIGIN=https://<data-host> pnpm --filter gt-bundle-analysis run report /tmp/bundle-site` with a fresh directory. Deploy just that directory to Cloudflare Pages with SPA fallback to `/index.html`. No PR builds or credentials on Pages.
-3. **Gate publication.** The publisher and analyzer must be on the **default branch** before `workflow_run` works. Restrict the `bundle-reports` GitHub environment to that branch. Set `BUNDLE_VIEWER_ORIGIN` and `BUNDLE_DATA_ORIGIN` (HTTPS, no trailing slash), `BUNDLE_R2_ACCOUNT_ID` and `BUNDLE_R2_BUCKET` as variables. Store `BUNDLE_R2_ACCESS_KEY_ID` and `BUNDLE_R2_SECRET_ACCESS_KEY` as environment secrets scoped to this bucket only. The publisher never checks out the PR. It checks the current test merge and both parents with GitHub, validates both snapshots against the default branch’s package names and regenerates a PNG offline. New package names not yet on that branch are available offline only. Pinned objects are create-only; retries require identical bytes. Only `latest.json` can change. No JS bundles, raw maps, HTML or source contents go to R2.
-4. **Canary and rollback.** Set the repository variable `BUNDLE_REPORTS_ENABLED=true` for a staging PR. Check `/pr/<number>` and `/pr/<number>/<merge-sha>`, push again and confirm the old link still opens the original report. Confirm forks cannot publish. Unset the variable to return to the offline report without changing budgets. Existing public objects expire under the bucket rule.
+</details>
+
+### Hosting the viewer
+
+1. Create a dedicated public-read R2 bucket with a custom HTTPS domain, not the release bucket. Allow CORS `GET` from the viewer origin. Set an object expiration rule (suggested: 30 days).
+2. In a trusted checkout with dependencies installed and packages built, run `BUNDLE_DATA_ORIGIN=https://data.example.com pnpm --filter gt-bundle-analysis run report /tmp/bundle-site` with a fresh output directory. Deploy only that directory to Cloudflare Pages. Keep the SPA fallback to `/index.html` for `/pr/<number>/<merge-sha>`. No PR builds or credentials belong on Pages. Redeploy the viewer when its code or data origin changes.
+3. Land the publisher and analyzer on the **default branch** before enabling publication. Restrict the `bundle-reports` GitHub environment to that branch. Set `BUNDLE_VIEWER_ORIGIN` (HTTPS, no trailing slash), `BUNDLE_R2_ACCOUNT_ID` and `BUNDLE_R2_BUCKET` as variables. Store `BUNDLE_R2_ACCESS_KEY_ID` and `BUNDLE_R2_SECRET_ACCESS_KEY` as environment secrets scoped to object read/write on that bucket only.
+4. Set the repository variable `BUNDLE_REPORTS_ENABLED=true`. Test a same-repository PR that changes a package. Check the link, push another commit and confirm the new link opens a new report and the old link still shows its original comparison. Unset the variable to stop new reports.
+
+The size job builds the PR merge and its first parent with the same example apps, bundlers and analyzer. It hands two JSON snapshots to the trusted publisher via a short-lived Actions artifact. The publisher never checks out PR code. It verifies the merge parents, snapshot SHAs and package names against the trusted checkout. New package names must reach the default branch before publication. Only validated JSON goes to R2, without source maps or source contents. Writes are create-only; retries require identical bytes.
 
 ## Agents
 

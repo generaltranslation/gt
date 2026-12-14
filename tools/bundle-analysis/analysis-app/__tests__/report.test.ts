@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { diagram } from '../server/comment.ts';
 import { snapshotBundle, validateSnapshot } from '../server/snapshot.ts';
 import { compare } from '../shared/comparison.ts';
 import { diffBundles } from '../shared/summary.ts';
@@ -66,13 +65,17 @@ describe('PR snapshots', () => {
     expect(row?.head.totalBytes).toBe(1000);
   });
 
-  it('labels growth and savings independently of the whole app', () => {
-    const growth = diagram(compare(snapshot(after), snapshot(before)));
-    expect(growth).toContain('"+30 B"');
-    expect(growth).toContain('"400 B"');
-    expect(diagram(compare(snapshot(before), snapshot(after)))).toContain(
-      '"−30 B"'
-    );
+  it('pairs packages across revisions, including additions and removals', () => {
+    const next = report([
+      module('gt-next', 'dist/new.mjs', 200, true),
+      module('gt-i18n', 'dist/a.mjs', 100, true),
+    ]);
+    const [row] = compare(snapshot(before), snapshot(next));
+    expect(row?.packages).toEqual([
+      { name: 'gt-react', before: 300, after: 0 },
+      { name: 'gt-next', before: 0, after: 200 },
+      { name: 'gt-i18n', before: 100, after: 100 },
+    ]);
   });
 
   it('omits source paths and folds Next virtual proxies into their built module', () => {
@@ -93,28 +96,17 @@ describe('PR snapshots', () => {
     expect(validateSnapshot(data)).toEqual(data);
   });
 
-  it('validates each revision against its own packages without widening publisher trust', () => {
-    const data = snapshot(
-      report([module('gt-react', 'dist/index.mjs', 300, true)])
-    );
-    const head = {
-      ...data,
-      bundles: data.bundles.map((bundle) => ({
-        ...bundle,
-        modules: [['gt-added', 'dist/index.mjs', 300]],
-      })),
-    };
-    const names = new Set(['gt-added']);
-    const [row] = compare(
-      validateSnapshot(data),
-      validateSnapshot(head, names)
-    );
-    expect(row?.files.map((f) => f.package).sort()).toEqual([
-      'gt-added',
-      'gt-react',
-    ]);
-    expect(() => validateSnapshot(data, names)).toThrow();
-    expect(() => validateSnapshot(head)).toThrow();
+  it('rejects packages absent from the trusted publisher checkout', () => {
+    const data = snapshot(before);
+    expect(() =>
+      validateSnapshot({
+        ...data,
+        bundles: data.bundles.map((bundle) => ({
+          ...bundle,
+          modules: [['gt-added', 'dist/index.mjs', 300]],
+        })),
+      })
+    ).toThrow();
   });
 
   it('rejects missing maps, impossible counts and unsafe publication data', () => {

@@ -458,7 +458,7 @@ jobs:
 
       - name: Capture production example bundles on the PR merge
         id: head_snapshot
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && vars.BUNDLE_REPORTS_ENABLED == 'true' && github.event.pull_request.head.repo.full_name == github.repository
         continue-on-error: true
         timeout-minutes: 8
         run: |
@@ -479,20 +479,16 @@ jobs:
           pnpm run build
           pnpm exec size-limit --json > "$out/base.json" || true
 
-      - name: Compare both package builds using the same examples and analyzer
-        id: explorer
-        if: github.event_name == 'pull_request' && steps.head_snapshot.outcome == 'success'
+      - name: Capture production example bundles on the base
+        id: base_snapshot
+        if: steps.head_snapshot.outcome == 'success'
         continue-on-error: true
         timeout-minutes: 8
-        run: |
-          data="$RUNNER_TEMP/bundle-data"
-          pnpm --filter gt-bundle-analysis run snapshot "$data/base.json"
-          unlink packages
-          mv .bundle-head-packages packages
-          pnpm --filter gt-bundle-analysis run report "$RUNNER_TEMP/explorer" "$data/base.json" "$data/head.json" "$GITHUB_WORKSPACE/.bundle-build/packages"
+        run: pnpm --filter gt-bundle-analysis run snapshot "$RUNNER_TEMP/bundle-data/base.json"
 
       - name: Save comparison data for the trusted publisher
-        if: steps.explorer.outcome == 'success' && vars.BUNDLE_REPORTS_ENABLED == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+        id: bundle_data
+        if: steps.base_snapshot.outcome == 'success'
         continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -503,23 +499,11 @@ jobs:
           retention-days: 3
           if-no-files-found: error
 
-      - name: Save the offline bundle explorer
-        id: download
-        if: steps.explorer.outcome == 'success'
-        continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: bundle-explorer-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/explorer/index.html
-          retention-days: 30
-          if-no-files-found: error
-
       - name: Compare bundle sizes
         id: size_report
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          EXPLORER_URL: ${{ steps.download.outputs.artifact-url }}
         run: |
           out="$RUNNER_TEMP/size"
           mkdir -p "$out"
@@ -527,18 +511,6 @@ jobs:
           node "$out/size-report.mjs" "$out/base.json" "$out/head.json" "$out/report.md" || status=$?
           if [ ! -f "$out/report.md" ]; then
             printf '## size-limit report 📦\n\nThe bundle sizes could not be compared; see the [job log](%s).\n' "$RUN_URL" > "$out/report.md"
-          fi
-          if [ -n "$EXPLORER_URL" ] && [ -s "$RUNNER_TEMP/explorer/diagram.md" ]; then
-            {
-              head -n 1 "$out/report.md"
-              printf '\n### Browser bundles · GT code\n\n<!-- bundle-preview:%s:%s:%s -->\n\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA"
-              cat "$RUNNER_TEMP/explorer/diagram.md"
-              printf '\n\n<!-- /bundle-preview -->\n\n[Download interactive comparison](%s) · Unzip and open index.html offline.\n\n' "$EXPLORER_URL"
-              tail -n +2 "$out/report.md"
-            } > "$out/combined.md"
-            mv "$out/combined.md" "$out/report.md"
-          else
-            printf '\n[Example comparison unavailable](%s).\n' "$RUN_URL" >> "$out/report.md"
           fi
           cat "$out/report.md" >> "$GITHUB_STEP_SUMMARY"
           if [ "$status" -eq 0 ] && [ -f "$out/head-exit-code" ]; then
@@ -554,10 +526,14 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           REPO: ${{ github.repository }}
+          HAS_REPORT: ${{ steps.bundle_data.outcome == 'success' }}
         run: |
           set -o pipefail
           report="$RUNNER_TEMP/size/report.md"
           [[ $(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '.head.sha') == "$HEAD_SHA" ]] || exit 0
+          if [[ "$HAS_REPORT" == true ]]; then
+            printf '\n<!-- bundle-report:%s:%s:%s -->\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" >> "$report"
+          fi
           comment_id=$(gh api "repos/$REPO/issues/$PR_NUMBER/comments" --paginate \
             --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("## size-limit report 📦"))) | .id' | tail -n 1)
           if [ -n "$comment_id" ]; then
